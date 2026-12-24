@@ -23,3 +23,57 @@ fn a_repository_without_a_commit_says_so_and_what_to_do() {
     );
     assert!(!why.contains("is in no file of the Git directory"));
 }
+
+#[cfg(unix)]
+fn listed_repository(label: &str) -> crate::repository::tests::Scratch {
+    let root = crate::repository::tests::scratch(label);
+    let status = Command::new(GIT)
+        .args(["init", "-q"])
+        .current_dir(&root)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    fs::write(root.join("a.py"), "").unwrap();
+    fs::create_dir_all(root.join("sub")).unwrap();
+    fs::write(root.join("sub/b.py"), "").unwrap();
+    root
+}
+
+// #3013: Git skips a directory that it cannot open and exits with 0. The listing must refuse,
+// because a collector that reads only the listing would miss the files without a gap.
+#[cfg(unix)]
+#[test]
+fn a_directory_that_git_cannot_read_refuses_the_listing() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = listed_repository("unread-directory");
+    let closed = root.join("sub");
+    fs::set_permissions(&closed, fs::Permissions::from_mode(0o000)).unwrap();
+    let listed = listing(&root);
+    fs::set_permissions(&closed, fs::Permissions::from_mode(0o755)).unwrap();
+    let refusal = listed.unwrap_err();
+    assert_eq!(refusal.part, "collector");
+    assert_eq!(
+        refusal.reason,
+        "Git cannot read the directory sub/, so the listing misses its files"
+    );
+}
+
+// An unreadable ignore file makes Git warn, but Git drops no file, so the listing stays valid.
+#[cfg(unix)]
+#[test]
+fn a_git_warning_that_drops_no_file_keeps_the_listing() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = listed_repository("unread-ignore");
+    let ignore = root.join("sub/.gitignore");
+    fs::write(&ignore, "b.py\n").unwrap();
+    fs::set_permissions(&ignore, fs::Permissions::from_mode(0o000)).unwrap();
+    let raw = files(&root, &[], &[]).unwrap();
+    let listed = listing(&root);
+    fs::set_permissions(&ignore, fs::Permissions::from_mode(0o644)).unwrap();
+    assert!(!raw.stderr.is_empty(), "Git warns about the ignore file");
+    let paths = listed.unwrap().paths().clone();
+    assert!(
+        paths.contains("a.py") && paths.contains("sub/b.py"),
+        "{paths:?}"
+    );
+}

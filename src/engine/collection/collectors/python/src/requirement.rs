@@ -9,7 +9,7 @@ use archkeel_facts::envelope::validation::versioned_owner;
 use archkeel_facts::envelope::{RequirementState, TargetSource};
 use archkeel_facts::pinned_names;
 use archkeel_facts::request::{Interpreter, PythonRequest, PythonSettings};
-use archkeel_source::SourceTree;
+use archkeel_source::{ReadScope, SourceTree};
 use toml::value::{Datetime, Offset};
 use toml::{Table, Value};
 
@@ -27,16 +27,24 @@ pub(crate) struct Prepared {
     pub navigation: bool,
     /// Authoritative `scan.exclude` paths/globs forwarded from the contract node walk.
     pub excluded: Vec<String>,
+    /// The paths that the collector reads.
+    pub scope: ReadScope,
 }
 
 impl Prepared {
     /// Resolve the target of a request inside the collector, without running Python.
+    /// The standalone collector binary reads the whole tree; its AD-334 request has no listing.
     pub(crate) fn of(request: &PythonRequest) -> Result<Self, String> {
-        Self::at(request, None)
+        // Whole tree: the binary serves no store, so its read cannot change a stored verdict.
+        Self::at(request, None, ReadScope::Whole)
     }
 
-    pub(crate) fn at(request: &PythonRequest, project: Option<&str>) -> Result<Self, String> {
-        let mut source_tree = SourceTree::new(&request.source.root);
+    pub(crate) fn at(
+        request: &PythonRequest,
+        project: Option<&str>,
+        scope: ReadScope,
+    ) -> Result<Self, String> {
+        let mut source_tree = SourceTree::scoped(&request.source.root, scope.clone());
         let manifest = project.unwrap_or(PYPROJECT);
         let (interpreter, source) = select_target(
             &mut source_tree,
@@ -50,6 +58,7 @@ impl Prepared {
             discovery: project.is_some(),
             navigation: false,
             excluded: Vec::new(),
+            scope,
             interpreter,
             source,
         })
@@ -219,8 +228,8 @@ pub struct Script {
 /// The scripts of `project.scripts` and `project.gui-scripts` (#2040). A missing
 /// `pyproject.toml` declares none. A file or a script value that cannot be read is an error:
 /// the list is then unknown, not empty.
-pub fn scripts(root: &str, manifest: &str) -> Result<Vec<Script>, String> {
-    source_tree_scripts(&mut SourceTree::new(root), manifest)
+pub fn scripts(root: &str, manifest: &str, scope: ReadScope) -> Result<Vec<Script>, String> {
+    source_tree_scripts(&mut SourceTree::scoped(root, scope), manifest)
 }
 
 pub(crate) fn source_tree_scripts(

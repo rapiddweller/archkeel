@@ -4,9 +4,13 @@
 
 //! A temporary source tree for the unit tests; it is removed when it goes out of scope.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+
+use crate::ReadScope;
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
@@ -14,6 +18,8 @@ static NEXT: AtomicUsize = AtomicUsize::new(0);
 pub struct Tree {
     /// The directory that holds the tree.
     pub root: PathBuf,
+    // The files that `new` wrote: the Git listing of the tree.
+    listed: Arc<BTreeSet<String>>,
 }
 
 impl Tree {
@@ -31,7 +37,13 @@ impl Tree {
             fs::write(file, text).unwrap();
         }
         fs::create_dir_all(&root).unwrap();
-        Self { root }
+        let listed = Arc::new(files.iter().map(|(path, _)| (*path).to_owned()).collect());
+        Self { root, listed }
+    }
+
+    /// The read scope of a run on this tree: the files that `new` wrote.
+    pub fn scope(&self) -> ReadScope {
+        ReadScope::Inventory(Arc::clone(&self.listed))
     }
 
     /// The root of the tree as text.

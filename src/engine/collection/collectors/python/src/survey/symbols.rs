@@ -1,0 +1,73 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! The symbol declarations and the sites of the admitted modules of one survey.
+
+use std::collections::HashSet;
+
+use archkeel_facts::envelope::Target;
+use archkeel_facts::{Record, SymbolFact};
+
+use super::binders::Binders;
+use super::bound::Bound;
+use super::{class_writes, declared, imports};
+use crate::module::{EvidenceMap, Module};
+
+pub(super) struct Symbols<'a> {
+    pub(super) context: declared::Context<'a>,
+    pub(super) records: Vec<Record<SymbolFact>>,
+    pub(super) sites: declared::found::Sites,
+    pub(super) code: declared::found::CodeBodies,
+}
+
+/// Build declarations and sites only for admitted modules (AD-518, AD-520).
+pub(super) fn declarations<'a>(
+    (modules, binders, bounds): (&'a [Module], &'a [Binders], &[Bound]),
+    kinds: declared::Project,
+    imports: &imports::Collected,
+    (targets, written): (&[Target], &HashSet<String>),
+    (writes, lazy_314, code_index): (&'a class_writes::ClassWrites, bool, bool),
+    evidence: &mut EvidenceMap,
+) -> Symbols<'a> {
+    let pytest = code_index.then(|| declared::pytest::Imports::of(&imports.records, targets));
+    let mut found = Vec::new();
+    for (index, ((module, binders), bound)) in modules.iter().zip(binders).zip(bounds).enumerate() {
+        let scan = (&mut *evidence, &kinds, pytest.as_ref());
+        let mut item = declared::records(module, binders, bound, Some((writes, lazy_314)), scan);
+        item.index = index;
+        found.push(item);
+    }
+    let context = declared::Context::collect(
+        (modules, binders),
+        (&found, &kinds),
+        imports,
+        (targets, written),
+        writes,
+    );
+    declared::classify_aliases(&mut found, &context, modules, bounds);
+    let lazy = lazy_314.then_some(writes);
+    declared::attach_shapes(&mut found, (modules, binders, bounds), imports, lazy);
+    let mut sites = declared::found::Sites::default();
+    let mut code = declared::found::CodeBodies::default();
+    for item in &mut found {
+        sites.extend(declared::site_records(
+            (&modules[item.index], &binders[item.index]),
+            &item.sources,
+            item.code.as_mut(),
+            &context,
+            !written.contains(&modules[item.index].name),
+            evidence,
+        ));
+        if let Some(bodies) = item.code.take() {
+            code.sites.extend(bodies.sites);
+            code.symbols.extend(bodies.symbols);
+        }
+    }
+    Symbols {
+        records: found.into_iter().flat_map(|item| item.records).collect(),
+        sites,
+        code,
+        context,
+    }
+}

@@ -22,6 +22,7 @@ use declared::project_annotations::annotations;
 use excluded::Excluded;
 use parse_files::parse_unshadowed;
 use std::collections::{HashMap, HashSet};
+use symbols::declarations;
 #[path = "hazards_annotation_forms.rs"]
 mod annotation_forms;
 mod attribute_writer;
@@ -61,6 +62,7 @@ pub(crate) mod routes;
 mod stable;
 mod statement;
 pub(crate) mod support;
+mod symbols;
 #[cfg(test)]
 #[path = "../../tests/unit/survey/syspath_tests.rs"]
 mod syspath_tests;
@@ -111,7 +113,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let request: &PythonRequest = &prepared.request;
     let interpreter = &prepared.interpreter;
     let minor: PyMinor = interpreter.version.minor();
-    let mut source_tree = SourceTree::new(&request.source.root);
+    let mut source_tree = SourceTree::scoped(&request.source.root, prepared.scope.clone());
     let namespace = &request.scope.namespace;
     let roots = &request.scope.roots;
     let exclude = request.excludes_test_sources();
@@ -239,11 +241,13 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         let excluded = Excluded::find(&mut source_tree, roots, namespace, minor, excluded_paths);
         unknowns.extend(excluded.gaps(imports, &lookup.bindings, scope.selected.is_empty()));
     }
+    // Every walk is done, so each link of a walked directory is classified (#3013, case B).
+    let unlisted = targets::unlisted_names(source_tree.unlisted(), roots);
     let resolved = targets::resolve(
         imports,
         &files,
         &stdlib,
-        (&project, namespace.is_empty(), uncertain),
+        (&project, &unlisted, namespace.is_empty(), uncertain),
         &collected.ambiguous,
         ((modules, &bounds), &written, &mut evidence),
     );
@@ -324,6 +328,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     unknowns.extend(escapes.gaps(&covered, &mut evidence, None));
     unknowns.extend(sites.into_values());
     unknowns.extend(layout::problems(&source_tree.problems));
+    unknowns.extend(layout::refused(source_tree.refused()));
     let selected: HashSet<&str> = scope.selected.iter().map(String::as_str).collect();
     let mut resolution: HashSet<&str> = outside.modules.iter().map(|m| m.rel.as_str()).collect();
     resolution.insert(&prepared.manifest);
@@ -438,62 +443,4 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         construct_capabilities: constructs.support.reply(),
         constructs: constructs.records,
     })
-}
-
-struct Symbols<'a> {
-    context: declared::Context<'a>,
-    records: Vec<Record<SymbolFact>>,
-    sites: declared::found::Sites,
-    code: declared::found::CodeBodies,
-}
-
-/// Build declarations and sites only for admitted modules (AD-518, AD-520).
-fn declarations<'a>(
-    (modules, binders, bounds): (&'a [Module], &'a [Binders], &[Bound]),
-    kinds: declared::Project,
-    imports: &imports::Collected,
-    (targets, written): (&[Target], &HashSet<String>),
-    (writes, lazy_314, code_index): (&'a class_writes::ClassWrites, bool, bool),
-    evidence: &mut EvidenceMap,
-) -> Symbols<'a> {
-    let pytest = code_index.then(|| declared::pytest::Imports::of(&imports.records, targets));
-    let mut found = Vec::new();
-    for (index, ((module, binders), bound)) in modules.iter().zip(binders).zip(bounds).enumerate() {
-        let scan = (&mut *evidence, &kinds, pytest.as_ref());
-        let mut item = declared::records(module, binders, bound, Some((writes, lazy_314)), scan);
-        item.index = index;
-        found.push(item);
-    }
-    let context = declared::Context::collect(
-        (modules, binders),
-        (&found, &kinds),
-        imports,
-        (targets, written),
-        writes,
-    );
-    declared::classify_aliases(&mut found, &context, modules, bounds);
-    let lazy = lazy_314.then_some(writes);
-    declared::attach_shapes(&mut found, (modules, binders, bounds), imports, lazy);
-    let mut sites = declared::found::Sites::default();
-    let mut code = declared::found::CodeBodies::default();
-    for item in &mut found {
-        sites.extend(declared::site_records(
-            (&modules[item.index], &binders[item.index]),
-            &item.sources,
-            item.code.as_mut(),
-            &context,
-            !written.contains(&modules[item.index].name),
-            evidence,
-        ));
-        if let Some(bodies) = item.code.take() {
-            code.sites.extend(bodies.sites);
-            code.symbols.extend(bodies.symbols);
-        }
-    }
-    Symbols {
-        records: found.into_iter().flat_map(|item| item.records).collect(),
-        sites,
-        code,
-        context,
-    }
 }

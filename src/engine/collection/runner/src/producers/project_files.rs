@@ -101,9 +101,10 @@ impl<'a> ProjectTree<'a> {
         self.root
     }
 
-    /// A refused link is an error, not an absent file (D1).
+    /// A refused link, or a link to a path that the inventory does not list, is an error and not
+    /// an absent file: the target can decide the detection (D1).
     fn checked(&self, path: &str, found: bool) -> Result<bool, Refusal> {
-        if self.tree.refused().contains(path) {
+        if self.tree.refused().contains(path) || self.tree.unlisted().contains(path) {
             return Err(refused(
                 "config",
                 format!("cannot inspect {path}: the link target is outside the Git inventory or the repository"),
@@ -143,10 +144,18 @@ impl<'a> ProjectTree<'a> {
     }
 
     pub(crate) fn child_names(&mut self, dir: &str) -> Result<Vec<String>, Refusal> {
-        let before = (self.tree.problems.len(), self.tree.refused().len());
+        let counts = |tree: &SourceTree| {
+            (
+                tree.problems.len(),
+                tree.refused().len(),
+                tree.unlisted().len(),
+            )
+        };
+        let before = counts(&self.tree);
         let (_, mut directories) = self.tree.entries(dir);
-        // A refused link in the directory can hide a package, so the listing is unsound (D1).
-        if (self.tree.problems.len(), self.tree.refused().len()) != before {
+        // A refused or unlisted link in the directory can hide a package, so the listing is
+        // unsound (D1).
+        if counts(&self.tree) != before {
             return Err(refused("config", format!("cannot list {dir}")));
         }
         directories.sort();

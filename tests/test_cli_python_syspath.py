@@ -363,9 +363,51 @@ def test_a_resolver_link_outside_the_snapshot_holds_written_rules(
     assert {found[name] for name in ("ASSIGN", "CYCLES", "FORBID")} == {"UNKNOWN"}, found
     assert "coverage gap" in result["frame"]["explained"]["ASSIGN"]
     assert any(
-        gap["reason"] == "unreadable_source: Resolver symlink outside snapshot"
+        gap["reason"]
+        == "unreadable_source: the link target is outside the Git inventory or the repository: out"
         for gap in result["frame"]["collection_gaps"]
     )
+
+
+GONE = (("gone", "nowhere"),)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="needs a symbolic link")
+def test_a_dangling_link_that_no_import_needs_changes_no_rule(
+    release_core: Path, tmp_path: Path
+) -> None:
+    """Case B (#3013): the link is a hidden entry of the root.
+
+    No rule needs it, so it adds no gap.
+    """
+    plain = verdict(release_core, tree(tmp_path / "plain", Plant("plain", CONTROL)))
+    linked = verdict(release_core, tree(tmp_path / "linked", Plant("linked", CONTROL, links=GONE)))
+    assert rows(linked) == rows(plain)
+    assert linked["frame"]["collection_gaps"] == plain["frame"]["collection_gaps"]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="needs a symbolic link")
+def test_an_import_that_meets_a_dangling_link_is_unresolved(
+    release_core: Path, tmp_path: Path
+) -> None:
+    """Case B (#3013): Python can find the ignored or missing target first, so the lookup stops.
+
+    Without the stop, `gone` resolves to a later entry of `sys.path` (an installed package), and
+    the rules decide on an import that can load unseen code. That code can replace any module, so
+    only the rules that read no code decide (AD-564, strict).
+    """
+    files = {"app/service.py": "import gone\nVALUE = 1\n"}
+    result = verdict(release_core, tree(tmp_path, Plant("import", CONTROL, files, links=GONE)))
+    found = rows(result)
+    gap = (
+        "unlisted_link_target: gone: gone: "
+        "no file in the Git inventory matches (missing, or ignored by Git)"
+    )
+    assert any(item["reason"] == gap for item in result["frame"]["collection_gaps"]), result[
+        "frame"
+    ]["collection_gaps"]
+    assert {found[name] for name in ("EXTERNAL", "FORBID", "CYCLES")} == {"UNKNOWN"}, found
+    assert found["ASSIGN"] == "PASS", found
 
 
 @pytest.mark.skipif(os.name == "nt", reason="needs a symbolic link")

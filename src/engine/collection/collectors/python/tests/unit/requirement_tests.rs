@@ -4,6 +4,7 @@
 
 use archkeel_facts::request::PythonPhase;
 use archkeel_source::test_tree::Tree;
+use archkeel_source::ReadScope;
 
 use super::*;
 
@@ -220,7 +221,7 @@ fn annotations_are_lazy_when_the_requirement_allows_python_3_14() {
 
 fn scripts_of(text: &str) -> Result<Vec<Script>, String> {
     let tree = Tree::new(&[("pyproject.toml", text)]);
-    scripts(&tree.path(), PYPROJECT)
+    scripts(&tree.path(), PYPROJECT, tree.scope())
 }
 
 #[test]
@@ -250,7 +251,10 @@ fn the_scripts_come_from_both_script_tables() {
 fn no_script_table_and_no_file_declare_no_script() {
     assert_eq!(scripts_of("[project]\nname = \"x\"\n"), Ok(Vec::new()));
     let tree = Tree::new(&[("a.py", "")]);
-    assert_eq!(scripts(&tree.path(), PYPROJECT), Ok(Vec::new()));
+    assert_eq!(
+        scripts(&tree.path(), PYPROJECT, tree.scope()),
+        Ok(Vec::new())
+    );
 }
 
 #[test]
@@ -258,4 +262,15 @@ fn a_file_or_a_value_that_cannot_be_read_is_an_error_not_an_empty_list() {
     assert!(scripts_of("[project\n").is_err());
     assert!(scripts_of("[project.scripts]\ntool = 3\n").is_err());
     assert!(scripts_of("[project]\nscripts = \"x\"\n").is_err());
+}
+
+// #3013: a manifest outside the read scope declares no script, also when it exists on disk.
+#[test]
+fn a_manifest_outside_the_read_scope_declares_no_script() {
+    let tree = Tree::new(&[(
+        "pyproject.toml",
+        "[project.scripts]\ntool = \"pkg.cli:main\"\n",
+    )]);
+    let scope = ReadScope::Inventory(std::sync::Arc::default());
+    assert_eq!(scripts(&tree.path(), PYPROJECT, scope), Ok(Vec::new()));
 }

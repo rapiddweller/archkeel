@@ -5,7 +5,21 @@
 //! Python source navigation evidence, binding and archive controls.
 
 use super::*;
+use archkeel_facts::envelope::CollectionState;
+use archkeel_facts::request::Request;
 use archkeel_facts::FactData;
+use archkeel_source::ReadScope;
+
+pub(super) fn navigate(request: &Request, scope: ReadScope) -> (Reply, CollectionState) {
+    archkeel_python_collector::typed_reply_with_navigation(
+        &request.clone().python().unwrap(),
+        true,
+        &[],
+        None,
+        scope,
+    )
+    .unwrap()
+}
 
 #[test]
 fn navigation_to_a_decorated_function_is_incomplete_without_a_definition_record() {
@@ -20,20 +34,14 @@ fn navigation_to_a_decorated_function_is_incomplete_without_a_definition_record(
             "from app.api import lease\ndef run(): return lease()\n",
         ),
     ]);
-    let request: archkeel_facts::request::Request = serde_json::from_str(&request(&tree)).unwrap();
-    let (reply, coverage) = archkeel_python_collector::typed_reply_with_navigation(
-        &request.python().unwrap(),
-        true,
-        &[],
-        None,
-    )
-    .unwrap();
+    let request: Request = serde_json::from_str(&request(&tree)).unwrap();
+    let (reply, coverage) = navigate(&request, tree.scope());
     assert!(!reply
         .facts
         .source_call_candidates
         .iter()
         .any(|candidate| candidate.target == "app.api.lease"));
-    assert_eq!(coverage, archkeel_facts::envelope::CollectionState::Partial);
+    assert_eq!(coverage, CollectionState::Partial);
     assert!(archkeel_admission::ingest_typed(reply).is_ok());
 }
 
@@ -69,14 +77,8 @@ fn navigation_candidates_must_cite_existing_locations() {
             "class Output: pass\ndef use(): return Output()\n",
         ),
     ]);
-    let request: archkeel_facts::request::Request = serde_json::from_str(&request(&tree)).unwrap();
-    let (original, _) = archkeel_python_collector::typed_reply_with_navigation(
-        &request.python().unwrap(),
-        true,
-        &[],
-        None,
-    )
-    .unwrap();
+    let request: Request = serde_json::from_str(&request(&tree)).unwrap();
+    let (original, _) = navigate(&request, tree.scope());
     let output = original
         .facts
         .source_call_candidates
@@ -193,14 +195,8 @@ fn imported_class_navigation_survives_typed_and_saved_validation() {
             "from app import api as endpoint\ndef run(): return endpoint.Output()\n",
         ),
     ]);
-    let request: archkeel_facts::request::Request = serde_json::from_str(&request(&tree)).unwrap();
-    let (reply, _) = archkeel_python_collector::typed_reply_with_navigation(
-        &request.python().unwrap(),
-        true,
-        &[],
-        None,
-    )
-    .unwrap();
+    let request: Request = serde_json::from_str(&request(&tree)).unwrap();
+    let (reply, _) = navigate(&request, tree.scope());
     assert!(reply.facts.source_call_candidates.iter().any(|candidate| {
         candidate.target == "app.api.Output" && candidate.expression == "Result"
     }));
@@ -210,9 +206,9 @@ fn imported_class_navigation_survives_typed_and_saved_validation() {
     assert!(archkeel_admission::ingest_typed(reply.clone()).is_ok());
     let mut reply = reply;
     reply.facts.coverage.scope_states = Some(archkeel_facts::envelope::ScopeStates {
-        source: archkeel_facts::envelope::CollectionState::Complete,
-        windows: archkeel_facts::envelope::CollectionState::NotRequested,
-        source_calls: archkeel_facts::envelope::CollectionState::Complete,
+        source: CollectionState::Complete,
+        windows: CollectionState::NotRequested,
+        source_calls: CollectionState::Complete,
     });
     let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
     serde_json::to_writer(&mut encoder, &reply).unwrap();
@@ -230,7 +226,7 @@ fn imported_class_navigation_survives_typed_and_saved_validation() {
         }));
     assert_eq!(
         saved.facts().coverage.scope_states.unwrap().source_calls,
-        archkeel_facts::envelope::CollectionState::Partial
+        CollectionState::Partial
     );
 }
 
@@ -263,14 +259,8 @@ fn a_real_import_id_cannot_be_substituted_for_another_alias_of_the_same_class() 
              def run():\n    First()\n    Second()\n",
         ),
     ]);
-    let request: archkeel_facts::request::Request = serde_json::from_str(&request(&tree)).unwrap();
-    let (original, _) = archkeel_python_collector::typed_reply_with_navigation(
-        &request.python().unwrap(),
-        true,
-        &[],
-        None,
-    )
-    .unwrap();
+    let request: Request = serde_json::from_str(&request(&tree)).unwrap();
+    let (original, _) = navigate(&request, tree.scope());
     let candidates = &original.facts.source_call_candidates;
     let first = candidates
         .iter()
@@ -307,9 +297,9 @@ fn a_real_import_id_cannot_be_substituted_for_another_alias_of_the_same_class() 
     );
     let mut saved = original;
     saved.facts.coverage.scope_states = Some(archkeel_facts::envelope::ScopeStates {
-        source: archkeel_facts::envelope::CollectionState::Complete,
-        windows: archkeel_facts::envelope::CollectionState::NotRequested,
-        source_calls: archkeel_facts::envelope::CollectionState::Complete,
+        source: CollectionState::Complete,
+        windows: CollectionState::NotRequested,
+        source_calls: CollectionState::Complete,
     });
     let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
     serde_json::to_writer(&mut encoder, &saved).unwrap();
@@ -323,7 +313,7 @@ fn a_real_import_id_cannot_be_substituted_for_another_alias_of_the_same_class() 
         }));
     assert_eq!(
         archived.facts().coverage.scope_states.unwrap().source_calls,
-        archkeel_facts::envelope::CollectionState::Partial
+        CollectionState::Partial
     );
     forged.facts.coverage.scope_states = saved.facts.coverage.scope_states;
     let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
@@ -346,14 +336,8 @@ fn a_qualified_call_cannot_borrow_the_other_import_site() {
              def run():\n    endpoint.Output()\n    gateway.Output()\n",
         ),
     ]);
-    let request: archkeel_facts::request::Request = serde_json::from_str(&request(&tree)).unwrap();
-    let (original, _) = archkeel_python_collector::typed_reply_with_navigation(
-        &request.python().unwrap(),
-        true,
-        &[],
-        None,
-    )
-    .unwrap();
+    let request: Request = serde_json::from_str(&request(&tree)).unwrap();
+    let (original, _) = navigate(&request, tree.scope());
     let first = original
         .facts
         .source_call_candidates
@@ -387,14 +371,8 @@ fn a_same_named_method_in_another_class_is_not_the_binding() {
         "class A:\n    def draw(self): pass\n    def run(self): self.draw()\n\
          class B:\n    def draw(self): pass\n    def run(self): self.draw()\n",
     )]);
-    let request: archkeel_facts::request::Request = serde_json::from_str(&request(&tree)).unwrap();
-    let (original, _) = archkeel_python_collector::typed_reply_with_navigation(
-        &request.python().unwrap(),
-        true,
-        &[],
-        None,
-    )
-    .unwrap();
+    let request: Request = serde_json::from_str(&request(&tree)).unwrap();
+    let (original, _) = navigate(&request, tree.scope());
     let candidates = &original.facts.source_call_candidates;
     let a = candidates
         .iter()
@@ -450,14 +428,8 @@ fn a_receiver_call_cannot_borrow_another_method_of_the_same_class() {
         "src/app/service.py",
         "class A:\n    def draw(self): pass\n    def erase(self): pass\n    def run(self): self.draw()\n",
     )]);
-    let request: archkeel_facts::request::Request = serde_json::from_str(&request(&tree)).unwrap();
-    let (original, _) = archkeel_python_collector::typed_reply_with_navigation(
-        &request.python().unwrap(),
-        true,
-        &[],
-        None,
-    )
-    .unwrap();
+    let request: Request = serde_json::from_str(&request(&tree)).unwrap();
+    let (original, _) = navigate(&request, tree.scope());
     let candidates = &original.facts.source_call_candidates;
     let draw = candidates
         .iter()

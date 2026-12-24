@@ -73,6 +73,7 @@ impl Producer for TypeScript {
         manifest: Option<&str>,
         files: &[ScannedFile<'_>],
         _: Option<&Resolver>,
+        _: &archkeel_source::ReadScope,
     ) -> Option<EntryPoints> {
         let mut found = EntryPoints::default();
         each_manifest(root, files, scope(manifest), &mut found);

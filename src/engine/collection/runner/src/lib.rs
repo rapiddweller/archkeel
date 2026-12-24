@@ -47,6 +47,7 @@ mod producers;
 mod progress;
 mod project_detect;
 mod python;
+mod read_set;
 mod refusal;
 mod repository;
 #[cfg(not(unix))]
@@ -373,6 +374,7 @@ impl LanguagePrepared {
             implicit,
             prepared,
             producer,
+            listing,
             ..
         } = self;
         let producer_start = clock.map(PhaseClock::now);
@@ -384,7 +386,8 @@ impl LanguagePrepared {
             other => refused("collector", other.to_string()),
         };
         let mut receipt = request.request.clone();
-        let producer = producer.prepare(&root, &config, &mut receipt)?;
+        let read_scope = read_set::read_scope(&listing, config.profile);
+        let producer = producer.prepare(&root, &config, &mut receipt, read_scope.clone())?;
         let producer_prepared = PhaseClock::elapsed(clock, producer_start);
         let prepared = prepared + producer_prepared;
         let profile = config.profile;
@@ -399,13 +402,12 @@ impl LanguagePrepared {
         )?;
         {
             let started = clock.map(PhaseClock::now);
-            // Each collector still reads the whole tree, so its inputs are read again the same way.
-            let scope = archkeel_source::ReadScope::Whole;
-            producers::bind(profile, &root, &scope, reply.reply())?;
+            producers::bind(profile, &root, &read_scope, reply.reply())?;
             validated += PhaseClock::elapsed(clock, started);
         }
         Ok(Scanned {
             manifest,
+            read_scope,
             profile: config.profile,
             roots: config.roots,
             namespace: config.namespace,

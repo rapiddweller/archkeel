@@ -96,14 +96,15 @@ pub(crate) fn entry_points(
     manifest: Option<&str>,
     files: &[ScannedFile<'_>],
     resolver: Option<&Resolver>,
+    scope: &archkeel_source::ReadScope,
 ) -> Option<archkeel_facts::data::entry_points::EntryPoints> {
     match profile {
-        Profile::Python => Python::entry_points(root, manifest, files, resolver),
-        Profile::Dart => Dart::entry_points(root, manifest, files, resolver),
-        Profile::Rust => Rust::entry_points(root, manifest, files, resolver),
-        Profile::TypeScript => TypeScript::entry_points(root, manifest, files, resolver),
-        Profile::Java => Java::entry_points(root, manifest, files, resolver),
-        Profile::Kotlin => Kotlin::entry_points(root, manifest, files, resolver),
+        Profile::Python => Python::entry_points(root, manifest, files, resolver, scope),
+        Profile::Dart => Dart::entry_points(root, manifest, files, resolver, scope),
+        Profile::Rust => Rust::entry_points(root, manifest, files, resolver, scope),
+        Profile::TypeScript => TypeScript::entry_points(root, manifest, files, resolver, scope),
+        Profile::Java => Java::entry_points(root, manifest, files, resolver, scope),
+        Profile::Kotlin => Kotlin::entry_points(root, manifest, files, resolver, scope),
     }
 }
 pub(crate) fn detect(
@@ -242,8 +243,10 @@ impl Plan {
         root: &Root,
         config: &Config,
         receipt: &mut Request,
+        scope: archkeel_source::ReadScope,
     ) -> Result<Ready, Refusal> {
         let files = Files {
+            scope,
             manifest: self.manifest,
             excluded: self.excluded,
         };
@@ -280,12 +283,12 @@ impl Ready {
     #[cfg(test)]
     pub(crate) fn for_test(profile: Profile, request: &Request) -> Self {
         match profile {
-            Profile::Python => Self::Python(Default::default()),
+            Profile::Python => Self::Python(Files::for_test()),
             Profile::Dart => Self::Dart,
             Profile::Rust => Self::Rust(Box::new(<Rust as Producer>::Prepared::for_test(request))),
             Profile::TypeScript => Self::TypeScript(Default::default()),
-            Profile::Java => Self::Java(java::Inputs::Single(Default::default())),
-            Profile::Kotlin => Self::Kotlin(Default::default()),
+            Profile::Java => Self::Java(java::Inputs::Single(Files::for_test())),
+            Profile::Kotlin => Self::Kotlin(Files::for_test()),
         }
     }
     pub(crate) fn collect(

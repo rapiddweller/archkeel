@@ -41,10 +41,21 @@ pub(crate) struct Scan<'a> {
     pub(crate) code_index: bool,
 }
 
-#[derive(Default)]
 pub(crate) struct Files {
+    pub(super) scope: archkeel_source::ReadScope,
     pub(super) excluded: Vec<String>,
     pub(super) manifest: Option<String>,
+}
+
+#[cfg(test)]
+impl Files {
+    pub(super) fn for_test() -> Self {
+        Self {
+            scope: archkeel_source::ReadScope::Whole,
+            excluded: Vec::new(),
+            manifest: None,
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -69,6 +80,9 @@ pub(crate) struct Registration {
     pub(crate) tests: Option<TestSources>,
     /// The extra input that the producer reads beside a listed file, for example its lock.
     pub(crate) extra_input: Option<ExtraInput>,
+    /// The collector reads only the Git inventory of the run (#3013). A collector without it still
+    /// reads the whole tree until it moves.
+    pub(crate) reads_inventory: bool,
     pub(super) features: &'static [&'static str],
     pub(super) http_get_routes: bool,
     pub(super) process_launches: bool,
@@ -82,6 +96,7 @@ impl Registration {
         priority: u8::MAX,
         tests: None,
         extra_input: None,
+        reads_inventory: false,
         features: &[],
         http_get_routes: false,
         process_launches: false,
@@ -108,6 +123,7 @@ pub(crate) trait Producer {
         _: Option<&str>,
         _: &[ScannedFile<'_>],
         _: Option<&Resolver>,
+        _: &archkeel_source::ReadScope,
     ) -> Option<EntryPoints> {
         None
     }

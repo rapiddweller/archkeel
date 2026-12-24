@@ -79,8 +79,9 @@ pub fn typed_reply_with_navigation(
     navigation: bool,
     excluded: &[String],
     manifest: Option<&str>,
+    scope: archkeel_source::ReadScope,
 ) -> Result<(Reply, archkeel_facts::envelope::CollectionState), CollectorFailure> {
-    let mut prepared = Prepared::at(request, manifest).map_err(CollectorFailure::Project)?;
+    let mut prepared = Prepared::at(request, manifest, scope).map_err(CollectorFailure::Project)?;
     prepared.navigation = navigation;
     prepared.excluded = excluded.to_vec();
     let survey = survey::survey(&prepared)?;
@@ -109,6 +110,7 @@ fn verify(prepared: &Prepared) -> Result<(), String> {
     let again = Prepared::at(
         &prepared.request,
         prepared.discovery.then_some(&prepared.manifest),
+        prepared.scope.clone(),
     )?;
     if again.interpreter != prepared.interpreter || again.source != prepared.source {
         return Err("the Python target changed during the scan".to_owned());
