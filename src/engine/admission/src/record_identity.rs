@@ -72,10 +72,6 @@ fn access(record: &Record<ReferenceFact>) -> Result<(), String> {
         ReferenceFact::ValueReference(data) => (data.use_, Use::Value, Area::CallHierarchy),
         ReferenceFact::AttributeReference(data) => (data.use_, Use::Attribute, Area::CallHierarchy),
         ReferenceFact::SourceRole(data) => (data.use_, Use::SourceRole, Area::CallHierarchy),
-        // No current collector writes it; a reply that holds it is refused (AD-3081).
-        ReferenceFact::ScriptNamespaceEffect(_) => {
-            return Err("a script_namespace_effect record has no current producer".to_owned())
-        }
         ReferenceFact::Reference(_) | ReferenceFact::References(_) => return Ok(()),
     };
     if usage != expected {

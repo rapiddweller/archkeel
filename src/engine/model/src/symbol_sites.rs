@@ -130,7 +130,6 @@ fn reference(table: &mut Symbols, record: &Record<ReferenceFact>) {
         }
         ReferenceFact::References(data)
         | ReferenceFact::Reference(data)
-        | ReferenceFact::ScriptNamespaceEffect(data)
         | ReferenceFact::ValueReference(data)
         | ReferenceFact::AttributeReference(data) => (
             &data.source_scope,

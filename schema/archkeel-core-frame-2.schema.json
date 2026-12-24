@@ -13930,68 +13930,6 @@
               "$ref": "#/$defs/Area2"
             },
             "kind": {
-              "const": "script_namespace_effect"
-            },
-            "title": {
-              "type": "string"
-            },
-            "subjects": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "evidence_ids": {
-              "type": "array",
-              "items": {
-                "$ref": "#/$defs/EvidenceId"
-              }
-            },
-            "rule_ids": {
-              "type": "array",
-              "maxItems": 0
-            },
-            "fact_ids": {
-              "type": "array",
-              "items": {
-                "$ref": "#/$defs/FactId"
-              }
-            },
-            "provenance": {
-              "type": "array",
-              "maxItems": 0
-            },
-            "data": {
-              "$ref": "#/$defs/ReferenceData"
-            }
-          },
-          "required": [
-            "id",
-            "evidence_class",
-            "area",
-            "kind",
-            "title",
-            "subjects",
-            "evidence_ids",
-            "rule_ids",
-            "fact_ids",
-            "provenance",
-            "data"
-          ],
-          "additionalProperties": false
-        },
-        {
-          "properties": {
-            "id": {
-              "$ref": "#/$defs/FactId"
-            },
-            "evidence_class": {
-              "$ref": "#/$defs/EvidenceClass2"
-            },
-            "area": {
-              "$ref": "#/$defs/Area2"
-            },
-            "kind": {
               "const": "value_reference"
             },
             "title": {

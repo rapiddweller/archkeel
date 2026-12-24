@@ -192,8 +192,6 @@ section_facts! {
         References(ReferenceData),
         /// A reference to a name.
         Reference(ReferenceData),
-        /// A write into the namespace of a script.
-        ScriptNamespaceEffect(ReferenceData),
         /// A reference that reads a value.
         ValueReference(ReferenceData),
         /// A reference to an attribute.
