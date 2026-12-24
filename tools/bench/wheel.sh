@@ -6,7 +6,8 @@
 # `make bench-wheel`: build the release wheel of one commit as the CI wheel job builds it.
 # The core is `cargo auditable build --release --locked -p archkeel-core` with the version and the
 # macOS deployment target that src/engine/hatch_build.py sets; the wheel bundles that prebuilt core
-# and its third-party notices. The worktree and the wheel stay in the cache for the next run.
+# and, from #2989 on, its third-party notices. A prebuilt core gets no SBOM. The worktree and the
+# wheel stay in the cache for the next run.
 # BENCH_BUILD_LOCK names a lock directory: the cargo steps wait for it, so only one build runs.
 # Usage: tools/bench/wheel.sh <commit> <cache>
 set -euo pipefail
@@ -45,11 +46,14 @@ for attempt in 1 2 3 4; do
   if ./target/release/archkeel-core --check-build-tree .; then break; fi
   [ "$attempt" -lt 4 ] || { echo "the core does not match $short" >&2; exit 1; }
 done
-cargo fetch --locked
-targets=$(python3 -c 'import tomllib; print(" ".join("--target " + t for t in tomllib.load(open("deny.toml", "rb"))["graph"]["targets"]))')
-# shellcheck disable=SC2086
-cargo about generate --frozen --fail --manifest-path core/Cargo.toml --config about.toml \
-  --output-file target/release/THIRD_PARTY_NOTICES $targets notices.hbs
+# A commit before #2989 has no notices step: its wheel carries the core and its digest only.
+if [ -f about.toml ]; then
+  cargo fetch --locked
+  targets=$(python3 -c 'import tomllib; print(" ".join("--target " + t for t in tomllib.load(open("deny.toml", "rb"))["graph"]["targets"]))')
+  # shellcheck disable=SC2086
+  cargo about generate --frozen --fail --manifest-path core/Cargo.toml --config about.toml \
+    --output-file target/release/THIRD_PARTY_NOTICES $targets notices.hbs
+fi
 if [ -n "${BENCH_BUILD_LOCK:-}" ]; then
   rm -f "$BENCH_BUILD_LOCK/owner"; rmdir "$BENCH_BUILD_LOCK"; trap - EXIT
 fi

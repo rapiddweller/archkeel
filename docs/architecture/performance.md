@@ -96,7 +96,8 @@ Warning: measure on a quiet machine. A build or a second measurement makes the v
 
 `make bench-wheel` builds as the CI wheel job builds: `cargo auditable build --release --locked
 -p archkeel-core` in a worktree of the commit, with the version and the macOS deployment target of
-`src/engine/hatch_build.py`. The wheel bundles that core and its third-party notices.
+`src/engine/hatch_build.py`. The wheel bundles that core and, from #2989 on, its third-party
+notices. A prebuilt core gets no SBOM; the SBOM does not change what runs.
 It builds in `CARGO_TARGET_DIR` when it is set. When `BENCH_BUILD_LOCK` names a directory, the
 cargo steps wait until they can create it, so only one build runs on the machine.
 
