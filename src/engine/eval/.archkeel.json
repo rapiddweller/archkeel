@@ -1779,6 +1779,7 @@
       "types": [
         "Doubt",
         "Need",
+        "ObservedName",
         "Resolved",
         "UmlTarget",
         "Producer",
@@ -1840,8 +1841,7 @@
             "written_named_uses",
             "library",
             "ecosystem_of",
-            "excluded_modules",
-            "builtin_modules"
+            "excluded_modules"
           ]
         },
         {

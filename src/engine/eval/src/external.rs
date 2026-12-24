@@ -9,7 +9,8 @@
 //! `_external_completeness_violations` (the violations), and `_rule_evaluation_facts_for_rule`
 //! (the receipt: every module for `external_dependency_scope`, the modules of `source` for
 //! `complete_external_scope`). An import with an external package matches a dependency by the
-//! package name; any other import matches it by the scope of its target module.
+//! package name; any other import matches it by the scope of its target module. `observable.rs`
+//! compares the names, and an import that can hide a use of the dependency holds the rule (#3088).
 //!
 //! A name is no identity across languages (#3055). An import names a library of the ecosystem of
 //! the language of its module (`Graph::library`). A rule that names an ecosystem names one library.
@@ -18,14 +19,15 @@
 //! An open rule reads the name in each ecosystem that uses it (owner condition (b)): never PASS;
 //! FAIL when one reading has a violation; UNKNOWN when none has. It declares no import.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 use archkeel_contract::{ExternalDependencyScope, Rule, SourceRule};
 use archkeel_facts::language::Ecosystem;
 use archkeel_model::{
-    in_scope, Cause, Graph, Import, Library, Model, NameUse, Reason, Resolved, UnnamedEcosystem,
+    in_scope, Cause, Import, Library, Model, NameUse, Reason, Resolved, UnnamedEcosystem,
 };
 
+use crate::observable::{Open, Relation, Target};
 use crate::selection::{unused_by_module, UnusedAllowance};
 use crate::violation::{Check, Violation};
 
@@ -39,8 +41,10 @@ struct Named<'a> {
     sources: Vec<Ecosystem>,
     /// One use in each ecosystem that uses this name: an import, or an unresolved import of it.
     seen: Vec<Seen<'a>>,
-    /// The imports whose written target is the name, in any ecosystem: read once for the rule.
+    /// The imports that name the dependency, in any ecosystem: read once for the rule.
     candidates: Vec<&'a Import>,
+    /// The imports through which a source can use the dependency without its name.
+    possible: Vec<(&'a Import, Open)>,
 }
 
 /// The first use of a name in one package ecosystem: the ecosystem of its library (a standard
@@ -93,9 +97,18 @@ impl<'a> Named<'a> {
             add(&mut sources, graph.ecosystem_of(module.name()));
         }
         let mut seen = Vec::new();
-        let candidates: Vec<&Import> = (graph.imports().iter())
-            .filter(|import| text_names(import, dependency))
-            .collect();
+        let (mut candidates, mut possible) = (Vec::new(), Vec::new());
+        for import in graph.imports() {
+            match relation(import, dependency) {
+                Relation::Inside => candidates.push(import),
+                Relation::Possible(open) => possible.push((import, open)),
+                Relation::Apart => {}
+            }
+        }
+        // A typed package of exactly this name is no part of a package with a shorter name.
+        if (candidates.iter()).any(|import| matches!(import.resolved(), Resolved::External(_))) {
+            possible.retain(|(_, open)| *open != Open::EndsAbove);
+        }
         for import in &candidates {
             let ecosystem = library_of(model, import).map(|library| library.ecosystem());
             let evidence = import.evidence().first().map(String::as_str);
@@ -115,6 +128,7 @@ impl<'a> Named<'a> {
             sources,
             seen,
             candidates,
+            possible,
         }
     }
 
@@ -150,13 +164,33 @@ impl<'a> Named<'a> {
 
     /// True when the import names this dependency in the ecosystem of the sources of the rule.
     fn names(&self, model: &Model, import: &Import) -> bool {
-        text_names(import, self.dependency)
+        relation(import, self.dependency) == Relation::Inside
             && library_of(model, import).is_some_and(|library| self.admits(&library))
+    }
+
+    /// The imports that can hide a use of a library that the rule reads. A rule without an ecosystem
+    /// can mean the library of each ecosystem (owner condition (b)).
+    fn open_imports(&self, model: &Model) -> Vec<(&'a Import, Open)> {
+        let reads = |import: &Import, open: Open| {
+            let library = match open {
+                Open::EndsAbove => library_of(model, import),
+                Open::TakenName => builtin_of(model, import),
+            };
+            library.is_some_and(|library| self.named.is_none() || self.admits(&library))
+        };
+        // An import of the package of this name can load the built-in module that the rule means.
+        let taken = (self.candidates.iter())
+            .filter(|import| *import.resolved() != Resolved::Builtin && !self.names(model, import))
+            .map(|import| (*import, Open::TakenName));
+        (self.possible.iter().copied())
+            .chain(taken)
+            .filter(|(import, open)| reads(import, *open))
+            .collect()
     }
 
     /// True when an open rule can mean the library of the import: in one of its readings.
     fn may_name(&self, model: &Model, import: &Import) -> bool {
-        text_names(import, self.dependency)
+        relation(import, self.dependency) == Relation::Inside
             && library_of(model, import).is_some_and(|library| {
                 let family = library.ecosystem().family();
                 self.admits(&library)
@@ -203,6 +237,22 @@ fn text_names(import: &Import, dependency: &str) -> bool {
     }
 }
 
+/// How the import relates to the dependency, in any ecosystem.
+fn relation(import: &Import, dependency: &str) -> Relation {
+    if text_names(import, dependency) {
+        return Relation::Inside;
+    }
+    Target::library(dependency, import).relation(import)
+}
+
+/// The built-in module whose name the import writes.
+fn builtin_of(model: &Model, import: &Import) -> Option<Library> {
+    let name = import.builtin_names().first()?;
+    model
+        .graph()
+        .library(import.source_module(), name, &Resolved::Builtin)
+}
+
 /// The library that the import names, read in the part of its module.
 fn library_of(model: &Model, import: &Import) -> Option<Library> {
     let name = match import.resolved() {
@@ -220,8 +270,7 @@ fn named_by<'m>(model: &Model, named: &Named<'m>) -> Vec<&'m Import> {
         .collect()
 }
 
-/// A typo in the dependency name must not prove absence (AD-1048), and nor can the one written
-/// form of a builtin that has several (#3085).
+/// A typo in the dependency name must not prove absence (AD-1048).
 pub(crate) fn dependency_named(
     model: &Model,
     rule: &ExternalDependencyScope,
@@ -248,31 +297,8 @@ pub(crate) fn dependency_named(
         }
         return Err(Cause::Receipt("the named package matches no import").into());
     }
-    if unobservable_builtin(graph, &named) {
-        return Err(Cause::Receipt(SEVERAL_BUILTIN_FORMS).into());
-    }
     Ok(())
 }
-
-/// #3085 (owner decisions of 24 December 2026, 19:45 and 20:00): whether the name of `named` can
-/// be a builtin with several written forms in a part whose package ecosystem the rule reads. One
-/// written name cannot prove that the other forms are absent. A part of such a language without
-/// the compiler's list cannot rule it out either (Q20). The general rule for unobservable targets
-/// (#3088) can take this check over.
-fn unobservable_builtin(graph: &Graph, named: &Named<'_>) -> bool {
-    graph.evidence_all().into_iter().any(|part| {
-        let analysis = part.observed().analysis();
-        let listed = part.builtin_modules();
-        analysis.several_builtin_forms
-            && named.reads(Ecosystem::of(analysis.language))
-            && (listed.is_empty() || listed.iter().any(|name| name == named.dependency))
-    })
-}
-
-/// The cause of #3085 for a person: what is missing, and that no rule form closes it today.
-const SEVERAL_BUILTIN_FORMS: &str = "the name is a built-in module of a language that writes such \
-     a module in more than one form, for example with the prefix `node:` or as a subpath; no rule \
-     form can show today that the other forms are absent (#3085)";
 
 /// The violations of an `external_dependency_scope` rule.
 pub(crate) fn dependency_scope(
@@ -308,11 +334,22 @@ pub(crate) fn dependency_scope(
         .collect();
     violations.sort_by(|a, b| a.id().cmp(b.id()));
     violations.dedup_by(|a, b| a.id() == b.id());
-    let modules: Vec<_> = imports.into_iter().map(Import::source_module).collect();
+    let open = named.open_imports(model);
+    // An allowance for a source that can use the dependency protects something.
+    let modules: Vec<_> = (imports.into_iter())
+        .chain(open.iter().map(|(import, _)| *import))
+        .map(Import::source_module)
+        .collect();
     let unused = unused_by_module(rule.allowed_sources(), rule.exact_sources(), &modules)
         .filter(|item| !crate::dependency_match::unresolved(model, &item.entry))
         .collect();
-    let holds = named.hold(model).into_iter().collect();
+    let outside: BTreeSet<Open> = (open.iter())
+        .filter(|(import, _)| !allowed(import.source_module()))
+        .map(|(_, open)| *open)
+        .collect();
+    let holds = (named.hold(model).into_iter())
+        .chain(outside.into_iter().map(Open::reason))
+        .collect();
     (Check { violations, holds }, unused)
 }
 
@@ -351,15 +388,21 @@ pub(crate) fn complete_scope(id: &str, rule: &SourceRule, model: &Model) -> Chec
         if library_of(model, import).is_some_and(|library| library.standard()) {
             continue;
         }
-        let declares = |named: &&Named<'_>| named.definite() && named.names(model, import);
+        // The imported name does not declare a library: `cloud` of `from google import cloud` can be
+        // a function of `google`, not the library `google.cloud`.
+        let declares = |named: &&Named<'_>| {
+            named.definite() && text_names(import, named.dependency) && named.names(model, import)
+        };
         if declared.iter().any(|named| declares(&named)) {
             continue;
         }
         // An open rule can mean this library: declared in one reading, not in another. The reading
         // that does not declare it has a violation (owner condition (b)), and the reason stays.
-        let open_rule = declared
-            .iter()
-            .find(|named| !named.definite() && named.may_name(model, import));
+        let open_rule = declared.iter().find(|named| {
+            !named.definite()
+                && text_names(import, named.dependency)
+                && named.may_name(model, import)
+        });
         let readings = open_rule.map(|named| named.readings()).unwrap_or_default();
         open.extend(open_rule);
         violations.push(Violation::undeclared(id, source, root, import, readings));

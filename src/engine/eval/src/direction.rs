@@ -12,15 +12,17 @@
 //! with `check/observation.py:612` `_layer_order_evidence` (the contract file that each
 //! `layer_order` row cites).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use archkeel_contract::{ForbiddenDependency, LayerOrder, SiblingIsolation};
 use archkeel_facts::identity::{stable_id, Part as IdPart};
 use archkeel_model::{Cause, Import, Input, Model, Part, Reason};
 
 use crate::dependency_match::{
-    forbidden_chains, named_imports, peers, target_symbol_observed, unused_dependency_allowances,
+    forbidden_chains, named_imports, open_sources, peers, target_symbol_observed,
+    unused_dependency_allowances,
 };
+use crate::observable::{Open, Target};
 use crate::selection::{dependency_sides, UnusedAllowance};
 use crate::violation::{sorted, CycleStep, Layered, Violation};
 
@@ -46,10 +48,14 @@ pub(crate) fn forbidden(
     } else {
         Default::default()
     };
-    let unused = unused_dependency_allowances(model, rule, &pairs, &chains);
+    let mut open = open_sources(model, rule);
+    let unused = unused_dependency_allowances(model, rule, &pairs, &chains, &open);
     let allowed = |source: &str| rule.allowed_sources().iter().any(|a| a.as_text() == source);
     pairs.retain(|(import, _)| !allowed(import.source_module()));
-    let holds = forbidden_holds(model, rule, &pairs);
+    open.retain(|source, _| !allowed(source));
+    let mut holds = forbidden_holds(model, rule, &pairs);
+    let causes: BTreeSet<Open> = open.into_values().flatten().collect();
+    holds.extend(causes.into_iter().map(Open::reason));
     let direct = pairs
         .iter()
         .filter(|(_, named)| *named == Some(true))
@@ -95,7 +101,7 @@ pub(crate) fn forbidden_holds(
     rule: &ForbiddenDependency,
     pairs: &[(&Import, Option<bool>)],
 ) -> Vec<Reason> {
-    let [sources, targets] = dependency_sides(rule);
+    let [sources, _] = dependency_sides(rule);
     let mut holds = Vec::new();
     if let Some(symbol) = rule.target_symbol() {
         let mut undecided = 0;
@@ -108,7 +114,9 @@ pub(crate) fn forbidden_holds(
         }
         if undecided != 0 {
             holds.push(Cause::Undecided(undecided).into());
-        } else if holds.is_empty() && !target_symbol_observed(model, &targets, symbol) {
+        } else if holds.is_empty()
+            && !target_symbol_observed(model, Target::forbidden(model, rule), symbol)
+        {
             holds.push(
                 Cause::Receipt(
                     "the target symbol is named by no import and declared in no target module",

@@ -556,6 +556,18 @@ standing scan disclaimers retain their separate meanings.
 
 ## Other static blind spots
 
+- A rule on a part of an external library is UNKNOWN when a judged source imports the library above that
+  part (#3088). The evidence of a Rust or npm import holds only the name of the package. Forbid the whole
+  library, or list the reviewed sources in `allowed_sources`. An npm package whose name starts with the
+  name of another package and a dot (`lodash.debounce`) reads as a part of it in a `forbidden_dependency`.
+- Dart: a ban on a name directly below an imported library (`dart.io.x`) is UNKNOWN, because the evidence does not
+  mark that the import names the whole library (#3088).
+- A Rust target must use the name of the library. A ban on the Cargo package name or on a renamed
+  dependency matches no import and gives PASS (#3060).
+- A misspelled whole name (`tokoi`) gives PASS in a `forbidden_dependency` with `import_namespace`: no
+  import uses that name.
+- A Python import of a re-exported module proves only its written name. `from a import m` does not show
+  that `a.m` is the module `b.m`.
 - Python annotations (AD-1176, #2234): a `ForwardRef` method that escapes as a bound method (`evaluate = r._evaluate; evaluate(..)`) is no site. The collector reads the call `x._evaluate(..)`, not the name that holds the method. The owner rated this form attacker-only (P3).
 - Calls are partly resolved. Annotated receivers do not enforce runtime types;
   candidates are not confirmed calls. Unresolved calls feed regression measures.

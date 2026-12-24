@@ -82,6 +82,7 @@ mod lifecycle_conformity;
 mod limit_check;
 mod limits;
 mod needed;
+mod observable;
 mod pair_reads;
 mod premises;
 mod profiles;

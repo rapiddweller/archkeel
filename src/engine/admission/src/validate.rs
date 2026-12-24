@@ -403,10 +403,6 @@ fn capability_checks(facts: &Facts) -> Result<(), String> {
     if names != declared {
         return Err("source sections disagree with declared capabilities".to_owned());
     }
-    // The list serves only a language whose builtins have several written forms (#3085).
-    if !facts.builtin_modules.is_empty() && !facts.analysis_capabilities().several_builtin_forms {
-        return Err("builtin modules for a language with one written form of a builtin".to_owned());
-    }
     Ok(())
 }
 

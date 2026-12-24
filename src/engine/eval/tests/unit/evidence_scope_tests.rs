@@ -39,28 +39,35 @@ pub(super) struct RustOpts {
     pub(super) ext_from_rust: bool,
 }
 
-/// A part of the builtin list of the TypeScript compiler (`tsrs_core::node_core_modules`).
-pub(super) fn node_builtins() -> Vec<String> {
-    NODE_BUILTINS
-        .iter()
-        .map(|name| (*name).to_owned())
-        .collect()
+/// The written names of a built-in module of Node, the canonical name first, as the TypeScript
+/// collector states them.
+pub(super) fn node_names(written: &str) -> Vec<String> {
+    let bare = written.strip_prefix("node:").unwrap_or(written);
+    match bare {
+        "buffer" | "events" | "fs" | "fs/promises" | "path" | "punycode" => {
+            vec![bare.to_owned(), format!("node:{bare}")]
+        }
+        "test" if written != bare => vec![written.to_owned()],
+        _ => Vec::new(),
+    }
 }
 
-const NODE_BUILTINS: &[&str] = &[
-    "buffer",
-    "events",
-    "fs",
-    "fs/promises",
-    "node:buffer",
-    "node:events",
-    "node:fs",
-    "node:fs/promises",
-    "node:path",
-    "node:punycode",
-    "path",
-    "punycode",
-];
+/// Set the imported name and the built-in names of the import record `id`.
+pub(super) fn state_names(reply: &mut Reply, id: &str, symbol: Option<&str>, names: &[String]) {
+    for section in &mut reply.facts.sections {
+        let Section::Imports(records) = section else {
+            continue;
+        };
+        for record in records.iter_mut().filter(|r| r.id.as_str() == id) {
+            if let archkeel_facts::ImportFact::Import(data) = &mut record.data {
+                data.symbol = symbol.map(str::to_owned);
+                data.binding = symbol.map(str::to_owned);
+                data.symbols_known = true;
+                data.builtin_names = names.to_vec();
+            }
+        }
+    }
+}
 
 pub(super) fn base_reply(
     profile: Profile,
@@ -73,12 +80,6 @@ pub(super) fn base_reply(
         .clone();
     let template_file = reply.facts.files[0].clone();
     reply.facts.profile = profile;
-    // A reply of the linked TypeScript collector states the compiler's builtin list (#3085).
-    reply.facts.builtin_modules = if profile.language().several_builtin_forms() {
-        node_builtins()
-    } else {
-        Vec::new()
-    };
     reply.facts.adapter.name = profile.as_str().to_owned();
     reply.facts.source.scope = vec![format!("{root_scope}/**")];
     reply.facts.profile_limits = Some(ProfileLimits {

@@ -36,7 +36,10 @@ pub enum Resolved {
     Builtin,
 }
 
+mod observed_name;
 mod publication;
+pub use observed_name::ObservedName;
+pub(crate) use observed_name::{builtins, Naming};
 pub(crate) use publication::Published;
 
 /// One resolved import that is not a macro body: the input of the edges and the rules.
@@ -63,6 +66,7 @@ pub struct Import {
     pub(crate) selected_impl: bool,
     /// A re-export (`pub use`): the module publishes the names of its target (AD-1136).
     pub(crate) reexport: bool,
+    pub(crate) naming: Naming,
 }
 
 /// An observed import and the unique owner at each end.
@@ -318,30 +322,6 @@ impl Names {
     }
 }
 
-pub(crate) fn builtins(
-    facts: &Facts,
-    settings: &crate::settings::Settings,
-    imports: &[Import],
-) -> Vec<String> {
-    if facts.analysis_capabilities().written_sites_required {
-        return imports
-            .iter()
-            .filter_map(|import| match import.resolved() {
-                Resolved::External(krate) if settings.standard(krate) => Some(krate.clone()),
-                _ => None,
-            })
-            .collect();
-    }
-    facts
-        .imports
-        .iter()
-        .filter_map(|target| match target {
-            Target::Builtin { name, .. } => Some(name.clone()),
-            _ => None,
-        })
-        .collect()
-}
-
 fn record_unresolved(
     found: &mut Split,
     record: &archkeel_facts::Record<ImportFact>,
@@ -434,6 +414,7 @@ pub(crate) fn split<'a>(
             reexport: matches!(record.payload(), ImportFact::Reexport(_)) || data.reexport,
             published: Published::of(record.payload(), analysis),
             relative: data.relative_level != 0,
+            naming: Naming::of(data, targets.get(record.fact_id().as_str()).copied(), typed),
             resolved,
             evidence: sorted(evidence(record)),
         });

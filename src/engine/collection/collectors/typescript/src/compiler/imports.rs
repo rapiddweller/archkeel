@@ -7,7 +7,7 @@
 mod assets;
 mod loader;
 mod resolution;
-pub(crate) use resolution::builtin_modules;
+pub(crate) use resolution::builtin_names;
 mod routes;
 #[cfg(test)]
 #[path = "../../tests/unit/compiler/imports/tests.rs"]

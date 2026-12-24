@@ -2,9 +2,10 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! #3085, owner decisions of 24 December 2026, 19:45 and 20:00: a dependency rule that names a
-//! builtin of a language with several written forms of a builtin is never PASS. FAIL stays. The
-//! name is a builtin when the compiler's list of the part names it (`builtin_modules`).
+//! #3085, #3088: a built-in module with several written forms is one module for a rule. The
+//! collector states the canonical name and each written name. A use in another form is FAIL. A
+//! clean project is PASS. An import that writes such a name and resolves to an npm package can
+//! load the built-in module at run time, so it holds a rule on the built-in module.
 //!
 //! Each case joins two TypeScript parts: `lang` holds the allowed source `lang.a`, `other` lies
 //! outside the sources. The words are written before the run: no field, `{"standard":
@@ -29,7 +30,6 @@ fn typescript(
         form,
         unread: false,
         ghost: false,
-        listed: Listed::Compiler,
     }
 }
 
@@ -79,17 +79,10 @@ fn judge_case(
     rule: &str,
     inside: (&'static str, Form),
     outside: (&'static str, Form),
-    listed: Listed,
 ) -> Vec<(String, Vec<String>)> {
     let parts = [
-        StdPart {
-            listed,
-            ..typescript("lang", "py", inside.0, inside.1)
-        },
-        StdPart {
-            listed,
-            ..typescript("other", "rs", outside.0, outside.1)
-        },
+        typescript("lang", "py", inside.0, inside.1),
+        typescript("other", "rs", outside.0, outside.1),
     ];
     judge_values(rule, "lang.a", &typescript_values(), &parts)
 }
@@ -98,8 +91,9 @@ fn words(judged: &[(String, Vec<String>)]) -> Vec<&str> {
     judged.iter().map(|(word, _)| word.as_str()).collect()
 }
 
-fn cases() -> Vec<Case> {
-    use Form::{Builtin, External, Unresolved};
+/// Two written forms of one builtin.
+fn form_cases() -> Vec<Case> {
+    use Form::Builtin;
     vec![
         // A: the other written form of the builtin lies outside the sources.
         (
@@ -107,7 +101,7 @@ fn cases() -> Vec<Case> {
             "events",
             ("events", Builtin),
             ("node:events", Builtin),
-            ["UNKNOWN", "UNKNOWN", "UNKNOWN"],
+            ["FAIL", "FAIL", "UNKNOWN"],
         ),
         (
             "A reverse: node:events in, events out",
@@ -122,14 +116,14 @@ fn cases() -> Vec<Case> {
             "fs",
             ("fs", Builtin),
             ("fs/promises", Builtin),
-            ["UNKNOWN", "UNKNOWN", "UNKNOWN"],
+            ["FAIL", "FAIL", "UNKNOWN"],
         ),
         (
             "B fs, node:fs/promises out",
             "fs",
             ("fs", Builtin),
             ("node:fs/promises", Builtin),
-            ["UNKNOWN", "UNKNOWN", "UNKNOWN"],
+            ["FAIL", "FAIL", "UNKNOWN"],
         ),
         (
             "B reverse: fs/promises in, fs out",
@@ -138,13 +132,20 @@ fn cases() -> Vec<Case> {
             ("fs", Builtin),
             ["FAIL", "FAIL", "UNKNOWN"],
         ),
+    ]
+}
+
+/// A builtin beside a package, and the controls.
+fn package_cases() -> Vec<Case> {
+    use Form::{Builtin, External, Unresolved};
+    vec![
         // C: an npm package of the builtin name in the other part.
         (
             "C npm in, builtin out",
             "events",
             ("events", External),
             ("events", Builtin),
-            ["FAIL", "FAIL", "UNKNOWN"],
+            ["FAIL", "FAIL", "PASS"],
         ),
         (
             "C builtin in, npm out",
@@ -153,13 +154,13 @@ fn cases() -> Vec<Case> {
             ("events", External),
             ["FAIL", "UNKNOWN", "FAIL"],
         ),
-        // d3 of the review: no import proves the name as a builtin, the compiler's list does.
+        // d3 of the review: the sources use the npm package, a file outside uses the builtin.
         (
             "d3 npm events in, node:events out",
             "events",
             ("events", External),
             ("node:events", Builtin),
-            ["UNKNOWN", "UNKNOWN", "UNKNOWN"],
+            ["FAIL", "FAIL", "PASS"],
         ),
         // An installed npm package with a builtin name, and no builtin import at all.
         (
@@ -167,7 +168,7 @@ fn cases() -> Vec<Case> {
             "punycode",
             ("punycode", External),
             ("zzz_other", External),
-            ["UNKNOWN", "UNKNOWN", "UNKNOWN"],
+            ["PASS", "UNKNOWN", "PASS"],
         ),
         (
             "buffer npm in, npm out",
@@ -175,6 +176,14 @@ fn cases() -> Vec<Case> {
             ("buffer", External),
             ("buffer", External),
             ["FAIL", "UNKNOWN", "FAIL"],
+        ),
+        // A clean project: the name is used only inside the sources.
+        (
+            "clean node:events in, other out",
+            "events",
+            ("node:events", Builtin),
+            ("zzz_other", External),
+            ["PASS", "PASS", "UNKNOWN"],
         ),
         // Controls: a package that is no builtin keeps PASS and FAIL.
         (
@@ -202,111 +211,82 @@ fn cases() -> Vec<Case> {
     ]
 }
 
-/// The words of the field values in the order of `typescript_values`.
-const VALUES: [&str; 3] = ["none", "standard", "npm"];
-
-/// The cases whose UNKNOWN comes from #3085: without the list each reads PASS. Their holds must
-/// name the cause, and no hold of the cause may advise a value of `ecosystem`.
-const BY_THE_CHANGE: &[(&str, &str)] = &[
-    ("A events, node:events out", "none"),
-    ("A events, node:events out", "standard"),
-    ("B fs, fs/promises out", "none"),
-    ("B fs, fs/promises out", "standard"),
-    ("B fs, node:fs/promises out", "none"),
-    ("B fs, node:fs/promises out", "standard"),
-    ("C npm in, builtin out", "npm"),
-    ("C builtin in, npm out", "standard"),
-    ("d3 npm events in, node:events out", "none"),
-    ("d3 npm events in, node:events out", "npm"),
-    ("punycode npm in, other out", "none"),
-    ("punycode npm in, other out", "npm"),
-];
-
-/// True when one of the holds is the #3085 cause.
-fn forms_cause(holds: &[String]) -> bool {
-    holds.iter().any(|hold| hold.contains("more than one form"))
-}
-
-fn cause_problems(label: &str, judged: &[(String, Vec<String>)]) -> Vec<String> {
-    let mut problems = Vec::new();
-    for ((word, holds), value) in judged.iter().zip(VALUES) {
-        let forms = forms_cause(holds);
-        if BY_THE_CHANGE.contains(&(label, value)) && !(word == "UNKNOWN" && forms) {
-            problems.push(format!(
-                "{label} {value}: {word} without the #3085 cause: {holds:?}"
-            ));
-        }
-        if forms && holds.iter().any(|hold| hold.contains("set the rule field")) {
-            problems.push(format!(
-                "{label} {value}: the #3085 hold advises a field value: {holds:?}"
-            ));
-        }
-    }
-    problems
-}
-
 #[test]
-fn a_builtin_with_several_written_forms_never_proves_that_its_other_forms_are_absent() {
+fn a_rule_reads_each_written_form_of_a_builtin() {
     let mut wrong = Vec::new();
-    let all = cases();
-    assert_eq!(all.len(), 13);
+    let all = form_cases().into_iter().chain(package_cases());
     for (label, rule, inside, outside, expected) in all {
-        let judged = judge_case(rule, inside, outside, Listed::Compiler);
+        let judged = judge_case(rule, inside, outside);
         let found = words(&judged);
-        println!(
-            "FORMS-ROW {label} | none {} | standard {} | npm {}",
-            found[0], found[1], found[2]
-        );
         if found != expected {
             wrong.push(format!("{label}: {found:?}, expected {expected:?}"));
         }
-        wrong.extend(cause_problems(label, &judged));
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// The direction (owner condition of 20:00): the list only turns a PASS into UNKNOWN. Against
-/// the reading without a listed name, no word becomes PASS and each FAIL stays FAIL.
+/// The cause of an open use names what the evidence does not show.
 #[test]
-fn the_builtin_list_never_makes_a_verdict_stronger() {
-    let (mut wrong, mut weakened, mut fails) = (Vec::new(), 0, 0);
-    for (label, rule, inside, outside, _) in cases() {
-        let listed = judge_case(rule, inside, outside, Listed::Compiler);
-        let unlisted = judge_case(rule, inside, outside, Listed::Unrelated);
-        for ((with, without), value) in words(&listed).iter().zip(words(&unlisted)).zip(VALUES) {
-            println!("DIRECTION-ROW {label} {value} | unlisted {without} | listed {with}");
-            fails += usize::from(without == "FAIL");
-            match (without, *with) {
-                (before, after) if before == after => {}
-                ("PASS", "UNKNOWN") => weakened += 1,
-                (before, after) => wrong.push(format!("{label} {value}: {before} -> {after}")),
+fn an_npm_package_with_the_name_of_a_builtin_holds_a_rule_on_the_builtin() {
+    let judged = judge_case(
+        "events",
+        ("events", Form::Builtin),
+        ("events", Form::External),
+    );
+    let (word, holds) = &judged[1];
+    assert_eq!(word, "UNKNOWN");
+    let cause = "writes the name of a built-in module";
+    assert!(holds.iter().any(|hold| hold.contains(cause)), "{holds:?}");
+}
+
+/// `forbidden_dependency` names a builtin in each form; the evidence holds one canonical name.
+#[test]
+fn a_ban_on_one_written_form_reads_the_other_forms() {
+    use super::observable_tests::{ban, judge_reply};
+    use Form::{Builtin, External};
+    let mut wrong = Vec::new();
+    for (written, form, target, expected) in [
+        ("events", Builtin, "node:events", "FAIL"),
+        ("node:events", Builtin, "events", "FAIL"),
+        ("node:fs", Builtin, "node:fs", "FAIL"),
+        ("fs/promises", Builtin, "fs", "FAIL"),
+        ("node:fs/promises", Builtin, "node:fs", "FAIL"),
+        ("fs/promises", Builtin, "node:fs/promises", "FAIL"),
+        // `fs.promises` is in reach.
+        ("fs", Builtin, "fs/promises", "UNKNOWN"),
+        ("node:fs", Builtin, "fs/promises", "UNKNOWN"),
+        // The npm package `events` can be the built-in module at run time.
+        ("events", External, "node:events", "UNKNOWN"),
+        ("events", External, "events", "FAIL"),
+        // `node:test` has no other form, so npm `test` is another module.
+        ("node:test", Builtin, "node:test", "FAIL"),
+        ("node:test", Builtin, "test", "PASS"),
+        ("test", External, "node:test", "PASS"),
+        // Controls: another module.
+        ("node:events", Builtin, "fs", "PASS"),
+        ("fs/promises", Builtin, "fsevents", "PASS"),
+        ("node:fs", Builtin, "node:fsevents", "PASS"),
+    ] {
+        for kind in ["import_namespace", "module"] {
+            // A `module` target that no import names has no subject, so it is never PASS.
+            let expected = match (kind, expected) {
+                ("module", "PASS") => "UNKNOWN",
+                _ => expected,
+            };
+            let part = typescript("lang", "py", written, form);
+            let judged = judge_reply(ban("lang", target, kind), std_reply(&part), &part);
+            if judged.0 != expected {
+                wrong.push(format!(
+                    "{written} / {target} ({kind}): {judged:?}, {expected}"
+                ));
             }
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
-    assert!(
-        weakened >= 8 && fails >= 8,
-        "weakened {weakened}, FAIL {fails}"
-    );
 }
 
-/// Q20: a TypeScript reply without the compiler's list cannot show that a name is no builtin.
-#[test]
-fn a_missing_builtin_list_never_proves_that_a_name_is_no_builtin() {
-    let inside = ("foo", Form::External);
-    let outside = ("zzz_other", Form::External);
-    let listed = judge_case("foo", inside, outside, Listed::Compiler);
-    assert_eq!(words(&listed), ["PASS", "UNKNOWN", "PASS"]);
-    let missing = judge_case("foo", inside, outside, Listed::Missing);
-    assert_eq!(words(&missing), ["UNKNOWN", "UNKNOWN", "UNKNOWN"]);
-    assert!(
-        forms_cause(&missing[0].1) && forms_cause(&missing[2].1),
-        "{missing:?}"
-    );
-}
-
-/// Scope of the hold (lead condition 4): a rule that cannot read a TypeScript library gets no
-/// hold, although a TypeScript part imports the builtin `events` outside its sources.
+/// Scope of the reading (lead condition 4 of #3070): a rule that cannot read a TypeScript
+/// library stays PASS, although a TypeScript part imports the builtin `events` outside its sources.
 #[test]
 fn the_hold_applies_only_where_the_rule_reads_the_language() {
     let typescript_out = typescript("other", "rs", "events", Form::Builtin);
@@ -330,22 +310,6 @@ fn the_hold_applies_only_where_the_rule_reads_the_language() {
     assert_eq!(judged[0].0, "PASS", "{judged:?}");
     // Control: the same system read as npm is no PASS.
     assert_ne!(judged[1].0, "PASS", "{judged:?}");
-}
-
-/// Admission (owner condition of 20:00): only a language with several written forms of a builtin
-/// can state the list.
-#[test]
-fn admission_refuses_a_builtin_list_for_a_language_with_one_form() {
-    let mut python = std_reply(&python_importing("toml"));
-    python.facts.builtin_modules = vec!["events".to_owned()];
-    let refused = archkeel_admission::ingest_typed(python).map(|_| ());
-    assert_eq!(
-        refused,
-        Err("builtin modules for a language with one written form of a builtin".to_owned())
-    );
-    let typescript = std_reply(&typescript("lang", "py", "foo", Form::External));
-    assert!(!typescript.facts.builtin_modules.is_empty());
-    assert!(archkeel_admission::ingest_typed(typescript).is_ok());
 }
 
 /// Owner check of 24 December 2026, 20:55 (`scope_out` of probe 9): the sources use no library
@@ -408,24 +372,15 @@ fn a_rule_without_an_allowed_source_fails_for_a_use_in_any_language() {
 }
 
 /// Counter-example (c) of the lead, 24 December 2026: sources of Rust and TypeScript, and only the
-/// TypeScript builtin `events` is imported inside them. The rule names one library, but one written
-/// form cannot prove that the other forms are absent: UNKNOWN through the #3085 hold, never PASS.
+/// TypeScript builtin `events` is imported inside them. The rule names one library. The evidence
+/// names each written form, so no other form can hide (#3088): PASS, not the UNKNOWN of the #3085 hold.
 #[test]
-fn sources_of_two_languages_keep_the_hold_of_a_builtin_with_several_forms() {
-    let parts = [
-        RUST_TEMPFILE,
-        typescript("lang", "py", "events", Form::Builtin),
-    ];
-    let (word, holds) = judge_rules(
-        vec![scope_rule("events", &["native.a", "lang.a"])],
-        "SCOPE",
-        node("py"),
-        node("rs"),
-        &parts,
-    );
-    let holds: Vec<String> = holds.iter().map(ToString::to_string).collect();
-    assert_eq!(word, "UNKNOWN", "{holds:?}");
-    assert!(forms_cause(&holds), "{holds:?}");
+fn sources_of_two_languages_read_each_form_of_the_one_builtin() {
+    let inside = typescript("lang", "py", "events", Form::Builtin);
+    let scope = scope_rule("events", &["native.a", "lang.a"]);
+    let parts = [RUST_TEMPFILE, inside];
+    let clean = judge_rules(vec![scope], "SCOPE", node("py"), node("rs"), &parts);
+    assert_eq!(clean.0, "PASS", "{:?}", clean.1);
 }
 
 /// Review row `x5` (probe 11): sources of Python and TypeScript, and only npm uses `foo`, inside

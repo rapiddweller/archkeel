@@ -228,7 +228,7 @@ def test_a_planned_owner_is_listed_as_planned_and_owns_no_module(release_core: P
 
 def test_a_builtin_import_is_a_module_edge_and_no_component_edge(release_core: Path) -> None:
     topology = topology_after(release_core, node_import)["topology"]
-    assert [(e["target"], e["resolution"]) for e in topology["edges"]] == [("node:fs", "builtin")]
+    assert [(e["target"], e["resolution"]) for e in topology["edges"]] == [("fs", "builtin")]
     assert topology["component_edges"] == []
 
 

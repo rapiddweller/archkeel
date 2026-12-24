@@ -76,7 +76,6 @@ pub fn typed_reply(
     let mut reply =
         archkeel_wire::typed::assemble(version, collected.head, |sink| collected.plan.write(sink))?;
     reply.facts.excluded_sources = collected.excluded;
-    reply.facts.builtin_modules = compiler::builtin_modules();
     reply.facts.scope_premise = Some(records::premise(collected.bundler).to_owned());
     reply.facts.profile_limits = Some(ProfileLimits {
         dependency_symbols: LimitSupport::Unsupported,

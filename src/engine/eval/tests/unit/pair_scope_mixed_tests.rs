@@ -119,19 +119,6 @@ struct StdPart {
     /// A use of the name comes from a module that the part does not list: the Python import, or a
     /// second Rust written site beside the one of the listed module.
     ghost: bool,
-    /// The builtin list that the reply states (#3085).
-    listed: Listed,
-}
-
-/// The builtin list of a reply of a language with several written forms of a builtin.
-#[derive(Clone, Copy)]
-enum Listed {
-    /// The list of `base_reply`, as the TypeScript collector states it.
-    Compiler,
-    /// No list: a reply that did not come from the linked compiler.
-    Missing,
-    /// A list without the name of any rule of the tests: the reading before #3085.
-    Unrelated,
 }
 
 #[derive(Clone, Copy)]
@@ -160,11 +147,6 @@ fn std_reply(part: &StdPart) -> archkeel_facts::envelope::Reply {
         ],
     );
     reply.facts.validation.standard_library = part.key.to_owned();
-    match part.listed {
-        Listed::Compiler => {}
-        Listed::Missing => reply.facts.builtin_modules.clear(),
-        Listed::Unrelated => reply.facts.builtin_modules = vec!["zzz_unrelated".to_owned()],
-    }
     // A Rust reply reads its imports from the compiler's written sites, not from the import section.
     if let Some(written) = &mut reply.facts.written_sites {
         let sources = if part.ghost {
@@ -190,10 +172,21 @@ fn std_reply(part: &StdPart) -> archkeel_facts::envelope::Reply {
         reply.facts.evidence.push(evidence);
     } else {
         let id = archkeel_facts::ids::FactId::new("IMP-ext");
+        // The TypeScript collector states one canonical name and each written name (#3088).
+        let names = if part.profile == Profile::TypeScript {
+            crate::evidence_scope_tests::node_names(part.imports)
+        } else {
+            Vec::new()
+        };
+        let builtin = names.first().map_or(part.imports, String::as_str);
+        let reached = match part.form {
+            Form::Builtin => builtin.to_owned(),
+            Form::External | Form::Unresolved => part.imports.to_owned(),
+        };
         let target = match part.form {
             Form::Builtin => archkeel_facts::envelope::Target::Builtin {
                 import_id: id,
-                name: part.imports.to_owned(),
+                name: reached.clone(),
             },
             Form::External => archkeel_facts::envelope::Target::External {
                 import_id: id,
@@ -206,15 +199,9 @@ fn std_reply(part: &StdPart) -> archkeel_facts::envelope::Reply {
             },
         };
         crate::evidence_scope_tests::add_import(
-            &mut reply,
-            "IMP-ext",
-            "EVD-ext",
-            &path,
-            &source,
-            part.imports,
-            part.imports,
-            target,
+            &mut reply, "IMP-ext", "EVD-ext", &path, &source, &reached, &reached, target,
         );
+        crate::evidence_scope_tests::state_names(&mut reply, "IMP-ext", None, &names);
     }
     if part.unread {
         crate::evidence_scope_tests::add_whole_scope_gap(&mut reply, "EVD-gap", &path, &module);
@@ -226,11 +213,7 @@ fn std_part(part: &StdPart, canonical: &[u8]) -> Graph {
     std_graph(std_reply(part), part, canonical)
 }
 
-fn std_graph(
-    reply: archkeel_facts::envelope::Reply,
-    part: &StdPart,
-    canonical: &[u8],
-) -> Graph {
+fn std_graph(reply: archkeel_facts::envelope::Reply, part: &StdPart, canonical: &[u8]) -> Graph {
     let ingested = archkeel_admission::ingest_typed(reply).unwrap();
     let standard = part
         .standard
@@ -258,7 +241,6 @@ const RUST_TEMPFILE: StdPart = StdPart {
     form: Form::External,
     unread: false,
     ghost: false,
-    listed: Listed::Compiler,
 };
 
 fn python_importing(package: &'static str) -> StdPart {
@@ -273,7 +255,6 @@ fn python_importing(package: &'static str) -> StdPart {
         form: Form::External,
         unread: false,
         ghost: false,
-        listed: Listed::Compiler,
     }
 }
 
@@ -1000,7 +981,6 @@ fn language_part(language: &Language, imports: &'static str, form: Form) -> StdP
         form,
         unread: false,
         ghost: false,
-        listed: Listed::Compiler,
     }
 }
 
@@ -1089,12 +1069,12 @@ fn standard_rows() -> Vec<LanguageRow> {
     )
 }
 
-/// A builtin of a language that writes a builtin in more than one form (#3085, owner decision
-/// of 24 December 2026, 19:45): never PASS, FAIL stays FAIL.
+/// A builtin of a language that writes a builtin in more than one form. The evidence states each
+/// written name (#3088), so the rule reads as for the builtin of another language.
 fn several_forms_rows() -> Vec<LanguageRow> {
     use Form::Builtin;
     rows_of(
-        ["UNKNOWN", "FAIL", "UNKNOWN", "UNKNOWN", "UNKNOWN", "FAIL"],
+        ["PASS", "FAIL", "UNKNOWN", "UNKNOWN", "PASS", "FAIL"],
         vec![(
             "typescript events (builtin)",
             TYPESCRIPT,

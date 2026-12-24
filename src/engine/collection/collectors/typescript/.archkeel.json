@@ -133,7 +133,7 @@
         },
         {
           "type": "Facts",
-          "members": ["capabilities", "evidence", "excluded_sources", "files", "http_gets", "page_loads", "profile_limits", "limitations", "scope_premise", "sections", "builtin_modules"]
+          "members": ["capabilities", "evidence", "excluded_sources", "files", "http_gets", "page_loads", "profile_limits", "limitations", "scope_premise", "sections"]
         },
         {
           "type": "Record",

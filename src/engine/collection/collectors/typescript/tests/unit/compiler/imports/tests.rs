@@ -5,7 +5,7 @@
 use archkeel_source::test_tree::Tree;
 
 use crate::compiler::inputs::{Mode, Request};
-use crate::compiler::{Output, Scan, inspect, work};
+use crate::compiler::{Output, Scan, builtin_names, inspect, work};
 
 use crate::imports::Resolution as Target;
 
@@ -445,4 +445,62 @@ fn a_package_export_pattern_resolves_one_plain_capture_for_each_condition() {
     assert!(matches!(&imports[0].target, Target::External { package } if package == "pkg"));
     assert!(matches!(&imports[1].target, Target::External { package } if package == "pkg"));
     assert!(matches!(&imports[2].target, Target::Unresolved { .. }));
+}
+
+#[test]
+fn a_builtin_has_one_canonical_name_and_states_each_written_name() {
+    for (written, names) in [
+        ("events", vec!["events", "node:events"]),
+        ("node:events", vec!["events", "node:events"]),
+        ("fs/promises", vec!["fs/promises", "node:fs/promises"]),
+        ("node:fs/promises", vec!["fs/promises", "node:fs/promises"]),
+        // Only the form with the prefix exists: `test` is another module.
+        ("node:test", vec!["node:test"]),
+        ("node:sqlite", vec!["node:sqlite"]),
+        ("test", vec![]),
+        ("sqlite", vec![]),
+        ("node:unknown", vec![]),
+        ("eventsource", vec![]),
+    ] {
+        assert_eq!(builtin_names(written), names, "{written}");
+    }
+}
+
+#[test]
+fn an_installed_package_takes_only_the_bare_name_of_a_builtin() {
+    let scan = scan(&[
+        (
+            "tsconfig.json",
+            r#"{"compilerOptions":{"module":"nodenext","moduleResolution":"nodenext"}}"#,
+        ),
+        (
+            "app.ts",
+            "import 'events';\nimport 'node:events';\nimport 'node:fs';\nimport 'fs';",
+        ),
+        (
+            "node_modules/events/package.json",
+            r#"{"name":"events","main":"./events.js","types":"./events.d.ts"}"#,
+        ),
+        ("node_modules/events/events.js", "exports.once = 1;"),
+        (
+            "node_modules/events/events.d.ts",
+            "export declare const once: number;",
+        ),
+    ]);
+    let app = scan
+        .files
+        .iter()
+        .find(|file| file.path == "app.ts")
+        .unwrap();
+    let target = |name| {
+        let row = |row: &&crate::imports::Import| row.specifier.as_deref() == Some(name);
+        &app.imports.iter().find(row).unwrap().target
+    };
+    assert!(matches!(target("events"), Target::External { package } if package == "events"));
+    for (written, canonical) in [("node:events", "events"), ("node:fs", "fs"), ("fs", "fs")] {
+        assert!(
+            matches!(target(written), Target::Builtin { name } if name == canonical),
+            "{written}"
+        );
+    }
 }

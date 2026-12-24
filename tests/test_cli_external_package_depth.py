@@ -40,8 +40,13 @@ def ban(source: str, target: str, **fields: Any) -> dict[str, Any]:
 
 def check(result: dict[str, Any], expected: list[tuple[dict[str, Any], str]]) -> None:
     found = statuses(result)
-    assert {r["id"]: found[r["id"]] for r, _ in expected} == {r["id"]: s for r, s in expected}
     reasons = result["frame"]["explained"]
+    wrong = [
+        f"{r['id']} ({r['kind']}): {found[r['id']]}, expected {status}: {reasons.get(r['id'])}"
+        for r, status in expected
+        if found[r["id"]] != status
+    ]
+    assert not wrong, "\n".join(wrong)
     unknown = [r["id"] for r, status in expected if status == "UNKNOWN"]
     assert all(REASON in reasons[name] for name in unknown), reasons
 
@@ -187,5 +192,32 @@ def test_a_python_import_names_its_target_in_two_parts(
         (ban("app.whole", "tokoi"), "PASS"),
     ]
     root = project(tmp_path, "python", files, rules=[r for r, _ in expected])
+    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
+    check(run("validate", "--root", str(root))[1], expected)
+
+
+def test_a_node_builtin_is_one_module_in_each_written_form(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    options = {"module": "nodenext", "moduleResolution": "nodenext", "strict": True, "types": []}
+    files: dict[str, str | bytes] = {
+        "tsconfig.json": json.dumps({"compilerOptions": options, "include": ["src"]}),
+        "package.json": json.dumps({"name": "fixture", "type": "module"}),
+        "src/prefix.ts": 'import "node:fs/promises";\nexport const y = 1;\n',
+        "src/bare.ts": 'import "fs";\nexport const y = 1;\n',
+        "src/tested.ts": 'import "node:test";\nexport const y = 1;\n',
+    }
+    prefix, bare, tested = (f"app.src.{name}_x2e_ts" for name in ("prefix", "bare", "tested"))
+    expected = [
+        (ban(prefix, "fs/promises"), "FAIL"),
+        (ban(prefix, "node:fs/promises"), "FAIL"),
+        (ban(prefix, "node:fs"), "FAIL"),
+        (ban(prefix, "events"), "PASS"),
+        (ban(bare, "node:fs"), "FAIL"),
+        (ban(bare, "node:fs/promises"), "UNKNOWN"),
+        (ban(tested, "node:test"), "FAIL"),
+        (ban(tested, "test"), "PASS"),
+    ]
+    root = project(tmp_path, "typescript", files, rules=[r for r, _ in expected])
     monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
     check(run("validate", "--root", str(root))[1], expected)

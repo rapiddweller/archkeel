@@ -23,7 +23,6 @@ const PYTHON_PART: StdPart = StdPart {
     form: Form::External,
     unread: false,
     ghost: false,
-    listed: Listed::Compiler,
 };
 
 const NPM_PART: StdPart = StdPart {
@@ -258,18 +257,7 @@ fn reply_with(imports: &[(&str, &str, Option<&str>)]) -> Reply {
             PackageName::new(package).as_str(),
             typed,
         );
-        for section in &mut reply.facts.sections {
-            let Section::Imports(records) = section else {
-                continue;
-            };
-            for record in records.iter_mut().filter(|r| r.id.as_str() == id) {
-                if let archkeel_facts::ImportFact::Import(data) = &mut record.data {
-                    data.symbol = symbol.map(str::to_owned);
-                    data.binding = symbol.map(str::to_owned);
-                    data.symbols_known = true;
-                }
-            }
-        }
+        crate::evidence_scope_tests::state_names(&mut reply, &id, *symbol, &[]);
     }
     reply
 }
@@ -316,19 +304,120 @@ fn a_scope_rule_reads_the_imported_name_and_the_open_import() {
     }
 }
 
-/// `complete_external_scope` accepts an import that a rule names by its path, and only that one.
+/// The imported name declares no library for `complete_external_scope`: `cloud` can be a function of
+/// `google/__init__.py`. Each form keeps its verdict from before #3088.
 #[test]
-fn a_declared_part_does_not_declare_its_package() {
-    for (symbol, expected) in [
-        (Some("cloud"), "PASS"),
-        (Some("auth"), "FAIL"),
-        (None, "FAIL"),
+fn an_imported_name_declares_no_library_for_the_complete_scope() {
+    let import = |symbol| ("pyapp.a", "google", symbol);
+    for imports in [
+        // `from google import cloud`, also with `as x`: the evidence states the same name.
+        vec![import(Some("cloud"))],
+        vec![import(Some("cloud")), import(Some("auth"))],
+        vec![import(Some("auth"))],
+        vec![import(Some("*"))],
+        vec![import(None)],
     ] {
-        let reply = reply_with(&[("pyapp.a", "google", symbol)]);
-        let rules = json!([
-            scope_rule("google.cloud", &["pyapp"]),
-            rule("ALL", "complete_external_scope", json!({"source": "pyapp"})),
-        ]);
-        assert_eq!(judge_all(rules, "ALL", reply, &PYTHON_PART).0, expected);
+        let reply = reply_with(&imports);
+        assert_eq!(complete_beside_google_cloud(reply), "FAIL", "{imports:?}");
+    }
+    let unresolved = StdPart {
+        imports: "google",
+        form: Form::Unresolved,
+        ..PYTHON_PART
+    };
+    let reply = reply_of(&unresolved, Some("cloud"));
+    assert_ne!(complete_beside_google_cloud(reply), "PASS");
+    let whole = reply_with(&[("pyapp.a", "google.cloud", None)]);
+    assert_eq!(complete_beside_google_cloud(whole), "PASS");
+}
+
+/// The word of `complete_external_scope` beside a rule that declares `google.cloud`.
+fn complete_beside_google_cloud(reply: Reply) -> String {
+    let rules = json!([
+        scope_rule("google.cloud", &["pyapp"]),
+        rule("ALL", "complete_external_scope", json!({"source": "pyapp"})),
+    ]);
+    judge_all(rules, "ALL", reply, &PYTHON_PART).0
+}
+
+/// The word of a rule on `name` without `ecosystem`. `native.a` is allowed and uses the crate
+/// `inside`; the TypeScript module `other.a` imports `outside`.
+fn rust_rule(name: &str, inside: &'static str, outside: &'static str, form: Form) -> String {
+    let rust = StdPart {
+        imports: inside,
+        ..RUST_TEMPFILE
+    };
+    let typescript = StdPart {
+        namespace: "other",
+        imports: outside,
+        form,
+        ..NPM_PART
+    };
+    let rules = vec![scope_rule(name, &["native.a"])];
+    judge_rules(rules, "SCOPE", node("py"), node("rs"), &[rust, typescript]).0
+}
+
+/// A rule without `ecosystem` can mean the library of each ecosystem that uses its name (owner, 24
+/// December 2026, 20:45), also when its sources are Rust modules only.
+#[test]
+fn a_rust_rule_without_an_ecosystem_reads_the_typescript_uses_of_its_name() {
+    use Form::{Builtin, External};
+    let mut wrong = Vec::new();
+    for (name, inside, outside, form, expected) in [
+        ("events", "events", "node:events", Builtin, "FAIL"),
+        ("events", "events", "events", Builtin, "FAIL"),
+        ("events", "events", "events", External, "FAIL"),
+        ("serdex", "serdex", "serdex", External, "FAIL"),
+        // Only the TypeScript part uses the name: the rule names no Rust import.
+        ("serdex", "serde", "serdex", External, "UNKNOWN"),
+        // Control: another name.
+        ("serde", "serde", "serdex", External, "PASS"),
+        ("events", "events", "node:fs", Builtin, "PASS"),
+    ] {
+        let found = rust_rule(name, inside, outside, form);
+        if found != expected {
+            wrong.push(format!(
+                "{name}: {inside} / {outside}: {found}, expected {expected}"
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// The TypeScript import writes `events` and resolves to the package `alias`. At run time it can load
+/// the built-in module, which the rule without `ecosystem` can mean.
+#[test]
+fn a_rust_rule_without_an_ecosystem_is_open_for_a_possible_typescript_use() {
+    let rust = StdPart {
+        imports: "events",
+        ..RUST_TEMPFILE
+    };
+    let typescript = StdPart {
+        namespace: "other",
+        imports: "alias",
+        ..NPM_PART
+    };
+    let mut reply = std_reply(&typescript);
+    let names = crate::evidence_scope_tests::node_names("events");
+    crate::evidence_scope_tests::state_names(&mut reply, "IMP-ext", None, &names);
+    for (ecosystem, expected) in [(None, "UNKNOWN"), (Some("cargo"), "PASS")] {
+        let mut scope = scope_rule("events", &["native.a"]);
+        if let Some(ecosystem) = ecosystem {
+            scope["ecosystem"] = json!(ecosystem);
+        }
+        let mut root = node("sys");
+        root["rules"] = json!([scope]);
+        let bytes = root.to_string().into_bytes();
+        let tree = tree(&[("", root), ("py", node("py")), ("rs", node("rs"))]).unwrap();
+        let graphs = vec![
+            std_part(&rust, &bytes),
+            std_graph(reply.clone(), &typescript, &bytes),
+        ];
+        let graph = Graph::join(graphs).unwrap();
+        let model = Model::of_directories(tree.comparison(), graph, None)
+            .map_err(|error| error.1)
+            .unwrap();
+        let outcomes = crate::evaluate(&model, None);
+        assert_eq!(verdict(&outcomes, "SCOPE").0, expected, "{ecosystem:?}");
     }
 }

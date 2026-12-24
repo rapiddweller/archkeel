@@ -160,8 +160,7 @@
             "source_call_candidates",
             "validation",
             "written_sites",
-            "analysis_capabilities",
-            "builtin_modules"
+            "analysis_capabilities"
           ]
         },
         {

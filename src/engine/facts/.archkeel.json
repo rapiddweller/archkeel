@@ -1141,6 +1141,7 @@
             "source_member_binding_static",
             "symbol_visibility",
             "binding_operation",
+            "builtin_names",
             "withheld",
             "statement"
           ]
@@ -3571,12 +3572,6 @@
           }
         },
         {
-          "name": "builtin_modules",
-          "type": {
-            "list": "text"
-          }
-        },
-        {
           "name": "owned_files",
           "type": {
             "list": "OwnedFile"
@@ -4597,6 +4592,12 @@
           "type": {
             "optional": "bool"
           }
+        },
+        {
+          "name": "builtin_names",
+          "type": {
+            "list": "text"
+          }
         }
       ]
     },
@@ -4907,9 +4908,6 @@
         },
         {
           "name": "written_sites_required"
-        },
-        {
-          "name": "several_builtin_forms"
         },
         {
           "name": "public_symbols"

@@ -351,13 +351,21 @@ values of the field (for example `"cargo", "pypi"`), and names the field `ecosys
 make the rule exact. A rule whose sources have two languages names one library when only one
 ecosystem uses the name and the sources include that ecosystem. Then it governs that library.
 
-A TypeScript or JavaScript builtin has more than one written form: `events` and `node:events`,
-`fs` and `fs/promises`. A rule that names such a builtin is never PASS when it can read a
-TypeScript library: the name cannot show that the other forms are absent. It reads UNKNOWN with
-this cause; FAIL stays FAIL (#3085, owner decisions of 24 December 2026, 19:45 and 20:00). The
-builtin list of the TypeScript compiler decides which names are builtins, also when only an npm
-package of the name is imported. A rule with `ecosystem` `pypi` or `cargo`, or with sources in
-another language only, is not affected. No rule form closes it today.
+A rule on a name outside the project reads PASS only when the evidence can show that name (#3088).
+This applies to `external_dependency_scope`, to `forbidden_dependency` with
+`target_kind: "import_namespace"`, and to a `module` target that no scanned module matches.
+
+| The import names | Example: import / rule target | Result |
+|---|---|---|
+| The target or a part of it | `from os import path` / `os.path` | FAIL outside the allowed sources |
+| A module or package above the target | `import os` / `os.path`; crate `std` / `std.process`; `lib` / `lib/deep` | UNKNOWN |
+| A built-in name that resolves to a package or a project file | npm `events` / `node:events` | UNKNOWN |
+| Something else | `serde` / `tokio` | no effect on PASS |
+
+A Node built-in is one module in each written form. `events` and `node:events` are the same target,
+and `fs/promises` is a part of `fs` (#3085). A module that exists only with the prefix, for example
+`node:test`, keeps the prefix. An `external_dependency_scope` rule without `ecosystem` reads these
+relations in each ecosystem.
 
 An exception entry that no subject of its rule uses is a named defect
 ([AD-1070](architecture/decisions/ad-1070-an-exception-entry-that-no-subject-uses-is-a-named-gap.md)).

@@ -30,6 +30,28 @@ Each rule below is UNKNOWN, with the stated reason, when its subject is absent.
    `setattr(f, "__code__", c)` give the same gap. `co_consts` and `co_names` are not scalar
    fields: they can hold a nested code object.
 
+## Draft amendment (#3088): the evidence must be able to show the target
+
+This text is a draft. The owner decides it.
+
+A rule on a name outside the project compares each judged import with its target:
+
+- The import names the target or a part of it: a use, so FAIL outside the allowed sources.
+- The import ends above the target, or writes a built-in name that resolves to something else: a use is
+  possible, so UNKNOWN with the reason.
+- The import names something else: it proves nothing against PASS.
+
+Model states how far the evidence names a target (`ObservedName`). One Eval module compares the names
+(`eval/src/observable.rs`) and reads no language. A name that no import uses keeps PASS, because the
+absence is proven. The consequence for Rust: a ban below `std` is UNKNOWN for each source that names `std`.
+
+`complete_external_scope` does not use this comparison. `from google import cloud` does not prove the library
+`google.cloud`, because `cloud` can be a function of `google`. The import stays undeclared, so FAIL.
+
+Known limit, Dart: a ban on a name directly below an imported library (`dart.io.x`) is UNKNOWN. Before, it was
+PASS. The evidence does not mark that a Dart import names the whole library, and a language branch in Model or Eval
+is not justified for it.
+
 ## Rejected
 
 - A table that maps `PyYAML` to `yaml`: the contract does not state it, and a wrong entry gives

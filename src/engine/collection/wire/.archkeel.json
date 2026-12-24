@@ -46,8 +46,7 @@
             "type_shapes",
             "uncertain_reexports",
             "validation",
-            "written_sites",
-            "builtin_modules"
+            "written_sites"
           ]
         },
         {

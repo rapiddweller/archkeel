@@ -14,6 +14,7 @@ use archkeel_facts::vocab::{Area, EvidenceClass, Kind};
 use archkeel_facts::{GapFact, ImportFact, Record};
 use serde::Serialize;
 
+use crate::compiler::builtin_names;
 use crate::records::{Place, Plan};
 use crate::runtime::Operation;
 
@@ -255,6 +256,7 @@ impl Import {
             module_level_import: self.module_level,
             reexport_chain,
             route_complete: self.route_complete,
+            builtin_names: builtin_names(&specifier),
             ..ImportData::statement()
         };
         targets.push(target);

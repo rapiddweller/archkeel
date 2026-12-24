@@ -13,8 +13,9 @@
 
 use archkeel_contract::{ForbiddenDependency, SiblingIsolation};
 use archkeel_model::{in_scope, shortest_import_chains, Import, Model, Producer};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
+use crate::observable::{Open, Relation, Target};
 use crate::selection::{dependency_sides, unused_entries, UnusedAllowance};
 
 /// Select imports before applying `allowed_sources`. `None` means the binding is unproven.
@@ -23,8 +24,8 @@ pub(crate) fn named_imports<'m>(
     rule: &ForbiddenDependency,
 ) -> Vec<(&'m Import, Option<bool>)> {
     let [sources, targets] = dependency_sides(rule);
+    let outside = Target::forbidden(model, rule);
     let graph = model.graph();
-    let trusted = graph.settings().producer() == Producer::Trusted;
     let target = rule
         .target_symbol()
         .as_deref()
@@ -51,16 +52,17 @@ pub(crate) fn named_imports<'m>(
         .iter()
         .filter(|import| {
             sources.matches(import.source_module())
-                && (targets.matches(import.target_module())
+                && (outside.relation(import) == Relation::Inside
                     || origins.contains(import.id())
                     || candidates.contains(import.id()))
-                && !(import.under_type_checking() && !rule.include_type_checking())
-                // Only a linked reply distinguishes a written name from an inferred receiver.
-                && (!rule.source_symbol_only() || trusted && import.written_name())
+                && examined(model, rule, import)
         })
         .map(|import| {
             // AD-434: named type publication does not lift dependency symbol limits.
             let named = target.map_or(Some(true), |(symbol, renamed)| {
+                if outside.through_symbol(import) {
+                    return None;
+                }
                 names_symbol(import, symbol, renamed).filter(|&matches| {
                     matches
                         || !candidates.contains(import.id())
@@ -71,6 +73,48 @@ pub(crate) fn named_imports<'m>(
             (import, named)
         })
         .collect()
+}
+
+/// Whether the options of the rule keep this import.
+fn examined(model: &Model, rule: &ForbiddenDependency, import: &Import) -> bool {
+    let trusted = model.graph().settings().producer() == Producer::Trusted;
+    !(import.under_type_checking() && !rule.include_type_checking())
+        // Only a linked reply distinguishes a written name from an inferred receiver.
+        && (!rule.source_symbol_only() || trusted && import.written_name())
+}
+
+/// The sources that can use the target through an import that does not name it, each with the
+/// reason (#3088). With `indirect`, a source that reaches such an import counts too.
+pub(crate) fn open_sources<'m>(
+    model: &'m Model,
+    rule: &ForbiddenDependency,
+) -> BTreeMap<&'m str, BTreeSet<Open>> {
+    let [sources, _] = dependency_sides(rule);
+    let target = Target::forbidden(model, rule);
+    let mut ends: BTreeMap<Open, BTreeSet<&str>> = BTreeMap::new();
+    let mut open: BTreeMap<&str, BTreeSet<Open>> = BTreeMap::new();
+    for import in model.graph().imports() {
+        let Relation::Possible(cause) = target.relation(import) else {
+            continue;
+        };
+        ends.entry(cause).or_default().insert(import.id());
+        if sources.matches(import.source_module()) && examined(model, rule, import) {
+            open.entry(import.source_module())
+                .or_default()
+                .insert(cause);
+        }
+    }
+    if *rule.indirect() {
+        for (cause, ends) in &ends {
+            let type_checking = *rule.include_type_checking();
+            for source in
+                shortest_import_chains(model.graph(), sources, ends, type_checking).into_keys()
+            {
+                open.entry(source).or_default().insert(*cause);
+            }
+        }
+    }
+    open
 }
 
 /// True when an import that the scan cannot resolve can come from a module below `scope`. The
@@ -88,12 +132,14 @@ pub(crate) fn unused_dependency_allowances(
     model: &Model,
     rule: &ForbiddenDependency,
     imports: &[(&Import, Option<bool>)],
-    chains: &std::collections::BTreeMap<&str, Vec<&Import>>,
+    chains: &BTreeMap<&str, Vec<&Import>>,
+    open: &BTreeMap<&str, BTreeSet<Open>>,
 ) -> Vec<UnusedAllowance> {
     let used = |entry: &str| {
         unresolved(model, entry)
             || imports.iter().any(|(i, _)| i.source_module() == entry)
             || chains.contains_key(entry)
+            || open.contains_key(entry)
     };
     let unused = rule
         .allowed_sources()
@@ -110,28 +156,24 @@ pub(crate) fn unused_dependency_allowances(
 pub(crate) fn forbidden_chains<'m>(
     model: &'m Model,
     rule: &ForbiddenDependency,
-) -> std::collections::BTreeMap<&'m str, Vec<&'m Import>> {
-    let [sources, targets] = dependency_sides(rule);
-    shortest_import_chains(
-        model.graph(),
-        sources,
-        targets,
-        *rule.include_type_checking(),
-    )
+) -> BTreeMap<&'m str, Vec<&'m Import>> {
+    let [sources, _] = dependency_sides(rule);
+    let target = Target::forbidden(model, rule);
+    let ends = (model.graph().imports().iter())
+        .filter(|import| target.relation(import) == Relation::Inside)
+        .map(Import::id)
+        .collect();
+    shortest_import_chains(model.graph(), sources, &ends, *rule.include_type_checking())
 }
 
 /// Whether any observation names or declares `symbol` on the selected target side.
-pub(crate) fn target_symbol_observed(
-    model: &Model,
-    targets: &crate::selection::Selection<'_>,
-    symbol: &str,
-) -> bool {
+pub(crate) fn target_symbol_observed(model: &Model, target: Target<'_>, symbol: &str) -> bool {
     let renamed = model.graph().renamed(symbol);
     let imported = model.graph().imports().iter().any(|import| {
-        targets.matches(import.target_module())
+        target.relation(import) == Relation::Inside
             && names_symbol(import, symbol, renamed) != Some(false)
     });
-    imported || model.graph().declared(*targets, symbol)
+    imported || model.graph().declared(target.names(), symbol)
 }
 
 /// Whether an import names the item `symbol` (AD-668): by its own name, or by a re-export whose

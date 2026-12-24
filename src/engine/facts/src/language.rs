@@ -141,16 +141,6 @@ impl Language {
         )
     }
 
-    /// A built-in module of the language has more than one written form, for example `events`
-    /// and `node:events` or `fs` and `fs/promises`: one name cannot prove that the module is
-    /// not used in another form (#3085).
-    pub fn several_builtin_forms(self) -> bool {
-        match self {
-            Self::TypeScript => true,
-            Self::Python | Self::Dart | Self::Rust | Self::Java | Self::Kotlin => false,
-        }
-    }
-
     /// The language name for the catalogue.
     pub fn as_str(self) -> &'static str {
         match self {

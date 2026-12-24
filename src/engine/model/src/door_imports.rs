@@ -72,6 +72,7 @@ pub(super) fn declared(
         evidence,
         unbound_type: false,
         selected_impl: false,
+        naming: crate::imports::Naming::default(),
         reexport: false,
     }
 }

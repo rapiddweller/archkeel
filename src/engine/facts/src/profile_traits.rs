@@ -65,8 +65,6 @@ pub struct AnalysisCapabilities {
     pub live_call_facts: bool,
     /// Whether door rules require a compiler written-site inventory.
     pub written_sites_required: bool,
-    /// Whether a built-in module has more than one written form (`Language::several_builtin_forms`).
-    pub several_builtin_forms: bool,
     /// Whether marker-6 enforces typed attribute access and literal comparisons by default.
     pub construct_defaults: bool,
     /// Whether a use through a module binding gets a separate row.
@@ -123,7 +121,6 @@ impl Profile {
             symbol_sites: self.symbol_sites(),
             live_call_facts: matches!(self, Self::Python),
             written_sites_required: language.written_sites_required(),
-            several_builtin_forms: language.several_builtin_forms(),
             construct_defaults: language.construct_defaults(),
             namespace_uses: self.namespace_uses_recorded(),
             import_call_names_namespace: matches!(self, Self::TypeScript),
