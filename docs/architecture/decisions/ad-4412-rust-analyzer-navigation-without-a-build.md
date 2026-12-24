@@ -258,3 +258,31 @@ symbol of a code index or `source_call_limitations`.
   cycles); `archkeel validate --system --config src/archkeel/archkeel.toml --json` keeps all
   verdicts, `87` rules, `65` gaps and `0` violations identical to `df0d68334`. `httpx` baseline
   `validate` and `mcp` outputs are equal.
+
+## Amendment: the code index keeps the written links (#3086)
+
+**Status.** Proposed. The owner approved the plan on 24 December 2026.
+
+**Reason.** A scan without a code index resolves the written path of a call. The code index skipped
+this step and recorded the same call as unresolved. That row then replaced the linked row of the
+project scan. Without rust-analyzer, a session lost each Rust link when the code index was ready.
+
+1. **One resolver.** `written_paths.rs` decides which function a written path names. Both scans use
+   it, so both give the same witness for the same source. The code index also reads test code.
+2. **The better answer wins.** The code index can see source that the project scan leaves out, for
+   example a `#[cfg(test)]` parameter that hides a function. Then its open call replaces the link.
+   Report does not protect the replaced link.
+3. **A contradiction opens the call.** rust-analyzer sets no written target (decision 4). It can
+   contradict one. When it names one other scanned function, Report stores the call without a target,
+   as `unknown`, with the reason. Report sees both declarations. When it names a definition outside
+   the scan, a definition that is not one scanned function, or several definitions, Report has no
+   declaration to compare. Then the collector withdraws the written target and names the cause.
+   `no definition` is no contradiction.
+4. **Compiler evidence stays first.** A site with a compiler fact or a compiler gap gets no written
+   target. Item 5 of [AD-4411](ad-4411-keep-conflicting-rust-compiler-call-candidates.md) now applies
+   only to a call without a written target.
+
+No verdict changes: a verification scan has no code index, and its resolver is the same code.
+
+**Tests.** `written_paths_tests.rs`, `analyzer_written_tests.rs`, `code_store_conflict_tests.rs` and
+`test_the_code_index_keeps_written_links_without_rust_analyzer`.

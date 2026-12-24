@@ -2,10 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Direct lexical calls to module functions: inside one crate target, and into the library of
-//! the reason when a call names a function of another crate (AD-3425).
-
-use std::collections::BTreeMap;
+//! The record of each written call, and the match of its written operation with its callee.
 
 use archkeel_facts::data::CallData;
 use archkeel_facts::identity::{stable_id, Part};
@@ -13,139 +10,50 @@ use archkeel_facts::ids::{EvidenceId, FactId, ModuleName};
 use archkeel_facts::nested::{CallOperation, WrittenCallTarget};
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::{Area, EvidenceClass, Status};
-use archkeel_facts::{CallFact, Record, SymbolFact};
+use archkeel_facts::{CallFact, Record};
 
 use crate::builder::Builder;
-use crate::definitions::{Call, Definition, Form, Owner};
-use crate::resolve::{classify, Found, Named};
-use crate::scan::{Site, Via};
+use crate::definitions::Call;
 use crate::site::call_line_matches;
-use crate::symbols::{id, item_name};
+use crate::symbols::id;
 use crate::tree::Module;
 use crate::workspace::Workspace;
-
-struct Function<'a> {
-    module: &'a Module,
-    definition: &'a Definition,
-    name: String,
-}
-
-fn inherent_methods<'a>(module: &'a Module, call: &Call) -> Option<(Function<'a>, Function<'a>)> {
-    let proof = call.self_method.as_ref()?;
-    if module.gated || !module.scan.has_exact_item(&call.scope, &proof.type_name) {
-        return None;
-    }
-    let mut types = module.scan.definitions.iter().filter(|definition| {
-        definition.owner == Owner::Module
-            && definition.scope == call.scope
-            && definition.name == proof.type_name
-            && matches!(definition.form, Form::Struct | Form::Enum | Form::Alias)
-    });
-    let ty = types.next()?;
-    if types.next().is_some() || !matches!(ty.form, Form::Struct | Form::Enum) {
-        return None;
-    }
-    let type_path = item_name(&module.module, ty);
-    let definition = |site: &Site| {
-        let def = module.scan.definitions.iter().find(|def| {
-            def.form == Form::Function
-                && def.receiver
-                && def.scope == call.scope
-                && def.site == *site
-                && matches!(&def.owner, Owner::Impl(Some(ty)) if ty == &proof.type_name)
-        })?;
-        Some(Function {
-            module,
-            definition: def,
-            name: format!("{type_path}.{}", def.name),
-        })
-    };
-    Some((definition(&proof.source)?, definition(&proof.target)?))
-}
-
-type Functions<'a> = BTreeMap<(usize, String, String), Function<'a>>;
-type Uses<'a> = BTreeMap<(&'a [String], &'a str), Option<&'a [String]>>;
+use crate::written_paths::{qualified, rooted, Function, ModulePaths, Resolution};
 
 impl Builder {
     pub(crate) fn calls(&mut self, workspace: &Workspace, modules: &[Module]) {
-        let unique = self
-            .symbols
-            .iter()
-            .filter_map(|symbol| match symbol.payload() {
-                SymbolFact::Function(data) if data.source_binding_unique == Some(true) => {
-                    Some(FactId::as_str(symbol.fact_id()))
-                }
-                _ => None,
-            })
-            .collect::<std::collections::BTreeSet<_>>();
-        let functions: Functions<'_> = modules
-            .iter()
-            .filter(|module| !module.gated)
-            .flat_map(|module| functions_in(module, &unique))
-            .collect();
-        let mut module_counts = BTreeMap::new();
+        let paths = self.written_paths(workspace, modules);
         for module in modules {
-            *module_counts.entry(module.module.as_str()).or_insert(0) += 1;
-        }
-        for module in modules {
-            let uses = direct_uses(module);
-            let unique_root = module_counts.get(module.target.as_str()) == Some(&1);
+            let names = paths.of(module);
             for call in module.scan.call_sites() {
-                self.call(module, call, (&functions, &uses, workspace), unique_root);
+                self.call(&names, call, &names.resolve(call));
             }
         }
         self.calls.sort_by(|a, b| a.fact_id().cmp(b.fact_id()));
     }
 
-    fn call(
-        &mut self,
-        module: &Module,
-        call: &Call,
-        (functions, uses, workspace): (&Functions<'_>, &Uses<'_>, &Workspace),
-        unique_root: bool,
-    ) {
-        let scope = qualified(&module.module, &call.scope);
-        let methods = inherent_methods(module, call);
-        let owner = methods
-            .as_ref()
-            .map(|(source, _)| source.name.clone())
-            .or_else(|| {
-                call.owner
-                    .as_ref()
-                    .map(|(name, _)| format!("{scope}.{name}"))
-            });
-        let source = methods.as_ref().map(|(source, _)| source).or_else(|| {
-            owner
-                .as_ref()
-                .and_then(|name| functions.get(&key(module, name.clone())))
-        });
-        let target = match &methods {
-            Some((_, target)) => Ok(target),
-            None if call.self_method.is_some() => {
-                Err("The inherent impl has no unique local nominal type")
-            }
-            None => target(module, call, (&scope, source), (functions, uses, workspace)),
-        };
-        let (status, targets, reason) = match target {
-            Ok(found) => (Status::Resolved, vec![found.name.clone()], None),
-            Err(reason) => (Status::Unresolved, Vec::new(), Some(reason.to_owned())),
+    pub(crate) fn call(&mut self, names: &ModulePaths<'_>, call: &Call, found: &Resolution<'_>) {
+        let module = names.module;
+        let (status, targets, reason) = match &found.target {
+            Ok(target) => (Status::Resolved, vec![target.name.clone()], None),
+            Err(reason) => (Status::Unresolved, Vec::new(), Some((*reason).to_owned())),
         };
         let mut data = CallData::new(
             call.expression.clone(),
-            (ModuleName::new(&module.module), owner.unwrap_or(scope)),
+            (ModuleName::new(&module.module), found.owner.clone()),
             status,
             targets,
         );
         data.reason = reason;
         data.source_file = Some(module.rel.clone());
-        if let Some(source) = source {
+        if let Some(source) = &found.source {
             data.source_definition_id = Nullable::Value(FactId::new(id(
                 &module.module,
                 &source.name,
                 source.definition,
             )));
         }
-        if let Ok(target) = target {
+        if let Ok(target) = &found.target {
             let evidence = self.cite(&target.module.rel, &target.definition.site);
             data.target_evidence_ids = Some(vec![EvidenceId::new(evidence)]);
         }
@@ -157,24 +65,12 @@ impl Builder {
             EvidenceId::new(self.cite(&module.rel, site))
         };
         let mut evidence_ids = vec![anchor];
-        let operation = if methods.is_some() {
-            CallOperation::SelfReceiver
-        } else {
-            CallOperation::FunctionPath
-        };
-        evidence_ids.extend(
-            self.written_call(
-                module,
-                (&identity, call),
-                (
-                    target.ok().filter(|found| {
-                        unique_root && found.module.crate_index == module.crate_index
-                    }),
-                    operation,
-                ),
-                &mut data,
-            ),
-        );
+        evidence_ids.extend(self.written_call(
+            module,
+            (&identity, call),
+            (names.witness(found), found.operation),
+            &mut data,
+        ));
         self.calls.push(Record {
             id: identity,
             evidence_class: EvidenceClass::Fact,
@@ -225,6 +121,23 @@ impl Builder {
         }
         Some(self.cite_span(&module.rel, callee))
     }
+}
+
+/// Open a call again when an analyzer contradicts its written path. The caller and the site stay.
+pub(crate) fn withdraw_written_target(record: &mut Record<CallFact>) {
+    let CallFact::Calls(data) = &mut record.data else {
+        return;
+    };
+    let Some(written) = data.written_target.take() else {
+        return;
+    };
+    record
+        .evidence_ids
+        .retain(|id| *id != written.expression_evidence_id);
+    data.status = Status::Unresolved;
+    data.targets.clear();
+    data.candidate_count = 0;
+    data.target_evidence_ids = None;
 }
 
 pub(crate) fn call_id(module: &str, path: &str, call: &Call) -> FactId {
@@ -279,192 +192,6 @@ fn function_path_matches(expression: &str, source: &str, root: &str, target: &st
 fn identifier(text: &str) -> &str {
     let text = text.trim();
     text.strip_prefix("r#").unwrap_or(text)
-}
-
-fn functions_in<'m, 'a>(
-    module: &'m Module,
-    unique: &'a std::collections::BTreeSet<&str>,
-) -> impl Iterator<Item = ((usize, String, String), Function<'m>)> + 'a
-where
-    'm: 'a,
-{
-    module
-        .scan
-        .definitions
-        .iter()
-        .filter_map(move |definition| {
-            if definition.form != Form::Function
-                || definition.owner != Owner::Module
-                || !module
-                    .scan
-                    .has_function(&definition.scope, &definition.name)
-            {
-                return None;
-            }
-            let name = item_name(&module.module, definition);
-            unique
-                .contains(id(&module.module, &name, definition).as_str())
-                .then(|| {
-                    (
-                        key(module, name.clone()),
-                        Function {
-                            module,
-                            definition,
-                            name,
-                        },
-                    )
-                })
-        })
-}
-
-fn key(module: &Module, name: String) -> (usize, String, String) {
-    (module.crate_index, module.target.clone(), name)
-}
-
-fn qualified(base: &str, names: &[String]) -> String {
-    names
-        .iter()
-        .fold(base.to_owned(), |base, name| format!("{base}.{name}"))
-}
-
-fn rooted(target: &str, scope: &str, path: &[String]) -> Option<String> {
-    let (first, rest) = path.split_first()?;
-    if rest.is_empty() {
-        return None;
-    }
-    match first.as_str() {
-        "crate" => Some(qualified(target, rest)),
-        "self" => Some(qualified(scope, rest)),
-        "super" => {
-            let mut rest = path;
-            let mut parent = scope;
-            while let [name, remaining @ ..] = rest {
-                if name != "super" {
-                    return Some(qualified(parent, rest));
-                }
-                if parent == target {
-                    return None;
-                }
-                parent = parent.rsplit_once('.')?.0;
-                rest = remaining;
-            }
-            None
-        }
-        _ => None,
-    }
-}
-
-fn target<'a, 'm>(
-    module: &'m Module,
-    call: &Call,
-    (scope, source): (&str, Option<&Function<'_>>),
-    (functions, uses, workspace): (&'a Functions<'m>, &Uses<'_>, &Workspace),
-) -> Result<&'a Function<'m>, &'static str> {
-    if let Some(reason) = call.reason {
-        return Err(reason);
-    }
-    if source.is_none() {
-        return Err("The enclosing function has no unique unconditional definition");
-    }
-    let missing = "The path does not name one unconditional function in this crate target";
-    let local = if let [name] = &call.path[..] {
-        functions
-            .get(&key(module, format!("{scope}.{name}")))
-            .or_else(|| {
-                let alias = uses
-                    .get(&(Vec::as_slice(&call.scope), name.as_str()))
-                    .and_then(|path| rooted(&module.target, scope, (*path)?))?;
-                functions.get(&key(module, alias))
-            })
-    } else {
-        rooted(&module.target, scope, &call.path)
-            .or_else(|| relative(module, scope, call, uses))
-            .and_then(|path| functions.get(&key(module, path)))
-    };
-    match local {
-        Some(function) => Ok(function),
-        None if through_dependency(module, call, uses, workspace) => Err(CROSS_CRATE),
-        None => Err(missing),
-    }
-}
-
-/// The reason of a call into another crate. A name does not prove the target there: a glob, a
-/// macro, an attribute or a manifest path can bind the name to another item. A target in another
-/// crate is published only when the compiler evidence proves it (AD-3425).
-const CROSS_CRATE: &str =
-    "cross_crate_target_not_proven: the target is in another crate and no compiler evidence proves it";
-
-/// Whether the call starts with a dependency of the manifest, written or reached by a `use`.
-fn through_dependency(
-    module: &Module,
-    call: &Call,
-    uses: &Uses<'_>,
-    workspace: &Workspace,
-) -> bool {
-    let Some(krate) = workspace.crates.get(module.crate_index) else {
-        return false;
-    };
-    let Some(head) = call.path.first() else {
-        return false;
-    };
-    let first = match uses.get(&(Vec::as_slice(&call.scope), head.as_str())) {
-        Some(Some(path)) => path.first(),
-        Some(None) => None,
-        None if call.path.len() > 1 => Some(head),
-        None => None,
-    };
-    first.is_some_and(|name| {
-        matches!(
-            classify(name, krate, &module.scan.shadows, false),
-            Some(Found::Edge(Named::Package { .. } | Named::Registry(_)))
-        )
-    })
-}
-
-fn relative(module: &Module, scope: &str, call: &Call, uses: &Uses<'_>) -> Option<String> {
-    let [head, rest @ ..] = Vec::as_slice(&call.path) else {
-        return None;
-    };
-    if matches!(String::as_str(head), "crate" | "self" | "super")
-        || module.scan.conditional_bindings.contains(head)
-        || module
-            .scan
-            .module_counts
-            .get(&(call.scope.clone(), head.clone()))
-            != Some(&1)
-    {
-        return None;
-    }
-    let prefix = match uses.get(&(Vec::as_slice(&call.scope), String::as_str(head))) {
-        Some(path) => rooted(&module.target, scope, (*path)?)?,
-        None => format!("{scope}.{head}"),
-    };
-    Some(qualified(&prefix, rest))
-}
-
-fn direct_uses(module: &Module) -> Uses<'_> {
-    let scan = &module.scan;
-    let mut uses = Uses::new();
-    for reference in &scan.references {
-        let Via::Use {
-            binding: Some(binding),
-            block: false,
-            ..
-        } = &reference.via
-        else {
-            continue;
-        };
-        if reference.absolute
-            || reference.in_macro.is_some()
-            || scan.conditional_bindings.contains(binding)
-        {
-            continue;
-        }
-        uses.entry((Vec::as_slice(&reference.scope), String::as_str(binding)))
-            .and_modify(|path| *path = None)
-            .or_insert(Some(Vec::as_slice(&reference.names)));
-    }
-    uses
 }
 
 #[cfg(test)]

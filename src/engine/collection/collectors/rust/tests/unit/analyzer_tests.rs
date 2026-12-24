@@ -96,6 +96,9 @@ fn index_after_walk(
 #[path = "analyzer_coverage_tests.rs"]
 mod coverage;
 
+#[path = "analyzer_written_tests.rs"]
+mod written;
+
 fn calls(facts: &Collected) -> BTreeMap<String, &CallData> {
     facts
         .calls

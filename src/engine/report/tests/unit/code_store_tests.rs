@@ -11,6 +11,8 @@ use super::*;
 
 #[path = "code_store_fixture.rs"]
 mod code_store_fixture;
+#[path = "code_store_conflict_tests.rs"]
+mod conflict;
 use code_store_fixture::{
     build_code_delta_fixture, build_code_delta_fixture_with_inferred_receiver,
 };
