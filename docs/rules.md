@@ -339,8 +339,8 @@ uses the name in two ecosystems, the rule reads it in each ecosystem: never PASS
 The reason names each use (#3055). The text of such a FAIL, for `external_dependency_scope` and
 `complete_external_scope`, says that the rule does not name its library, names the uses in the
 values of the field (for example `"cargo", "pypi"`), and names the field `ecosystem` as the way to
-make the rule exact. A rule whose sources have two languages is open also when one ecosystem uses
-the name.
+make the rule exact. A rule whose sources have two languages names one library when only one
+ecosystem uses the name and the sources include that ecosystem: it reads as on main.
 
 A TypeScript or JavaScript builtin has more than one written form: `events` and `node:events`,
 `fs` and `fs/promises`. A rule that names such a builtin is never PASS when it can read a

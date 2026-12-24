@@ -406,3 +406,41 @@ fn a_rule_without_an_allowed_source_fails_for_a_use_in_any_language() {
         assert_eq!(word, "FAIL", "{label}: {holds:?}");
     }
 }
+
+/// Counter-example (c) of the lead, 24 December 2026: sources of Rust and TypeScript, and only the
+/// TypeScript builtin `events` is imported inside them. The rule names one library, but one written
+/// form cannot prove that the other forms are absent: UNKNOWN through the #3085 hold, never PASS.
+#[test]
+fn sources_of_two_languages_keep_the_hold_of_a_builtin_with_several_forms() {
+    let parts = [
+        RUST_TEMPFILE,
+        typescript("lang", "py", "events", Form::Builtin),
+    ];
+    let (word, holds) = judge_rules(
+        vec![scope_rule("events", &["native.a", "lang.a"])],
+        "SCOPE",
+        node("py"),
+        node("rs"),
+        &parts,
+    );
+    let holds: Vec<String> = holds.iter().map(ToString::to_string).collect();
+    assert_eq!(word, "UNKNOWN", "{holds:?}");
+    assert!(forms_cause(&holds), "{holds:?}");
+}
+
+/// Review row `x5` (probe 11): sources of Python and TypeScript, and only npm uses `foo`, inside
+/// them. The rule names the npm package and declares the import: PASS for both rules, as on main.
+#[test]
+fn sources_of_two_languages_declare_the_one_use_of_the_name() {
+    let parts = [
+        python_importing("os"),
+        typescript("lang", "rs", "foo", Form::External),
+    ];
+    let scope = scope_rule("foo", &["pyapp.a", "lang.a"]);
+    let complete = rule("R", "complete_external_scope", json!({"source": "lang"}));
+    for id in ["SCOPE", "R"] {
+        let rules = vec![complete.clone(), scope.clone()];
+        let (word, holds) = judge_rules(rules, id, node("py"), node("rs"), &parts);
+        assert_eq!(word, "PASS", "{id}: {holds:?}");
+    }
+}

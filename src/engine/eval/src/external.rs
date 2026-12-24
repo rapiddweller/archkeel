@@ -13,10 +13,10 @@
 //!
 //! A name is no identity across languages (#3055). An import names a library of the ecosystem of
 //! the language of its module (`Graph::library`). A rule that names an ecosystem names one library.
-//! A rule without one reads the ecosystem of its source modules, and it is definite only when those
-//! sources have one ecosystem and the project uses the name in at most one. An open rule reads the
-//! name in each ecosystem that uses it (owner condition (b)): never PASS; FAIL when one reading has
-//! a violation; UNKNOWN when none has. It declares no import.
+//! A rule without one reads the ecosystem of its source modules. It is definite when the project
+//! uses the name in at most one ecosystem, and the sources have one ecosystem or include that one.
+//! An open rule reads the name in each ecosystem that uses it (owner condition (b)): never PASS;
+//! FAIL when one reading has a violation; UNKNOWN when none has. It declares no import.
 
 use std::collections::HashSet;
 
@@ -118,12 +118,19 @@ impl<'a> Named<'a> {
         }
     }
 
-    /// True when the rule names one library: it names the ecosystem, or its sources have at most
-    /// one ecosystem and the project uses the name in at most one. Sources without a language name
+    /// True when the rule names one library: it names the ecosystem, or the project uses the name
+    /// in at most one ecosystem and the sources have at most one ecosystem or include that one.
+    /// Each other reading of the name then has no use, as on main. Sources without a language name
     /// no ecosystem, so only the uses can make the name ambiguous. An ambiguous rule (owner
     /// condition (b)): never PASS; FAIL when one reading has a violation; UNKNOWN when none has.
     fn definite(&self) -> bool {
-        self.named.is_some() || self.sources.len() <= 1 && self.seen.len() <= 1
+        let sourced = |family: Ecosystem| self.sources.iter().any(|s| s.family() == family);
+        self.named.is_some()
+            || match self.seen.as_slice() {
+                [] => self.sources.len() <= 1,
+                [one] => self.sources.len() <= 1 || sourced(one.ecosystem.family()),
+                _ => false,
+            }
     }
 
     /// True when the rule can read a library of the package ecosystem `family`.

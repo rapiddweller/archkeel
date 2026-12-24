@@ -106,7 +106,8 @@ fn a_private_import_names_its_source_target_symbol_and_evidence() {
 
 /// #3055, owner decision of 24 December 2026: a FAIL of an open rule names the field `ecosystem`
 /// as the way to make the rule exact, and it names the uses in the words of that field. A rule is
-/// also open with one use when its sources have two languages. A definite FAIL keeps its text.
+/// also open with one use when its sources have two languages and none of them is the ecosystem of
+/// that use. A definite FAIL keeps its text.
 #[test]
 fn a_finding_of_an_open_rule_names_its_uses_and_the_ecosystem_field() {
     use archkeel_facts::language::Ecosystem;
@@ -152,7 +153,7 @@ fn a_finding_of_an_open_rule_names_its_uses_and_the_ecosystem_field() {
              (used here: \"cargo\", \"pypi\"); {way_out}"
         )
     );
-    // One use, sources of two languages: the text is true and names the one use.
+    // One use outside the ecosystems of two source languages: the text is true and names the use.
     assert_eq!(
         cause(outside(vec![Ecosystem::Cargo])),
         format!(

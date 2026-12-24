@@ -430,22 +430,33 @@ fn a_python_scope_rule_does_not_govern_a_rust_crate_of_its_name() {
     );
 }
 
-/// #3055: sources of two languages name no single ecosystem. A finding still fails the rule;
-/// its absence, or a declaration by such a rule, is no PASS.
+/// #3055, lead decision of 24 December 2026 after probe 9: sources of two languages, and only
+/// Cargo uses the name. The PyPI reading has no use, so the rule names the crate, as on main.
 #[test]
-fn a_rule_of_two_languages_keeps_its_finding_and_proves_no_absence() {
+fn a_rule_of_two_languages_reads_the_one_ecosystem_that_uses_its_name() {
     let joined = [RUST_TOML, python_importing("tempfile")];
-    let open = |reason: &archkeel_model::Reason| unnamed(reason, "toml");
-    // `native.a` imports `toml` outside the allowed sources: the finding stays a FAIL.
+    // (b) `native.a` imports `toml` outside the allowed sources: FAIL, as on main.
     let scope = scope_rule("toml", &["pyapp", "native.b"]);
     assert_eq!(with_scope(scope.clone(), "SCOPE", &joined), "FAIL");
-    // One Python and one Rust module: no single ecosystem, and no import outside the sources.
+    // (a) One Python and one Rust module, the one use inside: PASS, as on main.
     let both = scope_rule("toml", &["pyapp.a", "native.a"]);
     let (word, holds) = judge_rules(vec![both.clone()], "SCOPE", node("py"), node("rs"), &joined);
+    assert_eq!(word, "PASS", "{holds:?}");
+    // (e) The rule declares the Cargo import for `complete_external_scope`: PASS, as on main.
+    assert_eq!(with_scope(both.clone(), "R", &joined), "PASS");
+    // (d) An unresolved Python import of `toml`: a second ecosystem can use the name, no PASS.
+    let unresolved = StdPart {
+        form: Form::Unresolved,
+        ..python_importing("toml")
+    };
+    let open = [RUST_TOML, unresolved];
+    let (word, holds) = judge_rules(vec![both.clone()], "SCOPE", node("py"), node("rs"), &open);
     assert_eq!(word, "UNKNOWN", "{holds:?}");
-    assert!(holds.iter().any(open), "{holds:?}");
-    // The import is declared only in the Cargo reading of the rule: the PyPI reading has a violation.
-    assert_eq!(with_scope(both, "R", &joined), "FAIL");
+    assert!(
+        holds.iter().any(|reason| unnamed(reason, "toml")),
+        "{holds:?}"
+    );
+    assert_ne!(with_scope(both, "R", &open), "PASS");
 }
 
 /// #3055 condition (b) of the owner: the rule names no ecosystem, and the project uses `ext_pkg`
@@ -901,12 +912,12 @@ fn a_finding_carries_the_readings_only_when_its_rule_is_open() {
         readings_of(vec![cargo], "SCOPE", &both),
         vec![Vec::<Ecosystem>::new()]
     );
-    // Sources of two languages, and only Cargo uses the name: still open, with the one use.
+    // Sources of two languages, and only Cargo uses the name: definite, as on main.
     let joined = [RUST_TOML, python_importing("tempfile")];
     let scope = scope_rule("toml", &["pyapp", "native.b"]);
     assert_eq!(
         readings_of(vec![scope], "SCOPE", &joined),
-        vec![vec![Ecosystem::Cargo]]
+        vec![Vec::<Ecosystem>::new()]
     );
 }
 
