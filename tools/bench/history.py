@@ -25,6 +25,7 @@ class Missing(Enum):
     NOT_RUN = "not run"
     FAILED = "scan failed"
     UNREADABLE = "timings unreadable"
+    NOT_CAPTURED = "not captured"
 
 
 Value = float | Missing
@@ -58,17 +59,16 @@ def answer(session: Session, seconds: float | None) -> Value:
     return Missing.REFUSED if session.refused is not None else Missing.NO_ANSWER
 
 
-def stage(session: Session, reading: Reading | None, reached: bool, name: str) -> Value:
-    """A stage time of one read; `not run` when the scan skipped the stage or no scan ran."""
+def stage(session: Session, reading: Reading | None, absent: Missing, name: str) -> Value:
+    """A stage time of one scan; `absent` names a scan that the session did not see."""
     if reading is None:
-        if reached:
-            return Missing.NOT_AVAILABLE
-        return Missing.REFUSED if session.refused is not None else Missing.NO_ANSWER
+        if session.caller is None:
+            return Missing.REFUSED if session.refused is not None else Missing.NO_ANSWER
+        return absent if session.timings else Missing.NOT_AVAILABLE
     gap = {
         Scan.RUNNING: Missing.NO_ANSWER,
         Scan.FAILED: Missing.FAILED,
         Scan.UNREADABLE: Missing.UNREADABLE,
-        Scan.UNCHANGED: Missing.NOT_RUN,
     }.get(reading.scan)
     if gap is not None:
         return gap
@@ -77,14 +77,16 @@ def stage(session: Session, reading: Reading | None, reached: bool, name: str) -
 
 
 class Read(NamedTuple):
-    """One read of the stage times, and whether the session came far enough to make it."""
+    """One scan of the session, and the reason to show when the session did not see it."""
 
     reading: Callable[[Session], Reading | None]
-    reached: Callable[[Session], bool]
+    absent: Missing
 
 
-START = Read(lambda s: s.start, lambda s: s.initialize is not None)
-CODE_QUERY = Read(lambda s: s.code, lambda s: s.definition is not None)
+# The start-up scan is lost when the code-query scan replaced it before a read saw it.
+START = Read(lambda s: s.start, Missing.NOT_CAPTURED)
+# No code-query scan: the first code query reused the index.
+CODE_QUERY = Read(lambda s: s.code, Missing.NOT_RUN)
 STAGE_COLUMNS = (
     (START, "startup_check"),
     (START, "base_scan"),
@@ -95,7 +97,7 @@ STAGE_COLUMNS = (
 
 
 def stage_cell(sessions: Sequence[Session], read: Read, name: str) -> str:
-    return cell([stage(s, read.reading(s), read.reached(s), name) for s in sessions], 2)
+    return cell([stage(s, read.reading(s), read.absent, name) for s in sessions], 2)
 
 
 def row(date: str, commit: str, sessions: Sequence[Session]) -> str:

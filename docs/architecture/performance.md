@@ -7,12 +7,15 @@ server. It holds the method only. Every number, date and measured commit is in t
 
 ## What a session measures
 
-A session starts `archkeel-mcp --root <project>` (the default start) over stdio. It reads the stage
-times twice and asks two questions. All times are seconds from the start of the server process.
+A session starts `archkeel-mcp --root <project>` (the default start) over stdio. It asks two
+questions and reads the stage times from `session_info` `scan_timings` (issue #3039). The times of
+the questions are end to end: seconds from the start of the server process to the answer. The
+bench takes no other time of its own.
 
-`session_info` `scan_timings.last` holds one scan only (issue #3039). The default start makes the
-start-up scan. The first `code_search` makes a second scan, the code-index scan, and that scan
-replaces `last`. So the bench reads `last` before the first query and again after its answer.
+`scan_timings.last` holds one scan only. The default start makes the start-up scan. The first
+`code_search` makes the code-index scan, and that scan replaces `last`. A later query does not
+replace `last`. So the bench reads the start-up scan while the definition question waits, and the
+code-index scan after the caller answer. No read delays a question.
 
 ```mermaid
 sequenceDiagram
@@ -20,43 +23,45 @@ sequenceDiagram
     participant S as archkeel-mcp
     B->>S: initialize
     Note right of B: Initialize
-    loop until scan_timings.running is null
-        B->>S: session_info
+    loop while the answer is "Snapshot pending"
+        B->>S: code_search {"text": name}
+        B->>S: session_info, during the 0.2 s wait
+        Note right of B: no scan runs: keep last (the start-up scan)
     end
-    Note right of B: read 1: the start-up scan
-    B->>S: code_search {"text": name}
     Note right of B: First definition
-    loop until scan_timings.running is null
-        B->>S: session_info
-    end
-    Note right of B: read 2: the code-index scan
     B->>S: code_search {"text": name, "scope": "calls"}
     Note right of B: First caller
+    loop until scan_timings.running is null
+        B->>S: session_info
+    end
+    Note right of B: keep last (the code-index scan)
 ```
 
 | Value | What it measures |
 |---|---|
 | Initialize | the time to the answer of the MCP `initialize` request |
-| First definition | the time to the first answer of `code_search {"text": name}` |
-| First caller | the time to the first answer of `code_search {"text": name, "scope": "calls"}`; it includes read 2 |
-| Startup check, start | read 1 `startup_check_seconds`: the one `check-identity` core run of the start |
-| Verification Base, start | read 1 `base_scan_seconds`: the Verification Base layer of `scan --store` |
-| Startup check, code query | read 2 `startup_check_seconds`: the two `check-identity` runs, before and after the publication |
-| Discovery Base, code query | read 2 `base_scan_seconds`: the Discovery Base layer of the code index (`layer: base_discovery`) |
-| Code scan | read 2 `code_scan_seconds`: all phases of the Code layer |
+| First definition | the time to the first answer of `code_search {"text": name}`, sent right after initialize |
+| First caller | the time to the first answer of `code_search {"text": name, "scope": "calls"}` |
+| Startup check, start | the start-up scan `startup_check_seconds`: the one `check-identity` core run of the start |
+| Verification Base, start | the start-up scan `base_scan_seconds`: the Verification Base layer of `scan --store` |
+| Startup check, code query | the code-index scan `startup_check_seconds`: two `check-identity` runs, before and after the publication |
+| Discovery Base, code query | the code-index scan `base_scan_seconds`: the Discovery Base layer (`layer: base_discovery`) |
+| Code scan | the code-index scan `code_scan_seconds`: all phases of the Code layer |
 | Peak memory | the largest sum of resident memory of the server process tree, sampled every 0.1 s |
 | Index on disk | the size of the files in the cache directory of the server after the session |
 | Load 1 min | the 1-minute load average, the larger value of the start and the end of the session |
 
-The stage times come from the core `PhaseClock` (protocol `archkeel-core-store-timings-1`). A read
-asks `session_info` every 0.5 s until `scan_timings.running` is `null` and `scan_timings.last` is
-present. Read 1 waits for the start-up scan, so the first question goes to a ready server.
+The bench tells the two scans apart by the `layer` of their `samples`. The code-index scan has a
+`code` or `base_discovery` layer, or two `identity` checks. The start-up scan has one `identity`
+check and the Verification Base. While the definition question waits, the server refuses code
+queries, so only the start-up scan can finish.
 
 - `null` means "the stage did not run". It never means 0 s. The row shows `not run`.
-- On a warm start, expect a startup check in read 1 and no Base scan.
-- When the first code query starts no new scan, read 2 equals read 1. The code-query columns show `not run`.
-- `last.error` names an unreadable timing line. The row shows `timings unreadable`.
-- `last.outcome` `failed` shows `scan failed`.
+- No code-index scan seen: the first code query reused the index. The code-query columns show `not run`.
+- Start-up scan not seen before the code-index scan replaced it: the start columns show `not captured`.
+  This happens when the first definition question gets an answer without a wait.
+- `last.error` names an unreadable timing line: `timings unreadable`. `last.outcome` `failed`: `scan failed`.
+- A scan that still runs after 300 s: `no answer`.
 - A commit without `scan_timings` shows `not available`.
 
 ## Fixed parameters

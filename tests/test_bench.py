@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""`make bench`: the history rows, their statistics, the two reads of the stage times, and the
+"""`make bench`: the history rows, their statistics, the reads of `scan_timings`, and the
 refusals. No build and no server."""
 
 from __future__ import annotations
@@ -19,17 +19,17 @@ import pytest
 from tools.bench import run
 from tools.bench.history import HEADER, RULE, Missing, cell, summary, table
 from tools.bench.session import (
-    STAGES,
     Process,
     Reading,
     Reply,
     Scan,
+    ScanReader,
     Session,
     builds,
     explore,
     first_answer,
-    number,
-    read_scan,
+    is_code_query,
+    reading,
 )
 
 MB = 2**20
@@ -39,6 +39,7 @@ START_LAST: dict[str, object] = {
     "startup_check_seconds": 0.1,
     "base_scan_seconds": 0.5,
     "code_scan_seconds": None,
+    "samples": [{"layer": "identity"}, {"layer": "base_verification"}],
 }
 CODE_LAST: dict[str, object] = {
     "outcome": "finished",
@@ -46,12 +47,13 @@ CODE_LAST: dict[str, object] = {
     "startup_check_seconds": 0.2,
     "base_scan_seconds": 0.7,
     "code_scan_seconds": 1.3,
+    "samples": [{"layer": "identity"}, {"layer": "base_discovery"}, {"layer": "code"}],
 }
-
-
-def reading(last: dict[str, object]) -> Reading:
-    stages = {name: number(last[f"{name}_seconds"]) for name in STAGES}
-    return Reading(Scan.FINISHED, stages, last)
+RUNNING: dict[str, object] = {
+    **START_LAST,
+    "outcome": "running",
+    "samples": [{"layer": "identity"}],
+}
 
 
 def session(mode: str, run_: int, **values: Any) -> Session:
@@ -62,6 +64,7 @@ def session(mode: str, run_: int, **values: Any) -> Session:
         initialize=0.4,
         definition=1.0 + run_,
         caller=2.0 + run_,
+        timings=True,
         start=reading(START_LAST),
         code=reading(CODE_LAST),
         peak_rss_bytes=100 * MB,
@@ -116,119 +119,137 @@ def test_the_summary_line_names_a_missing_archkeel_measurement() -> None:
 
 
 def test_the_stage_columns_name_each_reason_without_a_time() -> None:
-    old = [session("cold", n, start=None, code=None) for n in (1, 2, 3)]
+    old = [session("cold", n, timings=False, start=None, code=None) for n in (1, 2, 3)]
     assert cells(old)[8:13] == ["not available"] * 5
-    warm = session("warm", 1, code=Reading(Scan.UNCHANGED, {}, START_LAST))
+    assert cells([session("cold", 1, start=None)])[8:10] == ["not captured"] * 2
+    warm = session("warm", 1, code=None)
     assert cells([warm])[8:13] == ["0.10 [0.10–0.10]", "0.50 [0.50–0.50]", *["not run"] * 3]
     refused = session(
         "cold", 1, start=None, code=None, definition=None, caller=None, refused="definition"
     )
-    assert cells([refused])[6:13] == [*["refused"] * 2, *["not available"] * 2, *["refused"] * 3]
+    assert cells([refused])[6:13] == ["refused"] * 7
     broken = session("cold", 1, code=Reading(Scan.UNREADABLE, {}, {}))
     assert cells([broken])[10:13] == ["timings unreadable"] * 3
+    late = session("cold", 1, code=Reading(Scan.RUNNING, {}, {}))
+    assert cells([late])[10:13] == ["no answer"] * 3
 
 
-def info_replies(*lasts: object) -> Callable[[float], Awaitable[Reply]]:
-    pending = list(lasts)
-
-    async def info(timeout: float) -> Reply:
-        last = pending.pop(0)
-        running = {"outcome": "running"} if last is None else None
-        return Reply(None, {"scan_timings": {"running": running, "last": last}})
-
-    return info
-
-
-def test_a_read_waits_until_no_scan_runs() -> None:
-    result = asyncio.run(read_scan(info_replies(None, CODE_LAST), lambda: 1.0))
-    assert result == Reading(
-        Scan.FINISHED, {"startup_check": 0.2, "base_scan": 0.7, "code_scan": 1.3}, CODE_LAST
-    )
-
-
-def test_a_read_of_an_unreadable_timing_line_is_not_a_time() -> None:
-    last = {**CODE_LAST, "error": "line 3 unreadable", "code_scan_seconds": None}
-    result = asyncio.run(read_scan(info_replies(last), lambda: 1.0))
-    assert result is not None and result.scan is Scan.UNREADABLE
-
-
-def test_a_server_without_stage_times_gives_no_read() -> None:
-    async def info(timeout: float) -> Reply:
-        return Reply(None, {"scan_state": "ready"})
-
-    assert asyncio.run(read_scan(info, lambda: 1.0)) is None
-
-
-def test_a_scan_that_runs_past_the_limit_has_no_stage_times() -> None:
-    result = asyncio.run(read_scan(info_replies(None), lambda: 400.0))
-    assert result == Reading(Scan.RUNNING, {}, {})
+def test_the_code_query_scan_is_told_apart_by_its_layers() -> None:
+    assert not is_code_query(START_LAST)
+    assert is_code_query(CODE_LAST)
+    assert is_code_query({"samples": [{"layer": "identity"}, {"layer": "identity"}]})
+    assert not is_code_query({"samples": [{"layer": "identity"}]})
 
 
 Tool = Callable[[str, dict[str, str]], Callable[[float], Awaitable[Reply]]]
 
 
-def server(*sequence: Reply) -> tuple[Tool, list[str]]:
-    """A fake server that answers from `sequence` and records each question in order."""
+def server(answers: list[Reply], scans: list[tuple[object, object]]) -> tuple[Tool, list[str]]:
+    """A fake server: `code_search` answers from `answers`, `session_info` shows `scans` as
+    (running, last) pairs; the last pair stays. Each question is recorded in order."""
     asked: list[str] = []
-    pending = list(sequence)
 
     def tool(operation: str, arguments: dict[str, str]) -> Callable[[float], Awaitable[Reply]]:
         async def ask(timeout: float) -> Reply:
-            asked.append(arguments.get("scope", "definition") if arguments else operation)
-            return pending.pop(0)
+            if operation == "session_info":
+                asked.append(operation)
+                running, last = scans.pop(0) if len(scans) > 1 else scans[0]
+                return Reply(None, {"scan_timings": {"running": running, "last": last}})
+            asked.append(arguments.get("scope", "definition"))
+            return answers.pop(0)
 
         return ask
 
     return tool, asked
 
 
-def timings(last: object) -> Reply:
-    return Reply(None, {"scan_timings": {"running": None, "last": last}})
+PENDING = Reply("Snapshot pending: scan runs", None)
 
 
-def test_the_start_up_scan_is_read_before_the_query_and_the_code_scan_after_it() -> None:
+def test_the_definition_goes_out_at_once_and_the_start_up_scan_is_read_while_it_waits() -> None:
     tool, asked = server(
-        timings(START_LAST),
-        Reply("Snapshot pending: scan runs", None),
-        Reply(None, {"items": [1, 2]}),
-        timings(CODE_LAST),
-        Reply(None, [1]),
+        [PENDING, PENDING, Reply(None, {"items": [1, 2]}), Reply(None, [1])],
+        [(RUNNING, None), (None, START_LAST), (None, CODE_LAST)],
     )
     record = Session("archkeel", "cold", 1)
     asyncio.run(explore(tool, lambda: 1.5, "name", record))
-    assert asked == ["session_info", "definition", "definition", "session_info", "calls"]
+    assert asked == [
+        "definition",
+        "session_info",
+        "definition",
+        "session_info",
+        "definition",
+        "calls",
+        "session_info",
+    ]
     assert (record.definition, record.definition_hits, record.caller_hits) == (1.5, 2, 1)
-    assert record.start == reading(START_LAST)
-    assert record.code == reading(CODE_LAST)
+    assert (record.start, record.code) == (reading(START_LAST), reading(CODE_LAST))
 
 
-def test_a_code_query_that_starts_no_scan_has_no_code_query_times() -> None:
-    tool, _ = server(timings(START_LAST), Reply(None, [1]), timings(START_LAST), Reply(None, [1]))
+def test_a_start_up_scan_replaced_before_any_read_is_not_captured() -> None:
+    tool, asked = server([Reply(None, [1]), Reply(None, [1])], [(None, CODE_LAST)])
+    record = Session("httpx", "cold", 1)
+    asyncio.run(explore(tool, lambda: 0.5, "name", record))
+    assert asked == ["definition", "calls", "session_info"]
+    assert (record.start, record.code) == (None, reading(CODE_LAST))
+    assert cells([dataclasses.replace(record, initialize=0.1)])[8:10] == ["not captured"] * 2
+
+
+def test_a_code_query_that_starts_no_scan_leaves_the_start_up_scan_in_last() -> None:
+    tool, _ = server([Reply(None, [1]), Reply(None, [1])], [(None, START_LAST)])
     record = Session("fd", "warm", 1)
     asyncio.run(explore(tool, lambda: 0.5, "name", record))
-    assert record.code == Reading(Scan.UNCHANGED, {}, START_LAST)
+    assert (record.start, record.code) == (reading(START_LAST), None)
+
+
+def test_a_scan_that_runs_past_the_limit_is_kept_as_running() -> None:
+    tool, _ = server([], [(CODE_LAST, None)])
+    record = Session("fd", "cold", 1)
+    asyncio.run(ScanReader(tool("session_info", {}), record).settle(lambda: 400.0))
+    assert record.code is not None and record.code.scan is Scan.RUNNING
+
+
+def test_an_unreadable_timing_line_is_not_a_time() -> None:
+    broken = {**CODE_LAST, "error": "line 3 unreadable", "code_scan_seconds": None}
+    assert reading(broken).scan is Scan.UNREADABLE
+
+
+def test_a_server_without_stage_times_gives_no_read() -> None:
+    async def info(timeout: float) -> Reply:
+        return Reply(None, {"scan_state": "ready"})
+
+    def tool(operation: str, arguments: dict[str, str]) -> Callable[[float], Awaitable[Reply]]:
+        async def ask(timeout: float) -> Reply:
+            return Reply(None, [1])
+
+        return info if operation == "session_info" else ask
+
+    record = Session("fd", "cold", 1)
+    asyncio.run(explore(tool, lambda: 0.5, "name", record))
+    assert (record.timings, record.start, record.code) == (False, None, None)
 
 
 def test_a_refusal_ends_the_session_at_once() -> None:
-    tool, asked = server(timings(START_LAST), Reply("config: no contract found", None))
+    tool, asked = server([Reply("config: no contract found", None)], [(None, START_LAST)])
     record = Session("httpx", "cold", 1)
     asyncio.run(explore(tool, lambda: 0.5, "name", record))
-    assert asked == ["session_info", "definition"]
+    assert asked == ["definition"]
     assert (record.refused, record.refusal) == ("definition", "config: no contract found")
-    assert (record.definition, record.code, record.caller) == (None, None, None)
+    assert (record.definition, record.caller) == (None, None)
 
 
 def test_a_refusal_of_the_caller_question_keeps_the_earlier_values() -> None:
     tool, asked = server(
-        timings(START_LAST),
-        Reply(None, {"items": [1]}),
-        timings(CODE_LAST),
-        Reply("index failed", None),
+        [PENDING, Reply(None, {"items": [1]}), Reply("index failed", None)], [(None, START_LAST)]
     )
     record = Session("httpx", "warm", 2)
     asyncio.run(explore(tool, lambda: 0.7, "name", record))
-    assert asked == ["session_info", "definition", "session_info", "calls"]
-    assert (record.definition, record.code, record.refused) == (0.7, reading(CODE_LAST), "caller")
+    assert asked == ["definition", "session_info", "definition", "calls"]
+    assert (record.definition, record.start, record.refused) == (
+        0.7,
+        reading(START_LAST),
+        "caller",
+    )
 
 
 def test_no_answer_within_the_limit_is_not_a_refusal() -> None:
