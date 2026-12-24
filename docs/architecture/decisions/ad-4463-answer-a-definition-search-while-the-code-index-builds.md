@@ -67,14 +67,14 @@ files, nested definitions, calls and name resolution. It takes most of the time.
 ## Limits
 
 - A first answer waits for a running query of the same connection, because the queries of a
-  connection share one lock. The review measured 3.19 s beside a waiting `calls` search.
-- A cold "no hit" search scans twice and checks the inputs four times: the project scan store
-  for the early read, then the code index. `answer="complete"` scans once and checks twice. On
-  ArchKeel, two runs each: 5.09 s and 5.04 s against 4.77 s and 4.75 s.
+  connection share one lock.
+- A cold "no hit" search scans the project first and then the code index. `answer="complete"`
+  scans once.
 - A new connection with a warm store checks the inputs once more than a waiting query: the early
-  check, then the two checks of the waiting path. One check of ArchKeel took 0.21 to 0.31 s.
-  The build keeps its own two checks in its store selection, so the bench measures it as a
-  waiting query.
+  check, then the two checks of the waiting path. The build keeps its own two checks in its store
+  selection, so the bench measures it as a waiting query.
+- The measured costs of these limits are in the pull request and in
+  [#3041](https://github.com/rapiddweller/archkeel/issues/3041), not in this record.
 - `session_info` checks the inputs when no build runs and a build or an index exists. The check
   can reuse a result of the last two seconds.
 - The single exploration store replaces the project scan store as the source. It keeps the answer
