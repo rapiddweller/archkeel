@@ -208,7 +208,8 @@ fn respond_identity(limit: u64) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let response = match store_identity::answer(&input) {
+    let clock = PhaseClock::monotonic();
+    let response = match store_identity::answer(&input, &clock) {
         Ok(response) => response,
         Err(error) => {
             eprintln!("{error}");

@@ -11,12 +11,13 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use archkeel_facts::identity::sha256_hex;
-use archkeel_runner::{scope_toolchain_identity, Identity, SourceInventory};
+use archkeel_runner::{scope_toolchain_identity, Identity, PhaseClock, SourceInventory};
 use archkeel_store::{
     probe_store, LayerKind, ProbeOutcome, StoreIdentityCheck, StorePlan, CURRENT_STORE_FORMAT,
 };
 use serde::{Deserialize, Serialize};
 
+use crate::phase_timings::{StoreLayer, StorePhase, StoreTiming};
 use crate::refusal::Error;
 use crate::scan_contracts::AuthoritativeTree;
 use policy::{compute_discovery_inputs, compute_verification_inputs, hash_json, PolicyQuery};
@@ -51,6 +52,9 @@ pub(crate) struct CheckIdentityRequest {
     pub(crate) expected_code_key: Option<String>,
     #[serde(default)]
     pub(crate) compare_snapshot: Option<PathBuf>,
+    /// Write the time of the check on the store timing channel (standard error).
+    #[serde(default)]
+    pub(crate) timings: bool,
 }
 
 impl CheckIdentityRequest {
@@ -112,10 +116,13 @@ pub(crate) struct CheckIdentityResponse {
 }
 
 /// Answer one `archkeel-core check-identity` JSON request.
-pub(crate) fn answer(input: &[u8]) -> Result<CheckIdentityResponse, String> {
+pub(crate) fn answer(input: &[u8], clock: &PhaseClock) -> Result<CheckIdentityResponse, String> {
     let request: CheckIdentityRequest =
         serde_json::from_slice(input).map_err(|err| format!("invalid identity request: {err}"))?;
-    compute(&request).map_err(|err| match err {
+    let mut timing = StoreTiming::new(request.timings.then_some(clock), StoreLayer::Identity);
+    let computed = compute(&request);
+    timing.record(StorePhase::CheckIdentity);
+    computed.map_err(|err| match err {
         Error::Refused(failure)
             if failure.kind == archkeel_runner::RefusalKind::GitHeadUnavailable =>
         {

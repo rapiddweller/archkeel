@@ -138,6 +138,8 @@ const STORE_PROTOCOL: &str = "archkeel-core-store-timings-1";
 #[derive(Clone, Copy, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum StoreLayer {
+    /// The `check-identity` request: it measures the inputs and probes both layers.
+    Identity,
     BaseVerification,
     BaseDiscovery,
     Code,
@@ -146,6 +148,7 @@ pub(crate) enum StoreLayer {
 #[derive(Clone, Copy, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum StorePhase {
+    CheckIdentity,
     IdentityAndProbeHit,
     IdentityAndProbeMiss,
     VerificationFrame,
@@ -298,5 +301,15 @@ mod tests {
         let second = json!(timing.sample(StorePhase::VerificationFrame).unwrap());
         assert_eq!(second["phase"], "verification_frame");
         assert_eq!(second["wall_seconds"], 0.001);
+    }
+
+    #[test]
+    fn the_identity_check_is_one_named_interval() {
+        let clock = PhaseClock::stepping();
+        let mut timing = StoreTiming::new(Some(&clock), StoreLayer::Identity);
+        let sample = json!(timing.sample(StorePhase::CheckIdentity).unwrap());
+        assert_eq!(sample["layer"], "identity");
+        assert_eq!(sample["phase"], "check_identity");
+        assert_eq!(sample["wall_seconds"], 0.001);
     }
 }
