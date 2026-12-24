@@ -85,8 +85,15 @@ impl std::fmt::Display for UnnamedEcosystem {
                 used.ecosystem, used.file, used.evidence
             )?;
         }
+        // The way out in the words of the contract: the value of `ecosystem` for each use.
         formatter.write_str(
-            "; next: name the ecosystem of the library in the rule field `ecosystem` (#3055)",
-        )
+            "; next: set the rule field `ecosystem` to the library that the rule means:",
+        )?;
+        for (index, used) in self.uses.iter().enumerate() {
+            let value = serde_json::to_string(&used.ecosystem).map_err(|_| std::fmt::Error)?;
+            let separator = if index == 0 { " " } else { " or " };
+            write!(formatter, "{separator}{value}")?;
+        }
+        formatter.write_str(" (#3055)")
     }
 }
