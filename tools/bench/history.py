@@ -15,7 +15,7 @@ from collections.abc import Callable, Sequence
 from enum import Enum
 from typing import NamedTuple
 
-from tools.bench.session import Reading, Scan, Session
+from tools.bench.session import Reading, Scan, Session, Stage
 
 
 class Missing(Enum):
@@ -31,8 +31,8 @@ Value = float | Missing
 
 HEADER = (
     "| Date | Commit | Project | Mode | Load 1 min | Initialize (s) | First definition (s) "
-    "| First caller (s) | Startup check, start (s) | Verification Base, start (s) "
-    "| Startup check, code query (s) | Discovery Base, code query (s) | Code scan (s) "
+    "| First caller (s) | Startup check (start) (s) | Base scan (start) (s) "
+    "| Startup check (code query) (s) | Base scan (code query) (s) | Code scan (s) "
     "| Peak memory (MB) | Index on disk (MB) |"
 )
 RULE = "|---" * HEADER.count(" | ") + "|---|"
@@ -58,7 +58,7 @@ def answer(session: Session, seconds: float | None) -> Value:
     return Missing.REFUSED if session.refused is not None else Missing.NO_ANSWER
 
 
-def stage(session: Session, reading: Reading | None, read: bool, name: str) -> Value:
+def stage(session: Session, reading: Reading | None, read: bool, name: Stage) -> Value:
     """A stage time of one scan. `read`: the server reported this scan, perhaps as `null`."""
     if reading is None:
         if session.caller is None:
@@ -87,16 +87,21 @@ START = Read(lambda s: s.start, lambda s: s.has_start)
 # `scan_timings.last` when it differs from `start`; none: the first code query reused the index.
 CODE_QUERY = Read(lambda s: s.code, lambda s: s.timings)
 STAGE_COLUMNS = (
-    (START, "startup_check"),
-    (START, "base_scan"),
-    (CODE_QUERY, "startup_check"),
-    (CODE_QUERY, "base_scan"),
-    (CODE_QUERY, "code_scan"),
+    (START, Stage.STARTUP_CHECK),
+    (START, Stage.BASE_SCAN),
+    (CODE_QUERY, Stage.STARTUP_CHECK),
+    (CODE_QUERY, Stage.BASE_SCAN),
+    (CODE_QUERY, Stage.CODE_SCAN),
 )
 
 
-def stage_cell(sessions: Sequence[Session], read: Read, name: str) -> str:
-    return cell([stage(s, read.reading(s), read.reported(s), name) for s in sessions], 2)
+def stage_cell(sessions: Sequence[Session], read: Read, name: Stage) -> str:
+    text = cell([stage(s, read.reading(s), read.reported(s), name) for s in sessions], 2)
+    if name is not Stage.BASE_SCAN:
+        return text
+    readings = (read.reading(s) for s in sessions)
+    layers = sorted({layer for r in readings if r is not None for layer in r.base_layers})
+    return f"{text} ({', '.join(layers)})" if layers else text
 
 
 def row(date: str, commit: str, sessions: Sequence[Session]) -> str:

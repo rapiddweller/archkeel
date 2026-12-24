@@ -109,8 +109,16 @@ def install(cache: Path, wheel: Path) -> tuple[Path, str]:
     venv = cache / "venvs" / wheel.stem
     shutil.rmtree(venv, ignore_errors=True)
     subprocess.run(["uv", "venv", "-q", "--python", SERVER_PYTHON, str(venv)], check=True)
+    # Without compiled bytecode, the first session of the new environment pays the compilation.
     subprocess.run(
-        ["uv", "pip", "install", "-q", f"archkeel[mcp] @ {wheel.resolve().as_uri()}"],
+        [
+            "uv",
+            "pip",
+            "install",
+            "-q",
+            "--compile-bytecode",
+            f"archkeel[mcp] @ {wheel.resolve().as_uri()}",
+        ],
         env={**os.environ, "VIRTUAL_ENV": str(venv)},
         check=True,
     )

@@ -33,7 +33,6 @@ POLL_SECONDS = 0.5
 TIMINGS = "scan_timings"
 # The start-up scan in `scan_timings`; a code query never replaces it (#3043).
 START = "start"
-STAGES = ("startup_check", "base_scan", "code_scan")
 
 
 @dataclass(frozen=True)
@@ -55,6 +54,16 @@ def processes() -> list[Process]:
 def builds(rows: Sequence[Process]) -> list[str]:
     """The commands of the running build processes (cargo, rustc, gradle)."""
     return [p.command for p in rows if Path(p.command.split(" ", 1)[0]).name in BUILD_TOOLS]
+
+
+def foreign_builds(rows: Sequence[Process], root: int) -> list[str]:
+    """The build processes outside the process tree of `root`.
+
+    The core of the session runs `cargo metadata` and `rustc --print sysroot` for Rust evidence;
+    those are not a foreign build (#3046).
+    """
+    own = {p.pid for p in descendants(rows, root)}
+    return builds([p for p in rows if p.pid not in own])
 
 
 def descendants(rows: Sequence[Process], root: int) -> list[Process]:
@@ -85,12 +94,32 @@ class Sampler(threading.Thread):
             tree = [p for p in descendants(rows, os.getpid()) if not p.command.startswith("ps ")]
             self.seen.update((p.pid, p.command) for p in tree)
             self.peak_rss_bytes = max(self.peak_rss_bytes, sum(p.rss_bytes for p in tree))
-            self.builds.update(command[:120] for command in builds(rows))
+            self.builds.update(command[:120] for command in foreign_builds(rows, os.getpid()))
             self._done.wait(SAMPLE_SECONDS)
 
     def finish(self) -> None:
         self._done.set()
         self.join()
+
+
+class Stage(StrEnum):
+    """A stage of a scan; `scan_timings` names its time `<stage>_seconds` (#3039)."""
+
+    STARTUP_CHECK = "startup_check"
+    BASE_SCAN = "base_scan"
+    CODE_SCAN = "code_scan"
+
+
+class Layer(StrEnum):
+    """The `layer` of a `scan_timings` sample, as #3039 decided; another value is an error."""
+
+    IDENTITY = "identity"
+    BASE_VERIFICATION = "base_verification"
+    BASE_DISCOVERY = "base_discovery"
+    CODE = "code"
+
+
+BASE_LAYERS = frozenset({Layer.BASE_VERIFICATION, Layer.BASE_DISCOVERY})
 
 
 class Scan(StrEnum):
@@ -111,8 +140,10 @@ class Reading:
     """One scan of `scan_timings`: its outcome, its three stage times and the raw record."""
 
     scan: Scan
-    stages: dict[str, float | None]
+    stages: dict[Stage, float | None]
     last: dict[str, object]
+    # The Base layer of the scan: a start-up scan can run Verification or Discovery.
+    base_layers: tuple[Layer, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -185,8 +216,16 @@ def hits(name: str, content: object) -> int:
 def reading(scan: Mapping[str, object], outcome: Scan | None = None) -> Reading:
     if outcome is None:
         outcome = Scan.UNREADABLE if scan["error"] is not None else Scan(str(scan["outcome"]))
-    stages = {stage: number(scan[f"{stage}_seconds"]) for stage in STAGES}
-    return Reading(outcome, stages, dict(scan))
+    stages = {stage: number(scan[f"{stage}_seconds"]) for stage in Stage}
+    return Reading(outcome, stages, dict(scan), base_layers(scan))
+
+
+def base_layers(scan: Mapping[str, object]) -> tuple[Layer, ...]:
+    samples = scan["samples"]
+    if not isinstance(samples, list):
+        raise ValueError(f"scan_timings samples are not a list: {samples!r}")
+    layers = {Layer(str(sample["layer"])) for sample in samples}
+    return tuple(sorted(layers & BASE_LAYERS))
 
 
 def scan_of(timings: Mapping[str, object], key: str) -> Mapping[str, object] | None:
