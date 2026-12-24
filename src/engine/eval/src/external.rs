@@ -39,6 +39,8 @@ struct Named<'a> {
     sources: Vec<Ecosystem>,
     /// One use in each ecosystem that uses this name: an import, or an unresolved import of it.
     seen: Vec<Seen<'a>>,
+    /// The imports whose written target is the name, in any ecosystem: read once for the rule.
+    candidates: Vec<&'a Import>,
 }
 
 /// The first use of a name in one package ecosystem: the ecosystem of its library (a standard
@@ -91,7 +93,10 @@ impl<'a> Named<'a> {
             add(&mut sources, graph.ecosystem_of(module.name()));
         }
         let mut seen = Vec::new();
-        for import in graph.imports().iter().filter(|i| text_names(i, dependency)) {
+        let candidates: Vec<&Import> = (graph.imports().iter())
+            .filter(|import| text_names(import, dependency))
+            .collect();
+        for import in &candidates {
             let ecosystem = library_of(model, import).map(|library| library.ecosystem());
             let evidence = import.evidence().first().map(String::as_str);
             add_seen(&mut seen, ecosystem, import.source_module(), evidence);
@@ -109,6 +114,7 @@ impl<'a> Named<'a> {
             named: *rule.ecosystem(),
             sources,
             seen,
+            candidates,
         }
     }
 
@@ -189,14 +195,13 @@ fn library_of(model: &Model, import: &Import) -> Option<Library> {
         Resolved::External(package) => package.as_str(),
         Resolved::Local | Resolved::Builtin => root_of(import.target_module()),
     };
-    model.graph().library(import.source_module(), name)
-}
-
-fn named_by<'m>(model: &'m Model, named: &Named<'_>) -> Vec<&'m Import> {
     model
         .graph()
-        .imports()
-        .iter()
+        .library(import.source_module(), name, import.resolved())
+}
+
+fn named_by<'m>(model: &Model, named: &Named<'m>) -> Vec<&'m Import> {
+    (named.candidates.iter().copied())
         .filter(|import| named.names(model, import))
         .collect()
 }
@@ -220,9 +225,7 @@ pub(crate) fn dependency_named(
             );
         }
     }
-    graph
-        .imports()
-        .iter()
+    (named.candidates.iter())
         .any(|import| named.names(model, import))
         .then_some(())
         .ok_or_else(|| Cause::Receipt("the named package matches no import").into())

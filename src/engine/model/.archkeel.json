@@ -1173,6 +1173,9 @@
         },
         {
           "name": "ecosystem_of"
+        },
+        {
+          "name": "excluded_modules"
         }
       ]
     },

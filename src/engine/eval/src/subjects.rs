@@ -43,17 +43,16 @@ pub(crate) struct Names<'a> {
 }
 
 impl<'a> Names<'a> {
-    /// These names plus the named modules that the scan left out, as subjects and as targets.
-    pub(crate) fn with_excluded(&self, left_out: impl Iterator<Item = &'a str> + Clone) -> Self {
+    /// These names plus the named modules that the scan left out, as subjects and as targets. Each
+    /// left-out module comes with the builtin names of its part.
+    pub(crate) fn with_excluded(&self, left_out: &[(&'a str, &'a [String])]) -> Self {
+        let modules = || left_out.iter().map(|(module, _)| *module);
+        let mut builtins = self.builtins.clone();
+        builtins.extend(left_out.iter().copied());
         Names {
-            subjects: self
-                .subjects
-                .iter()
-                .copied()
-                .chain(left_out.clone())
-                .collect(),
-            targets: self.targets.iter().copied().chain(left_out).collect(),
-            builtins: self.builtins.clone(),
+            subjects: self.subjects.iter().copied().chain(modules()).collect(),
+            targets: self.targets.iter().copied().chain(modules()).collect(),
+            builtins,
             symbols: self.symbols.clone(),
         }
     }

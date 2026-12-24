@@ -73,15 +73,21 @@ impl UnnamedEcosystem {
 
 impl std::fmt::Display for UnnamedEcosystem {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // Each ecosystem in the words of the field `ecosystem`, so the reason and the way out agree.
         write!(
             formatter,
-            "the rule names {} without an ecosystem; its sources are {:?}",
-            self.name, self.sources
+            "the rule names {} without an ecosystem; its sources are [",
+            self.name
         )?;
+        for (index, source) in self.sources.iter().enumerate() {
+            let separator = if index == 0 { "" } else { ", " };
+            write!(formatter, "{separator}{source}")?;
+        }
+        formatter.write_str("]")?;
         for used in &self.uses {
             write!(
                 formatter,
-                "; {:?} uses it in {} ({})",
+                "; {} uses it in {} ({})",
                 used.ecosystem, used.file, used.evidence
             )?;
         }

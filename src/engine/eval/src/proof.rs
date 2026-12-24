@@ -435,11 +435,7 @@ fn rule_failures(
     holds: &mut Vec<Reason>,
 ) -> BTreeMap<String, Cause> {
     let names = names(model);
-    let left_out = model
-        .excluded_sources()
-        .iter()
-        .filter_map(|source| source.module.as_ref().map(|module| module.as_str()));
-    let with_excluded = names.with_excluded(left_out);
+    let with_excluded = names.with_excluded(&model.graph().excluded_modules());
     let mut missing = BTreeMap::new();
     for rule in contract.rules() {
         let id = archkeel_contract::head_of(rule).id().as_text();
