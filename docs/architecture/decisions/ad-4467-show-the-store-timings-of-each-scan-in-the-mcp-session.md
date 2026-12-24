@@ -23,6 +23,8 @@ read these three times for one session, cold and warm.
    selection (`store_selection`) and by root. It adds no clock of its own. A store selection is one
    `current_store` call, or the first code query of the code index: its identity check, the
    publication and the check after it. A nested selection of the same root joins the outer one.
+   `last` keeps one selection. In a verification session the first code query replaces the
+   start-up selection, and its `base_scan_seconds` is the Discovery Base of the code index.
 4. `session_info` shows `scan_timings` with the running and the last finished scan:
 
    | Field | Sum of the interval samples with layer | `null` when |
@@ -61,4 +63,5 @@ read these three times for one session, cold and warm.
 - `tests/test_mcp_scan_timings.py`: a cold start on a fixture shows the Base scan; a warm start shows
   the startup check only; with `--code`, the first code query shows all three stages; the values
   equal the lines of the same core run; a nested selection joins; an unreadable line hides the
-  totals; a refusal after a timing line stays a typed refusal.
+  totals; a refusal after a timing line stays a typed refusal; the first code query of a default
+  start shows the Code scan, and a second query does not replace it.

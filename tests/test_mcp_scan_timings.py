@@ -227,3 +227,34 @@ def test_a_code_session_reports_the_code_scan_of_its_first_query(
             assert layers == {"identity", "base_discovery", "code"}
 
     asyncio.run(drive())
+
+
+def test_the_first_code_query_of_a_default_start_reports_the_code_scan(
+    tmp_path: Path, release_core: Path
+) -> None:
+    root = tmp_path / "repo"
+    root.mkdir()
+    make_repo(root)
+
+    async def last(client: Any) -> dict[str, Any]:
+        info = (await client.call_tool("session_info", {})).structured_content
+        value = _timings(info)["last"]
+        assert isinstance(value, dict) and value["outcome"] == "finished"
+        return value
+
+    async def drive() -> None:
+        async with client_for(root, tmp_path / "cache") as client:
+            start = _timings(await wait_for_snapshot(client, root))["last"]
+            assert isinstance(start, dict) and start["code_scan_seconds"] is None
+            await client.call_tool("code_search", {"text": "value"})
+            first = await last(client)
+            assert first["startup_check_seconds"] > 0
+            # The code index reads a Discovery Base, not the Verification Base of the start.
+            assert first["base_scan_seconds"] > 0
+            assert first["code_scan_seconds"] > 0
+            layers = {s["layer"] for s in first["samples"]}
+            assert layers == {"identity", "base_discovery", "code"}
+            await client.call_tool("code_search", {"text": "value", "scope": "calls"})
+            assert await last(client) == first
+
+    asyncio.run(drive())
