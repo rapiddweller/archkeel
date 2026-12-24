@@ -72,7 +72,9 @@ impl<'r> Named<'r> {
     fn names(&self, model: &Model, import: &Import) -> bool {
         let text = match import.resolved() {
             Resolved::External(package) => package == self.dependency,
-            Resolved::Local | Resolved::Builtin => in_scope(import.target_module(), self.dependency),
+            Resolved::Local | Resolved::Builtin => {
+                in_scope(import.target_module(), self.dependency)
+            }
         };
         text && library_of(model, import).is_some_and(|library| self.admits(&library))
     }
@@ -103,7 +105,10 @@ fn named_by<'m>(model: &'m Model, named: &Named<'_>) -> Vec<&'m Import> {
 }
 
 /// A typo in the dependency name must not prove absence (AD-1048).
-pub(crate) fn dependency_named(model: &Model, rule: &ExternalDependencyScope) -> Result<(), Reason> {
+pub(crate) fn dependency_named(
+    model: &Model,
+    rule: &ExternalDependencyScope,
+) -> Result<(), Reason> {
     let named = Named::of(model, rule);
     let imports = model.graph().imports();
     imports

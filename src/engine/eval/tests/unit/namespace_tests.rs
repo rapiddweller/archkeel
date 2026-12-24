@@ -20,7 +20,7 @@ fn flagged(package: &str, namespaces: Option<Vec<&str>>) -> Vec<Reason> {
         Some(set) => shop_settings().with_namespaces(set.into_iter().map(str::to_owned).collect()),
         None => shop_settings(),
     };
-    outside_namespace(&contract, &settings).modules
+    outside_namespace(&contract, &settings, &|_, root| settings.standard(root)).modules
 }
 
 #[test]
@@ -59,11 +59,15 @@ fn standard_type_bindings_do_not_claim_scope() {
     }]);
     let built = tree(&[("", root.clone()), ("consumer", consumer.clone())]).unwrap();
     let settings = Settings::new("shop".into(), "python".into(), vec!["random".into()]);
-    let standard = outside_namespace(built.comparison(), &settings);
+    let standard = outside_namespace(built.comparison(), &settings, &|_, root| {
+        settings.standard(root)
+    });
     assert!(standard.modules.is_empty() && standard.bindings.is_empty());
     let unknown = Settings::new("shop".into(), "python".into(), vec![]);
     let random = Reason::from(Cause::OutsideNamespace("random".into()));
-    let foreign = outside_namespace(built.comparison(), &unknown);
+    let foreign = outside_namespace(built.comparison(), &unknown, &|_, root| {
+        unknown.standard(root)
+    });
     assert!(foreign.modules.is_empty());
     assert_eq!(foreign.bindings, vec![random.clone(); 2]);
     root["provides"] = json!([{
@@ -71,22 +75,30 @@ fn standard_type_bindings_do_not_claim_scope() {
     }]);
     let operation = tree(&[("", root.clone()), ("consumer", consumer.clone())]).unwrap();
     assert_eq!(
-        outside_namespace(operation.comparison(), &settings).modules,
+        outside_namespace(operation.comparison(), &settings, &|_, root| settings
+            .standard(root))
+        .modules,
         std::slice::from_ref(&random)
     );
     consumer["requires"][0]["through"] = json!(["api.create"]);
     let granted = tree(&[("", root.clone()), ("consumer", consumer.clone())]).unwrap();
     assert_eq!(
-        outside_namespace(granted.comparison(), &settings).modules,
+        outside_namespace(granted.comparison(), &settings, &|_, root| settings
+            .standard(root))
+        .modules,
         vec![random.clone(); 2]
     );
     root["modules"] = json!(["random"]);
     let claimed = tree(&[("", root), ("consumer", consumer)]).unwrap();
-    let foreign = outside_namespace(claimed.comparison(), &unknown);
+    let foreign = outside_namespace(claimed.comparison(), &unknown, &|_, root| {
+        unknown.standard(root)
+    });
     assert_eq!(foreign.bindings, vec![random.clone(); 2]);
     assert_eq!(foreign.modules, vec![random.clone(); 3]);
     assert_eq!(
-        outside_namespace(claimed.comparison(), &settings).modules,
+        outside_namespace(claimed.comparison(), &settings, &|_, root| settings
+            .standard(root))
+        .modules,
         foreign.modules
     );
 }

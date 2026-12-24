@@ -166,7 +166,11 @@ fn std_part(part: &StdPart, canonical: &[u8]) -> Graph {
         );
     }
     let ingested = archkeel_admission::ingest_typed(reply).unwrap();
-    let standard = part.standard.iter().map(|name| (*name).to_owned()).collect();
+    let standard = part
+        .standard
+        .iter()
+        .map(|name| (*name).to_owned())
+        .collect();
     let settings = Settings::new(
         part.namespace.into(),
         part.profile.as_str().into(),
@@ -259,7 +263,10 @@ fn a_rust_crate_is_not_standard_because_python_has_a_module_of_its_name() {
 /// #3055, the reverse direction: a Python package with the name of a Rust standard crate.
 #[test]
 fn a_python_package_is_not_standard_because_rust_has_a_crate_of_its_name() {
-    assert_eq!(complete_scope("pyapp", &[python_importing("alloc")]), "FAIL");
+    assert_eq!(
+        complete_scope("pyapp", &[python_importing("alloc")]),
+        "FAIL"
+    );
     let joined = [RUST_TEMPFILE, python_importing("alloc")];
     assert_eq!(complete_scope("pyapp", &joined), "FAIL");
 }
@@ -282,18 +289,21 @@ fn a_rust_target_is_no_builtin_because_python_imports_a_builtin_of_its_name() {
             json!({"source": source, "target": "os", "include_type_checking": true}),
         )
     };
+    let no_subjects =
+        archkeel_model::Reason::from(archkeel_model::Cause::NoRuleSubjects("R".into()));
     let alone = judge_parts(rule_of("native"), node("py"), node("rs"), &[RUST_TEMPFILE]);
     assert_eq!(alone.0, "UNKNOWN");
+    assert!(alone.1.contains(&no_subjects), "{alone:?}");
     let joined = [RUST_TEMPFILE, python_builtin("os")];
     // Control: the builtin of the Python part is a target of a Python source.
     assert_eq!(
         judge_parts(rule_of("pyapp"), node("py"), node("rs"), &joined).0,
         "FAIL"
     );
-    assert_eq!(
-        judge_parts(rule_of("native"), node("py"), node("rs"), &joined),
-        alone
-    );
+    // The Rust source still has no target: the Python builtin must not hide that cause.
+    let rust = judge_parts(rule_of("native"), node("py"), node("rs"), &joined);
+    assert_eq!(rust.0, "UNKNOWN");
+    assert!(rust.1.contains(&no_subjects), "{rust:?}");
 }
 
 /// #3055, the type bindings of the contract: a standard type of Python is standard for the
@@ -341,10 +351,19 @@ fn with_scope(scope: serde_json::Value, id: &str, parts: &[StdPart]) -> String {
 #[test]
 fn a_python_scope_rule_does_not_govern_a_rust_crate_of_its_name() {
     let joined = [RUST_TOML, python_importing("tempfile")];
-    assert_eq!(with_scope(scope_rule("toml", &["native"]), "R", &joined), "PASS");
-    assert_eq!(with_scope(scope_rule("toml", &["pyapp"]), "R", &joined), "FAIL");
+    assert_eq!(
+        with_scope(scope_rule("toml", &["native"]), "R", &joined),
+        "PASS"
+    );
+    assert_eq!(
+        with_scope(scope_rule("toml", &["pyapp"]), "R", &joined),
+        "FAIL"
+    );
     // No Python module imports `toml`: the rule names no import, and the Rust import is no finding.
-    assert_eq!(with_scope(scope_rule("toml", &["pyapp"]), "SCOPE", &joined), "UNKNOWN");
+    assert_eq!(
+        with_scope(scope_rule("toml", &["pyapp"]), "SCOPE", &joined),
+        "UNKNOWN"
+    );
 }
 
 /// #3055: sources of two languages name no single ecosystem. A finding still fails the rule;
@@ -353,7 +372,9 @@ fn a_python_scope_rule_does_not_govern_a_rust_crate_of_its_name() {
 fn a_rule_of_two_languages_keeps_its_finding_and_proves_no_absence() {
     let joined = [RUST_TOML, python_importing("tempfile")];
     let open = |reason: &archkeel_model::Reason| {
-        reason.to_string().contains("do not name one package ecosystem")
+        reason
+            .to_string()
+            .contains("do not name one package ecosystem")
     };
     // `native.a` imports `toml` outside the allowed sources: the finding stays a FAIL.
     let scope = scope_rule("toml", &["pyapp", "native.b"]);

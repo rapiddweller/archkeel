@@ -13,6 +13,8 @@
 //! For `forbidden_construct` the reference engine adds classes and functions to the subjects. A count above
 //! zero is final without them; a count of zero is not read, so the rule gives no PASS.
 
+use std::collections::BTreeMap;
+
 use archkeel_contract::{Component, ForbiddenDependency, Rule, Selector, TargetKind};
 
 use crate::selection::{dependency_sides, Selection};
@@ -34,9 +36,9 @@ pub(crate) struct Names<'a> {
     pub(crate) subjects: Vec<&'a str>,
     /// The target subjects: every module of the reply and the planned modules of the components.
     pub(crate) targets: Vec<&'a str>,
-    /// The names of the builtin import targets: a `forbidden_dependency` target of this name is
-    /// a subject that no scan lists as a module.
-    pub(crate) builtins: &'a [String],
+    /// The builtin import targets of the part of each source subject: a `forbidden_dependency`
+    /// target of such a name is a subject that no scan lists as a module, for that source only (#3055).
+    pub(crate) builtins: BTreeMap<&'a str, &'a [String]>,
     pub(crate) symbols: Vec<&'a str>,
 }
 
@@ -121,13 +123,19 @@ fn texts(selectors: &[Selector]) -> Vec<&str> {
 /// builtin target or an import namespace has no target side.
 fn forbidden(rule: &ForbiddenDependency, names: &Names<'_>) -> Subjects {
     let [source, target] = dependency_sides(rule);
-    let target_side = !(*rule.target_kind() == TargetKind::ImportNamespace
-        || names
-            .builtins
-            .iter()
-            .any(|name| name == rule.target().as_text()));
     let found =
         |selection: &Selection<'_>, among: &[&str]| among.iter().any(|m| selection.matches(m));
+    let builtin = |module: &&str| {
+        names
+            .builtins
+            .get(module)
+            .is_some_and(|builtins| builtins.iter().any(|name| name == rule.target().as_text()))
+    };
+    let target_side = !(*rule.target_kind() == TargetKind::ImportNamespace
+        || names
+            .subjects
+            .iter()
+            .any(|module| source.matches(module) && builtin(module)));
     if found(&source, &names.subjects) && (!target_side || found(&target, &names.targets)) {
         Subjects::Found
     } else {
