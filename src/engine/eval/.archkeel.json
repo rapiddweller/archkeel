@@ -1710,9 +1710,9 @@
     },
     {
       "component": "native-facts",
-      "rationale": "Identify records, bind external user reviews and compare module names. Use the canonical reason for an unproven binding (AD-4030). The architect confirmed this grant in the review of #2867. For #2893, Owner Decision #4 of 18 December 2026 approved Binding_type_shape.Unproven to report missing compiler proof. Select supported signature dialects and identify unsupported comparisons (owner approval for #2943).",
+      "rationale": "Identify records, bind external user reviews and compare module names. Use the canonical reason for an unproven binding (AD-4030). The architect confirmed this grant in the review of #2867. For #2893, Owner Decision #4 of 18 December 2026 approved Binding_type_shape.Unproven to report missing compiler proof. Select supported signature dialects and identify unsupported comparisons (owner approval for #2943). Name a library by its ecosystem and its name, never by its name alone (#3055).",
       "decided_by": "architect",
-      "through": ["evidence-identity.stable_id", "digests.sha256_hex", "analysis-profile", "runtime-evidence", "construct-evidence", "structural-evidence", "alias-gap"],
+      "through": ["evidence-identity.stable_id", "digests.sha256_hex", "analysis-profile", "runtime-evidence", "construct-evidence", "structural-evidence", "alias-gap", "ecosystem-identity"],
       "types": ["Facts", "GapKind", "Declared", "Fields", "Kind", "OperationAnchor", "Part"],
       "uses": [
         {
@@ -1747,7 +1747,7 @@
     },
     {
       "component": "native-model",
-      "rationale": "Read ownership, topology, evidence and UML interfaces from Model. Explain unproven bindings with their builds and evidence (AD-4030). Cite the symbol edge reason only to explain an undecided access (AD-4054). Count an exact console binding as a user (AD-4061). Read the measured graph and the owners of observed modules. Graph members need separate permission. The architect confirmed this grant in the review of #2867. For #2893, Owner Decision #4 of 18 December 2026 approved SymbolEntity.has_fact_id under symbol-evidence so Eval compares TypeScript definitions without reading FactId.as_str or Entity.id.",
+      "rationale": "Read ownership, topology, evidence and UML interfaces from Model. Explain unproven bindings with their builds and evidence (AD-4030). Cite the symbol edge reason only to explain an undecided access (AD-4054). Count an exact console binding as a user (AD-4061). Read the measured graph and the owners of observed modules. Graph members need separate permission. The architect confirmed this grant in the review of #2867. For #2893, Owner Decision #4 of 18 December 2026 approved SymbolEntity.has_fact_id under symbol-evidence so Eval compares TypeScript definitions without reading FactId.as_str or Entity.id. Name a library by its ecosystem and its name, never by its name alone (#3055).",
       "decided_by": "architect",
       "through": [
         "ownership",
@@ -1825,7 +1825,9 @@
             "trojan_horses",
             "windows",
             "written_door_sets",
-            "written_named_uses"
+            "written_named_uses",
+            "library",
+            "ecosystem_of"
           ]
         },
         {

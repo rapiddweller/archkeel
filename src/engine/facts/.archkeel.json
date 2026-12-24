@@ -466,6 +466,16 @@
       ]
     },
     {
+      "id": "ecosystem-identity",
+      "operations": [],
+      "uses": [
+        {
+          "type": "Ecosystem",
+          "members": ["Cargo", "PyPI", "Npm", "Pub", "Maven", "Standard", "of", "family"]
+        }
+      ]
+    },
+    {
       "id": "language-identity",
       "operations": [],
       "uses": [
@@ -4839,6 +4849,35 @@
         },
         {
           "name": "construct"
+        }
+      ]
+    },
+    {
+      "kind": "enumeration",
+      "name": "Ecosystem",
+      "binding": "native.archkeel_facts.language:Ecosystem",
+      "values": [
+        "Cargo",
+        "PyPI",
+        "Npm",
+        "Pub",
+        "Maven",
+        {
+          "name": "Standard",
+          "fields": [
+            {
+              "name": "value",
+              "type": "Language"
+            }
+          ]
+        }
+      ],
+      "methods": [
+        {
+          "name": "of"
+        },
+        {
+          "name": "family"
         }
       ]
     },
