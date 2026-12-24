@@ -150,8 +150,7 @@ pub(crate) fn build_verification_tables(
 }
 
 /// Project a Discovery (observed-only, `code_index = false`) scan frame into Base-layer SQLite rows.
-/// The rows take the frame and the digests by value: they move into the topology, and nothing reads
-/// them after the rows, so they are freed before the caller writes the store.
+/// It takes the context by value: the frame parts move into the topology instead of being copied.
 pub fn prepare_discovery_base_store(context: DiscoveryStoreContext) -> Result<BaseTables, String> {
     let DiscoveryStoreContext {
         file_digests,
@@ -192,12 +191,10 @@ pub fn prepare_discovery_base_store(context: DiscoveryStoreContext) -> Result<Ba
         topology.insert("file_sizes".to_owned(), fs);
     }
     topology.insert("observed_only".to_owned(), Value::Bool(true));
-    drop(doc);
 
     let mut index = LocationIndex::new(file_digests);
     let mut graph_ctx = graph_rows::build_elements(&topology, &mut index)?;
     let (relations, relation_evidence) = build_relations(&topology, &mut graph_ctx, &mut index)?;
-    drop(topology);
     let (source_file, location) = index.into_rows();
 
     tables.source_file = source_file;
