@@ -288,19 +288,32 @@ fn a_real_ingest_refuses_conflicting_construct_identity() {
 fn every_frozen_construct_and_signal_has_consistent_identity(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../tests/golden");
-    frozen(&root)?;
+    let mut refused = Vec::new();
+    frozen(&root, &mut refused)?;
+    // The frozen reply of the deleted Python collector holds script effects: refused, not skipped.
+    let gaps = root.join("typescript/synthetic-gaps.json.gz");
+    assert_eq!(refused.len(), 1, "{refused:?}");
+    assert_eq!(refused[0].0, gaps);
+    assert!(
+        refused[0].1.contains("script_namespace_effect"),
+        "{}",
+        refused[0].1
+    );
     let python: Value = serde_json::from_str(include_str!(
         "../../../facts/testdata/python-construct-kinds.json"
     ))?;
     frozen_sections(&python)
 }
 
-fn frozen(path: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
+fn frozen(
+    path: &std::path::Path,
+    refused: &mut Vec<(std::path::PathBuf, String)>,
+) -> Result<(), Box<dyn std::error::Error>> {
     use std::io::Read;
     for entry in std::fs::read_dir(path)? {
         let path = entry?.path();
         if path.is_dir() {
-            frozen(&path)?;
+            frozen(&path, refused)?;
             continue;
         }
         if !path.to_string_lossy().ends_with(".json.gz") {
@@ -309,7 +322,9 @@ fn frozen(path: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
         let mut text = String::new();
         flate2::read::GzDecoder::new(std::fs::File::open(&path)?).read_to_string(&mut text)?;
         let value: Value = serde_json::from_str(&text)?;
-        frozen_sections(&value).map_err(|e| format!("{}: {e}", path.display()))?;
+        if let Err(error) = frozen_sections(&value) {
+            refused.push((path, error.to_string()));
+        }
     }
     Ok(())
 }
@@ -337,13 +352,8 @@ fn access_kind_and_use_cannot_disagree_or_escape_their_source_module() {
         ("value_reference", Use::Value),
         ("attribute_reference", Use::Attribute),
         ("source_role", Use::SourceRole),
-        ("script_namespace_effect", Use::Value),
     ] {
-        let (area, wrong_area) = if kind == "script_namespace_effect" {
-            ("source", "call_hierarchy")
-        } else {
-            ("call_hierarchy", "source")
-        };
+        let (area, wrong_area) = ("call_hierarchy", "source");
         for wrong in Use::ALL {
             let mut data = json!({"expression": "x", "source_module": module, "source_scope": module,
                 "status": "unresolved", "targets": [], "use": wrong});
@@ -367,7 +377,7 @@ fn access_kind_and_use_cannot_disagree_or_escape_their_source_module() {
             pairs += usize::from(*wrong != usage);
         }
     }
-    assert_eq!(pairs, 24);
+    assert_eq!(pairs, 18);
     let data = json!({"expression": "x", "source_module": module, "source_scope": "shop.other.f",
         "status": "unresolved", "targets": [], "use": "value"});
     let mut record = section("references", "references", data);
@@ -376,6 +386,17 @@ fn access_kind_and_use_cannot_disagree_or_escape_their_source_module() {
         validate(record),
         Err("source record source_scope disagrees with its module".to_owned())
     );
+}
+
+#[test]
+fn a_script_namespace_effect_record_is_refused() {
+    let module = "shop.src.data.local_x2e_ts";
+    let data = json!({"expression": "x", "source_module": module, "source_scope": module,
+        "status": "unresolved", "targets": [], "use": "value"});
+    let mut record = section("script_namespace_effect", "references", data);
+    record["records"][0]["area"] = json!("source");
+    let error = validate(record).err().unwrap_or_default();
+    assert!(error.contains("script_namespace_effect"), "{error}");
 }
 
 #[test]
