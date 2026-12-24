@@ -115,19 +115,29 @@ class StoreSample:
     seconds: float
 
 
-def read_store_sample(line: bytes) -> StoreSample | None:
-    """The interval sample on one standard error line of a store request that asked for timings.
-
-    A line of another protocol gives `None`. So does a breakdown line: it has no `wall_seconds`, and
-    its work lies inside an interval (AD-4442). A store timing line with an unknown layer, no phase
-    name or no valid number of seconds is a `CoreError`."""
+def _store_document(line: bytes) -> dict[str, object] | None:
     try:
         document = json.loads(line)
     except (ValueError, RecursionError):
         return None
     if not isinstance(document, dict) or document.get("protocol") != STORE_TIMINGS_PROTOCOL:
         return None
-    if "wall_seconds" not in document:
+    return document
+
+
+def is_store_timing(line: bytes) -> bool:
+    """Whether one standard error line belongs to the store timing channel (AD-4442)."""
+    return _store_document(line) is not None
+
+
+def read_store_sample(line: bytes) -> StoreSample | None:
+    """The interval sample on one standard error line of a store request that asked for timings.
+
+    A line of another protocol gives `None`. So does a breakdown line: it has no `wall_seconds`, and
+    its work lies inside an interval (AD-4442). A store timing line with an unknown layer, no phase
+    name or no valid number of seconds is a `CoreError`."""
+    document = _store_document(line)
+    if document is None or "wall_seconds" not in document:
         return None
     phase, layer = document.get("phase"), document.get("layer")
     if not isinstance(phase, str) or not phase:

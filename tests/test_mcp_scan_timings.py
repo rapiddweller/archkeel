@@ -13,10 +13,11 @@ import pytest
 from mcp_support import client_for, make_repo, python_project, wait_for_snapshot
 
 from archkeel.exchange.core_binding import ProjectRoot
-from archkeel.exchange.core_json import CoreError
+from archkeel.exchange.core_json import CoreError, CoreRefused
 from archkeel.exchange.native_scan import exchange
 from archkeel.exchange.timings import StoreLayer, StoreSample, read_store_sample
 from archkeel.explorer.publish import current_store as publisher
+from archkeel.explorer.publish import store_timings
 from archkeel.explorer.publish.store_timings import scan_timings, store_selection
 
 _PROTOCOL = "archkeel-core-store-timings-1"
@@ -45,13 +46,29 @@ def test_only_an_interval_line_is_a_sample() -> None:
         read_store_sample(_line(layer="code", phase="x", wall_seconds=-1.0))
 
 
-def _fake_core(tmp_path: Path, lines: list[bytes]) -> Path:
-    """A core that writes the given standard error lines and an empty JSON object."""
+def _fake_core(tmp_path: Path, lines: list[bytes], *, refused: bool = False) -> Path:
+    """A core that writes the given standard error lines, then an empty JSON object or exit 2."""
     script = tmp_path / "fake-core"
     body = "".join(f"printf '%s\\n' '{line.decode().strip()}' >&2\n" for line in lines)
-    script.write_text(f"#!/bin/sh\ncat >/dev/null\n{body}printf '{{}}'\n", encoding="utf-8")
+    end = "exit 2" if refused else "printf '{}'"
+    script.write_text(f"#!/bin/sh\ncat >/dev/null\n{body}{end}\n", encoding="utf-8")
     script.chmod(script.stat().st_mode | stat.S_IXUSR)
     return script
+
+
+def test_a_refusal_after_a_timing_line_stays_a_typed_refusal(tmp_path: Path) -> None:
+    refusal = json.dumps(
+        {
+            "protocol": "archkeel-core-refusal-1",
+            "kind": "unsupported",
+            "subject": "collector",
+            "reason": "TS5023: Unknown compiler option.",
+        }
+    ).encode()
+    timing = _line(layer="base_discovery", phase="identity_and_probe_miss", wall_seconds=0.02)
+    core = _fake_core(tmp_path, [timing, refusal], refused=True)
+    with pytest.raises(CoreRefused, match="collector: TS5023"):
+        exchange(str(core), "scan", b"{}")
 
 
 def test_a_nested_selection_joins_and_a_bad_line_hides_the_totals(
@@ -124,13 +141,18 @@ def test_the_session_values_equal_the_lines_of_the_same_core_run(
     root = tmp_path / "repo"
     python_project(root)
     stderr: list[bytes] = []
-    real_exchange = publisher.exchange
+    real_exchange, real_read = publisher.exchange, store_timings.read_store_sample
 
     def spy(binary: str, kind: str, request: bytes, **kwargs: Any) -> tuple[bytes, int]:
         assert json.loads(request)["timings"] is True
-        return real_exchange(binary, kind, request, stderr, **kwargs)
+        return real_exchange(binary, kind, request, **kwargs)
+
+    def raw(line: bytes) -> StoreSample | None:
+        stderr.append(line)
+        return real_read(line)
 
     monkeypatch.setattr(publisher, "exchange", spy)
+    monkeypatch.setattr(store_timings, "read_store_sample", raw)
     project = ProjectRoot.of(root, None)
     for cold in (True, False):
         stderr.clear()

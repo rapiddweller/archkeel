@@ -17,7 +17,7 @@ from threading import Lock
 from typing import Final, TypedDict
 
 from ...exchange.core_json import CoreError
-from ...exchange.native_scan import observe_stderr
+from ...exchange.native_scan import observe_store_timings
 from ...exchange.timings import STORE_TIMINGS_PROTOCOL, StoreLayer, StoreSample, read_store_sample
 
 
@@ -135,7 +135,7 @@ def store_selection(root: Path) -> Iterator[None]:
     token = _ACTIVE.set(scan)
     outcome = ScanOutcome.FAILED
     try:
-        with observe_stderr(scan.receive):
+        with observe_store_timings(scan.receive):
             yield
         outcome = ScanOutcome.FINISHED
     finally:

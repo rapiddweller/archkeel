@@ -57,7 +57,7 @@
         "process.confirm",
         "process.exchange",
         "process.locate_core",
-        "process.observe_stderr"
+        "process.observe_store_timings"
       ],
       "types": ["CoreError", "CoreFrame", "ProjectRoot"],
       "uses": [

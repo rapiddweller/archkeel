@@ -17,7 +17,9 @@ read these three times for one session, cold and warm.
 2. The shell sets `timings` on each `check-identity` and `scan --store` request of a store
    selection (`current_store`). This amends the AD-4442 rule "leave timing off for ordinary
    requests" for these two requests only. The lines change no receipt and no stored data.
-3. The shell reads the lines while the core runs (`observe_stderr`). It groups them by store
+   `exchange` keeps the store timing lines out of the error text, so a refusal on standard error
+   stays a typed refusal.
+3. The shell reads the lines while the core runs (`observe_store_timings`). It groups them by store
    selection (`store_selection`) and by root. It adds no clock of its own. A store selection is one
    `current_store` call, or the first code query of the code index: its identity check, the
    publication and the check after it. A nested selection of the same root joins the outer one.
@@ -59,4 +61,4 @@ read these three times for one session, cold and warm.
 - `tests/test_mcp_scan_timings.py`: a cold start on a fixture shows the Base scan; a warm start shows
   the startup check only; with `--code`, the first code query shows all three stages; the values
   equal the lines of the same core run; a nested selection joins; an unreadable line hides the
-  totals.
+  totals; a refusal after a timing line stays a typed refusal.

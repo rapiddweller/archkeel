@@ -29,7 +29,7 @@
       "operations": [
         {"name": "cancel_on_shutdown", "binding": "archkeel.exchange.native_scan:cancel_on_shutdown"},
         {"name": "exchange", "binding": "archkeel.exchange.native_scan:exchange"},
-        {"name": "observe_stderr", "binding": "archkeel.exchange.native_scan:observe_stderr"},
+        {"name": "observe_store_timings", "binding": "archkeel.exchange.native_scan:observe_store_timings"},
         {"name": "confirm", "binding": "archkeel.exchange.core_binary:confirm"},
         {"name": "installed_version", "binding": "archkeel.exchange.core_binary:installed_version"},
         {"name": "pip_install_command", "binding": "archkeel.exchange.core_binary:pip_install_command"},
