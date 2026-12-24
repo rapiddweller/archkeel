@@ -223,7 +223,15 @@ fn std_reply(part: &StdPart) -> archkeel_facts::envelope::Reply {
 }
 
 fn std_part(part: &StdPart, canonical: &[u8]) -> Graph {
-    let ingested = archkeel_admission::ingest_typed(std_reply(part)).unwrap();
+    std_graph(std_reply(part), part, canonical)
+}
+
+fn std_graph(
+    reply: archkeel_facts::envelope::Reply,
+    part: &StdPart,
+    canonical: &[u8],
+) -> Graph {
+    let ingested = archkeel_admission::ingest_typed(reply).unwrap();
     let standard = part
         .standard
         .iter()
@@ -1223,3 +1231,5 @@ fn a_node_builtin_with_the_prefix_is_standard_for_the_complete_scope() {
 
 #[path = "builtin_forms_tests.rs"]
 mod builtin_forms_tests;
+#[path = "observable_tests.rs"]
+mod observable_tests;
