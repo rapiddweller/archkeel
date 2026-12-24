@@ -9,7 +9,7 @@ use rustc_hir::def_id::{DefId, LocalDefId, CRATE_DEF_ID};
 use rustc_hir::{ItemKind, Path, PathSegment, UseKind, UsePath, UseTree};
 use rustc_middle::ty::{self, TyCtxt};
 use rustc_span::{kw, FileName, Span, Symbol};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use crate::items::absolute;
 use crate::state::State;
@@ -19,6 +19,10 @@ mod bindings;
 mod cause;
 #[path = "written_handovers.rs"]
 mod handovers;
+#[path = "written_macro.rs"]
+pub(crate) mod macros;
+#[path = "written_nodes.rs"]
+mod nodes;
 #[path = "written_ops.rs"]
 mod ops;
 #[path = "written_origin.rs"]
@@ -41,6 +45,8 @@ struct Written<'a, 'tcx> {
     state: &'a mut State,
     lines: &'a mut Vec<String>,
     macros: BTreeSet<Span>,
+    /// The results at each written macro call.
+    calls: BTreeMap<Span, macros::Call>,
     macro_bindings: HashMap<DefId, Vec<DefId>>,
     visited_items: HashSet<LocalDefId>,
     visited_bodies: HashSet<LocalDefId>,
@@ -92,6 +98,7 @@ pub(crate) fn write(
         state,
         lines,
         macros: BTreeSet::new(),
+        calls: BTreeMap::new(),
         macro_bindings: HashMap::new(),
         visited_items: HashSet::new(),
         visited_bodies: HashSet::new(),
@@ -123,6 +130,7 @@ pub(crate) fn write(
             );
         }
     }
+    walk.macro_calls();
     tcx.hir_visit_all_item_likes_in_crate(&mut walk);
     walk.bindings(
         CRATE_DEF_ID.to_def_id(),
@@ -134,6 +142,7 @@ pub(crate) fn write(
         }
     }
     walk.check_coverage();
+    walk.macro_rows();
     walk.handovers
 }
 
@@ -175,6 +184,7 @@ impl<'tcx> Written<'_, 'tcx> {
         self.site_with_cause(source, span, "null", Some(cause));
     }
     fn site_with_cause(&mut self, source: DefId, span: Span, value: &str, cause: Option<Cause>) {
+        self.found(span, macros::Found::Site);
         let from = self.identity(module_of(self.tcx, source));
         let sm = self.tcx.sess.source_map();
         let (start, end) = (sm.lookup_char_pos(span.lo()), sm.lookup_char_pos(span.hi()));
@@ -267,15 +277,17 @@ impl<'tcx> Written<'_, 'tcx> {
         let mut enum_route = None;
         let mut enum_prefix = None;
         let segments = path.segments;
+        let sites = self.lines.len();
         let head = usize::from(
             segments
                 .first()
                 .is_some_and(|segment| segment.ident.name == kw::PathRoot),
         );
         for (index, segment) in segments.iter().enumerate() {
-            let span = segment.ident.span;
             let name = segment.ident.name;
-            let author = self.origin(source, span);
+            let origin = self.site_origin(source, segment.ident.span);
+            let author = origin.map(|(author, _)| author);
+            let span = origin.map_or(segment.ident.span, |(_, site)| site);
             let last = index + 1 == segments.len();
             let resolutions = if last {
                 end
@@ -309,7 +321,9 @@ impl<'tcx> Written<'_, 'tcx> {
                 }
                 let root = matches!(name, kw::Crate | kw::SelfLower | kw::Super | kw::PathRoot);
                 if let Some(source) = author {
-                    if index == head && !root && module && def.is_crate_root() {
+                    // `$crate` in another crate's macro is no written path of the caller (AD-2550).
+                    let named = name != kw::DollarCrate || span == segment.ident.span;
+                    if index == head && !root && module && def.is_crate_root() && named {
                         self.external_head(source, span, name, def);
                     }
                     if let Some(provider) = provider {
@@ -355,6 +369,7 @@ impl<'tcx> Written<'_, 'tcx> {
             }
             provider = next;
         }
+        self.found_path(source, path.span, end, sites);
     }
     fn operation(
         &mut self,
@@ -380,6 +395,7 @@ impl<'tcx> Written<'_, 'tcx> {
         if (!nominal || external || owner_module == Some(here))
             && impl_module.is_none_or(|module| module == here || Some(module) == owner_module)
         {
+            self.found_target(source, span, owner.unwrap_or(callable));
             return;
         }
         let owner_id = owner.map_or_else(
@@ -435,52 +451,5 @@ impl<'tcx> Written<'_, 'tcx> {
             "[1,{module},{owner_file},{name},{owner_id},{callable_id},{external},{},{facade},{implementation},{member},{field}{visibility}]",
             nominal || inherent_module.is_some()
         ));
-    }
-}
-
-impl<'tcx> Written<'_, 'tcx> {
-    fn glob(&mut self, source: DefId, declaration: DefId, span: Span, resolutions: &[Res]) {
-        if matches!(resolutions, [Res::Def(DefKind::Enum, _)]) {
-            return; // The written enum path checks the owner of all of its variants.
-        }
-        let [Res::Def(DefKind::Mod, module)] = resolutions else {
-            self.unresolved(source, span, Cause::UnresolvedBinding);
-            return;
-        };
-        if !crate::body::inside(self.state, self.tcx, *module) {
-            return;
-        }
-        let parent = self.tcx.parent(source);
-        if self.tcx.def_kind(parent) != DefKind::Mod {
-            self.unresolved(source, span, Cause::UnresolvedBinding);
-            return;
-        }
-        let parent = parent.expect_local();
-        let imported = |child: &rustc_middle::middle::resolve::ModChild| {
-            child.reexport_chain.first().and_then(|hop| hop.id()) == Some(declaration)
-        };
-        let ambiguous = self
-            .tcx
-            .resolutions(())
-            .ambig_module_children
-            .get(&parent)
-            .is_some_and(|children| {
-                children
-                    .iter()
-                    .any(|child| imported(&child.main) || imported(&child.second))
-            });
-        if ambiguous {
-            self.unresolved(source, span, Cause::UnresolvedBinding);
-        }
-        for child in self
-            .tcx
-            .module_children_local(parent)
-            .iter()
-            .filter(|child| imported(child))
-        {
-            if let Res::Def(_, def) = child.res {
-                self.entry(source, span, *module, child.ident.name, def, false);
-            }
-        }
     }
 }

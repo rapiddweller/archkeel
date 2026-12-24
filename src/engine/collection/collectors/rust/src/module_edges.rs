@@ -212,6 +212,7 @@ impl Builder {
                 *self.ended_calls.entry(module.rel.clone()).or_default() += 1;
             }
         }
+        self.unread_expansions(modules);
     }
 
     fn expand(

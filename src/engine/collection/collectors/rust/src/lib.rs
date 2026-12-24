@@ -57,6 +57,7 @@ mod tokens;
 mod tree;
 mod type_reach;
 mod type_reach_facts;
+mod type_reach_macros;
 mod type_reach_written;
 mod workspace;
 

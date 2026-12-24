@@ -469,3 +469,61 @@ fn an_unsupported_signature_form_links_nothing_and_passes_the_claim_check() {
         .unwrap_err()
         .contains("invalid Rust signature claim"));
 }
+
+/// #3053: the name of a macro settles its call tokens only. The compiler states what the body adds. A call
+/// that the driver did not read has no record, an empty one or `unread`: each gives the gap of the call.
+#[test]
+fn a_macro_call_without_a_stated_result_is_a_gap() {
+    let gap = |found: &[&str]| {
+        let mut records = vec![BINDING.to_owned()];
+        for found in found {
+            records.push(format!(
+                r#"{{"k":"macro_call","file":1,"line":1,"col":13,"found":[{found}]}}"#
+            ));
+        }
+        let reply = typed_source(
+            reach("app", APP_FILE, &records.join("\n")),
+            "pub fn g() { assert_eq!(1, 1); }",
+        );
+        serde_json::to_string(&reply)
+            .unwrap()
+            .contains("The macro assert_eq! is no macro_rules!")
+    };
+    let read = r#""language","standard_library""#;
+    assert!(!gap(&[read]));
+    assert!(!gap(&[r#""not_built""#]));
+    assert!(gap(&[]));
+    assert!(gap(&[""]));
+    assert!(gap(&[r#""unread""#]));
+    // One configuration that did not read the call is enough.
+    assert!(gap(&[read, r#""standard_library","unread""#]));
+    for known in [
+        "site",
+        "language",
+        "standard_library",
+        "outside_crate",
+        "same_module",
+        "not_built",
+    ] {
+        assert!(!gap(&[&format!(r#""{known}""#)]), "{known}");
+        assert!(gap(&[&format!(r#""{known}","unread""#)]), "{known}");
+    }
+    // A configuration that built the call counts, also where another one removed it.
+    assert!(!gap(&[r#""not_built""#, read]));
+    assert!(gap(&[r#""not_built""#, r#""unread""#]));
+}
+
+/// #3059, C2: a file of an `include!` is no module. An unread call in it stays a gap of the nearest module.
+#[test]
+fn an_unread_macro_call_in_a_file_that_is_no_module_stays_a_gap() {
+    let gap = |found: &str| {
+        let files = format!("{APP_FILE}\",\"crates/app/src/part.in");
+        let call = format!(r#"{{"k":"macro_call","file":2,"line":1,"col":0,"found":["{found}"]}}"#);
+        let reply = typed(reach("app", &files, &format!("{BINDING}\n{call}")));
+        let text = serde_json::to_string(&reply).unwrap();
+        text.contains("A macro call that the syntax scan does not list was not read completely")
+            && text.contains("crates/app/src/part.in")
+    };
+    assert!(gap("unread"));
+    assert!(!gap("standard_library"));
+}

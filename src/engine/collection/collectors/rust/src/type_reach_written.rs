@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::attrs::gate_needs_test;
 use crate::modules::Index;
 use crate::site::Site;
+use crate::type_reach_macros::MacroCalls;
 use archkeel_facts::door::{
     Binding, Configuration, PlatformGap, SourceTarget, UnresolvedCause, Use,
 };
@@ -28,6 +29,7 @@ pub(crate) struct Written {
     sites: BTreeSet<WrittenSite>,
     unlocated: BTreeSet<(String, String, u64)>,
     gates: BTreeMap<GateKey, Gate>,
+    pub(crate) macro_calls: MacroCalls,
     pub(crate) signature_types: Vec<TypeReceipt>,
     pub(crate) unrecognized_record: bool,
 }

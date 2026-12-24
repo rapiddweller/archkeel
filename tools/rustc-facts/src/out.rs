@@ -13,6 +13,7 @@
 //!   `artifact_sources` holds the root and `[[name, file]]` of its direct modules after expansion.
 //! - `str`: `v`, the string table. `end`: `lines`, the number of lines before it; always the last line.
 //! - `door_bindings`, `door_site`, `door_unlocated`, `cfg_gate`: the written inventory.
+//! - `macro_call`: a written macro call and what the walk found in its expansion (`written_macro.rs`).
 //! - `test_registration`: a written test bound to the generated registry for AD-2010.
 //! - The compiler analysis pass also records indirect call sites (AD-2260, AD-3415).
 

@@ -17,11 +17,12 @@
 use std::collections::BTreeSet;
 
 use crate::attrs::model::Usage;
-use crate::builder::Builder;
+use crate::builder::{nearest, Builder};
 use crate::derive_identity::{namespace, registry};
 use crate::derive_imports::Local;
 use crate::modules::Index;
 use crate::scan::{MacroCall, Via};
+use crate::site::Site;
 use crate::std_macros;
 use crate::tree::Module;
 use crate::workspace::Workspace;
@@ -48,10 +49,16 @@ impl Builder {
         call: &MacroCall,
         compiled: &CompiledMacros<'_>,
     ) {
-        if proven(workspace, index, local, call, modules) {
+        let module = local.module;
+        // The name of the macro settles the call tokens. Only the compiler shows what the body adds (#3053).
+        let examined = self.examined_macros.as_ref().is_none_or(|calls| {
+            calls
+                .read
+                .contains(&(module.rel.clone(), call.site.line, call.site.column))
+        });
+        if examined && proven(workspace, index, local, call, modules) {
             return;
         }
-        let module = local.module;
         let evidence = self.cite(&module.rel, &call.site);
         let source = std::iter::once(module.module.as_str())
             .chain(call.scope.iter().map(String::as_str))
@@ -63,13 +70,41 @@ impl Builder {
         } else {
             path.clone()
         };
-        if compiled.contains(&(source.as_str(), evidence.as_str(), written.as_str())) {
+        if examined && compiled.contains(&(source.as_str(), evidence.as_str(), written.as_str())) {
             return;
         }
         // As for an attribute macro: the gap names the source, and the target is unseen.
         let reason =
             format!("The macro {path}! is no macro_rules! of the workspace: the scan does not read its expansion");
         self.pair_gap(&reason, &evidence, &source, "");
+    }
+}
+
+impl Builder {
+    /// The compiler lists calls that no syntax site shows, such as a macro in the argument of an attribute.
+    pub(crate) fn unread_expansions(&mut self, modules: &[Module]) {
+        let Some(calls) = self.examined_macros.take() else {
+            return;
+        };
+        for (file, line, column) in calls.unread {
+            // A file of an `include!` is no module: the nearest module holds the rules that it can change.
+            let Some(module) = nearest(modules, &file).or(modules.first()) else {
+                continue;
+            };
+            let mut listed = module.scan.macro_calls.iter().map(|call| &call.site);
+            if module.rel == file && listed.any(|site| (site.line, site.column) == (line, column)) {
+                continue;
+            }
+            let site = Site {
+                line,
+                column,
+                end_line: line,
+                excerpt: String::new(),
+            };
+            let evidence = self.cite(&file, &site);
+            let reason = "A macro call that the syntax scan does not list was not read completely";
+            self.pair_gap(reason, &evidence, &module.module, "");
+        }
     }
 }
 

@@ -824,6 +824,13 @@ target, and each module that may reach an impl in the module of the call gets a 
 A `std` macro by its prelude name or a `std`, `core` or `alloc` path, and the registry macros
 `serde_json` 1.0.157 `json!` and `schemars` 1.2.3 `json_schema!` with a proved identity, are read
 through their tokens.
+With compiler facts, an operation or a path that a macro of another crate writes is a site of the outermost
+written call: `assert_eq!` compares and `write!` calls `write_fmt` (#3053). The resolved owner decides if it is
+a door, as in hand-written code. Formatting and `vec![x; n]` hand the value to `std`, and `std` runs the impl:
+they stay with the door of the type (AD-2260 rule 2). For each macro call the driver states what it found in the
+expansion: a site, code of the toolchain or of another outside crate, code of the same module, or only literals,
+local values and built-in operators. A call that a `cfg` removed is `not_built`. A call that needs this statement
+and has none, or that holds a node that the driver did not read, gives the gap of an unread macro.
 The independent token inventory remains open (#1026); it must detect tokens that a macro reader loses.
 Attribute macros and unproved derives have named expansion gaps on every scanned syntax position.
 Each gap names the source module and leaves the target unseen. It blocks affected rules through

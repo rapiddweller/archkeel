@@ -6,9 +6,10 @@
 
 use rustc_crate_store::ExternCrateSource;
 use rustc_hir::def_id::DefId;
-use rustc_span::hygiene::{ExpnData, ExpnKind};
+use rustc_span::hygiene::{ExpnData, ExpnKind, MacroKind};
 use rustc_span::{kw, BytePos, Span, Symbol};
 
+use super::macros::Found;
 use super::{Cause, Written};
 
 impl Written<'_, '_> {
@@ -56,7 +57,46 @@ impl Written<'_, '_> {
         Some(caller)
     }
 
-    fn external_macro(&mut self, source: DefId, data: &ExpnData) {
+    /// The author and the authored site of a use. A macro of another crate can write a use of
+    /// workspace code (`assert_eq!`, `write!`). Its body is no authored source, so the call of the macro is
+    /// the site. The resolved owner then decides if the use is a door (AD-2260 rule 1).
+    pub(super) fn site_origin(&mut self, source: DefId, span: Span) -> Option<(DefId, Span)> {
+        if let Some(author) = self.origin(source, span) {
+            return Some((author, span));
+        }
+        let site = self
+            .outside_call(span)
+            .and_then(|call| Some((self.origin(source, call)?, call)));
+        if site.is_none() {
+            self.found(span, Found::Unread);
+        }
+        site
+    }
+
+    /// The outermost call of the macros of other crates that wrote the span. A `for`, `?` or `await` in the
+    /// body of a macro is code of the macro: in a macro of the workspace, its place in the body is the site.
+    pub(super) fn outside_call(&mut self, mut span: Span) -> Option<Span> {
+        let (mut call, mut desugared) = (None, None);
+        while span.from_expansion() {
+            let data = span.ctxt().outer_expn_data();
+            span = data.call_site;
+            let ExpnKind::Macro(kind, _) = data.kind else {
+                desugared = Some(span);
+                continue;
+            };
+            if crate::body::inside(self.state, self.tcx, data.macro_def_id?) {
+                return call.or(desugared);
+            }
+            // Derived code belongs to the door of its type (AD-2260 rule 2).
+            if kind == MacroKind::Derive {
+                return None;
+            }
+            (call, desugared) = (Some(span), None);
+        }
+        call
+    }
+
+    pub(super) fn external_macro(&mut self, source: DefId, data: &ExpnData) {
         let ExpnKind::Macro(_, invocation) = data.kind else {
             return;
         };

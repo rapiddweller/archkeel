@@ -13,6 +13,7 @@ use crate::builder::{Builder, PlatformSites};
 use crate::modules::Index;
 use crate::site::Site;
 use crate::tree::Module;
+use crate::type_reach_macros::MacroCalls;
 use crate::type_reach_written::{
     declaration, CompilerBinding, CompilerShape, Declaration, Definitions, TypeLocation, Written,
 };
@@ -106,6 +107,9 @@ impl Builder {
                 first.sites.sort_unstable();
             }
         }
+        // Without a complete inventory each rule over it is held already.
+        self.examined_macros =
+            complete.then(|| MacroCalls::examine(parsed.iter().map(|one| &one.macro_calls)));
         self.orphan_sites(modules, orphans, &mut result);
         self.attach_signature_types(index, &parsed, &definitions);
         (result, sites)
@@ -114,11 +118,9 @@ impl Builder {
     /// A file in no module tree: its nearest module by directory holds the rules that read it.
     fn orphan_sites(&mut self, modules: &[Module], orphans: &[String], result: &mut WrittenSites) {
         for rel in orphans {
-            let nearest = modules
-                .iter()
-                .filter(|module| within(rel, dirname(&module.rel)))
-                .max_by_key(|module| dirname(&module.rel).len());
-            let (Some(owner), Some(first)) = (nearest, result.configurations.first_mut()) else {
+            let (Some(owner), Some(first)) =
+                (nearest(modules, rel), result.configurations.first_mut())
+            else {
                 result.complete = false;
                 continue;
             };
@@ -299,6 +301,14 @@ fn mark_target_uses(index: &Index<'_>, sites: &mut [archkeel_facts::door::Site])
             site.other_crate = index.different_targets(&site.source, module);
         }
     }
+}
+
+/// The module of the file, or the nearest one by directory.
+pub(crate) fn nearest<'a>(modules: &'a [Module], rel: &str) -> Option<&'a Module> {
+    modules
+        .iter()
+        .filter(|module| module.rel == rel || within(rel, dirname(&module.rel)))
+        .max_by_key(|module| (module.rel == rel, dirname(&module.rel).len()))
 }
 
 fn dirname(path: &str) -> &str {
