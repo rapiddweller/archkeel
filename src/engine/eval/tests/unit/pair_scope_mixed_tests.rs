@@ -114,6 +114,9 @@ struct StdPart {
     form: Form,
     /// The collector did not read the files of this part: a whole-scope coverage gap.
     unread: bool,
+    /// A use of the name comes from a module that the part does not list: the Python import, or a
+    /// second Rust written site beside the one of the listed module.
+    ghost: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -124,10 +127,15 @@ enum Form {
     Unresolved,
 }
 
-fn std_part(part: &StdPart, canonical: &[u8]) -> Graph {
+fn std_reply(part: &StdPart) -> archkeel_facts::envelope::Reply {
     let module = format!("{}.a", part.namespace);
     let path = format!("{}/a", part.dir);
     let (other, other_path) = (format!("{}.b", part.namespace), format!("{}/b", part.dir));
+    let source = if part.ghost {
+        format!("{}.ghost", part.namespace)
+    } else {
+        module.clone()
+    };
     let mut reply = crate::evidence_scope_tests::base_reply(
         part.profile,
         part.dir,
@@ -139,18 +147,25 @@ fn std_part(part: &StdPart, canonical: &[u8]) -> Graph {
     reply.facts.validation.standard_library = part.key.to_owned();
     // A Rust reply reads its imports from the compiler's written sites, not from the import section.
     if let Some(written) = &mut reply.facts.written_sites {
-        written.configurations[0].sites.push(Site {
-            source: module.clone(),
-            target_kind: None,
-            other_crate: true,
-            evidence: "EVD-ext".to_owned(),
-            identity: None,
-            used: Use::External {
-                krate: part.imports.to_owned(),
-                identity: format!("CRATE-{}", part.imports),
-                macro_path: None,
-            },
-        });
+        let sources = if part.ghost {
+            vec![module.clone(), source]
+        } else {
+            vec![module.clone()]
+        };
+        for source in sources {
+            written.configurations[0].sites.push(Site {
+                source,
+                target_kind: None,
+                other_crate: true,
+                evidence: "EVD-ext".to_owned(),
+                identity: None,
+                used: Use::External {
+                    krate: part.imports.to_owned(),
+                    identity: format!("CRATE-{}", part.imports),
+                    macro_path: None,
+                },
+            });
+        }
         let evidence = crate::evidence_scope_tests::evidence_for("EVD-ext", &path);
         reply.facts.evidence.push(evidence);
     } else {
@@ -175,7 +190,7 @@ fn std_part(part: &StdPart, canonical: &[u8]) -> Graph {
             "IMP-ext",
             "EVD-ext",
             &path,
-            &module,
+            &source,
             part.imports,
             part.imports,
             target,
@@ -184,7 +199,11 @@ fn std_part(part: &StdPart, canonical: &[u8]) -> Graph {
     if part.unread {
         crate::evidence_scope_tests::add_whole_scope_gap(&mut reply, "EVD-gap", &path, &module);
     }
-    let ingested = archkeel_admission::ingest_typed(reply).unwrap();
+    reply
+}
+
+fn std_part(part: &StdPart, canonical: &[u8]) -> Graph {
+    let ingested = archkeel_admission::ingest_typed(std_reply(part)).unwrap();
     let standard = part
         .standard
         .iter()
@@ -210,6 +229,7 @@ const RUST_TEMPFILE: StdPart = StdPart {
     imports: "tempfile",
     form: Form::External,
     unread: false,
+    ghost: false,
 };
 
 fn python_importing(package: &'static str) -> StdPart {
@@ -223,6 +243,7 @@ fn python_importing(package: &'static str) -> StdPart {
         imports: package,
         form: Form::External,
         unread: false,
+        ghost: false,
     }
 }
 
@@ -641,7 +662,13 @@ fn a_named_ecosystem_without_a_subject_is_unknown() {
 fn a_rule_whose_sources_have_no_language_reads_the_one_use_of_its_name() {
     let scope = scope_rule("tempfile", &["native.none"]);
     let rust_only = [RUST_TEMPFILE, python_importing("ext_pkg")];
-    let (word, holds) = judge_rules(vec![scope.clone()], "SCOPE", node("py"), node("rs"), &rust_only);
+    let (word, holds) = judge_rules(
+        vec![scope.clone()],
+        "SCOPE",
+        node("py"),
+        node("rs"),
+        &rust_only,
+    );
     assert_eq!(word, "FAIL", "{holds:?}");
     let python = StdPart {
         form: Form::Builtin,
@@ -650,5 +677,86 @@ fn a_rule_whose_sources_have_no_language_reads_the_one_use_of_its_name() {
     let both = [RUST_TEMPFILE, python];
     let (word, holds) = judge_rules(vec![scope], "SCOPE", node("py"), node("rs"), &both);
     assert_eq!(word, "FAIL", "{holds:?}");
-    assert!(holds.iter().any(|reason| unnamed(reason, "tempfile")), "{holds:?}");
+    assert!(
+        holds.iter().any(|reason| unnamed(reason, "tempfile")),
+        "{holds:?}"
+    );
+}
+
+/// #3055, condition (b): never PASS; FAIL when one reading has a violation; UNKNOWN when none has.
+/// Each case gives the verdict of the rule without an ecosystem, and the definite verdict with
+/// `ecosystem`. A FAIL keeps its reason.
+#[test]
+fn condition_b_keeps_a_finding_and_the_field_gives_the_definite_answer() {
+    let python = StdPart {
+        form: Form::Builtin,
+        ..python_importing("tempfile")
+    };
+    let both = [RUST_TEMPFILE, python];
+    let scope = |allowed: &[&str], ecosystem: Option<serde_json::Value>| {
+        let mut fields = json!({"dependency": "tempfile", "allowed_sources": allowed});
+        if let Some(ecosystem) = ecosystem {
+            fields["ecosystem"] = ecosystem;
+        }
+        rule("SCOPE", "external_dependency_scope", fields)
+    };
+    let judge =
+        |scope, parts: &[StdPart]| judge_rules(vec![scope], "SCOPE", node("py"), node("rs"), parts);
+    // (c) Sources of two languages. The Cargo reading has no finding, the Python reading has one.
+    let (word, holds) = judge(scope(&["native.a", "pyapp.b"], None), &both);
+    assert_eq!(word, "FAIL", "{holds:?}");
+    assert!(
+        holds.iter().any(|reason| unnamed(reason, "tempfile")),
+        "{holds:?}"
+    );
+    let cargo = Some(json!("cargo"));
+    let standard = Some(json!({"standard": "python"}));
+    assert_eq!(
+        judge(scope(&["native.a", "pyapp.b"], cargo.clone()), &both).0,
+        "PASS"
+    );
+    assert_eq!(
+        judge(scope(&["native.a", "pyapp.b"], standard.clone()), &both).0,
+        "FAIL"
+    );
+    // (b) Sources without a language, uses in two ecosystems: FAIL in each reading.
+    assert_eq!(
+        judge(scope(&["native.none"], cargo.clone()), &both).0,
+        "FAIL"
+    );
+    assert_eq!(judge(scope(&["native.none"], standard), &both).0, "FAIL");
+    // (a) Sources without a language, one use: definite, no open reason.
+    let rust_only = [RUST_TEMPFILE, python_importing("ext_pkg")];
+    let (word, holds) = judge(scope(&["native.none"], None), &rust_only);
+    assert_eq!(word, "FAIL", "{holds:?}");
+    assert!(
+        !holds.iter().any(|reason| unnamed(reason, "tempfile")),
+        "{holds:?}"
+    );
+    assert_eq!(judge(scope(&["native.none"], cargo), &rust_only).0, "FAIL");
+}
+
+/// #3055, counter-example for condition (b): a use of the name from a module that no part lists
+/// has no ecosystem in a joined system, so a rule would drop it. Admission refuses the part reply:
+/// the Python import record and the Rust written site alike.
+#[test]
+fn admission_refuses_a_use_from_a_module_that_the_part_does_not_list() {
+    let python = [Form::Builtin, Form::External, Form::Unresolved].map(|form| StdPart {
+        form,
+        ghost: true,
+        ..python_importing("tempfile")
+    });
+    let rust = StdPart {
+        ghost: true,
+        ..RUST_TEMPFILE
+    };
+    for part in python.iter().chain([&rust]) {
+        let refused = archkeel_admission::ingest_typed(std_reply(part)).map(|_| ());
+        let error = refused.expect_err("a use from an unlisted module must be refused");
+        let expected = format!(
+            "source record names an unobserved module: {}.ghost at {}/a:",
+            part.namespace, part.dir
+        );
+        assert!(error.starts_with(&expected), "{error}");
+    }
 }

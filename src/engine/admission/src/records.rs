@@ -41,6 +41,7 @@ pub(crate) fn written_sites(facts: &Facts, envelope: &Envelope<'_>) -> Result<()
                 site.evidence
             ));
         }
+        envelope.observed(&site.source, Some(site.evidence.as_str()))?;
     }
     Ok(())
 }

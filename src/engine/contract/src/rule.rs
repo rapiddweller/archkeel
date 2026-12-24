@@ -4,13 +4,13 @@
 
 //! One rule of the contract: a closed enum of rule kinds.
 
+use crate::dependency::{ExternalDependencyScope, ForbiddenDependency};
 use crate::effect::{construct_effect, ContractMode, RuleEffect};
 use crate::limit::Limit;
 use crate::model::{
     CompleteRequires, ComponentLabel, InterfaceBoundary, LayerOrder, NoComponentCycles, RootLayout,
     RuleHead, RuleKind, SiblingIsolation, SignatureConformity, SourceRule,
 };
-use crate::dependency::{ExternalDependencyScope, ForbiddenDependency};
 use crate::model_constructs::ForbiddenConstruct;
 use crate::unused_public::UnusedPublic;
 

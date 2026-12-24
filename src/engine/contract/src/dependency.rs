@@ -10,8 +10,8 @@ use serde::de::DeserializeOwned;
 use crate::error::{invalid, Parsed};
 use crate::json::{field, Json, Object};
 use crate::model::{is_false, RuleHead, Selector, SelectorMatch, SourceListsPresence, TargetKind};
-use crate::node::FieldPresence;
 use crate::names::{has_text, package_identity, python_identifier};
+use crate::node::FieldPresence;
 use crate::read::{listed_strings, named_sources, nonempty_field, present, rule_record};
 use crate::words::value_of;
 

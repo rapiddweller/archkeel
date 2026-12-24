@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 
-use archkeel_facts::envelope::Target;
+use archkeel_facts::envelope::{FileFact, Target};
 use archkeel_facts::fields::Named;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::EvidenceId;
@@ -85,6 +85,23 @@ impl<'a> Envelope<'a> {
         }
     }
 
+    /// The file of an observed `module`. A record of another module is refused with its site:
+    /// the graph cannot place it in a part, so its uses would drop out of each rule.
+    pub(crate) fn observed(
+        &self,
+        module: &str,
+        evidence: Option<&str>,
+    ) -> Result<&'a FileFact, String> {
+        self.files.get(module).copied().ok_or_else(|| {
+            let site = evidence
+                .and_then(|id| self.evidence.get(id))
+                .map_or(String::new(), |site| {
+                    format!(" at {}:{}", site.file, site.line)
+                });
+            format!("source record names an unobserved module: {module}{site}")
+        })
+    }
+
     fn file(&self, id: &str) -> Option<&str> {
         self.evidence.get(id).map(|entry| entry.file.as_str())
     }
@@ -120,10 +137,7 @@ impl<'a> Envelope<'a> {
         let module = self
             .source_module(view)
             .ok_or("source record needs an observed module or owner")?;
-        let file = self
-            .files
-            .get(module)
-            .ok_or("source record names an unobserved module")?;
+        let file = self.observed(module, view.evidence_ids.first().map(EvidenceId::as_str))?;
         if matches!(site, Site::Import) && view.data.source_package != Some(file.package.as_str()) {
             return Err("import source package disagrees with its module".to_owned());
         }

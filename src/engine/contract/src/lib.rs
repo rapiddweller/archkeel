@@ -83,6 +83,7 @@ mod unused_public;
 pub mod window_patterns;
 mod words;
 
+pub use dependency::{ExternalDependencyScope, ForbiddenDependency};
 pub use document::{declared_premise_id, requests_observations, Contract};
 pub use effect::{ContractMode, RuleEffect};
 #[cfg(test)]
@@ -95,7 +96,6 @@ pub use model::{
     SelectorMatch, SiblingIsolation, SignatureConformity, SourceRule, TargetKind,
 };
 pub use model_constructs::{ConstructKind, ConstructSelector, ForbiddenConstruct};
-pub use dependency::{ExternalDependencyScope, ForbiddenDependency};
 pub use model_uml::{
     CompletenessMode, Entity, EntityKind, ModifierKind, ParameterKind, PresenceKind, Relationship,
     RelationshipKind, ResolutionKind, Signature, Target, TargetScope, VisibilityBasis,
