@@ -69,7 +69,35 @@ impl<'tcx> Written<'_, 'tcx> {
                     ty::Array(..) | ty::Slice(_)
                 )
             }
-            _ => true,
+            // No `_` arm: a new kind of rustc must fail the build of the driver, not count as language.
+            ExprKind::ConstBlock(..)
+            | ExprKind::Array(..)
+            | ExprKind::Use(..)
+            | ExprKind::Tup(..)
+            | ExprKind::Lit(..)
+            | ExprKind::Cast(..)
+            | ExprKind::Type(..)
+            | ExprKind::DropTemps(..)
+            | ExprKind::Let(..)
+            | ExprKind::If(..)
+            | ExprKind::Loop(..)
+            | ExprKind::Match(..)
+            | ExprKind::Closure(..)
+            | ExprKind::Block(..)
+            | ExprKind::Assign(..)
+            | ExprKind::Path(..)
+            | ExprKind::AddrOf(..)
+            | ExprKind::Break(..)
+            | ExprKind::Continue(..)
+            | ExprKind::Ret(..)
+            | ExprKind::Become(..)
+            | ExprKind::InlineAsm(..)
+            | ExprKind::OffsetOf(..)
+            | ExprKind::Struct(..)
+            | ExprKind::Repeat(..)
+            | ExprKind::Yield(..)
+            | ExprKind::UnsafeBinderCast(..)
+            | ExprKind::Err(..) => true,
         };
         self.found(
             expr.span,
