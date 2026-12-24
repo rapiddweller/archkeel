@@ -86,6 +86,12 @@ names its reason and the count, for example `refused 1/3`.
 5. Any other error of the tool is a refusal. A refusal ends the session at once.
 6. A project clone that is not clean at its pinned commit stops the bench.
 
+## Rule for a change of `src/engine`
+
+Each pull request that changes `src/engine` states the ArchKeel cold first definition of `make bench`
+in its text: the median of `main` against the median of the branch. Measure both commits in one quiet
+window. A rise of more than 10 % needs a decision of the owner before the merge.
+
 ## Run it
 
 Warning: measure on a quiet machine. A build or a second measurement makes the values invalid.
