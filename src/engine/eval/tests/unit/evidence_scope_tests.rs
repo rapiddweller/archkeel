@@ -336,7 +336,7 @@ pub(super) fn evaluate_mixed(
     crate::evaluate(&model, None)
 }
 
-fn base_rules() -> Vec<Value> {
+pub(super) fn base_rules() -> Vec<Value> {
     vec![
         rule(
             "PY-ASSIGN",

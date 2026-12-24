@@ -8,11 +8,13 @@
 
 use archkeel_admission::Ingested;
 use archkeel_facts::envelope::Facts;
+use archkeel_facts::language::Ecosystem;
 use archkeel_facts::profile_traits::AnalysisCapabilities;
 
 use super::{Authority, DoorInventory, Graph};
 use crate::constructs::Constructs;
 use crate::imports::Import;
+use crate::library::Library;
 use crate::ownership::in_scope;
 use crate::reason::Reason;
 use crate::settings::Settings;
@@ -122,6 +124,26 @@ impl Graph {
     pub fn analysis_of(&self, module: &str) -> Option<&AnalysisCapabilities> {
         self.evidence_of(module)
             .map(|graph| graph.observed.analysis())
+    }
+
+    /// The library `name` as `module` imports it: of the standard library of the language of the part of `module`
+    /// when that part lists it, else of the package ecosystem of that language (#3055). `None` for a module of no
+    /// profile.
+    pub fn library(&self, module: &str, name: &str) -> Option<Library> {
+        let part = self.evidence_of(module)?;
+        let language = part.observed.analysis().language;
+        let ecosystem = if part.settings.standard(name) {
+            Ecosystem::Standard(language)
+        } else {
+            language.ecosystem()
+        };
+        Some(Library::new(ecosystem, name))
+    }
+
+    /// The package ecosystem of the language of `module`; `None` for a module of no profile.
+    pub fn ecosystem_of(&self, module: &str) -> Option<Ecosystem> {
+        self.analysis_of(module)
+            .map(|analysis| analysis.language.ecosystem())
     }
 
     /// The graph of each profile: this graph when it has one profile.

@@ -36,6 +36,34 @@ pub enum Language {
     Kotlin,
 }
 
+/// The ecosystem that names an external library: a package registry, or the standard library of a language. A name
+/// alone is no identity: `tempfile` is a Cargo crate and a module of the Python standard library (#3055).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ecosystem {
+    /// crates.io.
+    Cargo,
+    /// The Python Package Index.
+    PyPI,
+    /// The npm registry.
+    Npm,
+    /// pub.dev.
+    Pub,
+    /// Maven repositories.
+    Maven,
+    /// The standard library of a language.
+    Standard(Language),
+}
+
+impl Ecosystem {
+    /// The package ecosystem of this library's language: a contract rule names a package of that ecosystem.
+    pub fn family(self) -> Self {
+        match self {
+            Self::Standard(language) => language.ecosystem(),
+            package => package,
+        }
+    }
+}
+
 impl Profile {
     /// The source language of the registered collector.
     pub fn language(self) -> Language {
@@ -63,6 +91,17 @@ impl Language {
             Self::Dart | Self::TypeScript => ImportEvidence::Modules,
             Self::Java => ImportEvidence::DirectModules,
             Self::Kotlin => ImportEvidence::None,
+        }
+    }
+
+    /// The package ecosystem of the language. Java and Kotlin share Maven.
+    pub fn ecosystem(self) -> Ecosystem {
+        match self {
+            Self::Python => Ecosystem::PyPI,
+            Self::Dart => Ecosystem::Pub,
+            Self::TypeScript => Ecosystem::Npm,
+            Self::Rust => Ecosystem::Cargo,
+            Self::Java | Self::Kotlin => Ecosystem::Maven,
         }
     }
 
