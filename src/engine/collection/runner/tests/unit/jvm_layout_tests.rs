@@ -141,6 +141,51 @@ fn a_gradle_build_scans_the_sets_of_every_module() {
 }
 
 #[test]
+fn every_set_that_is_no_test_set_is_a_production_set() {
+    let dir = project(
+        "jvm-other-sets",
+        &[
+            ("pom.xml", "<project/>"),
+            (
+                "src/main/java/shop/orders/Order.java",
+                "package shop.orders;",
+            ),
+            ("src/latest/java/shop/latest/A.java", "package shop.latest;"),
+            (
+                "src/contest/java/shop/contest/B.java",
+                "package shop.contest;",
+            ),
+            (
+                "src/testFixtures/java/shop/fixtures/C.java",
+                "package shop.fixtures;",
+            ),
+            (
+                "src/integrationTest/java/shop/it/DTest.java",
+                "package shop.it;",
+            ),
+            (
+                "src/test/java/shop/orders/OrderTest.java",
+                "package shop.orders;",
+            ),
+        ],
+    );
+    let roots = [
+        "src/contest/java/shop",
+        "src/latest/java/shop",
+        "src/main/java/shop",
+        "src/testFixtures/java/shop",
+    ];
+    assert_eq!(
+        standalone(&dir),
+        Ok((
+            Language::Java,
+            roots.map(str::to_owned).to_vec(),
+            "shop".to_owned()
+        ))
+    );
+}
+
+#[test]
 fn a_git_ignored_manifest_or_source_is_not_detected() {
     let sources = [("src/main/java/shop/Order.java", "package shop;")];
     let ignored_manifest = project(

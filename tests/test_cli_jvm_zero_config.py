@@ -160,6 +160,23 @@ def test_a_test_only_module_is_listed_in_a_multi_module_build(
     assert found["excluded_sources"] == ["it/src/test/java/shop/OrderIT.java"]
 
 
+@pytest.mark.parametrize("set_name", ["latest", "contest"])
+def test_a_set_with_a_similar_name_is_production_code_without_archkeel_toml(
+    release_core: Path, tmp_path: Path, set_name: str
+) -> None:
+    use = f"src/{set_name}/java/shop/orders/Use.java"
+    files = {
+        "pom.xml": "",
+        "src/main/java/shop/stock/Stock.java": STOCK_JAVA,
+        use: "package shop.orders;\nimport shop.stock.Stock;\nclass Use {}\n",
+    }
+    write(tmp_path, files, rule=True)
+    found = frame(release_core, tmp_path)
+    assert f"src/{set_name}/java/shop" in scope(found)["roots"], scope(found)
+    assert boundary(found) == "FAIL", found["rules"]
+    assert use not in (found["excluded_sources"] or []), found["excluded_sources"]
+
+
 def test_a_project_below_a_tests_directory_is_checked(release_core: Path, tmp_path: Path) -> None:
     """The roots lie in `tests/`, so they name it; only the test set of the project is left out."""
     probe = "tests/demo/src/test/java/shop/Probe.java"

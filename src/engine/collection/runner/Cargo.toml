@@ -41,6 +41,7 @@ archkeel-python-collector = { path = "../collectors/python" }
 archkeel-dart-collector = { path = "../collectors/dart" }
 archkeel-java-collector = { path = "../collectors/java" }
 archkeel-kotlin-collector = { path = "../collectors/kotlin" }
+archkeel-syntax-inventory = { path = "../syntax-inventory" }
 archkeel-rust-collector = { path = "../collectors/rust" }
 archkeel-typescript-collector = { path = "../collectors/typescript" }
 serde.workspace = true

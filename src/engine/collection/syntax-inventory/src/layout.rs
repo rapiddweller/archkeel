@@ -25,7 +25,7 @@ fn test_set(window: &[&str]) -> bool {
 }
 
 /// A test source: the file lies in a test directory.
-pub(crate) fn is_test_source(path: &str) -> bool {
+pub fn is_test_source(path: &str) -> bool {
     let parts: Vec<&str> = path.split('/').collect();
     let mut dirs = test_dirs(&parts);
     dirs.next().is_some()

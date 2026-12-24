@@ -5,8 +5,8 @@
 //! The standard Maven and Gradle source layout that the Java and Kotlin producers share (#3038).
 //!
 //! A build file does not name its language, so the tracked sources decide it. A source root is
-//! `<module>/src/<set>/java` or `<module>/src/<set>/kotlin` of a production set (`main`, a Kotlin
-//! Multiplatform `<target>Main`) or a test set (`test`, `<target>Test`). A Standalone scan reads
+//! `<module>/src/<set>/java` or `<module>/src/<set>/kotlin`. The syntax inventory owns the test
+//! set pattern (`test`, `<target>Test`); every other set is a production set. A Standalone scan reads
 //! the production sets only; the collector states each test file that it leaves out. Discovery
 //! reads the test sets as test code. Git lists the files, so an ignored build file or source
 //! takes no part (#3013).
@@ -134,21 +134,18 @@ fn module_of<'a>(base: &str, path: &'a str) -> Option<&'a str> {
 }
 
 /// The source root that holds `path`, `<module>/src/<set>/<java|kotlin>`, whether its set is a
-/// production set, and the path of the file under it.
+/// production set, and the path of the file under it. Only the set position decides, so a module
+/// below a `test` directory keeps its production sets.
 fn source_root<'a>(modules: &BTreeSet<&str>, path: &'a str) -> Option<(String, bool, &'a str)> {
     modules.iter().find_map(|module| {
         let rest = path.strip_prefix(&join_rel(module, "src/"))?;
         let mut parts = rest.splitn(3, '/');
         let (set, dir, inner) = (parts.next()?, parts.next()?, parts.next()?);
-        let production = set == "main" || set.ends_with("Main");
-        let standard = production || set == "test" || set.ends_with("Test");
-        (standard && SOURCE_DIRS.contains(&dir)).then(|| {
-            (
-                join_rel(module, &format!("src/{set}/{dir}")),
-                production,
-                inner,
-            )
-        })
+        let set_dir = format!("src/{set}/{dir}");
+        let production = !archkeel_syntax_inventory::is_test_source(&set_dir);
+        SOURCE_DIRS
+            .contains(&dir)
+            .then(|| (join_rel(module, &set_dir), production, inner))
     })
 }
 

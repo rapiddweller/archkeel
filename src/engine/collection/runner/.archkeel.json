@@ -706,6 +706,12 @@
       "through": ["public.typed_reply"]
     },
     {
+      "component": "native-syntax-inventory",
+      "rationale": "Ask the one owner of the JVM test-set pattern whether a detected source lies in a test set, so detection and collection agree (#3038).",
+      "decided_by": "agent",
+      "through": ["public.is_test_source"]
+    },
+    {
       "component": "native-text",
       "rationale": "Count the lines of a selected file with the Python `splitlines` rule (AD-1870). DRAFT by intent; the architect decides.",
       "decided_by": "architect",

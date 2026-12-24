@@ -10,6 +10,7 @@ mod layout;
 mod symbols;
 
 pub use declaration::Declaration;
+pub use layout::is_test_source;
 
 use archkeel_facts::envelope::validation::{InterfaceNeed, Registered};
 use archkeel_facts::envelope::{
