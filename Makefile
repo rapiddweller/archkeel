@@ -109,6 +109,19 @@ test-mcp-code: core
 test-mcp-httpx: core
 	ARCHKEEL_TEST_HTTPX=1 ARCHKEEL_REQUIRE_PREBUILT=1 $(UV) run --locked --extra mcp python -m pytest -q tests/test_mcp_httpx.py
 
+# The performance history (docs/performance.md, issue #3041): the release wheel of one commit
+# through the MCP server on four pinned projects. CI does not run it.
+.PHONY: bench bench-wheel
+BENCH_CACHE ?= $(HOME)/.cache/archkeel-bench
+bench:
+	@test -n "$(BENCH_COMMIT)$(BENCH_WHEEL)" || { echo "set BENCH_COMMIT=<sha> or BENCH_WHEEL=<path>"; exit 2; }
+	$(UV) run --locked --extra mcp python -m tools.bench.run --cache "$(BENCH_CACHE)" \
+		$(if $(BENCH_WHEEL),--wheel "$(abspath $(BENCH_WHEEL))",--commit "$(BENCH_COMMIT)") $(if $(BENCH_PUBLISH),--publish,)
+
+bench-wheel:
+	@test -n "$(BENCH_COMMIT)" || { echo "set BENCH_COMMIT=<sha>"; exit 2; }
+	tools/bench/wheel.sh "$(BENCH_COMMIT)" "$(BENCH_CACHE)"
+
 # The PR gate runs the main-tier tests of the areas that the change selects.
 PR_BASE ?= origin/main
 # SKIP_STATIC=1: the workflow ran `make ci-pr-static` beside the core build (AD-754).
@@ -371,7 +384,7 @@ lint:
 HATCHLING_VERSION := 1.33.0
 
 typecheck:
-	@status=0; $(UV) run --locked --extra mcp mypy src/archkeel tools/publish_release.py tools/ci_budget.py tools/ci_daily.py tools/phase_timings.py tools/self_check_gate.py tools/self_check_summary.py tools/file_size.py tools/release_core.py tools/release_system.py tools/compass_build.py || status=1; \
+	@status=0; $(UV) run --locked --extra mcp mypy src/archkeel tools/publish_release.py tools/ci_budget.py tools/ci_daily.py tools/phase_timings.py tools/self_check_gate.py tools/self_check_summary.py tools/file_size.py tools/release_core.py tools/release_system.py tools/compass_build.py tools/bench/run.py || status=1; \
 	$(UV) run --locked --with hatchling==$(HATCHLING_VERSION) mypy --strict src/engine/hatch_build.py || status=1; exit $$status
 
 flutter-demo-check:
