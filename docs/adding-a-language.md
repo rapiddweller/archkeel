@@ -207,8 +207,9 @@ For the code index, both profiles publish written calls without targets. A call 
 published method or function around it. Calls change no rule verdict.
 Runtime windows and call targets are unsupported. A file limit can pass
 while both runtime checks stay unknown. Neither profile accepts replay
-through protocol 15. Use explicit roots. Automatic build discovery, scripts
-and cross-language resolution are outside this example.
+through protocol 15. Without explicit roots, ArchKeel detects the standard
+Maven and Gradle layout (#3038). Scripts and cross-language resolution are
+outside this example.
 
 Java also supplies [direct imports](architecture/decisions/ad-4461-match-rule-scope-to-live-evidence.md)
 for `forbidden_dependency` with a module

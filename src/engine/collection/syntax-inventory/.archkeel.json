@@ -17,7 +17,9 @@
       "id": "public",
       "operations": [
         {"name": "collect", "binding": "native.archkeel_syntax_inventory:collect"},
-        {"name": "collect_parts", "binding": "native.archkeel_syntax_inventory:collect_parts"}
+        {"name": "collect_parts", "binding": "native.archkeel_syntax_inventory:collect_parts"},
+        {"name": "is_test_source", "binding": "native.archkeel_syntax_inventory:is_test_source"},
+        {"name": "is_release_source", "binding": "native.archkeel_syntax_inventory:is_release_source"}
       ]
     }
   ],
@@ -57,7 +59,7 @@
     },
     {
       "component": "native-facts",
-      "rationale": "Bind each part to its selected files and to the other inputs used to check declaration names. Report the limits of syntax evidence (AD-4461). Publish written calls without targets; the owner approved these rights for that change.",
+      "rationale": "Bind each part to its selected files and to the other inputs used to check declaration names. Report the limits of syntax evidence (AD-4461). Publish written calls without targets; the owner approved these rights for that change. List each file that the scope leaves out on purpose and mark the definitions of test sources (#3038).",
       "decided_by": "agent",
       "through": ["evidence-identity.stable_id", "public.reply_version", "public.package_of"],
       "types": ["Provenance", "Status"],
@@ -69,6 +71,7 @@
         {"type": "CollectorFailure", "members": ["Project"]},
         {"type": "Part", "members": ["Text", "Number"]},
         {"type": "FileFact", "members": ["of"]},
+        {"type": "ExcludedSource", "projection": true},
         {"type": "Input", "members": ["digest", "path", "role"]},
         {"type": "Role", "members": ["of_read"]},
         {"type": "Evidence", "projection": true, "members": ["at"]},
@@ -81,7 +84,7 @@
         {"type": "Declared", "members": ["module", "package", "name", "qualified_name", "parent", "lexical_parent_id", "unique", "visibility"]},
         {"type": "VisibilityDetail", "projection": true},
         {"type": "ClassData", "members": ["declared", "source_file", "class_header_static", "source_member_binding_static", "member_inventories"]},
-        {"type": "CallableData", "members": ["declared", "source_file", "symbol_category"]},
+        {"type": "CallableData", "members": ["declared", "source_file", "symbol_category", "is_test"]},
         {"type": "MemberKind", "members": ["Attribute", "Method"]},
         {"type": "InventoryStatus", "members": ["Partial"]},
         {"type": "SymbolCategory", "members": ["Method"]},
@@ -96,7 +99,7 @@
         {"type": "LimitSupport", "members": ["Unsupported"]},
         {"type": "ProfileLimits", "projection": true},
         {"type": "Reply", "members": ["facts"]},
-        {"type": "Facts", "members": ["profile_limits", "scope_premise"]},
+        {"type": "Facts", "members": ["profile_limits", "scope_premise", "excluded_sources"]},
         {"type": "Language", "members": ["imports"]},
         {"type": "ImportEvidence", "members": ["DirectModules"]},
         {"type": "ImportFact", "members": ["Import"]},

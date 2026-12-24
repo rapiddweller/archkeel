@@ -7,7 +7,7 @@ use crate::git::GitListing;
 use crate::refusal::{refused, Refusal};
 use crate::repository::{self, Root};
 use archkeel_facts::envelope::CollectorFailure;
-use archkeel_facts::request::{Request, SyntaxSettings};
+use archkeel_facts::request::{JavaSettings, KotlinSettings, Request, SyntaxSettings};
 use archkeel_source::{ReadScope, SourceTree};
 
 pub(super) fn syntax_candidates<S: SyntaxSettings>(
@@ -15,9 +15,17 @@ pub(super) fn syntax_candidates<S: SyntaxSettings>(
 ) -> Result<Vec<String>, CollectorFailure> {
     crate::git::project_files(
         std::path::Path::new(&request.source.root),
-        &[format!("**/*.{}", S::extension())],
+        // Both JVM suffixes: a file of the other language under a root is stated, not unseen.
+        &jvm_sources(""),
     )
     .map_err(|why| why.to_string().into())
+}
+
+/// The patterns of the sources of both JVM languages below `base_dir`. Both languages compile in
+/// one build, so a JVM scan states a file of either language.
+pub(super) fn jvm_sources(base_dir: &str) -> [String; 2] {
+    [JavaSettings::extension(), KotlinSettings::extension()]
+        .map(|suffix| join_rel(base_dir, &format!("**/*.{suffix}")))
 }
 
 pub(crate) fn join_rel(base_dir: &str, child: &str) -> String {

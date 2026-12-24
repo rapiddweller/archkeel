@@ -2,10 +2,13 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Java uses explicit roots and binds the live source listing.
-use super::interface::{Files, Producer, Scan};
+//! Java detects the standard Maven and Gradle layout and binds the live source listing.
+use super::interface::{DetectedProject, DetectionInput, Files, Producer, Registration, Scan};
+use super::jvm_layout;
+use super::project_files::ProjectTree;
 use crate::config::Config;
 use crate::observations::{no_navigation, ClaimFailure, Observations, Production};
+use crate::refusal::Refusal;
 use archkeel_facts::envelope::{CollectionState, CollectorFailure, Facts, Reply};
 use archkeel_facts::request::{JavaSettings, Request, Resolver};
 
@@ -31,7 +34,21 @@ pub(super) fn collect_parts(
 }
 
 impl Producer for Java {
+    const REGISTRATION: Registration = Registration {
+        manifests: jvm_layout::MANIFESTS,
+        priority: 4,
+        ..Registration::EXPLICIT_ROOTS
+    };
     type Detection = ();
+
+    fn detect(
+        fs: &mut ProjectTree<'_>,
+        _: &mut Self::Detection,
+        input: DetectionInput<'_>,
+    ) -> Result<Option<DetectedProject>, Refusal> {
+        jvm_layout::detect::<JavaSettings>(fs, input)
+    }
+
     type Prepared = Inputs;
     fn configure(_: &Config) -> Resolver {
         Resolver::Java(JavaSettings { code_index: false })

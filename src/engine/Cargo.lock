@@ -217,6 +217,7 @@ dependencies = [
  "archkeel-python-collector",
  "archkeel-rust-collector",
  "archkeel-source",
+ "archkeel-syntax-inventory",
  "archkeel-text",
  "archkeel-typescript-collector",
  "archkeel-wire",

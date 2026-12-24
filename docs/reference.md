@@ -93,7 +93,7 @@ Verification checks Cargo's production artifacts in both profiles. A test featur
 enabled by a production dependency or a default feature invalidates the exclusion.
 Without compiler evidence the declaration cannot prove that the source is test-only.
 
-The result names the excluded paths for Python, TypeScript and Dart.
+The result names the excluded paths for Python, TypeScript, Dart, Java and Kotlin.
 The rules use test naming conventions, not proof that each file is a test. Check the named paths
 before relying on the verdict. The Explorer `verdict` answer gives `excluded_sources`,
 `excluded_paths` and a `scope` note.
@@ -101,6 +101,9 @@ before relying on the verdict. The Explorer `verdict` answer gives `excluded_sou
 For Python, a file under a `test`, `tests` or `__tests__` directory is a test source. A file named
 `test_*.py` or `*_test.py` is a test source too, unless the contract root sets `scan.exclude`.
 A project that sets scan.exclude declares its test sources. The file-name convention then does not apply.
+
+For Java and Kotlin, a file below a `test` or `tests` directory is a test source. A file of a Maven or
+Gradle test set, `src/test/<java|kotlin>` or `src/<x>Test/<java|kotlin>`, is a test source too.
 For example, `"scan": {"exclude": ["tests_ce"]}` keeps the production module
 `engine/test_result_exporter.py` in the scan.
 

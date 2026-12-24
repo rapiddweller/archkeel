@@ -6,16 +6,18 @@
 //! describes the path under its root. It does not assert a JVM package or export.
 mod declaration;
 mod imports;
+mod layout;
 mod symbols;
 
 pub use declaration::Declaration;
+pub use layout::{is_release_source, is_test_source};
 
 use archkeel_facts::envelope::validation::{InterfaceNeed, Registered};
 use archkeel_facts::envelope::{
-    CollectorFailure, Evidence, Input, LimitSupport, ProfileLimits, Provenance, Reply, Role,
-    SectionName, Validation,
+    CollectorFailure, Evidence, ExcludedSource, Input, LimitSupport, ProfileLimits, Provenance,
+    Reply, Role, SectionName, Validation,
 };
-use archkeel_facts::ids::EvidenceId;
+use archkeel_facts::ids::{EvidenceId, ModuleName};
 use archkeel_facts::language::ImportEvidence;
 use archkeel_facts::protocol::reply_version;
 use archkeel_facts::request::{Request, Scope, SyntaxSettings};
@@ -60,7 +62,9 @@ pub fn collect_parts<R: SyntaxSettings>(
     let mut digests = BTreeMap::new();
     let mut inventories = Vec::with_capacity(requests.len());
     let suffix = format!(".{}", R::extension());
-    let files = language_files(candidates, &suffix);
+    let (files, others): (Vec<String>, Vec<String>) = candidates
+        .into_iter()
+        .partition(|name| name.ends_with(&suffix));
     for (index, (request, excluded)) in requests.iter().enumerate() {
         if request.source != *source {
             return Err("syntax parts name different snapshots".to_owned().into());
@@ -69,13 +73,15 @@ pub fn collect_parts<R: SyntaxSettings>(
             calls: request.resolver.code_index().then(Vec::new),
             ..Default::default()
         };
-        let selection = selected(&files, &request.scope, excluded)?;
+        let (selection, mut dropped) = selected(&files, &request.scope, excluded)?;
+        dropped.extend(other_language(&others, &request.scope, excluded));
+        inventory.excluded = dropped;
         if selection.is_empty() {
             return Err(CollectorFailure::Project(format!(
                 "no {suffix} files in the requested roots"
             )));
         }
-        for (path, module) in selection {
+        for (path, module, test) in selection {
             if digests.contains_key(path) {
                 return Err(format!("overlapping syntax parts at {path}").into());
             }
@@ -84,7 +90,7 @@ pub fn collect_parts<R: SyntaxSettings>(
                 .ok_or_else(|| format!("cannot read {path}"))?;
             let text = std::str::from_utf8(&bytes)
                 .map_err(|_| CollectorFailure::Project(format!("invalid UTF-8 in {path}")))?;
-            inventory.add(path, &module, text, parse(text)?, &mut names)?;
+            inventory.add(path, &module, text, parse(text)?, test, &mut names)?;
             let digest = tree
                 .input_digest(path)
                 .ok_or_else(|| format!("missing digest for {path}"))?;
@@ -127,6 +133,7 @@ fn assemble<R: SyntaxSettings>(
     inputs: Vec<Input>,
 ) -> Result<Reply, CollectorFailure> {
     let profile = R::profile();
+    let excluded_sources = std::mem::take(&mut inventory.excluded);
     let source = request.source;
     let scope = request.scope;
     let version = request.protocol_version;
@@ -192,6 +199,7 @@ fn assemble<R: SyntaxSettings>(
         }
         Ok(tail)
     })?;
+    reply.facts.excluded_sources = excluded_sources;
     reply.facts.profile_limits = Some(ProfileLimits {
         dependency_symbols: LimitSupport::Unsupported,
         interface_boundary: LimitSupport::Unsupported,
@@ -207,17 +215,56 @@ fn assemble<R: SyntaxSettings>(
     Ok(reply)
 }
 
-fn language_files(mut candidates: Vec<String>, suffix: &str) -> Vec<String> {
-    candidates.retain(|name| name.ends_with(suffix));
-    candidates
+/// The files of another JVM language under the roots, and its test set files beside them in a
+/// production scan: the scan does not read them, so it states them.
+fn other_language(names: &[String], scope: &Scope, excluded: &[String]) -> Vec<ExcludedSource> {
+    names
+        .iter()
+        .filter(|name| !excluded.iter().any(|dir| Path::new(name).starts_with(dir)))
+        .filter(|name| {
+            scope
+                .roots
+                .iter()
+                .any(|dir| dir == "." || Path::new(name).starts_with(dir))
+                || unread_test_source(name, scope)
+        })
+        .map(|name| ExcludedSource {
+            path: name.clone(),
+            module: None,
+        })
+        .collect()
 }
+
+/// A test source outside every root of a production scan. It can lie in a module that has no
+/// production root, so the whole candidate list is searched, not the modules of the roots.
+fn unread_test_source(name: &str, scope: &Scope) -> bool {
+    scope.exclude_test_sources == Some(true) && layout::is_test_source(name)
+}
+
+/// The module of a test set file outside the roots, when its path under the set gives a package
+/// in the namespace: a rule on that package can then name the left-out side (#3038).
+fn test_set_module(name: &str, namespace: &str) -> Option<ModuleName> {
+    let inner = layout::under_test_set(name)?;
+    let stem = Path::new(&inner).with_extension("");
+    let module = stem.to_str()?.replace('/', ".");
+    let in_namespace = module
+        .strip_prefix(namespace)
+        .is_some_and(|rest| rest.starts_with('.'));
+    in_namespace.then(|| ModuleName::new(&module))
+}
+
+/// The selected files with their module and test flag, and the files that the scope leaves out
+/// on purpose: test sources of a production scan, also below a root that lies in a test directory
+/// (AD-4099), test set files beside the roots and multi-release directories.
+type Selection<'a> = (Vec<(&'a str, String, bool)>, Vec<ExcludedSource>);
 
 fn selected<'a>(
     names: &'a [String],
     scope: &Scope,
     excluded: &[String],
-) -> Result<Vec<(&'a str, String)>, String> {
+) -> Result<Selection<'a>, String> {
     let mut selected = Vec::new();
+    let mut dropped = Vec::new();
     let mut modules = std::collections::BTreeSet::new();
     for name in names {
         let path = Path::new(name);
@@ -231,13 +278,19 @@ fn selected<'a>(
                 path.strip_prefix(dir).ok()
             }
         }) else {
+            if layout::is_release_source(name, &scope.roots) {
+                dropped.push(ExcludedSource {
+                    path: name.clone(),
+                    module: None,
+                });
+            } else if unread_test_source(name, scope) {
+                dropped.push(ExcludedSource {
+                    path: name.clone(),
+                    module: test_set_module(name, &scope.namespace),
+                });
+            }
             continue;
         };
-        if scope.exclude_test_sources == Some(true)
-            && path.iter().any(|s| s == "test" || s == "tests")
-        {
-            continue;
-        }
         let stem = relative.with_extension("");
         let mut module = scope.namespace.clone();
         for part in stem.iter() {
@@ -247,13 +300,21 @@ fn selected<'a>(
             }
             module.push_str(part);
         }
+        let test = layout::is_test_source(name);
+        if test && scope.exclude_test_sources == Some(true) {
+            dropped.push(ExcludedSource {
+                path: name.clone(),
+                module: Some(ModuleName::new(&module)),
+            });
+            continue;
+        }
         if !modules.insert(module.clone()) {
             return Err(format!("ambiguous file module {module}"));
         }
-        selected.push((name.as_str(), module));
+        selected.push((name.as_str(), module, test));
     }
     selected.sort();
-    Ok(selected)
+    Ok((selected, dropped))
 }
 
 #[cfg(test)]
@@ -278,13 +339,67 @@ mod tests {
         ]
         .map(String::from)
         .to_vec();
-        let candidates = language_files(candidates, ".java");
-        let selected = selected(&candidates, &scope, &["src/generated".into()]).unwrap();
+        let candidates: Vec<String> = candidates
+            .into_iter()
+            .filter(|name| name.ends_with(".java"))
+            .collect();
+        let (selected, dropped) = selected(&candidates, &scope, &["src/generated".into()]).unwrap();
         assert_eq!(
             selected,
             [
-                ("src/A.java", "demo.A".into()),
-                ("src/Z.java", "demo.Z".into()),
+                ("src/A.java", "demo.A".into(), false),
+                ("src/Z.java", "demo.Z".into(), false),
+            ]
+        );
+        // A production scan states each test source that it leaves out.
+        assert_eq!(
+            dropped
+                .iter()
+                .map(|file| file.path.as_str())
+                .collect::<Vec<_>>(),
+            ["src/test/X.java", "src/tests/X.java"]
+        );
+    }
+
+    #[test]
+    fn a_production_scan_states_every_test_set_file_also_below_a_test_root() {
+        // A root inside a test set gives no production file (AD-4099); `it` has a test set and
+        // no production root.
+        let scope = Scope {
+            roots: vec!["src/main/java/demo".into(), "src/jvmTest/java/demo".into()],
+            namespace: "demo".into(),
+            exclude_test_sources: Some(true),
+        };
+        let candidates = [
+            "src/main/java/demo/A.java",
+            "src/jvmTest/java/demo/ATest.java",
+            "src/test/java/demo/fx/BTest.java",
+            "src/test/java/other/BTest.java",
+            "it/src/test/java/CTest.java",
+            "docs/test/D.java",
+            "src/test/java11/demo/E.java",
+        ]
+        .map(String::from)
+        .to_vec();
+        let (selected, dropped) = selected(&candidates, &scope, &[]).unwrap();
+        assert_eq!(
+            selected,
+            [("src/main/java/demo/A.java", "demo.A".into(), false)]
+        );
+        assert_eq!(
+            dropped
+                .iter()
+                .map(|file| (file.path.as_str(), file.module.as_ref().map(|m| m.as_str())))
+                .collect::<Vec<_>>(),
+            [
+                ("src/jvmTest/java/demo/ATest.java", Some("demo.ATest")),
+                // A test set file outside the roots keeps the package of its set path (B3).
+                ("src/test/java/demo/fx/BTest.java", Some("demo.fx.BTest")),
+                ("src/test/java/other/BTest.java", None),
+                ("it/src/test/java/CTest.java", None),
+                // Every test source outside the roots is stated, not only the test sets (S3).
+                ("docs/test/D.java", None),
+                ("src/test/java11/demo/E.java", None),
             ]
         );
     }

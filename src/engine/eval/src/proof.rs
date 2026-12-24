@@ -38,7 +38,7 @@ pub(crate) struct Scope {
     pub(crate) holds: Vec<Reason>,
     pub(crate) unread: Vec<Part>,
     contract_holds: Vec<Reason>,
-    missing_observations: BTreeSet<String>,
+    missing_observations: BTreeMap<String, Cause>,
     pub(crate) binding_holds: Vec<Reason>,
     callbacks: BTreeMap<String, BTreeSet<String>>,
     pub(crate) outside_effects: BTreeSet<String>,
@@ -158,8 +158,8 @@ impl Scope {
             collect_rule_state(model, rule, reads_edges_or_code, &self.contract_holds)
         };
         let id = archkeel_contract::head_of(rule).id().as_text();
-        if self.missing_observations.contains(id) {
-            holds.push(Cause::NoRuleSubjects(id.to_owned()).into());
+        if let Some(cause) = self.missing_observations.get(id) {
+            holds.push(cause.clone().into());
         }
         (holds, unread)
     }
@@ -250,7 +250,7 @@ fn state_with(model: &Model, graph: &Graph) -> Scope {
     let (mut holds, unread) = profile_state(contract, graph);
     let foreign = outside_namespace(contract, graph.settings());
     let mut contract_holds = foreign.modules;
-    let missing_observations = rule_failures(contract, &names(model), &mut contract_holds);
+    let missing_observations = rule_failures(contract, model, &mut contract_holds);
     holds.extend(contract_holds.iter().cloned());
     Scope {
         component_cycles: Default::default(),
@@ -418,19 +418,32 @@ pub(crate) fn outside_namespace(
 
 /// The rule failures of one contract, `rule_subject_failures`. Layer metadata gaps belong to each
 /// `layer_order` rule's own receipt (`scope_receipt.rs`) so they do not hold unrelated rules.
+/// A side that the same selector finds once the named excluded modules join lies only in sources
+/// that the scan leaves out; the verdict stays the same, only the cause names it.
 fn rule_failures(
     contract: &Contract,
-    names: &Names<'_>,
+    model: &Model,
     holds: &mut Vec<Reason>,
-) -> BTreeSet<String> {
-    let mut missing = BTreeSet::new();
+) -> BTreeMap<String, Cause> {
+    let names = names(model);
+    let left_out = model
+        .excluded_sources()
+        .iter()
+        .filter_map(|source| source.module.as_ref().map(|module| module.as_str()));
+    let with_excluded = names.with_excluded(left_out);
+    let mut missing = BTreeMap::new();
     for rule in contract.rules() {
         let id = archkeel_contract::head_of(rule).id().as_text();
-        if subjects::check(rule, names) == Subjects::Missing {
-            if archkeel_contract::is_binding(rule) {
-                holds.push(Cause::NoRuleSubjects(id.to_owned()).into());
+        if subjects::check(rule, &names) == Subjects::Missing {
+            let cause = if subjects::check(rule, &with_excluded) == Subjects::Found {
+                Cause::ExcludedSubjectsOnly(id.to_owned())
             } else {
-                missing.insert(id.to_owned());
+                Cause::NoRuleSubjects(id.to_owned())
+            };
+            if archkeel_contract::is_binding(rule) {
+                holds.push(cause.into());
+            } else {
+                missing.insert(id.to_owned(), cause);
             }
         }
     }
