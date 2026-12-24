@@ -811,9 +811,10 @@ fn an_allowed_second_use_makes_the_name_open_and_the_other_reading_fail() {
         node("rs"),
         &rust_only,
     );
+    // Only Cargo uses the name of the Python rule: the hold names the field (owner, 21:10).
     assert_eq!(word, "UNKNOWN", "{holds:?}");
     assert!(
-        !holds.iter().any(|reason| unnamed(reason, "ext_pkg")),
+        holds.iter().any(|reason| unnamed(reason, "ext_pkg")),
         "{holds:?}"
     );
     let rust_ext = StdPart {
