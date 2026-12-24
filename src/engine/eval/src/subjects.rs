@@ -53,7 +53,7 @@ impl<'a> Names<'a> {
                 .chain(left_out.clone())
                 .collect(),
             targets: self.targets.iter().copied().chain(left_out).collect(),
-            builtins: self.builtins,
+            builtins: self.builtins.clone(),
             symbols: self.symbols.clone(),
         }
     }
