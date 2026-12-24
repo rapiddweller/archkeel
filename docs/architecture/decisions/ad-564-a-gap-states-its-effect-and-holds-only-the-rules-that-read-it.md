@@ -45,6 +45,11 @@ The evaluator and the receipt of a rule are functions of its read set. When no e
 - `star_import` and `reexport_ambiguity`: `modules` of the source module. A star import binds names that the scan does not know and imports each submodule that `__all__` names.
 - AD-634 adds the effects of the unresolved imports and of `module_outside_layout`, and of the TypeScript and Dart gaps.
 
+**Links under the Git inventory (#3013, proposal).** A collector reads only the Git inventory. `SourceTree` decides each listed link from its target text, resolved against the directory of the link. It follows a chain of listed links up to 40 links. It never looks on disk for a path that is not listed, so a missing target and a target that Git ignores give the same result.
+- Case A. The target is in the inventory. The collector follows the link.
+- Case B. The target is inside the repository and not in the inventory. The link is a hidden entry, as a dangling link is in the whole tree. A link that no rule needs gives no gap. A module file of the scan that is such a link keeps the file gap of a dangling link, which has no effect. An import whose first name meets such a link in the repository root or in a scan root is unresolved: `unlisted_link_target` states `every_module` by the strict decision, because Python can load the target first. The lookup does not continue to a later entry of `sys.path`. Project detection refuses such a manifest link.
+- Case C. The target is absolute, it leaves the repository, or the links form a cycle or a chain over the limit. The link is refused, and its collection gap has no effect, so it holds the whole run.
+
 **A loader call is not `edges` of its source module.** `importlib.import_module(name)` with an unknown name can return `sys`. The write `found.modules[__name__] = other` then gets no gap of its own, and each import of the module gives `other`. The plant `loader` proves it: with the mapping `edges {source}`, `CLIENT-NO-SECRET` is PASS while Python binds the secret module. A later change can state `edges` for a sound part: a call whose result the code does not use, or a name with a literal prefix below the project namespace.
 
 **Rust.** The pair gaps of the Rust collector are scoped by AD-384 to one pair. Its module gaps state no effect yet (AD-634).

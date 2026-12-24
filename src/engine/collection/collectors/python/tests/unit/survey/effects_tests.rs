@@ -10,7 +10,7 @@ use archkeel_facts::data::GapEffect;
 use archkeel_facts::ids::ModuleName;
 use archkeel_facts::Record;
 
-use super::{of, AMBIGUOUS, BEYOND_TOP, NOT_FOUND, STAR};
+use super::{of, AMBIGUOUS, BEYOND_TOP, NOT_FOUND, STAR, UNLISTED};
 use crate::survey::targets::tests::{reason, surveyed};
 use crate::survey::Survey;
 use crate::survey::{hazards, layout, targets};
@@ -32,6 +32,7 @@ fn each_kind_of_site_states_its_effect_and_an_unnamed_kind_states_none() {
         (AMBIGUOUS, code_of(CLIENT)),
         (BEYOND_TOP, Some(GapEffect::EveryModule)),
         (NOT_FOUND, Some(GapEffect::EveryModule)),
+        (UNLISTED, Some(GapEffect::EveryModule)),
         (hazards::LITERAL, None),
         (layout::OUTSIDE_LAYOUT, None),
         (layout::DUPLICATE, None),

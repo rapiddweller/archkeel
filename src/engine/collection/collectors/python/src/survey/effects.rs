@@ -19,6 +19,8 @@
 //!   binding of the source module unknown: the code of the source module is unknown.
 //! - A relative import above the top package, or an import of a project module that the scan
 //!   does not find, fails or loads a file that the scan cannot see: that is unseen code too.
+//! - An import that meets a link of an import root whose target the Git inventory does not list
+//!   (missing, or ignored by Git) can load that target, which is unseen code too (#3013).
 //! - A module whose top package lies above its scan root is read, but its place in the layout
 //!   is not proven (`layout.rs`): its file and layout are unknown, its code is known.
 //!
@@ -35,6 +37,7 @@ pub(super) const NOT_FOUND: &str = "project_module_not_found";
 pub(super) const STAR: &str = "star_import";
 pub(super) const AMBIGUOUS_ROOTS: &str = "ambiguous_import_roots";
 pub(super) const AMBIGUOUS: &str = "reexport_ambiguity";
+pub(super) const UNLISTED: &str = "unlisted_link_target";
 
 /// The effect of a site that can run code that the scan cannot see.
 const UNSEEN_CODE: GapEffect = GapEffect::EveryModule;
@@ -47,6 +50,7 @@ pub(super) fn of(kind: &str, module: &str) -> Option<GapEffect> {
         | hazards::IMPORT_SYSTEM
         | BEYOND_TOP
         | NOT_FOUND
+        | UNLISTED
         | AMBIGUOUS_ROOTS => Some(UNSEEN_CODE),
         STAR | AMBIGUOUS => Some(GapEffect::Modules {
             modules: vec![ModuleName::new(module)],

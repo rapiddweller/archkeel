@@ -212,7 +212,7 @@
     },
     {
       "component": "native-source",
-      "rationale": "Read the source tree and attach its physical line counts to Python files (AD-1870). Read only the paths of the read scope, and report each refused link as a gap (#3013).",
+      "rationale": "Read the source tree and attach its physical line counts to Python files (AD-1870). Read only the paths of the read scope, and report each refused link as a gap. An import that meets a link of an import root whose target the inventory does not list is unresolved (`unlisted`, #3013).",
       "decided_by": "architect",
       "through": ["public.is_cache_tag", "public.join"],
       "uses": [
@@ -235,7 +235,8 @@
             "size_gap",
             "inputs",
             "scoped",
-            "refused"
+            "refused",
+            "unlisted"
           ]
         }
       ],

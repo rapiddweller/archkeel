@@ -11,7 +11,7 @@
 //! a `from pkg import name` that can give an attribute or a module, and a relative import above
 //! the top package. An ambiguous import also cites the writes that can change its package.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use archkeel_facts::data::GapData;
 use archkeel_facts::envelope::{FileFact, Target};
@@ -19,11 +19,13 @@ use archkeel_facts::vocab::ResolutionDimension;
 use archkeel_facts::{GapFact, ImportFact, Record};
 
 use super::binders::first_part;
-use super::effects::{self, AMBIGUOUS, AMBIGUOUS_ROOTS, BEYOND_TOP, NOT_FOUND, STAR};
+use super::effects::{self, AMBIGUOUS, AMBIGUOUS_ROOTS, BEYOND_TOP, NOT_FOUND, STAR, UNLISTED};
 use crate::names::importable_path;
 
 /// The prefix of the target of a relative import that `resolve_name` refuses (`imports.rs`).
 const UNRESOLVED: &str = "<unresolved:";
+/// The reason of an import that meets a link whose target the Git inventory does not list (D2).
+const LINK_NOT_LISTED: &str = "no file in the Git inventory matches (missing, or ignored by Git)";
 
 /// The typed targets, in the order of the imports, and the gaps of the sites, by id.
 pub(super) struct Resolved {
@@ -168,12 +170,40 @@ fn write_evidence(
     found
 }
 
+/// The top-level names of the links whose target the Git inventory does not list (case B,
+/// #3013), each with its link. Only a link in the repository root or in a scan root counts: the
+/// directories of `RootShadows`. A name counts up to its first dot, so a link to a package, a
+/// source or a compiled module is each found.
+pub(super) fn unlisted_names(
+    unlisted: &BTreeSet<String>,
+    roots: &[String],
+) -> BTreeMap<String, String> {
+    let roots: HashSet<&str> = roots
+        .iter()
+        .map(|root| root.trim_start_matches("./").trim_end_matches('/'))
+        .collect();
+    unlisted
+        .iter()
+        .filter_map(|link| {
+            let (directory, name) = link.rsplit_once('/').unwrap_or(("", link));
+            let top = directory.is_empty() || roots.contains(directory);
+            let name = name.split_once('.').map_or(name, |(module, _)| module);
+            (top && !name.is_empty()).then(|| (name.to_owned(), link.clone()))
+        })
+        .collect()
+}
+
 /// `collect._import_targets` with the classification of AD-450, and the gaps of the sites.
 pub(super) fn resolve(
     imports: &[Record<ImportFact>],
     files: &[FileFact],
     stdlib: &HashSet<&str>,
-    (project, root_relative, uncertain): (&HashSet<String>, bool, bool),
+    (project, unlisted, root_relative, uncertain): (
+        &HashSet<String>,
+        &BTreeMap<String, String>,
+        bool,
+        bool,
+    ),
     ambiguous: &HashSet<String>,
     (sources, written, evidence_map): (
         (&[crate::module::Module], &[super::bound::Bound]),
@@ -233,6 +263,10 @@ pub(super) fn resolve(
         let target = if module.starts_with(UNRESOLVED) {
             gap(BEYOND_TOP, module);
             unresolved("relative import above the top package")
+        } else if let Some(link) = unlisted.get(first_part(module)) {
+            // Python can find the target first, so the lookup stops here: no later root decides.
+            gap(UNLISTED, &format!("{module}: {link}: {LINK_NOT_LISTED}"));
+            unresolved(LINK_NOT_LISTED)
         } else if uncertain && (in_project || !stdlib.contains(first_part(module))) {
             gap(AMBIGUOUS_ROOTS, module);
             unresolved("runtime Python import roots are ambiguous")

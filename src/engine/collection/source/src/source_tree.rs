@@ -17,7 +17,7 @@ use archkeel_facts::identity::sha256_hex;
 use archkeel_text::line_count;
 
 use crate::paths::{is_outside, join, normpath};
-use crate::read_scope::ReadScope;
+use crate::read_scope::{Listed, ReadScope};
 
 const OUTSIDE: &str = "Resolver input outside snapshot";
 const SYMLINK: &str = "Resolver symlink outside snapshot";
@@ -28,7 +28,8 @@ pub const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024;
 /// A directory entry that a collector cannot read soundly (`SourceTree::hidden_entries`).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Hidden {
-    /// A symlink whose target does not exist.
+    /// A symlink whose target does not exist. Under the Git inventory: a listed link whose target
+    /// is inside the repository and not listed, missing or ignored by Git alike (#3013).
     Dangling(String),
     /// A name that is not UTF-8, written with replacement characters.
     NotUtf8 {
@@ -73,8 +74,11 @@ pub struct SourceTree {
     walked: HashSet<String>,
     /// Problems become collection gaps.
     pub problems: BTreeSet<String>,
-    // Listed links whose target is outside the scope, outside the root, or unresolvable (D1).
+    // Listed links whose target leaves the repository, or that form a cycle or a chain over
+    // the link limit (D1, case C).
     refused: BTreeSet<String>,
+    // Listed links whose target is inside the repository and not listed (D1, case B).
+    unlisted: BTreeSet<String>,
 }
 
 impl SourceTree {
@@ -115,6 +119,7 @@ impl SourceTree {
             walked: HashSet::new(),
             problems: BTreeSet::new(),
             refused: BTreeSet::new(),
+            unlisted: BTreeSet::new(),
         }
     }
 
@@ -145,39 +150,39 @@ impl SourceTree {
         if let Some(known) = self.reals.get(rel) {
             return known.clone();
         }
-        let real = match fs::canonicalize(self.absolute(rel)) {
-            Ok(real) => match real.strip_prefix(&self.root) {
-                Ok(inside) => Some(relative_text(inside)),
-                Err(_) => {
-                    self.refuse(rel, SYMLINK);
+        let real = match self.scope {
+            ReadScope::Whole => self.real_on_disk(rel),
+            ReadScope::Inventory(_) => match self.scope.resolve(&self.root, rel) {
+                Listed::Path(real) => Some(real),
+                Listed::Absent => None,
+                Listed::Unlisted => {
+                    self.unlisted.insert(normpath(rel));
+                    None
+                }
+                Listed::Escapes => {
+                    self.refused.insert(normpath(rel));
                     None
                 }
             },
-            Err(error) => {
-                let link = fs::symlink_metadata(self.absolute(rel))
-                    .is_ok_and(|found| found.file_type().is_symlink());
-                // A dangling link names no entry, so it hides nothing, as in the whole tree (D1).
-                let refused = link && error.kind() != std::io::ErrorKind::NotFound;
-                if refused && matches!(self.scope, ReadScope::Inventory(_)) {
-                    self.refused.insert(normpath(rel));
-                }
-                None
-            }
         };
         self.reals.insert(rel.to_owned(), real.clone());
         real
     }
 
-    /// Record a listed path whose link leaves the read scope. The whole tree keeps its problem.
-    fn refuse(&mut self, rel: &str, problem: &str) {
-        match self.scope {
-            ReadScope::Whole => self.problems.insert(problem.to_owned()),
-            ReadScope::Inventory(_) => self.refused.insert(normpath(rel)),
-        };
+    /// The real path of `rel` in the whole tree; a link out of the root is a problem.
+    fn real_on_disk(&mut self, rel: &str) -> Option<String> {
+        let real = fs::canonicalize(self.absolute(rel)).ok()?;
+        match real.strip_prefix(&self.root) {
+            Ok(inside) => Some(relative_text(inside)),
+            Err(_) => {
+                self.problems.insert(SYMLINK.to_owned());
+                None
+            }
+        }
     }
 
     /// The real path of `rel` when it resolves to an entry of the read scope, as a file or as a
-    /// directory. A listed link to an entry outside the scope is refused.
+    /// directory.
     fn in_scope(&mut self, rel: &str, directory: bool) -> Option<String> {
         let real = self.real(rel)?;
         let found = fs::metadata(self.absolute(&real)).ok()?;
@@ -186,20 +191,7 @@ impl SourceTree {
         } else {
             found.is_file()
         };
-        (kind && self.target_listed(rel, &real, directory)).then_some(real)
-    }
-
-    /// Whether the resolved target `real` of the listed path `rel` is in the read scope.
-    fn target_listed(&mut self, rel: &str, real: &str, directory: bool) -> bool {
-        let listed = if directory {
-            self.scope.directory(real)
-        } else {
-            self.scope.file(real)
-        };
-        if !listed {
-            self.refused.insert(normpath(rel));
-        }
-        listed
+        kind.then_some(real)
     }
 
     /// True when `rel` is a file inside the source tree.
@@ -218,10 +210,16 @@ impl SourceTree {
         self.in_scope(rel, true).is_some()
     }
 
-    /// The listed paths that a link resolves outside the read scope, outside the root, or to
-    /// nothing. Each one becomes a collection gap that names the path.
+    /// The listed links that leave the repository, or that form a cycle or a chain over the
+    /// limit (case C). Each one becomes a collection gap of the whole run that names the link.
     pub fn refused(&self) -> &BTreeSet<String> {
         &self.refused
+    }
+
+    /// The listed links whose target is inside the repository and not in the Git inventory: the
+    /// target is missing, or Git ignores it (case B). A collector sees each one as a hidden entry.
+    pub fn unlisted(&self) -> &BTreeSet<String> {
+        &self.unlisted
     }
 
     /// Read and digest a file; its input role stays the one it already has.
@@ -344,12 +342,8 @@ impl SourceTree {
                 continue;
             };
             match fs::metadata(self.absolute(&real)) {
-                Ok(found) if found.is_dir() && self.target_listed(&child, &real, true) => {
-                    directories.push(name);
-                }
-                Ok(found) if found.is_file() && self.target_listed(&child, &real, false) => {
-                    files.push(name);
-                }
+                Ok(found) if found.is_dir() => directories.push(name),
+                Ok(found) if found.is_file() => files.push(name),
                 Ok(_) => {}
                 Err(_) => {
                     self.problems
@@ -376,11 +370,28 @@ impl SourceTree {
             if !self.scope.names(&join(rel, &name.to_string_lossy())) {
                 continue;
             }
-            let item = hidden(&entry).or_else(|| self.special(rel, &entry));
+            let item = match self.scope {
+                ReadScope::Whole => hidden(&entry),
+                ReadScope::Inventory(_) => self.unlisted_entry(rel, &entry),
+            };
+            let item = item.or_else(|| self.special(rel, &entry));
             found.extend(item);
         }
         found.sort();
         found
+    }
+
+    /// The listed entry as a hidden entry: a link whose target the inventory does not list, or
+    /// a name that is not UTF-8.
+    fn unlisted_entry(&mut self, rel: &str, entry: &fs::DirEntry) -> Option<Hidden> {
+        let Ok(name) = entry.file_name().into_string() else {
+            return hidden(entry);
+        };
+        let child = join(rel, &name);
+        self.real(&child);
+        self.unlisted
+            .contains(&normpath(&child))
+            .then_some(Hidden::Dangling(name))
     }
 
     /// The entry as `Hidden::Special` when it resolves inside the source tree to an entry that is

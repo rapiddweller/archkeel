@@ -45,7 +45,8 @@ fn the_python_collector_reads_only_the_listed_files() {
     assert!(read.contains(&"src/app/client.py"), "{read:?}");
 }
 
-// D1: a listed link to a file outside the inventory is not read. The reply names the link as a gap.
+// D1, case B: a listed link to a file inside the repository that the inventory does not list is not
+// read. The link is a dangling module file, as on main for a missing target: a gap names it.
 #[cfg(unix)]
 #[test]
 fn a_listed_link_to_an_unlisted_file_is_a_gap_that_names_the_link() {
@@ -70,7 +71,10 @@ fn a_listed_link_to_an_unlisted_file_is_a_gap_that_names_the_link() {
         .map(|file| file.rel_path.as_str())
         .collect();
     assert!(!read.contains(&"src/app/linked.py"), "{read:?}");
-    let gap = "unreadable_source: the link target is outside the Git inventory or the repository: src/app/linked.py";
-    let gaps = serde_json::to_string(&reply.facts).unwrap();
-    assert!(gaps.contains(gap), "{gaps}");
+    let gaps = serde_json::to_string(&reply.facts.coverage).unwrap();
+    assert!(
+        gaps.contains(r#""title":"src/app/linked.py:1 could not be analyzed","subjects":["src/app/linked.py"]"#),
+        "{gaps}"
+    );
+    assert!(!gaps.contains("outside the Git inventory"), "{gaps}");
 }

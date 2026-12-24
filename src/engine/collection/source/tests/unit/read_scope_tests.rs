@@ -75,15 +75,68 @@ fn a_link_to_a_tracked_file_is_read_with_the_digest_of_its_target() {
     assert!(source_tree.refused().is_empty());
 }
 
+// Case B: the target is inside the repository and not listed. A missing and an ignored target
+// give the same result, so creating an ignored file cannot change a verdict (#3013).
 #[test]
-fn a_link_to_an_ignored_file_is_refused_as_a_gap() {
-    let tree = Tree::new(&[("gen.py", "ignored")]);
-    symlink("gen.py", tree.root.join("b.py")).unwrap();
-    let mut source_tree = scoped(&tree, &["b.py"]);
+fn a_link_to_an_ignored_or_missing_file_is_a_hidden_entry() {
+    let seen = |target: Option<&str>| {
+        let tree = Tree::new(&[("a.py", "")]);
+        if let Some(text) = target {
+            std::fs::write(tree.root.join("gen.py"), text).unwrap();
+        }
+        symlink("gen.py", tree.root.join("b.py")).unwrap();
+        let mut source_tree = scoped(&tree, &["a.py", "b.py"]);
+        let found = (
+            source_tree.read("b.py"),
+            source_tree.is_file("b.py"),
+            source_tree.entries("."),
+            source_tree.hidden_entries("."),
+            source_tree.unlisted().clone(),
+        );
+        assert!(source_tree.refused().is_empty());
+        assert!(source_tree.problems.is_empty());
+        found
+    };
+    let missing = seen(None);
+    assert_eq!(missing, seen(Some("ignored")));
+    assert_eq!(missing.3, [Hidden::Dangling("b.py".to_owned())]);
+    assert_eq!(missing.4.iter().collect::<Vec<_>>(), ["b.py"]);
+}
+
+// Case C: an absolute target is refused even when it names a path inside the repository.
+#[test]
+fn an_absolute_link_into_the_repository_is_refused() {
+    let tree = Tree::new(&[("a.py", "a")]);
+    symlink(tree.root.join("a.py"), tree.root.join("b.py")).unwrap();
+    let mut source_tree = scoped(&tree, &["a.py", "b.py"]);
     assert!(source_tree.read("b.py").is_none());
-    assert_eq!(source_tree.entries("."), (Vec::new(), Vec::new()));
     assert_eq!(source_tree.refused().iter().collect::<Vec<_>>(), ["b.py"]);
-    assert!(source_tree.problems.is_empty());
+    assert!(source_tree.unlisted().is_empty());
+}
+
+// Case C: a relative target above the root leaves the repository.
+#[test]
+fn a_relative_link_above_the_root_is_refused() {
+    let tree = Tree::new(&[("src/a.py", "a")]);
+    symlink("../../x.py", tree.root.join("src/b.py")).unwrap();
+    let mut source_tree = scoped(&tree, &["src/a.py", "src/b.py"]);
+    assert!(!source_tree.is_file("src/b.py"));
+    assert_eq!(
+        source_tree.refused().iter().collect::<Vec<_>>(),
+        ["src/b.py"]
+    );
+}
+
+// The target text resolves against the directory of the link, and a chain of listed links is
+// followed through their texts.
+#[test]
+fn a_chain_of_listed_links_resolves_by_their_texts() {
+    let tree = Tree::new(&[("src/a.py", "a"), ("lib/c.py", "c")]);
+    symlink("../src/a.py", tree.root.join("lib/one.py")).unwrap();
+    symlink("lib/one.py", tree.root.join("two.py")).unwrap();
+    let mut source_tree = scoped(&tree, &["src/a.py", "lib/c.py", "lib/one.py", "two.py"]);
+    assert_eq!(source_tree.read("two.py").as_deref(), Some(b"a".as_slice()));
+    assert!(source_tree.refused().is_empty() && source_tree.unlisted().is_empty());
 }
 
 #[test]
@@ -113,8 +166,9 @@ fn a_link_to_a_directory_follows_the_same_rule() {
     );
     assert!(!source_tree.is_dir("out"));
     assert!(source_tree.read("out/x.py").is_none());
+    assert!(source_tree.refused().is_empty());
     assert_eq!(
-        source_tree.refused().iter().collect::<Vec<_>>(),
+        source_tree.unlisted().iter().collect::<Vec<_>>(),
         ["out", "out/x.py"]
     );
 }
@@ -163,7 +217,7 @@ fn the_walk_without_links_lists_and_reads_only_the_inventory() {
 }
 
 // A dangling link names no entry. It stays a hidden entry and is not refused, as in the whole
-// tree, so it cannot add a gap that the whole tree does not have (D1).
+// tree, so it cannot add a gap that the whole tree does not have (D1, case B).
 #[test]
 fn a_dangling_link_is_not_refused() {
     let tree = Tree::new(&[("a.py", "")]);
@@ -176,4 +230,5 @@ fn a_dangling_link_is_not_refused() {
         source_tree.hidden_entries("."),
         [Hidden::Dangling("gone".to_owned())]
     );
+    assert_eq!(source_tree.unlisted().iter().collect::<Vec<_>>(), ["gone"]);
 }

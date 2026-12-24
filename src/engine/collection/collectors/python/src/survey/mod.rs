@@ -241,11 +241,13 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         let excluded = Excluded::find(&mut source_tree, roots, namespace, minor, excluded_paths);
         unknowns.extend(excluded.gaps(imports, &lookup.bindings, scope.selected.is_empty()));
     }
+    // Every walk is done, so each link of a walked directory is classified (#3013, case B).
+    let unlisted = targets::unlisted_names(source_tree.unlisted(), roots);
     let resolved = targets::resolve(
         imports,
         &files,
         &stdlib,
-        (&project, namespace.is_empty(), uncertain),
+        (&project, &unlisted, namespace.is_empty(), uncertain),
         &collected.ambiguous,
         ((modules, &bounds), &written, &mut evidence),
     );
