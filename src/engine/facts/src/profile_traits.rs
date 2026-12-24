@@ -71,6 +71,9 @@ pub struct AnalysisCapabilities {
     pub namespace_uses: bool,
     /// Whether a call-form import record names the module namespace.
     pub import_call_names_namespace: bool,
+    /// Whether a partially resolved call with a target names the target of its compiler
+    /// signature, so the code index keeps it as a source candidate (AD-4441).
+    pub signature_call_candidates: bool,
     /// Whether an item route must state its end explicitly.
     pub explicit_item_route_end: bool,
     /// The policy for an allowed pair gap.
@@ -121,6 +124,7 @@ impl Profile {
             construct_defaults: language.construct_defaults(),
             namespace_uses: self.namespace_uses_recorded(),
             import_call_names_namespace: matches!(self, Self::TypeScript),
+            signature_call_candidates: matches!(self, Self::TypeScript),
             explicit_item_route_end: self == Self::Rust,
             pair_gap_drop: self.pair_gap_drop(),
             target_marks: self.target_marks(),

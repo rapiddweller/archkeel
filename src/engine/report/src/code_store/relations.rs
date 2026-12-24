@@ -106,7 +106,7 @@ fn project_calls_delta(
                 links,
                 graph: state.ctx,
                 locations: state.locations,
-                typescript: part.explorer.language == "typescript",
+                signature_call_candidates: part.explorer.signature_call_candidates,
             };
             let projected = project_code_call(call, &navigation).map_err(|e| e.to_string())?;
             let row = projected.relation_body(&navigation);

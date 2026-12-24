@@ -23,7 +23,7 @@ pub(super) struct NavigationContext<'a> {
     pub links: &'a BTreeMap<String, UpgradedCallLink>,
     pub graph: &'a BuiltGraphContext,
     pub locations: &'a Map<String, Value>,
-    pub typescript: bool,
+    pub signature_call_candidates: bool,
 }
 
 #[derive(Debug)]
@@ -86,7 +86,8 @@ pub(super) fn project_code_call<'a>(
         .transpose()?
         .flatten();
     let mut resolution = if target.is_some()
-        && (link.is_some() || (context.typescript && call.status == Status::PartiallyResolved))
+        && (link.is_some()
+            || (context.signature_call_candidates && call.status == Status::PartiallyResolved))
     {
         RelationResolution::SourceCandidate
     } else if target.is_none() && call.status == Status::Resolved {
