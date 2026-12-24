@@ -86,7 +86,7 @@ impl std::fmt::Display for UnnamedEcosystem {
             )?;
         }
         formatter.write_str(
-            "; next: a rule cannot name an ecosystem yet, so keep the name in one ecosystem or ask the owner for the rule field `ecosystem` (#3055)",
+            "; next: name the ecosystem of the library in the rule field `ecosystem` (#3055)",
         )
     }
 }
