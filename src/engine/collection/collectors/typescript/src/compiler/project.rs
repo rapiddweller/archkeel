@@ -36,6 +36,7 @@ pub(super) struct Project<'a> {
     pub(super) excluded: BTreeSet<String>,
     pub(super) bundler: bool,
     pub(super) mode: Mode,
+    pub(super) library: super::runtime::Library,
 }
 
 impl Project<'_> {
@@ -205,6 +206,7 @@ pub(super) fn compile<'a>(
     }
     Ok((
         Project {
+            library: super::runtime::Library::read(context)?,
             program,
             context,
             files,

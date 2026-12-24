@@ -248,6 +248,15 @@ pub(crate) fn loads_document(name: &[u8], attributes: &[(&[u8], &[u8])]) -> bool
     }
 }
 
+/// True for an element of the index that loads no document into another navigable.
+pub(crate) fn inert(name: &str) -> bool {
+    INERT.binary_search(&name).is_ok()
+}
+
+pub(crate) fn plain_attribute(name: &str) -> bool {
+    PLAIN_GLOBALS.contains(&name) || name.starts_with("aria-")
+}
+
 fn own_target(target: &[u8]) -> bool {
     OWN_TARGETS.iter().any(|own| own.as_bytes() == target)
 }

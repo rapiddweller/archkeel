@@ -55,6 +55,8 @@ pub(crate) enum Kind {
     Unresolved,
     UnresolvedDispatch,
     GlobalRead,
+    /// A browser member outside the closed table, by its name.
+    PageMember(&'static str),
 }
 
 pub(crate) fn record_effects(
@@ -66,12 +68,17 @@ pub(crate) fn record_effects(
     for effect in effects {
         let at = &effect.operation.place;
         let row = at.evidence();
+        let held;
         let reason = match effect.kind {
             Kind::Write => "Global write in a scanned module",
             Kind::Dynamic => "Unbounded runtime operation in a scanned module",
             Kind::Export => "Runtime export value is not bounded",
             Kind::Unresolved | Kind::UnresolvedDispatch | Kind::GlobalRead => {
                 "global access not decided"
+            }
+            Kind::PageMember(name) => {
+                held = page_member_reason(name);
+                &held
             }
         };
         let site = || {
@@ -88,6 +95,10 @@ pub(crate) fn record_effects(
         gaps.push(Record::unknown_gap(reason, Some(row.id.as_str()), module, gap).1);
         evidence.push(row);
     }
+}
+
+pub(crate) fn page_member_reason(name: &str) -> String {
+    format!("Browser member outside the allowed members: {name}")
 }
 
 /// A read of a global object holds the rules that read it. It does not hide a package import.

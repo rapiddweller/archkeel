@@ -35,7 +35,11 @@ impl<'a> Bindings<'a> {
         }
     }
 
-    fn symbol(&mut self, node: P<Node>) -> Option<P<Symbol>> {
+    pub(super) fn checker(&mut self) -> &mut Checker {
+        self.checker
+    }
+
+    pub(super) fn symbol(&mut self, node: P<Node>) -> Option<P<Symbol>> {
         self.checker.get_symbol_at_location_exported(node)
     }
 

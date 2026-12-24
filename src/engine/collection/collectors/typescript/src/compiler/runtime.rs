@@ -8,6 +8,8 @@ mod bindings;
 mod effects;
 mod http;
 mod operation;
+mod page_members;
+mod page_table;
 mod syntax;
 mod writes;
 
@@ -35,6 +37,8 @@ pub(in crate::compiler) use crate::runtime::{Effect, Runtime};
 use bindings::{Bindings, Eval, is_fresh};
 use effects::{Access, Facts, Host, Opacity, Read, Site};
 pub(in crate::compiler) use operation::describe_operation;
+pub(in crate::compiler) use page_members::Library;
+use page_members::Writes;
 use syntax::{identifier, member, of_kind, receiver, unwrap};
 use writes::{Write, assignment};
 
@@ -54,7 +58,7 @@ pub(in crate::compiler) fn collect(ctx: &Project<'_>, source: P<SourceFile>) -> 
     let effects = if source.is_declaration_file() {
         Vec::new()
     } else {
-        collect_effects(&mut checker, source, Host::Project)?
+        collect_effects(&mut checker, source, Host::Project, &ctx.library)?
     };
     Ok(Runtime { effects, http_gets })
 }
@@ -64,6 +68,7 @@ pub(in crate::compiler) fn collect_page(
     source: P<SourceFile>,
     module: bool,
     ranges: Option<&[Range<u32>]>,
+    library: &Library,
 ) -> Result<PageRuntime> {
     let valid = source.diagnostics().is_empty()
         && (module || !is_external_module(source))
@@ -76,6 +81,7 @@ pub(in crate::compiler) fn collect_page(
                 module,
                 ranged: ranges.is_some(),
             },
+            library,
         )?
     } else {
         Vec::new()
@@ -134,6 +140,8 @@ struct Candidates {
     writes: Vec<(Site, Write)>,
     calls: Vec<(Site, Option<Eval>)>,
     reads: Vec<Read>,
+    members: Vec<P<Node>>,
+    targets: Writes,
     // A binding or a form of the file can hide the browser global from every read.
     open: bool,
     enclosing: HashMap<P<Node>, P<Node>>,
@@ -149,7 +157,12 @@ impl Candidates {
         self.calls.push((site, eval));
     }
 
-    fn collect(bindings: &mut Bindings<'_>, source: P<SourceFile>, script: bool) -> Self {
+    fn collect(
+        bindings: &mut Bindings<'_>,
+        source: P<SourceFile>,
+        script: bool,
+        library: &Library,
+    ) -> Self {
         let mut candidates = Self::default();
         let initial = Site {
             node: source.as_node(),
@@ -164,10 +177,16 @@ impl Candidates {
             }
             if let Some(write) = assignment(site.node, script && site.scope == source.as_node()) {
                 bindings.mark_assigned(write.target);
+                let value = of_kind(Some(write.node), Kind::BinaryExpression)
+                    .map(|n| n.as_binary_expression().right());
+                candidates.targets.insert(write.target, value);
                 candidates.writes.push((site, write));
             }
             if matches!(site.node.kind(), Kind::CallExpression | Kind::NewExpression) {
                 candidates.record_call(bindings, site);
+            }
+            if library.candidate(site.node, candidates.targets.contains_key(&site.node)) {
+                candidates.members.push(site.node);
             }
             if is_global_read(site.node) {
                 candidates.reads.push(classify(site.node));
@@ -194,6 +213,7 @@ fn collect_effects(
     checker: &mut Checker,
     source: P<SourceFile>,
     host: Host,
+    library: &Library,
 ) -> Result<Vec<Effect>> {
     let mut bindings = Bindings::new(checker, source);
     let script = !matches!(host, Host::Page { module: true, .. }) && !is_external_module(source);
@@ -201,10 +221,12 @@ fn collect_effects(
         writes,
         calls,
         reads,
+        members,
+        targets,
         open,
         enclosing,
         eval,
-    } = Candidates::collect(&mut bindings, source, script);
+    } = Candidates::collect(&mut bindings, source, script, library);
     let mut facts = Facts::new(host);
     let mut opacity = Opacity::new(eval, enclosing);
     writes::publish_top_level(&mut facts, &mut bindings, source, script)?;
@@ -213,6 +235,12 @@ fn collect_effects(
     }
     for (site, eval) in calls {
         record_call(&mut facts, &mut bindings, &mut opacity, site, eval)?;
+    }
+    for node in members {
+        let target = targets.get(&node).copied();
+        if let Some(name) = library.held(&mut bindings, node, target.is_some(), target.flatten()) {
+            facts.page_member(node, name)?;
+        }
     }
     facts.reads(reads, !script && !open)
 }
