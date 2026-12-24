@@ -22,8 +22,7 @@ LOCATED_DEFINITION = (
 )
 
 # Location numbers belong to the store that recorded the evidence.
-ALL_ELEMENTS_CTE = (
-    "all_el AS ("
+_SCAN_ELEMENTS = (
     "SELECT e.id, e.name, e.kind, e.parent, e.part, e.language, e.path, e.fact_id, "
     "e.source_loc_id, e.body_end_line, e.is_test, e.body, "
     "sf.path AS loc_path, l.line AS loc_line, l.end_line AS loc_end_line, "
@@ -31,6 +30,10 @@ ALL_ELEMENTS_CTE = (
     "FROM main.element e "
     "LEFT JOIN main.location l ON l.loc_id=e.source_loc_id "
     "LEFT JOIN main.source_file sf ON sf.file_id=l.file_id "
+)
+ALL_ELEMENTS_CTE = (
+    "all_el AS ("
+    f"{_SCAN_ELEMENTS}"
     "UNION ALL "
     "SELECT e.id, e.name, e.kind, e.parent, e.part, e.language, e.path, e.fact_id, "
     "e.source_loc_id, e.body_end_line, e.is_test, e.body, "
@@ -39,6 +42,7 @@ ALL_ELEMENTS_CTE = (
     "LEFT JOIN code.location l ON l.loc_id=e.source_loc_id "
     "LEFT JOIN code.source_file sf ON sf.file_id=l.file_id)"
 )
+_SCAN_ELEMENTS_CTE = f"all_el AS ({_SCAN_ELEMENTS})"
 
 # A module locates an unowned call. Only a callable can start a path.
 _RELATION_COLUMNS = (
@@ -188,6 +192,8 @@ class DefinitionQuery:
     text: str
     file: str | None = None
     tests_only: bool = False
+    # False reads a store without the code layer, for an answer while the code index builds.
+    code_layer: bool = True
 
 
 class _Call(TypedDict):
@@ -295,8 +301,9 @@ def read_definitions(db: sqlite3.Connection, query: DefinitionQuery) -> Definiti
         params.append(query.file)
     if query.tests_only:
         clauses.append("is_test=1")
+    elements = ALL_ELEMENTS_CTE if query.code_layer else _SCAN_ELEMENTS_CTE
     rows = db.execute(
-        f"WITH {ALL_ELEMENTS_CTE} "
+        f"WITH {elements} "
         "SELECT id, name, kind, "
         "coalesce(loc_ref, json_extract(body,'$.declaration_evidence[0].reference')) AS reference, "
         "is_test, part, "

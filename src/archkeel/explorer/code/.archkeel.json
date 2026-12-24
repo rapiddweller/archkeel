@@ -16,18 +16,18 @@
   "requires": [
     {
       "component": "shell-exchange",
-      "rationale": "Use the checked project root identity; architect approved shell components, December 2026.",
+      "rationale": "Use the checked project root identity; architect approved shell components, December 2026. Stop the core process of a background code index build when the connection closes (AD-4463).",
       "decided_by": "agent",
-      "through": [],
+      "through": ["process.cancel_on_shutdown"],
       "types": ["ProjectRoot"]
     },
     {
       "component": "shell-publish",
-      "rationale": "Match both the Base inputs and the Code profile before reuse. The architect approved both identity fields.",
+      "rationale": "Match both the Base inputs and the Code profile before reuse. The architect approved both identity fields, and code_fresh for the first definition answer while the code index builds (AD-4463).",
       "decided_by": "architect",
       "through": ["prepare.current_store", "prepare.probe_identity", "prepare.store_selection"],
       "types": ["CurrentStore"],
-      "uses": [{"type": "CodeIdentity", "members": ["base", "code_key"]}]
+      "uses": [{"type": "CodeIdentity", "members": ["base", "code_fresh", "code_key"]}]
     },
     {
       "component": "shell-query",
@@ -45,9 +45,9 @@
     },
     {
       "component": "shell-snapshot",
-      "rationale": "Use immutable snapshot identity and lifetime operations; architect approved shell components, December 2026.",
+      "rationale": "Use immutable snapshot identity and lifetime operations; architect approved shell components, December 2026. Read the project scan store alone for the first definition answer while the code index builds (AD-4463).",
       "decided_by": "agent",
-      "through": ["identity.build_allowed", "snapshots.open_code_store"],
+      "through": ["identity.build_allowed", "snapshots.open_code_store", "snapshots.open_snapshot"],
       "uses": [{"type": "SnapshotIdentity", "members": ["contract", "source"]}],
       "constants": ["CARGO_LOCK", "CARGO_MANIFEST", "CONNECTORS"]
     },

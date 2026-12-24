@@ -27,7 +27,8 @@ from ..source.call_paths import ChangedLines, continued_definitions, paths
 from ..source.compare import compare
 from ..source.impact_dependency import DependencyImpact, SourcePath, dependency_impact
 from ..source.impact_git import FileChange, ImpactMode, ImpactSnapshot, prepare_impact
-from .impact_scope import prepare_code_index, stage_local_lock
+from .impact_scope import prepare_code_index, prepare_scan_store, stage_local_lock
+from .index_build import EarlyStore, IndexBuild, IndexStatus
 
 _RENAMED = "renamed"
 _BEFORE = "before"
@@ -123,9 +124,11 @@ class _CodeAnalysis:
         self._active: tuple[CodeIdentity, _PublishedIndex] | None = None
         self._issued: dict[str, tuple[Path, Path] | None] = {}
         self._lease = ExitStack()
+        self._build = IndexBuild(self._publish_ahead)
 
     def close(self) -> None:
-        """Release the active code index with the MCP connection."""
+        """Stop a background build and its core process, then release the active code index."""
+        self._build.close()
         self._lease.close()
         self._issued.clear()
 
@@ -178,6 +181,27 @@ class _CodeAnalysis:
         index, checked_at = self._current_index(identity)
         return (*index.files, checked_at) if include_checked_at else index.files
 
+    def early(self, lease: ExitStack) -> EarlyStore | None:
+        """The project scan store while the code index is not ready; the lease protects it."""
+        current_id, checked_at = self._identity(cached=True)
+        if current_id.code_fresh:
+            return None
+        return self._build.early(
+            current_id,
+            checked_at,
+            lambda: prepare_scan_store(self.project, self.binary, lease, system=self.system),
+        )
+
+    def status(self) -> IndexStatus:
+        return self._build.status(self._active is not None)
+
+    def _publish_ahead(self) -> None:
+        """Publish the code index before the query that reads it."""
+        with store_selection(self.project.path), ExitStack() as lease:
+            prepare_code_index(
+                self.project, self.binary, lease, cache=None, system=self.system, cached=True
+            )
+
     def _current_index(self, identity: CodeIdentity | None) -> tuple[_PublishedIndex, str | None]:
         """Reuse only an index whose inputs still match the selected worktree."""
         if self._active is not None:
@@ -188,12 +212,18 @@ class _CodeAnalysis:
             if self._active[0] == current_id:
                 return self._active[1], checked_at
             identity = current_id
+        self._build.settle()
         # The identity checks before and after the publication belong to this store selection.
         with store_selection(self.project.path), ExitStack() as lease:
             before = identity if identity is not None else self._identity()[0]
-            base_path, code_path, built = prepare_code_index(
-                self.project, self.binary, lease, cache=None, system=self.system, cached=True
-            )
+            try:
+                base_path, code_path, built = prepare_code_index(
+                    self.project, self.binary, lease, cache=None, system=self.system, cached=True
+                )
+            except Exception as error:
+                self._build.record(before, error)
+                raise
+            self._build.record(before, None)
             current_id, checked_at = self._identity()
             if before != current_id or not _same_inputs(built, current_id):
                 raise ValueError("sources changed while publishing the code index")

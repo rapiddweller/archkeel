@@ -20,13 +20,14 @@ from ..query.dispatch import query
 from ..records.locations import Row
 from ..records.pages import ANSWER_BYTES
 from ..records.rows import row_iter
-from ..snapshot.store import open_code_store
+from ..snapshot.store import open_code_store, open_snapshot
 from ..source.call_evidence import CallQuery, DefinitionQuery, read_calls, read_definitions
 from ..source.call_paths import inventory, paths
 from ..source.files import check_index_coverage, search_code
 from ..source.graph import GraphQuery, graph_schema, query_graph
 from ..source.impact_git import ImpactMode
 from .impact import open_code_index
+from .index_build import IndexState, IndexStatus
 
 _INBOUND = "in"
 _DIRECTIONS = (_INBOUND, "out")
@@ -123,11 +124,13 @@ class _CodeTools:
             while True:
                 end = offset + len(items)
                 more = end < len(self._items)
+                # An early answer has no total: the code index can add rows.
+                early = self._result.get("index_state", IndexState.COMPLETE) != IndexState.COMPLETE
                 page = self._result | {
                     "analysis": self._key,
                     "items": items,
                     "returned": len(items),
-                    "total_returned_by_scan": len(self._items),
+                    "total_returned_by_scan": None if early else len(self._items),
                     "next_cursor": f"{self._key}:{end}" if more else None,
                     "untrusted": True,
                 }
@@ -144,25 +147,58 @@ class _CodeTools:
         limit: int = 25,
         file: str = "",
         scope: SearchScope = SearchScope.DEFINITIONS,
+        wait: bool = False,
     ) -> Row:
         """Find definitions, tests or written calls. Use file for an exact relative path.
 
         Use empty text and a file for an outline in line order. A matching call
         expression alone does not establish a target. Check resolution and reason.
-        After an edit, check freshness_checked_at. Live queries can reuse an
-        input check for two seconds. Start a new search after that interval.
+        A definition answer has index_state. While the code index builds, a definition
+        search with hits answers at once with index_state "building" (or "failed" with
+        index_error), no snapshot and no total: test files and nested definitions can be
+        missing. A search without hits waits for the complete index. Set wait=true for the
+        complete index. scope "calls" and "tests" always wait. After an edit, check
+        freshness_checked_at. Live queries can reuse an input check for two seconds.
         """
         scope = SearchScope(scope)
+        definitions = scope != SearchScope.CALLS
+        request = DefinitionQuery(text, file or None, tests_only=scope == SearchScope.TESTS)
 
         def search(db: sqlite3.Connection) -> Row:
-            if scope == SearchScope.CALLS:
+            if not definitions:
                 return {**read_calls(db, CallQuery(text, file or None))}
-            request = DefinitionQuery(text, file or None, tests_only=scope == SearchScope.TESTS)
-            return {**read_definitions(db, request)}
+            return {**read_definitions(db, request), "index_state": IndexState.COMPLETE}
 
-        return self._page(
-            ("code_search", text, file, scope), lambda: self._live(search), cursor, limit
-        )
+        def answer() -> Row:
+            if not wait and scope == SearchScope.DEFINITIONS:
+                early = self._early(DefinitionQuery(text, file or None, code_layer=False))
+                if early is not None:
+                    return early
+            return self._live(search)
+
+        return self._page(("code_search", text, file, scope), answer, cursor, limit)
+
+    def _early(self, request: DefinitionQuery) -> Row | None:
+        """Answer from the project scan store while the code index is not ready.
+
+        No hit gives None: the absence of a row is decided by the complete index only.
+        """
+        with ExitStack() as lease:
+            early = self.index.early(lease)
+            if early is None:
+                return None
+            with open_snapshot(early.path) as db:
+                found = read_definitions(db, request)
+        if not found["items"]:
+            return None
+        failed: Row = {} if early.error is None else {"index_error": early.error}
+        gap = "code_index_building" if early.error is None else "code_index_failed"
+        checked = {"freshness_checked_at": early.checked_at} if early.checked_at else {}
+        return {**checked, **found, "index_state": early.state, "gaps": [gap], **failed}
+
+    def index_state(self) -> IndexStatus:
+        """The state of the code index of this connection, for session_info."""
+        return self.index.status()
 
     def code_source(
         self, snapshot: str, reference: str, limit: int = 20, start: int | None = None

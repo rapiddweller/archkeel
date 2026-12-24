@@ -45,6 +45,15 @@ def stage_local_lock(diff: ImpactSnapshot) -> bool:
     return True
 
 
+def prepare_scan_store(
+    project: ProjectRoot, binary: Path, lease: ExitStack, *, system: bool = False
+) -> Path:
+    """Publish the project scan store alone. It answers first while the code index builds."""
+    return current_store(
+        project, binary, discovery=not system, system=system, cached=True, lease=lease
+    ).base_path
+
+
 def prepare_code_index(
     project: ProjectRoot,
     binary: Path,
@@ -67,4 +76,5 @@ def prepare_code_index(
     )
     if store.code_path is None or store.code_key is None:
         raise ValueError("Rust Code store was not created for the code index")
-    return store.base_path, store.code_path, CodeIdentity(store.identity(), store.code_key)
+    identity = CodeIdentity(store.identity(), store.code_key, code_fresh=True)
+    return store.base_path, store.code_path, identity
