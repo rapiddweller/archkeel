@@ -259,7 +259,7 @@
         },
         {
           "type": "ResolutionFeature",
-          "members": ["RustItemRoutes", "RustItemRoutesV1", "ScriptGlobals", "as_str", "parse", "writes_import_symbols"]
+          "members": ["BundlerMode", "ImportRoutes", "LiteralImports", "LocalRuntimeClosure", "NodeBuiltins", "RelativeSpecifiers", "RustCrateEdges", "RustItemRoutes", "RustItemRoutesV1", "ScriptGlobals", "as_str", "parse", "writes_import_symbols"]
         },
         {
           "type": "Registered",
