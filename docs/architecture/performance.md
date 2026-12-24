@@ -95,6 +95,15 @@ Each pull request that changes `src/engine` states the ArchKeel cold first defin
 in its text: the median of `main` against the median of the branch. Measure both commits in one quiet
 window. A rise of more than 10 % needs a decision of the owner before the merge.
 
+## Rule for a comparison with another tool
+
+A comparison with another tool counts only if one joint window measures both tools with alternating runs.
+Use the same machine, the same project revisions and the same questions. Values from different days or
+from different test programs do not count, also if each value is correct.
+
+State the version of the other tool, the load and the differences between the two methods. Before you
+publish a factor, check that each answer names the right definition.
+
 ## Run it
 
 Warning: measure on a quiet machine. A build or a second measurement makes the values invalid.
