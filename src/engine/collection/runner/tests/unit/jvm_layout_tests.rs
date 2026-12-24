@@ -60,8 +60,8 @@ fn a_maven_project_scans_its_main_java_sources() {
         standalone(&dir),
         Ok((
             Language::Java,
-            vec!["src/main/java".to_owned()],
-            String::new()
+            vec!["src/main/java/org/shop".to_owned()],
+            "org.shop".to_owned()
         ))
     );
 }
@@ -86,16 +86,16 @@ fn a_gradle_build_scans_the_main_sets_of_every_module() {
         ],
     );
     let roots = [
-        "interop/ksp/src/main/kotlin",
-        "lib/src/commonMain/kotlin",
-        "lib/src/jvmMain/kotlin",
+        "interop/ksp/src/main/kotlin/shop",
+        "lib/src/commonMain/kotlin/shop",
+        "lib/src/jvmMain/kotlin/shop",
     ];
     assert_eq!(
         standalone(&dir),
         Ok((
             Language::Kotlin,
             roots.map(str::to_owned).to_vec(),
-            String::new()
+            "shop".to_owned()
         ))
     );
     // Discovery probes each manifest directory: each module is one project, and the root
@@ -106,7 +106,7 @@ fn a_gradle_build_scans_the_main_sets_of_every_module() {
             (
                 "interop/ksp".to_owned(),
                 Language::Kotlin,
-                vec![roots[0].to_owned()]
+                vec!["interop/ksp/src/main/kotlin/shop/ksp".to_owned()]
             ),
             (
                 "lib".to_owned(),
@@ -167,12 +167,12 @@ fn a_mixed_java_and_kotlin_project_is_stated_never_one_silent_language() {
             (
                 ".".to_owned(),
                 Language::Java,
-                vec!["src/main/java".to_owned()]
+                vec!["src/main/java/shop".to_owned()]
             ),
             (
                 ".".to_owned(),
                 Language::Kotlin,
-                vec!["src/main/kotlin".to_owned()]
+                vec!["src/main/kotlin/shop".to_owned()]
             ),
         ]
     );
@@ -192,4 +192,18 @@ fn a_build_without_a_standard_source_set_is_refused() {
         refusal.contains("no deterministic single-language project"),
         "{refusal}"
     );
+}
+
+#[test]
+fn sources_without_one_shared_package_are_refused() {
+    let dir = project(
+        "jvm-two-packages",
+        &[
+            ("pom.xml", "<project/>"),
+            ("src/main/java/org/shop/Order.java", "package org.shop;"),
+            ("src/main/java/com/stock/Stock.java", "package com.stock;"),
+        ],
+    );
+    let refusal = standalone(&dir).unwrap_err();
+    assert!(refusal.contains("share no package directory"), "{refusal}");
 }

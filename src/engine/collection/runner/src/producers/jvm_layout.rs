@@ -58,25 +58,55 @@ pub(super) fn detect(
             .chain([base])
             .collect()
     };
-    let roots: BTreeSet<String> = listed
+    let sources: Vec<(String, &str)> = listed
         .iter()
         .filter(|path| path.ends_with(suffix))
         .filter_map(|path| source_root(&modules, path))
         .collect();
-    if roots.is_empty() {
+    if sources.is_empty() {
         return Ok(None);
     }
-    let roots: Vec<String> = roots.into_iter().collect();
+    // Only Python scans without a namespace, so the package directory that every file shares
+    // becomes the namespace, and each root moves down to it: module names stay package names.
+    let package = shared_package(sources.iter().map(|(_, inner)| *inner));
+    if package.is_empty() {
+        return Err(Refusal::project(format!(
+            "{}: the {} sources share no package directory; declare scan in .archkeel.json or provide archkeel.toml",
+            input.manifest,
+            language.as_str()
+        )));
+    }
+    let roots: Vec<String> = sources
+        .iter()
+        .map(|(root, _)| format!("{root}/{package}"))
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
     Ok(Some(DetectedProject {
         manifest: input.manifest.to_owned(),
         scan: DeclaredScan {
             language: DeclaredLanguage::Default(language),
             roots: roots.clone(),
-            // The package declaration already starts each module name.
-            namespace: String::new(),
+            namespace: package.replace('/', "."),
         },
         owned_roots: roots,
     }))
+}
+
+/// The longest directory that holds every file, as a path under the source roots.
+fn shared_package<'a>(files: impl Iterator<Item = &'a str>) -> String {
+    let mut shared: Option<Vec<&str>> = None;
+    for file in files {
+        let dirs: Vec<&str> = file
+            .rsplit_once('/')
+            .map_or(Vec::new(), |(dir, _)| dir.split('/').collect());
+        let common = match &shared {
+            None => dirs.len(),
+            Some(known) => known.iter().zip(&dirs).take_while(|(a, b)| a == b).count(),
+        };
+        shared = Some(dirs[..common].to_vec());
+    }
+    shared.unwrap_or_default().join("/")
 }
 
 /// The module directory of a listed build file, outside build output and fixtures.
@@ -93,15 +123,16 @@ fn module_of<'a>(base: &str, path: &'a str) -> Option<&'a str> {
     (MODULE_FILES.contains(&name) && !skipped).then_some(dir)
 }
 
-/// The production source root that holds `path`: `<module>/src/<set>/<java|kotlin>`.
-fn source_root(modules: &BTreeSet<&str>, path: &str) -> Option<String> {
+/// The production source root that holds `path`, `<module>/src/<set>/<java|kotlin>`, and the
+/// path of the file under it.
+fn source_root<'a>(modules: &BTreeSet<&str>, path: &'a str) -> Option<(String, &'a str)> {
     modules.iter().find_map(|module| {
         let rest = path.strip_prefix(&join_rel(module, "src/"))?;
         let mut parts = rest.splitn(3, '/');
-        let (set, dir, _) = (parts.next()?, parts.next()?, parts.next()?);
+        let (set, dir, inner) = (parts.next()?, parts.next()?, parts.next()?);
         let production = set == "main" || set.ends_with("Main");
         (production && SOURCE_DIRS.contains(&dir))
-            .then(|| join_rel(module, &format!("src/{set}/{dir}")))
+            .then(|| (join_rel(module, &format!("src/{set}/{dir}")), inner))
     })
 }
 

@@ -4,7 +4,7 @@
 """#3038: a Maven or Gradle project opens without archkeel.toml.
 
 The Java and Kotlin producers detect the production source sets of the standard layout. The
-package declaration starts each module name, so the scan needs no namespace.
+package directory that every source shares is the namespace, so module names stay package names.
 """
 
 import json
@@ -51,6 +51,7 @@ def project(root: Path, language: str, directive: str) -> None:
                 "kind": "forbidden_dependency",
                 "source": "shop.orders",
                 "target": "shop.stock",
+                "include_type_checking": True,
                 "decided_by": "architect",
                 "rationale": "Order code must not import the stock.",
                 "provenance": ["pom.xml"],
@@ -73,8 +74,8 @@ def test_a_standard_build_layout_opens_without_archkeel_toml(
     result = json.loads(command(release_core, tmp_path, "--json").stdout)
     assert result["status"] == expected, result
     scope = result["frame"]["self_test"]["collect"]["request"]["scope"]
-    assert scope["roots"] == [LAYOUTS[language][1]], scope
-    assert scope["namespace"] == "", scope
+    assert scope["roots"] == [f"{LAYOUTS[language][1]}/shop"], scope
+    assert scope["namespace"] == "shop", scope
 
 
 def test_a_mixed_java_and_kotlin_layout_is_refused_by_name(
