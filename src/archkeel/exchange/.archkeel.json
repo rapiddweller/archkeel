@@ -29,6 +29,7 @@
       "operations": [
         {"name": "cancel_on_shutdown", "binding": "archkeel.exchange.native_scan:cancel_on_shutdown"},
         {"name": "exchange", "binding": "archkeel.exchange.native_scan:exchange"},
+        {"name": "observe_stderr", "binding": "archkeel.exchange.native_scan:observe_stderr"},
         {"name": "confirm", "binding": "archkeel.exchange.core_binary:confirm"},
         {"name": "installed_version", "binding": "archkeel.exchange.core_binary:installed_version"},
         {"name": "pip_install_command", "binding": "archkeel.exchange.core_binary:pip_install_command"},
@@ -72,7 +73,8 @@
         {"name": "read_details", "binding": "archkeel.exchange.core_evidence:read_details"},
         {"name": "call_lines", "binding": "archkeel.exchange.core_evidence:call_lines"},
         {"name": "schema_file", "binding": "archkeel.exchange.core_schema:schema_file"},
-        {"name": "read_timings", "binding": "archkeel.exchange.timings:read_timings"}
+        {"name": "read_timings", "binding": "archkeel.exchange.timings:read_timings"},
+        {"name": "read_store_sample", "binding": "archkeel.exchange.timings:read_store_sample"}
       ]
     }
   ],
@@ -246,7 +248,23 @@
         {"name": "truncated", "type": "bool"}
       ]
     },
-    {"kind": "opaque", "name": "Topology", "binding": "archkeel.exchange.core_topology:Topology"}
+    {"kind": "opaque", "name": "Topology", "binding": "archkeel.exchange.core_topology:Topology"},
+    {
+      "kind": "enumeration",
+      "name": "StoreLayer",
+      "binding": "archkeel.exchange.timings:StoreLayer",
+      "values": ["IDENTITY", "BASE_VERIFICATION", "BASE_DISCOVERY", "CODE"]
+    },
+    {
+      "kind": "record",
+      "name": "StoreSample",
+      "binding": "archkeel.exchange.timings:StoreSample",
+      "fields": [
+        {"name": "layer", "type": "StoreLayer"},
+        {"name": "phase", "type": "text"},
+        {"name": "seconds", "type": "number"}
+      ]
+    }
   ],
   "constants": [
     {"name": "AUTHORIZATION", "type": "text", "binding": "archkeel.exchange.core_contract:AUTHORIZATION"},
@@ -256,7 +274,8 @@
     {"name": "INITIAL_REVISION", "type": "text", "binding": "archkeel.exchange.core_contract:INITIAL_REVISION"},
     {"name": "MAX_EDIT_BYTES", "type": "integer", "binding": "archkeel.exchange.core_contract:MAX_EDIT_BYTES"},
     {"name": "OUTCOME_TABLE", "type": "text", "binding": "archkeel.exchange.core_contract:OUTCOME_TABLE"},
-    {"name": "SCAN_PROTOCOL", "type": "text", "binding": "archkeel.exchange.native_scan:SCAN_PROTOCOL"}
+    {"name": "SCAN_PROTOCOL", "type": "text", "binding": "archkeel.exchange.native_scan:SCAN_PROTOCOL"},
+    {"name": "STORE_TIMINGS_PROTOCOL", "type": "text", "binding": "archkeel.exchange.timings:STORE_TIMINGS_PROTOCOL"}
   ],
   "requires": [
     {

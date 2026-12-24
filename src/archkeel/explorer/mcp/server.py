@@ -398,7 +398,7 @@ def main() -> None:
         if session.code:
             active = fingerprint = None
         elif session.target:
-            from ..publish.current_store import TargetRefused
+            from ..publish.target_refusal import TargetRefused
 
             try:
                 active = _target_session(root, lease)

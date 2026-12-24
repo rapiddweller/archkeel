@@ -1,15 +1,18 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""Read and validate the optional Core timing response."""
+"""Read and validate the optional Core timing response and the store timing lines."""
 
 import json
 import math
+from dataclasses import dataclass
+from enum import StrEnum
 from typing import Final
 
 from .core_json import CoreError
 
 _TIMINGS_PROTOCOL: Final = "archkeel-core-timings-1"
+STORE_TIMINGS_PROTOCOL: Final = "archkeel-core-store-timings-1"
 _PHASES: Final = ("prepare", "collect", "validate", "evaluate", "render", "join")
 _PREPARE_BREAKDOWN: Final = ("repository", "producer")
 _TIMINGS_FIELDS: Final = frozenset(
@@ -90,3 +93,45 @@ def read_timings(stderr: bytes, *, refused: bool) -> bytes | None:
     if total > _seconds(document["core_seconds"], "core_seconds") + _ROUNDING:
         raise CoreError("the core timings phases sum to more than the time of the core")
     return lines[0] + b"\n"
+
+
+class StoreLayer(StrEnum):
+    """The layer of a store timing sample (AD-4442, AD-4467)."""
+
+    IDENTITY = "identity"
+    BASE_VERIFICATION = "base_verification"
+    BASE_DISCOVERY = "base_discovery"
+    CODE = "code"
+
+
+@dataclass(frozen=True, slots=True)
+class StoreSample:
+    """One disjoint interval of a store layer, in seconds of the core `PhaseClock`.
+
+    `phase` is the core phase name. The shell passes it on and decides nothing with it."""
+
+    layer: StoreLayer
+    phase: str
+    seconds: float
+
+
+def read_store_sample(line: bytes) -> StoreSample | None:
+    """The interval sample on one standard error line of a store request that asked for timings.
+
+    A line of another protocol gives `None`. So does a breakdown line: it has no `wall_seconds`, and
+    its work lies inside an interval (AD-4442). A store timing line with an unknown layer, no phase
+    name or no valid number of seconds is a `CoreError`."""
+    try:
+        document = json.loads(line)
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(document, dict) or document.get("protocol") != STORE_TIMINGS_PROTOCOL:
+        return None
+    if "wall_seconds" not in document:
+        return None
+    phase, layer = document.get("phase"), document.get("layer")
+    if not isinstance(phase, str) or not phase:
+        raise CoreError("the core store timing line has no phase name")
+    if not isinstance(layer, str) or layer not in {member.value for member in StoreLayer}:
+        raise CoreError("the core store timing line has an unknown layer")
+    return StoreSample(StoreLayer(layer), phase, _seconds(document["wall_seconds"], "wall_seconds"))

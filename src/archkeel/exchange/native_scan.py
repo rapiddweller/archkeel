@@ -20,7 +20,7 @@ import signal
 import subprocess
 import sys
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager
 from contextvars import ContextVar
 from pathlib import Path
@@ -42,6 +42,9 @@ _CHUNK_BYTES: Final = 1 << 20
 _TIMEOUT_SECONDS: Final = 600
 _CEILING_SECONDS: Final = 2 * 3600
 _CANCEL: ContextVar[threading.Event | None] = ContextVar("scan_cancel", default=None)
+_STDERR_OBSERVER: ContextVar[Callable[[bytes], None] | None] = ContextVar(
+    "stderr_observer", default=None
+)
 
 
 @contextmanager
@@ -52,6 +55,17 @@ def cancel_on_shutdown(stop: threading.Event) -> Iterator[None]:
         yield
     finally:
         _CANCEL.reset(token)
+
+
+@contextmanager
+def observe_stderr(observe: Callable[[bytes], None]) -> Iterator[None]:
+    """Give each standard error line of the Core calls in this context to `observe` while the core
+    runs. `observe` runs on the reader thread and must not raise: a dead reader blocks the core."""
+    token = _STDERR_OBSERVER.set(observe)
+    try:
+        yield
+    finally:
+        _STDERR_OBSERVER.reset(token)
 
 
 def _child_environment(compiler_facts: bool | None) -> dict[str, str] | None:
@@ -84,7 +98,7 @@ def exchange(
     source-only child. Only the child receives the selected policy."""
     if max_output_bytes is not None and (max_output_bytes < 1 or output is not None):
         raise ValueError("the output byte limit requires a positive size and a captured response")
-    stop = _CANCEL.get()
+    stop, observe = _CANCEL.get(), _STDERR_OBSERVER.get()
     if stop is not None and stop.is_set():
         raise CoreError("the scan was cancelled")
     try:
@@ -110,6 +124,8 @@ def exchange(
                 last_beat[0] = monotonic()
                 if line != _HEARTBEAT:
                     errors.append(line)
+                    if observe is not None:
+                        observe(line)
 
     def read_stdout() -> None:
         assert process.stdout is not None

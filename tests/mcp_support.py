@@ -16,8 +16,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from archkeel.explorer.publish.current_store import TargetRefused
 from archkeel.explorer.publish.prepare import prepare_target
+from archkeel.explorer.publish.target_refusal import TargetRefused
 from archkeel.git.repository import prepare_disposable_git
 
 if TYPE_CHECKING:

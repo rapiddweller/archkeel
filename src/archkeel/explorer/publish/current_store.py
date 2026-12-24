@@ -16,7 +16,6 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
 from threading import Lock
-from typing import TypedDict
 
 from ...exchange.core_binary import confirm, locate_core
 from ...exchange.core_binding import ProjectRoot
@@ -24,6 +23,8 @@ from ...exchange.core_json import CoreError, as_count, as_object, as_text, uniqu
 from ...exchange.native_scan import SCAN_PROTOCOL, exchange
 from ..query.startup import ScanPhase, SnapshotSession
 from ..snapshot.store import SnapshotIdentity, open_snapshot, read_snapshot_context, snapshot_lease
+from .store_timings import store_selection
+from .target_refusal import Issue, TargetRefused
 
 _FRESHNESS_TTL_SECONDS = 2.0
 _STORE_RESPONSE_BYTES = 64 << 20
@@ -32,28 +33,6 @@ _monotonic: Callable[[], float] = time.monotonic
 
 def _utc_now() -> datetime:
     return datetime.now(UTC)
-
-
-class Issue(TypedDict):
-    """One contract issue returned by the Core when refusing a target tree."""
-
-    kind: str
-    path: str
-    component_id: str | None
-    message: str
-
-
-class TargetRefused(CoreError):
-    """The Core refused the contract tree, without a verification verdict."""
-
-    def __init__(self, issues: tuple[Issue, ...]) -> None:
-        Exception.__init__(self, "the Core refused the contract tree", issues)
-
-    @property
-    def issues(self) -> tuple[Issue, ...]:
-        """The issues reported by the Core when refusing the contract tree."""
-        value = self.args[1] if len(self.args) > 1 else ()
-        return value if isinstance(value, tuple) else ()
 
 
 class StoreState(StrEnum):
@@ -195,6 +174,7 @@ def _call_check_identity(
         "system": system,
         "discovery": discovery,
         "cache_root": str(cache_root),
+        "timings": True,
     }
     if compare_snapshot is not None:
         req["compare_snapshot"] = str(compare_snapshot.resolve())
@@ -356,80 +336,84 @@ def current_store(
     verify_revision: bool = False,
 ) -> CurrentStore:
     """Check tree identity via `check-identity` (2 s TTL) and build via `scan --store` if stale."""
-    if collect_compiler_facts:
-        if discovery or code_layer:
-            raise CoreError("Compiler facts require a Verification Base scan.")
-        if not _explicit_collection_allowed():
-            raise CoreError("The operator has disabled compiler facts.")
-    core = binary or locate_core()
-    store_cache = cache or _cache_root(project.path)
-    entry, base_state, code_state = _call_check_identity(
-        project,
-        core,
-        discovery=discovery,
-        system=system,
-        cache_root=store_cache,
-        cached=cached,
-        allow_build=collect_compiler_facts,
-    )
-    base_path = entry.base_path
-    code_path = entry.code_path if code_layer else None
-    if verify_revision and entry.built_at_head != entry.git_head:
-        base_state = StoreState.STALE
-    if (
-        base_state is not StoreState.FRESH
-        or not base_path.is_file()
-        or (code_layer and (code_state is not StoreState.FRESH or not entry.code_path.is_file()))
-    ):
-        request: dict[str, object] = {
-            "protocol": SCAN_PROTOCOL,
-            "mode": "discovery" if discovery else "verification",
-            "root": str(project.path.resolve()),
-            "config": project.config,
-            "discover_root": project.discover,
-            "explorer": True,
-            "topology": True,
-            "code_index": code_layer,
-        }
-        if system:
-            request["system"] = True
-        if not (project.path / project.config).exists():
-            request["config_optional"] = True
-        base_path, code_path, published = publish_rust_store(
-            project.path,
+    with store_selection(project.path):
+        if collect_compiler_facts:
+            if discovery or code_layer:
+                raise CoreError("Compiler facts require a Verification Base scan.")
+            if not _explicit_collection_allowed():
+                raise CoreError("The operator has disabled compiler facts.")
+        core = binary or locate_core()
+        store_cache = cache or _cache_root(project.path)
+        entry, base_state, code_state = _call_check_identity(
+            project,
             core,
-            request,
-            cache=store_cache,
-            lease=lease,
-            startup=startup,
+            discovery=discovery,
+            system=system,
+            cache_root=store_cache,
+            cached=cached,
             allow_build=collect_compiler_facts,
-            probe=entry,
         )
-        # Publication changes the probed layers. Only the core can confirm the new state.
-        with _CACHE_LOCK:
-            _CACHE.pop(entry.cache_key, None)
-    else:
-        published = _snapshot_identity(base_path, code_path, lease)
-    # A content cache hit can still carry the HEAD of an earlier evaluation.
-    if (published.contract, published.source) != (entry.decision_key, entry.evidence_key) or (
-        (verify_revision or base_state is not StoreState.FRESH)
-        and published.revision != entry.git_head
-    ):
-        raise CoreError("tree changed during store publication")
-    return CurrentStore(
-        base_path=base_path,
-        code_path=code_path,
-        evidence_key=entry.evidence_key,
-        decision_key=entry.decision_key,
-        code_key=entry.code_key if code_layer else None,
-        git_head=published.revision,
-        dirty=entry.dirty,
-        checked_at=entry.checked_at,
-        state=StoreState.FRESH if published.revision == entry.git_head else StoreState.STALE,
-        config_path=project.config,
-        system_mode=system,
-        discovery=discovery,
-    )
+        base_path = entry.base_path
+        code_path = entry.code_path if code_layer else None
+        if verify_revision and entry.built_at_head != entry.git_head:
+            base_state = StoreState.STALE
+        if (
+            base_state is not StoreState.FRESH
+            or not base_path.is_file()
+            or (
+                code_layer and (code_state is not StoreState.FRESH or not entry.code_path.is_file())
+            )
+        ):
+            request: dict[str, object] = {
+                "protocol": SCAN_PROTOCOL,
+                "mode": "discovery" if discovery else "verification",
+                "root": str(project.path.resolve()),
+                "config": project.config,
+                "discover_root": project.discover,
+                "explorer": True,
+                "topology": True,
+                "code_index": code_layer,
+                "timings": True,
+            }
+            if system:
+                request["system"] = True
+            if not (project.path / project.config).exists():
+                request["config_optional"] = True
+            base_path, code_path, published = publish_rust_store(
+                project.path,
+                core,
+                request,
+                cache=store_cache,
+                lease=lease,
+                startup=startup,
+                allow_build=collect_compiler_facts,
+                probe=entry,
+            )
+            # Publication changes the probed layers. Only the core can confirm the new state.
+            with _CACHE_LOCK:
+                _CACHE.pop(entry.cache_key, None)
+        else:
+            published = _snapshot_identity(base_path, code_path, lease)
+        # A content cache hit can still carry the HEAD of an earlier evaluation.
+        if (published.contract, published.source) != (entry.decision_key, entry.evidence_key) or (
+            (verify_revision or base_state is not StoreState.FRESH)
+            and published.revision != entry.git_head
+        ):
+            raise CoreError("tree changed during store publication")
+        return CurrentStore(
+            base_path=base_path,
+            code_path=code_path,
+            evidence_key=entry.evidence_key,
+            decision_key=entry.decision_key,
+            code_key=entry.code_key if code_layer else None,
+            git_head=published.revision,
+            dirty=entry.dirty,
+            checked_at=entry.checked_at,
+            state=StoreState.FRESH if published.revision == entry.git_head else StoreState.STALE,
+            config_path=project.config,
+            system_mode=system,
+            discovery=discovery,
+        )
 
 
 def check_store_identity(

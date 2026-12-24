@@ -22,7 +22,7 @@ import pytest
 from archkeel.exchange.core_contract import read_tree
 from archkeel.explorer.publish import current_store
 from archkeel.explorer.publish import prepare as publisher
-from archkeel.explorer.publish.current_store import TargetRefused
+from archkeel.explorer.publish.target_refusal import TargetRefused
 from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.snapshot.store import open_snapshot
 

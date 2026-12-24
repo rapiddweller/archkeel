@@ -246,7 +246,7 @@ def _decide(options: Options, mode: OutputMode) -> int:
 
 
 def _launch_target_mode(options: Options, mode: OutputMode, project: ProjectRoot) -> int:
-    from archkeel.explorer.publish.current_store import TargetRefused
+    from archkeel.explorer.publish.target_refusal import TargetRefused
 
     from .core_explorer import launch_target
 

@@ -448,6 +448,21 @@ including code searches, contract reads, edits and `rescan()`. Tool registration
 does not grant access. A tool error is not an empty result. A failed later rescan keeps the last
 published snapshot. A disconnect can wait for the current Core call to finish.
 
+`session_info` also shows `scan_timings`: the core times of the `running` and the `last` finished
+store selection of the bound root ([AD-4467](architecture/decisions/ad-4467-show-the-store-timings-of-each-scan-in-the-mcp-session.md)).
+A store selection is the start-up scan, a rescan, or the code-index preparation of a code query.
+
+| Field | Meaning |
+|---|---|
+| `startup_check_seconds` | The identity checks (`check-identity`) of the selection. |
+| `base_scan_seconds` | The Base layer of `scan --store`. |
+| `code_scan_seconds` | The Code layer of `scan --store`. |
+| `samples` | Each interval of the core: `layer`, `phase` and `seconds`. |
+| `error` | The first unreadable timing line. Then all three totals are `null`. |
+
+`null` means that the stage did not run, for example a warm start that found both layers fresh.
+It never means 0 s. The values exclude the start of the core process and the shell work.
+
 `--snapshot` and `--target` open synchronously. `--code` has no `scan_state`;
 it scans on demand. See [AD-4013](architecture/decisions/ad-4013-start-mcp-before-the-live-scan-finishes.md).
 
