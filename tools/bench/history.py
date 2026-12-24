@@ -11,10 +11,11 @@ from __future__ import annotations
 
 import statistics
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from enum import Enum
+from typing import NamedTuple
 
-from tools.bench.session import STAGES, Scan, Session
+from tools.bench.session import Reading, Scan, Session
 
 
 class Missing(Enum):
@@ -23,13 +24,15 @@ class Missing(Enum):
     NOT_AVAILABLE = "not available"
     NOT_RUN = "not run"
     FAILED = "scan failed"
+    UNREADABLE = "timings unreadable"
 
 
 Value = float | Missing
 
 HEADER = (
     "| Date | Commit | Project | Mode | Load 1 min | Initialize (s) | First definition (s) "
-    "| First caller (s) | Startup check (s) | Base scan (s) | Code scan (s) "
+    "| First caller (s) | Startup check, start (s) | Verification Base, start (s) "
+    "| Startup check, code query (s) | Discovery Base, code query (s) | Code scan (s) "
     "| Peak memory (MB) | Index on disk (MB) |"
 )
 RULE = "|---" * HEADER.count(" | ") + "|---|"
@@ -55,18 +58,44 @@ def answer(session: Session, seconds: float | None) -> Value:
     return Missing.REFUSED if session.refused is not None else Missing.NO_ANSWER
 
 
-def stage(session: Session, name: str) -> Value:
-    """A stage time; `not run` when the scan skipped the stage, for example on a warm start."""
-    if session.refused is not None:
-        return Missing.REFUSED
-    if session.caller is None or session.scan is Scan.RUNNING:
-        return Missing.NO_ANSWER
-    if session.scan is None:
-        return Missing.NOT_AVAILABLE
-    if session.scan is Scan.FAILED:
-        return Missing.FAILED
-    seconds = session.stages[name]
+def stage(session: Session, reading: Reading | None, reached: bool, name: str) -> Value:
+    """A stage time of one read; `not run` when the scan skipped the stage or no scan ran."""
+    if reading is None:
+        if reached:
+            return Missing.NOT_AVAILABLE
+        return Missing.REFUSED if session.refused is not None else Missing.NO_ANSWER
+    gap = {
+        Scan.RUNNING: Missing.NO_ANSWER,
+        Scan.FAILED: Missing.FAILED,
+        Scan.UNREADABLE: Missing.UNREADABLE,
+        Scan.UNCHANGED: Missing.NOT_RUN,
+    }.get(reading.scan)
+    if gap is not None:
+        return gap
+    seconds = reading.stages[name]
     return Missing.NOT_RUN if seconds is None else seconds
+
+
+class Read(NamedTuple):
+    """One read of the stage times, and whether the session came far enough to make it."""
+
+    reading: Callable[[Session], Reading | None]
+    reached: Callable[[Session], bool]
+
+
+START = Read(lambda s: s.start, lambda s: s.initialize is not None)
+CODE_QUERY = Read(lambda s: s.code, lambda s: s.definition is not None)
+STAGE_COLUMNS = (
+    (START, "startup_check"),
+    (START, "base_scan"),
+    (CODE_QUERY, "startup_check"),
+    (CODE_QUERY, "base_scan"),
+    (CODE_QUERY, "code_scan"),
+)
+
+
+def stage_cell(sessions: Sequence[Session], read: Read, name: str) -> str:
+    return cell([stage(s, read.reading(s), read.reached(s), name) for s in sessions], 2)
 
 
 def row(date: str, commit: str, sessions: Sequence[Session]) -> str:
@@ -77,16 +106,28 @@ def row(date: str, commit: str, sessions: Sequence[Session]) -> str:
         cell([answer(s, s.initialize) for s in sessions], 2),
         cell([answer(s, s.definition) for s in sessions], 2),
         cell([answer(s, s.caller) for s in sessions], 2),
-        *(cell([stage(s, name) for s in sessions], 2) for name in STAGES),
+        *(stage_cell(sessions, read, name) for read, name in STAGE_COLUMNS),
         cell([s.peak_rss_bytes / MB for s in sessions], 0),
         cell([s.index_bytes / MB for s in sessions], 0),
     ]
     return f"| {date} | {commit} | {first.project} | {first.mode} | " + " | ".join(columns) + " |"
 
 
+def summary(date: str, commit: str, sessions: Sequence[Session]) -> str:
+    """One line for reading the history over commits: the load range and the ArchKeel cold
+    first definition."""
+    loads = [s.load for s in sessions]
+    key = [answer(s, s.definition) for s in sessions if (s.project, s.mode) == ("archkeel", "cold")]
+    return (
+        f"**{date} · {commit} · load {min(loads):.2f}–{max(loads):.2f} · "
+        f"ArchKeel cold first definition {cell(key, 2) if key else 'not measured'} s**"
+    )
+
+
 def table(date: str, commit: str, sessions: Sequence[Session]) -> str:
-    """The header and one row for each project and mode, in the order of measurement."""
+    """The summary line, the header and one row for each project and mode, in measured order."""
     groups: dict[tuple[str, str], list[Session]] = {}
     for s in sessions:
         groups.setdefault((s.project, s.mode), []).append(s)
-    return "\n".join([HEADER, RULE, *(row(date, commit, group) for group in groups.values())])
+    rows = [HEADER, RULE, *(row(date, commit, group) for group in groups.values())]
+    return "\n".join([summary(date, commit, sessions), "", *rows])

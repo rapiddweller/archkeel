@@ -7,8 +7,12 @@ server. It holds the method only. Every number, date and measured commit is in t
 
 ## What a session measures
 
-A session starts `archkeel-mcp --root <project>` (the default start) over stdio. It asks two
-questions and reads the stage times. All times are seconds from the start of the server process.
+A session starts `archkeel-mcp --root <project>` (the default start) over stdio. It reads the stage
+times twice and asks two questions. All times are seconds from the start of the server process.
+
+`session_info` `scan_timings.last` holds one scan only (issue #3039). The default start makes the
+start-up scan. The first `code_search` makes a second scan, the code-index scan, and that scan
+replaces `last`. So the bench reads `last` before the first query and again after its answer.
 
 ```mermaid
 sequenceDiagram
@@ -16,37 +20,44 @@ sequenceDiagram
     participant S as archkeel-mcp
     B->>S: initialize
     Note right of B: Initialize
-    B->>S: code_search {"text": name}
-    Note right of B: First definition
-    B->>S: code_search {"text": name, "scope": "calls"}
-    Note right of B: First caller
     loop until scan_timings.running is null
         B->>S: session_info
     end
-    Note right of B: Startup check, Base scan, Code scan
+    Note right of B: read 1: the start-up scan
+    B->>S: code_search {"text": name}
+    Note right of B: First definition
+    loop until scan_timings.running is null
+        B->>S: session_info
+    end
+    Note right of B: read 2: the code-index scan
+    B->>S: code_search {"text": name, "scope": "calls"}
+    Note right of B: First caller
 ```
 
 | Value | What it measures |
 |---|---|
 | Initialize | the time to the answer of the MCP `initialize` request |
 | First definition | the time to the first answer of `code_search {"text": name}` |
-| First caller | the time to the first answer of `code_search {"text": name, "scope": "calls"}` |
-| Startup check | `session_info` `scan_timings.last.startup_check_seconds`: the `check-identity` core run |
-| Base scan | `scan_timings.last.base_scan_seconds`: all phases of the Base layer of `scan --store` |
-| Code scan | `scan_timings.last.code_scan_seconds`: all phases of the Code layer |
+| First caller | the time to the first answer of `code_search {"text": name, "scope": "calls"}`; it includes read 2 |
+| Startup check, start | read 1 `startup_check_seconds`: the one `check-identity` core run of the start |
+| Verification Base, start | read 1 `base_scan_seconds`: the Verification Base layer of `scan --store` |
+| Startup check, code query | read 2 `startup_check_seconds`: the two `check-identity` runs, before and after the publication |
+| Discovery Base, code query | read 2 `base_scan_seconds`: the Discovery Base layer of the code index (`layer: base_discovery`) |
+| Code scan | read 2 `code_scan_seconds`: all phases of the Code layer |
 | Peak memory | the largest sum of resident memory of the server process tree, sampled every 0.1 s |
 | Index on disk | the size of the files in the cache directory of the server after the session |
 | Load 1 min | the 1-minute load average, the larger value of the start and the end of the session |
 
-The stage times come from the core `PhaseClock` (protocol `archkeel-core-store-timings-1`,
-issue #3039). The bench asks `session_info` again every 0.5 s until `scan_timings.running` is
-`null` and `scan_timings.last` is present. Then it reads `last`.
+The stage times come from the core `PhaseClock` (protocol `archkeel-core-store-timings-1`). A read
+asks `session_info` every 0.5 s until `scan_timings.running` is `null` and `scan_timings.last` is
+present. Read 1 waits for the start-up scan, so the first question goes to a ready server.
 
-- `null` means "the stage did not run". It never means 0 s. On a warm start, expect a startup check
-  and no Base scan and no Code scan. The row shows `not run`.
+- `null` means "the stage did not run". It never means 0 s. The row shows `not run`.
+- On a warm start, expect a startup check in read 1 and no Base scan.
+- When the first code query starts no new scan, read 2 equals read 1. The code-query columns show `not run`.
+- `last.error` names an unreadable timing line. The row shows `timings unreadable`.
 - `last.outcome` `failed` shows `scan failed`.
 - A commit without `scan_timings` shows `not available`.
-- With `--code`, the Code scan runs on the first code query. The bench uses the default start.
 
 ## Fixed parameters
 
@@ -62,8 +73,11 @@ parameter starts a new history.
 | Runs | three rounds; each round runs each project cold, then warm |
 | Limit | 300 s for each step |
 
-A history row holds the median of the three runs and, in brackets, the smallest and the largest
-value. A run without a value names its reason and the count, for example `refused 1/3`.
+Each comment of the history holds one measured commit. Its first line is a summary: the date, the
+commit, the range of the load, and the ArchKeel cold first definition. The summary lines read as one
+column over the commits. Then follow eight rows, one for each project and mode. A cell holds the
+median of the three runs and, in brackets, the smallest and the largest value. A run without a value
+names its reason and the count, for example `refused 1/3`.
 
 ## Rules of a session
 
