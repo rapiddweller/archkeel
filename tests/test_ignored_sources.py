@@ -224,3 +224,28 @@ def test_a_tracked_link_keeps_its_stored_result_when_its_missing_target_appears_
     fresh = scan(release_core, root, cold)
     assert verdict(fresh, RULE) == verdict(before, RULE)
     assert fresh.receipt["evidence_key"] == before.receipt["evidence_key"]
+
+
+def test_a_tracked_link_to_an_ignored_large_file_does_not_change_the_file_limit(
+    release_core: Path, tmp_path: Path
+) -> None:
+    """Case B (#3013): the limit rule does not measure a target outside the Git inventory.
+
+    A tracked link points to a missing file inside the repository, and Git ignores that path. The
+    target then appears with more lines than the limit. The identity stays current, and a fresh
+    scan gives the stored limit verdict.
+    """
+    root, warm, cold = tmp_path / "repo", tmp_path / "warm", tmp_path / "cold"
+    root.mkdir()
+    target = "src/shop/domain/big.py"
+    seed(root, target, {})
+    (root / "src/shop/domain/gen.py").symlink_to("big.py")
+    git(root, "add", "src/shop/domain/gen.py")
+    git(root, "commit", "-qm", "link")
+    before = scan(release_core, root, warm)
+    (root / target).write_text(BAD)
+    assert identity_matches(release_core, root, warm, before.receipt)
+    fresh = scan(release_core, root, cold)
+    assert verdict(fresh, LIMIT) == verdict(before, LIMIT)
+    assert verdict(before, LIMIT) == "UNKNOWN", "the link is unreadable, not small"
+    assert fresh.receipt["evidence_key"] == before.receipt["evidence_key"]
