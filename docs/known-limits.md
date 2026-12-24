@@ -831,6 +831,9 @@ they stay with the door of the type (AD-2260 rule 2). For each macro call the dr
 expansion: a site, code of the toolchain or of another outside crate, code of the same module, or only literals,
 local values and built-in operators. A call that a `cfg` removed is `not_built`. A call that needs this statement
 and has none, or that holds a node that the driver did not read, gives the gap of an unread macro.
+In a file that no configuration opened, no macro call has a statement. The `platform_coverage` row of its `mod`
+line, or of an ancestor `mod` line, then covers the call, as for hand-written code (AD-2406). Without such a
+row the call gives the same gap.
 The independent token inventory remains open (#1026); it must detect tokens that a macro reader loses.
 Attribute macros and unproved derives have named expansion gaps on every scanned syntax position.
 Each gap names the source module and leaves the target unseen. It blocks affected rules through
