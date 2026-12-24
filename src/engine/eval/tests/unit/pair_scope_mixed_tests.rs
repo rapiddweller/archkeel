@@ -634,8 +634,9 @@ fn a_named_ecosystem_without_a_subject_is_unknown() {
     }
 }
 
-/// #3055: sources that select no module name no ecosystem. One use of the name decides the library;
-/// a second ecosystem of the name keeps the rule open.
+/// #3055: sources that select no module name no ecosystem. One use of the name decides the library.
+/// With a use in a second ecosystem the rule is open, and its reason names both uses. It still
+/// FAILs: no module is a source, so in each reading the use of that ecosystem is outside.
 #[test]
 fn a_rule_whose_sources_have_no_language_reads_the_one_use_of_its_name() {
     let scope = scope_rule("tempfile", &["native.none"]);
@@ -648,6 +649,6 @@ fn a_rule_whose_sources_have_no_language_reads_the_one_use_of_its_name() {
     };
     let both = [RUST_TEMPFILE, python];
     let (word, holds) = judge_rules(vec![scope], "SCOPE", node("py"), node("rs"), &both);
-    assert_eq!(word, "UNKNOWN", "{holds:?}");
+    assert_eq!(word, "FAIL", "{holds:?}");
     assert!(holds.iter().any(|reason| unnamed(reason, "tempfile")), "{holds:?}");
 }
