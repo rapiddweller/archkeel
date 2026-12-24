@@ -27,6 +27,7 @@ from tools.bench.session import (
     builds,
     explore,
     first_answer,
+    foreign_builds,
     read_scans,
     reading,
 )
@@ -38,6 +39,8 @@ START_LAST: dict[str, object] = {
     "startup_check_seconds": 0.1,
     "base_scan_seconds": 0.5,
     "code_scan_seconds": None,
+    # The start-up scan of the ArchKeel repository runs the Discovery Base, not Verification.
+    "samples": [{"layer": "identity"}, {"layer": "base_discovery"}],
 }
 CODE_LAST: dict[str, object] = {
     "outcome": "finished",
@@ -45,6 +48,7 @@ CODE_LAST: dict[str, object] = {
     "startup_check_seconds": 0.2,
     "base_scan_seconds": 0.7,
     "code_scan_seconds": 1.3,
+    "samples": [{"layer": "identity"}, {"layer": "base_discovery"}, {"layer": "code"}],
 }
 RUNNING: dict[str, object] = {
     **START_LAST,
@@ -102,8 +106,9 @@ def test_a_comment_has_a_summary_line_and_one_row_for_each_project_and_mode() ->
     assert RULE.count("---") == HEADER.count(" | ") + 1
     assert lines[4] == (
         "| 2026-12-24 | 97aa405b7 | httpx | cold | 2.00 [2.00–2.00] | 0.40 [0.40–0.40] "
-        "| 3.00 [2.00–4.00] | 4.00 [3.00–5.00] | 0.10 [0.10–0.10] | 0.50 [0.50–0.50] "
-        "| 0.20 [0.20–0.20] | 0.70 [0.70–0.70] | 1.30 [1.30–1.30] | 100 [100–100] | 10 [10–10] |"
+        "| 3.00 [2.00–4.00] | 4.00 [3.00–5.00] | 0.10 [0.10–0.10] "
+        "| 0.50 [0.50–0.50] (base_discovery) | 0.20 [0.20–0.20] "
+        "| 0.70 [0.70–0.70] (base_discovery) | 1.30 [1.30–1.30] | 100 [100–100] | 10 [10–10] |"
     )
     assert [line.split(" | ")[2:4] for line in lines[4:]] == [
         ["httpx", "cold"],
@@ -125,11 +130,15 @@ def test_the_stage_columns_name_each_reason_without_a_time() -> None:
     assert cells([before_3043])[8:13] == [
         *["not available"] * 2,
         "0.20 [0.20–0.20]",
-        "0.70 [0.70–0.70]",
+        "0.70 [0.70–0.70] (base_discovery)",
         "1.30 [1.30–1.30]",
     ]
     warm = session("warm", 1, code=None)
-    assert cells([warm])[8:13] == ["0.10 [0.10–0.10]", "0.50 [0.50–0.50]", *["not run"] * 3]
+    assert cells([warm])[8:13] == [
+        "0.10 [0.10–0.10]",
+        "0.50 [0.50–0.50] (base_discovery)",
+        *["not run"] * 3,
+    ]
     refused = session(
         "cold", 1, start=None, code=None, definition=None, caller=None, refused="definition"
     )
@@ -214,6 +223,20 @@ def test_a_scan_that_runs_past_the_limit_is_kept_as_running() -> None:
     assert record.code is not None and record.code.scan is Scan.RUNNING
 
 
+def test_the_base_column_names_each_layer_that_its_runs_used() -> None:
+    verification = {
+        **START_LAST,
+        "samples": [{"layer": "identity"}, {"layer": "base_verification"}],
+    }
+    mixed = [session("cold", 1), session("cold", 2, start=reading(verification))]
+    assert cells(mixed)[9] == "0.50 [0.50–0.50] (base_discovery, base_verification)"
+
+
+def test_an_unknown_sample_layer_is_an_error() -> None:
+    with pytest.raises(ValueError, match="base_other"):
+        reading({**START_LAST, "samples": [{"layer": "base_other"}]})
+
+
 def test_an_unreadable_timing_line_is_not_a_time() -> None:
     broken = {**CODE_LAST, "error": "line 3 unreadable", "code_scan_seconds": None}
     assert reading(broken).scan is Scan.UNREADABLE
@@ -261,6 +284,19 @@ def test_build_processes_are_found_by_their_program_name() -> None:
         Process(5, 0, 0, "vim cargo"),
     ]
     assert builds(rows) == [rows[0].command, rows[1].command, rows[2].command]
+
+
+def test_a_build_under_the_session_server_is_not_foreign_but_another_build_is() -> None:
+    rows = [
+        Process(100, 1, 0, "python -m tools.bench.run"),
+        Process(101, 100, 0, "archkeel-mcp --root httpx"),
+        Process(102, 101, 0, "archkeel-core scan --store"),
+        Process(103, 102, 0, "/x/bin/cargo metadata --format-version 1"),
+        Process(104, 102, 0, "rustc --print sysroot"),
+        Process(200, 1, 0, "cargo build --release"),
+    ]
+    assert foreign_builds(rows, 100) == ["cargo build --release"]
+    assert foreign_builds(rows[:5], 100) == []
 
 
 def test_the_bench_refuses_to_start_while_a_build_runs(

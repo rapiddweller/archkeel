@@ -39,10 +39,10 @@ sequenceDiagram
 | Initialize | the time to the answer of the MCP `initialize` request |
 | First definition | the time to the first answer of `code_search {"text": name}`, sent right after initialize |
 | First caller | the time to the first answer of `code_search {"text": name, "scope": "calls"}` |
-| Startup check, start | `start.startup_check_seconds`: the one `check-identity` core run of the start |
-| Verification Base, start | `start.base_scan_seconds`: the Verification Base layer of `scan --store` |
-| Startup check, code query | `last.startup_check_seconds`: two `check-identity` runs, before and after the publication |
-| Discovery Base, code query | `last.base_scan_seconds`: the Discovery Base layer of the code index |
+| Startup check (start) | `start.startup_check_seconds`: the one `check-identity` core run of the start |
+| Base scan (start) | `start.base_scan_seconds`: the Base layer of `scan --store`. The cell names the layer of the samples: `base_verification` or `base_discovery` (the ArchKeel repository starts with Discovery) |
+| Startup check (code query) | `last.startup_check_seconds`: two `check-identity` runs, before and after the publication |
+| Base scan (code query) | `last.base_scan_seconds`: the Base layer of the code index, with its layer as above |
 | Code scan | `last.code_scan_seconds`: all phases of the Code layer |
 | Peak memory | the largest sum of resident memory of the server process tree, sampled every 0.1 s |
 | Index on disk | the size of the files in the cache directory of the server after the session |
@@ -79,7 +79,9 @@ names its reason and the count, for example `refused 1/3`.
 
 1. The bench refuses to start while `cargo`, `rustc` or `gradle` runs.
 2. The bench refuses to start while another bench holds the lock of its cache.
-3. A build process during a session stops the bench. It prints no row.
+3. A build process during a session stops the bench. It prints no row. A `cargo` or `rustc` process
+   under the server of the session is not a build: the core runs `cargo metadata` and
+   `rustc --print sysroot` for Rust evidence (#3046).
 4. `Snapshot pending` means "not ready yet". The client asks again after 0.2 s.
 5. Any other error of the tool is a refusal. A refusal ends the session at once.
 6. A project clone that is not clean at its pinned commit stops the bench.
