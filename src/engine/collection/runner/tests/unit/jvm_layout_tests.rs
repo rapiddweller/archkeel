@@ -1,0 +1,195 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+use crate::producers::Detection;
+use crate::project_detect::{detect_single_language, discovery_projects};
+use crate::repository::tests::Scratch;
+use crate::repository::Root;
+use archkeel_facts::language::Language;
+use std::path::Path;
+
+fn project(name: &str, files: &[(&str, &str)]) -> Scratch {
+    let dir = crate::repository::tests::scratch(name);
+    for (path, text) in files {
+        let file = dir.join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    }
+    crate::tests::commit(&dir);
+    dir
+}
+
+fn standalone(dir: &Path) -> Result<(Language, Vec<String>, String), String> {
+    let root = Root::of(dir.to_str().unwrap()).unwrap();
+    let listing = crate::git::listing(root.path()).unwrap();
+    let mut files = super::ProjectTree::new(&root, &listing).unwrap();
+    detect_single_language(&mut files, &mut Detection::default(), ".")
+        .map(|scan| (scan.language.as_language(), scan.roots, scan.namespace))
+        .map_err(|refusal| refusal.to_string())
+}
+
+fn discovered(dir: &Path) -> Vec<(String, Language, Vec<String>)> {
+    let root = Root::of(dir.to_str().unwrap()).unwrap();
+    let listing = crate::git::listing(root.path()).unwrap();
+    let mut files = super::ProjectTree::new(&root, &listing).unwrap();
+    let mut failures = Vec::new();
+    let projects =
+        discovery_projects(&mut files, &mut Detection::default(), &mut failures).unwrap();
+    assert!(failures.is_empty());
+    projects
+        .into_iter()
+        .map(|(dir, _, scan)| (dir, scan.language.as_language(), scan.roots))
+        .collect()
+}
+
+#[test]
+fn a_maven_project_scans_its_main_java_sources() {
+    let dir = project(
+        "jvm-maven",
+        &[
+            ("pom.xml", "<project/>"),
+            ("src/main/java/org/shop/Order.java", "package org.shop;"),
+            ("src/main/java11/org/shop/Client.java", "package org.shop;"),
+            ("src/test/java/org/shop/OrderTest.java", "package org.shop;"),
+            ("src/test/resources/sample/pom.xml", "<project/>"),
+            ("src/test/resources/sample/src/main/java/Other.java", ""),
+        ],
+    );
+    assert_eq!(
+        standalone(&dir),
+        Ok((
+            Language::Java,
+            vec!["src/main/java".to_owned()],
+            String::new()
+        ))
+    );
+}
+
+#[test]
+fn a_gradle_build_scans_the_main_sets_of_every_module() {
+    let dir = project(
+        "jvm-gradle",
+        &[
+            ("settings.gradle.kts", "include(\":lib\", \":interop:ksp\")"),
+            ("build.gradle.kts", ""),
+            ("lib/build.gradle.kts", ""),
+            ("lib/src/commonMain/kotlin/shop/Order.kt", "package shop"),
+            ("lib/src/jvmMain/kotlin/shop/Jvm.kt", "package shop"),
+            ("lib/src/jvmTest/java/shop/Fixture.java", "package shop;"),
+            ("lib/src/jvmTest/kotlin/shop/OrderTest.kt", "package shop"),
+            ("interop/ksp/build.gradle.kts", ""),
+            (
+                "interop/ksp/src/main/kotlin/shop/ksp/Ksp.kt",
+                "package shop.ksp",
+            ),
+        ],
+    );
+    let roots = [
+        "interop/ksp/src/main/kotlin",
+        "lib/src/commonMain/kotlin",
+        "lib/src/jvmMain/kotlin",
+    ];
+    assert_eq!(
+        standalone(&dir),
+        Ok((
+            Language::Kotlin,
+            roots.map(str::to_owned).to_vec(),
+            String::new()
+        ))
+    );
+    // Discovery probes each manifest directory: each module is one project, and the root
+    // build file owns no source set of its own.
+    assert_eq!(
+        discovered(&dir),
+        [
+            (
+                "interop/ksp".to_owned(),
+                Language::Kotlin,
+                vec![roots[0].to_owned()]
+            ),
+            (
+                "lib".to_owned(),
+                Language::Kotlin,
+                roots[1..].iter().map(|root| root.to_string()).collect()
+            ),
+        ]
+    );
+}
+
+#[test]
+fn a_git_ignored_manifest_or_source_is_not_detected() {
+    let sources = [("src/main/java/shop/Order.java", "package shop;")];
+    let ignored_manifest = project(
+        "jvm-ignored-manifest",
+        &[
+            (".gitignore", "pom.xml\n"),
+            ("pom.xml", "<project/>"),
+            sources[0],
+        ],
+    );
+    let ignored_source = project(
+        "jvm-ignored-source",
+        &[
+            (".gitignore", "*.java\n"),
+            ("pom.xml", "<project/>"),
+            sources[0],
+        ],
+    );
+    for dir in [ignored_manifest, ignored_source] {
+        let refusal = standalone(&dir).unwrap_err();
+        assert!(
+            refusal.contains("no deterministic single-language project"),
+            "{refusal}"
+        );
+    }
+}
+
+#[test]
+fn a_mixed_java_and_kotlin_project_is_stated_never_one_silent_language() {
+    let dir = project(
+        "jvm-mixed",
+        &[
+            ("build.gradle", ""),
+            ("src/main/java/shop/Order.java", "package shop;"),
+            ("src/main/kotlin/shop/Stock.kt", "package shop"),
+        ],
+    );
+    let refusal = standalone(&dir).unwrap_err();
+    assert!(
+        refusal.contains("ambiguous project layout (java, kotlin)"),
+        "{refusal}"
+    );
+    // Discovery admits one scope for each language in the same directory.
+    assert_eq!(
+        discovered(&dir),
+        [
+            (
+                ".".to_owned(),
+                Language::Java,
+                vec!["src/main/java".to_owned()]
+            ),
+            (
+                ".".to_owned(),
+                Language::Kotlin,
+                vec!["src/main/kotlin".to_owned()]
+            ),
+        ]
+    );
+}
+
+#[test]
+fn a_build_without_a_standard_source_set_is_refused() {
+    let dir = project(
+        "jvm-unsupported",
+        &[
+            ("pom.xml", "<project/>"),
+            ("source/shop/Order.java", "package shop;"),
+        ],
+    );
+    let refusal = standalone(&dir).unwrap_err();
+    assert!(
+        refusal.contains("no deterministic single-language project"),
+        "{refusal}"
+    );
+}

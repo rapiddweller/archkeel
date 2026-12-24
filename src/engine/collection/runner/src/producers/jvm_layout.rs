@@ -1,0 +1,110 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! The standard Maven and Gradle source layout that the Java and Kotlin producers share (#3038).
+//!
+//! A build file does not name its language, so the tracked sources decide it. A source root is
+//! `<module>/src/<set>/java` or `<module>/src/<set>/kotlin` of a production source set (`main` or
+//! a Kotlin Multiplatform `<target>Main`). Git lists the files, so an ignored build file or source
+//! takes no part (#3013).
+
+use super::declared::DeclaredLanguage;
+use super::interface::{DetectedProject, DetectionInput};
+use super::project_files::{join_rel, ProjectTree, IGNORED_DIRS};
+use crate::config_scope::DeclaredScan;
+use crate::refusal::Refusal;
+use archkeel_facts::language::Language;
+use std::collections::BTreeSet;
+
+/// The files that mark a Maven or Gradle project, in the order that detection tries them.
+pub(super) const MANIFESTS: &[&str] = &[
+    "pom.xml",
+    "build.gradle.kts",
+    "build.gradle",
+    "settings.gradle.kts",
+    "settings.gradle",
+];
+
+/// The build files that mark one module of a multi-module build.
+const MODULE_FILES: &[&str] = &["pom.xml", "build.gradle.kts", "build.gradle"];
+const SOURCE_DIRS: &[&str] = &["java", "kotlin"];
+
+/// The project of `language` in `input.base_dir`, if its production source sets hold a file of
+/// that language. A project with Java and Kotlin sources matches both producers, so the result
+/// is stated: Standalone refuses it as ambiguous, and Discovery admits one scope for each language.
+pub(super) fn detect(
+    fs: &ProjectTree<'_>,
+    input: DetectionInput<'_>,
+    language: Language,
+    suffix: &str,
+) -> Result<Option<DetectedProject>, Refusal> {
+    let base = input.base_dir;
+    let under = |name: &str| join_rel(base, &format!("**/{name}"));
+    let mut patterns: Vec<String> = MODULE_FILES.iter().map(|name| under(name)).collect();
+    patterns.extend(
+        SOURCE_DIRS
+            .iter()
+            .map(|dir| under(&format!("src/*/{dir}/**"))),
+    );
+    let listed = crate::git::project_files(fs.root().path(), &patterns)?;
+    // Discovery probes each manifest directory, so a module is its own project there.
+    let modules: BTreeSet<&str> = if input.discovery {
+        BTreeSet::from([base])
+    } else {
+        listed
+            .iter()
+            .filter_map(|path| module_of(base, path))
+            .chain([base])
+            .collect()
+    };
+    let roots: BTreeSet<String> = listed
+        .iter()
+        .filter(|path| path.ends_with(suffix))
+        .filter_map(|path| source_root(&modules, path))
+        .collect();
+    if roots.is_empty() {
+        return Ok(None);
+    }
+    let roots: Vec<String> = roots.into_iter().collect();
+    Ok(Some(DetectedProject {
+        manifest: input.manifest.to_owned(),
+        scan: DeclaredScan {
+            language: DeclaredLanguage::Default(language),
+            roots: roots.clone(),
+            // The package declaration already starts each module name.
+            namespace: String::new(),
+        },
+        owned_roots: roots,
+    }))
+}
+
+/// The module directory of a listed build file, outside build output and fixtures.
+fn module_of<'a>(base: &str, path: &'a str) -> Option<&'a str> {
+    let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
+    let inner = if base.is_empty() {
+        dir
+    } else {
+        dir.strip_prefix(base)?.trim_start_matches('/')
+    };
+    let skipped = inner
+        .split('/')
+        .any(|part| IGNORED_DIRS.contains(&part) || part == "fixtures");
+    (MODULE_FILES.contains(&name) && !skipped).then_some(dir)
+}
+
+/// The production source root that holds `path`: `<module>/src/<set>/<java|kotlin>`.
+fn source_root(modules: &BTreeSet<&str>, path: &str) -> Option<String> {
+    modules.iter().find_map(|module| {
+        let rest = path.strip_prefix(&join_rel(module, "src/"))?;
+        let mut parts = rest.splitn(3, '/');
+        let (set, dir, _) = (parts.next()?, parts.next()?, parts.next()?);
+        let production = set == "main" || set.ends_with("Main");
+        (production && SOURCE_DIRS.contains(&dir))
+            .then(|| join_rel(module, &format!("src/{set}/{dir}")))
+    })
+}
+
+#[cfg(test)]
+#[path = "../../tests/unit/jvm_layout_tests.rs"]
+mod tests;
