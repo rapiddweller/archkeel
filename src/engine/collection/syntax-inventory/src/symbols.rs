@@ -6,7 +6,7 @@
 use super::declaration::Declaration;
 use super::imports::Reference;
 use archkeel_facts::data::{CallData, CallableData, ClassData, Declared, GapData, GapEffect};
-use archkeel_facts::envelope::{Evidence, FileFact};
+use archkeel_facts::envelope::{Evidence, ExcludedSource, FileFact};
 use archkeel_facts::identity::{package_of, stable_id, Part};
 use archkeel_facts::ids::{FactId, ModuleName, PackageName};
 use archkeel_facts::nested::{MemberInventory, VisibilityDetail};
@@ -26,6 +26,8 @@ pub(super) struct Inventory {
     pub(super) calls: Option<Vec<Record<CallFact>>>,
     pub(super) gaps: Vec<Record<GapFact>>,
     pub(super) evidence: BTreeMap<String, Evidence>,
+    /// The files that the scope leaves out on purpose.
+    pub(super) excluded: Vec<ExcludedSource>,
 }
 
 fn identity(path: &str, offset: usize) -> FactId {
@@ -180,6 +182,7 @@ impl Inventory {
         module: &str,
         text: &str,
         sites: Vec<Declaration>,
+        test: bool,
         names: &mut super::imports::Names,
     ) -> Result<(), String> {
         self.register_file(path, module, text);
@@ -254,7 +257,7 @@ impl Inventory {
             if !matches!(site, Declaration::Class(_)) {
                 callables.insert(offset, (identity(path, offset), qualified.clone()));
             }
-            let data = symbol(path, site, header, methods.remove(&offset));
+            let data = symbol(path, site, header, methods.remove(&offset), test);
             self.symbols.push(Record::fact(
                 identity(path, offset),
                 Area::Source,
@@ -273,6 +276,7 @@ fn symbol(
     site: Declaration,
     header: Declared,
     mut method_ids: Option<Vec<FactId>>,
+    test: bool,
 ) -> SymbolFact {
     if matches!(site, Declaration::Class(_)) {
         let mut class = ClassData::declared(header, ClassKind::Class);
@@ -297,6 +301,8 @@ fn symbol(
     } else {
         let mut callable = CallableData::declared(header, None);
         callable.source_file = Some(path.to_owned());
+        // A definition of a test source is test code, so `code_search scope=tests` finds it.
+        callable.is_test = test.then_some(true);
         if matches!(site, Declaration::Method { .. }) {
             callable.symbol_category = SymbolCategory::Method;
             SymbolFact::Method(callable)

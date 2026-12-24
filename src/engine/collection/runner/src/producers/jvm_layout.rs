@@ -5,9 +5,10 @@
 //! The standard Maven and Gradle source layout that the Java and Kotlin producers share (#3038).
 //!
 //! A build file does not name its language, so the tracked sources decide it. A source root is
-//! `<module>/src/<set>/java` or `<module>/src/<set>/kotlin` of a production source set (`main` or
-//! a Kotlin Multiplatform `<target>Main`). Git lists the files, so an ignored build file or source
-//! takes no part (#3013).
+//! `<module>/src/<set>/java` or `<module>/src/<set>/kotlin` of a production set (`main`, a Kotlin
+//! Multiplatform `<target>Main`) or a test set (`test`, `<target>Test`). The collector leaves the
+//! test sets out of a production scan and states each file it leaves out. Git lists the files, so
+//! an ignored build file or source takes no part (#3013).
 
 use super::declared::DeclaredLanguage;
 use super::interface::{DetectedProject, DetectionInput};
@@ -30,8 +31,8 @@ pub(super) const MANIFESTS: &[&str] = &[
 const MODULE_FILES: &[&str] = &["pom.xml", "build.gradle.kts", "build.gradle"];
 const SOURCE_DIRS: &[&str] = &["java", "kotlin"];
 
-/// The project of `language` in `input.base_dir`, if its production source sets hold a file of
-/// that language. A project with Java and Kotlin sources matches both producers, so the result
+/// The project of `language` in `input.base_dir`, if its source sets hold a file of that
+/// language. A project with Java and Kotlin sources matches both producers, so the result
 /// is stated: Standalone refuses it as ambiguous, and Discovery admits one scope for each language.
 pub(super) fn detect(
     fs: &ProjectTree<'_>,
@@ -123,15 +124,16 @@ fn module_of<'a>(base: &str, path: &'a str) -> Option<&'a str> {
     (MODULE_FILES.contains(&name) && !skipped).then_some(dir)
 }
 
-/// The production source root that holds `path`, `<module>/src/<set>/<java|kotlin>`, and the
-/// path of the file under it.
+/// The source root that holds `path`, `<module>/src/<set>/<java|kotlin>`, and the path of the
+/// file under it.
 fn source_root<'a>(modules: &BTreeSet<&str>, path: &'a str) -> Option<(String, &'a str)> {
     modules.iter().find_map(|module| {
         let rest = path.strip_prefix(&join_rel(module, "src/"))?;
         let mut parts = rest.splitn(3, '/');
         let (set, dir, inner) = (parts.next()?, parts.next()?, parts.next()?);
-        let production = set == "main" || set.ends_with("Main");
-        (production && SOURCE_DIRS.contains(&dir))
+        let standard =
+            ["main", "test"].contains(&set) || set.ends_with("Main") || set.ends_with("Test");
+        (standard && SOURCE_DIRS.contains(&dir))
             .then(|| (join_rel(module, &format!("src/{set}/{dir}")), inner))
     })
 }

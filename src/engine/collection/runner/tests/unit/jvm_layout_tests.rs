@@ -44,7 +44,7 @@ fn discovered(dir: &Path) -> Vec<(String, Language, Vec<String>)> {
 }
 
 #[test]
-fn a_maven_project_scans_its_main_java_sources() {
+fn a_maven_project_scans_its_main_and_test_java_sources() {
     let dir = project(
         "jvm-maven",
         &[
@@ -56,18 +56,21 @@ fn a_maven_project_scans_its_main_java_sources() {
             ("src/test/resources/sample/src/main/java/Other.java", ""),
         ],
     );
+    // The collector leaves the test set out of a production scan and states it; the
+    // multi-release directory is no root.
+    let roots = ["src/main/java/org/shop", "src/test/java/org/shop"];
     assert_eq!(
         standalone(&dir),
         Ok((
             Language::Java,
-            vec!["src/main/java/org/shop".to_owned()],
+            roots.map(str::to_owned).to_vec(),
             "org.shop".to_owned()
         ))
     );
 }
 
 #[test]
-fn a_gradle_build_scans_the_main_sets_of_every_module() {
+fn a_gradle_build_scans_the_sets_of_every_module() {
     let dir = project(
         "jvm-gradle",
         &[
@@ -83,35 +86,46 @@ fn a_gradle_build_scans_the_main_sets_of_every_module() {
                 "interop/ksp/src/main/kotlin/shop/ksp/Ksp.kt",
                 "package shop.ksp",
             ),
+            (
+                "interop/ksp/src/test/kotlin/shop/ksp/KspTest.kt",
+                "package shop.ksp",
+            ),
         ],
     );
-    let roots = [
-        "interop/ksp/src/main/kotlin/shop",
+    // The Java test fixture makes the build mixed: Standalone names both languages.
+    let refusal = standalone(&dir).unwrap_err();
+    assert!(
+        refusal.contains("ambiguous project layout (java, kotlin)"),
+        "{refusal}"
+    );
+    // Discovery probes each manifest directory: each module is one project for each language,
+    // and the root build file owns no source set of its own.
+    let ksp = [
+        "interop/ksp/src/main/kotlin/shop/ksp",
+        "interop/ksp/src/test/kotlin/shop/ksp",
+    ];
+    let lib = [
         "lib/src/commonMain/kotlin/shop",
         "lib/src/jvmMain/kotlin/shop",
+        "lib/src/jvmTest/kotlin/shop",
     ];
-    assert_eq!(
-        standalone(&dir),
-        Ok((
-            Language::Kotlin,
-            roots.map(str::to_owned).to_vec(),
-            "shop".to_owned()
-        ))
-    );
-    // Discovery probes each manifest directory: each module is one project, and the root
-    // build file owns no source set of its own.
     assert_eq!(
         discovered(&dir),
         [
             (
                 "interop/ksp".to_owned(),
                 Language::Kotlin,
-                vec!["interop/ksp/src/main/kotlin/shop/ksp".to_owned()]
+                ksp.map(str::to_owned).to_vec()
+            ),
+            (
+                "lib".to_owned(),
+                Language::Java,
+                vec!["lib/src/jvmTest/java/shop".to_owned()]
             ),
             (
                 "lib".to_owned(),
                 Language::Kotlin,
-                roots[1..].iter().map(|root| root.to_string()).collect()
+                lib.map(str::to_owned).to_vec()
             ),
         ]
     );

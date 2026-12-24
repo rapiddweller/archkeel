@@ -6,16 +6,17 @@
 //! describes the path under its root. It does not assert a JVM package or export.
 mod declaration;
 mod imports;
+mod layout;
 mod symbols;
 
 pub use declaration::Declaration;
 
 use archkeel_facts::envelope::validation::{InterfaceNeed, Registered};
 use archkeel_facts::envelope::{
-    CollectorFailure, Evidence, Input, LimitSupport, ProfileLimits, Provenance, Reply, Role,
-    SectionName, Validation,
+    CollectorFailure, Evidence, ExcludedSource, Input, LimitSupport, ProfileLimits, Provenance,
+    Reply, Role, SectionName, Validation,
 };
-use archkeel_facts::ids::EvidenceId;
+use archkeel_facts::ids::{EvidenceId, ModuleName};
 use archkeel_facts::language::ImportEvidence;
 use archkeel_facts::protocol::reply_version;
 use archkeel_facts::request::{Request, Scope, SyntaxSettings};
@@ -69,13 +70,14 @@ pub fn collect_parts<R: SyntaxSettings>(
             calls: request.resolver.code_index().then(Vec::new),
             ..Default::default()
         };
-        let selection = selected(&files, &request.scope, excluded)?;
+        let (selection, dropped) = selected(&files, &request.scope, excluded)?;
+        inventory.excluded = dropped;
         if selection.is_empty() {
             return Err(CollectorFailure::Project(format!(
                 "no {suffix} files in the requested roots"
             )));
         }
-        for (path, module) in selection {
+        for (path, module, test) in selection {
             if digests.contains_key(path) {
                 return Err(format!("overlapping syntax parts at {path}").into());
             }
@@ -84,7 +86,7 @@ pub fn collect_parts<R: SyntaxSettings>(
                 .ok_or_else(|| format!("cannot read {path}"))?;
             let text = std::str::from_utf8(&bytes)
                 .map_err(|_| CollectorFailure::Project(format!("invalid UTF-8 in {path}")))?;
-            inventory.add(path, &module, text, parse(text)?, &mut names)?;
+            inventory.add(path, &module, text, parse(text)?, test, &mut names)?;
             let digest = tree
                 .input_digest(path)
                 .ok_or_else(|| format!("missing digest for {path}"))?;
@@ -127,6 +129,7 @@ fn assemble<R: SyntaxSettings>(
     inputs: Vec<Input>,
 ) -> Result<Reply, CollectorFailure> {
     let profile = R::profile();
+    let excluded_sources = std::mem::take(&mut inventory.excluded);
     let source = request.source;
     let scope = request.scope;
     let version = request.protocol_version;
@@ -192,6 +195,7 @@ fn assemble<R: SyntaxSettings>(
         }
         Ok(tail)
     })?;
+    reply.facts.excluded_sources = excluded_sources;
     reply.facts.profile_limits = Some(ProfileLimits {
         dependency_symbols: LimitSupport::Unsupported,
         interface_boundary: LimitSupport::Unsupported,
@@ -212,12 +216,17 @@ fn language_files(mut candidates: Vec<String>, suffix: &str) -> Vec<String> {
     candidates
 }
 
+/// The selected files with their module and test flag, and the files that the scope leaves out
+/// on purpose: test sources of a production scan and multi-release directories.
+type Selection<'a> = (Vec<(&'a str, String, bool)>, Vec<ExcludedSource>);
+
 fn selected<'a>(
     names: &'a [String],
     scope: &Scope,
     excluded: &[String],
-) -> Result<Vec<(&'a str, String)>, String> {
+) -> Result<Selection<'a>, String> {
     let mut selected = Vec::new();
+    let mut dropped = Vec::new();
     let mut modules = std::collections::BTreeSet::new();
     for name in names {
         let path = Path::new(name);
@@ -231,13 +240,14 @@ fn selected<'a>(
                 path.strip_prefix(dir).ok()
             }
         }) else {
+            if layout::is_release_source(name, &scope.roots) {
+                dropped.push(ExcludedSource {
+                    path: name.clone(),
+                    module: None,
+                });
+            }
             continue;
         };
-        if scope.exclude_test_sources == Some(true)
-            && path.iter().any(|s| s == "test" || s == "tests")
-        {
-            continue;
-        }
         let stem = relative.with_extension("");
         let mut module = scope.namespace.clone();
         for part in stem.iter() {
@@ -247,13 +257,21 @@ fn selected<'a>(
             }
             module.push_str(part);
         }
+        let test = layout::is_test_source(name);
+        if test && scope.exclude_test_sources == Some(true) {
+            dropped.push(ExcludedSource {
+                path: name.clone(),
+                module: Some(ModuleName::new(&module)),
+            });
+            continue;
+        }
         if !modules.insert(module.clone()) {
             return Err(format!("ambiguous file module {module}"));
         }
-        selected.push((name.as_str(), module));
+        selected.push((name.as_str(), module, test));
     }
     selected.sort();
-    Ok(selected)
+    Ok((selected, dropped))
 }
 
 #[cfg(test)]
@@ -279,13 +297,21 @@ mod tests {
         .map(String::from)
         .to_vec();
         let candidates = language_files(candidates, ".java");
-        let selected = selected(&candidates, &scope, &["src/generated".into()]).unwrap();
+        let (selected, dropped) = selected(&candidates, &scope, &["src/generated".into()]).unwrap();
         assert_eq!(
             selected,
             [
-                ("src/A.java", "demo.A".into()),
-                ("src/Z.java", "demo.Z".into()),
+                ("src/A.java", "demo.A".into(), false),
+                ("src/Z.java", "demo.Z".into(), false),
             ]
+        );
+        // A production scan states each test source that it leaves out.
+        assert_eq!(
+            dropped
+                .iter()
+                .map(|file| file.path.as_str())
+                .collect::<Vec<_>>(),
+            ["src/test/X.java", "src/tests/X.java"]
         );
     }
 
