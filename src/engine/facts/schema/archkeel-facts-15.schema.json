@@ -3818,20 +3818,6 @@
         {
           "properties": {
             "kind": {
-              "const": "script_namespace_effect"
-            },
-            "data": {
-              "$ref": "#/$defs/ReferenceData"
-            }
-          },
-          "required": [
-            "kind",
-            "data"
-          ]
-        },
-        {
-          "properties": {
-            "kind": {
               "const": "value_reference"
             },
             "data": {
@@ -6509,11 +6495,6 @@
           "type": "string",
           "const": "reference",
           "description": "A reference to a name."
-        },
-        {
-          "type": "string",
-          "const": "script_namespace_effect",
-          "description": "A write into the namespace of a script."
         },
         {
           "type": "string",

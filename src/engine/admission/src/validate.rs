@@ -147,7 +147,6 @@ pub(crate) struct Envelope<'a> {
     pub(crate) inputs: HashSet<&'a str>,
     pub(crate) file_ids: HashSet<&'a str>,
     pub(crate) evidence: HashMap<&'a str, &'a Evidence>,
-    pub(crate) features: HashSet<&'a str>,
 }
 
 fn evidence_index(sites: &[Evidence]) -> Result<HashMap<&str, &Evidence>, String> {
@@ -214,7 +213,7 @@ pub(crate) fn envelope(facts: &Facts) -> Result<Envelope<'_>, String> {
     let evidence = evidence_index(&facts.evidence)?;
     evidence_checks(facts, &inputs, &evidence)?;
     navigation_checks(facts, &evidence, &modules)?;
-    let features = capability_checks(facts)?;
+    capability_checks(facts)?;
     check_keys(
         "module path",
         by_path.len() != facts.files.len(),
@@ -227,7 +226,6 @@ pub(crate) fn envelope(facts: &Facts) -> Result<Envelope<'_>, String> {
         inputs,
         file_ids,
         evidence,
-        features,
     })
 }
 
@@ -384,14 +382,14 @@ fn navigation_checks(
     Ok(())
 }
 
-fn capability_checks(facts: &Facts) -> Result<HashSet<&str>, String> {
+fn capability_checks(facts: &Facts) -> Result<(), String> {
     let names = unique(facts.sections.iter().map(Section::name), "section")?;
     let capabilities = &facts.capabilities;
     let declared = unique(
         capabilities.sections.iter().map(|name| name.as_str()),
         "capability section",
     )?;
-    let features = unique(
+    unique(
         capabilities.resolution_features.iter().map(String::as_str),
         "resolution feature",
     )?;
@@ -405,7 +403,7 @@ fn capability_checks(facts: &Facts) -> Result<HashSet<&str>, String> {
     if names != declared {
         return Err("source sections disagree with declared capabilities".to_owned());
     }
-    Ok(features)
+    Ok(())
 }
 
 /// Admit a non-language observation without inventing a module or language profile.

@@ -102,8 +102,6 @@ closed! {
         References = "references",
         /// A reference to a name.
         Reference = "reference",
-        /// A write into the namespace of a script.
-        ScriptNamespaceEffect = "script_namespace_effect",
         /// A reference that reads a value.
         ValueReference = "value_reference",
         /// A reference to an attribute.
