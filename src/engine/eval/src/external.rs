@@ -236,29 +236,24 @@ pub(crate) fn dependency_named(
     if !(named.candidates.iter()).any(|import| named.names(model, import)) {
         return Err(Cause::Receipt("the named package matches no import").into());
     }
-    if unobservable_builtin(graph, named.dependency, |ecosystem| named.reads(ecosystem)) {
+    if unobservable_builtin(graph, &named) {
         return Err(Cause::Receipt(SEVERAL_BUILTIN_FORMS).into());
     }
     Ok(())
 }
 
-/// #3085 (owner decisions of 24 December 2026, 19:45 and 20:00): whether `dependency` can be a
-/// builtin with several written forms in a part whose package ecosystem the rule `reads`. One
+/// #3085 (owner decisions of 24 December 2026, 19:45 and 20:00): whether the name of `named` can
+/// be a builtin with several written forms in a part whose package ecosystem the rule reads. One
 /// written name cannot prove that the other forms are absent. A part of such a language without
 /// the compiler's list cannot rule it out either (Q20). The general rule for unobservable targets
 /// (#3088) can take this check over.
-fn unobservable_builtin(
-    graph: &Graph,
-    dependency: &str,
-    reads: impl Fn(Ecosystem) -> bool,
-) -> bool {
+fn unobservable_builtin(graph: &Graph, named: &Named<'_>) -> bool {
     graph.evidence_all().into_iter().any(|part| {
-        let observed = part.observed();
-        let analysis = observed.analysis();
+        let analysis = part.observed().analysis();
         let listed = part.builtin_modules();
         analysis.several_builtin_forms
-            && reads(Ecosystem::of(analysis.language))
-            && (listed.is_empty() || listed.iter().any(|name| name == dependency))
+            && named.reads(Ecosystem::of(analysis.language))
+            && (listed.is_empty() || listed.iter().any(|name| name == named.dependency))
     })
 }
 
