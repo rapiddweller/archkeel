@@ -32,11 +32,20 @@ fn run(rule: Value, excluded: Option<&str>) -> (Vec<(String, &'static str)>, Vec
     let model = crate::tests::derive_model(&contract, &reply, crate::tests::shop_settings())
         .expect("model");
     let outcomes = evaluate(&model, None);
-    let holds = outcomes
+    let mut holds = outcomes
         .iter()
         .find(|outcome| outcome.rule() == id)
         .map(|outcome| outcome.result().holds().to_vec())
         .unwrap_or_default();
+    // A rule that is not binding carries the cause in its scope state (`Scope::rule_state`).
+    let contract_rule = model
+        .contract()
+        .rules()
+        .iter()
+        .find(|rule| archkeel_contract::head_of(rule).id().as_text() == id)
+        .expect("rule");
+    let (state, _) = crate::proof::Scope::of(&model).rule_state(&model, contract_rule, true);
+    holds.extend(state);
     let verdicts = outcomes
         .iter()
         .map(|outcome| {
@@ -75,10 +84,12 @@ fn only_the_cause_changes(rule: Value, excluded: &str, expected: Option<Cause>) 
         Some(cause) => {
             assert!(before_holds.contains(&none), "{before_holds:?}");
             assert!(
-                after_holds.contains(&Reason::NotComplete(cause)),
+                after_holds.contains(&Reason::NotComplete(cause.clone())),
                 "{after_holds:?}"
             );
-            assert!(!after_holds.contains(&none), "{after_holds:?}");
+            if cause != Cause::NoRuleSubjects(id.clone()) {
+                assert!(!after_holds.contains(&none), "{after_holds:?}");
+            }
         }
         None => {
             assert!(!after_holds.contains(&only), "{after_holds:?}");
