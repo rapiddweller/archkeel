@@ -91,6 +91,7 @@ mod published;
 mod receipts;
 mod requires;
 mod requires_cause;
+mod requires_decision;
 mod requires_written;
 mod run;
 mod run_proof;
@@ -337,7 +338,7 @@ fn outcome(
         }
         Rule::SiblingIsolation(rule) => direction::siblings(id, rule, model).into(),
         Rule::CompleteRequires(spec) => {
-            let out = direction::requires(id, spec, rule, model, scope);
+            let out = requires_decision::requires(id, spec, rule, model, scope);
             assessed_holds = Some(out.holds);
             written_holds = Some(out.written_holds);
             access_decisions = out.access_decisions;
