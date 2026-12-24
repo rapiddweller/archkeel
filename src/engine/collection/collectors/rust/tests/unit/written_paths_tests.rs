@@ -9,10 +9,11 @@ use std::collections::BTreeSet;
 use archkeel_facts::envelope::{Dirty, Profile, Provenance};
 use archkeel_facts::protocol::Version;
 use archkeel_facts::request::{RustRequest, RustSettings, Scope, SourceInput};
+use archkeel_facts::vocab::Status;
 use archkeel_facts::CommonData;
 use archkeel_source::test_tree::Tree;
 
-use crate::collect::collect_with;
+use crate::collect::{collect_with, Collected};
 
 const SOURCE: &str = "mod other;
 use other::helper;
@@ -39,8 +40,7 @@ mod tests {
 }
 ";
 
-/// Written expression and proven target of each linked call, with its record identity.
-fn links(source: &str, code_index: bool) -> BTreeSet<(String, i64, String)> {
+fn scan(source: &str, code_index: bool) -> Collected {
     let files = [
         (
             "crates/Cargo.toml",
@@ -48,6 +48,12 @@ fn links(source: &str, code_index: bool) -> BTreeSet<(String, i64, String)> {
         ),
         ("crates/src/lib.rs", source),
         ("crates/src/other.rs", "pub fn helper() {}\n"),
+        ("crates/src/imp.rs", "pub fn helper() {}\n"),
+        ("crates/src/mock.rs", "pub fn helper() {}\n"),
+        (
+            "crates/src/double.rs",
+            "#![cfg(test)]\npub fn helper() {}\n",
+        ),
     ];
     let root = Tree::new(&files);
     let request = RustRequest {
@@ -69,7 +75,12 @@ fn links(source: &str, code_index: bool) -> BTreeSet<(String, i64, String)> {
         },
     };
     let provenance = Provenance::native(Profile::Rust, ("1", "d"), ("1.88.0", "1.88"));
-    let facts = collect_with(&request, provenance, None, |_, _| None);
+    collect_with(&request, provenance, None, |_, _| None)
+}
+
+/// Written expression and proven target of each linked call, with its record identity.
+fn links(source: &str, code_index: bool) -> BTreeSet<(String, i64, String)> {
+    let facts = scan(source, code_index);
     facts
         .calls
         .iter()
@@ -113,13 +124,8 @@ fn a_code_index_without_navigation_keeps_each_link_of_the_base_scan() {
     assert!(base.is_subset(&code), "{base:#?}\n{code:#?}");
     // Only the test code adds a link. The shadowed name, the two `cfg` definitions, the method
     // of another receiver and the deferred call in the closure stay open.
-    let added: Vec<_> = code.difference(&base).collect();
-    assert!(
-        added
-            .iter()
-            .all(|(name, line, _)| name == "ns.app.direct" && *line == 22),
-        "{added:#?}"
-    );
+    let added: BTreeSet<_> = code.difference(&base).cloned().collect();
+    assert_eq!(short(&added), [("ns.app.direct".to_owned(), 22)]);
 }
 
 /// The Base scan does not read the parameter that only the test build has. The Code scan reads it,
@@ -164,4 +170,167 @@ fn an_edited_callee_at_the_same_position_gets_the_new_target() {
         };
         assert_eq!(call(&before), call(&after));
     }
+}
+
+/// In a production build each `run` calls another function than the one that only the test build
+/// has, or the file decides it by a feature.
+const ALTERNATIVES: [(&str, &str); 10] = [
+    (
+        "a conditional import",
+        "mod other;
+#[cfg(not(test))]
+use other::helper;
+#[cfg(test)]
+fn helper() {}
+pub fn run() { helper(); }
+",
+    ),
+    (
+        "a glob import that the test function hides",
+        "mod other;
+use other::*;
+#[cfg(test)]
+fn helper() {}
+pub fn run() { helper(); }
+",
+    ),
+    (
+        "a test file before its alternative",
+        "#[cfg(test)]
+#[path = \"mock.rs\"]
+mod imp;
+#[cfg(not(test))]
+#[path = \"other.rs\"]
+mod imp;
+pub fn run() { crate::imp::helper(); }
+",
+    ),
+    (
+        "a test file after its alternative",
+        "#[cfg(not(test))]
+#[path = \"other.rs\"]
+mod imp;
+#[cfg(test)]
+#[path = \"mock.rs\"]
+mod imp;
+pub fn run() { crate::imp::helper(); }
+",
+    ),
+    (
+        "an inline test module",
+        "mod other;
+#[cfg(test)]
+mod imp { pub fn helper() {} }
+#[cfg(not(test))]
+use other as imp;
+pub fn run() { crate::imp::helper(); }
+",
+    ),
+    (
+        "a file in an inline test module",
+        "mod other;
+#[cfg(test)]
+mod outer { #[path = \"../mock.rs\"] pub mod imp; }
+#[cfg(not(test))]
+mod outer { pub use crate::other as imp; }
+pub fn run() { crate::outer::imp::helper(); }
+",
+    ),
+    (
+        "a file that removes itself",
+        "mod other;
+mod double;
+#[cfg(not(test))]
+use other as double;
+pub fn run() { crate::double::helper(); }
+",
+    ),
+    (
+        "a feature import",
+        "mod other;
+#[cfg(feature = \"fast\")]
+use other::helper;
+#[cfg(not(feature = \"fast\"))]
+fn helper() {}
+pub fn run() { helper(); }
+",
+    ),
+    (
+        "a feature file",
+        "#[cfg(feature = \"fast\")]
+#[path = \"mock.rs\"]
+mod imp;
+#[cfg(not(feature = \"fast\"))]
+#[path = \"other.rs\"]
+mod imp;
+pub fn run() { crate::imp::helper(); }
+",
+    ),
+    (
+        "a conditional path attribute",
+        "#[cfg_attr(test, path = \"mock.rs\")]
+mod imp;
+pub fn run() { crate::imp::helper(); }
+",
+    ),
+];
+
+#[test]
+fn a_production_call_never_names_a_function_that_one_build_replaces() {
+    let mut wrong = Vec::new();
+    for (case, source) in ALTERNATIVES {
+        for code_index in [false, true] {
+            let found = links(source, code_index);
+            if !found.is_empty() {
+                wrong.push((case, code_index, short(&found)));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Test code runs in the test build only, so there the test function is the right target.
+#[test]
+fn test_code_links_to_the_function_of_the_test_build() {
+    let source = "mod other;
+#[cfg(not(test))]
+use other::helper;
+#[cfg(test)]
+fn helper() {}
+pub fn run() { helper(); }
+#[cfg(test)]
+fn probe() { helper(); }
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn case() { super::helper(); super::run(); }
+}
+";
+    assert!(links(source, false).is_empty());
+    assert_eq!(
+        short(&links(source, true)),
+        [
+            ("ns.app.helper".to_owned(), 8),
+            ("ns.app.helper".to_owned(), 12),
+            ("ns.app.run".to_owned(), 12),
+        ]
+    );
+}
+
+/// An imported name has no witness. The row must not say `resolved` without a target.
+#[test]
+fn a_call_without_a_witness_stays_open_with_a_reason_in_a_code_index() {
+    let source = "mod other;
+use other::helper;
+pub fn run() { helper(); }
+";
+    let facts = scan(source, true);
+    let [row] = facts.calls.as_slice() else {
+        panic!("one call expected: {:?}", facts.calls);
+    };
+    let data = row.payload().data();
+    assert!(data.written_target.is_none());
+    assert_eq!(data.status, Status::Unresolved);
+    assert!(data.targets.is_empty());
+    assert_eq!(data.reason.as_deref(), Some("no compiler call evidence"));
 }
