@@ -212,7 +212,11 @@ proc_hidden::generate!(use Choice::First; let _ = First;);
         source.splitlines().index("proc_hidden::generate!(use Choice::First; let _ = First;);") + 1
     )
     sites = [row for row in rows if row["k"] == "door_site" and row["line"] == line]
-    [invocation] = [row["site"] for row in sites if row["site"] is not None]
-    assert invocation[0] == 3 and names[invocation[1]] == "proc_hidden"
+    bound = [row["site"] for row in sites if row["site"] is not None]
+    # The macro body writes `use crate::facade::Choice`: the call is the site of that use.
+    assert sorted((site[0], names[site[1]]) for site in bound) == [
+        (0, "probe::facade"),
+        (3, "proc_hidden"),
+    ]
     gaps = [row for row in sites if row["site"] is None]
     assert gaps and all(row["cause"] == "unresolved_binding" for row in gaps)
