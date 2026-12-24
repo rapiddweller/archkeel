@@ -109,8 +109,9 @@ test-mcp-code: core
 test-mcp-httpx: core
 	ARCHKEEL_TEST_HTTPX=1 ARCHKEEL_REQUIRE_PREBUILT=1 $(UV) run --locked --extra mcp python -m pytest -q tests/test_mcp_httpx.py
 
-# The performance history (docs/performance.md, issue #3041): the release wheel of one commit
-# through the MCP server on four pinned projects. CI does not run it.
+# The performance measurement (method: docs/architecture/performance.md, numbers: issue #3041):
+# the release wheel of one commit through the MCP server on four pinned projects.
+# CI does not run it.
 .PHONY: bench bench-wheel
 BENCH_CACHE ?= $(HOME)/.cache/archkeel-bench
 bench:

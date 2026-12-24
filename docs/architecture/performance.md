@@ -1,0 +1,116 @@
+# Performance measurement: the method
+
+This page states how ArchKeel measures the speed of the first code exploration through the MCP
+server. It holds the method only. Every number, date and measured commit is in the pinned issue
+[#3041](https://github.com/rapiddweller/archkeel/issues/3041)
+([AD-282](decisions/ad-282-keep-plans-and-evidence-out-of-the-repository.md)).
+
+## What a session measures
+
+A session starts `archkeel-mcp --root <project>` (the default start) over stdio. It asks two
+questions and reads the stage times. All times are seconds from the start of the server process.
+
+```mermaid
+sequenceDiagram
+    participant B as make bench
+    participant S as archkeel-mcp
+    B->>S: initialize
+    Note right of B: Initialize
+    B->>S: code_search {"text": name}
+    Note right of B: First definition
+    B->>S: code_search {"text": name, "scope": "calls"}
+    Note right of B: First caller
+    loop until scan_timings.running is null
+        B->>S: session_info
+    end
+    Note right of B: Startup check, Base scan, Code scan
+```
+
+| Value | What it measures |
+|---|---|
+| Initialize | the time to the answer of the MCP `initialize` request |
+| First definition | the time to the first answer of `code_search {"text": name}` |
+| First caller | the time to the first answer of `code_search {"text": name, "scope": "calls"}` |
+| Startup check | `session_info` `scan_timings.last.startup_check_seconds`: the `check-identity` core run |
+| Base scan | `scan_timings.last.base_scan_seconds`: all phases of the Base layer of `scan --store` |
+| Code scan | `scan_timings.last.code_scan_seconds`: all phases of the Code layer |
+| Peak memory | the largest sum of resident memory of the server process tree, sampled every 0.1 s |
+| Index on disk | the size of the files in the cache directory of the server after the session |
+| Load 1 min | the 1-minute load average, the larger value of the start and the end of the session |
+
+The stage times come from the core `PhaseClock` (protocol `archkeel-core-store-timings-1`,
+issue #3039). The bench asks `session_info` again every 0.5 s until `scan_timings.running` is
+`null` and `scan_timings.last` is present. Then it reads `last`.
+
+- `null` means "the stage did not run". It never means 0 s. On a warm start, expect a startup check
+  and no Base scan and no Code scan. The row shows `not run`.
+- `last.outcome` `failed` shows `scan failed`.
+- A commit without `scan_timings` shows `not available`.
+- With `--code`, the Code scan runs on the first code query. The bench uses the default start.
+
+## Fixed parameters
+
+The tool `tools/bench/run.py` owns the parameters. Do not change them for one run: a changed
+parameter starts a new history.
+
+| Parameter | Value |
+|---|---|
+| Wheel | the release wheel of one commit, installed alone with `archkeel[mcp]` and Python 3.13 |
+| Projects | ArchKeel, httpx, fd and immer, each at a pinned commit (`PROJECTS` in `tools/bench/run.py`) |
+| Names | `locate_core`, `primitive_value_to_str`, `merge_exitcodes`, `getPlugin` |
+| Modes | cold (empty cache), then warm (the cache of the cold session) |
+| Runs | three rounds; each round runs each project cold, then warm |
+| Limit | 300 s for each step |
+
+A history row holds the median of the three runs and, in brackets, the smallest and the largest
+value. A run without a value names its reason and the count, for example `refused 1/3`.
+
+## Rules of a session
+
+1. The bench refuses to start while `cargo`, `rustc` or `gradle` runs.
+2. The bench refuses to start while another bench holds the lock of its cache.
+3. A build process during a session stops the bench. It prints no row.
+4. `Snapshot pending` means "not ready yet". The client asks again after 0.2 s.
+5. Any other error of the tool is a refusal. A refusal ends the session at once.
+6. A project clone that is not clean at its pinned commit stops the bench.
+
+## Run it
+
+Warning: measure on a quiet machine. A build or a second measurement makes the values invalid.
+
+1. Build the release wheel of the commit:
+   `make bench-wheel BENCH_COMMIT=<sha>`.
+2. Measure the wheel and print the Markdown rows:
+   `make bench BENCH_COMMIT=<sha>`.
+3. To add the rows to issue #3041 as a new comment, set `BENCH_PUBLISH=1` in step 2.
+
+`make bench-wheel` builds as the CI wheel job builds: `cargo auditable build --release --locked
+-p archkeel-core` in a worktree of the commit, with the version and the macOS deployment target of
+`src/engine/hatch_build.py`. The wheel bundles that core and its third-party notices.
+It builds in `CARGO_TARGET_DIR` when it is set. When `BENCH_BUILD_LOCK` names a directory, the
+cargo steps wait until they can create it, so only one build runs on the machine.
+
+`BENCH_WHEEL=<path>` measures a given release wheel instead. `BENCH_CACHE` (default
+`~/.cache/archkeel-bench`) holds the project clones, the worktrees and wheels of
+`make bench-wheel`, the server environments and the raw record of each session (`results/`).
+
+## Known suspects
+
+These places are suspected costs from a code reading. They are not measured. A change that targets
+one needs its own measurement under the rule of
+[CONTRIBUTING.md](../../CONTRIBUTING.md#a-behaviour-change-carries-its-decision) (10 % or more).
+
+| Stage | Suspect | Where |
+|---|---|---|
+| Startup check | The repository inventory (`git ls-files`, `git status`, hash) runs several times for one cold `code_search`. | `src/archkeel/explorer/code/impact.py`, `src/archkeel/explorer/publish/current_store.py` |
+| Base scan, Code scan | Each record goes from typed data to JSON and is copied twice before it is written. | `store_publish.rs`, `base_store/mod.rs`, `relation_body.rs` |
+| Base scan, Code scan | A location gets a JSON body and a SHA-256 for each site. | `location_index.rs` |
+| Code scan | The Code index builds the body of a row before it sees that Base has the row. | `relations.rs` |
+| Code scan | The Code index reads Base again from SQLite after Base was in memory. | `store_publish_code.rs` |
+| Base scan | The owner file of each symbol is found by a linear search over all files. | `symbol_rows.rs` |
+| Base scan, Code scan | The temporary `.building-*` store writes with `synchronous=FULL`. | `store_io.rs` |
+| Base scan, Code scan | Base and the Code index run one after the other. | `store_publish.rs`, `store_publish_code.rs` |
+| Base scan | The Rust `syn` pass runs on one thread over all crates. | `collectors/rust/src/tree.rs` |
+| Code scan | The rust-analyzer queries use few threads, and the collector waits for the worker. | `collectors/rust/src/analyzer/` |
+| Base scan | Java and Kotlin calls are collected in Base, but no stage 1 reader needs them (AD-4454). | the Java and Kotlin producers |
+| Peak memory | The stage and the data structure that hold the peak are not known yet (#3040). | not located |

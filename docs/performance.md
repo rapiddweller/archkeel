@@ -194,27 +194,3 @@ for pair in range(int(pairs) + 1):
 for cli, values in times.items():
     print(cli, "median/min/max (ms)", statistics.median(values), min(values), max(values))
 ```
-
-# MCP exploration history
-
-`make bench` measures how fast the MCP server answers the first questions of an agent. It measures
-the release wheel of one `main` commit, always with the same parameters. The rows go to the pinned
-issue [#3041](https://github.com/rapiddweller/archkeel/issues/3041), not to the repository
-([AD-282](architecture/decisions/ad-282-keep-plans-and-evidence-out-of-the-repository.md)). The issue
-states the method, the fixed parameters and the columns.
-
-Warning: measure on a quiet machine. The bench refuses to start while `cargo`, `rustc` or `gradle`
-runs, and it stops without a result when a build starts during a session.
-
-1. Build the release wheel of the commit:
-   `make bench-wheel BENCH_COMMIT=<sha>`.
-2. Measure it and print the Markdown rows:
-   `make bench BENCH_COMMIT=<sha>`.
-3. To add the rows to the history as a new comment, set `BENCH_PUBLISH=1` in step 2.
-
-`BENCH_WHEEL=<path>` measures a given release wheel instead of a built one. `BENCH_CACHE`
-(default `~/.cache/archkeel-bench`) holds the project clones, the worktrees and wheels of
-`make bench-wheel`, the server environments and the raw results of each session (`results/`).
-`make bench-wheel` builds in `CARGO_TARGET_DIR` when it is set. When `BENCH_BUILD_LOCK` names a
-directory, the cargo steps wait until they can create it, so only one build runs on the machine.
-A second `make bench` with the same cache refuses to start.
