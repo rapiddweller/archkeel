@@ -18,15 +18,7 @@ use archkeel_text::line_count;
 use crate::paths::{is_outside, join, normpath};
 use crate::read_scope::{Listed, ReadScope};
 
-mod load;
-
-/// Why a bounded read (`load`) gives no bytes.
-enum Miss {
-    /// The file is over the budget of the read.
-    Over,
-    /// The read scope resolves no file, or the file cannot be read.
-    Missing,
-}
+use crate::bounded::{self, Miss};
 
 const OUTSIDE: &str = "Resolver input outside snapshot";
 const SYMLINK: &str = "Resolver symlink outside snapshot";
@@ -248,7 +240,7 @@ impl SourceTree {
                     self.oversized.insert(rel.to_owned());
                     return None;
                 }
-                Err(Miss::Missing) => return None,
+                Err(Miss::Missing | Miss::Unreadable) => return None,
             }
         };
         if !crate::work::permits(&self.root, rel, &raw) {
@@ -273,6 +265,26 @@ impl SourceTree {
             .entry(rel.to_owned())
             .or_insert_with(|| ReadInput::new(current, false, &raw));
         Some(raw)
+    }
+
+    /// The bytes of the file `rel` up to `budget`, for a caller that measures many files and needs
+    /// no digest: the read is no input, so no later read compares itself with it.
+    pub fn read_bounded(&mut self, rel: &str, budget: u64) -> Option<Vec<u8>> {
+        self.load(rel, budget).ok()
+    }
+
+    /// The one path that resolves and admits a file through the read scope.
+    fn load(&mut self, rel: &str, budget: u64) -> Result<Vec<u8>, Miss> {
+        if !self.is_file(rel) {
+            return Err(Miss::Missing);
+        }
+        let real = self.real(rel).ok_or(Miss::Missing)?;
+        let found = bounded::read_file(&self.absolute(&real), budget);
+        if matches!(found, Err(Miss::Unreadable)) {
+            self.problems
+                .insert(format!("Unreadable resolver input: {rel}"));
+        }
+        found
     }
 
     /// Capture one input so later reads, including aliases, use the same bytes and digest.
