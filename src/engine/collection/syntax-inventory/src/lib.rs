@@ -242,8 +242,8 @@ fn unread_test_set(name: &str, scope: &Scope) -> bool {
 }
 
 /// The selected files with their module and test flag, and the files that the scope leaves out
-/// on purpose: test sources of a production scan that no root names, test set files beside the
-/// roots and multi-release directories.
+/// on purpose: test sources of a production scan, also below a root that lies in a test directory
+/// (AD-4099), test set files beside the roots and multi-release directories.
 type Selection<'a> = (Vec<(&'a str, String, bool)>, Vec<ExcludedSource>);
 
 fn selected<'a>(
@@ -259,11 +259,11 @@ fn selected<'a>(
         if excluded.iter().any(|dir| path.starts_with(dir)) {
             continue;
         }
-        let Some((root, relative)) = scope.roots.iter().find_map(|dir| {
+        let Some(relative) = scope.roots.iter().find_map(|dir| {
             if dir == "." {
-                Some((dir, path))
+                Some(path)
             } else {
-                path.strip_prefix(dir).ok().map(|relative| (dir, relative))
+                path.strip_prefix(dir).ok()
             }
         }) else {
             if layout::is_release_source(name, &scope.roots) || unread_test_set(name, scope) {
@@ -284,7 +284,7 @@ fn selected<'a>(
             module.push_str(part);
         }
         let test = layout::is_test_source(name);
-        if scope.exclude_test_sources == Some(true) && layout::is_unnamed_test_source(name, root) {
+        if test && scope.exclude_test_sources == Some(true) {
             dropped.push(ExcludedSource {
                 path: name.clone(),
                 module: Some(ModuleName::new(&module)),
@@ -345,13 +345,14 @@ mod tests {
     }
 
     #[test]
-    fn a_named_test_set_is_checked_and_every_other_test_set_is_stated() {
+    fn a_production_scan_states_every_test_set_file_also_below_a_test_root() {
+        // A root inside a test set gives no production file (AD-4099); `it` has a test set and
+        // no production root.
         let scope = Scope {
             roots: vec!["src/main/java".into(), "src/jvmTest/java".into()],
             namespace: "demo".into(),
             exclude_test_sources: Some(true),
         };
-        // `it` has a test set and no production root.
         let candidates = [
             "src/main/java/A.java",
             "src/jvmTest/java/ATest.java",
@@ -362,21 +363,16 @@ mod tests {
         .map(String::from)
         .to_vec();
         let (selected, dropped) = selected(&candidates, &scope, &[]).unwrap();
-        assert_eq!(
-            selected,
-            [
-                ("src/jvmTest/java/ATest.java", "demo.ATest".into(), true),
-                ("src/main/java/A.java", "demo.A".into(), false),
-            ]
-        );
+        assert_eq!(selected, [("src/main/java/A.java", "demo.A".into(), false)]);
         assert_eq!(
             dropped
                 .iter()
-                .map(|file| (file.path.as_str(), file.module.is_none()))
+                .map(|file| (file.path.as_str(), file.module.as_ref().map(|m| m.as_str())))
                 .collect::<Vec<_>>(),
             [
-                ("src/test/java/BTest.java", true),
-                ("it/src/test/java/CTest.java", true),
+                ("src/jvmTest/java/ATest.java", Some("demo.ATest")),
+                ("src/test/java/BTest.java", None),
+                ("it/src/test/java/CTest.java", None),
             ]
         );
     }

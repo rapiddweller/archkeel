@@ -4,19 +4,6 @@
 
 //! The source-set positions of the Maven and Gradle layout that decide the scope of a file.
 
-/// The test directories of `path`, each as the number of its leading path parts: a part `test`
-/// or `tests`, and the set directory of the test set position `src/<set>/<java|kotlin>/` with
-/// the set `test` or `<x>Test`. A package or class directory that ends in `Test` is no test set:
-/// only the directory right under `src` names the set.
-fn test_dirs<'a>(parts: &'a [&'a str]) -> impl Iterator<Item = usize> + 'a {
-    parts.iter().enumerate().filter_map(|(at, part)| {
-        if matches!(*part, "test" | "tests") {
-            return Some(at + 1);
-        }
-        test_set(parts.get(at..at + 3)?).then_some(at + 2)
-    })
-}
-
 fn test_set(window: &[&str]) -> bool {
     let set = window[1];
     window[0] == "src"
@@ -24,24 +11,12 @@ fn test_set(window: &[&str]) -> bool {
         && matches!(window[2], "java" | "kotlin")
 }
 
-/// A test source: the file lies in a test directory.
+/// A test source: a path part `test` or `tests`, or the test set position `src/<set>/<java|kotlin>/`
+/// with the set `test` or `<x>Test`. A package or class directory that ends in `Test` is no test
+/// set: only the directory right under `src` names the set.
 pub fn is_test_source(path: &str) -> bool {
     let parts: Vec<&str> = path.split('/').collect();
-    let mut dirs = test_dirs(&parts);
-    dirs.next().is_some()
-}
-
-/// A test source that `root` does not name: one of its test directories lies below the root.
-/// A root at or inside the test directory names it, so a production scan checks its files.
-pub(crate) fn is_unnamed_test_source(path: &str, root: &str) -> bool {
-    let depth = if root == "." {
-        0
-    } else {
-        root.split('/').count()
-    };
-    let parts: Vec<&str> = path.split('/').collect();
-    let mut dirs = test_dirs(&parts);
-    dirs.any(|end| end > depth)
+    parts.iter().any(|part| matches!(*part, "test" | "tests")) || parts.windows(3).any(test_set)
 }
 
 /// A file of a test set, `src/test/<java|kotlin>/` or `src/<x>Test/<java|kotlin>/`: a production
@@ -92,29 +67,9 @@ mod tests {
     }
 
     #[test]
-    fn a_root_at_or_inside_a_test_directory_names_it() {
-        let file = "m/src/jvmTest/java/shop/A.java";
-        for root in [
-            "m/src/jvmTest",
-            "m/src/jvmTest/java",
-            "m/src/jvmTest/java/shop",
-        ] {
-            assert!(!is_unnamed_test_source(file, root), "{root}");
-        }
-        for root in [".", "m", "m/src"] {
-            assert!(is_unnamed_test_source(file, root), "{root}");
-        }
-        // A project below `tests/`: the root lies in that directory, so it names it.
-        let below = "tests/demo/src/main/java/shop/A.java";
-        assert!(!is_unnamed_test_source(
-            below,
-            "tests/demo/src/main/java/shop"
-        ));
-        assert!(is_unnamed_test_source(
-            "tests/demo/src/test/java/shop/ATest.java",
-            "tests/demo/src"
-        ));
+    fn a_test_set_file_is_named_by_its_set_position() {
         assert!(is_test_set_source("it/src/test/kotlin/shop/A.kt"));
+        assert!(is_test_set_source("m/src/jvmTest/java/shop/A.java"));
         assert!(!is_test_set_source("fixtures/test/A.java"));
         assert!(!is_test_set_source("src/main/java/shop/fooTest/A.java"));
     }

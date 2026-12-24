@@ -3,10 +3,11 @@
 # SPDX-License-Identifier: MIT
 """#3038: a Maven or Gradle project opens without archkeel.toml.
 
-The Java and Kotlin producers detect the main and test source sets of the standard layout. The
-package directory that every source shares is the namespace, so module names stay package names.
-A production scan leaves the test sets out and lists each file in `excluded_sources`; Discovery
-reads them as test code. Kotlin supports no import rule, so its tests check the scope only.
+The Java and Kotlin producers detect the production source sets of the standard layout. The
+package directory that every production source shares is the namespace, so module names stay
+package names. A production scan reads no test source, also below a declared root, and lists each
+test file in `excluded_sources` (AD-4099); Discovery reads the test sets as test code. Kotlin
+supports no import rule, so its tests check the scope only.
 """
 
 import json
@@ -177,22 +178,21 @@ def test_a_set_with_a_similar_name_is_production_code_without_archkeel_toml(
     assert use not in (found["excluded_sources"] or []), found["excluded_sources"]
 
 
-def test_a_project_below_a_tests_directory_is_checked(release_core: Path, tmp_path: Path) -> None:
-    """The roots lie in `tests/`, so they name it; only the test set of the project is left out."""
-    probe = "tests/demo/src/test/java/shop/Probe.java"
+def test_a_project_below_a_tests_directory_has_no_production_source(
+    release_core: Path, tmp_path: Path
+) -> None:
+    """A limit: the collector judges the path from the repository root, so `tests/` makes every
+    file a test source and the run states that no production file is left (AD-4099)."""
     files = {
         "tests/demo/pom.xml": "",
         "tests/demo/src/main/java/shop/orders/Order.java": (
             "package shop.orders;\nimport shop.stock.Stock;\nclass Order {}\n"
         ),
         "tests/demo/src/main/java/shop/stock/Stock.java": STOCK_JAVA,
-        probe: "package shop;\nclass Probe {}\n",
     }
     write(tmp_path, files, rule=True)
-    found = frame(release_core, tmp_path)
-    assert scope(found)["roots"] == ["tests/demo/src/main/java/shop"], scope(found)
-    assert boundary(found) == "FAIL", found["rules"]
-    assert found["excluded_sources"] == [probe], found["excluded_sources"]
+    result = command(release_core, tmp_path, "--json")
+    assert "no .java files in the requested roots" in result.stdout + result.stderr, result
 
 
 USE = "import shop.stock.Stock;\nclass Use {}\n"
@@ -220,8 +220,6 @@ def declare(root: Path, files: dict[str, str], roots: list[str], namespace: str,
 @pytest.mark.parametrize(
     "folder",
     [
-        "src/jvmTest/java/shop/orders",
-        "src/test/java/shop/orders",
         "src/jvmMain/java/shop/orders/LoadTest",
         "src/jvmMain/java/shop/orders/fooTest",
         "src/latest/java/shop/orders",
@@ -229,13 +227,9 @@ def declare(root: Path, files: dict[str, str], roots: list[str], namespace: str,
         "lib/fooTest/java/shop/orders",
     ],
 )
-def test_a_declared_root_is_checked(
+def test_a_production_directory_with_a_test_like_name_is_checked(
     release_core: Path, tmp_path: Path, folder: str, how: str
 ) -> None:
-    """A root that lies in a test set names it, so its violation reads FAIL.
-
-    The other folders are production directories with a similar name: they stay FAIL too.
-    """
     use = f"{folder}/Use.java"
     package = folder.split("/java/", 1)[1].replace("/", ".")
     set_root = folder.split("/java/", 1)[0] + "/java/shop"
@@ -247,31 +241,26 @@ def test_a_declared_root_is_checked(
 
 
 @pytest.mark.parametrize("how", ["toml", "contract"])
-@pytest.mark.parametrize(
-    ("roots", "checked", "listed"),
-    [
-        (["src"], [], ["src/jvmTest/java/shop/orders/Use.java", "src/test/java/shop/Other.java"]),
-        (["."], [], ["src/jvmTest/java/shop/orders/Use.java", "src/test/java/shop/Other.java"]),
-        (
-            ["src/jvmMain/java", "src/jvmTest/java"],
-            ["src/jvmTest/java/shop/orders/Use.java"],
-            ["src/test/java/shop/Other.java"],
-        ),
-    ],
-)
-def test_a_wider_root_does_not_name_a_test_set(
-    release_core: Path,
-    tmp_path: Path,
-    roots: list[str],
-    checked: list[str],
-    listed: list[str],
-    how: str,
+@pytest.mark.parametrize("set_root", ["src/jvmTest/java/shop", "src/test/java/shop"])
+def test_a_declared_root_in_a_test_set_gives_no_production_file(
+    release_core: Path, tmp_path: Path, set_root: str, how: str
 ) -> None:
-    """Only a root at or inside the test set names it; `src` or `.` leave its files out.
+    """Verification checks production sources only (AD-4099): a declared test root is stated."""
+    use = f"{set_root}/orders/Use.java"
+    files = {**DECLARED, use: f"package shop.orders;\n{USE}"}
+    declare(tmp_path, files, sorted({MAIN, set_root}), "shop", how)
+    found = frame(release_core, tmp_path)
+    assert use in found["excluded_sources"], found["excluded_sources"]
+    assert boundary(found) == "PASS", found["rules"]
 
-    Java needs a namespace, so these roots give no package module names and the rule decides
-    nothing: the test checks which files the scan reads and which it states.
-    """
+
+@pytest.mark.parametrize("how", ["toml", "contract"])
+@pytest.mark.parametrize("roots", [["src"], ["."], ["src/jvmMain/java", "src/jvmTest/java"]])
+def test_every_root_reads_production_and_lists_the_test_files(
+    release_core: Path, tmp_path: Path, roots: list[str], how: str
+) -> None:
+    """Java needs a namespace, so these roots give no package module names and the rule decides
+    nothing: the test checks which files the scan states."""
     files = {
         **DECLARED,
         "src/jvmTest/java/shop/orders/Use.java": f"package shop.orders;\n{USE}",
@@ -279,9 +268,10 @@ def test_a_wider_root_does_not_name_a_test_set(
     }
     declare(tmp_path, files, roots, "app", how)
     found = frame(release_core, tmp_path)
-    assert found["excluded_sources"] == listed, found["excluded_sources"]
-    for path in checked:
-        assert path not in found["excluded_sources"]
+    assert found["excluded_sources"] == [
+        "src/jvmTest/java/shop/orders/Use.java",
+        "src/test/java/shop/Other.java",
+    ], found["excluded_sources"]
 
 
 SOURCES = {
