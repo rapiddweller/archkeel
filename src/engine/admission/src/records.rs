@@ -12,7 +12,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use archkeel_facts::envelope::{ConstructSupport, Facts, ResolutionFeature};
+use archkeel_facts::envelope::{ConstructSupport, Facts};
 use archkeel_facts::ids::EvidenceId;
 use archkeel_facts::vocab::{
     EvidenceClass, InventoryStatus, MemberKind, ResolutionDimension, Status,
@@ -23,10 +23,6 @@ use crate::bindings::Site;
 use crate::stored::{visit, Visitor};
 use crate::validate::{unique, Envelope};
 use crate::view::View;
-
-/// The feature under which a reply states script effects and their gaps (AD-688: the feature,
-/// which only a registered set can admit, is the condition; the profile adds nothing).
-const SCRIPT_FEATURE: ResolutionFeature = ResolutionFeature::ScriptGlobals;
 
 pub(crate) fn written_sites(facts: &Facts, envelope: &Envelope<'_>) -> Result<(), String> {
     let sites = facts
@@ -112,7 +108,6 @@ struct Pass<'a> {
     methods: HashMap<String, HashSet<String>>,
     inventories: Vec<Inventory>,
     imports: HashMap<String, (Option<String>, Option<String>)>,
-    effects: bool,
 }
 
 fn envelope_class(section: &Section, class: EvidenceClass) -> Result<(), String> {
@@ -184,7 +179,6 @@ impl Pass<'_> {
         self.index_attributes(view)?;
         self.fact_refs
             .extend(view.fact_ids.iter().map(|id| id.as_str().to_owned()));
-        self.effects |= view.kind == "script_namespace_effect";
         if view.kind == "method" {
             if let Some(parent) = view.data.lexical_parent_id {
                 let methods = self.methods.entry(parent.to_owned()).or_default();
@@ -426,9 +420,7 @@ impl Pass<'_> {
             {
                 self.envelope.pair_site(gap)?;
             } else {
-                let effects = self.envelope.features.contains(SCRIPT_FEATURE.as_str());
-                self.envelope
-                    .effect_gap(&view, sections, &self.places, effects)?;
+                self.envelope.effect_gap(&view)?;
             }
         }
         Ok(())
@@ -472,7 +464,6 @@ pub(crate) fn records(facts: &Facts, envelope: &Envelope<'_>) -> Result<(), Stri
         methods: HashMap::new(),
         inventories: Vec::new(),
         imports: HashMap::new(),
-        effects: false,
     };
     for (index, section) in facts.sections.iter().enumerate() {
         crate::record_identity::validate(section)?;
@@ -483,12 +474,6 @@ pub(crate) fn records(facts: &Facts, envelope: &Envelope<'_>) -> Result<(), Stri
         |id: &String| pass.places.contains_key(id) || envelope.file_ids.contains(id.as_str());
     if !pass.fact_refs.iter().all(known) {
         return Err("dangling source fact reference".to_owned());
-    }
-    if pass.effects && !envelope.features.contains(SCRIPT_FEATURE.as_str()) {
-        return Err(format!(
-            "script effects require the registered resolution feature {}",
-            SCRIPT_FEATURE.as_str()
-        ));
     }
     pass.member_inventories()?;
     pass.gaps(&facts.sections)?;

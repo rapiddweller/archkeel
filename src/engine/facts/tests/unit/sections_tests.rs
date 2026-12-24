@@ -55,7 +55,7 @@ fn each_dart_record_kind_decodes_and_encodes_equal() {
 
 #[test]
 fn each_typescript_record_kind_decodes_and_encodes_equal() {
-    assert!(round_trip("typescript.json") == 27);
+    assert!(round_trip("typescript.json") == 26);
 }
 
 #[test]

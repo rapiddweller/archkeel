@@ -72,7 +72,6 @@ fn access(record: &Record<ReferenceFact>) -> Result<(), String> {
         ReferenceFact::ValueReference(data) => (data.use_, Use::Value, Area::CallHierarchy),
         ReferenceFact::AttributeReference(data) => (data.use_, Use::Attribute, Area::CallHierarchy),
         ReferenceFact::SourceRole(data) => (data.use_, Use::SourceRole, Area::CallHierarchy),
-        ReferenceFact::ScriptNamespaceEffect(data) => (data.use_, Use::Value, Area::Source),
         ReferenceFact::Reference(_) | ReferenceFact::References(_) => return Ok(()),
     };
     if usage != expected {

@@ -5678,15 +5678,6 @@
           ]
         },
         {
-          "name": "ScriptNamespaceEffect",
-          "fields": [
-            {
-              "name": "value",
-              "type": "ReferenceData"
-            }
-          ]
-        },
-        {
           "name": "ValueReference",
           "fields": [
             {

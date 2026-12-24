@@ -3,19 +3,15 @@
 // SPDX-License-Identifier: MIT
 
 //! `validate_source_bindings` of `ir/facts_validation.py` (AD-346): each source record and its
-//! evidence belong to one observed module, a runtime-effect gap names its effect record, and a
+//! evidence belong to one observed module, an import resolution gap names its module, and a
 //! typed import target agrees with its import record.
-
-use std::collections::HashMap;
 
 use archkeel_facts::envelope::{FileFact, Target};
 use archkeel_facts::fields::Named;
-use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::EvidenceId;
-use archkeel_facts::vocab::{ResolutionDimension, Status};
-use archkeel_facts::{FactData, GapFact, Record, Section};
+use archkeel_facts::vocab::ResolutionDimension;
+use archkeel_facts::{GapFact, Record};
 
-use crate::stored::{visit, Visitor};
 use crate::validate::Envelope;
 use crate::view::View;
 
@@ -31,23 +27,6 @@ pub(crate) enum Site {
     Import,
     Record,
     RuntimeGap,
-}
-
-/// The module of a runtime-effect gap, bound to the effect record that the visit finds.
-struct Bound<'m, 'a, 'g> {
-    modules: &'m Envelope<'a>,
-    gap: &'m View<'g>,
-    script: bool,
-    module: Option<String>,
-}
-
-impl Visitor for Bound<'_, '_, '_> {
-    fn record<D: FactData>(&mut self, _: &Section, record: &Record<D>) -> Result<(), String> {
-        let effect = View::new(record);
-        let effect = self.script.then_some(&effect);
-        self.module = self.modules.gap_module(self.gap, effect);
-        Ok(())
-    }
 }
 
 impl<'a> Envelope<'a> {
@@ -129,7 +108,7 @@ impl<'a> Envelope<'a> {
     /// One record of a measured section: its module, its package, its identities and evidence.
     pub(crate) fn bind(&self, view: &View<'_>, site: Site) -> Result<(), String> {
         if view.kind == "source_resolution_gap" {
-            return match self.gap_module(view, None) {
+            return match self.gap_module(view) {
                 Some(_) => Ok(()),
                 None => Err("source resolution gap has no bound resolution dimension".to_owned()),
             };
@@ -168,9 +147,8 @@ impl<'a> Envelope<'a> {
         Ok(())
     }
 
-    /// `_resolution_gap_module`: the module of a witnessed resolution gap, or `None`. A
-    /// runtime-effect gap needs its effect record (`effect`).
-    fn gap_module(&self, gap: &View<'_>, effect: Option<&View<'_>>) -> Option<String> {
+    /// `_resolution_gap_module`: the module of a witnessed import resolution gap, or `None`.
+    fn gap_module(&self, gap: &View<'_>) -> Option<String> {
         let module = match gap.data.source_module {
             Some(value) => value?,
             None => gap.data.module??,
@@ -179,7 +157,7 @@ impl<'a> Envelope<'a> {
         let dimension = gap.data.resolution_dimension;
         let agrees = |value: Named<'_>| value.is_none_or(|value| value == Some(module));
         let witnessed = gap.kind == "source_resolution_gap"
-            && matches!(dimension, Some("imports" | "runtime_effects"))
+            && dimension == Some("imports")
             && agrees(gap.data.source_module)
             && agrees(gap.data.module)
             && gap.subjects == [module]
@@ -192,76 +170,17 @@ impl<'a> Envelope<'a> {
         if !witnessed {
             return None;
         }
-        if dimension == Some("runtime_effects") && !self.script_effect(gap, effect?, module, path) {
-            return None;
-        }
         Some(module.to_owned())
     }
 
-    /// `_script_effect_binding`: the gap and its `script_namespace_effect` name one location.
-    fn script_effect(&self, gap: &View<'_>, effect: &View<'_>, module: &str, path: &str) -> bool {
-        let typescript = [".js", ".ts", ".tsx"]
-            .iter()
-            .any(|suffix| path.ends_with(suffix));
-        let Some(location) = gap
-            .evidence_ids
-            .first()
-            .and_then(|id| self.evidence.get(id.as_str()))
-        else {
-            return false;
-        };
-        let at = [
-            Part::Text(module),
-            Part::Number(location.line),
-            Part::Number(location.column),
-        ];
-        typescript
-            && gap.fact_ids.len() == 1
-            && gap.evidence_ids.len() == 1
-            && effect.id == stable_id("TS_RUNTIME_EFFECT", &at)
-            && gap.id == stable_id("UNKNOWN_RUNTIME_EFFECT", &[Part::Text(effect.id)])
-            && effect.kind == "script_namespace_effect"
-            && effect.evidence_class == archkeel_facts::vocab::EvidenceClass::Fact
-            && effect.subjects == [module]
-            && effect.data.source_module == Some(Some(module))
-            && effect.data.source_scope == Some(module)
-            && effect.evidence_ids == gap.evidence_ids
-            && effect.data.expression == Some(location.excerpt.as_str())
-            && effect.data.status == Some(Status::Unresolved)
-            && effect
-                .data
-                .targets
-                .is_some_and(|targets| targets.is_empty())
-    }
-
-    /// A runtime-effect gap of the coverage is bound to its module and its effect record.
-    pub(crate) fn effect_gap(
-        &self,
-        gap: &View<'_>,
-        sections: &[Section],
-        places: &HashMap<String, (usize, usize)>,
-        script: bool,
-    ) -> Result<(), String> {
+    /// A runtime-effect gap of the coverage is bound to its module. No current collector writes
+    /// the script effect that a source resolution gap of this dimension needs, so `bind` refuses
+    /// that gap (AD-3081).
+    pub(crate) fn effect_gap(&self, gap: &View<'_>) -> Result<(), String> {
         if gap.data.resolution_dimension != Some("runtime_effects") {
             return Ok(());
         }
-        if gap.kind != "source_resolution_gap" {
-            return self.bind(gap, Site::RuntimeGap);
-        }
-        let mut bound = Bound {
-            modules: self,
-            gap,
-            script,
-            module: None,
-        };
-        if let Some((section, index)) = gap.fact_ids.first().and_then(|id| places.get(id.as_str()))
-        {
-            visit(&sections[*section], *index, *index + 1, &mut bound)?;
-        }
-        match bound.module {
-            Some(_) => Ok(()),
-            None => Err("source resolution gap has no bound resolution dimension".to_owned()),
-        }
+        self.bind(gap, Site::RuntimeGap)
     }
 
     /// A typed import target agrees with its import record and with the observed modules.

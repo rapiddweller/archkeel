@@ -487,30 +487,6 @@
        "demo.src.app_x2e_ts.work"
       ],
       "title": "value"
-     },
-     {
-      "area": "source",
-      "data": {
-       "expression": "global",
-       "source_module": "synth.gaps.src.layout_x2e_js",
-       "source_scope": "synth.gaps.src.layout_x2e_js",
-       "status": "unresolved",
-       "targets": [],
-       "use": "value"
-      },
-      "evidence_class": "FACT",
-      "evidence_ids": [
-       "EVD-c70b3b35e3d60164"
-      ],
-      "fact_ids": [],
-      "id": "TS_RUNTIME_EFFECT-f29b557545b1540b",
-      "kind": "script_namespace_effect",
-      "provenance": [],
-      "rule_ids": [],
-      "subjects": [
-       "synth.gaps.src.layout_x2e_js"
-      ],
-      "title": "Opaque script runtime effect"
      }
     ]
    },
