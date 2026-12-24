@@ -206,7 +206,8 @@ fn named_by<'m>(model: &Model, named: &Named<'m>) -> Vec<&'m Import> {
         .collect()
 }
 
-/// A typo in the dependency name must not prove absence (AD-1048).
+/// A typo in the dependency name must not prove absence (AD-1048), and nor can the one written
+/// form of a builtin that has several (#3085).
 pub(crate) fn dependency_named(
     model: &Model,
     rule: &ExternalDependencyScope,
@@ -225,11 +226,25 @@ pub(crate) fn dependency_named(
             );
         }
     }
-    (named.candidates.iter())
-        .any(|import| named.names(model, import))
-        .then_some(())
-        .ok_or_else(|| Cause::Receipt("the named package matches no import").into())
+    if !(named.candidates.iter()).any(|import| named.names(model, import)) {
+        return Err(Cause::Receipt("the named package matches no import").into());
+    }
+    // #3085: the frame proves the name as a builtin of a language that writes a builtin in more
+    // than one form, so the name alone cannot prove that the other forms are absent.
+    let several_forms = graph.evidence_all().into_iter().any(|part| {
+        part.observed().analysis().several_builtin_forms
+            && part.builtins().iter().any(|name| name == named.dependency)
+    });
+    if several_forms {
+        return Err(Cause::Receipt(SEVERAL_BUILTIN_FORMS).into());
+    }
+    Ok(())
 }
+
+/// The cause of #3085 for a person: what is missing, and that no rule form closes it today.
+const SEVERAL_BUILTIN_FORMS: &str = "the name is a built-in module of a language that writes such \
+     a module in more than one form, for example with the prefix `node:` or as a subpath; no rule \
+     form can show today that the other forms are absent (#3085)";
 
 /// The violations of an `external_dependency_scope` rule.
 pub(crate) fn dependency_scope(

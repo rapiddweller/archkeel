@@ -11,3 +11,10 @@ decision of 24 December 2026 for a rule without `ecosystem` whose name two ecosy
 names the field "ecosystem" as the way to make the rule exact."
 
 Proof: [test_analyzer.py](../../../tests/test_analyzer.py).
+
+Amended 2026-12-24 (#3085). The owner decided at 19:45: a dependency rule whose name the scan proves
+as a builtin of a language that writes a builtin in more than one form (TypeScript and JavaScript:
+`events` and `node:events`, `fs` and `fs/promises`) is never PASS. It reads UNKNOWN with the cause;
+FAIL stays FAIL. The facts vocabulary owns the property (`Language::several_builtin_forms`); Eval
+asks for it and names no language. Matching the written forms (the prefix `node:`, subpaths, npm
+packages of a builtin name) is the follow-up of #3085.

@@ -1014,6 +1014,20 @@ fn standard_rows() -> Vec<LanguageRow> {
         ["PASS", "FAIL", "UNKNOWN", "UNKNOWN", "PASS", "FAIL"],
         vec![
             ("python os (builtin, listed)", PYTHON, "os", Builtin, "pypi"),
+            (
+                "python os.path (builtin, listed)",
+                PYTHON,
+                "os.path",
+                Builtin,
+                "pypi",
+            ),
+            (
+                "python tempfile (builtin, listed)",
+                PYTHON,
+                "tempfile",
+                Builtin,
+                "pypi",
+            ),
             ("rust std (compiler site)", RUST, "std", External, "cargo"),
             ("rust core (compiler site)", RUST, "core", External, "cargo"),
             (
@@ -1024,13 +1038,6 @@ fn standard_rows() -> Vec<LanguageRow> {
                 "cargo",
             ),
             (
-                "typescript events (builtin)",
-                TYPESCRIPT,
-                "events",
-                Builtin,
-                "npm",
-            ),
-            (
                 "dart dart.core (builtin, listed)",
                 DART,
                 "dart.core",
@@ -1038,6 +1045,22 @@ fn standard_rows() -> Vec<LanguageRow> {
                 "pub",
             ),
         ],
+    )
+}
+
+/// A builtin of a language that writes a builtin in more than one form (#3085, owner decision
+/// of 24 December 2026, 19:45): never PASS, FAIL stays FAIL.
+fn several_forms_rows() -> Vec<LanguageRow> {
+    use Form::Builtin;
+    rows_of(
+        ["UNKNOWN", "FAIL", "UNKNOWN", "UNKNOWN", "UNKNOWN", "FAIL"],
+        vec![(
+            "typescript events (builtin)",
+            TYPESCRIPT,
+            "events",
+            Builtin,
+            "npm",
+        )],
     )
 }
 
@@ -1098,9 +1121,14 @@ fn unproven_rows() -> Vec<LanguageRow> {
 #[test]
 fn the_ecosystem_field_reads_the_proven_kind_of_an_import_in_each_language() {
     let mut wrong = Vec::new();
-    let groups = [standard_rows(), package_rows(), unproven_rows()];
+    let groups = [
+        standard_rows(),
+        several_forms_rows(),
+        package_rows(),
+        unproven_rows(),
+    ];
     let rows: Vec<LanguageRow> = groups.into_iter().flatten().collect();
-    assert_eq!(rows.len(), 12);
+    assert_eq!(rows.len(), 14);
     for row in rows {
         let values = [Some(row.standard.clone()), Some(json!(row.package)), None];
         let words: Vec<String> = (values.iter())
@@ -1159,3 +1187,6 @@ fn a_node_builtin_with_the_prefix_is_standard_for_the_complete_scope() {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+#[path = "builtin_forms_tests.rs"]
+mod builtin_forms_tests;

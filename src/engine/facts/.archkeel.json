@@ -4903,6 +4903,9 @@
           "name": "written_sites_required"
         },
         {
+          "name": "several_builtin_forms"
+        },
+        {
           "name": "public_symbols"
         },
         {
