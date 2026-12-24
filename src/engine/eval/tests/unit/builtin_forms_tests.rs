@@ -347,3 +347,32 @@ fn admission_refuses_a_builtin_list_for_a_language_with_one_form() {
     assert!(!typescript.facts.builtin_modules.is_empty());
     assert!(archkeel_admission::ingest_typed(typescript).is_ok());
 }
+
+/// Owner check of 24 December 2026, 20:55 (`scope_out` of probe 9): the sources use no library
+/// `serdex`, and only an npm package of the name lies outside them. The rule stays UNKNOWN, and
+/// its hold tells the user that the field `ecosystem` makes the rule exact.
+#[test]
+fn a_name_that_only_another_ecosystem_uses_names_the_field() {
+    let python = [
+        python_importing("zzz_other"),
+        typescript("other", "rs", "serdex", Form::External),
+    ];
+    let rust_in = StdPart {
+        imports: "zzz_other",
+        ..RUST_TEMPFILE
+    };
+    let rust = [rust_in, typescript("other", "py", "serdex", Form::External)];
+    for (side, allowed, parts) in [("python", "pyapp.a", &python), ("rust", "native.a", &rust)] {
+        let judged = judge_values("serdex", allowed, &[None], parts);
+        let (word, holds) = &judged[0];
+        println!("SCOPE-OUT-ROW {side} | {word}");
+        assert_eq!(word, "UNKNOWN", "{side}: {holds:?}");
+        assert!(
+            holds
+                .iter()
+                .any(|hold| hold.contains("without an ecosystem")
+                    && hold.contains("set the rule field `ecosystem`")),
+            "{side}: {holds:?}"
+        );
+    }
+}

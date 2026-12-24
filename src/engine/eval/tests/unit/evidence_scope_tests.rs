@@ -489,7 +489,20 @@ fn control_4_unauthorized_external_dependency_outside_allowed_sources_is_detecte
         false,
     );
     assert_eq!(verdict(&rust_outside, "NATIVE-EXT").0, "FAIL");
-    assert_eq!(verdict(&rust_outside, "EXT-SCOPE").0, "UNKNOWN");
+    // Only Cargo uses the name of the Python rule: the hold names the field `ecosystem` (#3070).
+    let (word, reason) = verdict(&rust_outside, "EXT-SCOPE");
+    assert_eq!(word, "UNKNOWN");
+    assert!(
+        matches!(
+            &reason,
+            Some(archkeel_model::Reason::NotComplete(
+                archkeel_model::Cause::EcosystemUnnamed(_)
+            ))
+        ),
+        "{reason:?}"
+    );
+    let text = reason.map(|reason| reason.to_string()).unwrap_or_default();
+    assert!(text.contains("set the rule field `ecosystem`"), "{text}");
 }
 
 #[test]

@@ -234,6 +234,11 @@ pub(crate) fn dependency_named(
         }
     }
     if !(named.candidates.iter()).any(|import| named.names(model, import)) {
+        // Only another ecosystem uses the name: the hold names the field that makes the rule exact.
+        let elsewhere = (named.seen.iter()).any(|one| !named.reads(one.ecosystem.family()));
+        if named.named.is_none() && elsewhere {
+            return Err(named.unnamed(model));
+        }
         return Err(Cause::Receipt("the named package matches no import").into());
     }
     if unobservable_builtin(graph, &named) {
