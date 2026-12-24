@@ -170,13 +170,13 @@ fn component_id(model: Option<&Model>, label: &str) -> Option<String> {
 fn detail(
     source: String,
     target: Option<String>,
-    cause: &'static str,
+    cause: impl Into<Cow<'static, str>>,
     evidence: &[String],
 ) -> ViolationDetail {
     ViolationDetail {
         source,
         target,
-        cause: Cow::Borrowed(cause),
+        cause: cause.into(),
         evidence: evidence.to_vec(),
         ..ViolationDetail::default()
     }
@@ -214,7 +214,7 @@ impl ViolationDetail {
         }
     }
 
-    fn cited(cause: &'static str, cited: &Cited) -> Self {
+    fn cited(cause: impl Into<Cow<'static, str>>, cited: &Cited) -> Self {
         let mut row = detail(
             cited.source_module().to_owned(),
             Some(cited.target_module().to_owned()),
@@ -385,10 +385,13 @@ impl ViolationDetail {
             Violation::Forbidden { cited, chain, .. } => Self::forbidden(cited, chain),
             Violation::OutsideScope {
                 cited, readings, ..
-            } => Self::cited("dependency outside scope", cited).open(readings),
+            } => Self::cited(open_rule::text("dependency outside scope", readings), cited),
             Violation::Undeclared {
                 cited, readings, ..
-            } => Self::cited("undeclared external dependency", cited).open(readings),
+            } => Self::cited(
+                open_rule::text("undeclared external dependency", readings),
+                cited,
+            ),
             Violation::Peer { cited, .. } => Self::cited("sibling isolation violation", cited),
             Violation::Unrequired {
                 cited,

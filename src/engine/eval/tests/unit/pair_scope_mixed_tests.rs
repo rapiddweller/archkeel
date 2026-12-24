@@ -821,16 +821,24 @@ fn readings_of(rules: Vec<serde_json::Value>, id: &str, parts: &[StdPart]) -> Ve
         .unwrap();
     let outcomes = crate::evaluate(&model, None);
     let outcome = crate::tree_tests::find(&outcomes, id).expect("the rule has an outcome");
-    outcome
+    let readings: Vec<Vec<Ecosystem>> = outcome
         .violations()
         .iter()
-        .map(|violation| match violation {
+        .filter_map(|violation| match violation {
             Violation::OutsideScope { readings, .. } | Violation::Undeclared { readings, .. } => {
-                readings.clone()
+                Some(readings.clone())
             }
-            other => panic!("{other:?}"),
+            _ => None,
         })
-        .collect()
+        .collect();
+    // Every finding of a scope rule is one of the two kinds.
+    assert_eq!(
+        readings.len(),
+        outcome.violations().len(),
+        "{:?}",
+        outcome.violations()
+    );
+    readings
 }
 
 /// #3055: Eval marks a finding of an open rule with the ecosystems that use the name, for both
