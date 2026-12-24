@@ -5,7 +5,7 @@
 //! The same import and coverage records feed the wire oracle and the typed reply.
 
 use archkeel_facts::envelope::validation::{InterfaceNeed, Registered};
-use archkeel_facts::envelope::{Evidence, Profile, SectionName, Validation};
+use archkeel_facts::envelope::{Evidence, Profile, ResolutionFeature, SectionName, Validation};
 use archkeel_facts::{GapFact, ImportFact, Record};
 use archkeel_wire::stream::{SectionSink, Tail};
 use serde::Serialize;
@@ -33,12 +33,15 @@ impl Place {
 }
 
 /// The import features that the registered set of the collector states.
-pub(crate) const NATIVE_IMPORTS: [&str; 4] = [
-    "literal-imports",
-    "relative-specifiers",
-    "node-builtins",
-    "local-runtime-closure",
-];
+pub(crate) fn native_imports() -> [&'static str; 4] {
+    [
+        ResolutionFeature::LiteralImports,
+        ResolutionFeature::RelativeSpecifiers,
+        ResolutionFeature::NodeBuiltins,
+        ResolutionFeature::LocalRuntimeClosure,
+    ]
+    .map(ResolutionFeature::as_str)
+}
 
 /// The static premise for the active resolver settings (AD-788, AD-876).
 pub(crate) fn premise(bundler: bool) -> &'static str {
@@ -50,16 +53,16 @@ pub(crate) fn premise(bundler: bool) -> &'static str {
 }
 
 /// The validation table of the collector (AD-688): the sections `imports` and `unknowns` with the
-/// four native import features, and optionally `bundler-mode-v1`. An interface statement needs
-/// no feature; the standard library is empty.
+/// four native import features, and optionally the bundler mode feature. An interface statement
+/// needs no feature; the standard library is empty.
 pub(crate) fn validation() -> Validation {
     use SectionName::{Calls, Imports, Symbols, Unknowns};
     Validation {
         // AD-3420: the declarations of the project compiler are an optional section of the reply.
         registered: vec![
-            Registered::of(&[Imports, Unknowns], &NATIVE_IMPORTS)
+            Registered::of(&[Imports, Unknowns], &native_imports())
                 .with_optional_sections(&[Symbols, Calls])
-                .with_optional_features(&["bundler-mode-v1"]),
+                .with_optional_features(&[ResolutionFeature::BundlerMode.as_str()]),
         ],
         interface: InterfaceNeed::Nothing,
         standard_library: Profile::TypeScript.as_str().to_owned(),

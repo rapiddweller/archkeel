@@ -6,8 +6,8 @@
 
 use archkeel_facts::envelope::validation::{InterfaceNeed, Registered};
 use archkeel_facts::envelope::{
-    Evidence, Input, LimitSupport, Profile, ProfileLimits, Provenance, Reply, Role, SectionName,
-    Validation,
+    Evidence, Input, LimitSupport, Profile, ProfileLimits, Provenance, Reply, ResolutionFeature,
+    Role, SectionName, Validation,
 };
 use archkeel_facts::protocol::Version;
 use archkeel_facts::request::RustRequest;
@@ -20,9 +20,9 @@ use crate::tree::Walked;
 use archkeel_source::SourceTree;
 
 const SECTIONS: [&str; 4] = ["imports", "symbols", "unknowns", "calls"];
-const FEATURES: [&str; 1] = ["rust-crate-edges"];
+const CRATE_EDGES: ResolutionFeature = ResolutionFeature::RustCrateEdges;
 /// The feature of the linked reply: each import names its item and its route (AD-604).
-const ROUTES_FEATURE: &str = "rust-item-routes-v2";
+const ROUTES_FEATURE: ResolutionFeature = ResolutionFeature::RustItemRoutes;
 /// The basis of the route proofs (AD-608, #1779): a compile error rules out a second binding of
 /// a name, so the scan reads code that rustc accepts. Every typed reply states it.
 const COMPILE_PREMISE: &str = "the Rust code compiles (rustc accepts it)";
@@ -39,12 +39,12 @@ const LOCK_PREMISE: &str = "the Rust code compiles (rustc accepts it); registry 
 /// reply states the routes (AD-604). The standard library is `std`, `core` and `alloc`.
 fn validation() -> Validation {
     use SectionName::{Calls, Imports, Symbols, Unknowns};
-    let features = [FEATURES[0], ROUTES_FEATURE];
+    let features = [CRATE_EDGES.as_str(), ROUTES_FEATURE.as_str()];
     Validation {
         registered: vec![Registered::of(&[Imports, Unknowns], &[])
             .with_optional_sections(&[Calls, Symbols])
             .with_optional_features(&features)],
-        interface: InterfaceNeed::Feature(ROUTES_FEATURE.to_owned()),
+        interface: InterfaceNeed::Feature(ROUTES_FEATURE.as_str().to_owned()),
         standard_library: Profile::Rust.as_str().to_owned(),
     }
 }
@@ -103,7 +103,7 @@ impl Collected {
             publication_surface: LimitSupport::Unsupported,
         });
         let features = &mut collection.capabilities.resolution_features;
-        features.push(ROUTES_FEATURE.to_owned());
+        features.push(ROUTES_FEATURE.as_str().to_owned());
         collection.written_sites = written_sites;
         collection.source_call_candidates = navigation;
         collection.coverage.source_call_limitations = limitations;
@@ -214,7 +214,7 @@ impl Builder {
             dirty: serde_json::to_value(&request.source.dirty).unwrap_or_default(),
             scope,
             sections: SECTIONS.to_vec(),
-            features: FEATURES.to_vec(),
+            features: vec![CRATE_EDGES.as_str()],
             constructs: Vec::new(),
             inputs: source.inputs(|path, digest, selected| Input {
                 path: path.to_owned(),

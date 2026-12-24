@@ -8,7 +8,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use archkeel_facts::envelope::CollectorFailure;
 use archkeel_facts::envelope::{
-    Evidence, ExcludedSource, FileFact, Input, Provenance, Role, SectionName,
+    Evidence, ExcludedSource, FileFact, Input, Provenance, ResolutionFeature, Role, SectionName,
 };
 use archkeel_facts::identity::module_identity;
 use archkeel_facts::ids::ModuleName;
@@ -333,9 +333,9 @@ pub(crate) fn gather(
     source_tree.measure_files(&mut files);
     files.sort_by(|a, b| a.rel_path.cmp(&b.rel_path));
     plan.selected_files = files.iter().map(|f| f.rel_path.clone()).collect();
-    let mut features = records::NATIVE_IMPORTS.to_vec();
+    let mut features = records::native_imports().to_vec();
     if scan.bundler {
-        features.push("bundler-mode-v1");
+        features.push(ResolutionFeature::BundlerMode.as_str());
     }
     let head = Head {
         provenance,
