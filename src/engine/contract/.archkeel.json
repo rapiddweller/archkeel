@@ -209,7 +209,7 @@
         },
         {
           "type": "ExternalDependencyScope",
-          "members": ["allowed_sources", "dependency", "exact_sources"]
+          "members": ["allowed_sources", "dependency", "ecosystem", "exact_sources"]
         },
         {
           "type": "ExternalUser",
@@ -992,6 +992,9 @@
         },
         {
           "name": "dependency"
+        },
+        {
+          "name": "ecosystem"
         },
         {
           "name": "exact_sources"
