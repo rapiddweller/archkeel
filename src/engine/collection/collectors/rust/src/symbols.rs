@@ -419,6 +419,7 @@ impl Builder {
                 receiver: false,
                 is_async: false,
                 is_test: false,
+                test_build: false,
                 body_end_line: None,
                 signature: None,
             };

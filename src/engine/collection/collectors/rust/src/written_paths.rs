@@ -25,6 +25,13 @@ pub(crate) struct Function<'a> {
     pub(crate) name: String,
 }
 
+impl Function<'_> {
+    /// A production build does not have this function. Another item can have its name there.
+    fn test_build_only(&self) -> bool {
+        self.module.test_build || self.definition.test_build
+    }
+}
+
 fn inherent_methods<'a>(module: &'a Module, call: &Call) -> Option<(Function<'a>, Function<'a>)> {
     let proof = call.self_method.as_ref()?;
     if module.gated || !module.scan.has_exact_item(&call.scope, &proof.type_name) {
@@ -252,9 +259,9 @@ fn target<'a, 'm>(
     if let Some(reason) = call.reason {
         return Err(reason);
     }
-    if source.is_none() {
+    let Some(source) = source else {
         return Err("The enclosing function has no unique unconditional definition");
-    }
+    };
     let missing = "The path does not name one unconditional function in this crate target";
     let local = if let [name] = &call.path[..] {
         functions
@@ -271,6 +278,9 @@ fn target<'a, 'm>(
             .and_then(|path| functions.get(&key(module, path)))
     };
     match local {
+        Some(function) if function.test_build_only() && !source.test_build_only() => {
+            Err("Only the test build has the function that the path names")
+        }
         Some(function) => Ok(function),
         None if through_dependency(module, call, uses, workspace) => Err(CROSS_CRATE),
         None => Err(missing),

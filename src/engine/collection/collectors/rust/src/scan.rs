@@ -73,6 +73,7 @@ pub(crate) fn scan_sources(
         },
     };
     visitor.walker.out.test_only = scope.excludes_file(&file.attrs);
+    visitor.walker.out.test_build = crate::attrs::test_build_only(&file.attrs);
     visitor.walker.out.gated_file = !gates::module_inert(&file.attrs, scope.code_index);
     visitor.walker.out.calls = calls::read(&visitor.walker.lines, scope, &file);
     let safety = path_safety::read(&file, scope);
@@ -374,6 +375,8 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
                         gates: (!self.walker.gates.gated())
                             .then(|| gates::module_cfg(&node.attrs))
                             .flatten(),
+                        test_build: crate::attrs::test_build_only(&node.attrs)
+                            || self.walker.gates.test_build(),
                         gate_site: self.walker.site(span),
                         starts: self.walker.inline_starts.clone(),
                         site,

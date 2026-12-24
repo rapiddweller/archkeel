@@ -281,6 +281,9 @@ project scan. Without rust-analyzer, a session lost each Rust link when the code
 4. **Compiler evidence stays first.** A site with a compiler fact or a compiler gap gets no written
    target. Item 5 of [AD-4411](ad-4411-keep-conflicting-rust-compiler-call-candidates.md) now applies
    only to a call without a written target.
+5. **A test function is no target of production code.** The code index reads `#[cfg(test)]` items as
+   code. A production build does not have them, and another item can have the same name there. So a
+   call links to such a function only when its caller is also in the test build only.
 
 No verdict changes: a verification scan has no code index, and its resolver is the same code.
 

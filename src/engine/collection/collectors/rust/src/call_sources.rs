@@ -15,6 +15,7 @@ use archkeel_facts::vocab::{Area, EvidenceClass, Status};
 use archkeel_facts::{CallFact, Record, SymbolFact};
 
 use crate::builder::Builder;
+use crate::calls::proven_target;
 use crate::site::Site;
 use crate::tree::Module;
 use crate::workspace::Workspace;
@@ -227,7 +228,7 @@ impl Builder {
         caller: Option<Endpoint>,
     ) {
         let found = names.resolve(call);
-        if cause == Gap::NoEvidence && names.witness(&found).is_some() {
+        if cause == Gap::NoEvidence && proven_target(names, call, &found).is_some() {
             self.call(names, call, &found);
         } else {
             self.unresolved_code_call(names.module, call, cause, caller);

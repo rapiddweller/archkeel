@@ -186,6 +186,11 @@ pub(crate) fn plain_test_cfg(attr: &Attribute) -> bool {
             .is_ok_and(|condition| condition == "test")
 }
 
+/// Whether only the test build has the item. A code index reads such an item as code.
+pub(crate) fn test_build_only(attrs: &[Attribute]) -> bool {
+    test_entry(attrs) || attrs.iter().any(plain_test_cfg)
+}
+
 /// A built-in test function attribute makes this function a harness entry point.
 pub(crate) fn test_entry(attrs: &[Attribute]) -> bool {
     attrs.iter().any(|attr| attr.path().is_ident("test"))

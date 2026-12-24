@@ -281,6 +281,13 @@ fn rust_code_index_keeps_test_and_macro_call_sites() {
         .any(|row| row.payload().data().compiler_target.is_some()));
 }
 
+#[test]
+fn a_code_index_without_a_compiler_keeps_the_written_link() {
+    let dir = scratch("call-index-no-compiler");
+    write_fixture(&dir);
+    assert_written_link_without_a_compiler(&code(&dir, None, &mut CargoMetadata::new()));
+}
+
 /// The written path proves one call without a compiler. Each other call names the missing fact.
 fn assert_written_link_without_a_compiler(facts: &Facts) {
     let (written, open): (Vec<_>, Vec<_>) = facts

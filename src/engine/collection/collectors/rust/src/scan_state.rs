@@ -77,6 +77,8 @@ pub(crate) struct Child {
     /// The declaration, or an inline module that holds it, may be removed by a `cfg` (AD-383).
     pub gated: bool,
     pub gates: Option<Vec<String>>,
+    /// Only the test build has the declaration.
+    pub test_build: bool,
     /// The module keyword identifies a gated item in compiler coverage.
     pub gate_site: Site,
     /// Line and column of each enclosing inline module and of the declaration, at the start of the item.
@@ -87,6 +89,8 @@ pub(crate) struct Child {
 #[derive(Debug, Default)]
 pub(crate) struct Scan {
     pub(crate) test_only: bool,
+    /// An inner attribute leaves the file to the test build.
+    pub(crate) test_build: bool,
     pub(crate) calls: Calls,
     pub references: Vec<Reference>,
     pub concerns: Vec<Concern>,

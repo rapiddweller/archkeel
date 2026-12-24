@@ -68,7 +68,7 @@ impl Builder {
         evidence_ids.extend(self.written_call(
             module,
             (&identity, call),
-            (names.witness(found), found.operation),
+            (proven_target(names, call, found), found.operation),
             &mut data,
         ));
         self.calls.push(Record {
@@ -91,17 +91,7 @@ impl Builder {
         data: &mut CallData,
     ) -> Option<EvidenceId> {
         let callee = call.callee.as_ref()?;
-        if let Some(target) = target.filter(|found| {
-            callee.line == call.site.line
-                && callee.end_line == call.site.line
-                && call_line_matches(&call.site.excerpt, callee.column, &callee.excerpt)
-                && operation_matches(
-                    operation,
-                    &callee.excerpt,
-                    (&data.expression, &data.source_scope, &module.target),
-                    &found.name,
-                )
-        }) {
+        if let Some(target) = target {
             let definition_id =
                 FactId::new(id(&target.module.module, &target.name, target.definition));
             let source_root = ModuleName::new(&module.target);
@@ -121,6 +111,26 @@ impl Builder {
         }
         Some(self.cite_span(&module.rel, callee))
     }
+}
+
+/// The witness of a call whose written operation names the target.
+pub(crate) fn proven_target<'r, 'a>(
+    names: &ModulePaths<'a>,
+    call: &Call,
+    found: &'r Resolution<'a>,
+) -> Option<&'r Function<'a>> {
+    let callee = call.callee.as_ref()?;
+    names.witness(found).filter(|target| {
+        callee.line == call.site.line
+            && callee.end_line == call.site.line
+            && call_line_matches(&call.site.excerpt, callee.column, &callee.excerpt)
+            && operation_matches(
+                found.operation,
+                &callee.excerpt,
+                (&call.expression, &found.owner, &names.module.target),
+                &target.name,
+            )
+    })
 }
 
 /// Open a call again when an analyzer contradicts its written path. The caller and the site stay.
