@@ -12,7 +12,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use archkeel_facts::envelope::{ConstructSupport, Facts};
+use archkeel_facts::envelope::{ConstructSupport, Facts, ResolutionFeature};
 use archkeel_facts::ids::EvidenceId;
 use archkeel_facts::vocab::{
     EvidenceClass, InventoryStatus, MemberKind, ResolutionDimension, Status,
@@ -26,7 +26,7 @@ use crate::view::View;
 
 /// The feature under which a reply states script effects and their gaps (AD-688: the feature,
 /// which only a registered set can admit, is the condition; the profile adds nothing).
-const SCRIPT_FEATURE: &str = "script-globals-v1";
+const SCRIPT_FEATURE: ResolutionFeature = ResolutionFeature::ScriptGlobals;
 
 pub(crate) fn written_sites(facts: &Facts, envelope: &Envelope<'_>) -> Result<(), String> {
     let sites = facts
@@ -425,7 +425,7 @@ impl Pass<'_> {
             {
                 self.envelope.pair_site(gap)?;
             } else {
-                let effects = self.envelope.features.contains(SCRIPT_FEATURE);
+                let effects = self.envelope.features.contains(SCRIPT_FEATURE.as_str());
                 self.envelope
                     .effect_gap(&view, sections, &self.places, effects)?;
             }
@@ -483,8 +483,11 @@ pub(crate) fn records(facts: &Facts, envelope: &Envelope<'_>) -> Result<(), Stri
     if !pass.fact_refs.iter().all(known) {
         return Err("dangling source fact reference".to_owned());
     }
-    if pass.effects && !envelope.features.contains(SCRIPT_FEATURE) {
-        return Err("script effects require the registered TypeScript script profile".to_owned());
+    if pass.effects && !envelope.features.contains(SCRIPT_FEATURE.as_str()) {
+        return Err(format!(
+            "script effects require the registered resolution feature {}",
+            SCRIPT_FEATURE.as_str()
+        ));
     }
     pass.member_inventories()?;
     pass.gaps(&facts.sections)?;

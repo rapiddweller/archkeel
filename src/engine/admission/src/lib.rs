@@ -16,7 +16,6 @@
 mod bindings;
 mod call_witnesses;
 mod decode;
-mod features;
 mod record_identity;
 mod records;
 #[cfg(test)]

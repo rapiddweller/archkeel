@@ -24,8 +24,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_facts::data::TrojanHorseForm;
 use archkeel_facts::envelope::{
-    ConstructSupport, Dirty, ExcludedSource, Facts, ProfileLimits, RequirementState, Role,
-    Runtime as RuntimeFact, ScopeStates, TargetSource,
+    ConstructSupport, Dirty, ExcludedSource, Facts, ProfileLimits, RequirementState,
+    ResolutionFeature, Role, Runtime as RuntimeFact, ScopeStates, TargetSource,
 };
 use archkeel_facts::profile_traits::{AnalysisCapabilities, Layout};
 use archkeel_facts::vocab::{Kind, ResolutionDimension};
@@ -146,7 +146,7 @@ impl Observed {
 /// The resolution feature after which the reference engine reads symbol-level selectors of one
 /// profile (`evaluate_source`: `dependency_symbols=True`). The core does not know the profile,
 /// so a reply with it leaves such a selector undecided.
-const SYMBOL_FEATURE: &str = "script-globals-v1";
+const SYMBOL_FEATURE: ResolutionFeature = ResolutionFeature::ScriptGlobals;
 
 /// How the collector runtime holds against its declared requirement.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -313,7 +313,7 @@ pub(crate) fn observed(
             .capabilities
             .resolution_features
             .iter()
-            .any(|feature| feature == SYMBOL_FEATURE),
+            .any(|feature| ResolutionFeature::parse(feature) == Some(SYMBOL_FEATURE)),
         inventory_complete: inventory_complete(facts),
         scope_states: facts.coverage.scope_states,
         analysis,

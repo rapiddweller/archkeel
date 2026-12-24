@@ -17,14 +17,14 @@ pub(crate) fn endpoints<'g>(
     gaps: &'g [ObservedPairGap],
     imports: &'g [Import],
     module_packages: &'g HashMap<&'g str, &'g str>,
-    is_rust_facade: bool,
+    static_facade: bool,
 ) -> impl Iterator<Item = (&'g str, &'g str)> {
     imports
         .iter()
         .filter_map(move |import| {
             let target = crate::edges::semantic_target(
                 import,
-                is_rust_facade,
+                static_facade,
                 crate::edges::ModulePackages::Indexed(module_packages),
             )?;
             Some((import.source_module(), target))
@@ -42,7 +42,7 @@ pub(crate) fn measure_module_cycles(
     modules: &Table<ModuleId, Module>,
     packages: &Table<PackageId, Package>,
     imports: &[Import],
-    is_rust_facade: bool,
+    static_facade: bool,
 ) {
     if gaps.is_empty() {
         return;
@@ -51,7 +51,7 @@ pub(crate) fn measure_module_cycles(
         .iter()
         .filter_map(|(_, module)| Some((module.name(), packages.get(module.package())?.name())))
         .collect();
-    let edges = endpoints(gaps, imports, &module_packages, is_rust_facade).collect();
+    let edges = endpoints(gaps, imports, &module_packages, static_facade).collect();
     let cycles = cycles(&edges, |name| {
         module_names.contains(name).then(|| name.to_owned())
     });

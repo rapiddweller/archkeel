@@ -104,6 +104,50 @@ closed! {
 }
 
 closed! {
+    /// A resolution feature whose claims Admission checks (AD-346, AD-688). A reply or a
+    /// registered set that names another feature is refused.
+    pub enum ResolutionFeature {
+        /// Static import statements.
+        StaticImports = "static-imports",
+        /// Imports of a literal specifier.
+        LiteralImports = "literal-imports",
+        /// Relative module specifiers.
+        RelativeSpecifiers = "relative-specifiers",
+        /// Built-in modules of Node.js.
+        NodeBuiltins = "node-builtins",
+        /// The closure of local runtime loads.
+        LocalRuntimeClosure = "local-runtime-closure",
+        /// Lexical declarations, member inventories and relationship sites for UML.
+        InnerUml = "inner-uml-v1",
+        /// Script globals and their effects; the symbol of each import (AD-688).
+        ScriptGlobals = "script-globals-v1",
+        /// The bundler module resolution mode.
+        BundlerMode = "bundler-mode-v1",
+        /// Dependency edges between crates.
+        RustCrateEdges = "rust-crate-edges",
+        /// The item and the publication route of each import, with separate named sites (AD-604).
+        RustItemRoutes = "rust-item-routes-v2",
+        /// The first form of `RustItemRoutes`, without separate named sites.
+        RustItemRoutesV1 = "rust-item-routes-v1",
+        /// The symbol and the route of each named import (AD-504).
+        ImportRoutes = "import-routes-v1",
+    }
+}
+
+impl ResolutionFeature {
+    /// The feature writes the symbol of each import, so a symbol statement can hold.
+    pub fn writes_import_symbols(self) -> bool {
+        matches!(
+            self,
+            Self::ScriptGlobals
+                | Self::ImportRoutes
+                | Self::RustItemRoutes
+                | Self::RustItemRoutesV1
+        )
+    }
+}
+
+closed! {
     /// The role of a digested input.
     pub enum Role {
         /// A file that the scan selects.

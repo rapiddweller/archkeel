@@ -138,18 +138,18 @@ impl ModulePackages<'_> {
     }
 }
 
-/// Resolve the authoritative target module of an import for intra-crate Rust module-cycle analysis.
+/// Resolve the authoritative target module of an import for module-cycle analysis.
 ///
-/// Only Rust `pub use` facade re-exports within the same crate are pure compile-time namespace
-/// visibility without runtime module initialization. For Python, TypeScript, Dart, and all
-/// cross-package imports, this returns `Some(import.target_module())` unchanged so genuine runtime
-/// import cycles and cross-component/cross-crate dependencies are never omitted.
+/// Only a facade re-export of a profile with `static_facade_reexports`, within one package, is
+/// compile-time namespace visibility without runtime module initialization. For every other
+/// import this returns `Some(import.target_module())` unchanged, so genuine runtime import cycles
+/// and cross-package dependencies are never omitted.
 pub(crate) fn semantic_target<'a>(
     import: &'a Import,
-    is_rust_facade: bool,
+    static_facade: bool,
     packages: ModulePackages<'_>,
 ) -> Option<&'a str> {
-    if !is_rust_facade {
+    if !static_facade {
         return Some(import.target_module());
     }
     let resolved_target = if import.route_complete() {
@@ -220,7 +220,7 @@ pub(crate) fn of_names(
     )
 }
 
-/// The module and package edges for cycle analysis, resolving intra-crate Rust facade re-exports
+/// The module and package edges for cycle analysis, resolving static facade re-exports
 /// deterministically via `semantic_target` without introducing a second graph engine.
 pub(crate) fn for_cycles(
     module_packages: &HashMap<&str, &str>,

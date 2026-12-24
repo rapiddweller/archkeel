@@ -4,7 +4,8 @@
 //! The closed envelope of a collector reply (AD-346).
 use crate::door::WrittenSites;
 pub use crate::envelope_vocab::{
-    ConstructSupport, Profile, ProtocolVersion, RequirementState, Role, SectionName,
+    ConstructSupport, Profile, ProtocolVersion, RequirementState, ResolutionFeature, Role,
+    SectionName,
 };
 use crate::identity::sha256_hex;
 use crate::ids::{EvidenceId, FactId, ModuleName, PackageName};

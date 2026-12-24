@@ -12,8 +12,8 @@
 use crate::requirement::Prepared;
 use archkeel_facts::envelope::validation::{versioned_owner, InterfaceNeed, Registered};
 use archkeel_facts::envelope::{
-    Adapter, ConstructSupport, Coverage, Evidence, Input, Profile, Provenance, Reply, Runtime,
-    SectionName, TargetSource, Validation,
+    Adapter, ConstructSupport, Coverage, Evidence, Input, Profile, Provenance, Reply,
+    ResolutionFeature, Runtime, SectionName, TargetSource, Validation,
 };
 use archkeel_facts::protocol::reply_version;
 use archkeel_facts::sections::SignalFact;
@@ -42,7 +42,7 @@ const SURVEY_SECTIONS: [&str; 7] = [
 
 /// The feature of the linked survey: it writes the symbol and the route of each named import
 /// (AD-504).
-const ROUTES_FEATURE: &str = "import-routes-v1";
+const ROUTES_FEATURE: ResolutionFeature = ResolutionFeature::ImportRoutes;
 
 /// The construct kinds of the survey in their order, after `assert` (AD-666, AD-680, AD-682,
 /// AD-684). The last one, `getattr`, comes with the section `typing_signals` (AD-686).
@@ -62,7 +62,7 @@ const LATER_CONSTRUCTS: [Construct; 4] = [
 /// target (`version`).
 fn validation(version: &str) -> Validation {
     use SectionName::{Calls, Constructs, Imports, References, Symbols, TypingSignals, Unknowns};
-    let routes = [ROUTES_FEATURE];
+    let routes = [ROUTES_FEATURE.as_str()];
     let survey = [Calls, Imports, References, Symbols, Unknowns];
     let with_constructs = [Calls, Constructs, Imports, References, Symbols, Unknowns];
     let either = [ConstructSupport::Supported, ConstructSupport::Partial];
@@ -101,7 +101,7 @@ fn validation(version: &str) -> Validation {
     registered.push(all);
     Validation {
         registered,
-        interface: InterfaceNeed::Feature(ROUTES_FEATURE.to_owned()),
+        interface: InterfaceNeed::Feature(ROUTES_FEATURE.as_str().to_owned()),
         standard_library: versioned_owner(Profile::Python.as_str(), version),
     }
 }
@@ -160,7 +160,7 @@ pub(crate) fn typed(
     facts.http_get_routes = http_get_routes;
     facts.source_call_candidates = candidates;
     let features = &mut facts.capabilities.resolution_features;
-    features.push(ROUTES_FEATURE.to_owned());
+    features.push(ROUTES_FEATURE.as_str().to_owned());
     Ok(reply)
 }
 
