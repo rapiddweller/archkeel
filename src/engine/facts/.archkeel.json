@@ -258,6 +258,10 @@
           "members": ["constructs", "resolution_features", "sections", "of"]
         },
         {
+          "type": "ResolutionFeature",
+          "members": ["RustItemRoutes", "RustItemRoutesV1", "ScriptGlobals", "as_str", "parse", "writes_import_symbols"]
+        },
+        {
           "type": "Registered",
           "projection": true,
           "members": ["named_features", "with_construct", "with_optional_features", "with_optional_sections"]
@@ -6231,6 +6235,36 @@
               }
             }
           ]
+        }
+      ]
+    },
+    {
+      "kind": "enumeration",
+      "name": "ResolutionFeature",
+      "binding": "native.archkeel_facts.envelope:ResolutionFeature",
+      "values": [
+        "StaticImports",
+        "LiteralImports",
+        "RelativeSpecifiers",
+        "NodeBuiltins",
+        "LocalRuntimeClosure",
+        "InnerUml",
+        "ScriptGlobals",
+        "BundlerMode",
+        "RustCrateEdges",
+        "RustItemRoutes",
+        "RustItemRoutesV1",
+        "ImportRoutes"
+      ],
+      "methods": [
+        {
+          "name": "as_str"
+        },
+        {
+          "name": "parse"
+        },
+        {
+          "name": "writes_import_symbols"
         }
       ]
     },

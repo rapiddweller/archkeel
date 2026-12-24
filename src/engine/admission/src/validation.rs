@@ -20,16 +20,19 @@ use std::collections::BTreeSet;
 use archkeel_facts::envelope::validation::{
     library_family, versioned_owner, InterfaceNeed, Registered,
 };
-use archkeel_facts::envelope::{Facts, LimitSupport, Validation};
-
-use crate::features::{known_feature, OLD_RUST_ROUTES, RUST_ROUTES_FEATURE, SYMBOL_FEATURES};
+use archkeel_facts::envelope::{Facts, LimitSupport, ResolutionFeature, Validation};
 
 /// The message of `evaluate_source` for a set that is not registered.
 pub(crate) const NOT_REGISTERED: &str = "source sections or resolution features are not registered";
 
 pub(crate) fn named_routes(facts: &Facts) -> bool {
     matches!(&facts.validation.interface,
-        InterfaceNeed::Feature(feature) if feature == RUST_ROUTES_FEATURE)
+        InterfaceNeed::Feature(feature)
+            if ResolutionFeature::parse(feature) == Some(ResolutionFeature::RustItemRoutes))
+}
+
+fn known_feature(feature: &str) -> bool {
+    ResolutionFeature::parse(feature).is_some()
 }
 
 /// The block keeps the minimum and admits the reply (`evaluate_source` checks the registered
@@ -52,7 +55,8 @@ fn symbols(facts: &Facts) -> Result<(), String> {
         .capabilities
         .resolution_features
         .iter()
-        .any(|feature| SYMBOL_FEATURES.contains(&feature.as_str()));
+        .filter_map(|feature| ResolutionFeature::parse(feature))
+        .any(ResolutionFeature::writes_import_symbols);
     if (limits.dependency_symbols == LimitSupport::Supported) == stated {
         Ok(())
     } else {
@@ -152,7 +156,11 @@ fn interface(facts: &Facts, block: &Validation) -> Result<(), String> {
         InterfaceNeed::Unsupported if supported => {
             Err("the collector makes no interface statement".to_owned())
         }
-        InterfaceNeed::Feature(feature) if supported && feature == OLD_RUST_ROUTES => {
+        InterfaceNeed::Feature(feature)
+            if supported
+                && ResolutionFeature::parse(feature)
+                    == Some(ResolutionFeature::RustItemRoutesV1) =>
+        {
             Err("the interface statement does not cover separate named sites".to_owned())
         }
         InterfaceNeed::Feature(feature) => {
