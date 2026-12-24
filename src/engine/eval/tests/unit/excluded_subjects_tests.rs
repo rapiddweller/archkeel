@@ -28,13 +28,6 @@ fn run(
     let archived = crate::tests::reply_or_refusal(|_| {}).expect("reply");
     let mut observed = archived.reply().clone();
     if let Some(name) = builtin {
-        observed
-            .facts
-            .evidence
-            .push(crate::evidence_scope_tests::evidence_for(
-                "EVD-builtin",
-                "src/main.ts",
-            ));
         let target = archkeel_facts::envelope::Target::Builtin {
             import_id: archkeel_facts::ids::FactId::new("IMP-builtin"),
             name: name.to_owned(),
