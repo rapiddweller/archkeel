@@ -376,3 +376,33 @@ fn a_name_that_only_another_ecosystem_uses_names_the_field() {
         );
     }
 }
+
+/// Owner decision of 24 December 2026, 21:10: a rule without any allowed source stays FAIL when any
+/// language uses the name, with or without a use in a second ecosystem. The contract refuses an
+/// empty `allowed_sources`, so the rule names a source that holds no module: it has no source
+/// ecosystem and reads every one.
+#[test]
+fn a_rule_without_an_allowed_source_fails_for_a_use_in_any_language() {
+    let typescript_only = [
+        typescript("lang", "py", "zzz_other", Form::External),
+        typescript("other", "rs", "serdex", Form::External),
+    ];
+    let python_and_typescript = [
+        python_importing("serdex"),
+        typescript("other", "rs", "serdex", Form::External),
+    ];
+    for (label, parts) in [
+        ("npm only", &typescript_only[..]),
+        ("pypi and npm", &python_and_typescript[..]),
+    ] {
+        let (word, holds) = judge_rules(
+            vec![scope_rule("serdex", &["zzz_none"])],
+            "SCOPE",
+            node("py"),
+            node("rs"),
+            parts,
+        );
+        println!("NO-SOURCE-ROW {label} | {word}");
+        assert_eq!(word, "FAIL", "{label}: {holds:?}");
+    }
+}
