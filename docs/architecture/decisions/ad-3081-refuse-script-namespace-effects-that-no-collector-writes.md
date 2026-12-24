@@ -1,6 +1,6 @@
 # AD-3081 Refuse script namespace effects that no collector writes
 
-**Status:** Proposed in #3081. The owner decides.
+**Status.** Accepted. Owner decision, 24 December 2026.
 
 **Problem.** Admission bound a runtime-effect source resolution gap to a
 `script_namespace_effect` record. It checked the suffix of the file
