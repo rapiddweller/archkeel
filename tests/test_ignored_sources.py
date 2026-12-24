@@ -200,3 +200,27 @@ def test_a_new_ignored_file_next_to_an_import_probe_changes_neither_key_nor_resu
     fresh = scan(release_core, root, cold)
     assert fresh.verdicts == before.verdicts
     assert fresh.receipt["evidence_key"] == before.receipt["evidence_key"]
+
+
+def test_a_tracked_link_keeps_its_stored_result_when_its_missing_target_appears_ignored(
+    release_core: Path, tmp_path: Path
+) -> None:
+    """Case B (#3013): a missing and an ignored link target are the same input.
+
+    A tracked link points to a missing file inside the repository, and Git ignores that path. The
+    target then appears with a forbidden import. The identity stays current, and a fresh scan gives
+    the stored result.
+    """
+    root, warm, cold = tmp_path / "repo", tmp_path / "warm", tmp_path / "cold"
+    root.mkdir()
+    target = "src/shop/domain/missing.py"
+    seed(root, target, {})
+    (root / "src/shop/domain/gen.py").symlink_to("missing.py")
+    git(root, "add", "src/shop/domain/gen.py")
+    git(root, "commit", "-qm", "link")
+    before = scan(release_core, root, warm)
+    (root / target).write_text(BAD)
+    assert identity_matches(release_core, root, warm, before.receipt)
+    fresh = scan(release_core, root, cold)
+    assert verdict(fresh, RULE) == verdict(before, RULE)
+    assert fresh.receipt["evidence_key"] == before.receipt["evidence_key"]
