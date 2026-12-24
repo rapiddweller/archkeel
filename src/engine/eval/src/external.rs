@@ -144,6 +144,14 @@ impl<'a> Named<'a> {
             })
     }
 
+    /// The ecosystems of the uses of an open name: a finding of this rule is in one of them.
+    fn readings(&self) -> Vec<Ecosystem> {
+        if self.definite() {
+            return Vec::new();
+        }
+        self.seen.iter().map(|one| one.ecosystem).collect()
+    }
+
     fn hold(&self, model: &Model) -> Option<Reason> {
         (!self.definite()).then(|| self.unnamed(model))
     }
@@ -250,7 +258,7 @@ pub(crate) fn dependency_scope(
     let mut violations: Vec<Violation> = imports
         .iter()
         .filter(|import| !allowed(import.source_module()))
-        .map(|import| Violation::outside_scope(id, named.dependency, import))
+        .map(|import| Violation::outside_scope(id, named.dependency, import, named.readings()))
         .collect();
     violations.sort_by(|a, b| a.id().cmp(b.id()));
     violations.dedup_by(|a, b| a.id() == b.id());
@@ -303,13 +311,12 @@ pub(crate) fn complete_scope(id: &str, rule: &SourceRule, model: &Model) -> Chec
         }
         // An open rule can mean this library: declared in one reading, not in another. The reading
         // that does not declare it has a violation (owner condition (b)), and the reason stays.
-        if let Some(named) = declared
+        let open_rule = declared
             .iter()
-            .find(|named| !named.definite() && named.may_name(model, import))
-        {
-            open.push(named);
-        }
-        violations.push(Violation::undeclared(id, source, root, import));
+            .find(|named| !named.definite() && named.may_name(model, import));
+        let readings = open_rule.map(|named| named.readings()).unwrap_or_default();
+        open.extend(open_rule);
+        violations.push(Violation::undeclared(id, source, root, import, readings));
     }
     violations.sort_by(|a, b| a.id().cmp(b.id()));
     violations.dedup_by(|a, b| a.id() == b.id());

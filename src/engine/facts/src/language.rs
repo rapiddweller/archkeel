@@ -79,6 +79,15 @@ impl Ecosystem {
     }
 }
 
+/// The value of the contract field `ecosystem` that names this ecosystem, as JSON: `"cargo"` or
+/// `{"standard":"python"}`. The serde attributes above are the one source of the words.
+impl std::fmt::Display for Ecosystem {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let value = serde_json::to_string(self).map_err(|_| std::fmt::Error)?;
+        formatter.write_str(&value)
+    }
+}
+
 impl Profile {
     /// The source language of the registered collector.
     pub fn language(self) -> Language {

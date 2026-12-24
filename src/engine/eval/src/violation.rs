@@ -6,6 +6,7 @@
 use crate::cited::Cited;
 use crate::requires_cause::RequiresCause;
 use archkeel_facts::identity::{stable_id, Part};
+use archkeel_facts::language::Ecosystem;
 use archkeel_model::{Import, Module, ModuleId, Reason};
 
 #[derive(Default)]
@@ -89,6 +90,9 @@ pub enum Violation {
         dependency: String,
         /// The import or module record that the violation cites.
         cited: Cited,
+        /// The ecosystems that use the name when the rule names none and two use it (#3055): the
+        /// finding is in one reading. Empty for a rule that names one library.
+        readings: Vec<Ecosystem>,
     },
     /// `complete_external_scope`: an import below `source` of an external `dependency` that no
     /// rule declares.
@@ -103,6 +107,9 @@ pub enum Violation {
         dependency: String,
         /// The import or module record that the violation cites.
         cited: Cited,
+        /// The ecosystems that use the name of an open scope rule that declares the import in one
+        /// reading only (#3055). Empty when no rule declares it.
+        readings: Vec<Ecosystem>,
     },
     /// `forbidden_dependency`: an import that the rule rejects.
     Forbidden {
@@ -369,7 +376,12 @@ impl Violation {
         }
     }
 
-    pub(crate) fn outside_scope(rule: &str, dependency: &str, import: &Import) -> Self {
+    pub(crate) fn outside_scope(
+        rule: &str,
+        dependency: &str,
+        import: &Import,
+        readings: Vec<Ecosystem>,
+    ) -> Self {
         let (id, rule, cited) = Cited::of(rule, import);
         let dependency = dependency.to_owned();
         Violation::OutsideScope {
@@ -377,10 +389,17 @@ impl Violation {
             rule,
             dependency,
             cited,
+            readings,
         }
     }
 
-    pub(crate) fn undeclared(rule: &str, source: &str, dependency: &str, import: &Import) -> Self {
+    pub(crate) fn undeclared(
+        rule: &str,
+        source: &str,
+        dependency: &str,
+        import: &Import,
+        readings: Vec<Ecosystem>,
+    ) -> Self {
         let (id, rule, cited) = Cited::of(rule, import);
         let (source, dependency) = (source.to_owned(), dependency.to_owned());
         Violation::Undeclared {
@@ -389,6 +408,7 @@ impl Violation {
             source,
             dependency,
             cited,
+            readings,
         }
     }
 

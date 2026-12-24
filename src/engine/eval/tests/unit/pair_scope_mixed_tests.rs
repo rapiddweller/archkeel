@@ -9,11 +9,13 @@ use archkeel_facts::data::GapData;
 use archkeel_facts::door::{Site, Use};
 use archkeel_facts::envelope::Profile;
 use archkeel_facts::ids::ModuleName;
+use archkeel_facts::language::Ecosystem;
 use archkeel_facts::sections::{GapFact, Section};
 use archkeel_facts::Record;
 use archkeel_model::{Graph, Model, Producer, Settings};
 
 use crate::standard_libraries::StandardLibraries;
+use crate::Violation;
 use serde_json::json;
 
 use crate::evidence_scope_tests::base_reply;
@@ -805,4 +807,63 @@ fn an_allowed_second_use_makes_the_name_open_and_the_other_reading_fail() {
         "{text}"
     );
     println!("ROW3-REASON {text}");
+}
+
+/// The readings of each finding of rule `id`: empty for a definite rule (#3055).
+fn readings_of(rules: Vec<serde_json::Value>, id: &str, parts: &[StdPart]) -> Vec<Vec<Ecosystem>> {
+    let mut root = node("sys");
+    root["rules"] = json!(rules);
+    let bytes = root.to_string().into_bytes();
+    let tree = tree(&[("", root), ("py", node("py")), ("rs", node("rs"))]).unwrap();
+    let graphs: Vec<Graph> = parts.iter().map(|part| std_part(part, &bytes)).collect();
+    let model = Model::of_directories(tree.comparison(), Graph::join(graphs).unwrap(), None)
+        .map_err(|error| error.1)
+        .unwrap();
+    let outcomes = crate::evaluate(&model, None);
+    let outcome = crate::tree_tests::find(&outcomes, id).expect("the rule has an outcome");
+    outcome
+        .violations()
+        .iter()
+        .map(|violation| match violation {
+            Violation::OutsideScope { readings, .. } | Violation::Undeclared { readings, .. } => {
+                readings.clone()
+            }
+            other => panic!("{other:?}"),
+        })
+        .collect()
+}
+
+/// #3055: Eval marks a finding of an open rule with the ecosystems that use the name, for both
+/// rule kinds; a finding of a definite rule has none, so its text stays.
+#[test]
+fn a_finding_carries_the_readings_only_when_its_rule_is_open() {
+    let open = vec![Ecosystem::Cargo, Ecosystem::PyPI];
+    let rust_ext = || StdPart {
+        imports: "ext_pkg",
+        ..RUST_TEMPFILE
+    };
+    let both = [rust_ext(), python_importing("ext_pkg")];
+    let scope = scope_rule("ext_pkg", &["pyapp.a"]);
+    assert_eq!(
+        readings_of(vec![scope.clone()], "SCOPE", &both),
+        vec![open.clone()]
+    );
+    let complete = rule("R", "complete_external_scope", json!({"source": "native"}));
+    assert_eq!(
+        readings_of(vec![complete.clone(), scope], "R", &both),
+        vec![open]
+    );
+    // The same name with the ecosystem named: definite, and the findings carry no readings.
+    let mut exact = scope_rule("ext_pkg", &["pyapp.a"]);
+    exact["ecosystem"] = json!("pypi");
+    assert_eq!(
+        readings_of(vec![complete.clone(), exact], "R", &both),
+        vec![Vec::<Ecosystem>::new()]
+    );
+    let mut cargo = scope_rule("ext_pkg", &["native.b"]);
+    cargo["ecosystem"] = json!("cargo");
+    assert_eq!(
+        readings_of(vec![cargo], "SCOPE", &both),
+        vec![Vec::<Ecosystem>::new()]
+    );
 }

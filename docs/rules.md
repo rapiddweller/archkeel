@@ -336,7 +336,8 @@ choose both rules if both matter. Known SCC contractions can shrink baselines.
 `npm`, `pub`, `maven` or `{"standard": "<language>"}`. Then only a library of exactly that
 ecosystem matches. Without the field, the rule reads the ecosystem of its sources. If the project
 uses the name in two ecosystems, the rule reads it in each ecosystem: never PASS; FAIL when one reading has a violation; UNKNOWN when none has.
-The reason names each use (#3055).
+The reason names each use (#3055). The text of such a FAIL, for `external_dependency_scope` and
+`complete_external_scope`, names the field `ecosystem` as the way to make the rule exact.
 
 An exception entry that no subject of its rule uses is a named defect
 ([AD-1070](architecture/decisions/ad-1070-an-exception-entry-that-no-subject-uses-is-a-named-gap.md)).

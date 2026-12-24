@@ -90,9 +90,8 @@ impl std::fmt::Display for UnnamedEcosystem {
             "; next: set the rule field `ecosystem` to the library that the rule means:",
         )?;
         for (index, used) in self.uses.iter().enumerate() {
-            let value = serde_json::to_string(&used.ecosystem).map_err(|_| std::fmt::Error)?;
             let separator = if index == 0 { " " } else { " or " };
-            write!(formatter, "{separator}{value}")?;
+            write!(formatter, "{separator}{}", used.ecosystem)?;
         }
         formatter.write_str(" (#3055)")
     }

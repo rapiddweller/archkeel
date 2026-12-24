@@ -11,6 +11,9 @@ use serde::Serialize;
 #[path = "refs.rs"]
 mod refs;
 
+const OPEN_OUTSIDE: &str = "dependency outside scope in one reading of a name that two ecosystems use; set the rule field `ecosystem` to make the rule exact";
+const OPEN_UNDECLARED: &str = "undeclared external dependency in one reading of a name that two ecosystems use; set the rule field `ecosystem` to make the rule exact";
+
 /// One violation row. `source` and `target` are the baseline key (AD-546):
 /// for a cycle the sorted members joined by ` -> ` and the first member, as before #1657. That
 /// text is no path; `members` and `path` (AD-786) name the set and the closed path of a cycle.
@@ -380,10 +383,15 @@ impl ViolationDetail {
             Violation::Limit(row) => Self::file_reading(row),
             Violation::SignatureMismatch(row) => Self::signature(row, model),
             Violation::Forbidden { cited, chain, .. } => Self::forbidden(cited, chain),
-            Violation::OutsideScope { cited, .. } => Self::cited("dependency outside scope", cited),
-            Violation::Undeclared { cited, .. } => {
-                Self::cited("undeclared external dependency", cited)
-            }
+            // An open rule (#3055) finds this in one reading of its name: the text names the way out.
+            Violation::OutsideScope {
+                cited, readings, ..
+            } if readings.is_empty() => Self::cited("dependency outside scope", cited),
+            Violation::OutsideScope { cited, .. } => Self::cited(OPEN_OUTSIDE, cited),
+            Violation::Undeclared {
+                cited, readings, ..
+            } if readings.is_empty() => Self::cited("undeclared external dependency", cited),
+            Violation::Undeclared { cited, .. } => Self::cited(OPEN_UNDECLARED, cited),
             Violation::Peer { cited, .. } => Self::cited("sibling isolation violation", cited),
             Violation::Unrequired {
                 cited,

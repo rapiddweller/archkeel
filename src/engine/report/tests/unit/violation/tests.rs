@@ -103,3 +103,43 @@ fn a_private_import_names_its_source_target_symbol_and_evidence() {
     let module = ViolationDetail::of(&private_import(None), Some(&model));
     assert_eq!(module.target.as_deref(), Some("app.impl"));
 }
+
+/// #3055, owner decision of 24 December 2026: a FAIL of an open rule names the field `ecosystem`
+/// as the way to make the rule exact. A FAIL of a definite rule keeps its text.
+#[test]
+fn a_finding_of_an_open_rule_names_the_ecosystem_field_and_a_definite_one_does_not() {
+    use archkeel_facts::language::Ecosystem;
+    let cited = || {
+        archkeel_eval::cited_testing::cited(
+            Some("IMP-1"),
+            ("native.a", "toml"),
+            (Some("COMP-RS"), None),
+            &["EVD-1"],
+        )
+    };
+    let outside = |readings: Vec<Ecosystem>| Violation::OutsideScope {
+        id: "VIO-1".to_owned(),
+        rule: "SCOPE".to_owned(),
+        dependency: "toml".to_owned(),
+        cited: cited(),
+        readings,
+    };
+    let undeclared = |readings: Vec<Ecosystem>| Violation::Undeclared {
+        id: "VIO-2".to_owned(),
+        rule: "R".to_owned(),
+        source: "native".to_owned(),
+        dependency: "toml".to_owned(),
+        cited: cited(),
+        readings,
+    };
+    let open = vec![Ecosystem::Cargo, Ecosystem::PyPI];
+    let cause = |violation: Violation| ViolationDetail::of(&violation, None).cause();
+    assert_eq!(cause(outside(vec![])), "dependency outside scope");
+    assert_eq!(cause(undeclared(vec![])), "undeclared external dependency");
+    let field = "set the rule field `ecosystem` to make the rule exact";
+    for text in [cause(outside(open.clone())), cause(undeclared(open))] {
+        assert!(text.ends_with(field), "{text}");
+    }
+    assert!(cause(outside(vec![Ecosystem::Cargo, Ecosystem::PyPI]))
+        .starts_with("dependency outside scope"));
+}

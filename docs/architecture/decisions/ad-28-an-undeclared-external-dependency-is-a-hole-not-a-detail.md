@@ -5,4 +5,9 @@ library to have declared external scope. Undeclared imports produce violations n
 Resolve the standard library from the interpreter, so reproducibility and comparability include that
 runtime input.
 
+Amended 2026-12-24 (#3055). An external library is its ecosystem and its name. The owner's
+decision of 24 December 2026 for a rule without `ecosystem` whose name two ecosystems use:
+"Never PASS; FAIL when one reading has a violation; UNKNOWN when none has. The message of the FAIL
+names the field "ecosystem" as the way to make the rule exact."
+
 Proof: [test_analyzer.py](../../../tests/test_analyzer.py).
