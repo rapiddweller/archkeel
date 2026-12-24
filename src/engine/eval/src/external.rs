@@ -23,7 +23,7 @@ use std::collections::HashSet;
 use archkeel_contract::{ExternalDependencyScope, Rule, SourceRule};
 use archkeel_facts::language::Ecosystem;
 use archkeel_model::{
-    in_scope, Cause, Import, Library, Model, NameUse, Reason, Resolved, UnnamedEcosystem,
+    in_scope, Cause, Graph, Import, Library, Model, NameUse, Reason, Resolved, UnnamedEcosystem,
 };
 
 use crate::selection::{unused_by_module, UnusedAllowance};
@@ -126,12 +126,19 @@ impl<'a> Named<'a> {
         self.named.is_some() || self.sources.len() <= 1 && self.seen.len() <= 1
     }
 
-    fn admits(&self, library: &Library) -> bool {
-        if let Some(named) = self.named {
-            return library.ecosystem() == named;
+    /// True when the rule can read a library of the package ecosystem `family`.
+    fn reads(&self, family: Ecosystem) -> bool {
+        match self.named {
+            Some(named) => named.family() == family,
+            None => self.sources.is_empty() || self.sources.contains(&family),
         }
-        let family = library.ecosystem().family();
-        self.sources.is_empty() || self.sources.contains(&family)
+    }
+
+    fn admits(&self, library: &Library) -> bool {
+        match self.named {
+            Some(named) => library.ecosystem() == named,
+            None => self.reads(library.ecosystem().family()),
+        }
     }
 
     /// True when the import names this dependency in the ecosystem of the sources of the rule.
@@ -229,16 +236,30 @@ pub(crate) fn dependency_named(
     if !(named.candidates.iter()).any(|import| named.names(model, import)) {
         return Err(Cause::Receipt("the named package matches no import").into());
     }
-    // #3085: the frame proves the name as a builtin of a language that writes a builtin in more
-    // than one form, so the name alone cannot prove that the other forms are absent.
-    let several_forms = graph.evidence_all().into_iter().any(|part| {
-        part.observed().analysis().several_builtin_forms
-            && part.builtins().iter().any(|name| name == named.dependency)
-    });
-    if several_forms {
+    if unobservable_builtin(graph, named.dependency, |ecosystem| named.reads(ecosystem)) {
         return Err(Cause::Receipt(SEVERAL_BUILTIN_FORMS).into());
     }
     Ok(())
+}
+
+/// #3085 (owner decisions of 24 December 2026, 19:45 and 20:00): whether `dependency` can be a
+/// builtin with several written forms in a part whose package ecosystem the rule `reads`. One
+/// written name cannot prove that the other forms are absent. A part of such a language without
+/// the compiler's list cannot rule it out either (Q20). The general rule for unobservable targets
+/// (#3088) can take this check over.
+fn unobservable_builtin(
+    graph: &Graph,
+    dependency: &str,
+    reads: impl Fn(Ecosystem) -> bool,
+) -> bool {
+    graph.evidence_all().into_iter().any(|part| {
+        let observed = part.observed();
+        let analysis = observed.analysis();
+        let listed = part.builtin_modules();
+        analysis.several_builtin_forms
+            && reads(Ecosystem::of(analysis.language))
+            && (listed.is_empty() || listed.iter().any(|name| name == dependency))
+    })
 }
 
 /// The cause of #3085 for a person: what is missing, and that no rule form closes it today.

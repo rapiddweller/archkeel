@@ -1176,6 +1176,9 @@
         },
         {
           "name": "excluded_modules"
+        },
+        {
+          "name": "builtin_modules"
         }
       ]
     },
@@ -3399,7 +3402,8 @@
             "sections",
             "source",
             "validation",
-            "written_sites"
+            "written_sites",
+            "builtin_modules"
           ]
         },
         {

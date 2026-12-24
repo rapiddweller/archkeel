@@ -2,8 +2,9 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! #3085, owner decision of 24 December 2026, 19:45: a dependency rule whose name the frame proves
-//! as a builtin of a language with several written forms of a builtin is never PASS. FAIL stays.
+//! #3085, owner decisions of 24 December 2026, 19:45 and 20:00: a dependency rule that names a
+//! builtin of a language with several written forms of a builtin is never PASS. FAIL stays. The
+//! name is a builtin when the compiler's list of the part names it (`builtin_modules`).
 //!
 //! Each case joins two TypeScript parts: `lang` holds the allowed source `lang.a`, `other` lies
 //! outside the sources. The words are written before the run: no field, `{"standard":
@@ -28,6 +29,7 @@ fn typescript(
         form,
         unread: false,
         ghost: false,
+        listed: Listed::Compiler,
     }
 }
 
@@ -41,28 +43,21 @@ type Case = (
     [&'static str; 3],
 );
 
-fn judge_case(
+/// The word and the holds of rule `SCOPE` over `allowed` with each value of `values`.
+fn judge_values(
     rule: &str,
-    inside: (&'static str, Form),
-    outside: (&'static str, Form),
+    allowed: &str,
+    values: &[Option<serde_json::Value>],
+    parts: &[StdPart],
 ) -> Vec<(String, Vec<String>)> {
-    let parts = [
-        typescript("lang", "py", inside.0, inside.1),
-        typescript("other", "rs", outside.0, outside.1),
-    ];
-    let values = [
-        None,
-        Some(json!({"standard": "typescript"})),
-        Some(json!("npm")),
-    ];
     (values.iter())
         .map(|value| {
-            let mut scope = scope_rule(rule, &["lang.a"]);
+            let mut scope = scope_rule(rule, &[allowed]);
             if let Some(value) = value {
                 scope["ecosystem"] = value.clone();
             }
             let judged = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                judge_rules(vec![scope], "SCOPE", node("py"), node("rs"), &parts)
+                judge_rules(vec![scope], "SCOPE", node("py"), node("rs"), parts)
             }));
             judged.map_or_else(
                 |_| ("PANIC".to_owned(), Vec::new()),
@@ -70,6 +65,37 @@ fn judge_case(
             )
         })
         .collect()
+}
+
+fn typescript_values() -> [Option<serde_json::Value>; 3] {
+    [
+        None,
+        Some(json!({"standard": "typescript"})),
+        Some(json!("npm")),
+    ]
+}
+
+fn judge_case(
+    rule: &str,
+    inside: (&'static str, Form),
+    outside: (&'static str, Form),
+    listed: Listed,
+) -> Vec<(String, Vec<String>)> {
+    let parts = [
+        StdPart {
+            listed,
+            ..typescript("lang", "py", inside.0, inside.1)
+        },
+        StdPart {
+            listed,
+            ..typescript("other", "rs", outside.0, outside.1)
+        },
+    ];
+    judge_values(rule, "lang.a", &typescript_values(), &parts)
+}
+
+fn words(judged: &[(String, Vec<String>)]) -> Vec<&str> {
+    judged.iter().map(|(word, _)| word.as_str()).collect()
 }
 
 fn cases() -> Vec<Case> {
@@ -127,6 +153,29 @@ fn cases() -> Vec<Case> {
             ("events", External),
             ["FAIL", "UNKNOWN", "FAIL"],
         ),
+        // d3 of the review: no import proves the name as a builtin, the compiler's list does.
+        (
+            "d3 npm events in, node:events out",
+            "events",
+            ("events", External),
+            ("node:events", Builtin),
+            ["UNKNOWN", "UNKNOWN", "UNKNOWN"],
+        ),
+        // An installed npm package with a builtin name, and no builtin import at all.
+        (
+            "punycode npm in, other out",
+            "punycode",
+            ("punycode", External),
+            ("zzz_other", External),
+            ["UNKNOWN", "UNKNOWN", "UNKNOWN"],
+        ),
+        (
+            "buffer npm in, npm out",
+            "buffer",
+            ("buffer", External),
+            ("buffer", External),
+            ["FAIL", "UNKNOWN", "FAIL"],
+        ),
         // Controls: a package that is no builtin keeps PASS and FAIL.
         (
             "control foo in, other name out",
@@ -153,10 +202,10 @@ fn cases() -> Vec<Case> {
     ]
 }
 
-/// The words of the field values in the order of `judge_case`.
+/// The words of the field values in the order of `typescript_values`.
 const VALUES: [&str; 3] = ["none", "standard", "npm"];
 
-/// The cases whose UNKNOWN comes from #3085: without the change each read PASS. Their holds must
+/// The cases whose UNKNOWN comes from #3085: without the list each reads PASS. Their holds must
 /// name the cause, and no hold of the cause may advise a value of `ecosystem`.
 const BY_THE_CHANGE: &[(&str, &str)] = &[
     ("A events, node:events out", "none"),
@@ -167,12 +216,21 @@ const BY_THE_CHANGE: &[(&str, &str)] = &[
     ("B fs, node:fs/promises out", "standard"),
     ("C npm in, builtin out", "npm"),
     ("C builtin in, npm out", "standard"),
+    ("d3 npm events in, node:events out", "none"),
+    ("d3 npm events in, node:events out", "npm"),
+    ("punycode npm in, other out", "none"),
+    ("punycode npm in, other out", "npm"),
 ];
+
+/// True when one of the holds is the #3085 cause.
+fn forms_cause(holds: &[String]) -> bool {
+    holds.iter().any(|hold| hold.contains("more than one form"))
+}
 
 fn cause_problems(label: &str, judged: &[(String, Vec<String>)]) -> Vec<String> {
     let mut problems = Vec::new();
     for ((word, holds), value) in judged.iter().zip(VALUES) {
-        let forms = holds.iter().any(|hold| hold.contains("more than one form"));
+        let forms = forms_cause(holds);
         if BY_THE_CHANGE.contains(&(label, value)) && !(word == "UNKNOWN" && forms) {
             problems.push(format!(
                 "{label} {value}: {word} without the #3085 cause: {holds:?}"
@@ -191,18 +249,101 @@ fn cause_problems(label: &str, judged: &[(String, Vec<String>)]) -> Vec<String> 
 fn a_builtin_with_several_written_forms_never_proves_that_its_other_forms_are_absent() {
     let mut wrong = Vec::new();
     let all = cases();
-    assert_eq!(all.len(), 10);
+    assert_eq!(all.len(), 13);
     for (label, rule, inside, outside, expected) in all {
-        let judged = judge_case(rule, inside, outside);
-        let words: Vec<&str> = judged.iter().map(|(word, _)| word.as_str()).collect();
+        let judged = judge_case(rule, inside, outside, Listed::Compiler);
+        let found = words(&judged);
         println!(
             "FORMS-ROW {label} | none {} | standard {} | npm {}",
-            words[0], words[1], words[2]
+            found[0], found[1], found[2]
         );
-        if words != expected {
-            wrong.push(format!("{label}: {words:?}, expected {expected:?}"));
+        if found != expected {
+            wrong.push(format!("{label}: {found:?}, expected {expected:?}"));
         }
         wrong.extend(cause_problems(label, &judged));
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// The direction (owner condition of 20:00): the list only turns a PASS into UNKNOWN. Against
+/// the reading without a listed name, no word becomes PASS and each FAIL stays FAIL.
+#[test]
+fn the_builtin_list_never_makes_a_verdict_stronger() {
+    let (mut wrong, mut weakened, mut fails) = (Vec::new(), 0, 0);
+    for (label, rule, inside, outside, _) in cases() {
+        let listed = judge_case(rule, inside, outside, Listed::Compiler);
+        let unlisted = judge_case(rule, inside, outside, Listed::Unrelated);
+        for ((with, without), value) in words(&listed).iter().zip(words(&unlisted)).zip(VALUES) {
+            println!("DIRECTION-ROW {label} {value} | unlisted {without} | listed {with}");
+            fails += usize::from(without == "FAIL");
+            match (without, *with) {
+                (before, after) if before == after => {}
+                ("PASS", "UNKNOWN") => weakened += 1,
+                (before, after) => wrong.push(format!("{label} {value}: {before} -> {after}")),
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert!(
+        weakened >= 8 && fails >= 8,
+        "weakened {weakened}, FAIL {fails}"
+    );
+}
+
+/// Q20: a TypeScript reply without the compiler's list cannot show that a name is no builtin.
+#[test]
+fn a_missing_builtin_list_never_proves_that_a_name_is_no_builtin() {
+    let inside = ("foo", Form::External);
+    let outside = ("zzz_other", Form::External);
+    let listed = judge_case("foo", inside, outside, Listed::Compiler);
+    assert_eq!(words(&listed), ["PASS", "UNKNOWN", "PASS"]);
+    let missing = judge_case("foo", inside, outside, Listed::Missing);
+    assert_eq!(words(&missing), ["UNKNOWN", "UNKNOWN", "UNKNOWN"]);
+    assert!(
+        forms_cause(&missing[0].1) && forms_cause(&missing[2].1),
+        "{missing:?}"
+    );
+}
+
+/// Scope of the hold (lead condition 4): a rule that cannot read a TypeScript library gets no
+/// hold, although a TypeScript part imports the builtin `events` outside its sources.
+#[test]
+fn the_hold_applies_only_where_the_rule_reads_the_language() {
+    let typescript_out = typescript("other", "rs", "events", Form::Builtin);
+    // Python sources import the PyPI package `events`.
+    let python = [python_importing("events"), typescript_out];
+    let pypi = judge_values("events", "pyapp.a", &[Some(json!("pypi"))], &python);
+    println!("SCOPE-ROW python sources, pypi | {}", pypi[0].0);
+    assert_eq!(words(&pypi), ["PASS"], "{pypi:?}");
+    // Rust sources use the crate `events`; the TypeScript part lies under `py`.
+    let rust_in = StdPart {
+        imports: "events",
+        ..RUST_TEMPFILE
+    };
+    let rust = [rust_in, typescript("other", "py", "events", Form::Builtin)];
+    let values = [Some(json!("cargo")), Some(json!("npm"))];
+    let judged = judge_values("events", "native.a", &values, &rust);
+    println!(
+        "SCOPE-ROW rust sources | cargo {} | npm {}",
+        judged[0].0, judged[1].0
+    );
+    assert_eq!(judged[0].0, "PASS", "{judged:?}");
+    // Control: the same system read as npm is no PASS.
+    assert_ne!(judged[1].0, "PASS", "{judged:?}");
+}
+
+/// Admission (owner condition of 20:00): only a language with several written forms of a builtin
+/// can state the list.
+#[test]
+fn admission_refuses_a_builtin_list_for_a_language_with_one_form() {
+    let mut python = std_reply(&python_importing("toml"));
+    python.facts.builtin_modules = vec!["events".to_owned()];
+    let refused = archkeel_admission::ingest_typed(python).map(|_| ());
+    assert_eq!(
+        refused,
+        Err("builtin modules for a language with one written form of a builtin".to_owned())
+    );
+    let typescript = std_reply(&typescript("lang", "py", "foo", Form::External));
+    assert!(!typescript.facts.builtin_modules.is_empty());
+    assert!(archkeel_admission::ingest_typed(typescript).is_ok());
 }

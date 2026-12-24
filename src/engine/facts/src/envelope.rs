@@ -149,6 +149,10 @@ object! {
         /// Namespace package names found by the linked resolver.
         #[serde(skip)]
         pub namespace_packages: Vec<String>,
+        /// The built-in modules of the language in each written form, as the linked compiler
+        /// knows them (#3085). Only a language with several such forms states them.
+        #[serde(skip)]
+        pub builtin_modules: Vec<String>,
         /// Files that the linked collector assigns to another module (AD-468).
         #[serde(skip)]
         pub owned_files: Vec<OwnedFile>,
@@ -194,26 +198,6 @@ object! {
     }
 }
 
-/// An excluded file and the module identity the linked collector assigns to its path.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ExcludedSource {
-    /// The repository-relative path.
-    pub path: String,
-    /// None when the collector cannot name a module for this path.
-    pub module: Option<ModuleName>,
-}
-
-/// A selected file with no module of its own: its facts belong to `owner` (AD-468).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct OwnedFile {
-    /// The path of the file, relative to the root.
-    pub rel_path: String,
-    /// The module that holds it.
-    pub module: ModuleName,
-    /// The module that owns the facts of the file.
-    pub owner: ModuleName,
-}
-
 // Keep declaration order for serde to write the same sorted keys as the Python reply.
 object! {
     /// The adapter that wrote the reply.
@@ -251,7 +235,9 @@ pub struct Runtime {
 mod target_source;
 pub use target_source::TargetSource;
 mod limits;
-pub use limits::{CollectionState, LimitSupport, ProfileLimits, ScopeStates};
+pub use limits::{
+    CollectionState, ExcludedSource, LimitSupport, OwnedFile, ProfileLimits, ScopeStates,
+};
 pub mod validation;
 pub use validation::Validation;
 

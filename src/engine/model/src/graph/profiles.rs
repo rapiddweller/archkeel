@@ -143,6 +143,12 @@ impl Graph {
         Some(Library::new(ecosystem, name))
     }
 
+    /// The built-in modules of the language of this part in each written form, as the linked
+    /// compiler states them; empty when no producer stated them (#3085).
+    pub fn builtin_modules(&self) -> &[String] {
+        &self.observed.builtin_modules
+    }
+
     /// Each module that a part left out of its scan, with the builtin import names of that part.
     pub fn excluded_modules(&self) -> Vec<(&str, &[String])> {
         self.evidence_all()

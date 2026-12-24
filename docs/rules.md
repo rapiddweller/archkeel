@@ -343,11 +343,12 @@ make the rule exact. A rule whose sources have two languages is open also when o
 the name.
 
 A TypeScript or JavaScript builtin has more than one written form: `events` and `node:events`,
-`fs` and `fs/promises`. A rule whose name the scan proves as such a builtin is never PASS, with and
-without `ecosystem`: the name cannot show that the other forms are absent. It reads UNKNOWN with
-this cause; FAIL stays FAIL (#3085, owner decision of 24 December 2026, 19:45). No rule form closes
-it today. A name that the scan does not prove as a builtin, for example an installed npm package
-`events` beside `node:events`, is not covered yet (#3085).
+`fs` and `fs/promises`. A rule that names such a builtin is never PASS when it can read a
+TypeScript library: the name cannot show that the other forms are absent. It reads UNKNOWN with
+this cause; FAIL stays FAIL (#3085, owner decisions of 24 December 2026, 19:45 and 20:00). The
+builtin list of the TypeScript compiler decides which names are builtins, also when only an npm
+package of the name is imported. A rule with `ecosystem` `pypi` or `cargo`, or with sources in
+another language only, is not affected. No rule form closes it today.
 
 An exception entry that no subject of its rule uses is a named defect
 ([AD-1070](architecture/decisions/ad-1070-an-exception-entry-that-no-subject-uses-is-a-named-gap.md)).

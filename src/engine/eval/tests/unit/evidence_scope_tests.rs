@@ -39,6 +39,22 @@ pub(super) struct RustOpts {
     pub(super) ext_from_rust: bool,
 }
 
+/// A part of the builtin list of the TypeScript compiler (`tsrs_core::node_core_modules`).
+const NODE_BUILTINS: &[&str] = &[
+    "buffer",
+    "events",
+    "fs",
+    "fs/promises",
+    "node:buffer",
+    "node:events",
+    "node:fs",
+    "node:fs/promises",
+    "node:path",
+    "node:punycode",
+    "path",
+    "punycode",
+];
+
 pub(super) fn base_reply(
     profile: Profile,
     root_scope: &str,
@@ -50,6 +66,13 @@ pub(super) fn base_reply(
         .clone();
     let template_file = reply.facts.files[0].clone();
     reply.facts.profile = profile;
+    // A reply of the linked TypeScript collector states the compiler's builtin list (#3085).
+    if profile.language().several_builtin_forms() {
+        reply.facts.builtin_modules = NODE_BUILTINS
+            .iter()
+            .map(|name| (*name).to_owned())
+            .collect();
+    }
     reply.facts.adapter.name = profile.as_str().to_owned();
     reply.facts.source.scope = vec![format!("{root_scope}/**")];
     reply.facts.profile_limits = Some(ProfileLimits {

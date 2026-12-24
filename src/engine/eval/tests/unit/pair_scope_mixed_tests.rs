@@ -119,6 +119,19 @@ struct StdPart {
     /// A use of the name comes from a module that the part does not list: the Python import, or a
     /// second Rust written site beside the one of the listed module.
     ghost: bool,
+    /// The builtin list that the reply states (#3085).
+    listed: Listed,
+}
+
+/// The builtin list of a reply of a language with several written forms of a builtin.
+#[derive(Clone, Copy)]
+enum Listed {
+    /// The list of `base_reply`, as the TypeScript collector states it.
+    Compiler,
+    /// No list: a reply that did not come from the linked compiler.
+    Missing,
+    /// A list without the name of any rule of the tests: the reading before #3085.
+    Unrelated,
 }
 
 #[derive(Clone, Copy)]
@@ -147,6 +160,11 @@ fn std_reply(part: &StdPart) -> archkeel_facts::envelope::Reply {
         ],
     );
     reply.facts.validation.standard_library = part.key.to_owned();
+    match part.listed {
+        Listed::Compiler => {}
+        Listed::Missing => reply.facts.builtin_modules.clear(),
+        Listed::Unrelated => reply.facts.builtin_modules = vec!["zzz_unrelated".to_owned()],
+    }
     // A Rust reply reads its imports from the compiler's written sites, not from the import section.
     if let Some(written) = &mut reply.facts.written_sites {
         let sources = if part.ghost {
@@ -232,6 +250,7 @@ const RUST_TEMPFILE: StdPart = StdPart {
     form: Form::External,
     unread: false,
     ghost: false,
+    listed: Listed::Compiler,
 };
 
 fn python_importing(package: &'static str) -> StdPart {
@@ -246,6 +265,7 @@ fn python_importing(package: &'static str) -> StdPart {
         form: Form::External,
         unread: false,
         ghost: false,
+        listed: Listed::Compiler,
     }
 }
 
@@ -960,6 +980,7 @@ fn language_part(language: &Language, imports: &'static str, form: Form) -> StdP
         form,
         unread: false,
         ghost: false,
+        listed: Listed::Compiler,
     }
 }
 
