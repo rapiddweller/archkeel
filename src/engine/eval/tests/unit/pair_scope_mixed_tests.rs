@@ -633,3 +633,21 @@ fn a_named_ecosystem_without_a_subject_is_unknown() {
         );
     }
 }
+
+/// #3055: sources that select no module name no ecosystem. One use of the name decides the library;
+/// a second ecosystem of the name keeps the rule open.
+#[test]
+fn a_rule_whose_sources_have_no_language_reads_the_one_use_of_its_name() {
+    let scope = scope_rule("tempfile", &["native.none"]);
+    let rust_only = [RUST_TEMPFILE, python_importing("ext_pkg")];
+    let (word, holds) = judge_rules(vec![scope.clone()], "SCOPE", node("py"), node("rs"), &rust_only);
+    assert_eq!(word, "FAIL", "{holds:?}");
+    let python = StdPart {
+        form: Form::Builtin,
+        ..python_importing("tempfile")
+    };
+    let both = [RUST_TEMPFILE, python];
+    let (word, holds) = judge_rules(vec![scope], "SCOPE", node("py"), node("rs"), &both);
+    assert_eq!(word, "UNKNOWN", "{holds:?}");
+    assert!(holds.iter().any(|reason| unnamed(reason, "tempfile")), "{holds:?}");
+}

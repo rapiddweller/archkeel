@@ -111,10 +111,11 @@ impl<'a> Named<'a> {
         }
     }
 
-    /// True when the rule names one library: it names the ecosystem, or its sources have one
-    /// ecosystem and the project uses the name in at most one (owner condition (b)).
+    /// True when the rule names one library: it names the ecosystem, or its sources have at most
+    /// one ecosystem and the project uses the name in at most one (owner condition (b)). Sources
+    /// without a language name no ecosystem, so only the uses can make the name ambiguous.
     fn definite(&self) -> bool {
-        self.named.is_some() || self.sources.len() == 1 && self.seen.len() <= 1
+        self.named.is_some() || self.sources.len() <= 1 && self.seen.len() <= 1
     }
 
     fn admits(&self, library: &Library) -> bool {
