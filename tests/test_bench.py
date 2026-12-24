@@ -166,10 +166,11 @@ def server(answers: list[Reply], scans: list[tuple[object, object]]) -> tuple[To
 PENDING = Reply("Snapshot pending: scan runs", None)
 
 
-def test_the_definition_goes_out_at_once_and_the_start_up_scan_is_read_while_it_waits() -> None:
+def test_the_definition_goes_out_at_once_and_a_read_beside_it_keeps_the_start_up_scan() -> None:
     tool, asked = server(
         [PENDING, PENDING, Reply(None, {"items": [1, 2]}), Reply(None, [1])],
-        [(RUNNING, None), (None, START_LAST), (None, CODE_LAST)],
+        # The start-up scan runs, then the code-index scan runs while `last` holds the start-up.
+        [(RUNNING, None), (RUNNING, None), (CODE_LAST, START_LAST), (None, CODE_LAST)],
     )
     record = Session("archkeel", "cold", 1)
     asyncio.run(explore(tool, lambda: 1.5, "name", record))
@@ -179,6 +180,7 @@ def test_the_definition_goes_out_at_once_and_the_start_up_scan_is_read_while_it_
         "definition",
         "session_info",
         "definition",
+        "session_info",
         "calls",
         "session_info",
     ]
@@ -190,7 +192,7 @@ def test_a_start_up_scan_replaced_before_any_read_is_not_captured() -> None:
     tool, asked = server([Reply(None, [1]), Reply(None, [1])], [(None, CODE_LAST)])
     record = Session("httpx", "cold", 1)
     asyncio.run(explore(tool, lambda: 0.5, "name", record))
-    assert asked == ["definition", "calls", "session_info"]
+    assert asked == ["definition", "session_info", "calls", "session_info"]
     assert (record.start, record.code) == (None, reading(CODE_LAST))
     assert cells([dataclasses.replace(record, initialize=0.1)])[8:10] == ["not captured"] * 2
 
@@ -233,7 +235,7 @@ def test_a_refusal_ends_the_session_at_once() -> None:
     tool, asked = server([Reply("config: no contract found", None)], [(None, START_LAST)])
     record = Session("httpx", "cold", 1)
     asyncio.run(explore(tool, lambda: 0.5, "name", record))
-    assert asked == ["definition"]
+    assert asked.count("definition") == 1 and "calls" not in asked
     assert (record.refused, record.refusal) == ("definition", "config: no contract found")
     assert (record.definition, record.caller) == (None, None)
 
@@ -244,7 +246,7 @@ def test_a_refusal_of_the_caller_question_keeps_the_earlier_values() -> None:
     )
     record = Session("httpx", "warm", 2)
     asyncio.run(explore(tool, lambda: 0.7, "name", record))
-    assert asked == ["definition", "session_info", "definition", "calls"]
+    assert asked == ["definition", "session_info", "definition", "session_info", "calls"]
     assert (record.definition, record.start, record.refused) == (
         0.7,
         reading(START_LAST),

@@ -155,13 +155,15 @@ class Refused(Exception):
 async def first_answer(
     ask: Callable[[float], Awaitable[Reply]],
     since: Callable[[], float],
-    pending: Callable[[], Awaitable[None]] | None = None,
+    alongside: Callable[[], None] | None = None,
 ) -> Reply | None:
     """Ask until the first answer; None after 300 s. A refusal raises `Refused` at once.
 
-    `pending` runs during the wait before each new question, so it does not delay the question.
+    `alongside` starts work beside each question; the question does not wait for it.
     """
     while since() < LIMIT:
+        if alongside is not None:
+            alongside()
         try:
             reply = await ask(max(1.0, LIMIT - since()))
         except TimeoutError:
@@ -170,10 +172,7 @@ async def first_answer(
             return reply
         if PENDING not in reply.error:
             raise Refused(reply.error[:300])
-        if pending is None:
-            await asyncio.sleep(RETRY_SECONDS)
-        else:
-            await asyncio.gather(pending(), asyncio.sleep(RETRY_SECONDS))
+        await asyncio.sleep(RETRY_SECONDS)
     return None
 
 
@@ -218,6 +217,7 @@ class ScanReader:
     def __init__(self, info: Callable[[float], Awaitable[Reply]], record: Session) -> None:
         self._info = info
         self._record = record
+        self._peek: asyncio.Task[None] | None = None
 
     async def _timings(self) -> Mapping[str, object] | None:
         reply = await self._info(LIMIT)
@@ -239,11 +239,24 @@ class ScanReader:
         else:
             self._record.start = reading(scan, outcome)
 
-    async def peek(self) -> None:
-        """Keep `last` when no scan runs. While queries wait, only the start-up scan can finish."""
+    def peek(self) -> None:
+        """Start one read of `last` beside a question, unless a read is still in flight.
+
+        `last` changes only when a scan finishes. While the code-index scan of the first query
+        runs, `last` still holds the start-up scan, so a read beside the question keeps it.
+        """
+        if self._peek is None or self._peek.done():
+            self._peek = asyncio.create_task(self._read_last())
+
+    async def _read_last(self) -> None:
         timings = await self._timings()
-        if timings is not None and timings["running"] is None and timings["last"] is not None:
+        if timings is not None and timings["last"] is not None:
             self._keep(timings["last"])
+
+    async def drain(self) -> None:
+        """Wait for the read in flight; call it after the answer is timed."""
+        if self._peek is not None:
+            await self._peek
 
     async def settle(self, since: Callable[[], float]) -> None:
         """Ask until no scan runs, then keep `last`; a scan past the limit is kept as RUNNING."""
@@ -285,21 +298,22 @@ async def explore(tool: Tool, since: Callable[[], float], name: str, record: Ses
     """Ask the definition right after initialize, then the caller; read the scans on the way.
 
     The times are end to end: the definition question goes out at once and is asked again while
-    the snapshot is pending, as in the earlier runs. The start-up scan is read during these waits,
-    because the scan of the first code query replaces it in `last`. A later query does not replace
-    `last`, so the code-query scan is read after the caller answer. A refusal or a step without an
-    answer ends the session.
+    the snapshot is pending, as in the earlier runs. Beside each definition question, one read of
+    `last` keeps the start-up scan, because the scan of the first code query replaces it. A later
+    query does not replace `last`, so the code-query scan is read after the caller answer. A
+    refusal or a step without an answer ends the session.
     """
     reader = ScanReader(tool("session_info", {}), record)
 
     async def answer(
-        arguments: dict[str, str], pending: Callable[[], Awaitable[None]] | None = None
+        arguments: dict[str, str], alongside: Callable[[], None] | None = None
     ) -> tuple[float, int] | None:
-        reply = await first_answer(tool("code_search", arguments), since, pending)
+        reply = await first_answer(tool("code_search", arguments), since, alongside)
         return None if reply is None else (since(), hits(name, reply.content))
 
     try:
         definition = await answer({"text": name}, reader.peek)
+        await reader.drain()
         if definition is None:
             return
         record.definition, record.definition_hits = definition

@@ -12,10 +12,14 @@ questions and reads the stage times from `session_info` `scan_timings` (issue #3
 the questions are end to end: seconds from the start of the server process to the answer. The
 bench takes no other time of its own.
 
-`scan_timings.last` holds one scan only. The default start makes the start-up scan. The first
-`code_search` makes the code-index scan, and that scan replaces `last`. A later query does not
-replace `last`. So the bench reads the start-up scan while the definition question waits, and the
-code-index scan after the caller answer. No read delays a question.
+`scan_timings.last` holds one scan only, and it changes only when a scan finishes. The default
+start makes the start-up scan. The first `code_search` makes the code-index scan, and that scan
+replaces `last` when it finishes. A later query does not replace `last`. So the bench sends one
+`session_info` beside each definition question and keeps the start-up scan from `last`. It reads
+the code-index scan after the caller answer. No question waits for a read.
+
+Warning: each read is work for the server. One `session_info` took about a quarter of a second on
+the ArchKeel repository. The bench keeps at most one read in flight, beside the definition question.
 
 ```mermaid
 sequenceDiagram
@@ -24,9 +28,12 @@ sequenceDiagram
     B->>S: initialize
     Note right of B: Initialize
     loop while the answer is "Snapshot pending"
-        B->>S: code_search {"text": name}
-        B->>S: session_info, during the 0.2 s wait
-        Note right of B: no scan runs: keep last (the start-up scan)
+        par
+            B->>S: code_search {"text": name}
+        and
+            B->>S: session_info (at most one in flight)
+            Note right of B: last is the start-up scan: keep it
+        end
     end
     Note right of B: First definition
     B->>S: code_search {"text": name, "scope": "calls"}
@@ -53,13 +60,13 @@ sequenceDiagram
 
 The bench tells the two scans apart by the `layer` of their `samples`. The code-index scan has a
 `code` or `base_discovery` layer, or two `identity` checks. The start-up scan has one `identity`
-check and the Verification Base. While the definition question waits, the server refuses code
-queries, so only the start-up scan can finish.
+check and the Verification Base.
 
 - `null` means "the stage did not run". It never means 0 s. The row shows `not run`.
 - No code-index scan seen: the first code query reused the index. The code-query columns show `not run`.
 - Start-up scan not seen before the code-index scan replaced it: the start columns show `not captured`.
-  This happens when the first definition question gets an answer without a wait.
+  This happens when no read beside the definition question came between the end of the start-up
+  scan and the end of the code-index scan.
 - `last.error` names an unreadable timing line: `timings unreadable`. `last.outcome` `failed`: `scan failed`.
 - A scan that still runs after 300 s: `no answer`.
 - A commit without `scan_timings` shows `not available`.
