@@ -866,4 +866,11 @@ fn a_finding_carries_the_readings_only_when_its_rule_is_open() {
         readings_of(vec![cargo], "SCOPE", &both),
         vec![Vec::<Ecosystem>::new()]
     );
+    // Sources of two languages, and only Cargo uses the name: still open, with the one use.
+    let joined = [RUST_TOML, python_importing("tempfile")];
+    let scope = scope_rule("toml", &["pyapp", "native.b"]);
+    assert_eq!(
+        readings_of(vec![scope], "SCOPE", &joined),
+        vec![vec![Ecosystem::Cargo]]
+    );
 }

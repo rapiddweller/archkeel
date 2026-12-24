@@ -7,12 +7,12 @@
 use archkeel_eval::{Cited, CycleStep, EvidenceOrigin, RequiresCause, Violation};
 use archkeel_model::Model;
 use serde::Serialize;
+use std::borrow::Cow;
 
+#[path = "open_rule.rs"]
+mod open_rule;
 #[path = "refs.rs"]
 mod refs;
-
-const OPEN_OUTSIDE: &str = "dependency outside scope in one reading of a name that two ecosystems use; set the rule field `ecosystem` to make the rule exact";
-const OPEN_UNDECLARED: &str = "undeclared external dependency in one reading of a name that two ecosystems use; set the rule field `ecosystem` to make the rule exact";
 
 /// One violation row. `source` and `target` are the baseline key (AD-546):
 /// for a cycle the sorted members joined by ` -> ` and the first member, as before #1657. That
@@ -35,7 +35,7 @@ pub(crate) struct ViolationDetail {
     evidence_origin: FindingOrigin,
     source: String,
     target: Option<String>,
-    cause: &'static str,
+    cause: Cow<'static, str>,
     evidence: Vec<String>,
     /// The measured value of a limit violation, with its metric, unit, maximum and scope.
     #[serde(flatten, skip_serializing_if = "Option::is_none")]
@@ -111,8 +111,8 @@ impl ViolationDetail {
     pub(crate) fn ends(&self) -> (&str, Option<&str>) {
         (&self.source, self.target.as_deref())
     }
-    pub(crate) fn cause(&self) -> &'static str {
-        self.cause
+    pub(crate) fn cause(&self) -> &str {
+        &self.cause
     }
     pub(crate) fn requires_cause(&self) -> Option<&RequiresCause> {
         self.requires_cause.as_ref()
@@ -176,7 +176,7 @@ fn detail(
     ViolationDetail {
         source,
         target,
-        cause,
+        cause: Cow::Borrowed(cause),
         evidence: evidence.to_vec(),
         ..ViolationDetail::default()
     }
@@ -262,7 +262,7 @@ impl ViolationDetail {
         Self {
             source: cycle.members.join(" -> "),
             target: cycle.members.first().cloned(),
-            cause: "dependency cycle",
+            cause: Cow::Borrowed("dependency cycle"),
             evidence: cycle.evidence.clone(),
             fact_ids: cycle.facts.clone(),
             evidence_origin: match cycle.evidence_origin() {
@@ -383,15 +383,12 @@ impl ViolationDetail {
             Violation::Limit(row) => Self::file_reading(row),
             Violation::SignatureMismatch(row) => Self::signature(row, model),
             Violation::Forbidden { cited, chain, .. } => Self::forbidden(cited, chain),
-            // An open rule (#3055) finds this in one reading of its name: the text names the way out.
             Violation::OutsideScope {
                 cited, readings, ..
-            } if readings.is_empty() => Self::cited("dependency outside scope", cited),
-            Violation::OutsideScope { cited, .. } => Self::cited(OPEN_OUTSIDE, cited),
+            } => Self::cited("dependency outside scope", cited).open(readings),
             Violation::Undeclared {
                 cited, readings, ..
-            } if readings.is_empty() => Self::cited("undeclared external dependency", cited),
-            Violation::Undeclared { cited, .. } => Self::cited(OPEN_UNDECLARED, cited),
+            } => Self::cited("undeclared external dependency", cited).open(readings),
             Violation::Peer { cited, .. } => Self::cited("sibling isolation violation", cited),
             Violation::Unrequired {
                 cited,

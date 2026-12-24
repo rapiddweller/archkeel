@@ -337,7 +337,10 @@ choose both rules if both matter. Known SCC contractions can shrink baselines.
 ecosystem matches. Without the field, the rule reads the ecosystem of its sources. If the project
 uses the name in two ecosystems, the rule reads it in each ecosystem: never PASS; FAIL when one reading has a violation; UNKNOWN when none has.
 The reason names each use (#3055). The text of such a FAIL, for `external_dependency_scope` and
-`complete_external_scope`, names the field `ecosystem` as the way to make the rule exact.
+`complete_external_scope`, says that the rule does not name its library, names the uses in the
+values of the field (for example `"cargo", "pypi"`), and names the field `ecosystem` as the way to
+make the rule exact. A rule whose sources have two languages is open also when one ecosystem uses
+the name.
 
 An exception entry that no subject of its rule uses is a named defect
 ([AD-1070](architecture/decisions/ad-1070-an-exception-entry-that-no-subject-uses-is-a-named-gap.md)).
