@@ -44,7 +44,8 @@ fn run(rule: Value, excluded: Option<&str>) -> (Vec<(String, &'static str)>, Vec
         .iter()
         .find(|rule| archkeel_contract::head_of(rule).id().as_text() == id)
         .expect("rule");
-    let (state, _) = crate::proof::Scope::of(&model).rule_state(&model, contract_rule, true);
+    let reads = crate::gap_effects::reads_edges_or_code(&model, contract_rule);
+    let (state, _) = crate::proof::Scope::of(&model).rule_state(&model, contract_rule, reads);
     holds.extend(state);
     let verdicts = outcomes
         .iter()
@@ -87,7 +88,9 @@ fn only_the_cause_changes(rule: Value, excluded: &str, expected: Option<Cause>) 
                 after_holds.contains(&Reason::NotComplete(cause.clone())),
                 "{after_holds:?}"
             );
-            if cause != Cause::NoRuleSubjects(id.clone()) {
+            if cause == Cause::NoRuleSubjects(id.clone()) {
+                assert!(!after_holds.contains(&only), "{after_holds:?}");
+            } else {
                 assert!(!after_holds.contains(&none), "{after_holds:?}");
             }
         }
