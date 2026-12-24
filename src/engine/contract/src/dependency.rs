@@ -238,7 +238,11 @@ fn ecosystem(item: &Object, label: &str) -> Parsed<Option<Ecosystem>> {
         None | Some(Json::Null) => return Ok(None),
         Some(Json::Text(word)) => serde_json::Value::String(word.clone()),
         Some(Json::Object(object)) => match crate::json::entries(object).collect::<Vec<_>>()[..] {
-            [(key, Json::Text(language))] => serde_json::json!({ key: language }),
+            [(key, Json::Text(language))] => {
+                let mut standard = serde_json::Map::new();
+                standard.insert(key.to_owned(), serde_json::Value::String(language.clone()));
+                serde_json::Value::Object(standard)
+            }
             _ => serde_json::Value::Null,
         },
         Some(_) => serde_json::Value::Null,

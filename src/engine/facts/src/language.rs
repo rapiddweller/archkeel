@@ -4,6 +4,8 @@
 
 //! The language key of a scan.
 
+use serde::{Deserialize, Serialize};
+
 use crate::envelope_vocab::Profile;
 
 /// Import evidence a linked producer can supply. Each run must still prove its scope.
@@ -20,9 +22,7 @@ pub enum ImportEvidence {
 }
 
 /// The language of a scan, independent of the collector that produced its facts.
-#[derive(
-    Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
-)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ::schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum Language {
     /// Python.
@@ -41,9 +41,7 @@ pub enum Language {
 
 /// The ecosystem that names an external library: a package registry, or the standard library of a language. A name
 /// alone is no identity: `tempfile` is a Cargo crate and a module of the Python standard library (#3055).
-#[derive(
-    Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
-)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ::schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum Ecosystem {
     /// crates.io.
