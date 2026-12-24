@@ -44,6 +44,8 @@ pub struct Scanned {
     /// The Explorer default left test sources out because the config states no scope (AD-1119).
     pub(crate) implicit_test_exclusion: bool,
     pub(crate) root: Root,
+    // The one Git listing of the run: the file-size measurement reads only these paths (#3013).
+    pub(crate) listing: crate::git::GitListing,
 }
 
 impl Scanned {
@@ -59,7 +61,7 @@ impl Scanned {
         rules: &[(&str, &[String], &[String])],
         max_bytes: u64,
     ) -> FileSizeInventory {
-        file_sizes::measure_batch(&self.root, rules, max_bytes)
+        file_sizes::measure_batch((&self.root, &self.listing), rules, max_bytes)
     }
 
     /// The entry points that the manifests and the files of the scan prove (#2040); `None` when no

@@ -8,8 +8,7 @@
 //! source tree, by name or by symlink, is never read.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::fs::{self, File};
-use std::io::Read;
+use std::fs;
 use std::path::{Path, PathBuf};
 
 use archkeel_facts::envelope::FileFact;
@@ -18,6 +17,9 @@ use archkeel_text::line_count;
 
 use crate::paths::{is_outside, join, normpath};
 use crate::read_scope::{Listed, ReadScope};
+
+mod load;
+use load::Miss;
 
 const OUTSIDE: &str = "Resolver input outside snapshot";
 const SYMLINK: &str = "Resolver symlink outside snapshot";
@@ -233,23 +235,14 @@ impl SourceTree {
         let raw = if let Some(raw) = captured {
             raw
         } else {
-            if !self.is_file(rel) {
-                return None;
+            match self.load(rel, MAX_FILE_BYTES) {
+                Ok(raw) => raw,
+                Err(Miss::Over) => {
+                    self.oversized.insert(rel.to_owned());
+                    return None;
+                }
+                Err(Miss::Missing) => return None,
             }
-            let mut raw = Vec::new();
-            if File::open(self.absolute(real.as_deref()?))
-                .and_then(|file| file.take(MAX_FILE_BYTES + 1).read_to_end(&mut raw))
-                .is_err()
-            {
-                self.problems
-                    .insert(format!("Unreadable resolver input: {rel}"));
-                return None;
-            }
-            if raw.len() as u64 > MAX_FILE_BYTES {
-                self.oversized.insert(rel.to_owned());
-                return None;
-            }
-            raw
         };
         if !crate::work::permits(&self.root, rel, &raw) {
             return None;

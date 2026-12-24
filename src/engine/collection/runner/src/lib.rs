@@ -420,6 +420,7 @@ impl LanguagePrepared {
             validated,
             implicit_test_exclusion: implicit,
             root,
+            listing,
         })
     }
 }
