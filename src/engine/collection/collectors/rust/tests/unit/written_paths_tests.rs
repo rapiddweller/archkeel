@@ -322,7 +322,7 @@ mod tests {
 #[test]
 fn a_call_without_a_witness_stays_open_with_a_reason_in_a_code_index() {
     let source = "mod other;
-use other::helper;
+use crate::other::helper;
 pub fn run() { helper(); }
 ";
     let facts = scan(source, true);
