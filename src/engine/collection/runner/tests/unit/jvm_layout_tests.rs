@@ -285,18 +285,23 @@ fn a_detected_scan_refuses_a_production_file_outside_its_roots() {
         "src/test/java/shop/ATest.java",
         "src/main/java21/shop/A.java",
         "tests/src/main/java/shop/C.java",
+        "src/main/kotlin/shop/K.kt",
         "tools/src/shop/B.java",
+        "src/shop/U.kt",
     ]
     .map(String::from);
-    // Read, a test source, a multi-release source and a test module are stated; the last is not.
-    let refusal = unread_production(&tracked, &roots, "pom.xml", Language::Java)
+    let claimed = |path: &str| path.starts_with("src/main/kotlin/");
+    // Read, a test source, a multi-release source, a test module and a Kotlin source set are
+    // stated; a file of either language in no source set is not.
+    let refusal = unread_production(&tracked, &roots, claimed, "pom.xml", Language::Java)
         .unwrap_err()
         .to_string();
     assert!(
-        refusal.contains("pom.xml: 1 tracked java files"),
+        refusal.contains("pom.xml: 2 tracked .java or .kt files lie outside the detected java"),
         "{refusal}"
     );
     assert!(refusal.contains("tools/src/shop/B.java"), "{refusal}");
+    assert!(refusal.contains("src/shop/U.kt"), "{refusal}");
     assert!(refusal.contains("declare scan"), "{refusal}");
-    assert!(unread_production(&tracked[..4], &roots, "pom.xml", Language::Java).is_ok());
+    assert!(unread_production(&tracked[..5], &roots, claimed, "pom.xml", Language::Java).is_ok());
 }

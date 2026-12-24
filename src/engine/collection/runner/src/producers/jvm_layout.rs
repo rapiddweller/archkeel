@@ -13,7 +13,7 @@
 
 use super::declared::DeclaredLanguage;
 use super::interface::{DetectedProject, DetectionInput};
-use super::project_files::{join_rel, ProjectTree, IGNORED_DIRS};
+use super::project_files::{join_rel, jvm_sources, ProjectTree, IGNORED_DIRS};
 use crate::config_scope::DeclaredScan;
 use crate::refusal::Refusal;
 use archkeel_facts::language::Language;
@@ -90,8 +90,11 @@ pub(super) fn detect<S: SyntaxSettings>(
         .into_iter()
         .collect();
     if !input.discovery {
-        let tracked = crate::git::project_files(fs.root().path(), &[under(&format!("*{suffix}"))])?;
-        unread_production(&tracked, &roots, input.manifest, language)?;
+        let tracked = crate::git::project_files(fs.root().path(), &jvm_sources(base))?;
+        // A file in a source set of the other language is that language's production code: its
+        // own detection admits it, and both together refuse as an ambiguous layout.
+        let claimed = |path: &str| source_root(&modules, path).is_some();
+        unread_production(&tracked, &roots, claimed, input.manifest, language)?;
     }
     Ok(Some(DetectedProject {
         manifest: input.manifest.to_owned(),
@@ -104,12 +107,13 @@ pub(super) fn detect<S: SyntaxSettings>(
     }))
 }
 
-/// Refuse a detected scan that leaves a tracked production source unread. ArchKeel chose the
-/// roots, so a file outside them could hide a violation behind a PASS. The syntax inventory
-/// lists each test source and multi-release source that it leaves out (#3038).
+/// Refuse a detected scan that leaves a tracked Java or Kotlin production source unread. ArchKeel
+/// chose the roots, so a file outside them could hide a violation behind a PASS. The syntax
+/// inventory lists each test source and multi-release source that it leaves out (#3038).
 fn unread_production(
     tracked: &[String],
     roots: &[String],
+    claimed: impl Fn(&str) -> bool,
     manifest: &str,
     language: Language,
 ) -> Result<(), Refusal> {
@@ -122,6 +126,7 @@ fn unread_production(
                     .is_some_and(|rest| rest.starts_with('/'))
             })
         })
+        .filter(|path| !claimed(path))
         .filter(|path| !archkeel_syntax_inventory::is_test_source(path))
         .filter(|path| !archkeel_syntax_inventory::is_release_source(path, roots))
         .collect();
@@ -131,7 +136,7 @@ fn unread_production(
     let shown = unread[..unread.len().min(5)].join(", ");
     let more = if unread.len() > 5 { ", ..." } else { "" };
     Err(Refusal::project(format!(
-        "{manifest}: {} tracked {} files lie outside the detected source roots and are no test source: {shown}{more}; declare scan in .archkeel.json or provide archkeel.toml",
+        "{manifest}: {} tracked .java or .kt files lie outside the detected {} source roots, in no source set, and are no test source: {shown}{more}; declare scan in .archkeel.json or provide archkeel.toml",
         unread.len(),
         language.as_str()
     )))
