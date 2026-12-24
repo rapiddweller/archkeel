@@ -376,7 +376,10 @@ GONE = (("gone", "nowhere"),)
 def test_a_dangling_link_that_no_import_needs_changes_no_rule(
     release_core: Path, tmp_path: Path
 ) -> None:
-    """Case B (#3013): the link is a hidden entry of the root. No rule needs it, so it adds no gap."""
+    """Case B (#3013): the link is a hidden entry of the root.
+
+    No rule needs it, so it adds no gap.
+    """
     plain = verdict(release_core, tree(tmp_path / "plain", Plant("plain", CONTROL)))
     linked = verdict(release_core, tree(tmp_path / "linked", Plant("linked", CONTROL, links=GONE)))
     assert rows(linked) == rows(plain)
