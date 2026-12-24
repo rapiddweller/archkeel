@@ -35,8 +35,9 @@
       "kind": "record",
       "name": "CodeIdentity",
       "binding": "archkeel.explorer.publish.current_store:CodeIdentity",
-      "fields": [{"name": "base", "type": "shell-snapshot.SnapshotIdentity"}, {"name": "code_key", "type": "text"}, {"name": "code_fresh", "type": "bool"}]
+      "fields": [{"name": "base", "type": "shell-snapshot.SnapshotIdentity"}, {"name": "code_key", "type": "text"}]
     },
+    {"kind": "enumeration", "name": "StoreState", "binding": "archkeel.explorer.publish.current_store:StoreState", "values": ["FRESH", "STALE", "MISSING"]},
     {"kind": "opaque", "name": "CurrentStore", "binding": "archkeel.explorer.publish.current_store:CurrentStore", "methods": [{"name": "identity"}, {"name": "changed_inputs"}]},
     {"kind": "opaque", "name": "TargetRefused", "binding": "archkeel.explorer.publish.target_refusal:TargetRefused"}
   ],

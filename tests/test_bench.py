@@ -172,7 +172,8 @@ def server(answers: list[Reply], timings: list[dict[str, object]]) -> tuple[Tool
 
 
 PENDING = Reply("Snapshot pending: scan runs", None)
-ANSWERS = [PENDING, PENDING, Reply(None, {"items": [1, 2]}), Reply(None, [1])]
+NAMED = Reply(None, {"items": [{"name": "name"}]})
+ANSWERS = [PENDING, PENDING, Reply(None, {"items": [{"name": "name"}] * 2}), Reply(None, [1])]
 
 
 def test_the_definition_goes_out_at_once_and_the_scans_are_read_once_at_the_end() -> None:
@@ -199,7 +200,7 @@ def test_the_definition_goes_out_at_once_and_the_scans_are_read_once_at_the_end(
 
 def test_a_code_query_that_starts_no_scan_leaves_last_equal_to_start() -> None:
     tool, _ = server(
-        [Reply(None, [1]), Reply(None, [1])],
+        [NAMED, Reply(None, [1])],
         [{"running": None, "start": START_LAST, "last": START_LAST}],
     )
     record = Session("fd", "warm", 1)
@@ -208,11 +209,27 @@ def test_a_code_query_that_starts_no_scan_leaves_last_equal_to_start() -> None:
 
 
 def test_a_commit_without_start_reads_only_last() -> None:
-    tool, _ = server([Reply(None, [1]), Reply(None, [1])], [{"running": None, "last": CODE_LAST}])
+    tool, _ = server([NAMED, Reply(None, [1])], [{"running": None, "last": CODE_LAST}])
     record = Session("fd", "cold", 1)
     asyncio.run(explore(tool, lambda: 0.5, "name", record))
     assert (record.timings, record.has_start, record.start) == (True, False, None)
     assert record.code == reading(CODE_LAST)
+
+
+def test_the_first_definition_keeps_its_index_state() -> None:
+    early = Reply(None, {"items": [{"name": "name"}], "index_state": "building"})
+    tool, _ = server([early, Reply(None, [1])], [{"running": None, "last": CODE_LAST}])
+    record = Session("fd", "cold", 1)
+    asyncio.run(explore(tool, lambda: 0.5, "name", record))
+    assert (record.definition, record.definition_state) == (0.5, "building")
+    building = session("cold", 1, definition_state="building")
+    assert cells([building])[6] == "2.00 [2.00–2.00] (building)"
+
+
+def test_a_definition_answer_without_the_name_stops_the_measurement() -> None:
+    tool, _ = server([Reply(None, {"items": [{"name": "other"}]})], [{"running": None}])
+    with pytest.raises(ValueError, match="does not name name"):
+        asyncio.run(explore(tool, lambda: 0.5, "name", Session("fd", "cold", 1)))
 
 
 def info_in_turn(replies: list[dict[str, object]]) -> Callable[[float], Awaitable[Reply]]:
@@ -289,7 +306,7 @@ def test_a_refusal_ends_the_session_at_once() -> None:
 
 
 def test_a_refusal_of_the_caller_question_keeps_the_definition_time() -> None:
-    tool, asked = server([PENDING, Reply(None, {"items": [1]}), Reply("index failed", None)], [{}])
+    tool, asked = server([PENDING, NAMED, Reply("index failed", None)], [{}])
     record = Session("httpx", "warm", 2)
     asyncio.run(explore(tool, lambda: 0.7, "name", record))
     assert asked == ["definition", "definition", "calls"]

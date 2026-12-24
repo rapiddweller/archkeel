@@ -76,5 +76,4 @@ def prepare_code_index(
     )
     if store.code_path is None or store.code_key is None:
         raise ValueError("Rust Code store was not created for the code index")
-    identity = CodeIdentity(store.identity(), store.code_key, code_fresh=True)
-    return store.base_path, store.code_path, identity
+    return store.base_path, store.code_path, CodeIdentity(store.identity(), store.code_key)

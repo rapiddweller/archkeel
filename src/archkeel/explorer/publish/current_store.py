@@ -11,7 +11,7 @@ import sqlite3
 import time
 from collections.abc import Callable
 from contextlib import ExitStack
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
@@ -57,8 +57,6 @@ class CodeIdentity:
 
     base: SnapshotIdentity
     code_key: str
-    # The state of the code store at the check; not part of the input identity.
-    code_fresh: bool = field(compare=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -309,8 +307,8 @@ def _snapshot_identity(
 
 def probe_identity(
     project: ProjectRoot, binary: Path, *, system: bool, cached: bool
-) -> tuple[CodeIdentity, datetime]:
-    """Measure live inputs without publishing a store or running collectors."""
+) -> tuple[CodeIdentity, StoreState, datetime]:
+    """Measure live inputs and the state of the Code store without publishing or collecting."""
     entry, _, code = _call_check_identity(
         project,
         binary,
@@ -320,8 +318,7 @@ def probe_identity(
         cached=cached,
     )
     base = SnapshotIdentity(entry.git_head, entry.decision_key, entry.evidence_key)
-    fresh = code is StoreState.FRESH
-    return CodeIdentity(base, entry.code_key, fresh), datetime.fromisoformat(entry.checked_at)
+    return CodeIdentity(base, entry.code_key), code, datetime.fromisoformat(entry.checked_at)
 
 
 def current_store(

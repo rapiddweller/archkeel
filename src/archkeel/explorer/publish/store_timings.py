@@ -108,7 +108,8 @@ class _Scan:
 
 
 _LOCK = Lock()
-_RUNNING: dict[Path, _Scan] = {}
+# Each running selection of a root, oldest first: one ending must not hide another.
+_RUNNING: dict[Path, list[_Scan]] = {}
 _LAST: dict[Path, _Scan] = {}
 _START: dict[Path, _Scan] = {}
 
@@ -130,7 +131,7 @@ def store_selection(root: Path, *, start: bool = False) -> Iterator[None]:
         return
     scan = _Scan(key)
     with _LOCK:
-        _RUNNING[key] = scan
+        _RUNNING.setdefault(key, []).append(scan)
     token = _ACTIVE.set(scan)
     outcome = ScanOutcome.FAILED
     try:
@@ -141,7 +142,9 @@ def store_selection(root: Path, *, start: bool = False) -> Iterator[None]:
         _ACTIVE.reset(token)
         scan.finish(outcome)
         with _LOCK:
-            if _RUNNING.get(key) is scan:
+            running = _RUNNING[key]
+            running.remove(scan)
+            if not running:
                 del _RUNNING[key]
             _LAST[key] = scan
             if start:
@@ -153,7 +156,9 @@ def scan_timings(root: Path) -> ScanTimings:
     of `root`."""
     key = root.resolve()
     with _LOCK:
-        start, running, last = _START.get(key), _RUNNING.get(key), _LAST.get(key)
+        start, last = _START.get(key), _LAST.get(key)
+        # The latest of several running selections, such as an early read beside a background build.
+        running = _RUNNING[key][-1] if key in _RUNNING else None
     return {
         "protocol": STORE_TIMINGS_PROTOCOL,
         "clock": "monotonic",

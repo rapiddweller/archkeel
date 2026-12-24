@@ -18,25 +18,57 @@ from mcp_support import python_project
 
 from archkeel.exchange import native_scan
 from archkeel.exchange.core_binding import ProjectRoot
-from archkeel.explorer.code import impact, operations
+from archkeel.explorer.code import first_answer, impact, operations
 from archkeel.explorer.code.operations import open_code_tools
 from archkeel.explorer.publish import current_store as identity
 from archkeel.explorer.publish.store_timings import scan_timings
 from archkeel.explorer.snapshot import store
 
 
+class Gate:
+    """Hold each background build in a core process until a test opens the gate."""
+
+    def __init__(self, root: Path) -> None:
+        self.path = root / "gate"
+        self.pids = root / "held.pids"
+
+    def set(self) -> None:
+        self.path.touch()
+
+    def clear(self) -> None:
+        self.path.unlink(missing_ok=True)
+
+    def held(self) -> list[int]:
+        """The process IDs of the holds that started, in order."""
+        text = self.pids.read_text() if self.pids.is_file() else ""
+        return [int(line) for line in text.split()]
+
+
 @pytest.fixture
-def release_build(monkeypatch: pytest.MonkeyPatch) -> Event:
-    """Hold the background build until a test lets it finish."""
-    gate = Event()
+def release_build(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Gate:
+    gate = Gate(tmp_path)
+    hold = tmp_path / "held-core"
+    hold.write_text(
+        f'#!/bin/sh\necho $$ >> "{gate.pids}"\nwhile [ ! -e "{gate.path}" ]; do sleep 0.02; done\n'
+    )
+    hold.chmod(0o755)
     publish = impact._CodeAnalysis._publish_ahead
 
     def held(self: impact._CodeAnalysis) -> None:
-        assert gate.wait(timeout=60)
+        # A core process: a stopped build ends it as it ends a scan.
+        native_scan.exchange(str(hold), "scan", b"{}")
         publish(self)
 
     monkeypatch.setattr(impact._CodeAnalysis, "_publish_ahead", held)
     return gate
+
+
+def alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
 
 
 def open_project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
@@ -68,7 +100,7 @@ def until(check: Callable[[], bool]) -> None:
 
 
 def test_a_definition_search_answers_early_while_the_index_builds(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, release_build: Event
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, release_build: Gate
 ) -> None:
     root = open_project(tmp_path, monkeypatch)
     with ExitStack() as lease:
@@ -78,6 +110,8 @@ def test_a_definition_search_answers_early_while_the_index_builds(
         assert early["gaps"] == ["code_index_building"]
         assert early["freshness_checked_at"]
         assert "snapshot" not in early and early["total_returned_by_scan"] is None
+        # Rows can be missing, so the early answer does not claim a full list.
+        assert early["truncated"] is None
         assert [row["path"] for row in early["items"]] == ["src/app/logic.py"]
         assert api.index_state() == {"state": "building", "error": None}
         # A cursor continues the stored answer, so "complete" cannot turn it into a complete one.
@@ -101,7 +135,7 @@ def test_a_definition_search_answers_early_while_the_index_builds(
 
 
 def test_a_name_only_in_a_test_file_is_found_by_a_first_answer(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, release_build: Event
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, release_build: Gate
 ) -> None:
     root = open_project(tmp_path, monkeypatch)
     with ExitStack() as lease, ThreadPoolExecutor(max_workers=1) as client:
@@ -116,7 +150,7 @@ def test_a_name_only_in_a_test_file_is_found_by_a_first_answer(
 
 
 def test_a_search_after_an_edit_answers_early_and_starts_one_code_scan(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, release_build: Event
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, release_build: Gate
 ) -> None:
     root = open_project(tmp_path, monkeypatch)
     now = [100.0]
@@ -143,7 +177,7 @@ def test_a_search_after_an_edit_answers_early_and_starts_one_code_scan(
 
 
 def test_the_background_build_stays_the_last_store_selection(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, release_build: Event
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, release_build: Gate
 ) -> None:
     root = open_project(tmp_path, monkeypatch)
     with ExitStack() as lease:
@@ -193,7 +227,7 @@ def test_the_build_state_covers_the_start_and_the_end_of_its_selection(
 
 
 def test_the_wait_ends_after_a_failed_and_after_a_dropped_build(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, release_build: Event
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, release_build: Gate
 ) -> None:
     root = open_project(tmp_path, monkeypatch)
     now = [100.0]
@@ -201,7 +235,7 @@ def test_the_wait_ends_after_a_failed_and_after_a_dropped_build(
     with ExitStack() as lease:
         api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
         api.code_search("calculate")
-        # Two edits: the second build is queued, the third drops it.
+        # Two edits: each stops the build for the inputs before it.
         for number in (1, 2):
             (root / "src/app/extra.py").write_text(f"def calculate_more():\n    return {number}\n")
             now[0] += 2.1
@@ -224,24 +258,8 @@ def test_the_wait_ends_after_a_failed_and_after_a_dropped_build(
         assert api.index_state()["state"] == "failed"
 
 
-def test_a_waiting_query_keeps_the_build_state_until_the_worker_is_idle(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, release_build: Event
-) -> None:
-    root = open_project(tmp_path, monkeypatch)
-    with ExitStack() as lease, ThreadPoolExecutor(max_workers=1) as client:
-        api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
-        assert api.code_search("calculate")["index_state"] == "building"
-        full = client.submit(api.code_search, "calculate", answer="complete")
-        # The waiting query takes the pending build; the worker still waits for its selection.
-        until(lambda: api.index._build._pending is None)
-        assert not settled(api, root)
-        release_build.set()
-        assert full.result()["index_state"] == "complete"
-        assert settled(api, root)
-
-
 def test_a_published_code_index_answers_a_new_connection_at_once(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, release_build: Event
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, release_build: Gate
 ) -> None:
     root = open_project(tmp_path, monkeypatch)
     with ExitStack() as lease:
@@ -266,7 +284,7 @@ def test_a_test_search_waits_for_the_complete_index(
         assert {row["path"] for row in found["items"]} == {"tests/test_logic.py"}
 
 
-def test_a_failed_build_stays_visible_until_a_waiting_query_builds(
+def test_a_failed_build_makes_the_next_search_wait_and_build(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = open_project(tmp_path, monkeypatch)
@@ -278,21 +296,154 @@ def test_a_failed_build_stays_visible_until_a_waiting_query_builds(
     with ExitStack() as lease:
         api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
         assert api.code_search("calculate")["index_state"] == "building"
-        until(lambda: api.index_state()["state"] == "failed")
+        until(lambda: api.index_state()["state"] != "building")
         assert api.index_state() == {"state": "failed", "error": "injected build failure"}
-        # The next answers show the failure; no new background build starts.
-        for _ in range(2):
-            failed = api.code_search("calculate")
-            assert failed["index_state"] == "failed" and "snapshot" not in failed
-            assert failed["gaps"] == ["code_index_failed"]
-            assert failed["index_error"] == "injected build failure"
-        # A waiting query builds the index itself.
-        assert api.code_search("calculate", answer="complete")["snapshot"]
+        # No early answer over a known failure: the next search waits and builds itself.
+        found = api.code_search("calculate")
+        assert found["index_state"] == "complete" and found["snapshot"]
         assert api.index_state() == {"state": "complete", "error": None}
 
 
+def test_a_search_after_a_failed_build_reports_its_own_error_and_starts_no_build(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = open_project(tmp_path, monkeypatch)
+    background: list[int] = []
+    publish = impact._CodeAnalysis._publish_ahead
+
+    def counted(self: impact._CodeAnalysis) -> None:
+        background.append(1)
+        publish(self)
+
+    def broken(*args: object, **kwargs: object) -> None:
+        raise ValueError("injected index failure")
+
+    monkeypatch.setattr(impact._CodeAnalysis, "_publish_ahead", counted)
+    monkeypatch.setattr(impact, "prepare_code_index", broken)
+    with ExitStack() as lease:
+        api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
+        assert api.code_search("calculate")["index_state"] == "building"
+        until(lambda: api.index_state()["state"] == "failed")
+        for _ in range(2):
+            with pytest.raises(ValueError, match="injected index failure"):
+                api.code_search("calculate")
+        assert background == [1]
+
+
+def test_session_info_follows_the_current_inputs(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = open_project(tmp_path, monkeypatch)
+    now = [100.0]
+    monkeypatch.setattr(identity, "_monotonic", lambda: now[0])
+    extra = root / "src/app/extra.py"
+
+    def edit(text: str | None) -> None:
+        if text is None:
+            extra.unlink()
+        else:
+            extra.write_text(text)
+        now[0] += 2.1
+
+    def fail(self: impact._CodeAnalysis) -> None:
+        raise ValueError("injected build failure")
+
+    # Only the background build fails; a waiting query publishes through _publish.
+    monkeypatch.setattr(impact._CodeAnalysis, "_publish_ahead", fail)
+    with ExitStack() as lease:
+        api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
+        assert api.code_search("calculate", answer="complete")["snapshot"]
+        assert api.index_state() == {"state": "complete", "error": None}
+        edit("def calculate_more():\n    return 2\n")
+        # The published index belongs to the old inputs.
+        assert api.index_state() == {"state": None, "error": None}
+        assert api.code_search("calculate_more")["index_state"] == "building"
+        until(lambda: api.index_state()["state"] != "building")
+        assert api.index_state() == {"state": "failed", "error": "injected build failure"}
+        # The failure belongs to the edit. Undone, the published index answers again.
+        edit(None)
+        assert api.index_state() == {"state": "complete", "error": None}
+        found = api.code_search("calculate", answer="complete")
+        assert found["index_state"] == "complete"
+
+
+def test_a_search_on_a_fresh_index_keeps_the_last_selection(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = open_project(tmp_path, monkeypatch)
+    with ExitStack() as lease:
+        api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
+        assert api.code_search("calculate", answer="complete")["snapshot"]
+        built = scan_timings(root)["last"]
+        assert built is not None and built["code_scan_seconds"]
+        for _ in range(2):
+            assert api.code_search("calculate")["index_state"] == "complete"
+        assert scan_timings(root)["last"] == built
+
+
+def test_a_calls_answer_has_its_index_state(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = open_project(tmp_path, monkeypatch)
+    with ExitStack() as lease:
+        api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
+        assert api.code_search("calculate", scope="calls")["index_state"] == "complete"
+
+
+def test_change_impact_waits_for_the_background_build(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = open_project(tmp_path, monkeypatch)
+    first, second, gate = Event(), Event(), Event()
+    entered: list[int] = []
+    real = identity.exchange
+
+    def spy(binary: str, kind: str, request: bytes, *args: object, **kwargs: object):
+        if kind == "scan" and json.loads(request)["code_index"]:
+            entered.append(1)
+            if len(entered) == 1:
+                first.set()
+                assert gate.wait(timeout=60)
+            else:
+                second.set()
+        return real(binary, kind, request, *args, **kwargs)
+
+    monkeypatch.setattr(identity, "exchange", spy)
+    with ExitStack() as lease, ThreadPoolExecutor(max_workers=1) as client:
+        api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
+        assert api.code_search("calculate")["index_state"] == "building"
+        assert first.wait(timeout=60)
+        compared = client.submit(api.change_impact)
+        # A negative check needs a bound: the comparison scan must not start beside the build.
+        overlapped = second.wait(timeout=1)
+        gate.set()
+        assert compared.result(timeout=120)["mode"] == "local"
+    assert not overlapped and len(entered) == 2
+
+
+def test_an_edit_stops_the_obsolete_build_before_the_next_scan(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, release_build: Gate
+) -> None:
+    root = open_project(tmp_path, monkeypatch)
+    now = [100.0]
+    monkeypatch.setattr(identity, "_monotonic", lambda: now[0])
+    with ExitStack() as lease:
+        api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
+        assert api.code_search("calculate")["index_state"] == "building"
+        until(lambda: len(release_build.held()) == 1)
+        (root / "src/app/extra.py").write_text("def calculate_more():\n    return 2\n")
+        now[0] += 2.1
+        changed = api.code_search("calculate_more")
+        assert changed["index_state"] == "building" and len(changed["items"]) == 1
+        # The build for the old inputs ended before the early read scanned the new ones.
+        assert not alive(release_build.held()[0])
+        release_build.set()
+        full = api.code_search("calculate_more", answer="complete")
+        assert [row["path"] for row in full["items"]] == ["src/app/extra.py"]
+
+
 def test_a_source_change_discards_the_pending_build(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, release_build: Event
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, release_build: Gate
 ) -> None:
     root = open_project(tmp_path, monkeypatch)
     now = [100.0]
@@ -310,10 +461,10 @@ def test_a_source_change_discards_the_pending_build(
 
 
 def test_the_early_read_holds_the_store_lease(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, release_build: Event
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, release_build: Gate
 ) -> None:
     root = open_project(tmp_path, monkeypatch)
-    opened = operations.open_snapshot
+    opened = first_answer.open_snapshot
     checked: list[Path] = []
 
     def open_after_eviction_attempt(path: Path):
@@ -324,51 +475,12 @@ def test_the_early_read_holds_the_store_lease(
         checked.append(path)
         return opened(path)
 
-    monkeypatch.setattr(operations, "open_snapshot", open_after_eviction_attempt)
+    monkeypatch.setattr(first_answer, "open_snapshot", open_after_eviction_attempt)
     with ExitStack() as lease:
         api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
         assert api.code_search("calculate")["index_state"] == "building"
         release_build.set()
     assert len(checked) == 1
-
-
-def test_obsolete_builds_neither_run_nor_overlap(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    root = open_project(tmp_path, monkeypatch)
-    now = [100.0]
-    monkeypatch.setattr(identity, "_monotonic", lambda: now[0])
-    gate, second = Event(), Event()
-    prepare = impact.prepare_code_index
-    entered: list[Path] = []
-
-    def held(project: ProjectRoot, *args, **kwargs):
-        entered.append(project.path)
-        if len(entered) == 1:
-            assert gate.wait(timeout=60)
-        else:
-            second.set()
-        return prepare(project, *args, **kwargs)
-
-    def edit(number: int) -> None:
-        (root / "src/app/extra.py").write_text(f"def calculate_more():\n    return {number}\n")
-        now[0] += 2.1
-
-    monkeypatch.setattr(impact, "prepare_code_index", held)
-    with ExitStack() as lease, ThreadPoolExecutor(max_workers=1) as client:
-        api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
-        api.code_search("calculate")
-        # The second build is queued behind the running one. The third replaces it.
-        for number in (1, 2):
-            edit(number)
-            assert api.code_search("calculate_more")["index_state"] == "building"
-        edit(3)
-        full = client.submit(api.code_search, "calculate_more", answer="complete")
-        overlapped = second.wait(timeout=1)
-        gate.set()
-        assert [row["path"] for row in full.result()["items"]] == ["src/app/extra.py"]
-        # The running build and the waiting query. Neither queued build ran.
-        assert not overlapped and len(entered) == 2
 
 
 def test_close_stops_the_background_build_and_its_core_process(

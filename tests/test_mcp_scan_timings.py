@@ -6,7 +6,9 @@
 import asyncio
 import json
 import stat
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Event
 from typing import Any
 
 import pytest
@@ -309,3 +311,23 @@ def test_an_observer_that_raises_neither_blocks_nor_fails_the_core_call(
     assert last["startup_check_seconds"] is None
     assert last["base_scan_seconds"] is None
     assert last["code_scan_seconds"] is None
+
+
+def test_a_second_selection_keeps_the_running_one(tmp_path: Path) -> None:
+    started, finish = Event(), Event()
+
+    def first() -> None:
+        with store_selection(tmp_path):
+            started.set()
+            assert finish.wait(timeout=60)
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        running = pool.submit(first)
+        assert started.wait(timeout=60)
+        with store_selection(tmp_path):
+            pass
+        # The other selection still runs, so `running` still shows it.
+        assert scan_timings(tmp_path)["running"] is not None
+        finish.set()
+        running.result()
+    assert scan_timings(tmp_path)["running"] is None

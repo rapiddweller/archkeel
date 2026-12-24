@@ -20,14 +20,14 @@ from ..query.dispatch import query
 from ..records.locations import Row
 from ..records.pages import ANSWER_BYTES
 from ..records.rows import row_iter
-from ..snapshot.store import open_code_store, open_snapshot
+from ..snapshot.store import open_code_store
 from ..source.call_evidence import CallQuery, DefinitionQuery, read_calls, read_definitions
 from ..source.call_paths import inventory, paths
 from ..source.files import check_index_coverage, search_code
 from ..source.graph import GraphQuery, graph_schema, query_graph
 from ..source.impact_git import ImpactMode
+from .first_answer import IndexState, IndexStatus
 from .impact import open_code_index
-from .index_build import IndexState, IndexStatus
 
 _INBOUND = "in"
 _DIRECTIONS = (_INBOUND, "out")
@@ -162,54 +162,38 @@ class _CodeTools:
 
         Use empty text and a file for an outline in line order. A matching call
         expression alone does not establish a target. Check resolution and reason.
-        A definition answer has index_state. With answer "first", a definition search with
-        hits answers at once while the code index builds: index_state "building" (or
-        "failed" with index_error), no snapshot and no total; test files and nested
-        definitions can be missing. A search without hits waits for the complete index.
-        answer "complete" always waits. scope "calls" and "tests" always wait and give
-        index_state "complete" for each answer. After an edit, check freshness_checked_at.
-        Live queries can reuse an input check for two seconds.
+        Each answer has index_state. With answer "first", a definition search with hits
+        answers while the code index builds: index_state "building", no snapshot, no total
+        and truncated null; test files and nested definitions can be missing. It waits for
+        a running query of this connection. A search without hits, answer "complete", and
+        scope "calls" and "tests" wait for the complete index ("complete"). Use "complete"
+        for a snapshot, a total or a full file outline. After an edit, check
+        freshness_checked_at. Live queries can reuse an input check for two seconds.
         """
         scope = SearchScope(scope)
         answer = SearchAnswer(answer)
         definitions = scope != SearchScope.CALLS
         request = DefinitionQuery(text, file or None, tests_only=scope == SearchScope.TESTS)
+        calls = CallQuery(text, file or None)
 
         def search(db: sqlite3.Connection) -> Row:
-            if not definitions:
-                return {**read_calls(db, CallQuery(text, file or None))}
-            return {**read_definitions(db, request), "index_state": IndexState.COMPLETE}
+            found = read_definitions(db, request) if definitions else read_calls(db, calls)
+            return {**found, "index_state": IndexState.COMPLETE}
 
         def run() -> Row:
             if answer == SearchAnswer.FIRST and scope == SearchScope.DEFINITIONS:
-                early = self._early(DefinitionQuery(text, file or None, code_layer=False))
+                early = self.index.first.answer(
+                    DefinitionQuery(text, file or None, code_layer=False)
+                )
                 if early is not None:
                     return early
             return self._live(search)
 
         return self._page(("code_search", text, file, scope), run, cursor, limit)
 
-    def _early(self, request: DefinitionQuery) -> Row | None:
-        """Answer from the project scan store while the code index is not ready.
-
-        No hit gives None: the absence of a row is decided by the complete index only.
-        """
-        with ExitStack() as lease:
-            early = self.index.early(lease)
-            if early is None:
-                return None
-            with open_snapshot(early.path) as db:
-                found = read_definitions(db, request)
-        if not found["items"]:
-            return None
-        failed: Row = {} if early.error is None else {"index_error": early.error}
-        gap = "code_index_building" if early.error is None else "code_index_failed"
-        checked = {"freshness_checked_at": early.checked_at} if early.checked_at else {}
-        return {**checked, **found, "index_state": early.state, "gaps": [gap], **failed}
-
     def index_state(self) -> IndexStatus:
         """The state of the code index of this connection, for session_info."""
-        return self.index.status()
+        return self.index.first.status()
 
     def code_source(
         self, snapshot: str, reference: str, limit: int = 20, start: int | None = None

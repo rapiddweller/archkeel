@@ -165,6 +165,8 @@ class Session:
     initialize: float | None = None
     definition: float | None = None
     definition_hits: int | None = None
+    # `index_state` of the first definition answer; None: a server before AD-4463.
+    definition_state: str | None = None
     caller: float | None = None
     caller_hits: int | None = None
     refused: str | None = None
@@ -214,6 +216,19 @@ def hits(name: str, content: object) -> int:
     if isinstance(content, list):
         return len(content)
     return json.dumps(content).count(name)
+
+
+def names(name: str, content: object) -> bool:
+    """The answer has a definition of `name`: the measured time is the time to this answer."""
+    items = content.get("items") if isinstance(content, Mapping) else None
+    return isinstance(items, list) and any(
+        isinstance(item, Mapping) and item.get("name") == name for item in items
+    )
+
+
+def index_state(content: object) -> str | None:
+    state = content.get("index_state") if isinstance(content, Mapping) else None
+    return state if isinstance(state, str) else None
 
 
 def reading(scan: Mapping[str, object], outcome: Scan | None = None) -> Reading:
@@ -308,19 +323,19 @@ async def explore(tool: Tool, since: Callable[[], float], name: str, record: Ses
     A refusal or a step without an answer ends the session.
     """
 
-    async def answer(arguments: dict[str, str]) -> tuple[float, int] | None:
-        reply = await first_answer(tool("code_search", arguments), since)
-        return None if reply is None else (since(), hits(name, reply.content))
-
     try:
-        definition = await answer({"text": name})
+        definition = await first_answer(tool("code_search", {"text": name}), since)
         if definition is None:
             return
-        record.definition, record.definition_hits = definition
-        caller = await answer({"text": name, "scope": "calls"})
+        record.definition = since()
+        if not names(name, definition.content):
+            raise ValueError(f"the first definition answer does not name {name}")
+        record.definition_hits = hits(name, definition.content)
+        record.definition_state = index_state(definition.content)
+        caller = await first_answer(tool("code_search", {"text": name, "scope": "calls"}), since)
         if caller is None:
             return
-        record.caller, record.caller_hits = caller
+        record.caller, record.caller_hits = since(), hits(name, caller.content)
     except Refused as refusal:
         record.refused = "caller" if record.definition is not None else "definition"
         record.refusal = str(refusal)
