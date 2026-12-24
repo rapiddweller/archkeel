@@ -25,7 +25,6 @@ class Missing(Enum):
     NOT_RUN = "not run"
     FAILED = "scan failed"
     UNREADABLE = "timings unreadable"
-    NOT_CAPTURED = "not captured"
 
 
 Value = float | Missing
@@ -59,12 +58,12 @@ def answer(session: Session, seconds: float | None) -> Value:
     return Missing.REFUSED if session.refused is not None else Missing.NO_ANSWER
 
 
-def stage(session: Session, reading: Reading | None, absent: Missing, name: str) -> Value:
-    """A stage time of one scan; `absent` names a scan that the session did not see."""
+def stage(session: Session, reading: Reading | None, read: bool, name: str) -> Value:
+    """A stage time of one scan. `read`: the server reported this scan, perhaps as `null`."""
     if reading is None:
         if session.caller is None:
             return Missing.REFUSED if session.refused is not None else Missing.NO_ANSWER
-        return absent if session.timings else Missing.NOT_AVAILABLE
+        return Missing.NOT_RUN if read else Missing.NOT_AVAILABLE
     gap = {
         Scan.RUNNING: Missing.NO_ANSWER,
         Scan.FAILED: Missing.FAILED,
@@ -77,16 +76,16 @@ def stage(session: Session, reading: Reading | None, absent: Missing, name: str)
 
 
 class Read(NamedTuple):
-    """One scan of the session, and the reason to show when the session did not see it."""
+    """One scan of the session, and whether the server reported it."""
 
     reading: Callable[[Session], Reading | None]
-    absent: Missing
+    reported: Callable[[Session], bool]
 
 
-# The start-up scan is lost when the code-query scan replaced it before a read saw it.
-START = Read(lambda s: s.start, Missing.NOT_CAPTURED)
-# No code-query scan: the first code query reused the index.
-CODE_QUERY = Read(lambda s: s.code, Missing.NOT_RUN)
+# `scan_timings.start`: absent before #3043.
+START = Read(lambda s: s.start, lambda s: s.has_start)
+# `scan_timings.last` when it differs from `start`; none: the first code query reused the index.
+CODE_QUERY = Read(lambda s: s.code, lambda s: s.timings)
 STAGE_COLUMNS = (
     (START, "startup_check"),
     (START, "base_scan"),
@@ -97,7 +96,7 @@ STAGE_COLUMNS = (
 
 
 def stage_cell(sessions: Sequence[Session], read: Read, name: str) -> str:
-    return cell([stage(s, read.reading(s), read.absent, name) for s in sessions], 2)
+    return cell([stage(s, read.reading(s), read.reported(s), name) for s in sessions], 2)
 
 
 def row(date: str, commit: str, sessions: Sequence[Session]) -> str:

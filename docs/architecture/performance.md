@@ -8,18 +8,13 @@ server. It holds the method only. Every number, date and measured commit is in t
 ## What a session measures
 
 A session starts `archkeel-mcp --root <project>` (the default start) over stdio. It asks two
-questions and reads the stage times from `session_info` `scan_timings` (issue #3039). The times of
-the questions are end to end: seconds from the start of the server process to the answer. The
-bench takes no other time of its own.
+questions, then reads the stage times once from `session_info` `scan_timings` (issues #3039 and
+#3043). The times of the questions are end to end: seconds from the start of the server process
+to the answer. The bench takes no other time of its own.
 
-`scan_timings.last` holds one scan only, and it changes only when a scan finishes. The default
-start makes the start-up scan. The first `code_search` makes the code-index scan, and that scan
-replaces `last` when it finishes. A later query does not replace `last`. So the bench sends one
-`session_info` beside each definition question and keeps the start-up scan from `last`. It reads
-the code-index scan after the caller answer. No question waits for a read.
-
-Warning: each read is work for the server. One `session_info` took about a quarter of a second on
-the ArchKeel repository. The bench keeps at most one read in flight, beside the definition question.
+`scan_timings` holds two scans. `start` is the start-up scan of the default start; a code query
+never replaces it. `last` is the last finished scan: the code-index scan of the first
+`code_search`. When that query reuses the index, `last` equals `start`.
 
 ```mermaid
 sequenceDiagram
@@ -27,13 +22,8 @@ sequenceDiagram
     participant S as archkeel-mcp
     B->>S: initialize
     Note right of B: Initialize
-    loop while the answer is "Snapshot pending"
-        par
-            B->>S: code_search {"text": name}
-        and
-            B->>S: session_info (at most one in flight)
-            Note right of B: last is the start-up scan: keep it
-        end
+    loop while the answer is "Snapshot pending" (every 0.2 s)
+        B->>S: code_search {"text": name}
     end
     Note right of B: First definition
     B->>S: code_search {"text": name, "scope": "calls"}
@@ -41,7 +31,7 @@ sequenceDiagram
     loop until scan_timings.running is null
         B->>S: session_info
     end
-    Note right of B: keep last (the code-index scan)
+    Note right of B: read start and last
 ```
 
 | Value | What it measures |
@@ -49,27 +39,21 @@ sequenceDiagram
 | Initialize | the time to the answer of the MCP `initialize` request |
 | First definition | the time to the first answer of `code_search {"text": name}`, sent right after initialize |
 | First caller | the time to the first answer of `code_search {"text": name, "scope": "calls"}` |
-| Startup check, start | the start-up scan `startup_check_seconds`: the one `check-identity` core run of the start |
-| Verification Base, start | the start-up scan `base_scan_seconds`: the Verification Base layer of `scan --store` |
-| Startup check, code query | the code-index scan `startup_check_seconds`: two `check-identity` runs, before and after the publication |
-| Discovery Base, code query | the code-index scan `base_scan_seconds`: the Discovery Base layer (`layer: base_discovery`) |
-| Code scan | the code-index scan `code_scan_seconds`: all phases of the Code layer |
+| Startup check, start | `start.startup_check_seconds`: the one `check-identity` core run of the start |
+| Verification Base, start | `start.base_scan_seconds`: the Verification Base layer of `scan --store` |
+| Startup check, code query | `last.startup_check_seconds`: two `check-identity` runs, before and after the publication |
+| Discovery Base, code query | `last.base_scan_seconds`: the Discovery Base layer of the code index |
+| Code scan | `last.code_scan_seconds`: all phases of the Code layer |
 | Peak memory | the largest sum of resident memory of the server process tree, sampled every 0.1 s |
 | Index on disk | the size of the files in the cache directory of the server after the session |
 | Load 1 min | the 1-minute load average, the larger value of the start and the end of the session |
 
-The bench tells the two scans apart by the `layer` of their `samples`. The code-index scan has a
-`code` or `base_discovery` layer, or two `identity` checks. The start-up scan has one `identity`
-check and the Verification Base.
-
 - `null` means "the stage did not run". It never means 0 s. The row shows `not run`.
-- No code-index scan seen: the first code query reused the index. The code-query columns show `not run`.
-- Start-up scan not seen before the code-index scan replaced it: the start columns show `not captured`.
-  This happens when no read beside the definition question came between the end of the start-up
-  scan and the end of the code-index scan.
-- `last.error` names an unreadable timing line: `timings unreadable`. `last.outcome` `failed`: `scan failed`.
+- `last` equals `start`: the first code query reused the index. The code-query columns show `not run`.
+- `error` names an unreadable timing line: `timings unreadable`. `outcome` `failed`: `scan failed`.
 - A scan that still runs after 300 s: `no answer`.
-- A commit without `scan_timings` shows `not available`.
+- A commit without `scan_timings` shows `not available` in all stage columns. A commit without
+  `start` shows `not available` in the two start columns.
 
 ## Fixed parameters
 

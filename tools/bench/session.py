@@ -31,6 +31,8 @@ BUILD_TOOLS = frozenset({"cargo", "rustc", "gradle"})
 POLL_SECONDS = 0.5
 # The key of `session_info` that issue #3039 adds; a server without it has no stage times.
 TIMINGS = "scan_timings"
+# The start-up scan in `scan_timings`; a code query never replaces it (#3043).
+START = "start"
 STAGES = ("startup_check", "base_scan", "code_scan")
 
 
@@ -133,8 +135,8 @@ class Session:
     caller_hits: int | None = None
     refused: str | None = None
     refusal: str | None = None
-    # `last` holds one scan only: the code-query scan replaces the start-up scan (#3039).
     timings: bool = False
+    has_start: bool = False
     start: Reading | None = None
     code: Reading | None = None
     peak_rss_bytes: int = 0
@@ -153,17 +155,10 @@ class Refused(Exception):
 
 
 async def first_answer(
-    ask: Callable[[float], Awaitable[Reply]],
-    since: Callable[[], float],
-    alongside: Callable[[], None] | None = None,
+    ask: Callable[[float], Awaitable[Reply]], since: Callable[[], float]
 ) -> Reply | None:
-    """Ask until the first answer; None after 300 s. A refusal raises `Refused` at once.
-
-    `alongside` starts work beside each question; the question does not wait for it.
-    """
+    """Ask until the first answer; None after 300 s. A refusal raises `Refused` at once."""
     while since() < LIMIT:
-        if alongside is not None:
-            alongside()
         try:
             reply = await ask(max(1.0, LIMIT - since()))
         except TimeoutError:
@@ -187,22 +182,6 @@ def hits(name: str, content: object) -> int:
     return json.dumps(content).count(name)
 
 
-# The layers of `scan_timings` samples that only the scan of the first code query has (#3039).
-CODE_QUERY_LAYERS = frozenset({"code", "base_discovery"})
-
-
-def is_code_query(scan: Mapping[str, object]) -> bool:
-    """The scan of the first code query: a Code or Discovery Base layer, or two identity checks.
-
-    The start-up scan of the default start has one identity check and the Verification Base.
-    """
-    samples = scan["samples"]
-    if not isinstance(samples, list):
-        raise ValueError(f"scan_timings samples are not a list: {samples!r}")
-    layers = [str(sample["layer"]) for sample in samples]
-    return bool(CODE_QUERY_LAYERS.intersection(layers)) or layers.count("identity") >= 2
-
-
 def reading(scan: Mapping[str, object], outcome: Scan | None = None) -> Reading:
     if outcome is None:
         outcome = Scan.UNREADABLE if scan["error"] is not None else Scan(str(scan["outcome"]))
@@ -210,65 +189,43 @@ def reading(scan: Mapping[str, object], outcome: Scan | None = None) -> Reading:
     return Reading(outcome, stages, dict(scan))
 
 
-class ScanReader:
-    """Reads `scan_timings` of `session_info` and keeps the start-up scan and the scan of the
-    first code query apart. It measures nothing itself."""
+def scan_of(timings: Mapping[str, object], key: str) -> Mapping[str, object] | None:
+    scan = timings[key]
+    if scan is not None and not isinstance(scan, Mapping):
+        raise ValueError(f"session_info.{TIMINGS}.{key} is not an object: {scan!r}")
+    return scan
 
-    def __init__(self, info: Callable[[float], Awaitable[Reply]], record: Session) -> None:
-        self._info = info
-        self._record = record
-        self._peek: asyncio.Task[None] | None = None
 
-    async def _timings(self) -> Mapping[str, object] | None:
-        reply = await self._info(LIMIT)
+async def read_scans(
+    info: Callable[[float], Awaitable[Reply]], since: Callable[[], float], record: Session
+) -> None:
+    """Ask `session_info` until no scan runs, then keep `start` and `last` of `scan_timings`.
+
+    `start` is the start-up scan (#3043). `last` is the scan of the first code query; it equals
+    `start` when that query started no scan. A server without `start` gives no start-up read.
+    """
+    while True:
+        reply = await info(LIMIT)
         if reply.error is not None:
             raise RuntimeError(f"session_info failed: {reply.error[:300]}")
         if not isinstance(reply.content, Mapping) or TIMINGS not in reply.content:
-            return None
+            return
         timings = reply.content[TIMINGS]
         if not isinstance(timings, Mapping):
             raise ValueError(f"session_info.{TIMINGS} is not an object: {timings!r}")
-        self._record.timings = True
-        return timings
-
-    def _keep(self, scan: object, outcome: Scan | None = None) -> None:
-        if not isinstance(scan, Mapping):
-            raise ValueError(f"a scan of {TIMINGS} is not an object: {scan!r}")
-        if is_code_query(scan):
-            self._record.code = reading(scan, outcome)
-        else:
-            self._record.start = reading(scan, outcome)
-
-    def peek(self) -> None:
-        """Start one read of `last` beside a question, unless a read is still in flight.
-
-        `last` changes only when a scan finishes. While the code-index scan of the first query
-        runs, `last` still holds the start-up scan, so a read beside the question keeps it.
-        """
-        if self._peek is None or self._peek.done():
-            self._peek = asyncio.create_task(self._read_last())
-
-    async def _read_last(self) -> None:
-        timings = await self._timings()
-        if timings is not None and timings["last"] is not None:
-            self._keep(timings["last"])
-
-    async def drain(self) -> None:
-        """Wait for the read in flight; call it after the answer is timed."""
-        if self._peek is not None:
-            await self._peek
-
-    async def settle(self, since: Callable[[], float]) -> None:
-        """Ask until no scan runs, then keep `last`; a scan past the limit is kept as RUNNING."""
-        while (timings := await self._timings()) is not None:
-            if timings["running"] is None:
-                if timings["last"] is not None:
-                    self._keep(timings["last"])
-                return
-            if since() >= LIMIT:
-                self._keep(timings["running"], Scan.RUNNING)
-                return
-            await asyncio.sleep(POLL_SECONDS)
+        record.timings = True
+        running = scan_of(timings, "running")
+        if running is None or since() >= LIMIT:
+            break
+        await asyncio.sleep(POLL_SECONDS)
+    record.has_start = START in timings
+    start = scan_of(timings, START) if record.has_start else None
+    last = scan_of(timings, "last")
+    record.start = None if start is None else reading(start)
+    if running is not None:
+        record.code = reading(running, Scan.RUNNING)
+    elif last is not None and last != start:
+        record.code = reading(last)
 
 
 def number(value: object) -> float | None:
@@ -295,25 +252,19 @@ Tool = Callable[[str, dict[str, str]], Callable[[float], Awaitable[Reply]]]
 
 
 async def explore(tool: Tool, since: Callable[[], float], name: str, record: Session) -> None:
-    """Ask the definition right after initialize, then the caller; read the scans on the way.
+    """Ask the definition right after initialize, then the caller, then read the scans.
 
     The times are end to end: the definition question goes out at once and is asked again while
-    the snapshot is pending, as in the earlier runs. Beside each definition question, one read of
-    `last` keeps the start-up scan, because the scan of the first code query replaces it. A later
-    query does not replace `last`, so the code-query scan is read after the caller answer. A
-    refusal or a step without an answer ends the session.
+    the snapshot is pending, as in the earlier runs. The stage times are read once at the end.
+    A refusal or a step without an answer ends the session.
     """
-    reader = ScanReader(tool("session_info", {}), record)
 
-    async def answer(
-        arguments: dict[str, str], alongside: Callable[[], None] | None = None
-    ) -> tuple[float, int] | None:
-        reply = await first_answer(tool("code_search", arguments), since, alongside)
+    async def answer(arguments: dict[str, str]) -> tuple[float, int] | None:
+        reply = await first_answer(tool("code_search", arguments), since)
         return None if reply is None else (since(), hits(name, reply.content))
 
     try:
-        definition = await answer({"text": name}, reader.peek)
-        await reader.drain()
+        definition = await answer({"text": name})
         if definition is None:
             return
         record.definition, record.definition_hits = definition
@@ -325,7 +276,7 @@ async def explore(tool: Tool, since: Callable[[], float], name: str, record: Ses
         record.refused = "caller" if record.definition is not None else "definition"
         record.refusal = str(refusal)
         return
-    await reader.settle(since)
+    await read_scans(tool("session_info", {}), since, record)
 
 
 async def measure(server: Path, root: Path, state: Path, name: str, record: Session) -> None:
