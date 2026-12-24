@@ -14,8 +14,9 @@
 //! A name is no identity across languages (#3055). An import names a library of the ecosystem of
 //! the language of its module (`Graph::library`). A rule that names an ecosystem names one library.
 //! A rule without one reads the ecosystem of its source modules, and it is definite only when those
-//! sources have one ecosystem and the project uses the name in at most one. An open rule keeps a
-//! finding of its sources' ecosystem, but it proves no absence and declares no import.
+//! sources have one ecosystem and the project uses the name in at most one. An open rule reads the
+//! name in each ecosystem that uses it (owner condition (b)): never PASS; FAIL when one reading has
+//! a violation; UNKNOWN when none has. It declares no import.
 
 use std::collections::HashSet;
 
@@ -235,7 +236,17 @@ pub(crate) fn dependency_scope(
                 .iter()
                 .any(|exact| exact.as_text() == source)
     };
-    let imports = named_by(model, &named);
+    // An open rule reads each ecosystem that the name can mean (owner condition (b), reading (i)).
+    let imports: Vec<&Import> = if named.definite() {
+        named_by(model, &named)
+    } else {
+        model
+            .graph()
+            .imports()
+            .iter()
+            .filter(|import| named.may_name(model, import))
+            .collect()
+    };
     let mut violations: Vec<Violation> = imports
         .iter()
         .filter(|import| !allowed(import.source_module()))
@@ -290,14 +301,15 @@ pub(crate) fn complete_scope(id: &str, rule: &SourceRule, model: &Model) -> Chec
         if declared.iter().any(|named| declares(&named)) {
             continue;
         }
-        // An open rule can mean this library: declared in one reading, not in another.
-        let open_rule = declared
+        // An open rule can mean this library: declared in one reading, not in another. The reading
+        // that does not declare it has a violation (owner condition (b)), and the reason stays.
+        if let Some(named) = declared
             .iter()
-            .find(|named| !named.definite() && named.may_name(model, import));
-        match open_rule {
-            Some(named) => open.push(named),
-            None => violations.push(Violation::undeclared(id, source, root, import)),
+            .find(|named| !named.definite() && named.may_name(model, import))
+        {
+            open.push(named);
         }
+        violations.push(Violation::undeclared(id, source, root, import));
     }
     violations.sort_by(|a, b| a.id().cmp(b.id()));
     violations.dedup_by(|a, b| a.id() == b.id());

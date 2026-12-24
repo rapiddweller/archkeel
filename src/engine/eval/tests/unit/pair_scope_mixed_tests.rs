@@ -422,13 +422,14 @@ fn a_rule_of_two_languages_keeps_its_finding_and_proves_no_absence() {
     let (word, holds) = judge_rules(vec![both.clone()], "SCOPE", node("py"), node("rs"), &joined);
     assert_eq!(word, "UNKNOWN", "{holds:?}");
     assert!(holds.iter().any(open), "{holds:?}");
-    // The import is declared only in the Cargo reading of the rule.
-    assert_eq!(with_scope(both, "R", &joined), "UNKNOWN");
+    // The import is declared only in the Cargo reading of the rule: the PyPI reading has a violation.
+    assert_eq!(with_scope(both, "R", &joined), "FAIL");
 }
 
 /// #3055 condition (b) of the owner: the rule names no ecosystem, and the project uses `ext_pkg`
-/// in two. Python uses it inside the rule's sources, Rust as a Cargo crate. No reading proves a
-/// PASS, and the rule declares the Rust crate in one reading only.
+/// in two. Python uses it inside the rule's sources, Rust as a Cargo crate outside them. The Cargo
+/// reading has a violation, and the PyPI reading does not declare the Rust crate: both rules FAIL,
+/// and the reason stays beside the finding.
 #[test]
 fn a_rule_without_an_ecosystem_is_open_when_two_ecosystems_use_its_name() {
     let rust_ext = StdPart {
@@ -445,11 +446,11 @@ fn a_rule_without_an_ecosystem_is_open_when_two_ecosystems_use_its_name() {
         node("rs"),
         &joined,
     );
-    assert_eq!(word, "UNKNOWN", "{holds:?}");
+    assert_eq!(word, "FAIL", "{holds:?}");
     assert!(holds.iter().any(open), "{holds:?}");
     let complete = rule("R", "complete_external_scope", json!({"source": "native"}));
     let (word, holds) = judge_rules(vec![complete, scope], "R", node("py"), node("rs"), &joined);
-    assert_eq!(word, "UNKNOWN", "{holds:?}");
+    assert_eq!(word, "FAIL", "{holds:?}");
     assert!(holds.iter().any(open), "{holds:?}");
     // A finding in the ecosystem of the sources stays a FAIL: `pyapp.a` lies outside `pyapp.b`.
     let outside = scope_rule("ext_pkg", &["pyapp.b"]);
@@ -497,7 +498,8 @@ fn unnamed(reason: &archkeel_model::Reason, name: &str) -> bool {
 
 /// #3055, the case of the self-check: the Rust runner uses the Cargo crate `tempfile`, and the
 /// Python shell imports the standard module `tempfile`. A rule without an ecosystem is open, and
-/// its reason names both uses. Without an ecosystem on the rule, this rule cannot pass.
+/// its reason names both uses. The Python-standard reading has a use outside the sources, so the
+/// rule FAILs; without an ecosystem on the rule it cannot pass.
 #[test]
 fn a_standard_module_counts_as_a_second_ecosystem_of_its_name() {
     let python = StdPart {
@@ -513,7 +515,7 @@ fn a_standard_module_counts_as_a_second_ecosystem_of_its_name() {
         node("rs"),
         &joined,
     );
-    assert_eq!(word, "UNKNOWN", "{holds:?}");
+    assert_eq!(word, "FAIL", "{holds:?}");
     let text = holds
         .iter()
         .find(|reason| unnamed(reason, "tempfile"))
@@ -521,7 +523,7 @@ fn a_standard_module_counts_as_a_second_ecosystem_of_its_name() {
     let text = text.unwrap_or_default();
     assert!(text.contains("Cargo uses it in rs/a"), "{text}");
     assert!(text.contains("Standard(Python) uses it in py/a"), "{text}");
-    assert_eq!(with_scope(scope, "R", &joined), "UNKNOWN");
+    assert_eq!(with_scope(scope, "R", &joined), "FAIL");
 }
 
 /// #3055, merge condition of the owner: the Python part is complete and correct, and the Rust part
@@ -759,4 +761,48 @@ fn admission_refuses_a_use_from_a_module_that_the_part_does_not_list() {
         );
         assert!(error.starts_with(&expected), "{error}");
     }
+}
+
+/// #3055, rows 1 and 3 of the owner table side by side. A Python rule for `ext_pkg` in `pyapp.a`.
+/// Only a Rust crate uses the name: the rule means the PyPI library, the crate is another library,
+/// and no PyPI import exists, so the rule is UNKNOWN. A second, allowed Python use makes the name
+/// open: the Cargo reading has a use outside the sources, so the rule FAILs, and its reason names
+/// the way out, `ecosystem: "pypi"`.
+#[test]
+fn an_allowed_second_use_makes_the_name_open_and_the_other_reading_fail() {
+    let rust_ext = StdPart {
+        imports: "ext_pkg",
+        ..RUST_TEMPFILE
+    };
+    let scope = scope_rule("ext_pkg", &["pyapp.a"]);
+    let rust_only = [rust_ext, python_importing("other_pkg")];
+    let (word, holds) = judge_rules(
+        vec![scope.clone()],
+        "SCOPE",
+        node("py"),
+        node("rs"),
+        &rust_only,
+    );
+    assert_eq!(word, "UNKNOWN", "{holds:?}");
+    assert!(
+        !holds.iter().any(|reason| unnamed(reason, "ext_pkg")),
+        "{holds:?}"
+    );
+    let rust_ext = StdPart {
+        imports: "ext_pkg",
+        ..RUST_TEMPFILE
+    };
+    let both = [rust_ext, python_importing("ext_pkg")];
+    let (word, holds) = judge_rules(vec![scope], "SCOPE", node("py"), node("rs"), &both);
+    assert_eq!(word, "FAIL", "{holds:?}");
+    let text = holds
+        .iter()
+        .find(|reason| unnamed(reason, "ext_pkg"))
+        .map(ToString::to_string)
+        .unwrap_or_default();
+    assert!(
+        text.ends_with("next: set the rule field `ecosystem` to the library that the rule means: \"cargo\" or \"pypi\" (#3055)"),
+        "{text}"
+    );
+    println!("ROW3-REASON {text}");
 }
