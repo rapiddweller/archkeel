@@ -1,6 +1,6 @@
 # AD-4463 Answer a definition search while the code index builds
 
-**Status.** Proposal. Only the owner decides the status. Extends
+**Status.** Accepted. The owner approved this change and its contract rights, 2026-12-24. Extends
 [AD-4462](ad-4462-reuse-code-evidence-within-one-snapshot.md).
 The [evidence budget](ad-4454-budget-evidence-collection-by-consumer-and-cost.md) applies.
 
