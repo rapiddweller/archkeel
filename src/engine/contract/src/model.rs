@@ -310,6 +310,9 @@ record!(
         /// Whether the optional source lists are present.
         #[serde(skip)]
         sources_presence: SourceListsPresence,
+        /// The ecosystem of the dependency. Absent, the rule reads the ecosystem of its sources (#3055).
+        #[serde(skip_serializing_if = "Option::is_none")]
+        ecosystem: Option<archkeel_facts::language::Ecosystem>,
     }
 );
 

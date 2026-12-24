@@ -62,6 +62,16 @@
     },
     {
       "kind": "external_dependency_scope",
+      "id": "EXTERNAL-TEMPFILE",
+      "rationale": "Only the runner creates private temporary directories for Cargo metadata. The Python standard module of the same name is another library.",
+      "provenance": ["docs/architecture/native.md"],
+      "decided_by": "agent",
+      "dependency": "tempfile",
+      "ecosystem": "cargo",
+      "allowed_sources": ["native.archkeel_runner"]
+    },
+    {
+      "kind": "external_dependency_scope",
       "id": "EXTERNAL-PROC-MACRO2",
       "rationale": "Only native-rust owns token-stream parsing for Rust macro and derive inspection.",
       "provenance": ["docs/architecture/native.md"],

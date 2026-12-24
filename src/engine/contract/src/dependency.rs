@@ -4,6 +4,7 @@
 
 //! The forbidden dependency and external dependency scope rules.
 
+use archkeel_facts::language::Ecosystem;
 use serde::de::DeserializeOwned;
 
 use crate::error::{invalid, Parsed};
@@ -139,5 +140,25 @@ pub(crate) fn external_dependency_scope(
             allowed: crate::json::has(item, "allowed_sources"),
             exact: crate::json::has(item, "exact_sources"),
         },
+        ecosystem: ecosystem(item, label)?,
+    })
+}
+
+/// `ecosystem`: absent is none. A registry is a word, a standard library is `{"standard": language}`.
+/// The facts type reads its own words, so this crate names none of its variants (AD-359).
+fn ecosystem(item: &Object, label: &str) -> Parsed<Option<Ecosystem>> {
+    let value = match field(item, "ecosystem") {
+        None => return Ok(None),
+        Some(Json::Text(word)) => serde_json::Value::String(word.clone()),
+        Some(Json::Object(object)) => match crate::json::entries(object).collect::<Vec<_>>()[..] {
+            [(key, Json::Text(language))] => serde_json::json!({ key: language }),
+            _ => serde_json::Value::Null,
+        },
+        Some(_) => serde_json::Value::Null,
+    };
+    serde_json::from_value(value).map(Some).map_err(|_| {
+        invalid(format!(
+            "{label}.ecosystem must be cargo, pypi, npm, pub, maven or {{\"standard\": language}}"
+        ))
     })
 }

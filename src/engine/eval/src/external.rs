@@ -12,8 +12,8 @@
 //! package name; any other import matches it by the scope of its target module.
 //!
 //! A name is no identity across languages (#3055). An import names a library of the ecosystem of
-//! the language of its module (`Graph::library`). A rule names only a package, without an
-//! ecosystem. It reads the ecosystem of its source modules, and it is definite only when those
+//! the language of its module (`Graph::library`). A rule that names an ecosystem names one library.
+//! A rule without one reads the ecosystem of its source modules, and it is definite only when those
 //! sources have one ecosystem and the project uses the name in at most one. An open rule keeps a
 //! finding of its sources' ecosystem, but it proves no absence and declares no import.
 
@@ -32,6 +32,8 @@ use crate::violation::{Check, Violation};
 /// the ecosystems in which the project uses its name.
 struct Named<'a> {
     dependency: &'a str,
+    /// The ecosystem that the rule names. Only a library of exactly this ecosystem matches.
+    named: Option<Ecosystem>,
     /// Empty when no source module has a language: then any ecosystem can be meant.
     sources: Vec<Ecosystem>,
     /// One use in each ecosystem that uses this name: an import, or an unresolved import of it.
@@ -103,18 +105,22 @@ impl<'a> Named<'a> {
         }
         Self {
             dependency,
+            named: *rule.ecosystem(),
             sources,
             seen,
         }
     }
 
-    /// True when the rule names one library: its sources have one ecosystem, and the project uses
-    /// the name in at most one (owner condition (b)).
+    /// True when the rule names one library: it names the ecosystem, or its sources have one
+    /// ecosystem and the project uses the name in at most one (owner condition (b)).
     fn definite(&self) -> bool {
-        self.sources.len() == 1 && self.seen.len() <= 1
+        self.named.is_some() || self.sources.len() == 1 && self.seen.len() <= 1
     }
 
     fn admits(&self, library: &Library) -> bool {
+        if let Some(named) = self.named {
+            return library.ecosystem() == named;
+        }
         let family = library.ecosystem().family();
         self.sources.is_empty() || self.sources.contains(&family)
     }
@@ -190,8 +196,21 @@ pub(crate) fn dependency_named(
     rule: &ExternalDependencyScope,
 ) -> Result<(), Reason> {
     let named = Named::of(model, rule);
-    let imports = model.graph().imports();
-    imports
+    let graph = model.graph();
+    // A named ecosystem that no module can import is no typo of the name: the rule has no subject.
+    if let Some(ecosystem) = named.named {
+        let family = Some(ecosystem.family());
+        if !graph
+            .module_rows()
+            .any(|(_, m)| graph.ecosystem_of(m.name()) == family)
+        {
+            return Err(
+                Cause::Receipt("no module can import a library of the named ecosystem").into(),
+            );
+        }
+    }
+    graph
+        .imports()
         .iter()
         .any(|import| named.names(model, import))
         .then_some(())

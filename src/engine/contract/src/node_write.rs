@@ -204,15 +204,7 @@ impl Serialize for RuleFields<'_> {
                     map.serialize_entry("external_users", &rule.external_users)?;
                 }
             }
-            Rule::ExternalDependencyScope(rule) => {
-                map.serialize_entry("dependency", &rule.dependency)?;
-                if rule.sources_presence.allowed {
-                    map.serialize_entry("allowed_sources", &rule.allowed_sources)?;
-                }
-                if rule.sources_presence.exact {
-                    map.serialize_entry("exact_sources", &rule.exact_sources)?;
-                }
-            }
+            Rule::ExternalDependencyScope(rule) => external_dependency_scope(&mut map, rule)?,
             Rule::ForbiddenDependency(rule) => forbidden_dependency(&mut map, rule)?,
             Rule::ForbiddenConstruct(rule) => {
                 map.serialize_entry("source", &rule.source)?;
@@ -242,6 +234,23 @@ fn limit<M: SerializeMap>(map: &mut M, rule: &crate::limit::Limit) -> Result<(),
     map.serialize_entry("source", &FileSource(&rule.source))?;
     if !rule.applications.is_empty() {
         map.serialize_entry("applications", &rule.applications)?;
+    }
+    Ok(())
+}
+
+fn external_dependency_scope<M: SerializeMap>(
+    map: &mut M,
+    rule: &crate::model::ExternalDependencyScope,
+) -> Result<(), M::Error> {
+    map.serialize_entry("dependency", &rule.dependency)?;
+    if rule.sources_presence.allowed {
+        map.serialize_entry("allowed_sources", &rule.allowed_sources)?;
+    }
+    if rule.sources_presence.exact {
+        map.serialize_entry("exact_sources", &rule.exact_sources)?;
+    }
+    if let Some(ecosystem) = &rule.ecosystem {
+        map.serialize_entry("ecosystem", ecosystem)?;
     }
     Ok(())
 }

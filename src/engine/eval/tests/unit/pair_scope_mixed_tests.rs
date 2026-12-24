@@ -569,3 +569,67 @@ fn imports_and_type_bindings_ask_one_standard_library_decision() {
     let standard = StandardLibraries::of(&mixed, mixed.graph());
     assert!(!standard.holds("sys", "tempfile") && !standard.holds("sys", "alloc"));
 }
+
+/// #3055: a rule that names its ecosystem names one library. Only the Cargo crate `tempfile` is
+/// governed and declared; the Python standard module of the same name is another library.
+#[test]
+fn a_named_ecosystem_makes_the_rule_definite() {
+    let python = StdPart {
+        form: Form::Builtin,
+        ..python_importing("tempfile")
+    };
+    let joined = [RUST_TEMPFILE, python];
+    let named = |ecosystem: serde_json::Value, allowed: &[&str]| {
+        rule(
+            "SCOPE",
+            "external_dependency_scope",
+            json!({"dependency": "tempfile", "ecosystem": ecosystem, "allowed_sources": allowed}),
+        )
+    };
+    let judge = |scope| judge_rules(vec![scope], "SCOPE", node("py"), node("rs"), &joined);
+    assert_eq!(judge(named(json!("cargo"), &["native.a"])).0, "PASS");
+    assert_eq!(
+        with_scope(named(json!("cargo"), &["native.a"]), "R", &joined),
+        "PASS"
+    );
+    // Counter-example: the Rust import outside the allowed sources.
+    assert_eq!(judge(named(json!("cargo"), &["native.b"])).0, "FAIL");
+    // The standard module is governed only when the rule names it.
+    let standard = json!({"standard": "python"});
+    assert_eq!(judge(named(standard.clone(), &["pyapp.a"])).0, "PASS");
+    assert_eq!(judge(named(standard, &["pyapp.b"])).0, "FAIL");
+}
+
+/// #3055, the guard of the owner: a named ecosystem that matches no import of the name gives
+/// UNKNOWN, never a PASS without subjects. `pypi` does not name the standard module `tempfile`.
+#[test]
+fn a_named_ecosystem_without_a_subject_is_unknown() {
+    let python = StdPart {
+        form: Form::Builtin,
+        ..python_importing("tempfile")
+    };
+    let joined = [RUST_TEMPFILE, python];
+    for (ecosystem, cause) in [
+        (
+            json!("npm"),
+            "no module can import a library of the named ecosystem",
+        ),
+        (
+            json!({"standard": "typescript"}),
+            "no module can import a library of the named ecosystem",
+        ),
+        (json!("pypi"), "the named package matches no import"),
+    ] {
+        let scope = rule(
+            "SCOPE",
+            "external_dependency_scope",
+            json!({"dependency": "tempfile", "ecosystem": ecosystem, "allowed_sources": ["native.a"]}),
+        );
+        let (word, holds) = judge_rules(vec![scope], "SCOPE", node("py"), node("rs"), &joined);
+        assert_eq!(word, "UNKNOWN", "{ecosystem}: {holds:?}");
+        assert!(
+            holds.iter().any(|hold| hold.to_string().contains(cause)),
+            "{ecosystem}: {holds:?}"
+        );
+    }
+}

@@ -9,7 +9,11 @@
    Milestone M1 is Cut A of the design.
 2. The dependency graph points down only. `core` uses the libraries. `report` uses `eval`. `eval`
    uses `model` and `contract`. `model` uses `contract`, `store` and `facts` (amended by AD-363). `store` uses `facts`.
-   `contract` uses no crate of the workspace, so a Target id can never be a source id.
+   `contract` uses only the value types `Ecosystem` and `Language` of `facts` (amended
+   2026-12-24, #3055). A rule names the ecosystem of a library with the type of the library
+   identity. Neither type holds an id, so a Target id can never be a source id.
+   Cargo makes all public items of `facts` visible to `contract`. The contract tree limits
+   the use to these two types, and the self-check enforces the limit.
 3. The shell reads the root contract and each inside contract (it owns Git and the file system).
    It sends the bytes. The core reads no file.
 4. Design intent, not decided here: a rule gives PASS only with a `ScopeComplete` value that only

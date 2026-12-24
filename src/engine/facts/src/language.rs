@@ -20,7 +20,10 @@ pub enum ImportEvidence {
 }
 
 /// The language of a scan, independent of the collector that produced its facts.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
+)]
+#[serde(rename_all = "lowercase")]
 pub enum Language {
     /// Python.
     Python,
@@ -38,7 +41,10 @@ pub enum Language {
 
 /// The ecosystem that names an external library: a package registry, or the standard library of a language. A name
 /// alone is no identity: `tempfile` is a Cargo crate and a module of the Python standard library (#3055).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
+)]
+#[serde(rename_all = "lowercase")]
 pub enum Ecosystem {
     /// crates.io.
     Cargo,

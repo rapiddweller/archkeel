@@ -7,8 +7,8 @@
 //! The crate parses the bytes of one architecture contract into typed and closed structures. It
 //! accepts and rejects what the Python parser (`ir/codec_contract.py`) accepts and rejects, with
 //! the same error kind, and writes the same canonical bytes. It reads no file: the shell sends the
-//! bytes. It evaluates nothing, and it does not depend on `archkeel-facts`, so a Target id can
-//! never be a source id.
+//! bytes. It evaluates nothing. Of `archkeel-facts` it uses only the value types `Ecosystem` and
+//! `Language`, so a Target id can never be a source id (AD-359, amended by #3055).
 //!
 //! It covers the whole grammar of `parse_contract`: components, the rule kinds and the
 //! `declarations` object with its UML Target and the checks of `declared_graph`.
@@ -48,6 +48,9 @@ pub use grammar::parse::NODE_SCHEMA;
 pub use grammar::projection::SIGNATURE_CAPABILITY;
 pub use grammar::semantic::Hold;
 pub use grammar::signatures::{DeclaredParameter, DeclaredSignature, DeclaredType};
+#[cfg(test)]
+#[path = "../tests/unit/ecosystem_field_tests.rs"]
+mod ecosystem_field_tests;
 mod node_parse;
 mod node_schema;
 mod node_uml;
