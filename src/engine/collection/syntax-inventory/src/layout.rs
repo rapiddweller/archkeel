@@ -19,11 +19,12 @@ pub fn is_test_source(path: &str) -> bool {
     parts.iter().any(|part| matches!(*part, "test" | "tests")) || parts.windows(3).any(test_set)
 }
 
-/// A file of a test set, `src/test/<java|kotlin>/` or `src/<x>Test/<java|kotlin>/`: a production
-/// scan that does not read it states it.
-pub(crate) fn is_test_set_source(path: &str) -> bool {
+/// The path of a test set file under its set directory, `src/test/<java|kotlin>/` or
+/// `src/<x>Test/<java|kotlin>/`: the package directories and the file name.
+pub(crate) fn under_test_set(path: &str) -> Option<String> {
     let parts: Vec<&str> = path.split('/').collect();
-    parts.windows(3).any(test_set)
+    let at = parts.windows(3).position(test_set)?;
+    Some(parts[at + 3..].join("/"))
 }
 
 /// The multi-release directory `src/<set>/java<N>/` of a file beside a scanned
@@ -68,10 +69,17 @@ mod tests {
 
     #[test]
     fn a_test_set_file_is_named_by_its_set_position() {
-        assert!(is_test_set_source("it/src/test/kotlin/shop/A.kt"));
-        assert!(is_test_set_source("m/src/jvmTest/java/shop/A.java"));
-        assert!(!is_test_set_source("fixtures/test/A.java"));
-        assert!(!is_test_set_source("src/main/java/shop/fooTest/A.java"));
+        assert_eq!(
+            under_test_set("it/src/test/kotlin/shop/A.kt").as_deref(),
+            Some("shop/A.kt")
+        );
+        assert_eq!(
+            under_test_set("m/src/jvmTest/java/shop/a/A.java").as_deref(),
+            Some("shop/a/A.java")
+        );
+        assert_eq!(under_test_set("fixtures/test/A.java"), None);
+        assert_eq!(under_test_set("src/test/java11/shop/A.java"), None);
+        assert_eq!(under_test_set("src/main/java/shop/fooTest/A.java"), None);
     }
 
     #[test]

@@ -364,3 +364,24 @@ def test_code_search_finds_test_definitions_and_test_callers(
         assert all(item["is_test"] is True for item in tests), tests
         callers = api.code_search("total", scope="calls")["items"]
         assert test_file in {item["path"] for item in callers}, callers
+
+
+@pytest.mark.parametrize("side", ["source", "target"])
+def test_a_rule_only_on_test_code_names_the_excluded_sources_without_archkeel_toml(
+    release_core: Path, tmp_path: Path, side: str
+) -> None:
+    """B3: a test set file outside the roots keeps its package, so the reason names AD-4099."""
+    fixture = "src/test/java/shop/fx/F.java"
+    files = {
+        "pom.xml": "",
+        "src/main/java/shop/stock/Stock.java": STOCK_JAVA,
+        "src/main/java/shop/orders/Order.java": "package shop.orders;\nclass Order {}\n",
+        fixture: "package shop.fx;\nimport shop.stock.Stock;\nclass F {}\n",
+    }
+    write(tmp_path, files, rule=True, rules=[{**BOUNDARY, side: "shop.fx"}])
+    found = frame(release_core, tmp_path)
+    assert fixture in excluded(found), excluded(found)
+    assert boundary(found) == "UNKNOWN", found["rules"]
+    reasons = [hold["reason"] for hold in found["rule_holds"]["BOUNDARY"]]
+    assert any("selects only sources that the scan leaves out" in r for r in reasons), reasons
+    assert not any("the rule BOUNDARY selects no module" in r for r in reasons), reasons

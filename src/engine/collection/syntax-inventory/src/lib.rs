@@ -226,7 +226,7 @@ fn other_language(names: &[String], scope: &Scope, excluded: &[String]) -> Vec<E
                 .roots
                 .iter()
                 .any(|dir| dir == "." || Path::new(name).starts_with(dir))
-                || unread_test_set(name, scope)
+                || unread_test_source(name, scope)
         })
         .map(|name| ExcludedSource {
             path: name.clone(),
@@ -235,10 +235,22 @@ fn other_language(names: &[String], scope: &Scope, excluded: &[String]) -> Vec<E
         .collect()
 }
 
-/// A test set file outside every root of a production scan. It can lie in a module that has no
+/// A test source outside every root of a production scan. It can lie in a module that has no
 /// production root, so the whole candidate list is searched, not the modules of the roots.
-fn unread_test_set(name: &str, scope: &Scope) -> bool {
-    scope.exclude_test_sources == Some(true) && layout::is_test_set_source(name)
+fn unread_test_source(name: &str, scope: &Scope) -> bool {
+    scope.exclude_test_sources == Some(true) && layout::is_test_source(name)
+}
+
+/// The module of a test set file outside the roots, when its path under the set gives a package
+/// in the namespace: a rule on that package can then name the left-out side (#3038).
+fn test_set_module(name: &str, namespace: &str) -> Option<ModuleName> {
+    let inner = layout::under_test_set(name)?;
+    let stem = Path::new(&inner).with_extension("");
+    let module = stem.to_str()?.replace('/', ".");
+    let in_namespace = module
+        .strip_prefix(namespace)
+        .is_some_and(|rest| rest.starts_with('.'));
+    in_namespace.then(|| ModuleName::new(&module))
 }
 
 /// The selected files with their module and test flag, and the files that the scope leaves out
@@ -266,10 +278,15 @@ fn selected<'a>(
                 path.strip_prefix(dir).ok()
             }
         }) else {
-            if layout::is_release_source(name, &scope.roots) || unread_test_set(name, scope) {
+            if layout::is_release_source(name, &scope.roots) {
                 dropped.push(ExcludedSource {
                     path: name.clone(),
                     module: None,
+                });
+            } else if unread_test_source(name, scope) {
+                dropped.push(ExcludedSource {
+                    path: name.clone(),
+                    module: test_set_module(name, &scope.namespace),
                 });
             }
             continue;
@@ -349,30 +366,40 @@ mod tests {
         // A root inside a test set gives no production file (AD-4099); `it` has a test set and
         // no production root.
         let scope = Scope {
-            roots: vec!["src/main/java".into(), "src/jvmTest/java".into()],
+            roots: vec!["src/main/java/demo".into(), "src/jvmTest/java/demo".into()],
             namespace: "demo".into(),
             exclude_test_sources: Some(true),
         };
         let candidates = [
-            "src/main/java/A.java",
-            "src/jvmTest/java/ATest.java",
-            "src/test/java/BTest.java",
+            "src/main/java/demo/A.java",
+            "src/jvmTest/java/demo/ATest.java",
+            "src/test/java/demo/fx/BTest.java",
+            "src/test/java/other/BTest.java",
             "it/src/test/java/CTest.java",
             "docs/test/D.java",
+            "src/test/java11/demo/E.java",
         ]
         .map(String::from)
         .to_vec();
         let (selected, dropped) = selected(&candidates, &scope, &[]).unwrap();
-        assert_eq!(selected, [("src/main/java/A.java", "demo.A".into(), false)]);
+        assert_eq!(
+            selected,
+            [("src/main/java/demo/A.java", "demo.A".into(), false)]
+        );
         assert_eq!(
             dropped
                 .iter()
                 .map(|file| (file.path.as_str(), file.module.as_ref().map(|m| m.as_str())))
                 .collect::<Vec<_>>(),
             [
-                ("src/jvmTest/java/ATest.java", Some("demo.ATest")),
-                ("src/test/java/BTest.java", None),
+                ("src/jvmTest/java/demo/ATest.java", Some("demo.ATest")),
+                // A test set file outside the roots keeps the package of its set path (B3).
+                ("src/test/java/demo/fx/BTest.java", Some("demo.fx.BTest")),
+                ("src/test/java/other/BTest.java", None),
                 ("it/src/test/java/CTest.java", None),
+                // Every test source outside the roots is stated, not only the test sets (S3).
+                ("docs/test/D.java", None),
+                ("src/test/java11/demo/E.java", None),
             ]
         );
     }
