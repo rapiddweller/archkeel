@@ -232,3 +232,27 @@ fn a_dangling_link_is_not_refused() {
     );
     assert_eq!(source_tree.unlisted().iter().collect::<Vec<_>>(), ["gone"]);
 }
+
+// Consumer: the file-size measurement (`runner/src/file_sizes.rs`). It reads with its own budget,
+// which is larger than the collector limit, and through the same read scope.
+#[test]
+fn a_bounded_read_has_its_own_budget_and_the_same_scope() {
+    let large = "x".repeat(usize::try_from(MAX_FILE_BYTES).unwrap_or(usize::MAX) + 1);
+    let tree = Tree::new(&[("large.py", large.as_str()), ("gen.py", "ignored")]);
+    symlink("gen.py", tree.root.join("link.py")).unwrap();
+    let mut source_tree = scoped(&tree, &["large.py", "link.py"]);
+    let budget = 2 * MAX_FILE_BYTES;
+    assert_eq!(
+        source_tree
+            .read_bounded("large.py", budget)
+            .map(|raw| raw.len()),
+        Some(large.len())
+    );
+    assert!(source_tree.read_bounded("large.py", 8).is_none());
+    assert!(source_tree.read_bounded("link.py", budget).is_none());
+    assert!(source_tree.read_bounded("gen.py", budget).is_none());
+    // A bounded read is no input; the collector read keeps its own limit.
+    assert!(source_tree.inputs(|path, _, _| path.to_owned()).is_empty());
+    assert!(source_tree.read("large.py").is_none());
+    assert!(source_tree.size_gap("large.py").is_some());
+}

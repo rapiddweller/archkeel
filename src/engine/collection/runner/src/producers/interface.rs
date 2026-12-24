@@ -82,6 +82,7 @@ pub(crate) struct Registration {
     pub(crate) extra_input: Option<ExtraInput>,
     /// The collector reads only the Git inventory of the run (#3013). A collector without it still
     /// reads the whole tree until it moves.
+    // A migration switch with a fixed end: the PR that moves the last collector removes this field.
     pub(crate) reads_inventory: bool,
     pub(super) features: &'static [&'static str],
     pub(super) http_get_routes: bool,

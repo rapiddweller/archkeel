@@ -8,16 +8,22 @@
 //! unique matched path) are separated from rule consumption so multiple `file_size` rules share
 //! both listings and disk reads while preserving per-rule `unreadable` and
 //! `listing_error`.
+//!
+//! A listed path is read only through the Git inventory of the run (#3013): `SourceTree`
+//! decides each link by its text (`read_bounded`), so a link whose target the inventory does not list is
+//! unreadable, whether the target is missing or ignored by Git.
 
 use std::collections::BTreeMap;
 
 use archkeel_facts::data::file_sizes::{FileSizeInventory, FileSizes};
+use archkeel_source::{ReadScope, SourceTree};
 use archkeel_text::line_count;
 
 #[cfg(feature = "test-prep-count")]
 use std::sync::atomic::AtomicUsize;
 
-use crate::{git, repository::Root};
+use crate::git::{self, GitListing};
+use crate::repository::Root;
 
 #[cfg(feature = "test-prep-count")]
 static LISTING_COUNT: AtomicUsize = AtomicUsize::new(0);
@@ -72,22 +78,23 @@ fn list_scope(root: &Root, include: &[String], exclude: &[String]) -> ListedPath
     }
 }
 
-fn read_lines(root: &Root, path: &str, max_bytes: u64) -> Option<u64> {
+fn read_lines(tree: Option<&mut SourceTree>, path: &str, max_bytes: u64) -> Option<u64> {
     #[cfg(feature = "test-prep-count")]
     crate::prep_counter::bump(&READ_COUNT);
-    match root.read(path, max_bytes) {
-        Ok(Some((_, bytes))) => std::str::from_utf8(&bytes).ok().map(line_count),
-        Ok(None) | Err(_) => None,
-    }
+    let bytes = tree?.read_bounded(path, max_bytes)?;
+    std::str::from_utf8(&bytes).ok().map(line_count)
 }
 
 /// Measure all `file_size` rules in one batch, memoizing listings per unique `(include, exclude)`
 /// scope and line counts per unique matched file path.
 pub(crate) fn measure_batch(
-    root: &Root,
+    (root, listing): (&Root, &GitListing),
     rules: &[(&str, &[String], &[String])],
     max_bytes: u64,
 ) -> FileSizeInventory {
+    // A root that is not UTF-8 has no source tree: each path is unreadable, never measured.
+    let mut tree = (root.path().to_str())
+        .map(|text| SourceTree::scoped(text, ReadScope::Inventory(listing.shared())));
     let mut scopes: BTreeMap<(&[String], &[String]), ListedPaths> = BTreeMap::new();
     let mut line_counts: BTreeMap<String, Option<u64>> = BTreeMap::new();
     let mut inventory = FileSizeInventory::new();
@@ -104,7 +111,7 @@ pub(crate) fn measure_batch(
             let count = match line_counts.get(path) {
                 Some(cached) => *cached,
                 None => {
-                    let measured = read_lines(root, path, max_bytes);
+                    let measured = read_lines(tree.as_mut(), path, max_bytes);
                     line_counts.insert(path.clone(), measured);
                     measured
                 }
@@ -122,3 +129,7 @@ pub(crate) fn measure_batch(
     }
     inventory
 }
+
+#[cfg(all(test, unix))]
+#[path = "../tests/unit/file_sizes_tests.rs"]
+mod tests;
