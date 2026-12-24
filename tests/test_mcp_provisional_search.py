@@ -158,6 +158,72 @@ def test_the_background_build_stays_the_last_store_selection(
         assert {sample["layer"] for sample in last["samples"]} >= {"identity", "code"}
 
 
+def settled(api: operations._CodeTools, root: Path) -> bool:
+    """The wait of the bench: no store selection runs and no code index builds."""
+    return scan_timings(root)["running"] is None and api.index_state()["state"] != "building"
+
+
+def test_the_build_state_covers_the_start_and_the_end_of_its_selection(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = open_project(tmp_path, monkeypatch)
+    gate, seen = Event(), []
+    publish = impact._CodeAnalysis._publish_ahead
+
+    def held(self: impact._CodeAnalysis) -> None:
+        # Before its store selection opens, and after it closes.
+        assert gate.wait(timeout=60)
+        publish(self)
+        seen.append((scan_timings(root)["last"], api.index_state()["state"]))
+
+    monkeypatch.setattr(impact._CodeAnalysis, "_publish_ahead", held)
+    with ExitStack() as lease:
+        api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
+        assert api.code_search("calculate")["index_state"] == "building"
+        timings = scan_timings(root)
+        # The old wait (running is None) ends here, with the early read as last.
+        assert timings["running"] is None and timings["last"] is not None
+        assert timings["last"]["code_scan_seconds"] is None
+        assert not settled(api, root)
+        gate.set()
+        until(lambda: settled(api, root))
+        ((last, state),) = seen
+        assert state == "building" and last is not None and last["code_scan_seconds"]
+        assert scan_timings(root)["last"] == last
+
+
+def test_the_wait_ends_after_a_failed_and_after_a_dropped_build(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, release_build: Event
+) -> None:
+    root = open_project(tmp_path, monkeypatch)
+    now = [100.0]
+    monkeypatch.setattr(identity, "_monotonic", lambda: now[0])
+    with ExitStack() as lease:
+        api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
+        api.code_search("calculate")
+        # Two edits: the second build is queued, the third drops it.
+        for number in (1, 2):
+            (root / "src/app/extra.py").write_text(f"def calculate_more():\n    return {number}\n")
+            now[0] += 2.1
+            assert api.code_search("calculate_more")["index_state"] == "building"
+            assert not settled(api, root)
+        release_build.set()
+        until(lambda: settled(api, root))
+        assert api.index_state() == {"state": "complete", "error": None}
+
+    def fail(self: impact._CodeAnalysis) -> None:
+        raise ValueError("injected build failure")
+
+    monkeypatch.setattr(impact._CodeAnalysis, "_publish_ahead", fail)
+    (root / "src/app/extra.py").write_text("def calculate_more():\n    return 3\n")
+    now[0] += 2.1
+    with ExitStack() as lease:
+        api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
+        assert api.code_search("calculate")["index_state"] == "building"
+        until(lambda: settled(api, root))
+        assert api.index_state()["state"] == "failed"
+
+
 def test_a_published_code_index_answers_a_new_connection_at_once(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, release_build: Event
 ) -> None:
@@ -312,5 +378,5 @@ def test_close_stops_the_background_build_and_its_core_process(
     assert time.monotonic() - started < 10
     with pytest.raises(ProcessLookupError):
         os.kill(pid, 0)
-    # A stopped build is no failure of the inputs.
-    assert api.index_state()["state"] != "failed"
+    # A stopped build is no failure of the inputs, and the wait of the bench ends.
+    assert api.index_state()["state"] not in {"failed", "building"}

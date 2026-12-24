@@ -184,11 +184,12 @@ def _timings(info: dict[str, object]) -> dict[str, object]:
 
 
 async def _settled(client: Any) -> dict[str, Any]:
-    """Ask session_info until no store selection runs, as the bench does."""
+    """Ask session_info until no store selection runs and no code index builds, as the bench."""
     async with asyncio.timeout(60):
         while True:
             info = (await client.call_tool("session_info", {})).structured_content
-            if _timings(info)["running"] is None:
+            index = info["code_index"]
+            if _timings(info)["running"] is None and (index or {}).get("state") != "building":
                 return info
             await asyncio.sleep(0.1)
 

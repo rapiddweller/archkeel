@@ -58,6 +58,8 @@ class _IndexBuild:
         self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="archkeel-code")
         self._stop = Event()
         self._pending: tuple[CodeIdentity, Future[None]] | None = None
+        # The last work of the worker: while it is not done, a build runs or waits (session_info).
+        self._tail: Future[None] | None = None
         self._failure: tuple[CodeIdentity, str] | None = None
 
     def close(self) -> None:
@@ -80,9 +82,11 @@ class _IndexBuild:
             return None
         path = prepare()
         if error is None and (pending is None or pending[0] != identity):
+            # Queue the successor first, so the state stays "building" from this submit on.
+            self._tail = self._worker.submit(self._run, identity)
+            self._pending = identity, self._tail
             if pending is not None:
                 pending[1].cancel()
-            self._pending = identity, self._worker.submit(self._run, identity)
         state = IndexState.BUILDING if error is None else IndexState.FAILED
         return EarlyStore(path, checked_at, state, error)
 
@@ -91,9 +95,10 @@ class _IndexBuild:
         if self._pending is None:
             return
         (_, build), self._pending = self._pending, None
-        build.cancel()
         # An older build can still run after its successor was cancelled.
-        self._worker.submit(lambda: None).result()
+        self._tail = self._worker.submit(lambda: None)
+        build.cancel()
+        self._tail.result()
 
     def record(self, identity: CodeIdentity, error: Exception | None) -> None:
         """Keep the outcome of a build for `identity`; a success clears an earlier failure."""
@@ -102,9 +107,13 @@ class _IndexBuild:
             self._failure = None if error is None else (identity, str(error))
 
     def status(self, published: bool) -> IndexStatus:
-        """Building, failed, complete when `published`, else None: no build ran yet."""
-        pending = self._pending
-        if pending is not None and not pending[1].done():
+        """Building, failed, complete when `published`, else None: no build ran yet.
+
+        "building" holds from the submit until the worker is idle. The build's store selection
+        closes before its future is done, so `scan_timings.last` holds it when the state changes.
+        """
+        tail = self._tail
+        if tail is not None and not tail.done():
             return {"state": IndexState.BUILDING, "error": None}
         if self._failure is not None:
             return {"state": IndexState.FAILED, "error": self._failure[1]}

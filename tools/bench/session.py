@@ -31,6 +31,9 @@ BUILD_TOOLS = frozenset({"cargo", "rustc", "gradle"})
 POLL_SECONDS = 0.5
 # The key of `session_info` that issue #3039 adds; a server without it has no stage times.
 TIMINGS = "scan_timings"
+# The code index build of a connection (AD-4463); an older server has no such key.
+CODE_INDEX = "code_index"
+BUILDING = "building"
 # The start-up scan in `scan_timings`; a code query never replaces it (#3043).
 START = "start"
 
@@ -228,6 +231,12 @@ def base_layers(scan: Mapping[str, object]) -> tuple[Layer, ...]:
     return tuple(sorted(layers & BASE_LAYERS))
 
 
+def building(content: Mapping[str, object]) -> bool:
+    """A background code index build runs or waits for its store selection."""
+    index = content.get(CODE_INDEX)
+    return isinstance(index, Mapping) and index.get("state") == BUILDING
+
+
 def scan_of(timings: Mapping[str, object], key: str) -> Mapping[str, object] | None:
     scan = timings[key]
     if scan is not None and not isinstance(scan, Mapping):
@@ -238,7 +247,8 @@ def scan_of(timings: Mapping[str, object], key: str) -> Mapping[str, object] | N
 async def read_scans(
     info: Callable[[float], Awaitable[Reply]], since: Callable[[], float], record: Session
 ) -> None:
-    """Ask `session_info` until no scan runs, then keep `start` and `last` of `scan_timings`.
+    """Ask `session_info` until no scan runs and no code index builds, then keep `start` and
+    `last` of `scan_timings`.
 
     `start` is the start-up scan (#3043). `last` is the scan of the first code query; it equals
     `start` when that query started no scan. A server without `start` gives no start-up read.
@@ -254,7 +264,7 @@ async def read_scans(
             raise ValueError(f"session_info.{TIMINGS} is not an object: {timings!r}")
         record.timings = True
         running = scan_of(timings, "running")
-        if running is None or since() >= LIMIT:
+        if (running is None and not building(reply.content)) or since() >= LIMIT:
             break
         await asyncio.sleep(POLL_SECONDS)
     record.has_start = START in timings

@@ -215,6 +215,34 @@ def test_a_commit_without_start_reads_only_last() -> None:
     assert record.code == reading(CODE_LAST)
 
 
+def info_in_turn(replies: list[dict[str, object]]) -> Callable[[float], Awaitable[Reply]]:
+    async def info(timeout: float) -> Reply:
+        return Reply(None, replies.pop(0) if len(replies) > 1 else replies[0])
+
+    return info
+
+
+def test_the_scans_are_read_after_the_code_index_build() -> None:
+    early = {"running": None, "start": START_LAST, "last": START_LAST}
+    info = info_in_turn(
+        [
+            {"scan_timings": early, "code_index": {"state": "building", "error": None}},
+            {"scan_timings": {**early, "last": CODE_LAST}, "code_index": {"state": "complete"}},
+        ]
+    )
+    record = Session("fd", "cold", 1)
+    asyncio.run(read_scans(info, lambda: 0.5, record))
+    assert record.code == reading(CODE_LAST)
+
+
+def test_a_server_without_code_index_ends_the_wait_when_no_scan_runs() -> None:
+    early = {"running": None, "start": START_LAST, "last": START_LAST}
+    info = info_in_turn([{"scan_timings": early}, {"scan_timings": {**early, "last": CODE_LAST}}])
+    record = Session("fd", "cold", 1)
+    asyncio.run(read_scans(info, lambda: 0.5, record))
+    assert record.code is None
+
+
 def test_a_scan_that_runs_past_the_limit_is_kept_as_running() -> None:
     tool, _ = server([], [{"running": CODE_LAST, "start": START_LAST, "last": START_LAST}])
     record = Session("fd", "cold", 1)
