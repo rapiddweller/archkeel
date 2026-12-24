@@ -90,12 +90,12 @@ pub(crate) use error::{ErrorKind, ParseError};
 pub use graph::uml_target_id;
 pub use graph_link::bare_reference;
 pub use model::{
-    CompleteRequires, Component, ComponentLabel, CycleLevel, DecidedBy, ExternalDependencyScope,
-    ForbiddenDependency, InterfaceBoundary, ItemId, LayerOrder, Lifecycle, NoComponentCycles,
-    Package, Requirement, RootLayout, RuleKind, Selector, SelectorMatch, SiblingIsolation,
-    SignatureConformity, SourceRule, TargetKind,
+    CompleteRequires, Component, ComponentLabel, CycleLevel, DecidedBy, InterfaceBoundary, ItemId,
+    LayerOrder, Lifecycle, NoComponentCycles, Package, Requirement, RootLayout, RuleKind, Selector,
+    SelectorMatch, SiblingIsolation, SignatureConformity, SourceRule, TargetKind,
 };
 pub use model_constructs::{ConstructKind, ConstructSelector, ForbiddenConstruct};
+pub use dependency::{ExternalDependencyScope, ForbiddenDependency};
 pub use model_uml::{
     CompletenessMode, Entity, EntityKind, ModifierKind, ParameterKind, PresenceKind, Relationship,
     RelationshipKind, ResolutionKind, Signature, Target, TargetScope, VisibilityBasis,

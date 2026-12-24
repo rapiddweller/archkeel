@@ -240,7 +240,7 @@ fn limit<M: SerializeMap>(map: &mut M, rule: &crate::limit::Limit) -> Result<(),
 
 fn external_dependency_scope<M: SerializeMap>(
     map: &mut M,
-    rule: &crate::model::ExternalDependencyScope,
+    rule: &crate::dependency::ExternalDependencyScope,
 ) -> Result<(), M::Error> {
     map.serialize_entry("dependency", &rule.dependency)?;
     if rule.sources_presence.allowed {
@@ -257,7 +257,7 @@ fn external_dependency_scope<M: SerializeMap>(
 
 fn forbidden_dependency<M: SerializeMap>(
     map: &mut M,
-    rule: &crate::model::ForbiddenDependency,
+    rule: &crate::dependency::ForbiddenDependency,
 ) -> Result<(), M::Error> {
     map.serialize_entry("source", &rule.source)?;
     map.serialize_entry("target", &rule.target)?;
