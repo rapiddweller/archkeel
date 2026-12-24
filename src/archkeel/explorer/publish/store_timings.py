@@ -16,7 +16,6 @@ from pathlib import Path
 from threading import Lock
 from typing import Final, TypedDict
 
-from ...exchange.core_json import CoreError
 from ...exchange.native_scan import observe_store_timings
 from ...exchange.timings import STORE_TIMINGS_PROTOCOL, StoreLayer, StoreSample, read_store_sample
 
@@ -74,16 +73,13 @@ class _Scan:
         self._error: str | None = None
 
     def receive(self, line: bytes) -> None:
-        # The reader thread of the core call runs this, so an error is kept and never raised.
-        try:
-            sample = read_store_sample(line)
-        except CoreError as error:
-            with self._lock:
-                self._error = self._error or str(error)
-            return
-        if sample is not None:
+        if (sample := read_store_sample(line)) is not None:
             with self._lock:
                 self._samples.append(sample)
+
+    def fail(self, error: Exception) -> None:
+        with self._lock:
+            self._error = self._error or str(error)
 
     def finish(self, outcome: ScanOutcome) -> None:
         with self._lock:
@@ -135,7 +131,7 @@ def store_selection(root: Path) -> Iterator[None]:
     token = _ACTIVE.set(scan)
     outcome = ScanOutcome.FAILED
     try:
-        with observe_store_timings(scan.receive):
+        with observe_store_timings(scan):
             yield
         outcome = ScanOutcome.FINISHED
     finally:

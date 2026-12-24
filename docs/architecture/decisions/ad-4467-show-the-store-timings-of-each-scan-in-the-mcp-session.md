@@ -1,6 +1,6 @@
 # AD-4467 Show the store timings of each scan in the MCP session
 
-**Status.** Proposal (#3039). Amends [AD-4442](ad-4442-measure-the-store-publication-path.md).
+**Status.** Accepted. Alexander Kell, 24 December 2026 (#3039, #3043). Amends [AD-4442](ad-4442-measure-the-store-publication-path.md).
 
 ## Context
 
@@ -18,7 +18,8 @@ read these three times for one session, cold and warm.
    selection (`current_store`). This amends the AD-4442 rule "leave timing off for ordinary
    requests" for these two requests only. The lines change no receipt and no stored data.
    `exchange` keeps the store timing lines out of the error text, so a refusal on standard error
-   stays a typed refusal.
+   stays a typed refusal. The reader gives an error of the timing observer to the observer as the
+   timing `error` and reads on: a diagnostic never stops a core call.
 3. The shell reads the lines while the core runs (`observe_store_timings`). It groups them by store
    selection (`store_selection`) and by root. It adds no clock of its own. A store selection is one
    `current_store` call, or the first code query of the code index: its identity check, the
@@ -64,4 +65,5 @@ read these three times for one session, cold and warm.
   the startup check only; with `--code`, the first code query shows all three stages; the values
   equal the lines of the same core run; a nested selection joins; an unreadable line hides the
   totals; a refusal after a timing line stays a typed refusal; the first code query of a default
-  start shows the Code scan, and a second query does not replace it.
+  start shows the Code scan, and a second query does not replace it; an observer that raises
+  neither blocks nor fails the core call.

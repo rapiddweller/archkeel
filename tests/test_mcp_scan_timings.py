@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 from mcp_support import client_for, make_repo, python_project, wait_for_snapshot
 
+from archkeel.exchange import native_scan
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.exchange.core_json import CoreError, CoreRefused
 from archkeel.exchange.native_scan import exchange
@@ -258,3 +259,33 @@ def test_the_first_code_query_of_a_default_start_reports_the_code_scan(
             assert await last(client) == first
 
     asyncio.run(drive())
+
+
+def test_an_observer_that_raises_neither_blocks_nor_fails_the_core_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "repo"
+    root.mkdir()
+    line = _line(layer="code", phase="probe_miss", wall_seconds=0.5).decode().strip()
+    # More lines than a pipe buffer holds: a dead reader would leave the core blocked on its write.
+    script = tmp_path / "loud-core"
+    script.write_text(
+        "#!/bin/sh\ncat >/dev/null\ni=0\nwhile [ $i -lt 3000 ]; do\n"
+        f"  printf '%s\\n' '{line}' >&2\n  i=$((i+1))\ndone\nprintf '{{}}'\n",
+        encoding="utf-8",
+    )
+    script.chmod(script.stat().st_mode | stat.S_IXUSR)
+
+    def broken(line: bytes) -> StoreSample | None:
+        raise RuntimeError("the timing observer broke")
+
+    monkeypatch.setattr(store_timings, "read_store_sample", broken)
+    monkeypatch.setattr(native_scan, "_TIMEOUT_SECONDS", 5)
+    with store_selection(root):
+        assert exchange(str(script), "scan", b"{}") == (b"{}", 0)
+    last = scan_timings(root)["last"]
+    assert last is not None and last["outcome"] == "finished"
+    assert last["error"] == "the timing observer broke"
+    assert last["startup_check_seconds"] is None
+    assert last["base_scan_seconds"] is None
+    assert last["code_scan_seconds"] is None

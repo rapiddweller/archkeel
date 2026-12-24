@@ -20,12 +20,12 @@ import signal
 import subprocess
 import sys
 import threading
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from contextlib import AbstractContextManager, contextmanager
 from contextvars import ContextVar
 from pathlib import Path
 from time import monotonic
-from typing import BinaryIO, Final, TextIO
+from typing import BinaryIO, Final, Protocol, TextIO
 
 from .core_frame import read_refusal
 from .core_json import CoreError, CoreExit, CoreRefused
@@ -43,7 +43,19 @@ _CHUNK_BYTES: Final = 1 << 20
 _TIMEOUT_SECONDS: Final = 600
 _CEILING_SECONDS: Final = 2 * 3600
 _CANCEL: ContextVar[threading.Event | None] = ContextVar("scan_cancel", default=None)
-_TIMINGS_OBSERVER: ContextVar[Callable[[bytes], None] | None] = ContextVar(
+
+
+class TimingObserver(Protocol):
+    """A receiver of the store timing lines of the Core calls in one context."""
+
+    def receive(self, line: bytes) -> None:
+        """Take one store timing line while the core runs."""
+
+    def fail(self, error: Exception) -> None:
+        """Keep the error of `receive`. The core call goes on."""
+
+
+_TIMINGS_OBSERVER: ContextVar[TimingObserver | None] = ContextVar(
     "store_timings_observer", default=None
 )
 
@@ -59,10 +71,10 @@ def cancel_on_shutdown(stop: threading.Event) -> Iterator[None]:
 
 
 @contextmanager
-def observe_store_timings(observe: Callable[[bytes], None]) -> Iterator[None]:
-    """Give each store timing line of the Core calls in this context to `observe` while the core
-    runs. `observe` runs on the reader thread and must not raise: a dead reader blocks the core."""
-    token = _TIMINGS_OBSERVER.set(observe)
+def observe_store_timings(observer: TimingObserver) -> Iterator[None]:
+    """Give each store timing line of the Core calls in this context to `observer` while the core
+    runs. The reader gives an error of `observer.receive` to `observer.fail` and reads on."""
+    token = _TIMINGS_OBSERVER.set(observer)
     try:
         yield
     finally:
@@ -126,7 +138,10 @@ def exchange(
                 # A store timing line is a diagnostic, not error text: a refusal must stay alone.
                 if is_store_timing(line):
                     if observe is not None:
-                        observe(line)
+                        try:
+                            observe.receive(line)
+                        except Exception as error:  # noqa: BLE001 - a diagnostic never stops the core
+                            observe.fail(error)
                 elif line != _HEARTBEAT:
                     errors.append(line)
 
