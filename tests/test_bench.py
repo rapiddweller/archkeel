@@ -28,6 +28,7 @@ from tools.bench.session import (
     explore,
     first_answer,
     foreign_builds,
+    names,
     read_scans,
     reading,
 )
@@ -172,8 +173,14 @@ def server(answers: list[Reply], timings: list[dict[str, object]]) -> tuple[Tool
 
 
 PENDING = Reply("Snapshot pending: scan runs", None)
-NAMED = Reply(None, {"items": [{"name": "name"}]})
-ANSWERS = [PENDING, PENDING, Reply(None, {"items": [{"name": "name"}] * 2}), Reply(None, [1])]
+# A real answer qualifies the name: `archkeel.exchange.core_binary.locate_core`.
+NAMED = Reply(None, {"items": [{"name": "pkg.module.name"}]})
+ANSWERS = [
+    PENDING,
+    PENDING,
+    Reply(None, {"items": [{"name": "pkg.module.name"}] * 2}),
+    Reply(None, [1]),
+]
 
 
 def test_the_definition_goes_out_at_once_and_the_scans_are_read_once_at_the_end() -> None:
@@ -217,7 +224,7 @@ def test_a_commit_without_start_reads_only_last() -> None:
 
 
 def test_the_first_definition_keeps_its_index_state() -> None:
-    early = Reply(None, {"items": [{"name": "name"}], "index_state": "building"})
+    early = Reply(None, {"items": [{"name": "pkg.module.name"}], "index_state": "building"})
     tool, _ = server([early, Reply(None, [1])], [{"running": None, "last": CODE_LAST}])
     record = Session("fd", "cold", 1)
     asyncio.run(explore(tool, lambda: 0.5, "name", record))
@@ -228,6 +235,29 @@ def test_the_first_definition_keeps_its_index_state() -> None:
 
 def test_a_definition_answer_without_the_name_stops_the_measurement() -> None:
     tool, _ = server([Reply(None, {"items": [{"name": "other"}]})], [{"running": None}])
+    with pytest.raises(ValueError, match="does not name name"):
+        asyncio.run(explore(tool, lambda: 0.5, "name", Session("fd", "cold", 1)))
+
+
+# The first answers of the main and head wheels on the four bench projects, 24 December 2026.
+REAL_NAMES = (
+    ("locate_core", "archkeel.exchange.core_binary.locate_core"),
+    ("primitive_value_to_str", "httpx._utils.primitive_value_to_str"),
+    ("merge_exitcodes", "fd_find.fd_find.exit_codes.merge_exitcodes"),
+    ("getPlugin", "immer.src.utils.plugins_x2e_ts.getPlugin"),
+)
+
+
+@pytest.mark.parametrize(("name", "qualified"), REAL_NAMES)
+def test_a_real_first_answer_names_its_definition(name: str, qualified: str) -> None:
+    items = [{"name": qualified}, {"name": f"{qualified}.inner"}]
+    assert names(name, {"items": items})
+    assert not names(name, {"items": items[1:]})
+
+
+def test_a_definition_that_only_contains_the_name_does_not_count() -> None:
+    similar = [{"name": "pkg.rename"}, {"name": "pkg.name_x"}, {"name": "pkg.name.part"}]
+    tool, _ = server([Reply(None, {"items": similar})], [{"running": None}])
     with pytest.raises(ValueError, match="does not name name"):
         asyncio.run(explore(tool, lambda: 0.5, "name", Session("fd", "cold", 1)))
 

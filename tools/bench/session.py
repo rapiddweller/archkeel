@@ -219,10 +219,17 @@ def hits(name: str, content: object) -> int:
 
 
 def names(name: str, content: object) -> bool:
-    """The answer has a definition of `name`: the measured time is the time to this answer."""
+    """The answer has a definition of `name`: the measured time is the time to this answer.
+
+    An item name is qualified, such as `archkeel.exchange.core_binary.locate_core`; each language
+    of the bench projects uses "." as the separator. Its last segment must equal `name`.
+    """
     items = content.get("items") if isinstance(content, Mapping) else None
     return isinstance(items, list) and any(
-        isinstance(item, Mapping) and item.get("name") == name for item in items
+        isinstance(item, Mapping)
+        and isinstance(item.get("name"), str)
+        and item["name"].rpartition(".")[2] == name
+        for item in items
     )
 
 
