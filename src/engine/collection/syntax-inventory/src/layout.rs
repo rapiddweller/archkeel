@@ -27,7 +27,8 @@ fn test_set(window: &[&str]) -> bool {
 /// A test source: the file lies in a test directory.
 pub(crate) fn is_test_source(path: &str) -> bool {
     let parts: Vec<&str> = path.split('/').collect();
-    test_dirs(&parts).next().is_some()
+    let mut dirs = test_dirs(&parts);
+    dirs.next().is_some()
 }
 
 /// A test source that `root` does not name: one of its test directories lies below the root.
@@ -39,7 +40,8 @@ pub(crate) fn is_unnamed_test_source(path: &str, root: &str) -> bool {
         root.split('/').count()
     };
     let parts: Vec<&str> = path.split('/').collect();
-    test_dirs(&parts).any(|end| end > depth)
+    let mut dirs = test_dirs(&parts);
+    dirs.any(|end| end > depth)
 }
 
 /// A file of a test set, `src/test/<java|kotlin>/` or `src/<x>Test/<java|kotlin>/`: a production
