@@ -183,6 +183,16 @@ def _timings(info: dict[str, object]) -> dict[str, object]:
     return timings
 
 
+async def _settled(client: Any) -> dict[str, Any]:
+    """Ask session_info until no store selection runs, as the bench does."""
+    async with asyncio.timeout(60):
+        while True:
+            info = (await client.call_tool("session_info", {})).structured_content
+            if _timings(info)["running"] is None:
+                return info
+            await asyncio.sleep(0.1)
+
+
 def test_a_cold_and_a_warm_start_report_the_base_scan(tmp_path: Path, release_core: Path) -> None:
     root = tmp_path / "repo"
     root.mkdir()
@@ -220,7 +230,7 @@ def test_a_code_session_reports_the_code_scan_of_its_first_query(
             before = _timings((await client.call_tool("session_info", {})).structured_content)
             assert before["start"] is before["running"] is before["last"] is None
             await client.call_tool("code_search", {"text": "calculate"})
-            info = (await client.call_tool("session_info", {})).structured_content
+            info = await _settled(client)
             last = _timings(info)["last"]
             assert isinstance(last, dict) and last["outcome"] == "finished"
             assert last["startup_check_seconds"] > 0
@@ -242,7 +252,7 @@ def test_the_first_code_query_of_a_default_start_reports_the_code_scan(
     make_repo(root)
 
     async def last(client: Any) -> dict[str, Any]:
-        info = (await client.call_tool("session_info", {})).structured_content
+        info = await _settled(client)
         value = _timings(info)["last"]
         assert isinstance(value, dict) and value["outcome"] == "finished"
         return value

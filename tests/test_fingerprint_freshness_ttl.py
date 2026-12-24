@@ -87,7 +87,7 @@ def test_call_burst_50_checks_each_mode_once(
     with ExitStack() as lease:
         tools, code = _open_tools(root, release_core, lease)
         # First code_search builds the code index; advance clock past startup TTL.
-        first_code = code.code_search("VALUE")
+        first_code = code.code_search("VALUE", answer="complete")
         advance(5.0)
         calls.clear()
 
@@ -103,7 +103,7 @@ def test_call_burst_50_checks_each_mode_once(
                 res = tools["rules"]()
                 checked_times.add(res["freshness_checked_at"])
             elif idx % 5 == 3:
-                res = tools["code_search"]("VALUE")
+                res = tools["code_search"]("VALUE", answer="complete")
                 assert res["snapshot"] == first_code["snapshot"]
                 checked_times.add(res["freshness_checked_at"])
             else:
@@ -144,7 +144,7 @@ def test_live_queries_share_only_the_current_pair_inventory(
         patch.object(call_paths, "inventory", reads),
     ):
         code = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
-        first = code.code_search("value")
+        first = code.code_search("value", answer="complete")
         assert first["coverage"]["test_definitions"] == 0
         assert "no_test_definitions_observed" in first["gaps"]
         first["coverage"].clear()
@@ -164,7 +164,7 @@ def test_live_queries_share_only_the_current_pair_inventory(
 
         (root / "src/app/test_value.py").write_text("def test_value(): pass\n", encoding="utf-8")
         advance(2.1)
-        changed = code.code_search("test_value")
+        changed = code.code_search("test_value", answer="complete")
         assert changed["snapshot"] != first["snapshot"]
         assert changed["coverage"]["test_definitions"] == 1
         assert "no_test_definitions_observed" not in changed["gaps"]
@@ -184,7 +184,7 @@ def test_edit_delete_contract_and_branch_counter_examples(
     with ExitStack() as lease:
         tools, code = _open_tools(root, release_core, lease)
         t0 = tools["verdict"]()["freshness_checked_at"]
-        snap0 = code.code_search("VALUE")["snapshot"]
+        snap0 = code.code_search("VALUE", answer="complete")["snapshot"]
 
         # 1. Edit within 2s stays cached with original check time; after 2s reports stale.
         target = root / "src" / "app" / "b" / "__init__.py"
@@ -193,7 +193,7 @@ def test_edit_delete_contract_and_branch_counter_examples(
         within = tools["verdict"]()
         assert within["freshness"] == "fresh"
         assert within["freshness_checked_at"] == t0
-        assert tools["code_search"]("VALUE")["snapshot"] == snap0
+        assert tools["code_search"]("VALUE", answer="complete")["snapshot"] == snap0
 
         advance(1.6)  # total 2.1s elapsed
         stale_edit = tools["verdict"]()
@@ -238,7 +238,7 @@ def test_edit_delete_contract_and_branch_counter_examples(
         assert tools["rescan"]()["outcome"] == "completed"
 
         # 4. Switch Git branch. Only verification needs a new revision.
-        snap_before_branch = tools["code_search"]("VALUE")["snapshot"]
+        snap_before_branch = tools["code_search"]("VALUE", answer="complete")["snapshot"]
         subprocess.run(["git", "checkout", "-b", "feature/other"], cwd=root, check=True)
         subprocess.run(
             [
@@ -257,12 +257,12 @@ def test_edit_delete_contract_and_branch_counter_examples(
         )
         advance(2.1)
         assert tools["verdict"]()["freshness"] == "stale"
-        assert tools["code_search"]("VALUE")["snapshot"] == snap_before_branch
+        assert tools["code_search"]("VALUE", answer="complete")["snapshot"] == snap_before_branch
         refreshed = tools["rescan"]()
         assert refreshed["outcome"] == "completed"
         assert tools["verdict"]()["freshness"] == "fresh"
         assert tools["verification"]()["kind"] == "current"
-        assert tools["code_search"]("VALUE")["snapshot"] == snap_before_branch
+        assert tools["code_search"]("VALUE", answer="complete")["snapshot"] == snap_before_branch
 
 
 def test_file_changed_during_pair_comparison_is_not_hidden_by_ttl(
@@ -428,7 +428,7 @@ def test_ambiguous_snapshot_handle_is_refused(
     monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "0")
     with ExitStack() as lease:
         code = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
-        handle = code.code_search("VALUE")["snapshot"]
+        handle = code.code_search("VALUE", answer="complete")["snapshot"]
         base, original = code.index.current()
         assert code.index._bound(handle) == (base, original)
         other = tmp_path / original.name

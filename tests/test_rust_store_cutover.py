@@ -317,7 +317,7 @@ def test_system_rescan_before_the_next_search_preserves_code_handles(
     project = ProjectRoot.of(root, None)
     with ExitStack() as lease:
         api = open_code_tools(project, release_core, True, None, lease)
-        answer = api.code_search("p.x.run")
+        answer = api.code_search("p.x.run", answer="complete")
         (hit,) = answer["items"]
         head = _commit_unchanged_tree(root)
         _, verified = prepare_snapshot(
@@ -325,7 +325,7 @@ def test_system_rescan_before_the_next_search_preserves_code_handles(
         )
         assert verified.revision == head
         assert api.code_source(answer["snapshot"], hit["reference"])["path"] == hit["path"]
-        assert api.code_search("p.x.run")["snapshot"] == answer["snapshot"]
+        assert api.code_search("p.x.run", answer="complete")["snapshot"] == answer["snapshot"]
 
 
 def _commit_unchanged_tree(root: Path) -> str:

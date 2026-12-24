@@ -31,11 +31,11 @@ def test_rust_navigation_preserves_both_call_sites_without_a_build(
     root = rust_navigation_repo(tmp_path, monkeypatch, "    helper();\n    helper();")
     with ExitStack() as lease:
         api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
-        helper = api.code_search("helper")
+        helper = api.code_search("helper", answer="complete")
         assert helper["coverage"]["statically_resolved_calls"] == 2
         assert helper["coverage"]["source_candidates"] == 0
         (target,) = helper["items"]
-        (source,) = api.code_search("execute")["items"]
+        (source,) = api.code_search("execute", answer="complete")["items"]
         for symbol, direction in [(target, "in"), (source, "out")]:
             result = api.call_paths(symbol["id"], helper["snapshot"], direction=direction)
             sites = [step for row in result["items"] for step in row["calls"]]
@@ -54,13 +54,13 @@ def test_rust_closure_callers_round_trip(
     root = rust_navigation_repo(tmp_path, monkeypatch, text)
     with ExitStack() as lease:
         api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
-        helper = api.code_search("helper")
+        helper = api.code_search("helper", answer="complete")
         (target,) = helper["items"]
         inbound = api.call_paths(target["id"], helper["snapshot"], direction="in")
         calls = [step for row in inbound["items"] for step in row["calls"]]
         assert len(calls) == len({step["caller"] for step in calls}) == 3
         assert sorted(step["locations"][0]["line"] for step in calls) == [4, 5, 5]
-        found = api.code_search("execute")["items"]
+        found = api.code_search("execute", answer="complete")["items"]
         (outer,) = [row["id"] for row in found if row["name"].endswith(".execute")]
         assert [s["locations"][0]["line"] for s in calls if s["caller"] == outer] == [4]
         for step in calls:
@@ -78,7 +78,7 @@ def test_rust_method_candidate_stays_distinct_from_a_written_call(
     source.write_text("struct S;\nimpl S {fn helper(&self) {}}\n" + source.read_text())
     with ExitStack() as lease:
         api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
-        result = api.code_search("execute")
+        result = api.code_search("execute", answer="complete")
         (execute,) = result["items"]
         out = api.call_paths(execute["id"], result["snapshot"], direction="out")
         assert sorted(
