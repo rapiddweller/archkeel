@@ -12,8 +12,9 @@ use archkeel_facts::identity::sha256_hex;
 use std::collections::BTreeMap;
 use std::path::Path;
 
+/// Semantic analysis runs only on an explicit request (AD-4454 C).
 pub(super) fn navigation_enabled(index: CodeIndex) -> bool {
-    index.navigation != Some(false)
+    index.navigation == Some(true)
 }
 
 fn digest(value: &impl serde::Serialize) -> Result<String, Refusal> {

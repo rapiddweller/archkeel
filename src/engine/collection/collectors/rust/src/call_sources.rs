@@ -17,6 +17,8 @@ use archkeel_facts::{CallFact, Record, SymbolFact};
 use crate::builder::Builder;
 use crate::site::Site;
 use crate::tree::Module;
+use crate::workspace::Workspace;
+use crate::written_paths::ModulePaths;
 
 /// A scanned function or method at its name: the place where a compiler or an analyzer points.
 #[derive(Clone)]
@@ -159,7 +161,7 @@ fn written_caller(
 }
 
 impl Builder {
-    pub(crate) fn code_index_calls(&mut self, modules: &[Module]) {
+    pub(crate) fn code_index_calls(&mut self, workspace: &Workspace, modules: &[Module]) {
         let calls: BTreeSet<_> = self
             .type_reach
             .iter_mut()
@@ -179,6 +181,7 @@ impl Builder {
         }
         let mut written = Vec::new();
         for module in modules {
+            let mut open = Vec::new();
             let file = module.rel.as_str();
             let known = |site: &Site| covered.contains(&(file, site.line, site.column));
             let gap = |site: &Site| {
@@ -195,18 +198,40 @@ impl Builder {
                     .or_else(|| call.callee.as_ref().and_then(gap))
                     .unwrap_or(Gap::NoEvidence);
                 let caller = written_caller(module, call, &callers);
-                written.push((module, call, cause, caller));
+                open.push((call, cause, caller));
             }
+            written.push((module, open));
         }
         drop(callers);
         for found in &candidates {
             self.compiler_call(found);
         }
-        for (module, call, cause, caller) in written {
-            self.unresolved_code_call(module, call, cause, caller);
+        let paths = self.written_paths(workspace, modules);
+        for (module, open) in written {
+            let names = paths.of(module);
+            for (call, cause, caller) in open {
+                self.written_code_call(&names, call, cause, caller);
+            }
         }
         self.calls
             .sort_by(|left, right| left.fact_id().cmp(right.fact_id()));
+    }
+
+    /// The syntax proves the same direct calls as in a scan without the index. A compiler gap at
+    /// the site keeps the call open.
+    fn written_code_call(
+        &mut self,
+        names: &ModulePaths<'_>,
+        call: &crate::definitions::Call,
+        cause: Gap,
+        caller: Option<Endpoint>,
+    ) {
+        let found = names.resolve(call);
+        if cause == Gap::NoEvidence && names.witness(&found).is_some() {
+            self.call(names, call, &found);
+        } else {
+            self.unresolved_code_call(names.module, call, cause, caller);
+        }
     }
 
     pub(crate) fn definition_anchors(&self) -> BTreeMap<Anchor<'_>, Option<Endpoint>> {

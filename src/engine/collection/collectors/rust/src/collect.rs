@@ -105,7 +105,7 @@ pub(crate) fn collect_with(
         builder_ref.module(&workspace, &modules_index, module, &walked.modules);
     }
     if request.resolver.code_index {
-        builder_ref.code_index_calls(&walked.modules);
+        builder_ref.code_index_calls(&workspace, &walked.modules);
         builder_ref.analyzer_navigation(
             request,
             &workspace,

@@ -57,7 +57,7 @@ pub(crate) struct ScanRequest {
     pub(crate) explorer: bool,
     #[serde(default)]
     pub(crate) code_index: bool,
-    /// rust-analyzer navigation of a Rust code index (AD-4412). It is on unless this is `false`.
+    /// rust-analyzer navigation of a Rust code index (AD-4412). It runs only when this is `true`.
     #[serde(default)]
     pub(crate) rust_navigation: Option<bool>,
     /// Give the seconds of the phases on standard error (#659). The frame does not change.

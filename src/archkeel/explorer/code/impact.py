@@ -10,6 +10,7 @@ import sqlite3
 from collections.abc import Iterator, Mapping
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Literal, overload
@@ -123,16 +124,45 @@ class _CodeAnalysis:
         self._active: tuple[CodeIdentity, _PublishedIndex] | None = None
         self._issued: dict[str, tuple[Path, Path] | None] = {}
         self._lease = ExitStack()
+        self._navigation = False
 
     def close(self) -> None:
         """Release the active code index with the MCP connection."""
         self._lease.close()
         self._issued.clear()
 
-    def _identity(self, *, cached: bool = False) -> tuple[CodeIdentity, str | None]:
-        identity, checked = probe_identity(
-            self.project, self.binary, system=self.system, cached=cached
+    def request_navigation(self) -> None:
+        """Navigate in each later code index of this connection. The Code key separates them."""
+        self._navigation = True
+
+    def _probe(
+        self, project: ProjectRoot, *, system: bool, cached: bool = False
+    ) -> tuple[CodeIdentity, datetime]:
+        return probe_identity(
+            project, self.binary, system=system, cached=cached, navigation=self._navigation
         )
+
+    def _prepare(
+        self,
+        project: ProjectRoot,
+        lease: ExitStack,
+        *,
+        cache: Path | None,
+        system: bool,
+        cached: bool = False,
+    ) -> tuple[Path, Path, CodeIdentity]:
+        return prepare_code_index(
+            project,
+            self.binary,
+            lease,
+            cache=cache,
+            system=system,
+            cached=cached,
+            navigation=self._navigation,
+        )
+
+    def _identity(self, *, cached: bool = False) -> tuple[CodeIdentity, str | None]:
+        identity, checked = self._probe(self.project, system=self.system, cached=cached)
         return identity, checked.isoformat().replace("+00:00", "Z")
 
     def _staged_index(
@@ -153,11 +183,11 @@ class _CodeAnalysis:
                 and base_path.is_file()
                 and code_path.is_file()
             ):
-                now, _ = probe_identity(project, self.binary, system=system, cached=False)
+                now, _ = self._probe(project, system=system)
                 if _same_inputs(index.identity, now):
                     return index
-        base_path, code_path, built = prepare_code_index(
-            project, self.binary, lease, cache=self._cache, system=system
+        base_path, code_path, built = self._prepare(
+            project, lease, cache=self._cache, system=system
         )
         index = _PublishedIndex((base_path, code_path), built)
         self._comparison[side] = mode, revision, index
@@ -191,8 +221,8 @@ class _CodeAnalysis:
         # The identity checks before and after the publication belong to this store selection.
         with store_selection(self.project.path), ExitStack() as lease:
             before = identity if identity is not None else self._identity()[0]
-            base_path, code_path, built = prepare_code_index(
-                self.project, self.binary, lease, cache=None, system=self.system, cached=True
+            base_path, code_path, built = self._prepare(
+                self.project, lease, cache=None, system=self.system, cached=True
             )
             current_id, checked_at = self._identity()
             if before != current_id or not _same_inputs(built, current_id):
@@ -310,11 +340,9 @@ class _CodeAnalysis:
                         "repository comparison requires --compare-root and no revisions"
                     )
                 project = ProjectRoot.of(peer, None)
-                peer_before, _ = probe_identity(
-                    project, self.binary, system=self.system, cached=False
-                )
-                l_base, l_code, peer_id = prepare_code_index(
-                    project, self.binary, lease, cache=self._cache, system=self.system
+                peer_before, _ = self._probe(project, system=self.system)
+                l_base, l_code, peer_id = self._prepare(
+                    project, lease, cache=self._cache, system=self.system
                 )
                 left_pair = (l_base, l_code)
                 worktree_before, _ = self._identity()
@@ -346,7 +374,7 @@ class _CodeAnalysis:
                 a, b = pair.before.db, pair.after.db
             result = compare(a, b, kinds, paths)
             if mode == _REPOSITORY:
-                peer_now, _ = probe_identity(project, self.binary, system=self.system, cached=False)
+                peer_now, _ = self._probe(project, system=self.system)
                 worktree_now, checked_at = self._identity()
                 if (
                     peer_before != peer_now

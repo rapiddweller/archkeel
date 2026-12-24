@@ -628,6 +628,10 @@ Target and pinned sessions do not expose these tools.
    even when the collector cannot identify the enclosing function.
    For indirect calls, read one shortest path per definition. Check the
    resolution of each step. A source candidate does not prove a runtime call.
+   If `gaps` contains `navigation_not_requested`, Rust callers can be missing.
+   Call `request_navigation()`, then start again with `code_search`. The scan
+   uses rust-analyzer and takes longer
+   ([AD-2968](architecture/decisions/ad-2968-navigate-rust-code-only-on-request.md)).
 3. Call `code_source(snapshot=snapshot, reference=reference)` for a checked
    excerpt. Repeat the search if the worktree changed.
 4. Call `change_impact()` to compare HEAD with the working tree. Inspect

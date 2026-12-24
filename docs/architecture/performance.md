@@ -124,6 +124,6 @@ one needs its own measurement under the rule of
 | Base scan, Code scan | The temporary `.building-*` store writes with `synchronous=FULL`. | `store_io.rs` |
 | Base scan, Code scan | Base and the Code index run one after the other. | `store_publish.rs`, `store_publish_code.rs` |
 | Base scan | The Rust `syn` pass runs on one thread over all crates. | `collectors/rust/src/tree.rs` |
-| Code scan | The rust-analyzer queries use few threads, and the collector waits for the worker. | `collectors/rust/src/analyzer/` |
+| Code scan, after `request_navigation` | The rust-analyzer queries use few threads, and the collector waits for the worker. | `collectors/rust/src/analyzer/` |
 | Base scan | Java and Kotlin calls are collected in Base, but no stage 1 reader needs them (AD-4454). | the Java and Kotlin producers |
 | Peak memory | The stage and the data structure that hold the peak are not known yet (#3040). | not located |

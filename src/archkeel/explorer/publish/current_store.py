@@ -105,7 +105,7 @@ class _CachedCheck:
     changes: ChangedInputs | None
 
 
-_CacheKey = tuple[Path, str, Path, bool, bool, bool, Path]
+_CacheKey = tuple[Path, str, Path, bool, bool, bool, bool, Path]
 _CACHE: dict[_CacheKey, _CachedCheck] = {}
 _CACHE_LOCK = Lock()
 
@@ -156,10 +156,12 @@ def _call_check_identity(
     cached: bool,
     compare_snapshot: Path | None = None,
     allow_build: bool = False,
+    navigation: bool = False,
 ) -> tuple[_CachedCheck, StoreState, StoreState]:
     root = project.path.resolve()
     core = Path(os.path.abspath(binary))
-    key = root, project.config, core, discovery, system, allow_build, cache_root.resolve()
+    cache_dir = cache_root.resolve()
+    key = root, project.config, core, discovery, system, allow_build, navigation, cache_dir
     if cached and compare_snapshot is None:
         now = _monotonic()
         with _CACHE_LOCK:
@@ -174,6 +176,7 @@ def _call_check_identity(
         "system": system,
         "discovery": discovery,
         "cache_root": str(cache_root),
+        "rust_navigation": navigation,
         "timings": True,
     }
     if compare_snapshot is not None:
@@ -306,7 +309,7 @@ def _snapshot_identity(
 
 
 def probe_identity(
-    project: ProjectRoot, binary: Path, *, system: bool, cached: bool
+    project: ProjectRoot, binary: Path, *, system: bool, cached: bool, navigation: bool = False
 ) -> tuple[CodeIdentity, datetime]:
     """Measure live inputs without publishing a store or running collectors."""
     entry, _, _ = _call_check_identity(
@@ -316,6 +319,7 @@ def probe_identity(
         system=system,
         cache_root=_cache_root(project.path),
         cached=cached,
+        navigation=navigation,
     )
     base = SnapshotIdentity(entry.git_head, entry.decision_key, entry.evidence_key)
     return CodeIdentity(base, entry.code_key), datetime.fromisoformat(entry.checked_at)
@@ -334,6 +338,7 @@ def current_store(
     startup: SnapshotSession | None = None,
     collect_compiler_facts: bool = False,
     verify_revision: bool = False,
+    navigation: bool = False,
 ) -> CurrentStore:
     """Check tree identity via `check-identity` (2 s TTL) and build via `scan --store` if stale."""
     with store_selection(project.path, start=startup is not None):
@@ -352,6 +357,7 @@ def current_store(
             cache_root=store_cache,
             cached=cached,
             allow_build=collect_compiler_facts,
+            navigation=navigation,
         )
         base_path = entry.base_path
         code_path = entry.code_path if code_layer else None
@@ -369,16 +375,15 @@ def current_store(
                 "mode": "discovery" if discovery else "verification",
                 "root": str(project.path.resolve()),
                 "config": project.config,
+                "config_optional": not (project.path / project.config).exists(),
                 "discover_root": project.discover,
+                "system": system,
                 "explorer": True,
                 "topology": True,
                 "code_index": code_layer,
+                "rust_navigation": navigation,
                 "timings": True,
             }
-            if system:
-                request["system"] = True
-            if not (project.path / project.config).exists():
-                request["config_optional"] = True
             base_path, code_path, published = publish_rust_store(
                 project.path,
                 core,

@@ -80,6 +80,7 @@ class _CodeTools:
             self.code_search,
             self.code_source,
             self.call_paths,
+            self.request_navigation,
             self.change_impact,
             self.check_index_coverage,
             self.search_code,
@@ -197,6 +198,7 @@ class _CodeTools:
         """List direct call sites and one shortest path per indirect caller or callee.
 
         For missing_caller, use code_search with scope="calls" to see written sites.
+        With the gap navigation_not_requested, callers can be missing: call request_navigation.
         Check the resolution, binding and gaps. A source candidate is not a runtime proof.
         """
 
@@ -221,6 +223,16 @@ class _CodeTools:
                 }
 
         return self._page(("call_paths", symbol, snapshot, direction, depth), trace, cursor, limit)
+
+    def request_navigation(self) -> Row:
+        """Resolve more Rust calls with rust-analyzer. It scans the code again and takes longer.
+
+        It applies to each later code query of this connection. Snapshots and symbol IDs of
+        earlier answers expire: start again with code_search.
+        """
+        with self._lock:
+            self.index.request_navigation()
+            return self._live(lambda _: {}) | {"untrusted": True}
 
     def change_impact(
         self,

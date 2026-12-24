@@ -57,6 +57,10 @@ pub(crate) fn prepare_rustc_facts() -> Result<String, Refusal> {
     Ok(sha)
 }
 
+const NAVIGATION_NOT_REQUESTED: &str = "Rust navigation not requested: \
+    calls that need name resolution stay unresolved. \
+    Set rust_navigation in the code index request";
+
 pub(crate) struct ScanReceipts {
     directory: Option<PathBuf>,
     pub(crate) receipts: Option<CompilerReceipts>,
@@ -222,7 +226,17 @@ impl RustInputs {
             self.members,
             &verified_analysis,
         )?;
-        let navigation = navigation.unwrap_or_else(|| no_navigation(explorer));
+        let navigation = navigation.unwrap_or_else(|| {
+            if !request.resolver.code_index {
+                return no_navigation(explorer);
+            }
+            // A missing link of this index must not read as proven absence.
+            let coverage = &mut reply.collection_mut().coverage;
+            coverage
+                .source_call_limitations
+                .push(NAVIGATION_NOT_REQUESTED.to_owned());
+            CollectionState::NotRequested
+        });
         let Some(facts) = facts else {
             return Ok(Observations::new(
                 reply,

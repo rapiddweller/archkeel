@@ -24,6 +24,7 @@ CANDIDATE = "source_candidate"
 _PATH_BUDGET = "path_budget"
 _CONNECTOR = "connector"
 _MAX_PATHS = 1000
+_NAVIGATION_HINT = "Call request_navigation() to resolve more calls of this project."
 
 
 @dataclass(frozen=True)
@@ -261,11 +262,12 @@ def inventory(db: sqlite3.Connection, gaps: set[str]) -> Row:
         raise ValueError("the snapshot has no observed source")
     tests, unlinked, candidates, static_calls, call_partial, limitations = cov_row
     # Base can omit calls that the Code scan requested. Only Code knows their coverage.
-    part_count, missing_calls = db.execute(
+    part_count, missing_calls, not_navigated = db.execute(
         "WITH inventory AS (SELECT coalesce(part,'') AS scope, count(*) AS files, "
         "count(calls) AS measured FROM code.code_file WHERE status != 'excluded' "
         "GROUP BY coalesce(part,'')) "
-        "SELECT count(*), count(*) FILTER (WHERE i.files IS NULL OR i.measured < i.files) "
+        "SELECT count(*), count(*) FILTER (WHERE i.files IS NULL OR i.measured < i.files), "
+        "EXISTS (SELECT 1 FROM code.code_file WHERE source_calls_state='not_requested') "
         "FROM main.coverage_part p LEFT JOIN inventory i ON i.scope=p.part"
     ).fetchone()
     shown_gaps: list[Row] = []
@@ -297,12 +299,15 @@ def inventory(db: sqlite3.Connection, gaps: set[str]) -> Row:
         gaps.add("missing_call_inventory")
     if call_partial:
         gaps.add("partial_or_unknown_call_coverage")
+    if not_navigated:
+        gaps.add("navigation_not_requested")
     if unlinked:
         gaps.add("unlinked_calls")
     if not tests:
         gaps.add("no_test_definitions_observed")
     return {
         **_call_limitations(limitations),
+        **({"next_action": _NAVIGATION_HINT} if not_navigated else {}),
         **(
             {"collection_gaps": shown_gaps, "collection_gaps_total": gap_count} if gap_count else {}
         ),

@@ -53,6 +53,7 @@ def prepare_code_index(
     cache: Path | None,
     system: bool = False,
     cached: bool = False,
+    navigation: bool = False,
 ) -> tuple[Path, Path, CodeIdentity]:
     """Collect and publish the Rust Base + Code store via `shell-publish`."""
     store = current_store(
@@ -64,6 +65,7 @@ def prepare_code_index(
         cache=cache,
         cached=cached,
         lease=lease,
+        navigation=navigation,
     )
     if store.code_path is None or store.code_key is None:
         raise ValueError("Rust Code store was not created for the code index")

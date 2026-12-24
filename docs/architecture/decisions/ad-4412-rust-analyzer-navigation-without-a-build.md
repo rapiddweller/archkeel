@@ -15,6 +15,9 @@ On the same day the architect confirmed the grants of the worker isolation: `Fac
 `source_call_limitations` in `source-files` of `native-facts`; `rust_navigation_worker` and
 `RUST_NAVIGATION_WORKER` in `public` of `native-runner`; and the rule `EXTERNAL-CAP` for `cap` 0.1.2.
 
+[AD-2968](ad-2968-navigate-rust-code-only-on-request.md) proposes to amend decisions 7 and 9:
+navigation runs only on request.
+
 Applies [AD-4107](ad-4107-govern-structural-boundaries.md),
 [AD-3245](ad-3245-evaluate-existing-tools-before-building-generic-capability.md) and the draft
 [AD-4407](https://github.com/rapiddweller/archkeel/pull/2859).
