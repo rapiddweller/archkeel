@@ -13,7 +13,8 @@ use archkeel_facts::vocab::Status;
 use archkeel_facts::CommonData;
 use archkeel_source::test_tree::Tree;
 
-use crate::collect::{collect_with, Collected};
+use crate::collect::collect_with;
+use crate::reply::Collected;
 
 const SOURCE: &str = "mod other;
 use other::helper;
@@ -325,10 +326,8 @@ use other::helper;
 pub fn run() { helper(); }
 ";
     let facts = scan(source, true);
-    let [row] = facts.calls.as_slice() else {
-        panic!("one call expected: {:?}", facts.calls);
-    };
-    let data = row.payload().data();
+    assert_eq!(facts.calls.len(), 1);
+    let data = facts.calls[0].payload().data();
     assert!(data.written_target.is_none());
     assert_eq!(data.status, Status::Unresolved);
     assert!(data.targets.is_empty());
