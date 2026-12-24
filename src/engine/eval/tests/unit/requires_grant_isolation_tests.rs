@@ -275,29 +275,51 @@ fn a_types_only_grant_permits_its_types_and_nothing_else_of_the_provider() {
                 exposed: true,
             })
             .to_vec();
+        // The written name binds to the provider type, as `use provider::Ecosystem` does.
         cfg.sites = vec![Site {
             source: "native.consumer".into(),
+            evidence: "EVD-entry".into(),
+            identity: Some("ENTRY".into()),
             target_kind: None,
             other_crate: false,
-            evidence: "EVD-entry".into(),
-            identity: None,
-            used: Use::Operation {
-                module: Some("native.provider".into()),
-                facade: None,
-                name: name.into(),
-                owner: Some(format!("ID-{name}")),
-                member: member.map(Into::into),
-                field: false,
-                field_public: None,
-                callable: format!("HASH-{name}"),
-                nominal: true,
-                implementation: None,
+            used: Use::Entry {
+                module: "native.provider".into(),
+                name: Some(name.into()),
+                identity: format!("ID-{name}"),
+                prefix: false,
+                origin: None,
             },
         }];
-        verdict(&evaluate_reply(root, provider, consumer, reply), "REQ").0
+        if let Some(member) = member {
+            cfg.sites.push(Site {
+                source: "native.consumer".into(),
+                target_kind: None,
+                other_crate: false,
+                evidence: "EVD-field".into(),
+                identity: None,
+                used: Use::Operation {
+                    module: Some("native.provider".into()),
+                    facade: None,
+                    name: name.into(),
+                    owner: Some(format!("ID-{name}")),
+                    member: Some(member.into()),
+                    field: false,
+                    field_public: None,
+                    callable: format!("HASH-{member}"),
+                    nominal: true,
+                    implementation: None,
+                },
+            });
+        }
+        verdict(&evaluate_reply(root, provider, consumer, reply), "REQ")
     };
-    assert_eq!(decide("Ecosystem", None), "PASS");
-    assert_eq!(decide("Language", None), "PASS");
-    assert_eq!(decide("Other", None), "FAIL");
-    assert_eq!(decide("Ecosystem", Some("family")), "FAIL");
+    for (name, member, expected) in [
+        ("Ecosystem", None, "PASS"),
+        ("Language", None, "PASS"),
+        ("Other", None, "FAIL"),
+        ("Ecosystem", Some("family"), "FAIL"),
+    ] {
+        let (word, reason) = decide(name, member);
+        assert_eq!(word, expected, "{name} {member:?}: {reason:?}");
+    }
 }
