@@ -386,7 +386,7 @@ impl Model {
         &self.graph().observed().excluded_sources
     }
 
-    /// Resolve an import's semantic target module for intra-crate Rust module-cycle analysis,
+    /// Resolve an import's semantic target module for module-cycle analysis,
     /// omitting pure parent-to-child facade re-exports whose complete route proves containment.
     pub fn semantic_target<'a>(&self, import: &'a crate::imports::Import) -> Option<&'a str> {
         let is_facade = self

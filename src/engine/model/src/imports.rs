@@ -153,7 +153,7 @@ impl Import {
         self.call_form
     }
 
-    /// True when a TypeScript import call names a module namespace.
+    /// True when an import call names a module namespace (`import_call_names_namespace`).
     pub fn module_namespace(&self) -> bool {
         self.published.module_namespace
     }

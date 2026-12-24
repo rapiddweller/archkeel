@@ -46,7 +46,7 @@ pub(crate) fn check(facts: &Facts) -> Result<(), String> {
 }
 
 /// A symbol statement of the linked collector holds exactly when the reply states a feature that
-/// writes the symbol of each import (AD-504 Python, AD-604 Rust, `script-globals-v1` TypeScript).
+/// writes the symbol of each import (`ResolutionFeature::writes_import_symbols`; AD-504, AD-604).
 fn symbols(facts: &Facts) -> Result<(), String> {
     let Some(limits) = facts.profile_limits else {
         return Ok(());
