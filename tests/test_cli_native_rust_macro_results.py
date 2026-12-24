@@ -311,8 +311,12 @@ NESTED = {
 }
 
 
+@pytest.mark.parametrize("governed", [("one", "two"), ("two",)], ids=["both", "second_only"])
 def test_each_caller_of_a_nested_macro_has_its_own_use(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    governed: tuple[str, ...],
 ) -> None:
     """The order of a compiler span ignores the expansion. The second caller was dropped (#3053)."""
     use_worker_facts_cache(tmp_path, monkeypatch)
@@ -337,21 +341,23 @@ def test_each_caller_of_a_nested_macro_has_its_own_use(
                     target="native.app.b",
                     include_type_checking=True,
                 )
-                for name in ("one", "two")
+                for name in governed
             ),
             rule(
                 "JSON",
                 "external_dependency_scope",
                 dependency="serde_json",
-                allowed_sources=["native.base_crate"],
+                allowed_sources=[
+                    "native.base_crate" if "one" in governed else "native.app.json_one"
+                ],
             ),
         ),
     )
     result = validate(root)
     found = runtime_statuses(result)
-    assert (found["NO-ONE"], found["NO-TWO"]) == ("FAIL", "FAIL")
+    assert {found[f"NO-{name.upper()}"] for name in governed} == {"FAIL"}
     sources = {row["source"] for row in result["frame"]["details"]["JSON"]}
-    assert {"native.app.json_one", "native.app.json_two"} <= sources
+    assert sources == {f"native.app.json_{name}" for name in governed}
 
 
 UNREAD_GAPS = ("is no macro_rules! of the workspace", "was not read completely")
