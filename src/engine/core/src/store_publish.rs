@@ -324,7 +324,7 @@ fn publish_discovery(
         file_digests: post.inventory.entries,
         frame: frame_map,
     };
-    let tables = prepare_discovery_base_store(&context).map_err(|e| (2, e))?;
+    let tables = prepare_discovery_base_store(context).map_err(|e| (2, e))?;
     let meta = SnapshotMeta {
         artifact_kind: ArtifactKind::Discovery,
         evidence_key: &pre.response.evidence_key,
