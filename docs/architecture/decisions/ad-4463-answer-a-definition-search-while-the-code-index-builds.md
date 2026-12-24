@@ -12,8 +12,10 @@ files, nested definitions, calls and name resolution. It takes most of the time.
 
 ## Decision
 
-- Each definition answer has `index_state`: `complete`, `building` or `failed`.
-- A definition search without `wait` reads a fresh code index at once (`complete`). The Core
+- The output state `index_state` is `complete`, `building` or `failed`.
+- The input is one typed choice, `answer`: `first` (default) or `complete`. Each definition
+  answer has `index_state`.
+- A definition search with `answer="first"` reads a fresh code index at once (`complete`). The Core
   check of the code store decides this, also on a new connection and after an empty commit.
 - Otherwise the search reads the project scan store and starts the code index build on one
   background worker. If it finds hits, it answers with `building`, the gap
@@ -21,7 +23,8 @@ files, nested definitions, calls and name resolution. It takes most of the time.
   definitions can be missing. A cursor page keeps the state of its first page.
 - A search without hits in the project scan store waits for the complete index. A "no hit"
   answer therefore always comes from the complete index.
-- `wait=true`, `scope="calls"`, `scope="tests"` and all other code tools wait. The code index
+- `answer="complete"` waits. `scope="calls"` and `scope="tests"` always wait, also with
+  `answer="first"`; their state is `complete`. All other code tools wait. The code index
   can change a call resolution, so an early call answer could be stronger than the complete one.
 - After an edit the code store is stale, so a definition search with hits answers early again.
   A waiting query waits for the running build and reads its store; it starts no second scan.
@@ -42,7 +45,7 @@ exploration store also builds in the background.
 ## Checks
 
 `tests/test_mcp_provisional_search.py`: early answer without total, a cursor page, a name only in
-a test file found without `wait`, an edit gives one code scan, a new connection reads a published
+a test file found by a first answer, an edit gives one code scan, a new connection reads a published
 index at once, a test search waits, a failed build stays visible, a source change drops the
 pending build, the early read holds the store lease, obsolete builds neither run nor overlap,
 and closing stops the core process.

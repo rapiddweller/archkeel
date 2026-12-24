@@ -79,10 +79,10 @@ def test_a_definition_search_answers_early_while_the_index_builds(
         assert "snapshot" not in early and early["total_returned_by_scan"] is None
         assert [row["path"] for row in early["items"]] == ["src/app/logic.py"]
         assert api.index_state() == {"state": "building", "error": None}
-        # A cursor continues the stored answer, so wait cannot turn it into a complete one.
+        # A cursor continues the stored answer, so "complete" cannot turn it into a complete one.
         first = api.code_search("", limit=1)
         assert first["total_returned_by_scan"] is None and first["next_cursor"]
-        page = api.code_search("", cursor=first["next_cursor"], limit=1, wait=True)
+        page = api.code_search("", cursor=first["next_cursor"], limit=1, answer="complete")
         assert page["index_state"] == "building" and "snapshot" not in page
         assert page["total_returned_by_scan"] is None
         # A call resolution can still change with the code index, so a call search waits.
@@ -99,7 +99,7 @@ def test_a_definition_search_answers_early_while_the_index_builds(
         assert api.index_state() == {"state": "complete", "error": None}
 
 
-def test_a_name_only_in_a_test_file_is_found_without_wait(
+def test_a_name_only_in_a_test_file_is_found_by_a_first_answer(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, release_build: Event
 ) -> None:
     root = open_project(tmp_path, monkeypatch)
@@ -124,7 +124,7 @@ def test_a_search_after_an_edit_answers_early_and_starts_one_code_scan(
     with ExitStack() as lease:
         api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
         release_build.set()
-        assert api.code_search("calculate", wait=True)["index_state"] == "complete"
+        assert api.code_search("calculate", answer="complete")["index_state"] == "complete"
         release_build.clear()
         scans.clear()
         (root / "src/app/extra.py").write_text("def calculate_more():\n    return 2\n")
@@ -147,7 +147,7 @@ def test_a_published_code_index_answers_a_new_connection_at_once(
     root = open_project(tmp_path, monkeypatch)
     with ExitStack() as lease:
         first = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
-        published = first.code_search("", wait=True, limit=1)
+        published = first.code_search("", answer="complete", limit=1)
         assert first.code_search("", cursor=published["next_cursor"], limit=1)["items"]
     with ExitStack() as lease:
         second = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
@@ -161,7 +161,8 @@ def test_a_test_search_waits_for_the_complete_index(
     root = open_project(tmp_path, monkeypatch)
     with ExitStack() as lease:
         api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
-        found = api.code_search("", scope="tests")
+        # A first answer with scope "tests" waits; its state is complete.
+        found = api.code_search("", scope="tests", answer="first")
         assert found["index_state"] == "complete"
         assert {row["path"] for row in found["items"]} == {"tests/test_logic.py"}
 
@@ -187,7 +188,7 @@ def test_a_failed_build_stays_visible_until_a_waiting_query_builds(
             assert failed["gaps"] == ["code_index_failed"]
             assert failed["index_error"] == "injected build failure"
         # A waiting query builds the index itself.
-        assert api.code_search("calculate", wait=True)["snapshot"]
+        assert api.code_search("calculate", answer="complete")["snapshot"]
         assert api.index_state() == {"state": "complete", "error": None}
 
 
@@ -205,7 +206,7 @@ def test_a_source_change_discards_the_pending_build(
         changed = api.code_search("calculate_more")
         assert changed["index_state"] == "building" and len(changed["items"]) == 1
         release_build.set()
-        full = api.code_search("calculate_more", wait=True)
+        full = api.code_search("calculate_more", answer="complete")
         assert [row["path"] for row in full["items"]] == ["src/app/extra.py"]
 
 
@@ -263,7 +264,7 @@ def test_obsolete_builds_neither_run_nor_overlap(
             edit(number)
             assert api.code_search("calculate_more")["index_state"] == "building"
         edit(3)
-        full = client.submit(api.code_search, "calculate_more", wait=True)
+        full = client.submit(api.code_search, "calculate_more", answer="complete")
         overlapped = second.wait(timeout=1)
         gate.set()
         assert [row["path"] for row in full.result()["items"]] == ["src/app/extra.py"]

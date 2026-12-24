@@ -619,8 +619,8 @@ profile without a contract, or `--system` for the declared parts of a system.
 Check `session_info(expected_root=...)` and `capabilities.code_analysis`.
 Target and pinned sessions do not expose these tools.
 
-1. Call `code_search(text="calculate", wait=true)`. Keep the snapshot and definition ID.
-   Without `wait`, a definition search with hits can answer while the code index builds.
+1. Call `code_search(text="calculate", answer="complete")`. Keep the snapshot and definition ID.
+   With the default `answer="first"`, a definition search with hits answers while the code index builds.
    That answer has `index_state: "building"`, no snapshot and no total: test files and
    nested definitions can be missing. A search without hits waits for the complete index.
    After an edit, the next definition search answers early again until the index is

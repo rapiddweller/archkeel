@@ -41,6 +41,15 @@ class SearchScope(StrEnum):
     CALLS = "calls"
 
 
+class SearchAnswer(StrEnum):
+    """What a code_search caller gets."""
+
+    # A definition search with hits answers at once, also while the code index builds.
+    FIRST = "first"
+    # The answer waits for the complete code index.
+    COMPLETE = "complete"
+
+
 def open_code_tools(
     project: ProjectRoot,
     binary: Path,
@@ -147,20 +156,22 @@ class _CodeTools:
         limit: int = 25,
         file: str = "",
         scope: SearchScope = SearchScope.DEFINITIONS,
-        wait: bool = False,
+        answer: SearchAnswer = SearchAnswer.FIRST,
     ) -> Row:
         """Find definitions, tests or written calls. Use file for an exact relative path.
 
         Use empty text and a file for an outline in line order. A matching call
         expression alone does not establish a target. Check resolution and reason.
-        A definition answer has index_state. While the code index builds, a definition
-        search with hits answers at once with index_state "building" (or "failed" with
-        index_error), no snapshot and no total: test files and nested definitions can be
-        missing. A search without hits waits for the complete index. Set wait=true for the
-        complete index. scope "calls" and "tests" always wait. After an edit, check
-        freshness_checked_at. Live queries can reuse an input check for two seconds.
+        A definition answer has index_state. With answer "first", a definition search with
+        hits answers at once while the code index builds: index_state "building" (or
+        "failed" with index_error), no snapshot and no total; test files and nested
+        definitions can be missing. A search without hits waits for the complete index.
+        answer "complete" always waits. scope "calls" and "tests" always wait and give
+        index_state "complete" for each answer. After an edit, check freshness_checked_at.
+        Live queries can reuse an input check for two seconds.
         """
         scope = SearchScope(scope)
+        answer = SearchAnswer(answer)
         definitions = scope != SearchScope.CALLS
         request = DefinitionQuery(text, file or None, tests_only=scope == SearchScope.TESTS)
 
@@ -169,14 +180,14 @@ class _CodeTools:
                 return {**read_calls(db, CallQuery(text, file or None))}
             return {**read_definitions(db, request), "index_state": IndexState.COMPLETE}
 
-        def answer() -> Row:
-            if not wait and scope == SearchScope.DEFINITIONS:
+        def run() -> Row:
+            if answer == SearchAnswer.FIRST and scope == SearchScope.DEFINITIONS:
                 early = self._early(DefinitionQuery(text, file or None, code_layer=False))
                 if early is not None:
                     return early
             return self._live(search)
 
-        return self._page(("code_search", text, file, scope), answer, cursor, limit)
+        return self._page(("code_search", text, file, scope), run, cursor, limit)
 
     def _early(self, request: DefinitionQuery) -> Row | None:
         """Answer from the project scan store while the code index is not ready.
