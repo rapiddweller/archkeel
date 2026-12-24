@@ -16,6 +16,7 @@ from typing import Literal, overload
 
 from ...exchange.core_binding import ProjectRoot
 from ..publish.current_store import CodeIdentity, probe_identity
+from ..publish.store_timings import store_selection
 from ..records.filters import text_arg
 from ..records.locations import Row
 from ..records.rows import record_object, row_iter
@@ -186,10 +187,10 @@ class _CodeAnalysis:
                 current_id, checked_at = identity, None
             if self._active[0] == current_id:
                 return self._active[1], checked_at
-        else:
-            current_id = identity if identity is not None else self._identity()[0]
-        before = current_id
-        with ExitStack() as lease:
+            identity = current_id
+        # The identity checks before and after the publication belong to this store selection.
+        with store_selection(self.project.path), ExitStack() as lease:
+            before = identity if identity is not None else self._identity()[0]
             base_path, code_path, built = prepare_code_index(
                 self.project, self.binary, lease, cache=None, system=self.system, cached=True
             )

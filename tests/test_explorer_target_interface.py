@@ -13,7 +13,8 @@ from pathlib import Path
 import pytest
 
 from archkeel.exchange.native_scan import SCAN_PROTOCOL
-from archkeel.explorer.publish.current_store import TargetRefused, publish_rust_store
+from archkeel.explorer.publish.current_store import publish_rust_store
+from archkeel.explorer.publish.target_refusal import TargetRefused
 from archkeel.explorer.query.dispatch import query
 
 ROOT = Path(__file__).resolve().parents[1]

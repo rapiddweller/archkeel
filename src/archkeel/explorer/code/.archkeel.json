@@ -25,7 +25,7 @@
       "component": "shell-publish",
       "rationale": "Match both the Base inputs and the Code profile before reuse. The architect approved both identity fields.",
       "decided_by": "architect",
-      "through": ["prepare.current_store", "prepare.probe_identity"],
+      "through": ["prepare.current_store", "prepare.probe_identity", "prepare.store_selection"],
       "types": ["CurrentStore"],
       "uses": [{"type": "CodeIdentity", "members": ["base", "code_key"]}]
     },

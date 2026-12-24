@@ -18,7 +18,9 @@
         {"name": "prepare_target", "binding": "archkeel.explorer.publish.prepare:prepare_target"},
         {"name": "current_store", "binding": "archkeel.explorer.publish.current_store:current_store"},
         {"name": "probe_identity", "binding": "archkeel.explorer.publish.current_store:probe_identity"},
-        {"name": "check_store_identity", "binding": "archkeel.explorer.publish.current_store:check_store_identity"}
+        {"name": "check_store_identity", "binding": "archkeel.explorer.publish.current_store:check_store_identity"},
+        {"name": "scan_timings", "binding": "archkeel.explorer.publish.store_timings:scan_timings"},
+        {"name": "store_selection", "binding": "archkeel.explorer.publish.store_timings:store_selection"}
       ]
     }
   ],
@@ -36,12 +38,12 @@
       "fields": [{"name": "base", "type": "shell-snapshot.SnapshotIdentity"}, {"name": "code_key", "type": "text"}]
     },
     {"kind": "opaque", "name": "CurrentStore", "binding": "archkeel.explorer.publish.current_store:CurrentStore", "methods": [{"name": "identity"}, {"name": "changed_inputs"}]},
-    {"kind": "opaque", "name": "TargetRefused", "binding": "archkeel.explorer.publish.current_store:TargetRefused"}
+    {"kind": "opaque", "name": "TargetRefused", "binding": "archkeel.explorer.publish.target_refusal:TargetRefused"}
   ],
   "requires": [
     {
       "component": "shell-exchange",
-      "rationale": "Use the checked Core protocol, project identity and shell process operations; architect approved shell components, December 2026.",
+      "rationale": "Use the checked Core protocol, project identity and shell process operations; architect approved shell components, December 2026. Read the store timing lines of each store selection while the core runs (AD-4467).",
       "decided_by": "agent",
       "through": [
         "contract.contract_version",
@@ -51,17 +53,21 @@
         "frame.as_text_list",
         "frame.as_texts",
         "frame.unique_fields",
+        "frame.read_store_sample",
         "process.confirm",
         "process.exchange",
-        "process.locate_core"
+        "process.locate_core",
+        "process.observe_store_timings"
       ],
       "types": ["CoreError", "CoreFrame", "ProjectRoot"],
       "uses": [
+        {"type": "StoreLayer", "members": ["IDENTITY", "BASE_VERIFICATION", "BASE_DISCOVERY", "CODE"]},
+        {"type": "StoreSample", "members": ["layer", "phase", "seconds"]},
         {"type": "CollectionGap", "members": ["kind", "subjects", "reason", "evidence", "id", "detail", "part"]},
         {"type": "Location", "members": ["path", "line"]},
         {"type": "Status", "members": ["FAIL", "UNKNOWN"]}
       ],
-      "constants": ["SCAN_PROTOCOL"]
+      "constants": ["SCAN_PROTOCOL", "STORE_TIMINGS_PROTOCOL"]
     },
     {
       "component": "shell-query",

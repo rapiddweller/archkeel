@@ -25,10 +25,11 @@ from contextlib import AbstractContextManager, contextmanager
 from contextvars import ContextVar
 from pathlib import Path
 from time import monotonic
-from typing import BinaryIO, Final, TextIO
+from typing import BinaryIO, Final, Protocol, TextIO
 
 from .core_frame import read_refusal
 from .core_json import CoreError, CoreExit, CoreRefused
+from .timings import is_store_timing
 
 SCAN_PROTOCOL: Final = "archkeel-core-scan-2"
 # The core writes `HEARTBEAT` on standard error when the run made progress (AD-2380). The shell
@@ -44,6 +45,21 @@ _CEILING_SECONDS: Final = 2 * 3600
 _CANCEL: ContextVar[threading.Event | None] = ContextVar("scan_cancel", default=None)
 
 
+class TimingObserver(Protocol):
+    """A receiver of the store timing lines of the Core calls in one context."""
+
+    def receive(self, line: bytes) -> None:
+        """Take one store timing line while the core runs."""
+
+    def fail(self, error: Exception) -> None:
+        """Keep the error of `receive`. The core call goes on."""
+
+
+_TIMINGS_OBSERVER: ContextVar[TimingObserver | None] = ContextVar(
+    "store_timings_observer", default=None
+)
+
+
 @contextmanager
 def cancel_on_shutdown(stop: threading.Event) -> Iterator[None]:
     """Limit cancellation to Core calls in the current startup worker."""
@@ -52,6 +68,17 @@ def cancel_on_shutdown(stop: threading.Event) -> Iterator[None]:
         yield
     finally:
         _CANCEL.reset(token)
+
+
+@contextmanager
+def observe_store_timings(observer: TimingObserver) -> Iterator[None]:
+    """Give each store timing line of the Core calls in this context to `observer` while the core
+    runs. The reader gives an error of `observer.receive` to `observer.fail` and reads on."""
+    token = _TIMINGS_OBSERVER.set(observer)
+    try:
+        yield
+    finally:
+        _TIMINGS_OBSERVER.reset(token)
 
 
 def _child_environment(compiler_facts: bool | None) -> dict[str, str] | None:
@@ -84,7 +111,7 @@ def exchange(
     source-only child. Only the child receives the selected policy."""
     if max_output_bytes is not None and (max_output_bytes < 1 or output is not None):
         raise ValueError("the output byte limit requires a positive size and a captured response")
-    stop = _CANCEL.get()
+    stop, observe = _CANCEL.get(), _TIMINGS_OBSERVER.get()
     if stop is not None and stop.is_set():
         raise CoreError("the scan was cancelled")
     try:
@@ -108,7 +135,14 @@ def exchange(
         with process.stderr as stream:
             for line in stream:
                 last_beat[0] = monotonic()
-                if line != _HEARTBEAT:
+                # A store timing line is a diagnostic, not error text: a refusal must stay alone.
+                if is_store_timing(line):
+                    if observe is not None:
+                        try:
+                            observe.receive(line)
+                        except Exception as error:  # noqa: BLE001 - a diagnostic never stops the core
+                            observe.fail(error)
+                elif line != _HEARTBEAT:
                     errors.append(line)
 
     def read_stdout() -> None:

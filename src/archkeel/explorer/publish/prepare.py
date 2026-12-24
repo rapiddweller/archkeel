@@ -17,11 +17,11 @@ from ..query.startup import SnapshotSession
 from ..snapshot.store import SnapshotIdentity
 from .current_store import (
     CurrentStore,
-    TargetRefused,
     check_store_identity,
     current_store,
     publish_rust_store,
 )
+from .target_refusal import TargetRefused
 
 __all__ = [
     "CurrentStore",

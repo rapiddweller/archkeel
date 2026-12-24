@@ -20,6 +20,7 @@ from ...exchange.core_binary import (
 )
 from ...exchange.core_contract import contract_edit_schema_summary
 from ...exchange.core_json import CoreError
+from ..publish.store_timings import scan_timings
 from ..query.dispatch import query
 from ..records.locations import Row
 from ..records.rows import ArtifactKind
@@ -233,6 +234,7 @@ def session_diagnostics(
         "worktree_diagnostic": worktree_diagnostic,
         "available_tools": list(registered_tools),
         "diagnostic_taxonomy": diagnostic_taxonomy(),
+        "scan_timings": scan_timings(resolved_root),
     }
     active = _session_of(source) if source is not None else None
     unavailable = active.unavailable() if active is not None else None
