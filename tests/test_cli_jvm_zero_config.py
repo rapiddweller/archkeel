@@ -71,6 +71,17 @@ def scope(found: dict[str, Any]) -> dict[str, Any]:
     return roots
 
 
+def excluded(found: dict[str, Any]) -> list[str]:
+    """The listed excluded files; the frame has no key when nothing is left out."""
+    files: list[str] = found.get("excluded_sources", [])
+    return files
+
+
+def selected(found: dict[str, Any]) -> list[str]:
+    files: list[str] = found["coverage"][0]["selected_files"]
+    return files
+
+
 def boundary(found: dict[str, Any]) -> str:
     verdict: str = found["rules"]["BOUNDARY"][1]
     return verdict
@@ -180,14 +191,16 @@ def test_a_set_with_a_similar_name_is_production_code_without_archkeel_toml(
     found = frame(release_core, tmp_path)
     assert f"src/{set_name}/java/shop" in scope(found)["roots"], scope(found)
     assert boundary(found) == "FAIL", found["rules"]
-    assert use not in (found["excluded_sources"] or []), found["excluded_sources"]
+    assert use not in excluded(found), excluded(found)
+    assert use in selected(found), selected(found)
 
 
 def test_a_project_below_a_tests_directory_has_no_production_source(
     release_core: Path, tmp_path: Path
 ) -> None:
-    """A limit: the collector judges the path from the repository root, so `tests/` makes every
-    file a test source and the run states that no production file is left (AD-4099)."""
+    """A limit (#3067): the path is judged from the repository root, so `tests/` makes every file
+    a test source. No production source is left, so the default start detects no project; main
+    gives the same refusal."""
     files = {
         "tests/demo/pom.xml": "",
         "tests/demo/src/main/java/shop/orders/Order.java": (
@@ -197,7 +210,7 @@ def test_a_project_below_a_tests_directory_has_no_production_source(
     }
     write(tmp_path, files, rule=True)
     result = command(release_core, tmp_path, "--json")
-    assert "no .java files in the requested roots" in result.stdout + result.stderr, result
+    assert "no deterministic single-language project found" in result.stdout + result.stderr, result
 
 
 USE = "import shop.stock.Stock;\nclass Use {}\n"
@@ -242,7 +255,8 @@ def test_a_production_directory_with_a_test_like_name_is_checked(
     declare(tmp_path, files, sorted({MAIN, set_root}), "shop", how)
     found = frame(release_core, tmp_path)
     assert boundary(found) == "FAIL", found["rules"]
-    assert use not in (found["excluded_sources"] or []), found["excluded_sources"]
+    assert use not in excluded(found), excluded(found)
+    assert use in selected(found), selected(found)
 
 
 @pytest.mark.parametrize("how", ["toml", "contract"])
@@ -275,6 +289,7 @@ def test_a_rule_only_on_a_declared_test_root_names_the_excluded_sources(
     assert boundary(found) == "UNKNOWN", found["rules"]
     reasons = [hold["reason"] for hold in found["rule_holds"]["BOUNDARY"]]
     assert any("selects only sources that the scan leaves out" in r for r in reasons), reasons
+    assert not any("the rule BOUNDARY selects no module" in r for r in reasons), reasons
 
 
 @pytest.mark.parametrize("how", ["toml", "contract"])

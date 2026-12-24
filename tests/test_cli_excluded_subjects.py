@@ -13,6 +13,7 @@ from pathlib import Path
 from test_cli_core_only_scan import command
 from test_cli_jvm_zero_config import BOUNDARY, write
 
+OLD_CAUSE = "the rule BOUNDARY selects no module"
 EXCLUDED_ONLY = "a side of the rule BOUNDARY selects only sources that the scan leaves out"
 
 
@@ -32,4 +33,5 @@ def test_a_configured_exclude_names_the_left_out_side(release_core: Path, tmp_pa
     assert frame["rules"]["BOUNDARY"][1] == "UNKNOWN", frame["rules"]
     reasons = [hold["reason"] for hold in frame["rule_holds"]["BOUNDARY"]]
     assert any(EXCLUDED_ONLY in reason for reason in reasons), reasons
-    assert not any("selects no module" in reason for reason in reasons), reasons
+    # Main also holds "the rule selects no module of the reply"; only the old rule cause goes.
+    assert not any(OLD_CAUSE in reason for reason in reasons), reasons
