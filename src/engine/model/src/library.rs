@@ -27,13 +27,66 @@ impl Library {
         self.ecosystem
     }
 
-    /// The top-level name of the library.
-    pub fn name(&self) -> &str {
-        &self.name
-    }
-
     /// True for a library of the standard library of a language.
     pub fn standard(&self) -> bool {
         matches!(self.ecosystem, Ecosystem::Standard(_))
+    }
+}
+
+/// Where the project uses a name in one ecosystem: the file of the importing module and the evidence of one import.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NameUse {
+    ecosystem: Ecosystem,
+    file: String,
+    evidence: String,
+}
+
+impl NameUse {
+    /// One use of a name.
+    pub fn new(ecosystem: Ecosystem, file: &str, evidence: &str) -> Self {
+        Self {
+            ecosystem,
+            file: file.to_owned(),
+            evidence: evidence.to_owned(),
+        }
+    }
+}
+
+/// A dependency that a rule names without an ecosystem, while its sources or its uses span more than one (#3055).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnnamedEcosystem {
+    name: String,
+    sources: Vec<Ecosystem>,
+    uses: Vec<NameUse>,
+}
+
+impl UnnamedEcosystem {
+    /// The name, the ecosystems of the rule's sources and one use in each ecosystem that uses the name.
+    pub fn new(name: &str, sources: Vec<Ecosystem>, uses: Vec<NameUse>) -> Self {
+        Self {
+            name: name.to_owned(),
+            sources,
+            uses,
+        }
+    }
+}
+
+impl std::fmt::Display for UnnamedEcosystem {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            formatter,
+            "the rule names {} without an ecosystem; its sources are {:?}",
+            self.name, self.sources
+        )?;
+        for used in &self.uses {
+            write!(
+                formatter,
+                "; {:?} uses it in {} ({})",
+                used.ecosystem, used.file, used.evidence
+            )?;
+        }
+        formatter.write_str(
+            "; next: a rule cannot name an ecosystem yet, so keep the name in one ecosystem or ask the owner for the rule field `ecosystem` (#3055)",
+        )
     }
 }

@@ -55,10 +55,21 @@ pub enum Ecosystem {
 }
 
 impl Ecosystem {
+    /// The package ecosystem of `language`. Java and Kotlin share Maven.
+    pub fn of(language: Language) -> Self {
+        match language {
+            Language::Python => Self::PyPI,
+            Language::Dart => Self::Pub,
+            Language::TypeScript => Self::Npm,
+            Language::Rust => Self::Cargo,
+            Language::Java | Language::Kotlin => Self::Maven,
+        }
+    }
+
     /// The package ecosystem of this library's language: a contract rule names a package of that ecosystem.
     pub fn family(self) -> Self {
         match self {
-            Self::Standard(language) => language.ecosystem(),
+            Self::Standard(language) => Self::of(language),
             package => package,
         }
     }
@@ -91,17 +102,6 @@ impl Language {
             Self::Dart | Self::TypeScript => ImportEvidence::Modules,
             Self::Java => ImportEvidence::DirectModules,
             Self::Kotlin => ImportEvidence::None,
-        }
-    }
-
-    /// The package ecosystem of the language. Java and Kotlin share Maven.
-    pub fn ecosystem(self) -> Ecosystem {
-        match self {
-            Self::Python => Ecosystem::PyPI,
-            Self::Dart => Ecosystem::Pub,
-            Self::TypeScript => Ecosystem::Npm,
-            Self::Rust => Ecosystem::Cargo,
-            Self::Java | Self::Kotlin => Ecosystem::Maven,
         }
     }
 

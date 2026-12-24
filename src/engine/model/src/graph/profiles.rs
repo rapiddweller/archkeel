@@ -135,7 +135,7 @@ impl Graph {
         let ecosystem = if part.settings.standard(name) {
             Ecosystem::Standard(language)
         } else {
-            language.ecosystem()
+            Ecosystem::of(language)
         };
         Some(Library::new(ecosystem, name))
     }
@@ -143,7 +143,7 @@ impl Graph {
     /// The package ecosystem of the language of `module`; `None` for a module of no profile.
     pub fn ecosystem_of(&self, module: &str) -> Option<Ecosystem> {
         self.analysis_of(module)
-            .map(|analysis| analysis.language.ecosystem())
+            .map(|analysis| Ecosystem::of(analysis.language))
     }
 
     /// The graph of each profile: this graph when it has one profile.

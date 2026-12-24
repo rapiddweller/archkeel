@@ -30,8 +30,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use archkeel_contract::{Component, Contract, Rule};
 
 use crate::limits::{self, Limit};
+use crate::standard_libraries::StandardLibraries;
 use crate::subjects::{self, Names, Subjects};
-use archkeel_model::{claims, Cause, Graph, Model, Part, Producer, Reason, RuntimeObservation};
+use archkeel_model::{
+    claims, Cause, Graph, Model, Part, Producer, Reason, RuntimeObservation, Settings,
+};
 
 pub(crate) struct Scope {
     pub(crate) component_cycles: std::cell::OnceCell<Vec<archkeel_model::ComponentCycle>>,
@@ -248,16 +251,7 @@ fn profile_state(contract: &Contract, graph: &Graph) -> (Vec<Reason>, Vec<Part>)
 fn state_with(model: &Model, graph: &Graph) -> Scope {
     let contract = model.contract();
     let (mut holds, unread) = profile_state(contract, graph);
-    let languages = component_languages(model, graph);
-    let standard = |component: &str, root: &str| match languages.get(component) {
-        Some(modules) => modules.iter().all(|module| {
-            graph
-                .library(module, root)
-                .is_some_and(|library| library.standard())
-        }),
-        // No observed module: the standard library of one profile; a system of several has none in common.
-        None => !graph.is_mixed() && graph.settings().standard(root),
-    };
+    let standard = StandardLibraries::of(model, graph);
     let foreign = outside_namespace(contract, graph.settings(), &standard);
     let mut contract_holds = foreign.modules;
     let missing_observations = rule_failures(contract, model, &mut contract_holds);
@@ -273,25 +267,6 @@ fn state_with(model: &Model, graph: &Graph) -> Scope {
         outside_effects: BTreeSet::new(),
         browser_reads: BTreeSet::new(),
     }
-}
-
-/// For each component, one owned module of each profile that it holds (#3055). The owners include
-/// the claims by directory, which the contract alone does not list.
-fn component_languages<'m>(model: &'m Model, graph: &'m Graph) -> BTreeMap<&'m str, Vec<&'m str>> {
-    let mut found: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-    for (name, owner) in model.module_owners() {
-        let Some(component) = model.component_by_id(owner) else {
-            continue;
-        };
-        let modules = found.entry(component.id().as_text()).or_default();
-        if !modules
-            .iter()
-            .any(|seen| graph.profile_of(seen) == graph.profile_of(name))
-        {
-            modules.push(name);
-        }
-    }
-    found
 }
 
 /// Each file without a module of its own whose path module and owner module have other
@@ -384,11 +359,10 @@ pub(crate) struct Foreign {
 }
 
 /// Keep the origin of each reference: one module can supply both a type and an operation.
-/// `standard(component, root)`: `root` is standard for the language of the component that owns the binding.
 pub(crate) fn outside_namespace(
     contract: &Contract,
-    settings: &archkeel_model::Settings,
-    standard: &dyn Fn(&str, &str) -> bool,
+    settings: &Settings,
+    standard: &StandardLibraries<'_>,
 ) -> Foreign {
     let mut foreign = Foreign::default();
     let record = |entry: &str, holds: &mut Vec<Reason>| {
@@ -398,9 +372,9 @@ pub(crate) fn outside_namespace(
         }
     };
     let standard_binding = |owner: &str, entry: &str| {
-        entry
-            .split_once(':')
-            .is_some_and(|(module, _)| standard(owner, module.split('.').next().unwrap_or(module)))
+        entry.split_once(':').is_some_and(|(module, _)| {
+            standard.holds(owner, module.split('.').next().unwrap_or(module))
+        })
     };
     let mut type_counts = BTreeMap::new();
     for ty in contract.declared_types().iter().filter(|ty| {

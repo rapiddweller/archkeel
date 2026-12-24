@@ -336,7 +336,7 @@ pub(super) fn evaluate_mixed(
     crate::evaluate(&model, None)
 }
 
-pub(super) fn base_rules() -> Vec<Value> {
+fn base_rules() -> Vec<Value> {
     vec![
         rule(
             "PY-ASSIGN",
@@ -443,6 +443,12 @@ fn control_4_unauthorized_external_dependency_outside_allowed_sources_is_detecte
     );
     assert_eq!(verdict(&py_outside, "EXT-SCOPE").0, "FAIL");
 
+    let mut rules = base_rules();
+    rules.push(rule(
+        "NATIVE-EXT",
+        "complete_external_scope",
+        json!({"source": "native"}),
+    ));
     let rust_outside = evaluate_mixed(
         &PythonOpts::default(),
         &RustOpts {
@@ -450,18 +456,11 @@ fn control_4_unauthorized_external_dependency_outside_allowed_sources_is_detecte
             unresolved_written: true,
             coverage_gap: false,
         },
-        base_rules(),
+        rules,
         false,
     );
-    assert_eq!(
-        verdict(&rust_outside, "EXT-SCOPE"),
-        ("FAIL".to_owned(), None),
-        "EXT-SCOPE violations: {:?}",
-        rust_outside
-            .iter()
-            .find(|o| o.rule() == "EXT-SCOPE")
-            .map(|o| o.violations().len())
-    );
+    assert_eq!(verdict(&rust_outside, "NATIVE-EXT").0, "FAIL");
+    assert_eq!(verdict(&rust_outside, "EXT-SCOPE").0, "UNKNOWN");
 }
 
 #[test]

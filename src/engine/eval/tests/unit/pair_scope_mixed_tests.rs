@@ -12,6 +12,8 @@ use archkeel_facts::ids::ModuleName;
 use archkeel_facts::sections::{GapFact, Section};
 use archkeel_facts::Record;
 use archkeel_model::{Graph, Model, Producer, Settings};
+
+use crate::standard_libraries::StandardLibraries;
 use serde_json::json;
 
 use crate::evidence_scope_tests::base_reply;
@@ -108,8 +110,18 @@ struct StdPart {
     namespace: &'static str,
     dir: &'static str,
     imports: &'static str,
-    /// The collector resolved the import to a builtin target, not to an external package.
-    builtin: bool,
+    /// How the collector resolved the import.
+    form: Form,
+    /// The collector did not read the files of this part: a whole-scope coverage gap.
+    unread: bool,
+}
+
+#[derive(Clone, Copy)]
+enum Form {
+    External,
+    Builtin,
+    /// The collector did not resolve the import: the name can exist in that part.
+    Unresolved,
 }
 
 fn std_part(part: &StdPart, canonical: &[u8]) -> Graph {
@@ -143,16 +155,20 @@ fn std_part(part: &StdPart, canonical: &[u8]) -> Graph {
         reply.facts.evidence.push(evidence);
     } else {
         let id = archkeel_facts::ids::FactId::new("IMP-ext");
-        let target = if part.builtin {
-            archkeel_facts::envelope::Target::Builtin {
+        let target = match part.form {
+            Form::Builtin => archkeel_facts::envelope::Target::Builtin {
                 import_id: id,
                 name: part.imports.to_owned(),
-            }
-        } else {
-            archkeel_facts::envelope::Target::External {
+            },
+            Form::External => archkeel_facts::envelope::Target::External {
                 import_id: id,
                 package: archkeel_facts::ids::PackageName::new(part.imports),
-            }
+            },
+            Form::Unresolved => archkeel_facts::envelope::Target::Unresolved {
+                import_id: id,
+                specifier: part.imports.to_owned(),
+                reason: "not found".to_owned(),
+            },
         };
         crate::evidence_scope_tests::add_import(
             &mut reply,
@@ -164,6 +180,9 @@ fn std_part(part: &StdPart, canonical: &[u8]) -> Graph {
             part.imports,
             target,
         );
+    }
+    if part.unread {
+        crate::evidence_scope_tests::add_whole_scope_gap(&mut reply, "EVD-gap", &path, &module);
     }
     let ingested = archkeel_admission::ingest_typed(reply).unwrap();
     let standard = part
@@ -189,7 +208,8 @@ const RUST_TEMPFILE: StdPart = StdPart {
     namespace: "native",
     dir: "rs",
     imports: "tempfile",
-    builtin: false,
+    form: Form::External,
+    unread: false,
 };
 
 fn python_importing(package: &'static str) -> StdPart {
@@ -201,7 +221,8 @@ fn python_importing(package: &'static str) -> StdPart {
         namespace: "pyapp",
         dir: "py",
         imports: package,
-        builtin: false,
+        form: Form::External,
+        unread: false,
     }
 }
 
@@ -273,7 +294,7 @@ fn a_python_package_is_not_standard_because_rust_has_a_crate_of_its_name() {
 
 fn python_builtin(name: &'static str) -> StdPart {
     StdPart {
-        builtin: true,
+        form: Form::Builtin,
         ..python_importing(name)
     }
 }
@@ -371,11 +392,7 @@ fn a_python_scope_rule_does_not_govern_a_rust_crate_of_its_name() {
 #[test]
 fn a_rule_of_two_languages_keeps_its_finding_and_proves_no_absence() {
     let joined = [RUST_TOML, python_importing("tempfile")];
-    let open = |reason: &archkeel_model::Reason| {
-        reason
-            .to_string()
-            .contains("do not name one package ecosystem")
-    };
+    let open = |reason: &archkeel_model::Reason| unnamed(reason, "toml");
     // `native.a` imports `toml` outside the allowed sources: the finding stays a FAIL.
     let scope = scope_rule("toml", &["pyapp", "native.b"]);
     assert_eq!(with_scope(scope.clone(), "SCOPE", &joined), "FAIL");
@@ -388,40 +405,17 @@ fn a_rule_of_two_languages_keeps_its_finding_and_proves_no_absence() {
     assert_eq!(with_scope(both, "R", &joined), "UNKNOWN");
 }
 
-/// Control 4 of `evidence_scope_tests` under the owner's option A (#3055): a Cargo crate `ext_pkg`
-/// is no use of the Python package `ext_pkg`. The rule of the Rust part finds it.
+/// #3055 condition (b) of the owner: the rule names no ecosystem, and the project uses `ext_pkg`
+/// in two. Python uses it inside the rule's sources, Rust as a Cargo crate. No reading proves a
+/// PASS, and the rule declares the Rust crate in one reading only.
 #[test]
-fn a_rust_crate_outside_a_python_scope_rule_fails_the_rule_of_the_rust_part() {
-    use crate::evidence_scope_tests::{base_rules, evaluate_mixed, PythonOpts, RustOpts};
-    let mut rules = base_rules();
-    rules.push(rule(
-        "NATIVE-EXT",
-        "complete_external_scope",
-        json!({"source": "native"}),
-    ));
-    let rust_outside = evaluate_mixed(
-        &PythonOpts::default(),
-        &RustOpts {
-            ext_from_rust: true,
-            unresolved_written: true,
-            coverage_gap: false,
-        },
-        rules,
-        false,
-    );
-    assert_eq!(verdict(&rust_outside, "NATIVE-EXT").0, "FAIL");
-    assert_eq!(verdict(&rust_outside, "EXT-SCOPE").0, "UNKNOWN");
-}
-
-/// #3055 counter-example: Python uses `ext_pkg` inside its scope and Rust uses a Cargo crate
-/// `ext_pkg`. The Python rule passes; only a rule of the Rust part governs the crate.
-#[test]
-fn a_python_rule_passes_beside_a_rust_crate_of_its_name() {
+fn a_rule_without_an_ecosystem_is_open_when_two_ecosystems_use_its_name() {
     let rust_ext = StdPart {
         imports: "ext_pkg",
         ..RUST_TEMPFILE
     };
     let joined = [rust_ext, python_importing("ext_pkg")];
+    let open = |reason: &archkeel_model::Reason| unnamed(reason, "ext_pkg");
     let scope = scope_rule("ext_pkg", &["pyapp.a"]);
     let (word, holds) = judge_rules(
         vec![scope.clone()],
@@ -430,6 +424,148 @@ fn a_python_rule_passes_beside_a_rust_crate_of_its_name() {
         node("rs"),
         &joined,
     );
-    assert_eq!(word, "PASS", "{holds:?}");
-    assert_eq!(with_scope(scope, "R", &joined), "FAIL");
+    assert_eq!(word, "UNKNOWN", "{holds:?}");
+    assert!(holds.iter().any(open), "{holds:?}");
+    let complete = rule("R", "complete_external_scope", json!({"source": "native"}));
+    let (word, holds) = judge_rules(vec![complete, scope], "R", node("py"), node("rs"), &joined);
+    assert_eq!(word, "UNKNOWN", "{holds:?}");
+    assert!(holds.iter().any(open), "{holds:?}");
+    // A finding in the ecosystem of the sources stays a FAIL: `pyapp.a` lies outside `pyapp.b`.
+    let outside = scope_rule("ext_pkg", &["pyapp.b"]);
+    assert_eq!(with_scope(outside, "SCOPE", &joined), "FAIL");
+}
+
+/// #3055: an unresolved import of the name in another part can be that name. The absence of a
+/// second ecosystem is not proven, so the rule gives no PASS.
+#[test]
+fn an_unresolved_import_of_the_name_keeps_the_rule_open() {
+    let rust_toml = RUST_TOML;
+    let python = StdPart {
+        form: Form::Unresolved,
+        ..python_importing("toml")
+    };
+    let scope = scope_rule("toml", &["native.a"]);
+    // Control: the Python part imports another name, so only Cargo uses `toml`.
+    let other = [RUST_TOML, python_importing("tempfile")];
+    let alone = judge_rules(vec![scope.clone()], "SCOPE", node("py"), node("rs"), &other);
+    assert_eq!(alone.0, "PASS", "{alone:?}");
+    let (word, holds) = judge_rules(
+        vec![scope],
+        "SCOPE",
+        node("py"),
+        node("rs"),
+        &[rust_toml, python],
+    );
+    assert_eq!(word, "UNKNOWN", "{holds:?}");
+    assert!(
+        holds.iter().any(|reason| unnamed(reason, "toml")),
+        "{holds:?}"
+    );
+}
+
+/// True for the typed reason of a rule that names `name` without an ecosystem, with a next action.
+fn unnamed(reason: &archkeel_model::Reason, name: &str) -> bool {
+    matches!(
+        reason,
+        archkeel_model::Reason::NotComplete(archkeel_model::Cause::EcosystemUnnamed(_))
+    ) && reason
+        .to_string()
+        .contains(&format!("names {name} without an ecosystem"))
+        && reason.to_string().contains("next:")
+}
+
+/// #3055, the case of the self-check: the Rust runner uses the Cargo crate `tempfile`, and the
+/// Python shell imports the standard module `tempfile`. A rule without an ecosystem is open, and
+/// its reason names both uses. Without an ecosystem on the rule, this rule cannot pass.
+#[test]
+fn a_standard_module_counts_as_a_second_ecosystem_of_its_name() {
+    let python = StdPart {
+        form: Form::Builtin,
+        ..python_importing("tempfile")
+    };
+    let joined = [RUST_TEMPFILE, python];
+    let scope = scope_rule("tempfile", &["native.a"]);
+    let (word, holds) = judge_rules(
+        vec![scope.clone()],
+        "SCOPE",
+        node("py"),
+        node("rs"),
+        &joined,
+    );
+    assert_eq!(word, "UNKNOWN", "{holds:?}");
+    let text = holds
+        .iter()
+        .find(|reason| unnamed(reason, "tempfile"))
+        .map(ToString::to_string);
+    let text = text.unwrap_or_default();
+    assert!(text.contains("Cargo uses it in rs/a"), "{text}");
+    assert!(text.contains("Standard(Python) uses it in py/a"), "{text}");
+    assert_eq!(with_scope(scope, "R", &joined), "UNKNOWN");
+}
+
+/// #3055, merge condition of the owner: the Python part is complete and correct, and the Rust part
+/// has files that the collector did not read. A Rust use of the name can hide there: no PASS.
+#[test]
+fn a_part_with_unread_files_keeps_the_rule_from_passing() {
+    let joined = [RUST_TEMPFILE, python_importing("ext_pkg")];
+    let scope = scope_rule("ext_pkg", &["pyapp.a"]);
+    let alone = judge_rules(
+        vec![scope.clone()],
+        "SCOPE",
+        node("py"),
+        node("rs"),
+        &joined,
+    );
+    assert_eq!(alone.0, "PASS", "{alone:?}");
+    let unread = StdPart {
+        unread: true,
+        ..RUST_TEMPFILE
+    };
+    let gap = [unread, python_importing("ext_pkg")];
+    let (word, holds) = judge_rules(vec![scope], "SCOPE", node("py"), node("rs"), &gap);
+    assert_ne!(word, "PASS", "{holds:?}");
+}
+
+/// The model of the joined Rust and Python parts under the component nodes `nodes`.
+fn joined_model(nodes: &[(&str, serde_json::Value)]) -> Model {
+    let root = node("sys");
+    let bytes = root.to_string().into_bytes();
+    let mut all = vec![("", root)];
+    all.extend(nodes.iter().cloned());
+    let tree = tree(&all).unwrap();
+    let parts = [RUST_TEMPFILE, python_importing("tempfile")];
+    let graph = Graph::join(parts.iter().map(|part| std_part(part, &bytes)).collect()).unwrap();
+    Model::of_directories(tree.comparison(), graph, None)
+        .map_err(|error| error.1)
+        .unwrap()
+}
+
+/// #3055, Q02: an import (`Library::standard`) and a type binding (`StandardLibraries::holds`)
+/// end in one decision, `Settings::standard` of the part of the module. A component with modules
+/// in two languages is standard only where both parts say so.
+#[test]
+fn imports_and_type_bindings_ask_one_standard_library_decision() {
+    let model = joined_model(&[("py", node("py")), ("rs", node("rs"))]);
+    let (graph, standard) = (model.graph(), StandardLibraries::of(&model, model.graph()));
+    for (component, module) in [("py", "pyapp.a"), ("rs", "native.a")] {
+        for root in ["tempfile", "alloc"] {
+            let import = graph.library(module, root).is_some_and(|l| l.standard());
+            assert_eq!(
+                standard.holds(component, root),
+                import,
+                "{component} {root}"
+            );
+        }
+    }
+    assert!(standard.holds("py", "tempfile") && standard.holds("rs", "alloc"));
+    assert!(!standard.holds("py", "alloc") && !standard.holds("rs", "tempfile"));
+    // The root alone owns the modules of both parts: no root is standard in both.
+    let mixed = joined_model(&[]);
+    let owners = mixed.module_owners();
+    for module in ["pyapp.a", "native.a"] {
+        let owner = owners.get(module).and_then(|id| mixed.component_by_id(*id));
+        assert_eq!(owner.map(|c| c.id().as_text()), Some("sys"), "{module}");
+    }
+    let standard = StandardLibraries::of(&mixed, mixed.graph());
+    assert!(!standard.holds("sys", "tempfile") && !standard.holds("sys", "alloc"));
 }

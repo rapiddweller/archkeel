@@ -100,6 +100,7 @@ mod selection;
 mod sides;
 mod signature_annotation;
 mod signature_conformity;
+mod standard_libraries;
 mod subjects;
 #[cfg(feature = "test-rule-count")]
 pub mod testing;
