@@ -7,7 +7,7 @@ use crate::git::GitListing;
 use crate::refusal::{refused, Refusal};
 use crate::repository::{self, Root};
 use archkeel_facts::envelope::CollectorFailure;
-use archkeel_facts::request::{Request, SyntaxSettings};
+use archkeel_facts::request::{JavaSettings, KotlinSettings, Request, SyntaxSettings};
 use archkeel_source::{ReadScope, SourceTree};
 
 pub(super) fn syntax_candidates<S: SyntaxSettings>(
@@ -15,7 +15,9 @@ pub(super) fn syntax_candidates<S: SyntaxSettings>(
 ) -> Result<Vec<String>, CollectorFailure> {
     crate::git::project_files(
         std::path::Path::new(&request.source.root),
-        &[format!("**/*.{}", S::extension())],
+        // Both JVM suffixes: a file of the other language under a root is stated, not unseen.
+        &[JavaSettings::extension(), KotlinSettings::extension()]
+            .map(|suffix| format!("**/*.{suffix}")),
     )
     .map_err(|why| why.to_string().into())
 }

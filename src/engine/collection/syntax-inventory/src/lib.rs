@@ -61,7 +61,9 @@ pub fn collect_parts<R: SyntaxSettings>(
     let mut digests = BTreeMap::new();
     let mut inventories = Vec::with_capacity(requests.len());
     let suffix = format!(".{}", R::extension());
-    let files = language_files(candidates, &suffix);
+    let (files, others): (Vec<String>, Vec<String>) = candidates
+        .into_iter()
+        .partition(|name| name.ends_with(&suffix));
     for (index, (request, excluded)) in requests.iter().enumerate() {
         if request.source != *source {
             return Err("syntax parts name different snapshots".to_owned().into());
@@ -70,7 +72,8 @@ pub fn collect_parts<R: SyntaxSettings>(
             calls: request.resolver.code_index().then(Vec::new),
             ..Default::default()
         };
-        let (selection, dropped) = selected(&files, &request.scope, excluded)?;
+        let (selection, mut dropped) = selected(&files, &request.scope, excluded)?;
+        dropped.extend(other_language(&others, &request.scope, excluded));
         inventory.excluded = dropped;
         if selection.is_empty() {
             return Err(CollectorFailure::Project(format!(
@@ -211,9 +214,23 @@ fn assemble<R: SyntaxSettings>(
     Ok(reply)
 }
 
-fn language_files(mut candidates: Vec<String>, suffix: &str) -> Vec<String> {
-    candidates.retain(|name| name.ends_with(suffix));
-    candidates
+/// The files of another JVM language under the roots: the scan does not read them, so it
+/// states them.
+fn other_language(names: &[String], scope: &Scope, excluded: &[String]) -> Vec<ExcludedSource> {
+    names
+        .iter()
+        .filter(|name| !excluded.iter().any(|dir| Path::new(name).starts_with(dir)))
+        .filter(|name| {
+            scope
+                .roots
+                .iter()
+                .any(|dir| dir == "." || Path::new(name).starts_with(dir))
+        })
+        .map(|name| ExcludedSource {
+            path: name.clone(),
+            module: None,
+        })
+        .collect()
 }
 
 /// The selected files with their module and test flag, and the files that the scope leaves out
@@ -296,7 +313,10 @@ mod tests {
         ]
         .map(String::from)
         .to_vec();
-        let candidates = language_files(candidates, ".java");
+        let candidates: Vec<String> = candidates
+            .into_iter()
+            .filter(|name| name.ends_with(".java"))
+            .collect();
         let (selected, dropped) = selected(&candidates, &scope, &["src/generated".into()]).unwrap();
         assert_eq!(
             selected,

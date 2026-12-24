@@ -28,7 +28,7 @@ impl Producer for Kotlin {
         _: &mut Self::Detection,
         input: DetectionInput<'_>,
     ) -> Result<Option<DetectedProject>, Refusal> {
-        jvm_layout::detect(fs, input, Language::Kotlin, ".kt")
+        jvm_layout::detect(fs, input, Language::Kotlin)
     }
 
     type Prepared = Files;

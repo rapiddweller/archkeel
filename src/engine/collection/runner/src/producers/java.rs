@@ -47,7 +47,7 @@ impl Producer for Java {
         _: &mut Self::Detection,
         input: DetectionInput<'_>,
     ) -> Result<Option<DetectedProject>, Refusal> {
-        jvm_layout::detect(fs, input, Language::Java, ".java")
+        jvm_layout::detect(fs, input, Language::Java)
     }
 
     type Prepared = Inputs;

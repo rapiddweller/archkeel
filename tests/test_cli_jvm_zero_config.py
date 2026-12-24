@@ -218,3 +218,25 @@ def test_code_search_finds_test_definitions_and_test_callers(
         assert {item["name"] for item in tests} >= {"checks"}, tests
         callers = api.code_search("total", scope="calls")["items"]
         assert test_file in {item["path"] for item in callers}, callers
+
+
+def test_java_only_in_a_test_set_does_not_make_a_kotlin_build_ambiguous(
+    release_core: Path, tmp_path: Path
+) -> None:
+    """The production scope decides the language; the Java test file is stated, not unseen."""
+    fixture = "src/jvmTest/java/shop/Fixture.java"
+    files = {
+        "build.gradle.kts": "",
+        "src/jvmMain/kotlin/shop/Order.kt": "package shop\nclass Order\n",
+        fixture: "package shop;\nclass Fixture {}\n",
+    }
+    for path, text in files.items():
+        (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / path).write_text(text, encoding="utf-8")
+    project_contract(tmp_path)
+    commit_tree(tmp_path)
+    result = json.loads(command(release_core, tmp_path, "--json").stdout)
+    assert result["status"] == "PASS", result
+    scope = result["frame"]["self_test"]["collect"]["request"]["scope"]
+    assert scope["roots"] == ["src/jvmMain/kotlin/shop", "src/jvmTest/java/shop"], scope
+    assert fixture in result["frame"]["excluded_sources"], result["frame"]

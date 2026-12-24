@@ -92,11 +92,23 @@ fn a_gradle_build_scans_the_sets_of_every_module() {
             ),
         ],
     );
-    // The Java test fixture makes the build mixed: Standalone names both languages.
-    let refusal = standalone(&dir).unwrap_err();
-    assert!(
-        refusal.contains("ambiguous project layout (java, kotlin)"),
-        "{refusal}"
+    // The Java fixture lies only in a test set, so the production scope decides: Kotlin. Its
+    // root joins the scan, so the collector states the Java file instead of leaving it unseen.
+    let roots = [
+        "interop/ksp/src/main/kotlin/shop",
+        "interop/ksp/src/test/kotlin/shop",
+        "lib/src/commonMain/kotlin/shop",
+        "lib/src/jvmMain/kotlin/shop",
+        "lib/src/jvmTest/java/shop",
+        "lib/src/jvmTest/kotlin/shop",
+    ];
+    assert_eq!(
+        standalone(&dir),
+        Ok((
+            Language::Kotlin,
+            roots.map(str::to_owned).to_vec(),
+            "shop".to_owned()
+        ))
     );
     // Discovery probes each manifest directory: each module is one project for each language,
     // and the root build file owns no source set of its own.

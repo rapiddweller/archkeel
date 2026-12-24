@@ -30,15 +30,20 @@ pub(super) const MANIFESTS: &[&str] = &[
 /// The build files that mark one module of a multi-module build.
 const MODULE_FILES: &[&str] = &["pom.xml", "build.gradle.kts", "build.gradle"];
 const SOURCE_DIRS: &[&str] = &["java", "kotlin"];
+/// The suffix of the sources of each JVM language.
+const SUFFIXES: [(Language, &str); 2] = [(Language::Java, ".java"), (Language::Kotlin, ".kt")];
 
-/// The project of `language` in `input.base_dir`, if its source sets hold a file of that
-/// language. A project with Java and Kotlin sources matches both producers, so the result
-/// is stated: Standalone refuses it as ambiguous, and Discovery admits one scope for each language.
+/// The project of `language` in `input.base_dir`.
+///
+/// Discovery admits a language whose source sets hold a file of it, so a module with Java and
+/// Kotlin sources gives one scope for each language. Standalone admits a language whose
+/// production sets hold a file of it: production Java and Kotlin together refuse as ambiguous.
+/// The test files of the other language join the roots of a Standalone scan when that language
+/// has no production file, so the collector states them instead of leaving them out unseen.
 pub(super) fn detect(
     fs: &ProjectTree<'_>,
     input: DetectionInput<'_>,
     language: Language,
-    suffix: &str,
 ) -> Result<Option<DetectedProject>, Refusal> {
     let base = input.base_dir;
     let under = |name: &str| join_rel(base, &format!("**/{name}"));
@@ -59,17 +64,35 @@ pub(super) fn detect(
             .chain([base])
             .collect()
     };
-    let sources: Vec<(String, &str)> = listed
+    let sources_of = |suffix: &str| -> Vec<(String, bool, &str)> {
+        listed
+            .iter()
+            .filter(|path| path.ends_with(suffix))
+            .filter_map(|path| source_root(&modules, path))
+            .collect()
+    };
+    let (own, other): (Vec<_>, Vec<_>) = SUFFIXES
         .iter()
-        .filter(|path| path.ends_with(suffix))
-        .filter_map(|path| source_root(&modules, path))
-        .collect();
-    if sources.is_empty() {
+        .map(|(lang, suffix)| (*lang, sources_of(suffix)))
+        .partition(|(lang, _)| *lang == language);
+    let mut sources = own
+        .into_iter()
+        .flat_map(|(_, files)| files)
+        .collect::<Vec<_>>();
+    let produces = |files: &[(String, bool, &str)]| files.iter().any(|(_, main, _)| *main);
+    if sources.is_empty() || !(input.discovery || produces(&sources)) {
         return Ok(None);
+    }
+    if !input.discovery {
+        for (_, files) in other {
+            if !produces(&files) {
+                sources.extend(files);
+            }
+        }
     }
     // Only Python scans without a namespace, so the package directory that every file shares
     // becomes the namespace, and each root moves down to it: module names stay package names.
-    let package = shared_package(sources.iter().map(|(_, inner)| *inner));
+    let package = shared_package(sources.iter().map(|(_, _, inner)| *inner));
     if package.is_empty() {
         return Err(Refusal::project(format!(
             "{}: the {} sources share no package directory; declare scan in .archkeel.json or provide archkeel.toml",
@@ -79,7 +102,7 @@ pub(super) fn detect(
     }
     let roots: Vec<String> = sources
         .iter()
-        .map(|(root, _)| format!("{root}/{package}"))
+        .map(|(root, _, _)| format!("{root}/{package}"))
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect();
@@ -124,17 +147,22 @@ fn module_of<'a>(base: &str, path: &'a str) -> Option<&'a str> {
     (MODULE_FILES.contains(&name) && !skipped).then_some(dir)
 }
 
-/// The source root that holds `path`, `<module>/src/<set>/<java|kotlin>`, and the path of the
-/// file under it.
-fn source_root<'a>(modules: &BTreeSet<&str>, path: &'a str) -> Option<(String, &'a str)> {
+/// The source root that holds `path`, `<module>/src/<set>/<java|kotlin>`, whether its set is a
+/// production set, and the path of the file under it.
+fn source_root<'a>(modules: &BTreeSet<&str>, path: &'a str) -> Option<(String, bool, &'a str)> {
     modules.iter().find_map(|module| {
         let rest = path.strip_prefix(&join_rel(module, "src/"))?;
         let mut parts = rest.splitn(3, '/');
         let (set, dir, inner) = (parts.next()?, parts.next()?, parts.next()?);
-        let standard =
-            ["main", "test"].contains(&set) || set.ends_with("Main") || set.ends_with("Test");
-        (standard && SOURCE_DIRS.contains(&dir))
-            .then(|| (join_rel(module, &format!("src/{set}/{dir}")), inner))
+        let production = set == "main" || set.ends_with("Main");
+        let standard = production || set == "test" || set.ends_with("Test");
+        (standard && SOURCE_DIRS.contains(&dir)).then(|| {
+            (
+                join_rel(module, &format!("src/{set}/{dir}")),
+                production,
+                inner,
+            )
+        })
     })
 }
 
