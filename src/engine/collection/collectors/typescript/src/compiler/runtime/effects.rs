@@ -53,6 +53,7 @@ pub(super) struct Facts {
     pub(super) host: Host,
     observations: Vec<Effect>,
     covered: Vec<P<Node>>,
+    judged: HashSet<P<Node>>,
 }
 
 impl Facts {
@@ -61,6 +62,7 @@ impl Facts {
             host,
             observations: Vec::new(),
             covered: Vec::new(),
+            judged: HashSet::new(),
         }
     }
 
@@ -76,10 +78,23 @@ impl Facts {
             operation: describe_operation(node)?,
             exact,
         });
+        self.judged.insert(target);
         self.covered.push(match self.host {
             Host::Project => target,
             Host::Page { .. } => node,
         });
+        Ok(())
+    }
+
+    /// Hold a browser member that no other effect of the same node decides.
+    pub(super) fn page_member(&mut self, node: P<Node>, name: &'static str) -> Result<()> {
+        if !self.judged.contains(&node) {
+            self.observations.push(Effect {
+                kind: EffectKind::PageMember(name),
+                operation: describe_operation(node)?,
+                exact: false,
+            });
+        }
         Ok(())
     }
 

@@ -18,7 +18,7 @@ use super::syntax::{member, receiver, unwrap};
 
 pub(super) struct Write {
     pub(super) target: P<Node>,
-    node: P<Node>,
+    pub(super) node: P<Node>,
     form: WriteForm,
 }
 

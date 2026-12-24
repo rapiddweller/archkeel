@@ -12,7 +12,7 @@ use std::sync::Arc;
 use tsrs_compiler::{ProgramOptions, new_compiler_host, new_program};
 use tsrs_core::{CompilerOptions, ModuleDetectionKind, P, Tristate};
 use tsrs_tsoptions::new_parsed_command_line;
-use tsrs_vfs::vfstest;
+use tsrs_vfs::{bundled, vfstest};
 
 pub(super) struct ScriptFacts {
     pub(super) effects: Vec<Effect>,
@@ -26,11 +26,9 @@ pub(super) fn inspect(
     ranges: Option<&[Range<u32>]>,
 ) -> Result<Option<ScriptFacts>> {
     let name = "/work/script.js";
-    let fs = vfstest::from_map([(name, code.as_bytes().to_vec())], true);
+    let fs = bundled::wrap_fs(vfstest::from_map([(name, code.as_bytes().to_vec())], true));
     let options = CompilerOptions {
         allow_js: Tristate::True,
-        no_lib: Tristate::True,
-        no_resolve: Tristate::True,
         module_detection: ModuleDetectionKind::Legacy,
         types: Some(Vec::new()),
         ..Default::default()
@@ -41,10 +39,9 @@ pub(super) fn inspect(
         Vec::new(),
         Default::default(),
     );
-    let host = new_compiler_host(ROOT, Arc::new(fs), "", None, None, None);
+    let host = new_compiler_host(ROOT, Arc::new(fs), &bundled::lib_path(), None, None, None);
     let mut opts = ProgramOptions::new(P::new(config), host);
     opts.single_threaded = Tristate::True;
-    opts.skip_module_resolution = true;
     let program = new_program(project.context, opts).map_err(|e| e.to_string())?;
     let source = program
         .get_source_file(name)
@@ -54,7 +51,7 @@ pub(super) fn inspect(
         archkeel_source::work::depth_limit().ok_or("missing script budget")?,
     )?;
     let mut checker = program.get_type_checker_for_file_exclusive(project.context, source);
-    let observed = runtime::collect_page(&mut checker, source, module, ranges)?;
+    let observed = runtime::collect_page(&mut checker, source, module, ranges, &project.library)?;
     if !observed.valid {
         return Ok(None);
     }

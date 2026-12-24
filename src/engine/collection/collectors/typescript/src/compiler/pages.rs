@@ -15,6 +15,7 @@ use super::runtime::Effect;
 use crate::page_loads::{
     Load, PageInput, PageState as State, Pages, ScriptCode as Code, Target, Write,
 };
+use crate::runtime::{Kind as EffectKind, page_member_reason};
 use archkeel_source::paths::{dirname, is_outside, join, within};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -32,6 +33,22 @@ fn writes(effects: Vec<Effect>, offset: usize, line: i64, file: &str) -> Result<
             })
         })
         .collect()
+}
+
+/// The held browser members of a script, by line. They are causes and not written operations.
+fn held(effects: &mut Vec<Effect>, offset: i64) -> Vec<(i64, String)> {
+    let mut held = Vec::new();
+    effects.retain(|effect| {
+        let EffectKind::PageMember(name) = effect.kind else {
+            return true;
+        };
+        held.push((
+            effect.operation.place.line + offset,
+            page_member_reason(name),
+        ));
+        false
+    });
+    held
 }
 
 struct Route {
@@ -73,6 +90,7 @@ fn follow(queue: &mut Vec<Route>, source: &str, offset: i64, routes: &[(i64, Opt
 struct Observed {
     target: Arc<Target>,
     routes: Vec<(i64, Option<String>)>,
+    held: Vec<(i64, String)>,
 }
 
 fn unresolved(reason: &'static str) -> Arc<Target> {
@@ -86,16 +104,23 @@ fn external(project: &Project<'_>, scope: &Scope, name: &str, module: bool) -> R
         return Ok(Observed {
             target: unresolved("cannot resolve the script or scan root identity"),
             routes: vec![],
+            held: vec![],
         });
     };
-    let Some(facts) = inspect(project, &code, module, None)? else {
+    let Some(mut facts) = inspect(project, &code, module, None)? else {
         return Ok(Observed {
             target: unresolved("cannot parse the script at its static URL"),
             routes: vec![],
+            held: vec![],
         });
     };
     let identity = project.identity(name);
-    let writes = if scope.roots.iter().any(|root| within(root, &identity)) {
+    let inside = scope.roots.iter().any(|root| within(root, &identity));
+    let mut held = held(&mut facts.effects, 0);
+    if inside {
+        held.clear();
+    }
+    let writes = if inside {
         vec![]
     } else {
         writes(facts.effects, 0, 0, name)?
@@ -107,6 +132,7 @@ fn external(project: &Project<'_>, scope: &Scope, name: &str, module: bool) -> R
             writes,
         }),
         routes: facts.routes,
+        held,
     })
 }
 
@@ -161,13 +187,23 @@ fn page_scripts(
                 if *prefix_lines > body.start {
                     return Err("invalid inline prefix".into());
                 }
+                if body.is_empty() {
+                    // An empty script has not run: text that a script adds later runs.
+                    push(
+                        line,
+                        unresolved("an empty script element can receive code at run time"),
+                    );
+                }
                 let code = "\n".repeat(*prefix_lines)
                     + content.get(body.clone()).ok_or("invalid script range")?;
-                let Some(facts) = inspect(project, &code, script.module, None)? else {
+                let Some(mut facts) = inspect(project, &code, script.module, None)? else {
                     push(line, unresolved("cannot parse the inline script"));
                     continue;
                 };
                 follow(&mut queue, page, line - 1, &facts.routes);
+                for (at, reason) in held(&mut facts.effects, line - 1) {
+                    push(at, Arc::new(Target::Unresolved { reason }));
+                }
                 push(
                     line,
                     Arc::new(Target::Inline {
@@ -269,6 +305,8 @@ impl Scripts<'_> {
         module: bool,
         visited: &mut BTreeSet<(String, bool)>,
         queue: &mut Vec<Route>,
+        loads: &mut Vec<Load>,
+        page: &str,
     ) -> Result<Arc<Target>> {
         let key = (name.clone(), module);
         let found = match self.cache.entry(key.clone()) {
@@ -282,6 +320,15 @@ impl Scripts<'_> {
                 self.loaded.insert(identity.clone());
             }
             follow(queue, &name, 0, &found.routes);
+            loads.extend(found.held.iter().map(|(line, reason)| Load {
+                page: page.to_owned(),
+                source: name.clone(),
+                line: *line,
+                url: None,
+                target: Arc::new(Target::Unresolved {
+                    reason: reason.clone(),
+                }),
+            }));
         }
         Ok(Arc::clone(&found.target))
     }
@@ -300,7 +347,7 @@ impl Scripts<'_> {
                 .path()
                 .filter(|_| !base_uncertain && !(import_map && route.via_import));
             let target = if let Some(name) = path {
-                self.load(name, route.module, &mut visited, &mut queue)?
+                self.load(name, route.module, &mut visited, &mut queue, loads, page)?
             } else {
                 unresolved("cannot map the script URL to a static file")
             };
