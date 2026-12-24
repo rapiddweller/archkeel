@@ -59,12 +59,14 @@
       "NodeDocumentDefinitionBranchKind",
       "NodeDocumentDefinitionContext",
       "NodeDocumentDefinitionContextKind",
+      "NodeDocumentEcosystem",
       "NodeDocumentEntity",
       "NodeDocumentEntityKind",
       "NodeDocumentExternalUser",
       "NodeDocumentFileSource",
       "NodeDocumentGraphSchemaVersion",
       "NodeDocumentItemId",
+      "NodeDocumentLanguage",
       "NodeDocumentLifetime",
       "NodeDocumentLimitScope",
       "NodeDocumentLocalLimit",
@@ -3270,14 +3272,16 @@
               {
                 "type": "object",
                 "properties": {
-                  "exact_sources": {
-                    "description": "The sources that the rule excepts by exact name.",
-                    "type": "array",
-                    "items": {
-                      "$ref": "#/$defs/NodeDocumentSelector",
-                      "pattern": "\\S"
-                    },
-                    "uniqueItems": true
+                  "ecosystem": {
+                    "description": "The ecosystem of the dependency. Absent, the rule reads the ecosystem of its sources (#3055).",
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/NodeDocumentEcosystem"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
                   "dependency": {
                     "description": "The external dependency that the rule names.",
@@ -3286,6 +3290,15 @@
                   },
                   "allowed_sources": {
                     "description": "The sources that the rule excepts by prefix.",
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/NodeDocumentSelector",
+                      "pattern": "\\S"
+                    },
+                    "uniqueItems": true
+                  },
+                  "exact_sources": {
+                    "description": "The sources that the rule excepts by exact name.",
                     "type": "array",
                     "items": {
                       "$ref": "#/$defs/NodeDocumentSelector",
@@ -4072,6 +4085,84 @@
           "description": "One repository file.",
           "type": "string",
           "const": "file"
+        }
+      ]
+    },
+    "NodeDocumentEcosystem": {
+      "description": "The ecosystem that names an external library: a package registry, or the standard library of a language. A name\nalone is no identity: `tempfile` is a Cargo crate and a module of the Python standard library (#3055).",
+      "oneOf": [
+        {
+          "description": "crates.io.",
+          "type": "string",
+          "const": "cargo"
+        },
+        {
+          "description": "The Python Package Index.",
+          "type": "string",
+          "const": "pypi"
+        },
+        {
+          "description": "The npm registry.",
+          "type": "string",
+          "const": "npm"
+        },
+        {
+          "description": "pub.dev.",
+          "type": "string",
+          "const": "pub"
+        },
+        {
+          "description": "Maven repositories.",
+          "type": "string",
+          "const": "maven"
+        },
+        {
+          "description": "The standard library of a language.",
+          "type": "object",
+          "properties": {
+            "standard": {
+              "$ref": "#/$defs/NodeDocumentLanguage"
+            }
+          },
+          "required": [
+            "standard"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "NodeDocumentLanguage": {
+      "description": "The language of a scan, independent of the collector that produced its facts.",
+      "oneOf": [
+        {
+          "description": "Python.",
+          "type": "string",
+          "const": "python"
+        },
+        {
+          "description": "Dart.",
+          "type": "string",
+          "const": "dart"
+        },
+        {
+          "description": "TypeScript.",
+          "type": "string",
+          "const": "typescript"
+        },
+        {
+          "description": "Rust.",
+          "type": "string",
+          "const": "rust"
+        },
+        {
+          "description": "Java.",
+          "type": "string",
+          "const": "java"
+        },
+        {
+          "description": "Kotlin.",
+          "type": "string",
+          "const": "kotlin"
         }
       ]
     }

@@ -144,11 +144,11 @@ pub(crate) fn external_dependency_scope(
     })
 }
 
-/// `ecosystem`: absent is none. A registry is a word, a standard library is `{"standard": language}`.
+/// `ecosystem`: absent or `null` is none, as the schema allows. A registry is a word, a standard library is `{"standard": language}`.
 /// The facts type reads its own words, so this crate names none of its variants (AD-359).
 fn ecosystem(item: &Object, label: &str) -> Parsed<Option<Ecosystem>> {
     let value = match field(item, "ecosystem") {
-        None => return Ok(None),
+        None | Some(Json::Null) => return Ok(None),
         Some(Json::Text(word)) => serde_json::Value::String(word.clone()),
         Some(Json::Object(object)) => match crate::json::entries(object).collect::<Vec<_>>()[..] {
             [(key, Json::Text(language))] => serde_json::json!({ key: language }),

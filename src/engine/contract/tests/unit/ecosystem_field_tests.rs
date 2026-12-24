@@ -26,7 +26,7 @@ fn written(node: &Value) -> Result<Value, String> {
 }
 
 #[test]
-fn an_ecosystem_round_trips_and_its_absence_writes_nothing() {
+fn an_ecosystem_round_trips_and_its_absence_or_null_writes_nothing() {
     for ecosystem in [
         None,
         Some(json!("cargo")),
@@ -37,6 +37,8 @@ fn an_ecosystem_round_trips_and_its_absence_writes_nothing() {
         assert_eq!(rules, node["rules"]);
         assert_eq!(rules[0].get("ecosystem").cloned(), ecosystem);
     }
+    let rules = written(&scope_node(Some(json!(null)))).unwrap();
+    assert_eq!(rules, scope_node(None)["rules"]);
 }
 
 #[test]
@@ -48,7 +50,6 @@ fn an_unknown_ecosystem_is_refused() {
         json!({"standard": "cobol"}),
         json!({"standard": "python", "more": 1}),
         json!({"registry": "cargo"}),
-        json!(null),
         json!(3),
     ] {
         let refused = written(&scope_node(Some(bad.clone()))).unwrap_err();

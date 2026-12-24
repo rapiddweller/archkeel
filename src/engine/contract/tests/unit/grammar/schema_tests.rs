@@ -13,7 +13,7 @@ use crate::grammar::schema::grammar_schema;
 
 /// The sha256 of the canonical JSON of `$defs` and `x-semantic` of the frozen schema.
 const FROZEN_GRAMMAR_DIGEST: &str =
-    "c0f028a1489da4e012350253a21d1574882b8d32a368fffae95cdfd13d5d10ba";
+    "2d91e5b97b24e8971a9bf14590fffc2804566860ffaaa205559e0398eff68c65";
 
 pub(super) fn canonical(value: &Value) -> String {
     match value {
@@ -42,10 +42,11 @@ pub(super) fn canonical(value: &Value) -> String {
 
 /// The frozen schema file of the review freeze `068c980f8` with the recorded updates in AD-3405
 /// (AD-3423/AD-3426 removals, AD-3431 budget removals, `signature_conformity`, `scan.exclude`, and
-/// OD-4 `ChildScan` on `ChildNode`) and explicit ownership (AD-3927) and class reviews (AD-2695).
+/// OD-4 `ChildScan` on `ChildNode`) and explicit ownership (AD-3927) and class reviews (AD-2695), and the optional
+/// `ecosystem` of `external_dependency_scope` (#3055).
 pub(super) const FROZEN_FILE: &str =
     include_str!("../../../../../../schema/archkeel-contract-6.schema.json");
-const FROZEN_FILE_SHA256: &str = "a1a7e225b8b4c1196b55f4a6d454e634fc8ce324170e00dfc27449dad0b51eb8";
+const FROZEN_FILE_SHA256: &str = "ea3fdca270f94e1f98f99a2a35e045e3ee5e99e2d52388bea0fcd8610ad52e9f";
 
 #[test]
 fn the_generated_schema_is_the_frozen_grammar() {
