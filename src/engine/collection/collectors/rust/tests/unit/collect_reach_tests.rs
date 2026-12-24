@@ -513,7 +513,8 @@ fn a_macro_call_without_a_stated_result_is_a_gap() {
     assert!(gap(&[r#""not_built""#, r#""unread""#]));
 }
 
-/// #3059, C2: a file of an `include!` is no module. An unread call in it stays a gap of the nearest module.
+/// #3059, C2: a file of an `include!` is no module. An unread call in it stays a gap. The module that includes
+/// the file holds it, or each module with an `include!` of an unreadable path. Else the gap names no module.
 #[test]
 fn an_unread_macro_call_in_a_file_that_is_no_module_stays_a_gap() {
     let gap = |found: &str| {
@@ -526,6 +527,52 @@ fn an_unread_macro_call_in_a_file_that_is_no_module_stays_a_gap() {
     };
     assert!(gap("unread"));
     assert!(!gap("standard_library"));
+
+    let sources = |file: &str, source: &str| -> Vec<String> {
+        let call = r#"{"k":"macro_call","file":2,"line":1,"col":0,"found":["unread"]}"#;
+        let files = format!("{APP_FILE}\",\"{file}");
+        let reply = typed_source(reach("app", &files, &format!("{BINDING}\n{call}")), source);
+        (reply.observations().coverage.gaps.iter())
+            .filter_map(|gap| match gap.payload() {
+                archkeel_facts::GapFact::CollectionGap(data)
+                    if gap.title.contains("does not list") =>
+                {
+                    Some(data.source_module.as_ref())
+                }
+                _ => None,
+            })
+            .map(|module| module.map_or(String::new(), |module| module.as_str().to_owned()))
+            .collect()
+    };
+    let outside = "crates/gen/part.in";
+    assert_eq!(
+        sources(outside, r#"include!("../../gen/part.in");"#),
+        ["ns.app"]
+    );
+    assert_eq!(sources(outside, ""), [""]);
+    assert_eq!(
+        sources(outside, r#"include!(concat!("../../gen", "/part.in"));"#),
+        ["ns.app"]
+    );
+}
+
+/// #3053: the syntax scan lists the call and reads the whole body. The compiler row alone keeps the gap.
+#[test]
+fn an_unread_call_of_a_macro_that_the_scan_can_read_is_a_gap() {
+    let gaps = |found: &str| {
+        let call =
+            format!(r#"{{"k":"macro_call","file":1,"line":2,"col":13,"found":["{found}"]}}"#);
+        let source = "macro_rules! own { () => { 1 }; }\npub fn f() { own!(); }\n";
+        let reply = typed_source(
+            reach("app", APP_FILE, &format!("{BINDING}\n{call}")),
+            source,
+        );
+        (reply.observations().coverage.gaps.iter())
+            .filter(|gap| gap.title.contains("A macro call was not read completely"))
+            .count()
+    };
+    assert_eq!(gaps("unread"), 1);
+    assert_eq!(gaps("standard_library"), 0);
 }
 
 /// #3053: a macro or `include!` can open a file that the only written `mod` line leaves out.

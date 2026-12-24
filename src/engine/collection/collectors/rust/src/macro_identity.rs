@@ -17,7 +17,7 @@
 use std::collections::BTreeSet;
 
 use crate::attrs::model::Usage;
-use crate::builder::{nearest, Builder};
+use crate::builder::Builder;
 use crate::derive_identity::{namespace, registry};
 use crate::derive_imports::Local;
 use crate::modules::Index;
@@ -25,6 +25,7 @@ use crate::scan::{MacroCall, Via};
 use crate::site::Site;
 use crate::std_macros;
 use crate::tree::Module;
+use crate::type_reach_macros::Place;
 use crate::workspace::Workspace;
 
 /// Written module, evidence and path of a compiler-bound external invocation.
@@ -91,26 +92,63 @@ impl Builder {
         let Some(calls) = self.examined_macros.take() else {
             return;
         };
-        for (file, line, column) in calls.unread {
-            // A file of an `include!` is no module: the nearest module holds the rules that it can change.
-            let Some(module) = nearest(modules, &file).or(modules.first()) else {
-                continue;
-            };
-            let mut listed = module.scan.macro_calls.iter().map(|call| &call.site);
-            if module.rel == file && listed.any(|site| (site.line, site.column) == (line, column)) {
-                continue;
-            }
-            let site = Site {
-                line,
-                column,
-                end_line: line,
-                excerpt: String::new(),
-            };
-            let evidence = self.cite(&file, &site);
-            let reason = "A macro call that the syntax scan does not list was not read completely";
-            self.pair_gap(reason, &evidence, &module.module, "");
+        for place in &calls.unread {
+            self.unread_place(modules, place);
         }
     }
+
+    fn unread_place(&mut self, modules: &[Module], place: &Place) {
+        let (file, line, column) = place;
+        let reason = "A macro call that the syntax scan does not list was not read completely";
+        let holders = holders(modules, file);
+        if holders.is_empty() {
+            // For example, a macro writes the `include!`. The gap names no module and holds each rule.
+            self.gap(&format!("{reason}: {file}:{line}"), None, "");
+        }
+        for (module, include) in holders {
+            // The included file can be no input of the scan. The `include!` line is always one.
+            if let Some(include) = include {
+                let evidence = self.cite(&module.rel, include);
+                let reason = format!("{reason}: {file}:{line}");
+                self.pair_gap(&reason, &evidence, &module.module, "");
+                continue;
+            }
+            let mut sites = module.scan.macro_calls.iter().map(|call| &call.site);
+            let listed = sites.find(|site| (site.line, site.column) == (*line, *column));
+            let unlisted = Site {
+                line: *line,
+                column: *column,
+                end_line: *line,
+                excerpt: String::new(),
+            };
+            let evidence = self.cite(file, listed.unwrap_or(&unlisted));
+            // `unread_call` states the gap of a listed call, if the scan knows the outside macro.
+            if !self.has_pair_gap(&evidence) {
+                let reason = listed.map_or(reason, |_| "A macro call was not read completely");
+                self.pair_gap(reason, &evidence, &module.module, "");
+            }
+        }
+    }
+}
+
+/// The modules that can open the file: its own module, and each `include!` of it. For any other file, each
+/// `include!` whose path the scan cannot read.
+fn holders<'a>(modules: &'a [Module], file: &str) -> Vec<(&'a Module, Option<&'a Site>)> {
+    let including = |wanted: Option<&str>| -> Vec<_> {
+        (modules.iter())
+            .flat_map(|module| {
+                (module.scan.included(&module.rel)).map(move |(rel, site)| (module, rel, site))
+            })
+            .filter(|(_, rel, _)| rel.as_deref() == wanted)
+            .map(|(module, _, site)| (module, Some(site)))
+            .collect()
+    };
+    let mut known = including(Some(file));
+    known.extend((modules.iter().filter(|module| module.rel == file)).map(|module| (module, None)));
+    if known.is_empty() {
+        return including(None);
+    }
+    known
 }
 
 /// True when the call names a macro of `STD` or `REGISTRY`, and its tokens hold no `impl`.

@@ -91,7 +91,7 @@ pub(crate) struct Scan {
     pub references: Vec<Reference>,
     pub concerns: Vec<Concern>,
     pub children: Vec<Child>,
-    pub includes: Vec<Option<String>>,
+    pub includes: Vec<(Option<String>, Site)>,
     /// Each name that the file declares or imports (any namespace, any depth): a root in it is UNKNOWN.
     pub names: BTreeSet<String>,
     /// The names of `names` that can hide a crate. A name is left out only when its single source
@@ -146,6 +146,17 @@ pub(crate) struct Scan {
 }
 
 impl Scan {
+    /// The file and the place of each `include!` in the file `rel` of this scan. `None`: the path is no literal, or
+    /// it leaves the source tree.
+    pub(crate) fn included<'a>(
+        &'a self,
+        rel: &'a str,
+    ) -> impl Iterator<Item = (Option<String>, &'a Site)> + 'a {
+        use archkeel_source::paths::{dirname, join};
+        let file = move |path: &String| crate::paths::normalize(&join(dirname(rel), path));
+        (self.includes.iter()).map(move |(path, site)| (path.as_ref().and_then(file), site))
+    }
+
     /// The calls read from the file.
     pub(crate) fn call_sites(&self) -> &[crate::definitions::Call] {
         &self.calls.sites

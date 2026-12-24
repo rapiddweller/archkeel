@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -580,6 +580,124 @@ def test_an_unread_node_at_the_position_of_its_call_is_a_gap(
     # The call belongs to the module that writes it, not to a module that the macro writes there.
     assert {row["source"] for row in result["frame"]["details"]["PM"]} == {"native.app.case"}
     assert _unread(result) == ({"crates/app/src/case.rs"} if unread else set())
+
+
+TEXT = """pub struct Text(String);
+pub fn make() -> Text { Text(String::new()) }
+impl std::ops::Deref for Text { type Target = String; fn deref(&self) -> &String { &self.0 } }
+impl std::ops::DerefMut for Text { fn deref_mut(&mut self) -> &mut String { &mut self.0 } }
+"""
+# The deref from `Text` to `String` has no expression: the driver does not bind it.
+UNREAD, READ = "crate::factory::text()", "String::new()"
+
+
+def _write(value: str, name: str = "write") -> str:
+    return f'{{ use std::fmt::Write as _; let _ = {name}!({value}, "x"); }}'
+
+
+def _governed(root: Path, core: Path, names: Collection[str], files: Mapping[str, str]) -> Path:
+    """An app whose named modules must not use the crate of `Text`."""
+    return repository(
+        root,
+        core,
+        {
+            "crates/base/src/lib.rs": TEXT,
+            "crates/app/src/lib.rs": "pub mod factory;\n"
+            + "".join(f"pub mod {name};\n" for name in names),
+            "crates/app/src/factory.rs": "pub fn text() -> base_crate::Text "
+            "{ base_crate::make() }\n",
+            **files,
+        },
+        rules=tuple(
+            rule(
+                f"NO-{name.upper()}",
+                "forbidden_dependency",
+                source=f"native.app.{name}",
+                target="native.base_crate",
+                include_type_checking=True,
+            )
+            for name in names
+        ),
+    )
+
+
+COMPUTED = 'include!(concat!("../gen", "/x.in"));\n'
+BY_OWN_MACRO = "macro_rules! open { () => { " + COMPUTED.strip() + " }; }\nopen!();\n"
+
+
+@pytest.mark.parametrize(
+    ("user", "two", "owners"),
+    [
+        ('include!("../gen/x.in");\n', COMPUTED, {"user"}),
+        (COMPUTED, "", {"user"}),
+        (COMPUTED, COMPUTED, {"user", "two"}),
+        (BY_OWN_MACRO, "", set()),
+    ],
+    ids=["literal", "computed", "two_computed", "by_macro"],
+)
+def test_an_unread_call_in_an_included_file_names_no_foreign_module(
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    user: str,
+    two: str,
+    owners: set[str],
+) -> None:
+    """Each module that can open the file holds the gap. Without one, the gap holds each rule."""
+    use_worker_facts_cache(tmp_path, monkeypatch)
+    files = {
+        "crates/app/src/user.rs": user,
+        "crates/app/src/two.rs": two,
+        "crates/app/gen/x.in": _run(_write(UNREAD)),
+    }
+    result = validate(_governed(tmp_path / "repo", release_core, ("user", "two"), files))
+    # The included file is no input of the scan. The gap names it, and cites the `include!` line.
+    places = result["frame"]["locations"]
+    gaps = [
+        (gap["subjects"], [places[one]["path"] for one in gap["evidence"]])
+        for gap in result["frame"]["collection_gaps"]
+        if "was not read completely: crates/app/gen/x.in:1" in gap["reason"]
+    ]
+    held = [([f"native.app.{name}"], [f"crates/app/src/{name}.rs"]) for name in sorted(owners)]
+    assert sorted(gaps) == (held or [([], [])])
+    found = runtime_statuses(result)
+    including = {name for name, text in (("user", user), ("two", two)) if text}
+    assert {found[f"NO-{name.upper()}"] for name in including} == {"UNKNOWN"}
+
+
+@pytest.mark.parametrize("place", ["same_module", "other_module"])
+@pytest.mark.parametrize(
+    ("form", "value"),
+    [("name", UNREAD), ("name", READ), ("argument", UNREAD)],
+    ids=["unread", "read", "unread_argument"],
+)
+def test_a_project_macro_is_a_gap_only_if_a_part_was_not_read(
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    place: str,
+    form: str,
+    value: str,
+) -> None:
+    """The macro has no site in both forms. Only the part that nobody read holds the caller."""
+    use_worker_facts_cache(tmp_path, monkeypatch)
+    # With `$m!`, the body does not name the outside macro: only the call shows it.
+    parameter, name, argument = ("", "write", "") if form == "name" else ("$m:ident", "$m", "write")
+    macro = f"macro_rules! own {{ ({parameter}) => {{ {_write(value, name)} }}; }}\n"
+    files = {
+        "crates/app/src/m.rs": macro + "pub(crate) use own;\n",
+        "crates/app/src/user.rs": _run(f"crate::m::own!({argument});"),
+    }
+    if place == "same_module":
+        files = {
+            "crates/app/src/m.rs": "",
+            "crates/app/src/user.rs": macro + _run(f"own!({argument});"),
+        }
+    result = validate(_governed(tmp_path / "repo", release_core, ("m", "user"), files))
+    unread = value == UNREAD
+    assert ("crates/app/src/user.rs" in _unread(result)) == unread
+    assert runtime_statuses(result)["NO-USER"] == ("UNKNOWN" if unread else "PASS")
+    assert unread or not result["frame"]["collection_gaps"]
 
 
 def test_derived_code_at_the_position_of_a_call_is_not_part_of_the_call(

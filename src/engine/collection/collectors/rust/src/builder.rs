@@ -24,7 +24,6 @@ use crate::workspace::Problem;
 #[path = "builder_gap_record.rs"]
 mod gap_record;
 mod written;
-pub(crate) use written::nearest;
 #[cfg(test)]
 pub(crate) use written::unopened;
 
@@ -217,6 +216,12 @@ impl Builder {
             reason: reason_id,
             evidence: evidence_id,
         });
+    }
+
+    /// Whether a call at this evidence has a gap already.
+    pub(crate) fn has_pair_gap(&mut self, evidence: &str) -> bool {
+        let evidence = self.strings.intern(evidence);
+        self.pair_gaps.iter().any(|gap| gap.evidence == evidence)
     }
 
     pub(crate) fn cite(&mut self, rel: &str, site: &Site) -> String {

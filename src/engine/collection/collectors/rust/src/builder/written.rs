@@ -125,9 +125,11 @@ impl Builder {
     /// A file in no module tree: its nearest module by directory holds the rules that read it.
     fn orphan_sites(&mut self, modules: &[Module], orphans: &[String], result: &mut WrittenSites) {
         for rel in orphans {
-            let (Some(owner), Some(first)) =
-                (nearest(modules, rel), result.configurations.first_mut())
-            else {
+            let nearest = modules
+                .iter()
+                .filter(|module| within(rel, dirname(&module.rel)))
+                .max_by_key(|module| dirname(&module.rel).len());
+            let (Some(owner), Some(first)) = (nearest, result.configurations.first_mut()) else {
                 result.complete = false;
                 continue;
             };
@@ -340,14 +342,6 @@ pub(crate) fn unopened(
         }
         files.extend(more);
     }
-}
-
-/// The module of the file, or the nearest one by directory.
-pub(crate) fn nearest<'a>(modules: &'a [Module], rel: &str) -> Option<&'a Module> {
-    modules
-        .iter()
-        .filter(|module| module.rel == rel || within(rel, dirname(&module.rel)))
-        .max_by_key(|module| (module.rel == rel, dirname(&module.rel).len()))
 }
 
 fn dirname(path: &str) -> &str {
