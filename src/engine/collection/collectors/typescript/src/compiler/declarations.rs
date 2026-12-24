@@ -176,7 +176,7 @@ impl FileDeclarations<'_, '_> {
             .and_then(|row| self.output.symbols.get(*row));
         // Without a variable that holds the object, its method has no owner row. It keeps its
         // location, as an inline callback does (AD-4403).
-        let unheld = index && parent.is_none() && named_object_method(source);
+        let unheld = index && unheld_method(source, classes);
         if member && parent.is_none() && !unheld {
             return Ok(None);
         }
@@ -282,9 +282,7 @@ impl Holders {
             return;
         }
         // Two such objects can have one type, and the compiler then names only one method (AD-4403).
-        if source.parent().is_some_and(|parent| {
-            parent.kind() == Kind::ObjectLiteralExpression && !self.members.contains_key(&parent)
-        }) {
+        if unheld_method(source, &self.members) {
             return;
         }
         if source.kind() != Kind::VariableDeclaration || is_const(source) {
@@ -421,15 +419,12 @@ impl Selected {
     }
 }
 
-/// A method of an object literal with a plain written name. A computed name can be any name.
-fn named_object_method(node: P<Node>) -> bool {
+/// A method of an object literal that no published variable holds.
+fn unheld_method(node: P<Node>, holders: &HashMap<P<Node>, usize>) -> bool {
     node.kind() == Kind::MethodDeclaration
-        && node
-            .parent()
-            .is_some_and(|parent| parent.kind() == Kind::ObjectLiteralExpression)
-        && node
-            .name()
-            .is_some_and(|name| name.kind() == Kind::Identifier)
+        && node.parent().is_some_and(|parent| {
+            parent.kind() == Kind::ObjectLiteralExpression && !holders.contains_key(&parent)
+        })
 }
 
 fn child_scope(

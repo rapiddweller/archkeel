@@ -183,7 +183,7 @@ fn owner_on(source: &str, line: u64) -> Option<String> {
 }
 
 #[test]
-fn a_named_method_of_an_object_that_no_variable_holds_owns_its_calls() {
+fn a_method_of_an_object_that_no_variable_holds_owns_its_calls() {
     for (object, owner) in [
         ("use({ get() { return check() } })", "get ["),
         ("export default { get() { return check() } }", "get ["),
@@ -194,6 +194,14 @@ fn a_named_method_of_an_object_that_no_variable_holds_owns_its_calls() {
         ),
         ("use({ ...base, get() { return check() } })", "get ["),
         ("use({ async get() { return check() } })", "get ["),
+        // The written form names a computed or quoted method. It states no value of the key.
+        ("use({ [key]() { return check() } })", "[key] ["),
+        ("use({ ['get']() { return check() } })", "['get'] ["),
+        ("use({ 'get'() { return check() } })", "'get' ["),
+        (
+            "use({ [key]() { return { get() { return check() } } } })",
+            "get [",
+        ),
         // Main names these already. They keep their row.
         ("use({ get size() { return check() } })", "get size ["),
         ("use({ set size(_: number) { check() } })", "set size ["),
@@ -205,7 +213,7 @@ fn a_named_method_of_an_object_that_no_variable_holds_owns_its_calls() {
     ] {
         let source = format!(
             "function check() {{ return 1 }}\ndeclare function use(o: object): void\n\
-             declare const base: object\n{object}\n"
+             declare const base: object, key: string\n{object}\n"
         );
         let found = owner_on(&source, 4);
         assert!(
@@ -230,20 +238,15 @@ fn a_method_with_an_owner_row_keeps_its_name() {
 
 /// A call without a certain owner is lost. It never goes to another function.
 #[test]
-fn a_computed_or_unnamed_scope_gives_no_wrong_caller() {
+fn a_method_in_a_scope_without_a_row_gives_no_wrong_caller() {
     for object in [
-        "use({ [key]() { return check() } })",
-        "function f() { use({ [key]() { return check() } }) }",
-        "function f() { use({ ['get']() { return check() } }) }",
-        // The scope of the outer method has no row, so the inner method has none.
-        "use({ [key]() { return { get() { return check() } } } })",
+        "export default function () { use({ get() { return check() } }) }",
         "class C { static { use({ get() { return check() } }) } }",
     ] {
         let source = format!(
-            "function check() {{ return 1 }}\ndeclare function use(o: object): void\n\
-             declare const key: string\n{object}\n"
+            "function check() {{ return 1 }}\ndeclare function use(o: object): void\n{object}\n"
         );
-        assert_eq!(owner_on(&source, 4), None, "{object}");
+        assert_eq!(owner_on(&source, 3), None, "{object}");
     }
 }
 
@@ -288,22 +291,41 @@ fn an_unheld_method_is_no_target() {
          const either = flag ? { get() { return 1 } } : { get() { return 2 } }\n\
          export function run() { return make().get() + either.get() }\n",
     )]);
-    assert!(call_of(&calls, "make().get")["target"].is_null());
-    assert!(call_of(&calls, "either.get")["target"].is_null());
+    for callee in ["make().get", "either.get"] {
+        let call = call_of(&calls, callee);
+        assert!(call["target"].is_null(), "{call}");
+        assert_eq!(call["unresolved"], "target_not_indexed");
+    }
     assert!(call_of(&calls, "make")["target"].is_object());
+}
+
+/// A named function in the method has an owner row now, so it has a row and is a target.
+#[test]
+fn a_named_function_in_an_unheld_method_keeps_the_method_as_parent() {
+    let source = "function check() { return 1 }\ndeclare function use(o: object): void\n\
+                  use({ get() {\n  function inner() { return check() }\n  return inner()\n} })\n";
+    assert_eq!(owner_on(source, 4).as_deref(), Some("inner"));
+    let (calls, symbols) = calls_of(&[("src/a.ts", source)]);
+    let inner = (symbols.as_array().unwrap().iter())
+        .find(|row| row["name"] == "inner")
+        .unwrap();
+    let call = call_of(&calls, "inner");
+    assert_eq!(call["target"], inner["declaration"]);
+    // The method is the caller of `inner` and its parent.
+    assert_eq!(call["caller"], inner["parent"]);
+    assert_eq!(inner["parent"]["line"], 3);
 }
 
 /// A verification run has no location rows, so no rule reads this change.
 #[test]
 fn a_verification_run_publishes_no_row_for_an_unheld_method() {
-    let source = "declare function use(o: object): void\nuse({ get() { return 1 } })\n";
+    let source = "export function kept() { return 1 }\ndeclare function use(o: object): void\n\
+                  use({ get() { function inner() { return 1 } return inner() } })\n";
     let tree = Tree::new(&[("tsconfig.json", "{}"), ("a.ts", source)]);
     let mut request = Request::new(tree.path());
     request.mode = super::Mode::Verification;
     let out = observe(request);
     let symbols = out["declarations"]["symbols"].as_array().unwrap();
-    assert!(
-        (symbols.iter()).all(|row| !row["name"].as_str().unwrap().starts_with("get")),
-        "{symbols:?}"
-    );
+    let names: Vec<_> = symbols.iter().map(|row| &row["name"]).collect();
+    assert_eq!(names, ["kept"]);
 }
