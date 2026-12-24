@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
+use super::unread_production;
 use crate::producers::Detection;
 use crate::project_detect::{detect_single_language, discovery_projects};
 use crate::repository::tests::Scratch;
@@ -274,4 +275,28 @@ fn sources_without_one_shared_package_are_refused() {
     );
     let refusal = standalone(&dir).unwrap_err();
     assert!(refusal.contains("share no package directory"), "{refusal}");
+}
+
+#[test]
+fn a_detected_scan_refuses_a_production_file_outside_its_roots() {
+    let roots = vec!["src/main/java/shop".to_owned()];
+    let tracked = [
+        "src/main/java/shop/A.java",
+        "src/test/java/shop/ATest.java",
+        "src/main/java21/shop/A.java",
+        "tests/src/main/java/shop/C.java",
+        "tools/src/shop/B.java",
+    ]
+    .map(String::from);
+    // Read, a test source, a multi-release source and a test module are stated; the last is not.
+    let refusal = unread_production(&tracked, &roots, "pom.xml", Language::Java)
+        .unwrap_err()
+        .to_string();
+    assert!(
+        refusal.contains("pom.xml: 1 tracked java files"),
+        "{refusal}"
+    );
+    assert!(refusal.contains("tools/src/shop/B.java"), "{refusal}");
+    assert!(refusal.contains("declare scan"), "{refusal}");
+    assert!(unread_production(&tracked[..4], &roots, "pom.xml", Language::Java).is_ok());
 }

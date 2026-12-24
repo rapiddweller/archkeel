@@ -29,7 +29,7 @@ pub(crate) fn under_test_set(path: &str) -> Option<String> {
 
 /// The multi-release directory `src/<set>/java<N>/` of a file beside a scanned
 /// `src/<set>/java` root. The scan does not read it: it repeats classes of the root on purpose.
-pub(crate) fn is_release_source(path: &str, roots: &[String]) -> bool {
+pub fn is_release_source(path: &str, roots: &[String]) -> bool {
     let parts: Vec<&str> = path.split('/').collect();
     parts.windows(3).enumerate().any(|(at, window)| {
         let release = window[2]

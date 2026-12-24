@@ -92,6 +92,10 @@ pub(super) fn detect(
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect();
+    if !input.discovery {
+        let tracked = crate::git::project_files(fs.root().path(), &[under(&format!("*{suffix}"))])?;
+        unread_production(&tracked, &roots, input.manifest, language)?;
+    }
     Ok(Some(DetectedProject {
         manifest: input.manifest.to_owned(),
         scan: DeclaredScan {
@@ -101,6 +105,39 @@ pub(super) fn detect(
         },
         owned_roots: roots,
     }))
+}
+
+/// Refuse a detected scan that leaves a tracked production source unread. ArchKeel chose the
+/// roots, so a file outside them could hide a violation behind a PASS. The syntax inventory
+/// lists each test source and multi-release source that it leaves out (#3038).
+fn unread_production(
+    tracked: &[String],
+    roots: &[String],
+    manifest: &str,
+    language: Language,
+) -> Result<(), Refusal> {
+    let unread: Vec<&str> = tracked
+        .iter()
+        .map(String::as_str)
+        .filter(|path| {
+            !roots.iter().any(|root| {
+                path.strip_prefix(root.as_str())
+                    .is_some_and(|rest| rest.starts_with('/'))
+            })
+        })
+        .filter(|path| !archkeel_syntax_inventory::is_test_source(path))
+        .filter(|path| !archkeel_syntax_inventory::is_release_source(path, roots))
+        .collect();
+    if unread.is_empty() {
+        return Ok(());
+    }
+    let shown = unread[..unread.len().min(5)].join(", ");
+    let more = if unread.len() > 5 { ", ..." } else { "" };
+    Err(Refusal::project(format!(
+        "{manifest}: {} tracked {} files lie outside the detected source roots and are no test source: {shown}{more}; declare scan in .archkeel.json or provide archkeel.toml",
+        unread.len(),
+        language.as_str()
+    )))
 }
 
 /// The longest directory that holds every file, as a path under the source roots.

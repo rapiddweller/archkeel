@@ -707,9 +707,9 @@
     },
     {
       "component": "native-syntax-inventory",
-      "rationale": "Ask the one owner of the JVM test-set pattern whether a detected source lies in a test set, so detection and collection agree (#3038).",
+      "rationale": "Ask the one owner of the JVM layout patterns whether a detected source lies in a test set or a multi-release directory, so detection and collection agree and a detected scan states every source (#3038).",
       "decided_by": "agent",
-      "through": ["public.is_test_source"]
+      "through": ["public.is_test_source", "public.is_release_source"]
     },
     {
       "component": "native-text",

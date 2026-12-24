@@ -18,7 +18,8 @@
       "operations": [
         {"name": "collect", "binding": "native.archkeel_syntax_inventory:collect"},
         {"name": "collect_parts", "binding": "native.archkeel_syntax_inventory:collect_parts"},
-        {"name": "is_test_source", "binding": "native.archkeel_syntax_inventory:is_test_source"}
+        {"name": "is_test_source", "binding": "native.archkeel_syntax_inventory:is_test_source"},
+        {"name": "is_release_source", "binding": "native.archkeel_syntax_inventory:is_release_source"}
       ]
     }
   ],
