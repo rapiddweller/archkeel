@@ -889,22 +889,21 @@ fn a_finding_carries_the_readings_only_when_its_rule_is_open() {
     );
 }
 
-/// One row of the #3055 language table: a part whose module `a` imports `name` in the form that
-/// its collector writes, and the rule field `ecosystem` with the standard and the package value.
+/// One row of the #3055 language table: a part whose module `lang.a` imports `name` in the form
+/// that its collector writes, joined with a part of another language that imports another name.
 struct LanguageRow {
     label: &'static str,
     part: StdPart,
     standard: serde_json::Value,
     package: &'static str,
-    /// The verdicts inside and outside the sources: standard value, then package value.
-    expected: [&'static str; 4],
+    /// Inside and outside the sources: the standard value, the package value, no field.
+    expected: [&'static str; 6],
 }
 
 fn language_part(
     profile: Profile,
     key: &'static str,
     standard: &'static [&'static str],
-    dir: &'static str,
     imports: &'static str,
     form: Form,
 ) -> StdPart {
@@ -913,7 +912,7 @@ fn language_part(
         key,
         standard,
         namespace: "lang",
-        dir,
+        dir: if profile == Profile::Rust { "rs" } else { "py" },
         imports,
         form,
         unread: false,
@@ -921,199 +920,205 @@ fn language_part(
     }
 }
 
+/// The row part and a second part in the other tree node, so that each node has a scan.
+fn joined_with_other(part: &StdPart) -> [StdPart; 2] {
+    let other = if part.profile == Profile::Rust {
+        python_importing("zzz_other")
+    } else {
+        StdPart {
+            imports: "zzz_other",
+            ..RUST_TEMPFILE
+        }
+    };
+    [StdPart { ..*part }, other]
+}
+
+const PYTHON_NAMES: &[&str] = &["os", "tempfile", "typing"];
+const RUST_NAMES: &[&str] = &["alloc", "core", "std"];
+const PY: &str = "archkeel-python-analyzer";
+const RS: &str = "archkeel-rust-imports";
+const TS: &str = "archkeel-typescript-imports";
+const DART: &str = "archkeel-dart-analyzer";
+
 /// #3055 review F1, all languages. A proven builtin, or a name in the list of its language, is of
 /// the standard library: the standard value passes inside and fails outside, and the package value
-/// names no import (UNKNOWN). An import whose kind no collector proves is UNKNOWN for both values.
+/// names no import (UNKNOWN). A package is the reverse. The rule without the field has one reading
+/// and stays as before. An import whose kind no collector proves (Java, Kotlin) is UNKNOWN.
 #[test]
 fn the_ecosystem_field_reads_the_proven_kind_of_an_import_in_each_language() {
-    const PYTHON: &[&str] = &["os", "tempfile", "typing"];
-    const RUST: &[&str] = &["alloc", "core", "std"];
-    let (py, ts, java, kt, dart) = (
-        "archkeel-python-analyzer",
-        "archkeel-typescript-imports",
-        "archkeel-java-syntax",
-        "archkeel-kotlin-syntax",
-        "archkeel-dart-analyzer",
-    );
-    let known = ["PASS", "FAIL", "UNKNOWN", "UNKNOWN"];
-    let package = ["UNKNOWN", "UNKNOWN", "PASS", "FAIL"];
-    let unknown = ["UNKNOWN"; 4];
+    use Form::{Builtin, External, Unresolved};
+    let standard = ["PASS", "FAIL", "UNKNOWN", "UNKNOWN", "PASS", "FAIL"];
+    let package = ["UNKNOWN", "UNKNOWN", "PASS", "FAIL", "PASS", "FAIL"];
+    let unknown = ["UNKNOWN"; 6];
+    let row = |label, part, language: &str, package_value, expected| LanguageRow {
+        label,
+        part,
+        standard: json!({ "standard": language }),
+        package: package_value,
+        expected,
+    };
     let rows = [
-        LanguageRow {
-            label: "python os (builtin, listed)",
-            part: language_part(Profile::Python, py, PYTHON, "py", "os", Form::Builtin),
-            standard: json!({"standard": "python"}),
-            package: "pypi",
-            expected: known,
-        },
-        LanguageRow {
-            label: "python requests (package)",
-            part: language_part(
-                Profile::Python,
-                py,
-                PYTHON,
-                "py",
-                "requests",
-                Form::External,
-            ),
-            standard: json!({"standard": "python"}),
-            package: "pypi",
-            expected: package,
-        },
-        LanguageRow {
-            label: "rust std (compiler site)",
-            part: language_part(
-                Profile::Rust,
-                "archkeel-rust-imports",
-                RUST,
-                "rs",
-                "std",
-                Form::External,
-            ),
-            standard: json!({"standard": "rust"}),
-            package: "cargo",
-            expected: known,
-        },
-        LanguageRow {
-            label: "rust core (compiler site)",
-            part: language_part(
-                Profile::Rust,
-                "archkeel-rust-imports",
-                RUST,
-                "rs",
-                "core",
-                Form::External,
-            ),
-            standard: json!({"standard": "rust"}),
-            package: "cargo",
-            expected: known,
-        },
-        LanguageRow {
-            label: "rust alloc (compiler site)",
-            part: language_part(
-                Profile::Rust,
-                "archkeel-rust-imports",
-                RUST,
-                "rs",
-                "alloc",
-                Form::External,
-            ),
-            standard: json!({"standard": "rust"}),
-            package: "cargo",
-            expected: known,
-        },
-        LanguageRow {
-            label: "rust toml (compiler site)",
-            part: language_part(
-                Profile::Rust,
-                "archkeel-rust-imports",
-                RUST,
-                "rs",
-                "toml",
-                Form::External,
-            ),
-            standard: json!({"standard": "rust"}),
-            package: "cargo",
-            expected: package,
-        },
-        LanguageRow {
-            label: "typescript events (builtin)",
-            part: language_part(Profile::TypeScript, ts, &[], "py", "events", Form::Builtin),
-            standard: json!({"standard": "typescript"}),
-            package: "npm",
-            expected: known,
-        },
-        LanguageRow {
-            label: "typescript node:path (builtin)",
-            part: language_part(
-                Profile::TypeScript,
-                ts,
-                &[],
-                "py",
-                "node:path",
-                Form::Builtin,
-            ),
-            standard: json!({"standard": "typescript"}),
-            package: "npm",
-            expected: known,
-        },
-        LanguageRow {
-            label: "typescript foo (package)",
-            part: language_part(Profile::TypeScript, ts, &[], "py", "foo", Form::External),
-            standard: json!({"standard": "typescript"}),
-            package: "npm",
-            expected: package,
-        },
-        LanguageRow {
-            label: "dart dart.core (builtin, listed)",
-            part: language_part(
-                Profile::Dart,
-                dart,
-                &["dart"],
-                "py",
-                "dart.core",
-                Form::Builtin,
-            ),
-            standard: json!({"standard": "dart"}),
-            package: "pub",
-            expected: known,
-        },
-        LanguageRow {
-            label: "dart http (package)",
-            part: language_part(Profile::Dart, dart, &["dart"], "py", "http", Form::External),
-            standard: json!({"standard": "dart"}),
-            package: "pub",
-            expected: package,
-        },
-        LanguageRow {
-            label: "java java.util (no proof, no list)",
-            part: language_part(
+        row(
+            "python os (builtin, listed)",
+            language_part(Profile::Python, PY, PYTHON_NAMES, "os", Builtin),
+            "python",
+            "pypi",
+            standard,
+        ),
+        row(
+            "python requests (package)",
+            language_part(Profile::Python, PY, PYTHON_NAMES, "requests", External),
+            "python",
+            "pypi",
+            package,
+        ),
+        row(
+            "rust std (compiler site)",
+            language_part(Profile::Rust, RS, RUST_NAMES, "std", External),
+            "rust",
+            "cargo",
+            standard,
+        ),
+        row(
+            "rust core (compiler site)",
+            language_part(Profile::Rust, RS, RUST_NAMES, "core", External),
+            "rust",
+            "cargo",
+            standard,
+        ),
+        row(
+            "rust alloc (compiler site)",
+            language_part(Profile::Rust, RS, RUST_NAMES, "alloc", External),
+            "rust",
+            "cargo",
+            standard,
+        ),
+        row(
+            "rust toml (compiler site)",
+            language_part(Profile::Rust, RS, RUST_NAMES, "toml", External),
+            "rust",
+            "cargo",
+            package,
+        ),
+        row(
+            "typescript events (builtin)",
+            language_part(Profile::TypeScript, TS, &[], "events", Builtin),
+            "typescript",
+            "npm",
+            standard,
+        ),
+        row(
+            "typescript foo (package)",
+            language_part(Profile::TypeScript, TS, &[], "foo", External),
+            "typescript",
+            "npm",
+            package,
+        ),
+        row(
+            "dart dart.core (builtin, listed)",
+            language_part(Profile::Dart, DART, &["dart"], "dart.core", Builtin),
+            "dart",
+            "pub",
+            standard,
+        ),
+        row(
+            "dart http (package)",
+            language_part(Profile::Dart, DART, &["dart"], "http", External),
+            "dart",
+            "pub",
+            package,
+        ),
+        row(
+            "java java.util (no proof, no list)",
+            language_part(
                 Profile::Java,
-                java,
+                "archkeel-java-syntax",
                 &[],
-                "py",
                 "java.util",
-                Form::Unresolved,
+                Unresolved,
             ),
-            standard: json!({"standard": "java"}),
-            package: "maven",
-            expected: unknown,
-        },
-        LanguageRow {
-            label: "kotlin kotlin.collections (no proof, no list)",
-            part: language_part(
+            "java",
+            "maven",
+            unknown,
+        ),
+        row(
+            "kotlin kotlin.collections (no proof, no list)",
+            language_part(
                 Profile::Kotlin,
-                kt,
+                "archkeel-kotlin-syntax",
                 &[],
-                "py",
                 "kotlin.collections",
-                Form::Unresolved,
+                Unresolved,
             ),
-            standard: json!({"standard": "kotlin"}),
-            package: "maven",
-            expected: unknown,
-        },
+            "kotlin",
+            "maven",
+            unknown,
+        ),
     ];
     let mut wrong = Vec::new();
-    for row in rows {
+    for row in &rows {
+        let parts = joined_with_other(&row.part);
+        let values = [Some(row.standard.clone()), Some(json!(row.package)), None];
         let mut words = Vec::new();
-        for value in [row.standard.clone(), json!(row.package)] {
+        for value in &values {
             for allowed in ["lang.a", "lang.b"] {
                 let mut scope = scope_rule(row.part.imports, &[allowed]);
-                scope["ecosystem"] = value.clone();
-                let parts = [StdPart { ..row.part }];
-                words.push(judge_rules(vec![scope], "SCOPE", node("py"), node("rs"), &parts).0);
+                if let Some(value) = value {
+                    scope["ecosystem"] = value.clone();
+                }
+                let judged = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    judge_rules(vec![scope], "SCOPE", node("py"), node("rs"), &parts).0
+                }));
+                words.push(judged.unwrap_or_else(|_| "PANIC".to_owned()));
             }
         }
         println!(
-            "LANGUAGE-ROW {} | standard in {} out {} | {} in {} out {}",
-            row.label, words[0], words[1], row.package, words[2], words[3]
+            "LANGUAGE-ROW {} | standard in {} out {} | {} in {} out {} | no field in {} out {}",
+            row.label, words[0], words[1], row.package, words[2], words[3], words[4], words[5]
         );
         if words != row.expected {
             wrong.push(format!(
                 "{}: {words:?}, expected {:?}",
                 row.label, row.expected
             ));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// #3055 review F1: a rule cannot name `node:path` (the grammar refuses it, as on main), so the
+/// prefix form is checked by `complete_external_scope`: a proven builtin is declared by its
+/// language, an undeclared npm package is not.
+#[test]
+fn a_node_builtin_with_the_prefix_is_standard_for_the_complete_scope() {
+    let rows = [
+        (
+            "node:path (builtin)",
+            language_part(Profile::TypeScript, TS, &[], "node:path", Form::Builtin),
+            "PASS",
+        ),
+        (
+            "events (builtin)",
+            language_part(Profile::TypeScript, TS, &[], "events", Form::Builtin),
+            "PASS",
+        ),
+        (
+            "foo (package, no rule)",
+            language_part(Profile::TypeScript, TS, &[], "foo", Form::External),
+            "FAIL",
+        ),
+    ];
+    let mut wrong = Vec::new();
+    for (label, part, expected) in rows {
+        let complete = rule("R", "complete_external_scope", json!({"source": "lang"}));
+        let parts = joined_with_other(&part);
+        let judged = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            judge_rules(vec![complete], "R", node("py"), node("rs"), &parts).0
+        }));
+        let word = judged.unwrap_or_else(|_| "PANIC".to_owned());
+        println!("COMPLETE-ROW {label} | {word}");
+        if word != expected {
+            wrong.push(format!("{label}: {word}, expected {expected}"));
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
