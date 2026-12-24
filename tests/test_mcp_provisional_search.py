@@ -21,6 +21,7 @@ from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.explorer.code import impact, operations
 from archkeel.explorer.code.operations import open_code_tools
 from archkeel.explorer.publish import current_store as identity
+from archkeel.explorer.publish.store_timings import scan_timings
 from archkeel.explorer.snapshot import store
 
 
@@ -139,6 +140,22 @@ def test_a_search_after_an_edit_answers_early_and_starts_one_code_scan(
             release_build.set()
             assert calls.result(timeout=60)["snapshot"]
         assert len(scans) == 1
+
+
+def test_the_background_build_stays_the_last_store_selection(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, release_build: Event
+) -> None:
+    root = open_project(tmp_path, monkeypatch)
+    with ExitStack() as lease:
+        api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
+        assert api.code_search("calculate")["index_state"] == "building"
+        release_build.set()
+        # The waiting query reads the published index and opens no selection of its own.
+        assert api.code_search("calculate", scope="calls")["snapshot"]
+        last = scan_timings(root)["last"]
+        assert last is not None and last["outcome"] == "finished"
+        assert last["startup_check_seconds"] and last["code_scan_seconds"]
+        assert {sample["layer"] for sample in last["samples"]} >= {"identity", "code"}
 
 
 def test_a_published_code_index_answers_a_new_connection_at_once(

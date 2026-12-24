@@ -92,7 +92,9 @@ class IndexBuild:
 
     def record(self, identity: CodeIdentity, error: Exception | None) -> None:
         """Keep the outcome of a build for `identity`; a success clears an earlier failure."""
-        self._failure = None if error is None else (identity, str(error))
+        # A build stopped by close() is no failure of the inputs.
+        if not self._stop.is_set():
+            self._failure = None if error is None else (identity, str(error))
 
     def status(self, published: bool) -> IndexStatus:
         """Building, failed, complete when `published`, else None: no build ran yet."""
@@ -108,8 +110,6 @@ class IndexBuild:
             with cancel_on_shutdown(self._stop):
                 self._build()
         except Exception as error:
-            # A build stopped by close() is no failure of the inputs.
-            if not self._stop.is_set():
-                self.record(identity, error)
+            # The publication records its own outcome; an earlier error keeps the inputs failed.
+            self.record(identity, error)
             raise
-        self.record(identity, None)

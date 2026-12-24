@@ -183,27 +183,27 @@ class _CodeAnalysis:
 
     def early(self, lease: ExitStack) -> EarlyStore | None:
         """The project scan store while the code index is not ready; the lease protects it."""
-        current_id, checked_at = self._identity(cached=True)
-        if current_id.code_fresh:
-            return None
-        return self._build.early(
-            current_id,
-            checked_at,
-            lambda: prepare_scan_store(self.project, self.binary, lease, system=self.system),
-        )
+        with store_selection(self.project.path):
+            current_id, checked_at = self._identity(cached=True)
+            if current_id.code_fresh:
+                return None
+            return self._build.early(
+                current_id,
+                checked_at,
+                lambda: prepare_scan_store(self.project, self.binary, lease, system=self.system),
+            )
 
     def status(self) -> IndexStatus:
         return self._build.status(self._active is not None)
 
     def _publish_ahead(self) -> None:
-        """Publish the code index before the query that reads it."""
-        with store_selection(self.project.path), ExitStack() as lease:
-            prepare_code_index(
-                self.project, self.binary, lease, cache=None, system=self.system, cached=True
-            )
+        """Publish the code index before the query that reads it, as that query would."""
+        self._publish(None)
 
     def _current_index(self, identity: CodeIdentity | None) -> tuple[_PublishedIndex, str | None]:
         """Reuse only an index whose inputs still match the selected worktree."""
+        # A background build can publish the index that this query reads.
+        self._build.settle()
         if self._active is not None:
             if identity is None:
                 current_id, checked_at = self._identity(cached=True)
@@ -212,7 +212,9 @@ class _CodeAnalysis:
             if self._active[0] == current_id:
                 return self._active[1], checked_at
             identity = current_id
-        self._build.settle()
+        return self._publish(identity)
+
+    def _publish(self, identity: CodeIdentity | None) -> tuple[_PublishedIndex, str | None]:
         # The identity checks before and after the publication belong to this store selection.
         with store_selection(self.project.path), ExitStack() as lease:
             before = identity if identity is not None else self._identity()[0]
