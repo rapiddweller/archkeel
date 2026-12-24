@@ -700,6 +700,151 @@ def test_a_project_macro_is_a_gap_only_if_a_part_was_not_read(
     assert unread or not result["frame"]["collection_gaps"]
 
 
+CONVERT_MAKE = """use std::{rc::Rc, sync::Arc};
+use crate::tr::Tr;
+pub fn one() -> crate::ty::T { crate::ty::T }
+pub fn boxed<const N: usize>(_: [Box<dyn Tr>; N]) {}
+pub fn by_ref<const N: usize>(_: [&dyn Tr; N]) {}
+pub fn rc<const N: usize>(_: [Rc<dyn Tr>; N]) {}
+pub fn arc<const N: usize>(_: [Arc<dyn Tr>; N]) {}
+pub fn call<const N: usize>(_: [Box<dyn Fn()>; N]) {}
+pub fn boxed_v(_: Vec<Box<dyn Tr>>) {}
+pub fn by_ref_v(_: Vec<&dyn Tr>) {}
+pub fn rc_v(_: Vec<Rc<dyn Tr>>) {}
+pub fn arc_v(_: Vec<Arc<dyn Tr>>) {}
+pub fn call_v(_: Vec<Box<dyn Fn()>>) {}
+pub fn same(it: Box<dyn Tr>) -> Box<dyn Tr> { it }
+pub fn yes() -> bool { true }
+"""
+CONVERT = {
+    "crates/app/src/make.rs": CONVERT_MAKE,
+    "crates/app/src/ty.rs": "pub struct T;\nimpl T { pub fn go(&self) {} }\n",
+    "crates/app/src/tr.rs": "pub trait Tr { fn run(&self) {} }\n",
+    "crates/app/src/im.rs": "impl crate::tr::Tr for crate::ty::T {}\n",
+}
+ELEMENTS = {
+    "boxed": "Box::new(crate::make::one())",
+    "by_ref": "&crate::make::one()",
+    "rc": "std::rc::Rc::new(crate::make::one())",
+    "arc": "std::sync::Arc::new(crate::make::one())",
+    "call": "Box::new(|| { crate::make::one(); })",
+}
+
+
+def _convert_rules(sources: Collection[str]) -> tuple[dict[str, Any], ...]:
+    return tuple(
+        rule(
+            f"{source}-{target}".upper().replace("_", "-"),
+            "forbidden_dependency",
+            source=f"native.app.{source}",
+            target=f"native.app.{target}",
+            include_type_checking=True,
+        )
+        for source in sources
+        for target in ("ty", "tr", "im")
+    )
+
+
+def test_a_converted_element_has_the_result_of_the_hand_written_array(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The value becomes a trait object as an element. Its type, trait and impl are not named."""
+    use_worker_facts_cache(tmp_path, monkeypatch)
+    calls = {
+        "hand": {name: f"crate::make::{name}([{value}]);" for name, value in ELEMENTS.items()},
+        "written": {
+            name: f"crate::make::{name}_v(vec![{value}]);" for name, value in ELEMENTS.items()
+        },
+    }
+    operations = {
+        "make": ["native.app.ty:T", "native.app.tr:Tr"],
+        "im": ["native.app.ty:T", "native.app.tr:Tr"],
+        "hand": [f"native.app.make:{name}" for name in ("one", *ELEMENTS)],
+        "written": ["native.app.make:one", *(f"native.app.make:{name}_v" for name in ELEMENTS)],
+    }
+
+    def part(label: str) -> dict[str, Any]:
+        granted = operations.get(label, [])
+        needs = tuple(sorted({item.split(".")[2].split(":")[0] for item in granted}))
+        made = component(label, "app", needs)
+        for need in made["requires"]:
+            owner = f"native.app.{need['component']}:"
+            need["through"] = [item for item in granted if item.startswith(owner)]
+        return {**made, "packages": [], "exact_modules": [f"native.app.{label}"]}
+
+    modules = ("hand", "written", "make", "ty", "tr", "im")
+    root = repository(
+        tmp_path / "repo",
+        release_core,
+        {
+            **CONVERT,
+            "crates/app/src/lib.rs": "".join(f"pub mod {name};\n" for name in modules),
+            **{
+                f"crates/app/src/{module}.rs": _run(" ".join(lines.values()))
+                for module, lines in calls.items()
+            },
+        },
+        components=(
+            component("base", "base_crate"),
+            {
+                **component("root", "app", ("base", *modules)),
+                "packages": [],
+                "exact_modules": ["native.app", "native.app.cargo_toml"],
+            },
+            *map(part, modules),
+        ),
+        rules=(
+            rule("REQUIRES", "complete_requires"),
+            rule("CYCLES", "no_component_cycles", level="module"),
+            *_convert_rules(("hand", "written")),
+        ),
+    )
+    result = validate(root)
+    assert set(runtime_statuses(result).values()) == {"PASS"}, runtime_statuses(result)
+    assert result["frame"]["collection_gaps"] == []
+
+
+def test_only_the_element_itself_needs_no_gap(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A conversion in another place of the macro keeps the gap. The written type stays a site."""
+    use_worker_facts_cache(tmp_path, monkeypatch)
+    made = "Box::new(crate::ty::T)"
+    held = {
+        "argument": f"crate::make::boxed_v(vec![crate::make::same({made})]);",
+        "block": f"crate::make::boxed_v(vec![{{ {made} }}]);",
+        "branch": f"crate::make::boxed_v(vec![if crate::make::yes() {{ {made} }} "
+        f"else {{ {made} }}]);",
+        "arms": f"crate::make::boxed_v(vec![match crate::make::yes() {{ _ => {made} }}]);",
+        "repeat": "crate::make::rc_v(vec![std::rc::Rc::new(crate::ty::T); 1]);",
+    }
+    read = {
+        "named": f"crate::make::boxed_v(vec![{made}]);",
+        "calls": "crate::make::call_v(vec![Box::new(|| crate::ty::T.go())]);",
+        "captures": "let t = crate::ty::T; crate::make::call_v(vec![Box::new(move || t.go())]);",
+    }
+    cases = {**held, **read}
+    root = repository(
+        tmp_path / "repo",
+        release_core,
+        {
+            **CONVERT,
+            "crates/app/src/lib.rs": "".join(
+                f"pub mod {name};\n" for name in ("make", "ty", "tr", "im", *cases)
+            ),
+            **{f"crates/app/src/{name}.rs": _run(body) for name, body in cases.items()},
+        },
+        rules=_convert_rules(cases),
+    )
+    result = validate(root)
+    found = runtime_statuses(result)
+    assert {found[f"{name.upper()}-TY"] for name in cases} == {"FAIL"}
+    assert _unread(result) == {f"crates/app/src/{name}.rs" for name in held}
+    windows = result["frame"]["rust_indirect_calls"]["windows"]
+    files = {row["site"]["file"] for row in windows if "callback_handover" in row["kinds"]}
+    assert files == {f"crates/app/src/{name}.rs" for name in ("argument", "repeat")}
+
+
 def test_derived_code_at_the_position_of_a_call_is_not_part_of_the_call(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -6,7 +6,7 @@
 
 use rustc_hir::attrs::lang_items::LangItem;
 use rustc_hir::def_id::DefId;
-use rustc_hir::{Expr, ExprKind, Pat, PatKind, Stmt, StmtKind, UnOp};
+use rustc_hir::{Expr, ExprKind, Node, Pat, PatKind, Stmt, StmtKind, UnOp};
 use rustc_middle::ty::adjustment::{Adjust, DerefAdjustKind, PointerCoercion};
 use rustc_middle::ty::{self, Ty, TypeckResults};
 use rustc_span::hygiene::{DesugaringKind, ExpnKind};
@@ -113,11 +113,21 @@ impl<'tcx> Written<'_, 'tcx> {
     /// parent that asks for it can be code of a macro while the operand is code of the caller.
     fn conversions(&mut self, source: DefId, expr: &Expr<'tcx>, types: &TypeckResults<'tcx>) {
         let parent = self.tcx.hir_span(self.tcx.parent_hir_id(expr.hir_id));
+        let element = matches!(
+            self.tcx.parent_hir_node(expr.hir_id),
+            Node::Expr(array) if matches!(array.kind, ExprKind::Array(_))
+        );
         let mut from = types.expr_ty(expr);
         for step in types.expr_adjustments(expr) {
             let target = match step.kind {
                 Adjust::Deref(DerefAdjustKind::Overloaded(_)) => {
                     from.peel_refs().ty_adt_def().map(|adt| adt.did())
+                }
+                // No gap for an array element: same result as a hand-written array, which #3059 questions.
+                Adjust::Pointer(PointerCoercion::Unsize)
+                    if element && trait_object(from).is_none() =>
+                {
+                    None
                 }
                 // The trait gets the value. Its impl is behind the door of the type (AD-2260 rule 2).
                 Adjust::Pointer(PointerCoercion::Unsize) => trait_object(step.target),
