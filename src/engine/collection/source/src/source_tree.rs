@@ -19,7 +19,14 @@ use crate::paths::{is_outside, join, normpath};
 use crate::read_scope::{Listed, ReadScope};
 
 mod load;
-use load::Miss;
+
+/// Why a bounded read (`load`) gives no bytes.
+enum Miss {
+    /// The file is over the budget of the read.
+    Over,
+    /// The read scope resolves no file, or the file cannot be read.
+    Missing,
+}
 
 const OUTSIDE: &str = "Resolver input outside snapshot";
 const SYMLINK: &str = "Resolver symlink outside snapshot";

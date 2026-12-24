@@ -8,15 +8,7 @@
 use std::fs::File;
 use std::io::Read;
 
-use super::SourceTree;
-
-/// Why a bounded read gives no bytes.
-pub(super) enum Miss {
-    /// The file is over the budget of the read.
-    Over,
-    /// The read scope resolves no file, or the file cannot be read.
-    Missing,
-}
+use super::{Miss, SourceTree};
 
 impl SourceTree {
     /// The bytes of the file `rel` up to `budget` bytes, for a caller that measures many files
