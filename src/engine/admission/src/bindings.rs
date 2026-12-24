@@ -12,7 +12,6 @@ use archkeel_facts::envelope::Target;
 use archkeel_facts::fields::Named;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::EvidenceId;
-use archkeel_facts::language::script_file;
 use archkeel_facts::vocab::{ResolutionDimension, Status};
 use archkeel_facts::{FactData, GapFact, Record, Section};
 
@@ -187,7 +186,9 @@ impl<'a> Envelope<'a> {
 
     /// `_script_effect_binding`: the gap and its `script_namespace_effect` name one location.
     fn script_effect(&self, gap: &View<'_>, effect: &View<'_>, module: &str, path: &str) -> bool {
-        let script = script_file(path);
+        let typescript = [".js", ".ts", ".tsx"]
+            .iter()
+            .any(|suffix| path.ends_with(suffix));
         let Some(location) = gap
             .evidence_ids
             .first()
@@ -200,7 +201,7 @@ impl<'a> Envelope<'a> {
             Part::Number(location.line),
             Part::Number(location.column),
         ];
-        script
+        typescript
             && gap.fact_ids.len() == 1
             && gap.evidence_ids.len() == 1
             && effect.id == stable_id("TS_RUNTIME_EFFECT", &at)
