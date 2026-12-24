@@ -40,6 +40,13 @@ pub(super) struct RustOpts {
 }
 
 /// A part of the builtin list of the TypeScript compiler (`tsrs_core::node_core_modules`).
+pub(super) fn node_builtins() -> Vec<String> {
+    NODE_BUILTINS
+        .iter()
+        .map(|name| (*name).to_owned())
+        .collect()
+}
+
 const NODE_BUILTINS: &[&str] = &[
     "buffer",
     "events",
@@ -67,12 +74,11 @@ pub(super) fn base_reply(
     let template_file = reply.facts.files[0].clone();
     reply.facts.profile = profile;
     // A reply of the linked TypeScript collector states the compiler's builtin list (#3085).
-    if profile.language().several_builtin_forms() {
-        reply.facts.builtin_modules = NODE_BUILTINS
-            .iter()
-            .map(|name| (*name).to_owned())
-            .collect();
-    }
+    reply.facts.builtin_modules = if profile.language().several_builtin_forms() {
+        node_builtins()
+    } else {
+        Vec::new()
+    };
     reply.facts.adapter.name = profile.as_str().to_owned();
     reply.facts.source.scope = vec![format!("{root_scope}/**")];
     reply.facts.profile_limits = Some(ProfileLimits {

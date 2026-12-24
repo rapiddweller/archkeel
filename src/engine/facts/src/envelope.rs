@@ -151,6 +151,7 @@ object! {
         pub namespace_packages: Vec<String>,
         /// The built-in modules of the language in each written form, as the linked compiler
         /// knows them (#3085). Only a language with several such forms states them.
+        /// Only for the #3085 hold: #3088 replaces the hold and removes the field if unused.
         #[serde(skip)]
         pub builtin_modules: Vec<String>,
         /// Files that the linked collector assigns to another module (AD-468).
