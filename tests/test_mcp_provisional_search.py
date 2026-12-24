@@ -224,6 +224,22 @@ def test_the_wait_ends_after_a_failed_and_after_a_dropped_build(
         assert api.index_state()["state"] == "failed"
 
 
+def test_a_waiting_query_keeps_the_build_state_until_the_worker_is_idle(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, release_build: Event
+) -> None:
+    root = open_project(tmp_path, monkeypatch)
+    with ExitStack() as lease, ThreadPoolExecutor(max_workers=1) as client:
+        api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
+        assert api.code_search("calculate")["index_state"] == "building"
+        full = client.submit(api.code_search, "calculate", answer="complete")
+        # The waiting query takes the pending build; the worker still waits for its selection.
+        until(lambda: api.index._build._pending is None)
+        assert not settled(api, root)
+        release_build.set()
+        assert full.result()["index_state"] == "complete"
+        assert settled(api, root)
+
+
 def test_a_published_code_index_answers_a_new_connection_at_once(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, release_build: Event
 ) -> None:
