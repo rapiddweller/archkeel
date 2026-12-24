@@ -31,7 +31,7 @@ fn run(rule: Value, excluded: Option<&str>) -> (Vec<(String, &'static str)>, Vec
     let holds = outcomes
         .iter()
         .find(|outcome| outcome.rule() == id)
-        .map(|outcome| outcome.decision().holds().to_vec())
+        .map(|outcome| outcome.result().holds().to_vec())
         .unwrap_or_default();
     let verdicts = outcomes
         .iter()
