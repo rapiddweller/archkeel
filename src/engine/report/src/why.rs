@@ -92,6 +92,7 @@ fn not_complete(cause: &Cause) -> WhyUnknown {
         | Cause::ProfileLimit(_)
         | Cause::LayerMetadata(_)
         | Cause::NoRuleSubjects(_)
+        | Cause::ExcludedSubjectsOnly(_)
         | Cause::CrossProfileEdge(_)
         | Cause::OutsideNamespace(_)
         | Cause::DependencyScopeUnproven

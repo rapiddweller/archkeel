@@ -1,0 +1,137 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! A rule side that only the excluded sources hold (#3038, AD-4099): only the cause changes.
+//!
+//! Each case derives the H-typescript model twice, without and with one named excluded source,
+//! and checks that every rule keeps its verdict while the hold names the cause.
+
+use super::scope_tests::{add_rule, head, with};
+use crate::{evaluate, Verdict};
+use archkeel_model::{Cause, Reason};
+use serde_json::{json, Value};
+
+const LEFT_OUT: &str = "shop.legacy.old";
+
+/// The verdict word of each rule and the holds of `rule`.
+fn run(rule: Value, excluded: Option<&str>) -> (Vec<(String, &'static str)>, Vec<Reason>) {
+    let id = rule["id"].as_str().unwrap_or_default().to_owned();
+    let contract = crate::tests::contract(|c| add_rule(c, rule)).expect("contract");
+    let reply = crate::tests::reply(|reply| {
+        if let Some(module) = excluded {
+            reply["facts"]["excluded_sources"] =
+                json!([{"path": "src/legacy/old.ts", "module": module}]);
+        }
+    })
+    .expect("reply");
+    let model = crate::tests::derive_model(&contract, &reply, crate::tests::shop_settings())
+        .expect("model");
+    let outcomes = evaluate(&model, None);
+    let holds = outcomes
+        .iter()
+        .find(|outcome| outcome.rule() == id)
+        .map(|outcome| outcome.decision().holds().to_vec())
+        .unwrap_or_default();
+    let verdicts = outcomes
+        .iter()
+        .map(|outcome| {
+            let word = match outcome.decision().verdict() {
+                Verdict::Pass(_) => "PASS",
+                Verdict::Fail => "FAIL",
+                Verdict::Unknown => "UNKNOWN",
+            };
+            (outcome.rule().to_owned(), word)
+        })
+        .collect();
+    (verdicts, holds)
+}
+
+fn construct(id: &str, source: &str, effect: Option<&str>) -> Value {
+    let mut rule = with(
+        head(id, "forbidden_construct"),
+        json!({"source": source, "constructs": ["string_literal_compare"], "allowed_sources": []}),
+    );
+    if let Some(effect) = effect {
+        rule["effect"] = json!(effect);
+    }
+    rule
+}
+
+/// Every verdict stays; the rule holds `expected` with the excluded source and `NoRuleSubjects`
+/// without it.
+fn only_the_cause_changes(rule: Value, excluded: &str, expected: Option<Cause>) {
+    let id = rule["id"].as_str().unwrap_or_default().to_owned();
+    let (before, before_holds) = run(rule.clone(), None);
+    let (after, after_holds) = run(rule, Some(excluded));
+    assert_eq!(before, after, "no verdict changes");
+    let none = Reason::NotComplete(Cause::NoRuleSubjects(id.clone()));
+    let only = Reason::NotComplete(Cause::ExcludedSubjectsOnly(id.clone()));
+    match expected {
+        Some(cause) => {
+            assert!(before_holds.contains(&none), "{before_holds:?}");
+            assert!(
+                after_holds.contains(&Reason::NotComplete(cause)),
+                "{after_holds:?}"
+            );
+            assert!(!after_holds.contains(&none), "{after_holds:?}");
+        }
+        None => {
+            assert!(!after_holds.contains(&only), "{after_holds:?}");
+            assert_eq!(
+                before_holds.contains(&none),
+                after_holds.contains(&none),
+                "{after_holds:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_binding_side_only_in_excluded_sources_names_them() {
+    let id = "LEGACY";
+    only_the_cause_changes(
+        construct(id, "shop.legacy", None),
+        LEFT_OUT,
+        Some(Cause::ExcludedSubjectsOnly(id.to_owned())),
+    );
+}
+
+#[test]
+fn a_non_binding_side_only_in_excluded_sources_names_them() {
+    let id = "LEGACY-WARN";
+    only_the_cause_changes(
+        construct(id, "shop.legacy", Some("warn")),
+        LEFT_OUT,
+        Some(Cause::ExcludedSubjectsOnly(id.to_owned())),
+    );
+}
+
+#[test]
+fn a_side_that_matches_nothing_keeps_no_rule_subjects() {
+    let id = "ABSENT";
+    only_the_cause_changes(
+        construct(id, "shop.absent", None),
+        LEFT_OUT,
+        Some(Cause::NoRuleSubjects(id.to_owned())),
+    );
+}
+
+#[test]
+fn a_production_source_and_an_excluded_target_name_the_excluded_side() {
+    let id = "INTO-LEGACY";
+    let rule = with(
+        head(id, "forbidden_dependency"),
+        json!({"source": "shop", "target": "shop.legacy"}),
+    );
+    only_the_cause_changes(
+        rule,
+        LEFT_OUT,
+        Some(Cause::ExcludedSubjectsOnly(id.to_owned())),
+    );
+}
+
+#[test]
+fn a_scope_with_production_and_excluded_modules_stays_as_today() {
+    only_the_cause_changes(construct("WHOLE", "shop", None), "shop.legacy.old", None);
+}

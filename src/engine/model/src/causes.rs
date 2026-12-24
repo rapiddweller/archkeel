@@ -35,6 +35,9 @@ pub enum Cause {
     LayerMetadata(String),
     /// A rule side that matches no module: the rule id.
     NoRuleSubjects(String),
+    /// A side of the rule matches only modules that the scan leaves out and lists in
+    /// `excluded_sources` (AD-4099 for test sources): the rule id.
+    ExcludedSubjectsOnly(String),
     /// A dependency rule whose two sides lie in different profiles: no import fact joins two languages, so the
     /// edge is declared and not measured (AD-3432). The rule id.
     CrossProfileEdge(String),
@@ -213,6 +216,11 @@ impl fmt::Display for Cause {
                 write!(formatter, "a component of {rule} has no layer of its order")
             }
             Cause::NoRuleSubjects(rule) => write!(formatter, "the rule {rule} selects no module"),
+            Cause::ExcludedSubjectsOnly(rule) => write!(
+                formatter,
+                "a side of the rule {rule} selects only sources that the scan leaves out, see \
+                 excluded_sources (AD-4099 for test sources)"
+            ),
             Cause::CrossProfileEdge(rule) => write!(
                 formatter,
                 "the rule {rule} needs code-level evidence of an edge between two languages; none exists"

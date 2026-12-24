@@ -14,6 +14,7 @@ mod coverage_tests;
 mod cycle_receipt_tests;
 mod direction_scope_tests;
 mod drop_rule_tests;
+mod excluded_subjects_tests;
 mod dropped_gap_tests;
 mod evidence_scope_p0_tests;
 mod gap_effect_tests;

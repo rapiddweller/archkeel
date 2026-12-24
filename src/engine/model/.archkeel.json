@@ -513,6 +513,7 @@
             }
           ]
         },
+        {"name": "ExcludedSubjectsOnly", "fields": [{"name": "value", "type": "text"}]},
         {
           "name": "CrossProfileEdge",
           "fields": [

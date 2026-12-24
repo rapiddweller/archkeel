@@ -32,7 +32,12 @@ BOUNDARY = {
 
 
 def write(
-    root: Path, files: dict[str, str], *, rule: bool | None, scan: dict[str, Any] | None = None
+    root: Path,
+    files: dict[str, str],
+    *,
+    rule: bool | None,
+    scan: dict[str, Any] | None = None,
+    rules: list[dict[str, Any]] | None = None,
 ) -> None:
     """Write the files; `rule` None writes no contract, False a contract without rules."""
     for path, text in files.items():
@@ -46,7 +51,7 @@ def write(
             "id": "shop",
             "decided_by": "architect",
             "responsibilities": ["Process orders."],
-            "rules": [BOUNDARY] if rule else [],
+            "rules": (rules or [BOUNDARY]) if rule else [],
         }
         if scan is not None:
             contract["scan"] = scan
@@ -252,6 +257,24 @@ def test_a_declared_root_in_a_test_set_gives_no_production_file(
     found = frame(release_core, tmp_path)
     assert use in found["excluded_sources"], found["excluded_sources"]
     assert boundary(found) == "PASS", found["rules"]
+
+
+def test_a_rule_only_on_a_declared_test_root_names_the_excluded_sources(
+    release_core: Path, tmp_path: Path
+) -> None:
+    """The rule side lies only in the test root: UNKNOWN, and the reason names the exclusion."""
+    fixtures = "src/jvmTest/java/shop/fixtures/Fixture.java"
+    files = {**DECLARED, fixtures: f"package shop.fixtures;\n{USE}"}
+    rule = {**BOUNDARY, "source": "shop.fixtures", "target": "shop.stock"}
+    toml = '[scan]\nlanguage = "java"\nroots = ["src/jvmMain/java/shop", "src/jvmTest/java/shop"]\n'
+    write(
+        tmp_path, {**files, "archkeel.toml": toml + 'namespace = "shop"\n'}, rule=True, rules=[rule]
+    )
+    found = frame(release_core, tmp_path)
+    assert fixtures in found["excluded_sources"], found["excluded_sources"]
+    assert boundary(found) == "UNKNOWN", found["rules"]
+    reasons = [hold["reason"] for hold in found["rule_holds"]["BOUNDARY"]]
+    assert any("selects only sources that the scan leaves out" in r for r in reasons), reasons
 
 
 @pytest.mark.parametrize("how", ["toml", "contract"])
