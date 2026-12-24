@@ -6,7 +6,9 @@
 import asyncio
 import json
 import stat
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Event
 from typing import Any
 
 import pytest
@@ -183,6 +185,17 @@ def _timings(info: dict[str, object]) -> dict[str, object]:
     return timings
 
 
+async def _settled(client: Any) -> dict[str, Any]:
+    """Ask session_info until no store selection runs and no code index builds, as the bench."""
+    async with asyncio.timeout(60):
+        while True:
+            info = (await client.call_tool("session_info", {})).structured_content
+            index = info["code_index"]
+            if _timings(info)["running"] is None and (index or {}).get("state") != "building":
+                return info
+            await asyncio.sleep(0.1)
+
+
 def test_a_cold_and_a_warm_start_report_the_base_scan(tmp_path: Path, release_core: Path) -> None:
     root = tmp_path / "repo"
     root.mkdir()
@@ -220,7 +233,7 @@ def test_a_code_session_reports_the_code_scan_of_its_first_query(
             before = _timings((await client.call_tool("session_info", {})).structured_content)
             assert before["start"] is before["running"] is before["last"] is None
             await client.call_tool("code_search", {"text": "calculate"})
-            info = (await client.call_tool("session_info", {})).structured_content
+            info = await _settled(client)
             last = _timings(info)["last"]
             assert isinstance(last, dict) and last["outcome"] == "finished"
             assert last["startup_check_seconds"] > 0
@@ -242,7 +255,7 @@ def test_the_first_code_query_of_a_default_start_reports_the_code_scan(
     make_repo(root)
 
     async def last(client: Any) -> dict[str, Any]:
-        info = (await client.call_tool("session_info", {})).structured_content
+        info = await _settled(client)
         value = _timings(info)["last"]
         assert isinstance(value, dict) and value["outcome"] == "finished"
         return value
@@ -298,3 +311,23 @@ def test_an_observer_that_raises_neither_blocks_nor_fails_the_core_call(
     assert last["startup_check_seconds"] is None
     assert last["base_scan_seconds"] is None
     assert last["code_scan_seconds"] is None
+
+
+def test_a_second_selection_keeps_the_running_one(tmp_path: Path) -> None:
+    started, finish = Event(), Event()
+
+    def first() -> None:
+        with store_selection(tmp_path):
+            started.set()
+            assert finish.wait(timeout=60)
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        running = pool.submit(first)
+        assert started.wait(timeout=60)
+        with store_selection(tmp_path):
+            pass
+        # The other selection still runs, so `running` still shows it.
+        assert scan_timings(tmp_path)["running"] is not None
+        finish.set()
+        running.result()
+    assert scan_timings(tmp_path)["running"] is None

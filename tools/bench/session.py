@@ -31,6 +31,9 @@ BUILD_TOOLS = frozenset({"cargo", "rustc", "gradle"})
 POLL_SECONDS = 0.5
 # The key of `session_info` that issue #3039 adds; a server without it has no stage times.
 TIMINGS = "scan_timings"
+# The code index build of a connection (AD-4463); an older server has no such key.
+CODE_INDEX = "code_index"
+BUILDING = "building"
 # The start-up scan in `scan_timings`; a code query never replaces it (#3043).
 START = "start"
 
@@ -162,6 +165,8 @@ class Session:
     initialize: float | None = None
     definition: float | None = None
     definition_hits: int | None = None
+    # `index_state` of the first definition answer; None: a server before AD-4463.
+    definition_state: str | None = None
     caller: float | None = None
     caller_hits: int | None = None
     refused: str | None = None
@@ -213,6 +218,26 @@ def hits(name: str, content: object) -> int:
     return json.dumps(content).count(name)
 
 
+def names(name: str, content: object) -> bool:
+    """The answer has a definition of `name`: the measured time is the time to this answer.
+
+    An item name is qualified, such as `archkeel.exchange.core_binary.locate_core`; each language
+    of the bench projects uses "." as the separator. Its last segment must equal `name`.
+    """
+    items = content.get("items") if isinstance(content, Mapping) else None
+    return isinstance(items, list) and any(
+        isinstance(item, Mapping)
+        and isinstance(item.get("name"), str)
+        and item["name"].rpartition(".")[2] == name
+        for item in items
+    )
+
+
+def index_state(content: object) -> str | None:
+    state = content.get("index_state") if isinstance(content, Mapping) else None
+    return state if isinstance(state, str) else None
+
+
 def reading(scan: Mapping[str, object], outcome: Scan | None = None) -> Reading:
     if outcome is None:
         outcome = Scan.UNREADABLE if scan["error"] is not None else Scan(str(scan["outcome"]))
@@ -228,6 +253,12 @@ def base_layers(scan: Mapping[str, object]) -> tuple[Layer, ...]:
     return tuple(sorted(layers & BASE_LAYERS))
 
 
+def building(content: Mapping[str, object]) -> bool:
+    """A background code index build runs or waits for its store selection."""
+    index = content.get(CODE_INDEX)
+    return isinstance(index, Mapping) and index.get("state") == BUILDING
+
+
 def scan_of(timings: Mapping[str, object], key: str) -> Mapping[str, object] | None:
     scan = timings[key]
     if scan is not None and not isinstance(scan, Mapping):
@@ -238,7 +269,8 @@ def scan_of(timings: Mapping[str, object], key: str) -> Mapping[str, object] | N
 async def read_scans(
     info: Callable[[float], Awaitable[Reply]], since: Callable[[], float], record: Session
 ) -> None:
-    """Ask `session_info` until no scan runs, then keep `start` and `last` of `scan_timings`.
+    """Ask `session_info` until no scan runs and no code index builds, then keep `start` and
+    `last` of `scan_timings`.
 
     `start` is the start-up scan (#3043). `last` is the scan of the first code query; it equals
     `start` when that query started no scan. A server without `start` gives no start-up read.
@@ -254,7 +286,7 @@ async def read_scans(
             raise ValueError(f"session_info.{TIMINGS} is not an object: {timings!r}")
         record.timings = True
         running = scan_of(timings, "running")
-        if running is None or since() >= LIMIT:
+        if (running is None and not building(reply.content)) or since() >= LIMIT:
             break
         await asyncio.sleep(POLL_SECONDS)
     record.has_start = START in timings
@@ -298,19 +330,19 @@ async def explore(tool: Tool, since: Callable[[], float], name: str, record: Ses
     A refusal or a step without an answer ends the session.
     """
 
-    async def answer(arguments: dict[str, str]) -> tuple[float, int] | None:
-        reply = await first_answer(tool("code_search", arguments), since)
-        return None if reply is None else (since(), hits(name, reply.content))
-
     try:
-        definition = await answer({"text": name})
+        definition = await first_answer(tool("code_search", {"text": name}), since)
         if definition is None:
             return
-        record.definition, record.definition_hits = definition
-        caller = await answer({"text": name, "scope": "calls"})
+        record.definition = since()
+        if not names(name, definition.content):
+            raise ValueError(f"the first definition answer does not name {name}")
+        record.definition_hits = hits(name, definition.content)
+        record.definition_state = index_state(definition.content)
+        caller = await first_answer(tool("code_search", {"text": name, "scope": "calls"}), since)
         if caller is None:
             return
-        record.caller, record.caller_hits = caller
+        record.caller, record.caller_hits = since(), hits(name, caller.content)
     except Refused as refusal:
         record.refused = "caller" if record.definition is not None else "definition"
         record.refusal = str(refusal)

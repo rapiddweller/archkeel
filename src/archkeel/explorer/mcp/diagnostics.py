@@ -8,7 +8,7 @@ from __future__ import annotations
 import hashlib
 import shlex
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Final
 
@@ -213,6 +213,7 @@ def session_diagnostics(
     expected_root: str = "",
     core_binary_path: Path | None = None,
     system: bool = False,
+    code_index: Mapping[str, object] | None = None,
 ) -> Row:
     """Collect authoritative MCP session identity, capabilities, schema, and diagnostics."""
     resolved_root = root.resolve()
@@ -235,6 +236,7 @@ def session_diagnostics(
         "available_tools": list(registered_tools),
         "diagnostic_taxonomy": diagnostic_taxonomy(),
         "scan_timings": scan_timings(resolved_root),
+        "code_index": code_index,
     }
     active = _session_of(source) if source is not None else None
     unavailable = active.unavailable() if active is not None else None

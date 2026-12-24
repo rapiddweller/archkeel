@@ -307,9 +307,9 @@ def _snapshot_identity(
 
 def probe_identity(
     project: ProjectRoot, binary: Path, *, system: bool, cached: bool
-) -> tuple[CodeIdentity, datetime]:
-    """Measure live inputs without publishing a store or running collectors."""
-    entry, _, _ = _call_check_identity(
+) -> tuple[CodeIdentity, StoreState, datetime]:
+    """Measure live inputs and the state of the Code store without publishing or collecting."""
+    entry, _, code = _call_check_identity(
         project,
         binary,
         discovery=not system,
@@ -318,7 +318,7 @@ def probe_identity(
         cached=cached,
     )
     base = SnapshotIdentity(entry.git_head, entry.decision_key, entry.evidence_key)
-    return CodeIdentity(base, entry.code_key), datetime.fromisoformat(entry.checked_at)
+    return CodeIdentity(base, entry.code_key), code, datetime.fromisoformat(entry.checked_at)
 
 
 def current_store(

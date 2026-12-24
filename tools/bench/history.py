@@ -110,7 +110,7 @@ def row(date: str, commit: str, sessions: Sequence[Session]) -> str:
     columns = [
         cell([s.load for s in sessions], 2),
         cell([answer(s, s.initialize) for s in sessions], 2),
-        cell([answer(s, s.definition) for s in sessions], 2),
+        definition_cell(sessions),
         cell([answer(s, s.caller) for s in sessions], 2),
         *(stage_cell(sessions, read, name) for read, name in STAGE_COLUMNS),
         cell([s.peak_rss_bytes / MB for s in sessions], 0),
@@ -119,14 +119,21 @@ def row(date: str, commit: str, sessions: Sequence[Session]) -> str:
     return f"| {date} | {commit} | {first.project} | {first.mode} | " + " | ".join(columns) + " |"
 
 
+def definition_cell(sessions: Sequence[Session]) -> str:
+    """The first definition times, with the index state of each answer (AD-4463)."""
+    text = cell([answer(s, s.definition) for s in sessions], 2)
+    states = sorted({s.definition_state for s in sessions if s.definition_state is not None})
+    return f"{text} ({', '.join(states)})" if states else text
+
+
 def summary(date: str, commit: str, sessions: Sequence[Session]) -> str:
     """One line for reading the history over commits: the load range and the ArchKeel cold
     first definition."""
     loads = [s.load for s in sessions]
-    key = [answer(s, s.definition) for s in sessions if (s.project, s.mode) == ("archkeel", "cold")]
+    key = [s for s in sessions if (s.project, s.mode) == ("archkeel", "cold")]
     return (
         f"**{date} · {commit} · load {min(loads):.2f}–{max(loads):.2f} · "
-        f"ArchKeel cold first definition {cell(key, 2) if key else 'not measured'} s**"
+        f"ArchKeel cold first definition {definition_cell(key) if key else 'not measured'} s**"
     )
 
 

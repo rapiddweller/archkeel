@@ -26,6 +26,7 @@ from ..source.call_paths import inventory, paths
 from ..source.files import check_index_coverage, search_code
 from ..source.graph import GraphQuery, graph_schema, query_graph
 from ..source.impact_git import ImpactMode
+from .first_answer import IndexState, IndexStatus
 from .impact import open_code_index
 
 _INBOUND = "in"
@@ -38,6 +39,15 @@ class SearchScope(StrEnum):
     DEFINITIONS = "definitions"
     TESTS = "tests"
     CALLS = "calls"
+
+
+class SearchAnswer(StrEnum):
+    """What a code_search caller gets."""
+
+    # A definition search with hits answers at once, also while the code index builds.
+    FIRST = "first"
+    # The answer waits for the complete code index.
+    COMPLETE = "complete"
 
 
 def open_code_tools(
@@ -123,11 +133,13 @@ class _CodeTools:
             while True:
                 end = offset + len(items)
                 more = end < len(self._items)
+                # An early answer has no total: the code index can add rows.
+                early = self._result.get("index_state", IndexState.COMPLETE) != IndexState.COMPLETE
                 page = self._result | {
                     "analysis": self._key,
                     "items": items,
                     "returned": len(items),
-                    "total_returned_by_scan": len(self._items),
+                    "total_returned_by_scan": None if early else len(self._items),
                     "next_cursor": f"{self._key}:{end}" if more else None,
                     "untrusted": True,
                 }
@@ -144,25 +156,44 @@ class _CodeTools:
         limit: int = 25,
         file: str = "",
         scope: SearchScope = SearchScope.DEFINITIONS,
+        answer: SearchAnswer = SearchAnswer.FIRST,
     ) -> Row:
         """Find definitions, tests or written calls. Use file for an exact relative path.
 
         Use empty text and a file for an outline in line order. A matching call
         expression alone does not establish a target. Check resolution and reason.
-        After an edit, check freshness_checked_at. Live queries can reuse an
-        input check for two seconds. Start a new search after that interval.
+        Each answer has index_state. With answer "first", a definition search with hits
+        answers while the code index builds: index_state "building", no snapshot, no total
+        and truncated null; test files and nested definitions can be missing. It waits for
+        a running query of this connection. A search without hits, answer "complete", and
+        scope "calls" and "tests" wait for the complete index ("complete"). Use "complete"
+        for a snapshot, a total or a full file outline. After an edit, check
+        freshness_checked_at. Live queries can reuse an input check for two seconds.
         """
         scope = SearchScope(scope)
+        answer = SearchAnswer(answer)
+        definitions = scope != SearchScope.CALLS
+        request = DefinitionQuery(text, file or None, tests_only=scope == SearchScope.TESTS)
+        calls = CallQuery(text, file or None)
 
         def search(db: sqlite3.Connection) -> Row:
-            if scope == SearchScope.CALLS:
-                return {**read_calls(db, CallQuery(text, file or None))}
-            request = DefinitionQuery(text, file or None, tests_only=scope == SearchScope.TESTS)
-            return {**read_definitions(db, request)}
+            found = read_definitions(db, request) if definitions else read_calls(db, calls)
+            return {**found, "index_state": IndexState.COMPLETE}
 
-        return self._page(
-            ("code_search", text, file, scope), lambda: self._live(search), cursor, limit
-        )
+        def run() -> Row:
+            if answer == SearchAnswer.FIRST and scope == SearchScope.DEFINITIONS:
+                early = self.index.first.answer(
+                    DefinitionQuery(text, file or None, code_layer=False)
+                )
+                if early is not None:
+                    return early
+            return self._live(search)
+
+        return self._page(("code_search", text, file, scope), run, cursor, limit)
+
+    def index_state(self) -> IndexStatus:
+        """The state of the code index of this connection, for session_info."""
+        return self.index.first.status()
 
     def code_source(
         self, snapshot: str, reference: str, limit: int = 20, start: int | None = None

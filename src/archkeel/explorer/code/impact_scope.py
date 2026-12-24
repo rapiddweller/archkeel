@@ -45,6 +45,15 @@ def stage_local_lock(diff: ImpactSnapshot) -> bool:
     return True
 
 
+def prepare_scan_store(
+    project: ProjectRoot, binary: Path, lease: ExitStack, *, system: bool = False
+) -> Path:
+    """Publish the project scan store alone. It answers first while the code index builds."""
+    return current_store(
+        project, binary, discovery=not system, system=system, cached=True, lease=lease
+    ).base_path
+
+
 def prepare_code_index(
     project: ProjectRoot,
     binary: Path,

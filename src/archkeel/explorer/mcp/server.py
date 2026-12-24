@@ -8,7 +8,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from contextlib import ExitStack
 from functools import partial
 from pathlib import Path
@@ -436,6 +436,8 @@ def main() -> None:
             if connection:
                 connection.applied(before, after, edit)
 
+        index_state: Callable[[], Mapping[str, object]] | None = None
+
         async def session_info(expected_root: str = "") -> Row:
             """Check the worktree and capabilities. Wait for scan_state=ready for snapshot tools."""
             names = [tool.name for tool in await server.list_tools()]
@@ -448,6 +450,7 @@ def main() -> None:
                 expected_root=expected_root,
                 core_binary_path=binary,
                 system=session.system,
+                code_index=index_state() if index_state is not None else None,
             )
 
         Message = TypeVar("Message")
@@ -485,6 +488,7 @@ def main() -> None:
             )
             for operation in code.operations():
                 server.tool(operation)
+            index_state = code.index_state
         if active is not None:
             _query_tools(server, active, root)
             _verdict_tools(server, active, root, fingerprint)

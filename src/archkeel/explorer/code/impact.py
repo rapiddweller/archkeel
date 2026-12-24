@@ -27,6 +27,7 @@ from ..source.call_paths import ChangedLines, continued_definitions, paths
 from ..source.compare import compare
 from ..source.impact_dependency import DependencyImpact, SourcePath, dependency_impact
 from ..source.impact_git import FileChange, ImpactMode, ImpactSnapshot, prepare_impact
+from .first_answer import open_first_answer
 from .impact_scope import prepare_code_index, stage_local_lock
 
 _RENAMED = "renamed"
@@ -123,14 +124,18 @@ class _CodeAnalysis:
         self._active: tuple[CodeIdentity, _PublishedIndex] | None = None
         self._issued: dict[str, tuple[Path, Path] | None] = {}
         self._lease = ExitStack()
+        self.first = open_first_answer(
+            project, binary, system, self._publish_ahead, self._published
+        )
 
     def close(self) -> None:
-        """Release the active code index with the MCP connection."""
+        """Stop a background build and its core process, then release the active code index."""
+        self.first.close()
         self._lease.close()
         self._issued.clear()
 
     def _identity(self, *, cached: bool = False) -> tuple[CodeIdentity, str | None]:
-        identity, checked = probe_identity(
+        identity, _, checked = probe_identity(
             self.project, self.binary, system=self.system, cached=cached
         )
         return identity, checked.isoformat().replace("+00:00", "Z")
@@ -153,7 +158,7 @@ class _CodeAnalysis:
                 and base_path.is_file()
                 and code_path.is_file()
             ):
-                now, _ = probe_identity(project, self.binary, system=system, cached=False)
+                now, _, _ = probe_identity(project, self.binary, system=system, cached=False)
                 if _same_inputs(index.identity, now):
                     return index
         base_path, code_path, built = prepare_code_index(
@@ -178,8 +183,17 @@ class _CodeAnalysis:
         index, checked_at = self._current_index(identity)
         return (*index.files, checked_at) if include_checked_at else index.files
 
+    def _published(self) -> CodeIdentity | None:
+        return None if self._active is None else self._active[0]
+
+    def _publish_ahead(self) -> None:
+        """Publish the code index before the query that reads it, as that query would."""
+        self._publish(None)
+
     def _current_index(self, identity: CodeIdentity | None) -> tuple[_PublishedIndex, str | None]:
         """Reuse only an index whose inputs still match the selected worktree."""
+        # A background build can publish the index that this query reads.
+        self.first.settle(identity)
         if self._active is not None:
             if identity is None:
                 current_id, checked_at = self._identity(cached=True)
@@ -188,6 +202,9 @@ class _CodeAnalysis:
             if self._active[0] == current_id:
                 return self._active[1], checked_at
             identity = current_id
+        return self._publish(identity)
+
+    def _publish(self, identity: CodeIdentity | None) -> tuple[_PublishedIndex, str | None]:
         # The identity checks before and after the publication belong to this store selection.
         with store_selection(self.project.path), ExitStack() as lease:
             before = identity if identity is not None else self._identity()[0]
@@ -225,6 +242,8 @@ class _CodeAnalysis:
         self, mode: str, target: str | None, head: str | None, commit: str | None
     ) -> Iterator[_Pair]:
         start, checked_at = self._identity() if mode != ImpactMode.MR else (None, None)
+        # The staged side scans too: no scan beside the background build.
+        self.first.settle(start)
         with self._diff(mode, target, head, commit) as diff, ExitStack() as lease:
             sides: Row = {}
             if mode == ImpactMode.LOCAL and stage_local_lock(diff):
@@ -310,7 +329,8 @@ class _CodeAnalysis:
                         "repository comparison requires --compare-root and no revisions"
                     )
                 project = ProjectRoot.of(peer, None)
-                peer_before, _ = probe_identity(
+                self.first.settle()
+                peer_before, _, _ = probe_identity(
                     project, self.binary, system=self.system, cached=False
                 )
                 l_base, l_code, peer_id = prepare_code_index(
@@ -346,7 +366,9 @@ class _CodeAnalysis:
                 a, b = pair.before.db, pair.after.db
             result = compare(a, b, kinds, paths)
             if mode == _REPOSITORY:
-                peer_now, _ = probe_identity(project, self.binary, system=self.system, cached=False)
+                peer_now, _, _ = probe_identity(
+                    project, self.binary, system=self.system, cached=False
+                )
                 worktree_now, checked_at = self._identity()
                 if (
                     peer_before != peer_now

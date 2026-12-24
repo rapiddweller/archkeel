@@ -1,0 +1,173 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""Answer a definition search first while the code index of a connection builds (AD-4463)."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from concurrent.futures import Future, ThreadPoolExecutor, wait
+from contextlib import ExitStack
+from dataclasses import dataclass
+from datetime import datetime
+from enum import StrEnum
+from pathlib import Path
+from threading import Event
+from typing import TypedDict
+
+from ...exchange.core_binding import ProjectRoot
+from ...exchange.native_scan import cancel_on_shutdown
+from ..publish.current_store import CodeIdentity, StoreState, probe_identity
+from ..publish.store_timings import store_selection
+from ..records.locations import Row
+from ..snapshot.store import open_snapshot
+from ..source.call_evidence import DefinitionQuery, read_definitions
+from .impact_scope import prepare_scan_store
+
+
+class IndexState(StrEnum):
+    """How complete the code index behind an answer is."""
+
+    COMPLETE = "complete"
+    # The code index builds: test files and nested definitions can be missing.
+    BUILDING = "building"
+    # The background build for the current inputs failed; session_info only.
+    FAILED = "failed"
+
+
+class IndexStatus(TypedDict):
+    """The code index state of one connection, for session_info."""
+
+    state: IndexState | None
+    error: str | None
+
+
+@dataclass(frozen=True)
+class _Build:
+    """One background build: its inputs, its result and its stop signal."""
+
+    identity: CodeIdentity
+    result: Future[None]
+    stop: Event
+
+
+def open_first_answer(
+    project: ProjectRoot,
+    binary: Path,
+    system: bool,
+    build: Callable[[], None],
+    published: Callable[[], CodeIdentity | None],
+) -> _FirstAnswer:
+    """Run `build` behind the first answers of a connection whose index `published` names."""
+    return _FirstAnswer(project, binary, system, build, published)
+
+
+class _FirstAnswer:
+    """Own the background code index build of one connection and the answers it allows."""
+
+    def __init__(
+        self,
+        project: ProjectRoot,
+        binary: Path,
+        system: bool,
+        build: Callable[[], None],
+        published: Callable[[], CodeIdentity | None],
+    ) -> None:
+        self._project = project
+        self._binary = binary
+        self._system = system
+        self._publish = build
+        self._published = published
+        # One worker: two code index builds would compete for memory and publish locks.
+        self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="archkeel-code")
+        self._build: _Build | None = None
+
+    def answer(self, request: DefinitionQuery) -> Row | None:
+        """The definition rows of the project scan store, or None: the caller waits.
+
+        None for a fresh code index, after a finished build for these inputs, and without a hit.
+        A finished build published the index, or it failed: then the waiting query builds again
+        and reports its own error. The absence of a row is decided by the complete index only.
+        """
+        identity, code, checked = self._probe()
+        if code is StoreState.FRESH:
+            return None
+        build = self._build
+        if build is not None and build.identity == identity and build.result.done():
+            return None
+        with ExitStack() as lease:
+            with store_selection(self._project.path):
+                if build is None or build.identity != identity:
+                    # No two scans: the build for the old inputs ends before the next one starts.
+                    self._stop(build)
+                    path = self._prepare(lease)
+                    stop = Event()
+                    self._build = _Build(identity, self._worker.submit(self._run, stop), stop)
+                else:
+                    path = self._prepare(lease)
+            with open_snapshot(path) as db:
+                found = read_definitions(db, request)
+        if not found["items"]:
+            return None
+        return {
+            "freshness_checked_at": checked.isoformat().replace("+00:00", "Z"),
+            **found,
+            # Rows can be missing, so the answer does not claim a full list.
+            "truncated": None,
+            "index_state": IndexState.BUILDING,
+            "gaps": ["code_index_building"],
+        }
+
+    def settle(self, identity: CodeIdentity | None = None) -> None:
+        """Wait until no background build runs. A build for other inputs stops first."""
+        build = self._build
+        if build is None or build.result.done():
+            return
+        if build.identity != (identity if identity is not None else self._probe()[0]):
+            self._stop(build)
+        else:
+            wait([build.result])
+
+    def status(self) -> IndexStatus:
+        """Building while a build runs; else the state of the index for the current inputs.
+
+        The build's store selection closes before its result is done, so `scan_timings.last`
+        holds the build when the state leaves "building".
+        """
+        build = self._build
+        if build is not None and not build.result.done():
+            return {"state": IndexState.BUILDING, "error": None}
+        published = self._published()
+        if build is None and published is None:
+            return {"state": None, "error": None}
+        identity = self._probe()[0]
+        if published == identity:
+            return {"state": IndexState.COMPLETE, "error": None}
+        if build is not None and build.identity == identity and not build.stop.is_set():
+            error = build.result.exception()
+            if error is not None:
+                return {"state": IndexState.FAILED, "error": str(error)}
+        return {"state": None, "error": None}
+
+    def close(self) -> None:
+        """Stop the running build and its core process."""
+        if self._build is not None:
+            self._build.stop.set()
+        self._worker.shutdown(cancel_futures=True)
+
+    def _probe(self) -> tuple[CodeIdentity, StoreState, datetime]:
+        return probe_identity(self._project, self._binary, system=self._system, cached=True)
+
+    def _prepare(self, lease: ExitStack) -> Path:
+        return prepare_scan_store(self._project, self._binary, lease, system=self._system)
+
+    def _run(self, stop: Event) -> None:
+        with cancel_on_shutdown(stop):
+            self._publish()
+
+    @staticmethod
+    def _stop(build: _Build | None) -> None:
+        """Stop `build` and its core process, and wait until it ends."""
+        if build is not None:
+            build.stop.set()
+            wait([build.result])
