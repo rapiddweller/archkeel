@@ -9,6 +9,8 @@
 
 use super::scope_tests::{add_rule, head, with};
 use crate::{evaluate, Verdict};
+use archkeel_facts::envelope::ExcludedSource;
+use archkeel_facts::ids::ModuleName;
 use archkeel_model::{Cause, Reason};
 use serde_json::{json, Value};
 
@@ -18,13 +20,15 @@ const LEFT_OUT: &str = "shop.legacy.old";
 fn run(rule: Value, excluded: Option<&str>) -> (Vec<(String, &'static str)>, Vec<Reason>) {
     let id = rule["id"].as_str().unwrap_or_default().to_owned();
     let contract = crate::tests::contract(|c| add_rule(c, rule)).expect("contract");
-    let reply = crate::tests::reply(|reply| {
-        if let Some(module) = excluded {
-            reply["facts"]["excluded_sources"] =
-                json!([{"path": "src/legacy/old.ts", "module": module}]);
-        }
-    })
-    .expect("reply");
+    let archived = crate::tests::reply_or_refusal(|_| {}).expect("reply");
+    let mut observed = archived.reply().clone();
+    if let Some(module) = excluded {
+        observed.facts.excluded_sources.push(ExcludedSource {
+            path: "src/legacy/old.ts".to_owned(),
+            module: Some(ModuleName::new(module)),
+        });
+    }
+    let reply = archkeel_admission::ingest_typed(observed).expect("ingest");
     let model = crate::tests::derive_model(&contract, &reply, crate::tests::shop_settings())
         .expect("model");
     let outcomes = evaluate(&model, None);
@@ -122,7 +126,7 @@ fn a_production_source_and_an_excluded_target_name_the_excluded_side() {
     let id = "INTO-LEGACY";
     let rule = with(
         head(id, "forbidden_dependency"),
-        json!({"source": "shop", "target": "shop.legacy"}),
+        json!({"source": "shop", "target": "shop.legacy", "include_type_checking": true}),
     );
     only_the_cause_changes(
         rule,
