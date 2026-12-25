@@ -763,6 +763,9 @@ The native TypeScript collector reads a file up to 4 MiB. Above that size it giv
 the file, where the Python collector reads the file and can give FAIL. The two collectors give
 the same facts only for files under the limit.
 
+**JSX elements are not read (#2264).** The collector does not read a JSX element or its attributes as page content.
+`<iframe src="…">`, `dangerouslySetInnerHTML` and `{...props}` on an HTML element give no gap. This can give a wrong PASS.
+
 ## Rust profile
 
 A registry or git dependency named like a crate of the workspace is a pair gap from the module of

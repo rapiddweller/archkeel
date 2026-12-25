@@ -217,8 +217,9 @@ pub fn evaluate_verification<'m>(request: VerificationRequest<'m, '_>) -> RunRow
             builtin::fixed_runtime_load(scoped, rule, test_scope, root),
         )
     });
-    if let (Ok((model, scope)), Some((inventory, _))) = (&mut derived, &builtins) {
-        scope.record_inventory(model, inventory.complete);
+    if let (Ok((model, scope)), Some(_)) = (&mut derived, &builtins) {
+        let open = builtin::open_parts(model, scope, test_scope);
+        scope.record_inventory(model, open);
     }
     let engineering = match &derived {
         Ok((model, scope)) => {
@@ -420,6 +421,10 @@ mod external_tests;
 #[cfg(test)]
 #[path = "../tests/unit/gap_scope_tests.rs"]
 mod gap_scope_tests;
+
+#[cfg(test)]
+#[path = "../tests/unit/part_inventory_tests.rs"]
+mod part_inventory_tests;
 
 #[cfg(test)]
 #[path = "../tests/unit/rule_kind_tests.rs"]

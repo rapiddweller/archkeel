@@ -45,12 +45,42 @@ pub(crate) fn holds(model: &Model, rule: &Rule, scope: &crate::proof::Scope) -> 
         return Vec::new();
     }
     let mut holds: Vec<Reason> = Vec::new();
-    for evidence in crate::limits::rule_evidence(model, rule) {
+    let parts = crate::limits::rule_evidence(model, rule);
+    for evidence in &parts {
         for hold in profile_holds(model, rule, evidence, scope) {
             push_once(&mut holds, hold);
         }
     }
+    // A rule that relies on a listed callback needs the inventory of every part that it reads.
+    if parts
+        .iter()
+        .any(|part| relies_on_callback(model, rule, part, scope))
+    {
+        for hold in parts.iter().flat_map(|part| scope.open_holds(part)) {
+            push_once(&mut holds, hold.clone());
+        }
+    }
     holds
+}
+
+/// Whether a listed callback of `part` stands in for the target of a written site that `rule` reads.
+fn relies_on_callback(
+    model: &Model,
+    rule: &Rule,
+    part: &Graph,
+    scope: &crate::proof::Scope,
+) -> bool {
+    matches!(
+        rule,
+        Rule::NoComponentCycles(_)
+            | Rule::UnusedPublic(_)
+            | Rule::CompleteRequires(_)
+            | Rule::InterfaceBoundary(_)
+    ) && part.written_doors().is_some_and(|doors| {
+        doors
+            .unresolved()
+            .any(|(cause, site)| scope.measured_callback(model, cause, site))
+    })
 }
 
 /// Keep the written crossings used by grants, findings and proof in agreement.

@@ -7,7 +7,7 @@
 
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
 use archkeel_facts::envelope::CollectionState;
-use archkeel_model::{Cause, Doubt, FixedRuntimeLoad, Model, Reason, Scoped, Window};
+use archkeel_model::{Cause, Doubt, FixedRuntimeLoad, Graph, Model, Reason, Scoped, Window};
 
 use crate::decide::{Conformity, RuleResult};
 use crate::proof::Scope;
@@ -49,7 +49,7 @@ pub(crate) fn fixed_runtime_load<'m>(
     let load_hold = Scoped::of(unresolved, vec![Doubt::RuntimeLoad])
         .map(|scoped| Reason::from(Cause::ScopedGaps(scoped)));
     let mut layout_holds = layout_holds(model, scope);
-    if model.window_collection() == Some(CollectionState::Unsupported) {
+    if model.graph().window_collection() == Some(CollectionState::Unsupported) {
         layout_holds.push(Cause::Receipt(UNSUPPORTED_WINDOWS).into());
     }
     let mut result = if !loads.is_empty() {
@@ -167,7 +167,38 @@ pub(crate) fn inventory_holds(
     scope: &Scope,
     test_scope: Option<&Reason>,
 ) -> Vec<Reason> {
-    let graph = model.graph();
+    crate::gap_effects::page_load_hold(model)
+        .into_iter()
+        .chain(graph_holds(model.graph(), layout_holds(model, scope)))
+        .chain(test_scope.cloned())
+        .collect()
+}
+
+/// The language parts whose own window inventory is open, with the causes. A gap in one part says nothing
+/// about the sites that the producer of another part listed.
+pub(crate) fn open_parts(
+    model: &Model,
+    scope: &Scope,
+    test_scope: Option<&Reason>,
+) -> Vec<(String, Vec<Reason>)> {
+    let parts = model.graph().evidence_all();
+    let open = parts.into_iter().map(|part| {
+        let page_load = part
+            .observed()
+            .has_page_loads()
+            .then(|| crate::gap_effects::page_load_hold(model))
+            .flatten();
+        let holds: Vec<_> = page_load
+            .into_iter()
+            .chain(graph_holds(part, scope.evidence_holds(model, &[part])))
+            .chain(test_scope.cloned())
+            .collect();
+        (part.settings().profile_name().to_owned(), holds)
+    });
+    open.filter(|(_, holds)| !holds.is_empty()).collect()
+}
+
+fn graph_holds(graph: &Graph, layout: Vec<Reason>) -> impl Iterator<Item = Reason> {
     let gaps = graph
         .coverage_gaps()
         .iter()
@@ -176,7 +207,7 @@ pub(crate) fn inventory_holds(
         .collect();
     let scoped = Scoped::of(gaps, vec![Doubt::WindowInventory])
         .map(|scoped| Cause::ScopedGaps(scoped).into());
-    let collection = match model.window_collection() {
+    let collection = match graph.window_collection() {
         Some(CollectionState::Complete) if graph.linked() => None,
         Some(CollectionState::Complete) => {
             Some("the saved inventory does not establish linked coverage")
@@ -186,10 +217,9 @@ pub(crate) fn inventory_holds(
         Some(CollectionState::NotRequested) => Some("window collection was not requested"),
         None => Some("the producer did not state window collection coverage"),
     };
-    crate::gap_effects::page_load_hold(model)
+    scoped
         .into_iter()
-        .chain(scoped)
-        .chain(layout_holds(model, scope))
+        .chain(layout)
         .chain((!graph.observed().inventory_complete()).then(|| {
             Cause::Receipt("the collector did not read and parse each selected file").into()
         }))
@@ -198,6 +228,4 @@ pub(crate) fn inventory_holds(
                 .into()
         }))
         .chain(collection.map(|detail| Cause::Receipt(detail).into()))
-        .chain(test_scope.cloned())
-        .collect()
 }

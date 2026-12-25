@@ -44,6 +44,7 @@ pub(crate) struct Scope {
     missing_observations: BTreeMap<String, Cause>,
     pub(crate) binding_holds: Vec<Reason>,
     callbacks: BTreeMap<String, BTreeSet<String>>,
+    open_parts: Vec<(String, Vec<Reason>)>,
     pub(crate) outside_effects: BTreeSet<String>,
     pub(crate) browser_reads: BTreeSet<String>,
 }
@@ -54,11 +55,15 @@ impl Scope {
     }
 
     /// Only the separate acceptance check can establish complete runtime coverage.
-    pub(crate) fn record_inventory(&mut self, model: &Model, complete: bool) {
-        if !complete {
-            return;
-        }
-        for gap in model.graph().coverage_gaps() {
+    /// `open` holds the parts whose own inventory is not complete, with the causes.
+    pub(crate) fn record_inventory(&mut self, model: &Model, open: Vec<(String, Vec<Reason>)>) {
+        self.open_parts = open;
+        let parts = model.graph().evidence_all();
+        let complete = parts
+            .into_iter()
+            .filter(|part| self.open_holds(part).is_empty());
+        let gaps: Vec<_> = complete.flat_map(Graph::coverage_gaps).collect();
+        for gap in gaps {
             let Some(window) = model.window(&gap.id) else {
                 continue;
             };
@@ -81,13 +86,23 @@ impl Scope {
                         .insert(site.clone());
                 }
                 Some(RuntimeSiteKind::TypescriptRuntime)
-                    if archkeel_model::owner_of(model, module).is_some() =>
+                    if self.open_parts.is_empty()
+                        && archkeel_model::owner_of(model, module).is_some() =>
                 {
                     self.browser_reads.insert(gap.id.clone());
                 }
                 _ => {}
             }
         }
+    }
+
+    /// Why the window inventory of this part is not complete.
+    pub(crate) fn open_holds(&self, part: &Graph) -> &[Reason] {
+        let profile = part.settings().profile_name();
+        self.open_parts
+            .iter()
+            .find(|(open, _)| open == profile)
+            .map_or(&[], |(_, holds)| holds.as_slice())
     }
 
     pub(crate) fn measured_callback(
@@ -120,9 +135,14 @@ impl Scope {
 
     /// Layout-scoped holds across all profiles (used by built-in rules).
     pub(crate) fn layout_holds(&self, model: &Model) -> Vec<Reason> {
+        self.evidence_holds(model, &model.graph().evidence_all())
+    }
+
+    /// Layout-scoped holds of the selected parts, with the holds of the contract.
+    pub(crate) fn evidence_holds(&self, model: &Model, parts: &[&Graph]) -> Vec<Reason> {
         let mut holds = Vec::new();
         let mut unread = Vec::new();
-        for evidence in model.graph().evidence_all() {
+        for evidence in parts {
             append_profile_holds(model.contract(), evidence, false, &mut holds, &mut unread);
         }
         for reason in &self.contract_holds {
@@ -264,6 +284,7 @@ fn state_with(model: &Model, graph: &Graph) -> Scope {
         missing_observations,
         binding_holds: foreign.bindings,
         callbacks: BTreeMap::new(),
+        open_parts: Vec::new(),
         outside_effects: BTreeSet::new(),
         browser_reads: BTreeSet::new(),
     }
