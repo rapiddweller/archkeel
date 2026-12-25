@@ -21,6 +21,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 from typing import Final
 
+from ..exchange.core_binding import python_requirement
 from ..explorer.draft.plan import NothingToDraft as NothingToDraft
 from ..explorer.draft.plan import python_target
 from ..explorer.records.source_paths import matches_test_path as _is_test
@@ -204,7 +205,8 @@ def _python_layouts(root: Path, folder: Path | None = None) -> list[Layout]:
         scan = _scan_config(folder / "archkeel.toml")
     except (ValueError, OSError) as error:
         raise _refuse(str(error)) from error
-    note = _python_note(settings)
+    required = python_requirement(folder)
+    note = _python_note(required)
     if scan is not None:
         if scan.language != "python":
             return []
@@ -234,7 +236,7 @@ def _python_layouts(root: Path, folder: Path | None = None) -> list[Layout]:
             raise _refuse(f"no top-level Python package (a folder with __init__.py) in {where}")
         layouts = [_python_single(root, package, note, settings=settings) for package in found]
     project = folder.relative_to(root).as_posix() or "."
-    target = python_target(settings.requires_python)
+    target = python_target(required)
     return [replace(layout, project=project, extra=layout.extra + target) for layout in layouts]
 
 
@@ -291,8 +293,8 @@ def _beside(
     )
 
 
-def _python_note(settings: _PythonManifestSettings) -> str:
-    if settings.requires_python:
+def _python_note(required: str) -> str:
+    if required:
         return ""
     return (
         "pyproject.toml has no [project].requires-python: the core cannot prove the scan scope "

@@ -38,13 +38,17 @@ def _run_skeleton(as_json: bool, options: Options) -> int:
     """`archkeel init`: the marker-6 skeleton of the project."""
     root = ProjectRoot.top(options.root).path
     out = options.out or root
-    files = create_contract(out, _plan(root, out, options.area))
+    plan = _plan(root, out, options.area)
+    files = create_contract(out, plan)
     code = exit_for(Outcome.COMPLETED, None)
     if as_json:
-        print(json.dumps(envelope(Command.INIT, Outcome.COMPLETED, None, code) | {"files": files}))
+        answer = {"files": files, "left_out": plan.as_json()["left_out"]}
+        print(json.dumps(envelope(Command.INIT, Outcome.COMPLETED, None, code) | answer))
         return code
     print(f"Drafted {len(files)} files: the intent skeleton, no grant, nothing authorized:")
     print("\n".join(f"  {name}" for name in files))
+    for folder, count, reason in plan.left_out:
+        print(f"Not in the draft: {folder} ({count} files): {reason}")
     print(
         "Review the revision in Git, run `archkeel studio` (note the printed Snapshot path), then "
         "`archkeel init --from-snapshot <SNAPSHOT> --out <FOLDER>`."

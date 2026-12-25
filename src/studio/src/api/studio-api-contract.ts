@@ -53,16 +53,21 @@ export async function sendEdit(expectedRevision: string, edit: ContractEdit): Pr
 export interface DraftPlan {
   snapshot: string;
   components: { id: string; directory: string; modules: number | null }[];
+  /** Folders with source files that the verdict of the draft does not read. */
+  left_out: { directory: string; files: number; reason: string }[];
 }
 
 function isDraftPlan(value: unknown): value is DraftPlan {
   return isRecord(value) && typeof value.snapshot === "string" && Array.isArray(value.components) &&
     value.components.every(item => isRecord(item) && typeof item.id === "string" &&
-      typeof item.directory === "string" && (item.modules === null || typeof item.modules === "number"));
+      typeof item.directory === "string" && (item.modules === null || typeof item.modules === "number")) &&
+    Array.isArray(value.left_out) && value.left_out.every(item => isRecord(item) && typeof item.directory === "string" &&
+      typeof item.files === "number" && typeof item.reason === "string");
 }
 
 // Without `confirmed` the server only shows the plan. With the snapshot of a plan it writes that plan.
-export async function draftContract(confirmed = ""): Promise<DraftPlan> {
+// `null` says that a contract exists, so there is nothing to draft.
+export async function draftContract(confirmed = ""): Promise<DraftPlan | null> {
   const response = await fetch("/api/v1/contract/draft", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -70,6 +75,7 @@ export async function draftContract(confirmed = ""): Promise<DraftPlan> {
   });
   const value: unknown = await response.json();
   if (response.ok && isDraftPlan(value)) return value;
+  if (response.ok && isRecord(value) && value.cause === "exists") return null;
   const message = isRecord(value) ? value.message ?? value.error : null;
   throw new Error(typeof message === "string" ? message : "Invalid draft reply.");
 }

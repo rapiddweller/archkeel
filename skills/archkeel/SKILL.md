@@ -147,8 +147,9 @@ Only a maintainer of ArchKeel itself builds the core with `make core` in a sourc
 - `archkeel rules --json` lists rule forms and language support (same catalog as MCP `rule_catalog`).
 - `archkeel skill install claude` or `archkeel skill install codex` writes this skill file only.
 - `archkeel init` (or `archkeel init --out <FOLDER>`) drafts `archkeel.toml` and the marker-6
-  contract skeleton for Cargo workspaces and Python projects (TypeScript, Dart, and single-crate
-  Rust are refused). `init` never replaces existing files or runs verification. See `docs/onboarding.md`.
+  contract skeleton. It reads the manifests of a Cargo workspace or Python project. For TypeScript,
+  Dart, Java, Kotlin and one Rust crate it runs a Discovery scan and proposes the measured folders.
+  In an open MCP session, `contract_draft` gives the draft. `init` never replaces existing files or runs verification. See `docs/onboarding.md`.
 
 Unknown commands (such as `check`) and removed 4.0.1 options (such as `--baseline`, `--write-baseline`,
 `--component`, and `--write-graph`) exit 2 with `invalid_input`. Never report PASS after a refusal.

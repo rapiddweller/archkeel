@@ -47,7 +47,6 @@ class _PythonManifestSettings:
     namespaces_opted_in: bool = False
     explicit_packages: tuple[str, ...] | None = None
     ambiguous: bool = False
-    requires_python: str = ""
     project_name: str | None = None
 
 
@@ -94,8 +93,6 @@ def _python_import_settings(file: Path) -> _PythonManifestSettings:
     project = _expect_table(document, "project")
     raw_name = _value(project, "name")
     project_name = raw_name.strip() if raw_name and raw_name.strip() else None
-    raw_req = _value(project, "requires-python")
-    requires_python = (raw_req or "").strip()
 
     settings = _expect_table(_expect_table(document, "tool"), "setuptools")
     package_dir = _expect_table(settings, "package-dir")
@@ -171,7 +168,6 @@ def _python_import_settings(file: Path) -> _PythonManifestSettings:
         namespaces_opted_in=namespaces_opted_in,
         explicit_packages=explicit_packages,
         ambiguous=ambiguous,
-        requires_python=requires_python,
         project_name=project_name,
     )
 

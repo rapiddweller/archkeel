@@ -13,7 +13,7 @@ from explorer_support import browser
 from mcp_support import client_for, wait_for_snapshot
 from test_verdict_after_draft import _api, _call, _project, _studio
 
-from archkeel.exchange.core_contract import REFUSED, Cause, EditResult
+from archkeel.exchange.core_contract import APPLIED, REFUSED, Cause, EditResult
 from archkeel.exchange.core_json import CoreError
 from archkeel.explorer.draft import write as draft_write
 from archkeel.explorer.draft.plan import Draft, component_folders
@@ -137,7 +137,16 @@ CASES = PROJECTS | {
 def _names(cache: Path, snapshot: str) -> set[tuple[str, str]]:
     [path] = cache.rglob(f"{snapshot}.sqlite3")
     with open_snapshot(path) as db:
-        return {(module.name, module.path) for module in read_measured_modules(db)}
+        return {
+            (module.name, module.path) for module in read_measured_modules(db) if not module.is_test
+        }
+
+
+def _read_files(cache: Path, snapshot: str) -> set[str]:
+    """Every file that the scan read as a module, with no rule of the draft applied."""
+    [path] = cache.rglob(f"{snapshot}.sqlite3")
+    with open_snapshot(path) as db:
+        return {row[0] for row in db.execute("SELECT path FROM element WHERE kind='module'")}
 
 
 def _nodes(root: Path) -> set[str]:
@@ -197,6 +206,18 @@ def test_studio_shows_the_plan_and_writes_it_on_request(tmp_path: Path) -> None:
         shown = page.evaluate("document.querySelector('#draft-contract').innerText")
         assert all(folder in shown for folder in folders), shown
         assert _nodes(root) == set()
+        (root / "src/new").mkdir()
+        (root / "src/new/new.ts").write_text("export const n = 1;\n")
+        page.evaluate("document.querySelector('#write-draft').click()")
+        page.wait("document.querySelector('#draft-rescan') !== null", 30)
+        assert _nodes(root) == set(), "an old plan writes nothing"
+        page.evaluate("document.querySelector('#draft-rescan').click()")
+        page.wait(
+            "document.querySelector('#write-draft') !== null && "
+            "document.querySelector('#draft-contract').innerText.includes('src/new')",
+            30,
+        )
+        folders = {*folders, "src/new"}
         page.evaluate("document.querySelector('#write-draft').click()")
         page.wait("document.querySelector('#contract-state') !== null", 30)
         assert _nodes(root) == {".", *folders}
@@ -233,3 +254,140 @@ def test_a_refused_writer_leaves_no_file(tmp_path: Path, monkeypatch: pytest.Mon
     with pytest.raises(CoreError, match="rolled back"):
         draft_write.write_draft(tmp_path, tmp_path / "core", plan)
     assert list(tmp_path.iterdir()) == []
+
+
+WEB = {
+    "web/package.json": '{"name": "web"}\n',
+    "web/tsconfig.json": '{"compilerOptions": {"module": "esnext"}, "include": ["src"]}\n',
+    "web/src/w.ts": "export const w = 1;\n",
+}
+PYTHON = {
+    "pyproject.toml": '[project]\nname = "x"\nversion = "1"\nrequires-python = ">=3.11"\n',
+    "x/__init__.py": "",
+    **{f"x/{name}/{file}": "" for name in ("a", "b") for file in ("__init__.py", "m.py")},
+}
+OWN = "a project of its own; the scan of the root project does not read it"
+TEST = "test code; the verdict reads production code only"
+UNREAD = "the scan does not read these files"
+#: The files, the drafted folders and the folders that the plan leaves out: files and reason.
+LEFT_OUT = {
+    "python beside typescript": (
+        PYTHON | WEB | {"scripts/run.py": "", "tests/test_a.py": ""},
+        {"x/a", "x/b"},
+        {("scripts", 1, UNREAD), ("tests", 1, TEST), ("web", 1, OWN)},
+    ),
+    "rust targets": (
+        PROJECTS["rust"][0]
+        | {"benches/speed.rs": "fn main() {}\n", "examples/show.rs": "fn main() {}\n"},
+        {"src/cart", "src/pay"},
+        {("benches", 1, TEST), ("examples", 1, TEST), ("tests", 1, TEST)},
+    ),
+    "kotlin test source set": (
+        PROJECTS["kotlin"][0] | {"src/jvmTest/kotlin/org/shop/T.kt": "package org.shop\nclass T\n"},
+        PROJECTS["kotlin"][1],
+        {("src/jvmTest", 1, TEST)},
+    ),
+    "tests beside the code": (
+        PROJECTS["typescript"][0] | {"src/cart/total.test.ts": "export const t = 1;\n"},
+        {"src/cart", "src/pay"},
+        {("src/cart", 1, TEST)},
+    ),
+}
+
+
+@pytest.mark.parametrize("case", LEFT_OUT)
+@pytest.mark.usefixtures("release_core")
+def test_the_plan_holds_what_the_verdict_reads_and_names_the_rest(
+    tmp_path: Path, case: str
+) -> None:
+    files, folders, left_out = LEFT_OUT[case]
+    root = _project(tmp_path / "shop", files)
+
+    async def drive() -> None:
+        async with client_for(root, tmp_path / "cache") as client:
+            await wait_for_snapshot(client, root)
+            plan = await _call(client, "contract_draft")
+            assert {item["directory"] for item in plan["components"]} == folders, plan
+            stated = {(i["directory"], i["files"], i["reason"]) for i in plan["left_out"]}
+            assert stated == left_out, plan
+            done = await _call(client, "contract_draft", confirm_snapshot=plan["snapshot"])
+            assert done["outcome"] == "written", done
+            verdict = await _call(client, "rescan")
+            assert verdict["status"] in {"PASS", "FAIL", "UNKNOWN"}, verdict
+            read = _read_files(tmp_path, verdict["snapshot"])
+            assert all(any(f.startswith(folder + "/") for f in read) for folder in folders)
+            source = {f for f in files if f.endswith((".py", ".rs", ".ts", ".kt"))}
+            assert len(source - read) == sum(item[1] for item in left_out), read
+
+    asyncio.run(drive())
+
+
+@pytest.mark.usefixtures("release_core")
+def test_two_python_packages_below_3_11_get_a_pin_and_a_verdict(tmp_path: Path) -> None:
+    root = _project(
+        tmp_path / "shop",
+        {
+            "pyproject.toml": '[project]\nname = "s"\nversion = "1"\nrequires-python = ">=3.10"\n',
+            **{f"src/{name}/{file}": "" for name in ("x", "y") for file in ("__init__.py", "m.py")},
+        },
+    )
+
+    async def drive() -> None:
+        async with client_for(root, tmp_path / "cache") as client:
+            await wait_for_snapshot(client, root)
+            plan = await _call(client, "contract_draft")
+            assert 'python = "3.11"' in plan["scan_configuration"], plan
+            await _call(client, "contract_draft", confirm_snapshot=plan["snapshot"])
+            first = await _call(client, "rescan")
+            assert first["status"] == "UNKNOWN", first
+            assert _names(tmp_path, plan["snapshot"]) == _names(tmp_path, first["snapshot"])
+
+    asyncio.run(drive())
+
+
+@pytest.mark.usefixtures("release_core")
+def test_a_plan_from_before_a_source_change_writes_nothing(tmp_path: Path) -> None:
+    root = _project(tmp_path / "shop", PYTHON)
+
+    async def drive() -> None:
+        async with client_for(root, tmp_path / "cache") as client:
+            await wait_for_snapshot(client, root)
+            plan = await _call(client, "contract_draft")
+            (root / "x/new").mkdir()
+            (root / "x/new/m.py").write_text("")
+            (root / "x/b/m.py").unlink()
+            old = await _call(client, "contract_draft", confirm_snapshot=plan["snapshot"])
+            assert old["outcome"] == "refused" and old["cause"] == "stale", old
+            assert "scan again" in old["message"], old
+            assert _nodes(root) == set()
+            await _call(client, "rescan")
+            fresh = await _call(client, "contract_draft")
+            assert "x/new" in {item["directory"] for item in fresh["components"]}
+            done = await _call(client, "contract_draft", confirm_snapshot=fresh["snapshot"])
+            assert done["outcome"] == "written", done
+
+    asyncio.run(drive())
+
+
+@pytest.mark.parametrize("changed", ["archkeel.toml", NODE, f"cart/{NODE}"])
+def test_a_failed_draft_keeps_a_file_that_the_user_changed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, changed: str
+) -> None:
+    def edit(root: Path, _binary: Path, _revision: str, asked: dict[str, object]) -> EditResult:
+        folder = asked.get("directory", ".")
+        if folder == "pay":
+            (root / changed).write_text("the work of the user\n")
+            return EditResult(REFUSED, Cause.STALE, None, (), "the contract changed")
+        name = (Path(str(folder)) / NODE).as_posix()
+        (root / name).parent.mkdir(exist_ok=True)
+        (root / name).write_text("{}\n")
+        return EditResult(APPLIED, None, "one", (name,), None)
+
+    monkeypatch.setattr(draft_write, "run_edit", edit)
+    plan = Draft("[scan]\n", "shop", [("cart", "cart"), ("pay", "pay")])
+    with pytest.raises(CoreError, match="kept") as refused:
+        draft_write.write_draft(tmp_path, tmp_path / "core", plan)
+    assert changed in str(refused.value)
+    left = {p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*") if p.is_file()}
+    assert left == {changed}
+    assert (tmp_path / changed).read_text() == "the work of the user\n"

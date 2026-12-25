@@ -4,7 +4,8 @@
   "decided_by": "agent",
   "responsibilities": [
     "Plan a first contract from the measured folders for the CLI, MCP and Studio.",
-    "Write a confirmed plan through the Contract Writer. Remove the new files when a step fails."
+    "Name the source files that the verdict of the draft does not read, with the reason.",
+    "Write a confirmed plan through the Contract Writer. When a step fails, remove the new files that nobody changed."
   ],
   "forbidden_responsibilities": [
     "Replace a file, propose a grant as decided or state who decided.",
@@ -37,20 +38,35 @@
       "decided_by": "agent",
       "through": ["contract.run_edit", "project.python_requirement"],
       "types": ["CoreError"],
+      "uses": [{"type": "Cause", "members": ["EXISTS", "STALE"]}],
       "constants": ["CONTRACT_FILE", "INITIAL_REVISION", "SCAN_CONFIG"]
     },
     {
       "component": "shell-records",
-      "rationale": "Read the measured modules without the test files.",
+      "rationale": "Read the measured modules and tell source files and test files apart.",
       "decided_by": "agent",
-      "through": ["index.read_measured_modules"],
-      "uses": [{"type": "MeasuredModule", "members": ["name", "path", "language"]}, {"type": "Row", "members": []}]
+      "through": ["index.read_measured_modules", "paths.is_source", "paths.is_test_source"],
+      "uses": [{"type": "MeasuredModule", "members": ["name", "path", "language", "part", "is_test"]}, {"type": "Row", "members": []}]
+    },
+    {
+      "component": "shell-git",
+      "rationale": "List the source files of the project to name the ones that the scan does not read.",
+      "decided_by": "agent",
+      "through": ["repository.tracked_and_unignored"]
+    },
+    {
+      "component": "shell-publish",
+      "rationale": "Refuse to write a plan when the project changed after its scan.",
+      "decided_by": "agent",
+      "through": ["prepare.check_store_identity"],
+      "uses": [{"type": "CurrentStore", "members": ["identity"]}]
     },
     {
       "component": "shell-snapshot",
-      "rationale": "Open the snapshot that measured the project.",
+      "rationale": "Open the snapshot that measured the project and read its identity.",
       "decided_by": "agent",
-      "through": ["snapshots.open_snapshot"]
+      "through": ["snapshots.open_snapshot", "snapshots.read_snapshot_context"],
+      "uses": [{"type": "SnapshotContext", "members": ["identity"]}]
     }
   ]
 }

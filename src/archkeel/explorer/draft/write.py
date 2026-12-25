@@ -9,28 +9,40 @@ import sqlite3
 from pathlib import Path
 
 from ...exchange.core_binding import CONTRACT_FILE, SCAN_CONFIG
-from ...exchange.core_contract import INITIAL_REVISION, run_edit
+from ...exchange.core_contract import INITIAL_REVISION, Cause, run_edit
 from ...exchange.core_json import CoreError
+from ..publish.current_store import check_store_identity
 from ..records.locations import Row
+from ..snapshot.store import open_snapshot, read_snapshot_context
 from .plan import Draft, measured_draft
 
 #: The Writer needs a responsibility. Only a person can state the real one.
 OPEN = "TODO"
 
 
-def _rollback_created(out: Path, created: list[str], preexisting_dirs: set[Path]) -> list[str]:
-    """Remove files and newly created empty directories written before a failed init step."""
+def _rollback_created(
+    out: Path, created: dict[str, bytes | None], preexisting_dirs: set[Path]
+) -> list[str]:
+    """Remove the files that still hold what the draft wrote. Return the files that it kept.
+
+    Another program can change a file while the draft runs. That work is not ours to delete.
+    """
     root = out.resolve()
-    remaining: list[str] = []
-    for rel in reversed(created):
+    kept: list[str] = []
+    for rel, wrote in reversed(created.items()):
         target = (out / rel).resolve()
         if not target.is_relative_to(root):
-            remaining.append(rel)
+            kept.append(rel)
             continue
         try:
-            target.unlink(missing_ok=True)
+            if target.read_bytes() != wrote:
+                kept.append(rel)
+                continue
+            target.unlink()
+        except FileNotFoundError:
+            pass
         except OSError:
-            remaining.append(rel)
+            kept.append(rel)
             continue
         parent = target.parent
         while parent != root and parent.is_relative_to(root) and parent not in preexisting_dirs:
@@ -39,7 +51,7 @@ def _rollback_created(out: Path, created: list[str], preexisting_dirs: set[Path]
             except OSError:
                 break
             parent = parent.parent
-    return list(reversed(remaining))
+    return sorted(kept)
 
 
 def write_draft(out: Path, binary: Path, plan: Draft) -> tuple[list[str], str]:
@@ -62,7 +74,7 @@ def write_draft(out: Path, binary: Path, plan: Draft) -> tuple[list[str], str]:
             if parent.exists():
                 preexisting_dirs.add(parent)
             parent = parent.parent
-    files: list[str] = []
+    created: dict[str, bytes | None] = {}
     edits: list[dict[str, object]] = [
         {"op": "init_contract", "id": plan.root_id, "responsibilities": [OPEN]},
     ]
@@ -78,30 +90,30 @@ def write_draft(out: Path, binary: Path, plan: Draft) -> tuple[list[str], str]:
     try:
         out.mkdir(parents=True, exist_ok=True)
         if plan.config:
-            with (out / SCAN_CONFIG).open("x", encoding="utf-8") as handle:
-                files.append(SCAN_CONFIG)
-                handle.write(plan.config)
+            with (out / SCAN_CONFIG).open("xb") as handle:
+                created[SCAN_CONFIG] = plan.config.encode()
+                handle.write(plan.config.encode())
         revision = INITIAL_REVISION
         for edit in edits:
             result = run_edit(out, binary, revision, edit)
-            for written in result.files:
-                if written not in files:
-                    files.append(written)
             if not result.applied or result.revision is None:
-                pending, files = files, []
-                leftover = _rollback_created(out, pending, preexisting_dirs)
-                hint = (
-                    "; could not remove partial files: " + ", ".join(leftover)
-                    if leftover
-                    else "; rolled back partial files"
-                )
-                raise CoreError(f"the writer refused {edit['op']}: {result.message}{hint}")
+                # The content of these files is not known, so the rollback keeps them.
+                created |= dict.fromkeys(result.files)
+                raise CoreError(f"the writer refused {edit['op']}: {result.message}")
+            created |= {name: (out / name).read_bytes() for name in result.files}
             revision = result.revision
+    except (CoreError, OSError) as error:
+        kept = _rollback_created(out, created, preexisting_dirs)
+        end = (
+            f"kept {', '.join(kept)}: not the content that the draft wrote; check before you retry"
+            if kept
+            else "rolled back partial files"
+        )
+        raise CoreError(f"{error}; {end}") from error
     except BaseException:
-        if files:
-            _rollback_created(out, files, preexisting_dirs)
+        _rollback_created(out, created, preexisting_dirs)
         raise
-    return files, revision
+    return list(created), revision
 
 
 def draft_contract(root: Path, binary: Path, snapshot: Path, confirmed: str) -> Row:
@@ -110,16 +122,30 @@ def draft_contract(root: Path, binary: Path, snapshot: Path, confirmed: str) -> 
     `confirmed` is the snapshot of the plan that the user saw. Another snapshot can give another
     plan, so it writes nothing.
     """
+    refused: Row = {"outcome": "refused", "cause": None, "authorized": False}
+    if (root / CONTRACT_FILE).exists() or (root / CONTRACT_FILE).is_symlink():
+        message = f"{CONTRACT_FILE} exists already; a draft replaces none"
+        return refused | {"cause": Cause.EXISTS, "message": message}
     try:
-        if (root / CONTRACT_FILE).exists() or (root / CONTRACT_FILE).is_symlink():
-            raise FileExistsError(f"{CONTRACT_FILE} exists already; a draft replaces none")
+        if confirmed and (change := _changed(snapshot, root, binary, confirmed)):
+            return refused | {"cause": Cause.STALE, "message": change}
         plan = measured_draft(snapshot, root)
         answer = plan.as_json() | {"snapshot": snapshot.stem, "authorized": False}
         if not confirmed:
             return answer | {"outcome": "planned"}
-        if confirmed != snapshot.stem:
-            raise ValueError("the project was scanned again; read the new plan first")
         files, revision = write_draft(root, binary, plan)
         return answer | {"outcome": "written", "files": files, "revision": revision}
     except (CoreError, OSError, ValueError, sqlite3.Error) as error:
-        return {"outcome": "refused", "message": str(error), "authorized": False}
+        return refused | {"message": str(error)}
+
+
+def _changed(snapshot: Path, root: Path, binary: Path, confirmed: str) -> str | None:
+    """Why the confirmed plan is no longer the plan of the project, or `None` when it still is."""
+    if confirmed != snapshot.stem:
+        return "the project was scanned again; read the new plan first"
+    with open_snapshot(snapshot) as db:
+        context = read_snapshot_context(db)
+    current = check_store_identity(snapshot, root, binary)
+    if context is None or current is None or current.identity() != context.identity:
+        return "the project changed after the plan; scan again and read the new plan"
+    return None

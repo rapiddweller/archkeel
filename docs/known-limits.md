@@ -222,8 +222,12 @@ See the [CLI reference](reference.md) for current commands and baselines.
 - With `--area`, `init` drafts Python and Rust areas only. A repository with several projects gets a
   draft, but its root gives no verdict until `scan` selects one project.
 - `init` reads the manifests of a Cargo workspace or Python project. MCP and Studio read the
-  measured folders. The components can differ when a workspace member holds no source file, or when
-  a Python repository has several packages.
+  measured folders. The components can differ, for example when a workspace member holds no source
+  file or when a Python package divides only below its first folder.
+- The measured draft holds the folders that the verdict reads. It names each other folder with source
+  files and the reason: a project of its own, test code, or not read. The manifest draft of `init`
+  names none. The draft finds test code by path. A Rust file with the name `tests.rs` or `*_test.rs`
+  counts as test code, also when the crate builds it as production code.
 - `studio` opens the local Explorer. Existing scripts can use `explore`. Removed 4.0.1 commands
   and options (`check`, `--baseline`, `--write-baseline`, `--against`, `--amendment`, `--only`,
   `--input`, `--write-graph`) fail as unknown arguments (`invalid_input`, exit 2; see

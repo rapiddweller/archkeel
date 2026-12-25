@@ -82,6 +82,12 @@
   "types": [
     {
       "kind": "enumeration",
+      "name": "Cause",
+      "binding": "archkeel.exchange.core_contract:Cause",
+      "values": ["STALE", "INVALID", "UNSAFE", "STORE", "EXISTS"]
+    },
+    {
+      "kind": "enumeration",
       "name": "RelationKind",
       "binding": "archkeel.exchange.store_schema:RelationKind",
       "values": ["CALL", "SOURCE_CALL", "IMPORT_SITE", "INFERRED_RECEIVER", "INTERFACE", "IMPORT", "REQUIRES"]

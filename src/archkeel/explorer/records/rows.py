@@ -14,7 +14,7 @@ from typing import NotRequired, TypedDict
 from ...exchange.store_schema import RelationKind
 from .filters import text_arg
 from .locations import Row
-from .source_paths import discovery_test_path
+from .source_paths import is_test_source
 
 OPEN_MODULE = "open_module"
 _RESOLVED = "resolved"
@@ -352,17 +352,21 @@ class MeasuredModule:
     name: str
     path: str
     language: str
+    #: The project of a Discovery scan with several projects, or `None` for the only one.
+    part: str | None
+    is_test: bool
 
 
 def read_measured_modules(db: sqlite3.Connection) -> list[MeasuredModule]:
-    """List the modules that the scan read from a file, without the test files."""
+    """List the modules that the scan read from a file."""
     return [
-        MeasuredModule(name, path, language or "")
-        for name, path, language, is_test in db.execute(
-            "SELECT name,path,language,is_test FROM element "
+        MeasuredModule(
+            name, path, language or "", part, bool(is_test) or is_test_source(PurePosixPath(path))
+        )
+        for name, path, language, part, is_test in db.execute(
+            "SELECT name,path,language,part,is_test FROM element "
             "WHERE kind='module' AND path IS NOT NULL ORDER BY path"
         )
-        if not is_test and not discovery_test_path(PurePosixPath(path))
     ]
 
 

@@ -21,6 +21,7 @@ from ...exchange.core_binding import SCAN_CONFIG, python_requirement
 from ..records.locations import Row
 from ..records.rows import MeasuredModule, read_measured_modules
 from ..snapshot.store import open_snapshot
+from .scope import LeftOut, left_out, verdict_modules
 
 _SLUG = re.compile(r"[a-z0-9][a-z0-9_-]*")
 _FIRST_PYTHON = (3, 11)
@@ -47,6 +48,8 @@ class Draft:
     components: list[tuple[str, str]]
     #: The number of measured modules for each folder. A draft from a manifest measures none.
     modules: dict[str, int] = field(default_factory=dict)
+    #: The folders with source files that the verdict does not read: folder, files and reason.
+    left_out: list[tuple[str, int, LeftOut]] = field(default_factory=list)
 
     def as_json(self) -> Row:
         """The plan as MCP and Studio show it before a file exists."""
@@ -55,6 +58,10 @@ class Draft:
             "components": [
                 {"id": name, "directory": folder, "modules": self.modules.get(folder)}
                 for folder, name in self.components
+            ],
+            "left_out": [
+                {"directory": folder, "files": files, "reason": reason}
+                for folder, files, reason in self.left_out
             ],
             "scan_configuration": self.config or None,
         }
@@ -181,6 +188,32 @@ def _python_package(modules: Sequence[MeasuredModule]) -> tuple[str, str] | None
     return (name, folders.pop()) if len(folders) == 1 else None
 
 
+def _python_config(
+    package: tuple[str, str] | None, modules: Sequence[MeasuredModule], required: str
+) -> str:
+    """The scan with the version pin, or no text when the project needs none.
+
+    The roots are the ones of the Discovery scan, so the pin renames no module.
+    """
+    if not (pin := python_target(required)):
+        return ""
+    if package:
+        return scan_config("python", package[0], [package[1]], pin)
+    roots = set()
+    for module in modules:
+        path = PurePosixPath(module.path).with_suffix("")
+        parts = path.parent.parts if path.name == "__init__" else path.parts
+        names = tuple(module.name.split("."))
+        if parts[-len(names) :] != names:
+            raise NothingToDraft(
+                f"{module.path} does not lie at its import path, so the draft cannot state the "
+                "scan roots; write archkeel.toml with language, namespace, roots and "
+                'python = "3.11" in [scan]'
+            )
+        roots.add("/".join(parts[: -len(names)]) or ".")
+    return scan_config("python", "", sorted(roots), pin)
+
+
 def _build_config(
     root: Path, root_id: str, folders: Iterable[str], modules: Sequence[MeasuredModule]
 ) -> str:
@@ -219,11 +252,14 @@ def _build_config(
 
 
 def measured_draft(snapshot: Path, root: Path) -> Draft:
-    """Plan one component for each folder that divides the measured modules without the tests."""
+    """Plan one component for each folder that divides the modules that the verdict reads."""
     with open_snapshot(snapshot) as db:
-        modules = read_measured_modules(db)
+        measured = read_measured_modules(db)
+    modules = verdict_modules(measured)
     if not modules:
-        raise NothingToDraft("the scan measured no module, so there is no folder to draft from")
+        raise NothingToDraft(
+            "the scan measured no production module, so there is no folder to draft from"
+        )
     package = _python_package(modules)
     folders = _package_folders(root, modules) or component_folders(
         (module.path for module in modules), stop_at_files=package is not None
@@ -240,10 +276,14 @@ def measured_draft(snapshot: Path, root: Path) -> Draft:
     config = ""
     if (root / SCAN_CONFIG).exists():
         pass
-    elif package:
-        # Only the pin needs a file. The scan finds the package without one.
-        if pin := python_target(python_requirement(root)):
-            config = scan_config("python", package[0], [package[1]], pin)
+    elif {module.language for module in modules} == {"python"}:
+        config = _python_config(package, modules, python_requirement(root))
     else:
         config = _build_config(root, root_id, folders, modules)
-    return Draft(config, root_id, unique_ids(root_id, components), folders)
+    return Draft(
+        config,
+        root_id,
+        unique_ids(root_id, components),
+        folders,
+        left_out(root, measured, modules),
+    )

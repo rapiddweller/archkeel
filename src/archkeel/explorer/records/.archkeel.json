@@ -31,6 +31,13 @@
       ]
     },
     {
+      "id": "paths",
+      "operations": [
+        {"name": "is_source", "binding": "archkeel.explorer.records.source_paths:is_source"},
+        {"name": "is_test_source", "binding": "archkeel.explorer.records.source_paths:is_test_source"}
+      ]
+    },
+    {
       "id": "evidence",
       "operations": [
         {"name": "definition_evidence", "binding": "archkeel.explorer.records.definitions:definition_evidence"},
@@ -119,7 +126,9 @@
       "fields": [
         {"name": "name", "type": "text"},
         {"name": "path", "type": "text"},
-        {"name": "language", "type": "text"}
+        {"name": "language", "type": "text"},
+        {"name": "part", "type": {"optional": "text"}},
+        {"name": "is_test", "type": "bool"}
       ]
     },
     {
@@ -176,7 +185,7 @@
   "requires": [
     {
       "component": "shell-exchange",
-      "rationale": "Read the test path conventions shipped with Core; architect approved shell components, December 2026.",
+      "rationale": "Read the test path conventions and the source suffixes shipped with Core; architect approved shell components, December 2026.",
       "decided_by": "agent",
       "through": ["frame.schema_file"],
       "uses": [{"type": "RelationKind", "members": ["IMPORT", "IMPORT_SITE", "REQUIRES"]}]
