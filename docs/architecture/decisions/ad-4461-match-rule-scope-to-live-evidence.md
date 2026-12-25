@@ -125,3 +125,24 @@ incomplete replies in `producer_tests.rs` and `test_cli_java_imports.py`.
 `test_cli_java_parts.py` checks ambiguity, absence and independent rules
 in both part orders.
 `project_detect_tests.rs` changes a workspace between passes.
+
+## Amendment: written types and component rules (#3118)
+
+An import of a member type, a static import and a type written in full now
+link to the top-level type that they name. The link needs one selected file
+that declares the name, and no gap in the package that can hide a second one.
+A type written in full needs more: no import on demand in the file, and no
+name of the file or project type that is equal to the first part of the
+written name (JLS 6.4.2). An expression keeps its gap, because a variable
+can hide the package. Before, all these forms left a gap.
+
+`complete_requires`, `interface_boundary`, `sibling_isolation` and
+`no_component_cycles` accept a scan that reads direct imports only. A written
+import can break them, so FAIL is possible. Such a scan proves no closure, so
+they stay UNKNOWN without a violation. A `required` grant without an observed
+use is UNKNOWN too. Core and Eval decide this by the evidence class, not by
+the language.
+
+Limit: a library supertype can hold a member type with the name of the first
+package part, for example a type `com`. The scan does not see it, and the link
+is then wrong. No such case is in jsoup or `rd-lib-common`.

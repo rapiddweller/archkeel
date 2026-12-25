@@ -37,7 +37,8 @@ fn rule_support_matches_the_public_catalog() {
     // CLI baseline e52989a0, plus direct Java imports. Independent of admission.
     let languages = ["python", "dart", "typescript", "rust", "java", "kotlin"];
     let inventory = [Yes, Yes, Yes, Yes, No, No];
-    let graph = [Yes, Yes, Yes, Compiler, No, No];
+    let graph = [Yes, Yes, Yes, Compiler, Direct, No];
+    let symbols = [Yes, Yes, Yes, Compiler, No, No];
     let expected = [
         (RuleKind::Limit, [Yes; 6]),
         (
@@ -45,17 +46,17 @@ fn rule_support_matches_the_public_catalog() {
             [Yes, Modules, Modules, Compiler, Direct, No],
         ),
         (RuleKind::ForbiddenConstruct, [Yes, No, No, No, No, No]),
-        (RuleKind::ExternalDependencyScope, graph),
+        (RuleKind::ExternalDependencyScope, symbols),
         (RuleKind::CompleteAssignment, inventory),
         (RuleKind::RootLayout, inventory),
-        (RuleKind::CompleteExternalScope, graph),
+        (RuleKind::CompleteExternalScope, symbols),
         (RuleKind::CompleteRequires, graph),
         (RuleKind::LayerOrder, inventory),
         (RuleKind::NoComponentCycles, graph),
         (RuleKind::InterfaceBoundary, graph),
         (RuleKind::SiblingIsolation, graph),
         (RuleKind::UnusedPublic, [Yes, No, Yes, Compiler, No, No]),
-        (RuleKind::SignatureConformity, graph),
+        (RuleKind::SignatureConformity, symbols),
     ];
     let catalog = Catalog::new();
     assert_eq!(catalog.languages, languages);

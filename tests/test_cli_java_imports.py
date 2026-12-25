@@ -73,7 +73,7 @@ def project(
         ("import shop.stock.Stock;\n// other\rclass Hidden {}", "FAIL"),
         ("import shop.stock.*;", "UNKNOWN"),
         ("import shop./* comment */stock.Stock;", "UNKNOWN"),
-        ("import static shop.stock.Stock.value;", "UNKNOWN"),
+        ("import static shop.stock.Stock.value;", "FAIL"),
         ("import shop.stock.Missing;", "UNKNOWN"),
         ("import java.util.List;", "UNKNOWN"),
         (r"// \u000a import shop.stock.Stock;", "UNKNOWN"),
@@ -107,22 +107,30 @@ def test_direct_imports(release_core: Path, tmp_path: Path, directive: str, expe
 
 
 @pytest.mark.parametrize(
-    "order_source",
+    ("order_source", "expected"),
     [
-        "class Order { Object s = new shop.stock.Stock(); }",
-        "class Order { shop.stock.Stock s; }",
-        "class Order extends shop.stock.Stock {}",
-        "class Order { void f() { shop.stock.Stock.create(); } }",
-        "@shop.stock.Stock class Order {}",
+        ("class Order { Object s = new shop.stock.Stock(); }", "FAIL"),
+        ("class Order { shop.stock.Stock s; }", "FAIL"),
+        ("class Order extends shop.stock.Stock {}", "FAIL"),
+        # A variable can hide the package in an expression.
+        ("class Order { void f() { shop.stock.Stock.create(); } }", "UNKNOWN"),
+        ("@shop.stock.Stock class Order {}", "FAIL"),
     ],
 )
 @pytest.mark.parametrize("directive", ["", "import shop.api.Catalog;"])
 def test_a_qualified_use_needs_no_import(
-    release_core: Path, tmp_path: Path, directive: str, order_source: str
+    release_core: Path, tmp_path: Path, directive: str, order_source: str, expected: str
 ) -> None:
     project(tmp_path, directive, order_source=order_source)
     frame = json.loads(command(release_core, tmp_path, "--json").stdout)["frame"]
-    assert frame["rules"]["BOUNDARY"][1] == "UNKNOWN"
+    assert frame["rules"]["BOUNDARY"][1] == expected
+    if expected == "FAIL":
+        (detail,) = frame["details"]["BOUNDARY"]
+        (site,) = detail["evidence"]
+        where = frame["locations"][site]
+        assert (where["path"], where["line"]) == ("src/orders/Order.java", 3)
+        assert detail["target"] == "shop.stock.Stock"
+        return
     assert any(
         "shop.stock.Stock" in gap["reason"]
         and site["path"] == "src/orders/Order.java"
@@ -169,14 +177,14 @@ DEPENDENCY, DECLARATION = "collection_gap", "exception_gap"
         (
             "interface Order { shop.stock.Stock value(); }",
             {"Order", "Order.value"},
-            {(DEPENDENCY, 18)},
-            "UNKNOWN",
+            set(),
+            "FAIL",
         ),
         (
             "class Order { Order() { new shop.stock.Stock(); } }",
             {"Order", "Order.Order"},
-            {(DEPENDENCY, 28)},
-            "UNKNOWN",
+            set(),
+            "FAIL",
         ),
         (
             "interface Order { void broken( }",
@@ -236,9 +244,14 @@ def test_each_unproved_directive_and_parser_error_has_its_own_site(
     second = "import shop.stock.*;"
     project(tmp_path, f"{first}\n{second}\nclass Broken {{ void f( }}")
     frame = json.loads(command(release_core, tmp_path, "--json").stdout)["frame"]
-    assert frame["rules"]["BOUNDARY"][1] == "UNKNOWN"
+    assert frame["rules"]["BOUNDARY"][1] == "FAIL"
     gaps = frame["verification"]["gaps"]
-    for line, written in [(2, first), (3, second), (4, "Parser recovery")]:
+    # The static import names one file, so it is the violation and no gap.
+    (detail,) = frame["details"]["BOUNDARY"]
+    (site,) = detail["evidence"]
+    assert (frame["locations"][site]["line"], detail["target"]) == (2, "shop.stock.Stock")
+    assert not any(first in gap["reason"] for gap in gaps)
+    for line, written in [(3, second), (4, "Parser recovery")]:
         assert any(
             written in gap["reason"] and site["line"] == line
             for gap in gaps
