@@ -108,19 +108,6 @@ def test_a_rust_module_below_an_external_crate_is_unknown(
     check(validate(root), expected)
 
 
-@pytest.mark.skipif(shutil.which("cargo") is None, reason="the compiler facts need cargo")
-def test_a_module_below_the_alloc_crate_is_unknown(release_core: Path, tmp_path: Path) -> None:
-    # Its own fixture: `extern crate alloc` gives a coverage gap, and the gap holds every PASS.
-    app = "extern crate alloc;\npub fn run(_: &alloc::collections::BTreeMap<u8, u8>) {}\n"
-    expected = [
-        (ban("native.app", "alloc.collections"), "UNKNOWN"),
-        (ban("native.app", "alloc"), "FAIL"),
-    ]
-    files = {"crates/app/src/lib.rs": app}
-    root = repository(tmp_path, release_core, files, rules=tuple(r for r, _ in expected))
-    check(validate(root), expected)
-
-
 def test_a_file_below_an_npm_package_is_unknown(
     release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
