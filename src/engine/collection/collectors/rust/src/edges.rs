@@ -377,7 +377,6 @@ fn bound_crate_path(
                 root: names[0].clone(),
                 names,
                 via: crate::scan::Via::Path,
-                plain: false,
                 ..reference.clone()
             };
             Some((full, named))
@@ -411,12 +410,6 @@ fn record(
         target_package: PackageName::new(target_package),
         specifier: Some(reference.path.clone()),
         module_level_import: true,
-        written_binding: match target {
-            Target::Local { module: to, .. } => {
-                index.and_then(|index| index.written_route(module, reference, to.as_str()))
-            }
-            _ => None,
-        },
         ..ImportData::statement()
     };
     let subjects = vec![module.to_owned(), target_module.to_owned()];

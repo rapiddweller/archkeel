@@ -50,7 +50,7 @@ from the open snapshot.
   declarations and the parser requirements still apply.
 - **Without target symbol** means the profile refuses a rule that sets `target_symbol` to a name.
 - **Compiler facts required** means that a PASS needs compiler facts. Without them the rule stays UNKNOWN.
-  For Rust, a written import can still give FAIL for `forbidden_dependency`, `sibling_isolation`,
+  For Rust, a written import inside one crate can still give FAIL for `forbidden_dependency`, `sibling_isolation`,
   `no_component_cycles` and `complete_requires`
   ([AD-3426](architecture/decisions/ad-3426-one-path-for-the-compiler-evidence-of-a-rust-scan.md)).
 - **Refused** means the profile does not admit the rule kind.

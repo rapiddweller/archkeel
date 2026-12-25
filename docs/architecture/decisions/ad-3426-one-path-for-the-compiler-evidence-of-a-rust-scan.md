@@ -52,21 +52,9 @@ The Rust collector states the proof in `written_binding`. A written import is pr
 - it is a `use` leaf or a path in plain code, not in the tokens or the body of a macro;
 - no attribute on it, on its item, on its module or on the target module can remove or rewrite it;
 - it is no re-export, and its names lead to the target through `mod` declarations alone;
-- for another crate, its first name can only mean the dependency (see below).
+- it starts with `crate`, `self` or `super`.
 
-A path into another crate is proven only when all of these conditions hold:
-
-- the package has edition 2018 or later;
-- the path is a `use` path, or it starts with `::`;
-- the manifest gives that first name to the target crate;
-- neither the file nor the root file of the Cargo target declares or imports that name.
-
-From edition 2018 on, only two things can redirect such a path without a compile error: a written item
-of the file, and an `extern crate … as` in the crate root. A glob, a macro, a derive or an `include!`
-that brings the same name is a compile error (E0659), and a generic parameter cannot start such a path.
-A path in code, such as `dep::make()`, gives no verdict, because a generic parameter or a macro can
-own its first name. On ArchKeel the rule proves 3,309 of the 4,030 written module pairs.
-
+A path into another crate gives no verdict: its first name alone does not prove which crate it means.
 Each other written import stays without a verdict. A `requires` entry leaves the decision to the
 compiler, because only the compiler binds the used item. `interface_boundary` stays UNKNOWN for the
 same reason. A private `use` in a parent module gives the parent, as the compiler does (#3121).
