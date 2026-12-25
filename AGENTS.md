@@ -155,7 +155,7 @@ For Q20, distinguish truncated results (`delivered < total` or `truncated: true`
   does an installed dependency solve it; can the requirement be simpler; only then write the minimum new code.
   Fix a type at its source, not with a cast. Do not drive control flow with strings or `getattr`. Write no wrapper that only renames. A comment says why, never what.
 - Before you write a generic technical capability (parsing, module resolution, graph algorithms, schema validation, layout, a test runner),
-  evaluate established deterministic tools. Answer the four questions of [AD-3245](docs/architecture/decisions/ad-3245-evaluate-existing-tools-before-building-generic-capability.md) in the PR text.
+  evaluate established deterministic tools, also those not installed yet. Answer the four questions of [AD-3245](docs/architecture/decisions/ad-3245-evaluate-existing-tools-before-building-generic-capability.md) in the PR text.
   ArchKeel owns the architecture semantics: FACTS, Model, Contract, Eval, Store. An independent tool can be a test oracle, never a second source of truth.
 - Measure first, guess never. A guess is an UNKNOWN, never a PASS. The core decides a verdict, not the agent.
 - Written dependencies, runtime choices and missing evidence are different facts. Retain all sites. Do not infer independence from a missing target.
@@ -175,7 +175,7 @@ For Q20, distinguish truncated results (`delivered < total` or `truncated: true`
 - When in doubt, decide for explicit interfaces, encapsulated implementations, dependency direction from the outside
   in, and composition at one root for each launch (CLI, MCP, browser page, worker). Rank options by extensibility,
   maintainability and scalability, after correctness and simplicity. Use the idioms of each language: a typed function,
-  a concrete type, an enum or a small interface owned by the caller can be the port. Keep types with their owner.
+  a concrete type, an enum or a small interface owned by the caller can be the port. Not every class needs an interface. Keep types with their owner, not in one global module.
   Split a file only at a responsibility seam ([AD-4](docs/architecture/decisions/ad-04-module-length-alone-does-not-justify-a-split.md)).
 - A change that can enable a PASS lists the counter-examples that it tried, and the review adds its own.
   The full rule is in [CONTRIBUTING.md](CONTRIBUTING.md#counter-examples-for-a-pass), merge rule 1.
