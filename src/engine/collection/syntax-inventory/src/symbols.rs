@@ -12,10 +12,10 @@ use archkeel_facts::ids::{FactId, ModuleName, PackageName};
 use archkeel_facts::nested::{MemberInventory, VisibilityDetail};
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::{
-    Area, ClassKind, ExceptionName, InventoryStatus, MemberKind, Status, SymbolCategory,
+    Area, ExceptionName, InventoryStatus, MemberKind, MethodKind, Status, SymbolCategory,
 };
 use archkeel_facts::{CallFact, GapFact, Record, SymbolFact};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Default)]
 pub(super) struct Inventory {
@@ -25,6 +25,8 @@ pub(super) struct Inventory {
     /// Present only when the request collects for the code index (AD-4465).
     pub(super) calls: Option<Vec<Record<CallFact>>>,
     pub(super) gaps: Vec<Record<GapFact>>,
+    /// The declaration gaps so far. Parser recovery can repeat one at the same place.
+    pub(super) declaration_gaps: BTreeSet<String>,
     pub(super) evidence: BTreeMap<String, Evidence>,
     /// The files that the scope leaves out on purpose.
     pub(super) excluded: Vec<ExcludedSource>,
@@ -64,6 +66,13 @@ fn anchor(
 impl Inventory {
     fn declaration_gap(&mut self, path: &str, evidence: Evidence, symbols_in: Option<&str>) {
         let (line, col) = (evidence.line, evidence.column);
+        let mut place = vec![Part::Text(path), Part::Number(line), Part::Number(col)];
+        // A gap that withholds symbols only must not stand for one without a limit.
+        place.extend(symbols_in.map(Part::Text));
+        let id = stable_id("COVERAGE", &place);
+        if !self.declaration_gaps.insert(id.clone()) {
+            return;
+        }
         let cited = super::cite(&mut self.evidence, evidence);
         let mut data = GapData::at("", "");
         data.reason = None;
@@ -80,10 +89,7 @@ impl Inventory {
             None => "The parser recovered or the declaration has no supported owner".into(),
         });
         self.gaps.push(Record::linked_gap(
-            FactId::new(stable_id(
-                "COVERAGE",
-                &[Part::Text(path), Part::Number(line), Part::Number(col)],
-            )),
+            FactId::new(id),
             Area::AnalysisCoverage,
             format!("{path}:{line} incomplete declaration"),
             vec![format!("{path}:{line}")],
@@ -122,8 +128,8 @@ impl Inventory {
         None
     }
 
-    /// Keep a written call for the code index. A call in a published function
-    /// or method names it. Any other call belongs to its module.
+    /// Keep a written call for the code index. A call in a published function,
+    /// method or constructor names it. Any other call belongs to its module.
     fn call(
         &mut self,
         (path, module, text): (&str, &str, &str),
@@ -190,15 +196,17 @@ impl Inventory {
         starts.extend(text.match_indices('\n').map(|(i, _)| i + 1));
         let mut methods = BTreeMap::<usize, Vec<FactId>>::new();
         for site in &sites {
-            if let Declaration::Method { name, owner } = site {
+            if let Declaration::Method { name, owner } | Declaration::Constructor { name, owner } =
+                site
+            {
                 methods
                     .entry(owner.start)
                     .or_default()
                     .push(identity(path, name.start));
             }
         }
-        // A caller always precedes its calls in source order.
-        let mut callables = BTreeMap::<usize, (FactId, String)>::new();
+        // An owner or a caller always precedes its members or calls in source order.
+        let mut published = BTreeMap::<usize, (FactId, String)>::new();
         for site in sites {
             let range = match &site {
                 Declaration::ModuleName(name) => {
@@ -212,8 +220,9 @@ impl Inventory {
                 Declaration::Import(name)
                 | Declaration::ImportGap(name, _)
                 | Declaration::ImplicitName(name, _)
-                | Declaration::Class(name)
+                | Declaration::Class { name, .. }
                 | Declaration::Method { name, .. }
+                | Declaration::Constructor { name, .. }
                 | Declaration::Function(name)
                 | Declaration::Call { callee: name, .. }
                 | Declaration::SymbolGap(name)
@@ -222,7 +231,7 @@ impl Inventory {
             let offset = range.start;
             let name = text.get(range.clone()).ok_or("invalid declaration span")?;
             if let Declaration::Call { site, caller, .. } = &site {
-                let caller = caller.as_ref().and_then(|at| callables.get(&at.start));
+                let caller = caller.as_ref().and_then(|at| published.get(&at.start));
                 self.call((path, module, text), &starts, name, caller, site)?;
                 continue;
             }
@@ -231,14 +240,17 @@ impl Inventory {
                 continue;
             };
             let cited = super::cite(&mut self.evidence, evidence);
-            let (parent, lexical_parent_id) =
-                if let Declaration::Method { owner: range, .. } = &site {
-                    let id = identity(path, range.start);
-                    let owner = text.get(range.clone()).ok_or("invalid class span")?;
-                    (Some(format!("{module}.{owner}")), Some(id))
-                } else {
-                    (None, None)
-                };
+            let owner = match &site {
+                Declaration::Class { owner, .. } => owner.as_ref(),
+                Declaration::Method { owner, .. } | Declaration::Constructor { owner, .. } => {
+                    Some(owner)
+                }
+                _ => None,
+            };
+            let (lexical_parent_id, parent) = owner
+                .map(|at| published.get(&at.start).cloned().ok_or("unknown owner"))
+                .transpose()?
+                .unzip();
             let qualified = format!("{}.{name}", parent.as_deref().unwrap_or(module));
             let header = Declared {
                 module: ModuleName::new(module),
@@ -254,9 +266,7 @@ impl Inventory {
                     spelling: name.to_owned(),
                 },
             };
-            if !matches!(site, Declaration::Class(_)) {
-                callables.insert(offset, (identity(path, offset), qualified.clone()));
-            }
+            published.insert(offset, (identity(path, offset), qualified.clone()));
             let data = symbol(path, site, header, methods.remove(&offset), test);
             self.symbols.push(Record::fact(
                 identity(path, offset),
@@ -278,8 +288,8 @@ fn symbol(
     mut method_ids: Option<Vec<FactId>>,
     test: bool,
 ) -> SymbolFact {
-    if matches!(site, Declaration::Class(_)) {
-        let mut class = ClassData::declared(header, ClassKind::Class);
+    if let Declaration::Class { kind, .. } = site {
+        let mut class = ClassData::declared(header, kind);
         class.source_file = Some(path.to_owned());
         class.class_header_static = false;
         class.source_member_binding_static = false;
@@ -299,11 +309,14 @@ fn symbol(
             .collect();
         SymbolFact::Class(class)
     } else {
-        let mut callable = CallableData::declared(header, None);
+        // The grammar does not say how a method binds. Only a constructor is certain.
+        let constructor = matches!(site, Declaration::Constructor { .. });
+        let mut callable =
+            CallableData::declared(header, constructor.then_some(MethodKind::Constructor));
         callable.source_file = Some(path.to_owned());
         // A definition of a test source is test code, so `code_search scope=tests` finds it.
         callable.is_test = test.then_some(true);
-        if matches!(site, Declaration::Method { .. }) {
+        if constructor || matches!(site, Declaration::Method { .. }) {
             callable.symbol_category = SymbolCategory::Method;
             SymbolFact::Method(callable)
         } else {

@@ -8,6 +8,7 @@ use std::ops::Range;
 
 use archkeel_facts::envelope::{CollectorFailure, Reply};
 use archkeel_facts::request::JavaRequest;
+use archkeel_facts::vocab::ClassKind;
 use archkeel_syntax_inventory::Declaration as Item;
 use tree_sitter::{Node, Parser, Tree};
 
@@ -43,7 +44,7 @@ pub enum Kind {
     Enum,
     /// An annotation type.
     Annotation,
-    /// A method declaration.
+    /// A method declaration, or an element of an annotation type.
     Method,
     /// An ordinary or compact constructor declaration.
     Constructor,
@@ -190,7 +191,7 @@ fn named_kind(kind: &str) -> Option<Kind> {
         "record_declaration" => Kind::Record,
         "enum_declaration" => Kind::Enum,
         "annotation_type_declaration" => Kind::Annotation,
-        "method_declaration" => Kind::Method,
+        "method_declaration" | "annotation_type_element_declaration" => Kind::Method,
         "constructor_declaration" | "compact_constructor_declaration" => Kind::Constructor,
         "method_invocation" => Kind::Call,
         _ => return None,
@@ -253,12 +254,12 @@ fn without_type_arguments(node: Node<'_>) -> Option<Range<usize>> {
         .map(|bare| bare.byte_range())
 }
 
-/// A region that can own methods or calls.
+/// A region that can own declarations or calls.
 struct Scope {
     end: usize,
-    /// The class that owns the methods written here.
+    /// The published type that owns the members written here.
     owner: Option<Range<usize>>,
-    /// The published method that the calls written here name.
+    /// The published method or constructor that the calls written here name.
     caller: Option<Range<usize>>,
 }
 
@@ -279,18 +280,48 @@ fn leave_and_enter(scopes: &mut Vec<Scope>, node: Node<'_>) {
     {
         scopes.pop();
     }
-    // The body of an anonymous class is no part of the method around it.
-    if node.kind() == "class_body"
-        && node
-            .parent()
-            .is_some_and(|parent| parent.kind() == "object_creation_expression")
-    {
-        scopes.push(Scope::closed(node.end_byte()));
+    let end = node.end_byte();
+    match node.kind() {
+        // The body of an anonymous class or an enum constant is no part of the code around it.
+        "class_body"
+            if node.parent().is_some_and(|parent| {
+                matches!(
+                    parent.kind(),
+                    "object_creation_expression" | "enum_constant"
+                )
+            }) =>
+        {
+            scopes.push(Scope::closed(end));
+        }
+        // A type in an initializer or a lambda is local, not a member of the type around it.
+        "block" | "switch_block" if scopes.last().is_some_and(|scope| scope.owner.is_some()) => {
+            scopes.push(Scope::closed(end));
+        }
+        _ => {}
     }
 }
 
-/// Publish a method of a supported class. Only such a method is the caller of its calls.
-fn method(scopes: &mut Vec<Scope>, name: Range<usize>, end: usize) -> Item {
+/// Publish a top-level type or a member type. No other file can name a local type.
+fn class(scopes: &mut Vec<Scope>, name: Range<usize>, end: usize, kind: ClassKind) -> Item {
+    let owner = scopes.last().map(|scope| scope.owner.clone());
+    if owner == Some(None) {
+        scopes.push(Scope::closed(end));
+        return Item::SymbolGap(name);
+    }
+    scopes.push(Scope {
+        end,
+        owner: Some(name.clone()),
+        caller: None,
+    });
+    Item::Class {
+        name,
+        kind,
+        owner: owner.flatten(),
+    }
+}
+
+/// Enter a member and return its published type. Only a member of one is the caller of its calls.
+fn member(scopes: &mut Vec<Scope>, name: &Range<usize>, end: usize) -> Option<Range<usize>> {
     let owner = scopes.last().and_then(|scope| scope.owner.clone());
     let caller = owner.is_some().then(|| name.clone());
     scopes.push(Scope {
@@ -298,10 +329,7 @@ fn method(scopes: &mut Vec<Scope>, name: Range<usize>, end: usize) -> Item {
         owner: None,
         caller,
     });
-    match owner {
-        Some(owner) => Item::Method { name, owner },
-        None => Item::SymbolGap(name),
-    }
+    owner
 }
 
 fn declarations(source: &str) -> Result<Vec<Item>, String> {
@@ -321,7 +349,6 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
     }
     let intact = |end| uncertain.is_none_or(|offset| end <= offset);
     let mut package = None;
-    // A nested type or anonymous class must not contribute methods to the enclosing class.
     let mut scopes: Vec<Scope> = Vec::new();
     walk(&tree, |node| {
         if node.is_error() || node.is_missing() {
@@ -352,23 +379,21 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
             )));
         }
         match site.kind {
-            Kind::Class if scopes.is_empty() => {
-                scopes.push(Scope {
-                    end,
-                    owner: Some(name.clone()),
-                    caller: None,
-                });
-                result.push(Item::Class(name));
+            Kind::Class | Kind::Record => {
+                result.push(class(&mut scopes, name, end, ClassKind::Class));
             }
-            Kind::Method => result.push(method(&mut scopes, name, end)),
-            Kind::Class
-            | Kind::Interface
-            | Kind::Record
-            | Kind::Enum
-            | Kind::Annotation
-            | Kind::Constructor => {
-                result.push(Item::SymbolGap(name));
-                scopes.push(Scope::closed(end));
+            Kind::Interface | Kind::Annotation => {
+                result.push(class(&mut scopes, name, end, ClassKind::Protocol));
+            }
+            Kind::Enum => result.push(class(&mut scopes, name, end, ClassKind::Enum)),
+            Kind::Method | Kind::Constructor => {
+                result.push(match member(&mut scopes, &name, end) {
+                    Some(owner) if site.kind == Kind::Constructor => {
+                        Item::Constructor { name, owner }
+                    }
+                    Some(owner) => Item::Method { name, owner },
+                    None => Item::SymbolGap(name),
+                });
             }
             Kind::Call | Kind::ConstructorCall => result.push(Item::Call {
                 callee: match site.kind {
@@ -407,69 +432,5 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn flat_inventory_does_not_attribute_nested_methods_to_an_outer_class() {
-        let source = "class A { class B { void nested() {} } void direct() {} }";
-        let items = declarations(source).unwrap();
-        assert!(
-            matches!(items.as_slice(),
-                [Item::ModuleName(module), Item::Class(class), Item::SymbolGap(nested_class), Item::SymbolGap(nested_method), Item::Method { name, owner }]
-                if module == "A" && &source[class.clone()] == "A" && owner == class && &source[name.clone()] == "direct"
-                && &source[nested_class.clone()] == "B" && &source[nested_method.clone()] == "nested"
-            ),
-            "{items:?}"
-        );
-    }
-
-    #[test]
-    fn calls_name_only_the_published_method_around_them() {
-        let source = "class A { int f = field(); A() { ctor(); } void m() { x.a().b(); run(() -> lambda()); \
-            new B(arg()) { int v = anonymous(); void n() { inner(); } }; after(); } \
-            void o() { class L { void p() { local(); } } } }";
-        let calls: Vec<_> = declarations(source)
-            .unwrap()
-            .into_iter()
-            .filter_map(|item| match item {
-                Item::Call { callee, caller, .. } => {
-                    Some((&source[callee], caller.map(|name| &source[name])))
-                }
-                _ => None,
-            })
-            .collect();
-        let m = Some("m");
-        assert_eq!(
-            calls,
-            [
-                ("field", None),
-                ("ctor", None),
-                ("x.a().b", m),
-                ("x.a", m),
-                ("run", m),
-                ("lambda", m),
-                ("B", m),
-                ("arg", m),
-                ("anonymous", None),
-                ("inner", None),
-                ("after", m),
-                ("local", None),
-            ]
-        );
-    }
-
-    #[test]
-    fn a_created_type_is_named_without_its_type_arguments() {
-        let source = "class A { void m() { new ArrayList<String>(); new a.b.C<>(); } }";
-        let callees: Vec<_> = declarations(source)
-            .unwrap()
-            .into_iter()
-            .filter_map(|item| match item {
-                Item::Call { callee, .. } => Some(&source[callee]),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(callees, ["ArrayList", "a.b.C"]);
-    }
-}
+#[path = "../tests/unit/lib_tests.rs"]
+mod tests;

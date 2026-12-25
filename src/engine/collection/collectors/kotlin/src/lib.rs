@@ -11,6 +11,7 @@
 
 use archkeel_facts::envelope::{CollectorFailure, Reply};
 use archkeel_facts::request::KotlinRequest;
+use archkeel_facts::vocab::ClassKind;
 use archkeel_syntax_inventory::Declaration as Item;
 use std::ops::Range;
 use tree_sitter::{Node, Parser};
@@ -277,7 +278,11 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
             continue;
         }
         result.push(match (kind, site.enclosing) {
-            (Declaration::Class, None) => Item::Class(name),
+            (Declaration::Class, None) => Item::Class {
+                name,
+                kind: ClassKind::Class,
+                owner: None,
+            },
             (Declaration::Function, None) => Item::Function(name),
             (Declaration::Function, Some(index)) => match sites.get(index) {
                 Some(Site {

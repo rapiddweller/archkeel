@@ -13,10 +13,13 @@
   "requires": [
     {
       "component": "native-facts",
-      "rationale": "Pass the Kotlin request and return the typed reply or failure (AD-4453).",
+      "rationale": "Pass the Kotlin request and return the typed reply or failure (AD-4453). State the kind of each written type.",
       "decided_by": "agent",
       "through": [],
-      "types": ["KotlinRequest", "Reply", "CollectorFailure"]
+      "types": ["KotlinRequest", "Reply", "CollectorFailure"],
+      "uses": [
+        {"type": "ClassKind", "members": ["Class"]}
+      ]
     },
     {
       "component": "native-syntax-inventory",

@@ -71,6 +71,8 @@ impl Imports {
     ) -> (Vec<Record<ImportFact>>, Vec<Target>) {
         let mut records = Vec::new();
         let mut targets = Vec::new();
+        // Parser recovery can repeat a gap at the same place.
+        let mut seen = BTreeSet::new();
         let incomplete = |package: &str| {
             !names.incomplete_packages.is_empty()
                 && (names.incomplete_packages.contains(&None)
@@ -87,7 +89,9 @@ impl Imports {
             let module = match &reference {
                 Reference::Import(name) => name.as_str(),
                 Reference::Gap(reason) => {
-                    gaps.push(import_gap(&source, &super::cite(sites, evidence), reason));
+                    let site = super::cite(sites, evidence);
+                    let first = seen.insert((site.as_str().to_owned(), reason.clone()));
+                    gaps.extend(first.then(|| import_gap(&source, &site, reason)));
                     continue;
                 }
                 // A package can span scan parts. File paths do not prove package membership.

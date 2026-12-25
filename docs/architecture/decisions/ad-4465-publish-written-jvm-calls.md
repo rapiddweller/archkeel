@@ -54,7 +54,7 @@ Base from 0.58 s and 410 MiB to 1.07 s and 920 MiB.
 ## Limits
 
 - Java method references and enum constants with arguments are not calls.
-- A Java constructor is not a published symbol. Its calls belong to the module.
+- Calls in a Java field, an initializer block, an anonymous class or a local class belong to the module.
 - Calls in a Kotlin secondary constructor, `init` block, getter or local function also belong
   to the module.
 - An explicit Java method type argument stays in the callee (`x.<T>f`). The callee is one
@@ -67,3 +67,30 @@ Base from 0.58 s and 410 MiB to 1.07 s and 920 MiB.
 `tests/test_cli_jvm_written_calls.py` publishes a verification store with and without the code
 index: the Base store is the same, and only the code store holds calls. The unit tests of both
 collectors check the callee and the caller.
+
+## Amendment: publish each named Java definition
+
+**Status.** Proposal (#3098).
+
+The Java collector published only top-level classes and their methods. On jsoup `5e3c2843` this is
+1,539 of 2,518 written definitions, and `Connection` was not found. The parser already saw the other
+types. No recorded reason excluded them.
+
+- The Java collector reports each named type inside named types at any depth, its methods and its
+  constructors. An element of an annotation type is a method. Each overload is one definition.
+- A constructor has the method kind `constructor`, as in Python and TypeScript.
+- Each member names its enclosing type (`parent` and `lexical_parent_id`). A call resolver reads both.
+- An interface and an annotation type have the class kind `protocol`, as a TypeScript interface and
+  a Rust trait. A record has the kind `class`. Both kinds exist in FACTS. Its contract
+  now declares them and the method kind `constructor`.
+- A call in a constructor names the constructor.
+- Local and anonymous types, and the methods of an enum constant body, keep their coverage gap.
+  No other file can name them.
+- With a missing closing brace, later members of the outer type can go to the nested type. The gap
+  is at the missing token. It shows in `coverage.collection_gaps`, not on the row of the member.
+- Two gaps at one place no longer refuse the scan. A symbol gap and a parser gap are both kept. An
+  equal gap is kept once.
+- Fields, enum constants and the generated members of a record or an enum are not published.
+
+No rule for Java reads a symbol: Admission accepts only file limits and direct module bans. A new
+definition changes no verdict. `tests/test_cli_java_definitions.py` holds the counter-examples.

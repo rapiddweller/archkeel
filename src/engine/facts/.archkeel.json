@@ -2759,7 +2759,7 @@
       "kind": "enumeration",
       "name": "ClassKind",
       "binding": "native.archkeel_facts.vocab:ClassKind",
-      "values": ["Class", "Mixin"]
+      "values": ["Class", "Enum", "Protocol", "Mixin"]
     },
     {
       "kind": "enumeration",
@@ -5032,9 +5032,10 @@
       "values": ["Attribute", "Method"]
     },
     {
-      "kind": "opaque",
+      "kind": "enumeration",
       "name": "MethodKind",
-      "binding": "native.archkeel_facts.vocab:MethodKind"
+      "binding": "native.archkeel_facts.vocab:MethodKind",
+      "values": ["Constructor"]
     },
     {
       "kind": "opaque",
