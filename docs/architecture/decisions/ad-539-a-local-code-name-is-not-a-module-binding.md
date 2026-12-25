@@ -11,7 +11,7 @@ The import bindings are collected for the whole file. A binding in another scope
 cause a false gap. This conservative limit needs the scope facts before the gap can be removed.
 The collector does not follow a value from an unknown object: `code = provider.code;
 code.interact()` has no gap when `provider` is unknown. A forbidden dependency through that
-value can give PASS. This is an open false-PASS class, not an accepted limit.
+value can give PASS. [AD-4107](ad-4107-govern-structural-boundaries.md#amendment-what-a-pass-states) makes this a known limit, because the load happens at run time.
 
 ## Reason
 

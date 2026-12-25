@@ -29,7 +29,8 @@ same PASS (exit 0).
    breaks one condition is listed, not the whole directory. The open form: a bare import that a
    `node_modules` search resolves into a package whose code imports project source by a relative
    path. It gives PASS in the core and in 4.0.1, and `docs/known-limits.md` lists it as an open
-   false-PASS class. To list each package of each bare import would make every project UNKNOWN.
+   false-PASS class. [AD-4107](ad-4107-govern-structural-boundaries.md#amendment-what-a-pass-states) makes it a known limit, because the
+   import is not in a scanned file. To list each package of each bare import would make every project UNKNOWN.
 5. An unlisted package is skipped before the walk marks its real path as seen. So a link from an
    exempt name to project source does not hide the project source.
 6. A test source that a request with `exclude_test_sources = true` removes is not a gap (AD-313).

@@ -18,7 +18,7 @@ says what a PASS states. The forms below are outside that claim, so a rule can g
 | Form | What happens | Evidence |
 |---|---|---|
 | React: `iframe` (`src`, `srcDoc`), `object`, `embed`, `script` with `async`, `dangerouslySetInnerHTML`, these attributes in a spread, `createElement`, and a link with a named `target` or with `rel="opener"` | The browser loads a file outside the scan. Its code can change the page. No rule names the file. | [12 forms in Chromium](https://github.com/rapiddweller/archkeel/issues/2264#issuecomment-8057672134) |
-| Browser: page code that adds elements from a text, for example `insertAdjacentHTML` | The added element can load or run code. Some forms, for example `document.write`, are recognized and give UNKNOWN. | [What a user sees](https://github.com/rapiddweller/archkeel/issues/2264#issuecomment-8056014085) |
+| Browser: page code that adds elements from a text, for example `insertAdjacentHTML` | The added element can load or run code. Some forms, for example `document.write`, are recognized and give UNKNOWN. | [AD-4460, Limits](architecture/decisions/ad-4460-a-page-element-that-loads-another-document-holds-the-page.md#limits) |
 | Rust: `for`, `?` and `From::from(e)` run a trait implementation of a crate that the code does not name | A `forbidden_dependency` rule on that crate gives PASS. The compiler facts do not record these calls today. A later version can show them on request. | [#3059](https://github.com/rapiddweller/archkeel/issues/3059) |
 
 ## Supported projects on main
@@ -47,10 +47,10 @@ The issues record follow-up work for these findings.
 | Class | Plant | Result at `323f09881` | Follow-up issue |
 |---|---|---|---|
 | Rust field receiver | `p.f.m()`: an inherent method in the file of its type, called through a public field of a typed parameter; no edge and no gap (AD-418) | false PASS | [#1571](https://github.com/rapiddweller/archkeel/issues/1571) |
-| TypeScript DOM code | an `open` result, `document.open`, or a dynamic link and click | false PASS | [#1526](https://github.com/rapiddweller/archkeel/issues/1526) |
-| TypeScript prototype patch | replace `EventTarget.prototype.dispatchEvent`, then use it on `window` | false PASS | [#1527](https://github.com/rapiddweller/archkeel/issues/1527) |
+| TypeScript DOM code | an `open` result, `document.open`, or a dynamic link and click | PASS; [known limit](#outside-the-claim-of-a-pass) (recognized forms give UNKNOWN, AD-792) | [#1526](https://github.com/rapiddweller/archkeel/issues/1526) |
+| TypeScript prototype patch | replace `EventTarget.prototype.dispatchEvent`, then use it on `window` | PASS; [known limit](#outside-the-claim-of-a-pass) (recognized forms give UNKNOWN, AD-768) | [#1527](https://github.com/rapiddweller/archkeel/issues/1527) |
 | TypeScript unread source | imports in Vue, Svelte, Astro, MDX, inline HTML and `.es6` | false PASS | [#1528](https://github.com/rapiddweller/archkeel/issues/1528) |
-| TypeScript installed source | a package in `node_modules` imports project source | false PASS | [#1529](https://github.com/rapiddweller/archkeel/issues/1529) |
+| TypeScript installed source | a package in `node_modules` imports project source | PASS; [known limit](#outside-the-claim-of-a-pass) | [#1529](https://github.com/rapiddweller/archkeel/issues/1529) |
 | TypeScript page document created at run time | an inline page script `document.body.insertAdjacentHTML('beforeend', '<frame src="../outside.html">')`, where `outside.html` writes `parent.Math` (checked on main at `b3fab260f`, not at the audit base) | PASS; [known limit](#outside-the-claim-of-a-pass) | [#2264](https://github.com/rapiddweller/archkeel/issues/2264) |
 
 These tested forms no longer give a false PASS. The first ones were measured at the audit base;
@@ -158,8 +158,8 @@ The Python collector does not follow a value from an unknown object to a loader.
 a call of a method on an unknown value can load any module. A runner of the `code` module
 (`interact`, `InteractiveConsole`, `InteractiveInterpreter`) on a name `code`, on a name assigned
 from an attribute `code`, or on an attribute `code` of any value is a dynamic-import gap (AD-762).
-Any other method of an unknown value is not read; a forbidden dependency reached only through it can
-give PASS. This is a known limit (AD-4107). A call of a
+If another method of an unknown value loads a module at run time, a dependency that only this load makes can give PASS. This is a known limit (AD-4107). It does not cover
+a written call to a forbidden member. A call of a
 value that an import from outside the scan and the standard library gives, with a string that names
 a module of the scan, is a gap of the edges of its module (AD-760); a loader handed in as a
 parameter is the same known limit.
@@ -316,7 +316,9 @@ comprehension, or as a subscript read, is no gap. Comparisons keep the gap (AD-8
 
 **Runtime writes by outside Python files (#2174, P3, known limit, no rule).** Runtime writes by Python files outside the scan roots are not examined; ArchKeel checks the committed state.
 
-## Open false PASS, not accepted (Python `interface_boundary`, AD-504)
+## Known limits: run-time writes (Python `interface_boundary`, AD-504)
+
+The writes in the list below happen at run time. A form that gives PASS there is outside the claim of [AD-4107](architecture/decisions/ad-4107-govern-structural-boundaries.md#amendment-what-a-pass-states).
 
 A use of a name through a module object (`import app.lib` then `app.lib._priv.secret()`) is the
 import of that name: each attribute load through a module binding, and through each child module of
@@ -341,7 +343,9 @@ premise. 4.0.1 gives PASS for these forms too. Plants: `tests/python_interface_p
   A `sys.modules.get("text")` whose value is only compared with `is`/`is not` is a read, not a
   write (AD-1276, #2197); every other use of the table keeps the gap, a truth test too (it runs `__bool__`).
 
-## Open false PASS: a code object or a module name reached by a route that the collector does not read (Python, #1969, #1970)
+## Known limits: a code object or a module name reached by a route that the collector does not read (Python, #1969, #1970)
+
+These routes load or change code at run time. A route that gives PASS is outside the claim of [AD-4107](architecture/decisions/ad-4107-govern-structural-boundaries.md#amendment-what-a-pass-states).
 
 A code object lets code build a function that imports any module (`type(f)(code.replace(co_names=...), {})`).
 The collector gives a `dynamic_import` gap (a trojan horse site, AD-1053, AD-1058) for these routes:
@@ -358,7 +362,7 @@ Closed by AD-1096 (#1976): the module value of a literal import call (`import_mo
 
 Closed by AD-1095 (#1974, #1976 case 5): a string annotation is read as code, so `x: "__import__('app.lib')"` is a site for `typing.get_type_hints`, `typing.ForwardRef`, `inspect.signature(eval_str=True)` and `functools.singledispatch`. A string annotation without a hazard name (`"list[int]"`, `"Annotated[int, Field(gt=0)]"`) is no site.
 
-Still open:
+Known limits that remain:
 - A write of a literal dunder name (`setattr(K, '__call__', f)`, `K.__call__ = f`) gives no site (#1979). Do not clear a literal `__call__` read until #1979 is closed: `getattr(util.cProfile.run, '__call__')(...)` is a site only because of it.
 
 Closed by AD-1098 (#2016, #2024): a module that holds a hazard name is a site where it is read as a value: `return cProfile`, `same(dis)`, `util.c = cProfile`, `[cProfile]`, and `from app.util import cp as x` followed by `x.run(...)`.
@@ -680,7 +684,7 @@ A write through them (`top.x = 1`) publishes nothing, but it blocks each proof o
 A write `o.x = …` blocks the global `x` unless `o` is a local new value or the `this` of a
 constructor, a field or a static block. An unknown key on a window value, a window value that
 escapes, and code from a text block every global proof of the project.
-Open false PASS, not accepted (AD-460, AD-508): any alias of `location` or `open` (a navigation
+Known limits, because they are run-time changes (AD-4107, AD-460, AD-508): any alias of `location` or `open` (a navigation
 through an alias); a computed key
 in a pattern (`const { [k]: v } = e`); any global that navigates or opens (`open('', '_self')`,
 `document.open`); a destructured or aliased `setTimeout`; and DOM code from text outside the named

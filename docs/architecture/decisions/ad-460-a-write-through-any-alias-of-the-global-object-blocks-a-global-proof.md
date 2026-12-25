@@ -3,7 +3,6 @@
 Status: accepted. Part of #880. Refs #740.
 Amended by AD-508: the forms of the limits that need no value flow (a run-time key on `this` of a
 method, a run-time key call, a reflection, a navigation, a window pattern) are closed.
-Limited by [AD-4107](ad-4107-govern-structural-boundaries.md#amendment-what-a-pass-states): the open classes below are run-time changes, so they are known limits.
 
 ## Context
 
@@ -47,7 +46,8 @@ project. The rules add writes only. They create no publication, target or PASS m
 
 A denylist of global aliases grows with each plant, so named writes use the allowlist.
 An allowlist for unknown keys blocks each `map[k] = v` on a parameter. That blocks every project.
-A full value-flow analysis is out of scope. These open false PASS classes stay, not accepted:
+A full value-flow analysis is out of scope. Since 25 December 2026, [AD-4107](ad-4107-govern-structural-boundaries.md#amendment-what-a-pass-states) makes the classes below known limits, because they are run-time changes.
+These open false PASS classes stay, not accepted:
 a window value that reaches a computed write through a parameter, a call result or a property;
 an extracted class method that writes `this[k]`; a computed call with a key built at run time on
 a parameter, an import, a property or a global function (`Object[k](text)`); a reflection call

@@ -85,7 +85,7 @@ A false PASS destroys trust, so a PASS must be hard to get. A false FAIL or UNKN
 - A change **can enable a PASS** when, for some input, a rule result moves from FAIL or UNKNOWN to PASS. It also can when it removes a gap, an edge or a scanned file.
 - Such a change must list the **counter-examples** that the author tried. A counter-example is code that must break the PASS. The probe is the test file that holds it.
 - Each counter-example needs proof that its code runs (it compiles or executes on the target toolchain) and the result UNKNOWN or FAIL.
-- A counter-example that still gives PASS becomes a strict-xfail probe and a row in `docs/known-limits.md`. The PR text names it.
+- A counter-example inside the claim that still gives PASS becomes a strict-xfail probe and a row in `docs/known-limits.md`. The PR text names it.
 - The reviewer adds its own counter-examples. The author does not wait for them.
 - Only a change that moves a PASS to a FAIL or an UNKNOWN needs no list. A change that moves a FAIL to an UNKNOWN needs one: with a baseline an accepted UNKNOWN exits 0 and hides a real violation.
 - A false FAIL is a normal bug.
