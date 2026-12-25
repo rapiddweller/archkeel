@@ -16,7 +16,7 @@ use saphyr::Yaml;
 use super::index::Index;
 use super::package_map::Origin;
 use super::pubspec_keys::{declared, keys, yaml, yaml_keys, PubspecWords};
-use crate::discover::{pubspec_path, Discovery};
+use crate::discover::{pubspec_path, Discovery, PACKAGE_CONFIG, PUBSPEC_LOCK};
 use crate::module::is_identifier;
 
 /// The most members of a workspace above the package that the survey reads.
@@ -35,10 +35,10 @@ pub(super) fn workspace(
     if text.contains(['&', '*', '!', '\\']) || index.syntax.iter().any(Option::is_none) {
         return None;
     }
-    if source_tree.is_file("pubspec.lock")
-        || SourceTree::is_link(source_tree, "pubspec.lock")
-        || source_tree.is_file(".dart_tool/package_config.json")
-        || SourceTree::is_link(source_tree, ".dart_tool/package_config.json")
+    if source_tree.is_file(PUBSPEC_LOCK)
+        || SourceTree::is_link(source_tree, PUBSPEC_LOCK)
+        || source_tree.is_file(PACKAGE_CONFIG)
+        || SourceTree::is_link(source_tree, PACKAGE_CONFIG)
     {
         return None;
     }

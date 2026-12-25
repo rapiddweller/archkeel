@@ -23,7 +23,7 @@ pub(crate) fn run_roots(files: &[(&str, &str)], roots: &[&str]) -> Survey {
         "resolver": {"language": "dart"},
     });
     let request = crate::import_survey::reply::decode(request.to_string().as_bytes()).unwrap();
-    survey(&request, false).unwrap()
+    survey(&request, false, tree.listed_now()).unwrap()
 }
 
 fn run(files: &[(&str, &str)]) -> Survey {

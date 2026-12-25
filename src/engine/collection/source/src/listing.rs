@@ -20,6 +20,7 @@ use std::io::{Error, ErrorKind, Read};
 
 use super::{digest, ReadInput, SourceTree, MAX_FILE_BYTES};
 use crate::paths::{dirname, is_outside, join};
+use crate::read_scope::{can_be_directory, Listed, ReadScope};
 
 const MAX_LISTING_ENTRIES: usize = 1_000_000;
 
@@ -31,7 +32,8 @@ pub enum Entry {
     /// A directory.
     Directory,
     /// A symbolic link. `to_directory` is true when its target is a directory, so a walk can sort
-    /// the link with the directories or with the files, as `os.walk` does.
+    /// the link with the directories or with the files, as `os.walk` does. The name of the link
+    /// decides for a target outside the Git inventory, which is never looked up.
     Link {
         /// True when the target of the link is a directory.
         to_directory: bool,
@@ -127,7 +129,7 @@ impl SourceTree {
             if !self.scope.names(&join(rel, &name)) {
                 continue;
             }
-            let kind = match self.kind(rel, &entry) {
+            let kind = match self.kind(rel, &name, &entry) {
                 Ok(kind) => kind,
                 Err(message) => {
                     let child = join(rel, &name);
@@ -153,9 +155,11 @@ impl SourceTree {
         Some(entries)
     }
 
-    /// Whether `rel` is a symbolic link inside the source tree.
+    /// Whether `rel` is a symbolic link inside the source tree. A path outside the read scope
+    /// is not looked up on disk.
     pub fn is_link(&self, rel: &str) -> bool {
         !is_outside(rel)
+            && self.scope.names(rel)
             && fs::symlink_metadata(self.absolute(rel))
                 .is_ok_and(|found| found.file_type().is_symlink())
     }
@@ -171,6 +175,12 @@ impl SourceTree {
             parent => parent,
         };
         if !self.scope.names(rel) {
+            return None;
+        }
+        // Git lists a submodule as one path, so a file in it is walked and not listed.
+        if !self.scope.file(rel) {
+            self.problems
+                .insert(format!("Source outside the Git inventory: {rel}"));
             return None;
         }
         if is_outside(rel) || !self.walked.contains(parent) {
@@ -220,9 +230,23 @@ impl SourceTree {
         Some(raw)
     }
 
-    fn kind(&self, rel: &str, entry: &fs::DirEntry) -> Result<Entry, &'static str> {
+    /// Whether the target of the listed link `rel` is a directory, or can be one when the inventory
+    /// does not list it.
+    fn can_hold_sources(&self, rel: &str) -> bool {
+        match self.scope.resolve(&self.root, rel) {
+            Listed::Path(real) => self.absolute(&real).is_dir(),
+            Listed::Absent => false,
+            Listed::Unlisted | Listed::Escapes => can_be_directory(rel),
+        }
+    }
+
+    fn kind(&self, rel: &str, name: &str, entry: &fs::DirEntry) -> Result<Entry, &'static str> {
         let kind = entry.file_type().map_err(|_| "Unreadable source entry")?;
         if kind.is_symlink() {
+            if let ReadScope::Inventory(_) = self.scope {
+                let to_directory = self.can_hold_sources(&join(rel, name));
+                return Ok(Entry::Link { to_directory });
+            }
             let to_directory = match fs::metadata(self.absolute(rel).join(entry.file_name())) {
                 Ok(target) => target.is_dir(),
                 Err(error) if Error::kind(&error) == ErrorKind::NotFound => false,

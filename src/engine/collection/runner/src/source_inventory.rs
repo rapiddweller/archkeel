@@ -9,8 +9,12 @@ mod hash;
 
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::OsStr;
+use std::iter::successors;
+use std::path::Path;
 
 use archkeel_facts::identity::sha256_hex;
+use archkeel_source::paths::join;
 
 use crate::identity::Identity;
 use crate::refusal::{refused, Refusal};
@@ -18,13 +22,11 @@ use crate::repository;
 
 use crate::git::{self, GitListing};
 
-/// The paths that the evidence key binds: `tracked` and each declared input beside a tracked file.
+/// The paths that the evidence key binds: `tracked` and each declared extra input.
 /// A collector reads only these paths (#3013).
 pub(crate) fn key_inputs(tracked: &BTreeSet<String>, inputs: &[ExtraInput]) -> BTreeSet<String> {
-    let beside = tracked
-        .iter()
-        .flat_map(|path| inputs.iter().filter_map(|input| input.beside(path)));
-    tracked.iter().cloned().chain(beside).collect()
+    let extra = inputs.iter().flat_map(|input| input.of(tracked.iter()));
+    tracked.iter().cloned().chain(extra).collect()
 }
 
 /// Canonical repository file inventory, live Git state, and source digest.
@@ -58,24 +60,44 @@ impl SourceInventory {
     }
 }
 
-/// A file that a producer reads beside each listed `next_to` file, also when Git ignores it.
+/// The files that a producer reads in known directories, also when Git ignores them.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct ExtraInput {
-    /// The file name of the listed file, for example a manifest.
+    /// The producer reads them beside each listed file of this name, for example a manifest.
     pub(crate) next_to: &'static str,
-    /// The path of the extra input relative to the directory of that file.
-    pub(crate) path: &'static str,
+    /// It also reads them in each directory at or above a listed file with this extension.
+    pub(crate) above: Option<&'static str>,
+    /// The paths of the extra inputs relative to such a directory.
+    pub(crate) paths: &'static [&'static str],
 }
 
 impl ExtraInput {
-    /// The path of this input beside `listed`, or `None` when `listed` is not a `next_to` file.
-    pub(crate) fn beside(&self, listed: &str) -> Option<String> {
-        if listed == self.next_to {
-            return Some(self.path.to_owned());
-        }
-        let dir = listed.strip_suffix(self.next_to)?.strip_suffix('/')?;
-        Some(format!("{dir}/{}", self.path))
+    /// Whether `listed` is a `next_to` file.
+    pub(crate) fn is_next_to(&self, listed: &str) -> bool {
+        split(listed).1 == self.next_to
     }
+
+    /// The paths of these inputs for all `listed` files.
+    pub(crate) fn of<'a>(&self, listed: impl Iterator<Item = &'a String>) -> BTreeSet<String> {
+        let mut dirs = BTreeSet::new();
+        for path in listed {
+            let (dir, name) = split(path);
+            if self.is_next_to(path) {
+                dirs.insert(dir);
+            }
+            if self.above.is_some() && Path::new(name).extension() == self.above.map(OsStr::new) {
+                let parent = |dir: &&'a str| (!dir.is_empty()).then(|| split(dir).0);
+                dirs.extend(successors(Some(dir), parent));
+            }
+        }
+        dirs.iter()
+            .flat_map(|dir| self.paths.iter().map(|path| join(dir, path)))
+            .collect()
+    }
+}
+
+fn split(path: &str) -> (&str, &str) {
+    path.rsplit_once('/').unwrap_or(("", path))
 }
 
 /// One single-location definition span for body digest calculation.

@@ -9,5 +9,6 @@ use crate::source_inventory::ExtraInput;
 /// Cargo reads the lock beside each `Cargo.toml`. Git often ignores it (#3005).
 pub(crate) const CARGO_LOCK: ExtraInput = ExtraInput {
     next_to: "Cargo.toml",
-    path: "Cargo.lock",
+    above: None,
+    paths: &["Cargo.lock"],
 };

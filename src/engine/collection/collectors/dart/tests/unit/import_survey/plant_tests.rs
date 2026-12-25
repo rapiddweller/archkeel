@@ -8,6 +8,7 @@
 use std::collections::BTreeMap;
 
 use archkeel_source::test_tree::Tree;
+use archkeel_source::ReadScope;
 use serde_json::json;
 
 use super::{gap_rows, survey};
@@ -35,6 +36,7 @@ fn scoped(files: &[(&str, &str)], roots: &[&str], exclude: bool) -> super::Surve
     survey(
         &crate::import_survey::reply::decode(request.to_string().as_bytes()).unwrap(),
         false,
+        tree.listed_now(),
     )
     .unwrap()
 }
@@ -133,7 +135,8 @@ fn a_link_out_of_the_root_and_an_unreadable_directory_are_gaps() {
         "resolver": {"language": "dart"},
     });
     let request = crate::import_survey::reply::decode(request.to_string().as_bytes()).unwrap();
-    let found = survey(&request, false);
+    // The whole tree: Git cannot list an unreadable directory, so no inventory names it.
+    let found = survey(&request, false, ReadScope::Whole);
     std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o755)).unwrap();
     let found = found.unwrap();
     let rows = gaps(&found);
@@ -156,6 +159,7 @@ fn a_source_that_is_not_utf8_is_a_gap_and_has_no_module() {
     let found = survey(
         &crate::import_survey::reply::decode(request.to_string().as_bytes()).unwrap(),
         false,
+        tree.listed_now(),
     )
     .unwrap();
     assert_eq!(
@@ -185,6 +189,7 @@ fn a_request_excludes_only_recognized_test_sources() {
     let found = survey(
         &crate::import_survey::reply::decode(request.to_string().as_bytes()).unwrap(),
         false,
+        tree.listed_now(),
     )
     .unwrap();
     assert_eq!(
@@ -211,6 +216,7 @@ fn a_project_folder_named_test_does_not_exclude_its_library() {
     let found = survey(
         &crate::import_survey::reply::decode(request.to_string().as_bytes()).unwrap(),
         false,
+        tree.listed_now(),
     )
     .unwrap();
     assert_eq!(found.coverage.selected_files, ["packages/test/lib/a.dart"]);
@@ -234,6 +240,7 @@ fn a_nested_package_named_test_does_not_hide_its_library() {
     let found = survey(
         &crate::import_survey::reply::decode(request.to_string().as_bytes()).unwrap(),
         false,
+        tree.listed_now(),
     )
     .unwrap();
     assert_eq!(found.coverage.selected_files, ["packages/test/lib/a.dart"]);
@@ -260,6 +267,7 @@ fn separate_package_roots_keep_a_package_named_test() {
     let found = survey(
         &crate::import_survey::reply::decode(request.to_string().as_bytes()).unwrap(),
         false,
+        tree.listed_now(),
     )
     .unwrap();
     assert_eq!(
@@ -285,6 +293,7 @@ fn a_selected_test_root_is_excluded_without_excluding_the_library_root() {
     let found = survey(
         &crate::import_survey::reply::decode(request.to_string().as_bytes()).unwrap(),
         false,
+        tree.listed_now(),
     )
     .unwrap();
     assert_eq!(found.coverage.selected_files, ["lib/a.dart"]);
@@ -306,6 +315,7 @@ fn a_library_that_claims_an_excluded_part_stays_unknown() {
     let found = survey(
         &crate::import_survey::reply::decode(request.to_string().as_bytes()).unwrap(),
         false,
+        tree.listed_now(),
     )
     .unwrap();
     assert_eq!(found.excluded, ["lib/a_test.dart"]);
@@ -325,6 +335,7 @@ fn a_scope_with_only_excluded_tests_is_not_complete() {
     let found = survey(
         &crate::import_survey::reply::decode(request.to_string().as_bytes()).unwrap(),
         false,
+        tree.listed_now(),
     )
     .unwrap();
     assert!(!found.coverage.full_scope, "{:?}", found.coverage);
@@ -347,7 +358,7 @@ fn a_linked_package_file_at_the_root_is_a_gap() {
         "resolver": {"language": "dart"},
     });
     let decoded = crate::import_survey::reply::decode(request.to_string().as_bytes()).unwrap();
-    let found = survey(&decoded, false).unwrap();
+    let found = survey(&decoded, false, tree.listed_now()).unwrap();
     assert_eq!(
         gaps(&found).get("DartPackageConfig"),
         Some(&1),

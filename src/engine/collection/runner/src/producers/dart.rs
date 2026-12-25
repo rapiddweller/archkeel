@@ -17,6 +17,7 @@ use archkeel_facts::envelope::{CollectionState, Facts};
 use archkeel_facts::language::Language;
 use archkeel_facts::protocol::reply_version;
 use archkeel_facts::request::{DartSettings, Request, Resolver};
+use archkeel_source::ReadScope;
 
 pub(crate) struct Dart;
 
@@ -24,15 +25,18 @@ const PUBSPEC: &str = "pubspec.yaml";
 
 impl Producer for Dart {
     type Detection = ();
-    type Prepared = ();
+    type Prepared = ReadScope;
     const REGISTRATION: Registration = Registration {
         manifests: &[PUBSPEC],
-        // The survey reads the configuration that `pub get` writes (AD-454).
+        // The survey reads the package files, which Git often ignores (AD-454). Dart takes the first
+        // package configuration above a source file, so a nested one counts too.
         extra_input: Some(ExtraInput {
             next_to: PUBSPEC,
-            path: archkeel_dart_collector::PACKAGE_CONFIG,
+            above: Some("dart"),
+            paths: archkeel_dart_collector::PACKAGE_INPUTS,
         }),
         priority: 2,
+        reads_inventory: true,
         features: archkeel_dart_collector::TEST_FEATURES,
         ..Registration::EXPLICIT_ROOTS
     };
@@ -78,13 +82,14 @@ impl Producer for Dart {
         Resolver::Dart(DartSettings {})
     }
 
-    fn collect(_: Self::Prepared, request: Request, explorer: bool) -> Production {
+    fn collect(scope: Self::Prepared, request: Request, explorer: bool) -> Production {
         let version = reply_version(request.protocol_version);
         let reply = archkeel_dart_collector::typed_reply(
             &request.dart()?,
             archkeel_dart_collector::provenance(),
             version,
             explorer,
+            scope,
         )?;
         Ok(Observations::new(
             reply,

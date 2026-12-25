@@ -19,9 +19,7 @@ use archkeel_source::SourceTree;
 use serde_json::Value;
 
 use super::names::{GapName, Gaps, Place};
-
-/// The path of the package configuration below a package directory. The runner keys it (#3013).
-pub const PACKAGE_CONFIG: &str = ".dart_tool/package_config.json";
+use crate::discover::PACKAGE_CONFIG;
 
 /// Check the configuration of `source tree` for the own package `own` in the package directory
 /// `dir`. Give its input when it is read. A package below the source tree root (#1539) has its

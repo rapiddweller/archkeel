@@ -12,6 +12,7 @@ use archkeel_facts::envelope::{
 use archkeel_facts::protocol::Version;
 use archkeel_facts::request::DartRequest;
 use archkeel_facts::{CallFact, GapFact, ImportFact, SymbolFact};
+use archkeel_source::ReadScope;
 use archkeel_wire::stream::{Head, SectionSink, Tail};
 
 use super::survey;
@@ -47,13 +48,15 @@ pub fn decode(payload: &[u8]) -> Result<DartRequest, String> {
 /// The typed reply of one request: explicit symbols, imports and unknowns.
 /// `provenance` names the build of the caller. `call_sites` adds the `calls` section: only source
 /// navigation reads it, and on a large package it is ten times the rest of the reply (AD-2883).
+/// The survey reads only the paths of `scope` (#3013).
 pub fn typed_reply(
     request: &DartRequest,
     provenance: Provenance,
     version: Version,
     call_sites: bool,
+    scope: ReadScope,
 ) -> Result<Reply, String> {
-    let found = survey(request, call_sites)?;
+    let found = survey(request, call_sites, scope)?;
     let sections = if call_sites {
         &SURVEY_SECTIONS[..]
     } else {

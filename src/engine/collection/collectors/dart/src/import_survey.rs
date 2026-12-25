@@ -31,7 +31,7 @@ use archkeel_facts::ids::FactId;
 use archkeel_facts::ids::ModuleName;
 use archkeel_facts::request::DartRequest;
 use archkeel_facts::{CallFact, GapFact, ImportFact, Record, SymbolFact};
-use archkeel_source::SourceTree;
+use archkeel_source::{ReadScope, SourceTree};
 
 use crate::discover::{discover, scan_roots, Discovery};
 use crate::parse::DartParser;
@@ -86,9 +86,14 @@ pub(crate) struct Survey {
 }
 
 /// The survey of `request`. An error is a refusal of the whole request, never a partial survey.
-pub(crate) fn survey(request: &DartRequest, call_sites: bool) -> Result<Survey, String> {
+pub(crate) fn survey(
+    request: &DartRequest,
+    call_sites: bool,
+    scope: ReadScope,
+) -> Result<Survey, String> {
     let roots = scan_roots(&request.scope.roots);
-    let mut source_tree = SourceTree::open_root(&request.source.root)?;
+    SourceTree::open_root(&request.source.root)?;
+    let mut source_tree = SourceTree::scoped(&request.source.root, scope);
     let found = discover(
         &mut source_tree,
         &request.scope.namespace,

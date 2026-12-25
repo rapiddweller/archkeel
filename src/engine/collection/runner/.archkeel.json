@@ -580,7 +580,7 @@
       "component": "native-dart",
       "rationale": "Run the Dart survey of a scan (typed reply, provenance, claims check) and parse pubspec.yaml package names through Dart's authoritative YAML parser (AD-468, OD-4). Key the package configuration that the survey reads at the path that the survey owns (#3013).",
       "through": ["public.typed_reply", "public.provenance", "public.check", "public.package_name"],
-      "constants": ["PACKAGE_CONFIG", "TEST_FEATURES"]
+      "constants": ["PACKAGE_INPUTS", "TEST_FEATURES"]
     },
     {
       "component": "native-facts",
