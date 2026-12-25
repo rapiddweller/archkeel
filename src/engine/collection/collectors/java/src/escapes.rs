@@ -18,8 +18,8 @@ enum Place {
     Character,
 }
 
-/// The offset of the first escape or CR that can change a token, or None. Up to that offset the
-/// grammar and javac read the same tokens, so the grammar decides the place of that character.
+/// The offset of the first escape or CR that can change a token or a later escape, or None. Up to
+/// that offset the grammar and javac read the same tokens, so the grammar decides its place.
 pub(crate) fn first_uncertain(tree: &Tree, source: &str) -> Option<usize> {
     let bytes = source.as_bytes();
     let mut backslashes = 0;
@@ -58,8 +58,9 @@ fn escaped(rest: &[u8]) -> Option<u32> {
     u32::from_str_radix(digits, 16).ok()
 }
 
-/// Whether the character can end or change the token at its place. A text block is a string,
-/// so a line terminator in it counts too: this is stricter than javac, never weaker.
+/// Whether the character can end or change the token at its place. An escaped backslash counts
+/// at each place: javac counts it before a written backslash, so it can make a later escape live.
+/// A text block is a string, so a line terminator in it counts too: stricter than javac.
 fn can_change(place: Place, value: u32) -> bool {
     const LINE_FEED: u32 = 0x0a;
     const CARRIAGE_RETURN: u32 = 0x0d;
@@ -70,8 +71,8 @@ fn can_change(place: Place, value: u32) -> bool {
     const BACKSLASH: u32 = 0x5c;
     match place {
         Place::Code => true,
-        Place::LineComment => matches!(value, LINE_FEED | CARRIAGE_RETURN),
-        Place::BlockComment => matches!(value, ASTERISK | SLASH),
+        Place::LineComment => matches!(value, LINE_FEED | CARRIAGE_RETURN | BACKSLASH),
+        Place::BlockComment => matches!(value, ASTERISK | SLASH | BACKSLASH),
         Place::String => matches!(value, QUOTE | BACKSLASH | LINE_FEED | CARRIAGE_RETURN),
         Place::Character => matches!(value, APOSTROPHE | BACKSLASH | LINE_FEED | CARRIAGE_RETURN),
     }

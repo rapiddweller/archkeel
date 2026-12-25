@@ -80,19 +80,21 @@ package. On jsoup, 25 of 216 files have one, most of them in tests. So 1,637
 of 1,784 import sites stayed unresolved.
 
 Now the grammar gives the place of the character. Up to the first escape or
-CR that can change a token, the grammar and javac read the same tokens. So
-the place of that character is exact. These characters can change a token:
+CR that can change a token or a later escape, the grammar and javac read the
+same tokens. So the place of that character is exact. These characters count:
 
 | Place | Escaped character that counts | CR alone |
 |---|---|---|
 | Code | each one | no: the grammar reads it as space |
-| Line comment | LF, CR: they end the comment | yes |
-| Block comment | `*`, `/`: they can write `*/` | no |
+| Line comment | LF, CR: they end the comment; `\` | yes |
+| Block comment | `*`, `/`: they can write `*/`; `\` | no |
 | String literal or text block | `"`, `\`, LF, CR | yes |
 | Character literal | `'`, `\`, LF, CR | yes |
 
-A backslash starts an escape only after an even number of backslashes. A
-malformed escape stops javac, so it counts. A text block accepts a line
+A backslash starts an escape only after an even number of backslashes.
+Javac counts an escaped backslash in that number, so `\u005c\\u000a` in a
+comment is a live line feed. So `\` counts at each place. A malformed
+escape stops javac, so it counts. A text block accepts a line
 end, so the rule is stricter than javac there, never weaker. Other escapes,
 for example `\u00e9` in a string or a comment, change no token.
 
@@ -100,8 +102,8 @@ Limit: an escape that counts still withholds the links into the whole
 package. A file-exact limit needs the gap to name the hidden range.
 
 Checks: `escapes_tests.rs` holds the counter-examples for each place. In
-`test_cli_java_imports.py`, an escaped `*/` in a block comment keeps
-UNKNOWN; `\u00e9` in a comment or a string of the imported package gives
+`test_cli_java_imports.py`, an escaped `*/` in a block comment and
+`\u005c\\u000a` or `\u005c\\u002a/` in a comment keep UNKNOWN; `\u00e9` in a comment or a string of the imported package gives
 FAIL. `\u0041` in a comment before an allowed import gives PASS. Javac
 reads the same imports in each fixture. On jsoup at `5e3c284` and
 `rd-lib-common` at `9aa5de8`, no file has such a character.

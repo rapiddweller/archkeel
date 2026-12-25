@@ -78,6 +78,8 @@ def project(
         ("import java.util.List;", "UNKNOWN"),
         (r"// \u000a import shop.stock.Stock;", "UNKNOWN"),
         (r"/* \u002a/ import shop.stock.Stock; */", "UNKNOWN"),
+        (r"// \u005c\\u000a import shop.stock.Stock;", "UNKNOWN"),
+        (r"/* \u005c\\u002a/ import shop.stock.Stock; /* */", "UNKNOWN"),
         (r"/* caf\u00e9 */ import shop.stock.Stock;", "FAIL"),
         (r"/* \u0041 */ import shop.api.Catalog;", "PASS"),
         ("import shop.stock.;", "UNKNOWN"),

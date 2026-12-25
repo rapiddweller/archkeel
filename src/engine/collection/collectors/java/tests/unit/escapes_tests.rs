@@ -43,6 +43,15 @@ fn an_escape_that_can_end_or_change_its_token_is_uncertain() {
         (r"class \u0041 {}", r"\u0041 {}"),
         (r#"class A { String s = "\u00g1"; }"#, r#"\u00g1"; }"#),
         (r#"class A { String s = "\u00e9"; } // \u000a"#, r"\u000a"),
+        // An escaped backslash makes the next written backslash pair start a live escape.
+        (
+            r"// \u005c\\u000a import a.B;",
+            r"\u005c\\u000a import a.B;",
+        ),
+        (
+            r"/* \u005c\\u002a/ import a.B; /* */",
+            r"\u005c\\u002a/ import a.B; /* */",
+        ),
     ] {
         assert_eq!(uncertain(source), Some(rest), "{source}");
     }
