@@ -178,7 +178,7 @@ def test_target_keeps_the_marker_6_documents_and_holds_through_shared_query(
     assert ("S8 signature conformity", "provides.calls.fetch") in held
 
 
-def test_studio_dot_discovers_sources_and_only_serves_target_on_request(
+def test_studio_dot_verifies_a_contract_and_only_serves_target_on_request(
     tmp_path: Path, release_core: Path, monkeypatch, capsys
 ) -> None:
     root = tmp_path / "demo"
@@ -217,7 +217,7 @@ def test_studio_dot_discovers_sources_and_only_serves_target_on_request(
         ["studio", "."], release_core, tmp_path, monkeypatch, capsys
     )
     assert code == 0, doc
-    assert observed["overview"]["artifact"]["kind"] == "discovery"
+    assert observed["overview"]["artifact"]["kind"] == "verification"
 
 
 def test_studio_target_refuses_an_invalid_contract_tree(
