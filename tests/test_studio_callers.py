@@ -56,6 +56,12 @@ PROJECTS = {
         "public class Cart {\n    public int pay() { return Aa.total(1); }\n}\n",
     },
 }
+#: A second part whose scan fails: its configuration extends a file that does not exist.
+BROKEN_WEB = {
+    "web/package.json": '{"name": "web"}\n',
+    "web/tsconfig.json": '{"extends": "./absent.json", "include": ["src"]}\n',
+    "web/src/cart.ts": "export function pay(): number { return 1; }\n",
+}
 MANY = PROJECTS["python"] | {
     "shop/cart.py": "from shop.price import total\n\n\n"
     + "\n\n".join(f"def pay{n}() -> int:\n    return total({n})\n" for n in range(60))
@@ -112,6 +118,37 @@ def test_studio_and_mcp_name_the_same_callers(tmp_path: Path, language: str) -> 
             direct = [r["symbol"]["id"] for r in rows["items"] if r["role"] == "caller"]
             assert direct == [site["caller"]]
             assert found["snapshot"] == shown["index"], "one index for both"
+
+    asyncio.run(drive())
+
+
+@pytest.mark.usefixtures("release_core")
+def test_each_answer_names_the_part_whose_scan_failed(tmp_path: Path) -> None:
+    root = _project(tmp_path / "shop", PROJECTS["python"] | BROKEN_WEB)
+    with _studio(root, tmp_path / "cache") as port:
+        element = _element(port, "total")
+        shown = _callers(port, element)
+        first = shown["limitations"][0]
+        assert "web/tsconfig.json" in first["reason"] and first["part"], shown
+        assert shown["limitations_total"] >= 1
+        assert "partial_or_unknown_call_coverage" in shown["gaps"]
+
+    async def drive() -> None:
+        async with client_for(root, tmp_path / "cache") as client:
+            await wait_for_snapshot(client, root)
+            found = await _call(client, "code_search", text="total", answer="complete")
+            calls = await _call(client, "code_search", text="pay", scope="calls")
+            known = {"symbol": element, "snapshot": found["snapshot"]}
+            callers = await _call(client, "call_paths", **known, direction="in")
+            callees = await _call(client, "call_paths", **known, direction="out")
+            query = "MATCH (a)-[:CALLS]->(b) RETURN a.name LIMIT 1"
+            graph = await _call(client, "query_graph", query=query)
+            files = await _call(client, "check_index_coverage", scopes=["web"])
+            impact = await _call(client, "change_impact")
+            answers = [found, calls, callers, callees, graph, files]
+            for answer in (*answers, impact["before"], impact["after"]):
+                assert answer["coverage"]["call_coverage_limitations"][0] == first, answer
+                assert "partial_or_unknown_call_coverage" in answer["gaps"]
 
     asyncio.run(drive())
 
@@ -392,6 +429,27 @@ def test_one_click_shows_the_callers_when_the_index_is_ready(tmp_path: Path) -> 
             ".find(b => b.innerText.startsWith('Select')).click()"
         )
         page.wait("document.querySelector('#selection-details h2')?.textContent === 'pay'", 20)
+
+
+@pytest.mark.usefixtures("release_core", "studio_assets")
+def test_the_page_names_the_part_whose_scan_failed(tmp_path: Path) -> None:
+    root = _project(tmp_path / "shop", PROJECTS["python"] | BROKEN_WEB)
+    with _studio(root, tmp_path / "cache") as port, browser(tmp_path / "profile") as page:
+        page.send("Page.navigate", url=f"http://127.0.0.1:{port}/")
+        page.wait("document.getElementById('search') !== null", 30)
+        page.evaluate(
+            "(() => { document.getElementById('search').value = 'shop.price.total';"
+            " document.getElementById('search-form').requestSubmit(); })()"
+        )
+        row = "document.querySelector('.studio-search-results li button')"
+        page.wait(f"{row} !== null", 20)
+        page.evaluate(f"{row}.click()")
+        callers = "document.querySelector('.inspector-callers')"
+        page.wait(f"{callers} !== null", 20)
+        page.evaluate(f"{callers}.querySelector('summary').click()")
+        page.wait(f"{callers}.innerText.includes('Callers can be missing')", 60)
+        text = page.evaluate(f"{callers}.innerText")
+        assert "web/tsconfig.json" in text and "shop.cart.pay" in text, text
 
 
 @pytest.mark.usefixtures("release_core", "studio_assets")

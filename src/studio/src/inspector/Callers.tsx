@@ -3,6 +3,7 @@ import { fetchCallers, type CallerList, type CallerSite } from "../api/studio-ap
 import type { StudioItem } from "../model/studio-model.js";
 
 const POLL_MS = 750;
+const MAX_LIMITATIONS = 5;
 
 type View = { kind: "idle" } | { kind: "loading" } | { kind: "building" } | { kind: "error"; message: string; retry: boolean };
 
@@ -87,6 +88,7 @@ function CallerResult({ list, snapshot, name, onOpenRelated }: {
       {list.items.length === 0 && <p>No call is linked to this definition. This does not prove that no caller exists.</p>}
       {list.items.map(site => <Site key={site.relation} site={site} onOpenRelated={onOpenRelated} />)}
       {list.gaps.length > 0 && <p className="inspector-muted">The list can be incomplete: {list.gaps.map(gap => gap.replaceAll("_", " ")).join(", ")}.</p>}
+      {list.limitations_total > 0 && <Limitations list={list} />}
       {list.unlinked && (list.unlinked.total > 0 || list.unlinked.truncated) && <details>
         <summary>Possible callers: {list.unlinked.truncated && "at least "}{list.unlinked.total.toLocaleString()} written calls of “{name}” without a known target</summary>
         <ul>{list.unlinked.items.map(call => <li key={call.id}>{call.path}:{call.line}
@@ -98,6 +100,14 @@ function CallerResult({ list, snapshot, name, onOpenRelated }: {
       </details>}
     </>}
   </>;
+}
+
+function Limitations({ list }: { list: CallerList }) {
+  const shown = list.limitations.slice(0, MAX_LIMITATIONS);
+  const more = list.limitations_total - shown.length;
+  return <div role="note"><p>The call evidence is incomplete. Callers can be missing:</p>
+    <ul>{shown.map(({ part, reason }, index) => <li key={index}>{part !== null && <code>{part}</code>} {reason}</li>)}
+      {more > 0 && <li>{more.toLocaleString()} more reasons</li>}</ul></div>;
 }
 
 function Site({ site, onOpenRelated }: { site: CallerSite; onOpenRelated(id: string): void }) {
