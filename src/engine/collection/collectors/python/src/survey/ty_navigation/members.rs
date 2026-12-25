@@ -16,10 +16,11 @@ use ty_ide::{goto_definition, NavigationTarget, NavigationTargets};
 use ty_project::{ProjectDatabase, SemanticDb};
 use ty_text_size::TextSize as TyTextSize;
 
-use super::checks::{first_param, has_decorator, receives_class, span_key, SelfParam, SpanKey};
+use super::checks::{own_param, receives_class, span_key, SelfParam, SpanKey};
 use crate::module::{plain_name, Module};
 
-pub(super) const PATH: &str = "/repo/archkeel_members_.py";
+/// Git tracks no file in `.git`, so no scanned module has this path.
+pub(super) const PATH: &str = "/repo/.git/archkeel_members.py";
 
 /// The targets by the receiver of the call and the member name.
 pub(super) type Answers<'a> = HashMap<(SelfParam<'a>, String), NavigationTargets>;
@@ -112,7 +113,7 @@ impl<'a> Questions<'a> {
 fn called(class: &StmtClassDef) -> BTreeSet<(bool, String)> {
     let mut names = BTreeSet::new();
     for func in class.body.iter().filter_map(Stmt::as_function_def_stmt) {
-        let Some(own) = first_param(func).filter(|_| !has_decorator(func, "staticmethod")) else {
+        let Some(own) = own_param(func) else {
             continue;
         };
         any_over_body(&func.body, |expr| {

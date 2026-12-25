@@ -421,7 +421,7 @@ fn build_database(
         memory_fs.write_file(&path, module.text().as_bytes()).ok()?;
     }
     memory_fs
-        .write_file(SystemPath::new(members::PATH), questions.as_bytes())
+        .write_file_all(SystemPath::new(members::PATH), questions.as_bytes())
         .ok()?;
     let version = match prepared.interpreter.version.minor() {
         PyMinor::Py311 => "3.11",

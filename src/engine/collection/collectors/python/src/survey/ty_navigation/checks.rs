@@ -144,18 +144,19 @@ impl<'a> ClassChecks<'a> {
     }
 }
 
-pub(super) fn first_param(func: &StmtFunctionDef) -> Option<&Parameter> {
+/// The parameter that receives the object or the class. A static method has none.
+pub(super) fn own_param(func: &StmtFunctionDef) -> Option<&Parameter> {
     let parameters = &func.parameters;
     let mut positional = parameters.posonlyargs.iter().chain(&parameters.args);
-    positional.next().map(|param| &param.parameter)
+    let first = positional.next()?;
+    (!has_decorator(func, "staticmethod")).then_some(&first.parameter)
 }
 
 /// The names that the methods write on their own object or class: `self.run = other`.
 fn replaced_names(class: &StmtClassDef) -> HashSet<String> {
     let mut names = HashSet::new();
-    let methods = class.body.iter().filter_map(Stmt::as_function_def_stmt);
-    for func in methods {
-        let receiver = first_param(func).map(|param| param.name.as_str());
+    for func in class.body.iter().filter_map(Stmt::as_function_def_stmt) {
+        let receiver = own_param(func).map(|param| param.name.as_str());
         let own = [receiver, Some(class.name.as_str())];
         any_over_body(&func.body, |expr| {
             names.extend(replaced_name(expr, own));
@@ -189,7 +190,7 @@ pub(super) fn receives_class(func: &StmtFunctionDef) -> bool {
         )
 }
 
-pub(super) fn has_decorator(func: &StmtFunctionDef, name: &str) -> bool {
+fn has_decorator(func: &StmtFunctionDef, name: &str) -> bool {
     func.decorator_list.iter().any(|d| match &d.expression {
         Expr::Name(n) => n.id.as_str() == name,
         Expr::Attribute(a) => a.attr.as_str() == name,
@@ -255,10 +256,7 @@ fn record_self_param<'a>(
     enclosing_class: Option<SpanKey<'a>>,
     self_param_spans: &mut HashMap<SpanKey<'a>, SelfParam<'a>>,
 ) {
-    let Some(class) = enclosing_class.filter(|_| !has_decorator(func, "staticmethod")) else {
-        return;
-    };
-    if let Some(param) = first_param(func) {
+    if let Some((class, param)) = enclosing_class.zip(own_param(func)) {
         let is_object = !receives_class(func);
         self_param_spans.insert(span_key(rel, &param.name), SelfParam { class, is_object });
     }
