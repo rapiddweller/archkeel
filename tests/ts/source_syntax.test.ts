@@ -36,14 +36,33 @@ test("a span that crosses a line break has its class on each line", () => {
   ]);
 });
 
+test("a span with several classes keeps each class", () => {
+  assert.deepEqual(sourceTokens(["def f"], "python"), [[
+    { classes: "hljs-keyword", text: "def" },
+    { classes: "", text: " " },
+    { classes: "hljs-title function_", text: "f" },
+  ]]);
+});
+
+test("a carriage return stays in the text of its line", () => {
+  const lines = ["/* one\r", "two */\r", "f();\r", ""];
+  assert.deepEqual(linesOf(sourceTokens(lines, "typescript")), lines);
+});
+
+test("an empty file has one line without tokens", () => {
+  assert.deepEqual(sourceTokens([""], "python"), [[]]);
+  assert.deepEqual(sourceTokens([], "python"), [[]]);
+});
+
 test("an unknown language has no tokens", () => {
   assert.equal(sourceTokens(["x"], "cobol"), null);
   assert.equal(sourceTokens(["x"], null), null);
 });
 
 test("markup that the reader does not know gives no tokens", t => {
-  for (const value of ["<b>x</b>", '<span id="a">x</span>', "x&nbsp;y"]) {
+  // The last source is the decoded text, so a reader that decodes an unknown entity fails here.
+  for (const [value, source] of [["<b>x</b>", "x"], ['<span id="a">x</span>', "x"], ["x&nbsp;y", "x\u00a0y"]]) {
     t.mock.method(hljs, "highlight", () => ({ value }));
-    assert.equal(sourceTokens(["x"], "python"), null);
+    assert.equal(sourceTokens([source], "python"), null);
   }
 });
