@@ -33,12 +33,23 @@ pub(in crate::producers) fn identity(
         .iter()
         .filter(|(path, _)| CARGO_LOCK.is_next_to(path))
         .collect();
-    let inventory_version = (!manifests.is_empty()).then(|| {
-        crate::cargo_metadata::cargo_version()
-            .unwrap_or_else(|why| format!("cargo --version unavailable: {why}"))
-    });
     let enabled = navigation_enabled(index);
-    let library = enabled.then(rust_navigation_available).flatten();
+    // The scope waits for both tools, so no child process outlives the check.
+    let (inventory_version, library) = std::thread::scope(|scope| {
+        let library = enabled
+            .then(|| std::thread::Builder::new().spawn_scoped(scope, rust_navigation_available))
+            .transpose()
+            .map_err(|why| refused("collector", format!("cannot start rustup: {why}")))?;
+        let version = (!manifests.is_empty()).then(|| {
+            crate::cargo_metadata::cargo_version()
+                .unwrap_or_else(|why| format!("cargo --version unavailable: {why}"))
+        });
+        let library = library
+            .map(|tool| tool.join())
+            .transpose()
+            .map_err(|_| refused("collector", "the rustup check panicked"))?;
+        Ok::<_, Refusal>((version, library.flatten()))
+    })?;
     let code = Some(digest(&(enabled, library))?);
     let compiler = if crate::rustc_facts_preparation::build_allowed() {
         Some(digest(&(
