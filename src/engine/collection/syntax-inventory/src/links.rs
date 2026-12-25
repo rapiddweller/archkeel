@@ -26,6 +26,9 @@ const OBJECT_METHODS: [&str; 9] = [
     "wait",
 ];
 const UNREAD: &str = "no call resolver ran";
+const UNREAD_FORM: &str =
+    "the receiver is an expression, a variable or super; its type is not read";
+const NO_MEMBER: &str = "the call is outside a published method";
 const OWN: &str = "own type; navigation only";
 const IMPORTED: &str = "single-type import; navigation only";
 const OPEN: &str = "no single declaration fits";
@@ -297,9 +300,8 @@ impl<'a> Index<'a> {
     /// The declaration that a written call of `file` selects, or the reason why it selects none.
     pub(super) fn select(&mut self, file: usize, call: &Pending) -> Result<Link<'a>, String> {
         let files = self.files;
-        let (Some(caller), Some(form)) = (call.caller, &call.form) else {
-            return Err(UNREAD.to_owned());
-        };
+        let form = call.form.as_ref().ok_or(UNREAD)?;
+        let caller = call.caller.ok_or(NO_MEMBER)?;
         let f = &files[file];
         if f.incomplete {
             return Err(INCOMPLETE.to_owned());
@@ -308,7 +310,7 @@ impl<'a> Index<'a> {
             .members
             .iter()
             .find(|m| m.at == caller)
-            .ok_or(UNREAD)?
+            .ok_or(NO_MEMBER)?
             .owner;
         let written = call.name.rsplit('.').next().unwrap_or(&call.name).trim();
         let mut visiting = BTreeSet::new();
@@ -321,6 +323,7 @@ impl<'a> Index<'a> {
             reason: OWN,
         };
         match form {
+            CallForm::Other => Err(UNREAD_FORM.to_owned()),
             CallForm::ThisConstructor(n) => Ok(own(constructor(f, at, *n)?, at)),
             CallForm::This(n) => self
                 .method((file, at), written, *n, &mut visiting)?

@@ -9,7 +9,7 @@ use std::ops::Range;
 use archkeel_facts::envelope::{CollectorFailure, Reply};
 use archkeel_facts::request::JavaRequest;
 use archkeel_facts::vocab::ClassKind;
-use archkeel_syntax_inventory::Declaration as Item;
+use archkeel_syntax_inventory::{CallForm, Declaration as Item};
 use tree_sitter::{Node, Parser, Tree};
 
 mod escapes;
@@ -426,7 +426,7 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
                 },
                 site: site.extent,
                 caller: scopes.last().and_then(|scope| scope.caller.clone()),
-                form: forms::call_form(node),
+                form: Some(forms::call_form(node).unwrap_or(CallForm::Other)),
             }),
             Kind::Package if intact(end) => {
                 package = package_name(&tree, name.clone(), source);

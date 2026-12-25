@@ -130,4 +130,7 @@ pub enum CallForm {
     Type(Range<usize>, usize),
     /// `new T(...)` without a class body: a constructor of the type that the simple name `T` names.
     New(usize),
+    /// Any other call: its receiver is an expression, a variable or `super`, or it writes type
+    /// arguments or an anonymous class. The link step does not read its receiver type.
+    Other,
 }

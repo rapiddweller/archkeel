@@ -184,17 +184,17 @@ fn a_call_states_only_a_form_whose_written_names_can_decide_it() {
         forms,
         [
             ("this", Some(CallForm::ThisConstructor(2))),
-            ("super", None),
+            ("super", Some(CallForm::Other)),
             ("m", Some(CallForm::Bare(1))),
             ("this.m", Some(CallForm::This(2))),
-            ("super.m", None),
+            ("super.m", Some(CallForm::Other)),
             ("x.m", Some(CallForm::Type(x..x + 1, 0))),
-            ("this.<T>m", None),
+            ("this.<T>m", Some(CallForm::Other)),
             ("A", Some(CallForm::New(0))),
-            ("a.B", None),
-            ("A", None),
-            ("A", None),
-            ("a.b.m", None),
+            ("a.B", Some(CallForm::Other)),
+            ("A", Some(CallForm::Other)),
+            ("A", Some(CallForm::Other)),
+            ("a.b.m", Some(CallForm::Other)),
         ]
     );
 }

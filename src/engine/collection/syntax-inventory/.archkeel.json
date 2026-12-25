@@ -35,7 +35,7 @@
       "kind": "enumeration",
       "name": "CallForm",
       "binding": "native.archkeel_syntax_inventory:CallForm",
-      "values": ["Bare", "This", "ThisConstructor", "Type", "New"]
+      "values": ["Bare", "This", "ThisConstructor", "Type", "New", "Other"]
     },
     {
       "kind": "record",
