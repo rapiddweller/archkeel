@@ -1,6 +1,6 @@
 # GitHub Actions
 
-Follow the [product mission and analyzer stop rules](../AGENTS.md#product-mission-measure-deeply-govern-structurally).
+Follow the [goal](../AGENTS.md#goal) and the [decision rules](../AGENTS.md#who-decides).
 The gate enforces Eval's binding decisions. Never turn engineering observation counts into a second gate.
 Reuse one verified frame for identical inputs. Coordinate Cargo builds and reuse the shared compiler cache.
 

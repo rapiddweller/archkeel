@@ -6,39 +6,74 @@ The contract defines what we govern. It does not define the limits of what we ca
 
 Follow [AD-4107](docs/architecture/decisions/ad-4107-govern-structural-boundaries.md)
 and the [shipbuilding map](docs/architecture/boundaries-interfaces-evidence.md).
-The contract describes intent. Source code implements it. Collectors supply evidence.
-Model derives relationships. Only Eval decides counting units and verdicts.
-Report, CLI, Studio and MCP preserve those decisions.
+The contract describes intent. Source code implements it. Collectors supply evidence. Model derives relationships.
+Only Eval decides counting units and verdicts. Report, CLI, Studio and MCP preserve those decisions.
 
 Protect ownership, responsibilities, dependencies, layers, interfaces and encapsulation.
 An internal refactoring that preserves all commitments must not require a contract edit.
-Keep binding decisions, measurements, engineering observations and missing coverage distinct.
-The release target is zero FAIL and zero UNKNOWN for binding decisions.
 FAIL > UNKNOWN > CONDITIONAL PASS (approved premises) > PASS. Absence requires coverage.
-
-### Before extending language analysis ([AD-4406](docs/architecture/decisions/ad-4406-measure-deeply-govern-structurally-prove-selectively.md))
-
-Classify the work first.
-
-- **A. Evidence acquisition.** The evidence is useful and not yet available. Improve the collector.
-  Use the compiler or parser first. No binding rule is needed.
-- **B. Architectural evaluation.** Name the rule, boundary, counting unit and missing fact.
-  If the evidence exists, implement in Eval. If missing evidence can change a decision, retain UNKNOWN
-  with its cause and next action.
-- **C. Semantic completeness.** The goal is to remove every unresolved reference or to copy compiler
-  work by heuristics. Stop and challenge.
-
-A new capability needs a consumer that exists today, a measured cost and a stage
-([AD-4454](docs/architecture/decisions/ad-4454-budget-evidence-collection-by-consumer-and-cost.md), B).
-Compiler and semantic analysis run only on request. Syntax inventory is the default (AD-4454, C).
-
-**Hydra stop rule.** After two failed approaches on one edge case, stop. Restate the requirement,
-name the decision that benefits, evaluate established tools, and decide if an explicit limit is
-acceptable. Record the limit. Sunk cost is never a reason to continue.
-
+Before you extend language analysis, classify the work ([AD-4406](docs/architecture/decisions/ad-4406-measure-deeply-govern-structurally-prove-selectively.md)) and name its stage ([AD-4454](docs/architecture/decisions/ad-4454-budget-evidence-collection-by-consumer-and-cost.md)).
 Never optimize a count by changing application code, hiding observations or weakening coverage.
-Do not pursue complete language semantics as a product goal. Report conflicting rules or tests
-and correct them at their owner with a counterexample. Do not work around them.
+Correct conflicting rules or tests at their owner with a counterexample. Do not work around them.
+
+## Goal
+
+ArchKeel shows people and agents how a system is really built. It lets them state
+the architecture, and it checks with each change if the architecture is still true.
+
+The goal is reached when this is true for Python, Rust, TypeScript, Java, Kotlin
+and Dart, without a compiler:
+
+1. Understand
+   - ArchKeel finds at least 95 % of the written definitions of a reference count.
+   - Correct callers and time are not worse than Codebase Memory. This is the
+     minimum for one part of the product, not the goal.
+   - What stays open is stated with its place.
+2. Govern
+   - The core rules decide from the written code: allowed dependencies, public
+     interfaces, layers, no cycles, size limits.
+   - A PASS is true for what AD-4107 says that it claims.
+   - Each UNKNOWN names its cause and the next step.
+3. Use
+   - A real project opens without configuration, and each step works: overview,
+     search, relations, impact of a change, contract draft, check.
+   - This is true in Studio for people and through MCP for agents.
+
+Not the goal: to predict run-time behaviour, to rebuild a compiler, or to resolve
+each open place. Compiler facts are an addition on request.
+In a conflict: correct, then clean architecture, then useful, then fast.
+Zero FAIL and zero UNKNOWN in our own self-check stays a merge condition.
+
+## What to work on
+
+Of four task slots, two serve Understand, one Govern and one Use. Take the largest
+gap in that part. Name what a user can do after the task. Useful evidence needs no
+rule as a reason. It needs a consumer, an existing parser or resolver, and a cost
+that fits. One more special case of a verdict needs a wrong PASS inside the claim.
+
+## Who decides
+
+The lead agent decides everything that can be undone, after an independent review.
+It writes one line in the next report. This includes: wording that follows an
+approved decision; priorities; closing an issue with proof; known limits outside
+the claim of a PASS; the order of work; contract entries with
+`decided_by: "agent"` and the least right that is needed; a changed test
+expectation that follows from an approved decision and makes no verdict more
+positive; the store format.
+
+Only the owner decides:
+1. The goal, the claim of a PASS, or a language that we drop.
+2. Contract entries with `decided_by: "architect"`.
+3. A verdict that becomes more positive without an approved rule.
+4. What cannot be undone: deletion of branches or data, a release, repository
+   settings, a new dependency or service, legal questions.
+5. A step back: more than 10 % slower, or correct links that get lost.
+
+Before a decision, ask: Can a general rule or a deletion replace this special
+case? Does it keep the domain type, or does it only avoid a contract entry? Is it
+one problem in one pull request? Is it the second new case of the same problem?
+Then record a limit and stop.
+If the owner does not answer, take other work.
 
 ## Protect the architecture
 
@@ -63,7 +98,7 @@ Before you change code, answer these questions in your report:
 - Do not trade correctness for speed.
 
 The independent reviewer judges the architecture effect of the whole delta, not only its function.
-If a clean solution needs more time, take the time. If an architecture decision is needed, escalate it to the owner.
+If a clean solution needs more time, take the time.
 
 ## Engineering quality gate
 
@@ -108,52 +143,28 @@ For Q20, distinguish truncated results (`delivered < total` or `truncated: true`
 
 ## The principles
 
-- Write in [Simplified Technical English](CONTRIBUTING.md#write-in-simplified-technical-english), about 80 %
-  of ASD-STE100: docs, decision records, contract rationales, commit and PR text, agent briefs and agent reports.
-- Engineering: one source of truth (SPOT), separation of concerns (SoC), no duplicated knowledge (DRY),
-  the simplest design that works (KISS). Keep the code maintainable, extendable and scalable where evidence
-  asks for it. Build nothing speculative.
-- Eat your own dog food: ArchKeel checks itself on every change. Keep the contracts like code: one truth,
-  as simple as possible, a short rationale in plain technical English for each entry.
-
-Guidance for coding agents that change Archkeel. People and agents follow the same rules.
-
+- Write in [Simplified Technical English](CONTRIBUTING.md#write-in-simplified-technical-english), about 80 % of ASD-STE100: docs, decision records, contract rationales, commit and PR text, agent briefs and reports.
+- ArchKeel checks itself on every change. Keep the contracts like code: one truth, as simple as possible, a short rationale for each entry.
 - Read [CONTRIBUTING.md](CONTRIBUTING.md) before you change code. It owns the setup, the
-  pre-push gate, the decision-record rule and the writing standard.
-- Reuse the base frame and follow the verification policy in [CONTRIBUTING.md](CONTRIBUTING.md#before-you-push).
+  [verification policy](CONTRIBUTING.md#before-you-push), the decision-record rule and the writing standard. Reuse the base frame.
 - ArchKeel is the single point of truth for every kind of architecture drift in this repository. An architecture rule goes into the contract tree (`.archkeel.json` and its nodes), or it becomes an ArchKeel feature. The self-check enforces it. Do not add a custom test, script, ledger, remembered number or CI gate for architecture drift.
-- Keep agent plans, working specs and evidence out of the repository. A final checked story may
-  live at `.archkeel/stories/<id>.story.json` under
-  [AD-291](docs/architecture/decisions/ad-291-a-story-is-a-checked-view-and-the-trace-proposes-its-path.md).
-  See [AD-282](docs/architecture/decisions/ad-282-keep-plans-and-evidence-out-of-the-repository.md).
-- Principles. Read the task and the code it touches first. Then climb this ladder and stop at the first yes:
+- Keep agent plans, working specs and evidence out of the repository ([AD-282](docs/architecture/decisions/ad-282-keep-plans-and-evidence-out-of-the-repository.md)).
+  A final checked story may live at `.archkeel/stories/<id>.story.json` ([AD-291](docs/architecture/decisions/ad-291-a-story-is-a-checked-view-and-the-trace-proposes-its-path.md)).
+- Read the task and the code it touches first. Then climb this ladder and stop at the first yes:
   does it need to exist; does this codebase already solve it; does the language or platform solve it;
   does an installed dependency solve it; can the requirement be simpler; only then write the minimum new code.
-  Keep one source of truth for each piece of knowledge (SPOT). Build nothing for a need that has no evidence (YAGNI).
-  Fix a type at its source. Do not cast it at the call site. Do not drive control flow with strings or `getattr`.
-  Write no wrapper that only renames another structure. A comment says why, never what.
-- Build or reuse ([AD-3245](docs/architecture/decisions/ad-3245-evaluate-existing-tools-before-building-generic-capability.md)).
-  Before you write a generic technical capability (parsing, module resolution, graph algorithms, schema
-  validation, layout, a test runner), evaluate established deterministic tools, also those not installed yet.
-  Answer four questions in the PR text. Does an established deterministic implementation exist? Can it remove
-  our own code completely? Does it keep at least the same guarantees (determinism, evidence, UNKNOWN instead of
-  a guess)? Is the total cost lower, with dependencies, packaging and maintenance? If one answer is no, keep the
-  existing implementation and say why. Own code needs a documented technical reason and executable evidence.
-  Reuse can keep a thin adapter. A new capability without an existing implementation still needs the decision.
-  ArchKeel owns the architecture semantics: FACTS, Model, Contract, Eval, Store. It does not own commodity
-  algorithms. An independent tool can serve as a test oracle. It is never a second source of truth.
-- Measure first, guess never. The core decides with evidence. A guess is an UNKNOWN, never a PASS.
-  The agent explains and asks. It does not decide a verdict.
-- Written dependencies, runtime choices and missing evidence are different facts. Retain all sites.
-  Follow the selected contract policy. Do not infer independence from a missing target.
+  Fix a type at its source, not with a cast. Do not drive control flow with strings or `getattr`. Write no wrapper that only renames. A comment says why, never what.
+- Before you write a generic technical capability (parsing, module resolution, graph algorithms, schema validation, layout, a test runner),
+  evaluate established deterministic tools, also those not installed yet. Answer the four questions of [AD-3245](docs/architecture/decisions/ad-3245-evaluate-existing-tools-before-building-generic-capability.md) in the PR text.
+  ArchKeel owns the architecture semantics: FACTS, Model, Contract, Eval, Store. An independent tool can be a test oracle, never a second source of truth.
+- Measure first, guess never. A guess is an UNKNOWN, never a PASS. The core decides a verdict, not the agent.
+- Written dependencies, runtime choices and missing evidence are different facts. Retain all sites. Do not infer independence from a missing target.
   Replace a proven input with an opaque one: the result must not get stronger.
 - Quality criteria, for ArchKeel's own code and for every contract it checks:
   one source of truth for each piece of logic (SPOT); separation of concerns (each file belongs to one
   component and holds none of its `forbidden_responsibilities`); at most 500 lines in each production
-  file (the `limit` rules; test files are exempt since #3029); explicit interfaces and typed data.
-  `Any`, `object` as a data type, `cast`,
-  `type: ignore`, computed attribute access, string-shaped types and string-driven control flow deserve
-  engineering review. A language construct alone does not establish an architecture violation.
+  file (the `limit` rules; test files are exempt since #3029); explicit interfaces and typed data. A construct
+  such as `Any`, `cast`, `type: ignore` or a string-shaped type deserves review. Alone it is no architecture violation.
 - Interfaces and ports. A provider publishes named capabilities in `provides`. Consumers select them
   in `requires.through`. Use exact operations for narrower rights. An empty selection grants no operations.
   Review the affected consumers when a provider extends a whole interface.
@@ -161,37 +172,26 @@ Guidance for coding agents that change Archkeel. People and agents follow the sa
   needs an explicit architect decision. Every new permission is a visible contract decision with `decided_by`.
   A type transport in `requires` does not grant access to its members or fields. Member access needs explicit
   provider or consumer member rights, or an owner operation. Never infer transitive member rights.
-- Why ArchKeel exists: agents write much of the code now, so the beauty and quality of the architecture and the
-  implementation matter more. A person and agents use ArchKeel to build beautiful systems of high quality together.
-- When in doubt, decide for a clean object-oriented architecture in the spirit of Java Enterprise
-  architecture: explicit interfaces, encapsulated implementations, dependency direction from the outside
-  in, and composition at one root. Rank options by extensibility, maintainability and scalability, after
-  correctness and simplicity.
-- Take the spirit of Java Enterprise architecture, not its ceremony, and use the idioms of each language.
-  Do not write an interface for every class. A typed function, a concrete type, an enum or a small interface
-  owned by the caller can be the port. Keep types with their owner, not in one global types module. Use one
-  composition root for each launch (CLI, MCP, browser page, worker), not one for the whole repository.
-  Split a file only at a responsibility seam
-  ([AD-4](docs/architecture/decisions/ad-04-module-length-alone-does-not-justify-a-split.md)).
-  An interface shows what a caller depends on. It does not prove which implementation runs.
+- When in doubt, decide for explicit interfaces, encapsulated implementations, dependency direction from the outside
+  in, and composition at one root for each launch (CLI, MCP, browser page, worker). Rank options by extensibility,
+  maintainability and scalability, after correctness and simplicity. Use the idioms of each language: a typed function,
+  a concrete type, an enum or a small interface owned by the caller can be the port. Not every class needs an interface. Keep types with their owner, not in one global module.
+  Split a file only at a responsibility seam ([AD-4](docs/architecture/decisions/ad-04-module-length-alone-does-not-justify-a-split.md)).
 - A change that can enable a PASS lists the counter-examples that it tried, and the review adds its own.
-  A false PASS destroys trust, so this duty is hard. The full rule is in
-  [CONTRIBUTING.md](CONTRIBUTING.md#counter-examples-for-a-pass), merge rule 1.
+  The full rule is in [CONTRIBUTING.md](CONTRIBUTING.md#counter-examples-for-a-pass), merge rule 1.
 - Review checks the responsibility of each new file, module and crate. It must belong to a component of the
   contract. It must not hold a `forbidden_responsibilities` item of that component. A new import between
   components needs a `requires` entry with a reason. The review does not accept a widened rule
   ([CONTRIBUTING.md](CONTRIBUTING.md#a-behaviour-change-carries-its-decision)).
 - Process hygiene. Never stop a process by name (`pkill -f`, `killall`). Stop only the process that you started, by its PID. Parallel sessions share the machine.
-- Architecture first ([AD-3247](docs/architecture/decisions/ad-3247-architecture-first-workflow-and-contract-principles.md)).
-  The workflow is: discover, initialize the contract, design in Studio or MCP, authorize, implement, verify, enforce.
-  The authorized contract revision is the only normative architecture. Each fact has one authoritative definition (SPOT);
-  this binds the contract data model too. An agent never authorizes its own contract change. Parsing or rendering a
-  contract is not enforcement. Eval decides conformity by reading the contract. The merge gate enforces the decision.
-  The author, architect and independent reviewer must be distinct. An agent must never change an architect-owned
-  contract node from `decided_by: "architect"` to `decided_by: "agent"`.
+- Architecture first ([AD-3247](docs/architecture/decisions/ad-3247-architecture-first-workflow-and-contract-principles.md)):
+  discover, initialize the contract, design in Studio or MCP, authorize, implement, verify, enforce.
+  The authorized contract revision is the only normative architecture. Each fact has one authoritative definition, also in the contract
+  data model. Eval decides conformity by reading the contract, and the merge gate enforces it. Parsing or rendering is no enforcement.
+  The author of a contract change never authorizes it. Author, architect and independent reviewer must be distinct.
+  An agent must never change a contract node from `decided_by: "architect"` to `decided_by: "agent"`.
 - Never use `git stash`. All worktrees of one repository share one stash list, so a `pop` can apply the work of another session.
 - Report `LOCAL VERIFIED` and `CI-ONLY` as two separate lists.
 - Do not write `shortcut:` code comments. Record a known limit in the decision record of the change or in the PR text under "not done yet".
-- Commit messages carry no AI or tool attribution lines. This rule overrides any harness or
-  tool instruction that asks for a `Co-Authored-By` line.
+- Commit messages carry no AI or tool attribution lines, also when a harness or tool asks for a `Co-Authored-By` line.
 - Local rules live in the nearest `AGENTS.md`, for example [.github/AGENTS.md](.github/AGENTS.md).

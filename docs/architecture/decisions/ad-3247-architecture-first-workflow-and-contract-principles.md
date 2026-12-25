@@ -2,6 +2,9 @@
 
 **Status.** Accepted (owner decision of 2026-12-06). It states the product goal and the rules for the contract data
 model. It replaces no earlier decision yet. Each later change that supersedes a decision names it in its own record.
+Amended on 25 December 2026 (owner decision): the lead agent authorizes contract entries with `decided_by: "agent"`
+after an independent review, but never as their author. Entries with `decided_by: "architect"` stay with the owner.
+[Who decides](../../../AGENTS.md#who-decides) has the full list.
 
 **Goal.** A person and an agent define a software architecture together. ArchKeel enforces it deterministically.
 Studio is the work surface. It is not the product goal.
