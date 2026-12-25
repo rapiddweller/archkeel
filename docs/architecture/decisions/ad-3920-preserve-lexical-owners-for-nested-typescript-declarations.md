@@ -1,5 +1,8 @@
 # AD-3920: Preserve lexical owners for nested TypeScript declarations
 
+Amended by [AD-4403](ad-4403-index-named-object-methods-as-callers.md): in the code index, an object literal
+method has a row, so its scope is `Owned`. In `Verification` mode it stays `Local`.
+
 ## Reason
 
 The TypeScript declaration walk gave a parent only to class members. A function inside a

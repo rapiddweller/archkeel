@@ -1,5 +1,8 @@
 # AD-4410: Keep the cause of each unresolved TypeScript call and attribute more calls
 
+Amended by [AD-4403](ad-4403-index-named-object-methods-as-callers.md): in the code index, a method of an object
+literal that no variable holds has a caller row.
+
 ## Decision
 
 Keep the embedded tsrs compiler (AD-3632). Fix evidence loss in its collector first.

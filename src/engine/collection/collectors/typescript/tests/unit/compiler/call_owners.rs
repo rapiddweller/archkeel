@@ -167,3 +167,165 @@ fn typed_namespace_properties_do_not_prove_a_callable_value() {
     assert!(call_of(&calls, "mod.run")["target"].is_null());
     assert!(call_of(&calls, "f")["target"].is_null());
 }
+
+/// The name of the row that owns the one call of `check` on `line`, or `None` for a lost call.
+fn owner_on(source: &str, line: u64) -> Option<String> {
+    let (calls, symbols) = calls_of(&[("src/a.ts", source)]);
+    let mut found = (calls.as_array().unwrap().iter())
+        .filter(|call| call["expression"] == "check" && call["site"]["line"] == line);
+    let call = found.next()?;
+    assert!(found.next().is_none(), "{calls}");
+    let mut owners =
+        (symbols.as_array().unwrap().iter()).filter(|row| row["declaration"] == call["caller"]);
+    let owner = owners.next().unwrap();
+    assert!(owners.next().is_none(), "{symbols}");
+    Some(owner["name"].as_str().unwrap().to_owned())
+}
+
+#[test]
+fn a_method_of_an_object_that_no_variable_holds_owns_its_calls() {
+    for (object, owner) in [
+        ("use({ get() { return check() } })", "get ["),
+        ("export default { get() { return check() } }", "get ["),
+        ("const o = { inner: { get() { return check() } } }", "get ["),
+        (
+            "function f() { return { get() { return check() } } }",
+            "get [",
+        ),
+        ("use({ ...base, get() { return check() } })", "get ["),
+        ("use({ async get() { return check() } })", "get ["),
+        // The written form names a computed or quoted method. It states no value of the key.
+        ("use({ [key]() { return check() } })", "[key] ["),
+        ("use({ ['get']() { return check() } })", "['get'] ["),
+        ("use({ 'get'() { return check() } })", "'get' ["),
+        (
+            "use({ [key]() { return { get() { return check() } } } })",
+            "get [",
+        ),
+        // Main names these already. They keep their row.
+        ("use({ get size() { return check() } })", "get size ["),
+        ("use({ set size(_: number) { check() } })", "set size ["),
+        ("use({ get: () => check() })", "<callback> ["),
+        (
+            "use({ get: function () { return check() } })",
+            "<callback> [",
+        ),
+    ] {
+        let source = format!(
+            "function check() {{ return 1 }}\ndeclare function use(o: object): void\n\
+             declare const base: object, key: string\n{object}\n"
+        );
+        let found = owner_on(&source, 4);
+        assert!(
+            found.as_ref().is_some_and(|name| name.starts_with(owner)),
+            "{object}: {found:?}"
+        );
+    }
+}
+
+/// An owner row that exists is better than a location: the variable and the class keep their methods.
+#[test]
+fn a_method_with_an_owner_row_keeps_its_name() {
+    for object in [
+        "const o = { get() { return check() } }",
+        "class C { get() { return check() } }",
+        "function f() { const o = { get() { return check() } }; return o }",
+    ] {
+        let source = format!("function check() {{ return 1 }}\n{object}\n");
+        assert_eq!(owner_on(&source, 2).as_deref(), Some("get"), "{object}");
+    }
+}
+
+/// A call without a certain owner is lost. It never goes to another function.
+#[test]
+fn a_method_in_a_scope_without_a_row_gives_no_wrong_caller() {
+    for object in [
+        "export default function () { use({ get() { return check() } }) }",
+        "class C { static { use({ get() { return check() } }) } }",
+    ] {
+        let source = format!(
+            "function check() {{ return 1 }}\ndeclare function use(o: object): void\n{object}\n"
+        );
+        assert_eq!(owner_on(&source, 3), None, "{object}");
+    }
+}
+
+#[test]
+fn two_unheld_methods_and_a_class_method_of_one_name_stay_apart() {
+    let source = "function check() { return 1 }\ndeclare function use(o: object): void\n\
+                  use({ get() { return check() } })\n\
+                  use({ get() { return check() } })\n\
+                  class C { get() { return check() } }\n\
+                  function get() { return check() }\n";
+    let owners: Vec<_> = (3..=6)
+        .map(|line| owner_on(source, line).unwrap())
+        .collect();
+    assert!(owners[0].starts_with("get [3:"), "{owners:?}");
+    assert!(owners[1].starts_with("get [4:"), "{owners:?}");
+    assert_eq!(owners[2..], ["get", "get"]);
+    let (_, symbols) = calls_of(&[("src/a.ts", source)]);
+    // Only the function on line 6 is a declaration `get` of the module.
+    let module: Vec<_> = (symbols.as_array().unwrap().iter())
+        .filter(|row| row["name"] == "get" && row.get("parent").is_none())
+        .collect();
+    assert_eq!(module.len(), 1, "{module:?}");
+    assert_eq!(module[0]["declaration"]["line"], 6);
+}
+
+/// The argument of the outer call belongs to the function, the method body to the method.
+#[test]
+fn a_call_beside_the_method_keeps_the_enclosing_function() {
+    let source = "function check() { return 1 }\ndeclare function use(o: object): void\n\
+                  function f() {\n  use({\n    size: check(),\n    get() { return check() },\n  })\n}\n";
+    assert_eq!(owner_on(source, 5).as_deref(), Some("f"));
+    assert!(owner_on(source, 6).unwrap().starts_with("get [6:"));
+}
+
+/// The method is a caller only. The compiler can give two objects one type and name one method.
+#[test]
+fn an_unheld_method_is_no_target() {
+    let (calls, _) = calls_of(&[(
+        "src/a.ts",
+        "declare const flag: boolean\n\
+         function make() { return { get() { return 1 } } }\n\
+         const either = flag ? { get() { return 1 } } : { get() { return 2 } }\n\
+         export function run() { return make().get() + either.get() }\n",
+    )]);
+    for callee in ["make().get", "either.get"] {
+        let call = call_of(&calls, callee);
+        assert!(call["target"].is_null(), "{call}");
+        assert_eq!(call["unresolved"], "target_not_indexed");
+    }
+    assert!(call_of(&calls, "make")["target"].is_object());
+}
+
+/// A named function in the method has an owner row now, so it has a row and is a target.
+#[test]
+fn a_named_function_in_an_unheld_method_keeps_the_method_as_parent() {
+    let source = "function check() { return 1 }\ndeclare function use(o: object): void\n\
+                  use({ get() {\n  function inner() { return check() }\n  return inner()\n} })\n";
+    assert_eq!(owner_on(source, 4).as_deref(), Some("inner"));
+    let (calls, symbols) = calls_of(&[("src/a.ts", source)]);
+    let inner = (symbols.as_array().unwrap().iter())
+        .find(|row| row["name"] == "inner")
+        .unwrap();
+    let call = call_of(&calls, "inner");
+    assert_eq!(call["target"], inner["declaration"]);
+    // The method is the caller of `inner` and its parent.
+    assert_eq!(call["caller"], inner["parent"]);
+    assert_eq!(inner["parent"]["line"], 3);
+}
+
+/// A verification run has no location rows, so no rule reads this change.
+#[test]
+fn a_verification_run_publishes_no_row_for_an_unheld_method() {
+    let source = "export function kept() { return 1 }\ndeclare function use(o: object): void\n\
+                  use({ get() { function inner() { return 1 } return inner() } })\n";
+    let tree = Tree::new(&[("tsconfig.json", "{}"), ("a.ts", source)]);
+    let mut request = Request::new(tree.path());
+    request.mode = super::Mode::Verification;
+    let out = observe(request);
+    let symbols = out["declarations"]["symbols"].as_array().unwrap();
+    let names: Vec<_> = symbols.iter().map(|row| &row["name"]).collect();
+    assert_eq!(names, ["kept"]);
+}
