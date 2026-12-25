@@ -394,7 +394,6 @@ def test_empty_commit_git_head_change_makes_snapshot_stale_and_historical(
         path, before = publisher._prepare_snapshot(
             project,
             binary,
-            lambda _proj: (b"", _verification_frame(root, status=Status.PASS, finding_count=0)),
             observed=False,
             lease=lease,
         )

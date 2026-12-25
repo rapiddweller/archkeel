@@ -17,7 +17,6 @@ import pytest
 from test_explorer_identity import _store
 from test_explorer_verdict import _plants, _scan
 
-from archkeel.exchange import scan as scan_request
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.explorer.http.server import _ExplorerServer
 from archkeel.explorer.mcp import server as explorer_mcp
@@ -245,11 +244,6 @@ def test_real_signature_unknowns_never_empty_and_fail_matches_component_filter(
     _git_init(root)
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     project = ProjectRoot.of(root, "archkeel.toml")
-
-    def scan(target: ProjectRoot):
-        return scan_request.exchange_scan(
-            scan_request.ScanOptions(topology=True, explorer=True), target, release_core, []
-        )
 
     # Phase 1: UNKNOWN verdict with zero gaps — only rule hold `signature.unmeasured`.
     unknown_snap, _ = publisher._prepare_snapshot(project, release_core, observed=False)

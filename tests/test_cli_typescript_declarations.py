@@ -71,10 +71,6 @@ def _project(
 
 
 def _snapshot(project: ProjectRoot, core: Path) -> tuple[Path, Path]:
-    def scan(target: ProjectRoot):
-        options = scan_request.ScanOptions(topology=True, explorer=True)
-        return scan_request.exchange_scan(options, target, core, [])
-
     path, _ = publisher._prepare_snapshot(project, core, observed=False)
     return path, project.path
 
