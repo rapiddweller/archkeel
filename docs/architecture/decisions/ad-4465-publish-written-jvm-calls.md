@@ -78,12 +78,18 @@ types. No recorded reason excluded them.
 
 - The Java collector reports each named type inside named types at any depth, its methods and its
   constructors. An element of an annotation type is a method. Each overload is one definition.
+- A constructor has the method kind `constructor`, as in Python and TypeScript.
 - Each member names its enclosing type (`parent` and `lexical_parent_id`). A call resolver reads both.
 - An interface and an annotation type have the class kind `protocol`, as a TypeScript interface and
-  a Rust trait. A record has the kind `class`. FACTS gets no new value.
+  a Rust trait. A record has the kind `class`. Both kinds exist in FACTS. Its contract
+  now declares them and the method kind `constructor`.
 - A call in a constructor names the constructor.
 - Local and anonymous types, and the methods of an enum constant body, keep their coverage gap.
   No other file can name them.
+- With a missing closing brace, later members of the outer type can go to the nested type. The gap
+  is at the missing token. It shows in `coverage.collection_gaps`, not on the row of the member.
+- Two gaps at one place no longer refuse the scan. A symbol gap and a parser gap are both kept. An
+  equal gap is kept once.
 - Fields, enum constants and the generated members of a record or an enum are not published.
 
 No rule for Java reads a symbol: Admission accepts only file limits and direct module bans. A new

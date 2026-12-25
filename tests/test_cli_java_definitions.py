@@ -25,6 +25,7 @@ public interface Connection {
         Failure(String text) { report(); }
         Object body = new Object() { void anonymous() {} };
     }
+    class Other { class Failure { void other() {} } }
     record Header(String name) { Header { check(); } }
     @interface Retry { int times(); }
 }
@@ -53,6 +54,9 @@ def test_code_search_finds_each_named_definition(
         "Connection.Method.hasBody",
         "Connection.Failure",
         "Connection.Failure.Failure",
+        "Connection.Other",
+        "Connection.Other.Failure",
+        "Connection.Other.Failure.other",
         "Connection.Header",
         "Connection.Header.Header",
         "Connection.Retry",
@@ -89,3 +93,23 @@ def test_a_published_member_type_closes_no_dependency(
     project(tmp_path, directive, order_source=order, stock_source=STOCK, **options)
     frame = json.loads(command(release_core, tmp_path, "--json").stdout)["frame"]
     assert frame["rules"]["BOUNDARY"][1] == expected, frame["rules"]
+
+
+@pytest.mark.parametrize(
+    "order",
+    [
+        r"class Order { class \u0041b {} }",
+        "class Order { class B { void f() {} void g() {} ",
+        "class Order { class B { void f() {} void g() {}\n",
+    ],
+)
+def test_two_gaps_at_one_place_do_not_refuse_the_scan(
+    release_core: Path, tmp_path: Path, order: str
+) -> None:
+    project(tmp_path, "", order_source=order)
+    result = json.loads(command(release_core, tmp_path, "--json").stdout)
+    assert "frame" in result, result
+    frame = result["frame"]
+    assert frame["rules"]["BOUNDARY"][1] == "UNKNOWN"
+    gaps = frame["verification"]["gaps"]
+    assert any(gap["kind"] == "exception_gap" and gap["evidence"] for gap in gaps)

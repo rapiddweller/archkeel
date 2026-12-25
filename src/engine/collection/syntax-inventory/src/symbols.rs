@@ -15,7 +15,7 @@ use archkeel_facts::vocab::{
     Area, ExceptionName, InventoryStatus, MemberKind, MethodKind, Status, SymbolCategory,
 };
 use archkeel_facts::{CallFact, GapFact, Record, SymbolFact};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Default)]
 pub(super) struct Inventory {
@@ -25,6 +25,8 @@ pub(super) struct Inventory {
     /// Present only when the request collects for the code index (AD-4465).
     pub(super) calls: Option<Vec<Record<CallFact>>>,
     pub(super) gaps: Vec<Record<GapFact>>,
+    /// The declaration gaps so far. Parser recovery can repeat one at the same place.
+    pub(super) declaration_gaps: BTreeSet<String>,
     pub(super) evidence: BTreeMap<String, Evidence>,
     /// The files that the scope leaves out on purpose.
     pub(super) excluded: Vec<ExcludedSource>,
@@ -64,6 +66,13 @@ fn anchor(
 impl Inventory {
     fn declaration_gap(&mut self, path: &str, evidence: Evidence, symbols_in: Option<&str>) {
         let (line, col) = (evidence.line, evidence.column);
+        let mut place = vec![Part::Text(path), Part::Number(line), Part::Number(col)];
+        // A gap that withholds symbols only must not stand for one without a limit.
+        place.extend(symbols_in.map(Part::Text));
+        let id = stable_id("COVERAGE", &place);
+        if !self.declaration_gaps.insert(id.clone()) {
+            return;
+        }
         let cited = super::cite(&mut self.evidence, evidence);
         let mut data = GapData::at("", "");
         data.reason = None;
@@ -80,10 +89,7 @@ impl Inventory {
             None => "The parser recovered or the declaration has no supported owner".into(),
         });
         self.gaps.push(Record::linked_gap(
-            FactId::new(stable_id(
-                "COVERAGE",
-                &[Part::Text(path), Part::Number(line), Part::Number(col)],
-            )),
+            FactId::new(id),
             Area::AnalysisCoverage,
             format!("{path}:{line} incomplete declaration"),
             vec![format!("{path}:{line}")],

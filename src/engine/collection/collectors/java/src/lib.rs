@@ -320,13 +320,8 @@ fn class(scopes: &mut Vec<Scope>, name: Range<usize>, end: usize, kind: ClassKin
     }
 }
 
-/// Publish a member of a published type. Only such a member is the caller of its calls.
-fn member(
-    scopes: &mut Vec<Scope>,
-    name: Range<usize>,
-    end: usize,
-    item: fn(Range<usize>, Range<usize>) -> Item,
-) -> Item {
+/// Enter a member and return its published type. Only a member of one is the caller of its calls.
+fn member(scopes: &mut Vec<Scope>, name: &Range<usize>, end: usize) -> Option<Range<usize>> {
     let owner = scopes.last().and_then(|scope| scope.owner.clone());
     let caller = owner.is_some().then(|| name.clone());
     scopes.push(Scope {
@@ -334,10 +329,7 @@ fn member(
         owner: None,
         caller,
     });
-    match owner {
-        Some(owner) => item(name, owner),
-        None => Item::SymbolGap(name),
-    }
+    owner
 }
 
 fn declarations(source: &str) -> Result<Vec<Item>, String> {
@@ -394,13 +386,14 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
                 result.push(class(&mut scopes, name, end, ClassKind::Protocol));
             }
             Kind::Enum => result.push(class(&mut scopes, name, end, ClassKind::Enum)),
-            Kind::Method => {
-                let item = |name, owner| Item::Method { name, owner };
-                result.push(member(&mut scopes, name, end, item));
-            }
-            Kind::Constructor => {
-                let item = |name, owner| Item::Constructor { name, owner };
-                result.push(member(&mut scopes, name, end, item));
+            Kind::Method | Kind::Constructor => {
+                result.push(match member(&mut scopes, &name, end) {
+                    Some(owner) if site.kind == Kind::Constructor => {
+                        Item::Constructor { name, owner }
+                    }
+                    Some(owner) => Item::Method { name, owner },
+                    None => Item::SymbolGap(name),
+                });
             }
             Kind::Call | Kind::ConstructorCall => result.push(Item::Call {
                 callee: match site.kind {

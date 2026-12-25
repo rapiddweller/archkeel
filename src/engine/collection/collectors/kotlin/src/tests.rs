@@ -205,7 +205,7 @@ fn flat_inventory_does_not_attribute_companion_methods_to_a_class() {
     let items = declarations(source).unwrap();
     assert!(
         matches!(items.as_slice(),
-            [Item::Class { name: class, .. }, Item::Gap(_), Item::Method { name, owner }, Item::Function(function)]
+            [Item::Class { name: class, kind: ClassKind::Class, owner: None }, Item::Gap(_), Item::Method { name, owner }, Item::Function(function)]
             if &source[class.clone()] == "A" && owner == class && &source[name.clone()] == "direct" && &source[function.clone()] == "outside"
         ),
         "{items:?}"

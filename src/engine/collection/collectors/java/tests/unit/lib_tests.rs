@@ -59,6 +59,21 @@ fn a_member_belongs_to_the_type_that_encloses_it() {
 }
 
 #[test]
+fn equal_names_keep_their_own_owner() {
+    let source = "class A { class X { void a() {} } } class B { class X { void b() {} } }";
+    let owners: Vec<_> = declarations(source)
+        .unwrap()
+        .into_iter()
+        .filter_map(|item| match item {
+            Item::Method { name, owner } => Some((&source[name], owner.start)),
+            _ => None,
+        })
+        .collect();
+    let second = source.rfind('X').unwrap();
+    assert_eq!(owners, [("a", source.find('X').unwrap()), ("b", second)]);
+}
+
+#[test]
 fn local_and_anonymous_code_is_no_member_of_the_type_around_it() {
     assert_eq!(
         reported(
