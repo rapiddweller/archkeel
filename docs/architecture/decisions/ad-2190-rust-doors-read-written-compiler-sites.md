@@ -71,3 +71,21 @@ The tests that changed their expected verdict by this amendment (file, case, old
   derive and binds `::base_crate::make()` in `app`.
 
 The unbound invocation of a generic callback is a different decision: AD-2616 keeps it a hold.
+
+## A path through `super` (#3121)
+
+Rustc resolves `self`, `crate` and each name of a written path. It leaves each `super` segment
+open. The driver recorded no use for the item after an open segment and gave no gap, so a child
+that must not use its parent read PASS.
+
+- The driver computes the module of each `super` segment: the parent of the module that the path
+  has reached. The next name is a use of that module, as after `crate::a::`.
+- Rustc resolves the next name. The computed module must bind that item, as its own item or as an
+  import. If it does not, the use is unresolved and the rule is UNKNOWN.
+- An import through `super` also keeps the use of the module that defines the item, as before.
+  This record can only add a use.
+- `Self::` and a visibility such as `pub(in super::super)` name no item of the parent.
+- The digest of the driver source is part of the cache path of the compiler facts, so no fact of an
+  older driver is read again. The receipt format does not change.
+
+`tests/test_cli_native_rust_super_path.py` holds the forms and the counter-examples.

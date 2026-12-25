@@ -279,8 +279,24 @@ impl<'tcx> Written<'_, 'tcx> {
         let name = self.state.names.text(name.as_str());
         self.site(source, span, &format!("[2,{name}]"));
     }
+    /// Whether `name` in `module` is `def`: its own item or an import.
+    fn binds(&self, module: DefId, name: Symbol, def: DefId) -> bool {
+        let item = match self.tcx.def_kind(def) {
+            DefKind::Ctor(..) => self.tcx.parent(def),
+            _ => def,
+        };
+        self.tcx.opt_parent(item) == Some(module) && self.tcx.item_name(item) == name
+            || module.as_local().is_some_and(|module| {
+                self.tcx
+                    .module_children_local(module)
+                    .iter()
+                    .any(|child| child.ident.name == name && child.res.opt_def_id() == Some(def))
+            })
+    }
     fn path<R>(&mut self, path: &Path<'_, R>, source: DefId, end: &[Res], import: bool) {
         let mut provider = None;
+        // Rustc leaves each `super` open. Its module is computed, so the next name must confirm it.
+        let mut computed = false;
         let mut enum_route = None;
         let mut enum_prefix = None;
         let segments = path.segments;
@@ -302,8 +318,15 @@ impl<'tcx> Written<'_, 'tcx> {
                 std::slice::from_ref(&segment.res)
             };
             let mut next = None;
+            let open = std::mem::take(&mut computed);
             for &res in resolutions {
                 let Res::Def(kind, def) = res else {
+                    if res == Res::Err && name == kw::Super {
+                        let from = provider.unwrap_or_else(|| module_of(self.tcx, source));
+                        next = self.tcx.opt_parent(from).map(|up| module_of(self.tcx, up));
+                        computed = true;
+                        continue;
+                    }
                     if let Some(author) = author.filter(|_| {
                         res == Res::Err
                             && !matches!(name, kw::PathRoot | kw::Super | kw::SelfLower | kw::Crate)
@@ -336,7 +359,9 @@ impl<'tcx> Written<'_, 'tcx> {
                         self.external_head(source, span, name, def);
                     }
                     if let Some(provider) = provider {
-                        if !root {
+                        if open && !root && !self.binds(provider, name, def) {
+                            self.unresolved(source, span, Cause::UnresolvedBinding);
+                        } else if !root {
                             if module
                                 && self.tcx.opt_parent(def) == Some(provider)
                                 && self.tcx.item_name(def) == name
@@ -348,7 +373,9 @@ impl<'tcx> Written<'_, 'tcx> {
                                 self.entry(source, span, provider, name, def, !last && module);
                             }
                         }
-                    } else if last && import && !root {
+                    }
+                    // An import through `super` also keeps the module of the definition.
+                    if (provider.is_none() || open) && last && import && !root {
                         if module {
                             self.namespace(source, span, def);
                         } else if let Some((module, enum_name, enumeration)) = enum_route {
