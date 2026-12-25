@@ -39,6 +39,10 @@ and Dart, without a compiler:
      search, relations, impact of a change, contract draft, check.
    - This is true in Studio for people and through MCP for agents.
 
+A new language changes only its collector, its registration and its row in the
+facts. A new rule kind changes only its definition in the contract and its own
+module in Eval. Model, Report and Store change for neither.
+
 Not the goal: to predict run-time behaviour, to rebuild a compiler, or to resolve
 each open place. Compiler facts are an addition on request.
 In a conflict: correct, then clean architecture, then useful, then fast.
@@ -67,13 +71,12 @@ Only the owner decides:
 3. A verdict that becomes more positive without an approved rule.
 4. What cannot be undone: deletion of branches or data, a release, repository
    settings, a new dependency or service, legal questions.
-5. A step back: more than 10 % slower, or correct links that get lost.
+5. A step back: more than 10 % slower, or fewer correct links in total in a measured project.
 
 Before a decision, ask: Can a general rule or a deletion replace this special
 case? Does it keep the domain type, or does it only avoid a contract entry? Is it
 one problem in one pull request? Is it the second new case of the same problem?
-Then record a limit and stop.
-If the owner does not answer, take other work.
+Then record a limit and stop. If the owner does not answer, take other work.
 
 ## Protect the architecture
 
@@ -92,20 +95,17 @@ Before you change code, answer these questions in your report:
 - Fix the cause in the owning module. Do not fix the symptom downstream.
 - Do not bypass a responsibility boundary. No second resolution, no duplicated decision logic, no parallel source of truth.
 - Add no wrapper, adapter, special path or fallback without a proven need.
-- Language-specific work stays in the producer of that language.
 - Do not weaken validation, coverage, contracts or tests.
 - Do not create an artificial data structure only so that a view can show something.
 - Do not trade correctness for speed.
 
 The independent reviewer judges the architecture effect of the whole delta, not only its function.
-If a clean solution needs more time, take the time.
 
 ## Engineering quality gate
 
 Apply Q01–Q24 to every file you read, every code change, every delegated task and every
 independent review. Inspect existing code and new code as you follow a change from its caller
-to its owner and back. Include this gate in each task brief. Check it during design, implementation
-and verification. Do not defer it to a cleanup pass.
+to its owner and back. Include this gate in each task brief. Check it during design, implementation and verification.
 
 | ID | Pattern | Required investigation |
 | --- | --- | --- |
@@ -153,7 +153,7 @@ For Q20, distinguish truncated results (`delivered < total` or `truncated: true`
 - Read the task and the code it touches first. Then climb this ladder and stop at the first yes:
   does it need to exist; does this codebase already solve it; does the language or platform solve it;
   does an installed dependency solve it; can the requirement be simpler; only then write the minimum new code.
-  Fix a type at its source, not with a cast. Do not drive control flow with strings or `getattr`. Write no wrapper that only renames. A comment says why, never what.
+  Fix a type at its source, not with a cast. Do not drive control flow with strings or `getattr`. A comment says why, never what.
 - Before you write a generic technical capability (parsing, module resolution, graph algorithms, schema validation, layout, a test runner),
   evaluate established deterministic tools, also those not installed yet. Answer the four questions of [AD-3245](docs/architecture/decisions/ad-3245-evaluate-existing-tools-before-building-generic-capability.md) in the PR text.
   ArchKeel owns the architecture semantics: FACTS, Model, Contract, Eval, Store. An independent tool can be a test oracle, never a second source of truth.
@@ -175,7 +175,7 @@ For Q20, distinguish truncated results (`delivered < total` or `truncated: true`
 - When in doubt, decide for explicit interfaces, encapsulated implementations, dependency direction from the outside
   in, and composition at one root for each launch (CLI, MCP, browser page, worker). Rank options by extensibility,
   maintainability and scalability, after correctness and simplicity. Use the idioms of each language: a typed function,
-  a concrete type, an enum or a small interface owned by the caller can be the port. Not every class needs an interface. Keep types with their owner, not in one global module.
+  a concrete type, an enum or a small interface owned by the caller can be the port. Keep types with their owner, not in one global module.
   Split a file only at a responsibility seam ([AD-4](docs/architecture/decisions/ad-04-module-length-alone-does-not-justify-a-split.md)).
 - A change that can enable a PASS lists the counter-examples that it tried, and the review adds its own.
   The full rule is in [CONTRIBUTING.md](CONTRIBUTING.md#counter-examples-for-a-pass), merge rule 1.
@@ -183,14 +183,14 @@ For Q20, distinguish truncated results (`delivered < total` or `truncated: true`
   contract. It must not hold a `forbidden_responsibilities` item of that component. A new import between
   components needs a `requires` entry with a reason. The review does not accept a widened rule
   ([CONTRIBUTING.md](CONTRIBUTING.md#a-behaviour-change-carries-its-decision)).
-- Process hygiene. Never stop a process by name (`pkill -f`, `killall`). Stop only the process that you started, by its PID. Parallel sessions share the machine.
+- Process hygiene. Never stop a process by name (`pkill -f`, `killall`). Stop only the process that you started, by its PID.
 - Architecture first ([AD-3247](docs/architecture/decisions/ad-3247-architecture-first-workflow-and-contract-principles.md)):
   discover, initialize the contract, design in Studio or MCP, authorize, implement, verify, enforce.
   The authorized contract revision is the only normative architecture. Each fact has one authoritative definition, also in the contract
   data model. Eval decides conformity by reading the contract, and the merge gate enforces it. Parsing or rendering is no enforcement.
   The author of a contract change never authorizes it. Author, architect and independent reviewer must be distinct.
   An agent must never change a contract node from `decided_by: "architect"` to `decided_by: "agent"`.
-- Never use `git stash`. All worktrees of one repository share one stash list, so a `pop` can apply the work of another session.
+- Never use `git stash`. All worktrees share one stash list, so a `pop` can apply the work of another session.
 - Report `LOCAL VERIFIED` and `CI-ONLY` as two separate lists.
 - Do not write `shortcut:` code comments. Record a known limit in the decision record of the change or in the PR text under "not done yet".
 - Commit messages carry no AI or tool attribution lines, also when a harness or tool asks for a `Co-Authored-By` line.
