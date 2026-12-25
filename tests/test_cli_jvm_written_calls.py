@@ -1,7 +1,10 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""Publish written JVM calls as observations that change no verdict."""
+"""Publish written JVM calls as observations that change no verdict.
+
+A Java call links only when its written names select one declaration (AD-4465).
+"""
 
 import json
 import sqlite3
@@ -15,6 +18,11 @@ from corpus_support import commit_tree
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.explorer.code.operations import open_code_tools
 
+# The Java link step does not read `this.stock`; no step reads a Kotlin call.
+UNREAD = {
+    "java": "the receiver is an expression, a variable or super; its type is not read",
+    "kotlin": "no call resolver ran",
+}
 SOURCES = {
     "java": "class Order {\nvoid run() {\nthis.stock.reserve();\nrun();\n}\n}",
     "kotlin": "class Order {\nfun run() {\nshop.stock.reserve()\nrun()\n}\n}",
@@ -80,7 +88,7 @@ def publish(core: Path, root: Path, cache: Path, code_index: bool) -> tuple[list
 
 
 @pytest.mark.parametrize("language", ["java", "kotlin"])
-def test_written_calls_are_unresolved_and_change_no_verdict(
+def test_written_calls_link_only_by_written_names_and_change_no_verdict(
     release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, language: str
 ) -> None:
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
@@ -99,7 +107,15 @@ def test_written_calls_are_unresolved_and_change_no_verdict(
         ]
         rows = api.code_search("", scope="calls")["items"]
         assert [row["line"] for row in rows] == [4, 5], rows
+        # javac selects `Order.run()` for `run()` at line 5. Kotlin calls are never linked.
+        linked = {5: method["id"]} if language == "java" else {}
         for row in rows:
-            assert row["resolution"] == "unresolved", row
-            assert row["callee"] is None, row
             assert row["caller"] == method["id"], row
+            if row["line"] in linked:
+                assert row["resolution"] == "source_candidate", row
+                assert row["callee"] == linked[row["line"]], row
+                assert row["reason"] == "own type; navigation only", row
+            else:
+                assert row["resolution"] == "unresolved", row
+                assert row["callee"] is None, row
+                assert row["reason"] == UNREAD[language], row

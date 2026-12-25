@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 use super::*;
+use archkeel_syntax_inventory::{CallForm, Parameters};
 
 /// Each reported declaration as `kind owner.name`, and each symbol gap as `gap name`.
 fn reported(source: &str) -> Vec<String> {
@@ -11,12 +12,16 @@ fn reported(source: &str) -> Vec<String> {
     items
         .iter()
         .filter_map(|item| match item {
-            Item::Class { name, kind, owner } => {
+            Item::Class {
+                name, kind, owner, ..
+            } => {
                 let owner = owner.as_ref().map_or_else(String::new, |at| text(at) + ".");
                 Some(format!("{} {owner}{}", kind.as_str(), text(name)))
             }
-            Item::Method { name, owner } => Some(format!("method {}.{}", text(owner), text(name))),
-            Item::Constructor { name, owner } => {
+            Item::Method { name, owner, .. } => {
+                Some(format!("method {}.{}", text(owner), text(name)))
+            }
+            Item::Constructor { name, owner, .. } => {
                 Some(format!("constructor {}.{}", text(owner), text(name)))
             }
             Item::SymbolGap(name) => Some(format!("gap {}", text(name))),
@@ -65,7 +70,7 @@ fn equal_names_keep_their_own_owner() {
         .unwrap()
         .into_iter()
         .filter_map(|item| match item {
-            Item::Method { name, owner } => Some((&source[name], owner.start)),
+            Item::Method { name, owner, .. } => Some((&source[name], owner.start)),
             _ => None,
         })
         .collect();
@@ -159,4 +164,82 @@ fn a_created_type_is_named_without_its_type_arguments() {
         })
         .collect();
     assert_eq!(callees, ["ArrayList", "a.b.C"]);
+}
+
+#[test]
+fn a_call_states_only_a_form_whose_written_names_can_decide_it() {
+    let source = "class A extends B { A() { this(1, /* c */ 2); } A(int a, int b) { super(); } \
+        void m(int a, String... b) { m(1); this.m(2, \"x\"); super.m(); x.m(); this.<T>m(); \
+        new A(); new a.B(); new A<String>(1) {}; o.new A(); a.b.m(); } }";
+    let x = source.find("x.m").unwrap();
+    let forms: Vec<_> = declarations(source)
+        .unwrap()
+        .into_iter()
+        .filter_map(|item| match item {
+            Item::Call { callee, form, .. } => Some((&source[callee], form)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        forms,
+        [
+            ("this", Some(CallForm::ThisConstructor(2))),
+            ("super", Some(CallForm::Other)),
+            ("m", Some(CallForm::Bare(1))),
+            ("this.m", Some(CallForm::This(2))),
+            ("super.m", Some(CallForm::Other)),
+            ("x.m", Some(CallForm::Type(x..x + 1, 0))),
+            ("this.<T>m", Some(CallForm::Other)),
+            ("A", Some(CallForm::New(0))),
+            ("a.B", Some(CallForm::Other)),
+            ("A", Some(CallForm::Other)),
+            ("A", Some(CallForm::Other)),
+            ("a.b.m", Some(CallForm::Other)),
+        ]
+    );
+}
+
+#[test]
+fn a_member_states_its_written_parameters_and_a_type_its_written_supertypes() {
+    let source = "class A { void m(int a, String... b) {} void n(A this) {} } \
+        class B extends A {} class C implements I {} interface I extends J {} interface K {} \
+        enum E { X } record R(int a) { R { } } @interface N { int value(); }";
+    let found: Vec<String> = declarations(source)
+        .unwrap()
+        .into_iter()
+        .filter_map(|item| match item {
+            Item::Class {
+                name, supertypes, ..
+            } => {
+                let written: Option<Vec<&str>> =
+                    supertypes.map(|all| all.into_iter().map(|r| &source[r]).collect());
+                Some(format!("{} {written:?}", &source[name]))
+            }
+            Item::Method {
+                name, parameters, ..
+            }
+            | Item::Constructor {
+                name, parameters, ..
+            } => Some(format!("{} {parameters:?}", &source[name])),
+            _ => None,
+        })
+        .collect();
+    let counted = |count, variable| format!("{:?}", Some(Parameters { count, variable }));
+    assert_eq!(
+        found,
+        [
+            "A Some([])".to_owned(),
+            format!("m {}", counted(2, true)),
+            format!("n {}", counted(0, false)),
+            "B Some([\"A\"])".to_owned(),
+            "C Some([\"I\"])".to_owned(),
+            "I Some([\"J\"])".to_owned(),
+            "K Some([])".to_owned(),
+            "E None".to_owned(),
+            "R Some([])".to_owned(),
+            "R None".to_owned(),
+            "N None".to_owned(),
+            "value None".to_owned(),
+        ]
+    );
 }

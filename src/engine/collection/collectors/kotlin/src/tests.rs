@@ -206,12 +206,16 @@ fn reported(source: &str) -> Vec<String> {
     items
         .iter()
         .filter_map(|item| match item {
-            Item::Class { name, kind, owner } => {
+            Item::Class {
+                name, kind, owner, ..
+            } => {
                 let owner = owner.as_ref().map_or_else(String::new, |at| text(at) + ".");
                 Some(format!("{} {owner}{}", kind.as_str(), text(name)))
             }
-            Item::Method { name, owner } => Some(format!("method {}.{}", text(owner), text(name))),
-            Item::Constructor { name, owner } => {
+            Item::Method { name, owner, .. } => {
+                Some(format!("method {}.{}", text(owner), text(name)))
+            }
+            Item::Constructor { name, owner, .. } => {
                 Some(format!("constructor {}.{}", text(owner), text(name)))
             }
             Item::Function(name) => Some(format!("function {}", text(name))),

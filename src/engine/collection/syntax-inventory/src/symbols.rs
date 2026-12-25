@@ -3,20 +3,22 @@
 // SPDX-License-Identifier: MIT
 
 //! Source anchors and written declarations shared by the two syntax profiles.
-use super::declaration::Declaration;
+use super::declaration::{CallForm, Declaration};
 use super::evidence::cite;
 use super::imports::Reference;
+use super::links;
 use archkeel_facts::data::{CallData, CallableData, ClassData, Declared, GapData, GapEffect};
-use archkeel_facts::envelope::{Evidence, ExcludedSource, FileFact};
+use archkeel_facts::envelope::{Evidence, ExcludedSource, FileFact, SourceCallCandidate};
 use archkeel_facts::identity::{package_of, stable_id, Part};
-use archkeel_facts::ids::{FactId, ModuleName, PackageName};
-use archkeel_facts::nested::{MemberInventory, VisibilityDetail};
+use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
+use archkeel_facts::nested::{MemberInventory, NavigationTrust, VisibilityDetail};
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::{
     Area, ExceptionName, InventoryStatus, MemberKind, MethodKind, Status, SymbolCategory,
 };
 use archkeel_facts::{CallFact, GapFact, Record, SymbolFact};
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Range;
 
 #[derive(Default)]
 pub(super) struct Inventory {
@@ -25,6 +27,10 @@ pub(super) struct Inventory {
     pub(super) symbols: Vec<Record<SymbolFact>>,
     /// Present only when the request collects for the code index (AD-4465).
     pub(super) calls: Option<Vec<Record<CallFact>>>,
+    /// Calls that their written form links to one declaration of the type around them.
+    pub(super) links: Vec<SourceCallCandidate>,
+    /// The declarations and written calls of each file, until the part links its calls.
+    pub(super) link_files: Vec<links::File>,
     pub(super) gaps: Vec<Record<GapFact>>,
     /// The declaration gaps so far. Parser recovery can repeat one at the same place.
     pub(super) declaration_gaps: BTreeSet<String>,
@@ -133,19 +139,16 @@ impl Inventory {
     /// method or constructor names it. Any other call belongs to its module.
     fn call(
         &mut self,
-        (path, module, text): (&str, &str, &str),
-        starts: &[usize],
-        expression: &str,
-        caller: Option<&(FactId, String)>,
-        site: &std::ops::Range<usize>,
-    ) -> Result<(), String> {
-        let Some(calls) = &mut self.calls else {
-            return Ok(());
-        };
-        let cited = cite(&mut self.evidence, anchor(path, text, starts, site)?);
+        (path, module): (&str, &str),
+        call: &links::Pending,
+        reason: String,
+    ) -> Option<(FactId, EvidenceId)> {
+        let calls = self.calls.as_mut()?;
+        let cited = cite(&mut self.evidence, call.evidence.clone());
+        let caller = call.published.as_ref();
         let scope = caller.map_or(module, |(_, name)| name).to_owned();
         let mut data = CallData::new(
-            expression.to_owned(),
+            call.name.clone(),
             (ModuleName::new(module), scope.clone()),
             Status::Unresolved,
             Vec::new(),
@@ -153,20 +156,25 @@ impl Inventory {
         data.source_file = Some(path.to_owned());
         data.source_definition_id =
             caller.map_or(Nullable::Absent, |(id, _)| Nullable::Value(id.clone()));
-        data.reason = Some("no call resolver ran".into());
+        data.reason = Some(reason);
         let number = |n| Part::Number(i64::try_from(n).unwrap_or(i64::MAX));
+        let id = FactId::new(stable_id(
+            "CALL",
+            &[
+                Part::Text(path),
+                number(call.site.start),
+                number(call.site.end),
+            ],
+        ));
         calls.push(Record::fact(
-            FactId::new(stable_id(
-                "CALL",
-                &[Part::Text(path), number(site.start), number(site.end)],
-            )),
+            id.clone(),
             Area::Source,
-            format!("Unresolved call to {expression}"),
+            format!("Unresolved call to {}", call.name),
             vec![scope],
-            vec![cited],
+            vec![cited.clone()],
             CallFact::Calls(data),
         ));
-        Ok(())
+        Some((id, cited))
     }
 
     fn register_file(&mut self, path: &str, module: &str, text: &str) {
@@ -195,48 +203,49 @@ impl Inventory {
         self.register_file(path, module, text);
         let mut starts = vec![0];
         starts.extend(text.match_indices('\n').map(|(i, _)| i + 1));
-        let mut methods = BTreeMap::<usize, Vec<FactId>>::new();
-        for site in &sites {
-            if let Declaration::Method { name, owner } | Declaration::Constructor { name, owner } =
-                site
-            {
-                methods
-                    .entry(owner.start)
-                    .or_default()
-                    .push(identity(path, name.start));
-            }
-        }
+        let mut methods = member_ids(path, &sites);
         // An owner or a caller always precedes its members or calls in source order.
         let mut published = BTreeMap::<usize, (FactId, String)>::new();
+        let mut file = links::File {
+            path: path.to_owned(),
+            module: module.to_owned(),
+            ..Default::default()
+        };
         for site in sites {
-            let range = match &site {
-                Declaration::ModuleName(name) => {
-                    names.declare(name, module, path);
-                    continue;
-                }
-                Declaration::IncompleteNames(package) => {
-                    names.incomplete_packages.insert(package.clone());
-                    continue;
-                }
-                Declaration::Import(name)
-                | Declaration::ImportGap(name, _)
-                | Declaration::ImplicitName(name, _)
-                | Declaration::Class { name, .. }
-                | Declaration::Method { name, .. }
-                | Declaration::Constructor { name, .. }
-                | Declaration::Function(name)
-                | Declaration::Call { callee: name, .. }
-                | Declaration::SymbolGap(name)
-                | Declaration::Gap(name) => name,
+            let Some(range) = site.written() else {
+                file.incomplete |= matches!(site, Declaration::IncompleteNames(_));
+                names.observe(&site, module, path);
+                continue;
             };
             let offset = range.start;
             let name = text.get(range.clone()).ok_or("invalid declaration span")?;
-            if let Declaration::Call { site, caller, .. } = &site {
-                let caller = caller.as_ref().and_then(|at| published.get(&at.start));
-                self.call((path, module, text), &starts, name, caller, site)?;
+            // Without the code index, no call is kept.
+            if self.calls.is_none() && matches!(site, Declaration::Call { .. }) {
                 continue;
             }
+            match site {
+                Declaration::HiddenName(_) => {
+                    file.hidden.insert(name.to_owned());
+                    continue;
+                }
+                Declaration::StaticImportOnDemand(_) => {
+                    file.static_on_demand = true;
+                    continue;
+                }
+                Declaration::Call {
+                    site, caller, form, ..
+                } => {
+                    let call = (name, site, caller, form);
+                    file.pending
+                        .push(written_call((path, text, &starts), call, &published)?);
+                    continue;
+                }
+                _ => {}
+            }
             let evidence = anchor(path, text, &starts, range)?;
+            if let Declaration::Import(_) = &site {
+                file.import(name, &evidence.id);
+            }
             let Some(evidence) = self.note((path, module), &site, name, evidence) else {
                 continue;
             };
@@ -252,22 +261,18 @@ impl Inventory {
                 .map(|at| published.get(&at.start).cloned().ok_or("unknown owner"))
                 .transpose()?
                 .unzip();
-            let qualified = format!("{}.{name}", parent.as_deref().unwrap_or(module));
-            let header = Declared {
-                module: ModuleName::new(module),
-                package: PackageName::new(package_of(module)),
-                name: name.to_owned(),
-                qualified_name: qualified.clone(),
-                parent,
-                lexical_parent_id,
-                unique: false,
-                visibility: VisibilityDetail {
-                    kind: "unknown".into(),
-                    basis: "syntax".into(),
-                    spelling: name.to_owned(),
-                },
-            };
+            let header = declared(module, name, parent, lexical_parent_id);
+            let qualified = header.qualified_name.clone();
             published.insert(offset, (identity(path, offset), qualified.clone()));
+            let owner_at = owner.map(|range| range.start);
+            file.record(
+                text,
+                &site,
+                (offset, owner_at, name),
+                &qualified,
+                &cited,
+                identity(path, offset),
+            );
             let data = symbol(path, site, header, methods.remove(&offset), test);
             self.symbols.push(Record::fact(
                 identity(path, offset),
@@ -278,8 +283,119 @@ impl Inventory {
                 data,
             ));
         }
+        if self.calls.is_some() {
+            self.link_files.push(file);
+        }
         Ok(())
     }
+
+    /// Keep each written call of the part. Link it when its written form selects one declaration.
+    pub(super) fn link_calls(
+        &mut self,
+        names: &super::imports::Names,
+        selected: &[String],
+    ) -> Result<(), String> {
+        let files = std::mem::take(&mut self.link_files);
+        let mut index = links::Index::new(&files, names, selected);
+        for (at, file) in files.iter().enumerate() {
+            for call in &file.pending {
+                self.link_call(&mut index, (at, file), call);
+            }
+        }
+        Ok(())
+    }
+
+    /// Keep one written call, and its link if its written names select one declaration.
+    fn link_call(
+        &mut self,
+        index: &mut links::Index<'_>,
+        (at, file): (usize, &links::File),
+        call: &links::Pending,
+    ) {
+        let choice = index.select(at, call);
+        let reason = choice
+            .as_ref()
+            .map_or_else(Clone::clone, |link| link.reason.to_owned());
+        let Some((call_id, call_evidence)) = self.call((&file.path, &file.module), call, reason)
+        else {
+            return;
+        };
+        let Ok(link) = choice else {
+            return;
+        };
+        self.links.push(SourceCallCandidate {
+            source_module: file.module.clone(),
+            target_module: link.target_module.to_owned(),
+            target: link.member.qualified.clone(),
+            expression: call.name.clone(),
+            call_evidence,
+            declaration_evidence: link.member.evidence.clone(),
+            call_id,
+            declaration_id: link.member.id.clone(),
+            binding: link.binding,
+            trust: NavigationTrust::Linked,
+        });
+    }
+}
+
+/// The header of a declaration that the syntax alone states.
+fn declared(
+    module: &str,
+    name: &str,
+    parent: Option<String>,
+    lexical_parent_id: Option<FactId>,
+) -> Declared {
+    Declared {
+        module: ModuleName::new(module),
+        package: PackageName::new(package_of(module)),
+        name: name.to_owned(),
+        qualified_name: format!("{}.{name}", parent.as_deref().unwrap_or(module)),
+        parent,
+        lexical_parent_id,
+        unique: false,
+        visibility: VisibilityDetail {
+            kind: "unknown".into(),
+            basis: "syntax".into(),
+            spelling: name.to_owned(),
+        },
+    }
+}
+
+/// A written call of a file, kept until the part links its calls.
+fn written_call(
+    (path, text, starts): (&str, &str, &[usize]),
+    (name, site, caller, form): (&str, Range<usize>, Option<Range<usize>>, Option<CallForm>),
+    published: &BTreeMap<usize, (FactId, String)>,
+) -> Result<links::Pending, String> {
+    let receiver = match &form {
+        Some(CallForm::Type(at, _)) => text.get(at.clone()).map(str::to_owned),
+        _ => None,
+    };
+    Ok(links::Pending {
+        name: name.to_owned(),
+        caller: caller.as_ref().map(|at| at.start),
+        published: caller.and_then(|at| published.get(&at.start).cloned()),
+        evidence: anchor(path, text, starts, &site)?,
+        site,
+        form,
+        receiver,
+    })
+}
+
+/// The ids of the methods and constructors of each type, by the offset of the type name.
+fn member_ids(path: &str, sites: &[Declaration]) -> BTreeMap<usize, Vec<FactId>> {
+    let mut methods = BTreeMap::<usize, Vec<FactId>>::new();
+    for site in sites {
+        if let Declaration::Method { name, owner, .. }
+        | Declaration::Constructor { name, owner, .. } = site
+        {
+            methods
+                .entry(owner.start)
+                .or_default()
+                .push(identity(path, name.start));
+        }
+    }
+    methods
 }
 
 fn symbol(

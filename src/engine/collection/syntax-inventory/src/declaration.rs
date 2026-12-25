@@ -29,13 +29,28 @@ pub enum Declaration {
         kind: ClassKind,
         /// Name of the enclosing type, which precedes this type.
         owner: Option<Range<usize>>,
+        /// The written supertype names, without type arguments. `None`: an implicit supertype
+        /// other than `Object`, which no scanned declaration shows.
+        supertypes: Option<Vec<Range<usize>>>,
+        /// The type has a constructor that no written constructor shows, such as the canonical
+        /// constructor of a record.
+        implicit_constructor: bool,
+        /// Methods without a written declaration: the accessor of each record component.
+        accessors: Vec<Range<usize>>,
     },
+    /// A variable, parameter, type parameter, local type or single static import. It can hide a
+    /// type of the same name.
+    HiddenName(Range<usize>),
+    /// A static import on demand. It can bring a field that hides a type in `T.m()`.
+    StaticImportOnDemand(Range<usize>),
     /// A method directly inside a reported type.
     Method {
         /// Method name.
         name: Range<usize>,
         /// Name of the enclosing type, which precedes this method.
         owner: Range<usize>,
+        /// The written parameters, if the grammar counts them.
+        parameters: Option<Parameters>,
     },
     /// A constructor directly inside a reported type.
     Constructor {
@@ -43,6 +58,8 @@ pub enum Declaration {
         name: Range<usize>,
         /// Name of the enclosing type, which precedes this constructor.
         owner: Range<usize>,
+        /// The written parameters, if the grammar counts them.
+        parameters: Option<Parameters>,
     },
     /// A top-level function.
     Function(Range<usize>),
@@ -54,9 +71,66 @@ pub enum Declaration {
         site: Range<usize>,
         /// Name of the enclosing function, method or constructor, if reported.
         caller: Option<Range<usize>>,
+        /// The written form, if it alone can select a declaration of the caller's own type.
+        form: Option<CallForm>,
     },
     /// The grammar saw the declaration but cannot report the symbol or its owner.
     SymbolGap(Range<usize>),
     /// The grammar cannot bound the effect of this gap.
     Gap(Range<usize>),
+}
+
+impl Declaration {
+    /// The range of the written name, if the declaration has one in the file.
+    pub(crate) fn written(&self) -> Option<&Range<usize>> {
+        match self {
+            Declaration::ModuleName(_) | Declaration::IncompleteNames(_) => None,
+            Declaration::Import(name)
+            | Declaration::ImportGap(name, _)
+            | Declaration::ImplicitName(name, _)
+            | Declaration::HiddenName(name)
+            | Declaration::StaticImportOnDemand(name)
+            | Declaration::Class { name, .. }
+            | Declaration::Method { name, .. }
+            | Declaration::Constructor { name, .. }
+            | Declaration::Function(name)
+            | Declaration::Call { callee: name, .. }
+            | Declaration::SymbolGap(name)
+            | Declaration::Gap(name) => Some(name),
+        }
+    }
+}
+
+/// The written parameter list of a method or a constructor.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Parameters {
+    /// The number of written parameters.
+    pub count: usize,
+    /// The last parameter takes any number of arguments.
+    pub variable: bool,
+}
+
+impl Parameters {
+    /// Whether a call with `arguments` written arguments can select this declaration.
+    pub fn accept(self, arguments: usize) -> bool {
+        arguments == self.count || (self.variable && arguments + 1 >= self.count)
+    }
+}
+
+/// A written call whose form names the type of its declaration, with its argument count.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum CallForm {
+    /// `m(...)`: a method of the nearest enclosing type that declares one with this name.
+    Bare(usize),
+    /// `this.m(...)`: a method of the type around the call.
+    This(usize),
+    /// `this(...)`: another constructor of the type around the call.
+    ThisConstructor(usize),
+    /// `T.m(...)`: a method of the type that the simple name `T` at this range names.
+    Type(Range<usize>, usize),
+    /// `new T(...)` without a class body: a constructor of the type that the simple name `T` names.
+    New(usize),
+    /// Any other call: its receiver is an expression, a variable or `super`, or it writes type
+    /// arguments or an anonymous class. The link step does not read its receiver type.
+    Other,
 }

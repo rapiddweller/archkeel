@@ -8,9 +8,10 @@ mod declaration;
 mod evidence;
 mod imports;
 mod layout;
+mod links;
 mod symbols;
 
-pub use declaration::Declaration;
+pub use declaration::{CallForm, Declaration, Parameters};
 pub use layout::{is_release_source, is_test_source};
 
 use archkeel_facts::envelope::validation::{InterfaceNeed, Registered};
@@ -129,6 +130,8 @@ fn assemble<R: SyntaxSettings>(
 ) -> Result<Reply, CollectorFailure> {
     let profile = R::profile();
     let excluded_sources = std::mem::take(&mut inventory.excluded);
+    inventory.link_calls(names, &selected_files)?;
+    let links = std::mem::take(&mut inventory.links);
     let source = request.source;
     let scope = request.scope;
     let version = request.protocol_version;
@@ -195,13 +198,16 @@ fn assemble<R: SyntaxSettings>(
         Ok(tail)
     })?;
     reply.facts.excluded_sources = excluded_sources;
+    reply.facts.source_call_candidates = links;
     reply.facts.profile_limits = Some(ProfileLimits {
         dependency_symbols: LimitSupport::Unsupported,
         interface_boundary: LimitSupport::Unsupported,
         publication_surface: LimitSupport::Unsupported,
     });
     reply.facts.scope_premise = Some(if direct {
-        "File modules and direct written imports only. No type, visibility or call resolution."
+        "File modules and direct written imports only. No type or visibility resolution. \
+         A call links only when its written names select one declaration: in the type around it, \
+         a project supertype of that type, or a type that a single-type import names."
             .into()
     } else {
         "File-based syntax inventory only. Imports, visibility and call targets are not resolved."
