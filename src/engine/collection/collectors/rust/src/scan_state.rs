@@ -33,6 +33,8 @@ pub(crate) struct Reference {
     pub in_macro: Option<String>,
     /// The `MacroDef::id` of that definition, in the file of the path.
     pub macro_id: usize,
+    /// Every build of the file compiles the path as written (`scan_plain.rs`).
+    pub plain: bool,
 }
 
 /// How a reference comes into the file.
@@ -132,6 +134,8 @@ pub(crate) struct Scan {
     pub gated_file: bool,
     /// Expression paths whose first name can be hidden by a generic parameter in this file.
     pub generic_paths: BTreeSet<(i64, i64)>,
+    /// The places of the paths that every build of the file compiles as written.
+    pub plain: BTreeSet<(i64, i64)>,
     /// A `use` may be removed or rewritten by an attribute.
     pub conditional_use: bool,
     /// Names that a conditional `use` may fail to bind.
@@ -309,6 +313,8 @@ impl Walker<'_> {
                 return;
             }
             let site = self.site(span);
+            let plain =
+                self.in_macro.is_none() && self.out.plain.contains(&(site.line, site.column));
             self.out.references.push(Reference {
                 root: first.clone(),
                 path: names.join("::"),
@@ -319,6 +325,7 @@ impl Walker<'_> {
                 via: via.clone(),
                 in_macro: self.in_macro.clone(),
                 macro_id: self.out.macro_defs.len(),
+                plain,
             });
         }
     }

@@ -68,6 +68,7 @@ pub(crate) fn scan_sources(
             derives: Vec::new(),
             out: Scan {
                 tally: Tally::of(&file, scope),
+                plain: plain_places::read(&file),
                 ..Scan::default()
             },
         },
@@ -119,6 +120,8 @@ pub(crate) fn written_calls(
 
 #[path = "scan_path_safety.rs"]
 mod path_safety;
+#[path = "scan_plain.rs"]
+mod plain_places;
 
 /// The walk of a file: the state that the files below fill, and the visit of the syntax tree.
 struct Visitor<'a> {

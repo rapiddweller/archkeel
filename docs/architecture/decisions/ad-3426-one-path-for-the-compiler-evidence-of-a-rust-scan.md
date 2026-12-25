@@ -37,6 +37,29 @@ project when the operator has set no policy. Any explicit value other than
 The server environment and CLI defaults remain unchanged (AD-1130). A failed publication keeps the previous view.
 An identity check may reuse an approved snapshot without running the compiler.
 
+## Written imports without compiler facts, 25 December 2026 (#3118)
+
+**Status.** Proposed with the change. It changes point 3 of the original decision for violations only.
+
+When no build gave compiler facts, Model takes the written imports of the source scan that every
+build compiles as written. They go into the same import set that the compiler inventory fills.
+`forbidden_dependency`, `sibling_isolation` and `no_component_cycles` can then give FAIL.
+`complete_requires` gives FAIL when the source has no `requires` entry for the target.
+The missing inventory still holds each of these rules, so none of them can give PASS.
+
+The Rust collector states the proof in `written_binding`. A written import is proven when:
+
+- it is a `use` leaf or a path in plain code, not in the tokens or the body of a macro;
+- no attribute on it, on its item, on its module or on the target module can remove or rewrite it;
+- it is no re-export, and its names lead to the target through `mod` declarations alone;
+- for another crate, no glob, `include!` or unread macro of the file can bring a module of that name.
+
+Each other written import stays without a verdict. A `requires` entry leaves the decision to the
+compiler, because only the compiler binds the used item. `interface_boundary` stays UNKNOWN for the
+same reason. A private `use` in a parent module gives the parent, as the compiler does (#3121).
+
+`tests/test_cli_native_rust_written_fail.py` holds the counter-examples.
+
 ## Context
 
 A Rust scan had two ways to ask for compiler facts:
