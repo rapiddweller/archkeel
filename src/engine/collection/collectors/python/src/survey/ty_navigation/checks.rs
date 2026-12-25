@@ -196,9 +196,8 @@ impl<'a> Decls<'a> {
                     self.decl_spans.insert(key);
                     let decorator = sole_decorator(func)
                         .filter(|_| bound.sole(func.name.as_str(), stmt.start()));
-                    if let Some(offset) = decorator {
-                        self.sole_decorators.insert(key, offset);
-                    }
+                    self.sole_decorators
+                        .extend(decorator.map(|offset| (key, offset)));
                     record_self_param(
                         module.rel.as_str(),
                         func,
