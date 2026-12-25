@@ -57,7 +57,7 @@ export function App() {
   const runRescan = useCallback(async (kind: "rescan" | "compiler-facts" = "rescan") => {
     const epoch = ++artifactEpochRef.current;
     await waitForLayoutRef.current();
-    await rescanViews(kind);
+    await rescanViews(kind).catch(async (error: unknown) => { setRequest({ status: "ready", artifact: await fetchArtifact() }); throw error; }); // The refusal can change the reason on the page.
     const nextArtifact = await fetchArtifact();
     if (epoch !== artifactEpochRef.current) return;
     setRequest({ status: "ready", artifact: nextArtifact });

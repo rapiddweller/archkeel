@@ -10,7 +10,7 @@ from pathlib import Path
 
 from ...exchange.core_binary import locate_core
 from ...exchange.core_binding import ProjectRoot
-from ...exchange.core_json import NoSingleProject
+from ...exchange.core_json import CoreError, NoSingleProject
 from ...exchange.native_scan import SCAN_PROTOCOL
 from ...exchange.scan import ScanOptions, use_discovery
 from ..query.startup import SnapshotSession
@@ -66,10 +66,17 @@ _REQUESTED = (
     "Discovery was requested, so this session gives no verdict. "
     "Start again without --discovery to verify the contract."
 )
-_NO_CONTRACT = "No contract exists, so there is no verdict. Write .archkeel.json, then rescan."
+_NO_CONTRACT = (
+    "No contract exists, so there is no verdict. "
+    "Draft a contract or write .archkeel.json, then rescan."
+)
 _NO_PROJECT = (
     "The contract cannot be verified as one project, so this scan is a Discovery: {error}. "
     "Declare scan in .archkeel.json and rescan, or start again with --system."
+)
+_REFUSED = (
+    "The last scan of the contract was refused, so there is no verdict: {error}. "
+    "Correct the cause, then rescan."
 )
 
 
@@ -86,7 +93,8 @@ def prepare_live(
     """Choose the mode of this scan, publish it and keep in `reasons` why it has no verdict.
 
     Only the refusal "no single project" opens Discovery beside a contract (AD-3997). Each other
-    refusal, such as a broken contract, reaches the caller."""
+    refusal, such as a broken contract, reaches the caller. It also replaces the reasons of the
+    snapshots that stay open: "No contract exists" is no longer true for them."""
 
     def publish(observed: bool, collect: bool) -> tuple[Path, SnapshotIdentity]:
         return _prepare_snapshot(
@@ -108,6 +116,10 @@ def prepare_live(
             raise
         path, identity = publish(True, False)
         reason = _NO_PROJECT.format(error=error)
+    except (CoreError, OSError, ValueError) as error:
+        if not discovery:
+            reasons.update(dict.fromkeys(reasons, _REFUSED.format(error=str(error).rstrip("."))))
+        raise
     if reason is None:
         reasons.pop(path, None)
     else:

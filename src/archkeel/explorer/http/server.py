@@ -22,7 +22,7 @@ from ...exchange.core_contract import (
     read_tree,
     run_edit,
 )
-from ...exchange.core_json import CoreError
+from ...exchange.core_json import CoreError, CoreRefused
 from ..query.activity import activity
 from ..query.dispatch import query
 from ..query.startup import ScanState, SnapshotSession
@@ -233,6 +233,9 @@ class _Browse(BaseHTTPRequestHandler):
             return
         try:
             snapshot = run_rescan(state, collect_compiler_facts=route is _Post.COMPILER_FACTS)
+        except CoreRefused as error:
+            # The Core answered: the project or its contract is the cause, not this server.
+            self._json(422, {"error": f"The scan was refused: {error}"})
         except (CoreError, OSError, ValueError, sqlite3.Error) as error:
             self._json(500, {"error": f"The scan failed: {error}"})
         else:

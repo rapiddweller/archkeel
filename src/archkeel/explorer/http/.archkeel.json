@@ -30,7 +30,7 @@
       "rationale": "Read and edit contracts through the one Writer; architect approved shell components, December 2026.",
       "decided_by": "agent",
       "through": ["contract.could_not_run", "contract.read_tree", "contract.run_edit"],
-      "types": ["CoreError"],
+      "types": ["CoreError", "CoreRefused"],
       "constants": ["MAX_EDIT_BYTES"]
     },
     {
