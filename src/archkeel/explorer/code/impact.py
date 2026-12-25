@@ -234,8 +234,8 @@ class _CodeAnalysis:
                 (_BEFORE, diff.before_root, diff.before_id),
                 ("after", diff.after_root, diff.after_id),
             ):
-                if root == self.project.path:
-                    index = self._current_index(start or self.check())
+                if start is not None and root == self.project.path:
+                    index = self._current_index(start)
                 else:
                     combined = isinstance(diff, DependencyImpact)
                     config = (

@@ -24,6 +24,7 @@ from ..records.pages import ANSWER_BYTES, bounded, cursor_scope, fit_page, parse
 from ..records.rows import record_object
 from ..snapshot.store import SnapshotIdentity
 from .finding import located_finding, str_list, with_source_references
+from .finding_pages import verification_cursor
 from .projection import (
     VerificationProjection,
     read_access_rows,
@@ -62,14 +63,10 @@ def read_verification(
 ) -> Row:
     """Page the stored verification and link matching diagnostics. Eval owns verdicts and totals."""
     published, stated = projection
+    scope, start, offset = verification_cursor(db, args, snapshot, paged=published is not None)
     freshness = snapshot_freshness(db, root, current, digests)
     if published is None:
         return {"snapshot": snapshot, "kind": "discovery", "verification": None} | freshness
-    row_text, _, part_text = (text_arg(args, "cursor", "0") or "0").partition(":")
-    start, offset = int(row_text), int(part_text or 0)
-    # SQLite offsets and row slices use signed 64-bit indices.
-    if not (0 <= start < 2**63 and 0 <= offset < 2**63):
-        raise ValueError("invalid verification cursor")
     limit = number_arg(args, "limit", 25, 200)
     if args.get("gap_order") == "located_first" and isinstance(gaps := published.get("gaps"), list):
         published = published | {
@@ -154,6 +151,7 @@ def read_verification(
             or (holds is not None and len(holds.items) > taken - start)
             or any(len(result_rows(published, slot)) > taken for slot in slots if slot is not None)
         )
+        following = f"{start}.{offset + size}" if rest else str(taken) if more else None
         return {
             "snapshot": snapshot,
             **state,
@@ -165,7 +163,7 @@ def read_verification(
             "verification": page | state,
             **topology,
             "identity_known": identity_known,
-            "next_cursor": f"{start}:{offset + size}" if rest else str(taken) if more else None,
+            "next_cursor": None if following is None else f"{scope}:{following}",
         } | ({} if later else freshness)
 
     def fits(value: Row) -> bool:

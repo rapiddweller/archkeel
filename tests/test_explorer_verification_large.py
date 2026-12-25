@@ -182,7 +182,7 @@ def test_the_later_pages_belong_to_the_check_of_the_first_page(large: Scan) -> N
         # A later page must not look like a new statement about the inputs.
         assert ("freshness" in answer, "kind" in answer) == (not cursor, not cursor)
         assert "freshness_checked_at" not in answer
-        pages, parts = pages + 1, parts + (":" in cursor)
+        pages, parts = pages + 1, parts + ("." in cursor)
         cursor = answer["next_cursor"]
     assert pages > 2 and parts > 0
     assert checks == ["check"]

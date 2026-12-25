@@ -17,7 +17,7 @@ import { decodeCanonicalFindingsPage, decodeFindingDetail, decodeGroupedFindings
 import { isLaterVerificationPage, isVerificationPage, joinRowParts } from "./studio-api-verification.js";
 export { EditRejected, isEditAnswer, readContract, readContractRevision, rescanViews, sendEdit } from "./studio-api-contract.js";
 export { fetchReview, type ReviewQueryArgs } from "./studio-api-review.js";
-import type { LaterVerificationPage, Located, VerificationFinding, VerificationPage } from "../model/verification-model.js";
+import type { Located, VerificationFinding, VerificationPage } from "../model/verification-model.js";
 
 export interface Page<T> {
   items: T[];
@@ -260,32 +260,26 @@ export interface RulePage extends Page<{ rule: string; label: string; reason?: s
   action?: string;
 }
 
-async function readVerification(cursor?: string, previous = false, snapshot?: string): Promise<unknown> {
+// One page of the published verification result, or the answer for a Discovery.
+// Only the first page states the freshness and the kind. It is the last overload, so it is the ReturnType.
+export async function fetchVerification(
+  cursor: string, previous: boolean, snapshot: string,
+): Promise<Omit<VerificationPage, "kind" | "freshness">>;
+export async function fetchVerification(cursor?: undefined, previous?: boolean, snapshot?: string): Promise<VerificationPage>;
+export async function fetchVerification(cursor?: string, previous = false, snapshot?: string) {
   const options = { snapshot, limit: 50, previous: previous ? "1" : undefined };
   const first = await request("verification", { ...options, cursor });
-  // A cursor with a colon names the next part of one big row: the parts are read until the row is whole.
+  // A cursor with a point names the next part of one big row: the parts are read until the row is whole.
   const later: unknown[] = [];
   let last: unknown = first;
-  while (isRecord(last) && typeof last.next_cursor === "string" && last.next_cursor.includes(":")) {
+  while (isRecord(last) && typeof last.next_cursor === "string" && last.next_cursor.includes(".")) {
     last = await request("verification", { ...options, cursor: last.next_cursor });
     if (!isRecord(first) || !isRecord(last) || !first.snapshot || first.snapshot !== last.snapshot) throw new Error("Verification snapshot changed.");
     later.push(last);
   }
   const value = joinRowParts(first, later);
   if (snapshot !== undefined && (!isRecord(value) || value.snapshot !== snapshot)) throw new Error("Verification snapshot changed.");
-  return value;
-}
-
-// The first page of the published verification result, or the answer for a Discovery.
-export async function fetchVerification(previous = false, snapshot?: string): Promise<VerificationPage> {
-  const value = await readVerification(undefined, previous, snapshot);
-  if (!isVerificationPage(value)) throw new Error("Invalid verification reply.");
-  return value;
-}
-
-export async function fetchLaterVerification(cursor: string, snapshot: string): Promise<LaterVerificationPage> {
-  const value = await readVerification(cursor, false, snapshot);
-  if (!isLaterVerificationPage(value)) throw new Error("Invalid verification reply.");
+  if (!(cursor ? isLaterVerificationPage(value) : isVerificationPage(value))) throw new Error("Invalid verification reply.");
   return value;
 }
 
@@ -327,7 +321,7 @@ export async function fetchComparison(snapshot: string, previous: string) {
 
 // The run before the current one, kept by the server: null when there is none.
 export async function fetchPreviousVerification(snapshot: string): Promise<VerificationPage | null> {
-  try { return await fetchVerification(true, snapshot); }
+  try { return await fetchVerification(undefined, true, snapshot); }
   catch (error) {
     if (error instanceof Error && error.message === "There is no previous run.") return null;
     throw error;

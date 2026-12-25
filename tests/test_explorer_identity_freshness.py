@@ -236,7 +236,7 @@ def _mcp_tools(
 
 
 def _probe_snapshot(
-    path: Path, root: Path, binary: Path, *, config: str | None = None, cached: bool = False
+    path: Path, root: Path, binary: Path, *, config: str | None = None
 ) -> tuple[SnapshotIdentity, str | None] | None:
     store = current_store.check_store_identity(path, root, binary, config=config)
     return None if store is None else (store.identity(), store.checked_at)

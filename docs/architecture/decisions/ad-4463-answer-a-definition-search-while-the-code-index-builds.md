@@ -130,6 +130,8 @@ seconds. An edit in these two seconds was not seen: a search gave no hit and the
 7. The pages of one verification belong to the query of its first page. The first page states the
    freshness and the `kind`. A page that a `cursor` selects makes no check and states neither of
    them. This also holds for the parts of a large row. Studio shows the state of the first page.
+   The cursor holds the scope of its snapshot (`cursor_scope`). After a rescan with other inputs or
+   another commit the old cursor is refused. A Discovery has one page, so it refuses each cursor.
 
 ### Limits
 

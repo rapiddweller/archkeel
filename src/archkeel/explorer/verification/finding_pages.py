@@ -6,8 +6,9 @@
 import json
 import sqlite3
 
+from ..records.filters import text_arg
 from ..records.locations import Row
-from ..records.pages import ANSWER_BYTES, cursor_scope, detail_page
+from ..records.pages import ANSWER_BYTES, cursor_scope, detail_page, parse_cursor
 from .finding import present_finding
 
 
@@ -64,3 +65,29 @@ def finding_detail(db: sqlite3.Connection, snapshot: str, row_id: str, cursor: s
     text = json.dumps(present_finding(db, json.loads(stored[0])))
     scope = cursor_scope(snapshot, "finding_detail", row_id)
     return detail_page(snapshot, row_id, text, cursor, scope)
+
+
+def verification_cursor(
+    db: sqlite3.Connection, args: Row, snapshot: str, *, paged: bool
+) -> tuple[str, int, int]:
+    """Return the scope, the first row and the text offset in this row.
+
+    `scope:row` selects a page and `scope:row.offset` a later part of one big row."""
+    # A rescan can publish other inputs under the same file name.
+    identity = tuple(
+        db.execute(
+            "SELECT built_at_head,evidence_key,decision_key FROM snapshot_meta WHERE complete=1"
+        ).fetchone()
+    )
+    scope = cursor_scope(snapshot, "verification", identity, text_arg(args, "gap_order", ""))
+    row, is_part, part = text_arg(args, "cursor", "").partition(".")
+    # SQLite indices have 64 bits. A Discovery has one page, so each cursor is refused.
+    total = 2**63 if paged else 0
+    start = parse_cursor(row, scope, total, "verification")
+    if not is_part:
+        return scope, start, 0
+    return (
+        scope,
+        start,
+        parse_cursor(f"{row.partition(':')[0]}:{part}", scope, total, "verification"),
+    )

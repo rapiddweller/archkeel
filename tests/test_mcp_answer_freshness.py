@@ -348,3 +348,54 @@ def test_ambiguous_snapshot_handle_is_refused(
         code.index._issue(base, other)
         with pytest.raises(ValueError, match="unknown or expired code snapshot"):
             code.index._bound(handle)
+
+
+def test_a_verification_cursor_does_not_survive_a_rescan(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "repo"
+    _make_live_repo(root, violated=False)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.setattr(core_binary, "locate_core", lambda: release_core)
+    refused = "stale or invalid verification cursor for this snapshot"
+    with ExitStack() as lease:
+        tools, _ = _open_tools(root, release_core, lease)
+        first = tools["verification"](limit=1)
+        cursor = first["next_cursor"]
+        later = tools["verification"](limit=1, cursor=cursor)
+        assert later["snapshot"] == first["snapshot"] and "freshness" not in later
+
+        # The same inputs keep the cursor.
+        assert tools["rescan"]()["outcome"] == "completed"
+        assert tools["verification"](limit=1, cursor=cursor) == later
+
+        # A new commit without an edit changes the revision that the first page stated.
+        commit_tree(root)
+        assert tools["rescan"]()["outcome"] == "completed"
+        with pytest.raises(ValueError, match=refused):
+            tools["verification"](limit=1, cursor=cursor)
+
+        cursor = tools["verification"](limit=1)["next_cursor"]
+        (root / "src/app/b/__init__.py").write_text("VALUE = 99\n", encoding="utf-8")
+        assert tools["rescan"]()["outcome"] == "completed"
+        with pytest.raises(ValueError, match=refused):
+            tools["verification"](limit=1, cursor=cursor)
+
+
+def test_a_discovery_has_no_later_verification_page(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "repo"
+    _make_live_repo(root, violated=False)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.setattr(core_binary, "locate_core", lambda: release_core)
+    with ExitStack() as lease:
+        active, resolved_root, fp = explorer_session._live_session(
+            root, None, False, lease, discovery=True
+        )
+        registry = _ToolRegistry()
+        explorer_mcp._verdict_tools(registry, active, resolved_root, fp)  # type: ignore[arg-type]
+        first = registry.tools["verification"]()
+        assert first["kind"] == "discovery" and first["freshness"] == "fresh"
+        with pytest.raises(ValueError, match="stale or invalid verification cursor"):
+            registry.tools["verification"](cursor="1")

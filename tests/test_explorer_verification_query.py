@@ -294,7 +294,7 @@ def test_scope_reasons_keep_their_rule_and_inventory_state(
     inventory = {"count": 2, "complete": complete, "holds": reasons}
     _with_verification_rows(scan, payload | {"scope_holds": {"INVENTORY": inventory}})
     first = scan.ask("verification", limit=1)
-    assert first["next_cursor"] == "1"
+    assert first["next_cursor"].endswith(":1")
     last = scan.ask("verification", limit=1, cursor=first["next_cursor"])
     for page, reason in zip((first, last), reasons, strict=True):
         result = page["verification"]
@@ -340,18 +340,35 @@ def test_verification_reads_only_the_requested_access_rows(tmp_path, native_sche
                     projection=projection,
                 )
         assert not seen
-        for start, next_cursor in [(0, "1"), (1, "2"), (10_000, None)]:
+        first = read_verification(
+            db, tmp_path, {"limit": 1}, scan.snapshot.stem, None, projection=projection
+        )
+        scope = first["next_cursor"].partition(":")[0]
+        seen.clear()
+        rows = ("-1", "0.-1", "0.", str(2**63), f"0.{2**63}")
+        for cursor in ("1", ".1", f"{'0' * 16}:1", *(f"{scope}:{row}" for row in rows)):
+            with pytest.raises(ValueError, match="stale or invalid verification cursor"):
+                read_verification(
+                    db,
+                    tmp_path,
+                    {"cursor": cursor},
+                    scan.snapshot.stem,
+                    None,
+                    projection=projection,
+                )
+        assert not seen
+        for start, following in [(0, "1"), (1, "2"), (10_000, None)]:
             answer = read_verification(
                 db,
                 tmp_path,
-                {"limit": 1, "cursor": str(start)},
+                {"limit": 1, "cursor": f"{scope}:{start}"},
                 scan.snapshot.stem,
                 None,
                 projection=projection,
             )
             (item,) = answer["verification"]["access_conformance"]["items"]
             assert item["fact_id"] == f"site-{start}"
-            assert answer["next_cursor"] == next_cursor
+            assert answer["next_cursor"] == (following and f"{scope}:{following}")
             assert len(seen) <= 2
             seen.clear()
 
