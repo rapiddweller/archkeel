@@ -22,6 +22,7 @@
       "decided_by": "agent",
       "through": [
         "contract.catalog_output",
+        "contract.contract_state",
         "contract.could_not_run",
         "contract.read_tree",
         "contract.run_edit",
@@ -35,7 +36,6 @@
         "process.locate_core",
         "project.resolve_root",
         "scan.exchange_scan",
-        "scan.explorer_scan",
         "scan.use_discovery"
       ],
       "types": [
@@ -92,7 +92,7 @@
       "component": "shell-publish",
       "rationale": "Prepare the requested snapshot with the shared publisher; architect approved shell components, December 2026.",
       "decided_by": "agent",
-      "through": ["prepare.check_store_identity", "prepare.prepare_snapshot", "prepare.prepare_target"],
+      "through": ["prepare.check_store_identity", "prepare.prepare_live", "prepare.prepare_target"],
       "types": ["TargetRefused"],
       "uses": [{"type": "CurrentStore", "members": ["identity", "changed_inputs"]},
         {"type": "ChangedInputs", "members": ["first_path", "count"]}]

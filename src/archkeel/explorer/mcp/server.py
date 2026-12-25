@@ -312,7 +312,7 @@ def _verdict_tools(
     for tool in rescan_tools(active, root, fingerprint):
         server.tool(tool)
     limitations_tool(server.tool, page)
-    if active.mode in (_Mode.LIVE_PART, _Mode.LIVE_SYSTEM) and active.has_rescan_recipe():
+    if active.verifies and active.has_rescan_recipe():
         server.tool(active.comparison)
     server.tool(rule_catalog)
 

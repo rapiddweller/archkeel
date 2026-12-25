@@ -15,7 +15,7 @@ export { useExploreHistory } from "./map-scope.js";
 export { componentKeyOf } from "./relationship-context.js";
 import { modeFor, modeRefusal, viewOwner } from "./design-navigation.js";
 import { useDesignData } from "./design-data.js";
-import { loadMapScope, useMapContents, useNeighborFocus } from "./map-scope.js";
+import { loadMapScope, useMapContents, useTestFilter, useNeighborFocus } from "./map-scope.js";
 import {
   designTargetForMode, exploreScopeForMode, exploreTargetForMode, findMatchingDependency, findMatchingMapEdge, knownItemsMap,
   matchesRelationship, relationshipContextFromBundle, relationshipContextFromEdge, relationshipContextFromPair,
@@ -70,7 +70,7 @@ export function useWorkspace({
     request, lookup, target, view, scope, status, error, selection, interfaceId, edge, bundle,
     relationshipContext, entity, reveal, back, revealError,
   } = state;
-  const [hideTests, setHideTests] = useState(kind === "discovery");
+  const [hideTests, setHideTests] = useTestFilter(kind);
   const { contents, levels } = useMapContents(state.response, selection, kind, hideTests);
   const response = levels?.kind === "discovery" ? contents : state.response;
   const loading = status === "loading";

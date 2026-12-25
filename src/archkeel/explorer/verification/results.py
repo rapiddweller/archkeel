@@ -11,6 +11,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, cast
 
+from ...exchange.core_contract import contract_state
 from ..records.filters import (
     FindingFilter,
     FindingGroup,
@@ -84,7 +85,8 @@ def read_verification(
     fresh = freshness["freshness"] == Freshness.FRESH
     # A later page belongs to the query of the first page, which states the freshness.
     later = bool(text_arg(args, "cursor", ""))
-    state = {} if later else {"kind": "current" if fresh and identity_known else "historical"}
+    kind = "current" if fresh and identity_known else "historical"
+    state = {} if later else {"kind": kind, "contract_state": contract_state(root, current=fresh)}
 
     elements: dict[tuple[str, str], str | None] = {}
 

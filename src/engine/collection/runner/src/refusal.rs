@@ -54,6 +54,8 @@ pub enum RefusalKind {
     Unsupported,
     /// An independent project producer failed before submitting any facts.
     Project,
+    /// The directory holds no project, or projects of more than one language, and no `scan` names one.
+    NoSingleProject,
     /// The scan cannot proceed with its contract input.
     Contract,
     /// The parse of the input exceeds the work limit.
@@ -67,6 +69,7 @@ impl std::fmt::Display for Refusal {
         match self.kind {
             RefusalKind::ParseWork => write!(out, "{REFUSED}: {}", self.reason),
             RefusalKind::Project
+            | RefusalKind::NoSingleProject
             | RefusalKind::Unsupported
             | RefusalKind::Contract
             | RefusalKind::GitHeadUnavailable => write!(
@@ -75,6 +78,14 @@ impl std::fmt::Display for Refusal {
                 self.part, self.reason
             ),
         }
+    }
+}
+
+/// The project detection cannot name the one project of a directory.
+pub(crate) fn no_single_project(reason: impl Into<String>) -> Refusal {
+    Refusal {
+        kind: RefusalKind::NoSingleProject,
+        ..refused("config", reason)
     }
 }
 

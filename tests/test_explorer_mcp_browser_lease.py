@@ -51,14 +51,6 @@ def test_real_mcp_and_second_explorer_keep_pinned_snapshot_under_pressure(
 
         monkeypatch.setattr(core_explorer, "open_server", ReadyServer)
 
-        def scan(target: ProjectRoot):
-            return scan_request.exchange_scan(
-                scan_request.ScanOptions(topology=True, explorer=True),
-                target,
-                release_core,
-                [],
-            )
-
         async def drive() -> None:
             transport = StdioTransport(
                 sys.executable,
@@ -82,8 +74,7 @@ def test_real_mcp_and_second_explorer_keep_pinned_snapshot_under_pressure(
                         OutputMode.JSON,
                         project,
                         release_core,
-                        scan,
-                        True,
+                        scan_request.ScanOptions(),
                     )
                     try:
                         server = await asyncio.to_thread(ready.get, True, 15)

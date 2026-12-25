@@ -286,6 +286,7 @@ def session_diagnostics(
         "fresh_measurement_supported": fresh_supported,
         "fresh_measurement_reason": fresh_reason,
         "snapshot_id": snapshot_path.stem,
+        "no_verdict_reason": active.reasons.get(snapshot_path),
         "source_commit": identity.get("git_head"),
         "live_contract_revision": live_revision,
         "live_architecture_revision": live_rev_row.get("architecture_revision"),

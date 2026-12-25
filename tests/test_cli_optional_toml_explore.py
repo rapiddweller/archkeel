@@ -164,6 +164,7 @@ def _run_explore_once(
         _snapshot: object,
         path: Path,
         _rescan: object,
+        _reasons: object,
     ) -> int:
         observed["options"] = options
         observed["root"] = project.path

@@ -8,13 +8,13 @@ from __future__ import annotations
 import json
 import sys
 import webbrowser
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from contextlib import ExitStack, suppress
 from pathlib import Path
 
 from archkeel.explorer.http.instance import claim, forget, new_token, record, stop_running
 from archkeel.explorer.http.server import open_server
-from archkeel.explorer.publish.prepare import prepare_snapshot, prepare_target
+from archkeel.explorer.publish.prepare import prepare_live, prepare_target
 from archkeel.explorer.query.startup import SnapshotSession
 from archkeel.explorer.snapshot.runs import attach_rescan
 from archkeel.explorer.snapshot.store import (
@@ -24,8 +24,8 @@ from archkeel.explorer.snapshot.store import (
 
 from ..delivery.core_exit import Outcome, envelope, exit_for
 from ..exchange.core_binding import ProjectRoot
-from ..exchange.core_frame import CoreFrame
 from ..exchange.core_json import CoreError
+from ..exchange.scan import ScanOptions
 from ..explorer.publish.current_store import check_store_identity
 from .core_arguments import Options, OutputMode
 
@@ -44,6 +44,7 @@ def launch_target(options: Options, mode: OutputMode, project: ProjectRoot, bina
             (snapshot, lease),
             path,
             lambda later, _, _collect: prepare_target(project.path, later, binary),
+            {},
         )
 
 
@@ -52,20 +53,19 @@ def launch(
     mode: OutputMode,
     project: ProjectRoot,
     binary: Path,
-    scan: Callable[[ProjectRoot], tuple[bytes, CoreFrame | Mapping[str, object]]],
-    verified: bool,
+    scan: ScanOptions,
 ) -> int:
     """Open interactive Studio immediately. JSON callers consume the published path."""
+    reasons: dict[Path, str] = {}
 
     def prepare(
         lease: ExitStack, startup: SnapshotSession | None, collect: bool
     ) -> tuple[Path, SnapshotIdentity]:
-        return prepare_snapshot(
+        return prepare_live(
             project,
             binary,
             scan,
-            observed=not verified,
-            system=options.system,
+            reasons,
             lease=lease,
             startup=startup,
             collect_compiler_facts=collect,
@@ -77,9 +77,9 @@ def launch(
         if mode == OutputMode.JSON:
             path, snapshot = prepare(lease, None, False)
             return _launch_snapshot(
-                options, mode, project, binary, (snapshot, lease), path, prepare
+                options, mode, project, binary, (snapshot, lease), path, prepare, reasons
             )
-        return _launch_snapshot(options, mode, project, binary, None, None, prepare)
+        return _launch_snapshot(options, mode, project, binary, None, None, prepare, reasons)
 
 
 def _launch_snapshot(
@@ -90,6 +90,7 @@ def _launch_snapshot(
     prepared: tuple[SnapshotIdentity, ExitStack] | None,
     path: Path | None,
     prepare: Callable[[ExitStack, SnapshotSession | None, bool], tuple[Path, SnapshotIdentity]],
+    reasons: dict[Path, str],
 ) -> int:
     """Serve the snapshot. `rescan` publishes a new one: the one scan path, run again."""
     shape = _shape(options, project)
@@ -104,6 +105,8 @@ def _launch_snapshot(
             # A launcher can close its pipe after reading the URL.
             with suppress(BrokenPipeError):
                 print(f"Snapshot: {current}", flush=True)
+                if reason := reasons.get(current):
+                    print(reason, flush=True)
 
     def collect(stack: ExitStack) -> tuple[Path, SnapshotIdentity]:
         return prepare(stack, None, True)
@@ -130,6 +133,7 @@ def _launch_snapshot(
             None if options.target else fingerprint_current,
             lambda: binary,
             None,
+            reasons,
             token,
         ) as server,
     ):

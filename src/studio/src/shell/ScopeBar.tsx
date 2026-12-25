@@ -25,6 +25,9 @@ export function ScopeBar({
   onSelectVerification,
   measurementsOpen,
   onMeasurementsOpenChange,
+  noVerdictReason,
+  rescanning,
+  onRescan,
   children,
 }: {
   workspace: Workspace;
@@ -34,6 +37,9 @@ export function ScopeBar({
   onSelectVerification?: (verdict: VerdictKey | "", trigger: HTMLButtonElement, fromMeasurements?: boolean, section?: "gaps") => void;
   measurementsOpen: boolean;
   onMeasurementsOpenChange: (open: boolean) => void;
+  noVerdictReason: string | undefined;
+  rescanning: boolean;
+  onRescan: () => Promise<void>;
   children?: ReactNode;
 }) {
   const { tree, scope, view } = workspace;
@@ -85,6 +91,9 @@ export function ScopeBar({
         {verdictLabel(verification.status)}
         {workspace.verification.head?.verification?.contract_mode === "static_structure" ? " · Static" : ""}
       </strong>
+      {workspace.verification.head?.contract_state ? <span id="contract-state" className="studio-verif-meta">
+        {workspace.verification.head.contract_state}
+      </span> : null}
       <span className="studio-verif-group" role="group" aria-label="Rules by verdict">
         {VERDICT_BUTTONS.map(word => <button key={word} type="button" className="studio-verif-count"
           data-verdict={word} aria-pressed={verificationOpen && verificationVerdict === word}
@@ -140,6 +149,10 @@ export function ScopeBar({
         data-snapshot-kind={verification.kind}>
         {freshnessLabel(verification)}
       </span>
+    </section> : noVerdictReason ? <section id="no-verdict" className="studio-verification-strip" aria-label="No verdict">
+      <span className="studio-verif-meta">{noVerdictReason}</span>
+      <button type="button" id="studio-rescan-project" className="studio-verif-btn" disabled={rescanning}
+        onClick={() => void onRescan()}>{rescanning ? "Rescanning…" : "Rescan"}</button>
     </section> : null}
   </>;
 }

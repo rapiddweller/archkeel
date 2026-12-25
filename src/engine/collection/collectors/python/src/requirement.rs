@@ -65,6 +65,14 @@ impl Prepared {
     }
 }
 
+/// The first Python version that the collector supports.
+const FIRST: [u32; 3] = [3, 11, 0];
+
+/// The range starts below `FIRST` and holds it.
+fn holds_first((lower, upper): ([u32; 3], Option<[u32; 3]>)) -> bool {
+    lower < FIRST && upper.is_none_or(|end| FIRST < end)
+}
+
 /// Select the grammar and standard library from the source tree and the configured target.
 fn select_target(
     source_tree: &mut SourceTree,
@@ -83,14 +91,13 @@ fn select_target(
                 .flatten(),
             TargetSource::Config,
         )
-    } else if let Some(required) = required {
+    } else if let Some(required) = &required {
         (
-            bounds(&required).map(|(lower, upper)| {
-                let first = [3, 11, 0];
-                if discovery && lower < first && upper.is_none_or(|end| first < end) {
-                    first
+            bounds(required).map(|range| {
+                if discovery && holds_first(range) {
+                    FIRST
                 } else {
-                    lower
+                    range.0
                 }
             }),
             TargetSource::Requirement,
@@ -116,7 +123,13 @@ fn select_target(
             },
             |[major, minor, patch]| format!("{major}.{minor}.{patch}"),
         );
-        return Err(format!("Python target {wanted} is unsupported or unread; the collector supports Python 3.11–3.14; set python = \"3.13\" in [scan]"));
+        let step = match &required {
+            Some(range) if settings.python.is_none() && bounds(range).is_some_and(holds_first) => {
+                format!("{range} allows 3.11: write archkeel.toml with language, namespace, roots and python = \"3.11\" in [scan]")
+            }
+            _ => "set python = \"3.13\" in [scan]".to_owned(),
+        };
+        return Err(format!("Python target {wanted} is unsupported or unread; the collector supports Python 3.11–3.14; {step}"));
     };
     let version = format!("3.{minor}.{patch}");
     let owner = versioned_owner("archkeel-python-analyzer", &version);

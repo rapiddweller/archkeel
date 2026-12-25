@@ -49,7 +49,7 @@ class Generation:
 class SnapshotSession:
     """Publish a snapshot with its run history and caches as one generation."""
 
-    def __init__(self, path: Path | None) -> None:
+    def __init__(self, path: Path | None, reasons: dict[Path, str] | None = None) -> None:
         self._generation = Generation(path) if path is not None else None
         self.startup: Future[str | None] | None = None
         self._retry: Callable[[], Future[str | None]] | None = None
@@ -59,6 +59,17 @@ class SnapshotSession:
         self._collect: Callable[[], tuple[Path, Sequence[Run]]] | None = None
         self.phase = ScanPhase.PREPARE
         self._started = monotonic()
+        #: Why the scan of a snapshot is a Discovery. A verified snapshot has no entry.
+        self.reasons: dict[Path, str] = {} if reasons is None else reasons
+
+    def explain(self, path: Path, operation: str, answer: Row) -> Row:
+        """Add why this session has no verdict."""
+        reason = self.reasons.get(path)
+        if operation == "overview" and reason is not None:
+            return answer | {"no_verdict_reason": reason}
+        if operation in {"verdict", "verification"} and reason is not None:
+            return answer | {"reason": reason}
+        return answer
 
     @property
     def snapshot(self) -> Path:

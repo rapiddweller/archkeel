@@ -50,6 +50,7 @@ export function isVerificationPage(value: unknown): value is VerificationPage {
       (!Array.isArray(value.changed_inputs) || !value.changed_inputs.every(item => typeof item === "string"))) return false;
   if (value.changed_inputs_cut !== undefined && typeof value.changed_inputs_cut !== "boolean") return false;
   if (value.freshness_reason !== undefined && typeof value.freshness_reason !== "string") return false;
+  if (value.contract_state !== undefined && typeof value.contract_state !== "string") return false;
   if (value.action !== undefined && typeof value.action !== "string") return false;
   if (verification === null) return kind === "discovery";
   return kind !== "discovery" && isVerification(verification) && verification.kind === kind;

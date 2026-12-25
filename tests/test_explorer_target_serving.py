@@ -72,7 +72,9 @@ def test_target_command_serves_without_git_or_scan(
     class Server:
         server_port = 1234
 
-        def __init__(self, path, served_root, port, confirm, fingerprint, core, assets_dir, token):
+        def __init__(
+            self, path, served_root, port, confirm, fingerprint, core, assets_dir, reasons, token
+        ):
             assert served_root == root
             assert fingerprint is None and core() == release_core
             self.snapshot = path  # the launch reads it to record the first run
@@ -188,13 +190,17 @@ def test_studio_dot_discovers_sources_and_only_serves_target_on_request(
         "responsibilities": ["Serve the demo."],
     }
     (root / ".archkeel.json").write_text(json.dumps(valid), encoding="utf-8")
-    for args in (["studio", "."], ["studio", ".", "--discovery"]):
+    for args, kind, message in (
+        # A contract requests Verification, which refuses as `validate` does (AD-3997).
+        (["studio", "."], "collection_refused", "is in no Git repository"),
+        (["studio", ".", "--discovery"], "core_error", "Git work tree with a commit"),
+    ):
         code, doc, _, observed = _run_explore_once(
             args, release_core, tmp_path, monkeypatch, capsys
         )
         assert code == 2 and not observed, doc
-        assert doc["refusal"]["kind"] == "core_error", doc
-        assert "Git work tree with a commit" in doc["refusal"]["message"], doc
+        assert doc["refusal"]["kind"] == kind, doc
+        assert message in doc["refusal"]["message"], doc
 
     code, doc, _, observed = _run_explore_once(
         ["studio", ".", "--target"], release_core, tmp_path, monkeypatch, capsys

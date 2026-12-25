@@ -15,6 +15,7 @@ from .core_json import (
     Gap,
     GapAction,
     GapKind,
+    NoSingleProject,
     as_count,
     as_object,
     as_text,
@@ -169,11 +170,19 @@ def _gaps(
 
 
 class _CoreRefusalKind(StrEnum):
+    NO_SINGLE_PROJECT = "no_single_project"
     PARSE_WORK_LIMIT = "parse_work_limit"
     UNSUPPORTED = "unsupported"
 
 
-def read_refusal(stderr: bytes) -> Gap | None:
+def _refusal(kind: _CoreRefusalKind, subject: str, reason: str, message: str) -> CoreRefused:
+    limit = kind is _CoreRefusalKind.PARSE_WORK_LIMIT
+    gap = Gap(GapKind.PARSE_WORK_LIMIT if limit else GapKind.COLLECT, subject, reason)
+    form = NoSingleProject if kind is _CoreRefusalKind.NO_SINGLE_PROJECT else CoreRefused
+    return form(message, gap=gap)
+
+
+def read_refusal(stderr: bytes) -> CoreRefused | None:
     """The closed refusal message on stderr, never a verdict frame or a text-prefix inference."""
     try:
         value = json.loads(stderr, object_pairs_hook=unique_fields)
@@ -182,14 +191,10 @@ def read_refusal(stderr: bytes) -> Gap | None:
     fields = as_object(value, "refusal")
     if fields.get("protocol") != refusal_protocol():
         raise CoreError("the core refusal has an unknown protocol")
-    refusal = _word(_CoreRefusalKind, fields.get("kind"), "refusal.kind")
-    kind = (
-        GapKind.PARSE_WORK_LIMIT
-        if refusal is _CoreRefusalKind.PARSE_WORK_LIMIT
-        else GapKind.COLLECT
-    )
-    subject, reason = fields.get("subject"), fields.get("reason")
-    return Gap(kind, as_text(subject, "subject"), as_text(reason, "reason"))
+    kind = _word(_CoreRefusalKind, fields.get("kind"), "refusal.kind")
+    subject = as_text(fields.get("subject"), "subject")
+    reason = as_text(fields.get("reason"), "reason")
+    return _refusal(kind, subject, reason, f"{subject}: {reason}")
 
 
 def _require_completed(frame: Mapping[str, object]) -> None:
@@ -199,10 +204,6 @@ def _require_completed(frame: Mapping[str, object]) -> None:
         return
     reason = as_text(frame.get("reason"), "reason")
     if frame.get("outcome") == "refused":
-        kind = (
-            GapKind.PARSE_WORK_LIMIT
-            if frame.get("refusal_kind") == "parse_work_limit"
-            else GapKind.COLLECT
-        )
-        raise CoreRefused(reason, gap=Gap(kind, "collect", reason))
+        kind = _word(_CoreRefusalKind, frame.get("refusal_kind"), "refusal_kind")
+        raise _refusal(kind, "collect", reason, reason)
     raise CoreStopped(f"the core did not complete the run: {reason}")

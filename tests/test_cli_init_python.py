@@ -66,6 +66,7 @@ def _explore_snapshot(
         _snapshot: object,
         path: Path,
         _rescan: object,
+        _reasons: object,
     ) -> int:
         captured.append(path)
         print(json.dumps({"outcome": "completed", "snapshot": str(path)}))

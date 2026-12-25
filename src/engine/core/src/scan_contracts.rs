@@ -346,7 +346,9 @@ pub(crate) fn map_input_refusal(refusal: Refusal) -> Result<Preflight, Error> {
         RefusalKind::Contract | RefusalKind::ParseWork | RefusalKind::GitHeadUnavailable => {
             Err(Error::Refused(refusal))
         }
-        RefusalKind::Project | RefusalKind::Unsupported => Ok(Err(refusal)),
+        RefusalKind::Project | RefusalKind::NoSingleProject | RefusalKind::Unsupported => {
+            Ok(Err(refusal))
+        }
     }
 }
 

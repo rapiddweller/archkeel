@@ -71,6 +71,10 @@ class CoreRefused(CoreError):
         return str(self.args[0])
 
 
+class NoSingleProject(CoreRefused):
+    """The core found no single project, so verification has nothing to scan (AD-3997)."""
+
+
 class CoreStopped(CoreError):
     """The core reports a stopped run without an architecture verdict."""
 

@@ -167,7 +167,12 @@ fn poetry_declared_unsupported_version_is_refused_unless_overridden() {
 #[test]
 fn a_range_selects_the_lowest_declared_version() {
     for range in [">=3.10", ">=3.9,<4", ">=3.10,<3.13"] {
-        assert!(selected(range).unwrap_err().contains("unsupported"));
+        let error = selected(range).unwrap_err();
+        assert!(error.contains("unsupported"));
+        assert!(
+            error.contains(&format!("{range} allows 3.11")) && error.contains("archkeel.toml"),
+            "{error}"
+        );
     }
     assert_eq!(selected(">=3.11").unwrap(), "3.11.0");
     assert_eq!(selected(">=3.12").unwrap(), "3.12.0");
@@ -178,7 +183,9 @@ fn a_range_entirely_below_the_supported_versions_keeps_the_refusal() {
     for range in [">=3.9,<3.11", ">=3.8,<3.10", ">=3.10,<3.11"] {
         let error = selected(range).unwrap_err();
         assert!(
-            error.contains("unsupported") && error.contains("3.11–3.14"),
+            error.contains("unsupported")
+                && error.contains("3.11–3.14")
+                && !error.contains("allows 3.11"),
             "{range}: {error}"
         );
     }

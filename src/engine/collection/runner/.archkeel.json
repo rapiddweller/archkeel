@@ -371,7 +371,7 @@
       "kind": "enumeration",
       "name": "RefusalKind",
       "binding": "native.archkeel_runner:RefusalKind",
-      "values": ["Unsupported", "Project", "Contract", "ParseWork", "GitHeadUnavailable"]
+      "values": ["Unsupported", "Project", "NoSingleProject", "Contract", "ParseWork", "GitHeadUnavailable"]
     },
     {
       "kind": "record",

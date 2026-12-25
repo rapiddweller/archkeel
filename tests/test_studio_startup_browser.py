@@ -16,12 +16,13 @@ import pytest
 from explorer_support import browser
 from studio_dataset import READY
 from test_cli_core_heartbeat import _core
-from test_explorer_identity_freshness import _init_repo, _verification_frame
+from test_explorer_identity_freshness import _init_repo
 
 from archkeel.cli import core_explorer
 from archkeel.cli.core_arguments import Options, OutputMode
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.exchange.core_frame import CoreError
+from archkeel.exchange.scan import ScanOptions
 from archkeel.explorer.http.server import _ExplorerServer
 from archkeel.explorer.publish import current_store
 from archkeel.explorer.query.dispatch import query
@@ -54,8 +55,7 @@ def test_studio_reports_published_paths(
             mode,
             ProjectRoot.of(root, None),
             binary,
-            lambda _: (b"", _verification_frame(root)),
-            verified=True,
+            ScanOptions(),
         )
         == 0
     )
@@ -94,8 +94,7 @@ def test_shutdown_cancels_the_live_core(tmp_path: Path, monkeypatch, capsys) -> 
         OutputMode.TEXT,
         ProjectRoot.of(root, None),
         Path(child),
-        lambda _p: (b"", {}),
-        True,
+        ScanOptions(),
     )
     assert code == 2
     assert "the scan was cancelled" in capsys.readouterr().err
@@ -143,8 +142,7 @@ def test_studio_shows_the_first_scan_before_publication(
             OutputMode.TEXT,
             ProjectRoot.of(root, None),
             binary,
-            lambda _p: (b"", _verification_frame(root)),
-            True,
+            ScanOptions(),
         )
         server = servers.get(timeout=5)
         url = f"http://127.0.0.1:{server.server_port}"

@@ -25,6 +25,7 @@ from test_explorer_identity import _store
 
 from archkeel.cli import core_explorer, core_only
 from archkeel.cli.core_arguments import OutputMode, parse
+from archkeel.exchange.scan import use_discovery
 from archkeel.explorer.http import server as core_explorer_http
 from archkeel.explorer.mcp import server as explorer_mcp
 from archkeel.explorer.publish import prepare as publisher
@@ -92,8 +93,8 @@ def _scan(core: Path, cache: Path, files: dict[str, str]) -> Iterator[Scan]:
         patch.setattr(core_explorer, "launch", lambda *args: launched.append(args) or 0)
         options = parse(["explore", "--config", SHOP_PART, "--root", str(root), "--no-open"])
         core_only._explore(options, OutputMode.TEXT)
-        _, _, project, binary, scan, verified = launched[0]
-        path, _ = publisher.prepare_snapshot(project, binary, scan, observed=not verified)
+        _, _, project, binary, scan = launched[0]
+        path, _ = publisher.prepare_snapshot(project, binary, observed=use_discovery(project, scan))
 
         def probe() -> SnapshotIdentity | None:
             checked = check_store_identity(path, root.resolve(), binary)
@@ -473,8 +474,8 @@ def _view(core: Path, cache: Path, root: Path) -> Scan:
         patch.setattr(core_explorer, "launch", lambda *args: launched.append(args) or 0)
         options = parse(["explore", "--root", str(root), "--no-open"])
         core_only._explore(options, OutputMode.TEXT)
-        _, _, project, binary, scan, verified = launched[0]
-        path, _ = publisher.prepare_snapshot(project, binary, scan, observed=not verified)
+        _, _, project, binary, scan = launched[0]
+        path, _ = publisher.prepare_snapshot(project, binary, observed=use_discovery(project, scan))
     return Scan(root.resolve(), path)
 
 

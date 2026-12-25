@@ -25,13 +25,14 @@ from ..exchange.core_binding import (
     resolve_root,
 )
 from ..exchange.core_catalog import catalog_output
+from ..exchange.core_contract import contract_state
 from ..exchange.core_frame import (
     CoreFrame,
     RefusalKind,
 )
 from ..exchange.core_json import CoreError, CoreRefused, RequestMismatch
 from ..exchange.gap_kind import GapKind
-from ..exchange.scan import ScanOptions, exchange_scan, explorer_scan, use_discovery
+from ..exchange.scan import ScanOptions, exchange_scan, use_discovery
 from ..exchange.timings import read_timings
 from .commands import Command
 from .contract import run as run_contract
@@ -149,6 +150,7 @@ def _print_text(
     document: Mapping[str, object],
     ending: tuple[int, Outcome, list[_Refusal]],
     where: tuple[Path, ProjectRoot],
+    state: str,
 ) -> None:
     """Print one run as text: the problems first, then the summary, or one line for a report."""
     code, outcome, failures = ending
@@ -177,8 +179,9 @@ def _print_text(
             outcome=outcome,
             scanned=scanned,
             style=terminal_style(sys.stdout, os.environ, no_color=options.no_color),
+            contract_state=state,
         )
-        _write_github_summary(options, document)
+        _write_github_summary(options, document, state)
         print("\n".join(lines))
     else:
         system = document.get("system")
@@ -193,8 +196,9 @@ def _print_text(
             system=system if isinstance(system, dict) else None,
             contract_files=_contract_files(document),
             style=terminal_style(sys.stdout, os.environ, no_color=options.no_color),
+            contract_state=state,
         )
-        _write_github_summary(options, document)
+        _write_github_summary(options, document, state)
         print("\n".join(lines))
         if isinstance(target, str):
             print(target)
@@ -204,7 +208,7 @@ def _print_text(
             print(f"Core: {binary}; engine: {frame.engine}; code digest: {frame.code_digest}")
 
 
-def _write_github_summary(options: Options, document: Mapping[str, object]) -> None:
+def _write_github_summary(options: Options, document: Mapping[str, object], state: str) -> None:
     """Append the published verification result, as Markdown, to the GitHub job summary file.
 
     A refusal, a technical failure and a discovery carry no `verification`: nothing is written, so
@@ -214,7 +218,8 @@ def _write_github_summary(options: Options, document: Mapping[str, object]) -> N
     if not isinstance(result, Mapping) or (path := github_summary_path()) is None:
         return
     with open(path, "a", encoding="utf-8") as stream:
-        stream.write(render_verdict(result, Style.MARKDOWN, show_all=options.all) + "\n")
+        text = render_verdict(result, Style.MARKDOWN, show_all=options.all, contract_state=state)
+        stream.write(text + "\n")
 
 
 def _decide(options: Options, mode: OutputMode) -> int:
@@ -281,14 +286,8 @@ def _explore(options: Options, mode: OutputMode) -> int:
     scan_options = ScanOptions(
         config_given=options.config_given, system=options.system, discovery=options.discovery
     )
-    scan_options = replace(scan_options, discovery=use_discovery(project, scan_options))
-    options = replace(options, discovery=scan_options.discovery)
-    binary = locate_core()
-
-    def scan(target: ProjectRoot) -> tuple[bytes, CoreFrame | Mapping[str, object]]:
-        return explorer_scan(scan_options, target, binary)
-
-    return launch(options, mode, project, binary, scan, not options.discovery)
+    use_discovery(project, scan_options)  # refuse a missing --config before the server starts
+    return launch(options, mode, project, locate_core(), scan_options)
 
 
 def _scan(options: Options, project: ProjectRoot, binary: Path, mode: OutputMode) -> int:
@@ -326,11 +325,13 @@ def _scan(options: Options, project: ProjectRoot, binary: Path, mode: OutputMode
     failures = _deliver(options, frame, document, timings)
     outcome = outcome_of(delivered=not failures)
     code = exit_for(outcome, frame)
+    state = contract_state(project.path)
     result = (
         envelope(options.command, outcome, frame.status, code, frame)
         | project.as_json(config_optional=not options.config_given)
         | {
             "frame": document,
+            "contract_state": state,
             "core": {"path": str(binary), "engine": frame.engine, "code_digest": frame.code_digest},
             "gaps": [
                 {"kind": gap.kind, "subject": gap.subject, "reason": gap.reason}
@@ -344,7 +345,7 @@ def _scan(options: Options, project: ProjectRoot, binary: Path, mode: OutputMode
         print(json.dumps(result))
         return code
     ending = (code, outcome, failures)
-    _print_text(options, frame, document, ending, (binary, project))
+    _print_text(options, frame, document, ending, (binary, project), state)
     return code
 
 

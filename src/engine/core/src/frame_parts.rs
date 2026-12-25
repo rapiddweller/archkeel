@@ -301,6 +301,7 @@ pub(crate) enum RunStop {
 #[serde(rename_all = "snake_case")]
 #[schemars(rename = "Kind")]
 pub(crate) enum StopKind {
+    NoSingleProject,
     ParseWorkLimit,
     Unsupported,
 }
@@ -309,6 +310,7 @@ impl From<archkeel_runner::RefusalKind> for StopKind {
     fn from(kind: archkeel_runner::RefusalKind) -> Self {
         use archkeel_runner::RefusalKind;
         match kind {
+            RefusalKind::NoSingleProject => Self::NoSingleProject,
             RefusalKind::ParseWork => Self::ParseWorkLimit,
             RefusalKind::Project
             | RefusalKind::Unsupported

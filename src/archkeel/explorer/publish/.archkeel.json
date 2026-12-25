@@ -14,6 +14,7 @@
     {
       "id": "prepare",
       "operations": [
+        {"name": "prepare_live", "binding": "archkeel.explorer.publish.prepare:prepare_live"},
         {"name": "prepare_snapshot", "binding": "archkeel.explorer.publish.prepare:prepare_snapshot"},
         {"name": "prepare_target", "binding": "archkeel.explorer.publish.prepare:prepare_target"},
         {"name": "current_store", "binding": "archkeel.explorer.publish.current_store:current_store"},
@@ -45,7 +46,7 @@
   "requires": [
     {
       "component": "shell-exchange",
-      "rationale": "Use the checked Core protocol, project identity and shell process operations; architect approved shell components, December 2026. Read the store timing lines of each store selection while the core runs (AD-4467).",
+      "rationale": "Use the checked Core protocol, project identity and shell process operations; architect approved shell components, December 2026. Read the store timing lines of each store selection while the core runs (AD-4467). Choose the mode of each live scan and open Discovery only on the typed refusal NoSingleProject (AD-3997).",
       "decided_by": "agent",
       "through": [
         "contract.contract_version",
@@ -59,9 +60,10 @@
         "process.confirm",
         "process.exchange",
         "process.locate_core",
-        "process.observe_store_timings"
+        "process.observe_store_timings",
+        "scan.use_discovery"
       ],
-      "types": ["CoreError", "CoreFrame", "ProjectRoot"],
+      "types": ["CoreError", "CoreFrame", "NoSingleProject", "ProjectRoot", "ScanOptions"],
       "uses": [
         {"type": "StoreLayer", "members": ["IDENTITY", "BASE_VERIFICATION", "BASE_DISCOVERY", "CODE"]},
         {"type": "StoreSample", "members": ["layer", "phase", "seconds"]},

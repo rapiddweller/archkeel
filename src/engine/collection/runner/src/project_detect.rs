@@ -12,7 +12,7 @@ use crate::producers::interface::{DetectedProject, DetectionInput};
 use crate::producers::project_files::{join_rel, ProjectTree, IGNORED_DIRS};
 use crate::producers::Detection;
 use crate::producers::{detect, registered};
-use crate::refusal::{refused, ProjectFailure, Refusal, RefusalKind};
+use crate::refusal::{no_single_project, ProjectFailure, Refusal, RefusalKind};
 use crate::repository::ContractDirectories;
 use archkeel_facts::envelope::Profile;
 use std::collections::BTreeMap;
@@ -59,7 +59,7 @@ pub(crate) fn detect_single_language(
 }
 
 fn no_project() -> Refusal {
-    refused("config", "cannot read archkeel.toml: no archkeel.toml, no contract scan, and no deterministic single-language project found")
+    no_single_project("cannot read archkeel.toml: no archkeel.toml, no contract scan, and no deterministic single-language project found")
 }
 
 fn one_project(
@@ -70,13 +70,10 @@ fn one_project(
     match probe_standalone(files, detection, base_dir)? {
         StandaloneMatch::None => Ok(None),
         StandaloneMatch::One(project) => Ok(Some(project.scan)),
-        StandaloneMatch::Ambiguous(languages) => Err(refused(
-            "config",
-            format!(
-                "ambiguous project layout ({}) in {base_dir}: declare scan in .archkeel.json or provide archkeel.toml",
-                languages.join(", ")
-            ),
-        )),
+        StandaloneMatch::Ambiguous(languages) => Err(no_single_project(format!(
+            "ambiguous project layout ({}) in {base_dir}: declare scan in .archkeel.json or provide archkeel.toml",
+            languages.join(", ")
+        ))),
     }
 }
 

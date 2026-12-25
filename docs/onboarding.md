@@ -9,6 +9,7 @@ Start with one component. What does it own? Which services does it offer? Who ne
 The [shipbuilding example](architecture/boundaries-interfaces-evidence.md) shows which details belong in the plan.
 
 Run `archkeel studio` at the project root. With no contract, Studio opens Discovery.
+Write the contract, then select **Rescan**: the same session verifies it.
 The core reads the project manifests. For example, a TypeScript project can start with
 `tsconfig.json` alone. Studio writes neither an ArchKeel configuration nor a contract.
 
