@@ -180,7 +180,8 @@ in the grammar searches from the root and cost 0.3 s on jsoup.
 
 ## Amendment: record the end of each callable
 
-**Status.** Proposed. The review of the pull request decides.
+**Status.** Accepted. Owner order of 25 December 2026, 15:05: record where a method ends, in the
+existing field.
 
 **Reason.** `change_impact` compares the changed lines with the lines of each definition. A Java or
 Kotlin definition held only the line of its name. So an edit inside a method named no method, and the
@@ -193,8 +194,12 @@ TypeScript and Rust collectors do. A callable on one line keeps the field empty.
 - The store format does not change. The value of the field in the Base store and in the code store
   changes. No rule reads the field, so no verdict changes.
 - A line inside a local or anonymous type belongs to the method around it.
-- Limit: a definition starts at the line of its name. An edit of an annotation or a modifier on a
-  line before the name stays `changes_outside_recorded_definitions`.
+- `compare_graphs` compares a digest of the lines of each definition. For Java and Kotlin it now
+  covers the whole body, not only the line of the name.
+- Limit: a definition starts at the line of its name. An edit of an annotation, a modifier or a
+  return type on a line before the name stays `changes_outside_recorded_definitions`.
+- Limit: without its closing brace, a method can also cover the next method. Then an edit in the
+  second method names the first. The file has a parser gap.
 - Limit: a field, a property and an initializer block have no definition of their own.
 
 **Checks.** `tests/test_cli_jvm_written_calls.py`: an edit inside a body names its method, and for
