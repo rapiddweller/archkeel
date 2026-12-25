@@ -3,9 +3,13 @@
 # SPDX-License-Identifier: MIT
 """Each query checks the project inputs once, and no check serves a second query (AD-4463)."""
 
+import hashlib
 import json
+import os
+import shutil
+import subprocess
 from collections.abc import Callable, Iterator
-from concurrent.futures import wait
+from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import ExitStack
 from datetime import UTC, datetime
 from pathlib import Path
@@ -17,6 +21,7 @@ from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.explorer.code import impact
 from archkeel.explorer.code.operations import _CodeTools, open_code_tools
 from archkeel.explorer.publish import current_store
+from archkeel.git.repository import prepare_disposable_git
 
 _CHANGED_INDEX = "sources changed while publishing the code index"
 
@@ -215,3 +220,140 @@ def test_an_edit_during_the_check_is_not_older_than_the_check(
     # The answer does not hold the edit, so its time must precede the edit.
     assert found["freshness_checked_at"] < edited[0]
     assert names(api.code_search("brand_new")) == ["brand_new"]
+
+
+def git(root: Path, *args: str) -> None:
+    subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
+
+
+def same_size_and_time(root: Path) -> None:
+    logic = root / "src/app/logic.py"
+    before = logic.stat()
+    logic.write_text(logic.read_text().replace("def calculate(", "def calculatf("))
+    os.utime(logic, ns=(before.st_atime_ns, before.st_mtime_ns))
+    after = logic.stat()
+    assert (after.st_size, after.st_mtime_ns) == (before.st_size, before.st_mtime_ns)
+
+
+def ignored(root: Path) -> None:
+    (root / ".gitignore").write_text("src/app/extra.py\n")
+
+
+def not_ignored(root: Path) -> None:
+    (root / ".gitignore").write_text("")
+
+
+def nested_ignored(root: Path) -> None:
+    (root / "src/app/.gitignore").write_text("extra.py\n")
+
+
+def nested_not_ignored(root: Path) -> None:
+    (root / "src/app/.gitignore").write_text("!extra.py\n")
+
+
+def other_branch(root: Path) -> None:
+    git(root, "checkout", "-q", "other")
+
+
+EDITS: dict[str, tuple[Callable[[Path], object], str, bool]] = {
+    # The edit after the warm searches, the searched name, and whether it exists after the edit.
+    "new_file": (lambda root: add(root, "brand_new"), "brand_new", True),
+    "same_size_and_time": (same_size_and_time, "calculatf", True),
+    "deleted_file": (lambda root: (root / "src/app/logic.py").unlink(), "calculate", False),
+    "gitignore_hides_a_file": (ignored, "in_extra", False),
+    "gitignore_shows_a_file": (not_ignored, "in_extra", True),
+    "nested_gitignore_hides_a_file": (nested_ignored, "in_extra", False),
+    "nested_gitignore_shows_a_file": (nested_not_ignored, "in_extra", True),
+    "branch_change": (other_branch, "on_other", True),
+}
+
+
+@pytest.mark.parametrize("answer", ["first", "complete"])
+@pytest.mark.parametrize("case", EDITS)
+def test_repeated_searches_see_the_edit_at_once(
+    root: Path, release_core: Path, case: str, answer: str
+) -> None:
+    edit, name, exists = EDITS[case]
+    if case == "branch_change":
+        git(root, "checkout", "-q", "-b", "other")
+        add(root, "on_other")
+        git(root, "add", "-A")
+        git(root, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "x")
+        git(root, "checkout", "-q", "-")
+    if "gitignore" in case:
+        add(root, "in_extra")
+        (ignored if exists else not_ignored)(root)
+    with ExitStack() as first, ExitStack() as second:
+        # Two sessions of one project: each one must see the edit without the other one.
+        sessions = [
+            open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
+            for lease in (first, second)
+        ]
+        before = [] if exists else [name]
+        for session in sessions:
+            assert names(session.code_search(name, answer="complete")) == before
+            assert names(session.code_search(name, answer=answer)) == before
+        edit(root)
+        after = [name] if exists else []
+        for session in sessions:
+            assert names(session.code_search(name, answer=answer)) == after
+
+
+def test_a_new_project_file_adds_its_project(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Without a configuration, the project files that Git lists select the projects."""
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    root = tmp_path / "repo"
+    for name in ("first", "second"):
+        package = root / name / "src" / name
+        package.mkdir(parents=True)
+        (package / "__init__.py").write_text(f"def in_{name}():\n    return 1\n")
+    manifest = '[project]\nname = "{}"\nversion = "1"\n'
+    (root / "first/pyproject.toml").write_text(manifest.format("first"))
+    prepare_disposable_git(root)
+    with ExitStack() as lease:
+        api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
+        assert names(api.code_search("in_first", answer="complete")) == ["in_first"]
+        assert names(api.code_search("in_second")) == []
+        (root / "second/pyproject.toml").write_text(manifest.format("second"))
+        assert names(api.code_search("in_second")) == ["in_second"]
+        (root / "second/pyproject.toml").unlink()
+        assert names(api.code_search("in_second")) == []
+
+
+def test_two_sessions_answer_at_the_same_time(root: Path, release_core: Path) -> None:
+    with ExitStack() as first, ExitStack() as second, ThreadPoolExecutor(2) as pool:
+        sessions = [
+            open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
+            for lease in (first, second)
+        ]
+        for name in ("one", "two", "three"):
+            add(root, name)
+            found = pool.map(lambda api, name=name: api.code_search(name), sessions)
+            assert [names(answer) for answer in found] == [[name], [name]]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows locks a running binary")
+def test_a_core_that_changes_during_a_session_is_refused(
+    root: Path, release_core: Path, tmp_path: Path
+) -> None:
+    bundled = tmp_path / "_native" / release_core.name
+    bundled.parent.mkdir()
+    shutil.copy2(release_core, bundled)
+    digest = hashlib.sha256(bundled.read_bytes()).hexdigest()
+    bundled.with_name(bundled.name + ".sha256").write_text(digest, encoding="ascii")
+    with ExitStack() as lease:
+        api = open_code_tools(ProjectRoot.of(root, None), bundled, False, None, lease)
+        assert names(api.code_search("calculate", answer="complete")) == ["calculate"]
+        assert names(api.code_search("calculate")) == ["calculate"]
+        other = bundled.with_name("other")
+        shutil.copy2(bundled, other)
+        with other.open("r+b") as stream:
+            stream.seek(-1, os.SEEK_END)
+            last = stream.read(1)[0]
+            stream.seek(-1, os.SEEK_END)
+            stream.write(bytes([last ^ 1]))
+        other.replace(bundled)
+        with pytest.raises(current_store.CoreError, match="digest does not match"):
+            api.code_search("calculate")
