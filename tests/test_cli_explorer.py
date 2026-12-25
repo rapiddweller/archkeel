@@ -91,8 +91,8 @@ def test_fingerprint_uses_the_selected_project_directory(
     cache_root = tmp_path.parent / f"fp-cache-{tmp_path.name}"
 
     def tree_keys() -> tuple[str, str, str]:
-        entry, _, _ = current_store._call_check_identity(
-            project, release_core, discovery=True, system=False, cache_root=cache_root, cached=False
+        entry = current_store._call_check_identity(
+            project, release_core, discovery=True, system=False, cache_root=cache_root
         )
         return entry.git_head, entry.decision_key, entry.evidence_key
 
@@ -268,11 +268,11 @@ def test_studio_system_flag_parsing_and_snapshot_isolation(
     commit_tree(repo)
     project = ProjectRoot.of(repo, "archkeel.toml")
     cache_root = tmp_path / "cache"
-    part_id, _, _ = current_store._call_check_identity(
-        project, release_core, discovery=False, system=False, cache_root=cache_root, cached=False
+    part_id = current_store._call_check_identity(
+        project, release_core, discovery=False, system=False, cache_root=cache_root
     )
-    system_id, _, _ = current_store._call_check_identity(
-        project, release_core, discovery=False, system=True, cache_root=cache_root, cached=False
+    system_id = current_store._call_check_identity(
+        project, release_core, discovery=False, system=True, cache_root=cache_root
     )
     assert part_id.decision_key != system_id.decision_key
 

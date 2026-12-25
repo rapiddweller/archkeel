@@ -461,7 +461,7 @@ answer waits while `session_info.code_index.state` is `building`.
 
 | Field | Meaning |
 |---|---|
-| `startup_check_seconds` | The identity checks (`check-identity`) of the selection. |
+| `startup_check_seconds` | The identity checks (`check-identity`) of the selection. A code query checks before its selection, so this is `null` for a code index build. |
 | `base_scan_seconds` | The Base layer of `scan --store`. |
 | `code_scan_seconds` | The Code layer of `scan --store`. |
 | `samples` | Each interval of the core: `layer`, `phase` and `seconds`. |
@@ -772,9 +772,9 @@ Use `--code` to start only the code tools and `session_info`. The server
 then scans on the first query. It does not open a verification snapshot or
 offer contract edits. A full source query still has the Core work limits.
 
-Live code queries can reuse an input check for two seconds. After an edit,
-check `freshness_checked_at`. If it precedes the edit, wait for this interval
-and start a new search. A changed snapshot ID alone can refer to an earlier edit.
+Each code query checks the inputs once, at its start. `freshness_checked_at` is
+the time of this check. If it precedes the edit, start a new search. A changed
+snapshot ID alone can refer to an earlier edit.
 
 For `dependency`, use `--root /abs/path/to/consumer --code --dependency-root
 /abs/path/to/producer`. This scans the consumer sources and tests with each

@@ -22,9 +22,7 @@ read these three times for one session, cold and warm.
    timing `error` and reads on: a diagnostic never stops a core call.
 3. The shell reads the lines while the core runs (`observe_store_timings`). It groups them by store
    selection (`store_selection`) and by root. It adds no clock of its own. A store selection is one
-   `current_store` call, or the first code query of the code index: its identity check, the
-   publication and the check after it. A nested selection of the same root joins the outer one.
-   `last` keeps one selection. In a verification session the first code query replaces the
+   `current_store` call. A nested selection of the same root joins the outer one. `last` keeps one selection. In a verification session the first code query replaces the
    start-up selection, and its `base_scan_seconds` is the Discovery Base of the code index.
 4. `session_info` shows `scan_timings` with three selections of the same shape: `start` (the
    start-up scan of the session; a code query or a rescan never replaces it; `null` in a `--code`
@@ -33,7 +31,7 @@ read these three times for one session, cold and warm.
 
    | Field | Sum of the interval samples with layer | `null` when |
    |---|---|---|
-   | `startup_check_seconds` | `identity` | the 2 s check cache answered all checks |
+   | `startup_check_seconds` | `identity` | a code query checked the inputs before the selection (AD-4463, Part B) |
    | `base_scan_seconds` | `base_verification` or `base_discovery` | no `scan --store` ran |
    | `code_scan_seconds` | `code` | the scan did not publish the Code layer |
 

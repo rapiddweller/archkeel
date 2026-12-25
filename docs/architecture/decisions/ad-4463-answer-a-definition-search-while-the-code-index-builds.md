@@ -23,8 +23,8 @@ files, nested definitions, calls and name resolution. It takes most of the time.
 
 - With `answer="first"`, a definition search checks the inputs before it opens a store selection.
   A fresh code store answers from the code index (`complete`). The core check of the code store
-  decides this, also on a new connection and after an empty commit. `probe_identity` returns this
-  state (`StoreState`) next to the identity; `CodeIdentity` holds only the inputs.
+  decides this, also on a new connection and after an empty commit. `probe_identity` returns an
+  `InputCheck` with this state (`StoreState`); `CodeIdentity` holds only the inputs.
 - Otherwise the search reads the project scan store and starts one background build. Hits give
   `building`, the gap `code_index_building`, no snapshot, `total_returned_by_scan: null` and
   `truncated: null`. Test files and nested definitions can be missing. A cursor page keeps the
@@ -70,13 +70,9 @@ files, nested definitions, calls and name resolution. It takes most of the time.
   connection share one lock.
 - A cold "no hit" search scans the project first and then the code index. `answer="complete"`
   scans once.
-- A new connection with a warm store checks the inputs once more than a waiting query: the early
-  check, then the two checks of the waiting path. The build keeps its own two checks in its store
-  selection, so the bench measures it as a waiting query.
 - The measured costs of these limits are in the pull request and in
   [#3041](https://github.com/rapiddweller/archkeel/issues/3041), not in this record.
-- `session_info` checks the inputs when no build runs and a build or an index exists. The check
-  can reuse a result of the last two seconds.
+- `session_info` checks the inputs when no build runs and a build or an index exists.
 - The single exploration store replaces the project scan store as the source. It keeps the answer
   format. Then the early read (`_FirstAnswer.answer`, `prepare_scan_store`,
   `DefinitionQuery.code_layer`) goes. `first_answer.py` and `index_state` stay only if the
@@ -102,3 +98,48 @@ files, nested definitions, calls and name resolution. It takes most of the time.
 `tests/test_mcp_scan_timings.py`: a second store selection keeps the running one.
 `tests/test_bench.py`: the bench waits for the build, keeps the index state of the first
 definition, and stops when the answer does not name the definition.
+
+## Amendment 2026-12-24, Part B: one input check for each query
+
+**Status.** Accepted. The owner approved this part, 2026-12-24. It fixes
+[#3097](https://github.com/rapiddweller/archkeel/issues/3097).
+
+### Reason
+
+A query checked the project inputs up to two times, and a check could serve a second query for two
+seconds. An edit in these two seconds was not seen: a search gave no hit and the state `complete`.
+[AD-4404](ad-4404-overlap-snapshot-input-checks.md) already refuses a time-based cache.
+
+### Decision
+
+1. Each query of the code tools checks the project inputs once, at its start. It passes the result
+   as one typed value (`InputCheck`) to each step that needs it, also to the background build that it
+   starts. No step checks again, and no check serves a second query. The check at the start of the
+   server serves no query.
+2. The answer describes the inputs of this check. `freshness_checked_at` is the start of the check,
+   also when the query then waits for a build. The answer makes no statement about a later edit.
+3. The store is selected by the keys of the check only.
+4. A build can read other inputs than the check, because of an edit during the build. Then the
+   query refuses the result with "sources changed while publishing the code index". The core also
+   checks the inputs again before it publishes a store. That check stays.
+5. **Exceptions.** `change_impact` and `compare_graphs` check the inputs again at their end when a
+   side is a working tree. They compare two sides, and an edit between the two reads would give a
+   difference that no revision has. They keep this second check and refuse the comparison when the
+   inputs changed. Another tree of a comparison (a staged revision or a peer) has its own check.
+6. `session_info` makes its own check when it needs the current inputs.
+
+### Limits
+
+- Two queries in short sequence now pay for two checks. Before, the second one paid for none. The
+  same holds for the verdict queries of MCP and of Studio, because they used the same cache.
+- An edit during a query is not visible in its answer. The next query sees it.
+- A cursor page continues the stored answer of its first page and makes no check.
+- The check of a code query runs before its store selection opens. So the `startup_check_seconds` of
+  a code index build is `null` ([AD-4467](ad-4467-show-the-store-timings-of-each-scan-in-the-mcp-session.md)).
+
+### Checks
+
+`tests/test_mcp_one_input_check.py`: a definition that is written, moved or removed between two
+queries; a warm query runs one `check-identity`, two queries run two; a cold query and its background
+build share one check; an edit during a build, during `change_impact` and during `compare_graphs` is
+refused.

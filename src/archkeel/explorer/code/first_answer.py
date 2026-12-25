@@ -9,7 +9,6 @@ from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor, wait
 from contextlib import ExitStack
 from dataclasses import dataclass
-from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
 from threading import Event
@@ -17,7 +16,7 @@ from typing import TypedDict
 
 from ...exchange.core_binding import ProjectRoot
 from ...exchange.native_scan import cancel_on_shutdown
-from ..publish.current_store import CodeIdentity, StoreState, probe_identity
+from ..publish.current_store import CodeIdentity, InputCheck, StoreState, probe_identity
 from ..publish.store_timings import store_selection
 from ..records.locations import Row
 from ..snapshot.store import open_snapshot
@@ -55,7 +54,7 @@ def open_first_answer(
     project: ProjectRoot,
     binary: Path,
     system: bool,
-    build: Callable[[], None],
+    build: Callable[[InputCheck], None],
     published: Callable[[], CodeIdentity | None],
 ) -> _FirstAnswer:
     """Run `build` behind the first answers of a connection whose index `published` names."""
@@ -70,7 +69,7 @@ class _FirstAnswer:
         project: ProjectRoot,
         binary: Path,
         system: bool,
-        build: Callable[[], None],
+        build: Callable[[InputCheck], None],
         published: Callable[[], CodeIdentity | None],
     ) -> None:
         self._project = project
@@ -82,15 +81,15 @@ class _FirstAnswer:
         self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="archkeel-code")
         self._build: _Build | None = None
 
-    def answer(self, request: DefinitionQuery) -> Row | None:
+    def answer(self, request: DefinitionQuery, check: InputCheck) -> Row | None:
         """The definition rows of the project scan store, or None: the caller waits.
 
         None for a fresh code index, after a finished build for these inputs, and without a hit.
         A finished build published the index, or it failed: then the waiting query builds again
         and reports its own error. The absence of a row is decided by the complete index only.
         """
-        identity, code, checked = self._probe()
-        if code is StoreState.FRESH:
+        identity = check.identity()
+        if check.code_state is StoreState.FRESH:
             return None
         build = self._build
         if build is not None and build.identity == identity and build.result.done():
@@ -100,17 +99,18 @@ class _FirstAnswer:
                 if build is None or build.identity != identity:
                     # No two scans: the build for the old inputs ends before the next one starts.
                     self._stop(build)
-                    path = self._prepare(lease)
+                    path = self._prepare(check, lease)
                     stop = Event()
-                    self._build = _Build(identity, self._worker.submit(self._run, stop), stop)
+                    result = self._worker.submit(self._run, check, stop)
+                    self._build = _Build(identity, result, stop)
                 else:
-                    path = self._prepare(lease)
+                    path = self._prepare(check, lease)
             with open_snapshot(path) as db:
                 found = read_definitions(db, request)
         if not found["items"]:
             return None
         return {
-            "freshness_checked_at": checked.isoformat().replace("+00:00", "Z"),
+            "freshness_checked_at": check.checked_at,
             **found,
             # Rows can be missing, so the answer does not claim a full list.
             "truncated": None,
@@ -123,7 +123,7 @@ class _FirstAnswer:
         build = self._build
         if build is None or build.result.done():
             return
-        if build.identity != (identity if identity is not None else self._probe()[0]):
+        if build.identity != (identity if identity is not None else self._probe()):
             self._stop(build)
         else:
             wait([build.result])
@@ -140,7 +140,7 @@ class _FirstAnswer:
         published = self._published()
         if build is None and published is None:
             return {"state": None, "error": None}
-        identity = self._probe()[0]
+        identity = self._probe()
         if published == identity:
             return {"state": IndexState.COMPLETE, "error": None}
         if build is not None and build.identity == identity and not build.stop.is_set():
@@ -155,15 +155,15 @@ class _FirstAnswer:
             self._build.stop.set()
         self._worker.shutdown(cancel_futures=True)
 
-    def _probe(self) -> tuple[CodeIdentity, StoreState, datetime]:
-        return probe_identity(self._project, self._binary, system=self._system, cached=True)
+    def _probe(self) -> CodeIdentity:
+        return probe_identity(self._project, self._binary, system=self._system).identity()
 
-    def _prepare(self, lease: ExitStack) -> Path:
-        return prepare_scan_store(self._project, self._binary, lease, system=self._system)
+    def _prepare(self, check: InputCheck, lease: ExitStack) -> Path:
+        return prepare_scan_store(self._project, self._binary, check, lease, system=self._system)
 
-    def _run(self, stop: Event) -> None:
+    def _run(self, check: InputCheck, stop: Event) -> None:
         with cancel_on_shutdown(stop):
-            self._publish()
+            self._publish(check)
 
     @staticmethod
     def _stop(build: _Build | None) -> None:

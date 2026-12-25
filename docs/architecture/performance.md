@@ -44,7 +44,7 @@ sequenceDiagram
 | First caller | the time to the first answer of `code_search {"text": name, "scope": "calls"}` |
 | Startup check (start) | `start.startup_check_seconds`: the one `check-identity` core run of the start |
 | Base scan (start) | `start.base_scan_seconds`: the Base layer of `scan --store`. The cell names the layer of the samples: `base_verification` or `base_discovery` (the ArchKeel repository starts with Discovery) |
-| Startup check (code query) | `last.startup_check_seconds`: two `check-identity` runs, before and after the publication |
+| Startup check (code query) | `last.startup_check_seconds`: `not run` since AD-4463 Part B, because the query checks the inputs before the build. An earlier commit shows two `check-identity` runs |
 | Base scan (code query) | `last.base_scan_seconds`: the Base layer of the code index, with its layer as above |
 | Code scan | `last.code_scan_seconds`: all phases of the Code layer |
 | Peak memory | the largest sum of resident memory of the server process tree, sampled every 0.1 s |
@@ -133,7 +133,7 @@ one needs its own measurement under the rule of
 
 | Stage | Suspect | Where |
 |---|---|---|
-| Startup check | The repository inventory (`git ls-files`, `git status`, hash) runs several times for one cold `code_search`. | `src/archkeel/explorer/code/impact.py`, `src/archkeel/explorer/publish/current_store.py` |
+| Startup check | The repository inventory (`git ls-files`, `git status`, hash) runs several times for one cold `code_search`: once for the query, and in the core for each store. | `src/archkeel/explorer/publish/current_store.py`, `store_identity.rs` |
 | Base scan, Code scan | Each record goes from typed data to JSON and is copied twice before it is written. | `store_publish.rs`, `base_store/mod.rs`, `relation_body.rs` |
 | Base scan, Code scan | A location gets a JSON body and a SHA-256 for each site. | `location_index.rs` |
 | Code scan | The Code index builds the body of a row before it sees that Base has the row. | `relations.rs` |

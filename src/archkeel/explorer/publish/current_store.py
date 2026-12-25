@@ -8,14 +8,11 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
-import time
-from collections.abc import Callable
 from contextlib import ExitStack
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
-from threading import Lock
 
 from ...exchange.core_binary import confirm, locate_core
 from ...exchange.core_binding import ProjectRoot
@@ -26,9 +23,9 @@ from ..snapshot.store import SnapshotIdentity, open_snapshot, read_snapshot_cont
 from .store_timings import store_selection
 from .target_refusal import Issue, TargetRefused
 
-_FRESHNESS_TTL_SECONDS = 2.0
 _STORE_RESPONSE_BYTES = 64 << 20
-_monotonic: Callable[[], float] = time.monotonic
+# The built store does not belong to the checked inputs.
+_INDEX_CHANGED = "sources changed while publishing the code index"
 
 
 def _utc_now() -> datetime:
@@ -88,11 +85,11 @@ class CurrentStore:
 
 
 @dataclass(frozen=True, slots=True)
-class _CachedCheck:
-    cache_key: _CacheKey
+class InputCheck:
+    """One `check-identity` result. A query takes it once and passes it to each step (AD-4463)."""
+
     base_state: StoreState
     code_state: StoreState
-    checked_mono: float
     checked_at: str
     evidence_key: str
     decision_key: str
@@ -104,10 +101,10 @@ class _CachedCheck:
     dirty: bool
     changes: ChangedInputs | None
 
-
-_CacheKey = tuple[Path, str, Path, bool, bool, bool, Path]
-_CACHE: dict[_CacheKey, _CachedCheck] = {}
-_CACHE_LOCK = Lock()
+    def identity(self) -> CodeIdentity:
+        """Return the checked inputs without the state of a store."""
+        base = SnapshotIdentity(self.git_head, self.decision_key, self.evidence_key)
+        return CodeIdentity(base, self.code_key)
 
 
 def _explicit_collection_allowed() -> bool:
@@ -153,19 +150,10 @@ def _call_check_identity(
     discovery: bool,
     system: bool,
     cache_root: Path,
-    cached: bool,
     compare_snapshot: Path | None = None,
     allow_build: bool = False,
-) -> tuple[_CachedCheck, StoreState, StoreState]:
+) -> InputCheck:
     root = project.path.resolve()
-    core = Path(os.path.abspath(binary))
-    key = root, project.config, core, discovery, system, allow_build, cache_root.resolve()
-    if cached and compare_snapshot is None:
-        now = _monotonic()
-        with _CACHE_LOCK:
-            entry = _CACHE.get(key)
-            if entry is not None and now - entry.checked_mono < _FRESHNESS_TTL_SECONDS:
-                return entry, entry.base_state, entry.code_state
     req: dict[str, object] = {
         "root": str(root),
         "config": project.config,
@@ -179,6 +167,8 @@ def _call_check_identity(
     if compare_snapshot is not None:
         req["compare_snapshot"] = str(compare_snapshot.resolve())
     confirm(binary)
+    # An edit while the core reads the files must not look older than the check.
+    checked_at = _utc_now().isoformat().replace("+00:00", "Z")
     stdout, code = exchange(
         str(binary),
         "check-identity",
@@ -201,13 +191,11 @@ def _call_check_identity(
         if count < 1:
             raise CoreError("invalid changed input summary")
         changes = ChangedInputs(first, count)
-    entry = _CachedCheck(
-        cache_key=key,
+    return InputCheck(
         changes=changes,
         base_state=_probe_state(base_probe),
         code_state=_probe_state(code_probe),
-        checked_mono=_monotonic(),
-        checked_at=_utc_now().isoformat().replace("+00:00", "Z"),
+        checked_at=checked_at,
         evidence_key=_required_text(data, "evidence_key"),
         decision_key=_required_text(data, "decision_key"),
         code_key=_required_text(data, "code_key"),
@@ -217,10 +205,6 @@ def _call_check_identity(
         git_head=as_text(data.get("git_head"), "git_head"),
         dirty=dirty,
     )
-    if compare_snapshot is None:
-        with _CACHE_LOCK:
-            _CACHE[key] = entry
-    return entry, entry.base_state, entry.code_state
 
 
 def publish_rust_store(
@@ -232,7 +216,7 @@ def publish_rust_store(
     lease: ExitStack | None = None,
     startup: SnapshotSession | None = None,
     allow_build: bool = False,
-    probe: _CachedCheck | None = None,
+    probe: InputCheck | None = None,
 ) -> tuple[Path, Path | None, SnapshotIdentity]:
     """Run `archkeel-core scan --store` and return `(base_path, code_path, identity)`."""
     store_cache = cache or _cache_root(root)
@@ -281,7 +265,7 @@ def publish_rust_store(
                 or code_path.parent.resolve() != probe.code_path.parent.resolve()
             )
         ):
-            raise CoreError("Code store identity changed during publication")
+            raise CoreError(_INDEX_CHANGED)
     return base_path, code_path, _snapshot_identity(base_path, code_path, lease)
 
 
@@ -306,19 +290,16 @@ def _snapshot_identity(
 
 
 def probe_identity(
-    project: ProjectRoot, binary: Path, *, system: bool, cached: bool
-) -> tuple[CodeIdentity, StoreState, datetime]:
-    """Measure live inputs and the state of the Code store without publishing or collecting."""
-    entry, _, code = _call_check_identity(
+    project: ProjectRoot, binary: Path, *, system: bool, cache: Path | None = None
+) -> InputCheck:
+    """Measure live inputs and the state of the stores in `cache` without publishing."""
+    return _call_check_identity(
         project,
         binary,
         discovery=not system,
         system=system,
-        cache_root=_cache_root(project.path),
-        cached=cached,
+        cache_root=cache or _cache_root(project.path),
     )
-    base = SnapshotIdentity(entry.git_head, entry.decision_key, entry.evidence_key)
-    return CodeIdentity(base, entry.code_key), code, datetime.fromisoformat(entry.checked_at)
 
 
 def current_store(
@@ -329,13 +310,16 @@ def current_store(
     system: bool = False,
     code_layer: bool = False,
     cache: Path | None = None,
-    cached: bool = False,
+    check: InputCheck | None = None,
     lease: ExitStack | None = None,
     startup: SnapshotSession | None = None,
     collect_compiler_facts: bool = False,
     verify_revision: bool = False,
 ) -> CurrentStore:
-    """Check tree identity via `check-identity` (2 s TTL) and build via `scan --store` if stale."""
+    """Select the store of the checked inputs and build it via `scan --store` if it is stale.
+
+    `check` is the check of the running query for the same project, mode and `cache`. Without it,
+    this function checks the inputs once."""
     with store_selection(project.path, start=startup is not None):
         if collect_compiler_facts:
             if discovery or code_layer:
@@ -344,15 +328,15 @@ def current_store(
                 raise CoreError("The operator has disabled compiler facts.")
         core = binary or locate_core()
         store_cache = cache or _cache_root(project.path)
-        entry, base_state, code_state = _call_check_identity(
+        entry = check or _call_check_identity(
             project,
             core,
             discovery=discovery,
             system=system,
             cache_root=store_cache,
-            cached=cached,
             allow_build=collect_compiler_facts,
         )
+        base_state = entry.base_state
         base_path = entry.base_path
         code_path = entry.code_path if code_layer else None
         if verify_revision and entry.built_at_head != entry.git_head:
@@ -361,7 +345,8 @@ def current_store(
             base_state is not StoreState.FRESH
             or not base_path.is_file()
             or (
-                code_layer and (code_state is not StoreState.FRESH or not entry.code_path.is_file())
+                code_layer
+                and (entry.code_state is not StoreState.FRESH or not entry.code_path.is_file())
             )
         ):
             request: dict[str, object] = {
@@ -389,9 +374,6 @@ def current_store(
                 allow_build=collect_compiler_facts,
                 probe=entry,
             )
-            # Publication changes the probed layers. Only the core can confirm the new state.
-            with _CACHE_LOCK:
-                _CACHE.pop(entry.cache_key, None)
         else:
             published = _snapshot_identity(base_path, code_path, lease)
         # A content cache hit can still carry the HEAD of an earlier evaluation.
@@ -399,7 +381,9 @@ def current_store(
             (verify_revision or base_state is not StoreState.FRESH)
             and published.revision != entry.git_head
         ):
-            raise CoreError("tree changed during store publication")
+            raise CoreError(
+                _INDEX_CHANGED if code_layer else "tree changed during store publication"
+            )
         return CurrentStore(
             base_path=base_path,
             code_path=code_path,
@@ -422,7 +406,6 @@ def check_store_identity(
     binary: Path | None = None,
     *,
     config: str | None = None,
-    cached: bool = False,
     describe_changes: bool = False,
 ) -> CurrentStore | None:
     """Compare a published Base store against the live tree via `archkeel-core check-identity`."""
@@ -436,13 +419,12 @@ def check_store_identity(
         project = ProjectRoot.of(root, context.config_path)
         core = binary or locate_core()
         cache_root = _cache_root(root)
-        entry, _, _ = _call_check_identity(
+        entry = _call_check_identity(
             project,
             core,
             discovery=context.discovery,
             system=context.system_mode,
             cache_root=cache_root,
-            cached=cached,
             compare_snapshot=snapshot if describe_changes else None,
         )
         if (
@@ -451,13 +433,12 @@ def check_store_identity(
             and context.identity.contract != entry.decision_key
             and _explicit_collection_allowed()
         ):
-            enabled, _, _ = _call_check_identity(
+            enabled = _call_check_identity(
                 project,
                 core,
                 discovery=False,
                 system=context.system_mode,
                 cache_root=cache_root,
-                cached=cached,
                 compare_snapshot=snapshot if describe_changes else None,
                 allow_build=True,
             )

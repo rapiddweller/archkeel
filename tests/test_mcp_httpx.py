@@ -29,7 +29,6 @@ _ORIGIN = "httpx._client._same_origin"
 _REDIRECT = "httpx._client.BaseClient._redirect_headers"
 _RESPONSES = "tests/models/test_responses.py"
 _STREAM = "tests.models.test_responses.streaming_body"
-_AFTER_FRESHNESS_TTL = 2.05
 _FUNCTION = (ast.FunctionDef, ast.AsyncFunctionDef)
 Row = dict[str, Any]
 
@@ -252,10 +251,8 @@ async def _stream(client: "Client", root: Path, head: str) -> None:
         assert original.count(block) == 1
         replaced = original.replace(block, block.replace(b"world!", b"world?"))
         path.write_bytes(replaced)
-        await asyncio.sleep(_AFTER_FRESHNESS_TTL)
         await _stream_diff(client, expected)
         path.write_bytes(original.replace(marker, marker + b'    yield b""\n'))
-        await asyncio.sleep(_AFTER_FRESHNESS_TTL)
         inserted = await _mcp(client, "code_search", text=_STREAM)
         assert inserted["snapshot"] != search["snapshot"]
         assert inserted["items"] == [dict(hit, end_line=hit["end_line"] + 1)]
@@ -267,7 +264,6 @@ async def _stream(client: "Client", root: Path, head: str) -> None:
     finally:
         if path.read_bytes() != original:
             path.write_bytes(original)
-    await asyncio.sleep(_AFTER_FRESHNESS_TTL)
     refreshed = await _mcp(client, "code_search", text=_STREAM)
     assert refreshed["snapshot"] != inserted["snapshot"]
     assert refreshed["items"] == search["items"]
@@ -305,7 +301,6 @@ def test_httpx_source_acceptance(tmp_path: Path, release_core: Path) -> None:
                 config.write_text(
                     '[scan]\nlanguage="python"\nroots=["httpx"]\nnamespace="httpx"\npython="3.11"\n'
                 )
-                await asyncio.sleep(_AFTER_FRESHNESS_TTL)
                 package, scoped = await _pages(client, "code_search", text="", scope="tests")
                 assert {row["name"] for row in scoped} == expect_inventory
                 assert package["coverage"]["test_definitions"] == len(scoped)

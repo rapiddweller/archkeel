@@ -28,13 +28,12 @@ def test_story_output_does_not_invalidate_its_source(tmp_path: Path, release_cor
     cache_root = tmp_path / "cache"
 
     def tree_identity() -> SnapshotIdentity:
-        entry, _, _ = _call_check_identity(
+        entry = _call_check_identity(
             project,
             release_core,
             discovery=True,
             system=False,
             cache_root=cache_root,
-            cached=False,
         )
         return SnapshotIdentity(entry.git_head, entry.decision_key, entry.evidence_key)
 

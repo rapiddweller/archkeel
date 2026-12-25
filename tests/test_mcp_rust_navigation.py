@@ -92,13 +92,10 @@ def test_rust_method_candidate_stays_distinct_from_a_written_call(
 def test_changed_navigation_inputs_replace_only_code(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, staged: bool
 ) -> None:
-    from archkeel.explorer.publish import current_store
-
     root = rust_navigation_repo(tmp_path, monkeypatch, "    helper();")
     (root / ".gitignore").write_text("/Cargo.lock\n")
     lock = root / "Cargo.lock"
     lock.write_text('version = 4\n\n[[package]]\nname = "app"\nversion = "0.1.0"\n')
-    monkeypatch.setattr(current_store, "_FRESHNESS_TTL_SECONDS", 0)
     project = ProjectRoot.of(root, None)
     with ExitStack() as lease:
         api = open_code_tools(project, release_core, False, None, lease)
@@ -107,7 +104,7 @@ def test_changed_navigation_inputs_replace_only_code(
         def files() -> tuple[Path, Path]:
             if staged:
                 return analysis._staged_index(project, lease, False, "before", "local", "rev").files
-            return analysis.current()
+            return analysis.current(analysis.check())
 
         base, code = files()
         if not staged:
