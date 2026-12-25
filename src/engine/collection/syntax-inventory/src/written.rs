@@ -97,6 +97,23 @@ impl File {
     }
 
     /// Keep a published type or member of this file.
+    /// Keep the written supertype sites of the type at `at`: an inherited link cites them.
+    pub(super) fn supertype_sites(
+        &mut self,
+        at: usize,
+        site: &Declaration,
+        anchor: impl Fn(&Range<usize>) -> Result<Evidence, String>,
+    ) -> Result<(), String> {
+        if let (Declaration::Class { supertypes, .. }, Some(ty)) = (site, self.types.get_mut(&at)) {
+            ty.supertype_sites = supertypes
+                .iter()
+                .flatten()
+                .map(anchor)
+                .collect::<Result<_, _>>()?;
+        }
+        Ok(())
+    }
+
     pub(super) fn record(
         &mut self,
         text: &str,

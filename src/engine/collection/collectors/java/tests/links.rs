@@ -690,7 +690,7 @@ fn one_root_that_holds_main_and_test_code_or_two_modules_decides_no_package_type
     ];
     for roots in [["src/test/java", "src"], ["src", "src/test/java"]] {
         assert_eq!(
-            linked_in(&roots, "nested", &nested, true)?,
+            linked_in(&roots, "nested-roots", &nested, true)?,
             Vec::<String>::new(),
             "{roots:?}"
         );

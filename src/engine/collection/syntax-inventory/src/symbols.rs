@@ -55,6 +55,13 @@ fn last_line(starts: &[usize], end: usize) -> usize {
     starts.partition_point(|&i| i < end)
 }
 
+/// The last line of the body of `site`, when it ends below the line of its name.
+fn body_end(site: &Declaration, starts: &[usize], name_line: i64) -> Result<Option<i64>, String> {
+    let last = site.end().map(|end| i64::try_from(last_line(starts, end)));
+    let last = last.transpose().map_err(|e| e.to_string())?;
+    Ok(last.filter(|&last| last > name_line))
+}
+
 fn anchor(
     path: &str,
     text: &str,
@@ -253,11 +260,7 @@ impl Inventory {
                 _ => {}
             }
             let evidence = anchor(path, text, &starts, range)?;
-            let body_end = site
-                .end()
-                .map(|end| i64::try_from(last_line(&starts, end)).map_err(|e| e.to_string()))
-                .transpose()?
-                .filter(|&last| last > evidence.end_line);
+            let body_end = body_end(&site, &starts, evidence.end_line)?;
             if let Declaration::Import(_) = &site {
                 file.import(name, &evidence.id);
             }
@@ -288,15 +291,7 @@ impl Inventory {
                 &cited,
                 identity(path, offset),
             );
-            if let (Declaration::Class { supertypes, .. }, Some(ty)) =
-                (&site, file.types.get_mut(&offset))
-            {
-                let sites = supertypes
-                    .iter()
-                    .flatten()
-                    .map(|at| anchor(path, text, &starts, at));
-                ty.supertype_sites = sites.collect::<Result<_, _>>()?;
-            }
+            file.supertype_sites(offset, &site, |at| anchor(path, text, &starts, at))?;
             let data = symbol(
                 path,
                 (site, body_end),
