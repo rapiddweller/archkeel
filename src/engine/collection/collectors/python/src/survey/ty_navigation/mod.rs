@@ -41,30 +41,6 @@ pub(super) struct Declarations<'a> {
     pub(super) code: &'a [Record<SymbolFact>],
 }
 
-/// Merge `ty` navigation candidates for calls not already covered by lexical navigation.
-pub(super) fn merge(
-    prepared: &Prepared,
-    modules: &[Module],
-    index: &CallIndex<'_>,
-    symbols: &Declarations<'_>,
-    evidence: &EvidenceMap,
-    candidates: &mut Vec<SourceCallCandidate>,
-) -> bool {
-    if !prepared.navigation {
-        return true;
-    }
-    let (ty_candidates, ty_complete) = collect(prepared, modules, index, symbols, evidence);
-    #[cfg(test)]
-    tests::maybe_record(&ty_candidates);
-    let seen: HashSet<_> = candidates.iter().map(|c| c.call_id.clone()).collect();
-    candidates.extend(
-        ty_candidates
-            .into_iter()
-            .filter(|c| !seen.contains(&c.call_id)),
-    );
-    ty_complete
-}
-
 /// Collect call-navigation candidates from an isolated in-memory `ty` project database.
 pub(super) fn collect(
     prepared: &Prepared,
@@ -73,7 +49,7 @@ pub(super) fn collect(
     symbols: &Declarations<'_>,
     evidence: &EvidenceMap,
 ) -> (Vec<SourceCallCandidate>, bool) {
-    if modules.is_empty() {
+    if !prepared.navigation || modules.is_empty() {
         return (Vec::new(), true);
     }
     let Some(db) = build_database(prepared, modules) else {
@@ -113,6 +89,8 @@ pub(super) fn collect(
     candidates
         .sort_by(|a, b| (&a.call_id, &a.declaration_id).cmp(&(&b.call_id, &b.declaration_id)));
     candidates.dedup_by(|a, b| a.call_id == b.call_id && a.declaration_id == b.declaration_id);
+    #[cfg(test)]
+    tests::maybe_record(&candidates);
     (candidates, complete)
 }
 

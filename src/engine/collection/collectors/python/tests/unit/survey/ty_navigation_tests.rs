@@ -159,11 +159,10 @@ fn call_and_subscript_receivers_fail_closed_when_modified_hooked_or_unproven() {
         .iter()
         .filter(|c| matches!(c.binding, NavigationBinding::Analyzer { .. }))
         .filter(|c| c.target == "pkg.hooks.Base.run" || c.target == "pkg.hooks.Response.read")
+        .map(|c| (c.expression.as_str(), c.target.as_str()))
         .collect();
-    assert!(
-        analyzer.is_empty(),
-        "expected no unsafe links, got {analyzer:?}"
-    );
+    // The computed write in `__setstate__` replaces no written name.
+    assert_eq!(analyzer, [("client.get().read", "pkg.hooks.Response.read")]);
 }
 
 #[test]
@@ -450,7 +449,6 @@ fn build_audit_json(
             NavigationBinding::Import { .. } => "import",
             NavigationBinding::StarExport { .. } => "star_export",
             NavigationBinding::Constructed { .. } => "constructed",
-            NavigationBinding::Receiver { .. } => "receiver",
             NavigationBinding::Analyzer { .. } => "analyzer",
         };
         serde_json::json!({

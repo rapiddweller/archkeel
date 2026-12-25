@@ -73,11 +73,6 @@ pub enum NavigationBinding {
         /// Class named by that constructor.
         class_id: FactId,
     },
-    /// The call reads a method of its containing class.
-    Receiver {
-        /// The class declaration of the caller and target method.
-        class_id: FactId,
-    },
     /// An embedded language analyzer resolved the written name (AD-4412). Navigation only.
     Analyzer {
         /// The analyzer and its pinned version, for example `rust-analyzer 0.0.372`.

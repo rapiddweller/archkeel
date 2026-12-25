@@ -5092,15 +5092,6 @@
               "type": "FactId"
             }
           ]
-        },
-        {
-          "name": "Receiver",
-          "fields": [
-            {
-              "name": "class_id",
-              "type": "FactId"
-            }
-          ]
         }
       ]
     },

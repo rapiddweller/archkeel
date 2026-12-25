@@ -26,9 +26,15 @@ Match call sites to `CallFact` records by exact `(rel, start, end)` byte span (n
 `(rel, line, column)` alone) so chained calls such as `f(x).m()`, `f(x)()` and `(f(x))()` never
 collide. Match `ty_ide::goto_definition` target `focus_range()` against exact declaration name
 `(rel, name_start, name_end)` byte spans so callable parameters on a `def` signature line never
-resolve to the enclosing function. Skip receiver attribute calls whose receiver class (from
-`ty_ide::goto_type_definition`) mutates that attribute or defines runtime lookup hooks
-(`__new__`, `__getattribute__`, `__getattr__`, `__setattr__`, `__class__`, `__init_subclass__`).
+resolve to the enclosing function.
+
+A link names the written declaration. The same rule holds for `self.run()` and `x.run()`. Keep the
+call open only if the receiver class (from `ty_ide::goto_type_definition`) or a base of it:
+- writes exactly this name on its own object or class (`self.run = other`, `setattr(self, "run", other)`);
+- defines `__getattribute__`, or defines or writes `__class__`.
+
+A write with a computed name does not close the link. `__new__`, `__getattr__`, `__setattr__` and
+`__init_subclass__` do not close it either (#2933).
 `ty` can give the constructor of a nested class next to the class (`self.Inner()`). Link the class only,
 as for a call of a plain class name (#3108). A decorator of the class does not change this.
 
@@ -42,7 +48,8 @@ open. A decorated method keeps the receiver check.
 
 Preserve all existing call, reference, import, symbol and lexical navigation facts. `ty_navigation`
 appends `NavigationBinding::Analyzer { producer: "ty 650cd513d4cb3f50c2694b68a895e2a5e86854f1" }`
-candidates only for call IDs not already covered by lexical navigation. `claims::check` accepts that
+candidates. No second resolver links Python calls. A `self` call has the same binding, so
+the binding `Receiver` is removed. Store format 36 invalidates stores that hold it. `claims::check` accepts that
 producer witness with `NavigationTrust::Linked`. If the written target of the call is a class, function or
 method, the link must name the same one. If it is a re-export, the link must name the end of the route that
 FACTS prove (`reexport_chain`). Without a proven route, and for a field or an alias, `ty` states the

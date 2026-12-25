@@ -7,27 +7,21 @@
 use std::collections::{HashMap, HashSet};
 
 use archkeel_facts::{Record, SymbolFact};
-use ruff_python_ast::{Expr, Stmt, StmtClassDef, StmtFunctionDef};
+use ruff_python_ast::helpers::any_over_body;
+use ruff_python_ast::{Expr, Parameter, Stmt, StmtClassDef, StmtFunctionDef};
 use ruff_text_size::Ranged;
 
 use crate::module::definition::Def;
-use crate::module::Module;
+use crate::module::{plain_name, Module};
 use crate::survey::bound::Bound;
-use crate::survey::class_writes::ClassWrites;
 
 pub(super) type SpanKey<'a> = (&'a str, usize, usize);
 
-const RECEIVER_HOOKS: [&str; 6] = [
-    "__new__",
-    "__getattribute__",
-    "__getattr__",
-    "__setattr__",
-    "__class__",
-    "__init_subclass__",
-];
+/// A class that binds one of these names replaces the lookup of each written member.
+const LOOKUP_HOOKS: [&str; 2] = ["__getattribute__", "__class__"];
 
 struct ClassCheck<'a> {
-    writes: ClassWrites,
+    replaced: HashSet<String>,
     members: Bound,
     bases: Vec<&'a str>,
 }
@@ -71,7 +65,7 @@ impl<'a> ClassChecks<'a> {
                 Some((
                     row.fact_id().as_str(),
                     ClassCheck {
-                        writes: ClassWrites::in_class(node),
+                        replaced: replaced_names(node),
                         members: Bound::of(&node.body),
                         bases,
                     },
@@ -109,10 +103,10 @@ impl<'a> ClassChecks<'a> {
             let Some(check) = self.by_id.get(id) else {
                 continue;
             };
-            if check.writes.can_write(method)
-                || RECEIVER_HOOKS
+            if check.replaced.contains(method)
+                || LOOKUP_HOOKS
                     .iter()
-                    .any(|hook| !check.members.unbound(hook) || check.writes.can_write(hook))
+                    .any(|hook| !check.members.unbound(hook) || check.replaced.contains(*hook))
             {
                 return false;
             }
@@ -149,6 +143,42 @@ impl<'a> ClassChecks<'a> {
             .map(|(k, _)| *k)?;
         symbol_index.get(&key).map(|sym| sym.fact_id().as_str())
     }
+}
+
+fn first_param(func: &StmtFunctionDef) -> Option<&Parameter> {
+    let parameters = &func.parameters;
+    let mut positional = parameters.posonlyargs.iter().chain(&parameters.args);
+    positional.next().map(|param| &param.parameter)
+}
+
+/// The names that the methods write on their own object or class: `self.run = other`.
+fn replaced_names(class: &StmtClassDef) -> HashSet<String> {
+    let mut names = HashSet::new();
+    let methods = class.body.iter().filter_map(Stmt::as_function_def_stmt);
+    for func in methods {
+        let receiver = first_param(func).map(|param| param.name.as_str());
+        let own = [receiver, Some(class.name.as_str())];
+        any_over_body(&func.body, |expr| {
+            names.extend(replaced_name(expr, own));
+            false
+        });
+    }
+    names
+}
+
+fn replaced_name(expr: &Expr, own: [Option<&str>; 2]) -> Option<String> {
+    let (object, name) = match expr {
+        Expr::Attribute(attr) if attr.ctx.is_store() => (&*attr.value, attr.attr.to_string()),
+        Expr::Call(call) if plain_name(&call.func) == Some("setattr") => {
+            let [object, Expr::StringLiteral(name), ..] = &*call.arguments.args else {
+                return None;
+            };
+            (object, name.value.to_string())
+        }
+        _ => return None,
+    };
+    let object = plain_name(object)?;
+    own.contains(&Some(object)).then_some(name)
 }
 
 fn is_staticmethod(func: &StmtFunctionDef) -> bool {
@@ -220,13 +250,7 @@ fn record_self_param<'a>(
     let Some(class_span) = enclosing_class.filter(|_| !is_staticmethod(func)) else {
         return;
     };
-    let first_param = func
-        .parameters
-        .posonlyargs
-        .first()
-        .map(|p| &p.parameter)
-        .or_else(|| func.parameters.args.first().map(|p| &p.parameter));
-    if let Some(param) = first_param {
+    if let Some(param) = first_param(func) {
         self_param_spans.insert(
             (
                 rel,
@@ -237,3 +261,7 @@ fn record_self_param<'a>(
         );
     }
 }
+
+#[cfg(test)]
+#[path = "../../../tests/unit/survey/receiver_check_tests.rs"]
+mod tests;
