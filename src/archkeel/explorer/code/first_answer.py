@@ -100,9 +100,7 @@ class _FirstAnswer:
                     # No two scans: the build for the old inputs ends before the next one starts.
                     self._stop(build)
                     path = self._prepare(check, lease)
-                    stop = Event()
-                    result = self._worker.submit(self._run, check, stop)
-                    self._build = _Build(identity, result, stop)
+                    self._submit(check)
                 else:
                     path = self._prepare(check, lease)
             with open_snapshot(path) as db:
@@ -117,6 +115,27 @@ class _FirstAnswer:
             "index_state": IndexState.BUILDING,
             "gaps": ["code_index_building"],
         }
+
+    def start(self, check: InputCheck, retry: bool) -> IndexStatus:
+        """Start the one build for these inputs and do not wait for it.
+
+        A failed build stays failed until the caller asks for a retry.
+        """
+        identity = check.identity()
+        build = self._build
+        if build is not None and build.identity == identity:
+            if not build.result.done():
+                return {"state": IndexState.BUILDING, "error": None}
+            error = build.result.exception()
+            if error is None:
+                return {"state": IndexState.COMPLETE, "error": None}
+            if not retry:
+                return {"state": IndexState.FAILED, "error": str(error)}
+        if check.code_state is StoreState.FRESH:
+            return {"state": IndexState.COMPLETE, "error": None}
+        self._stop(build)
+        self._submit(check)
+        return {"state": IndexState.BUILDING, "error": None}
 
     def settle(self, identity: CodeIdentity | None = None) -> None:
         """Wait until no background build runs. A build for other inputs stops first."""
@@ -160,6 +179,11 @@ class _FirstAnswer:
 
     def _prepare(self, check: InputCheck, lease: ExitStack) -> Path:
         return prepare_scan_store(self._project, self._binary, check, lease, system=self._system)
+
+    def _submit(self, check: InputCheck) -> None:
+        stop = Event()
+        result = self._worker.submit(self._run, check, stop)
+        self._build = _Build(check.identity(), result, stop)
 
     def _run(self, check: InputCheck, stop: Event) -> None:
         with cancel_on_shutdown(stop):

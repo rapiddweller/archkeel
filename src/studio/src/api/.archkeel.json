@@ -46,6 +46,10 @@
           "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:fetchRelations"
         },
         {
+          "name": "fetchCallers",
+          "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:fetchCallers"
+        },
+        {
           "name": "fetchAggregate",
           "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:fetchAggregate"
         },
@@ -185,6 +189,16 @@
       "kind": "opaque",
       "name": "AtlasModule",
       "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:AtlasModule"
+    },
+    {
+      "kind": "opaque",
+      "name": "CallerList",
+      "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:CallerList"
+    },
+    {
+      "kind": "opaque",
+      "name": "CallerSite",
+      "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:CallerSite"
     },
     {
       "kind": "opaque",
