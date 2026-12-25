@@ -444,6 +444,7 @@ fn rust_signature_conformity_covers_pass_fail_and_unknown_end_to_end() {
     let holds = open["rule_holds"]["SIG"].to_string();
     for name in named {
         assert!(holds.contains(name), "{name} missing in {holds}");
+        assert!(holds.contains("type identity not proven"), "{holds}");
     }
 
     let bad_provides = json!([{"id": "api", "operations": [

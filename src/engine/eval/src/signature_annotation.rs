@@ -393,7 +393,12 @@ fn compare_rust(declared: &DeclaredType, found: &RustType) -> Compared {
             rust_other(found)
         }
         // Two types can have one last name, so the text cannot prove the declared type (#3152).
-        DeclaredType::Name(_) => rust_other(found),
+        DeclaredType::Name(name) => match rust_other(found) {
+            Compared::Unmapped if matches!(found, RustType::Path(..)) => Compared::Unproven(
+                format!("the text does not prove which `{name}` this is; check the type by hand"),
+            ),
+            other => other,
+        },
         DeclaredType::Optional(inner) => rust_generic(&["Option"], found, &[inner]),
         DeclaredType::List(inner) => match found {
             RustType::Slice(elem) => compare_rust(inner, elem),

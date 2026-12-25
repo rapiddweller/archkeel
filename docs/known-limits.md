@@ -498,8 +498,8 @@ the contract names as `component.Name` (AD-4432).
 
 A declared type (`opaque`, `record`, `alias`) can carry `binding: "module:Name"`. A `signature_conformity`
 rule does not compare that binding with the annotation of a bound definition. In a signature, a
-declared named type is `Unmapped`: the result is `UNKNOWN` with the text `annotation form not mapped`.
-The check never reads the binding of the type. It also never gives PASS for a named type.
+declared named type gives `UNKNOWN`, never PASS. For Rust, the message says that the text does not prove which type
+this is. For Python, it says `annotation form not mapped`. The check never reads the binding of the type.
 
 | Contract | Result on DATAMIMIC CE `22a7604b` (`io` binds `ProjectPath`) |
 |---|---|
@@ -514,9 +514,11 @@ The comparison for Python and Rust reads the written text. Two more limits follo
 
 - **An alias in Rust can give a wrong FAIL.** With `pub type Order = i64;`, a declared `Order` against a written `i64`
   is FAIL, although both are the same type.
-- **A file can define a builtin name again.** With `type String = i64;` in Rust or `str = int` in Python, the text
-  still reads as the builtin type. The result can be a wrong FAIL or a wrong PASS. Example of the wrong PASS: `class list: ...`,
-  a declared `list<integer>` and a written `list[int]`.
+- **A file can define a builtin name again, or import it, also by a glob or with `as`.** The text still reads as the
+  builtin type, so the result can be a wrong FAIL or a wrong PASS. Examples of the wrong PASS:
+  - Rust: `use crate::other::Result;`, a declared `result<integer, bool>` and a written `Result<i64, bool>`;
+  - Python: `class list: ...`, a declared `list<integer>` and a written `list[int]`.
+  Examples of the wrong FAIL: `type String = i64;` in Rust and `str = int` in Python.
 
 What a reader must not conclude: a resolved `binding` is documentation, not evidence. No rule proves
 that the Python or Rust signatures use the bound type.
