@@ -20,8 +20,9 @@ use archkeel_source::{Hidden, SourceTree};
 /// A file or directory that the native walk cannot read soundly.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Unseen {
-    /// A selected symlink to a missing file. Python selects it too, and its read fails with
-    /// `FileNotFoundError`; the survey writes that failure.
+    /// A symlink to a missing file. Python selects a `.py` link too, and its read fails with
+    /// `FileNotFoundError`; the survey writes that failure. A link to a stub or compiled module
+    /// is a `foreign` file of the scope.
     Missing(String),
     /// A name that is not UTF-8. Python selects the file or walks the directory; the native
     /// collector writes a collection gap that names the path.
@@ -120,13 +121,14 @@ pub(crate) fn scope(
     excluded.sort();
     excluded.dedup();
     found.retain(|rel| keep(source_tree, rel, exclude_tests, excluded_paths));
-    found.extend(unseen.iter().filter_map(|item| match item {
-        Unseen::Missing(rel) => Some(rel.clone()),
-        _ => None,
-    }));
+    foreign.retain(|rel| keep(source_tree, rel, exclude_tests, excluded_paths));
+    for item in &unseen {
+        if let Unseen::Missing(rel) = item {
+            place(rel.clone(), &mut found, &mut foreign);
+        }
+    }
     found.sort_by(|left, right| left.split('/').cmp(right.split('/')));
     found.dedup();
-    foreign.retain(|rel| keep(source_tree, rel, exclude_tests, excluded_paths));
     // AD-472: a stub beside its selected source module is no runtime module. Python imports the
     // `.py`, and a gap of that file holds the run when it does not read or parse.
     let sources: HashSet<&str> = found.iter().map(String::as_str).collect();
@@ -154,13 +156,18 @@ pub(crate) fn scope(
 fn place(rel: String, found: &mut Vec<String>, foreign: &mut Vec<String>) {
     if rel.ends_with(".py") {
         found.push(rel);
-    } else if FOREIGN.iter().any(|suffix| rel.ends_with(suffix)) {
+    } else if is_foreign(&rel) {
         foreign.push(rel);
     }
 }
 
+fn is_foreign(name: &str) -> bool {
+    FOREIGN.iter().any(|suffix| name.ends_with(suffix))
+}
+
 /// The entries of `directory` that `SourceTree::entries` leaves out. A dangling `*.py` link is
-/// selected, as `Path.rglob` and `_inside` select it.
+/// selected, as `Path.rglob` and `_inside` select it. Python can also import a stub or compiled
+/// module through a link, so such a link is not silent.
 fn hidden(
     source_tree: &mut SourceTree,
     directory: &str,
@@ -170,7 +177,7 @@ fn hidden(
 ) {
     for entry in source_tree.hidden_entries(directory) {
         let item = match entry {
-            Hidden::Dangling(name) if name.ends_with(".py") => {
+            Hidden::Dangling(name) if name.ends_with(".py") || is_foreign(&name) => {
                 let rel = join(directory, &name);
                 if in_cache(&rel)
                     || is_excluded_path(&rel, excluded_paths)

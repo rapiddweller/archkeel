@@ -43,7 +43,8 @@ the gaps of a direct literal import call and of a stub beside its source.
    - A relative import above the top package. One module name in two files (#1000).
    - A syntax error, a file that is not UTF-8, an encoding declaration other than UTF-8 or ASCII
      (PEP 263), an unreadable file or directory (#1043), and a linked directory below a root.
-   - A `.pyi` file, a `.pyw` file or a compiled module (`.so`, `.pyd`, `.pyc`) below a scan root.
+   - A `.pyi` file, a `.pyw` file or a compiled module (`.so`, `.pyd`, `.pyc`) below a scan root,
+     also as a link to an ignored or missing file (#3146).
    - A component that names a module outside the namespace (the reference engine refuses it).
 8. An import in any branch is an edge. Only the body of `if <guard>:` is `under_type_checking`.
    The guard is a `TYPE_CHECKING` that only an import from `typing` or `typing_extensions` binds.
