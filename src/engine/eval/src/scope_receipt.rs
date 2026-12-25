@@ -238,15 +238,22 @@ pub(crate) fn receipt(model: &Model, rule: &Rule) -> Vec<Reason> {
 
 /// Whether unresolved dynamic imports can reach a rule kind.
 pub(crate) fn reads_dynamic_imports(kind: RuleKind) -> bool {
-    !matches!(
-        kind,
-        RuleKind::CompleteAssignment
-            | RuleKind::Limit
-            | RuleKind::RootLayout
-            | RuleKind::LayerOrder
-            | RuleKind::ForbiddenConstruct
-            | RuleKind::SignatureConformity
-    )
+    match kind {
+        RuleKind::Limit
+        | RuleKind::ForbiddenConstruct
+        | RuleKind::CompleteAssignment
+        | RuleKind::RootLayout
+        | RuleKind::LayerOrder
+        | RuleKind::SignatureConformity => false,
+        RuleKind::ForbiddenDependency
+        | RuleKind::ExternalDependencyScope
+        | RuleKind::CompleteExternalScope
+        | RuleKind::CompleteRequires
+        | RuleKind::NoComponentCycles
+        | RuleKind::InterfaceBoundary
+        | RuleKind::SiblingIsolation
+        | RuleKind::UnusedPublic => true,
+    }
 }
 
 /// The unresolved dynamic imports that reach the rule (`dynamic_dependency_limits`).

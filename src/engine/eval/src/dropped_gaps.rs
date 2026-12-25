@@ -36,7 +36,19 @@ use archkeel_model::{Model, PairGap};
 pub(crate) fn holds(model: &Model, gap: &PairGap, rule: &Rule, reading: &Reads<'_>) -> bool {
     match rule {
         Rule::CompleteRequires(_) => !crate::requires::pair_permitted(model, gap),
-        _ => intersects(gap, reading),
+        Rule::Limit(_)
+        | Rule::ForbiddenDependency(_)
+        | Rule::ForbiddenConstruct(_)
+        | Rule::ExternalDependencyScope(_)
+        | Rule::CompleteAssignment(_)
+        | Rule::RootLayout(_)
+        | Rule::CompleteExternalScope(_)
+        | Rule::LayerOrder(_)
+        | Rule::NoComponentCycles(_)
+        | Rule::InterfaceBoundary(_)
+        | Rule::SiblingIsolation(_)
+        | Rule::UnusedPublic(_)
+        | Rule::SignatureConformity(_) => intersects(gap, reading),
     }
 }
 

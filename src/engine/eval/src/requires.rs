@@ -4,7 +4,7 @@
 
 //! The requires judgment of each crossing and its published type route (AD-2080).
 
-use archkeel_contract::{CompleteRequires, Component, Contract, Rule, RuleKind};
+use archkeel_contract::{CompleteRequires, Component, Contract, Rule};
 use archkeel_facts::envelope::LimitSupport;
 
 use archkeel_model::{
@@ -345,7 +345,18 @@ fn named(contract: &Contract, ends: [&str; 2]) -> bool {
                 .map(|s| s.as_text())
                 .collect(),
             Rule::SiblingIsolation(rule) => rule.members().iter().map(|s| s.as_text()).collect(),
-            other => return !EDGE_FREE.contains(&archkeel_contract::kind_of(other)),
+            Rule::ForbiddenConstruct(_)
+            | Rule::ExternalDependencyScope(_)
+            | Rule::CompleteAssignment(_)
+            | Rule::RootLayout(_)
+            | Rule::CompleteExternalScope(_)
+            | Rule::CompleteRequires(_)
+            | Rule::NoComponentCycles(_) => return false,
+            Rule::Limit(_)
+            | Rule::LayerOrder(_)
+            | Rule::InterfaceBoundary(_)
+            | Rule::UnusedPublic(_)
+            | Rule::SignatureConformity(_) => return true,
         };
         names.iter().any(|name| {
             ends.iter()
@@ -353,16 +364,6 @@ fn named(contract: &Contract, ends: [&str; 2]) -> bool {
         })
     })
 }
-
-const EDGE_FREE: &[RuleKind] = &[
-    RuleKind::CompleteAssignment,
-    RuleKind::CompleteExternalScope,
-    RuleKind::CompleteRequires,
-    RuleKind::ExternalDependencyScope,
-    RuleKind::ForbiddenConstruct,
-    RuleKind::RootLayout,
-    RuleKind::NoComponentCycles,
-];
 
 pub(crate) fn check_grants(
     rule_id: &str,

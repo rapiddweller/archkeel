@@ -4,7 +4,7 @@
 
 //! Decide when the observed scan roots and ownership cover a rule (AD-384).
 
-use archkeel_contract::{CycleLevel, Lifecycle, NoComponentCycles, Rule, RuleKind};
+use archkeel_contract::{CycleLevel, Lifecycle, NoComponentCycles, Rule};
 
 use archkeel_model::{claims, in_scope, Cause, Graph, Model, Part, Reason, Roots};
 
@@ -295,35 +295,25 @@ fn missing_owner(model: &Model) -> Option<Reason> {
         .map(|_| Cause::Receipt("a module has not exactly one owner").into())
 }
 
-/// The kinds of the edges whose rules add no receipt scope (`scope_receipts_complete`).
-const EDGE_KINDS: [RuleKind; 6] = [
-    RuleKind::CompleteRequires,
-    RuleKind::ForbiddenDependency,
-    RuleKind::InterfaceBoundary,
-    RuleKind::LayerOrder,
-    RuleKind::NoComponentCycles,
-    RuleKind::SiblingIsolation,
-];
-
-/// A kind outside the two lists adds a module receipt scope, unless it has its own proof.
+/// Whether a rule adds a module receipt scope (`scope_receipts_complete`). A new kind must state it.
 fn selector_source(rule: &Rule) -> bool {
-    let kind = archkeel_contract::kind_of(rule);
     match rule {
         // A file size and a signature rule read no module of the receipt scope: their own row holds them.
         Rule::Limit(_) | Rule::SignatureConformity(_) => false,
         Rule::ForbiddenConstruct(rule) => rule.selector().is_some(),
-        _ => !(EDGE_KINDS.contains(&kind) || MODULE_KINDS.contains(&kind)),
+        Rule::ForbiddenDependency(_)
+        | Rule::ExternalDependencyScope(_)
+        | Rule::CompleteAssignment(_)
+        | Rule::RootLayout(_)
+        | Rule::CompleteExternalScope(_)
+        | Rule::CompleteRequires(_)
+        | Rule::LayerOrder(_)
+        | Rule::NoComponentCycles(_)
+        | Rule::InterfaceBoundary(_)
+        | Rule::SiblingIsolation(_)
+        | Rule::UnusedPublic(_) => false,
     }
 }
-
-/// The kinds of the modules, symbols and imports whose rules add no receipt scope.
-const MODULE_KINDS: [RuleKind; 5] = [
-    RuleKind::CompleteAssignment,
-    RuleKind::CompleteExternalScope,
-    RuleKind::ExternalDependencyScope,
-    RuleKind::RootLayout,
-    RuleKind::UnusedPublic,
-];
 
 #[cfg(test)]
 #[path = "../tests/unit/receipts_tests.rs"]

@@ -86,7 +86,19 @@ pub fn rule_components(rule: &Rule) -> Option<&[ComponentLabel]> {
     match rule {
         Rule::NoComponentCycles(rule) => rule.components.as_deref(),
         Rule::LayerOrder(rule) => rule.components.as_deref(),
-        _ => None,
+        // A new kind with `components` must be named here: else an unknown component is not refused.
+        Rule::Limit(_)
+        | Rule::ForbiddenDependency(_)
+        | Rule::ForbiddenConstruct(_)
+        | Rule::ExternalDependencyScope(_)
+        | Rule::CompleteAssignment(_)
+        | Rule::RootLayout(_)
+        | Rule::CompleteExternalScope(_)
+        | Rule::CompleteRequires(_)
+        | Rule::InterfaceBoundary(_)
+        | Rule::SiblingIsolation(_)
+        | Rule::UnusedPublic(_)
+        | Rule::SignatureConformity(_) => None,
     }
 }
 

@@ -143,7 +143,15 @@ pub(crate) fn rule_causes(model: &Model, rule: &Rule, users_proven: bool) -> Vec
                 written: Some(out.written_holds),
             }
         }
-        _ => AssessedHolds::default(),
+        Rule::CompleteAssignment(_)
+        | Rule::RootLayout(_)
+        | Rule::CompleteExternalScope(_)
+        | Rule::LayerOrder(_)
+        | Rule::NoComponentCycles(_)
+        | Rule::InterfaceBoundary(_)
+        | Rule::SiblingIsolation(_)
+        | Rule::UnusedPublic(_)
+        | Rule::SignatureConformity(_) => AssessedHolds::default(),
     };
     read_rule(model, rule, users_proven, &scope, precomputed)
 }
@@ -456,16 +464,20 @@ fn rule_receipt(model: &Model, subject: Subject<'_>, carry: &mut Carry) {
                 carry.holds.extend(receipt(model, rule));
             }
         }
-        _ => carry.holds.extend(receipt(model, rule)),
+        // These kinds have no assessed holds. A kind that has them belongs above, else its holds are lost.
+        Rule::CompleteAssignment(_)
+        | Rule::RootLayout(_)
+        | Rule::CompleteExternalScope(_)
+        | Rule::LayerOrder(_)
+        | Rule::SiblingIsolation(_)
+        | Rule::UnusedPublic(_)
+        | Rule::SignatureConformity(_) => carry.holds.extend(receipt(model, rule)),
     }
     carry.holds.extend(outside);
     carry.holds.extend(joined);
-    if let Rule::ForbiddenDependency(spec) = rule {
-        if crate::profiles::crosses_profiles(model, spec) {
-            let id = archkeel_contract::head_of(rule).id().as_text().to_owned();
-            carry.holds.push(Cause::CrossProfileEdge(id).into());
-        }
-    }
+    carry
+        .holds
+        .extend(crate::profiles::cross_profile_hold(model, rule));
 }
 
 #[cfg(test)]

@@ -179,7 +179,18 @@ fn profile_holds(
                 &mut holds,
             );
         }
-        _ => {
+        Rule::Limit(_)
+        | Rule::ForbiddenDependency(_)
+        | Rule::ForbiddenConstruct(_)
+        | Rule::ExternalDependencyScope(_)
+        | Rule::CompleteAssignment(_)
+        | Rule::RootLayout(_)
+        | Rule::CompleteExternalScope(_)
+        | Rule::LayerOrder(_)
+        | Rule::NoComponentCycles(_)
+        | Rule::SiblingIsolation(_)
+        | Rule::UnusedPublic(_)
+        | Rule::SignatureConformity(_) => {
             let missing = || Cause::Receipt("Missing Rust written site coverage").into();
             match doors.unavailable() {
                 Some(Unavailability::Failed { cause }) => {
@@ -188,14 +199,6 @@ fn profile_holds(
                 _ if !doors.complete() => holds.push(missing()),
                 _ => {}
             }
-            let edge_only_rule = match rule {
-                Rule::ExternalDependencyScope(_)
-                | Rule::CompleteExternalScope(_)
-                | Rule::NoComponentCycles(_)
-                | Rule::SiblingIsolation(_) => true,
-                Rule::ForbiddenDependency(rule) => rule.target_symbol().is_none(),
-                _ => false,
-            };
             let unresolved = doors.unresolved().filter(|(cause, import)| {
                 // Crossing rules use runtime_only above. Target-sensitive rules still need the target.
                 if matches!(rule, Rule::NoComponentCycles(_) | Rule::UnusedPublic(_))
@@ -211,7 +214,7 @@ fn profile_holds(
                     other => other,
                 };
                 // A generic callback can reach another module even when its trait door is bound.
-                if edge_only_rule && *cause == UnresolvedCause::ClosureCall {
+                if edge_only(rule) && *cause == UnresolvedCause::ClosureCall {
                     return false;
                 }
                 // External rules read the written crate, not the callback's chosen target (AD-2550).
@@ -226,41 +229,81 @@ fn profile_holds(
                 ) {
                     return false;
                 }
-                let source = import.source_module();
-                match rule {
-                    Rule::ForbiddenDependency(rule) if !*rule.indirect() => {
-                        let bound_name = *rule.source_symbol_only()
-                            && matches!(
-                                cause,
-                                UnresolvedCause::BoundCallback | UnresolvedCause::WindowedCallback
-                            )
-                            && doors.complete()
-                            && doors.unavailable().is_none()
-                            && owner_of(model, source).is_some();
-                        !bound_name && dependency_sides(rule)[0].matches(source)
-                    }
-                    Rule::SiblingIsolation(rule) => rule
-                        .members()
-                        .iter()
-                        .any(|member| in_scope(source, member.as_text())),
-                    Rule::CompleteExternalScope(rule) => in_scope(source, rule.source().as_text()),
-                    Rule::ExternalDependencyScope(rule) => {
-                        !(rule
-                            .exact_sources()
-                            .iter()
-                            .any(|exact| exact.as_text() == source)
-                            || rule
-                                .allowed_sources()
-                                .iter()
-                                .any(|allowed| in_scope(source, allowed.as_text())))
-                    }
-                    _ => true,
-                }
+                reads_source(model, rule, doors, *cause, import.source_module())
             });
             holds.extend(unresolved_reason(unresolved));
         }
     }
     holds
+}
+
+/// Whether the rule reads only written edges, so a closure call hides nothing from it.
+fn edge_only(rule: &Rule) -> bool {
+    match rule {
+        Rule::ExternalDependencyScope(_)
+        | Rule::CompleteExternalScope(_)
+        | Rule::NoComponentCycles(_)
+        | Rule::SiblingIsolation(_) => true,
+        Rule::ForbiddenDependency(rule) => rule.target_symbol().is_none(),
+        Rule::Limit(_)
+        | Rule::ForbiddenConstruct(_)
+        | Rule::CompleteAssignment(_)
+        | Rule::RootLayout(_)
+        | Rule::CompleteRequires(_)
+        | Rule::LayerOrder(_)
+        | Rule::InterfaceBoundary(_)
+        | Rule::UnusedPublic(_)
+        | Rule::SignatureConformity(_) => false,
+    }
+}
+
+/// Whether an unresolved site in the module `source` can change the rule.
+fn reads_source(
+    model: &Model,
+    rule: &Rule,
+    doors: &archkeel_model::DoorInventory,
+    cause: UnresolvedCause,
+    source: &str,
+) -> bool {
+    match rule {
+        Rule::ForbiddenDependency(rule) if !*rule.indirect() => {
+            let bound_name = *rule.source_symbol_only()
+                && matches!(
+                    cause,
+                    UnresolvedCause::BoundCallback | UnresolvedCause::WindowedCallback
+                )
+                && doors.complete()
+                && doors.unavailable().is_none()
+                && owner_of(model, source).is_some();
+            !bound_name && dependency_sides(rule)[0].matches(source)
+        }
+        Rule::SiblingIsolation(rule) => rule
+            .members()
+            .iter()
+            .any(|member| in_scope(source, member.as_text())),
+        Rule::CompleteExternalScope(rule) => in_scope(source, rule.source().as_text()),
+        Rule::ExternalDependencyScope(rule) => {
+            !(rule
+                .exact_sources()
+                .iter()
+                .any(|exact| exact.as_text() == source)
+                || rule
+                    .allowed_sources()
+                    .iter()
+                    .any(|allowed| in_scope(source, allowed.as_text())))
+        }
+        Rule::ForbiddenDependency(_)
+        | Rule::Limit(_)
+        | Rule::ForbiddenConstruct(_)
+        | Rule::CompleteAssignment(_)
+        | Rule::RootLayout(_)
+        | Rule::CompleteRequires(_)
+        | Rule::LayerOrder(_)
+        | Rule::InterfaceBoundary(_)
+        | Rule::UnusedPublic(_)
+        | Rule::SignatureConformity(_)
+        | Rule::NoComponentCycles(_) => true,
+    }
 }
 
 /// Read a binding hold from unresolved written sites selected by the caller.

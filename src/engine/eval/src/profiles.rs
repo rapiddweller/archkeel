@@ -5,8 +5,8 @@
 //! The evidence of a system of several profiles belongs to each profile (AD-3405). A rule reads the graph of the
 //! profiles of the modules that it ranges over, never the union, which holds only the topology.
 
-use archkeel_contract::Component;
-use archkeel_model::{ComponentId, Graph, Model};
+use archkeel_contract::{Component, Rule};
+use archkeel_model::{Cause, ComponentId, Graph, Model, Reason};
 
 /// True when `module` belongs to the profile of `evidence`. A graph of one profile holds every module.
 pub(crate) fn in_profile(model: &Model, evidence: &Graph, module: &str) -> bool {
@@ -99,6 +99,30 @@ pub(crate) fn target_in_profile_scope(
                 && c.target == target
                 && in_profile(model, evidence, c.import.source_module())
         })
+}
+
+/// The hold of a rule whose two sides lie in different profiles.
+pub(crate) fn cross_profile_hold(model: &Model, rule: &Rule) -> Option<Reason> {
+    match rule {
+        Rule::ForbiddenDependency(spec) => crosses_profiles(model, spec).then(|| {
+            let id = archkeel_contract::head_of(rule).id().as_text().to_owned();
+            Cause::CrossProfileEdge(id).into()
+        }),
+        // Only `forbidden_dependency` has this hold today.
+        Rule::Limit(_)
+        | Rule::ForbiddenConstruct(_)
+        | Rule::ExternalDependencyScope(_)
+        | Rule::CompleteAssignment(_)
+        | Rule::RootLayout(_)
+        | Rule::CompleteExternalScope(_)
+        | Rule::CompleteRequires(_)
+        | Rule::LayerOrder(_)
+        | Rule::NoComponentCycles(_)
+        | Rule::InterfaceBoundary(_)
+        | Rule::SiblingIsolation(_)
+        | Rule::UnusedPublic(_)
+        | Rule::SignatureConformity(_) => None,
+    }
 }
 
 /// True when the source and the target of a dependency rule lie in different profiles: only a declared edge joins
