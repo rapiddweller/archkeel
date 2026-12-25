@@ -193,6 +193,24 @@ fn refusal(root: &Path) -> Refusal {
         .expect("the scan is refused")
 }
 
+/// `builtin_names` is live only (#3088). It is the one field that the archive does not hold.
+fn assert_only_builtin_names_differ(
+    live: &[archkeel_facts::Section],
+    archived: &[archkeel_facts::Section],
+) {
+    let mut live = live.to_vec();
+    for section in &mut live {
+        if let archkeel_facts::Section::Imports(records) = section {
+            for record in records {
+                assert!(record.import_mut().builtin_names.take().is_some());
+            }
+        }
+    }
+    for section in archived {
+        assert!(live.contains(section));
+    }
+}
+
 /// The byte entry scans the source. It does not ask for the linked page inventory.
 pub(super) fn check_typescript_source_facts(
     request: &[u8],
@@ -227,18 +245,7 @@ pub(super) fn check_typescript_source_facts(
         facts.coverage.selected_files
     );
     assert_eq!(archived.facts.coverage.gaps, facts.coverage.gaps);
-    // `builtin_names` is live only (#3088). It is the one field that the archive does not hold.
-    let mut live = facts.sections.clone();
-    for section in &mut live {
-        if let archkeel_facts::Section::Imports(records) = section {
-            for record in records {
-                assert!(record.import_mut().builtin_names.take().is_some());
-            }
-        }
-    }
-    for section in &archived.facts.sections {
-        assert!(live.contains(section));
-    }
+    assert_only_builtin_names_differ(&facts.sections, &archived.facts.sections);
 }
 
 #[test]
