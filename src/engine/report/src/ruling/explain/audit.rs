@@ -235,7 +235,11 @@ impl AuditRow {
             uml: None,
             written_cause: None,
             id: Some(id),
-            first_action: "Provide the missing input for the referring site.",
+            first_action: if gap.is_some_and(|gap| gap.browser_member.is_some()) {
+                "This browser member can add code to the page. Use a member that writes only text, for example textContent."
+            } else {
+                "Provide the missing input for the referring site."
+            },
         }
     }
 }

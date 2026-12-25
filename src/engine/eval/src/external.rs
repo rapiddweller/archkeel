@@ -195,6 +195,13 @@ impl<'a> Named<'a> {
     }
 }
 
+/// True when unseen code in `part` can add an import that the rule reads. A rule without an
+/// ecosystem can mean a library of each ecosystem, so only a named ecosystem excludes a part.
+pub(crate) fn can_gain(rule: &ExternalDependencyScope, part: &Graph) -> bool {
+    rule.ecosystem()
+        .is_none_or(|named| named.family() == Ecosystem::of(part.observed().analysis().language))
+}
+
 /// True when the written target of the import is the name: the package, or the module scope.
 fn text_names(import: &Import, dependency: &str) -> bool {
     match import.resolved() {

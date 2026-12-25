@@ -59,7 +59,7 @@
 //!
 //! Unknown (one per UNKNOWN rule): `rule`, `why` (`scope_incomplete`, `no_receipt`, `undecided`,
 //! `ownership_blocker` or `no_decided_rule`), `missing` (string, the text of `explained`),
-//! `holds` (array of `{kind, reason, gap_ids}`), `guidance` (string or null; the `first_action` of the first audit row of the rule).
+//! `holds` (array of `{kind, reason, gap_ids}`), `guidance` (string or null; the `first_action` of the first audit row whose gap holds the rule, else of its first audit row).
 //!
 //! Premise (one per premise of a PASS or CONDITIONAL_PASS rule): `rule`, `kind`, `subject`,
 //! `premise_id` (string or null), `decided_by`, `authored_by`, `approved_by` (string or null,
@@ -482,10 +482,7 @@ fn unknown_rows(
                 .flatten()
                 .filter_map(|hold| serde_json::to_value(hold).ok())
                 .collect(),
-            guidance: audit
-                .iter()
-                .find(|row| &row.rule == rule)
-                .map(|row| row.first_action.clone()),
+            guidance: groups::first_action(publication, audit, rule),
             rationale: rationales.get(rule).cloned(),
         })
         .collect()

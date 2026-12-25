@@ -11,7 +11,7 @@ use serde_json::Value;
 
 use crate::rule_publication::{AccessConformanceRow, AccessConformanceVerdict, RulePublication};
 
-use super::wire::{CollectionGap, Located, Parts, Place};
+use super::wire::{AuditRow, CollectionGap, Located, Parts, Place};
 
 /// The collection gaps of one kind, by cause. The cause is the reason up to its first colon.
 #[derive(Serialize, ::schemars::JsonSchema)]
@@ -311,6 +311,21 @@ pub(super) fn gap_links<'a>(
         }
     }
     (links, shared)
+}
+
+/// The action of the first audit row whose gap holds the rule. A listed window that holds nothing comes last.
+pub(super) fn first_action(
+    publication: &RulePublication,
+    audit: &[&AuditRow],
+    rule: &str,
+) -> Option<String> {
+    let holds = publication.rule_holds.get(rule).into_iter().flatten();
+    let holding: BTreeSet<_> = holds.flat_map(|hold| &hold.gap_ids).collect();
+    let rows = || audit.iter().filter(|row| row.rule == rule);
+    rows()
+        .find(|row| row.id.as_ref().is_some_and(|id| holding.contains(id)))
+        .or_else(|| rows().next())
+        .map(|row| row.first_action.clone())
 }
 
 #[derive(Serialize, ::schemars::JsonSchema)]

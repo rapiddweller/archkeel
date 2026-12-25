@@ -87,11 +87,16 @@ pub(crate) fn record_effects(
                 .then(|| effect.operation.site(&at.file, module))
                 .flatten()
         };
-        let gap = match effect.kind {
+        let mut gap = match effect.kind {
             Kind::Unresolved => GapFact::resolution(reason, module),
             Kind::GlobalRead => global_read_gap(reason, module, site()),
             _ => runtime_gap(reason, module, site()),
         };
+        if let (Kind::PageMember(name), GapFact::SourceResolutionGap(data)) =
+            (effect.kind, &mut gap)
+        {
+            data.browser_member = Some(name.to_owned());
+        }
         gaps.push(Record::unknown_gap(reason, Some(row.id.as_str()), module, gap).1);
         evidence.push(row);
     }

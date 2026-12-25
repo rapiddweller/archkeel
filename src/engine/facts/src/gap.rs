@@ -25,6 +25,7 @@ impl GapData {
             runtime_site: None,
             runtime_site_kind: None,
             code: None,
+            browser_member: None,
             dispatch: false,
             no_name_route: false,
             namespace: None,

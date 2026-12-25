@@ -289,8 +289,7 @@ class _Writer:
             # Keep every hold unless the only one repeats the summary.
             if len(holds) == 1 and holds[0] == f"hold: {missing_text}":
                 holds = []
-            shown_holds = holds if self.limit is None else holds[:HOLDS_SHOWN]
-            extra_holds: list[str] = []
+            shown_holds, extra_holds = holds[: self.limit and HOLDS_SHOWN], list[str]()
             if hidden := len(holds) - len(shown_holds):
                 word = "hold" if hidden == 1 else "holds"
                 extra_holds.append(f"... and {hidden} more {word}; run with --all")
@@ -301,9 +300,18 @@ class _Writer:
                 f"missing: {missing_text}",
                 *shown_holds,
                 *extra_holds,
+                *self._hold_places(row),
                 guidance,
             )
         return out + self.more(more, "unknown rules")
+
+    def _hold_places(self, row: Mapping[str, object]) -> list[str]:
+        """The places of the first gaps that hold the rule. The hold text states their number."""
+        holds = [hold for hold in _items(row.get("holds")) if isinstance(hold, Mapping)]
+        ids = {gap_id for hold in holds for gap_id in _items(hold.get("gap_ids"))}
+        found = [g for g in self.rows("gaps") if g.get("id") in ids and g.get("locations")]
+        found = found[: self.limit and HOLDS_SHOWN]
+        return [f"at {_place(g['locations'])}: {_text(g.get('reason'))}" for g in found]
 
     def premises(self) -> list[str]:
         rows, more = self.cut(self.rows("premises"))

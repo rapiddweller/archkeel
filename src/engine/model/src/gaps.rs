@@ -38,6 +38,8 @@ pub struct CoverageGap {
     pub whole: bool,
     /// The gap can hide a runtime window.
     pub window_inventory_incomplete: bool,
+    /// The browser member that the collector does not allow, by its name.
+    pub browser_member: Option<String>,
     /// Evidence IDs of the recorded sites, in collector order.
     pub evidence: Vec<String>,
 }
@@ -63,6 +65,7 @@ pub(crate) fn coverage_gaps(
                 module: data.module.as_ref().map(|m| m.as_str().to_owned()),
                 whole: *class == Class::Whole,
                 window_inventory_incomplete: data.window_inventory_incomplete,
+                browser_member: data.browser_member.clone(),
                 evidence: gap
                     .evidence_ids
                     .iter()

@@ -29,6 +29,9 @@ pub struct GapData {
     /// The closed code of the reason.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<ReasonCode>,
+    /// The browser member that the closed table of the collector does not allow, by its name.
+    #[serde(skip)]
+    pub browser_member: Option<String>,
     /// The gap is an unresolved dispatch to an internal module in a linked collector reply.
     #[serde(skip)]
     pub dispatch: bool,

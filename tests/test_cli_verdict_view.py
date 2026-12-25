@@ -279,6 +279,25 @@ def test_an_unused_required_grant_does_not_ask_for_a_port() -> None:
     assert "Add a port" not in text
 
 
+def test_a_held_rule_names_the_places_of_its_gaps() -> None:
+    places = [{"path": "src/view.ts", "line": 16, "column": 9}]
+    gaps = [
+        {"id": f"GAP-{n}", "reason": f"Browser member {n}", "locations": places} for n in range(5)
+    ]
+    gaps += [{"id": "GAP-other", "reason": "another gap", "locations": places}]
+    held = {"kind": "other", "reason": "5 gaps", "gap_ids": [f"GAP-{n}" for n in range(5)]}
+    row = {"rule": "CYCLES", "why": "no_receipt", "missing": "5 gaps", "holds": [held]}
+    result = {"status": "UNKNOWN", "unknown": [row], "gaps": gaps}
+
+    def section(show_all: bool) -> str:
+        return render(result, show_all=show_all).split("Coverage gaps")[0]
+
+    assert "at src/view.ts:16:9: Browser member 0" in section(False)
+    assert "Browser member 3" not in section(False)
+    assert "Browser member 4" in section(True)
+    assert "another gap" not in section(True)
+
+
 def test_unknown_uses_core_words_and_omits_duplicate_single_hold() -> None:
     data = {
         **RESULT,

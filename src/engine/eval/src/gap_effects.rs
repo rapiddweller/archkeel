@@ -133,14 +133,32 @@ pub(crate) fn effect_window_kinds(kind: RuleKind) -> impl Iterator<Item = Window
     .flatten()
 }
 
+/// The effects of each part that can change what `rule` reads. An effect on every module stays
+/// inside its part: it can add only imports of the ecosystem of that part.
+fn effects_for<'m, 'r>(
+    model: &'m Model,
+    rule: &'r Rule,
+) -> impl Iterator<Item = (&'m str, &'m GapEffect)> + use<'m, 'r> {
+    crate::limits::rule_evidence(model, rule)
+        .into_iter()
+        .flat_map(move |part| {
+            let gains = gains(rule, part);
+            (part.observed().effects())
+                .filter(move |(_, effect)| gains || !matches!(effect, GapEffect::EveryModule))
+        })
+}
+
+fn gains(rule: &Rule, part: &archkeel_model::Graph) -> bool {
+    match rule {
+        Rule::ExternalDependencyScope(rule) => crate::external::can_gain(rule, part),
+        _ => true,
+    }
+}
+
 /// The gaps with an effect that hold `rule` in `model`, if any.
 pub(crate) fn held(model: &Model, rule: &Rule, browser_reads: &BTreeSet<String>) -> Option<Scoped> {
-    let evidence = crate::limits::rule_evidence(model, rule);
-    let effects = evidence
-        .into_iter()
-        .flat_map(|graph| graph.observed().effects());
     scoped_iter(
-        effects.filter(|(id, effect)| {
+        effects_for(model, rule).filter(|(id, effect)| {
             if matches!(effect, GapEffect::GlobalRead) {
                 return !matches!(
                     rule,
@@ -159,9 +177,7 @@ pub(crate) fn window_ids<'m, 'r>(
     model: &'m Model,
     rule: &'r Rule,
 ) -> impl Iterator<Item = &'m str> + use<'m, 'r> {
-    crate::limits::rule_evidence(model, rule)
-        .into_iter()
-        .flat_map(|graph| graph.observed().effects())
+    effects_for(model, rule)
         .filter(move |(id, effect)| {
             model.graph().windows().contains_key(*id)
                 && !met(effect, Scope::Rule(model, rule)).is_empty()
@@ -437,7 +453,7 @@ pub(crate) fn reads_profile_page_loads(model: &Model, rule: &Rule) -> bool {
     reads_page_loads(model, rule)
         && crate::limits::rule_evidence(model, rule)
             .iter()
-            .any(|g| g.observed().has_page_loads())
+            .any(|g| gains(rule, g) && g.observed().has_page_loads())
 }
 
 #[cfg(test)]
