@@ -1,4 +1,4 @@
-// Generate the TypeScript types and the validators of a marker-6 document from the one frozen schema: the two parts that Studio draws, the interfaces and the data types. Not versioned.
+// Generate the TypeScript types and the validators of a marker-6 document from the one frozen schema: the two parts that Studio draws, the interfaces and the data types. The files are tracked.
 import { readFileSync, writeFileSync } from "node:fs";
 import Ajv2020 from "ajv/dist/2020.js";
 import standaloneCode from "ajv/dist/standalone/index.js";
@@ -7,7 +7,7 @@ import { standaloneEsm } from "./standalone-esm.mjs";
 
 const [schemaPath, typesPath, validatorPath] = process.argv.slice(2);
 const schema = JSON.parse(readFileSync(schemaPath, "utf8"));
-const banner = "// Generated from schema/archkeel-contract-6.schema.json. Do not edit; not versioned.";
+const banner = "// Generated from schema/archkeel-contract-6.schema.json. Do not edit. Tracked; `make studio-ui-generate` rewrites it.";
 // `json-schema-to-typescript` types `prefixItems` as `unknown`. For the types only, a pair whose two items share one
 // schema becomes an array of that schema. The validator keeps the original schema.
 function pairs(node) {

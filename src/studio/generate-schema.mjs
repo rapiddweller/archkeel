@@ -12,7 +12,7 @@ const schema = definition
   ? { ...document.$defs[definition], title: definition, $defs: document.$defs }
   : document;
 const types = await compile(schema, schema.title, {
-  bannerComment: `// Generated from ${basename(schemaPath)}. Do not edit; not versioned.`,
+  bannerComment: `// Generated from ${basename(schemaPath)}. Do not edit. Tracked; \`make studio-ui-generate\` rewrites it.`,
   unreachableDefinitions: !definition,
 });
 writeFileSync(typesPath, types);

@@ -17,6 +17,7 @@ for (const binding of bindings) {
   test(`a source call keeps the ${binding.kind} binding witness`, () => {
     assert.ok(isEdge({ ...edge, binding, trust: "linked" }));
     assert.ok(!isEdge({ ...edge, kind: "import", binding }));
+    assert.ok(!isEdge({ ...edge, binding: { ...binding, invented: "x" } }));
   });
   for (const field of Object.keys(binding).filter(key => key !== "kind")) {
     test(`a source call without ${field} of the ${binding.kind} binding is refused`, () => {
