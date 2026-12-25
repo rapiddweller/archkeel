@@ -16,12 +16,37 @@ use serde_json::{json, Value};
 
 const LEFT_OUT: &str = "shop.legacy.old";
 
-/// The verdict word of each rule and the holds of `rule`.
-fn run(rule: Value, excluded: Option<&str>) -> (Vec<(String, &'static str)>, Vec<Reason>) {
+/// The verdict word of each rule and the holds of `rule`. `builtin` adds an import of that builtin
+/// target to the main module, so the part has one builtin name.
+fn run(
+    rule: Value,
+    excluded: Option<&str>,
+    builtin: Option<&str>,
+) -> (Vec<(String, &'static str)>, Vec<Reason>) {
     let id = rule["id"].as_str().unwrap_or_default().to_owned();
     let contract = crate::tests::contract(|c| add_rule(c, rule)).expect("contract");
     let archived = crate::tests::reply_or_refusal(|_| {}).expect("reply");
     let mut observed = archived.reply().clone();
+    if let Some(name) = builtin {
+        let target = archkeel_facts::envelope::Target::Builtin {
+            import_id: archkeel_facts::ids::FactId::new("IMP-builtin"),
+            name: name.to_owned(),
+        };
+        crate::evidence_scope_tests::add_import(
+            &mut observed,
+            "IMP-builtin",
+            "EVD-builtin",
+            "src/main.ts",
+            "shop.src.main_x2e_ts",
+            name,
+            name,
+            target,
+        );
+        // `add_import` takes the first name segment as the package; this module lies in `shop.src`.
+        let mut value = serde_json::to_value(&observed).expect("reply as JSON");
+        set_source_package(&mut value, "IMP-builtin", "shop.src");
+        observed = serde_json::from_value(value).expect("reply from JSON");
+    }
     if let Some(module) = excluded {
         observed.facts.excluded_sources.push(ExcludedSource {
             path: "src/legacy/old.ts".to_owned(),
@@ -75,9 +100,18 @@ fn construct(id: &str, source: &str, effect: Option<&str>) -> Value {
 /// Every verdict stays; the rule holds `expected` with the excluded source and `NoRuleSubjects`
 /// without it.
 fn only_the_cause_changes(rule: Value, excluded: &str, expected: Option<Cause>) {
+    the_cause_changes_with(rule, excluded, expected, None);
+}
+
+fn the_cause_changes_with(
+    rule: Value,
+    excluded: &str,
+    expected: Option<Cause>,
+    builtin: Option<&str>,
+) {
     let id = rule["id"].as_str().unwrap_or_default().to_owned();
-    let (before, before_holds) = run(rule.clone(), None);
-    let (after, after_holds) = run(rule, Some(excluded));
+    let (before, before_holds) = run(rule.clone(), None, builtin);
+    let (after, after_holds) = run(rule, Some(excluded), builtin);
     assert_eq!(before, after, "no verdict changes");
     let none = Reason::NotComplete(Cause::NoRuleSubjects(id.clone()));
     let only = Reason::NotComplete(Cause::ExcludedSubjectsOnly(id.clone()));
@@ -152,4 +186,37 @@ fn a_production_source_and_an_excluded_target_name_the_excluded_side() {
 #[test]
 fn a_scope_with_production_and_excluded_modules_stays_as_today() {
     only_the_cause_changes(construct("WHOLE", "shop", None), "shop.legacy.old", None);
+}
+
+/// Review F3 (#3055): a left-out module has the builtin names of its part. A
+/// `forbidden_dependency` from a source that only the excluded sources hold to the builtin `fs`
+/// names the excluded side, not "no rule subjects".
+#[test]
+fn an_excluded_source_and_a_builtin_target_name_the_excluded_side() {
+    let id = "LEGACY-FS";
+    let rule = with(
+        head(id, "forbidden_dependency"),
+        json!({"source": "shop.legacy", "target": "fs", "include_type_checking": true}),
+    );
+    the_cause_changes_with(
+        rule,
+        LEFT_OUT,
+        Some(Cause::ExcludedSubjectsOnly(id.to_owned())),
+        Some("fs"),
+    );
+}
+
+fn set_source_package(value: &mut Value, id: &str, package: &str) {
+    match value {
+        Value::Object(map) if map.get("id").and_then(Value::as_str) == Some(id) => {
+            map["data"]["source_package"] = json!(package);
+        }
+        Value::Object(map) => map
+            .values_mut()
+            .for_each(|item| set_source_package(item, id, package)),
+        Value::Array(items) => {
+            (items.iter_mut()).for_each(|item| set_source_package(item, id, package))
+        }
+        _ => {}
+    }
 }

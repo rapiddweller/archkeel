@@ -30,8 +30,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use archkeel_contract::{Component, Contract, Rule};
 
 use crate::limits::{self, Limit};
+use crate::standard_libraries::StandardLibraries;
 use crate::subjects::{self, Names, Subjects};
-use archkeel_model::{claims, Cause, Graph, Model, Part, Producer, Reason, RuntimeObservation};
+use archkeel_model::{
+    claims, Cause, Graph, Model, Part, Producer, Reason, RuntimeObservation, Settings,
+};
 
 pub(crate) struct Scope {
     pub(crate) component_cycles: std::cell::OnceCell<Vec<archkeel_model::ComponentCycle>>,
@@ -248,7 +251,8 @@ fn profile_state(contract: &Contract, graph: &Graph) -> (Vec<Reason>, Vec<Part>)
 fn state_with(model: &Model, graph: &Graph) -> Scope {
     let contract = model.contract();
     let (mut holds, unread) = profile_state(contract, graph);
-    let foreign = outside_namespace(contract, graph.settings());
+    let standard = StandardLibraries::of(model, graph);
+    let foreign = outside_namespace(contract, graph.settings(), &standard);
     let mut contract_holds = foreign.modules;
     let missing_observations = rule_failures(contract, model, &mut contract_holds);
     holds.extend(contract_holds.iter().cloned());
@@ -296,15 +300,19 @@ fn names(model: &Model) -> Names<'_> {
         .map(|(_, module)| module.name())
         .chain(planned())
         .collect();
-    let subjects = graph
+    let subjects: Vec<&str> = graph
         .module_rows()
         .map(|(_, module)| module.name())
         .chain(planned())
         .collect();
+    let builtins = subjects
+        .iter()
+        .filter_map(|module| Some((*module, graph.evidence_of(module)?.builtins())))
+        .collect();
     Names {
         subjects,
         targets,
-        builtins: graph.builtins(),
+        builtins,
         symbols: graph.constructs().symbols().collect(),
     }
 }
@@ -353,7 +361,8 @@ pub(crate) struct Foreign {
 /// Keep the origin of each reference: one module can supply both a type and an operation.
 pub(crate) fn outside_namespace(
     contract: &Contract,
-    settings: &archkeel_model::Settings,
+    settings: &Settings,
+    standard: &StandardLibraries<'_>,
 ) -> Foreign {
     let mut foreign = Foreign::default();
     let record = |entry: &str, holds: &mut Vec<Reason>| {
@@ -362,9 +371,9 @@ pub(crate) fn outside_namespace(
             holds.push(Cause::OutsideNamespace(module.to_owned()).into());
         }
     };
-    let standard_binding = |entry: &str| {
+    let standard_binding = |owner: &str, entry: &str| {
         entry.split_once(':').is_some_and(|(module, _)| {
-            settings.standard(module.split('.').next().unwrap_or(module))
+            standard.holds(owner, module.split('.').next().unwrap_or(module))
         })
     };
     let mut type_counts = BTreeMap::new();
@@ -379,8 +388,8 @@ pub(crate) fn outside_namespace(
                 .or_insert(0_u32) += 1;
         }
     }
-    let mut binding = |entry: &str| {
-        if !standard_binding(entry) {
+    let mut binding = |owner: &str, entry: &str| {
+        if !standard_binding(owner, entry) {
             record(entry, &mut foreign.bindings);
         }
     };
@@ -396,7 +405,7 @@ pub(crate) fn outside_namespace(
             // Only the occurrences contributed by types are binding holds.
             if let Some(count) = types.get_mut(entry).filter(|count| **count > 0) {
                 *count -= 1;
-                binding(entry);
+                binding(component.id().as_text(), entry);
             } else {
                 record(entry, &mut foreign.modules);
             }
@@ -409,7 +418,7 @@ pub(crate) fn outside_namespace(
                 record(entry.as_text(), &mut foreign.modules);
             }
             for entry in required.type_bindings() {
-                binding(entry);
+                binding(required.component().as_text(), entry);
             }
         }
     }
@@ -426,11 +435,7 @@ fn rule_failures(
     holds: &mut Vec<Reason>,
 ) -> BTreeMap<String, Cause> {
     let names = names(model);
-    let left_out = model
-        .excluded_sources()
-        .iter()
-        .filter_map(|source| source.module.as_ref().map(|module| module.as_str()));
-    let with_excluded = names.with_excluded(left_out);
+    let with_excluded = names.with_excluded(&model.graph().excluded_modules());
     let mut missing = BTreeMap::new();
     for rule in contract.rules() {
         let id = archkeel_contract::head_of(rule).id().as_text();

@@ -257,61 +257,6 @@ closed_enum!(
         ImportNamespace,
     }
 );
-record!(
-    pub(crate),
-    /// A rule that forbids an import of the target.
-    ForbiddenDependency {
-        /// The common fields of a rule.
-        head: RuleHead,
-        /// The selector of the modules that the rule judges.
-        source: Selector,
-        /// The selector of the modules that the rule names as the other side.
-        target: Selector,
-        /// True when an import under `TYPE_CHECKING` counts.
-        include_type_checking: bool,
-        /// The imported name that the rule forbids.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        target_symbol: Option<String>,
-        /// True when the rule reads written names, not inferred receiver types or execution.
-        #[serde(skip_serializing_if = "is_false")]
-        source_symbol_only: bool,
-        /// The sources that the rule excepts by prefix.
-        allowed_sources: Vec<Selector>,
-        /// Whether the source selector matches by prefix or by exact name.
-        #[serde(skip_serializing_if = "is_prefix")]
-        source_match: SelectorMatch,
-        /// Whether the target selector matches by prefix or by exact name.
-        #[serde(skip_serializing_if = "is_prefix")]
-        target_match: SelectorMatch,
-        /// Whether the target is a module or an import namespace.
-        #[serde(skip_serializing_if = "is_module")]
-        target_kind: TargetKind,
-        /// True when a path of imports through other modules also breaks the rule.
-        #[serde(skip_serializing_if = "is_false")]
-        indirect: bool,
-        /// The presence of optional rule fields in the source.
-        #[serde(skip)]
-        presence: DependencyPresence,
-    }
-);
-
-record!(
-    pub(crate),
-    /// A rule on where an external dependency may be imported.
-    ExternalDependencyScope {
-        /// The common fields of a rule.
-        head: RuleHead,
-        /// The external dependency that the rule names.
-        dependency: Selector,
-        /// The sources that the rule excepts by prefix.
-        allowed_sources: Vec<Selector>,
-        /// The sources that the rule excepts by exact name.
-        exact_sources: Vec<Selector>,
-        /// Whether the optional source lists are present.
-        #[serde(skip)]
-        sources_presence: SourceListsPresence,
-    }
-);
 
 record!(
     pub(crate),
@@ -321,27 +266,6 @@ record!(
         allowed: bool,
         /// The exact source list was written.
         exact: bool,
-    }
-);
-
-record!(
-    pub(crate),
-    /// Presence of the optional dependency rule fields.
-    DependencyPresence {
-        /// The target symbol field presence.
-        target_symbol: FieldPresence,
-        /// The source symbol flag was written.
-        source_symbol_only: bool,
-        /// The allowed source list was written.
-        allowed_sources: bool,
-        /// The source match was written.
-        source_match: bool,
-        /// The target match was written.
-        target_match: bool,
-        /// The target kind was written.
-        target_kind: bool,
-        /// The indirect flag was written.
-        indirect: bool,
     }
 );
 
@@ -480,15 +404,6 @@ record!(
         include_type_checking_present: bool,
     }
 );
-
-/// Omit defaults to preserve the amendment digests of older contracts.
-fn is_prefix(value: &SelectorMatch) -> bool {
-    *value == SelectorMatch::Prefix
-}
-
-fn is_module(value: &TargetKind) -> bool {
-    *value == TargetKind::Module
-}
 
 /// Omit an inactive rule option to preserve canonical bytes.
 pub(crate) fn is_false(value: &bool) -> bool {

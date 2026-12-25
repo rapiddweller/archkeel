@@ -245,3 +245,81 @@ fn targetless_observations_do_not_discharge_partial_crossings() {
         assert_eq!(verdict(&out, "REQ").0, "UNKNOWN");
     }
 }
+
+/// #3055, the shape of the `native-contract` grant: `through: []` and two `types`. The two types are
+/// usable. A third type of the provider and a member that no `uses` lists are each a FAIL.
+#[test]
+fn a_types_only_grant_permits_its_types_and_nothing_else_of_the_provider() {
+    let decide = |name: &str, member: Option<&str>| {
+        let mut root = node("sys");
+        root["rules"] = json!([rule("REQ", "complete_requires", json!({}))]);
+        let mut provider = node("provider");
+        provider["types"] = json!(["Ecosystem", "Language", "Other"].map(|name| json!({
+            "kind": "opaque", "name": name, "binding": format!("native.provider:{name}"),
+            "methods": [{"name": "family"}]
+        })));
+        let mut consumer = node("consumer");
+        consumer["requires"] = json!([{
+            "component": "provider", "rationale": "Name the ecosystem of a library.",
+            "through": [], "types": ["Ecosystem", "Language"]
+        }]);
+        let mut reply = order_reply("EVD-entry", true);
+        let cfg = &mut reply.facts.written_sites.as_mut().unwrap().configurations[0];
+        cfg.bindings = ["Ecosystem", "Language", "Other"]
+            .map(|name| Binding {
+                original_identity: None,
+                reexport_definition: None,
+                module: "native.provider".into(),
+                name: name.into(),
+                identity: format!("ID-{name}"),
+                exposed: true,
+            })
+            .to_vec();
+        // The written name binds to the provider type, as `use provider::Ecosystem` does.
+        cfg.sites = vec![Site {
+            source: "native.consumer".into(),
+            evidence: "EVD-entry".into(),
+            identity: Some("ENTRY".into()),
+            target_kind: None,
+            other_crate: false,
+            used: Use::Entry {
+                module: "native.provider".into(),
+                name: Some(name.into()),
+                identity: format!("ID-{name}"),
+                prefix: false,
+                origin: None,
+            },
+        }];
+        if let Some(member) = member {
+            cfg.sites.push(Site {
+                source: "native.consumer".into(),
+                target_kind: None,
+                other_crate: false,
+                evidence: "EVD-field".into(),
+                identity: None,
+                used: Use::Operation {
+                    module: Some("native.provider".into()),
+                    facade: None,
+                    name: name.into(),
+                    owner: Some(format!("ID-{name}")),
+                    member: Some(member.into()),
+                    field: false,
+                    field_public: None,
+                    callable: format!("HASH-{member}"),
+                    nominal: true,
+                    implementation: None,
+                },
+            });
+        }
+        verdict(&evaluate_reply(root, provider, consumer, reply), "REQ")
+    };
+    for (name, member, expected) in [
+        ("Ecosystem", None, "PASS"),
+        ("Language", None, "PASS"),
+        ("Other", None, "FAIL"),
+        ("Ecosystem", Some("family"), "FAIL"),
+    ] {
+        let (word, reason) = decide(name, member);
+        assert_eq!(word, expected, "{name} {member:?}: {reason:?}");
+    }
+}

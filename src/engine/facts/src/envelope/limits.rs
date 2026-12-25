@@ -5,6 +5,8 @@
 //! The statements that a linked collector makes about its own reply (AD-500, AD-749, AD-1116).
 //! A wire reply carries none.
 
+use crate::ids::ModuleName;
+
 /// Whether a documented profile limit applies to this collection.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ::serde::Serialize, ::serde::Deserialize)]
 pub enum LimitSupport {
@@ -73,4 +75,24 @@ pub struct ScopeStates {
     pub windows: CollectionState,
     /// Coverage of optional source call navigation.
     pub source_calls: CollectionState,
+}
+
+/// An excluded file and the module identity the linked collector assigns to its path.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExcludedSource {
+    /// The repository-relative path.
+    pub path: String,
+    /// None when the collector cannot name a module for this path.
+    pub module: Option<ModuleName>,
+}
+
+/// A selected file with no module of its own: its facts belong to `owner` (AD-468).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OwnedFile {
+    /// The path of the file, relative to the root.
+    pub rel_path: String,
+    /// The module that holds it.
+    pub module: ModuleName,
+    /// The module that owns the facts of the file.
+    pub owner: ModuleName,
 }

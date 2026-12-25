@@ -166,6 +166,7 @@ fn cause_entries(cause: &Cause) -> Vec<Stable> {
         Cause::ProfileLimit(subject) => ("profile_limit", Some(subject.as_str())),
         Cause::LayerMetadata(rule) => ("layer_metadata", Some(rule.as_str())),
         Cause::CrossProfileEdge(rule) => ("cross_profile_edge", Some(rule.as_str())),
+        Cause::EcosystemUnnamed(_) => ("ecosystem_unnamed", None),
         Cause::NoRuleSubjects(rule) => ("no_rule_subjects", Some(rule.as_str())),
         Cause::ExcludedSubjectsOnly(rule) => ("excluded_subjects_only", Some(rule.as_str())),
         Cause::Receipt(why) => ("receipt", Some(*why)),

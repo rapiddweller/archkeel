@@ -4,6 +4,8 @@
 
 //! The language key of a scan.
 
+use serde::{Deserialize, Serialize};
+
 use crate::envelope_vocab::Profile;
 
 /// Import evidence a linked producer can supply. Each run must still prove its scope.
@@ -20,7 +22,8 @@ pub enum ImportEvidence {
 }
 
 /// The language of a scan, independent of the collector that produced its facts.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ::schemars::JsonSchema)]
+#[serde(rename_all = "lowercase")]
 pub enum Language {
     /// Python.
     Python,
@@ -34,6 +37,55 @@ pub enum Language {
     Java,
     /// Kotlin.
     Kotlin,
+}
+
+/// The ecosystem that names an external library: a package registry, or the standard library of a language. A name
+/// alone is no identity: `tempfile` is a Cargo crate and a module of the Python standard library (#3055).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ::schemars::JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Ecosystem {
+    /// crates.io.
+    Cargo,
+    /// The Python Package Index.
+    PyPI,
+    /// The npm registry.
+    Npm,
+    /// pub.dev.
+    Pub,
+    /// Maven repositories.
+    Maven,
+    /// The standard library of a language.
+    Standard(Language),
+}
+
+impl Ecosystem {
+    /// The package ecosystem of `language`. Java and Kotlin share Maven.
+    pub fn of(language: Language) -> Self {
+        match language {
+            Language::Python => Self::PyPI,
+            Language::Dart => Self::Pub,
+            Language::TypeScript => Self::Npm,
+            Language::Rust => Self::Cargo,
+            Language::Java | Language::Kotlin => Self::Maven,
+        }
+    }
+
+    /// The package ecosystem of this library's language: a contract rule names a package of that ecosystem.
+    pub fn family(self) -> Self {
+        match self {
+            Self::Standard(language) => Self::of(language),
+            package => package,
+        }
+    }
+}
+
+/// The value of the contract field `ecosystem` that names this ecosystem, as JSON: `"cargo"` or
+/// `{"standard":"python"}`. The serde attributes above are the one source of the words.
+impl std::fmt::Display for Ecosystem {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let value = serde_json::to_string(self).map_err(|_| std::fmt::Error)?;
+        formatter.write_str(&value)
+    }
 }
 
 impl Profile {
@@ -87,6 +139,16 @@ impl Language {
             self,
             Self::Python | Self::Dart | Self::TypeScript | Self::Rust
         )
+    }
+
+    /// A built-in module of the language has more than one written form, for example `events`
+    /// and `node:events` or `fs` and `fs/promises`: one name cannot prove that the module is
+    /// not used in another form (#3085).
+    pub fn several_builtin_forms(self) -> bool {
+        match self {
+            Self::TypeScript => true,
+            Self::Python | Self::Dart | Self::Rust | Self::Java | Self::Kotlin => false,
+        }
     }
 
     /// The language name for the catalogue.

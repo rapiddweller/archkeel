@@ -454,7 +454,7 @@
     },
     {
       "component": "native-facts",
-      "rationale": "Build or read typed evidence with stable_id. Read identifier text for source links. Publish the written alias and all operand sites (AD-2714). The architect confirmed this grant in the review of #2867. Owner approved digests.sha256_hex on 18 December 2026 and Code-layer navigation/coverage evidence projection under #2913, Owner pre-approval (19 December 2026).",
+      "rationale": "Build or read typed evidence with stable_id. Read identifier text for source links. Publish the written alias and all operand sites (AD-2714). The architect confirmed this grant in the review of #2867. Owner approved digests.sha256_hex on 18 December 2026 and Code-layer navigation/coverage evidence projection under #2913, Owner pre-approval (19 December 2026). Name the uses of an open dependency rule in the words of the field ecosystem (#3055).",
       "decided_by": "architect",
       "through": [
         "digests.sha256_hex",
@@ -477,7 +477,8 @@
         "file-evidence",
         "import-summary",
         "call-result",
-        "signature-view"
+        "signature-view",
+        "ecosystem-identity"
       ],
       "types": [
         "AliasOperand",

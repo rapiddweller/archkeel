@@ -185,9 +185,7 @@ pub(crate) fn receipt(model: &Model, rule: &Rule) -> Vec<Reason> {
         Rule::ExternalDependencyScope(rule) => {
             let selected = observed().next().is_some();
             if selected {
-                holds.extend(
-                    crate::external::dependency_named(model, rule.dependency().as_text()).err(),
-                );
+                holds.extend(crate::external::dependency_named(model, rule).err());
             }
             selected
         }

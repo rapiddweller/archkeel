@@ -8,7 +8,7 @@
     "Hold the rule kinds with their fields and versions, and the declarations: premises, window patterns, trojan horse reach and the UML target.",
     "Generate the schema of the node grammar from its types."
   ],
-  "forbidden_responsibilities": ["Evaluating a rule, using a source fact or a source id, or depending on `archkeel-facts`.", "Reading a source file or a project file of the scanned repository.", "Writing contract bytes by any path other than the Writer."],
+  "forbidden_responsibilities": ["Evaluating a rule, using a source fact or a source id, or using any item of `archkeel-facts` other than the types `Ecosystem` and `Language`.", "Reading a source file or a project file of the scanned repository.", "Writing contract bytes by any path other than the Writer."],
   "layer": "contract",
   "provides": [
     {
@@ -209,7 +209,7 @@
         },
         {
           "type": "ExternalDependencyScope",
-          "members": ["allowed_sources", "dependency", "exact_sources"]
+          "members": ["allowed_sources", "dependency", "ecosystem", "exact_sources"]
         },
         {
           "type": "ExternalUser",
@@ -992,6 +992,9 @@
         },
         {
           "name": "dependency"
+        },
+        {
+          "name": "ecosystem"
         },
         {
           "name": "exact_sources"
@@ -2389,5 +2392,13 @@
   ],
   "modules": ["native.archkeel_contract.fixed_runtime_load", "native.archkeel_contract.window_patterns"],
   "decided_by": "architect",
-  "requires": []
+  "requires": [
+    {
+      "component": "native-facts",
+      "rationale": "A dependency rule names the ecosystem of its library with the type of the library identity (#3055). The contract reads only these value types. AD-359 amended.",
+      "decided_by": "architect",
+      "through": [],
+      "types": ["Ecosystem", "Language"]
+    }
+  ]
 }

@@ -47,7 +47,7 @@ Eval and Report also use Admission in tests only.
 | Crate | Role | Uses |
 |---|---|---|
 | `archkeel-facts` | Define the shared evidence vocabulary (AD-1840). | None |
-| `archkeel-contract` | Parse typed architecture commitments. | None |
+| `archkeel-contract` | Parse typed architecture commitments. | `archkeel-facts` (only the types `Ecosystem` and `Language`, AD-359) |
 | `archkeel-build-support` | Compute build provenance. | None |
 | `archkeel-text` | Split lines, count them and trim text with Python `str` semantics. | None |
 | `archkeel-source` | Check paths, symlinks, size limits and parse budgets. Record digests and line counts. | `archkeel-facts`, `archkeel-text` |

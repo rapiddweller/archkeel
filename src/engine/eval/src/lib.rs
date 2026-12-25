@@ -100,6 +100,7 @@ mod selection;
 mod sides;
 mod signature_annotation;
 mod signature_conformity;
+mod standard_libraries;
 mod subjects;
 #[cfg(feature = "test-rule-count")]
 pub mod testing;
@@ -323,11 +324,11 @@ fn outcome(
             check
         }
         Rule::ExternalDependencyScope(rule) => {
-            let (violations, unused) = external::dependency_scope(id, rule, model);
+            let (check, unused) = external::dependency_scope(id, rule, model);
             unused_allowances = unused;
-            violations.into()
+            check
         }
-        Rule::CompleteExternalScope(rule) => external::complete_scope(id, rule, model).into(),
+        Rule::CompleteExternalScope(rule) => external::complete_scope(id, rule, model),
         Rule::ForbiddenDependency(rule) => {
             let (violations, holds, unused) = direction::forbidden(id, rule, model);
             assessed_holds = Some(holds);

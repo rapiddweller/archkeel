@@ -8,11 +8,13 @@
 
 use archkeel_admission::Ingested;
 use archkeel_facts::envelope::Facts;
+use archkeel_facts::language::Ecosystem;
 use archkeel_facts::profile_traits::AnalysisCapabilities;
 
 use super::{Authority, DoorInventory, Graph};
 use crate::constructs::Constructs;
-use crate::imports::Import;
+use crate::imports::{Import, Resolved};
+use crate::library::Library;
 use crate::ownership::in_scope;
 use crate::reason::Reason;
 use crate::settings::Settings;
@@ -122,6 +124,47 @@ impl Graph {
     pub fn analysis_of(&self, module: &str) -> Option<&AnalysisCapabilities> {
         self.evidence_of(module)
             .map(|graph| graph.observed.analysis())
+    }
+
+    /// The library `name` as `module` imports it, with the target kind that the collector proved (#3055). A
+    /// proven builtin is of the standard library of the language of the part of `module`. Any other target reads
+    /// the name list of the part: listed, it is of the standard library, else of the package ecosystem of that
+    /// language. `None` for a module of no profile.
+    pub fn library(&self, module: &str, name: &str, resolved: &Resolved) -> Option<Library> {
+        let part = self.evidence_of(module)?;
+        let language = part.observed.analysis().language;
+        // A compiler site names a sysroot crate as an external crate, so only a builtin is a proof of its kind.
+        let standard = matches!(resolved, Resolved::Builtin) || part.settings.standard(name);
+        let ecosystem = if standard {
+            Ecosystem::Standard(language)
+        } else {
+            Ecosystem::of(language)
+        };
+        Some(Library::new(ecosystem, name))
+    }
+
+    /// The built-in modules of the language of this part in each written form, as the linked
+    /// compiler states them; empty when no producer stated them (#3085).
+    pub fn builtin_modules(&self) -> &[String] {
+        &self.observed.builtin_modules
+    }
+
+    /// Each module that a part left out of its scan, with the builtin import names of that part.
+    pub fn excluded_modules(&self) -> Vec<(&str, &[String])> {
+        self.evidence_all()
+            .into_iter()
+            .flat_map(|part| {
+                let builtins = part.builtins();
+                (part.observed.excluded_sources.iter())
+                    .filter_map(move |source| Some((source.module.as_ref()?.as_str(), builtins)))
+            })
+            .collect()
+    }
+
+    /// The package ecosystem of the language of `module`; `None` for a module of no profile.
+    pub fn ecosystem_of(&self, module: &str) -> Option<Ecosystem> {
+        self.analysis_of(module)
+            .map(|analysis| Ecosystem::of(analysis.language))
     }
 
     /// The graph of each profile: this graph when it has one profile.

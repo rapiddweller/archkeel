@@ -103,3 +103,64 @@ fn a_private_import_names_its_source_target_symbol_and_evidence() {
     let module = ViolationDetail::of(&private_import(None), Some(&model));
     assert_eq!(module.target.as_deref(), Some("app.impl"));
 }
+
+/// #3055, owner decision of 24 December 2026: a FAIL of an open rule names the field `ecosystem`
+/// as the way to make the rule exact, and it names the uses in the words of that field. A rule is
+/// also open with one use when its sources have two languages and none of them is the ecosystem of
+/// that use. A definite FAIL keeps its text.
+#[test]
+fn a_finding_of_an_open_rule_names_its_uses_and_the_ecosystem_field() {
+    use archkeel_facts::language::Ecosystem;
+    let cited = || {
+        archkeel_eval::cited_testing::cited(
+            Some("IMP-1"),
+            ("native.a", "toml"),
+            (Some("COMP-RS"), None),
+            &["EVD-1"],
+        )
+    };
+    let outside = |readings: Vec<Ecosystem>| Violation::OutsideScope {
+        id: "VIO-1".to_owned(),
+        rule: "SCOPE".to_owned(),
+        dependency: "toml".to_owned(),
+        cited: cited(),
+        readings,
+    };
+    let undeclared = |readings: Vec<Ecosystem>| Violation::Undeclared {
+        id: "VIO-2".to_owned(),
+        rule: "R".to_owned(),
+        source: "native".to_owned(),
+        dependency: "toml".to_owned(),
+        cited: cited(),
+        readings,
+    };
+    let cause = |violation: Violation| ViolationDetail::of(&violation, None).cause().to_owned();
+    assert_eq!(cause(outside(vec![])), "dependency outside scope");
+    assert_eq!(cause(undeclared(vec![])), "undeclared external dependency");
+    let way_out = "set the rule field `ecosystem` to make the rule exact";
+    let two = vec![Ecosystem::Cargo, Ecosystem::PyPI];
+    assert_eq!(
+        cause(outside(two.clone())),
+        format!(
+            "dependency outside scope; the rule does not say which library it means \
+             (used here: \"cargo\", \"pypi\"); {way_out}"
+        )
+    );
+    assert_eq!(
+        cause(undeclared(two)),
+        format!(
+            "undeclared external dependency; the rule does not say which library it means \
+             (used here: \"cargo\", \"pypi\"); {way_out}"
+        )
+    );
+    // One use outside the ecosystems of two source languages: the text is true and names the use.
+    assert_eq!(
+        cause(outside(vec![Ecosystem::Cargo])),
+        format!(
+            "dependency outside scope; the rule does not say which library it means \
+             (used here: \"cargo\"); {way_out}"
+        )
+    );
+    let python = Ecosystem::Standard(archkeel_facts::language::Language::Python);
+    assert!(cause(undeclared(vec![python])).contains(r#"(used here: {"standard":"python"})"#));
+}
