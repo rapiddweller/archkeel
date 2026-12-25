@@ -28,7 +28,7 @@
       "kind": "enumeration",
       "name": "Declaration",
       "binding": "native.archkeel_syntax_inventory:Declaration",
-      "values": ["Class", "Method", "Function", "Gap", "SymbolGap", "ModuleName", "Import", "ImportGap", "IncompleteNames", "ImplicitName", "Call"]
+      "values": ["Class", "Method", "Constructor", "Function", "Gap", "SymbolGap", "ModuleName", "Import", "ImportGap", "IncompleteNames", "ImplicitName", "Call"]
     }
   ],
   "requires": [
@@ -62,7 +62,7 @@
       "rationale": "Bind each part to its selected files and to the other inputs used to check declaration names. Report the limits of syntax evidence (AD-4461). Publish written calls without targets; the owner approved these rights for that change. List each file that the scope leaves out on purpose and mark the definitions of test sources (#3038).",
       "decided_by": "agent",
       "through": ["evidence-identity.stable_id", "public.reply_version", "public.package_of"],
-      "types": ["Provenance", "Status"],
+      "types": ["Provenance", "Status", "ClassKind"],
       "uses": [
         {"type": "Request", "members": ["protocol_version", "source", "scope", "resolver"]},
         {"type": "SourceInput", "projection": true},
@@ -88,7 +88,7 @@
         {"type": "MemberKind", "members": ["Attribute", "Method"]},
         {"type": "InventoryStatus", "members": ["Partial"]},
         {"type": "SymbolCategory", "members": ["Method"]},
-        {"type": "ClassKind", "members": ["Class"]},
+        {"type": "MethodKind", "members": ["Constructor"]},
         {"type": "MemberInventory", "projection": true},
         {"type": "GapFact", "members": ["ExceptionGap", "CollectionGap", "resolution"]},
         {"type": "GapData", "members": ["at", "reason", "module", "file", "line", "message", "effect"]},
