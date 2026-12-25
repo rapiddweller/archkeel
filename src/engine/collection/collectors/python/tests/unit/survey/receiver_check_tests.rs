@@ -32,6 +32,7 @@ fn a_class_that_does_not_replace_the_name_links_both_call_forms() {
         "    def __setstate__(self, state):\n        for k, v in state.items(): setattr(self, k, v)\n",
         "    def __init__(self, state):\n        for k, v in state.items(): setattr(self, k, v)\n",
         "    def __init__(self): self.walk = 1\n",
+        "    KINDS = {\"run\": 1}\n    def kind(self, row): return row[\"run\"], getattr(self, \"run\")\n",
     ] {
         assert_eq!(links(members), ["self.run", "x.run"], "{members}");
     }
@@ -54,6 +55,7 @@ fn a_written_replacement_leaves_both_call_forms_open() {
         "    @staticmethod\n    def swap(other): Box.run = other\n",
         "    def __init__(self, other): other.run = self\n",
         "    def swap(self, other): self.__dict__[\"run\"] = other\n",
+        "    def swap(self, other): vars(self)[\"run\"] = other\n",
         "    def swap(self, other): object.__setattr__(self, \"run\", other)\n",
         "    def swap(self, other): type(self).run = other\n",
         "    def swap(self, other):\n        me = self\n        me.run = other\n",

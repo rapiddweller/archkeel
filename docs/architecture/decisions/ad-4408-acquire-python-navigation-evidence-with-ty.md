@@ -28,15 +28,26 @@ collide. Match `ty_ide::goto_definition` target `focus_range()` against exact de
 `(rel, name_start, name_end)` byte spans so callable parameters on a `def` signature line never
 resolve to the enclosing function.
 
-A link names the written declaration. The same rule holds for `self.run()` and `x.run()`. Keep the
-call open only if the receiver class (from `ty_ide::goto_type_definition`) or a base of it:
-- writes exactly this name on its own object or class (`self.run = other`, `setattr(self, "run", other)`);
+A link names the declared method. A subclass can override it, also a method of a `Protocol`. The same rule holds
+for `self.run()` and `x.run()`: the type at the call decides, not the class that owns the method. So
+`def use(self: Other): self.run()` links to `Other.run`. The link stays away if the class of the receiver (from
+`ty_ide::goto_type_definition`) or a base of it that the scan resolves:
+- writes in its text an attribute with this name, on any object: `self.run = other`, `me.run = other`,
+  `setattr(self, "run", f)`, `object.__setattr__(self, "run", f)`, `self.__dict__["run"] = f`, `vars(self)["run"] = f`;
 - defines `__getattribute__`, or defines or writes `__class__`.
 
-A replacement anywhere in the class counts, also after the call. The order of statements is not read.
-Accepted limit: in pytest, `_NodeReporter.finalize` calls `self.to_xml()` and replaces it later. This correct link is lost.
-A write with a computed name does not close the link. `__new__`, `__getattr__`, `__setattr__` and
-`__init_subclass__` do not close it either (#2933).
+`ClassWrites` already records these names. The rule also refuses some correct links, because it reads neither the
+object nor the order of statements. Another string with this name, such as a dictionary key, does not count. Accepted limit: in pytest, `_NodeReporter.finalize` calls `self.to_xml()` and replaces it later.
+If `ty` gives several methods for `self` or `cls`, as after `isinstance(self, Sub)`, no method is linked.
+`Box().run()` stays open if `Box` or a base writes `__new__`, because the call can give another type.
+
+Limits (#2933): these replacements are not seen, so the link can name a method that does not run:
+- a write with a computed name (`setattr(self, name, value)`), or a write outside the class;
+- a write through a method or an alias of the namespace (`self.__dict__.update(run=f)`, `d = self.__dict__; d["run"] = f`);
+- a replacement in a base class that the class reaches by a re-export, as `module.Base` or as `Base[int]`;
+- an object from `Box()` that a name holds first (`box = Box(); box.run()`), if `Box.__new__` returns another type.
+`__getattr__`, `__setattr__` and `__init_subclass__` do not keep a call open.
+
 The same check covers a nested class that a method names through its own object (`self.Inner()`).
 It does not cover a nested class that a call names through the class (`Box.Inner()`, `cls.Inner()`,
 `type(self).Inner()`) or through another object (`x.Inner()`): these calls link to the written class.
@@ -44,11 +55,11 @@ A constructor that the call writes is a target (`super().__init__()`). An unwrit
 gives nothing else: `self.__class__()`, `self.kind()`. Next to its class, link the class only: `Box()`, `self.Inner()` (#3108).
 An unwritten `__new__` is no target, because `__init__` can run too (#2933).
 
-For `self.run()` and `cls.run()`, the target comes from one generated in-memory file, not from the call. At the call,
-`ty` names no target in a branch that it holds for dead, such as the `else` of `if hasattr(self, "x")`. The file imports each
-class and asks once for each member that its methods call (`lambda: o.run()`). `o` is an object, `t` the class.
-A class whose name gives another declaration in this file gets no answer. A private name (`self.__run()`) stays open.
-Classes in a function or below an `if` have no call record, so they get no question.
+In a branch that `ty` holds for dead, such as the `else` of `if hasattr(self, "x")`, it names no target at the call.
+Then one generated in-memory file gives the answer. It imports each class and asks for the member (`lambda: o.run()`);
+`o` is an object, `t` the class. It answers only for a `self` or `cls` without annotation that its method uses only for
+attributes and in `hasattr`, so that no other check can narrow the type. A class whose name gives another declaration in
+this file gets no answer. A private name (`self.__run()`) stays open. The file is below `.git`, where Git tracks nothing.
 
 A decorated function is a target only if `ty_ide::goto_definition` on its sole decorator gives only
 declarations of `contextmanager` or `asynccontextmanager` in the `contextlib` file that `ty` contains

@@ -265,7 +265,7 @@ ty selected Python 3.10 for HTTPX and 3.11 for ArchKeel on Darwin. It reported
 `Unknown` for `enum.property` in the 3.10 stubs. The logs do not establish
 whether this affected recall. ty and Pyright agreed on all 583 import probes.
 
-The Python replacement scope includes target selection in `survey/call_navigation.rs`,
+The Python replacement scope includes target selection in `survey/call_navigation.rs` (deleted, see AD-4408),
 its private `navigation_exports.rs`, the classification that ty replaces in
 `survey/call_count.rs` and duplicate import indexes. A complete replacement must supply
 import, star-export and construction witnesses, not only destination files.

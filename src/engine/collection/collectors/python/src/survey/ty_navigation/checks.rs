@@ -14,6 +14,7 @@ use ruff_text_size::Ranged;
 use crate::module::definition::Def;
 use crate::module::{plain_name, Module};
 use crate::survey::bound::Bound;
+use crate::survey::class_writes::ClassWrites;
 
 pub(super) type SpanKey<'a> = (&'a str, usize, usize);
 
@@ -34,7 +35,7 @@ pub(super) struct SelfParam<'a> {
 }
 
 struct ClassCheck<'a> {
-    replaced: HashSet<String>,
+    writes: ClassWrites,
     members: Bound,
     bases: Vec<&'a str>,
 }
@@ -78,7 +79,7 @@ impl<'a> ClassChecks<'a> {
                 Some((
                     row.fact_id().as_str(),
                     ClassCheck {
-                        replaced: replaced_names(node),
+                        writes: ClassWrites::in_class(node),
                         members: Bound::of(&node.body),
                         bases,
                     },
@@ -95,10 +96,10 @@ impl<'a> ClassChecks<'a> {
 
     pub(super) fn permits(&self, class_id: &str, method: &str) -> bool {
         self.with_bases(class_id).iter().all(|check| {
-            !check.replaced.contains(method)
+            !check.writes.writes_name(method)
                 && LOOKUP_HOOKS
                     .iter()
-                    .all(|hook| check.members.unbound(hook) && !check.replaced.contains(*hook))
+                    .all(|hook| check.members.unbound(hook) && !check.writes.writes_name(hook))
         })
     }
 
@@ -161,20 +162,6 @@ pub(super) fn self_param<'f, 'a>(
         is_plain: is_plain(func, param),
     };
     (!has_decorator(func, "staticmethod")).then_some((param, own))
-}
-
-/// The names that the class can replace: each attribute that it writes and each literal string.
-fn replaced_names(class: &StmtClassDef) -> HashSet<String> {
-    let mut names = HashSet::new();
-    any_over_body(&class.body, |expr| {
-        match expr {
-            Expr::Attribute(attr) if !attr.ctx.is_load() => names.insert(attr.attr.to_string()),
-            Expr::StringLiteral(text) => names.insert(text.value.to_string()),
-            _ => false,
-        };
-        false
-    });
-    names
 }
 
 /// True if only the class tells its type: no annotation, used only for attributes and `hasattr`.
