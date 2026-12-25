@@ -27,7 +27,7 @@ def callers_response(
     if read is None:
         raise ValueError("this Studio has no code index")
     try:
-        answer = read(element, page, cursor, "retry" in arguments)
+        answer = read(element, page, cursor, arguments.get("retry") == "1")
     except CoreError as error:
         raise ValueError(str(error)) from error
     change = None

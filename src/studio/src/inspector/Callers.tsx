@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { fetchCallers, type CallerList, type CallerSite } from "../api/studio-api.js";
 import type { StudioItem } from "../model/studio-model.js";
 
@@ -14,6 +14,17 @@ export function Callers({ item, snapshot, onOpenRelated }: {
   const [view, setView] = useState<View>({ kind: "idle" });
   // The page to read. A new request replaces the one in flight.
   const [request, setRequest] = useState<{ cursor?: string; retry?: boolean } | null>(null);
+  const section = useRef<HTMLDetailsElement>(null);
+  // Show more disappears while the next page loads. The focus goes on at the first new caller.
+  const firstNew = useRef<number | null>(null);
+  useEffect(() => {
+    const index = firstNew.current;
+    if (index === null || !list || list.items.length <= index) return;
+    firstNew.current = null;
+    if (document.activeElement === document.body) {
+      section.current?.querySelectorAll<HTMLElement>(".inspector-relation")[index]?.focus();
+    }
+  }, [list]);
   useEffect(() => {
     if (!request) return;
     const stop = new AbortController();
@@ -42,11 +53,12 @@ export function Callers({ item, snapshot, onOpenRelated }: {
   }, [request, item.id]);
   const load = (next: { cursor?: string; retry?: boolean } = {}) => {
     if (!next.cursor) setList(null);
+    firstNew.current = next.cursor && list ? list.items.length : null;
     setView({ kind: "loading" });
     setRequest(next);
   };
   const name = item.display_name ?? item.name;
-  return <details className="inspector-callers" onToggle={event => { if (event.currentTarget.open && !request) load(); }}>
+  return <details ref={section} className="inspector-callers" onToggle={event => { if (event.currentTarget.open && !request) load(); }}>
     <summary>Observed callers{list?.indexed && ` (${list.total.toLocaleString()} call ${list.total === 1 ? "site" : "sites"})`}</summary>
     {!request && <p className="inspector-muted">Open this section to read the code index. The first time can start its build.</p>}
     {view.kind === "loading" && <p role="status">Loading callers…</p>}
@@ -62,7 +74,10 @@ export function Callers({ item, snapshot, onOpenRelated }: {
 function CallerResult({ list, snapshot, name, onOpenRelated }: {
   list: CallerList; snapshot: string; name: string; onOpenRelated(id: string): void;
 }) {
-  const newer = list.changed || list.snapshot !== snapshot;
+  if (list.snapshot !== snapshot) {
+    return <p>Unknown: a newer scan replaced the snapshot of this page. Reload the page.</p>;
+  }
+  const newer = list.changed;
   return <>
     <p className="inspector-muted">Checked {new Date(list.checked_at).toLocaleTimeString()} against the files on disk.</p>
     {newer && list.indexed && <p role="note">The project changed after the scan of this page. This list is newer than the page.
@@ -72,12 +87,13 @@ function CallerResult({ list, snapshot, name, onOpenRelated }: {
       {list.items.length === 0 && <p>No call is linked to this definition. This does not prove that no caller exists.</p>}
       {list.items.map(site => <Site key={site.relation} site={site} onOpenRelated={onOpenRelated} />)}
       {list.gaps.length > 0 && <p className="inspector-muted">The list can be incomplete: {list.gaps.map(gap => gap.replaceAll("_", " ")).join(", ")}.</p>}
-      {list.unlinked && list.unlinked.total > 0 && <details>
-        <summary>Possible callers: {list.unlinked.total.toLocaleString()} written calls of “{name}” without a known target</summary>
+      {list.unlinked && (list.unlinked.total > 0 || list.unlinked.truncated) && <details>
+        <summary>Possible callers: {list.unlinked.truncated && "at least "}{list.unlinked.total.toLocaleString()} written calls of “{name}” without a known target</summary>
         <ul>{list.unlinked.items.map(call => <li key={call.id}>{call.path}:{call.line}
-          {call.expression && <> · <code>{call.expression}</code></>}
+          {call.expression && <> · <code>{call.expression}</code>{call.expression_cut && " … (cut)"}</>}
           {call.reason && <span className="inspector-muted"> · {call.reason}</span>}</li>)}</ul>
-        {(list.unlinked.truncated || list.unlinked.items.length < list.unlinked.total) &&
+        {list.unlinked.truncated && <p className="inspector-muted">The search stopped at its limit. More possible callers can exist.</p>}
+        {list.unlinked.items.length < list.unlinked.total &&
           <p className="inspector-muted">Only the first {list.unlinked.items.length} are shown.</p>}
       </details>}
     </>}
@@ -85,13 +101,13 @@ function CallerResult({ list, snapshot, name, onOpenRelated }: {
 }
 
 function Site({ site, onOpenRelated }: { site: CallerSite; onOpenRelated(id: string): void }) {
-  return <div className="inspector-relation" data-relation-id={site.relation}>
+  return <div className="inspector-relation" tabIndex={-1} data-relation-id={site.relation}>
     {site.on_page
       ? <button type="button" onClick={() => onOpenRelated(site.caller)}>Select {site.caller_name}</button>
       : <span>{site.caller_name} <span className="inspector-muted">(not on this page)</span></span>}
     <div>{site.path}:{site.line}{site.resolution !== "resolved" && ` · ${site.resolution.replaceAll("_", " ")}`}</div>
     {site.detail && <div className="inspector-muted">{site.detail}</div>}
-    {site.text !== null ? <pre>{site.text.trim()}</pre>
+    {site.text !== null ? <pre>{site.text}{site.text_cut && " … (cut)"}</pre>
       : <div className="inspector-muted">The file changed after the index check. Its text is not shown.</div>}
   </div>;
 }

@@ -169,7 +169,9 @@ Python only, so Studio and MCP gave different callers for the same function.
    selects **Load again**. The end of Studio stops the build and its core process.
 4. The index describes the files on disk, and the page describes its snapshot. The answer names
    both. When they differ, the page says so. A cursor names its index and is refused for another one.
-5. An ID that the index does not hold gives the reason `not_indexed` and no list. A list without
+5. The index must hold the ID with the qualified name and the kind that the page shows. Else the
+   answer is the reason `not_indexed` and no list. A Java or Kotlin ID holds a path and an offset, so
+   an edit in place can give it to another definition. A list without
    rows says that this does not prove that no caller exists.
 6. Each call site shows only its own line of source. More lines show a neighbour function that is
    no caller.
@@ -181,12 +183,15 @@ Python only, so Studio and MCP gave different callers for the same function.
 
 ### Limits
 
-- Java, Kotlin and Dart have no call resolver. Studio shows their written calls as possible callers.
+- A Java call links only by its written names ([AD-4465](ad-4465-publish-written-jvm-calls.md)). No
+  resolver reads Kotlin and Dart calls. Studio shows each call without a target as a possible caller.
+- The warnings can hold a gap that belongs to the callers of a caller.
 - For a definition that is no longer on disk, Studio says that the file changed or was deleted and
   asks for a new scan. It no longer shows the callers of the snapshot.
 
 ### Checks
 
-`tests/test_studio_callers.py`: Studio and MCP name the same callers for Python, Rust and TypeScript;
+`tests/test_studio_callers.py`: Studio and MCP name the same callers for Python, Rust,
+TypeScript and Java; a Java name or owner that changed in place;
 an edit, a removed definition, two tabs, a refused cursor, a refused path; one build for repeated
 requests; a failed build and its retry; the end of Studio stops the build.

@@ -23,6 +23,7 @@ from test_verdict_after_draft import _api, _call, _project, _studio
 
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.explorer.code.operations import open_code_tools
+from archkeel.explorer.http.callers import callers_response
 
 __all__ = ["release_build"]
 
@@ -47,6 +48,13 @@ PROJECTS = {
         "src/cart.ts": 'import { total } from "./price.js";\n'
         "export function pay(): number { return total(1); }\n",
     },
+    "java": {
+        "pom.xml": "<project/>\n",
+        "src/main/java/shop/price/Aa.java": "package shop.price;\n\npublic class Aa {\n"
+        "    public static int total(int n) { return n; }\n}\n",
+        "src/main/java/shop/Cart.java": "package shop;\n\nimport shop.price.Aa;\n\n"
+        "public class Cart {\n    public int pay() { return Aa.total(1); }\n}\n",
+    },
 }
 MANY = PROJECTS["python"] | {
     "shop/cart.py": "from shop.price import total\n\n\n"
@@ -57,7 +65,9 @@ MANY = PROJECTS["python"] | {
 def _element(port: int, name: str) -> str:
     _, found = _api(port, "GET", "/api/v1/search?" + urlencode({"text": name, "limit": 20}))
     [item] = [
-        i for i in found["items"] if i["kind"] == "function" and i["name"].endswith("." + name)
+        i
+        for i in found["items"]
+        if i["kind"] in ("function", "method") and i["name"].endswith("." + name)
     ]
     return item["id"]
 
@@ -125,6 +135,71 @@ def test_a_changed_project_is_named_and_a_missing_id_is_no_empty_list(tmp_path: 
         (root / "shop/price.py").write_text("")
         gone = _callers(port, total)
         assert gone["reason"] == "not_indexed" and "items" not in gone and gone["page_change"]
+
+
+@pytest.mark.parametrize(
+    "path, old, new",
+    [
+        ("src/main/java/shop/price/Aa.java", " total(", " tatol("),
+        ("src/main/java/shop/price/Aa.java", "class Aa ", "class Zz "),
+    ],
+    ids=["other-name", "other-owner"],
+)
+@pytest.mark.usefixtures("release_core")
+def test_an_id_that_now_names_another_definition_has_no_callers(
+    tmp_path: Path, path: str, old: str, new: str
+) -> None:
+    """A Java ID holds the path and the offset, so an edit in place can keep it."""
+    files = PROJECTS["java"] | {
+        path: "package shop.price;\n\npublic class Aa {\n"
+        "    public static int total(int n) { return n; }\n"
+        "    public static int twice(int n) { return total(n); }\n}\n"
+    }
+    root = _project(tmp_path / "shop", files)
+    with _studio(root, tmp_path / "cache") as port:
+        total, twice = _element(port, "total"), _element(port, "twice")
+        assert twice in [s["caller"] for s in _callers(port, total)["items"]]
+        source = (root / path).read_text()
+        (root / path).write_text(
+            source.replace(old, new).replace(
+                "return total(", f"return{new if '(' in new else ' total('}"
+            )
+        )
+        answer = _callers(port, total)
+        assert answer["reason"] == "not_indexed" and "items" not in answer, answer
+        assert answer["page_change"]
+
+
+@pytest.mark.usefixtures("release_core")
+def test_a_caller_that_changed_its_name_is_not_on_the_page(tmp_path: Path) -> None:
+    root = _project(tmp_path / "shop", PROJECTS["java"])
+    with _studio(root, tmp_path / "cache") as port:
+        total = _element(port, "total")
+        cart = root / "src/main/java/shop/Cart.java"
+        cart.write_text(cart.read_text().replace(" pay(", " yap("))
+        [site] = _callers(port, total)["items"]
+        assert site["caller_name"].endswith(".yap") and site["on_page"] is False, site
+
+
+@pytest.mark.usefixtures("release_core")
+def test_a_long_possible_caller_is_cut_and_says_so(tmp_path: Path) -> None:
+    chain = "x" + ".next()" * 60 + ".total(1)"
+    long = {"shop/long.py": f"def far(x):\n    return {chain}\n\n\ndef near(x):\n    x.total(2)\n"}
+    root = _project(tmp_path / "shop", PROJECTS["python"] | long)
+    with _studio(root, tmp_path / "cache") as port:
+        found = _callers(port, _element(port, "total"))["unlinked"]["items"]
+        cut = {call["expression_cut"]: len(call["expression"]) for call in found}
+        assert cut == {True: 320, False: len("x.total")}, found
+
+
+@pytest.mark.usefixtures("release_core")
+def test_a_caller_with_its_own_caller_leaves_the_list_complete(tmp_path: Path) -> None:
+    more = {"shop/main.py": "from shop.cart import pay\n\n\ndef run() -> int:\n    return pay()\n"}
+    root = _project(tmp_path / "shop", PROJECTS["python"] | more)
+    with _studio(root, tmp_path / "cache") as port:
+        shown = _callers(port, _element(port, "total"))
+        assert shown["total"] == 1 and "depth_limit" not in shown["gaps"], shown
+        assert "no_test_definitions_observed" in shown["gaps"], "a true gap stays"
 
 
 @pytest.mark.usefixtures("release_core")
@@ -237,6 +312,20 @@ def test_a_finished_build_is_not_started_again(
         assert tools.index.first.start(check, False)["state"] == "complete"
 
 
+@pytest.mark.parametrize(
+    "arguments, retry", [({}, False), ({"retry": "0"}, False), ({"retry": "1"}, True)]
+)
+def test_only_retry_1_is_a_retry(tmp_path: Path, arguments: dict[str, object], retry: bool) -> None:
+    asked = []
+
+    def read(_element: str, _page: Path, _cursor: str, again: bool) -> dict[str, object]:
+        asked.append(again)
+        return {}
+
+    callers_response(read, None, tmp_path, {"element": "x"} | arguments)
+    assert asked == [retry]
+
+
 # Studio in its own process, with a build that waits in a core process until it is stopped.
 HELD_STUDIO = """
 import sys
@@ -303,3 +392,32 @@ def test_one_click_shows_the_callers_when_the_index_is_ready(tmp_path: Path) -> 
             ".find(b => b.innerText.startsWith('Select')).click()"
         )
         page.wait("document.querySelector('#selection-details h2')?.textContent === 'pay'", 20)
+
+
+@pytest.mark.usefixtures("release_core", "studio_assets")
+def test_show_more_keeps_the_focus_and_a_stopped_search_says_so(tmp_path: Path) -> None:
+    # `totals` holds the name `total`, but it is another name: 1000 hits and no possible caller.
+    noise = "def noise(totals):\n" + "    totals(1)\n" * 1001
+    root = _project(tmp_path / "shop", MANY | {"shop/noise.py": noise})
+    with _studio(root, tmp_path / "cache") as port, browser(tmp_path / "profile") as page:
+        page.send("Page.navigate", url=f"http://127.0.0.1:{port}/")
+        page.wait("document.getElementById('search') !== null", 30)
+        page.evaluate(
+            "(() => { document.getElementById('search').value = 'shop.price.total';"
+            " document.getElementById('search-form').requestSubmit(); })()"
+        )
+        row = "document.querySelector('.studio-search-results li button')"
+        page.wait(f"{row} !== null", 20)
+        page.evaluate(f"{row}.click()")
+        callers = "document.querySelector('.inspector-callers')"
+        page.wait(f"{callers} !== null", 20)
+        page.evaluate(f"{callers}.querySelector('summary').click()")
+        sites = f"[...{callers}.querySelectorAll('.inspector-relation')]"
+        page.wait(f"{sites}.length === 25", 60)
+        assert "The search stopped at its limit" in page.evaluate(f"{callers}.textContent")
+        page.evaluate(
+            f"(() => {{ const more = [...{callers}.querySelectorAll('button')]"
+            ".find(b => b.innerText === 'Show more'); more.focus(); more.click(); })()"
+        )
+        page.wait(f"{sites}.length === 50", 20)
+        page.wait(f"{sites}.indexOf(document.activeElement) === 25", 5)
