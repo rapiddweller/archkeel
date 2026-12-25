@@ -37,13 +37,6 @@ export type NavigationBinding =
       class_id: string;
     }
   | {
-      kind: "receiver";
-      /**
-       * The class declaration of the caller and target method.
-       */
-      class_id: string;
-    }
-  | {
       kind: "analyzer";
       /**
        * The analyzer and its pinned version, for example `rust-analyzer 0.0.372`.
