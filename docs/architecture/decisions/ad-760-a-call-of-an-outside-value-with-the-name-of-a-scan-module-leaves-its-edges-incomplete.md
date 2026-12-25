@@ -12,7 +12,7 @@
 
 **Why it is sound.** A loader outside the scan is reached only through a value that the file gets from an import of it. The gap holds each rule that reads an edge of the caller. Over-approximation: a callee that does not load, with a string that names a module, keeps the gap.
 
-**Open, not accepted.** A loader that reaches the file as a parameter or an attribute of an unknown value (`def f(load): load('app.lib')`) gives no gap. This is the unknown-value class next to AD-539, and it is listed in `docs/known-limits.md`.
+**Open, not accepted.** A loader that reaches the file as a parameter or an attribute of an unknown value (`def f(load): load('app.lib')`) gives no gap. This is the unknown-value class next to AD-539, and it is listed in `docs/known-limits.md`. [AD-4107](ad-4107-govern-structural-boundaries.md#amendment-what-a-pass-states) makes it a known limit, because the load happens at run time.
 
 **Measured.** The FastAPI reference project stays PASS 3/0/0. Its calls with a string that names one of its modules are `logging.getLogger("fastapi")` (standard library), otel calls with `"fastapi"` or `"fastapi.*"` names whose only module prefix is the package above the caller, and `scope.get("fastapi.telemetry")` on a parameter (item 1 does not apply).
 

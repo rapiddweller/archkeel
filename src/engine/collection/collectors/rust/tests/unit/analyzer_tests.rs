@@ -96,6 +96,9 @@ fn index_after_walk(
 #[path = "analyzer_coverage_tests.rs"]
 mod coverage;
 
+#[path = "analyzer_written_tests.rs"]
+mod written;
+
 fn calls(facts: &Collected) -> BTreeMap<String, &CallData> {
     facts
         .calls
@@ -117,6 +120,19 @@ fn names(facts: &Collected) -> Vec<(String, String)> {
         })
         .collect();
     found.sort();
+    found
+}
+
+/// The calls whose written path proves the target, without rust-analyzer.
+fn written_expressions(facts: &Collected) -> Vec<&str> {
+    let mut found: Vec<_> = facts
+        .calls
+        .iter()
+        .map(|row| row.payload().data())
+        .filter(|data| data.written_target.is_some())
+        .map(|data| data.expression.as_str())
+        .collect();
+    found.sort_unstable();
     found
 }
 
@@ -171,11 +187,15 @@ fn written_calls_link_to_scanned_definitions_without_a_compiler_binding() {
             }
         );
     }
-    // Navigation never becomes a compiler or written-target binding.
-    assert!(facts.calls.iter().all(|row| {
-        let data = row.payload().data();
-        data.compiler_target.is_none() && data.written_target.is_none()
-    }));
+    // Navigation never becomes a compiler or written-target binding: the written targets are those
+    // of the scan without rust-analyzer.
+    assert!(facts
+        .calls
+        .iter()
+        .all(|row| row.payload().data().compiler_target.is_none()));
+    let written = written_expressions(&facts);
+    assert_eq!(written, ["item", "local::run"]);
+    assert_eq!(written, written_expressions(&index(&files(), None)));
 }
 
 #[test]

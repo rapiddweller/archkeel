@@ -29,7 +29,6 @@ pub(crate) fn write_code_rows(tx: &Transaction<'_>, tables: &CodeTables) -> Resu
     write_code_files(tx, tables)?;
     write_code_file_gaps(tx, tables)?;
     write_code_bodies(tx, tables)?;
-    write_code_navigation(tx, tables)?;
     write_code_coverage(tx, tables)?;
     Ok(())
 }
@@ -107,34 +106,6 @@ fn write_code_bodies(tx: &Transaction<'_>, tables: &CodeTables) -> Result<(), St
     let mut stmt = tx.prepare("INSERT INTO code_body (id, digest) VALUES (?1, ?2)")?;
     for row in rows {
         stmt.execute([&row.id as &dyn ToSql, &row.digest].as_slice())?;
-    }
-    Ok(())
-}
-
-fn write_code_navigation(tx: &Transaction<'_>, tables: &CodeTables) -> Result<(), StoreError> {
-    let mut rows: Vec<_> = tables.code_navigation.iter().collect();
-    rows.sort_by(|a, b| a.call_id.cmp(&b.call_id));
-    let mut stmt = tx.prepare(
-        "INSERT INTO code_navigation (call_id, part, declaration_id, binding_kind, \
-         constructor_id, class_id, import_id, export_id, evidence_ids_json, trust) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
-    )?;
-    for row in rows {
-        stmt.execute(
-            [
-                &row.call_id as &dyn ToSql,
-                &row.part,
-                &row.declaration_id,
-                &row.binding_kind,
-                &row.constructor_id,
-                &row.class_id,
-                &row.import_id,
-                &row.export_id,
-                &row.evidence_ids_json,
-                &row.trust,
-            ]
-            .as_slice(),
-        )?;
     }
     Ok(())
 }

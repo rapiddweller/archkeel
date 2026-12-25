@@ -167,6 +167,13 @@ pub(super) fn builtin(specifier: &str) -> bool {
     node_core_modules().contains(specifier)
 }
 
+/// The builtin names in each written form, sorted: the same list that `builtin` reads (#3085).
+pub(crate) fn builtin_modules() -> Vec<String> {
+    let mut names: Vec<String> = node_core_modules().iter().cloned().collect();
+    names.sort_unstable();
+    names
+}
+
 pub(super) struct WrittenTarget<'a> {
     pub source: P<SourceFile>,
     pub reference: &'a Reference,

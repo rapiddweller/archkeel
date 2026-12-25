@@ -28,6 +28,9 @@ and individual rule holds remain independent. This verdict makes no guarantee
 about possible runtime dispatch. The CLI and verification document identify the
 selected scope.
 
+The claim in [AD-4107](ad-4107-govern-structural-boundaries.md#amendment-what-a-pass-states) applies to
+this mode too. A PASS covers the written imports, calls and type uses in the scanned source files.
+
 ## Changes to ArchKeel's own contract
 
 * Replace redundant internal parameter lists with named operations and explicit

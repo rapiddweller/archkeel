@@ -45,7 +45,8 @@ core; 4.0.1 passes none of these, so nothing is fixed (plants in `python_interfa
 through a public module object is no import); a writer outside the scan roots (`conftest.py`,
 `sitecustomize`, an installed package, a script); a write from a C extension or through `globals()`
 of another module. Each is pinned (`OPEN` in `tests/python_review_plants.py`, `open_pass` in
-`python_interface_plants.py`) and listed in `docs/known-limits.md`. `sys.modules` and a computed
+`python_interface_plants.py`) and listed in `docs/known-limits.md`. AD-708 closed the first form.
+[AD-4107](ad-4107-govern-structural-boundaries.md#amendment-what-a-pass-states) makes the writes known limits, because they happen at run time. `sys.modules` and a computed
 `import_module` are survey gaps (AD-450): UNKNOWN. Price of the escape rule: 3 of 25 modules of
 M-review-workflow and 3 of 72 of K-python-realworld withhold their routes; no row changes.
 

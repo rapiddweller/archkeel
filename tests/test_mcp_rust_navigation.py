@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Observe Rust caller and closure navigation without a Cargo build."""
 
+import json
 from contextlib import ExitStack
 from pathlib import Path
 
@@ -10,6 +11,7 @@ import pytest
 
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.explorer.code.operations import open_code_tools
+from archkeel.explorer.publish import current_store
 from archkeel.git.repository import prepare_disposable_git
 
 
@@ -88,12 +90,40 @@ def test_rust_method_candidate_stays_distinct_from_a_written_call(
         ) == [(5, "app.app.helper", "resolved"), (6, "app.app.S.helper", "source_candidate")]
 
 
+def test_the_code_index_keeps_written_links_without_rust_analyzer(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The Code store once replaced each linked Rust call of the Base store (#3086)."""
+    root = rust_navigation_repo(tmp_path, monkeypatch, "    helper();\n    S.method();")
+    source = root / "src/lib.rs"
+    source.write_text(
+        source.read_text()
+        + "struct S;\nimpl S { fn method(&self) {} }\n"
+        + "#[cfg(test)]\nmod tests {\n    #[test]\n    fn case() { super::execute(); }\n}\n"
+    )
+    exchange = current_store.exchange
+
+    def without_navigation(binary: str, kind: str, request: bytes, **options: object):
+        body = json.loads(request) | {"rust_navigation": False}
+        return exchange(binary, kind, json.dumps(body).encode(), **options)
+
+    monkeypatch.setattr(current_store, "exchange", without_navigation)
+    with ExitStack() as lease:
+        api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
+        found = api.code_search("", file="src/lib.rs", scope="calls")
+        calls = {row["expression"]: row for row in found["items"]}
+        assert calls["helper"]["resolution"] == "resolved"
+        assert calls["helper"]["callee"].startswith("definition:")
+        assert calls["super::execute"]["resolution"] == "resolved"
+        # The syntax alone does not name the type of a receiver.
+        assert calls["method"]["resolution"] == "unresolved"
+        assert calls["method"]["callee"] is None
+
+
 @pytest.mark.parametrize("staged", [False, True])
 def test_changed_navigation_inputs_replace_only_code(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, staged: bool
 ) -> None:
-    from archkeel.explorer.publish import current_store
-
     root = rust_navigation_repo(tmp_path, monkeypatch, "    helper();")
     (root / ".gitignore").write_text("/Cargo.lock\n")
     lock = root / "Cargo.lock"

@@ -79,6 +79,8 @@ pub(crate) struct Definition {
     pub receiver: bool,
     pub is_async: bool,
     pub is_test: bool,
+    /// Only the test build has the function, by an attribute on it or on an inline module.
+    pub test_build: bool,
     pub body_end_line: Option<i64>,
     pub signature: Option<Signature>,
 }

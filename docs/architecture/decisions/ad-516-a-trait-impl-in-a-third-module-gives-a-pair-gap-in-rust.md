@@ -43,6 +43,9 @@ review plants of a local trait argument (`Tg<Marker>`, `AsRef<L>`) are orphans: 
    supertrait, a `dyn` supertrait or a re-export of the trait (4 plants).
 3. An impl that a macro of `b` generates (#1020), and a foreign trait that a glob brings in.
 
+[AD-4107](ad-4107-govern-structural-boundaries.md#amendment-what-a-pass-states) makes the forms without a written call known limits: `Display`, `Drop`, `for` and `?`.
+Each other form stays an open defect where ArchKeel reports no finding and no gap.
+
 Amended by AD-806 (#1515, #1516): forms 1 and 2 and the glob form give the pair gap `a -> b` when `a`
 reaches `b`, the module of a trait impl that runs code.
 

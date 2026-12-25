@@ -7,7 +7,7 @@
 use std::fmt::Write as _;
 
 /// Current persistent SQLite store format stored in `PRAGMA user_version`.
-pub const CURRENT_STORE_FORMAT: u32 = 34;
+pub const CURRENT_STORE_FORMAT: u32 = 35;
 /// SQLite page size for newly built persistent stores.
 pub const STORE_PAGE_SIZE: u64 = 16_384;
 /// Lock file name serializing cold builds inside one repository cache directory.
@@ -220,9 +220,6 @@ pub(crate) const CODE_TABLES: &[TableSpec] = &[
     ("code_relation", SLIM_RELATION_COLS),
     ("code_relation_evidence", RELATION_EVIDENCE_COLS),
     ("code_superseded_relation", "id TEXT PRIMARY KEY"),
-    ("code_navigation", "call_id TEXT PRIMARY KEY, part TEXT, declaration_id TEXT NOT NULL, \
-     binding_kind TEXT NOT NULL, constructor_id TEXT, class_id TEXT, import_id TEXT, \
-     export_id TEXT, evidence_ids_json TEXT NOT NULL, trust TEXT NOT NULL"),
     ("code_coverage", "singleton INTEGER PRIMARY KEY CHECK (singleton = 1), \
      test_definitions INTEGER NOT NULL, unlinked_calls INTEGER NOT NULL, \
      source_candidates INTEGER NOT NULL, statically_resolved_calls INTEGER NOT NULL, \

@@ -100,6 +100,7 @@ pub(super) fn define_item(walker: &mut Walker<'_>, item: &Item) {
         Item::Fn(f) => {
             found.is_async = f.sig.asyncness.is_some();
             found.is_test = crate::attrs::test_entry(&f.attrs);
+            found.test_build |= crate::attrs::test_build_only(&f.attrs);
             found.body_end_line = i64::try_from(f.block.span().end().line).ok();
             found.signature = super::signature::read(&f.sig, &f.attrs, &walker.gates);
         }
@@ -229,6 +230,7 @@ pub(super) fn definition(
         receiver: false,
         is_async: false,
         is_test: false,
+        test_build: walker.gates.test_build(),
         body_end_line: None,
         signature: None,
     }

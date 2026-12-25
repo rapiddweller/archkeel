@@ -41,6 +41,8 @@ pub enum Cause {
     /// A dependency rule whose two sides lie in different profiles: no import fact joins two languages, so the
     /// edge is declared and not measured (AD-3432). The rule id.
     CrossProfileEdge(String),
+    /// A dependency that a rule names without an ecosystem, whose sources or uses span more than one (#3055).
+    EcosystemUnnamed(Box<crate::library::UnnamedEcosystem>),
     /// A dynamic import that the collector could not resolve reaches the rule.
     DynamicImport,
     /// Imports that the rule names whose used names the reply does not prove (their number).
@@ -225,6 +227,7 @@ impl fmt::Display for Cause {
                 formatter,
                 "the rule {rule} needs code-level evidence of an edge between two languages; none exists"
             ),
+            Cause::EcosystemUnnamed(unnamed) => write!(formatter, "{unnamed}"),
             Cause::DynamicImport => {
                 formatter.write_str("an unresolved dynamic import reaches the rule")
             }

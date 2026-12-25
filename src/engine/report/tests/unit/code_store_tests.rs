@@ -11,6 +11,8 @@ use super::*;
 
 #[path = "code_store_fixture.rs"]
 mod code_store_fixture;
+#[path = "code_store_conflict_tests.rs"]
+mod conflict;
 use code_store_fixture::{
     build_code_delta_fixture, build_code_delta_fixture_with_inferred_receiver,
 };
@@ -118,7 +120,6 @@ fn assert_delta_elements_and_relations(tables: &crate::code_store::CodeTables) {
         tables.code_superseded_relation,
         vec!["relation:call:TSCALL-1111111111111111".to_owned()]
     );
-    assert!(!tables.code_navigation.is_empty());
 }
 
 fn assert_body_stripping_and_fks(tables: &crate::code_store::CodeTables) {
@@ -132,6 +133,9 @@ fn assert_body_stripping_and_fks(tables: &crate::code_store::CodeTables) {
         let obj: Map<String, Value> = serde_json::from_str(&rel.body).expect("rel body json");
         for &stripped in STRIPPED_BODY_FIELDS {
             assert!(!obj.contains_key(stripped), "rel leaked {stripped}");
+        }
+        for column in ["resolution", "fact_id", "part"] {
+            assert!(!obj.contains_key(column), "rel repeats column {column}");
         }
     }
 
@@ -383,10 +387,6 @@ fn check_open_call(base: Option<&str>, candidate: &str) {
             Some(archkeel_store::RelationResolution::Unknown)
         );
     }
-    assert!(tables
-        .code_navigation
-        .iter()
-        .any(|r| r.call_id == "TSCALL-1111111111111111" && r.declaration_id == candidate));
     assert_eq!(tables.code_coverage.unwrap().statically_resolved_calls, 2);
     let evidence: Vec<_> = tables
         .code_relation_evidence
@@ -429,12 +429,6 @@ fn colliding_call_id_across_parts_stays_ambiguous_and_is_not_upgraded() {
     )
     .expect("prepare_code_store");
 
-    let nav = tables
-        .code_navigation
-        .iter()
-        .find(|n| n.call_id == "TSCALL-1111111111111111")
-        .expect("colliding navigation row");
-    assert_eq!(nav.trust, "ambiguous");
     assert_eq!(tables.code_coverage.as_ref().unwrap().unlinked_calls, 2);
 
     let call_rels: Vec<_> = tables

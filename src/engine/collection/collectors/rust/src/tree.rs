@@ -37,6 +37,8 @@ pub(crate) struct Module {
     /// module, of an ancestor file or inside the file may remove the module (AD-383).
     pub gated: bool,
     pub gates: Option<Vec<String>>,
+    /// Only the test build has the module. A code index reads it as code.
+    pub test_build: bool,
 }
 
 impl Module {
@@ -96,6 +98,7 @@ struct Pending {
     /// The module may be removed in some configuration (AD-383).
     gated: bool,
     gates: Option<Vec<String>>,
+    test_build: bool,
 }
 
 /// The deepest module that the walk reads. A name holds the whole path, so the reply grows with
@@ -192,6 +195,7 @@ impl Walked {
             test: self.exclude_tests && (root.test || in_test_directory(&root.rel)),
             gated: false,
             gates: Some(Vec::new()),
+            test_build: false,
         };
         self.crate_tree(source, (index, &root.module), krate, first, test_features);
     }
@@ -240,6 +244,7 @@ impl Walked {
             let scanned = self.scanned(&file, &text, krate, test_features);
             file.test |= scanned.test_only;
             file.gated |= scanned.gated_file;
+            file.test_build |= scanned.test_build;
             if scanned.gated_file {
                 file.gates = None;
             }
@@ -262,6 +267,7 @@ impl Walked {
                 scan: scanned,
                 gated: file.gated,
                 gates: file.gates,
+                test_build: file.test_build,
             });
             if self.code_index {
                 self.navigation_files.insert(file.rel, Ok(text));
@@ -421,6 +427,7 @@ impl Walked {
             depth,
             test,
             gated: parent.gated || child.gated,
+            test_build: parent.test_build || child.test_build,
             gates: parent
                 .gates
                 .as_ref()

@@ -27,6 +27,9 @@ const RELATION_EXTRA_STRIP: &[&str] = &[
     "evidence",
     "evidence_ids",
     "source_definition_id",
+    "resolution",
+    "fact_id",
+    "part",
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -135,8 +138,6 @@ pub(crate) fn build_relation_body(
             body.insert("uses".to_owned(), build_requires_uses(&eff));
         }
     }
-    body.entry("resolution".to_owned())
-        .or_insert_with(|| Value::String("declared".to_owned()));
     if let Some(eid) = edge_id {
         body.insert("edge_id".to_owned(), Value::String(eid.to_owned()));
     }

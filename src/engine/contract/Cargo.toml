@@ -20,8 +20,11 @@ test-parse-count = []
 # A marker-6 tree builder for the Rust test crates. Not a default feature: only dev-dependencies enable it.
 test-support = []
 
-# AD-359: the crate does not depend on archkeel-facts, so a Target id can never be a source id.
+# AD-359 (amended by #3055): the crate uses only the value types Ecosystem and Language of
+# archkeel-facts. Neither holds an id, so a Target id can never be a source id. The contract tree
+# limits the use to these two types.
 [dependencies]
+archkeel-facts.workspace = true
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true

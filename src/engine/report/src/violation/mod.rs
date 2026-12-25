@@ -7,7 +7,10 @@
 use archkeel_eval::{Cited, CycleStep, EvidenceOrigin, RequiresCause, Violation};
 use archkeel_model::Model;
 use serde::Serialize;
+use std::borrow::Cow;
 
+#[path = "open_rule.rs"]
+mod open_rule;
 #[path = "refs.rs"]
 mod refs;
 
@@ -32,7 +35,7 @@ pub(crate) struct ViolationDetail {
     evidence_origin: FindingOrigin,
     source: String,
     target: Option<String>,
-    cause: &'static str,
+    cause: Cow<'static, str>,
     evidence: Vec<String>,
     /// The measured value of a limit violation, with its metric, unit, maximum and scope.
     #[serde(flatten, skip_serializing_if = "Option::is_none")]
@@ -108,8 +111,8 @@ impl ViolationDetail {
     pub(crate) fn ends(&self) -> (&str, Option<&str>) {
         (&self.source, self.target.as_deref())
     }
-    pub(crate) fn cause(&self) -> &'static str {
-        self.cause
+    pub(crate) fn cause(&self) -> &str {
+        &self.cause
     }
     pub(crate) fn requires_cause(&self) -> Option<&RequiresCause> {
         self.requires_cause.as_ref()
@@ -167,13 +170,13 @@ fn component_id(model: Option<&Model>, label: &str) -> Option<String> {
 fn detail(
     source: String,
     target: Option<String>,
-    cause: &'static str,
+    cause: impl Into<Cow<'static, str>>,
     evidence: &[String],
 ) -> ViolationDetail {
     ViolationDetail {
         source,
         target,
-        cause,
+        cause: cause.into(),
         evidence: evidence.to_vec(),
         ..ViolationDetail::default()
     }
@@ -211,7 +214,7 @@ impl ViolationDetail {
         }
     }
 
-    fn cited(cause: &'static str, cited: &Cited) -> Self {
+    fn cited(cause: impl Into<Cow<'static, str>>, cited: &Cited) -> Self {
         let mut row = detail(
             cited.source_module().to_owned(),
             Some(cited.target_module().to_owned()),
@@ -259,7 +262,7 @@ impl ViolationDetail {
         Self {
             source: cycle.members.join(" -> "),
             target: cycle.members.first().cloned(),
-            cause: "dependency cycle",
+            cause: Cow::Borrowed("dependency cycle"),
             evidence: cycle.evidence.clone(),
             fact_ids: cycle.facts.clone(),
             evidence_origin: match cycle.evidence_origin() {
@@ -380,10 +383,15 @@ impl ViolationDetail {
             Violation::Limit(row) => Self::file_reading(row),
             Violation::SignatureMismatch(row) => Self::signature(row, model),
             Violation::Forbidden { cited, chain, .. } => Self::forbidden(cited, chain),
-            Violation::OutsideScope { cited, .. } => Self::cited("dependency outside scope", cited),
-            Violation::Undeclared { cited, .. } => {
-                Self::cited("undeclared external dependency", cited)
-            }
+            Violation::OutsideScope {
+                cited, readings, ..
+            } => Self::cited(open_rule::text("dependency outside scope", readings), cited),
+            Violation::Undeclared {
+                cited, readings, ..
+            } => Self::cited(
+                open_rule::text("undeclared external dependency", readings),
+                cited,
+            ),
             Violation::Peer { cited, .. } => Self::cited("sibling isolation violation", cited),
             Violation::Unrequired {
                 cited,

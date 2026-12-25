@@ -33,3 +33,21 @@ to accommodate the analyzer.
 **Rejected.** Treating every language construct as a violation obscures architectural decisions.
 Automatically granting all observed dependencies would make the implementation its own specification.
 Neither approach protects encapsulation.
+
+## Amendment: what a PASS states
+
+Status: approved by the owner on 25 December 2026. It applies to all contract modes.
+
+> A PASS of a structural rule states: in the scanned source files, no written import, call or type use
+> breaks the rule. It does not state what a browser, a library or the program loads or changes at run
+> time. It does not cover an implicit call that has no written name.
+
+- A wrong PASS is a defect, and P0, only when a written form in a scanned file breaks the rule and
+  ArchKeel reports neither a finding nor a gap.
+- Each other counter-example is a known limit. Document it once in [known limits](../../known-limits.md).
+  Do not build a check for it.
+- Loader forms that the collectors already recognize keep their verdicts.
+- `WINDOWS-ACCEPTED` covers the runtime forms that a collector recognizes. It does not state that no
+  other form exists.
+
+This limits rules 1 and 3 of [AD-2260](ad-2260-doors-and-windows-the-one-model.md).

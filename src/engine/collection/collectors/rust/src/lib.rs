@@ -60,6 +60,7 @@ mod type_reach_facts;
 mod type_reach_macros;
 mod type_reach_written;
 mod workspace;
+mod written_paths;
 
 use archkeel_facts::envelope::{test_features, CollectionState, Provenance, Reply};
 use archkeel_facts::protocol::Version;

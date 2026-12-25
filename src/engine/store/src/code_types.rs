@@ -75,31 +75,6 @@ pub struct CodeBodyRow {
     pub digest: String,
 }
 
-/// Row in `code.code_navigation`.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct CodeNavigationRow {
-    /// Call fact identifier (`call_id`).
-    pub call_id: String,
-    /// Optional system part identifier.
-    pub part: Option<String>,
-    /// Target declaration fact identifier.
-    pub declaration_id: String,
-    /// Binding kind word (`module`, `import`, `star_export`, `constructed`, `receiver`, `analyzer`).
-    pub binding_kind: String,
-    /// Optional constructor call fact identifier (when `binding_kind == "constructed"`).
-    pub constructor_id: Option<String>,
-    /// Optional class definition fact identifier (`constructed` or `receiver`).
-    pub class_id: Option<String>,
-    /// Optional binding import fact identifier (`import` or `star_export`).
-    pub import_id: Option<String>,
-    /// Optional binding star-export fact identifier (`star_export`).
-    pub export_id: Option<String>,
-    /// Compact JSON array of evidence identifiers backing this navigation link.
-    pub evidence_ids_json: String,
-    /// Producer trust word (`linked`, `unverified`, or `ambiguous`).
-    pub trust: String,
-}
-
 /// Singleton row in `code.code_coverage`.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct CodeCoverageRow {
@@ -138,8 +113,6 @@ pub struct CodeTables {
     pub code_relation_evidence: Vec<RelationEvidenceRow>,
     /// Production relation IDs in `main.relation` superseded by `code.code_relation`.
     pub code_superseded_relation: Vec<String>,
-    /// Navigation candidate witness rows (`code.code_navigation`).
-    pub code_navigation: Vec<CodeNavigationRow>,
     /// Singleton summary row (`code.code_coverage`).
     pub code_coverage: Option<CodeCoverageRow>,
 }
