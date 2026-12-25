@@ -10,6 +10,7 @@ Every false-PASS fix PR updates its row in this file in the same PR.
 | A conditional assignment can hide a dictionary that still drives a branch on another path. | `tests/test_cli_python_string_dispatch.py::test_unobserved_dictionary_dispatch[conditional-rebinding]` (strict xfail) | Python collector #2705 |
 | A later assignment can hide the table that a function reads before that assignment. | `tests/test_cli_python_string_dispatch.py::test_unobserved_dictionary_dispatch[call-before-rebinding]` (strict xfail) | Python collector #2705 |
 | TypeScript: Git ignores `node_modules`, so a package that is added, changed or removed there does not change the store key. A stored result can be stale, also a PASS. | [#3013](https://github.com/rapiddweller/archkeel/issues/3013) | TypeScript collector |
+| TypeScript: a link with `target="_blank"` and `rel="noopener opener"` or `rel="noreferrer opener"` gives UNKNOWN, although the new page has no opener. The collector reads only the token `opener`. This never gives a wrong PASS. | [#2984](https://github.com/rapiddweller/archkeel/pull/2984), [AD-4460](architecture/decisions/ad-4460-a-page-element-that-loads-another-document-holds-the-page.md) | TypeScript collector |
 
 ## Outside the claim of a PASS
 
