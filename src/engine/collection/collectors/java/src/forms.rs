@@ -123,11 +123,12 @@ pub(crate) fn call_form(node: Node<'_>) -> Option<CallForm> {
         .filter(|argument| !matches!(argument.kind(), "line_comment" | "block_comment"))
         .count();
     // `super.m()` writes `super` as a child without a field name. A class body is anonymous.
-    let other = node
-        .named_children(&mut cursor)
-        .any(|c| matches!(c.kind(), "super" | "class_body"));
-    if other || node.child_by_field_name("type_arguments").is_some() {
+    let kinds: Vec<_> = node.named_children(&mut cursor).map(|c| c.kind()).collect();
+    if kinds.contains(&"super") {
         return None;
+    }
+    if kinds.contains(&"class_body") || node.child_by_field_name("type_arguments").is_some() {
+        return Some(CallForm::Unread);
     }
     let object = node.child_by_field_name("object");
     match (node.kind(), object.map(|object| object.kind())) {
@@ -142,10 +143,12 @@ pub(crate) fn call_form(node: Node<'_>) -> Option<CallForm> {
             Some(CallForm::ThisConstructor(arguments))
         }
         // `outer.new T()` starts with its outer instance, not with `new`.
-        ("object_creation_expression", _)
-            if node.child(0)?.kind() == "new" && simple(node.child_by_field_name("type")?) =>
-        {
-            Some(CallForm::New(arguments))
+        ("object_creation_expression", _) if node.child(0)?.kind() == "new" => {
+            if simple(node.child_by_field_name("type")?) {
+                Some(CallForm::New(arguments))
+            } else {
+                Some(CallForm::Unread)
+            }
         }
         _ => None,
     }

@@ -255,8 +255,8 @@ impl Navigation<'_> {
                     })
                     && !matches!(target, SymbolFact::Method(_))
             }
-            // Another language writes this kind. `ty` resolves each Python receiver.
-            NavigationBinding::Receiver { .. } => false,
+            // Another language writes these kinds. `ty` resolves each Python receiver.
+            NavigationBinding::Receiver { .. } | NavigationBinding::WrittenName { .. } => false,
             NavigationBinding::Analyzer { producer } => {
                 candidate.trust == NavigationTrust::Linked
                     && producer == crate::survey::ty_navigation::PRODUCER

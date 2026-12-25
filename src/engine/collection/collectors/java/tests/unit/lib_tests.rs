@@ -189,10 +189,10 @@ fn a_call_states_only_a_form_whose_written_names_can_decide_it() {
             ("this.m", Some(CallForm::This(2))),
             ("super.m", Some(CallForm::Other)),
             ("x.m", Some(CallForm::Type(x..x + 1, 0))),
-            ("this.<T>m", Some(CallForm::Other)),
+            ("this.<T>m", Some(CallForm::Unread)),
             ("A", Some(CallForm::New(0))),
-            ("a.B", Some(CallForm::Other)),
-            ("A", Some(CallForm::Other)),
+            ("a.B", Some(CallForm::Unread)),
+            ("A", Some(CallForm::Unread)),
             ("A", Some(CallForm::Other)),
             ("a.b.m", Some(CallForm::Other)),
         ]

@@ -28,6 +28,7 @@ const OBJECT_METHODS: [&str; 9] = [
 const UNREAD: &str = "no call resolver ran";
 const UNREAD_FORM: &str =
     "the receiver is an expression, a variable or super; its type is not read";
+const UNREAD_CALL: &str = "this form of call is not read";
 const NO_MEMBER: &str = "the call is outside a published method";
 const OWN: &str = "own type; navigation only";
 const IMPORTED: &str = "single-type import; navigation only";
@@ -324,6 +325,7 @@ impl<'a> Index<'a> {
         };
         match form {
             CallForm::Other => Err(UNREAD_FORM.to_owned()),
+            CallForm::Unread => Err(UNREAD_CALL.to_owned()),
             CallForm::ThisConstructor(n) => Ok(own(constructor(f, at, *n)?, at)),
             CallForm::This(n) => self
                 .method((file, at), written, *n, &mut visiting)?
