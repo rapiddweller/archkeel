@@ -159,3 +159,36 @@ def use(o: Op1, v: Ov):
         );
     }
 }
+
+#[test]
+fn a_string_argument_of_a_call_is_a_value_and_no_name() {
+    let text = "from typing import List, Literal, overload
+class R1:
+    def go(self): pass
+class R2:
+    def go(self): pass
+@overload
+def get(k: Literal[\"host\"]) -> List[R1]: ...
+@overload
+def get(k: str) -> List[R2]: ...
+def get(k): return k
+def use():
+    url = get(\"host\")[0]
+    host = get(\"url\")[0]
+    url.go()
+    host.go()
+";
+    let tree = Tree::new(&[("src/pkg/api.py", text)]);
+    let found = survey_of(&tree, &["src"], "pkg", true);
+    let links = found.source_call_candidates.iter();
+    let mut go: Vec<_> = links
+        .filter(|link| link.expression.ends_with(".go"))
+        .map(|link| (link.expression.as_str(), link.target.as_str()))
+        .collect();
+    go.sort_unstable();
+    assert_eq!(
+        go,
+        [("host.go", "pkg.api.R2.go"), ("url.go", "pkg.api.R1.go")]
+    );
+    assert!(found.coverage.source_call_limitations.is_empty());
+}

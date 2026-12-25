@@ -7,8 +7,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use ruff_python_ast::visitor::{walk_expr, walk_stmt, Visitor};
-use ruff_python_ast::{Alias, Expr, Stmt};
+use ruff_python_ast::{visitor, visitor::Visitor, Alias, Expr, Stmt};
 use ruff_python_parser::parse_expression;
 use ruff_text_size::TextRange;
 
@@ -27,7 +26,7 @@ impl Visitor<'_> for Aliases {
         let (targets, value) = match stmt {
             Stmt::Assign(node) => (&node.targets[..], Some(&*node.value)),
             Stmt::AnnAssign(node) => (std::slice::from_ref(&*node.target), node.value.as_deref()),
-            _ => return walk_stmt(self, stmt),
+            _ => return visitor::walk_stmt(self, stmt),
         };
         if let Some(value @ (Expr::Name(_) | Expr::Subscript(_) | Expr::BinOp(_))) = value {
             self.read.clear();
@@ -49,7 +48,8 @@ impl Visitor<'_> for Aliases {
         self.read
             .extend(plain_name(expr).map(|name| (name.to_owned(), self.string)));
         match expr {
-            // A string below `Literal` is a value. An overloaded call needs it.
+            // A string below a call or `Literal` is a value. An overloaded call needs it.
+            Expr::Call(_) => {}
             Expr::Subscript(node) if self.is_literal(&node.value) => {}
             Expr::StringLiteral(text) if self.string.is_none() => {
                 self.string = text
@@ -60,7 +60,7 @@ impl Visitor<'_> for Aliases {
                 }
                 self.string = None;
             }
-            _ => walk_expr(self, expr),
+            _ => visitor::walk_expr(self, expr),
         }
     }
 }

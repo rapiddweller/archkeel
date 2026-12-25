@@ -76,10 +76,13 @@ open. A decorated method keeps the receiver check.
 closes a cycle of aliases, and another alias of the same cycle holds such a string too. If one alias holds all strings, `ty` returns.
 The module reads all bindings of a name together, without scopes, because each of them can close the cycle.
 A string below `Literal` is a value and stays, also for `t.Literal` and for an import with `as`: without it, an overloaded call links wrongly.
+A string argument of a call stays for the same reason. `NewType`, `TypeVar` and `cast` do not hang `ty` in such a cycle.
 Each blank string gives an entry in `source_call_limitations` with file and line, and the source calls count as partial.
 `call_paths` shows both. Verdicts do not read them.
 Accepted: dictionary reads can have the same form (`key = node["parent"]`, `parent = tree[key]["key"]`) and then state a limit without need.
-Measured: none in httpx, requests, scrapy, pytest and sqlalchemy, two in `src/archkeel`. If the object is
+The two reads can be in different functions, because the module reads all bindings of a name together.
+Measured: none in httpx, requests, scrapy, pytest and sqlalchemy, two in `src/archkeel`.
+If `d` is a `TypedDict`, `url = d["host"]` and `host = d["url"]` lose the type, so `url.go()` and `host.go()` have no link. If the object is
 of a class with an overloaded `__getitem__` and `Literal` keys, the blank key selects another overload, so the link is wrong:
 
 ```python
@@ -102,6 +105,8 @@ stop between its steps, and a slow project can reach the limit without an error.
 Limit: the module reads one file. If the cycle goes over two modules, `ty` still does not return. Workarounds: annotate
 all aliases of the cycle with `TypeAlias`, or keep them in one module, or leave one of the files out of `[scan] roots`.
 `scan.exclude` in the contract does not help, because the code index also reads excluded files.
+Limit: `NamedTuple(...)` or `TypedDict(...)` written inside a subscript of the cycle (`O = List[TypedDict("P", {"a": "J"})]`) can still hang `ty`.
+The same types as a class or as an own assignment do not hang.
 
 ## Evidence and authority
 
