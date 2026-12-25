@@ -47,7 +47,7 @@ class _PythonManifestSettings:
     namespaces_opted_in: bool = False
     explicit_packages: tuple[str, ...] | None = None
     ambiguous: bool = False
-    requires_python: bool = False
+    requires_python: str = ""
     project_name: str | None = None
 
 
@@ -95,7 +95,7 @@ def _python_import_settings(file: Path) -> _PythonManifestSettings:
     raw_name = _value(project, "name")
     project_name = raw_name.strip() if raw_name and raw_name.strip() else None
     raw_req = _value(project, "requires-python")
-    requires_python = bool(raw_req and raw_req.strip())
+    requires_python = (raw_req or "").strip()
 
     settings = _expect_table(_expect_table(document, "tool"), "setuptools")
     package_dir = _expect_table(settings, "package-dir")

@@ -491,3 +491,49 @@ def test_python_pep508_dotted_project_name_slugifies_cleanly(
     code, doc = _cli(release_core, monkeypatch, "init", "--root", str(repo))
     assert code == 0, doc
     _assert_draft_only(repo, {"my-package", "alpha", "beta"})
+
+
+@pytest.mark.parametrize(
+    ("required", "pinned"),
+    [
+        (">=3.10", True),
+        (">=3.9,<4", True),
+        (">=3.11", False),
+        (">=3.9,<3.11", False),
+        (">=3.10,!=3.11.0", False),
+        ("==3.10.*", False),
+    ],
+)
+def test_the_draft_pins_python_3_11_only_when_the_range_holds_it(
+    tmp_path: Path, required: str, pinned: bool
+) -> None:
+    repo = _write(
+        tmp_path / "pin",
+        {
+            "pyproject.toml": f'[project]\nname = "shop"\nrequires-python = "{required}"\n',
+            "shop/__init__.py": "",
+        },
+    )
+    config = skeleton(repo, None).config
+    assert (
+        f'# {required} allows 3.11; ArchKeel supports 3.11 to 3.14.\npython = "3.11"\n' in config
+    ) is pinned
+    assert ("python = " in config) is pinned
+
+
+def test_a_draft_for_python_3_10_reaches_a_verdict(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _write(
+        tmp_path / "old",
+        {
+            "pyproject.toml": '[project]\nname = "shop"\nrequires-python = ">=3.10"\n',
+            "shop/__init__.py": "VALUE = 1\n",
+        },
+    )
+    _commit(repo)
+    code, doc = _cli(release_core, monkeypatch, "init", "--root", str(repo))
+    assert code == 0, doc
+    code, doc = _cli(release_core, monkeypatch, "validate", "--root", str(repo))
+    assert doc["outcome"] == "verdict", doc
+    assert doc["contract_state"] == "Contract: uncommitted draft, not authorized"

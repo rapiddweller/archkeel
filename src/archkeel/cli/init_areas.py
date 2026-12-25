@@ -236,7 +236,8 @@ def _python_layouts(root: Path, folder: Path | None = None) -> list[Layout]:
             raise _refuse(f"no top-level Python package (a folder with __init__.py) in {where}")
         layouts = [_python_single(root, package, note, settings=settings) for package in found]
     project = folder.relative_to(root).as_posix() or "."
-    return [replace(layout, project=project) for layout in layouts]
+    target = _python_target(settings.requires_python)
+    return [replace(layout, project=project, extra=layout.extra + target) for layout in layouts]
 
 
 def _loose_modules_label(packages: set[str]) -> str:
@@ -299,6 +300,23 @@ def _python_note(settings: _PythonManifestSettings) -> str:
         "pyproject.toml has no [project].requires-python: the core cannot prove the scan scope "
         "(UNKNOWN: scope_proof) until it does."
     )
+
+
+def _python_target(required: str) -> str:
+    """Pin 3.11 when the range starts below it and holds it: the collector reads 3.11 to 3.14.
+
+    Only plain `>=` and `<` clauses count, as in the collector. Any other range writes no pin.
+    """
+    clause = re.compile(r"(>=|<)\s*(\d+)(?:\.(\d+))?(?:\.\d+)?")
+    found = [clause.fullmatch(part.strip()) for part in required.split(",")]
+    bounds = [(m[1], (int(m[2]), int(m[3] or 0))) for m in found if m is not None]
+    lower = [version for sign, version in bounds if sign == ">="]
+    upper = [version for sign, version in bounds if sign == "<"]
+    if len(bounds) != len(found) or not lower or max(lower) >= (3, 11):
+        return ""
+    if upper and min(upper) <= (3, 11):
+        return ""
+    return f'# {required} allows 3.11; ArchKeel supports 3.11 to 3.14.\npython = "3.11"\n'
 
 
 def _rust_layout(repo: Path, root: Path) -> Layout | None:
