@@ -491,11 +491,11 @@ fn sources_of_two_languages_pass_only_for_the_one_builtin_use() {
             "UNKNOWN",
         ),
         (
-            "the use is outside",
+            "the use is outside, and the rule does not say which ecosystem it means",
             &["native.a"],
             rust("tempfile", External),
             typescript("lang", "py", "node:events", Builtin),
-            "FAIL",
+            "UNKNOWN",
         ),
     ] {
         let parts = [native, lang];
@@ -506,6 +506,14 @@ fn sources_of_two_languages_pass_only_for_the_one_builtin_use() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+    let mut scope = scope_rule("events", &["native.a"]);
+    scope["ecosystem"] = json!({"standard": "typescript"});
+    let parts = [
+        rust("tempfile", External),
+        typescript("lang", "py", "node:events", Builtin),
+    ];
+    let (word, holds) = judge_rules(vec![scope], "SCOPE", node("py"), node("rs"), &parts);
+    assert_eq!(word, "FAIL", "{holds:?}");
 }
 
 /// Review row `x5` (probe 11): sources of Python and TypeScript, and only npm uses `foo`, inside

@@ -64,9 +64,8 @@ def test_a_rust_module_below_an_external_crate_is_unknown(
     release_core: Path, tmp_path: Path
 ) -> None:
     app = (
-        "extern crate alloc;\n"
         "use std::process::Command;\n"
-        "pub fn run(a: &mut u8, b: &mut u8, _: &alloc::collections::BTreeMap<u8, u8>) {\n"
+        "pub fn run(a: &mut u8, b: &mut u8) {\n"
         '    let _ = Command::new("true").status();\n'
         "    core::mem::swap(a, b);\n"
         "    leaf_long::inner::go();\n"
@@ -84,7 +83,6 @@ def test_a_rust_module_below_an_external_crate_is_unknown(
         (ban(used, "std.process", target_match="exact"), "UNKNOWN"),
         (ban(used, "std.proces_typo"), "UNKNOWN"),
         (ban(used, "core.mem"), "UNKNOWN"),
-        (ban(used, "alloc.collections"), "UNKNOWN"),
         (ban(used, "leaf_long.inner"), "UNKNOWN"),
         # The evidence holds the name of the crate, not the name that the manifest gives it.
         (ban(used, "outer.inner"), "UNKNOWN"),
@@ -106,6 +104,19 @@ def test_a_rust_module_below_an_external_crate_is_unknown(
         **crate("leaf-long"),
         **crate("outer"),
     }
+    root = repository(tmp_path, release_core, files, rules=tuple(r for r, _ in expected))
+    check(validate(root), expected)
+
+
+@pytest.mark.skipif(shutil.which("cargo") is None, reason="the compiler facts need cargo")
+def test_a_module_below_the_alloc_crate_is_unknown(release_core: Path, tmp_path: Path) -> None:
+    # Its own fixture: `extern crate alloc` gives a coverage gap, and the gap holds every PASS.
+    app = "extern crate alloc;\npub fn run(_: &alloc::collections::BTreeMap<u8, u8>) {}\n"
+    expected = [
+        (ban("native.app", "alloc.collections"), "UNKNOWN"),
+        (ban("native.app", "alloc"), "FAIL"),
+    ]
+    files = {"crates/app/src/lib.rs": app}
     root = repository(tmp_path, release_core, files, rules=tuple(r for r, _ in expected))
     check(validate(root), expected)
 
