@@ -351,7 +351,8 @@ values of the field (for example `"cargo", "pypi"`), and names the field `ecosys
 make the rule exact. A rule whose sources have two languages names one library when only one
 ecosystem uses the name and the sources include that ecosystem. Then it governs that library.
 
-A rule on a name outside the project reads PASS only when the evidence can show that name (#3088).
+A rule on a name outside the project is UNKNOWN when an observed import can reach that name without
+naming it (#3088).
 This applies to `external_dependency_scope`, to `forbidden_dependency` with
 `target_kind: "import_namespace"`, and to a `module` target that no scanned module matches.
 
@@ -359,6 +360,7 @@ This applies to `external_dependency_scope`, to `forbidden_dependency` with
 |---|---|---|
 | The target or a part of it | `from os import path` / `os.path` | FAIL outside the allowed sources |
 | A module or package above the target | `import os` / `os.path`; crate `std` / `std.process`; `lib` / `lib/deep` | UNKNOWN |
+| Another part, and it binds a module above the target | `import os.path` / `os.system` | UNKNOWN |
 | A built-in name that resolves to a package or a project file | npm `events` / `node:events` | UNKNOWN |
 | Something else | `serde` / `tokio` | no effect on PASS |
 

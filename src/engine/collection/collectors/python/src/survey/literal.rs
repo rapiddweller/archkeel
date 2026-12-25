@@ -19,8 +19,8 @@ pub(super) struct Load {
     pub range: TextRange,
     pub target: String,
     pub fixed: bool,
-    /// The call returns the module object, so a use of the result can write the module.
-    pub returns_module: bool,
+    /// The module object that the call returns: a use of the result can write that module.
+    pub returned: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

@@ -108,6 +108,29 @@ def test_a_rust_module_below_an_external_crate_is_unknown(
     check(validate(root), expected)
 
 
+@pytest.mark.skipif(shutil.which("cargo") is None, reason="the compiler facts need cargo")
+def test_the_coverage_gap_of_an_extern_crate_holds_each_pass(
+    release_core: Path, tmp_path: Path
+) -> None:
+    # `extern crate alloc` gives a coverage gap, and the gap holds each rule without a violation. So
+    # the case has its own fixture: in the fixture above it turned four PASS controls into UNKNOWN.
+    app = "extern crate alloc;\npub fn run(_: &alloc::collections::BTreeMap<u8, u8>) {}\n"
+    expected = {
+        ("native.app", "alloc.collections"): "UNKNOWN",
+        ("native.app", "alloc"): "FAIL",
+        ("native.app", "tokio"): "UNKNOWN",
+        ("native.base_crate", "tokio"): "UNKNOWN",
+    }
+    rules = {names: ban(*names) for names in expected}
+    files = {"crates/app/src/lib.rs": app}
+    result = validate(repository(tmp_path, release_core, files, rules=tuple(rules.values())))
+    found, reasons = statuses(result), result["frame"]["explained"]
+    for names, status in expected.items():
+        name = rules[names]["id"]
+        assert found[name] == status, (name, reasons.get(name))
+        assert status == "FAIL" or "1 coverage gap" in reasons[name], (name, reasons[name])
+
+
 def test_a_file_below_an_npm_package_is_unknown(
     release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -179,6 +202,9 @@ def test_a_python_import_names_its_target_in_two_parts(
         "src/app/star.py": "from os import *\n",
         "src/app/other.py": "from os import getcwd\nJ = getcwd\n",
         "src/app/quiet.py": "J = 1\n",
+        "src/app/dotted.py": "import os.path\nos.system('x')\n",
+        "src/app/alias.py": "import os.path as q\nJ = q.join\n",
+        "src/app/system.py": "from os import system\n",
     }
     expected = [
         (ban("app.whole", "os.path"), "UNKNOWN"),
@@ -188,10 +214,64 @@ def test_a_python_import_names_its_target_in_two_parts(
         (ban("app.quiet", "os.path"), "PASS"),
         (ban("app.whole", "os"), "FAIL"),
         (ban("app.whole", "tokoi"), "PASS"),
+        (ban("app.dotted", "os.path"), "FAIL"),
+        (ban("app.alias", "os.system"), "PASS"),
+        (ban("app.system", "os.system"), "FAIL"),
     ]
     root = project(tmp_path, "python", files, rules=[r for r, _ in expected])
     monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
     check(run("validate", "--root", str(root))[1], expected)
+
+
+@pytest.mark.parametrize(
+    "text", ["import os.path\nos.system('x')\n", "J = __import__('os.path')\n"]
+)
+def test_a_python_import_opens_the_module_that_it_binds(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, text: str
+) -> None:
+    system = ban("app.dotted", "os.system")
+    files: dict[str, str | bytes] = {"src/app/__init__.py": "", "src/app/dotted.py": text}
+    root = project(tmp_path, "python", files, rules=[system])
+    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
+    result = run("validate", "--root", str(root))[1]
+    assert statuses(result)[system["id"]] == "UNKNOWN"
+    assert "binds a module above" in result["frame"]["explained"][system["id"]]
+
+
+def test_a_written_load_of_a_node_builtin_is_an_import_or_a_gap(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    options = {"module": "nodenext", "moduleResolution": "nodenext", "strict": True, "types": []}
+    declared, call = "declare const process: any;\n", "process.getBuiltinModule('events');"
+    cases = {
+        "global": (f"{declared}process.getBuiltinModule('events');", "FAIL"),
+        "default": (f"import process from 'node:process';\n{call}", "UNKNOWN"),
+        "namespace": (f"import * as process from 'node:process';\n{call}", "UNKNOWN"),
+        "function": (
+            "import { getBuiltinModule } from 'node:process';\ngetBuiltinModule('events');",
+            "UNKNOWN",
+        ),
+        "parameter": (f"export function f(process: any) {{ {call} }}", "UNKNOWN"),
+        "other name": ("declare const foo: any;\nfoo.getBuiltinModule('x');", "PASS"),
+        "clean": (f"{declared}const {{ env }} = process;\nprocess.exit(1);", "PASS"),
+    }
+    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
+    for name, (text, expected) in cases.items():
+        files: dict[str, str | bytes] = {
+            "tsconfig.json": json.dumps({"compilerOptions": options, "include": ["src"]}),
+            "package.json": json.dumps({"name": "fixture", "type": "module"}),
+            "src/inside.ts": 'import "node:events";\nexport const y = 1;\n',
+            "src/outside.ts": f"{text}\nexport const y = 1;\n",
+        }
+        scope = rule(
+            "SCOPE",
+            "external_dependency_scope",
+            dependency="events",
+            allowed_sources=["app.src.inside_x2e_ts"],
+        )
+        root = project(tmp_path / name, "typescript", files, rules=[scope])
+        result = run("validate", "--root", str(root))[1]
+        assert statuses(result)["SCOPE"] == expected, (name, result["frame"]["explained"])
 
 
 def test_a_node_builtin_is_one_module_in_each_written_form(
@@ -217,5 +297,25 @@ def test_a_node_builtin_is_one_module_in_each_written_form(
         (ban(tested, "test"), "PASS"),
     ]
     root = project(tmp_path, "typescript", files, rules=[r for r, _ in expected])
+    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
+    check(run("validate", "--root", str(root))[1], expected)
+
+
+def test_a_dart_prefix_with_the_name_of_the_package_binds_only_the_library(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The prefix `path` is no module above `path.path`: the file cannot use `path.style`.
+    files: dict[str, str | bytes] = {
+        "pubspec.yaml": "name: shop\ndependencies:\n  path: ^1.9.0\n",
+        "lib/a.dart": "import 'package:path/path.dart' as path;\nfinal j = path.join('a', 'b');\n",
+        "lib/b.dart": "import 'dart:io' as dart;\nfinal j = dart.exitCode;\n",
+    }
+    expected = [
+        (ban("shop.a", "path.style"), "PASS"),
+        (ban("shop.a", "path.path"), "FAIL"),
+        (ban("shop.b", "dart.async"), "PASS"),
+        (ban("shop.b", "dart.io"), "FAIL"),
+    ]
+    root = project(tmp_path, "dart", files, rules=[r for r, _ in expected])
     monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
     check(run("validate", "--root", str(root))[1], expected)

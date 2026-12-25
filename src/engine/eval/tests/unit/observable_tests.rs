@@ -222,6 +222,99 @@ fn an_import_that_the_rule_does_not_judge_holds_nothing() {
     assert_eq!(word(allowed, &PYTHON_PART, os), "PASS");
 }
 
+/// State the bound name and the bound module of the import record `id`.
+fn state_binding(reply: &mut Reply, id: &str, binding: &str, stated: Option<&str>) {
+    for section in &mut reply.facts.sections {
+        let archkeel_facts::Section::Imports(records) = section else {
+            continue;
+        };
+        for record in records.iter_mut().filter(|r| r.id.as_str() == id) {
+            let data = record.import_mut();
+            data.binding = Some(binding.to_owned());
+            data.bound_module = stated.map(ModuleName::new);
+        }
+    }
+}
+
+/// `import os.path` binds `os`, so `os.system` is in reach. `import os.path as q` binds the target.
+#[test]
+fn an_import_that_binds_a_module_above_its_target_opens_that_module() {
+    let mut wrong = Vec::new();
+    for (stated, binding, target, expected) in [
+        (Some("os"), "os", "os.system", "UNKNOWN"),
+        (Some("os.path"), "q", "os.system", "PASS"),
+        // The alias has the name of the parent, and the producer states the target.
+        (Some("os.path"), "os", "os.system", "PASS"),
+        // A reply that lost the statement never gives a stronger verdict.
+        (None, "os", "os.system", "UNKNOWN"),
+        (None, "q", "os.system", "PASS"),
+        (Some("os"), "os", "os.path", "FAIL"),
+        (Some("os"), "os", "os", "FAIL"),
+        (Some("os"), "os", "osx.system", "PASS"),
+    ] {
+        let mut reply = reply_with(&[("pyapp.a", target, None), ("pyapp.b", "os.path", None)]);
+        state_binding(&mut reply, "IMP-1", binding, stated);
+        for rule in [
+            ban("pyapp.b", target, "import_namespace"),
+            scope_rule(target, &["pyapp.a"]),
+        ] {
+            let judged = judge_reply(rule, reply.clone(), &PYTHON_PART);
+            let cause = "binds a module above";
+            let explained = judged.1.iter().any(|hold| hold.contains(cause));
+            if judged.0 != expected || (expected == "UNKNOWN") != explained {
+                wrong.push(format!(
+                    "{stated:?} {binding} / {target}: {judged:?}, {expected}"
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// The npm package `foo.bar` is no part of npm `foo`. It says nothing about Python `import foo`.
+#[test]
+fn a_dotted_package_closes_no_import_of_another_ecosystem() {
+    let npm = |namespace, dir, imports| StdPart {
+        namespace,
+        dir,
+        imports,
+        ..NPM_PART
+    };
+    let mut wrong = Vec::new();
+    for (ecosystem, expected) in [(None, "UNKNOWN"), (Some("npm"), "PASS")] {
+        let inside = npm("other", "rs", "foo.bar");
+        let python = StdPart {
+            imports: "foo",
+            form: Form::Builtin,
+            ..PYTHON_PART
+        };
+        let mut scope = scope_rule("foo.bar", &["other.a"]);
+        if let Some(ecosystem) = ecosystem {
+            scope["ecosystem"] = json!(ecosystem);
+        }
+        let judged = judge_rules(
+            vec![scope],
+            "SCOPE",
+            node("py"),
+            node("rs"),
+            &[python, inside],
+        );
+        if judged.0 != expected {
+            wrong.push(format!(
+                "python {ecosystem:?}: {judged:?}, expected {expected}"
+            ));
+        }
+    }
+    // Control: npm `foo` beside npm `foo.bar`.
+    let parts = [npm("lang", "py", "foo"), npm("other", "rs", "foo.bar")];
+    let scope = scope_rule("foo.bar", &["other.a"]);
+    let judged = judge_rules(vec![scope], "SCOPE", node("py"), node("rs"), &parts);
+    if judged.0 != "PASS" {
+        wrong.push(format!("npm: {judged:?}, expected PASS"));
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 /// The name of the import is the banned module, so its own names are not in the evidence.
 #[test]
 fn a_banned_symbol_of_an_imported_module_stays_open() {

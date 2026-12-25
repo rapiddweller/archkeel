@@ -61,6 +61,9 @@ facts_data! {
         /// first. An installed package can take such a name, so other targets have names too (#3088).
         /// Absent when the producer does not state them: no JSON reply does. Empty for no such module.
         [live never] builtin_names: Option<Vec<String>>,
+        /// The module object that a whole-module import gives to the source, when the producer states
+        /// it. It can be a parent of the target: `import os.path` gives `os` (#3088).
+        [live never] bound_module: Option<ModuleName>,
         /// Whether a literal export list covers the written name. Absent for an unread list.
         [live never] written_exposure: Option<bool>,
         /// `false` when the collector proves only the first hops of `reexport_chain`: a later
@@ -147,6 +150,7 @@ impl ImportData {
             written_binding: None,
             binding_operation: None,
             builtin_names: None,
+            bound_module: None,
             written_exposure: None,
             published_as: None,
             other_crate: None,

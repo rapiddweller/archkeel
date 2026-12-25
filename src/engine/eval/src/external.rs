@@ -105,10 +105,17 @@ impl<'a> Named<'a> {
                 Relation::Apart => {}
             }
         }
-        // A typed package of exactly this name is no part of a package with a shorter name.
-        if (candidates.iter()).any(|import| matches!(import.resolved(), Resolved::External(_))) {
-            possible.retain(|(_, open)| *open != Open::EndsAbove);
+        // A typed package of exactly this name is no part of a package with a shorter name. It says
+        // nothing about a package of another ecosystem (#3055).
+        let mut typed = Vec::new();
+        for import in (candidates.iter()).filter(|i| matches!(i.resolved(), Resolved::External(_)))
+        {
+            add(&mut typed, family_of(model, import));
         }
+        possible.retain(|(import, open)| {
+            *open != Open::EndsAbove
+                || family_of(model, import).is_none_or(|family| !typed.contains(&family))
+        });
         for import in &candidates {
             let ecosystem = library_of(model, import).map(|library| library.ecosystem());
             let evidence = import.evidence().first().map(String::as_str);
@@ -173,7 +180,7 @@ impl<'a> Named<'a> {
     fn open_imports(&self, model: &Model) -> Vec<(&'a Import, Open)> {
         let reads = |import: &Import, open: Open| {
             let library = match open {
-                Open::EndsAbove => library_of(model, import),
+                Open::EndsAbove | Open::BindsAbove => library_of(model, import),
                 Open::TakenName | Open::NamesAbsent => builtin_of(model, import, self.dependency),
             };
             library.is_some_and(|library| self.named.is_none() || self.admits(&library))
@@ -268,6 +275,11 @@ fn library_of(model: &Model, import: &Import) -> Option<Library> {
         .library(import.source_module(), name, import.resolved())
 }
 
+/// The package ecosystem of the library that the import names.
+fn family_of(model: &Model, import: &Import) -> Option<Ecosystem> {
+    library_of(model, import).map(|library| library.ecosystem().family())
+}
+
 fn named_by<'m>(model: &Model, named: &Named<'m>) -> Vec<&'m Import> {
     (named.candidates.iter().copied())
         .filter(|import| named.names(model, import))
@@ -304,12 +316,13 @@ pub(crate) fn dependency_named(
     Ok(())
 }
 
-/// The violations of an `external_dependency_scope` rule.
+/// The violations of an `external_dependency_scope` rule, and the holds for uses that the evidence
+/// leaves open. `scope_order` places these holds after the holds on the evidence itself.
 pub(crate) fn dependency_scope(
     id: &str,
     rule: &ExternalDependencyScope,
     model: &Model,
-) -> (Check, Vec<UnusedAllowance>) {
+) -> (Check, Vec<Reason>, Vec<UnusedAllowance>) {
     let named = Named::of(model, rule);
     let allowed = |source: &str| {
         rule.allowed_sources()
@@ -351,10 +364,9 @@ pub(crate) fn dependency_scope(
         .filter(|(import, _)| !allowed(import.source_module()))
         .map(|(_, open)| *open)
         .collect();
-    let holds = (named.hold(model).into_iter())
-        .chain(outside.into_iter().map(Open::reason))
-        .collect();
-    (Check { violations, holds }, unused)
+    let holds = named.hold(model).into_iter().collect();
+    let open = outside.into_iter().map(Open::reason).collect();
+    (Check { violations, holds }, open, unused)
 }
 
 /// The violations of a `complete_external_scope` rule.

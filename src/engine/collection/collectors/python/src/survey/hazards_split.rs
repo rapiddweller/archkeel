@@ -101,7 +101,7 @@ pub(super) fn split(
                         range: site.range,
                         target: site.detail,
                         fixed: false,
-                        returns_module: false,
+                        returned: None,
                     },
                 ));
                 continue;
@@ -112,7 +112,8 @@ pub(super) fn split(
                     Loader::ImportModule => &site.detail,
                     Loader::DunderImport => super::binders::first_part(&site.detail),
                 };
-                import.loads.insert(site.range, returned.to_owned());
+                let returned = returned.to_owned();
+                import.loads.insert(site.range, returned.clone());
                 literals.push((
                     index,
                     Load {
@@ -120,7 +121,7 @@ pub(super) fn split(
                         range: site.range,
                         target: site.detail,
                         fixed: true,
-                        returns_module: true,
+                        returned: Some(returned),
                     },
                 ));
                 continue;

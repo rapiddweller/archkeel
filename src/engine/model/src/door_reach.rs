@@ -18,6 +18,7 @@ use archkeel_contract::TrojanHorseReach as Declaration;
 use archkeel_facts::data::{GapEffect, TrojanHorseForm};
 use archkeel_facts::envelope::{Facts, FileFact};
 use archkeel_facts::ids::ModuleName;
+use archkeel_facts::profile_traits::AnalysisCapabilities;
 use archkeel_facts::reason::GapKind;
 use archkeel_facts::vocab::SiteNamespace;
 
@@ -317,7 +318,12 @@ impl<'f> ReachEvidence<'f> {
         settings: &Settings,
         covered: Vec<String>,
     ) -> Result<(Applied, Vec<Import>), TrojanHorseProblem> {
-        let (mut assigned, imports) = apply(declaration, site, &self.files, settings)?;
+        let (mut assigned, imports) = apply(
+            declaration,
+            site,
+            &self.files,
+            (settings, self.facts.analysis_capabilities()),
+        )?;
         assigned.covered = covered;
         Ok((assigned, imports))
     }
@@ -328,7 +334,7 @@ fn apply(
     declaration: &Declaration,
     horse: &TrojanHorse<'_>,
     files: &HashMap<&str, &FileFact>,
-    settings: &Settings,
+    (settings, analysis): (&Settings, AnalysisCapabilities),
 ) -> Result<(Applied, Vec<Import>), TrojanHorseProblem> {
     let mut changed = Vec::new();
     for prefix in declaration.changes() {
@@ -346,7 +352,8 @@ fn apply(
         .get(horse.module)
         .map_or("", |file| file.package.as_str());
     let edge = |target, package, resolved| {
-        declared(declaration, horse, (source, target, package), resolved)
+        let ends = (source, target, package);
+        declared(declaration, horse, ends, resolved, analysis)
     };
     let mut imports = Vec::new();
     for prefix in declaration.loads().iter().flatten() {

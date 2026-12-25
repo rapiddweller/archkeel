@@ -182,6 +182,7 @@
             "selected_impl",
             "written_name",
             "observed_name",
+            "bound_module",
             "builtin_names"
           ]
         },
@@ -1363,6 +1364,9 @@
         },
         {
           "name": "observed_name"
+        },
+        {
+          "name": "bound_module"
         },
         {
           "name": "builtin_names"

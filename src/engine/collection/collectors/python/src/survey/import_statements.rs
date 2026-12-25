@@ -69,7 +69,7 @@ pub(in crate::survey) fn literal_records(
             target: &load.target,
             symbol: None,
             binding: None,
-            bound_module: None,
+            bound_module: load.returned.as_deref(),
             level: 0,
             attribute: false,
         };
@@ -255,6 +255,7 @@ impl Collector<'_, '_> {
             symbol: b.symbol.map(str::to_owned),
             binding: b.binding.map(str::to_owned),
             symbols_known: true,
+            bound_module: b.bound_module.map(ModuleName::new),
             specifier: None,
             type_only: None,
             binding_operation: b

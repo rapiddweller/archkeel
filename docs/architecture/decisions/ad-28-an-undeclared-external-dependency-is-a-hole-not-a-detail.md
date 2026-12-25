@@ -23,7 +23,7 @@ The list can only turn a PASS into UNKNOWN. It does not change the ecosystem of 
 of such a language without the list holds every rule that can read it. The hold applies only to a
 part whose package ecosystem the rule can read. Matching the written forms is #3087.
 
-Draft amendment (#3088); the owner decides it. It replaces the hold of #3085. The TypeScript collector
+Amendment (#3088), approved (owner, 25 December 2026). It replaces the hold of #3085. The TypeScript collector
 states one canonical name for a proven built-in and each written name (`ImportData::builtin_names`), so
 a rule reads each form. The facts field `builtin_modules` is removed. An import that writes a built-in name
 and resolves to a package or a project file keeps a rule on the built-in module UNKNOWN.

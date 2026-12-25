@@ -1142,6 +1142,7 @@
             "symbol_visibility",
             "binding_operation",
             "builtin_names",
+            "bound_module",
             "withheld",
             "statement"
           ]
@@ -4599,6 +4600,12 @@
             "optional": {
               "list": "text"
             }
+          }
+        },
+        {
+          "name": "bound_module",
+          "type": {
+            "optional": "ModuleName"
           }
         }
       ]

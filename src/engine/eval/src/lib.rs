@@ -326,7 +326,8 @@ fn outcome(
             check
         }
         Rule::ExternalDependencyScope(rule) => {
-            let (check, unused) = external::dependency_scope(id, rule, model);
+            let (check, open, unused) = external::dependency_scope(id, rule, model);
+            assessed_holds = Some(open);
             unused_allowances = unused;
             check
         }

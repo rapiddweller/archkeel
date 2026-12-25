@@ -29,6 +29,8 @@ pub(crate) enum Relation {
 pub(crate) enum Open {
     /// The import ends above the target.
     EndsAbove,
+    /// The import names another part, and it also gives the source a module above the target.
+    BindsAbove,
     /// The import writes the name of a built-in module and resolves to something else.
     TakenName,
     /// The evidence does not state the written names of the built-in module of the import.
@@ -41,6 +43,10 @@ impl Open {
             Self::EndsAbove => {
                 "an import ends at a module or package above the target; the evidence does not \
                  show which part of it the source uses"
+            }
+            Self::BindsAbove => {
+                "an import also binds a module above its own target; the evidence does not show \
+                 which other part of that module the source uses"
             }
             Self::TakenName => {
                 "an import writes the name of a built-in module and resolves to a package or a \
@@ -111,6 +117,11 @@ impl<'a> Target<'a> {
             Some(ObservedName::Package(name)) if self.below(name) => {
                 Relation::Possible(Open::EndsAbove)
             }
+            Some(ObservedName::Package(_))
+                if import.bound_module().is_some_and(|n| self.reached(n)) =>
+            {
+                Relation::Possible(Open::BindsAbove)
+            }
             Some(ObservedName::Builtin) if forms().any(|name| self.holds(name)) => Relation::Inside,
             Some(ObservedName::Builtin)
                 if self.below(import.target_module()) || forms().any(|name| self.below(name)) =>
@@ -136,6 +147,11 @@ impl<'a> Target<'a> {
     fn holds(self, name: &str) -> bool {
         self.names.matches(name)
             || matches!(self.names, Selection::Prefix(target) if is_below(name, target))
+    }
+
+    /// True when a source that has the module `name` can use the target.
+    fn reached(self, name: &str) -> bool {
+        self.names.matches(name) || self.below(name)
     }
 
     /// True when the target is a part of `name`.

@@ -9,6 +9,7 @@ use std::collections::BTreeSet;
 
 use archkeel_facts::data::ImportData;
 use archkeel_facts::envelope::{Facts, Target};
+use archkeel_facts::ids::ModuleName;
 use archkeel_facts::profile_traits::{AnalysisCapabilities, TargetMarks};
 
 use super::{resolution, Import, Resolved};
@@ -29,22 +30,34 @@ pub enum ObservedName<'a> {
 pub(crate) struct Naming {
     /// The path of an import that a profile reads by its module, with the imported name.
     path: Option<String>,
+    /// The module above the target that the import gives to the source (`import os.path` gives `os`).
+    bound: Option<String>,
     /// Each written name of the built-in module that the import can load. `None` when the evidence
     /// does not state them and the language writes such a module in several forms.
     builtin: Option<Vec<String>>,
 }
 
-/// An import of a language with one written form of a built-in module: it has no other name.
-impl Default for Naming {
-    fn default() -> Self {
+// No `Default`: each place that makes an import states what its evidence knows about other names.
+impl Naming {
+    /// The language of the import writes a built-in module in one form: there is no other name.
+    pub(crate) fn one_form() -> Self {
         Self {
             path: None,
+            bound: None,
             builtin: Some(Vec::new()),
         }
     }
-}
 
-impl Naming {
+    /// An import that a declaration supplies. The declaration states one name. A project file has no
+    /// other name. For another target the other written forms are absent, not empty.
+    pub(crate) fn declared(resolved: &Resolved, analysis: AnalysisCapabilities) -> Self {
+        let known = *resolved == Resolved::Local || !analysis.several_builtin_forms;
+        Self {
+            builtin: known.then(Vec::new),
+            ..Self::one_form()
+        }
+    }
+
     pub(crate) fn of(
         data: &ImportData,
         target: Option<&Target>,
@@ -57,6 +70,7 @@ impl Naming {
         );
         Self {
             path: (outside && !typed).then(|| path(data)),
+            bound: (outside && !typed).then(|| bound_above(data)).flatten(),
             builtin: (data.builtin_names.clone())
                 .or_else(|| (!analysis.several_builtin_forms).then(Vec::new)),
         }
@@ -72,6 +86,18 @@ fn path(data: &ImportData) -> String {
     }
 }
 
+/// The module above the target that the import gives to the source. A reply that lost
+/// `bound_module` still has the bound name, which can only add such a module.
+fn bound_above(data: &ImportData) -> Option<String> {
+    if data.symbol.is_some() {
+        return None;
+    }
+    let stated = data.bound_module.as_ref().map(ModuleName::as_str);
+    let bound = stated.or(data.binding.as_deref())?;
+    let rest = data.target_module.as_str().strip_prefix(bound)?;
+    rest.starts_with('.').then(|| bound.to_owned())
+}
+
 impl Import {
     /// The target outside the project, as far as the evidence names it. `None` for a target in the
     /// scanned tree.
@@ -84,6 +110,12 @@ impl Import {
             Resolved::Builtin => Some(ObservedName::Builtin),
             Resolved::Local => self.naming.path.as_deref().map(ObservedName::Package),
         }
+    }
+
+    /// The module above the target that the import gives to the source: the source can use each part
+    /// of it, although the import names only the target.
+    pub fn bound_module(&self) -> Option<&str> {
+        self.naming.bound.as_deref()
     }
 
     /// Each written name of the built-in module that the import can load, the canonical name
@@ -127,3 +159,7 @@ pub(crate) fn builtins(
     }
     names.into_iter().collect()
 }
+
+#[cfg(test)]
+#[path = "../../tests/unit/observed_name_tests.rs"]
+mod tests;

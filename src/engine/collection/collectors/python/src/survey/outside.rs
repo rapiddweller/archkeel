@@ -164,7 +164,7 @@ impl Outside {
             &self.shadows,
         );
         // A resource anchor imports its package like a written import and hands out no module.
-        for (index, load) in literals.iter().filter(|(_, load)| load.returns_module) {
+        for (index, load) in literals.iter().filter(|(_, load)| load.returned.is_some()) {
             let hit = reached(&load.target, &names);
             let module = &self.modules[*index];
             self.withheld.extend(site_of(
