@@ -406,6 +406,22 @@ fn lost_builtin_names_never_make_a_verdict_stronger() {
     assert!(weaker >= 2, "{weaker}");
 }
 
+/// Name each target as an older producer does: the written form, not the canonical name.
+fn name_targets(reply: &mut archkeel_facts::envelope::Reply, written: &str) {
+    for target in &mut reply.facts.imports {
+        if let archkeel_facts::envelope::Target::Builtin { name, .. } = target {
+            *name = written.to_owned();
+        }
+    }
+    for section in &mut reply.facts.sections {
+        if let archkeel_facts::Section::Imports(records) = section {
+            for record in records {
+                record.import_mut().target_module = ModuleName::new(written);
+            }
+        }
+    }
+}
+
 /// The rule names `events`; the import outside writes `node:events` and states no names.
 #[test]
 fn a_builtin_outside_without_its_names_is_never_a_pass() {
@@ -415,19 +431,7 @@ fn a_builtin_outside_without_its_names_is_never_a_pass() {
     for (written, form) in [("node:events", Builtin), ("alias", External)] {
         let outside = typescript("other", "rs", written, form);
         let mut reply = without_names(&outside);
-        // The target as an older producer states it: the written form, not the canonical name.
-        for target in &mut reply.facts.imports {
-            if let archkeel_facts::envelope::Target::Builtin { name, .. } = target {
-                *name = written.to_owned();
-            }
-        }
-        for section in &mut reply.facts.sections {
-            if let archkeel_facts::Section::Imports(records) = section {
-                for record in records {
-                    record.import_mut().target_module = ModuleName::new(written);
-                }
-            }
-        }
+        name_targets(&mut reply, written);
         let scope = json!([scope_rule("events", &["lang.a"])]);
         let replies = vec![(std_reply(&inside), &inside), (reply.clone(), &outside)];
         let (word, holds) = observable_tests::judge_replies(scope, "SCOPE", replies);
