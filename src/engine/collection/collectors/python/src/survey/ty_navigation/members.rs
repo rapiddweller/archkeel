@@ -12,12 +12,11 @@ use ruff_db::files::system_path_to_file;
 use ruff_db::system::SystemPath;
 use ruff_python_ast::helpers::any_over_body;
 use ruff_python_ast::{Expr, Stmt, StmtClassDef};
-use ty_ide::{goto_definition, NavigationTargets};
+use ty_ide::{goto_definition, NavigationTarget, NavigationTargets};
 use ty_project::{ProjectDatabase, SemanticDb};
 use ty_text_size::TextSize as TyTextSize;
 
 use super::checks::{first_param, has_decorator, receives_class, span_key, SelfParam, SpanKey};
-use super::target_span;
 use crate::module::{plain_name, Module};
 
 pub(super) const PATH: &str = "/repo/archkeel_members_.py";
@@ -81,7 +80,11 @@ impl<'a> Questions<'a> {
     }
 
     /// Leaves out a class whose name gives another declaration in the generated file.
-    pub(super) fn answers(self, db: &ProjectDatabase, root: &SystemPath) -> Answers<'a> {
+    pub(super) fn answers<'d>(
+        self,
+        db: &'d ProjectDatabase,
+        span: impl Fn(&NavigationTarget) -> Option<SpanKey<'d>>,
+    ) -> Answers<'a> {
         let mut answers = Answers::new();
         let Ok(file) = system_path_to_file(db, SystemPath::new(PATH)) else {
             return answers;
@@ -93,9 +96,7 @@ impl<'a> Questions<'a> {
         };
         for asked in self.asked {
             let mut named = targets(asked.named).into_iter().flatten();
-            let class = named
-                .next()
-                .and_then(|target| target_span(db, root, &target));
+            let class = named.next().and_then(|target| span(&target));
             if class != Some(asked.class) || named.next().is_some() {
                 continue;
             }

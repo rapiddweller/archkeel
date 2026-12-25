@@ -39,8 +39,9 @@ A write with a computed name does not close the link. `__new__`, `__getattr__`, 
 The same check covers a nested class that a method names through its own object (`self.Inner()`).
 It does not cover a nested class that a call names through the class (`Box.Inner()`, `cls.Inner()`,
 `type(self).Inner()`) or through another object (`x.Inner()`): these calls link to the written class.
-A constructor is a target only if the call writes its name (`super().__init__()`). `Box()`, `self.Inner()` and
-`self.kind()` name a class, so the link never goes to `__init__` or `__new__` (#3108, #2933).
+A constructor that the call writes is a target (`super().__init__()`). An unwritten `__init__` is a target only if `ty`
+gives nothing else: `self.__class__()`, `self.kind()`. Next to its class, link the class only: `Box()`, `self.Inner()` (#3108).
+An unwritten `__new__` is no target, because `__init__` can run too (#2933).
 
 For `self.run()` and `cls.run()`, the target comes from one generated in-memory file, not from the call. At the call,
 `ty` names no target in a branch that it holds for dead, such as the `else` of `if hasattr(self, "x")`. The file imports each

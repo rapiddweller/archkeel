@@ -182,20 +182,36 @@ class Box:
     assert_eq!(links, ["self.match -> Match.__call__"]);
 }
 
-#[test]
-fn a_constructor_links_only_if_the_call_writes_its_name() {
-    let links = own_links(
+/// `Box.copy` and `Box.make` do not write the constructor that runs.
+fn constructor_links(base: &str) -> Vec<String> {
+    let mut links = own_links(&format!(
         "class Base:
-    def __new__(cls): return object.__new__(cls)
-    def __init__(self): pass
+{base}    def __init__(self): pass
 class Item(Base): pass
 class Box(Base):
     kind = Item
-    def use(self): self.kind()
+    def copy(self): self.__class__()
+    def make(self): self.kind()
     def __init__(self): super().__init__()
-",
+"
+    ));
+    links.sort_unstable();
+    links
+}
+
+#[test]
+fn a_constructor_that_the_call_does_not_write_links_only_if_it_runs_alone() {
+    let written = "super().__init__ -> Base.__init__";
+    assert_eq!(
+        constructor_links(""),
+        [
+            "self.__class__ -> Box.__init__",
+            "self.kind -> Base.__init__",
+            written
+        ]
     );
-    assert_eq!(links, ["super().__init__ -> Base.__init__"]);
+    let new = "    def __new__(cls): return object.__new__(cls)\n";
+    assert_eq!(constructor_links(new), [written]);
 }
 
 #[test]

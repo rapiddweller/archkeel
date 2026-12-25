@@ -75,7 +75,7 @@ pub(super) fn collect(
         decls.self_params,
     );
     let proven = proven_direct_calls(index);
-    let members = questions.answers(&db, root);
+    let members = questions.answers(&db, |target| target_span(&db, root, target));
     let ctx = CollectContext {
         db: &db,
         root,
@@ -140,10 +140,9 @@ fn collect_module(
         else {
             continue;
         };
-        let own = receiver
-            .as_ref()
-            .and_then(|recv| self_param(ctx, file, recv));
-        let found = match receiver.as_ref().zip(own) {
+        let written = receiver.as_ref();
+        let own = written.and_then(|recv| self_param(ctx, file, recv));
+        let found = match written.zip(own) {
             Some((recv, own)) => ctx.members.get(&(own, recv.method.clone())).cloned(),
             None => goto_definition(ctx.db, program_file, TyTextSize::new(callee))
                 .map(|found| found.value),
@@ -162,8 +161,7 @@ fn collect_module(
             }
         }
         for &target_sym in &resolved {
-            let written = receiver.as_ref();
-            if !constructs(target_sym, written)
+            if !constructs(target_sym, resolved.len() == 1, written)
                 && receiver_permits(
                     ctx,
                     file,
@@ -191,12 +189,12 @@ fn unrecorded_local_target(ctx: &CollectContext<'_>, file: File, callee: u32) ->
     })
 }
 
-/// True for a constructor that the call does not write: such a call names a class.
-fn constructs(target: &Record<SymbolFact>, receiver: Option<&ReceiverSite>) -> bool {
+/// True for a constructor that the call does not write and that is not all that runs.
+fn constructs(target: &Record<SymbolFact>, alone: bool, receiver: Option<&ReceiverSite>) -> bool {
     let SymbolFact::Method(method) = target.payload() else {
         return false;
     };
-    matches!(method.name.as_str(), "__init__" | "__new__")
+    (method.name == "__new__" || method.name == "__init__" && !alone)
         && receiver.is_none_or(|written| written.method != method.name)
 }
 

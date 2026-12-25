@@ -17,7 +17,7 @@ use ty_ide::goto_definition;
 use ty_project::{ProjectDatabase, SemanticDb};
 use ty_text_size::TextSize as TyTextSize;
 
-use super::checks::SpanKey;
+use super::checks::{span_key, SpanKey};
 use crate::module::{plain_name, Module};
 use crate::survey::bound::Bound;
 
@@ -44,7 +44,7 @@ pub(super) fn written_bodies<'a>(
             bodies.extend(classes.map(|class| &class.body));
             let bound = LazyCell::new(|| Bound::of(body));
             let functions = body.iter().filter_map(Stmt::as_function_def_stmt);
-            let spans = functions.map(|func| (name_span(module, func), func));
+            let spans = functions.map(|func| (span_key(&module.rel, &func.name), func));
             let kept = spans.filter(|(span, func)| {
                 decorated.contains_key(span)
                     && bound.sole(func.name.as_str(), func.start())
@@ -54,15 +54,6 @@ pub(super) fn written_bodies<'a>(
         }
     }
     written
-}
-
-fn name_span<'a>(module: &'a Module, func: &StmtFunctionDef) -> SpanKey<'a> {
-    let name = &func.name;
-    (
-        module.rel.as_str(),
-        name.start().to_usize(),
-        name.end().to_usize(),
-    )
 }
 
 /// The root name of the only decorator, and the offset of the name that it reads last.
