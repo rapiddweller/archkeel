@@ -201,8 +201,10 @@ claim about JVM package resolution. Neither example needs a project build.
 The [HTTP test](../tests/test_explorer_jvm_symbols.py) supplies a file limit,
 checks both links, then deletes the file and expects HTTP 409.
 
-The syntax profiles publish top-level classes and their direct methods.
-Kotlin also publishes top-level functions. Member coverage remains partial.
+The syntax profiles publish each named type, method and constructor, also in nested types
+([AD-4465](architecture/decisions/ad-4465-publish-written-jvm-calls.md)).
+Kotlin also publishes top-level functions. Fields, properties and enum entries keep a gap or stay
+out, so member coverage remains partial.
 For the code index, both profiles publish written calls without targets. A call names the
 published method or function around it. Calls change no rule verdict.
 Runtime windows and call targets are unsupported. A file limit can pass
@@ -221,7 +223,7 @@ identifier. If a gap can hide a second declaration in the target package,
 the import stays unresolved. An intact forbidden import proves FAIL even
 if another site is unknown.
 
-An unsupported symbol, such as an interface method, keeps its gap and
+An unsupported symbol, such as a method of an anonymous class, keeps its gap and
 location. The parser still visits the imports and references in that file.
 The gap affects checks that need the symbol. Parser recovery can leave
 the whole scope unknown.

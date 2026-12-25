@@ -18,7 +18,7 @@
       "through": [],
       "types": ["KotlinRequest", "Reply", "CollectorFailure"],
       "uses": [
-        {"type": "ClassKind", "members": ["Class"]}
+        {"type": "ClassKind", "members": ["Class", "Enum", "Protocol"]}
       ]
     },
     {
@@ -27,7 +27,7 @@
       "decided_by": "agent",
       "through": ["public.collect"],
       "uses": [
-        {"type": "Declaration", "members": ["Class", "Method", "Gap", "Function", "Call"]}
+        {"type": "Declaration", "members": ["Class", "Method", "Constructor", "Gap", "Function", "Call"]}
       ]
     }
   ],
@@ -53,7 +53,7 @@
       "kind": "enumeration",
       "name": "Declaration",
       "binding": "native.archkeel_kotlin_collector:Declaration",
-      "values": ["Class", "Interface", "Object", "Function", "TypeAlias", "Property", "EnumEntry"]
+      "values": ["Class", "Enum", "Interface", "Object", "Constructor", "Function", "TypeAlias", "Property", "EnumEntry"]
     },
     {
       "kind": "enumeration",

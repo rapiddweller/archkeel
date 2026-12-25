@@ -199,16 +199,114 @@ fn annotation_types_are_distinct_from_constructor_invocations() -> Result<(), Fa
     Ok(())
 }
 
-#[test]
-fn flat_inventory_does_not_attribute_companion_methods_to_a_class() {
-    let source = "class A {\n companion object {\n fun nested() = 0\n }\n fun direct() = 1\n}\nfun outside() = 2\n";
+/// Each reported declaration as `kind owner.name`, and each gap as `gap name`.
+fn reported(source: &str) -> Vec<String> {
+    let text = |range: &Range<usize>| source[range.clone()].to_owned();
     let items = declarations(source).unwrap();
-    assert!(
-        matches!(items.as_slice(),
-            [Item::Class { name: class, kind: ClassKind::Class, owner: None }, Item::Gap(_), Item::Method { name, owner }, Item::Function(function)]
-            if &source[class.clone()] == "A" && owner == class && &source[name.clone()] == "direct" && &source[function.clone()] == "outside"
-        ),
-        "{items:?}"
+    items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Class { name, kind, owner } => {
+                let owner = owner.as_ref().map_or_else(String::new, |at| text(at) + ".");
+                Some(format!("{} {owner}{}", kind.as_str(), text(name)))
+            }
+            Item::Method { name, owner } => Some(format!("method {}.{}", text(owner), text(name))),
+            Item::Constructor { name, owner } => {
+                Some(format!("constructor {}.{}", text(owner), text(name)))
+            }
+            Item::Function(name) => Some(format!("function {}", text(name))),
+            Item::Gap(name) => Some(format!("gap {}", text(name))),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_member_belongs_to_the_type_that_encloses_it() {
+    let source = "class A {\n companion object {\n fun nested() = 0\n }\n constructor(i: Int)\n fun direct() = 1\n}\n\
+        fun outside() = 2\ninterface I {\n fun f()\n object O {\n fun g() = 3\n }\n}\n\
+        enum class E {\n X;\n fun h() = 4\n}\ntypealias T = A\n";
+    assert_eq!(
+        reported(source),
+        [
+            "class A",
+            "class A.companion",
+            "method companion.nested",
+            "constructor A.constructor",
+            "method A.direct",
+            "function outside",
+            "protocol I",
+            "method I.f",
+            "class I.O",
+            "method O.g",
+            "enum E",
+            "gap X",
+            "method E.h",
+            "gap T",
+        ]
+    );
+}
+
+#[test]
+fn a_body_after_a_delegate_call_still_holds_members() {
+    let source = "class A(b: B) : B by b.wrap() {\n fun f() {}\n object O\n}\nclass C(b: B) : B by b, D {\n fun g() {}\n}\n";
+    assert_eq!(
+        reported(source),
+        [
+            "class A",
+            "method A.f",
+            "class A.O",
+            "class C",
+            "method C.g"
+        ]
+    );
+}
+
+#[test]
+fn a_type_that_the_grammar_reads_as_an_expression_lends_no_member_to_the_file() {
+    let source = "@A\n@K\ninterface T {\n fun i(): K = r\n}\ninterface C {\n}\nif (x) {\n fun s() {}\n class L\n}\n";
+    assert_eq!(reported(source), ["gap i", "protocol C", "gap s", "gap L"]);
+}
+
+#[test]
+fn an_identifier_after_a_parser_error_is_no_name() {
+    // Reduced from valid code. Another indentation can hide the case.
+    let source = "internal object EmptyIntersectionTypeChecker {\n    context(c: TypeSystemInferenceExtensionContext)\n    fun computeEmptyIntersectionEmptiness(): EmptyIntersectionTypeInfo? {\n        for (i in types.indices) {\n            for (j in i + 1 until types.size) {\n                if (typeInfo.kind.isDefinitelyEmpty) {}\n            }\n        }\n    }\n    private fun computeByHavingCommonSubtype(): EmptyIntersectionTypeInfo? {\n            if (type.typeConstructor is IntersectionTypeConstructorMarker) {}\n    }\n}\n";
+    // The functions lose their owner here: a known limit of the grammar (AD-4465).
+    assert_eq!(
+        reported(source),
+        [
+            "gap internal object EmptyIntersectionTypeChecker {\n    context",
+            "gap EmptyIntersectionTypeChecker {",
+            "gap (c: TypeSystemInferenceExtensionContext)",
+            "function computeEmptyIntersectionEmptiness",
+            "function computeByHavingCommonSubtype",
+            "gap }\n",
+        ]
+    );
+}
+
+#[test]
+fn local_and_anonymous_code_is_no_member_of_the_type_around_it() {
+    let source = "class A(p: Any = object {\n fun a() {}\n}) {\n init {\n fun b() {}\n class L1\n }\n\
+        constructor(i: Int) : this() {\n fun c() {}\n }\n fun m() {\n class L2 {\n fun d() {}\n }\n }\n}\n\
+        enum class E {\n X {\n fun e() {}\n }\n}\n";
+    assert_eq!(
+        reported(source),
+        [
+            "class A",
+            "gap a",
+            "gap b",
+            "gap L1",
+            "constructor A.constructor",
+            "gap c",
+            "method A.m",
+            "gap L2",
+            "gap d",
+            "enum E",
+            "gap X",
+            "gap e",
+        ]
     );
 }
 
