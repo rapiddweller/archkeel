@@ -475,12 +475,9 @@ fn rule_receipt(model: &Model, subject: Subject<'_>, carry: &mut Carry) {
     }
     carry.holds.extend(outside);
     carry.holds.extend(joined);
-    if let Rule::ForbiddenDependency(spec) = rule {
-        if crate::profiles::crosses_profiles(model, spec) {
-            let id = archkeel_contract::head_of(rule).id().as_text().to_owned();
-            carry.holds.push(Cause::CrossProfileEdge(id).into());
-        }
-    }
+    carry
+        .holds
+        .extend(crate::profiles::cross_profile_hold(model, rule));
 }
 
 #[cfg(test)]

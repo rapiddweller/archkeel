@@ -134,16 +134,28 @@ impl Usable {
     /// This is the one owner of the needs of a run: a new reason is one more `Need`.
     pub(crate) fn needs(&self) -> Needs {
         let target = matches!(self.uml, Some(UmlTarget::Compare(_)));
-        let kinds: Vec<RuleKind> = self
-            .root
-            .rules()
-            .iter()
-            .map(archkeel_contract::kind_of)
-            .collect();
-        let published = kinds.contains(&RuleKind::UnusedPublic);
-        let interface = kinds.contains(&RuleKind::InterfaceBoundary);
+        let (mut published, mut interface, mut requires) = (false, false, false);
+        for rule in self.root.rules() {
+            match archkeel_contract::kind_of(rule) {
+                RuleKind::UnusedPublic => published = true,
+                RuleKind::InterfaceBoundary => interface = true,
+                RuleKind::CompleteRequires => requires = true,
+                // `needs_conformity` below also reads the default rule.
+                RuleKind::SignatureConformity => {}
+                // These kinds add no need.
+                RuleKind::Limit
+                | RuleKind::ForbiddenDependency
+                | RuleKind::ForbiddenConstruct
+                | RuleKind::ExternalDependencyScope
+                | RuleKind::CompleteAssignment
+                | RuleKind::RootLayout
+                | RuleKind::CompleteExternalScope
+                | RuleKind::LayerOrder
+                | RuleKind::NoComponentCycles
+                | RuleKind::SiblingIsolation => {}
+            }
+        }
         let signatures = self.root.needs_conformity();
-        let requires = kinds.contains(&RuleKind::CompleteRequires);
         let grant_uses = requires
             && (self.root.components().iter().any(|component| {
                 component

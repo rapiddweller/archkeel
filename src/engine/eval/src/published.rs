@@ -83,7 +83,20 @@ pub(crate) fn reads_pair<'m>(
             }
             (!selected.is_empty() || has_observed_dispatch) && no_unproved_user
         }
-        _ => false,
+        Rule::UnusedPublic(_)
+        | Rule::Limit(_)
+        | Rule::ForbiddenDependency(_)
+        | Rule::ForbiddenConstruct(_)
+        | Rule::ExternalDependencyScope(_)
+        | Rule::CompleteAssignment(_)
+        | Rule::RootLayout(_)
+        | Rule::CompleteExternalScope(_)
+        | Rule::CompleteRequires(_)
+        | Rule::LayerOrder(_)
+        | Rule::NoComponentCycles(_)
+        | Rule::InterfaceBoundary(_)
+        | Rule::SiblingIsolation(_)
+        | Rule::SignatureConformity(_) => false,
     };
     PairReads(users_proven.then_some(selected))
 }
