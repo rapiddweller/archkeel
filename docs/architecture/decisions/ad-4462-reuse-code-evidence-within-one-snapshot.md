@@ -43,7 +43,7 @@ lease limit. A changed input can still require a full scan.
 
 ## Checks
 
-`test_fingerprint_freshness_ttl.py` changes a source between queries.
+`test_answer_freshness.py` changes a source between queries.
 `test_mcp_httpx.py` compares all test names with the Python syntax tree.
 `nested_call_tests.rs` checks imported names, member calls and built-ins
 with and without the Code index.

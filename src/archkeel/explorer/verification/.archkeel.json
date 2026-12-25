@@ -38,6 +38,7 @@
         {"name": "read_windows_map", "binding": "archkeel.explorer.verification.projection:read_windows_map"},
         {"name": "grouped_findings", "binding": "archkeel.explorer.verification.results:grouped_findings"},
         {"name": "read_verification", "binding": "archkeel.explorer.verification.results:read_verification"},
+        {"name": "row_cursor", "binding": "archkeel.explorer.verification.finding_pages:row_cursor"},
         {"name": "read_windows", "binding": "archkeel.explorer.verification.results:read_windows"},
         {"name": "read_findings", "binding": "archkeel.explorer.verification.verdict:read_findings"},
         {"name": "read_rules", "binding": "archkeel.explorer.verification.verdict:read_rules"},

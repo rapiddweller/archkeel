@@ -127,6 +127,9 @@ seconds. An edit in these two seconds was not seen: a search gave no hit and the
    difference that no revision has. They keep this second check and refuse the comparison when the
    inputs changed. Another tree of a comparison (a staged revision or a peer) has its own check.
 6. `session_info` makes its own check when it needs the current inputs.
+7. The verdict queries follow the same rule. A large row comes in parts, and one page of finding
+   detail continues the text of one finding. The first part of a row states the freshness. The later
+   parts and the detail pages make no check and state no freshness.
 
 ### Limits
 

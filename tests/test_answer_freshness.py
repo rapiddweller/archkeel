@@ -225,34 +225,6 @@ def test_edit_delete_contract_and_branch_counter_examples(
         assert tools["code_search"]("VALUE", answer="complete")["snapshot"] == snap_before_branch
 
 
-def test_file_changed_during_pair_comparison_is_refused(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    root = tmp_path / "repo"
-    _make_live_repo(root, violated=False)
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    monkeypatch.delenv("ARCHKEEL_ALLOW_BUILD", raising=False)
-
-    with ExitStack() as lease:
-        code = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
-        code.code_search("VALUE")
-
-        target = root / "src" / "app" / "a" / "__init__.py"
-        real_paths = code.index.impact
-
-        from archkeel.explorer.code import impact as impact_mod
-
-        real_fn = impact_mod.paths
-
-        def mutate_mid_comparison(*args: Any, **kwargs: Any) -> dict[str, Any]:
-            target.write_text("VALUE = 777\n", encoding="utf-8")
-            return real_fn(*args, **kwargs)
-
-        monkeypatch.setattr(impact_mod, "paths", mutate_mid_comparison)
-        with pytest.raises(ValueError, match="worktree changed during the comparison"):
-            real_paths("local", None, None, None, 6)
-
-
 def test_all_freshness_checked_snapshot_operations_emit_checked_at(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

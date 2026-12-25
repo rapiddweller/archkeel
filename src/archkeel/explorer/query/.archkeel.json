@@ -113,6 +113,7 @@
         "history.read_verdict",
         "history.read_verification",
         "history.read_windows",
+        "history.row_cursor",
         "history.verify_snapshot"
       ],
       "uses": [{"type": "VerificationProjection", "members": ["published"]}]

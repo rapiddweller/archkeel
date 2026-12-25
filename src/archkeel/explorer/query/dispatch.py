@@ -49,6 +49,7 @@ from ..review.engineering import EngineeringView, read_engineering_review
 from ..review.relationships import relationship_review
 from ..snapshot.core_explorer_identity import FingerprintResult, unpack_fingerprint
 from ..snapshot.store import SnapshotIdentity, open_code_store, open_snapshot, read_system_map
+from ..verification.finding_pages import row_cursor
 from ..verification.limitations import read_limitations
 from ..verification.results import (
     grouped_findings,
@@ -226,7 +227,12 @@ def query(
             _Operation.PROPOSALS,
             _Operation.WINDOWS,
         }
-        if fingerprint and op in fresh_ops:
+        # These pages continue one row and state no freshness, so they need no check.
+        detail = text_arg(args, "detail_row", "") and not text_arg(args, "group_by", "")
+        continues = (op is _Operation.FINDINGS and bool(detail)) or (
+            op is _Operation.VERIFICATION and row_cursor(args)[1] > 0
+        )
+        if fingerprint and op in fresh_ops and not continues:
             current, digests, checked_at = unpack_fingerprint(fingerprint, include_checked_at=True)
         if op is _Operation.RELATIONSHIP_REVIEW:
             metadata = _metadata(checked_at)
