@@ -79,7 +79,7 @@ pub struct Site {
     pub span: Range<usize>,
     /// Index of the closest recorded enclosing declaration, if present.
     pub enclosing: Option<usize>,
-    /// A definition written directly in the body of the enclosing declaration.
+    /// A definition written directly in the body of the enclosing declaration, or directly in the file.
     pub member: bool,
     /// The observation.
     pub syntax: Syntax,
@@ -114,7 +114,14 @@ pub fn collect(source: &str) -> Result<Vec<Site>, Failure> {
         if let Some(syntax) = observe(node) {
             let enclosing = owners.last().map(|&(_, index)| index);
             let definition = matches!(syntax, Syntax::Definition(..));
-            let member = definition && owners.last().is_some_and(|&(id, _)| in_body(node, id));
+            let member = definition
+                && owners.last().map_or_else(
+                    || {
+                        node.parent()
+                            .is_some_and(|file| file.kind() == "source_file")
+                    },
+                    |&(id, _)| in_body(node, id),
+                );
             if definition {
                 owners.push((node.id(), sites.len()));
             }
@@ -178,6 +185,11 @@ fn in_body(node: Node<'_>, owner: usize) -> bool {
         })
         .flatten()
         .is_some_and(|holder| holder.id() == owner)
+}
+
+// After an error, the next identifier is not proven to be the name.
+fn error_before(node: Node<'_>, name: Node<'_>) -> bool {
+    child(node, "ERROR").is_some_and(|error| error.start_byte() < name.start_byte())
 }
 
 fn is_enum(node: Node<'_>) -> bool {
@@ -284,7 +296,7 @@ fn observe(node: Node<'_>) -> Option<Syntax> {
         _ => return None,
     };
     Some(
-        name.filter(|name| !name.is_missing())
+        name.filter(|name| !name.is_missing() && !error_before(node, *name))
             .map_or(Syntax::Gap, |name| {
                 Syntax::Definition(kind, name.byte_range())
             }),
@@ -336,16 +348,17 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
             .enclosing
             .filter(|_| site.member)
             .and_then(|index| types[index].clone());
+        let top = site.member && site.enclosing.is_none();
         let class = match kind {
             Declaration::Class | Declaration::Object => ClassKind::Class,
             Declaration::Interface => ClassKind::Protocol,
             Declaration::Enum => ClassKind::Enum,
             Declaration::Function | Declaration::Constructor => {
                 let constructor = kind == Declaration::Constructor;
-                result.push(match (owner, site.enclosing) {
-                    (Some(owner), _) if constructor => Item::Constructor { name, owner },
-                    (Some(owner), _) => Item::Method { name, owner },
-                    (None, None) if !constructor => Item::Function(name),
+                result.push(match owner {
+                    Some(owner) if constructor => Item::Constructor { name, owner },
+                    Some(owner) => Item::Method { name, owner },
+                    None if top && !constructor => Item::Function(name),
                     _ => Item::Gap(name),
                 });
                 continue;
@@ -355,7 +368,8 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
                 continue;
             }
         };
-        if owner.is_none() && site.enclosing.is_some() {
+        // The grammar can read a class as an expression: its members then have no owner.
+        if owner.is_none() && !top {
             result.push(Item::Gap(name));
             continue;
         }

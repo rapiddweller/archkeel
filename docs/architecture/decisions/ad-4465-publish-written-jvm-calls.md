@@ -69,7 +69,7 @@ collectors check the callee and the caller.
 
 ## Amendment: publish each named Java definition
 
-**Status.** Proposal (#3098).
+**Status.** Accepted (#3098).
 
 The Java collector published only top-level classes and their methods. On jsoup `5e3c2843` this is
 1,539 of 2,518 written definitions, and `Connection` was not found. The parser already saw the other
@@ -96,7 +96,7 @@ definition changes no verdict. `tests/test_cli_java_definitions.py` holds the co
 
 ## Amendment: publish each named Kotlin definition
 
-**Status.** Proposal (#3098). It applies the Java amendment to the Kotlin forms.
+**Status.** Accepted (#3098). It applies the Java amendment to the Kotlin forms.
 
 | Written form | Published as |
 |---|---|
@@ -112,7 +112,12 @@ definition changes no verdict. `tests/test_cli_java_definitions.py` holds the co
 - Properties, enum entries, type aliases and primary constructors are not published. The first three
   keep their coverage gap. A primary constructor is part of the header of its class.
 - Local and anonymous code keeps its gap, also in an initializer or an argument of the header.
-- Some valid Kotlin files give a parser error over most of a class. Its definitions there stay open.
+- A definition without an owner is published only when it stands directly in the file. The grammar can
+  read a type as an expression; its members are gaps then. An identifier after a parser error is no name.
+- After a parser error the grammar can lose the header of a class. The members then stand directly in the
+  file and are published without their owner. In `kotlin-compiler-embeddable` 2.5.0 this is 613 of 39,439
+  published definitions, in 227 files with a syntax error. Before this change the number was the same.
+- Some valid Kotlin files give a parser error over most of a class. Its definitions there are not published.
   kotlinpoet `794a139e` has five such files. They hold 240 of the 1,009 definitions that the parser
   of the Kotlin compiler finds.
 

@@ -263,6 +263,30 @@ fn a_body_after_a_delegate_call_still_holds_members() {
 }
 
 #[test]
+fn a_type_that_the_grammar_reads_as_an_expression_lends_no_member_to_the_file() {
+    let source = "@A\n@K\ninterface T {\n fun i(): K = r\n}\ninterface C {\n}\nif (x) {\n fun s() {}\n class L\n}\n";
+    assert_eq!(reported(source), ["gap i", "protocol C", "gap s", "gap L"]);
+}
+
+#[test]
+fn an_identifier_after_a_parser_error_is_no_name() {
+    // Reduced from valid code. Another indentation can hide the case.
+    let source = "internal object EmptyIntersectionTypeChecker {\n    context(c: TypeSystemInferenceExtensionContext)\n    fun computeEmptyIntersectionEmptiness(): EmptyIntersectionTypeInfo? {\n        for (i in types.indices) {\n            for (j in i + 1 until types.size) {\n                if (typeInfo.kind.isDefinitelyEmpty) {}\n            }\n        }\n    }\n    private fun computeByHavingCommonSubtype(): EmptyIntersectionTypeInfo? {\n            if (type.typeConstructor is IntersectionTypeConstructorMarker) {}\n    }\n}\n";
+    // The functions lose their owner here: a known limit of the grammar (AD-4465).
+    assert_eq!(
+        reported(source),
+        [
+            "gap internal object EmptyIntersectionTypeChecker {\n    context",
+            "gap EmptyIntersectionTypeChecker {",
+            "gap (c: TypeSystemInferenceExtensionContext)",
+            "function computeEmptyIntersectionEmptiness",
+            "function computeByHavingCommonSubtype",
+            "gap }\n",
+        ]
+    );
+}
+
+#[test]
 fn local_and_anonymous_code_is_no_member_of_the_type_around_it() {
     let source = "class A(p: Any = object {\n fun a() {}\n}) {\n init {\n fun b() {}\n class L1\n }\n\
         constructor(i: Int) : this() {\n fun c() {}\n }\n fun m() {\n class L2 {\n fun d() {}\n }\n }\n}\n\
