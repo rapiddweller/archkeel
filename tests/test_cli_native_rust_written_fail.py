@@ -71,6 +71,54 @@ def test_a_written_import_can_only_fail_without_compiler_facts(
     ]
 
 
+X = "pub mod x { pub fn make() {} pub mod y { pub fn make() {} } }\n"
+GATE = '#[cfg(feature = "x")]\n'
+USE = '#[cfg(not(feature = "x"))]\npub use crate::c::x;\n'
+# (name, source of the module `a`, source of the module `b`, the verdict of the ban of `b`)
+INLINE = [
+    ("plain", "pub fn f() { crate::b::x::make() }\n", X, "FAIL"),
+    ("plain nested", "pub fn f() { crate::b::x::y::make() }\n", X, "FAIL"),
+    ("cfg", "pub fn f() { crate::b::x::make() }\n", GATE + X + USE, "UNKNOWN"),
+    ("cfg, use of the module", "use crate::b::x;\n", GATE + X + USE, "UNKNOWN"),
+    ("cfg, use of the item", "use crate::b::x::make;\n", GATE + X + USE, "UNKNOWN"),
+    ("cfg, glob", "use crate::b::x::*;\n", GATE + X + USE, "UNKNOWN"),
+    ("cfg, super", "pub fn f() { super::b::x::make() }\n", GATE + X + USE, "UNKNOWN"),
+    ("cfg without another x", "pub fn f() { crate::b::x::make() }\n", GATE + X, "UNKNOWN"),
+    ("outer cfg", "pub fn f() { crate::b::x::y::make() }\n", GATE + X + USE, "UNKNOWN"),
+    (
+        "inner cfg",
+        "pub fn f() { crate::b::x::y::make() }\n",
+        X.replace("pub mod y", '#[cfg(feature = "x")] pub mod y'),
+        "UNKNOWN",
+    ),
+    (
+        "cfg_attr",
+        "pub fn f() { crate::b::x::make() }\n",
+        '#[cfg_attr(windows, cfg(feature = "x"))]\n' + X,
+        "UNKNOWN",
+    ),
+    ("source in cfg", GATE + "mod s { pub fn f() { crate::b::make() } }\n", X, "UNKNOWN"),
+]
+
+
+@pytest.mark.parametrize(("a", "b", "verdict"), [p[1:] for p in INLINE], ids=[p[0] for p in INLINE])
+def test_a_conditional_inline_module_proves_no_path(
+    tmp_path: Path, core_binary: Path, a: str, b: str, verdict: str
+) -> None:
+    """In another build, a `use` can bind the name of the removed module (review of #3143)."""
+    files = {
+        "crates/app/Cargo.toml": '[package]\nname = "app"\nversion = "0.0.0"\nedition = "2021"\n'
+        "[features]\nx = []\n",
+        "crates/app/src/lib.rs": "pub mod a;\npub mod b;\npub mod c;\n",
+        "crates/app/src/a.rs": a,
+        "crates/app/src/b.rs": b + "pub fn make() {}\n",
+        "crates/app/src/c.rs": X,
+    }
+    parts = (component("b", "app.b"), component("a", "app.a"))
+    root = repository(tmp_path, core_binary, files, parts, RULES)
+    assert statuses(validate(root, allow_build=False))["NO-USE"] == verdict
+
+
 def test_a_written_import_from_another_crate_gives_no_verdict(
     tmp_path: Path, core_binary: Path
 ) -> None:

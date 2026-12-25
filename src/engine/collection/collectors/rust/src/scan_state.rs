@@ -111,6 +111,8 @@ pub(crate) struct Scan {
     pub module_counts: BTreeMap<(Vec<String>, String), usize>,
     /// The inline modules of the file, each as the names from the file down.
     pub inlines: Vec<Vec<String>>,
+    /// The inline modules that a condition can remove: another item can then bind the name.
+    pub conditional_inlines: BTreeSet<Vec<String>>,
     pub macro_defs: Vec<MacroDef>,
     /// The calls of macros in the file, placed or not.
     pub macro_calls: Vec<MacroCall>,

@@ -49,6 +49,11 @@ impl Index<'_> {
             }
         }
         let below = at.strip_prefix(target)?;
-        (below.is_empty() || below.starts_with('.')).then_some(true)
+        let mut inline = Vec::new();
+        let gated = below.split('.').skip(1).any(|name| {
+            inline.push(name.to_owned());
+            to.module.scan.conditional_inlines.contains(&inline)
+        });
+        ((below.is_empty() || below.starts_with('.')) && !gated).then_some(true)
     }
 }

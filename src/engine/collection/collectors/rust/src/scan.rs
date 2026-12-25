@@ -401,6 +401,10 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
         self.walker
             .gates
             .enter_module(&node.attrs, self.walker.scope.code_index);
+        if self.walker.gates.gated() {
+            let inline = self.walker.inline.clone();
+            self.walker.out.conditional_inlines.insert(inline);
+        }
         if let Some((_, items)) = &node.content {
             for item in items {
                 self.visit_item(item);
