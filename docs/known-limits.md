@@ -10,6 +10,17 @@ Every false-PASS fix PR updates its row in this file in the same PR.
 | A conditional assignment can hide a dictionary that still drives a branch on another path. | `tests/test_cli_python_string_dispatch.py::test_unobserved_dictionary_dispatch[conditional-rebinding]` (strict xfail) | Python collector #2705 |
 | A later assignment can hide the table that a function reads before that assignment. | `tests/test_cli_python_string_dispatch.py::test_unobserved_dictionary_dispatch[call-before-rebinding]` (strict xfail) | Python collector #2705 |
 
+## Outside the claim of a PASS
+
+[AD-4107](architecture/decisions/ad-4107-govern-structural-boundaries.md#amendment-what-a-pass-states)
+says what a PASS states. The forms below are outside that claim, so a rule can give PASS.
+
+| Form | What happens | Evidence |
+|---|---|---|
+| React: `iframe` (`src`, `srcDoc`), `object`, `embed`, `script` with `async`, `dangerouslySetInnerHTML`, these attributes in a spread, `createElement`, and a link with a named `target` or with `rel="opener"` | The browser loads a file outside the scan. Its code can change the page. No rule names the file. | [12 forms in Chromium](https://github.com/rapiddweller/archkeel/issues/2264#issuecomment-8057672134) |
+| Browser: page code that adds elements from a text, for example `insertAdjacentHTML` | The added element can load or run code. Some forms, for example `document.write`, are recognized and give UNKNOWN. | [What a user sees](https://github.com/rapiddweller/archkeel/issues/2264#issuecomment-8056014085) |
+| Rust: `for`, `?` and `From::from(e)` run a trait implementation of a crate that the code does not name | A `forbidden_dependency` rule on that crate gives PASS. The compiler facts do not record these calls today. A later version can show them on request. | [#3059](https://github.com/rapiddweller/archkeel/issues/3059) |
+
 ## Supported projects on main
 
 What each language decides on main. The README quotes this block, and `tests/test_readme_showcase.py` keeps the two equal.
@@ -40,7 +51,7 @@ The issues record follow-up work for these findings.
 | TypeScript prototype patch | replace `EventTarget.prototype.dispatchEvent`, then use it on `window` | false PASS | [#1527](https://github.com/rapiddweller/archkeel/issues/1527) |
 | TypeScript unread source | imports in Vue, Svelte, Astro, MDX, inline HTML and `.es6` | false PASS | [#1528](https://github.com/rapiddweller/archkeel/issues/1528) |
 | TypeScript installed source | a package in `node_modules` imports project source | false PASS | [#1529](https://github.com/rapiddweller/archkeel/issues/1529) |
-| TypeScript page document created at run time | an inline page script `document.body.insertAdjacentHTML('beforeend', '<frame src="../outside.html">')`, where `outside.html` writes `parent.Math` (checked on main at `b3fab260f`, not at the audit base) | false PASS, release blocker | [#2264](https://github.com/rapiddweller/archkeel/issues/2264) |
+| TypeScript page document created at run time | an inline page script `document.body.insertAdjacentHTML('beforeend', '<frame src="../outside.html">')`, where `outside.html` writes `parent.Math` (checked on main at `b3fab260f`, not at the audit base) | PASS; [known limit](#outside-the-claim-of-a-pass) | [#2264](https://github.com/rapiddweller/archkeel/issues/2264) |
 
 These tested forms no longer give a false PASS. The first ones were measured at the audit base;
 the last two were fixed after it and are checked on main at `157dc8851`:
@@ -136,11 +147,11 @@ package roots also give gaps (AD-562).
 from a name passed as data. The current report does not yet print this premise. The stated-premise
 mechanism must land before this decision is merged.
 
-**Open false-PASS class (Python, shared with 4.0.1).** A third-party function can import a module
+**Known limit (Python, shared with 4.0.1).** A third-party function can import a module
 from a string, for example a plugin loader, a framework that reads a dotted path from settings, or
 an object deserializer. The survey does not know such a function, so it does not see that edge.
 A forbidden or cyclic dependency that only such a call makes can give PASS (#1519). Release 4.0.1 has the
-same hole. This is an open defect, not an accepted limit. The survey covers the names of AD-450
+same limit. A PASS does not state what a library loads (AD-4107). The survey covers the names of AD-450
 point 7: the standard-library trojan horses, the import state and the builtins that run text.
 
 The Python collector does not follow a value from an unknown object to a loader. For example,
@@ -148,10 +159,10 @@ a call of a method on an unknown value can load any module. A runner of the `cod
 (`interact`, `InteractiveConsole`, `InteractiveInterpreter`) on a name `code`, on a name assigned
 from an attribute `code`, or on an attribute `code` of any value is a dynamic-import gap (AD-762).
 Any other method of an unknown value is not read; a forbidden dependency reached only through it can
-give PASS. This is an open false-PASS class, not an accepted limit. A call of a
+give PASS. This is a known limit (AD-4107). A call of a
 value that an import from outside the scan and the standard library gives, with a string that names
 a module of the scan, is a gap of the edges of its module (AD-760); a loader handed in as a
-parameter is the same open class.
+parameter is the same known limit.
 
 **Python `symbol_placement` (AD-726, AD-728, #1713).** A PASS needs the receipt "no written
 class" for each selected module outside the allowed sources. A call that can create a class at run

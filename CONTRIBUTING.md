@@ -76,6 +76,10 @@ condition below remains unchanged. A PR that deletes a whole feature states the 
 
 ### Counter-examples for a PASS
 
+The claim in [AD-4107](docs/architecture/decisions/ad-4107-govern-structural-boundaries.md#amendment-what-a-pass-states)
+says what a PASS states and when a PASS is false. A counter-example outside that claim is a known limit:
+document it once and do not build a check for it.
+
 A false PASS destroys trust, so a PASS must be hard to get. A false FAIL or UNKNOWN makes someone look at it, so it finds itself.
 
 - A change **can enable a PASS** when, for some input, a rule result moves from FAIL or UNKNOWN to PASS. It also can when it removes a gap, an edge or a scanned file.

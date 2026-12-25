@@ -49,7 +49,8 @@ a stylesheet and a fragment link load no document that runs scripts.
 
 - Page code that creates an element at run time is not covered. The inline script
   `document.body.insertAdjacentHTML('beforeend', '<frame src="../outside.html">')` still gives
-  PASS. The owner keeps this open as part of #2264 (decision B2).
+  PASS. This is a known limit under the claim in
+  [AD-4107](ad-4107-govern-structural-boundaries.md#amendment-what-a-pass-states).
 - An embedded document inside the scan roots holds the page even when that document is harmless.
 - An element that the standard adds later is held when it carries a URL-capable attribute.
 
