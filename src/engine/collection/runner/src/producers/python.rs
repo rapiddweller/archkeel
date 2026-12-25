@@ -79,45 +79,58 @@ impl Producer for Python {
             discovery,
         }: DetectionInput<'_>,
     ) -> Result<Option<DetectedProject>, Refusal> {
-        let declared = if manifest.ends_with("setup.py") {
+        let text = if manifest.ends_with("setup.py") {
             None
         } else {
             fs.read_file(manifest)?
-                .map(|bytes| archkeel_python_collector::python_source(&bytes))
-                .transpose()
-                .map_err(Refusal::project)?
-                .flatten()
         };
-        let src = archkeel_source::paths::join(base_dir, declared.as_deref().unwrap_or("src"));
-        if !archkeel_facts::identity::inside(&src) {
-            return Err(refused(
-                "config",
-                format!("{manifest}: python-source escapes repository"),
-            ));
+        let setup_cfg = fs.read_file(&join_rel(base_dir, "setup.cfg"))?;
+        let mut folders =
+            archkeel_python_collector::python_source(text.as_deref(), setup_cfg.as_deref())
+                .map_err(Refusal::project)?;
+        let declared = !folders.is_empty();
+        if !declared {
+            folders.push("src".to_owned());
         }
-        if !archkeel_source::paths::within(&dir_or_dot(base_dir), &src) {
-            return Err(Refusal::project(format!(
-                "{manifest}: python-source escapes project"
-            )));
-        }
-        let src_pkgs = if fs.is_dir(&src)? {
-            regular_python_packages(fs, &src)?
-        } else {
-            Vec::new()
-        };
-        let (scan_root, pkg_parent, packages) = if !src_pkgs.is_empty() || declared.is_some() {
-            (src.clone(), src, src_pkgs)
-        } else {
-            (
-                dir_or_dot(base_dir),
-                base_dir.to_owned(),
-                regular_python_packages(fs, base_dir)?,
-            )
-        };
-        if packages.is_empty() {
-            if declared.is_some() && discovery {
+        let mut scan_roots = Vec::new();
+        let mut packages = Vec::new();
+        for folder in &folders {
+            let folder = archkeel_source::paths::join(base_dir, folder);
+            if !archkeel_facts::identity::inside(&folder) {
+                return Err(refused(
+                    "config",
+                    format!("{manifest}: the package folder {folder} escapes repository"),
+                ));
+            }
+            if !archkeel_source::paths::within(&dir_or_dot(base_dir), &folder) {
                 return Err(Refusal::project(format!(
-                    "no importable packages in declared python-source {scan_root}"
+                    "{manifest}: the package folder {folder} escapes project"
+                )));
+            }
+            let found = if fs.is_dir(&folder)? {
+                regular_python_packages(fs, &folder)?
+            } else {
+                Vec::new()
+            };
+            if !found.is_empty() && !scan_roots.contains(&folder) {
+                packages.extend(found.into_iter().map(|package| (folder.clone(), package)));
+                scan_roots.push(folder);
+            }
+        }
+        if packages.is_empty() && !declared {
+            let found = regular_python_packages(fs, base_dir)?;
+            packages.extend(
+                found
+                    .into_iter()
+                    .map(|package| (base_dir.to_owned(), package)),
+            );
+            scan_roots.push(dir_or_dot(base_dir));
+        }
+        if packages.is_empty() {
+            if declared && discovery {
+                return Err(Refusal::project(format!(
+                    "no importable packages in the declared package folders {}",
+                    folders.join(", ")
                 )));
             }
             return Ok(None);
@@ -127,22 +140,22 @@ impl Producer for Python {
         // root-owned packages sitting beside child parts.
         let owned_roots: Vec<String> = packages
             .iter()
-            .map(|pkg| join_rel(&pkg_parent, pkg))
+            .map(|(parent, package)| join_rel(parent, package))
             .collect();
         // A dedicated import root can contain independent modules beside the package.
         // Flat projects must not treat every repository directory as part of one package.
-        let namespace = if packages.len() == 1 && (!discovery || scan_root == dir_or_dot(base_dir))
-        {
-            packages[0].clone()
-        } else {
-            String::new()
-        };
+        let namespace =
+            if packages.len() == 1 && (!discovery || scan_roots[0] == dir_or_dot(base_dir)) {
+                packages[0].1.clone()
+            } else {
+                String::new()
+            };
         Ok(Some(DetectedProject {
             manifest: manifest.to_owned(),
             scan: DeclaredScan {
                 language: DeclaredLanguage::Default(Language::Python),
                 roots: if !discovery || namespace.is_empty() {
-                    vec![scan_root]
+                    scan_roots
                 } else {
                     owned_roots.clone()
                 },

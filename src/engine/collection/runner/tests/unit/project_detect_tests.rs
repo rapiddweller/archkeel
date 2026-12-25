@@ -239,3 +239,106 @@ fn only_a_missing_or_ambiguous_project_is_no_single_project() {
     fs::write(dir.join("b/__init__.py"), "").unwrap();
     assert_eq!(kind(), RefusalKind::NoSingleProject);
 }
+
+/// The manifest, the scan roots and the namespace of the one Python project, or its refusal.
+fn python_roots(name: &str, files: &[(&str, &str)]) -> Vec<Result<Vec<String>, String>> {
+    let dir = crate::repository::tests::scratch(name);
+    for (path, text) in files {
+        std::fs::create_dir_all(dir.join(path).parent().unwrap()).unwrap();
+        std::fs::write(dir.join(path), text).unwrap();
+    }
+    crate::tests::commit(&dir);
+    let root = Root::of(dir.to_str().unwrap()).unwrap();
+    let mut failures = Vec::new();
+    let found = discovery_projects(&mut tree(&root), &mut Detection::default(), &mut failures);
+    let roots = found
+        .unwrap()
+        .into_iter()
+        .map(|project| Ok(project.2.roots));
+    let refused = failures.into_iter().map(|failure| Err(failure.reason));
+    roots.chain(refused).collect()
+}
+
+const SHOP: [(&str, &str); 3] = [
+    ("lib/shop/__init__.py", ""),
+    ("examples/__init__.py", ""),
+    ("setup.py", "from setuptools import setup\nsetup()\n"),
+];
+
+#[test]
+fn setuptools_declares_the_folder_of_the_package() {
+    let find = "[tool.setuptools.packages.find]\nwhere = [\"lib\"]\n";
+    let root = "[tool.setuptools.package-dir]\n\"\" = \"lib\"\n";
+    for (file, text) in [
+        ("pyproject.toml", find),
+        ("pyproject.toml", root),
+        (
+            "setup.cfg",
+            "[metadata]\nname = shop\n[options.packages.find]\nwhere = lib  \n",
+        ),
+        (
+            "setup.cfg",
+            "[options]\npackages = find:\npackage_dir =\n    # the root\n    =lib\n",
+        ),
+        ("setup.cfg", "[options]\r\npackage_dir:\r\n    = lib\r\n"),
+        ("setup.cfg", "[options]\npackage_dir = =lib\n"),
+    ] {
+        let mut files = SHOP.to_vec();
+        files.push((file, text));
+        let found = python_roots("setuptools-folder", &files);
+        assert_eq!(found, [Ok(vec!["lib".to_owned()])], "{text}");
+    }
+}
+
+#[test]
+fn setuptools_can_declare_several_folders() {
+    let text = "[tool.setuptools.packages.find]\nwhere = [\"lib\", \"plugins\", \"empty\"]\n";
+    let mut files = SHOP.to_vec();
+    files.extend([("plugins/tax/__init__.py", ""), ("pyproject.toml", text)]);
+    let found = python_roots("setuptools-folders", &files);
+    assert_eq!(found, [Ok(vec!["lib".to_owned(), "plugins".to_owned()])]);
+}
+
+#[test]
+fn other_setuptools_settings_keep_the_old_search() {
+    for (file, text) in [
+        // `setup.py` is code. The scan does not run it.
+        (
+            "setup.py",
+            "from setuptools import setup\nsetup(package_dir={'': 'lib'})\n",
+        ),
+        (
+            "setup.cfg",
+            "[tool:pytest]\nwhere = lib\n[options]\npackages = find:\n",
+        ),
+        (
+            "setup.cfg",
+            "[options.packages.find]\nexclude = lib\n#where = lib\n",
+        ),
+        (
+            "pyproject.toml",
+            "[tool.setuptools.package-dir]\nshop = \"lib/shop\"\n",
+        ),
+        (
+            "pyproject.toml",
+            "[tool.setuptools.packages.find]\nwhere = [\".\"]\n",
+        ),
+    ] {
+        let mut files = SHOP.to_vec();
+        files.push((file, text));
+        let found = python_roots("setuptools-other", &files);
+        assert_eq!(found, [Ok(vec!["examples".to_owned()])], "{text}");
+    }
+}
+
+#[test]
+fn a_declared_folder_without_a_package_is_a_stated_failure() {
+    let text = "[tool.setuptools.packages.find]\nwhere = [\"missing\"]\n";
+    let mut files = SHOP.to_vec();
+    files.push(("pyproject.toml", text));
+    let found = python_roots("setuptools-missing", &files);
+    assert!(
+        matches!(&found[..], [Err(reason)] if reason.contains("missing")),
+        "{found:?}"
+    );
+}
