@@ -14,32 +14,6 @@ pub(super) fn indexed_name(value: &Value, names: &[String]) -> Option<String> {
     names.get(usize::try_from(value.as_u64()?).ok()?).cloned()
 }
 
-pub(super) fn read_bindings(value: &Value, names: &[String]) -> Option<Vec<super::ModuleEntry>> {
-    value
-        .as_array()?
-        .iter()
-        .map(|entry| {
-            let [name, identity, exposed, original, reexport, publication] =
-                entry.as_array()?.as_slice()
-            else {
-                return None;
-            };
-            let reexport = reexport.as_bool()?;
-            if !reexport && !publication.is_null() {
-                return None;
-            }
-            Some(super::ModuleEntry {
-                name: indexed_name(name, names)?,
-                identity: indexed_name(identity, names)?,
-                exposed: exposed.as_bool()?,
-                original: indexed_name(original, names)?,
-                reexport,
-                publication: serde_json::from_value(publication.clone()).ok()?,
-            })
-        })
-        .collect()
-}
-
 fn read_unresolved(cause: Option<&Value>, names: &[String]) -> Option<Use> {
     let cause = match cause {
         Some(Value::String(cause)) => UnresolvedCause::parse(cause)?,

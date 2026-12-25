@@ -16,7 +16,7 @@ use crate::parse::Unread;
 use super::super::annotation_forms::{arguments, type_alias, Arguments};
 use super::super::hazards_names::{
     above, attribute_trojan_horse, first_hazard, hazard, module_hazard, BUILTIN_TROJAN_HORSES,
-    DYNAMIC, IMPORT_FUNCTIONS, IMPORT_SYSTEM, TROJAN_HORSE_STRINGS,
+    DYNAMIC, IMPORT_FUNCTIONS, IMPORT_SYSTEM, LITERAL, TROJAN_HORSE_STRINGS,
 };
 use super::super::module_scopes::{Kind, Scope};
 use super::bind::imported;
@@ -121,7 +121,7 @@ impl Walk<'_> {
         }
         match self.proof.target(call, &self.loader_scopes) {
             Some((loader, target)) => {
-                self.add(super::LITERAL, &target, expr, None, Some(loader));
+                self.add(LITERAL, &target, expr, None, Some(loader));
                 if let Some(kind) = module_hazard(&target) {
                     self.push(kind, &target, expr);
                 }

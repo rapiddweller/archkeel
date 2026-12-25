@@ -12,7 +12,8 @@ use archkeel_model::{
 };
 
 use crate::crossing::{
-    any_covered, covers_port, grant_covers, has_grants, published_path, Crossing, PortQuery,
+    any_covered, covers_port, grant_covers, has_grant, has_grants, published_path, Crossing,
+    PortQuery,
 };
 use crate::provider_door::import_publication;
 use crate::violation::Violation;
@@ -21,12 +22,6 @@ use crate::violation::Violation;
 pub(crate) mod requires_aliases;
 #[path = "requires_grants.rs"]
 pub(crate) mod requires_grants;
-
-pub(super) fn has_grant(source: &Component, target: &Component) -> bool {
-    source.requires().iter().flatten().any(|entry| {
-        entry.component() == target.label() && entry.effective_selectors().next().is_some()
-    })
-}
 
 /// A guarded import can prove its written name without proving its runtime origin.
 pub(super) fn known_port_name(import: &Import) -> bool {

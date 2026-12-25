@@ -12,8 +12,8 @@ use ruff_python_ast::helpers::any_over_body;
 use ruff_python_ast::{Alias, Expr, ExprContext, Stmt, StmtClassDef, StmtFunctionDef};
 use ruff_text_size::{Ranged, TextSize};
 
-use super::Bound;
 use crate::module::Module;
+use crate::survey::bound::Bound;
 
 #[derive(Clone, Copy)]
 enum Binding {

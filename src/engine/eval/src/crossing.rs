@@ -111,6 +111,12 @@ pub(crate) fn published_path(
             .any(|published| name == Some(published) || prefix && name.is_none())
 }
 
+pub(crate) fn has_grant(source: &Component, target: &Component) -> bool {
+    source.requires().iter().flatten().any(|entry| {
+        entry.component() == target.label() && entry.effective_selectors().next().is_some()
+    })
+}
+
 pub(crate) fn has_grants(source: &Component) -> bool {
     source
         .requires()

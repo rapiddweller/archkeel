@@ -21,7 +21,7 @@ use serde_json::Value;
 
 #[path = "type_reach_site.rs"]
 mod site;
-use site::{indexed_name, read_bindings, read_use};
+use site::{indexed_name, read_use};
 
 #[derive(Default)]
 pub(crate) struct Written {
@@ -142,6 +142,32 @@ struct ModuleEntry {
     original: String,
     reexport: bool,
     publication: Option<(String, TypeLocation)>,
+}
+
+fn read_bindings(value: &Value, names: &[String]) -> Option<Vec<ModuleEntry>> {
+    value
+        .as_array()?
+        .iter()
+        .map(|entry| {
+            let [name, identity, exposed, original, reexport, publication] =
+                entry.as_array()?.as_slice()
+            else {
+                return None;
+            };
+            let reexport = reexport.as_bool()?;
+            if !reexport && !publication.is_null() {
+                return None;
+            }
+            Some(ModuleEntry {
+                name: indexed_name(name, names)?,
+                identity: indexed_name(identity, names)?,
+                exposed: exposed.as_bool()?,
+                original: indexed_name(original, names)?,
+                reexport,
+                publication: serde_json::from_value(publication.clone()).ok()?,
+            })
+        })
+        .collect()
 }
 
 #[derive(PartialEq, Eq, PartialOrd, Ord)]

@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 //! Join written import names to exact file modules. No namespace search or type lookup.
+use super::evidence::cite;
 use archkeel_facts::data::{GapData, GapEffect, ImportData};
 use archkeel_facts::envelope::{Evidence, Target};
 use archkeel_facts::identity::{package_of, stable_id, Part};
@@ -89,7 +90,7 @@ impl Imports {
             let module = match &reference {
                 Reference::Import(name) => name.as_str(),
                 Reference::Gap(reason) => {
-                    let site = super::cite(sites, evidence);
+                    let site = cite(sites, evidence);
                     let first = seen.insert((site.as_str().to_owned(), reason.clone()));
                     gaps.extend(first.then(|| import_gap(&source, &site, reason)));
                     continue;
@@ -104,12 +105,12 @@ impl Imports {
                             .is_some_and(|path| path.as_ref() != Some(&evidence.file)) =>
                 {
                     let reason = format!("A simple name can refer to {name} without an import");
-                    gaps.push(import_gap(&source, &super::cite(sites, evidence), &reason));
+                    gaps.push(import_gap(&source, &cite(sites, evidence), &reason));
                     continue;
                 }
                 Reference::Implicit(_) => continue,
             };
-            let evidence = super::cite(sites, evidence);
+            let evidence = cite(sites, evidence);
             let id = FactId::new(stable_id(
                 "IMPORT",
                 &[
