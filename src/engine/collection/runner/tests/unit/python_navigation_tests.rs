@@ -11,14 +11,16 @@ use archkeel_facts::FactData;
 use archkeel_source::ReadScope;
 
 pub(super) fn navigate(request: &Request, scope: ReadScope) -> (Reply, CollectionState) {
-    archkeel_python_collector::typed_reply_with_navigation(
+    let (mut reply, state, limits) = archkeel_python_collector::typed_reply_with_navigation(
         &request.clone().python().unwrap(),
         true,
         &[],
         None,
         scope,
     )
-    .unwrap()
+    .unwrap();
+    reply.facts.coverage.source_call_limitations = limits;
+    (reply, state)
 }
 
 #[test]

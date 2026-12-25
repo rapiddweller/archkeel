@@ -72,12 +72,15 @@ open. A decorated method keeps the receiver check.
 
 **Recursive type aliases (#3131).** `ty` 1.5.0 does not return for a type alias that names itself in strings over other aliases:
 `O = Dict[str, "J"]`, `A = List["J"]`, `J = Union[O, A]`. One such alias stopped the whole Python index.
-`ty_navigation::aliases` replaces these strings with blanks, only in the copy that `ty` reads. It needs all of these facts:
-- strings at two places or more name the same alias, and at least one of them is in another alias;
-- each string is in an alias that the named alias reads, also over more aliases;
-- the module binds each of these names one time. So a dictionary read, `key = node["parent"]`, stays.
+`ty_navigation::aliases` replaces these strings with blanks, only in the copy that `ty` reads. A string is blank if it
+closes a cycle of aliases, and another alias of the same cycle holds such a string too. If one alias holds all strings, `ty` returns.
+The module reads all bindings of a name together, without scopes, because each of them can close the cycle.
+A string below `Literal` is a value and stays, also for `t.Literal` and for an import with `as`: without it, an overloaded call links wrongly.
 Each blank string gives an entry in `source_call_limitations` with file and line, and the source calls count as partial.
 `call_paths` shows both. Verdicts do not read them.
+Accepted: dictionary reads can have the same form (`key = node["parent"]`, `parent = tree[key]["key"]`) and then state a limit without need.
+Measured: none in httpx, requests, scrapy, pytest and sqlalchemy, two in `src/archkeel`. If such an object has an overloaded
+`__getitem__` with `Literal` keys, the blank key selects another overload, so a link can name a wrong method.
 Remove this module in one step when a pinned `ty` returns for this form. A time limit is no solution: `ty` does not
 stop between its steps, and a slow project can reach the limit without an error.
 Limit: the module reads one file. If the cycle goes over two modules, `ty` still does not return. Workarounds: annotate

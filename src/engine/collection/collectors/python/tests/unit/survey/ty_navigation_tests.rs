@@ -386,7 +386,7 @@ fn lane_t_audit_repo() {
     };
 
     CAPTURE.with(|c| c.set(true));
-    let (reply, state) = crate::typed_reply_with_navigation(
+    let (reply, state, _) = crate::typed_reply_with_navigation(
         &request,
         true,
         &[],
