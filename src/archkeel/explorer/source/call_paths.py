@@ -15,6 +15,7 @@ from ..records.filters import number_arg, text_arg
 from ..records.locations import Row
 from ..records.rows import record_object
 from . import call_evidence
+from .collection_gaps import list_gaps
 from .impact_git import FileChange
 
 _Ranges = tuple[tuple[int, int], ...]
@@ -268,29 +269,6 @@ def inventory(db: sqlite3.Connection, gaps: set[str]) -> Row:
         "SELECT count(*), count(*) FILTER (WHERE i.files IS NULL OR i.measured < i.files) "
         "FROM main.coverage_part p LEFT JOIN inventory i ON i.scope=p.part"
     ).fetchone()
-    shown_gaps: list[Row] = []
-    gap_count = 0
-    remaining_bytes = 2048
-    for gid, gpart, gkind, greason, gev_json in db.execute(
-        "SELECT json_extract(body,'$.id') AS id, part, kind, reason, "
-        "json_group_array(evidence_id) FILTER (WHERE evidence_id IS NOT NULL) "
-        "FROM code.code_file_gap "
-        "GROUP BY part, id, CASE WHEN id IS NULL THEN seq END ORDER BY min(seq)"
-    ):
-        gap_count += 1
-        if remaining_bytes <= 0:
-            continue
-        item: Row = {
-            "id": gid,
-            "part": gpart,
-            "kind": gkind,
-            "reason": greason,
-            "evidence": json.loads(gev_json or "[]"),
-        }
-        size = len(json.dumps(item)) + 2
-        if size <= remaining_bytes:
-            shown_gaps.append(item)
-            remaining_bytes -= size
     if not part_count or missing_calls or call_partial:
         gaps.add("incomplete_or_unknown_inventory")
     if missing_calls:
@@ -303,9 +281,7 @@ def inventory(db: sqlite3.Connection, gaps: set[str]) -> Row:
         gaps.add("no_test_definitions_observed")
     return {
         **_call_limitations(limitations),
-        **(
-            {"collection_gaps": shown_gaps, "collection_gaps_total": gap_count} if gap_count else {}
-        ),
+        **list_gaps(db),
         "test_definitions": int(tests or 0),
         "unlinked_calls": int(unlinked or 0),
         "source_candidates": int(candidates or 0),

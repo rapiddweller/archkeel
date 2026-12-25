@@ -655,6 +655,27 @@ each side of a comparison. When present, `collection_gaps_total` counts all
 reported gaps. The response can show fewer details to stay within its size limit.
 A missing call path cannot rule out an effect when collection is incomplete.
 
+When `code_search` finds no definition with exactly the searched name, it looks for the name in
+code with a collection gap: a syntax error, the input of an unread macro, or a dependency that the
+collector cannot place. A hit adds `name_in_code_with_gaps` to `gaps`. `collection_gaps`
+then lists only the gaps with the name, `name_at` gives file and line, and `collection_gaps_with_name`
+counts those that the search found. The name can be a definition, a use or a comment. The `reason` of the gap says what is not known there.
+
+A nested definition does not stand with its owner in the source. When `Outer.Inner` is not found as
+written, the search looks for its last part `Inner` in the same text. The answer then has
+`last_part_in_code_with_gaps` in `gaps`, `last_part` with the searched part, `last_part_at` for each
+place and `collection_gaps_with_last_part` as the count. It does not say that `Outer.Inner` is there.
+A place that also has `Outer` comes first.
+
+After an unclosed comment, the TypeScript parser reports only the last line. A name between the start
+of the comment and that line gives no hint. A Rust file that does not parse gives no hint: its gap
+names the file only in the reason.
+
+One search reads at most 50 files and 8 MiB of such code. It starts with files that were not read at
+all, then the files with the longest gaps. `gap_files_not_searched` counts the files beyond that limit;
+the name can also be there. Use `search_code` to search them. A file that changed after the scan
+stops the search with `source changed since scan`.
+
 Use `code_search(text="", file="src/app.py", answer="complete")` for a full file outline in
 line order. The default first answer can miss nested definitions.
 Use `scope="tests"` to search only test definitions, including supported

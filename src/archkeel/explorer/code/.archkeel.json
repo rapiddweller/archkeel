@@ -63,6 +63,7 @@
         "inspection.dependency_impact",
         "inspection.graph_schema",
         "inspection.inventory",
+        "inspection.missing_name",
         "inspection.open_regular",
         "inspection.paths",
         "inspection.prepare_impact",
