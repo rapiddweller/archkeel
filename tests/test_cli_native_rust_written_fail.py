@@ -9,6 +9,7 @@ import shutil
 from pathlib import Path
 
 import pytest
+from corpus_support import commit_tree
 from rust_repository import component, repository, rule, statuses, validate
 
 pytestmark = pytest.mark.skipif(shutil.which("cargo") is None, reason="the core reads Cargo")
@@ -117,6 +118,53 @@ def test_a_conditional_inline_module_proves_no_path(
     parts = (component("b", "app.b"), component("a", "app.a"))
     root = repository(tmp_path, core_binary, files, parts, RULES)
     assert statuses(validate(root, allow_build=False))["NO-USE"] == verdict
+
+
+# (name, the `mod` line in `lib.rs`, other files, the path in `a`)
+NO_FRAME = [
+    ("loaded twice", '#[path = "b/mod.rs"]\npub mod d;\n', {}, "crate::d::make()"),
+    ("outside the crate", '#[path = "../../shared.rs"]\npub mod d;\n', {}, "crate::d::make()"),
+    ("not UTF-8", "pub mod d;\n", {"crates/app/src/d.rs": "NOT UTF-8"}, "crate::d::make()"),
+    (
+        "two files",
+        "pub mod d;\n",
+        {"crates/app/src/d.rs": "", "crates/app/src/d/mod.rs": ""},
+        "crate::d::make()",
+    ),
+    ("missing", "pub mod d;\n", {}, "crate::d::make()"),
+    (
+        "in an inline module",
+        'pub mod x {\n#[path = "../b/mod.rs"]\npub mod d;\n}\n',
+        {},
+        "crate::x::d::make()",
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    ("line", "extra", "path"), [p[1:] for p in NO_FRAME], ids=[p[0] for p in NO_FRAME]
+)
+def test_a_module_that_the_scan_does_not_know_proves_no_path(
+    tmp_path: Path, core_binary: Path, line: str, extra: dict[str, str], path: str
+) -> None:
+    """The edge stops at the crate root, which the path does not name (review of #3143)."""
+    files = {
+        "crates/shared.rs": "pub fn make() {}\n",
+        "crates/app/src/lib.rs": "pub mod a;\npub mod b;\n" + line,
+        "crates/app/src/a.rs": f"pub fn f() {{ {path} }}\n",
+        "crates/app/src/b/mod.rs": "pub fn make() {}\n",
+        **extra,
+    }
+    parts = (
+        {**component("b", "app.b"), "public": ["native.app.b:make"]},
+        component("a", "app.a", ("b",)),
+        component("app", "app"),
+    )
+    root = repository(tmp_path, core_binary, files, parts, (rule("REQUIRES", "complete_requires"),))
+    if "NOT UTF-8" in extra.values():
+        (root / "crates/app/src/d.rs").write_bytes(b"pub fn make() {} // \xff\n")
+        commit_tree(root)
+    assert statuses(validate(root, allow_build=False))["REQUIRES"] == "UNKNOWN"
 
 
 def test_a_written_import_from_another_crate_gives_no_verdict(

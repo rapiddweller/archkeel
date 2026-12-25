@@ -5,12 +5,12 @@
 //! The written paths that name their module without a compiler.
 
 use super::state::Index;
-use crate::scan::{Reference, Via};
+use crate::scan::{Child, Reference, Via};
 
 impl Index<'_> {
     /// `Some(true)` when every build of `source` compiles the path, and its written names lead to
-    /// `target` through `mod` declarations alone. A path through a `use`, a
-    /// re-export, or a module that a condition can remove, is no proof: `None`.
+    /// `target` through `mod` declarations alone. Each module on the way is a file with its own
+    /// frame or an unconditional inline module. Every other path is no proof: `None`.
     pub(crate) fn written_route(
         &self,
         source: &str,
@@ -49,11 +49,16 @@ impl Index<'_> {
             }
         }
         let below = at.strip_prefix(target)?;
+        let scan = &to.module.scan;
         let mut inline = Vec::new();
-        let gated = below.split('.').skip(1).any(|name| {
+        let unproven = below.split('.').skip(1).any(|name| {
+            // The target of a `mod` file with its own frame is that file, never this one.
+            let without_frame =
+                |child: &Child| child.name.as_str() == name && child.inline == inline;
+            let declared = scan.children.iter().any(without_frame);
             inline.push(name.to_owned());
-            to.module.scan.conditional_inlines.contains(&inline)
+            declared || scan.conditional_inlines.contains(&inline)
         });
-        ((below.is_empty() || below.starts_with('.')) && !gated).then_some(true)
+        ((below.is_empty() || below.starts_with('.')) && !unproven).then_some(true)
     }
 }
