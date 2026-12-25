@@ -179,7 +179,18 @@ fn profile_holds(
                 &mut holds,
             );
         }
-        _ => {
+        Rule::Limit(_)
+        | Rule::ForbiddenDependency(_)
+        | Rule::ForbiddenConstruct(_)
+        | Rule::ExternalDependencyScope(_)
+        | Rule::CompleteAssignment(_)
+        | Rule::RootLayout(_)
+        | Rule::CompleteExternalScope(_)
+        | Rule::LayerOrder(_)
+        | Rule::NoComponentCycles(_)
+        | Rule::SiblingIsolation(_)
+        | Rule::UnusedPublic(_)
+        | Rule::SignatureConformity(_) => {
             let missing = || Cause::Receipt("Missing Rust written site coverage").into();
             match doors.unavailable() {
                 Some(Unavailability::Failed { cause }) => {
@@ -194,7 +205,15 @@ fn profile_holds(
                 | Rule::NoComponentCycles(_)
                 | Rule::SiblingIsolation(_) => true,
                 Rule::ForbiddenDependency(rule) => rule.target_symbol().is_none(),
-                _ => false,
+                Rule::Limit(_)
+                | Rule::ForbiddenConstruct(_)
+                | Rule::CompleteAssignment(_)
+                | Rule::RootLayout(_)
+                | Rule::CompleteRequires(_)
+                | Rule::LayerOrder(_)
+                | Rule::InterfaceBoundary(_)
+                | Rule::UnusedPublic(_)
+                | Rule::SignatureConformity(_) => false,
             };
             let unresolved = doors.unresolved().filter(|(cause, import)| {
                 // Crossing rules use runtime_only above. Target-sensitive rules still need the target.
@@ -254,7 +273,17 @@ fn profile_holds(
                                 .iter()
                                 .any(|allowed| in_scope(source, allowed.as_text())))
                     }
-                    _ => true,
+                    Rule::ForbiddenDependency(_)
+                    | Rule::Limit(_)
+                    | Rule::ForbiddenConstruct(_)
+                    | Rule::CompleteAssignment(_)
+                    | Rule::RootLayout(_)
+                    | Rule::CompleteRequires(_)
+                    | Rule::LayerOrder(_)
+                    | Rule::InterfaceBoundary(_)
+                    | Rule::UnusedPublic(_)
+                    | Rule::SignatureConformity(_)
+                    | Rule::NoComponentCycles(_) => true,
                 }
             });
             holds.extend(unresolved_reason(unresolved));
