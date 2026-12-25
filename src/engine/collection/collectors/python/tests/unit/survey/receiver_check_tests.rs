@@ -269,6 +269,7 @@ fn a_project_name_never_mixes_with_a_name_of_the_question_file() {
             "pkg.api.o.run",
             "pkg.api.t.run",
             "pkg.c0.c0.run",
+            "pkg.class.Box.run",
         ]
     );
 }
@@ -289,15 +290,16 @@ fn the_type_at_the_call_decides_and_not_the_class_of_the_method() {
         ("def use(self: \"Other\"): self.run()", vec!["Other.run"]),
         (
             "def use(self):\n        if isinstance(self, Sub): self.run()",
-            vec!["Sub.run"],
+            vec![],
         ),
         ("def use(self): self.run()", vec!["Base.run"]),
+        ("def run(self): pass\n    def use(self): isinstance(self, Late) and self.run()", vec![]),
         (
             "def use(self):\n        if hasattr(self, \"x\"): return\n        self.run()\n    def fill(self): self.x = 1",
             vec!["Base.run"],
         ),
     ] {
-        let found = own_links(&format!("{CLASSES}class Box(Base):\n    {method}\n"));
+        let found = own_links(&format!("{CLASSES}class Box(Base):\n    {method}\nclass Late(Box):\n    def run(self): pass\n"));
         let runs = found.iter().filter_map(|link| link.strip_prefix("self.run -> "));
         assert_eq!(runs.collect::<Vec<_>>(), links, "{method}");
     }
