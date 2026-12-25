@@ -45,7 +45,8 @@ scan reads no types.
 
 **Limit.** The scan reads no types, so a pair gap may be a name collision of the same arity. AD-516 closes a trait `impl` in another module than its trait and its type. Open
 false PASS, not accepted: a trait of a crate outside the workspace that a glob brings in (#1004), and a member that a macro generates
-(#1020).
+(#1020). Both are closed: the first gives FAIL (`tests/test_collector_false_pass_rust_trait_dispatch.py`), the second a finding or a gap
+(`tests/test_collector_false_pass_rust_unread_macro.py`).
 
 **Tests.** `native/rust/src/impl_edges_tests.rs`, `tests/test_collector_false_pass_rust_impls.py`.
 

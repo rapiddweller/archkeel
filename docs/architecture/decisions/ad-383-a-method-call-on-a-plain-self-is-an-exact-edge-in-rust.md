@@ -53,7 +53,7 @@ hides the target of the other. (e) Change the cycle rule: the cycles of a type f
 files are real (lead decision L-45). (f) A gap for each member that a macro expands: about 270
 name-collision gaps in native/; that is #1020.
 
-**Limit.** A member that a macro expands is no gap yet (#1020); it only blocks the resolution.
+**Limit.** A member that a macro expands is no gap yet (#1020); it only blocks the resolution. Closed by AD-662: it gives a finding or a gap (`tests/test_collector_false_pass_rust_unread_macro.py`).
 
 **Tests.** `native/rust/src/impl_receivers_tests.rs`, `impl_receivers_cfg_tests.rs`,
 `tests/test_collector_native_rust_receivers_compiled.py` (57 compiled and run probe crates),
