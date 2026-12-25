@@ -53,6 +53,8 @@ fn project() -> Tree {
 mod direct_calls;
 #[path = "python_navigation_tests.rs"]
 mod navigation;
+#[path = "python_navigation_route_tests.rs"]
+mod navigation_route;
 #[path = "python_read_scope_tests.rs"]
 mod read_scope;
 

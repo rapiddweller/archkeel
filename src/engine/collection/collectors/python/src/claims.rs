@@ -11,11 +11,12 @@
 
 use std::collections::{HashMap, HashSet};
 
+use archkeel_facts::data::CallData;
 use archkeel_facts::envelope::{Evidence, Facts, SourceCallCandidate, Target};
 use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::nested::{NavigationBinding, NavigationTrust};
 use archkeel_facts::nullable::Nullable;
-use archkeel_facts::{pinned_names, CallFact, ImportFact, Section, SymbolFact};
+use archkeel_facts::{pinned_names, CallFact, FactData, ImportFact, Section, SymbolFact};
 
 /// The claims of the survey that the model reads for a decision.
 pub fn check(facts: &Facts) -> Result<(), String> {
@@ -93,6 +94,28 @@ fn navigation(facts: &Facts) -> Result<(), String> {
         .filter(|c| matches!(symbols.get(&c.declaration_id), Some(SymbolFact::Class(_))))
         .map(|c| (&c.call_id, &c.declaration_id))
         .collect();
+    let definitions = symbols
+        .values()
+        .filter(|symbol| {
+            matches!(
+                symbol,
+                SymbolFact::Class(_) | SymbolFact::Function(_) | SymbolFact::Method(_)
+            )
+        })
+        .filter_map(|symbol| symbol.fields().qualified_name)
+        .collect();
+    let mut routes: HashMap<_, Vec<_>> = HashMap::new();
+    for row in imports.values() {
+        let import = row.payload().data();
+        let end = import
+            .reexport_chain
+            .as_ref()
+            .and_then(|chain| chain.last());
+        if let (Some(name), Some(end), true) = (&import.binding, end, import.module_level_import) {
+            let bound = format!("{}.{name}", import.source_module.as_str());
+            routes.entry(bound).or_default().push(end.as_str());
+        }
+    }
     let index = Navigation {
         calls,
         symbols,
@@ -100,15 +123,16 @@ fn navigation(facts: &Facts) -> Result<(), String> {
         local,
         evidence,
         constructors,
+        definitions,
+        routes,
     };
-    if facts
+    match facts
         .source_call_candidates
         .iter()
-        .all(|c| index.check(c).is_some())
+        .find(|candidate| index.check(candidate).is_none())
     {
-        Ok(())
-    } else {
-        Err("invalid source navigation binding".to_owned())
+        None => Ok(()),
+        Some(refused) => Err(index.refusal(refused)),
     }
 }
 
@@ -119,6 +143,9 @@ struct Navigation<'a> {
     local: HashSet<&'a FactId>,
     evidence: HashMap<&'a EvidenceId, &'a Evidence>,
     constructors: HashMap<&'a FactId, &'a FactId>,
+    definitions: HashSet<&'a str>,
+    /// The ends of the re-export routes that the survey proved, by the name that the module binds.
+    routes: HashMap<String, Vec<&'a str>>,
 }
 
 impl Navigation<'_> {
@@ -136,6 +163,32 @@ impl Navigation<'_> {
             && star.symbol.as_deref() == Some("*")
             && star.binding.as_deref() == Some("*"))
         .then(|| star.source_module.as_str())
+    }
+
+    /// The definition that FACTS prove for the written name must be the target: the name itself or
+    /// the end of its re-export route. Without that proof, the analyzer states the definition.
+    fn agrees(&self, call: &CallData, candidate: &SourceCallCandidate) -> bool {
+        let mut proven = call
+            .targets
+            .iter()
+            .map(String::as_str)
+            .flat_map(|name| match self.routes.get(name) {
+                Some(ends) if !self.definitions.contains(name) => ends.clone(),
+                _ => vec![name],
+            })
+            .filter(|name| self.definitions.contains(name))
+            .peekable();
+        proven.peek().is_none() || proven.any(|name| name == candidate.target)
+    }
+
+    /// The place and the names of a refused binding, so that a user can find the call.
+    fn refusal(&self, candidate: &SourceCallCandidate) -> String {
+        let place = self
+            .evidence
+            .get(&candidate.call_evidence)
+            .map_or_else(String::new, |site| format!("{}:{}: ", site.file, site.line));
+        let (call, target) = (&candidate.expression, &candidate.target);
+        format!("invalid source navigation binding: {place}`{call}` to `{target}`")
     }
 
     fn check(&self, candidate: &SourceCallCandidate) -> Option<()> {
@@ -222,7 +275,7 @@ impl Navigation<'_> {
                     && producer == crate::survey::ty_navigation::PRODUCER
                     && self.evidence.contains_key(&candidate.call_evidence)
                     && self.evidence.contains_key(&candidate.declaration_evidence)
-                    && (call.targets.is_empty() || call.targets.contains(&candidate.target))
+                    && self.agrees(call, candidate)
                     && matches!(
                         target,
                         SymbolFact::Class(_) | SymbolFact::Function(_) | SymbolFact::Method(_)
