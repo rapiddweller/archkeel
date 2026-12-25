@@ -47,3 +47,13 @@ fn a_producer_without_extra_inputs_reads_the_listing_without_a_copy() {
     let scope = read_scope(&listed, Profile::Python);
     assert!(matches!(scope, ReadScope::Inventory(paths) if Arc::ptr_eq(&paths, &listed.shared())));
 }
+
+#[test]
+fn the_dart_scope_reads_the_ignored_package_configuration() {
+    let mut expected = listing().paths().clone();
+    expected.insert(archkeel_dart_collector::PACKAGE_CONFIG.to_owned());
+    assert_eq!(
+        read_scope(&listing(), Profile::Dart),
+        ReadScope::Inventory(Arc::new(expected))
+    );
+}

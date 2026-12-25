@@ -46,6 +46,25 @@ impl Tree {
         ReadScope::Inventory(Arc::clone(&self.listed))
     }
 
+    /// The read scope of the files and links in the tree now, as Git lists the untracked files
+    /// that it does not ignore. A test that plants a file after `new` reads it through this scope.
+    pub fn listed_now(&self) -> ReadScope {
+        let mut found = BTreeSet::new();
+        let mut pending = vec![self.root.clone()];
+        while let Some(dir) = pending.pop() {
+            let entries = fs::read_dir(&dir).into_iter().flatten().flatten();
+            let (dirs, files): (Vec<_>, Vec<_>) = entries
+                .map(|entry| entry.path())
+                .partition(|path| path.is_dir() && !path.is_symlink());
+            pending.extend(dirs);
+            let listed = files
+                .iter()
+                .filter_map(|path| path.strip_prefix(&self.root).ok());
+            found.extend(listed.map(|rel| rel.to_string_lossy().into_owned()));
+        }
+        ReadScope::Inventory(Arc::new(found))
+    }
+
     /// The root of the tree as text.
     pub fn path(&self) -> String {
         self.root.to_string_lossy().into_owned()

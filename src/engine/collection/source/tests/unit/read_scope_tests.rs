@@ -256,3 +256,14 @@ fn a_bounded_read_has_its_own_budget_and_the_same_scope() {
     assert!(source_tree.read("large.py").is_none());
     assert!(source_tree.size_gap("large.py").is_some());
 }
+
+#[test]
+fn a_link_outside_the_inventory_is_no_link_of_the_tree() {
+    let tree = Tree::new(&[("a.py", "")]);
+    symlink("a.py", tree.root.join("ignored.py")).unwrap();
+    symlink("a.py", tree.root.join("listed.py")).unwrap();
+    let source = scoped(&tree, &["a.py", "listed.py"]);
+    assert!(!source.is_link("ignored.py"));
+    assert!(source.is_link("listed.py"));
+    assert!(SourceTree::new(&tree.path()).is_link("ignored.py"));
+}

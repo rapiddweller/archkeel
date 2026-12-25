@@ -30,8 +30,8 @@
 
 | Name | Cause |
 |---|---|
-| `DartTargetMissing` | A relative or own-package URI gives no file. A missing generated file (`.g.dart`, `.freezed.dart`) is named so. |
-| `DartTargetNotSelected` | The file exists but is outside the scan roots or is a link. |
+| `DartTargetMissing` | A relative or own-package URI gives no file of the Git inventory: the file is missing, or Git ignores it (#3013). The text names the file and the command that tracks it. For a generated file (`.g.dart`, `.freezed.dart`) it also names the build step. |
+| `DartTargetNotSelected` | The Git inventory lists the file, but it is outside the scan roots or is a link. |
 | `DartTargetOutside` | A URI leaves the snapshot root, or `lib` for the own package. |
 | `DartTargetIsPart` | An import or export gives a part file. |
 | `DartTargetUnparsed` | The target has no proven module: a syntax error, the parse budget or a module collision. |

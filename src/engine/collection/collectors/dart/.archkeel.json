@@ -105,16 +105,16 @@
     },
     {
       "component": "native-source",
-      "rationale": "Read the source tree and attach its physical line counts to Dart files (AD-1870).",
+      "rationale": "Read the source tree and attach its physical line counts to Dart files (AD-1870). Read only the paths of the read scope (#3013).",
       "through": ["public.dirname", "public.is_outside", "public.join", "public.normpath", "public.within"],
       "decided_by": "architect",
       "uses": [
         {
           "type": "SourceTree",
-          "members": ["measure_files", "check_root", "is_file", "is_link", "listing", "new", "problems", "read_walked", "is_dir", "read", "inputs", "size_gap"]
+          "members": ["measure_files", "check_root", "is_file", "is_link", "listing", "new", "problems", "read_walked", "is_dir", "read", "inputs", "size_gap", "scoped"]
         }
       ],
-      "types": ["Entry", "Hidden", "RootCheck"]
+      "types": ["Entry", "Hidden", "ReadScope", "RootCheck"]
     },
     {
       "component": "native-wire",

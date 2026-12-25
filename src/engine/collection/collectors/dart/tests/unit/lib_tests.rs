@@ -35,6 +35,7 @@ pub(crate) fn reply_with(
         provenance,
         reply_version(request.protocol_version),
         call_sites,
+        tree.scope(),
     )
     .unwrap()
 }

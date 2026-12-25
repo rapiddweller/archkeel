@@ -253,7 +253,7 @@ impl Plan {
         };
         Ok(match config.profile {
             Profile::Python => Ready::Python(files),
-            Profile::Dart => Ready::Dart,
+            Profile::Dart => Ready::Dart(files.scope),
             Profile::Rust => Ready::Rust(Box::new(
                 self.compiler
                     .ok_or_else(|| refused("collector", "missing compiler preparation"))?
@@ -274,7 +274,7 @@ impl Plan {
 }
 pub(crate) enum Ready {
     Python(Files),
-    Dart,
+    Dart(archkeel_source::ReadScope),
     Rust(Box<<Rust as Producer>::Prepared>),
     TypeScript(<TypeScript as Producer>::Prepared),
     Java(<Java as Producer>::Prepared),
@@ -285,7 +285,7 @@ impl Ready {
     pub(crate) fn for_test(profile: Profile, request: &Request) -> Self {
         match profile {
             Profile::Python => Self::Python(Files::for_test()),
-            Profile::Dart => Self::Dart,
+            Profile::Dart => Self::Dart(archkeel_source::ReadScope::Whole),
             Profile::Rust => Self::Rust(Box::new(<Rust as Producer>::Prepared::for_test(request))),
             Profile::TypeScript => Self::TypeScript(Default::default()),
             Profile::Java => Self::Java(java::Inputs::Single(Files::for_test())),
@@ -307,7 +307,7 @@ impl Ready {
         request.validate()?;
         let result = match self {
             Self::Python(state) => Python::collect(state, request, explorer),
-            Self::Dart => Dart::collect((), request, explorer),
+            Self::Dart(scope) => Dart::collect(scope, request, explorer),
             Self::Rust(state) => Rust::collect(*state, request, explorer),
             Self::TypeScript(state) => TypeScript::collect(state, request, explorer),
             Self::Java(state) => Java::collect(state, request, explorer),

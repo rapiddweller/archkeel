@@ -35,6 +35,16 @@ BASE = {
     "README.md": "fixture\n",
 }
 NODES = (("src/shop/domain", "domain"), ("src/shop/http", "http"))
+DART_CLEAN = "const value = 1;\n"
+DART_SEND = "int send() => 1;\n"
+DART_BAD = "import '../http/send.dart';\nfinal value = send();\n"
+DART_BASE = {
+    "archkeel.toml": '[scan]\nlanguage="dart"\nroots=["lib"]\nnamespace="shop"\n',
+    "pubspec.yaml": "name: shop\nenvironment:\n  sdk: ^3.0.0\n",
+    "lib/domain/order.dart": "const order = 1;\n",
+    "lib/http/send.dart": DART_SEND,
+    "README.md": "fixture\n",
+}
 
 
 def node(name: str) -> dict[str, Any]:
@@ -45,8 +55,8 @@ def git(root: Path, *args: str) -> None:
     subprocess.run([*GIT, *args], cwd=root, check=True, capture_output=True)
 
 
-def seed(root: Path, ignore: str, files: dict[str, str]) -> None:
-    """The Python fixture of the issue: the domain must not import HTTP, and files stay small."""
+def seed(root: Path, ignore: str, files: dict[str, str], *, dart: bool = False) -> None:
+    """The fixture of the issue: the domain must not import HTTP, and files stay small."""
     rules = [
         {
             "id": RULE,
@@ -70,12 +80,13 @@ def seed(root: Path, ignore: str, files: dict[str, str]) -> None:
             "decided_by": "architect",
         },
     ]
-    for name, text in {**BASE, **files}.items():
+    for name, text in {**(DART_BASE if dart else BASE), **files}.items():
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
     (root / ".archkeel.json").write_text(json.dumps({**node("shop"), "rules": rules}))
-    for directory, name in NODES:
+    for source, name in NODES:
+        directory = source.replace("src/shop", "lib") if dart else source
         (root / directory / ".archkeel.json").write_text(json.dumps(node(name)))
     (root / ".gitignore").write_text(f"{ignore}\n")
     git(root, "init", "-q")
@@ -102,6 +113,7 @@ class Scan:
     verdicts: list[tuple[str, str]]
     # Imports of a module of the scanned namespace that the store resolves as external.
     external_local: int
+    gaps: list[str]
 
 
 def scan(core: Path, root: Path, cache: Path) -> Scan:
@@ -121,7 +133,8 @@ def scan(core: Path, root: Path, cache: Path) -> Scan:
             "SELECT count(*) FROM relation WHERE kind = 'import_site' AND resolution = 'external' "
             "AND source_name LIKE 'shop%' AND (target LIKE '%shop.%' OR target LIKE '%:shop')"
         ).fetchone()
-    return Scan(receipt, verdicts, external_local)
+        gaps = [row[0] for row in db.execute("SELECT reason FROM collection_gap ORDER BY reason")]
+    return Scan(receipt, verdicts, external_local, gaps)
 
 
 def identity_matches(core: Path, root: Path, cache: Path, receipt: dict[str, Any]) -> bool:
@@ -249,3 +262,62 @@ def test_a_tracked_link_to_an_ignored_large_file_does_not_change_the_file_limit(
     assert verdict(fresh, LIMIT) == verdict(before, LIMIT)
     assert verdict(before, LIMIT) == "UNKNOWN", "the link is unreadable, not small"
     assert fresh.receipt["evidence_key"] == before.receipt["evidence_key"]
+
+
+def test_a_change_of_an_ignored_dart_source_keeps_the_stored_verdict_equal_to_a_fresh_scan(
+    release_core: Path, tmp_path: Path
+) -> None:
+    gen = "lib/domain/gen.dart"
+    for case, files in enumerate([{gen: DART_CLEAN}, {}]):
+        root, warm, cold = (tmp_path / f"{name}{case}" for name in ("repo", "warm", "cold"))
+        root.mkdir()
+        seed(root, gen, files, dart=True)
+        before = scan(release_core, root, warm)
+        (root / gen).write_text(DART_BAD)
+        after, fresh = scan(release_core, root, warm), scan(release_core, root, cold)
+        assert after.verdicts == fresh.verdicts
+        assert verdict(before, RULE) == "PASS"
+        assert verdict(fresh, RULE) == "PASS", "an ignored file is not scanned"
+
+
+def test_an_import_of_an_ignored_generated_dart_file_names_it_and_a_way_that_works(
+    release_core: Path, tmp_path: Path
+) -> None:
+    gen = "lib/http/gen.g.dart"
+    user = {"lib/domain/user.dart": "import '../http/gen.g.dart';\nfinal v = send();\n"}
+    found = []
+    for present in (True, False):
+        root = tmp_path / f"repo-{present}"
+        root.mkdir()
+        seed(root, "*.g.dart", {**user, **({gen: DART_SEND} if present else {})}, dart=True)
+        found.append(scan(release_core, root, tmp_path / f"cache-{present}"))
+        assert verdict(found[-1], RULE) == "UNKNOWN", f"ignored file present: {present}"
+    assert found[0].gaps == found[1].gaps
+    [gap] = found[0].gaps
+    assert f"matches the generated file {gen} (missing, or ignored by Git)" in gap
+    assert f"`git add -f {gen}`" in gap
+    root = tmp_path / "repo-True"
+    git(root, "add", "-f", gen)
+    tracked = scan(release_core, root, tmp_path / "cache-True")
+    assert (verdict(tracked, RULE), tracked.gaps) == ("FAIL", [])
+
+
+def test_a_tracked_dart_link_gives_one_result_when_its_ignored_target_appears(
+    release_core: Path, tmp_path: Path
+) -> None:
+    for case, (link, target) in enumerate(
+        [("lib/domain/gen.dart", "../../gen/gen.dart"), ("lib/domain/gen", "../../gen")]
+    ):
+        root, warm, cold = (tmp_path / f"{name}{case}" for name in ("repo", "warm", "cold"))
+        root.mkdir()
+        seed(root, "/gen/", {}, dart=True)
+        (root / link).symlink_to(target)
+        git(root, "add", link)
+        git(root, "commit", "-qm", "link")
+        before = scan(release_core, root, warm)
+        (root / "gen").mkdir()
+        (root / "gen/gen.dart").write_text(DART_BAD)
+        after, fresh = scan(release_core, root, warm), scan(release_core, root, cold)
+        assert (after.verdicts, after.gaps) == (fresh.verdicts, fresh.gaps)
+        assert verdict(before, RULE) == "UNKNOWN", link
+        assert any("symlink" in gap for gap in before.gaps), before.gaps

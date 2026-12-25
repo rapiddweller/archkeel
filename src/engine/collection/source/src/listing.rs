@@ -153,9 +153,11 @@ impl SourceTree {
         Some(entries)
     }
 
-    /// Whether `rel` is a symbolic link inside the source tree.
+    /// Whether `rel` is a symbolic link inside the source tree. A path outside the read scope
+    /// is not looked up on disk.
     pub fn is_link(&self, rel: &str) -> bool {
         !is_outside(rel)
+            && self.scope.names(rel)
             && fs::symlink_metadata(self.absolute(rel))
                 .is_ok_and(|found| found.file_type().is_symlink())
     }

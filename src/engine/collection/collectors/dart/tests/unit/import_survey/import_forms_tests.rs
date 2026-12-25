@@ -26,6 +26,7 @@ fn surveyed(files: &[(&str, &str)]) -> super::Survey {
     survey(
         &crate::import_survey::reply::decode(request.to_string().as_bytes()).unwrap(),
         false,
+        tree.listed_now(),
     )
     .unwrap()
 }
@@ -90,6 +91,7 @@ fn surveyed_raw(files: &[(&str, &str)]) -> Result<super::Survey, String> {
     survey(
         &crate::import_survey::reply::decode(request.to_string().as_bytes()).unwrap(),
         false,
+        tree.listed_now(),
     )
 }
 

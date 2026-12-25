@@ -257,6 +257,10 @@ impl Walk<'_> {
                 self.file(root, &rel, entry);
             }
             _ if PACKAGE_FILES.contains(&name) => self.package_files.push(rel),
+            // The inventory does not list the target, so it can be a directory of sources (#3013).
+            Entry::Link { .. } if !self.source_tree.is_file(&rel) => {
+                self.problems.extend(excluded_or_link(&rel, name, entry));
+            }
             _ => {}
         }
         None
