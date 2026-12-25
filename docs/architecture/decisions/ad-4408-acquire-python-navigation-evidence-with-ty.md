@@ -70,6 +70,44 @@ declarations of `contextmanager` or `asynccontextmanager` in the `contextlib` fi
 with another possible declaration, or a root name that a function declares `global`, leaves the call
 open. A decorated method keeps the receiver check.
 
+**Recursive type aliases (#3131).** `ty` 1.5.0 does not return for a type alias that names itself in strings over other aliases:
+`O = Dict[str, "J"]`, `A = List["J"]`, `J = Union[O, A]`. One such alias stopped the whole Python index.
+`ty_navigation::aliases` replaces these strings with blanks, only in the copy that `ty` reads. A string is blank if it
+closes a cycle of aliases, and another alias of the same cycle holds such a string too. If one alias holds all strings, `ty` returns.
+The module reads all bindings of a name together, without scopes, because each of them can close the cycle.
+A string below `Literal` is a value and stays, also for `t.Literal` and for an import with `as`: without it, an overloaded call links wrongly.
+A string argument of a call stays for the same reason. `NewType`, `TypeVar` and `cast` do not hang `ty` in such a cycle.
+Each blank string gives an entry in `source_call_limitations` with file and line, and the source calls count as partial.
+`call_paths` shows both. Verdicts do not read them.
+Accepted: dictionary reads can have the same form (`key = node["parent"]`, `parent = tree[key]["key"]`) and then state a limit without need.
+The two reads can be in different functions, because the module reads all bindings of a name together.
+Measured: none in httpx, requests, scrapy, pytest and sqlalchemy, two in `src/archkeel`.
+If `d` is a `TypedDict`, `url = d["host"]` and `host = d["url"]` lose the type, so `url.go()` and `host.go()` have no link. If the object is
+of a class with an overloaded `__getitem__` and `Literal` keys, the blank key selects another overload, so the link is wrong:
+
+```python
+class Config:
+    @overload
+    def __getitem__(self, key: Literal["host"]) -> Host: ...
+    @overload
+    def __getitem__(self, key: str) -> Other: ...
+def use(config: Config):
+    url = config["host"]
+    host = config["url"]
+    url.go()              # links to Other.go, runs Host.go
+```
+
+The answer states both places as limits. No class of the six projects has such a method. The other choice is a list of all
+typing forms; each form that it misses is a scan that never ends.
+
+Remove this module in one step when a pinned `ty` returns for this form. A time limit is no solution: `ty` does not
+stop between its steps, and a slow project can reach the limit without an error.
+Limit: the module reads one file. If the cycle goes over two modules, `ty` still does not return. Workarounds: annotate
+all aliases of the cycle with `TypeAlias`, or keep them in one module, or leave one of the files out of `[scan] roots`.
+`scan.exclude` in the contract does not help, because the code index also reads excluded files.
+Limit: `NamedTuple(...)` or `TypedDict(...)` written inside a subscript of the cycle (`O = List[TypedDict("P", {"a": "J"})]`) can still hang `ty`.
+The same types as a class or as an own assignment do not hang.
+
 ## Evidence and authority
 
 Preserve all existing call, reference, import, symbol and lexical navigation facts. `ty_navigation`

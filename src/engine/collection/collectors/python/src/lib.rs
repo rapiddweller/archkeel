@@ -33,7 +33,7 @@ pub use crate::claims::check;
 mod source;
 
 use archkeel_facts::envelope::CollectorFailure;
-use archkeel_facts::envelope::{LimitSupport, ProfileLimits, Reply};
+use archkeel_facts::envelope::{CollectionState, LimitSupport, ProfileLimits, Reply};
 use archkeel_facts::request::PythonRequest;
 use archkeel_facts::sections::SignalFact;
 
@@ -80,11 +80,12 @@ pub fn typed_reply_with_navigation(
     excluded: &[String],
     manifest: Option<&str>,
     scope: archkeel_source::ReadScope,
-) -> Result<(Reply, archkeel_facts::envelope::CollectionState), CollectorFailure> {
+) -> Result<(Reply, CollectionState, Vec<String>), CollectorFailure> {
     let mut prepared = Prepared::at(request, manifest, scope).map_err(CollectorFailure::Project)?;
     prepared.navigation = navigation;
     prepared.excluded = excluded.to_vec();
-    let survey = survey::survey(&prepared)?;
+    let mut survey = survey::survey(&prepared)?;
+    let limits = std::mem::take(&mut survey.coverage.source_call_limitations);
     let navigation_coverage = survey.source_call_coverage;
     let any = survey
         .signals
@@ -102,7 +103,7 @@ pub fn typed_reply_with_navigation(
         "{PREMISE}{typing} A namespace package receives no portion from outside the configured import roots. No code outside the scan roots rewrites a scanned source file. \
          Written annotations are type contracts. Scanned code does not modify standard library or third-party library objects at runtime."
     ));
-    Ok((reply, navigation_coverage))
+    Ok((reply, navigation_coverage, limits))
 }
 
 /// Refuse a scan when its selected target changes while the collector reads the source tree.

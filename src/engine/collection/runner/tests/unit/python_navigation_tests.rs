@@ -11,14 +11,16 @@ use archkeel_facts::FactData;
 use archkeel_source::ReadScope;
 
 pub(super) fn navigate(request: &Request, scope: ReadScope) -> (Reply, CollectionState) {
-    archkeel_python_collector::typed_reply_with_navigation(
+    let (mut reply, state, limits) = archkeel_python_collector::typed_reply_with_navigation(
         &request.clone().python().unwrap(),
         true,
         &[],
         None,
         scope,
     )
-    .unwrap()
+    .unwrap();
+    reply.facts.coverage.source_call_limitations = limits;
+    (reply, state)
 }
 
 #[test]
@@ -42,6 +44,23 @@ fn navigation_to_a_decorated_function_is_incomplete_without_a_definition_record(
         .iter()
         .any(|candidate| candidate.target == "app.api.lease"));
     assert_eq!(coverage, CollectionState::Partial);
+    assert!(archkeel_admission::ingest_typed(reply).is_ok());
+}
+
+#[test]
+fn an_alias_that_names_itself_reaches_the_admitted_reply_as_a_limit() {
+    let tree = Tree::new(&[(
+        "src/app/__init__.py",
+        "from typing import Dict, List, Union\nclass Box: pass\ndef use():\n    O = Dict[str, \"J\"]\n    A = List[\"J\"]\n    J = Union[O, A]\n    return Box(J)\n",
+    )]);
+    let request: Request = serde_json::from_str(&request(&tree)).unwrap();
+    let (reply, coverage) = navigate(&request, tree.scope());
+    assert_eq!(coverage, CollectionState::Partial);
+    assert_eq!(reply.facts.source_call_candidates.len(), 1);
+    let limits = &reply.facts.coverage.source_call_limitations;
+    let places = limits.iter().map(|limit| limit.split(": ").next().unwrap());
+    let expected = ["src/app/__init__.py:4", "src/app/__init__.py:5"];
+    assert_eq!(places.collect::<Vec<_>>(), expected);
     assert!(archkeel_admission::ingest_typed(reply).is_ok());
 }
 

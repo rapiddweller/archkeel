@@ -4,6 +4,7 @@
 
 //! In-process `ty` call-navigation adapter isolated behind `EXTERNAL-TY-*` (AD-4408).
 
+mod aliases;
 mod checks;
 mod decorators;
 mod members;
@@ -50,12 +51,13 @@ pub(super) fn collect(
     index: &CallIndex<'_>,
     symbols: &Declarations<'_>,
     evidence: &EvidenceMap,
+    limits: &mut Vec<String>,
 ) -> (Vec<SourceCallCandidate>, bool) {
     if !prepared.navigation || modules.is_empty() {
         return (Vec::new(), true);
     }
     let questions = Questions::of(modules);
-    let Some(db) = build_database(prepared, modules, &questions.text) else {
+    let Some(db) = build_database(prepared, modules, &questions.text, limits) else {
         return (Vec::new(), false);
     };
     let decls = Decls::collect(modules);
@@ -86,7 +88,7 @@ pub(super) fn collect(
         questions: &questions,
     };
     let mut candidates = Vec::new();
-    let mut complete = true;
+    let mut complete = limits.is_empty();
     for module in modules {
         complete &= collect_module(&ctx, module, &mut candidates);
     }
@@ -411,7 +413,12 @@ fn proven_direct_calls<'a>(index: &'a CallIndex<'a>) -> HashSet<(&'a str, &'a st
         .collect()
 }
 
-fn build_database(prepared: &Prepared, modules: &[Module], text: &str) -> Option<ProjectDatabase> {
+fn build_database(
+    prepared: &Prepared,
+    modules: &[Module],
+    text: &str,
+    limits: &mut Vec<String>,
+) -> Option<ProjectDatabase> {
     let root_path = SystemPathBuf::from(VIRTUAL_ROOT);
     let memory_fs = MemoryFileSystem::with_current_directory(&root_path);
     for module in modules {
@@ -419,7 +426,8 @@ fn build_database(prepared: &Prepared, modules: &[Module], text: &str) -> Option
         if let Some(parent) = path.parent() {
             memory_fs.create_directory_all(parent).ok()?;
         }
-        memory_fs.write_file(&path, module.text().as_bytes()).ok()?;
+        let text = aliases::without_cycles(module, limits);
+        memory_fs.write_file(&path, text).ok()?;
     }
     memory_fs
         .write_file_all(SystemPath::new(members::PATH), text.as_bytes())

@@ -42,6 +42,7 @@ AREAS: dict[str, tuple[str, ...]] = {
         "test_proposals_*.py",  # The operation `proposals` of the Shared Query (AD-3424).
         "test_design_inspector.py",
         "test_ignored_sources.py",  # The release core with a store: ignored files (#3013).
+        "test_python_alias_cycle.py",  # The same: an alias that names itself (#3131).
         "test_engineering_zero_hits.py",  # Scans a project with the release core, through the CLI.
         "test_scoped_file_limits.py",  # The same: file limits observed through the CLI.
         "test_live_schemas_ship.py",  # The schemas that the wheel ships.
