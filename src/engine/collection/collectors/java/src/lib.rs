@@ -329,9 +329,10 @@ fn class(scopes: &mut Vec<Scope>, name: Range<usize>, node: Node<'_>, kind: Clas
 
 /// Enter a member of a published type, or a gap. Only such a member is the caller of its calls.
 fn member(scopes: &mut Vec<Scope>, name: Range<usize>, node: Node<'_>, constructor: bool) -> Item {
+    let end = node.end_byte();
     let owner = scopes.last().and_then(|scope| scope.owner.clone());
     scopes.push(Scope {
-        end: node.end_byte(),
+        end,
         owner: None,
         caller: owner.is_some().then(|| name.clone()),
     });
@@ -340,11 +341,13 @@ fn member(scopes: &mut Vec<Scope>, name: Range<usize>, node: Node<'_>, construct
         Some(owner) if constructor => Item::Constructor {
             name,
             owner,
+            end,
             parameters,
         },
         Some(owner) => Item::Method {
             name,
             owner,
+            end,
             parameters,
         },
         None => Item::SymbolGap(name),

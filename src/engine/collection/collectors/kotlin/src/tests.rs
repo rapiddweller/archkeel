@@ -218,7 +218,7 @@ fn reported(source: &str) -> Vec<String> {
             Item::Constructor { name, owner, .. } => {
                 Some(format!("constructor {}.{}", text(owner), text(name)))
             }
-            Item::Function(name) => Some(format!("function {}", text(name))),
+            Item::Function { name, .. } => Some(format!("function {}", text(name))),
             Item::Gap(name) => Some(format!("gap {}", text(name))),
             _ => None,
         })
@@ -337,4 +337,35 @@ fn calls_name_the_function_around_them() {
         })
         .collect();
     assert_eq!(callers, [("a", None), ("b", None), ("c", Some("m"))]);
+}
+
+/// Each reported callable with the source text up to its end.
+fn callables(source: &str) -> Vec<&str> {
+    declarations(source)
+        .unwrap()
+        .into_iter()
+        .filter_map(|item| match item {
+            Item::Method { name, end, .. }
+            | Item::Constructor { name, end, .. }
+            | Item::Function { name, end } => Some(&source[name.start..end]),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_callable_ends_after_its_body() {
+    let source =
+        "class A {\n constructor(i: Int) {\n i.f()\n }\n fun m() {\n fun local() {\n }\n }\n\
+        fun e(s: String) =\n s.trim()\n}\nfun top() {\n}\ninterface I {\n fun f()\n}\n";
+    assert_eq!(
+        callables(source),
+        [
+            "constructor(i: Int) {\n i.f()\n }",
+            "m() {\n fun local() {\n }\n }",
+            "e(s: String) =\n s.trim()",
+            "top() {\n}",
+            "f()",
+        ]
+    );
 }
