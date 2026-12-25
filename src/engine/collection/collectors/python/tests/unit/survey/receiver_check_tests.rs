@@ -33,6 +33,7 @@ fn a_class_that_does_not_replace_the_name_links_both_call_forms() {
         "    def __init__(self, state):\n        for k, v in state.items(): setattr(self, k, v)\n",
         "    def __init__(self, other): other.run = self\n",
         "    def __init__(self): self.walk = 1\n",
+        "    @staticmethod\n    def fill(other): other.run = 1\n",
     ] {
         assert_eq!(links(members), ["self.run", "x.run"], "{members}");
     }
@@ -52,6 +53,7 @@ fn a_written_replacement_leaves_both_call_forms_open() {
         "    def __getattribute__(self, name): return print\n",
         "    __class__ = property(print)\n",
         "    run = print\n",
+        "    @staticmethod\n    def swap(other): Box.run = other\n",
     ] {
         assert!(links(members).is_empty(), "{members}");
     }
@@ -227,4 +229,16 @@ class Box(Base):
 ",
     );
     assert!(links.is_empty(), "{links:?}");
+}
+
+#[test]
+fn a_scanned_file_with_the_name_of_the_question_file_keeps_its_links() {
+    for module in ["plain", "archkeel_members_"] {
+        let path = format!("{module}.py");
+        let text = "class Box:\n    def run(self): pass\ndef other(x: Box): x.run()\n";
+        let tree = Tree::new(&[(path.as_str(), text)]);
+        let found = survey_of(&tree, &["."], module, true).source_call_candidates;
+        let targets: Vec<_> = found.iter().map(|link| link.target.as_str()).collect();
+        assert_eq!(targets, [format!("{module}.Box.run")]);
+    }
 }
