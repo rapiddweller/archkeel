@@ -70,6 +70,20 @@ declarations of `contextmanager` or `asynccontextmanager` in the `contextlib` fi
 with another possible declaration, or a root name that a function declares `global`, leaves the call
 open. A decorated method keeps the receiver check.
 
+**Recursive type aliases (#3131).** `ty` 1.5.0 does not return for a type alias that names itself in strings over other aliases:
+`O = Dict[str, "J"]`, `A = List["J"]`, `J = Union[O, A]`. One such alias stopped the whole Python index.
+`ty_navigation::aliases` replaces these strings with blanks, only in the copy that `ty` reads. It needs all of these facts:
+- strings at two places or more name the same alias, and at least one of them is in another alias;
+- each string is in an alias that the named alias reads, also over more aliases;
+- the module binds each of these names one time. So a dictionary read, `key = node["parent"]`, stays.
+Each blank string gives an entry in `source_call_limitations` with file and line, and the source calls count as partial.
+`call_paths` shows both. Verdicts do not read them.
+Remove this module in one step when a pinned `ty` returns for this form. A time limit is no solution: `ty` does not
+stop between its steps, and a slow project can reach the limit without an error.
+Limit: the module reads one file. If the cycle goes over two modules, `ty` still does not return. Workarounds: annotate
+all aliases of the cycle with `TypeAlias`, or keep them in one module, or leave one of the files out of `[scan] roots`.
+`scan.exclude` in the contract does not help, because the code index also reads excluded files.
+
 ## Evidence and authority
 
 Preserve all existing call, reference, import, symbol and lexical navigation facts. `ty_navigation`

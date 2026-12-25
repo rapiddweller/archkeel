@@ -145,6 +145,7 @@ pub(crate) fn typed(
     let excluded_sources = std::mem::take(&mut survey.excluded_sources);
     let namespace_packages = std::mem::take(&mut survey.namespace_packages);
     let candidates = std::mem::take(&mut survey.source_call_candidates);
+    let limitations = std::mem::take(&mut survey.coverage.source_call_limitations);
     let direct_calls = std::mem::take(&mut survey.direct_calls);
     let process_launches = std::mem::take(&mut survey.process_launches);
     let http_get_routes = std::mem::take(&mut survey.http_get_routes);
@@ -159,6 +160,7 @@ pub(crate) fn typed(
     facts.process_launches = process_launches;
     facts.http_get_routes = http_get_routes;
     facts.source_call_candidates = candidates;
+    facts.coverage.source_call_limitations = limitations;
     let features = &mut facts.capabilities.resolution_features;
     features.push(ROUTES_FEATURE.as_str().to_owned());
     Ok(reply)

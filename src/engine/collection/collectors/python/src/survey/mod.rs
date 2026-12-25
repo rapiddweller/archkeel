@@ -374,6 +374,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
             code: &symbols.code.symbols,
         },
         &evidence,
+        &mut coverage.source_call_limitations,
     );
     let http_get_routes = if prepared.navigation && read {
         http_routes::collect(

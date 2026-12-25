@@ -497,3 +497,6 @@ fn build_audit_json(
 
 #[path = "receiver_check_tests.rs"]
 mod receiver;
+
+#[path = "alias_cycle_tests.rs"]
+mod alias_cycle;
