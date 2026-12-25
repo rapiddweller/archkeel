@@ -261,7 +261,7 @@ symbol of a code index or `source_call_limitations`.
 
 ## Amendment: the code index keeps the written links (#3086)
 
-**Status.** Proposed. The owner approved the plan on 24 December 2026.
+**Status.** Accepted (owner decision of 25 December 2026).
 
 **Reason.** A scan without a code index resolves the written path of a call. The code index skipped
 this step and recorded the same call as unresolved. That row then replaced the linked row of the
