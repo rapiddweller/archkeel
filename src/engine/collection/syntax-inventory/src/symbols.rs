@@ -7,13 +7,12 @@ use super::declaration::{CallForm, Declaration};
 use super::evidence::cite;
 use super::imports::Reference;
 use super::links;
+use super::written;
 use archkeel_facts::data::{CallData, CallableData, ClassData, Declared, GapData, GapEffect};
 use archkeel_facts::envelope::{Evidence, ExcludedSource, FileFact, SourceCallCandidate};
 use archkeel_facts::identity::{package_of, stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
-use archkeel_facts::nested::{
-    MemberInventory, NavigationBinding, NavigationTrust, VisibilityDetail,
-};
+use archkeel_facts::nested::{MemberInventory, NavigationTrust, VisibilityDetail};
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::{
     Area, ExceptionName, InventoryStatus, MemberKind, MethodKind, Status, SymbolCategory,
@@ -32,7 +31,7 @@ pub(super) struct Inventory {
     /// Calls that their written form links to one declaration of the type around them.
     pub(super) links: Vec<SourceCallCandidate>,
     /// The declarations and written calls of each file, until the part links its calls.
-    pub(super) link_files: Vec<links::File>,
+    pub(super) link_files: Vec<written::File>,
     pub(super) gaps: Vec<Record<GapFact>>,
     /// The declaration gaps so far. Parser recovery can repeat one at the same place.
     pub(super) declaration_gaps: BTreeSet<String>,
@@ -142,7 +141,7 @@ impl Inventory {
     fn call(
         &mut self,
         (path, module): (&str, &str),
-        call: &links::Pending,
+        call: &written::Pending,
         reason: String,
     ) -> Option<(FactId, EvidenceId)> {
         let calls = self.calls.as_mut()?;
@@ -208,7 +207,7 @@ impl Inventory {
         let mut methods = member_ids(path, &sites);
         // An owner or a caller always precedes its members or calls in source order.
         let mut published = BTreeMap::<usize, (FactId, String)>::new();
-        let mut file = links::File {
+        let mut file = written::File {
             path: path.to_owned(),
             module: module.to_owned(),
             ..Default::default()
@@ -232,6 +231,10 @@ impl Inventory {
                 }
                 Declaration::StaticImportOnDemand(_) => {
                     file.static_on_demand = true;
+                    continue;
+                }
+                Declaration::StaticImport(_) => {
+                    file.static_import(name, anchor(path, text, &starts, range)?);
                     continue;
                 }
                 Declaration::Call {
@@ -275,6 +278,15 @@ impl Inventory {
                 &cited,
                 identity(path, offset),
             );
+            if let (Declaration::Class { supertypes, .. }, Some(ty)) =
+                (&site, file.types.get_mut(&offset))
+            {
+                let sites = supertypes
+                    .iter()
+                    .flatten()
+                    .map(|at| anchor(path, text, &starts, at));
+                ty.supertype_sites = sites.collect::<Result<_, _>>()?;
+            }
             let data = symbol(path, site, header, methods.remove(&offset), test);
             self.symbols.push(Record::fact(
                 identity(path, offset),
@@ -311,8 +323,8 @@ impl Inventory {
     fn link_call(
         &mut self,
         index: &mut links::Index<'_>,
-        (at, file): (usize, &links::File),
-        call: &links::Pending,
+        (at, file): (usize, &written::File),
+        call: &written::Pending,
     ) {
         let choice = index.select(at, call);
         let reason = choice
@@ -325,9 +337,7 @@ impl Inventory {
         let Ok(link) = choice else {
             return;
         };
-        if let (NavigationBinding::WrittenName { .. }, Some(written)) =
-            (&link.binding, &call.written)
-        {
+        if let Some(written) = &link.written {
             cite(&mut self.evidence, written.clone());
         }
         self.links.push(SourceCallCandidate {
@@ -373,7 +383,7 @@ fn written_call(
     (path, text, starts): (&str, &str, &[usize]),
     (name, site, caller, form): (&str, Range<usize>, Option<Range<usize>>, Option<CallForm>),
     published: &BTreeMap<usize, (FactId, String)>,
-) -> Result<links::Pending, String> {
+) -> Result<written::Pending, String> {
     let written = match &form {
         Some(CallForm::Type(at, _) | CallForm::Variable(at, _)) => Some(at.clone()),
         _ => None,
@@ -382,7 +392,7 @@ fn written_call(
         .as_ref()
         .and_then(|at| text.get(at.clone()))
         .map(str::to_owned);
-    Ok(links::Pending {
+    Ok(written::Pending {
         name: name.to_owned(),
         caller: caller.as_ref().map(|at| at.start),
         published: caller.and_then(|at| published.get(&at.start).cloned()),

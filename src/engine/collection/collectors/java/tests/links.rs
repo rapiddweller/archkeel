@@ -139,7 +139,10 @@ fn a_nested_type_reaches_the_type_around_it_only_through_a_name_it_does_not_decl
         }\n";
     assert_eq!(
         links("nested", source, true)?,
-        ["p 7 -> shop.A.A.p 4 receiver"]
+        [
+            "p 7 -> shop.A.A.p 4 receiver",
+            "p 9 -> shop.A.A.p 4 written"
+        ]
     );
     Ok(())
 }
@@ -154,12 +157,13 @@ fn a_known_supertype_decides_a_call_that_the_own_type_declares() -> Result<(), S
           void h() {}\n\
           void k() { h(); this.h(); p(); }\n\
         }\n";
-    // `p()` needs the declaring supertype as its witness, which `Receiver` does not name.
+    // `p()` names the written supertype `A` as its witness.
     assert_eq!(
         links("supertype", source, true)?,
         [
             "h 7 -> shop.A.B.h 6 receiver",
-            "this.h 7 -> shop.A.B.h 6 receiver"
+            "this.h 7 -> shop.A.B.h 6 receiver",
+            "p 7 -> shop.A.A.p 3 written"
         ]
     );
     Ok(())
@@ -198,6 +202,7 @@ fn a_single_type_import_decides_the_type_of_a_static_call_and_a_creation() -> Re
             "T.s 4 -> shop.a.T.T.s 4 import",
             "T 4 -> shop.a.T.T.T 3 import",
             "T.s 4 -> shop.a.T.T.s 5 import",
+            "T.inherited 4 -> shop.a.S.S.inherited 2 import",
             "T.s 5 -> shop.a.T.T.s 4 import",
             "X.x 7 -> shop.b.U.X.x 7 written",
         ]
@@ -381,6 +386,82 @@ fn the_written_type_of_a_receiver_variable_decides_its_call() -> Result<(), Stri
             "x.take 7 -> shop.Order.Order.take 2 written",
             "lot.take 8 -> shop.Stock.Stock.Lot.take 2 written",
             "s.take 11 -> shop.Stock.Stock.take 2 written",
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn a_subtype_inherits_only_what_the_written_modifiers_pass_on() -> Result<(), String> {
+    let s = "package shop.s;\n\
+        public class S {\n\
+          private void a() {}\n\
+          void b() {}\n\
+          protected void c() {}\n\
+          public void d() {}\n\
+        }\n";
+    let i = "package shop.s;\npublic interface I { static void e() {} default void f() {} }\n";
+    // javac: the private `a` and the static `e` are not members of `A`; the outer type decides.
+    let a = "package shop.s;\n\
+        class O {\n\
+          void a() {}\n\
+          void e() {}\n\
+          class A extends S implements I { void x() { a(); b(); c(); d(); e(); f(); } }\n\
+          class B extends S { void b() {} void x() { b(); } }\n\
+        }\n";
+    // `b` is package-private in another package: no type of this file inherits it.
+    let p = "package shop.p;\nclass P extends shop.s.S { void x() { b(); d(); } }\n";
+    let files = [
+        ("src/s/S.java", s),
+        ("src/s/I.java", i),
+        ("src/s/O.java", a),
+        ("src/p/P.java", p),
+    ];
+    assert_eq!(
+        linked("modifiers", &files, true)?,
+        [
+            "a 5 -> shop.s.O.O.a 3 receiver",
+            "b 5 -> shop.s.S.S.b 4 written",
+            "c 5 -> shop.s.S.S.c 5 written",
+            "d 5 -> shop.s.S.S.d 6 written",
+            "e 5 -> shop.s.O.O.e 4 receiver",
+            "f 5 -> shop.s.I.I.f 2 written",
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn a_single_static_import_decides_a_bare_call_that_no_type_around_it_declares() -> Result<(), String>
+{
+    let k = "package shop.k;\n\
+        public class K {\n\
+          public static void run(int a) {}\n\
+          public void stop() {}\n\
+          public static void twice() {}\n\
+        }\n";
+    let l = "package shop.k;\npublic class L { public static void twice() {} }\n";
+    let a = "package shop;\n\
+        import static shop.k.K.run;\n\
+        import static shop.k.K.stop;\n\
+        class A { void x() { run(1); stop(); } }\n";
+    let shadow = "package shop;\nimport static shop.k.K.run;\nclass B { void run(int a) {} void x() { run(1); } }\n";
+    let two = "package shop;\nimport static shop.k.K.twice;\nimport static shop.k.L.twice;\n\
+        class C { void x() { twice(); } }\n";
+    let demand = "package shop;\nimport static shop.k.K.*;\nclass D { void x() { run(1); } }\n";
+    let files = [
+        ("src/k/K.java", k),
+        ("src/k/L.java", l),
+        ("src/A.java", a),
+        ("src/B.java", shadow),
+        ("src/C.java", two),
+        ("src/D.java", demand),
+    ];
+    assert_eq!(
+        linked("static-import", &files, true)?,
+        [
+            "run 4 -> shop.k.K.K.run 3 written",
+            "run 3 -> shop.B.B.run 3 receiver",
         ]
     );
     Ok(())

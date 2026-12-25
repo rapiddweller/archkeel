@@ -4,14 +4,15 @@
 
 //! Link a written call to one declaration by its written form (JLS 6.5.5, 15.9, 15.12.1).
 //! No type inference: a call that the written names do not decide stays open with its reason.
-use super::declaration::{CallForm, Declaration, Parameters};
+use super::declaration::{Access, CallForm};
 use super::imports::{import_id, Names};
+use super::written::Member;
+pub(super) use super::written::{File, Pending};
 use archkeel_facts::envelope::Evidence;
 use archkeel_facts::identity::package_of;
-use archkeel_facts::ids::{EvidenceId, FactId};
+use archkeel_facts::ids::FactId;
 use archkeel_facts::nested::NavigationBinding;
 use std::collections::{BTreeMap, BTreeSet};
-use std::ops::Range;
 
 /// `Object` declares these methods, so an overload of one can exist that no scanned file shows.
 const OBJECT_METHODS: [&str; 9] = [
@@ -41,159 +42,12 @@ const ACCESSOR: &str = "a record component declares the name";
 const INCOMPLETE: &str = "a file of the call or of its types has incomplete names";
 const STATIC: &str = "a static import on demand can hide the type";
 const OBJECT: &str = "Object declares the name";
-const INHERITED: &str = "only a supertype declares it";
+const INHERITED: &str = "inherited from a written supertype; navigation only";
+const UNDECIDED_ACCESS: &str =
+    "the modifiers of a supertype method do not decide if it is inherited";
+const STATIC_IMPORT: &str = "single static import; navigation only";
 const UNWRITTEN: &str = "a constructor is not written";
 const NO_FIT: &str = "no declaration takes the arguments";
-
-/// A written call, kept until the declarations of every file of the part are known.
-pub(super) struct Pending {
-    pub(super) name: String,
-    pub(super) caller: Option<usize>,
-    pub(super) site: Range<usize>,
-    pub(super) evidence: Evidence,
-    /// The published caller: its id and qualified name.
-    pub(super) published: Option<(FactId, String)>,
-    pub(super) form: Option<CallForm>,
-    /// The written `T` of `T.m(...)`, or the written type of `x` in `x.m(...)`.
-    pub(super) receiver: Option<String>,
-    /// The site of that written name.
-    pub(super) written: Option<Evidence>,
-}
-
-pub(super) struct Type {
-    pub(super) id: FactId,
-    pub(super) name: String,
-    pub(super) outer: Option<usize>,
-    /// `None`: an implicit supertype that no scanned declaration shows.
-    pub(super) supertypes: Option<Vec<String>>,
-    pub(super) implicit_constructor: bool,
-    /// Methods without a written declaration: record component accessors.
-    pub(super) accessors: BTreeSet<String>,
-}
-
-pub(super) struct Member {
-    /// The offsets of its written name and of the name of its type.
-    pub(super) at: usize,
-    pub(super) owner: usize,
-    pub(super) name: String,
-    pub(super) parameters: Option<Parameters>,
-    pub(super) constructor: bool,
-    pub(super) id: FactId,
-    pub(super) qualified: String,
-    pub(super) evidence: EvidenceId,
-}
-
-/// The published types, members, single-type imports and written calls of one file.
-#[derive(Default)]
-pub(super) struct File {
-    pub(super) path: String,
-    pub(super) module: String,
-    /// Types by the offset of their name.
-    pub(super) types: BTreeMap<usize, Type>,
-    pub(super) members: Vec<Member>,
-    /// Single-type imports by simple name. `None`: two imports write the same simple name.
-    pub(super) imports: BTreeMap<String, Option<(String, EvidenceId)>>,
-    /// Names that can hide a type: variables, parameters, type parameters and local types.
-    pub(super) hidden: BTreeSet<String>,
-    /// A static import on demand can bring a field that hides a type in `T.m()`.
-    pub(super) static_on_demand: bool,
-    /// An escape, a CR or parser recovery can hide a declaration of this file.
-    pub(super) incomplete: bool,
-    pub(super) pending: Vec<Pending>,
-}
-
-impl File {
-    /// Keep a single-type import by its simple name.
-    pub(super) fn import(&mut self, written: &str, site: &EvidenceId) {
-        let simple = written
-            .rsplit('.')
-            .next()
-            .unwrap_or(written)
-            .trim()
-            .to_owned();
-        // Two imports of one simple name do not compile; neither decides it.
-        self.imports
-            .entry(simple)
-            .and_modify(|import| *import = None)
-            .or_insert(Some((written.to_owned(), site.clone())));
-    }
-
-    /// Keep a published type or member of this file.
-    pub(super) fn record(
-        &mut self,
-        text: &str,
-        site: &Declaration,
-        (at, owner, name): (usize, Option<usize>, &str),
-        qualified: &str,
-        evidence: &EvidenceId,
-        id: FactId,
-    ) {
-        let (Declaration::Method { parameters, .. } | Declaration::Constructor { parameters, .. }) =
-            site
-        else {
-            if let Declaration::Class {
-                supertypes,
-                implicit_constructor,
-                accessors,
-                ..
-            } = site
-            {
-                let written = |range: &Range<usize>| text.get(range.clone()).map(str::to_owned);
-                let supertypes = supertypes
-                    .as_ref()
-                    .and_then(|all| all.iter().map(written).collect());
-                let accessors = accessors.iter().filter_map(written).collect();
-                let name = name.to_owned();
-                self.types.insert(
-                    at,
-                    Type {
-                        id,
-                        name,
-                        outer: owner,
-                        supertypes,
-                        implicit_constructor: *implicit_constructor,
-                        accessors,
-                    },
-                );
-            }
-            return;
-        };
-        self.members.push(Member {
-            at,
-            owner: owner.unwrap_or(at),
-            name: name.to_owned(),
-            parameters: *parameters,
-            constructor: matches!(site, Declaration::Constructor { .. }),
-            id,
-            qualified: qualified.to_owned(),
-            evidence: evidence.clone(),
-        });
-    }
-
-    /// The member type `name` of the type at `outer`, or a top-level type if `outer` is `None`.
-    fn type_in(&self, outer: Option<usize>, name: &str) -> Option<usize> {
-        let mut found = self
-            .types
-            .iter()
-            .filter(|(_, t)| t.outer == outer && t.name == name);
-        found
-            .next()
-            .map(|(at, _)| *at)
-            .filter(|_| found.next().is_none())
-    }
-
-    /// The methods `name` of the type at `owner`, or its constructors if `name` is `None`.
-    fn declared(&self, owner: usize, name: Option<&str>) -> Vec<&Member> {
-        self.members
-            .iter()
-            .filter(|m| {
-                m.owner == owner
-                    && m.constructor == name.is_none()
-                    && name.is_none_or(|n| m.name == n)
-            })
-            .collect()
-    }
-}
 
 /// A type: its file in the part and the offset of its name.
 type At = (usize, usize);
@@ -204,6 +58,8 @@ pub(super) struct Link<'a> {
     pub(super) target_module: &'a str,
     pub(super) binding: NavigationBinding,
     pub(super) reason: &'static str,
+    /// The written place that a `WrittenName` binding names.
+    pub(super) written: Option<Evidence>,
 }
 
 /// The declarations of one part, with the supertypes that the written names decide.
@@ -336,27 +192,24 @@ impl<'a> Index<'a> {
             .owner;
         let written = call.name.rsplit('.').next().unwrap_or(&call.name).trim();
         let mut visiting = BTreeSet::new();
-        let own = |member: &'a Member, at: usize| Link {
-            member,
-            target_module: &f.module,
-            binding: NavigationBinding::Receiver {
-                class_id: f.types[&at].id.clone(),
-            },
-            reason: OWN,
-        };
         match form {
             CallForm::Other => Err(UNREAD_FORM.to_owned()),
             CallForm::Unread => Err(UNREAD_CALL.to_owned()),
-            CallForm::ThisConstructor(n) => Ok(own(constructor(f, at, *n)?, at)),
-            CallForm::This(n) => self
-                .method((file, at), written, *n, &mut visiting)?
-                .map(|member| own(member, at))
-                .ok_or_else(|| OPEN.to_owned()),
+            CallForm::ThisConstructor(n) => self.own((file, at), constructor(f, at, *n)?, None),
+            CallForm::This(n) => {
+                let (member, via) = self
+                    .method((file, at), written, *n, &mut visiting)?
+                    .ok_or(OPEN)?;
+                self.own((file, at), member, via)
+            }
             CallForm::Bare(n) => loop {
-                if let Some(member) = self.method((file, at), written, *n, &mut visiting)? {
-                    break Ok(own(member, at));
+                if let Some((member, via)) = self.method((file, at), written, *n, &mut visiting)? {
+                    break self.own((file, at), member, via);
                 }
-                at = f.types[&at].outer.ok_or(OPEN)?;
+                match f.types[&at].outer {
+                    Some(outer) => at = outer,
+                    None => break self.imported(file, written, *n, &mut visiting),
+                }
             },
             CallForm::Variable(_, n) => {
                 let written_type = call.receiver.as_deref().ok_or(NO_IMPORT)?;
@@ -364,14 +217,15 @@ impl<'a> Index<'a> {
                 let ((target, ty), _) = self
                     .type_path(file, at, written_type, &mut visiting)
                     .ok_or(NO_IMPORT)?;
-                let member = self
+                let (member, _) = self
                     .method((target, ty), written, *n, &mut visiting)?
-                    .ok_or_else(|| OPEN.to_owned())?;
+                    .ok_or(OPEN)?;
                 Ok(Link {
                     member,
                     target_module: &files[target].module,
                     binding: NavigationBinding::WrittenName { evidence },
                     reason: WRITTEN,
+                    written: call.written.clone(),
                 })
             }
             CallForm::Type(_, n) | CallForm::New(n) => {
@@ -387,7 +241,8 @@ impl<'a> Index<'a> {
                     constructor(&files[target], ty, *n)?
                 } else {
                     self.method((target, ty), written, *n, &mut visiting)?
-                        .ok_or_else(|| OPEN.to_owned())?
+                        .ok_or(OPEN)?
+                        .0
                 };
                 let written = call.written.as_ref().unwrap_or(&call.evidence);
                 let (binding, reason) = match import {
@@ -404,6 +259,7 @@ impl<'a> Index<'a> {
                     target_module: &files[target].module,
                     binding,
                     reason,
+                    written: Some(written.clone()),
                 })
             }
         }
@@ -417,7 +273,7 @@ impl<'a> Index<'a> {
         name: &str,
         arguments: usize,
         visiting: &mut BTreeSet<At>,
-    ) -> Result<Option<&'a Member>, String> {
+    ) -> Result<Option<(&'a Member, Option<At>)>, String> {
         let files = self.files;
         if files[file].types[&at].accessors.contains(name) {
             return Err(ACCESSOR.to_owned());
@@ -428,10 +284,22 @@ impl<'a> Index<'a> {
         if files[file].incomplete || ancestors.iter().any(|&(f, _)| files[f].incomplete) {
             return Err(INCOMPLETE.to_owned());
         }
-        let inherited: Vec<_> = ancestors
+        // A package-private method passes only through types of one package.
+        let package = package_of(&files[file].module);
+        let one_package = ancestors
             .iter()
-            .flat_map(|&(f, t)| files[f].declared(t, Some(name)))
-            .collect();
+            .all(|&(f, _)| package_of(&files[f].module) == package);
+        let declared = ancestors.iter().flat_map(|&(f, t)| {
+            let interface = files[f].types[&t].interface;
+            let found = files[f].declared(t, Some(name));
+            found.into_iter().map(move |m| (m, (f, t), interface))
+        });
+        let mut inherited = Vec::new();
+        for (member, owner, interface) in declared {
+            if inherits(member, interface, one_package).ok_or(UNDECIDED_ACCESS)? {
+                inherited.push((member, owner));
+            }
+        }
         let own = files[file].declared(at, Some(name));
         if own.is_empty() && inherited.is_empty() {
             return Ok(None);
@@ -439,12 +307,115 @@ impl<'a> Index<'a> {
         if OBJECT_METHODS.contains(&name) {
             return Err(OBJECT.to_owned());
         }
-        let member = pick(own.into_iter().chain(inherited.iter().copied()), arguments)?;
-        if inherited.iter().any(|m| std::ptr::eq(*m, member)) {
-            return Err(INHERITED.to_owned());
-        }
-        Ok(Some(member))
+        let member = pick(
+            own.into_iter().chain(inherited.iter().map(|(m, _)| *m)),
+            arguments,
+        )?;
+        let via = inherited
+            .iter()
+            .find(|(m, _)| std::ptr::eq(*m, member))
+            .map(|(_, owner)| *owner);
+        Ok(Some((member, via)))
     }
+
+    /// The link of a call that the type at `at` decides: its own member, or a member inherited
+    /// from `via` through a written supertype.
+    fn own(
+        &mut self,
+        (file, at): At,
+        member: &'a Member,
+        via: Option<At>,
+    ) -> Result<Link<'a>, String> {
+        let f = &self.files[file];
+        let Some(via) = via else {
+            return Ok(Link {
+                member,
+                target_module: &f.module,
+                binding: NavigationBinding::Receiver {
+                    class_id: f.types[&at].id.clone(),
+                },
+                reason: OWN,
+                written: None,
+            });
+        };
+        let site = self.supertype_site((file, at), via).ok_or(UNDECIDED)?;
+        Ok(Link {
+            member,
+            target_module: &self.files[via.0].module,
+            binding: NavigationBinding::WrittenName {
+                evidence: site.id.clone(),
+            },
+            reason: INHERITED,
+            written: Some(site.clone()),
+        })
+    }
+
+    /// The written supertype of the type at `at` through which it inherits from `target`.
+    fn supertype_site(&mut self, at: At, target: At) -> Option<&'a Evidence> {
+        let files = self.files;
+        let ty = &files[at.0].types[&at.1];
+        for (name, site) in ty.supertypes.as_ref()?.iter().zip(&ty.supertype_sites) {
+            let (direct, _) = self.type_named(at.0, ty.outer, name, &mut BTreeSet::new())?;
+            if direct == target
+                || self
+                    .ancestors(direct, &mut BTreeSet::new())?
+                    .contains(&target)
+            {
+                return Some(site);
+            }
+        }
+        None
+    }
+
+    /// A static method that one single static import of the file names, when no type around the
+    /// call has a method of this name (JLS 15.12.1).
+    fn imported(
+        &mut self,
+        file: usize,
+        name: &str,
+        arguments: usize,
+        visiting: &mut BTreeSet<At>,
+    ) -> Result<Link<'a>, String> {
+        let f = &self.files[file];
+        let Some([(written, site)]) = f.static_imports.get(name).map(Vec::as_slice) else {
+            return Err(if f.static_on_demand { STATIC } else { OPEN }.to_owned());
+        };
+        let simple = written.rsplit('.').next().unwrap_or(written);
+        let target = self
+            .names
+            .target(written, self.selected)
+            .ok()
+            .and_then(|path| self.by_path.get(path.as_str()).copied())
+            .ok_or(NO_IMPORT)?;
+        let ty = self.files[target].type_in(None, simple).ok_or(NO_IMPORT)?;
+        let (member, _) = self
+            .method((target, ty), name, arguments, visiting)?
+            .ok_or(OPEN)?;
+        // A single static import brings only static members.
+        if !member.modifiers.is_some_and(|m| m.is_static) {
+            return Err(OPEN.to_owned());
+        }
+        Ok(Link {
+            member,
+            target_module: &self.files[target].module,
+            binding: NavigationBinding::WrittenName {
+                evidence: site.id.clone(),
+            },
+            reason: STATIC_IMPORT,
+            written: Some(site.clone()),
+        })
+    }
+}
+
+/// Whether a subtype inherits `member`, `None` if its written modifiers do not say (JLS 8.4.8).
+fn inherits(member: &Member, interface: bool, one_package: bool) -> Option<bool> {
+    let modifiers = member.modifiers?;
+    Some(match modifiers.access {
+        Access::Private => false,
+        _ if interface && modifiers.is_static => false,
+        Access::Package if !interface => one_package,
+        _ => true,
+    })
 }
 
 /// The one constructor of the type at `at` that takes the written arguments.

@@ -10,8 +10,9 @@ mod imports;
 mod layout;
 mod links;
 mod symbols;
+mod written;
 
-pub use declaration::{CallForm, Declaration, Parameters};
+pub use declaration::{Access, CallForm, Declaration, Modifiers, Parameters};
 pub use layout::{is_release_source, is_test_source};
 
 use archkeel_facts::envelope::validation::{InterfaceNeed, Registered};

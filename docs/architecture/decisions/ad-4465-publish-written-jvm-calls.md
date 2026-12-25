@@ -177,3 +177,39 @@ fall. Cost against main, 3 alternating rounds: the code index takes 1.219 -> 1.2
 and 1.123 -> 1.197 s on `rd-lib-common`. The code store grows by 3.1 MB and 3.9 MB. The Base store
 does not change. A name that can hide a type is read from its declaring node: a parent lookup
 in the grammar searches from the root and cost 0.3 s on jsoup.
+
+## Amendment: name the written place with `WrittenName`
+
+**Status.** The owner approved the value `WrittenName` on 2026-12-25, 15:05: one new value for a
+navigation link in the facts, with its entry for the component that states it and for the readers
+that show it. It is navigation only. Model and Eval do not read it, and no existing entry gets wider.
+Java uses it now. Kotlin and Dart can use the same value later.
+
+`NavigationBinding::WrittenName { evidence }` names the written place that decides a link. The
+report adds that place to the evidence of the link. `call_paths` shows it as `written_place`.
+
+- `x.m(...)` links through the written class type of `x`. The collector finds the declaration of
+  `x` by the scope rules of the grammar (JLS 6.3, 6.4.1): a local or a parameter whose scope holds
+  the call, else a field of the type around the call. The written path `A.B` resolves `A` as a
+  simple name and `B` as a member type that `A` declares. The evidence is the written type.
+- `T.m(...)` and `new T(...)` link when `T` is a type of the same file or the same package. The
+  evidence is the written `T`.
+- `m(...)` links to a method that a project supertype passes on by its written modifiers
+  (JLS 8.4.8, 9.4.1). A private method and a static method of an interface pass on nothing. A
+  package-private method passes only if the type and all its supertypes are in one package. The
+  evidence is the written supertype of the type around the call that leads to the method.
+- `m(...)` links through one single static import of `m` when no type around the call has a member
+  `m` (JLS 15.12.1). The target must be static. The evidence is the import.
+- A call stays open, with its reason, when any of these is true:
+  - `x` is declared by `var`, as an array, a primitive, an untyped lambda parameter, a pattern,
+    a record component or an enum constant;
+  - `x` is not a local, a parameter or a field of the type around the call: it can be a type or an
+    inherited field;
+  - the written type is a type variable, a qualified name with a package, or a member type that
+    the outer type does not declare;
+  - two single static imports name `m`, or only a static import on demand can bring `m`;
+  - the modifiers of a supertype method are unknown, or a package-private method can pass through
+    another package;
+  - a call writes type arguments, `new A.B()` or an anonymous class: "this form of call is not read".
+- The link states the declared target, not the runtime target. An override in a subtype is not a
+  second link.

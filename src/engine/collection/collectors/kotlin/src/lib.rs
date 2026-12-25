@@ -366,6 +366,7 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
                         name,
                         owner,
                         parameters: None,
+                        modifiers: None,
                     },
                     None if top && !constructor => Item::Function(name),
                     _ => Item::Gap(name),

@@ -43,6 +43,8 @@ pub enum Declaration {
     HiddenName(Range<usize>),
     /// A static import on demand. It can bring a field that hides a type in `T.m()`.
     StaticImportOnDemand(Range<usize>),
+    /// A single static import `p.K.m` without a comment in its name: the whole written name.
+    StaticImport(Range<usize>),
     /// A method directly inside a reported type.
     Method {
         /// Method name.
@@ -51,6 +53,8 @@ pub enum Declaration {
         owner: Range<usize>,
         /// The written parameters, if the grammar counts them.
         parameters: Option<Parameters>,
+        /// The written modifiers that decide who inherits the method, if the grammar reads them.
+        modifiers: Option<Modifiers>,
     },
     /// A constructor directly inside a reported type.
     Constructor {
@@ -90,6 +94,7 @@ impl Declaration {
             | Declaration::ImplicitName(name, _)
             | Declaration::HiddenName(name)
             | Declaration::StaticImportOnDemand(name)
+            | Declaration::StaticImport(name)
             | Declaration::Class { name, .. }
             | Declaration::Method { name, .. }
             | Declaration::Constructor { name, .. }
@@ -99,6 +104,28 @@ impl Declaration {
             | Declaration::Gap(name) => Some(name),
         }
     }
+}
+
+/// The written modifiers of a method that decide who inherits it (JLS 8.4.8, 9.4.1).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Modifiers {
+    /// The written access modifier.
+    pub access: Access,
+    /// The method is `static`. An interface does not pass a static method to its subtypes.
+    pub is_static: bool,
+}
+
+/// A written access modifier. No modifier is `Package`; in an interface it means public.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Access {
+    /// `private`: no subtype inherits it.
+    Private,
+    /// No modifier: a subtype in the same package inherits it.
+    Package,
+    /// `protected`.
+    Protected,
+    /// `public`.
+    Public,
 }
 
 /// The written parameter list of a method or a constructor.

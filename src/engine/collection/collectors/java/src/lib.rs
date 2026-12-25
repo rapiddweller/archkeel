@@ -366,6 +366,7 @@ fn member(scopes: &mut Vec<Scope>, name: Range<usize>, node: Node<'_>, construct
             name,
             owner,
             parameters,
+            modifiers: Some(forms::modifiers(node)),
         },
         None => Item::SymbolGap(name),
     }

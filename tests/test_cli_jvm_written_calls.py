@@ -24,8 +24,8 @@ UNREAD = {
     "kotlin": "no call resolver ran",
 }
 SOURCES = {
-    "java": "class Order {\nvoid run() {\nthis.stock.reserve();\nrun();\n}\n}",
-    "kotlin": "class Order {\nfun run() {\nshop.stock.reserve()\nrun()\n}\n}",
+    "java": "class Order {\nOrder next;\nvoid run() {\nthis.stock.reserve();\nnext.run();\n}\n}",
+    "kotlin": "class Order {\nval next = 1\nfun run() {\nshop.stock.reserve()\nrun()\n}\n}",
 }
 
 
@@ -106,16 +106,25 @@ def test_written_calls_link_only_by_written_names_and_change_no_verdict(
             row for row in api.code_search("run")["items"] if row["name"].endswith(".Order.run")
         ]
         rows = api.code_search("", scope="calls")["items"]
-        assert [row["line"] for row in rows] == [4, 5], rows
-        # javac selects `Order.run()` for `run()` at line 5. Kotlin calls are never linked.
-        linked = {5: method["id"]} if language == "java" else {}
+        assert [row["line"] for row in rows] == [5, 6], rows
+        # javac selects `Order.run()` for `next.run()` at line 6 by the written type of the field
+        # `next` at line 3. Kotlin calls are never linked.
+        linked = {6: method["id"]} if language == "java" else {}
         for row in rows:
             assert row["caller"] == method["id"], row
             if row["line"] in linked:
                 assert row["resolution"] == "source_candidate", row
                 assert row["callee"] == linked[row["line"]], row
-                assert row["reason"] == "own type; navigation only", row
+                assert row["reason"] == "written type of the receiver variable; navigation only"
             else:
                 assert row["resolution"] == "unresolved", row
                 assert row["callee"] is None, row
                 assert row["reason"] == UNREAD[language], row
+        if language == "java":
+            # A call search waits for the complete index, so it has a snapshot.
+            snapshot = api.code_search("", scope="calls")["snapshot"]
+            (caller,) = api.call_paths(method["id"], snapshot)["items"]
+            (step,) = caller["calls"]
+            # The link names its written place: the type `Order` of the field `next` at line 3.
+            assert step["binding"]["kind"] == "written_name", step
+            assert [place["line"] for place in step["written_place"]] == [3], step
