@@ -43,7 +43,10 @@ open. A decorated method keeps the receiver check.
 Preserve all existing call, reference, import, symbol and lexical navigation facts. `ty_navigation`
 appends `NavigationBinding::Analyzer { producer: "ty 650cd513d4cb3f50c2694b68a895e2a5e86854f1" }`
 candidates only for call IDs not already covered by lexical navigation. `claims::check` accepts that
-producer witness with `NavigationTrust::Linked`; `archkeel-admission` validates structure and resets
+producer witness with `NavigationTrust::Linked`. If the written target of the call is a class, function or
+method, the link must name the same one. If it is a re-export, the link must name the end of the route that
+FACTS prove (`reexport_chain`). Without a proven route, and for a field or an alias, `ty` states the
+definition (#3047). A refusal names the file, line, call and target. `archkeel-admission` validates structure and resets
 trust to `Unverified` on wire decode. `Model` and `Eval` never read `source_call_candidates`.
 
 ## Dependency policy, SBOM and AD-1097 refinement
