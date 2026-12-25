@@ -6,12 +6,13 @@
 
 use std::collections::{HashMap, HashSet};
 
-use tsrs_ast::Node;
+use tsrs_ast::{Kind, Node};
 use tsrs_core::P;
 
 use crate::compiler::inputs::Result;
 
 use super::operation::describe_operation;
+use super::syntax::{of_kind, unwrap};
 use crate::runtime::Effect;
 pub(super) use crate::runtime::Kind as EffectKind;
 
@@ -56,6 +57,11 @@ pub(super) struct Facts {
     judged: HashSet<P<Node>>,
 }
 
+fn last_operand(node: P<Node>) -> Option<P<Node>> {
+    let sequence = of_kind(Some(node), Kind::BinaryExpression)?.as_binary_expression();
+    (sequence.operator_token().kind() == Kind::CommaToken).then(|| unwrap(sequence.right()))
+}
+
 impl Facts {
     pub(super) fn new(host: Host) -> Self {
         Self {
@@ -78,7 +84,12 @@ impl Facts {
             operation: describe_operation(node)?,
             exact,
         });
-        self.judged.insert(target);
+        // `(0, eval)(code)` calls its last operand, so this effect decides that operand too.
+        let mut value = Some(target);
+        while let Some(node) = value {
+            self.judged.insert(node);
+            value = last_operand(node);
+        }
         self.covered.push(match self.host {
             Host::Project => target,
             Host::Page { .. } => node,

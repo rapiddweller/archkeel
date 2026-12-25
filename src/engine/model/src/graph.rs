@@ -327,11 +327,6 @@ impl Graph {
         self.observed.analysis.language.as_str()
     }
 
-    /// The stated window collection state: for a joined graph, the worst state of its parts.
-    pub fn window_collection(&self) -> Option<archkeel_facts::envelope::CollectionState> {
-        self.observed.scope_states.map(|scope| scope.windows)
-    }
-
     /// True only when Admission validated the output of a linked evidence producer.
     pub fn linked(&self) -> bool {
         self.linked

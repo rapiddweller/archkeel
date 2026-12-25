@@ -285,3 +285,6 @@ fn global_reads_keep_plain_and_measured_members_apart_from_open_reads() {
         );
     }
 }
+
+#[path = "page_members_tests.rs"]
+mod page_members_tests;

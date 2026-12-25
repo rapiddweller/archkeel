@@ -49,7 +49,7 @@ pub(crate) fn fixed_runtime_load<'m>(
     let load_hold = Scoped::of(unresolved, vec![Doubt::RuntimeLoad])
         .map(|scoped| Reason::from(Cause::ScopedGaps(scoped)));
     let mut layout_holds = layout_holds(model, scope);
-    if model.graph().window_collection() == Some(CollectionState::Unsupported) {
+    if model.window_collection(None) == Some(CollectionState::Unsupported) {
         layout_holds.push(Cause::Receipt(UNSUPPORTED_WINDOWS).into());
     }
     let mut result = if !loads.is_empty() {
@@ -169,7 +169,11 @@ pub(crate) fn inventory_holds(
 ) -> Vec<Reason> {
     crate::gap_effects::page_load_hold(model)
         .into_iter()
-        .chain(graph_holds(model.graph(), layout_holds(model, scope)))
+        .chain(graph_holds(
+            model.graph(),
+            model.window_collection(None),
+            layout_holds(model, scope),
+        ))
         .chain(test_scope.cloned())
         .collect()
 }
@@ -183,6 +187,7 @@ pub(crate) fn open_parts(
 ) -> Vec<(String, Vec<Reason>)> {
     let parts = model.graph().evidence_all();
     let open = parts.into_iter().map(|part| {
+        let profile = part.settings().profile_name();
         let page_load = part
             .observed()
             .has_page_loads()
@@ -190,15 +195,23 @@ pub(crate) fn open_parts(
             .flatten();
         let holds: Vec<_> = page_load
             .into_iter()
-            .chain(graph_holds(part, scope.evidence_holds(model, &[part])))
+            .chain(graph_holds(
+                part,
+                model.window_collection(Some(profile)),
+                scope.evidence_holds(model, &[part]),
+            ))
             .chain(test_scope.cloned())
             .collect();
-        (part.settings().profile_name().to_owned(), holds)
+        (profile.to_owned(), holds)
     });
     open.filter(|(_, holds)| !holds.is_empty()).collect()
 }
 
-fn graph_holds(graph: &Graph, layout: Vec<Reason>) -> impl Iterator<Item = Reason> {
+fn graph_holds(
+    graph: &Graph,
+    windows: Option<CollectionState>,
+    layout: Vec<Reason>,
+) -> impl Iterator<Item = Reason> {
     let gaps = graph
         .coverage_gaps()
         .iter()
@@ -207,7 +220,7 @@ fn graph_holds(graph: &Graph, layout: Vec<Reason>) -> impl Iterator<Item = Reaso
         .collect();
     let scoped = Scoped::of(gaps, vec![Doubt::WindowInventory])
         .map(|scoped| Cause::ScopedGaps(scoped).into());
-    let collection = match graph.window_collection() {
+    let collection = match windows {
         Some(CollectionState::Complete) if graph.linked() => None,
         Some(CollectionState::Complete) => {
             Some("the saved inventory does not establish linked coverage")
