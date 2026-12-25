@@ -166,7 +166,7 @@ fn primary_directive_manifest_name(
 /// The written names of the built-in module of `specifier`, the canonical name first; empty when
 /// the compiler lists no such module. `node:events` and `events` are one module. The prefix stays
 /// in the name of a module that has no other form: `test` is not `node:test`.
-pub(crate) fn builtin_names(specifier: &str) -> Vec<String> {
+pub(super) fn builtin_names(specifier: &str) -> Vec<String> {
     const PREFIX: &str = "node:";
     let known = node_core_modules();
     if !known.contains(specifier) {

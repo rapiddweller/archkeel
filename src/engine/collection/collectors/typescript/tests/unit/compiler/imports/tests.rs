@@ -4,8 +4,9 @@
 
 use archkeel_source::test_tree::Tree;
 
+use crate::compiler::imports::resolution::builtin_names;
 use crate::compiler::inputs::{Mode, Request};
-use crate::compiler::{Output, Scan, builtin_names, inspect, work};
+use crate::compiler::{Output, Scan, inspect, work};
 
 use crate::imports::Resolution as Target;
 

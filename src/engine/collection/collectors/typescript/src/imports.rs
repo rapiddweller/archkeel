@@ -14,7 +14,6 @@ use archkeel_facts::vocab::{Area, EvidenceClass, Kind};
 use archkeel_facts::{GapFact, ImportFact, Record};
 use serde::Serialize;
 
-use crate::compiler::builtin_names;
 use crate::records::{Place, Plan};
 use crate::runtime::Operation;
 
@@ -132,6 +131,8 @@ pub(crate) struct Import {
     pub(crate) module_level: bool,
     pub(crate) fixed_runtime_load: bool,
     pub(crate) target: Resolution,
+    /// Each written name of the built-in module of the specifier (`ImportData::builtin_names`).
+    pub(crate) builtin_names: Vec<String>,
     pub(crate) symbol: Option<String>,
     pub(crate) binding: Option<String>,
     pub(crate) symbols_known: bool,
@@ -256,7 +257,7 @@ impl Import {
             module_level_import: self.module_level,
             reexport_chain,
             route_complete: self.route_complete,
-            builtin_names: Some(builtin_names(&specifier)),
+            builtin_names: Some(self.builtin_names),
             ..ImportData::statement()
         };
         targets.push(target);

@@ -7,7 +7,6 @@
 mod assets;
 mod loader;
 mod resolution;
-pub(crate) use resolution::builtin_names;
 mod routes;
 #[cfg(test)]
 #[path = "../../tests/unit/compiler/imports/tests.rs"]
@@ -24,7 +23,7 @@ use crate::compiler::location::{Gap, Place, site, site_range};
 use crate::compiler::project::Project;
 use crate::compiler::runtime;
 
-use self::resolution::{Host, WrittenTarget, directive_package, in_project};
+use self::resolution::{Host, WrittenTarget, builtin_names, directive_package, in_project};
 use self::routes::{Route, Routes};
 use self::written::{Observation, Reference};
 use crate::imports::{Form, Import, Resolution as Target};
@@ -107,6 +106,7 @@ impl Rows<'_, '_> {
         let base = Import {
             form,
             site: at,
+            builtin_names: specifier.as_deref().map(builtin_names).unwrap_or_default(),
             specifier,
             type_only: reference.type_only && !verbatim,
             module_level,
@@ -183,6 +183,7 @@ impl Rows<'_, '_> {
             module_level: base.module_level,
             fixed_runtime_load: base.fixed_runtime_load,
             target: base.target.clone(),
+            builtin_names: base.builtin_names.clone(),
             symbol: name.map(str::to_owned),
             binding: Some(binding.name.to_owned()),
             symbols_known: known,
@@ -321,6 +322,7 @@ impl Rows<'_, '_> {
         self.items.push(Import {
             form: Form::ImportType,
             site,
+            builtin_names: builtin_names(&specifier),
             specifier: Some(specifier),
             type_only: true,
             module_level: false,
