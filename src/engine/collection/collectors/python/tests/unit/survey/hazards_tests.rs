@@ -6,7 +6,7 @@
 // each plant of the proof review has a case, and each clean neighbour too.
 
 use super::*;
-use crate::survey::hazards_names::RUNTIME;
+use crate::survey::hazards_names::{LITERAL, RUNTIME};
 
 fn kinds(source: &str) -> Vec<&'static str> {
     sites(source, 14, false)

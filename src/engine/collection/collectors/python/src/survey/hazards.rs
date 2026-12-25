@@ -14,7 +14,7 @@ use ruff_python_ast::ModModule;
 #[cfg(test)]
 use super::binders::Binders;
 use super::bound::Bound;
-pub(super) use super::hazards_names::{DYNAMIC, IMPORT_SYSTEM, LITERAL, RESOURCE_ANCHOR};
+pub(super) use super::hazards_names::{DYNAMIC, IMPORT_SYSTEM, RESOURCE_ANCHOR};
 use super::literal::Proof;
 use walk::Walk;
 

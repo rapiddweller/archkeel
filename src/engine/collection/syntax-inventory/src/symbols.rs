@@ -4,6 +4,7 @@
 
 //! Source anchors and written declarations shared by the two syntax profiles.
 use super::declaration::Declaration;
+use super::evidence::cite;
 use super::imports::Reference;
 use archkeel_facts::data::{CallData, CallableData, ClassData, Declared, GapData, GapEffect};
 use archkeel_facts::envelope::{Evidence, ExcludedSource, FileFact};
@@ -73,7 +74,7 @@ impl Inventory {
         if !self.declaration_gaps.insert(id.clone()) {
             return;
         }
-        let cited = super::cite(&mut self.evidence, evidence);
+        let cited = cite(&mut self.evidence, evidence);
         let mut data = GapData::at("", "");
         data.reason = None;
         data.module = None;
@@ -141,7 +142,7 @@ impl Inventory {
         let Some(calls) = &mut self.calls else {
             return Ok(());
         };
-        let cited = super::cite(&mut self.evidence, anchor(path, text, starts, site)?);
+        let cited = cite(&mut self.evidence, anchor(path, text, starts, site)?);
         let scope = caller.map_or(module, |(_, name)| name).to_owned();
         let mut data = CallData::new(
             expression.to_owned(),
@@ -171,7 +172,7 @@ impl Inventory {
     fn register_file(&mut self, path: &str, module: &str, text: &str) {
         let first = text.lines().next().unwrap_or_default().trim_end();
         let start = i64::from(!first.is_empty());
-        let file_id = super::cite(
+        let file_id = cite(
             &mut self.evidence,
             Evidence::at(path, start, start, 0, first),
         );
@@ -239,7 +240,7 @@ impl Inventory {
             let Some(evidence) = self.note((path, module), &site, name, evidence) else {
                 continue;
             };
-            let cited = super::cite(&mut self.evidence, evidence);
+            let cited = cite(&mut self.evidence, evidence);
             let owner = match &site {
                 Declaration::Class { owner, .. } => owner.as_ref(),
                 Declaration::Method { owner, .. } | Declaration::Constructor { owner, .. } => {

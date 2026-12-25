@@ -6,7 +6,8 @@
 // must keep a `dynamic_import` gap, so each one has a case. The cases run the hazard walk, so the
 // exemption of the callee is checked too.
 
-use super::super::hazards::{sites, DYNAMIC, LITERAL};
+use super::super::hazards::{sites, DYNAMIC};
+use super::super::hazards_names::LITERAL;
 use super::*;
 
 /// The kinds and texts of the sites of a module.

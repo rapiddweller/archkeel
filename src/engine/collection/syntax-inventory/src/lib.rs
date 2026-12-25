@@ -5,6 +5,7 @@
 //! Publish file-backed declarations for explicit syntax profiles. A file module
 //! describes the path under its root. It does not assert a JVM package or export.
 mod declaration;
+mod evidence;
 mod imports;
 mod layout;
 mod symbols;
@@ -14,10 +15,10 @@ pub use layout::{is_release_source, is_test_source};
 
 use archkeel_facts::envelope::validation::{InterfaceNeed, Registered};
 use archkeel_facts::envelope::{
-    CollectorFailure, Evidence, ExcludedSource, Input, LimitSupport, ProfileLimits, Provenance,
-    Reply, Role, SectionName, Validation,
+    CollectorFailure, ExcludedSource, Input, LimitSupport, ProfileLimits, Provenance, Reply, Role,
+    SectionName, Validation,
 };
-use archkeel_facts::ids::{EvidenceId, ModuleName};
+use archkeel_facts::ids::ModuleName;
 use archkeel_facts::language::ImportEvidence;
 use archkeel_facts::protocol::reply_version;
 use archkeel_facts::request::{Request, Scope, SyntaxSettings};
@@ -26,12 +27,6 @@ use archkeel_source::SourceTree;
 use archkeel_wire::stream::{Head, SectionSink, Tail};
 use std::collections::BTreeMap;
 use std::path::Path;
-
-fn cite(sites: &mut BTreeMap<String, Evidence>, evidence: Evidence) -> EvidenceId {
-    let id = evidence.id.clone();
-    sites.entry(id.as_str().to_owned()).or_insert(evidence);
-    id
-}
 
 /// Read the selected files and bind the parser evidence to their digests.
 pub fn collect<R: SyntaxSettings>(

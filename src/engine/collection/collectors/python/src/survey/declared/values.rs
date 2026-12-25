@@ -17,17 +17,17 @@ use archkeel_facts::{FactData, Record, SymbolFact};
 use ruff_python_ast::{Expr, Operator, Stmt};
 use ruff_text_size::Ranged;
 
-use super::found::Alias;
+use super::found::{Alias, Found};
 use super::kind::{imported, Reading, ROUNDS};
 use super::reader::{header, Reader};
-use super::sites::{qualified_name, TypeRef};
+use super::sites::{qualified_name, Context, TypeRef};
 use crate::module::Module;
 use crate::survey::bound::Bound;
 
 /// Record each occurrence after indexing. A facade keeps its own site and the origin's gap.
 pub(in crate::survey) fn classify_aliases(
-    found: &mut [super::Found<'_>],
-    context: &super::Context<'_>,
+    found: &mut [Found<'_>],
+    context: &Context<'_>,
     modules: &[Module],
     bounds: &[Bound],
 ) {
@@ -192,7 +192,7 @@ fn type_alias(annotation: &Expr, reading: &Reading<'_>) -> bool {
 }
 
 struct AliasReader<'a> {
-    context: &'a super::Context<'a>,
+    context: &'a Context<'a>,
     module: &'a Module,
     bound: &'a Bound,
     rows: Vec<AliasOperand>,

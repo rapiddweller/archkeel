@@ -8,6 +8,7 @@ use super::inputs::{
     Inputs, Mode, ROOT, Request, Result, Scope, installed as is_installed, relative,
 };
 use super::location::{Gap, diagnostic};
+use archkeel_facts::envelope::CollectorFailure;
 use archkeel_source::{
     paths::{join, within},
     work,
@@ -114,7 +115,7 @@ fn errors(
         }
     }
     if !refused.is_empty() {
-        return Err(super::CollectorFailure::Project(refused.join("\n")).into());
+        return Err(CollectorFailure::Project(refused.join("\n")).into());
     }
     Ok(())
 }
@@ -274,7 +275,7 @@ fn configure(
         request.mode,
     )?;
     if roots.is_empty() {
-        return Err(super::CollectorFailure::Project(
+        return Err(CollectorFailure::Project(
             if scope.excluded.is_empty() {
                 "No TypeScript inputs under the scan roots"
             } else {

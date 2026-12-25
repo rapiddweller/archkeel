@@ -15,7 +15,7 @@ use archkeel_model::{Cause, ComponentId, Graph, Model, Reason};
 mod requires_uses;
 
 use crate::cited::Cited;
-use crate::crossing::{Crossing, Permission};
+use crate::crossing::{has_grant, Crossing, Permission};
 use crate::decide::{AccessDecision, AccessVerdict};
 use crate::requires_cause::RequiresCause;
 use crate::violation::Violation;
@@ -27,7 +27,7 @@ pub(crate) fn cause_of(crossing: &Crossing<'_>, target: &Component) -> RequiresC
             type_name: (*type_name).to_owned(),
             member: (*member).to_owned(),
         },
-        _ if super::has_grant(crossing.source, target) => RequiresCause::MissingPort,
+        _ if has_grant(crossing.source, target) => RequiresCause::MissingPort,
         _ => RequiresCause::Undeclared,
     }
 }
