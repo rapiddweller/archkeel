@@ -192,8 +192,12 @@ def _presentation(db: sqlite3.Connection, status: str) -> Row:
 
 def contract_line(db: _Db, root: Path, *, current: bool) -> str:
     """The contract state for the contract files that the scan of this snapshot read."""
-    rows = db.execute(
-        "SELECT path FROM source WHERE path = ?1 OR path LIKE '%/' || ?1", (CONTRACT_FILE,)
+    rows = (
+        db.execute(
+            "SELECT path FROM source WHERE path = ?1 OR path LIKE '%/' || ?1", (CONTRACT_FILE,)
+        )
+        if has_table(db, "source")
+        else ()
     )
     return contract_state(root, [str(row[0]) for row in rows], current=current)
 
