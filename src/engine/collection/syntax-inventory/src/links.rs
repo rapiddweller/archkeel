@@ -30,7 +30,10 @@ const OWN: &str = "own type; navigation only";
 const IMPORTED: &str = "single-type import; navigation only";
 const OPEN: &str = "no single declaration fits";
 const NO_IMPORT: &str = "the written names decide no receiver type";
-const OUTSIDE: &str = "an outside supertype can declare it";
+const UNDECIDED: &str = "a supertype that the written names do not decide can declare it";
+const ACCESSOR: &str = "a record component declares the name";
+const INCOMPLETE: &str = "a file of the call or of its types has incomplete names";
+const STATIC: &str = "a static import on demand can hide the type";
 const OBJECT: &str = "Object declares the name";
 const INHERITED: &str = "only a supertype declares it";
 const UNWRITTEN: &str = "a constructor is not written";
@@ -56,6 +59,8 @@ pub(super) struct Type {
     /// `None`: an implicit supertype that no scanned declaration shows.
     pub(super) supertypes: Option<Vec<String>>,
     pub(super) implicit_constructor: bool,
+    /// Methods without a written declaration: record component accessors.
+    pub(super) accessors: BTreeSet<String>,
 }
 
 pub(super) struct Member {
@@ -82,6 +87,10 @@ pub(super) struct File {
     pub(super) imports: BTreeMap<String, Option<(String, EvidenceId)>>,
     /// Names that can hide a type: variables, parameters, type parameters and local types.
     pub(super) hidden: BTreeSet<String>,
+    /// A static import on demand can bring a field that hides a type in `T.m()`.
+    pub(super) static_on_demand: bool,
+    /// An escape, a CR or parser recovery can hide a declaration of this file.
+    pub(super) incomplete: bool,
     pub(super) pending: Vec<Pending>,
 }
 
@@ -117,6 +126,7 @@ impl File {
             if let Declaration::Class {
                 supertypes,
                 implicit_constructor,
+                accessors,
                 ..
             } = site
             {
@@ -124,6 +134,7 @@ impl File {
                 let supertypes = supertypes
                     .as_ref()
                     .and_then(|all| all.iter().map(written).collect());
+                let accessors = accessors.iter().filter_map(written).collect();
                 let name = name.to_owned();
                 self.types.insert(
                     at,
@@ -133,6 +144,7 @@ impl File {
                         outer: owner,
                         supertypes,
                         implicit_constructor: *implicit_constructor,
+                        accessors,
                     },
                 );
             }
@@ -289,6 +301,9 @@ impl<'a> Index<'a> {
             return Err(UNREAD.to_owned());
         };
         let f = &files[file];
+        if f.incomplete {
+            return Err(INCOMPLETE.to_owned());
+        }
         let mut at = f
             .members
             .iter()
@@ -317,6 +332,7 @@ impl<'a> Index<'a> {
                 }
                 at = f.types[&at].outer.ok_or(OPEN)?;
             },
+            CallForm::Type(..) if f.static_on_demand => Err(STATIC.to_owned()),
             CallForm::Type(_, n) | CallForm::New(n) => {
                 let named = call.receiver.as_deref().unwrap_or(&call.name);
                 let Some(((target, ty), Some(import_id))) =
@@ -350,9 +366,15 @@ impl<'a> Index<'a> {
         visiting: &mut BTreeSet<At>,
     ) -> Result<Option<&'a Member>, String> {
         let files = self.files;
+        if files[file].types[&at].accessors.contains(name) {
+            return Err(ACCESSOR.to_owned());
+        }
         let Some(ancestors) = self.ancestors((file, at), visiting) else {
-            return Err(OUTSIDE.to_owned());
+            return Err(UNDECIDED.to_owned());
         };
+        if files[file].incomplete || ancestors.iter().any(|&(f, _)| files[f].incomplete) {
+            return Err(INCOMPLETE.to_owned());
+        }
         let inherited: Vec<_> = ancestors
             .iter()
             .flat_map(|&(f, t)| files[f].declared(t, Some(name)))
@@ -374,6 +396,9 @@ impl<'a> Index<'a> {
 
 /// The one constructor of the type at `at` that takes the written arguments.
 fn constructor(file: &File, at: usize, arguments: usize) -> Result<&Member, String> {
+    if file.incomplete {
+        return Err(INCOMPLETE.to_owned());
+    }
     if file.types[&at].implicit_constructor {
         return Err(UNWRITTEN.to_owned());
     }

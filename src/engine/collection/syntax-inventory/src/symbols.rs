@@ -213,6 +213,7 @@ impl Inventory {
         };
         for site in sites {
             let Some(range) = site.written() else {
+                file.incomplete |= matches!(site, Declaration::IncompleteNames(_));
                 names.observe(&site, module, path);
                 continue;
             };
@@ -225,6 +226,10 @@ impl Inventory {
             match site {
                 Declaration::HiddenName(_) => {
                     file.hidden.insert(name.to_owned());
+                    continue;
+                }
+                Declaration::StaticImportOnDemand(_) => {
+                    file.static_on_demand = true;
                     continue;
                 }
                 Declaration::Call {

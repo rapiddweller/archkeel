@@ -389,6 +389,7 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
             owner,
             supertypes: None,
             implicit_constructor: true,
+            accessors: Vec::new(),
         });
     }
     Ok(result)

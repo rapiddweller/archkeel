@@ -202,3 +202,102 @@ fn a_single_type_import_decides_the_type_of_a_static_call_and_a_creation() -> Re
     );
     Ok(())
 }
+
+#[test]
+fn a_record_component_declares_a_method_that_no_source_shows() -> Result<(), String> {
+    let source = "package shop;\n\
+        class A {\n\
+          int a() { return 0; }\n\
+          record R(int a) {\n\
+            int f() { return a(); }\n\
+            int g() { return this.a(); }\n\
+          }\n\
+          record P(int a) {\n\
+            int a(int... x) { return 0; }\n\
+            int f() { return a(); }\n\
+            int g() { return this.a(); }\n\
+          }\n\
+          int c() { return a(); }\n\
+        }\n";
+    assert_eq!(
+        links("record", source, true)?,
+        ["a 13 -> shop.A.A.a 3 receiver"]
+    );
+    Ok(())
+}
+
+#[test]
+fn a_static_import_can_hide_an_imported_type() -> Result<(), String> {
+    let stock = "package shop.a;\npublic class Stock { public static void run() {} }\n";
+    let k = "package shop.a;\npublic class K { public static Stock Stock = null; }\n";
+    let single = "package shop.b;\nimport shop.a.Stock;\nimport static shop.a.K.Stock;\n\
+        class U { void u() { Stock.run(); } }\n";
+    let project = "package shop.b;\nimport shop.a.Stock;\nimport static shop.a.K.*;\n\
+        class V { void v() { Stock.run(); } }\n";
+    let outside = "package shop.b;\nimport shop.a.Stock;\nimport static java.util.Collections.*;\n\
+        class W { void w() { Stock.run(); } }\n";
+    let plain = "package shop.b;\nimport shop.a.Stock;\nclass X { void x() { Stock.run(); } }\n";
+    let files = [
+        ("src/a/Stock.java", stock),
+        ("src/a/K.java", k),
+        ("src/b/U.java", single),
+        ("src/b/V.java", project),
+        ("src/b/W.java", outside),
+        ("src/b/X.java", plain),
+    ];
+    assert_eq!(
+        linked("static", &files, true)?,
+        ["Stock.run 3 -> shop.a.Stock.Stock.run 2 import"]
+    );
+    Ok(())
+}
+
+#[test]
+fn a_statically_imported_member_type_can_be_the_supertype() -> Result<(), String> {
+    let s = "package shop.q;\npublic class S { public static class T { public void m() {} } }\n";
+    let t = "package shop.p;\npublic class T {}\n";
+    // javac selects the inherited `S.T.m()`: a fixed arity wins over a variable arity.
+    let a = "package shop.p;\nimport static shop.q.S.T;\n\
+        class A extends T { void m(int... x) {} void c() { m(); } }\n";
+    let b = "package shop.p;\nclass B extends T { void m(int... x) {} void c() { m(); } }\n";
+    let files = [
+        ("src/q/S.java", s),
+        ("src/p/T.java", t),
+        ("src/p/A.java", a),
+        ("src/p/B.java", b),
+    ];
+    assert_eq!(
+        linked("static-super", &files, true)?,
+        ["m 2 -> shop.p.B.B.m 2 receiver"]
+    );
+    Ok(())
+}
+
+#[test]
+fn a_file_with_incomplete_names_decides_no_link() -> Result<(), String> {
+    let escaped = "package shop;\nclass A { void m(int x) {} void \\u006d(String s) {} void c() { m(\"s\"); } }\n";
+    let comment = "package shop;\nclass B { void m(int x) {} // \\u000a void m(String s) {}\n void c() { m(\"s\"); } }\n";
+    let annotated = "package shop;\n@interface X {}\n\
+        class C { void m(int x) {} void m(final @X String @X ... s) {} void c() { m(\"s\"); } }\n";
+    let target = "package shop.t;\npublic class T { public static void s(int x) {} \
+        public static void \\u0073(String x) {} }\n";
+    let user = "package shop.u;\nimport shop.t.T;\nclass U { void u() { T.s(\"x\"); } }\n";
+    let parent = "package shop;\nclass P { void \\u006d(String s) {} }\n";
+    let child = "package shop;\nclass Q extends P { void m(int x) {} void c() { m(\"s\"); } }\n";
+    let plain = "package shop;\nclass D { void m(int x) {} void c() { m(1); } }\n";
+    let files = [
+        ("src/A.java", escaped),
+        ("src/B.java", comment),
+        ("src/C.java", annotated),
+        ("src/t/T.java", target),
+        ("src/u/U.java", user),
+        ("src/P.java", parent),
+        ("src/Q.java", child),
+        ("src/D.java", plain),
+    ];
+    assert_eq!(
+        linked("incomplete", &files, true)?,
+        ["m 2 -> shop.D.D.m 2 receiver"]
+    );
+    Ok(())
+}

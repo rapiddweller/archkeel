@@ -6,7 +6,7 @@
 
 use std::ops::Range;
 
-use archkeel_syntax_inventory::{CallForm, Parameters};
+use archkeel_syntax_inventory::{CallForm, Declaration as Item, Parameters};
 use tree_sitter::Node;
 
 /// The written supertype names without type arguments. An enum and an annotation type extend a
@@ -44,6 +44,46 @@ fn type_name(node: Node<'_>) -> Range<usize> {
         "generic_type" => node.named_child(0).unwrap_or(node).byte_range(),
         _ => node.byte_range(),
     }
+}
+
+/// The record components. Each one declares an accessor method that no source shows.
+pub(crate) fn accessors(node: Node<'_>) -> Vec<Range<usize>> {
+    let Some(list) = node
+        .child_by_field_name("parameters")
+        .filter(|_| node.kind() == "record_declaration")
+    else {
+        return Vec::new();
+    };
+    let mut cursor = list.walk();
+    let components: Vec<_> = list.named_children(&mut cursor).collect();
+    components
+        .into_iter()
+        .filter_map(|component| {
+            let mut inner = component.walk();
+            // A variable arity component writes its name in a declarator.
+            let declarator = component
+                .named_children(&mut inner)
+                .find(|child| child.kind() == "variable_declarator");
+            component
+                .child_by_field_name("name")
+                .or_else(|| declarator?.child_by_field_name("name"))
+        })
+        .map(|name| name.byte_range())
+        .collect()
+}
+
+/// What a static import can hide. A single static import writes the name of a field or a member
+/// type. A static import on demand can bring any field name.
+pub(crate) fn static_import(node: Node<'_>, wildcard: bool) -> Option<Item> {
+    let mut cursor = node.walk();
+    let written = node
+        .named_children(&mut cursor)
+        .find(|child| matches!(child.kind(), "scoped_identifier" | "identifier"))?;
+    if wildcard {
+        return Some(Item::StaticImportOnDemand(written.byte_range()));
+    }
+    let name = written.child_by_field_name("name").unwrap_or(written);
+    Some(Item::HiddenName(name.byte_range()))
 }
 
 /// The written parameters. A compact constructor and an annotation element write no list.

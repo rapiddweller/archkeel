@@ -323,6 +323,7 @@ fn class(scopes: &mut Vec<Scope>, name: Range<usize>, node: Node<'_>, kind: Clas
         owner: owner.flatten(),
         supertypes: forms::supertypes(node),
         implicit_constructor: node.kind() == "record_declaration",
+        accessors: forms::accessors(node),
     }
 }
 
@@ -392,6 +393,13 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
                 package.as_deref(),
                 &source[name.clone()],
             )));
+        }
+        if let Kind::Import {
+            is_static: true,
+            wildcard,
+        } = site.kind
+        {
+            result.extend(forms::static_import(node, wildcard));
         }
         match site.kind {
             Kind::Class | Kind::Record | Kind::Interface | Kind::Annotation | Kind::Enum => {

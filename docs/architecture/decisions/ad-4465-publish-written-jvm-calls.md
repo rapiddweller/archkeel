@@ -148,10 +148,17 @@ The call record stays unresolved and changes no verdict. The link is a navigatio
   - a supertype is outside the scan, or the type is an enum or an annotation type;
   - the name is a method of `Object`;
   - several declarations take the written argument count, or a parameter count is unknown;
-  - a variable, parameter, type parameter or local type in the file has the name `T`, or an
-    inherited member type or field can hide it;
-  - the type is a record, because its canonical constructor is not written;
+  - a variable, parameter, type parameter, local type or single static import in the file has
+    the name `T`, or an inherited member type or field can hide it;
+  - `T.m(...)` is in a file with a static import on demand: it can bring a field `T`;
+  - the type is a record: its canonical constructor and its component accessors are not written,
+    so a call with the name of a component stays open;
+  - the file of the call, of the target type or of a supertype has incomplete names: an escape,
+    a CR alone or parser recovery can hide a declaration (AD-4461);
   - the call is in an anonymous class, a local class, a field or an initializer.
+- Limit: an annotation processor can add a member that no source shows. Lombok
+  `@AllArgsConstructor` adds a constructor, so `new T(a, b)` can link to a written constructor
+  with the same count that javac does not select. No rule reads these links.
 - The links of a part are built after all its files are read, in one module of the inventory.
   A link never crosses parts.
 
@@ -160,11 +167,12 @@ declaration that javac names.
 
 | Project | Linked production sites | Right pairs | Wrong | Not judged |
 |---|---|---|---|---|
-| jsoup `5e3c284` | 280 | 245 | 0 | 0 |
+| jsoup `5e3c284`, with the exact escape rule of AD-4461 | 699 | 590 | 0 | 0 |
+| jsoup `5e3c284`, before that rule | 280 | 245 | 0 | 0 |
 | `rd-lib-common` `9aa5de8` | 1,081 | 966 | 0 | 0 |
 
-On jsoup most import sites are still unresolved here: a raw escape in a test file hides its package
-(AD-4461). Cost against main, 3 alternating rounds: the code index takes 1.219 -> 1.264 s on jsoup
+These counts are from before the record, static import and incomplete-file rules. They can only
+fall. Cost against main, 3 alternating rounds: the code index takes 1.219 -> 1.264 s on jsoup
 and 1.123 -> 1.197 s on `rd-lib-common`. The code store grows by 3.1 MB and 3.9 MB. The Base store
 does not change. A name that can hide a type is read from its declaring node: a parent lookup
 in the grammar searches from the root and cost 0.3 s on jsoup.
