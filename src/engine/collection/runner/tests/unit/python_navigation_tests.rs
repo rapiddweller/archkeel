@@ -385,4 +385,14 @@ fn a_same_named_method_in_another_class_is_not_the_binding() {
     assert_ne!(candidates[a].call_id, b.call_id);
     assert_ne!(candidates[a].declaration_id, b.declaration_id);
     assert!(crate::run::check(&original.facts).is_ok());
+    // Another language writes the receiver kind. Python refuses it, also for a correct target.
+    let mut forged = original.clone();
+    forged.facts.source_call_candidates[a].binding =
+        archkeel_facts::nested::NavigationBinding::Receiver {
+            class_id: candidates[a].declaration_id.clone(),
+        };
+    assert_eq!(
+        crate::run::check(&forged.facts).err().as_deref(),
+        Some("invalid source navigation binding: src/app/service.py:3: `self.draw` to `app.service.A.draw`")
+    );
 }
