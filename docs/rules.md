@@ -80,7 +80,7 @@ Limits on contract declarations:
 | `limit` | Limit one measured value of each selected file. | decided | decided | decided | decided | decided | decided | yes | — | `metric`, `unit`, `max`, `source` | `applications`, `effect` |
 | `forbidden_dependency` | Reject an import or an import chain across a selected boundary. | decided | without target symbol | without target symbol | compiler facts required | direct module imports only | refused | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source`, `target`, `include_type_checking` | `target_symbol`, `source_symbol_only`, `allowed_sources`, `source_match`, `target_match`, `target_kind`, `indirect`, `effect` |
 | `forbidden_construct` | Reject selected source constructs. | decided | refused | refused | refused | refused | refused | yes | `pair_dispatch`, `edges`, `symbols`, `modules`, `every_module` | `source`, `constructs` | `allowed_sources`, `exact_sources`, `allowed_type_ignores`, `selector`, `effect` |
-| `external_dependency_scope` | Restrict where an external dependency can be imported. | decided | decided | decided | compiler facts required | refused | refused | yes | `pair_dispatch`, `dynamic_import`, `edges`, `modules`, `every_module` | `dependency` | `allowed_sources`, `exact_sources`, `effect` |
+| `external_dependency_scope` | Restrict where an external dependency can be imported. | decided | decided | decided | compiler facts required | refused | refused | yes | `pair_dispatch`, `dynamic_import`, `edges`, `modules`, `every_module` | `dependency` | `allowed_sources`, `exact_sources`, `ecosystem`, `effect` |
 | `complete_assignment` | Require one owner for each module. | decided | decided | decided | decided | refused | refused | yes | — | `source` | `effect` |
 | `root_layout` | Restrict the immediate children of a root. | decided | decided | decided | decided | refused | refused | yes | — | `root`, `allowed_children` | `effect` |
 | `complete_external_scope` | Reject undeclared external dependencies. | decided | decided | decided | compiler facts required | refused | refused | yes | `dynamic_import`, `edges`, `modules`, `every_module` | `source` | `effect` |
@@ -331,6 +331,24 @@ earlier contract versions reject the field. Omitted defaults keep legacy bytes.
 prefix `allowed_sources` and exact `exact_sources`. Type-checking filters affect
 rule evaluation, not cycle graph collection. Component and module cycles differ;
 choose both rules if both matter. Known SCC contractions can shrink baselines.
+
+`external_dependency_scope.ecosystem` names the ecosystem of the dependency: `cargo`, `pypi`,
+`npm`, `pub`, `maven` or `{"standard": "<language>"}`. Then only a library of exactly that
+ecosystem matches. Without the field, the rule reads the ecosystem of its sources. If the project
+uses the name in two ecosystems, the rule reads it in each ecosystem: never PASS; FAIL when one reading has a violation; UNKNOWN when none has.
+The reason names each use (#3055). The text of such a FAIL, for `external_dependency_scope` and
+`complete_external_scope`, says that the rule does not name its library, names the uses in the
+values of the field (for example `"cargo", "pypi"`), and names the field `ecosystem` as the way to
+make the rule exact. A rule whose sources have two languages names one library when only one
+ecosystem uses the name and the sources include that ecosystem. Then it governs that library.
+
+A TypeScript or JavaScript builtin has more than one written form: `events` and `node:events`,
+`fs` and `fs/promises`. A rule that names such a builtin is never PASS when it can read a
+TypeScript library: the name cannot show that the other forms are absent. It reads UNKNOWN with
+this cause; FAIL stays FAIL (#3085, owner decisions of 24 December 2026, 19:45 and 20:00). The
+builtin list of the TypeScript compiler decides which names are builtins, also when only an npm
+package of the name is imported. A rule with `ecosystem` `pypi` or `cargo`, or with sources in
+another language only, is not affected. No rule form closes it today.
 
 An exception entry that no subject of its rule uses is a named defect
 ([AD-1070](architecture/decisions/ad-1070-an-exception-entry-that-no-subject-uses-is-a-named-gap.md)).

@@ -139,6 +139,18 @@
           "members": ["gap", "source", "target", "name", "cause", "written_cause", "site_id", "evidence"]
         },
         {
+          "type": "Library",
+          "members": ["ecosystem", "standard"]
+        },
+        {
+          "type": "NameUse",
+          "members": ["new"]
+        },
+        {
+          "type": "UnnamedEcosystem",
+          "members": ["new"]
+        },
+        {
           "type": "Import",
           "members": [
             "origin_part",
@@ -520,6 +532,15 @@
             {
               "name": "value",
               "type": "text"
+            }
+          ]
+        },
+        {
+          "name": "EcosystemUnnamed",
+          "fields": [
+            {
+              "name": "value",
+              "type": "UnnamedEcosystem"
             }
           ]
         },
@@ -1146,6 +1167,18 @@
         },
         {
           "name": "written_named_uses"
+        },
+        {
+          "name": "library"
+        },
+        {
+          "name": "ecosystem_of"
+        },
+        {
+          "name": "excluded_modules"
+        },
+        {
+          "name": "builtin_modules"
         }
       ]
     },
@@ -1465,6 +1498,19 @@
       "binding": "native.archkeel_model:Link"
     },
     {
+      "kind": "opaque",
+      "name": "Library",
+      "binding": "native.archkeel_model:Library",
+      "methods": [
+        {
+          "name": "ecosystem"
+        },
+        {
+          "name": "standard"
+        }
+      ]
+    },
+    {
       "kind": "record",
       "name": "Measures",
       "binding": "native.archkeel_model:Measures",
@@ -1712,6 +1758,16 @@
       "methods": [
         {
           "name": "matches"
+        }
+      ]
+    },
+    {
+      "kind": "opaque",
+      "name": "NameUse",
+      "binding": "native.archkeel_model:NameUse",
+      "methods": [
+        {
+          "name": "new"
         }
       ]
     },
@@ -2769,6 +2825,16 @@
       ]
     },
     {
+      "kind": "opaque",
+      "name": "UnnamedEcosystem",
+      "binding": "native.archkeel_model:UnnamedEcosystem",
+      "methods": [
+        {
+          "name": "new"
+        }
+      ]
+    },
+    {
       "kind": "record",
       "name": "UnresolvedImport",
       "binding": "native.archkeel_model:UnresolvedImport",
@@ -3256,7 +3322,7 @@
     },
     {
       "component": "native-facts",
-      "rationale": "Build typed evidence with shared identities and library exports. Relate compiler bindings to declarations and retain missing evidence across builds (AD-4030). Carry call and reference reasons to the symbol edge for diagnosis only (AD-4054). Keep console evidence on the linked public item (AD-4061). The architect confirmed this grant in the review of #2867. The architect confirmed this in the review of #2871, 17 December 2026.",
+      "rationale": "Build typed evidence with shared identities and library exports. Relate compiler bindings to declarations and retain missing evidence across builds (AD-4030). Carry call and reference reasons to the symbol edge for diagnosis only (AD-4054). Keep console evidence on the linked public item (AD-4061). The architect confirmed this grant in the review of #2867. The architect confirmed this in the review of #2871, 17 December 2026. Name a library by its ecosystem and its name, never by its name alone (#3055).",
       "decided_by": "architect",
       "through": [
         "identifiers",
@@ -3295,7 +3361,8 @@
         "call-resolution",
         "value-model",
         "signature-model",
-        "gap-effects"
+        "gap-effects",
+        "ecosystem-identity"
       ],
       "types": ["AliasGap", "CommonData", "FactsRefusal", "FileSizeInventory", "GapKind", "IntoSection", "Reply", "Declared", "OperationAnchor", "Part", "Limitation"],
       "uses": [
@@ -3335,7 +3402,8 @@
             "sections",
             "source",
             "validation",
-            "written_sites"
+            "written_sites",
+            "builtin_modules"
           ]
         },
         {
