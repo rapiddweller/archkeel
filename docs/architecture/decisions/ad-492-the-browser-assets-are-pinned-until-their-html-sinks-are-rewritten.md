@@ -42,7 +42,7 @@ Data members as data, and dynamic HTML sinks as an open class, weaken the rule: 
 An exemption for literal data or for the resolved export of an import needs its own proof.
 These forms stay open, as on `main`: a destructured member `const { source } = e`, a window
 that reaches a computed write through a parameter or a call result, and DOM code from a text
-outside the named triggers. The markup refusal is a list: new code-running markup needs an entry.
+outside the named triggers. [AD-4107](ad-4107-govern-structural-boundaries.md#amendment-what-a-pass-states) makes them known limits. The markup refusal is a list: new code-running markup needs an entry.
 
 ## Checks
 

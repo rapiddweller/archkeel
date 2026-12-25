@@ -38,7 +38,7 @@ UNKNOWN for the others (stricter, never weaker). K-python-realworld: 6/0/1, as 4
 a copied, installed or zipped layout, a direct run of a `.pyc`, `run_path` with a relative path and
 `os.chdir` give another `P`. Entries that appear in `P` after the snapshot are not seen. A writer
 outside the scan roots (`conftest.py`, `sitecustomize`, an installed package) is an open false
-PASS, as before. A name of `P` that only code outside the scan imports is not seen. The rule
+PASS, as before. [AD-4107](ad-4107-govern-structural-boundaries.md#amendment-what-a-pass-states) makes this writer a known limit. A name of `P` that only code outside the scan imports is not seen. The rule
 assumes that the namespace resolves to the scan root.
 
 **Tests.** `tests/test_cli_python_syspath.py` runs the control and 38 plants through the release

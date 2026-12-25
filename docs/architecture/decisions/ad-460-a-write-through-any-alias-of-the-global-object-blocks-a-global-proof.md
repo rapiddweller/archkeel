@@ -46,7 +46,8 @@ project. The rules add writes only. They create no publication, target or PASS m
 
 A denylist of global aliases grows with each plant, so named writes use the allowlist.
 An allowlist for unknown keys blocks each `map[k] = v` on a parameter. That blocks every project.
-A full value-flow analysis is out of scope. These open false PASS classes stay, not accepted:
+A full value-flow analysis is out of scope. Since 25 December 2026, [AD-4107](ad-4107-govern-structural-boundaries.md#amendment-what-a-pass-states) makes the classes below known limits, because they are run-time changes.
+These open false PASS classes stay, not accepted:
 a window value that reaches a computed write through a parameter, a call result or a property;
 an extracted class method that writes `this[k]`; a computed call with a key built at run time on
 a parameter, an import, a property or a global function (`Object[k](text)`); a reflection call

@@ -29,6 +29,11 @@ See [AD-92645](architecture/decisions/ad-92645-rule-effects.md).
 
 ## Class A: deterministic rules
 
+A PASS of a structural rule states: in the scanned source files, no written import, call or type use
+breaks the rule. It does not state what a browser, a library or the program loads or changes at run
+time. It does not cover an implicit call that has no written name. See
+[AD-4107](architecture/decisions/ad-4107-govern-structural-boundaries.md#amendment-what-a-pass-states).
+
 PASS requires applicable subjects, complete relevant coverage and sufficient evidence.
 `interface_boundary` and `complete_requires` also need unique ownership.
 Known violations remain FAIL beside UNKNOWNs. No finding alone proves conformance.
@@ -109,6 +114,10 @@ Limits on contract declarations:
 <!-- END GENERATED RULE CATALOG -->
 
 ### Rule details
+
+`WINDOWS-ACCEPTED` covers the runtime forms that a collector recognizes. In the catalog, "complete
+inventory" means that no known gap hides a recognized form. It does not state that no other runtime
+form exists.
 
 `limit` checks a project ceiling for one measured value of each selected file. Set `metric` to
 `physical_lines` and `unit` to `file`: the rule then counts the physical lines of UTF-8 files, a

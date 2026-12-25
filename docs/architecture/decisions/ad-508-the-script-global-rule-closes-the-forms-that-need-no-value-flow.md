@@ -58,6 +58,7 @@ Each row removes one rule; the closed and precision plants run through the relea
 | 6 | pattern | 9 `pattern-*` |
 | 9 | namespace exemption | none; `namespace-key` turns UNKNOWN |
 ## Limits
+Since 25 December 2026, [AD-4107](ad-4107-govern-structural-boundaries.md#amendment-what-a-pass-states) makes these forms known limits, because they are run-time changes.
 Open false PASS, not accepted: any alias of `location` or `open` (AD-758 closed the looked-up
 function, AD-766 the writes through an alias of `this`, `Object` or `Reflect` and the window values
 of a host); any global that navigates or opens (`open('', '_self')`, `document.open`); a destructured

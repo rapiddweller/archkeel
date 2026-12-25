@@ -1,6 +1,8 @@
 # AD-2260: Doors and windows: the one model
 
 Status: accepted. Decided by the owner, 2026-12-01.
+The claim in [AD-4107](ad-4107-govern-structural-boundaries.md#amendment-what-a-pass-states) limits rule 1
+(an implicit call without a written name is no door) and rule 3 (only recognized runtime forms are windows).
 
 **ArchKeel never claims more than it can prove.** An honest UNKNOWN is worth more than an unproven PASS.
 
