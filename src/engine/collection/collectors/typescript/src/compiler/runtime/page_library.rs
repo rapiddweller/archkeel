@@ -44,7 +44,7 @@ struct Shape {
 
 impl Shape {
     fn extend(&mut self, statement: P<Node>) {
-        let members = statement.members().nodes().iter();
+        let members = statement.members().iter();
         self.members.extend(
             members.filter_map(|&m| Some((declared_name(m)?, m.kind() == Kind::MethodSignature))),
         );
