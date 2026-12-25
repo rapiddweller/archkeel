@@ -1,6 +1,6 @@
 # AD-4403: Index a method of an object that no variable holds as a caller
 
-Status: Proposed. The owner has not decided this record. It amends
+Status: Accepted. Approved by the owner, 25 December 2026. It amends
 [AD-4410](ad-4410-keep-the-cause-of-each-unresolved-typescript-call.md) (its counter-example "an object literal
 that no variable holds gets no row") and
 [AD-3920](ad-3920-preserve-lexical-owners-for-nested-typescript-declarations.md) (its example of a `Local` scope).
