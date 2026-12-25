@@ -22,11 +22,13 @@
     },
     {
       "component": "native-syntax-inventory",
-      "rationale": "Supply declarations, direct imports and gaps. A simple name can refer to another file in the same package without an import.",
+      "rationale": "Supply declarations, direct imports and gaps. A simple name can refer to another file in the same package without an import. State the written form and argument count of a call, the parameters of a member, the written supertypes of a type and the names that can hide a type, so that the inventory can link a call by its written names.",
       "decided_by": "agent",
       "through": ["public.collect_parts"],
       "uses": [
-        {"type": "Declaration", "members": ["Class", "Method", "Constructor", "Gap", "SymbolGap", "ModuleName", "Import", "ImportGap", "IncompleteNames", "ImplicitName", "Call"]}
+        {"type": "Declaration", "members": ["Class", "Method", "Constructor", "Gap", "SymbolGap", "ModuleName", "Import", "ImportGap", "IncompleteNames", "ImplicitName", "HiddenName", "Call"]},
+        {"type": "CallForm", "members": ["Bare", "This", "ThisConstructor", "Type", "New"]},
+        {"type": "Parameters", "members": ["count", "variable"]}
       ]
     }
   ],

@@ -123,3 +123,37 @@ definition changes no verdict. `tests/test_cli_java_definitions.py` holds the co
 
 No rule for Kotlin reads a symbol or an import: Admission accepts only file limits.
 `tests/test_cli_kotlin_definitions.py` holds the checks.
+
+## Amendment: link a Java call by its written names
+
+**Status.** Proposal (#3098). The owner chose this order on 2026-12-25: first the written forms that
+need no new binding, no type inference, and several overloads stay open.
+
+The code index kept each Java call open. A user could not ask "who calls this method". This step
+links a call only when its written names select one declaration (JLS 6.5.5, 15.9, 15.12.1).
+The call record stays unresolved and changes no verdict. The link is a navigation candidate.
+
+- `m(...)` links to the nearest type around the call that has a member `m`. `this.m(...)` links
+  to the type around the call. `this(...)` links to a constructor of that type.
+  The binding is `Receiver` with that type.
+- A type with supertypes links only if each supertype is a project type that the written names
+  decide: a type around it, a type of the same file, a single-type import, or the same package.
+  The methods of all these supertypes are candidates too. A link needs one fitting declaration,
+  and the own type must declare it. A method that only a supertype declares stays open, because
+  `Receiver` cannot name that supertype.
+- `T.m(...)` and `new T(...)` link when a single-type import names `T`. The binding is `Import`
+  with that import. A type of the same file or the same package stays open: no existing binding
+  states it. `Module` does not fit, because the target is a member, not a module declaration.
+- A call stays open, with its reason, when any of these is true:
+  - a supertype is outside the scan, or the type is an enum or an annotation type;
+  - the name is a method of `Object`;
+  - several declarations take the written argument count, or a parameter count is unknown;
+  - a variable, parameter, type parameter or local type in the file has the name `T`, or an
+    inherited member type or field can hide it;
+  - the type is a record, because its canonical constructor is not written;
+  - the call is in an anonymous class, a local class, a field or an initializer.
+- The links of a part are built after all its files are read, in one module of the inventory.
+  A link never crosses parts.
+
+**Acceptance.** javac resolves each call of the production sources; every link must name the
+declaration that javac names. The cost and the counts follow below.

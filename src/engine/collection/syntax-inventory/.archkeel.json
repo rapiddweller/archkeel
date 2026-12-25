@@ -6,11 +6,12 @@
   "responsibilities": [
     "Map declaration spans to file modules, source locations and partial member inventories. Assemble a typed reply with input digests, provenance and coverage gaps.",
     "Link a written import to a unique matching file module. Keep other sites as gaps with their source locations.",
-    "Select files by the extension of the typed syntax request and read them through Source (AD-4453)."
+    "Select files by the extension of the typed syntax request and read them through Source (AD-4453).",
+    "Link a written call to the one declaration that its written names and argument count select: in a type around the call, in a project supertype of that type, or in a type that a single-type import names. Keep every other call open (AD-4465)."
   ],
   "forbidden_responsibilities": [
     "Admitting evidence, verifying live inputs or deciding a rule.",
-    "Listing Git files, starting a process, parsing a language, searching namespaces or resolving types."
+    "Listing Git files, starting a process, parsing a language, searching namespaces or inferring the type of an expression."
   ],
   "provides": [
     {
@@ -28,7 +29,19 @@
       "kind": "enumeration",
       "name": "Declaration",
       "binding": "native.archkeel_syntax_inventory:Declaration",
-      "values": ["Class", "Method", "Constructor", "Function", "Gap", "SymbolGap", "ModuleName", "Import", "ImportGap", "IncompleteNames", "ImplicitName", "Call"]
+      "values": ["Class", "Method", "Constructor", "Function", "Gap", "SymbolGap", "ModuleName", "Import", "ImportGap", "IncompleteNames", "ImplicitName", "HiddenName", "Call"]
+    },
+    {
+      "kind": "enumeration",
+      "name": "CallForm",
+      "binding": "native.archkeel_syntax_inventory:CallForm",
+      "values": ["Bare", "This", "ThisConstructor", "Type", "New"]
+    },
+    {
+      "kind": "record",
+      "name": "Parameters",
+      "binding": "native.archkeel_syntax_inventory:Parameters",
+      "fields": [{"name": "count", "type": "integer"}, {"name": "variable", "type": "bool"}]
     }
   ],
   "requires": [
@@ -99,7 +112,10 @@
         {"type": "LimitSupport", "members": ["Unsupported"]},
         {"type": "ProfileLimits", "projection": true},
         {"type": "Reply", "members": ["facts"]},
-        {"type": "Facts", "members": ["profile_limits", "scope_premise", "excluded_sources"]},
+        {"type": "Facts", "members": ["profile_limits", "scope_premise", "excluded_sources", "source_call_candidates"]},
+        {"type": "SourceCallCandidate", "projection": true},
+        {"type": "NavigationBinding", "members": ["Receiver", "Import"]},
+        {"type": "NavigationTrust", "members": ["Linked"]},
         {"type": "Language", "members": ["imports"]},
         {"type": "ImportEvidence", "members": ["DirectModules"]},
         {"type": "ImportFact", "members": ["Import"]},

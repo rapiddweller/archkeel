@@ -55,6 +55,8 @@ impl Producer for Java {
     }
 
     fn collect(inputs: Self::Prepared, request: Request, explorer: bool) -> Production {
+        // The code index links the calls that a declaration of the type around them decides.
+        let links = matches!(&request.resolver, Resolver::Java(settings) if settings.code_index);
         let reply = match inputs {
             Inputs::Single(files) => collect_parts(vec![(request, &files.excluded)])?
                 .pop()
@@ -64,7 +66,11 @@ impl Producer for Java {
         Ok(Observations::new(
             reply,
             CollectionState::Unsupported,
-            no_navigation(explorer),
+            if explorer && links {
+                CollectionState::Partial
+            } else {
+                no_navigation(explorer)
+            },
         ))
     }
 

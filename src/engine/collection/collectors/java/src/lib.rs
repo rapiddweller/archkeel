@@ -13,6 +13,7 @@ use archkeel_syntax_inventory::Declaration as Item;
 use tree_sitter::{Node, Parser, Tree};
 
 mod escapes;
+mod forms;
 
 /// Keep each part's evidence separate while checking names across its source inventory.
 pub fn typed_replies(
@@ -304,7 +305,8 @@ fn leave_and_enter(scopes: &mut Vec<Scope>, node: Node<'_>) {
 }
 
 /// Publish a top-level type or a member type. No other file can name a local type.
-fn class(scopes: &mut Vec<Scope>, name: Range<usize>, end: usize, kind: ClassKind) -> Item {
+fn class(scopes: &mut Vec<Scope>, name: Range<usize>, node: Node<'_>, kind: ClassKind) -> Item {
+    let end = node.end_byte();
     let owner = scopes.last().map(|scope| scope.owner.clone());
     if owner == Some(None) {
         scopes.push(Scope::closed(end));
@@ -319,19 +321,33 @@ fn class(scopes: &mut Vec<Scope>, name: Range<usize>, end: usize, kind: ClassKin
         name,
         kind,
         owner: owner.flatten(),
+        supertypes: forms::supertypes(node),
+        implicit_constructor: node.kind() == "record_declaration",
     }
 }
 
-/// Enter a member and return its published type. Only a member of one is the caller of its calls.
-fn member(scopes: &mut Vec<Scope>, name: &Range<usize>, end: usize) -> Option<Range<usize>> {
+/// Enter a member of a published type, or a gap. Only such a member is the caller of its calls.
+fn member(scopes: &mut Vec<Scope>, name: Range<usize>, node: Node<'_>, constructor: bool) -> Item {
     let owner = scopes.last().and_then(|scope| scope.owner.clone());
-    let caller = owner.is_some().then(|| name.clone());
     scopes.push(Scope {
-        end,
+        end: node.end_byte(),
         owner: None,
-        caller,
+        caller: owner.is_some().then(|| name.clone()),
     });
-    owner
+    let parameters = forms::parameters(node);
+    match owner {
+        Some(owner) if constructor => Item::Constructor {
+            name,
+            owner,
+            parameters,
+        },
+        Some(owner) => Item::Method {
+            name,
+            owner,
+            parameters,
+        },
+        None => Item::SymbolGap(name),
+    }
 }
 
 fn declarations(source: &str) -> Result<Vec<Item>, String> {
@@ -360,6 +376,7 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
         if let Some(use_site) = reference(node, source, package.as_deref()) {
             result.push(use_site);
         }
+        result.extend(forms::hiding(node).into_iter().map(Item::HiddenName));
         leave_and_enter(&mut scopes, node);
         let Some(site) = observe(node) else { return };
         let name = site.name;
@@ -377,21 +394,22 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
             )));
         }
         match site.kind {
-            Kind::Class | Kind::Record => {
-                result.push(class(&mut scopes, name, end, ClassKind::Class));
+            Kind::Class | Kind::Record | Kind::Interface | Kind::Annotation | Kind::Enum => {
+                let kind = match site.kind {
+                    Kind::Interface | Kind::Annotation => ClassKind::Protocol,
+                    Kind::Enum => ClassKind::Enum,
+                    _ => ClassKind::Class,
+                };
+                let item = class(&mut scopes, name, node, kind);
+                // A local type hides a type of the same name.
+                if let Item::SymbolGap(local) = &item {
+                    result.push(Item::HiddenName(local.clone()));
+                }
+                result.push(item);
             }
-            Kind::Interface | Kind::Annotation => {
-                result.push(class(&mut scopes, name, end, ClassKind::Protocol));
-            }
-            Kind::Enum => result.push(class(&mut scopes, name, end, ClassKind::Enum)),
             Kind::Method | Kind::Constructor => {
-                result.push(match member(&mut scopes, &name, end) {
-                    Some(owner) if site.kind == Kind::Constructor => {
-                        Item::Constructor { name, owner }
-                    }
-                    Some(owner) => Item::Method { name, owner },
-                    None => Item::SymbolGap(name),
-                });
+                let constructor = site.kind == Kind::Constructor;
+                result.push(member(&mut scopes, name, node, constructor));
             }
             Kind::Call | Kind::ConstructorCall => result.push(Item::Call {
                 callee: match site.kind {
@@ -400,6 +418,7 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
                 },
                 site: site.extent,
                 caller: scopes.last().and_then(|scope| scope.caller.clone()),
+                form: forms::call_form(node),
             }),
             Kind::Package if intact(end) => {
                 package = package_name(&tree, name.clone(), source);

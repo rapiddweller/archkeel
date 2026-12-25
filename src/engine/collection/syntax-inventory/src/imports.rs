@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 //! Join written import names to exact file modules. No namespace search or type lookup.
+use super::declaration::Declaration;
 use super::evidence::cite;
 use archkeel_facts::data::{GapData, GapEffect, ImportData};
 use archkeel_facts::envelope::{Evidence, Target};
@@ -28,12 +29,23 @@ pub(super) enum Reference {
 pub(super) struct Names {
     // A second declaration, even in a different file module, invalidates the link.
     files: BTreeMap<String, Option<String>>,
-    pub(super) incomplete_packages: BTreeSet<Option<String>>,
+    incomplete_packages: BTreeSet<Option<String>>,
     pub(super) complete: bool,
 }
 
 impl Names {
-    pub(super) fn declare(&mut self, name: &str, module: &str, path: &str) {
+    /// Keep a declaration without a written name: a top-level type name or a hidden package.
+    pub(super) fn observe(&mut self, site: &Declaration, module: &str, path: &str) {
+        match site {
+            Declaration::ModuleName(name) => self.declare(name, module, path),
+            Declaration::IncompleteNames(package) => {
+                self.incomplete_packages.insert(package.clone());
+            }
+            _ => {}
+        }
+    }
+
+    fn declare(&mut self, name: &str, module: &str, path: &str) {
         self.files
             .entry(name.to_owned())
             .and_modify(|file| *file = None)
@@ -43,6 +55,40 @@ impl Names {
     pub(super) fn is_empty(&self) -> bool {
         self.files.is_empty() && self.incomplete_packages.is_empty()
     }
+
+    fn incomplete(&self, package: &str) -> bool {
+        !self.incomplete_packages.is_empty()
+            && (self.incomplete_packages.contains(&None)
+                || self.incomplete_packages.contains(&Some(package.to_owned())))
+    }
+
+    /// The selected file that declares the top-level type `module`, or why none is certain.
+    pub(super) fn target(
+        &self,
+        module: &str,
+        selected: &[String],
+    ) -> Result<&String, &'static str> {
+        if self.incomplete(package_of(module)) {
+            return Err("A gap can hide a declaration in the imported package");
+        }
+        self.files
+            .get(module)
+            .and_then(Option::as_ref)
+            .filter(|path| selected.binary_search(path).is_ok())
+            .ok_or("Written import has no unique matching local file module")
+    }
+}
+
+/// The identity of the import fact for one written import.
+pub(super) fn import_id(source: &str, module: &str, site: &EvidenceId) -> FactId {
+    FactId::new(stable_id(
+        "IMPORT",
+        &[
+            Part::Text(source),
+            Part::Text(module),
+            Part::Text(site.as_str()),
+        ],
+    ))
 }
 
 #[derive(Default)]
@@ -74,13 +120,7 @@ impl Imports {
         let mut targets = Vec::new();
         // Parser recovery can repeat a gap at the same place.
         let mut seen = BTreeSet::new();
-        let incomplete = |package: &str| {
-            !names.incomplete_packages.is_empty()
-                && (names.incomplete_packages.contains(&None)
-                    || names
-                        .incomplete_packages
-                        .contains(&Some(package.to_owned())))
-        };
+        let incomplete = |package: &str| names.incomplete(package);
         for Site {
             source,
             reference,
@@ -111,27 +151,10 @@ impl Imports {
                 Reference::Implicit(_) => continue,
             };
             let evidence = cite(sites, evidence);
-            let id = FactId::new(stable_id(
-                "IMPORT",
-                &[
-                    Part::Text(&source),
-                    Part::Text(module),
-                    Part::Text(evidence.as_str()),
-                ],
-            ));
+            let id = import_id(&source, module, &evidence);
             let package = package_of(module);
             let data = ImportData::module_level(&source, module, PackageName::new(package));
-            let target = if incomplete(package) {
-                Err("A gap can hide a declaration in the imported package")
-            } else {
-                names
-                    .files
-                    .get(module)
-                    .and_then(Option::as_ref)
-                    .filter(|path| selected.binary_search(path).is_ok())
-                    .ok_or("Written import has no unique matching local file module")
-            };
-            targets.push(match target {
+            targets.push(match names.target(module, selected) {
                 Ok(file) => Target::Local {
                     import_id: id.clone(),
                     module: ModuleName::new(module),
