@@ -33,13 +33,20 @@ call open only if the receiver class (from `ty_ide::goto_type_definition`) or a 
 - writes exactly this name on its own object or class (`self.run = other`, `setattr(self, "run", other)`);
 - defines `__getattribute__`, or defines or writes `__class__`.
 
+A replacement anywhere in the class counts, also after the call. The order of statements is not read.
 A write with a computed name does not close the link. `__new__`, `__getattr__`, `__setattr__` and
 `__init_subclass__` do not close it either (#2933).
 The same check covers a nested class that a method names through its own object (`self.Inner()`).
 It does not cover a nested class that a call names through the class (`Box.Inner()`, `cls.Inner()`,
 `type(self).Inner()`) or through another object (`x.Inner()`): these calls link to the written class.
-`ty` can give the constructor of a nested class next to the class (`self.Inner()`). Link the class only,
-as for a call of a plain class name (#3108). A decorator of the class does not change this.
+A constructor is a target only if the call writes its name (`super().__init__()`). `Box()`, `self.Inner()` and
+`self.kind()` name a class, so the link never goes to `__init__` or `__new__` (#3108, #2933).
+
+For `self.run()` and `cls.run()`, the target comes from one generated in-memory file, not from the call. At the call,
+`ty` names no target in a branch that it holds for dead, such as the `else` of `if hasattr(self, "x")`. The file imports each
+class and asks once for each member that its methods call (`lambda: o.run()`). `o` is an object, `t` the class.
+A class whose name gives another declaration in this file gets no answer. A private name (`self.__run()`) stays open.
+Classes in a function or below an `if` have no call record, so they get no question.
 
 A decorated function is a target only if `ty_ide::goto_definition` on its sole decorator gives only
 declarations of `contextmanager` or `asynccontextmanager` in the `contextlib` file that `ty` contains
