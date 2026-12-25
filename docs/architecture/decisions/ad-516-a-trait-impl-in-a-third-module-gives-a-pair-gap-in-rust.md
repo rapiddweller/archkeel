@@ -44,7 +44,12 @@ review plants of a local trait argument (`Tg<Marker>`, `AsRef<L>`) are orphans: 
 3. An impl that a macro of `b` generates (#1020), and a foreign trait that a glob brings in.
 
 [AD-4107](ad-4107-govern-structural-boundaries.md#amendment-what-a-pass-states) makes the forms without a written call known limits: `Display`, `Drop`, `for` and `?`.
-Each other form stays an open defect where ArchKeel reports no finding and no gap.
+The forms that [the known limits](../../known-limits.md#outside-the-claim-of-a-pass) name beside them, for example `y.into()`, are known limits too.
+Closed since then: a method call on the value, on a field, on an alias or in a closure, `==`, `+`, a supertrait, a re-export and the
+glob form give FAIL. A `dyn` call gives an open window. The tests are `tests/test_collector_false_pass_rust_orphan_impl.py` and
+`tests/test_collector_false_pass_rust_trait_dispatch.py`.
+The impl that a macro of `b` generates (form 3) has the status of the operation that runs it. Its test runs it through
+`s.to_string()`, which is a known limit, so the test pins PASS.
 
 Amended by AD-806 (#1515, #1516): forms 1 and 2 and the glob form give the pair gap `a -> b` when `a`
 reaches `b`, the module of a trait impl that runs code.
