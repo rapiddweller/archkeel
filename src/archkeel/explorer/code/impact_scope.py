@@ -9,7 +9,7 @@ from contextlib import ExitStack
 from pathlib import Path
 
 from ...exchange.core_binding import ProjectRoot
-from ..publish.current_store import CodeIdentity, current_store
+from ..publish.current_store import CodeIdentity, InputCheck, current_store
 from ..snapshot.core_explorer_identity import (
     CARGO_LOCK,
     CARGO_MANIFEST,
@@ -46,22 +46,22 @@ def stage_local_lock(diff: ImpactSnapshot) -> bool:
 
 
 def prepare_scan_store(
-    project: ProjectRoot, binary: Path, lease: ExitStack, *, system: bool = False
+    project: ProjectRoot, binary: Path, check: InputCheck, lease: ExitStack, *, system: bool
 ) -> Path:
     """Publish the project scan store alone. It answers first while the code index builds."""
     return current_store(
-        project, binary, discovery=not system, system=system, cached=True, lease=lease
+        project, binary, discovery=not system, system=system, check=check, lease=lease
     ).base_path
 
 
 def prepare_code_index(
     project: ProjectRoot,
     binary: Path,
+    check: InputCheck,
     lease: ExitStack,
     *,
     cache: Path | None,
-    system: bool = False,
-    cached: bool = False,
+    system: bool,
 ) -> tuple[Path, Path, CodeIdentity]:
     """Collect and publish the Rust Base + Code store via `shell-publish`."""
     store = current_store(
@@ -71,7 +71,7 @@ def prepare_code_index(
         system=system,
         code_layer=True,
         cache=cache,
-        cached=cached,
+        check=check,
         lease=lease,
     )
     if store.code_path is None or store.code_key is None:

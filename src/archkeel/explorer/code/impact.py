@@ -12,11 +12,9 @@ from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Literal, overload
 
 from ...exchange.core_binding import ProjectRoot
-from ..publish.current_store import CodeIdentity, probe_identity
-from ..publish.store_timings import store_selection
+from ..publish.current_store import CodeIdentity, InputCheck, probe_identity
 from ..records.filters import text_arg
 from ..records.locations import Row
 from ..records.rows import record_object, row_iter
@@ -134,11 +132,9 @@ class _CodeAnalysis:
         self._lease.close()
         self._issued.clear()
 
-    def _identity(self, *, cached: bool = False) -> tuple[CodeIdentity, str | None]:
-        identity, _, checked = probe_identity(
-            self.project, self.binary, system=self.system, cached=cached
-        )
-        return identity, checked.isoformat().replace("+00:00", "Z")
+    def check(self) -> InputCheck:
+        """Check the inputs of the worktree. A query does this once, at its start."""
+        return probe_identity(self.project, self.binary, system=self.system)
 
     def _staged_index(
         self,
@@ -149,6 +145,7 @@ class _CodeAnalysis:
         mode: str,
         revision: str,
     ) -> _PublishedIndex:
+        check = probe_identity(project, self.binary, system=system, cache=self._cache)
         previous = self._comparison.get(side)
         if previous is not None:
             old_mode, old_revision, index = previous
@@ -157,70 +154,47 @@ class _CodeAnalysis:
                 (old_mode, old_revision) == (mode, revision)
                 and base_path.is_file()
                 and code_path.is_file()
+                and _same_inputs(index.identity, check.identity())
             ):
-                now, _, _ = probe_identity(project, self.binary, system=system, cached=False)
-                if _same_inputs(index.identity, now):
-                    return index
+                return index
         base_path, code_path, built = prepare_code_index(
-            project, self.binary, lease, cache=self._cache, system=system
+            project, self.binary, check, lease, cache=self._cache, system=system
         )
         index = _PublishedIndex((base_path, code_path), built)
         self._comparison[side] = mode, revision, index
         return index
 
-    @overload
-    def current(self, identity: CodeIdentity | None = None) -> tuple[Path, Path]: ...
-
-    @overload
-    def current(
-        self, identity: CodeIdentity | None = None, *, include_checked_at: Literal[True]
-    ) -> tuple[Path, Path, str | None]: ...
-
-    def current(
-        self, identity: CodeIdentity | None = None, *, include_checked_at: bool = False
-    ) -> tuple[Path, Path] | tuple[Path, Path, str | None]:
-        """Return the files and, when requested, the time of the freshness check."""
-        index, checked_at = self._current_index(identity)
-        return (*index.files, checked_at) if include_checked_at else index.files
+    def current(self, check: InputCheck) -> tuple[Path, Path]:
+        """Return the files of the code index for the checked inputs."""
+        return self._current_index(check).files
 
     def _published(self) -> CodeIdentity | None:
         return None if self._active is None else self._active[0]
 
-    def _publish_ahead(self) -> None:
+    def _publish_ahead(self, check: InputCheck) -> None:
         """Publish the code index before the query that reads it, as that query would."""
-        self._publish(None)
+        self._publish(check)
 
-    def _current_index(self, identity: CodeIdentity | None) -> tuple[_PublishedIndex, str | None]:
+    def _current_index(self, check: InputCheck) -> _PublishedIndex:
         """Reuse only an index whose inputs still match the selected worktree."""
         # A background build can publish the index that this query reads.
-        self.first.settle(identity)
-        if self._active is not None:
-            if identity is None:
-                current_id, checked_at = self._identity(cached=True)
-            else:
-                current_id, checked_at = identity, None
-            if self._active[0] == current_id:
-                return self._active[1], checked_at
-            identity = current_id
-        return self._publish(identity)
+        self.first.settle(check.identity())
+        if self._active is not None and self._active[0] == check.identity():
+            return self._active[1]
+        return self._publish(check)
 
-    def _publish(self, identity: CodeIdentity | None) -> tuple[_PublishedIndex, str | None]:
-        # The identity checks before and after the publication belong to this store selection.
-        with store_selection(self.project.path), ExitStack() as lease:
-            before = identity if identity is not None else self._identity()[0]
+    def _publish(self, check: InputCheck) -> _PublishedIndex:
+        with ExitStack() as lease:
             base_path, code_path, built = prepare_code_index(
-                self.project, self.binary, lease, cache=None, system=self.system, cached=True
+                self.project, self.binary, check, lease, cache=None, system=self.system
             )
-            current_id, checked_at = self._identity()
-            if before != current_id or not _same_inputs(built, current_id):
-                raise ValueError("sources changed while publishing the code index")
             previous = self._lease
             self._lease = lease.pop_all()
             index = _PublishedIndex((base_path, code_path), built)
-            self._active = current_id, index
+            self._active = check.identity(), index
             self._issue(base_path, code_path)
             previous.close()
-            return index, checked_at
+            return index
 
     @contextmanager
     def _diff(
@@ -241,9 +215,10 @@ class _CodeAnalysis:
     def _pair(
         self, mode: str, target: str | None, head: str | None, commit: str | None
     ) -> Iterator[_Pair]:
-        start, checked_at = self._identity() if mode != ImpactMode.MR else (None, None)
+        # Both sides of an MR are commits, so its answer states nothing about the worktree.
+        start = self.check() if mode != ImpactMode.MR else None
         # The staged side scans too: no scan beside the background build.
-        self.first.settle(start)
+        self.first.settle(None if start is None else start.identity())
         with self._diff(mode, target, head, commit) as diff, ExitStack() as lease:
             sides: Row = {}
             if mode == ImpactMode.LOCAL and stage_local_lock(diff):
@@ -259,8 +234,8 @@ class _CodeAnalysis:
                 (_BEFORE, diff.before_root, diff.before_id),
                 ("after", diff.after_root, diff.after_id),
             ):
-                if root == self.project.path:
-                    index, _ = self._current_index(start)
+                if start is not None and root == self.project.path:
+                    index = self._current_index(start)
                 else:
                     combined = isinstance(diff, DependencyImpact)
                     config = (
@@ -283,8 +258,8 @@ class _CodeAnalysis:
                 )
                 for revision, index in indexes
             )
-            yield _Pair(before, after, diff, sides, checked_at)
-            if start is not None and start != self._identity()[0]:
+            yield _Pair(before, after, diff, sides, None if start is None else start.checked_at)
+            if start is not None and start.identity() != self.check().identity():
                 raise ValueError("worktree changed during the comparison")
             for _, index in indexes:
                 self._issue(*index.files)
@@ -329,15 +304,20 @@ class _CodeAnalysis:
                         "repository comparison requires --compare-root and no revisions"
                     )
                 project = ProjectRoot.of(peer, None)
-                self.first.settle()
-                peer_before, _, _ = probe_identity(
-                    project, self.binary, system=self.system, cached=False
+                worktree_before = self.check()
+                self.first.settle(worktree_before.identity())
+                peer_before = probe_identity(
+                    project, self.binary, system=self.system, cache=self._cache
                 )
-                l_base, l_code, peer_id = prepare_code_index(
-                    project, self.binary, lease, cache=self._cache, system=self.system
+                l_base, l_code, _ = prepare_code_index(
+                    project,
+                    self.binary,
+                    peer_before,
+                    lease,
+                    cache=self._cache,
+                    system=self.system,
                 )
                 left_pair = (l_base, l_code)
-                worktree_before, _ = self._identity()
                 right_pair = self.current(worktree_before)
             else:
                 args: tuple[str | None, str | None, str | None]
@@ -366,14 +346,12 @@ class _CodeAnalysis:
                 a, b = pair.before.db, pair.after.db
             result = compare(a, b, kinds, paths)
             if mode == _REPOSITORY:
-                peer_now, _, _ = probe_identity(
-                    project, self.binary, system=self.system, cached=False
-                )
-                worktree_now, checked_at = self._identity()
+                peer_now = probe_identity(project, self.binary, system=self.system)
+                worktree_now = self.check()
+                checked_at = worktree_now.checked_at
                 if (
-                    peer_before != peer_now
-                    or worktree_before != worktree_now
-                    or not _same_inputs(peer_id, peer_now)
+                    peer_before.identity() != peer_now.identity()
+                    or worktree_before.identity() != worktree_now.identity()
                 ):
                     raise ValueError("worktree changed during the comparison")
                 self._issue(*left_pair)

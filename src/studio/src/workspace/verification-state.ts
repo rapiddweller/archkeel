@@ -48,10 +48,15 @@ export function useVerificationState(input: {
     let current = true;
     const { cursor } = verificationRequest;
     setVerificationError(null);
-    void fetchVerification(cursor || undefined, false, verificationRequest.snapshot).then(
+    const { snapshot } = verificationRequest;
+    // Only the first page sets the head, so a later page never changes the shown freshness.
+    const read = cursor ? fetchVerification(cursor, false, snapshot) : fetchVerification(undefined, false, snapshot).then(head => {
+      if (current) setVerificationHead(head);
+      return head;
+    });
+    void read.then(
       page => {
         if (!current) return;
-        if (!cursor) setVerificationHead(page);
         const more = page.verification;
         setVerificationRows(previous => ({
           targetHolds: [...(cursor ? previous.targetHolds ?? [] : []), ...(page.target_holds?.items ?? [])],

@@ -23,10 +23,10 @@
     },
     {
       "component": "shell-publish",
-      "rationale": "Match both the Base inputs and the Code profile before reuse. The architect approved both identity fields. Read StoreState.FRESH from probe_identity for the first definition answer (AD-4463).",
+      "rationale": "Match both the Base inputs and the Code profile before reuse. The architect approved both identity fields. Read StoreState.FRESH from probe_identity for the first definition answer. Pass one InputCheck from the start of a query to each step (AD-4463).",
       "decided_by": "architect",
       "through": ["prepare.current_store", "prepare.probe_identity", "prepare.store_selection"],
-      "types": ["CurrentStore"],
+      "types": ["CurrentStore", "InputCheck"],
       "uses": [{"type": "CodeIdentity", "members": ["base", "code_key"]}, {"type": "StoreState", "members": ["FRESH"]}]
     },
     {

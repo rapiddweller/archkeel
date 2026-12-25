@@ -55,6 +55,13 @@ export function isVerificationPage(value: unknown): value is VerificationPage {
   return kind !== "discovery" && isVerification(verification) && verification.kind === kind;
 }
 
+// A later page with a freshness is refused: it would be a second statement about the inputs.
+export function isLaterVerificationPage(value: unknown): value is Omit<VerificationPage, "kind" | "freshness"> {
+  if (!isRecord(value) || !isRecord(value.verification) || "kind" in value || "freshness" in value) return false;
+  const kind = "historical";
+  return isVerificationPage({ ...value, kind, freshness: "unknown", verification: { ...value.verification, kind } });
+}
+
 function isTargetHold(row: unknown): boolean {
   if (!isRecord(row) || typeof row.fact_id !== "string" || !row.fact_id || typeof row.source !== "string" ||
       !row.source || !nullableText(row.part) || !Array.isArray(row.evidence) ||

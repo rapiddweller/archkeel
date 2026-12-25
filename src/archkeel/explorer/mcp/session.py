@@ -375,17 +375,13 @@ def _pinned_session(
     config: str | None,
 ) -> tuple[_Session, Callable[[], FingerprintResult]]:
     active = _ActiveSession(snapshot, mode=_Mode.PINNED_SNAPSHOT, config=config)
-    checked_once = False
 
     def pinned_fingerprint() -> FingerprintResult:
-        nonlocal checked_once
         store = check_store_identity(
             active.current().path,
             root,
             config=config,
-            cached=checked_once,
         )
-        checked_once = True
         return None if store is None else (store.identity(), store.checked_at)
 
     return active, pinned_fingerprint
@@ -451,7 +447,6 @@ def _live_session(
             project.path,
             binary,
             config=config,
-            cached=True,
         )
         return None if store is None else (store.identity(), store.checked_at)
 

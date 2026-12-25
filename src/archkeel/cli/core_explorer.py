@@ -109,13 +109,12 @@ def _launch_snapshot(
         return prepare(stack, None, True)
 
     def fingerprint_current() -> tuple[SnapshotIdentity, str | None] | None:
-        store = check_store_identity(server.snapshot, project.path, binary, cached=True)
+        store = check_store_identity(server.snapshot, project.path, binary)
         return None if store is None else (store.identity(), store.checked_at)
 
     def confirm_snapshot() -> None:
         if options.target:
             return
-        # Story creation validates freshness uncached so a recent edit cannot slip through the TTL.
         probed = check_store_identity(server.snapshot, project.path, binary)
         if probed is None or probed.identity() != snapshot:
             raise CoreError("the project changed after the Explorer scan; run explore again")

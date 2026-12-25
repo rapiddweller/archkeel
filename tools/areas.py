@@ -37,7 +37,6 @@ AREAS: dict[str, tuple[str, ...]] = {
         "test_core_guide.py",
         "test_core_schema*.py",
         "test_core_window_open_counts.py",
-        "test_fingerprint_*.py",
         "test_impact_*.py",
         "test_init_*.py",  # `archkeel init` from the layout and from a snapshot (AD-3422).
         "test_proposals_*.py",  # The operation `proposals` of the Shared Query (AD-3424).

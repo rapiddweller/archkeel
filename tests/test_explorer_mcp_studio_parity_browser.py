@@ -63,12 +63,12 @@ def test_mcp_and_studio_identity_parity_and_fail_closed_counter_examples(
                     system,
                 )
 
-            studio_probe = _probe_snapshot(path, root, binary, cached=True)
-            mcp_probe = _probe_snapshot(path, root, binary, config=None, cached=True)
-            mcp_same_cfg = _probe_snapshot(path, root, binary, config=config, cached=True)
+            studio_probe = _probe_snapshot(path, root, binary)
+            mcp_probe = _probe_snapshot(path, root, binary, config=None)
+            mcp_same_cfg = _probe_snapshot(path, root, binary, config=config)
             assert studio_probe is not None and studio_probe[0] == identity
-            assert mcp_probe == studio_probe
-            assert mcp_same_cfg == studio_probe
+            assert mcp_probe is not None and mcp_probe[0] == identity
+            assert mcp_same_cfg is not None and mcp_same_cfg[0] == identity
 
             tools = _mcp_tools(
                 path,

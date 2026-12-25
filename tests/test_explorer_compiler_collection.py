@@ -71,19 +71,20 @@ def test_compiler_policy_reaches_both_children_and_freshness_probe(
     assert ordinary_id.contract != explicit_id.contract
 
     calls.clear()
-    fresh = publisher.check_store_identity(explicit, root, binary, cached=True)
+    fresh = publisher.check_store_identity(explicit, root, binary)
     assert fresh is not None
     assert fresh.identity() == explicit_id
     assert fresh.state is publisher.StoreState.FRESH
     assert calls == [("check-identity", "0"), ("check-identity", "1")]
 
     calls.clear()
-    fresh_ordinary = publisher.check_store_identity(ordinary, root, binary, cached=True)
+    fresh_ordinary = publisher.check_store_identity(ordinary, root, binary)
     assert fresh_ordinary is not None
     assert fresh_ordinary.identity() == ordinary_id
     assert fresh_ordinary.state is publisher.StoreState.FRESH
-    assert calls == []
+    assert calls == [("check-identity", "0")]
 
+    calls.clear()
     (root / "src/lib.rs").write_text("pub fn changed() {}\n", encoding="utf-8")
     stale_explicit = publisher.check_store_identity(explicit, root, binary)
     assert stale_explicit is not None

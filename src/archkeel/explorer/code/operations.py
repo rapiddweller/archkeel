@@ -16,6 +16,7 @@ from pathlib import Path
 from threading import Lock
 
 from ...exchange.core_binding import ProjectRoot
+from ..publish.current_store import InputCheck
 from ..query.dispatch import query
 from ..records.locations import Row
 from ..records.pages import ANSWER_BYTES
@@ -167,8 +168,8 @@ class _CodeTools:
         and truncated null; test files and nested definitions can be missing. It waits for
         a running query of this connection. A search without hits, answer "complete", and
         scope "calls" and "tests" wait for the complete index ("complete"). Use "complete"
-        for a snapshot, a total or a full file outline. After an edit, check
-        freshness_checked_at. Live queries can reuse an input check for two seconds.
+        for a snapshot, a total or a full file outline. Each query checks
+        the inputs once, at freshness_checked_at; it does not show a later edit.
         """
         scope = SearchScope(scope)
         answer = SearchAnswer(answer)
@@ -181,13 +182,14 @@ class _CodeTools:
             return {**found, "index_state": IndexState.COMPLETE}
 
         def run() -> Row:
+            check = self.index.check()
             if answer == SearchAnswer.FIRST and scope == SearchScope.DEFINITIONS:
                 early = self.index.first.answer(
-                    DefinitionQuery(text, file or None, code_layer=False)
+                    DefinitionQuery(text, file or None, code_layer=False), check
                 )
                 if early is not None:
                     return early
-            return self._live(search)
+            return self._live(check, search)
 
         return self._page(("code_search", text, file, scope), run, cursor, limit)
 
@@ -200,18 +202,20 @@ class _CodeTools:
     ) -> Row:
         """Read a hash-checked excerpt using a reference from code_search or call_paths."""
         with self._lock:
-            base_path, code_path, checked_at = self.index.current(include_checked_at=True)
+            check = self.index.check()
+            base_path, code_path = self.index.current(check)
             if snapshot != self.index.handle(base_path, code_path):
                 raise ValueError("code snapshot changed; search again")
             args: Row = {"reference": reference, "limit": limit}
             if start is not None:
                 args["start"] = start
-            checked = {"freshness_checked_at": checked_at} if checked_at is not None else {}
-            result = (
-                query(base_path, self.index.project.path, "source", args, code_path=code_path)
-                | checked
-                | {"untrusted": True, "snapshot": snapshot}
-            )
+            result = query(
+                base_path, self.index.project.path, "source", args, code_path=code_path
+            ) | {
+                "freshness_checked_at": check.checked_at,
+                "untrusted": True,
+                "snapshot": snapshot,
+            }
             if len(json.dumps(result).encode()) > ANSWER_BYTES:
                 raise ValueError("excerpt exceeds the MCP byte limit; reduce limit")
             return result
@@ -234,14 +238,14 @@ class _CodeTools:
         def trace() -> Row:
             if direction not in _DIRECTIONS or not symbol:
                 raise ValueError("use a definition ID and direction in or out")
-            base_path, code_path, checked_at = self.index.current(include_checked_at=True)
+            check = self.index.check()
+            base_path, code_path = self.index.current(check)
             if snapshot != self.index.handle(base_path, code_path):
                 raise ValueError("code snapshot changed; search again")
-            checked = {"freshness_checked_at": checked_at} if checked_at is not None else {}
             with open_code_store(base_path, code_path) as db:
                 return {
                     "snapshot": snapshot,
-                    **checked,
+                    "freshness_checked_at": check.checked_at,
                     **paths(
                         db,
                         symbol=symbol,
@@ -290,15 +294,14 @@ class _CodeTools:
         _, coverage, observed = self._inventory
         return deepcopy(coverage), observed
 
-    def _live(self, operation: Callable[[sqlite3.Connection], Row]) -> Row:
-        base_path, code_path, checked_at = self.index.current(include_checked_at=True)
-        checked = {"freshness_checked_at": checked_at} if checked_at is not None else {}
+    def _live(self, check: InputCheck, operation: Callable[[sqlite3.Connection], Row]) -> Row:
+        base_path, code_path = self.index.current(check)
         with open_code_store(base_path, code_path) as db:
             result = operation(db)
             coverage, gaps = self._summary(db, (base_path, code_path))
             return {
                 "snapshot": self.index.handle(base_path, code_path),
-                **checked,
+                "freshness_checked_at": check.checked_at,
                 **result,
                 "coverage": coverage,
                 "gaps": sorted(gaps),
@@ -315,9 +318,10 @@ class _CodeTools:
         return self._page(
             ("check_index_coverage", paths, scopes),
             lambda: self._live(
+                self.index.check(),
                 lambda db: check_index_coverage(
                     db, self.index.project.path, paths or [], scopes or []
-                )
+                ),
             ),
             cursor,
             limit,
@@ -350,7 +354,7 @@ class _CodeTools:
 
         return self._page(
             ("search_code", pattern, regex, paths, file_pattern, case_sensitive, context),
-            lambda: self._live(search),
+            lambda: self._live(self.index.check(), search),
             cursor,
             limit,
         )
@@ -372,7 +376,10 @@ class _CodeTools:
             return {**query_graph(db, GraphQuery(query, parameters or {}))}
 
         return self._page(
-            ("query_graph", query, parameters), lambda: self._live(read), cursor, limit
+            ("query_graph", query, parameters),
+            lambda: self._live(self.index.check(), read),
+            cursor,
+            limit,
         )
 
     def compare_graphs(

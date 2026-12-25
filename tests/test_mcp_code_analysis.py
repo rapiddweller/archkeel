@@ -15,7 +15,7 @@ from mcp_support import PYTHON_LOGIC, client_for, python_project, wait_for_snaps
 from rustc_dev_support import use_worker_facts_cache
 
 from archkeel.exchange.core_binding import ProjectRoot
-from archkeel.exchange.core_json import CoreRefused
+from archkeel.exchange.core_json import CoreError, CoreRefused
 from archkeel.explorer.code.operations import open_code_tools
 from archkeel.explorer.publish import current_store as identity
 from archkeel.git.repository import prepare_disposable_git
@@ -104,7 +104,6 @@ def test_code_stdio(tmp_path: Path, release_core: Path) -> None:
                 "snapshot"
             ] == snapshot
             assert (await client.call_tool("code_source", source, raise_on_error=False)).is_error
-            await asyncio.sleep(2.05)
             fresh = (await client.call_tool("code_search", args)).structured_content
             assert fresh["snapshot"] != snapshot
             assert (await client.call_tool("code_search", page, raise_on_error=False)).is_error
@@ -127,8 +126,6 @@ def test_untracked_rename_and_removed_body(
 ) -> None:
     root = tmp_path / "repo"
     logic = python_project(root)
-    now_mono = [100.0]
-    monkeypatch.setattr(identity, "_monotonic", lambda: now_mono[0])
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     with ExitStack() as lease:
         api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
@@ -139,8 +136,6 @@ def test_untracked_rename_and_removed_body(
         assert initial["snapshot"] == second["snapshot"]
         extra = root / "src/app/extra.py"
         extra.write_text("def calculate():\n    return 22\n")
-        assert api.code_search("calculate", answer="complete")["snapshot"] == initial["snapshot"]
-        now_mono[0] += 2.1
         both = api.code_search("calculate", answer="complete")
         assert len(both["items"]) == 2 and initial["snapshot"] != both["snapshot"]
         for item in both["items"]:
@@ -148,7 +143,6 @@ def test_untracked_rename_and_removed_body(
             if calls["items"][0]["symbol"]["location"]["path"] == "src/app/extra.py":
                 assert len(calls["items"]) == 1
         extra.rename(root / "src/app/moved.py")
-        now_mono[0] += 2.1
         assert api.code_search("calculate", answer="complete")["snapshot"] != both["snapshot"]
         logic.write_text("")
         delta = api.change_impact(changed_file="src/app/logic.py")
@@ -258,8 +252,6 @@ test('unrelated', () => 1);
 def test_compiler_binding_requires_current_configuration(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    now_mono = [100.0]
-    monkeypatch.setattr(identity, "_monotonic", lambda: now_mono[0])
     root = tmp_path / "repo"
     (root / "src").mkdir(parents=True)
     (root / "archkeel.toml").write_text(
@@ -287,11 +279,9 @@ def test_compiler_binding_requires_current_configuration(
             assert site["resolution"] == "source_candidate", site
             assert site["reason"] and site["line"] and site["reference"]
         config.write_text('{"compilerOptions":{"importsNotUsedAsValues":"preserve"}}')
-        now_mono[0] += 2.1
         with pytest.raises(CoreRefused, match="TS5023.*importsNotUsedAsValues"):
             api.code_search("invoke")
         config.write_text('{"extends":"./missing.json"}')
-        now_mono[0] += 2.1
         with pytest.raises(CoreRefused, match=r"TS5083.*\./missing\.json"):
             api.code_search("invoke")
 
@@ -469,8 +459,6 @@ def test_code_index_hashes_inputs_at_publication_and_reuse(
     root = tmp_path / "repo"
     logic = python_project(root)
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    now_mono = [100.0]
-    monkeypatch.setattr(identity, "_monotonic", lambda: now_mono[0])
     check_calls = 0
     real_exchange = identity.exchange
 
@@ -484,23 +472,18 @@ def test_code_index_hashes_inputs_at_publication_and_reuse(
     with ExitStack() as lease:
         api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
         first = api.code_search("calculate", answer="complete")
-        # Check once before publication and again before issuing the snapshot.
-        assert check_calls == 2
+        # One check for each query, with and without a publication.
+        assert check_calls == 1
         assert api.code_search("helper", answer="complete")["snapshot"] == first["snapshot"]
         assert check_calls == 2
-        now_mono[0] += 2.1
-        assert api.code_search("helper", answer="complete")["snapshot"] == first["snapshot"]
-        assert check_calls == 3
 
         real_publish = identity.publish_rust_store
 
-        def change_after_publish(*args, **kwargs):
-            res = real_publish(*args, **kwargs)
+        def change_before_the_scan(*args, **kwargs):
             logic.write_text("def latest(): pass")
-            return res
+            return real_publish(*args, **kwargs)
 
-        monkeypatch.setattr(identity, "publish_rust_store", change_after_publish)
+        monkeypatch.setattr(identity, "publish_rust_store", change_before_the_scan)
         logic.write_text("def changed(): pass")
-        now_mono[0] += 2.1
-        with pytest.raises(ValueError, match="changed"):
+        with pytest.raises(CoreError, match="sources changed while publishing the code index"):
             api.search_code("changed")

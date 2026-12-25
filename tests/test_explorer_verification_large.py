@@ -164,6 +164,30 @@ def test_every_list_is_fully_readable_by_query_within_the_limit(
     _same(rows, published)
 
 
+def test_the_later_pages_belong_to_the_check_of_the_first_page(large: Scan) -> None:
+    checks: list[str] = []
+
+    def fingerprint() -> None:
+        checks.append("check")
+
+    cursor, pages, parts = "", 0, 0
+    while cursor is not None:
+        answer = explorer_queries.query(
+            large.snapshot,
+            large.root,
+            "verification",
+            {"cursor": cursor, "limit": 200},
+            fingerprint=fingerprint,
+        )
+        # A later page must not look like a new statement about the inputs.
+        assert ("freshness" in answer, "kind" in answer) == (not cursor, not cursor)
+        assert "freshness_checked_at" not in answer
+        pages, parts = pages + 1, parts + ("." in cursor)
+        cursor = answer["next_cursor"]
+    assert pages > 2 and parts > 0
+    assert checks == ["check"]
+
+
 def test_every_list_is_fully_readable_over_http_and_the_mcp_tool(
     large: Scan, tmp_path: Path, published: dict
 ) -> None:

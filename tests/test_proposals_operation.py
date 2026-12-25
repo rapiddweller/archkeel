@@ -310,9 +310,7 @@ def _rust_project(repo: Path) -> ProjectRoot:
 
 
 def _probe_identity(project: ProjectRoot, core: Path, cache: Path) -> SnapshotIdentity:
-    entry, _, _ = _call_check_identity(
-        project, core, discovery=True, system=False, cache_root=cache, cached=False
-    )
+    entry = _call_check_identity(project, core, discovery=True, system=False, cache_root=cache)
     return SnapshotIdentity(entry.git_head, entry.decision_key, entry.evidence_key)
 
 

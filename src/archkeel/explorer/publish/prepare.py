@@ -53,7 +53,6 @@ def prepare_snapshot(
         system=system,
         code_layer=code_cache is not None,
         cache=code_cache,
-        cached=False,
         lease=lease,
         startup=startup,
         collect_compiler_facts=collect_compiler_facts,

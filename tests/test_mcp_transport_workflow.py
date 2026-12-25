@@ -164,12 +164,8 @@ def test_real_stdio_mcp_10_step_authoring_and_verification_workflow(
                 "status"
             ] == "not_available"
 
-            # Step 9 & 10: fix violation, check cached TTL then stale after 2s, rescan -> PASS.
+            # Step 9 & 10: fix violation, stale at once, rescan -> PASS.
             (root / "src" / "app" / "a" / "__init__.py").write_text("VALUE = 1\n", encoding="utf-8")
-            within_ttl = (await client.call_tool("verdict", {})).structured_content
-            assert within_ttl["freshness"] == "fresh"
-            assert within_ttl["freshness_checked_at"] == findings["freshness_checked_at"]
-            await asyncio.sleep(2.05)
             stale_verdict = (await client.call_tool("verdict", {})).structured_content
             assert stale_verdict["freshness"] == "stale"
             assert stale_verdict["freshness_checked_at"] != findings["freshness_checked_at"]

@@ -236,11 +236,12 @@ def test_a_code_session_reports_the_code_scan_of_its_first_query(
             info = await _settled(client)
             last = _timings(info)["last"]
             assert isinstance(last, dict) and last["outcome"] == "finished"
-            assert last["startup_check_seconds"] > 0
+            # The query checks the inputs before the build, outside its selection.
+            assert last["startup_check_seconds"] is None
             assert last["base_scan_seconds"] > 0
             assert last["code_scan_seconds"] > 0
             layers = {s["layer"] for s in last["samples"]}
-            assert layers == {"identity", "base_discovery", "code"}
+            assert layers == {"base_discovery", "code"}
             # A code session has no start-up scan.
             assert _timings(info)["start"] is None
 
@@ -271,12 +272,12 @@ def test_the_first_code_query_of_a_default_start_reports_the_code_scan(
             assert _timings(info)["start"] == start
             assert start["base_scan_seconds"] > 0
             assert {s["layer"] for s in start["samples"]} == {"identity", "base_verification"}
-            assert first["startup_check_seconds"] > 0
+            assert first["startup_check_seconds"] is None
             # The code index reads a Discovery Base, not the Verification Base of the start.
             assert first["base_scan_seconds"] > 0
             assert first["code_scan_seconds"] > 0
             layers = {s["layer"] for s in first["samples"]}
-            assert layers == {"identity", "base_discovery", "code"}
+            assert layers == {"base_discovery", "code"}
             await client.call_tool("code_search", {"text": "value", "scope": "calls"})
             assert await last(client) == first
 

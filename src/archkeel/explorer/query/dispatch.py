@@ -226,7 +226,9 @@ def query(
             _Operation.PROPOSALS,
             _Operation.WINDOWS,
         }
-        if fingerprint and op in fresh_ops:
+        # A later page states no freshness: the query of its first page made the check.
+        later = op is _Operation.VERIFICATION and bool(text_arg(args, "cursor", ""))
+        if fingerprint and op in fresh_ops and not later:
             current, digests, checked_at = unpack_fingerprint(fingerprint, include_checked_at=True)
         if op is _Operation.RELATIONSHIP_REVIEW:
             metadata = _metadata(checked_at)

@@ -16,7 +16,7 @@ from mcp_support import refused_target
 from archkeel.exchange.core_binary import locate_core
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.exchange.store_schema import CURRENT_STORE_FORMAT
-from archkeel.explorer.publish.current_store import CodeIdentity, current_store
+from archkeel.explorer.publish.current_store import current_store
 from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.snapshot.store import SnapshotIdentity, open_code_store, open_snapshot
 
@@ -206,7 +206,7 @@ def test_discovery_store_emits_store_layers_and_freshness(
     assert stale["freshness"] == "stale"
 
 
-def test_cached_probe_preserves_missing_layers_and_cache_root(tmp_path: Path) -> None:
+def test_a_probe_reads_the_layers_of_its_own_cache_root(tmp_path: Path) -> None:
     from archkeel.explorer.publish import current_store
 
     root = Path(__file__).resolve().parents[1] / "fixtures" / "H-typescript"
@@ -216,25 +216,19 @@ def test_cached_probe_preserves_missing_layers_and_cache_root(tmp_path: Path) ->
     missing = current_store.StoreState.MISSING
     fresh = current_store.StoreState.FRESH
 
-    def probe(
-        directory: Path, cached: bool
-    ) -> tuple[current_store.StoreState, current_store.StoreState]:
-        _, base, code = current_store._call_check_identity(
-            project, binary, discovery=False, system=False, cache_root=directory, cached=cached
+    def probe(directory: Path) -> tuple[current_store.StoreState, current_store.StoreState]:
+        check = current_store._call_check_identity(
+            project, binary, discovery=False, system=False, cache_root=directory
         )
-        return base, code
+        return check.base_state, check.code_state
 
-    assert probe(cache, False) == (missing, missing)
-    assert probe(cache, True) == (missing, missing)
-    current_store.current_store(project, binary, discovery=False, cache=cache, cached=True)
-    assert probe(cache, True) == (fresh, missing)
-    assert probe(cache, True) == (fresh, missing)
-    assert probe(tmp_path / "empty", True) == (missing, missing)
+    assert probe(cache) == (missing, missing)
+    current_store.current_store(project, binary, discovery=False, cache=cache)
+    assert probe(cache) == (fresh, missing)
+    assert probe(tmp_path / "empty") == (missing, missing)
 
 
-def test_publication_refuses_a_source_edit_after_the_probe(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_publication_refuses_a_source_edit_after_the_probe(tmp_path: Path) -> None:
     from test_explorer_identity_freshness import _init_repo
 
     from archkeel.exchange.core_json import CoreError
@@ -243,13 +237,12 @@ def test_publication_refuses_a_source_edit_after_the_probe(
     root, binary = _init_repo(tmp_path)
     project = ProjectRoot.of(root, None)
     cache = tmp_path / "cache"
-    monkeypatch.setattr(publisher, "_monotonic", lambda: 1.0)
-    publisher._call_check_identity(
-        project, binary, discovery=False, system=False, cache_root=cache, cached=False
+    check = publisher._call_check_identity(
+        project, binary, discovery=False, system=False, cache_root=cache
     )
     (root / "src/a.py").write_text("value = 42\n")
     with pytest.raises(CoreError, match="tree changed during store publication"):
-        publisher.current_store(project, binary, discovery=False, cache=cache, cached=True)
+        publisher.current_store(project, binary, discovery=False, cache=cache, check=check)
 
 
 @pytest.mark.parametrize("code_layer", [False, True])
@@ -349,44 +342,7 @@ def _commit_unchanged_tree(root: Path) -> str:
     return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
 
 
-@pytest.mark.parametrize("with_identity", [False, True])
 def test_code_analysis_reuses_artifact_after_an_empty_commit(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, with_identity: bool
-) -> None:
-    from test_explorer_identity_freshness import _init_repo
-
-    from archkeel.explorer.code import impact
-
-    root, binary = _init_repo(tmp_path)
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "identity-cache"))
-    analysis = impact._CodeAnalysis(
-        ProjectRoot.of(root, None), binary, False, None, tmp_path / "cache"
-    )
-    with ExitStack() as lease:
-        lease.callback(analysis.close)
-        original = analysis.current()
-        with open_code_store(*original) as db:
-            stored_head = db.execute("SELECT built_at_head FROM main.snapshot_meta").fetchone()[0]
-        live_head = _commit_unchanged_tree(root)
-        assert live_head != stored_head
-        identity, _ = analysis._identity()
-        assert identity.base.revision == live_head
-        reopened = analysis.current(identity if with_identity else None)
-        assert reopened == original
-        with open_code_store(*reopened) as db:
-            assert (
-                db.execute("SELECT built_at_head FROM main.snapshot_meta").fetchone()[0]
-                == stored_head
-            )
-
-        def unexpected_prepare(*args: object, **kwargs: object) -> None:
-            pytest.fail("the active Code store already matches the live identity")
-
-        monkeypatch.setattr(impact, "prepare_code_index", unexpected_prepare)
-        assert analysis.current(identity) == reopened
-
-
-def test_code_analysis_refuses_a_head_change_during_preparation(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from test_explorer_identity_freshness import _init_repo
@@ -398,26 +354,53 @@ def test_code_analysis_refuses_a_head_change_during_preparation(
     analysis = impact._CodeAnalysis(
         ProjectRoot.of(root, None), binary, False, None, tmp_path / "cache"
     )
-    prepare = impact.prepare_code_index
-
-    def change_after_preparation(
-        project: ProjectRoot,
-        binary: Path,
-        lease: ExitStack,
-        *,
-        cache: Path | None,
-        system: bool = False,
-        cached: bool = False,
-    ) -> tuple[Path, Path, CodeIdentity]:
-        built = prepare(project, binary, lease, cache=cache, system=system, cached=cached)
-        assert _commit_unchanged_tree(root) != built[2].base.revision
-        return built
-
-    monkeypatch.setattr(impact, "prepare_code_index", change_after_preparation)
     with ExitStack() as lease:
         lease.callback(analysis.close)
-        with pytest.raises(ValueError, match="sources changed while publishing the code index"):
-            analysis.current()
+        original = analysis.current(analysis.check())
+        with open_code_store(*original) as db:
+            stored_head = db.execute("SELECT built_at_head FROM main.snapshot_meta").fetchone()[0]
+        live_head = _commit_unchanged_tree(root)
+        assert live_head != stored_head
+        check = analysis.check()
+        assert check.git_head == live_head
+        reopened = analysis.current(check)
+        assert reopened == original
+        with open_code_store(*reopened) as db:
+            assert (
+                db.execute("SELECT built_at_head FROM main.snapshot_meta").fetchone()[0]
+                == stored_head
+            )
+
+        def unexpected_prepare(*args: object, **kwargs: object) -> None:
+            pytest.fail("the active Code store already matches the live identity")
+
+        monkeypatch.setattr(impact, "prepare_code_index", unexpected_prepare)
+        assert analysis.current(check) == reopened
+
+
+@pytest.mark.parametrize("empty_commit", [False, True])
+def test_code_analysis_refuses_a_change_between_the_check_and_the_scan(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, empty_commit: bool
+) -> None:
+    from test_explorer_identity_freshness import _init_repo
+
+    from archkeel.exchange.core_json import CoreError
+    from archkeel.explorer.code import impact
+
+    root, binary = _init_repo(tmp_path)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "identity-cache"))
+    analysis = impact._CodeAnalysis(
+        ProjectRoot.of(root, None), binary, False, None, tmp_path / "cache"
+    )
+    with ExitStack() as lease:
+        lease.callback(analysis.close)
+        check = analysis.check()
+        if empty_commit:
+            assert _commit_unchanged_tree(root) != check.git_head
+        else:
+            (root / "src/a.py").write_text("value = 42\n")
+        with pytest.raises(CoreError, match="sources changed while publishing the code index"):
+            analysis.current(check)
 
 
 def test_repository_comparison_reuses_both_artifacts_after_empty_commits(

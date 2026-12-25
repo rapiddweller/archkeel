@@ -236,9 +236,9 @@ def _mcp_tools(
 
 
 def _probe_snapshot(
-    path: Path, root: Path, binary: Path, *, config: str | None = None, cached: bool = False
+    path: Path, root: Path, binary: Path, *, config: str | None = None
 ) -> tuple[SnapshotIdentity, str | None] | None:
-    store = current_store.check_store_identity(path, root, binary, config=config, cached=cached)
+    store = current_store.check_store_identity(path, root, binary, config=config)
     return None if store is None else (store.identity(), store.checked_at)
 
 
@@ -439,17 +439,16 @@ def test_explicit_compiler_permission_changes_decision_key(
     root, binary = rust_compiler_repo(tmp_path), locate_core()
     project = ProjectRoot.of(root, None)
     cache_root = tmp_path / "cache"
-    e_without, _, _ = current_store._call_check_identity(
-        project, binary, discovery=False, system=False, cache_root=cache_root, cached=False
+    e_without = current_store._call_check_identity(
+        project, binary, discovery=False, system=False, cache_root=cache_root
     )
     monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
-    e_with, _, _ = current_store._call_check_identity(
+    e_with = current_store._call_check_identity(
         project,
         binary,
         discovery=False,
         system=False,
         cache_root=cache_root,
-        cached=False,
         allow_build=True,
     )
     assert e_with.decision_key != e_without.decision_key

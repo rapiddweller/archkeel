@@ -62,13 +62,12 @@ class _Served:
         cache = tmp_path / "cache"
 
         def current_tree() -> SnapshotIdentity:
-            entry, _, _ = _call_check_identity(
+            entry = _call_check_identity(
                 self.project,
                 release_core,
                 discovery=False,
                 system=False,
                 cache_root=cache,
-                cached=False,
             )
             return SnapshotIdentity(entry.git_head, entry.decision_key, entry.evidence_key)
 

@@ -54,10 +54,10 @@ def release_build(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Gate:
     hold.chmod(0o755)
     publish = impact._CodeAnalysis._publish_ahead
 
-    def held(self: impact._CodeAnalysis) -> None:
+    def held(self: impact._CodeAnalysis, check: identity.InputCheck) -> None:
         # A core process: a stopped build ends it as it ends a scan.
         native_scan.exchange(str(hold), "scan", b"{}")
-        publish(self)
+        publish(self, check)
 
     monkeypatch.setattr(impact._CodeAnalysis, "_publish_ahead", held)
     return gate
@@ -153,8 +153,6 @@ def test_a_search_after_an_edit_answers_early_and_starts_one_code_scan(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, release_build: Gate
 ) -> None:
     root = open_project(tmp_path, monkeypatch)
-    now = [100.0]
-    monkeypatch.setattr(identity, "_monotonic", lambda: now[0])
     scans = code_scans(monkeypatch)
     with ExitStack() as lease:
         api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
@@ -163,7 +161,6 @@ def test_a_search_after_an_edit_answers_early_and_starts_one_code_scan(
         release_build.clear()
         scans.clear()
         (root / "src/app/extra.py").write_text("def calculate_more():\n    return 2\n")
-        now[0] += 2.1
         changed = api.code_search("calculate")
         assert changed["index_state"] == "building" and "snapshot" not in changed
         assert {row["path"] for row in changed["items"]} == {"src/app/logic.py", "src/app/extra.py"}
@@ -188,8 +185,9 @@ def test_the_background_build_stays_the_last_store_selection(
         assert api.code_search("calculate", scope="calls")["snapshot"]
         last = scan_timings(root)["last"]
         assert last is not None and last["outcome"] == "finished"
-        assert last["startup_check_seconds"] and last["code_scan_seconds"]
-        assert {sample["layer"] for sample in last["samples"]} >= {"identity", "code"}
+        # The query checked the inputs before the build, so the build has no check of its own.
+        assert last["startup_check_seconds"] is None and last["code_scan_seconds"]
+        assert "identity" not in {sample["layer"] for sample in last["samples"]}
 
 
 def settled(api: operations._CodeTools, root: Path) -> bool:
@@ -204,10 +202,10 @@ def test_the_build_state_covers_the_start_and_the_end_of_its_selection(
     gate, seen = Event(), []
     publish = impact._CodeAnalysis._publish_ahead
 
-    def held(self: impact._CodeAnalysis) -> None:
+    def held(self: impact._CodeAnalysis, check: identity.InputCheck) -> None:
         # Before its store selection opens, and after it closes.
         assert gate.wait(timeout=60)
-        publish(self)
+        publish(self, check)
         seen.append((scan_timings(root)["last"], api.index_state()["state"]))
 
     monkeypatch.setattr(impact._CodeAnalysis, "_publish_ahead", held)
@@ -230,27 +228,23 @@ def test_the_wait_ends_after_a_failed_and_after_a_dropped_build(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, release_build: Gate
 ) -> None:
     root = open_project(tmp_path, monkeypatch)
-    now = [100.0]
-    monkeypatch.setattr(identity, "_monotonic", lambda: now[0])
     with ExitStack() as lease:
         api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
         api.code_search("calculate")
         # Two edits: each stops the build for the inputs before it.
         for number in (1, 2):
             (root / "src/app/extra.py").write_text(f"def calculate_more():\n    return {number}\n")
-            now[0] += 2.1
             assert api.code_search("calculate_more")["index_state"] == "building"
             assert not settled(api, root)
         release_build.set()
         until(lambda: settled(api, root))
         assert api.index_state() == {"state": "complete", "error": None}
 
-    def fail(self: impact._CodeAnalysis) -> None:
+    def fail(self: impact._CodeAnalysis, check: identity.InputCheck) -> None:
         raise ValueError("injected build failure")
 
     monkeypatch.setattr(impact._CodeAnalysis, "_publish_ahead", fail)
     (root / "src/app/extra.py").write_text("def calculate_more():\n    return 3\n")
-    now[0] += 2.1
     with ExitStack() as lease:
         api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
         assert api.code_search("calculate")["index_state"] == "building"
@@ -289,7 +283,7 @@ def test_a_failed_build_makes_the_next_search_wait_and_build(
 ) -> None:
     root = open_project(tmp_path, monkeypatch)
 
-    def fail(self: impact._CodeAnalysis) -> None:
+    def fail(self: impact._CodeAnalysis, check: identity.InputCheck) -> None:
         raise ValueError("injected build failure")
 
     monkeypatch.setattr(impact._CodeAnalysis, "_publish_ahead", fail)
@@ -311,9 +305,9 @@ def test_a_search_after_a_failed_build_reports_its_own_error_and_starts_no_build
     background: list[int] = []
     publish = impact._CodeAnalysis._publish_ahead
 
-    def counted(self: impact._CodeAnalysis) -> None:
+    def counted(self: impact._CodeAnalysis, check: identity.InputCheck) -> None:
         background.append(1)
-        publish(self)
+        publish(self, check)
 
     def broken(*args: object, **kwargs: object) -> None:
         raise ValueError("injected index failure")
@@ -334,8 +328,6 @@ def test_session_info_follows_the_current_inputs(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = open_project(tmp_path, monkeypatch)
-    now = [100.0]
-    monkeypatch.setattr(identity, "_monotonic", lambda: now[0])
     extra = root / "src/app/extra.py"
 
     def edit(text: str | None) -> None:
@@ -343,9 +335,8 @@ def test_session_info_follows_the_current_inputs(
             extra.unlink()
         else:
             extra.write_text(text)
-        now[0] += 2.1
 
-    def fail(self: impact._CodeAnalysis) -> None:
+    def fail(self: impact._CodeAnalysis, check: identity.InputCheck) -> None:
         raise ValueError("injected build failure")
 
     # Only the background build fails; a waiting query publishes through _publish.
@@ -425,14 +416,11 @@ def test_an_edit_stops_the_obsolete_build_before_the_next_scan(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, release_build: Gate
 ) -> None:
     root = open_project(tmp_path, monkeypatch)
-    now = [100.0]
-    monkeypatch.setattr(identity, "_monotonic", lambda: now[0])
     with ExitStack() as lease:
         api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
         assert api.code_search("calculate")["index_state"] == "building"
         until(lambda: len(release_build.held()) == 1)
         (root / "src/app/extra.py").write_text("def calculate_more():\n    return 2\n")
-        now[0] += 2.1
         changed = api.code_search("calculate_more")
         assert changed["index_state"] == "building" and len(changed["items"]) == 1
         # The build for the old inputs ended before the early read scanned the new ones.
@@ -446,13 +434,10 @@ def test_a_source_change_discards_the_pending_build(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, release_build: Gate
 ) -> None:
     root = open_project(tmp_path, monkeypatch)
-    now = [100.0]
-    monkeypatch.setattr(identity, "_monotonic", lambda: now[0])
     with ExitStack() as lease:
         api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
         assert api.code_search("calculate")["index_state"] == "building"
         (root / "src/app/extra.py").write_text("def calculate_more():\n    return 2\n")
-        now[0] += 2.1
         changed = api.code_search("calculate_more")
         assert changed["index_state"] == "building" and len(changed["items"]) == 1
         release_build.set()
@@ -492,7 +477,7 @@ def test_close_stops_the_background_build_and_its_core_process(
     slow.write_text(f'#!/bin/sh\necho $$ > "{pid_file}"\nexec sleep 60\n')
     slow.chmod(0o755)
 
-    def run_slow_core(self: impact._CodeAnalysis) -> None:
+    def run_slow_core(self: impact._CodeAnalysis, check: identity.InputCheck) -> None:
         native_scan.exchange(str(slow), "scan", b"{}")
 
     monkeypatch.setattr(impact._CodeAnalysis, "_publish_ahead", run_slow_core)

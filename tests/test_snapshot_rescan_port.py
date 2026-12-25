@@ -189,7 +189,7 @@ def test_failed_publication_closes_new_lease_without_advancing_history(
         ({"dirty": False, "base_store": {"status": "hit", "path": ""}}, "path"),
     ],
 )
-def test_invalid_identity_receipt_is_never_cached(
+def test_an_invalid_identity_receipt_is_refused_and_the_next_one_is_read(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fields: dict[str, object], error: str
 ) -> None:
     project = ProjectRoot.of(tmp_path, None)
@@ -205,25 +205,24 @@ def test_invalid_identity_receipt_is_never_cached(
     monkeypatch.setattr(publisher, "confirm", lambda _: None)
     monkeypatch.setattr(publisher, "exchange", lambda *args, **kwargs: (response, 0))
 
-    def probe(*, cached: bool) -> bool:
-        entry, base, code = publisher._call_check_identity(
+    def probe() -> bool:
+        entry = publisher._call_check_identity(
             project,
             tmp_path / "core",
             discovery=True,
             system=False,
             cache_root=tmp_path,
-            cached=cached,
         )
-        assert base is publisher.StoreState.STALE
-        assert code is publisher.StoreState.MISSING
+        assert entry.base_state is publisher.StoreState.STALE
+        assert entry.code_state is publisher.StoreState.MISSING
         return entry.dirty
 
     with pytest.raises(CoreError, match=error):
-        probe(cached=True)
+        probe()
     response = json.dumps(data | {"dirty": False}).encode()
-    assert probe(cached=True) is False
+    assert probe() is False
     response = json.dumps(data | {"dirty": True}).encode()
-    assert probe(cached=False) is True
+    assert probe() is True
 
 
 @pytest.mark.parametrize(
@@ -289,7 +288,7 @@ def test_code_receipt_must_match_the_probe(
         "exchange",
         lambda _, command, *args, **kwargs: (json.dumps(replies[command]).encode(), 0),
     )
-    with pytest.raises(CoreError, match="Code store identity changed"):
+    with pytest.raises(CoreError, match="sources changed while publishing the code index"):
         publisher.current_store(
             ProjectRoot.of(tmp_path, None),
             tmp_path / "core",

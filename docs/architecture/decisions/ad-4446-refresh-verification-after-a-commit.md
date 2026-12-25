@@ -19,7 +19,7 @@ For a supplied snapshot, Publish compares its stored identity with the
 live revision and both keys. A copy can still be current when the default
 cache has no entry. An unreadable snapshot has no usable identity.
 
-The MCP test in test_fingerprint_freshness_ttl.py checks the stale
+The MCP test in test_mcp_answer_freshness.py checks the stale
 verdict, rescan, fresh verdict and unchanged Code index. The test in
 test_rust_store_cutover.py keeps the earlier lease and reopens both
 snapshots with their original identities.
