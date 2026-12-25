@@ -440,11 +440,12 @@ The handshake and tool list do not prove that the snapshot is ready.
 
 1. Call `session_info(expected_root="/abs/path/to/repository")`. Check `worktree_match`.
 2. While `scan_state` is `pending`, repeat `session_info` with a delay and a deadline.
-3. If `scan_state` is `failed`, read `message`, correct the cause and restart the server.
+3. If `scan_state` is `failed`, read `message`, correct the cause and call `rescan()`.
 4. On `ready`, check `snapshot_id`, `session_mode` and `capabilities` before querying.
 
 Before `ready`, only `session_info()` can run. All other tool calls return errors,
-including code searches, contract reads, edits and `rescan()`. Tool registration
+including code searches, contract reads, edits and `rescan()`. After `failed`, `rescan()`
+starts the first scan again and waits for it. Tool registration
 does not grant access. A tool error is not an empty result. A failed later rescan keeps the last
 published snapshot. A disconnect can wait for the current Core call to finish.
 

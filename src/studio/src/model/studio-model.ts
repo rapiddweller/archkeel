@@ -156,6 +156,8 @@ export interface StudioIdentity {
 
 export interface StudioArtifact {
   kind: ArtifactKind;
+  /** Why this session shows a Discovery. The server writes the text. */
+  noVerdictReason?: string;
   contract_revision?: string;
   /** Absent when the server publishes none. */
   identity?: StudioIdentity;

@@ -57,7 +57,7 @@ def test_initial_scan_gate(
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     monkeypatch.setattr(sys, "argv", ["archkeel-mcp", "--root", str(root)])
     started, release, closed = Event(), Event(), Event()
-    prepare = publisher.prepare_snapshot
+    prepare = publisher._prepare_snapshot
 
     def slow(*args, lease, **kwargs):
         if not started.is_set():
@@ -141,7 +141,7 @@ def test_initial_scan_gate(
     def run(server, **kwargs):
         asyncio.run(drive(server))
 
-    monkeypatch.setattr(publisher, "prepare_snapshot", slow)
+    monkeypatch.setattr(publisher, "_prepare_snapshot", slow)
     if fail:
         monkeypatch.setattr(explorer_mcp_session, "query", reject_snapshot)
     monkeypatch.setattr(fastmcp.FastMCP, "run", run)
@@ -166,7 +166,7 @@ def test_cancel_transport_during_initial_scan(tmp_path: Path, monkeypatch: pytes
             cancelled.set()
 
     monkeypatch.setattr(core_binary, "locate_core", lambda: Path(sys.executable))
-    monkeypatch.setattr(publisher, "prepare_snapshot", scan)
+    monkeypatch.setattr(publisher, "_prepare_snapshot", scan)
     monkeypatch.setattr(sys, "argv", ["archkeel-mcp", "--root", str(tmp_path)])
     record_server(monkeypatch, during_run=disconnect)
     with pytest.raises(asyncio.CancelledError):

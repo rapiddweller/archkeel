@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { FacetId, NeighborFocus, Workspace } from "./contracts.js";
 import { fetchMapPage } from "../api/studio-api.js";
-import type { MapResponse, StudioItem } from "../model/studio-model.js";
+import type { ArtifactKind, MapResponse, StudioItem } from "../model/studio-model.js";
 import { facets, mapScope, system } from "./workspace-state.js";
 
 interface Visit<T> {
@@ -158,6 +158,12 @@ function useDiscoveryInventory(page: MapResponse | null, hideTests: boolean) {
       setState({ page, inventory, error: null, focus: id });
     },
   };
+}
+
+// Only a Discovery filters test paths, and a rescan can end the Discovery.
+export function useTestFilter(kind: ArtifactKind) {
+  const [chosen, setChosen] = useState(true);
+  return [chosen && kind === "discovery", setChosen] as const;
 }
 
 export function useMapContents(page: MapResponse | null, selection: StudioItem | null, kind: Workspace["artifact"], hideTests: boolean):

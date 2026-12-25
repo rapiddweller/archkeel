@@ -1,4 +1,4 @@
-// Generated from schema/archkeel-contract-6.schema.json. Do not edit; not versioned.
+// Generated from schema/archkeel-contract-6.schema.json. Do not edit. Tracked; `make studio-ui-generate` rewrites it.
 
 export type Slug = string;
 export type Name = string;

@@ -20,6 +20,7 @@ from test_explorer_verdict import broken as broken
 from archkeel.cli import core_explorer, core_only
 from archkeel.cli.core_arguments import OutputMode, parse
 from archkeel.exchange.core_binding import ProjectRoot
+from archkeel.exchange.scan import use_discovery
 from archkeel.explorer.http.server import _ExplorerServer
 from archkeel.explorer.mcp import server as explorer_mcp
 from archkeel.explorer.publish import prepare as publisher
@@ -93,9 +94,9 @@ def test_discovery_explorer_keeps_observations_without_a_contract(
             node_file.rename(node_file.with_name("unused-contract.json"))
         options = parse(["explore", "--root", str(root), "--discovery", "--no-open"])
         core_only._explore(options, OutputMode.TEXT)
-        _, _, project, binary, scan, verified = launched[0]
-        assert verified is False
-        path, _ = publisher.prepare_snapshot(project, binary, scan, observed=True)
+        _, _, project, binary, scan = launched[0]
+        assert use_discovery(project, scan)
+        path, _ = publisher._prepare_snapshot(project, binary, observed=True)
         overview = query(path, root, "overview", {})
         assert overview["items"]
         assert all(item["kind"] == "module" for item in overview["items"])
@@ -108,7 +109,7 @@ def test_discovery_explorer_keeps_observations_without_a_contract(
             rule_cnt = db.execute("SELECT count(*) FROM rule_verdict").fetchone()[0]
         assert art_kind == "discovery" and rule_cnt == 0
         assert not (root / "architecture-contract.json").exists()
-        assert publisher.prepare_snapshot(project, binary, observed=True)[0] == path
+        assert publisher._prepare_snapshot(project, binary, observed=True)[0] == path
 
 
 def test_published_windows_keep_rejection_origin_and_evidence(
@@ -118,7 +119,7 @@ def test_published_windows_keep_rejection_origin_and_evidence(
     with materialized(Case("approved-window", "fixtures/Q-approved-window")) as root:
         project = ProjectRoot.of(root, None)
 
-        path, _ = publisher.prepare_snapshot(project, release_core, observed=False)
+        path, _ = publisher._prepare_snapshot(project, release_core, observed=False)
         answer = query(path, root, "windows", {"component": "service"})
         registered = {}
 
@@ -161,7 +162,7 @@ def test_published_windows_keep_rejection_origin_and_evidence(
         chk2 = check_store_identity(path, root, release_core)
         assert chk2 is not None
         assert query(path, root, "windows", {}, current=chk2.identity())["freshness"] == "stale"
-        path, _ = publisher.prepare_snapshot(project, release_core, observed=False)
+        path, _ = publisher._prepare_snapshot(project, release_core, observed=False)
         answer = query(path, root, "windows", {"component": "service"})
         (item,) = answer["items"]
         assert item["window"].get("approval") is None

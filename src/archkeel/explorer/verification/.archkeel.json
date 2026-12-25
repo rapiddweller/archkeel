@@ -77,15 +77,16 @@
   "requires": [
     {
       "component": "shell-exchange",
-      "rationale": "Decode published target holds with the checked frame reader; architect approved shell components, December 2026.",
+      "rationale": "Decode published target holds with the checked frame reader; architect approved shell components, December 2026. State beside each verdict what it rests on (AD-3997).",
       "decided_by": "agent",
-      "through": ["frame.as_object", "frame.frame_topology"],
+      "through": ["contract.contract_state", "frame.as_object", "frame.frame_topology"],
       "uses": [
         {"type": "Location", "members": ["path", "line"]},
         {"type": "TargetEvidence", "members": ["id", "part", "location"]},
         {"type": "TargetHold", "members": ["fact_id", "source", "part", "evidence", "evidence_total", "evidence_truncated"]},
         {"type": "TargetHolds", "members": ["items", "total", "truncated"]}
-      ]
+      ],
+      "constants": ["CONTRACT_FILE"]
     },
     {
       "component": "shell-records",

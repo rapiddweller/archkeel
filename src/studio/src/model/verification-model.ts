@@ -153,6 +153,8 @@ export interface VerificationPage {
   identity_known: boolean;
   // When the snapshot was published (seconds since the epoch).
   run_at: number | null;
+  // What the verdict rests on, as the CLI and MCP state it.
+  contract_state?: string;
   has_previous?: boolean;
   previous_snapshot?: string;
   freshness: "fresh" | "stale" | "unknown";

@@ -75,9 +75,10 @@ class _ExplorerState(SnapshotSession):
         fingerprint: Callable[[], FingerprintResult] | None = None,
         core: Callable[[], Path] | None = None,
         token: str | None = None,
+        reasons: dict[Path, str] | None = None,
     ) -> None:
         self.token = token  # the secret of `--restart`; None when the Studio is not recorded
-        super().__init__(path)
+        super().__init__(path, reasons)
         self.root = root
         self.confirm = confirm
         self.fingerprint = fingerprint
@@ -110,10 +111,11 @@ class _ExplorerServer(ThreadingHTTPServer):
         fingerprint: Callable[[], FingerprintResult] | None = None,
         core: Callable[[], Path] | None = None,
         assets_dir: Path | None = None,
+        reasons: dict[Path, str] | None = None,
         token: str | None = None,
     ) -> None:
         # Isolate mutable server state from ThreadingHTTPServer inheritance.
-        self._state = _ExplorerState(path, root, confirm, fingerprint, core, token)
+        self._state = _ExplorerState(path, root, confirm, fingerprint, core, token, reasons)
         # A running server must serve the client that matches its query protocol.
         root_assets = assets_dir or _ASSETS
         self.assets: dict[str, tuple[bytes, str]] = {
@@ -150,10 +152,11 @@ def open_server(
     fingerprint: Callable[[], FingerprintResult] | None = None,
     core: Callable[[], Path] | None = None,
     assets_dir: Path | None = None,
+    reasons: dict[Path, str] | None = None,
     token: str | None = None,
 ) -> _ExplorerServer:
     """Create the local loopback HTTP server without exposing the private server class."""
-    return _ExplorerServer(path, root, port, confirm, fingerprint, core, assets_dir, token)
+    return _ExplorerServer(path, root, port, confirm, fingerprint, core, assets_dir, reasons, token)
 
 
 class _Browse(BaseHTTPRequestHandler):
@@ -428,7 +431,7 @@ def query_response(
         return state.comparison()
     if operation != "verification":
         generation = state.current()
-        return query(
+        answer = query(
             generation.path,
             state.root,
             operation,
@@ -437,6 +440,7 @@ def query_response(
             map_pages=generation.maps,
             verification_cache=generation.cache,
         )
+        return state.explain(generation.path, operation, answer)
     previous = arguments.pop("previous", None) is not None
     with ExitStack() as reader:
         selected = state.previous(reader) if previous else state.current()
@@ -452,6 +456,7 @@ def query_response(
             fingerprint=None if previous else state.fingerprint,
             verification_cache=selected.cache,
         )
+    result = state.explain(run.path if run else selected.path, operation, result)
     result = result | {"run_at": run.at if run else None, "has_previous": len(runs) >= 2}
     if not previous and len(runs) >= 2:
         result["previous_snapshot"] = runs[-2].path.stem

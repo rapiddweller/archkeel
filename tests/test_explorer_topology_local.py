@@ -48,7 +48,7 @@ def test_real_local_asset_import_survives_shared_queries(
         assert code != 0
         project = ProjectRoot.of(root, None)
 
-        path, _ = publisher.prepare_snapshot(project, release_core, observed=False)
+        path, _ = publisher._prepare_snapshot(project, release_core, observed=False)
         frame = result["frame"]
         topology = frame["topology"]
         asset = next(
@@ -193,7 +193,7 @@ def test_real_rust_compiler_site_survives_shared_relations(
             scan_request.ScanOptions(topology=True, explorer=True), project, release_core, []
         )
         frame = bound.document
-        snapshot, _ = publisher.prepare_snapshot(
+        snapshot, _ = publisher._prepare_snapshot(
             project, release_core, observed=False, collect_compiler_facts=True
         )
         finding = frame["details"]["RESERVATION-NO-STOCK"][0]

@@ -87,11 +87,13 @@ export async function fetchArtifact(
   if (typeof artifact !== "object" || artifact === null || !("kind" in artifact) ||
       (artifact.kind !== "target" && artifact.kind !== "discovery" && artifact.kind !== "verification") ||
       ("contract_revision" in artifact && typeof artifact.contract_revision !== "string") ||
+      (value.no_verdict_reason !== undefined && typeof value.no_verdict_reason !== "string") ||
       (value.identity !== undefined && !isIdentity(value.identity))) {
     throw new Error("Invalid overview reply.");
   }
   return {
     kind: artifact.kind,
+    ...(typeof value.no_verdict_reason === "string" ? { noVerdictReason: value.no_verdict_reason } : {}),
     ...("contract_revision" in artifact && typeof artifact.contract_revision === "string"
       ? { contract_revision: artifact.contract_revision } : {}),
     ...(isIdentity(value.identity) ? { identity: value.identity } : {}),

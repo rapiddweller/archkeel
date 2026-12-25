@@ -163,28 +163,6 @@ class ProjectRoot:
             return f" · root {root}"
         return f" · root {root} · config {config}"
 
-    def root_contract_scan(self) -> Mapping[str, object] | None:
-        """The declared root `scan` measuring area from `.archkeel.json`, or `None`."""
-        try:
-            document = json.loads((self.path / CONTRACT_FILE).read_text(encoding="utf-8"))
-        except (OSError, UnicodeError, json.JSONDecodeError):
-            return None
-        if not isinstance(document, dict):
-            return None
-        scan = document.get("scan")
-        if not isinstance(scan, dict):
-            return None
-        # A root `scan` that only lists `exclude` declares no measuring area (archkeel-contract-6).
-        if (
-            isinstance(scan.get("language"), str)
-            and scan["language"]
-            and isinstance(scan.get("roots"), list)
-            and scan["roots"]
-            and isinstance(scan.get("namespace"), str)
-        ):
-            return scan
-        return None
-
 
 def parse_scan_toml(raw: bytes) -> dict[str, object]:
     """Read the same single optional UTF-8 BOM as the core."""

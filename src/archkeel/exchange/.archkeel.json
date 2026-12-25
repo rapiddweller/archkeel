@@ -20,7 +20,6 @@
       "id": "scan",
       "operations": [
         {"name": "exchange_scan", "binding": "archkeel.exchange.scan:exchange_scan"},
-        {"name": "explorer_scan", "binding": "archkeel.exchange.scan:explorer_scan"},
         {"name": "use_discovery", "binding": "archkeel.exchange.scan:use_discovery"}
       ]
     },
@@ -51,6 +50,7 @@
         {"name": "run_edit", "binding": "archkeel.exchange.core_contract:run_edit"},
         {"name": "could_not_run", "binding": "archkeel.exchange.core_contract:could_not_run"},
         {"name": "contract_edit_schema_summary", "binding": "archkeel.exchange.core_contract:contract_edit_schema_summary"},
+        {"name": "contract_state", "binding": "archkeel.exchange.core_contract:contract_state"},
         {"name": "contract_version", "binding": "archkeel.exchange.core_schema:contract_version"},
         {"name": "contract_edit_schema", "binding": "archkeel.exchange.core_edit_schema:contract_edit_schema"},
         {"name": "edit_operations", "binding": "archkeel.exchange.core_edit_schema:edit_operations"},
@@ -183,6 +183,7 @@
       "binding": "archkeel.exchange.core_evidence:Location",
       "fields": [{"name": "path", "type": "text"}, {"name": "line", "type": "integer"}]
     },
+    {"kind": "opaque", "name": "NoSingleProject", "binding": "archkeel.exchange.core_json:NoSingleProject"},
     {"kind": "opaque", "name": "ProjectRoot", "binding": "archkeel.exchange.core_binding:ProjectRoot"},
     {
       "kind": "enumeration",

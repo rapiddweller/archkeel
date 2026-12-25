@@ -1,4 +1,4 @@
-// Generated from studio-map-page.schema.json. Do not edit; not versioned.
+// Generated from studio-map-page.schema.json. Do not edit. Tracked; `make studio-ui-generate` rewrites it.
 
 /**
  * This interface was referenced by `MapResponse`'s JSON-Schema

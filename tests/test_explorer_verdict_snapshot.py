@@ -64,7 +64,7 @@ def test_mutated_snapshot_never_verifies_and_explore_scans_again(
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
     with materialized(Case("shop", SHOP, files=_plants())) as root:
         project = ProjectRoot.of(shop_alone(root), SHOP_PART)
-        path, identity = publisher.prepare_snapshot(project, release_core, observed=False)
+        path, identity = publisher._prepare_snapshot(project, release_core, observed=False)
         checked = current_store.check_store_identity(path, root, release_core)
         assert checked is not None
         current = checked.identity()
@@ -111,7 +111,7 @@ def test_mutated_snapshot_never_verifies_and_explore_scans_again(
         with open_snapshot(tampered_copy, identity), open_snapshot(tampered_copy, identity):
             with ThreadPoolExecutor() as pool:
                 running = pool.submit(
-                    publisher.prepare_snapshot, project, release_core, observed=False
+                    publisher._prepare_snapshot, project, release_core, observed=False
                 )
                 again, _ = running.result(timeout=10)
             assert query(tampered_copy, root, "verdict", {}, current=current)["status"] == "PASS"
@@ -154,7 +154,7 @@ def test_snapshot_handoff_blocks_eviction_only_while_pinned(
             return base_path, code_path, ident
 
         monkeypatch.setattr(current_store, "publish_rust_store", pressure)
-        path, identity = publisher.prepare_snapshot(
+        path, identity = publisher._prepare_snapshot(
             project, release_core, observed=False, lease=lease if pinned else None
         )
         if pinned:

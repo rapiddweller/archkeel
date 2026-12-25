@@ -15,7 +15,7 @@ The Python engine is deleted. The shell reads the arguments, starts the core and
 | `validate`, `report` | Verify with an existing configuration and Contract. Missing required input gives a refusal without a verdict. See [the core path](#the-core-path). |
 | `skill install claude\|codex` | Served by the shell. It writes the skill file. |
 | `init` | Drafts a configuration and Contract from the folder layout without running Verification or replacing files. See [onboarding](onboarding.md). |
-| `studio` | Opens the [local Explorer](explorer.md). `explore` is an alias. Without a Contract, Studio opens Discovery. The core uses the scan configuration or detects one unambiguous project from its manifests. Use `--discovery` to inspect source without a verdict even when a Contract exists. |
+| `studio` | Opens the [local Explorer](explorer.md). `explore` is an alias. Without a Contract, Studio opens Discovery. With a Contract, it verifies; if the core finds no single project, it opens Discovery and shows the reason. A rescan chooses the mode again. The core uses the scan configuration or detects one unambiguous project from its manifests. Use `--discovery` to inspect source without a verdict even when a Contract exists. |
 | `archkeel-mcp` | Start the [MCP stdio server](explorer.md) on a pinned snapshot. Requires the `mcp` extra. |
 
 The core supports Rust, TypeScript, Python and Dart. See [known limits](known-limits.md)

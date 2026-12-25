@@ -50,7 +50,7 @@ def test_mcp_and_studio_identity_parity_and_fail_closed_counter_examples(
     with ExitStack() as lease:
         for config, discovery, system in modes:
             project = ProjectRoot.of(root, config)
-            path, identity = publisher.prepare_snapshot(
+            path, identity = publisher._prepare_snapshot(
                 project, binary, observed=discovery, system=system, lease=lease
             )
             with open_snapshot(path, identity) as db:
@@ -101,7 +101,7 @@ def test_mcp_and_studio_identity_parity_and_fail_closed_counter_examples(
         ("UPDATE snapshot_meta SET system_mode=2", "unknown"),
     ]
     with ExitStack() as lease:
-        base_snap, base_identity = publisher.prepare_snapshot(
+        base_snap, base_identity = publisher._prepare_snapshot(
             project, binary, observed=False, system=False, lease=lease
         )
         for idx, (sql, expected_freshness) in enumerate(tamper_cases):
@@ -207,7 +207,7 @@ def test_studio_http_request_counts_and_verification_projection_cache(
     commit_tree(root)
 
     with ExitStack() as lease:
-        path, _ = publisher.prepare_snapshot(
+        path, _ = publisher._prepare_snapshot(
             project,
             binary,
             observed=False,

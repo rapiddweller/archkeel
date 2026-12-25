@@ -49,7 +49,7 @@ class Generation:
 class SnapshotSession:
     """Publish a snapshot with its run history and caches as one generation."""
 
-    def __init__(self, path: Path | None) -> None:
+    def __init__(self, path: Path | None, reasons: dict[Path, str] | None = None) -> None:
         self._generation = Generation(path) if path is not None else None
         self.startup: Future[str | None] | None = None
         self._retry: Callable[[], Future[str | None]] | None = None
@@ -59,6 +59,17 @@ class SnapshotSession:
         self._collect: Callable[[], tuple[Path, Sequence[Run]]] | None = None
         self.phase = ScanPhase.PREPARE
         self._started = monotonic()
+        #: Why the scan of a snapshot is a Discovery. A verified snapshot has no entry.
+        self.reasons: dict[Path, str] = {} if reasons is None else reasons
+
+    def explain(self, path: Path, operation: str, answer: Row) -> Row:
+        """Add why this session has no verdict."""
+        reason = self.reasons.get(path)
+        if operation == "overview" and reason is not None:
+            return answer | {"no_verdict_reason": reason}
+        if operation in {"verdict", "verification"} and reason is not None:
+            return answer | {"reason": reason}
+        return answer
 
     @property
     def snapshot(self) -> Path:
@@ -162,11 +173,22 @@ class SnapshotSession:
     def retry_failed(self) -> None:
         """Let concurrent browser tabs share one new attempt after a failure."""
         with self._lock:
-            blocked = self.unavailable()
-            if blocked and blocked["scan_state"] == ScanState.FAILED and self._retry:
+            if self.first_scan_failed() and self._retry:
                 self.phase = ScanPhase.PREPARE
                 self._started = monotonic()
                 self.startup = self._retry()
+
+    def first_scan_failed(self) -> bool:
+        """Tell whether the session has no snapshot because its first scan failed."""
+        blocked = self.unavailable()
+        return blocked is not None and blocked["scan_state"] == ScanState.FAILED
+
+    def retry_first_scan(self) -> None:
+        """Read the project again after a failed first scan, and wait for the result."""
+        if self.first_scan_failed():
+            self.retry_failed()
+            if self.startup is not None:
+                self.startup.result()
 
     def progress(self, root: Path) -> dict[str, str | int | list[ScanPhase]]:
         """Report elapsed seconds, not an estimate of remaining work."""

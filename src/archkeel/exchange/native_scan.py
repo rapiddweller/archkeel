@@ -28,7 +28,7 @@ from time import monotonic
 from typing import BinaryIO, Final, Protocol, TextIO
 
 from .core_frame import read_refusal
-from .core_json import CoreError, CoreExit, CoreRefused
+from .core_json import CoreError, CoreExit
 from .timings import is_store_timing
 
 SCAN_PROTOCOL: Final = "archkeel-core-scan-2"
@@ -222,9 +222,8 @@ def exchange(
     if code == CoreExit.REFUSED:
         if stdout or (output is not None and output.tell()):
             raise CoreError("the core wrote frame bytes with exit 2")
-        gap = read_refusal(stderr)
-        if gap is not None:
-            raise CoreRefused(f"{gap.subject}: {gap.reason}", gap=gap)
+        if (refused := read_refusal(stderr)) is not None:
+            raise refused
         message = stderr.decode("utf-8", errors="replace").strip()[-2000:]
         raise CoreError(f"the core refused the request (exit 2): {message}")
     return stdout or b"", code

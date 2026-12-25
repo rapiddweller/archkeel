@@ -3,7 +3,7 @@
 **Status.** Accepted. First instance: the reply of `GET /api/v1/map`. Python and Studio both adopt the schema.
 - Python: the schema, the projection and the Python tests.
 - Studio: `studio/generate-schema.mjs` (run by `tools/studio_ui.py`) writes the types (`json-schema-to-typescript` 16)
-  and the validator (`ajv` 8 standalone, served as `/map-page-validate.js`). Neither file is versioned (AD-3244).
+  and the validator (`ajv` 8 standalone, served as `/map-page-validate.js`). Both files are tracked, and the check rewrites and compares them.
   `MapResponse`, `MapEdge`, `RelationOrigin`, `StudioCoverage` and `DeclaredUml` come from the generated types.
   `isMapPage` calls the generated validator and keeps only the checks that depend on the request.
 - Second use (25 December 2026): Studio generates the type and the validator of `NavigationBinding` from
@@ -28,7 +28,7 @@ and `total` was `null` where Python typed `int`.
 3. A test checks real replies (components, modules, hierarchy with symbols, requires and call edges) against the
    schema, and rejects mutated replies.
 4. Studio generates its TypeScript types and its validator from this file at build time (`json-schema-to-typescript`
-   and `ajv` standalone, dev dependencies only). The generated files are not versioned (AD-3244). Studio keeps the
+   and `ajv` standalone, dev dependencies only). The generated files are tracked. Studio keeps the
    request-dependent checks that a schema cannot state. This part is the Studio owner's change.
 5. A symbol record in `items` follows the published Symbol of the frame schema. This first instance types its
    known keys and leaves the record open; `TypeShape` follows the Facts schema. Closing symbols is the next instance.

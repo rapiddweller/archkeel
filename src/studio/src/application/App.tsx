@@ -375,7 +375,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
       <ScopeBar workspace={workspace} designScope={target ? designScope : null}
         verificationOpen={verificationOpen} verificationVerdict={verificationVerdict}
         onSelectVerification={openVerification} measurementsOpen={measurementsOpen}
-        onMeasurementsOpenChange={setMeasurementsOpen}>
+        onMeasurementsOpenChange={setMeasurementsOpen} noVerdictReason={artifact.noVerdictReason} rescanning={rescanning} onRescan={onRescanSource}>
         {target ? null : <>
           <ExploreControls inspectModule={inspectModule} onSurface={item => { workspace.select(item); showDetail(null); }}
             onInspect={inspect} onVerify={trigger => openVerification("", trigger)}

@@ -40,17 +40,16 @@
         "process.installed_version",
         "process.locate_core",
         "process.pip_install_command",
-        "scan.explorer_scan",
         "scan.use_discovery"
       ],
-      "types": ["CoreError", "CoreFrame", "CoreRefused", "EditInput", "ProjectRoot", "RevisionUnavailable", "ScanOptions"],
+      "types": ["CoreError", "CoreRefused", "EditInput", "ProjectRoot", "RevisionUnavailable", "ScanOptions"],
       "constants": ["AUTHORIZATION", "INITIAL_REVISION", "INSTALL_COMMAND", "OUTCOME_TABLE"]
     },
     {
       "component": "shell-publish",
       "rationale": "Prepare the requested snapshot with the shared publisher; architect approved shell components, December 2026. Show the store timings of the bound root in session_info (AD-4467).",
       "decided_by": "agent",
-      "through": ["prepare.check_store_identity", "prepare.prepare_snapshot", "prepare.prepare_target", "prepare.scan_timings"],
+      "through": ["prepare.check_store_identity", "prepare.prepare_live", "prepare.prepare_target", "prepare.scan_timings"],
       "types": ["CurrentStore", "TargetRefused"]
     },
     {
@@ -79,6 +78,7 @@
       "rationale": "Use immutable snapshot identity and lifetime operations; architect approved shell components, December 2026.",
       "decided_by": "agent",
       "through": ["identity.unpack_fingerprint", "snapshots.attach_rescan", "snapshots.open_snapshot"],
+      "types": ["SnapshotIdentity"],
       "uses": [{"type": "FingerprintResult", "members": []}]
     },
     {

@@ -141,6 +141,7 @@ def render(
     system: Mapping[str, object] | None = None,
     contract_files: Sequence[str] = (),
     style: Style = Style.PLAIN,
+    contract_state: str = "",
 ) -> list[str]:
     """The text of one run: the header, the problems of the input, then the published result.
 
@@ -156,7 +157,7 @@ def render(
     if system:
         out.extend(_system(system))
     if (result := _result(frame)) is not None:
-        out.append(render_verdict(result, style, show_all=show_all))
+        out.append(render_verdict(result, style, show_all=show_all, contract_state=contract_state))
         if show_all:
             out.append(render_rules(result))
         out.extend(_engineering(frame, show_all))
@@ -204,6 +205,7 @@ def summary(
     outcome: Outcome,
     scanned: str = "",
     style: Style = Style.PLAIN,
+    contract_state: str = "",
 ) -> list[str]:
     """The text for a CI log: at most 15 lines of `render` so logs stay bounded."""
     blocks = render(
@@ -215,6 +217,7 @@ def summary(
         problems=problems,
         contract_files=contract_files,
         style=style,
+        contract_state=contract_state,
     )
     lines = [line for block in blocks for line in block.splitlines()]
     if len(lines) <= _SUMMARY_LINES:

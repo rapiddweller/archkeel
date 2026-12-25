@@ -215,3 +215,27 @@ fn a_foreign_project_file_is_refused_at_the_declaration() {
         );
     }
 }
+
+#[test]
+fn only_a_missing_or_ambiguous_project_is_no_single_project() {
+    use std::fs;
+
+    let dir = crate::repository::tests::scratch("no-single-project");
+    fs::create_dir_all(dir.join("a")).unwrap();
+    fs::write(dir.join("a/Cargo.toml"), "[package]\nname='a'\n").unwrap();
+    crate::tests::commit(&dir);
+    let root = Root::of(dir.to_str().unwrap()).unwrap();
+    let kind = || {
+        detect_single_language(&mut tree(&root), &mut Detection::default(), "")
+            .unwrap_err()
+            .kind
+    };
+    assert_eq!(kind(), RefusalKind::NoSingleProject);
+    // A broken manifest is an error of its project, never "no project".
+    fs::write(dir.join("Cargo.toml"), "[").unwrap();
+    assert_eq!(kind(), RefusalKind::Project);
+    fs::write(dir.join("pyproject.toml"), "[project]\nname='b'\n").unwrap();
+    fs::create_dir(dir.join("b")).unwrap();
+    fs::write(dir.join("b/__init__.py"), "").unwrap();
+    assert_eq!(kind(), RefusalKind::NoSingleProject);
+}

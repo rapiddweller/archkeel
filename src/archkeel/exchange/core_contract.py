@@ -35,7 +35,9 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Final
 
+from ..git.repository import identity
 from .core_binary import confirm
+from .core_binding import CONTRACT_FILE
 from .core_edit_schema import edit_operations, identifier_formats
 from .core_json import CoreError, as_object, as_text, as_text_list, unique_fields
 from .core_schema import contract_definitions, schema_file
@@ -44,6 +46,24 @@ from .native_scan import SCAN_PROTOCOL, exchange
 AUTHORIZATION: Final = (
     "writes DRAFT intent; authorization is the protected Git review of the revision"
 )
+_CONTRACT_FILES: Final = f":(glob)**/{CONTRACT_FILE}"
+
+
+def contract_state(root: Path, files: Sequence[str], *, current: bool = True) -> str:
+    """The one line that says what a verdict on this contract rests on. It changes no verdict.
+
+    Git proves an uncommitted draft. It proves no authorization (AD-3247), so a committed or
+    unreadable contract stays "not checked". The files on disk say nothing about a verdict that is
+    not `current`. Git reports an ignored file only on request, and only the `files` that the scan
+    read count there: an ignored folder can hold copies.
+    """
+    read = [f":(literal){name}" for name in files]
+    asked = [["--", _CONTRACT_FILES], *([["--ignored=matching", "--", *read]] if read else [])]
+    if current and any((identity(root, pathspec=paths) or ("", False))[1] for paths in asked):
+        return "Contract: uncommitted draft, not authorized"
+    return "Contract: authorization not checked"
+
+
 OUTCOME_TABLE: Final = (
     "outcomes and exit codes: applied 0; refused 1 (no Contract content changed); "
     "could_not_run 2 (the request was not executed); failed_after_write 3 and unknown_outcome 3 "

@@ -13,7 +13,7 @@ authorized, or show a proposal of an older measurement as current.
 2. The reply has one authority: `schema/studio-proposals.schema.json` (draft-07, closed objects). The Python
    `TypedDict`s (one for each row kind: grant, operation, gap) and the reply type are tested against it. Studio
    generates its types and validator from the schema with `studio/generate-schema.mjs`, which now takes the type name
-   from the schema title. The generated files are not versioned (AD-3244). Studio wiring is the Studio owner's change.
+   from the schema title. The generated files are tracked. Studio wiring is the Studio owner's change.
 3. Every entry carries `status: "proposed"`, and the reply carries `authority: "proposed"`. The schema refuses any other
    word.
 4. The identity is `SnapshotIdentity`, the one identity type (`explorer_store.py`). The sidecar records it. The operation

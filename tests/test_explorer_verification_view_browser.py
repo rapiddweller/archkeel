@@ -30,6 +30,7 @@ from archkeel.cli import core_explorer, core_only
 from archkeel.cli.core_arguments import OutputMode, parse
 from archkeel.exchange.core_frame import CoreError
 from archkeel.exchange.core_json import CoreRefused
+from archkeel.exchange.scan import use_discovery
 from archkeel.explorer.http.server import _ExplorerServer
 from archkeel.explorer.publish import prepare as publisher
 from archkeel.explorer.publish.current_store import check_store_identity
@@ -165,9 +166,9 @@ def test_a_failed_rescan_leaves_the_old_snapshot_historical_and_never_current(
         with pytest.MonkeyPatch.context() as patch:
             patch.setattr(core_explorer, "launch", lambda *args: launched.append(args) or 0)
             core_only._explore(options, OutputMode.JSON)
-        _, _, project, binary, scan_again, _ = launched[0]
+        _, _, project, binary, _ = launched[0]
         with pytest.raises((CoreError, CoreRefused)):
-            publisher.prepare_snapshot(project, binary, scan_again, observed=False)
+            publisher._prepare_snapshot(project, binary, observed=False)
         assert sorted(cache.rglob("*.sqlite3")) == before, "a refused scan publishes no snapshot"
         server = _ExplorerServer(scan.snapshot, scan.root, 0, fingerprint=scan.fingerprint)
         with server, ThreadPoolExecutor() as pool, browser(tmp_path / "profile") as page:
@@ -259,8 +260,8 @@ def _explore_scan(core: Path, cache: Path, root: Path) -> Iterator[Scan]:
         patch.setenv("XDG_CACHE_HOME", str(cache))
         patch.setattr(core_explorer, "launch", lambda *args: launched.append(args) or 0)
         core_only._explore(parse(["explore", "--root", str(root), "--no-open"]), OutputMode.TEXT)
-        _, _, found, binary, scan, verified = launched[0]
-        path, _ = publisher.prepare_snapshot(found, binary, scan, observed=not verified)
+        _, _, found, binary, scan = launched[0]
+        path, _ = publisher._prepare_snapshot(found, binary, observed=use_discovery(found, scan))
         yield Scan(
             root.resolve(),
             path,
@@ -269,8 +270,8 @@ def _explore_scan(core: Path, cache: Path, root: Path) -> Iterator[Scan]:
                 if (s := check_store_identity(path, root.resolve(), binary)) is None
                 else s.identity()
             ),
-            lambda later: publisher.prepare_snapshot(
-                found, binary, scan, observed=not verified, lease=later
+            lambda later: publisher._prepare_snapshot(
+                found, binary, observed=use_discovery(found, scan), lease=later
             ),
         )
 

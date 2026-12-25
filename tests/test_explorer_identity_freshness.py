@@ -24,6 +24,7 @@ from archkeel.exchange.core_binary import locate_core
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.exchange.core_frame import CoreError, CoreFrame, Status
 from archkeel.exchange.core_topology import LIMITS, frame_topology
+from archkeel.exchange.scan import ScanOptions
 from archkeel.explorer.http import server as core_explorer_http
 from archkeel.explorer.mcp import server as explorer_mcp
 from archkeel.explorer.publish import current_store
@@ -285,8 +286,7 @@ def test_startup_checks_identity_once_and_preserves_rust_file_digests(
         OutputMode.JSON,
         project,
         binary,
-        lambda _proj: (b"", _verification_frame(root)),
-        verified=True,
+        ScanOptions(),
     )
     assert code == 0
     assert check_calls == 1
@@ -321,7 +321,7 @@ def test_query_freshness_reuses_fingerprint_digests_without_same_input_disk_read
     project = ProjectRoot.of(root, None)
 
     with ExitStack() as lease:
-        path, _ = publisher.prepare_snapshot(
+        path, _ = publisher._prepare_snapshot(
             project,
             binary,
             observed=False,
@@ -391,10 +391,9 @@ def test_empty_commit_git_head_change_makes_snapshot_stale_and_historical(
     root, binary = _init_repo(tmp_path)
     project = ProjectRoot.of(root, None)
     with ExitStack() as lease:
-        path, before = publisher.prepare_snapshot(
+        path, before = publisher._prepare_snapshot(
             project,
             binary,
-            lambda _proj: (b"", _verification_frame(root, status=Status.PASS, finding_count=0)),
             observed=False,
             lease=lease,
         )

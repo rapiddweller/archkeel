@@ -218,7 +218,7 @@ impl LanguagePrepared {
         dir: &str,
         part_id: &str,
         directories: Option<&ContractDirectories>,
-    ) -> Result<Option<Vec<String>>, String> {
+    ) -> Result<Option<Vec<String>>, Refusal> {
         config_resolve::standalone_project_roots(dir, part_id, directories)
     }
 

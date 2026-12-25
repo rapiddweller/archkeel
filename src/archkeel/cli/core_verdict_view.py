@@ -94,10 +94,14 @@ def _ends(row: Mapping[str, object]) -> str:
 
 
 def render(
-    result: Mapping[str, object], style: Style = Style.PLAIN, *, show_all: bool = False
+    result: Mapping[str, object],
+    style: Style = Style.PLAIN,
+    *,
+    show_all: bool = False,
+    contract_state: str = "",
 ) -> str:
     """The summary of one verification result."""
-    return _Writer(result, style, LISTED if not show_all else None).text()
+    return _Writer(result, style, LISTED if not show_all else None, contract_state).text()
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,6 +109,7 @@ class _Writer:
     result: Mapping[str, object]
     style: Style
     limit: int | None
+    contract_state: str = ""
 
     def tag(self, status: str) -> str:
         label = f"[{_label(status)}]"
@@ -136,6 +141,8 @@ class _Writer:
         scope = f"Scope: {self.result.get('scope')} · revision {head} ({state}) · contract {digest}"
         if self.result.get("contract_mode") == "static_structure":
             scope += " · Static boundaries. Runtime dispatch is unverified. Loader checks apply."
+        if self.contract_state:
+            scope += f"\n{self.contract_state}"
         if self.style is Style.MARKDOWN:
             table = ["| " + " | ".join(_label(w) for w in LABELS) + " |", "|---|---|---|---|"]
             table.append("| " + " | ".join(str(counts.get(w, 0)) for w in LABELS) + " |")

@@ -334,6 +334,7 @@ fn explicit_missing_or_invalid_config_and_ambiguous_projects_are_refused() {
         .as_str()
         .unwrap()
         .contains("ambiguous project layout"));
+    assert_eq!(refused_ambiguous["refusal_kind"], "no_single_project");
 }
 
 #[test]

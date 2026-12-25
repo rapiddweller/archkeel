@@ -1,4 +1,4 @@
-// Generated from archkeel-core-frame-2.schema.json. Do not edit; not versioned.
+// Generated from archkeel-core-frame-2.schema.json. Do not edit. Tracked; `make studio-ui-generate` rewrites it.
 
 /**
  * The producer's measured binding, not a runtime-callee claim.

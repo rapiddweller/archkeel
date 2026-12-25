@@ -5,9 +5,8 @@
 
 from __future__ import annotations
 
-import dataclasses
 import sqlite3
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from contextlib import ExitStack
 from enum import StrEnum
 from functools import partial
@@ -26,6 +25,9 @@ from ..snapshot.core_explorer_identity import (
     unpack_fingerprint,
 )
 from ..snapshot.runs import attach_rescan
+from ..snapshot.store import SnapshotIdentity
+
+_RESCAN = "rescan"
 
 
 class _Mode(StrEnum):
@@ -45,7 +47,10 @@ def _freshness_reason(mode: _Mode, can_rescan: bool = True) -> tuple[bool, str]:
     if not can_rescan:
         return False, "This MCP session has no rescan recipe configured."
     if mode == _Mode.DISCOVERY:
-        return False, "Call rescan() to refresh observations only. Discovery has no verdict."
+        return False, (
+            "Call rescan() to verify the contract that now exists. Without a contract, or in a "
+            "session with --discovery, it refreshes observations only."
+        )
     if mode == _Mode.TARGET:
         return False, (
             "Call rescan() to refresh the target contract projection only. "
@@ -60,13 +65,21 @@ class _Session(Protocol):
     mode: _Mode
     config: str | None
     binary: Path | None
+    verifies: bool
+    reasons: dict[Path, str]
     rescan_lock: Lock
 
     def unavailable(self) -> dict[str, str] | None: ...
 
+    def first_scan_failed(self) -> bool: ...
+
+    def retry_first_scan(self) -> None: ...
+
     def current(self, expected: str | None = None) -> Generation: ...
 
     def comparison(self) -> Row: ...
+
+    def explain(self, path: Path, operation: str, answer: Row) -> Row: ...
 
     def has_rescan_recipe(self) -> bool: ...
 
@@ -86,7 +99,7 @@ def read_session_page(
     generation = session.current(expected)
     # Omit absent parameters but preserve explicitly empty endpoint names.
     data = {key: value for key, value in args.items() if value is not None}
-    return query(
+    answer = query(
         generation.path,
         root,
         operation,
@@ -95,6 +108,7 @@ def read_session_page(
         map_pages=generation.maps,
         verification_cache=generation.cache,
     )
+    return session.explain(generation.path, operation, answer)
 
 
 class _ActiveSession(SnapshotSession):
@@ -107,9 +121,13 @@ class _ActiveSession(SnapshotSession):
         mode: _Mode = _Mode.LIVE_PART,
         config: str | None = None,
         binary: Path | None = None,
+        verifies: bool | None = None,
     ) -> None:
         super().__init__(path)
         self.mode = mode
+        # A session that opens in Discovery can verify later, after a contract is written.
+        live = mode in (_Mode.LIVE_PART, _Mode.LIVE_SYSTEM)
+        self.verifies = live if verifies is None else verifies
         self.config = config
         self.binary = binary
 
@@ -172,6 +190,7 @@ def _rescan_summary(
             "freshness": ver_answer.get("freshness"),
             **checked,
             "kind": ver_answer.get("kind"),
+            "contract_state": ver_answer.get("contract_state"),
             "authorized": False,
         }
     kind, ident = _snapshot_metadata(current_path, root)
@@ -196,10 +215,21 @@ def _rescan_summary(
     }
 
 
+def blocked(active: _Session, tool: str) -> str | None:
+    """Say why `tool` cannot run yet. After a failed first scan, rescan reads the project again."""
+    if tool == _RESCAN:
+        active.retry_first_scan()
+    reason = active.unavailable()
+    if reason is None:
+        return None
+    retry = ". Correct the cause, then call rescan again." if active.first_scan_failed() else ""
+    return reason["message"] + retry
+
+
 def rescan_tools(
     active: _Session, root: Path, fingerprint: Callable[[], FingerprintResult] | None
 ) -> tuple[Callable[[], Row], ...]:
-    """Only live verification sessions can request compiler evidence."""
+    """Only a session that can verify can request compiler evidence."""
 
     def rescan() -> Row:
         return _rescan_call(active, root, fingerprint)
@@ -209,7 +239,7 @@ def rescan_tools(
         return _rescan_call(active, root, fingerprint, collect_compiler_facts=True)
 
     rescan.__doc__ = _freshness_reason(active.mode, active.has_rescan_recipe())[1]
-    if active.mode in (_Mode.LIVE_PART, _Mode.LIVE_SYSTEM) and active.has_rescan_recipe():
+    if active.verifies and active.has_rescan_recipe():
         return rescan, collect_compiler_facts
     return (rescan,)
 
@@ -254,7 +284,9 @@ def _publish_rescan(
         new_path = active.run_rescan(collect_compiler_facts=collect_compiler_facts)
         cache = active.current().cache
         try:
-            return _rescan_summary(previous, new_path, root, fingerprint, cache)
+            summary = _rescan_summary(previous, new_path, root, fingerprint, cache)
+            reason = active.reasons.get(new_path)
+            return summary if reason is None else summary | {"reason": reason}
         except (CoreError, OSError, ValueError, sqlite3.Error) as error:
             return {
                 "outcome": "failed",
@@ -398,42 +430,43 @@ def _live_session(
 ) -> tuple[_Session, Path, Callable[[], FingerprintResult]]:
     from ...exchange.core_binary import locate_core
     from ...exchange.core_binding import ProjectRoot
-    from ...exchange.core_frame import CoreFrame
-    from ...exchange.scan import ScanOptions, explorer_scan, use_discovery
-    from ..publish.prepare import prepare_snapshot
+    from ...exchange.scan import ScanOptions, use_discovery
+    from ..publish.prepare import prepare_live
 
     project = ProjectRoot.of(root, config)
     binary = locate_core()
-
     options = ScanOptions(config_given=config is not None, system=system, discovery=discovery)
-    discovery = use_discovery(project, options)
-    options = dataclasses.replace(options, discovery=discovery)
-
-    def scan(target: ProjectRoot) -> tuple[bytes, CoreFrame | Mapping[str, object]]:
-        return explorer_scan(options, target, binary)
-
+    verified = _Mode.LIVE_SYSTEM if system else _Mode.LIVE_PART
     active = _ActiveSession(
         None,
-        mode=_Mode.DISCOVERY if discovery else _Mode.LIVE_SYSTEM if system else _Mode.LIVE_PART,
+        mode=_Mode.DISCOVERY if use_discovery(project, options) else verified,
         config=project.config,
         binary=binary,
+        verifies=not discovery,
     )
 
-    prepare = partial(prepare_snapshot, project, binary, scan, observed=discovery, system=system)
+    def prepare(
+        later: ExitStack, *, startup: SnapshotSession | None = None, collect: bool = False
+    ) -> tuple[Path, SnapshotIdentity]:
+        path, identity = prepare_live(
+            project,
+            binary,
+            options,
+            active.reasons,
+            lease=later,
+            startup=startup,
+            collect_compiler_facts=collect,
+        )
+        active.mode = _Mode.DISCOVERY if path in active.reasons else verified
+        return path, identity
 
     def initialize(snapshots: ExitStack) -> None:
         with ExitStack() as initial:
-            path, _ = prepare(lease=initial, startup=active)
+            path, _ = prepare(initial, startup=active)
             query(path, project.path, "overview", {"limit": 1})
             active.snapshot = path
-            attach_rescan(
-                active,
-                lambda later: prepare(lease=later),
-                initial,
-                collect=None
-                if discovery
-                else lambda later: prepare(lease=later, collect_compiler_facts=True),
-            )
+            collect = None if discovery else partial(prepare, collect=True)
+            attach_rescan(active, prepare, initial, collect=collect)
             snapshots.enter_context(initial.pop_all())
 
     if background:

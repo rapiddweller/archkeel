@@ -25,21 +25,17 @@ root, binary, mode = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
 project = ProjectRoot.of(root, None)
 original = core_explorer._launch_snapshot
 _ExplorerServer.serve_forever = lambda self: None
-def scan(target):
-    return scan_request.exchange_scan(
-        scan_request.ScanOptions(topology=True, explorer=True), target, binary, []
-    )
-def pause(options, output, project, binary, identity, path, rescan):
+def pause(options, output, project, binary, identity, path, rescan, reasons):
     print('READY ' + str(path), flush=True)
     assert sys.stdin.readline().strip() == 'continue'
     if mode == 'exception':
         raise RuntimeError('injected handoff failure')
-    return original(options, output, project, binary, identity, path, rescan)
+    return original(options, output, project, binary, identity, path, rescan, reasons)
 core_explorer._launch_snapshot = pause
 try:
     code = core_explorer.launch(
         Options(command=Command.EXPLORE, no_open=True, port=0), OutputMode.JSON,
-        project, binary, scan, True
+        project, binary, scan_request.ScanOptions()
     )
     print('DONE ' + str(code), flush=True)
 except RuntimeError as error:

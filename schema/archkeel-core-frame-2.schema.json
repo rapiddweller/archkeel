@@ -9453,6 +9453,7 @@
     "Kind": {
       "type": "string",
       "enum": [
+        "no_single_project",
         "parse_work_limit",
         "unsupported"
       ]

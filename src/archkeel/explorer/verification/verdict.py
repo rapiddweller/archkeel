@@ -15,6 +15,8 @@ from enum import StrEnum
 from pathlib import Path, PurePosixPath
 from typing import Literal, TypedDict
 
+from ...exchange.core_binding import CONTRACT_FILE
+from ...exchange.core_contract import contract_state
 from ..records.filters import (
     FindingFilter,
     FindingGroup,
@@ -32,8 +34,8 @@ from .finding_pages import compact_finding, finding_detail
 from .rule_causes import with_causes
 
 _TEXT_CHARS = 300
-NO_VERDICT = "this snapshot holds no contract verdict; scan again with a contract"
-_NO_PREMISES = "this snapshot does not record premise data; scan again with a contract"
+NO_VERDICT = "this snapshot is a Discovery and holds no contract verdict"
+_NO_PREMISES = "this snapshot does not record premise data; scan again"
 _STALE = "project inputs changed since this snapshot; run a new scan for a current verdict"
 
 
@@ -188,6 +190,18 @@ def _presentation(db: sqlite3.Connection, status: str) -> Row:
     return {"status": status, "label": None, "premise_ids": None, "reason": _NO_PREMISES}
 
 
+def contract_line(db: _Db, root: Path, *, current: bool) -> str:
+    """The contract state for the contract files that the scan of this snapshot read."""
+    rows = (
+        db.execute(
+            "SELECT path FROM source WHERE path = ?1 OR path LIKE '%/' || ?1", (CONTRACT_FILE,)
+        )
+        if has_table(db, "source")
+        else ()
+    )
+    return contract_state(root, [str(row[0]) for row in rows], current=current)
+
+
 def read_verdict(
     db: _Db, root: Path, _args: Row, snap: str, current: _Current, digests: _Digests = None
 ) -> Row:
@@ -224,6 +238,9 @@ def read_verdict(
             "contract_revision": contract_revision,
             "git_head": git_head,
             "kind": kind,
+            "contract_state": contract_line(
+                db, root, current=freshness["freshness"] == Freshness.FRESH
+            ),
             "snapshot": snap,
         }
         | freshness

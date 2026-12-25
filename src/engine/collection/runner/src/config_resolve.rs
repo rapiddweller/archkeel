@@ -99,7 +99,7 @@ pub(crate) fn standalone_project_roots(
     base_dir: &str,
     part_id: &str,
     directories: Option<&repository::ContractDirectories>,
-) -> Result<Option<Vec<String>>, String> {
+) -> Result<Option<Vec<String>>, Refusal> {
     project_detect::standalone_project_roots(base_dir, part_id, directories)
 }
 

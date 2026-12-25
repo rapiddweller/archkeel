@@ -6,14 +6,12 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
 from ..git.repository import identity
 from .core_binary import confirm
 from .core_binding import CONTRACT_FILE, ProjectRoot, request_started_ns
-from .core_document import read_discovery
 from .core_frame import CoreFrame, read_frame
 from .native_scan import SCAN_PROTOCOL, SCAN_RESPONSE_BYTES, exchange, scan_progress
 
@@ -55,44 +53,17 @@ def _request(options: ScanOptions, project: ProjectRoot) -> dict[str, object]:
     return request
 
 
-def explorer_scan(
-    options: ScanOptions, target: ProjectRoot, binary: Path, *, code_index: bool = False
-) -> tuple[bytes, CoreFrame | Mapping[str, object]]:
-    """Run the same Explorer scan for CLI and MCP."""
-    report = ScanOptions(
-        config_given=options.config_given,
-        topology=True,
-        explorer=True,
-        system=options.system,
-    )
-    if options.discovery:
-        request = _request(report, target)
-        request["mode"] = "discovery"
-        if code_index:
-            request["code_index"] = True
-        confirm(binary)
-        with scan_progress(target.path):
-            stdout, status_code = exchange(
-                str(binary),
-                "scan",
-                json.dumps(request).encode(),
-                max_output_bytes=SCAN_RESPONSE_BYTES,
-            )
-        return stdout, read_discovery(stdout, status_code, request)
-    return exchange_scan(report, target, binary, [])
-
-
 def use_discovery(project: ProjectRoot, options: ScanOptions) -> bool:
-    """Choose one live scan mode for Studio and MCP. Explicit requests take priority."""
+    """Choose one live scan mode for Studio and MCP: a contract requests Verification (AD-3997).
+
+    Explicit requests take priority."""
     configured = (project.path / project.config).is_file()
     if not configured and options.config_given:
         raise ValueError("choose an existing Explorer configuration with --config")
     if options.discovery or options.system:
         return options.discovery
     contract = project.path / CONTRACT_FILE
-    if not contract.exists() and not contract.is_symlink():
-        return True
-    return not configured and contract.is_file() and project.root_contract_scan() is None
+    return not contract.exists() and not contract.is_symlink()
 
 
 def exchange_scan(

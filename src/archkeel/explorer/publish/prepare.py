@@ -5,14 +5,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
 from contextlib import ExitStack
 from pathlib import Path
 
 from ...exchange.core_binary import locate_core
 from ...exchange.core_binding import ProjectRoot
-from ...exchange.core_frame import CoreFrame
+from ...exchange.core_json import NoSingleProject
 from ...exchange.native_scan import SCAN_PROTOCOL
+from ...exchange.scan import ScanOptions, use_discovery
 from ..query.startup import SnapshotSession
 from ..snapshot.store import SnapshotIdentity
 from .current_store import (
@@ -28,15 +28,14 @@ __all__ = [
     "TargetRefused",
     "check_store_identity",
     "current_store",
-    "prepare_snapshot",
+    "prepare_live",
     "prepare_target",
 ]
 
 
-def prepare_snapshot(
+def _prepare_snapshot(
     project: ProjectRoot,
     binary: Path,
-    _scan: Callable[[ProjectRoot], tuple[bytes, CoreFrame | Mapping[str, object]]] | None = None,
     *,
     observed: bool,
     code_cache: Path | None = None,
@@ -61,6 +60,59 @@ def prepare_snapshot(
     if code_cache is not None and store.code_path is not None:
         return store.code_path, store.identity()
     return store.base_path, store.identity()
+
+
+_REQUESTED = (
+    "Discovery was requested, so this session gives no verdict. "
+    "Start again without --discovery to verify the contract."
+)
+_NO_CONTRACT = "No contract exists, so there is no verdict. Write .archkeel.json, then rescan."
+_NO_PROJECT = (
+    "The contract cannot be verified as one project, so this scan is a Discovery: {error}. "
+    "Declare scan in .archkeel.json and rescan, or start again with --system."
+)
+
+
+def prepare_live(
+    project: ProjectRoot,
+    binary: Path,
+    options: ScanOptions,
+    reasons: dict[Path, str],
+    *,
+    lease: ExitStack,
+    startup: SnapshotSession | None = None,
+    collect_compiler_facts: bool = False,
+) -> tuple[Path, SnapshotIdentity]:
+    """Choose the mode of this scan, publish it and keep in `reasons` why it has no verdict.
+
+    Only the refusal "no single project" opens Discovery beside a contract (AD-3997). Each other
+    refusal, such as a broken contract, reaches the caller."""
+
+    def publish(observed: bool, collect: bool) -> tuple[Path, SnapshotIdentity]:
+        return _prepare_snapshot(
+            project,
+            binary,
+            observed=observed,
+            system=options.system,
+            lease=lease,
+            startup=startup,
+            collect_compiler_facts=collect,
+        )
+
+    discovery = use_discovery(project, options)
+    reason = (_REQUESTED if options.discovery else _NO_CONTRACT) if discovery else None
+    try:
+        path, identity = publish(discovery, collect_compiler_facts)
+    except NoSingleProject as error:
+        if discovery or options.system or collect_compiler_facts:
+            raise
+        path, identity = publish(True, False)
+        reason = _NO_PROJECT.format(error=error)
+    if reason is None:
+        reasons.pop(path, None)
+    else:
+        reasons[path] = reason
+    return path, identity
 
 
 def prepare_target(
