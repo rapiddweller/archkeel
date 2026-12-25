@@ -4,11 +4,15 @@
 """Check written imports and guard unproved Java references without a build."""
 
 import json
+from contextlib import ExitStack
 from pathlib import Path
 
 import pytest
 from corpus_support import commit_tree
 from test_cli_core_only_scan import command
+
+from archkeel.exchange.core_binding import ProjectRoot
+from archkeel.explorer.code.operations import open_code_tools
 
 
 def project(
@@ -149,35 +153,64 @@ def test_a_package_can_cross_a_file_boundary(
         assert gap["locations"][0]["line"] == 3
 
 
+DEPENDENCY, DECLARATION = "collection_gap", "exception_gap"
+
+
 @pytest.mark.parametrize(
-    ("declaration", "expected"),
+    ("declaration", "published", "gaps", "expected"),
     [
-        ("interface Order { String value(); }", "PASS"),
-        ("class Order { Order() {} }", "PASS"),
-        ("interface Order { shop.stock.Stock value(); }", "UNKNOWN"),
-        ("class Order { Order() { new shop.stock.Stock(); } }", "UNKNOWN"),
-        ("interface Order { void broken( }", "UNKNOWN"),
+        ("interface Order { String value(); }", {"Order", "Order.value"}, set(), "PASS"),
+        ("class Order { Order() {} }", {"Order", "Order.Order"}, set(), "PASS"),
+        (
+            "interface Order { shop.stock.Stock value(); }",
+            {"Order", "Order.value"},
+            {(DEPENDENCY, 18)},
+            "UNKNOWN",
+        ),
+        (
+            "class Order { Order() { new shop.stock.Stock(); } }",
+            {"Order", "Order.Order"},
+            {(DEPENDENCY, 28)},
+            "UNKNOWN",
+        ),
+        (
+            "interface Order { void broken( }",
+            {"Order"},
+            {(DEPENDENCY, 18), (DECLARATION, 18)},
+            "UNKNOWN",
+        ),
     ],
 )
 def test_symbol_coverage_is_independent_of_written_dependencies(
-    release_core: Path, tmp_path: Path, declaration: str, expected: str
+    release_core: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    declaration: str,
+    published: set[str],
+    gaps: set[tuple[str, int]],
+    expected: str,
 ) -> None:
-    project(tmp_path, "", order_source=declaration)
-    frame = json.loads(command(release_core, tmp_path, "--json").stdout)["frame"]
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    root = tmp_path / "project"
+    root.mkdir()
+    project(root, "", order_source=declaration)
+    frame = json.loads(command(release_core, root, "--json").stdout)["frame"]
     assert frame["rules"]["BOUNDARY"][1] == expected
     assert frame["rules"]["FIXED-RUNTIME-LOAD"][1] == "UNKNOWN"
     assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "UNKNOWN"
-    gaps = frame["verification"]["gaps"]
-    assert any(
-        gap["kind"] == "exception_gap"
-        and gap["evidence"]
-        and site["path"] == "src/orders/Order.java"
-        and site["line"] == 3
-        for gap in gaps
+    found = frame["verification"]["gaps"]
+    assert all(gap["evidence"] for gap in found)
+    assert {
+        (gap["kind"], site["path"], site["line"], site["column"])
+        for gap in found
         for site in gap["locations"]
-    )
+    } == {(kind, "src/orders/Order.java", 3, column) for kind, column in gaps}
     if expected == "UNKNOWN":
-        assert any("BOUNDARY" in gap.get("affected_rules", ()) for gap in gaps)
+        assert any("BOUNDARY" in gap.get("affected_rules", ()) for gap in found)
+    with ExitStack() as lease:
+        api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
+        rows = api.code_search("shop.orders.Order")["items"]
+    assert {row["name"].removeprefix("shop.orders.Order.") for row in rows} == published
 
 
 def test_text_and_comments_are_not_dependencies(release_core: Path, tmp_path: Path) -> None:
