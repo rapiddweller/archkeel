@@ -217,12 +217,12 @@ impl<'a> Index<'a> {
                 let ((target, ty), _) = self
                     .type_path(file, at, written_type, &mut visiting)
                     .ok_or(NO_IMPORT)?;
-                let (member, _) = self
+                let (member, via) = self
                     .method((target, ty), written, *n, &mut visiting)?
                     .ok_or(OPEN)?;
                 Ok(Link {
                     member,
-                    target_module: &files[target].module,
+                    target_module: &files[via.map_or(target, |(owner, _)| owner)].module,
                     binding: NavigationBinding::WrittenName { evidence },
                     reason: WRITTEN,
                     written: call.written.clone(),
@@ -237,12 +237,11 @@ impl<'a> Index<'a> {
                 if f.static_on_demand && matches!(form, CallForm::Type(..)) {
                     return Err(STATIC.to_owned());
                 }
-                let member = if matches!(form, CallForm::New(_)) {
-                    constructor(&files[target], ty, *n)?
+                let (member, via) = if matches!(form, CallForm::New(_)) {
+                    (constructor(&files[target], ty, *n)?, None)
                 } else {
                     self.method((target, ty), written, *n, &mut visiting)?
                         .ok_or(OPEN)?
-                        .0
                 };
                 let written = call.written.as_ref().unwrap_or(&call.evidence);
                 let (binding, reason) = match import {
@@ -256,7 +255,7 @@ impl<'a> Index<'a> {
                 };
                 Ok(Link {
                     member,
-                    target_module: &files[target].module,
+                    target_module: &files[via.map_or(target, |(owner, _)| owner)].module,
                     binding,
                     reason,
                     written: Some(written.clone()),
@@ -388,7 +387,7 @@ impl<'a> Index<'a> {
             .and_then(|path| self.by_path.get(path.as_str()).copied())
             .ok_or(NO_IMPORT)?;
         let ty = self.files[target].type_in(None, simple).ok_or(NO_IMPORT)?;
-        let (member, _) = self
+        let (member, via) = self
             .method((target, ty), name, arguments, visiting)?
             .ok_or(OPEN)?;
         // A single static import brings only static members.
@@ -397,7 +396,7 @@ impl<'a> Index<'a> {
         }
         Ok(Link {
             member,
-            target_module: &self.files[target].module,
+            target_module: &self.files[via.map_or(target, |(owner, _)| owner)].module,
             binding: NavigationBinding::WrittenName {
                 evidence: site.id.clone(),
             },

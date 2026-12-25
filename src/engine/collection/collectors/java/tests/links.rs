@@ -54,6 +54,18 @@ fn linked(name: &str, files: &[(&str, &str)], code_index: bool) -> Result<Vec<St
         .iter()
         .map(|link| {
             assert_eq!(link.trust, NavigationTrust::Linked);
+            // Admission requires the target module to be the file of the declaration.
+            let declared = facts
+                .evidence
+                .iter()
+                .find(|site| site.id == link.declaration_evidence)
+                .map(|site| site.file.as_str());
+            let module = facts
+                .files
+                .iter()
+                .find(|file| file.module.as_str() == link.target_module)
+                .map(|file| file.rel_path.as_str());
+            assert_eq!(declared, module, "{}", link.target);
             let binding = match &link.binding {
                 NavigationBinding::Receiver { .. } => "receiver",
                 NavigationBinding::Import { .. } => "import",
