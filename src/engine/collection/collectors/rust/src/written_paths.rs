@@ -83,11 +83,28 @@ pub(crate) struct ModulePaths<'a> {
     unique_root: bool,
 }
 
+/// Why the syntax of a call proves no target.
+#[derive(Clone, Copy)]
+pub(crate) enum Unproven {
+    Syntax(&'static str),
+    /// The path names a function that a production build does not have.
+    TestBuildOnly,
+}
+
+impl Unproven {
+    pub(crate) fn reason(self) -> &'static str {
+        match self {
+            Self::Syntax(reason) => reason,
+            Self::TestBuildOnly => "Only the test build has the function that the path names",
+        }
+    }
+}
+
 /// What the syntax of one call proves about its two ends.
 pub(crate) struct Resolution<'a> {
     pub(crate) owner: String,
     pub(crate) source: Option<Function<'a>>,
-    pub(crate) target: Result<Function<'a>, &'static str>,
+    pub(crate) target: Result<Function<'a>, Unproven>,
     pub(crate) operation: CallOperation,
 }
 
@@ -123,7 +140,9 @@ impl<'a> ModulePaths<'a> {
             .as_ref()
             .and_then(|name| functions.get(&key(module, name.clone())));
         let target = if call.self_method.is_some() {
-            Err("The inherent impl has no unique local nominal type")
+            Err(Unproven::Syntax(
+                "The inherent impl has no unique local nominal type",
+            ))
         } else {
             let names = (functions, &self.uses, self.paths.workspace);
             target(module, call, (&scope, source), names).cloned()
@@ -255,12 +274,14 @@ fn target<'a, 'm>(
     call: &Call,
     (scope, source): (&str, Option<&Function<'_>>),
     (functions, uses, workspace): (&'a Functions<'m>, &Uses<'_>, &Workspace),
-) -> Result<&'a Function<'m>, &'static str> {
+) -> Result<&'a Function<'m>, Unproven> {
     if let Some(reason) = call.reason {
-        return Err(reason);
+        return Err(Unproven::Syntax(reason));
     }
     let Some(source) = source else {
-        return Err("The enclosing function has no unique unconditional definition");
+        return Err(Unproven::Syntax(
+            "The enclosing function has no unique unconditional definition",
+        ));
     };
     let missing = "The path does not name one unconditional function in this crate target";
     let local = if let [name] = &call.path[..] {
@@ -279,11 +300,13 @@ fn target<'a, 'm>(
     };
     match local {
         Some(function) if function.test_build_only() && !source.test_build_only() => {
-            Err("Only the test build has the function that the path names")
+            Err(Unproven::TestBuildOnly)
         }
         Some(function) => Ok(function),
-        None if through_dependency(module, call, uses, workspace) => Err(CROSS_CRATE),
-        None => Err(missing),
+        None if through_dependency(module, call, uses, workspace) => {
+            Err(Unproven::Syntax(CROSS_CRATE))
+        }
+        None => Err(Unproven::Syntax(missing)),
     }
 }
 

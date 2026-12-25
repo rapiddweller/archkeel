@@ -19,7 +19,7 @@ use crate::calls::proven_target;
 use crate::site::Site;
 use crate::tree::Module;
 use crate::workspace::Workspace;
-use crate::written_paths::ModulePaths;
+use crate::written_paths::{ModulePaths, Unproven};
 
 /// A scanned function or method at its name: the place where a compiler or an analyzer points.
 #[derive(Clone)]
@@ -41,6 +41,7 @@ enum Gap {
     NoEvidence,
     UnlinkableSpan,
     UnscannedTarget,
+    TestBuildOnly,
 }
 
 impl Gap {
@@ -49,6 +50,7 @@ impl Gap {
             Self::NoEvidence => "no compiler call evidence",
             Self::UnlinkableSpan => "compiler call span does not link to one scanned caller",
             Self::UnscannedTarget => "compiler call target is not one scanned definition",
+            Self::TestBuildOnly => Unproven::TestBuildOnly.reason(),
         }
     }
 }
@@ -231,6 +233,10 @@ impl Builder {
         if cause == Gap::NoEvidence && proven_target(names, call, &found).is_some() {
             self.call(names, call, &found);
         } else {
+            let cause = match (cause, &found.target) {
+                (Gap::NoEvidence, Err(Unproven::TestBuildOnly)) => Gap::TestBuildOnly,
+                _ => cause,
+            };
             self.unresolved_code_call(names.module, call, cause, caller);
         }
     }

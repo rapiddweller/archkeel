@@ -36,7 +36,11 @@ impl Builder {
         let module = names.module;
         let (status, targets, reason) = match &found.target {
             Ok(target) => (Status::Resolved, vec![target.name.clone()], None),
-            Err(reason) => (Status::Unresolved, Vec::new(), Some((*reason).to_owned())),
+            Err(why) => (
+                Status::Unresolved,
+                Vec::new(),
+                Some(why.reason().to_owned()),
+            ),
         };
         let mut data = CallData::new(
             call.expression.clone(),

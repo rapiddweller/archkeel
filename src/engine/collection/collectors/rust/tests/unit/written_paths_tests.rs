@@ -333,3 +333,13 @@ pub fn run() { helper(); }
     assert!(data.targets.is_empty());
     assert_eq!(data.reason.as_deref(), Some("no compiler call evidence"));
 }
+
+#[test]
+fn a_call_to_a_test_function_names_the_reason_in_a_code_index() {
+    let facts = scan(ALTERNATIVES[0].1, true);
+    assert_eq!(facts.calls.len(), 1);
+    assert_eq!(
+        facts.calls[0].payload().data().reason.as_deref(),
+        Some("Only the test build has the function that the path names")
+    );
+}

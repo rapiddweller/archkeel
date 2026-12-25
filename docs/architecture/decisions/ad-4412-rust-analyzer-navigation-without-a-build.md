@@ -283,7 +283,8 @@ project scan. Without rust-analyzer, a session lost each Rust link when the code
    only to a call without a written target.
 5. **A test function is no target of production code.** The code index reads `#[cfg(test)]` items as
    code. A production build does not have them, and another item can have the same name there. So a
-   call links to such a function only when its caller is also in the test build only.
+   call to such a function gets a written target only when its caller is also in the test build only.
+   rust-analyzer can still name the function as a candidate (see Limits).
 
 No verdict changes: a verification scan has no code index, and its resolver is the same code.
 
