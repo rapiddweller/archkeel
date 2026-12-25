@@ -34,6 +34,7 @@ call open only if the receiver class (from `ty_ide::goto_type_definition`) or a 
 - defines `__getattribute__`, or defines or writes `__class__`.
 
 A replacement anywhere in the class counts, also after the call. The order of statements is not read.
+Accepted limit: in pytest, `_NodeReporter.finalize` calls `self.to_xml()` and replaces it later. This correct link is lost.
 A write with a computed name does not close the link. `__new__`, `__getattr__`, `__setattr__` and
 `__init_subclass__` do not close it either (#2933).
 The same check covers a nested class that a method names through its own object (`self.Inner()`).
