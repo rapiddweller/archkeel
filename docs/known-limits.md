@@ -491,6 +491,25 @@ The bundled collector has a 300-second deadline unless `[scan] collector_timeout
 raises it. Timeout exits 2 without a complete observation. An older report file is not
 fresh evidence. Match the analyzed project's Python runtime to avoid `runtime_mismatch`.
 
+## A dependency rule between two languages has no PASS
+
+`forbidden_dependency` from a part of one language to a part of another language is UNKNOWN, also when the source has no
+import (#3153). An import that names a module of the target by its scanned name is FAIL.
+
+The reason: the target of a written import can be unknown. A Python file contains `import app`, and `maturin` builds
+`app` from a Rust crate of the same system. The build tool chooses this name, so the scan cannot connect the two. A JNI
+library and a wasm package have the same problem.
+
+What to do: review the boundary by hand. No code change makes this rule PASS.
+
+## A computed import does not change a dependency rule
+
+A PASS of `forbidden_dependency` speaks about written imports (AD-1800, #3163). With `importlib.import_module(name)` in a
+module of the rule, the rule stays PASS. `WINDOWS-ACCEPTED` reports the place, so the run is not PASS until the contract
+approves it. With `indirect: true`, the same holds for a module on the chain.
+
+What a reader must not conclude: PASS of the rule alone does not exclude a computed import. Read `WINDOWS-ACCEPTED` also.
+
 ## A type binding is not checked against signatures
 
 Known limit (#2679, part of #2632), for Python and Rust. TypeScript compares the proven definition of a type that
