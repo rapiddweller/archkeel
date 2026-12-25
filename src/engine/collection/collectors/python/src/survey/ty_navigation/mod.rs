@@ -5,6 +5,8 @@
 //! In-process `ty` call-navigation adapter isolated behind `EXTERNAL-TY-*` (AD-4408).
 
 mod checks;
+mod decorators;
+mod sites;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -18,9 +20,6 @@ use ruff_db::files::{system_path_to_file, File};
 use ruff_db::system::{
     InMemorySystem, MemoryFileSystem, SystemPath, SystemPathBuf, WritableSystem,
 };
-use ruff_python_ast::helpers::any_over_body;
-use ruff_python_ast::{Expr, ExprCall};
-use ruff_text_size::Ranged;
 use ty_ide::{goto_definition, goto_type_definition};
 use ty_project::{ProjectDatabase, ProjectMetadata, SemanticDb};
 use ty_text_size::TextSize as TyTextSize;
@@ -29,18 +28,25 @@ use super::declared::found::{CallIndex, NavigationSite};
 use crate::module::{EvidenceMap, Module};
 use crate::requirement::Prepared;
 use checks::{ClassChecks, Decls, SpanKey};
+use sites::{call_sites, ReceiverKind, ReceiverSite};
 
 /// Pinned `ty` producer identifier (`ty` 1.5.0 / `ruff` `650cd513d4cb`).
 pub(crate) const PRODUCER: &str = "ty 650cd513d4cb3f50c2694b68a895e2a5e86854f1";
 const VIRTUAL_ROOT: &str = "/repo";
 const VIRTUAL_CONFIG: &str = "/repo/.archkeel-ty.toml";
 
+/// The Base declarations, and the bodies that only the Code index keeps.
+pub(super) struct Declarations<'a> {
+    pub(super) base: &'a [Record<SymbolFact>],
+    pub(super) code: &'a [Record<SymbolFact>],
+}
+
 /// Merge `ty` navigation candidates for calls not already covered by lexical navigation.
 pub(super) fn merge(
     prepared: &Prepared,
     modules: &[Module],
     index: &CallIndex<'_>,
-    symbols: &[Record<SymbolFact>],
+    symbols: &Declarations<'_>,
     evidence: &EvidenceMap,
     candidates: &mut Vec<SourceCallCandidate>,
 ) -> bool {
@@ -64,7 +70,7 @@ pub(super) fn collect(
     prepared: &Prepared,
     modules: &[Module],
     index: &CallIndex<'_>,
-    symbols: &[Record<SymbolFact>],
+    symbols: &Declarations<'_>,
     evidence: &EvidenceMap,
 ) -> (Vec<SourceCallCandidate>, bool) {
     if modules.is_empty() {
@@ -74,13 +80,25 @@ pub(super) fn collect(
         return (Vec::new(), false);
     };
     let decls = Decls::collect(modules);
-    let symbol_index = build_symbol_index(symbols, evidence, &decls.name_spans);
-    let class_checks =
-        ClassChecks::build(symbols, &symbol_index, decls.class_nodes, decls.self_params);
+    let mut symbol_index = build_symbol_index(symbols.base, evidence, &decls.name_spans);
+    let decorated = build_symbol_index(symbols.code, evidence, &decls.name_spans);
+    let root = SystemPath::new(VIRTUAL_ROOT);
+    let written = decorators::written_bodies((&db, root), modules, &decorated);
+    symbol_index.extend(
+        decorated
+            .into_iter()
+            .filter(|(span, _)| written.contains(span)),
+    );
+    let class_checks = ClassChecks::build(
+        symbols.base,
+        &symbol_index,
+        decls.class_nodes,
+        decls.self_params,
+    );
     let proven = proven_direct_calls(index);
     let ctx = CollectContext {
         db: &db,
-        root: SystemPath::new(VIRTUAL_ROOT),
+        root,
         symbol_index: &symbol_index,
         decl_spans: &decls.decl_spans,
         class_checks: &class_checks,
@@ -151,14 +169,16 @@ fn collect_module(
                 complete = false;
             }
         }
-        for target_sym in resolved {
-            if receiver_permits(
-                ctx,
-                file,
-                (module.rel.as_str(), start),
-                receiver.as_ref(),
-                target_sym,
-            ) {
+        for &target_sym in &resolved {
+            if !constructs(target_sym, &resolved)
+                && receiver_permits(
+                    ctx,
+                    file,
+                    (module.rel.as_str(), start),
+                    receiver.as_ref(),
+                    target_sym,
+                )
+            {
                 let info = (call_record, call_data, call_ev.as_str());
                 push_candidate(ctx, module, info, target_sym, candidates);
             }
@@ -178,6 +198,20 @@ fn unrecorded_local_target(ctx: &CollectContext<'_>, file: File, callee: u32) ->
     })
 }
 
+/// True for the constructor that `ty` gives next to its class: the call names the class.
+fn constructs(target: &Record<SymbolFact>, resolved: &[&Record<SymbolFact>]) -> bool {
+    let SymbolFact::Method(method) = target.payload() else {
+        return false;
+    };
+    let owner = method
+        .qualified_name
+        .rsplit_once('.')
+        .map(|(owner, _)| owner);
+    resolved.iter().any(|row| {
+        matches!(row.payload(), SymbolFact::Class(class) if owner == Some(&class.qualified_name))
+    })
+}
+
 fn receiver_permits(
     ctx: &CollectContext<'_>,
     file: File,
@@ -185,17 +219,17 @@ fn receiver_permits(
     receiver: Option<&ReceiverSite>,
     target_sym: &Record<SymbolFact>,
 ) -> bool {
-    let SymbolFact::Method(m_data) = target_sym.payload() else {
-        return true;
+    let member = match target_sym.payload() {
+        SymbolFact::Method(method) => &method.qualified_name,
+        // The Code index keeps a decorated method as a function.
+        SymbolFact::Function(function)
+            if receiver.is_some() && ctx.class_checks.owns(&function.qualified_name) =>
+        {
+            &function.qualified_name
+        }
+        _ => return true,
     };
-    receiver_method_permitted(
-        ctx,
-        file,
-        (rel, call_start),
-        receiver,
-        &m_data.qualified_name,
-    )
-    .is_some()
+    receiver_method_permitted(ctx, file, (rel, call_start), receiver, member).is_some()
 }
 
 fn receiver_method_permitted(
@@ -266,48 +300,6 @@ fn receiver_method_permitted(
         .then_some(())
 }
 
-enum ReceiverKind {
-    Super,
-    Name,
-    Expr,
-}
-
-struct ReceiverSite {
-    method: String,
-    offset: u32,
-    kind: ReceiverKind,
-}
-
-type CallSite = ((usize, usize), u32, Option<ReceiverSite>);
-
-fn call_sites(module: &Module) -> Vec<CallSite> {
-    let mut sites = Vec::new();
-    any_over_body(&module.tree.body, |expr| {
-        if let Expr::Call(call) = expr {
-            sites.extend(to_call_site(call));
-        }
-        false
-    });
-    sites
-}
-
-fn to_call_site(call: &ExprCall) -> Option<CallSite> {
-    let callee = callee_offset(call)?;
-    let receiver = match &*call.func {
-        Expr::Attribute(a) => receiver_offset(&a.value).map(|(offset, kind)| ReceiverSite {
-            method: a.attr.to_string(),
-            offset,
-            kind,
-        }),
-        _ => None,
-    };
-    Some((
-        (call.start().to_usize(), call.end().to_usize()),
-        callee,
-        receiver,
-    ))
-}
-
 fn push_candidate(
     ctx: &CollectContext<'_>,
     module: &Module,
@@ -343,31 +335,6 @@ fn push_candidate(
         },
         trust: NavigationTrust::Linked,
     });
-}
-
-fn callee_offset(call: &ExprCall) -> Option<u32> {
-    let pos = match &*call.func {
-        Expr::Name(name) => name.start(),
-        Expr::Attribute(attr) => attr.attr.start(),
-        _ => return None,
-    };
-    u32::try_from(pos.to_usize()).ok()
-}
-
-fn receiver_offset(expr: &Expr) -> Option<(u32, ReceiverKind)> {
-    let (pos, kind) = match expr {
-        Expr::Name(name) => (name.start(), ReceiverKind::Name),
-        Expr::Attribute(attr) => (attr.attr.start(), ReceiverKind::Expr),
-        Expr::Call(call) => match &*call.func {
-            Expr::Name(n) if n.id.as_str() == "super" && call.arguments.is_empty() => {
-                (n.start(), ReceiverKind::Super)
-            }
-            _ => (call.arguments.start(), ReceiverKind::Expr),
-        },
-        Expr::Subscript(sub) => (sub.value.end(), ReceiverKind::Expr),
-        _ => return None,
-    };
-    u32::try_from(pos.to_usize()).ok().map(|p| (p, kind))
 }
 
 fn target_span<'a>(

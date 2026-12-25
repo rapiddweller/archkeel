@@ -42,7 +42,7 @@ struct Site {
 pub(super) struct Bound {
     sites: HashMap<String, Vec<Site>>,
     /// Names that a function of the module declares `global` (a write binds the module name).
-    globals: HashSet<String>,
+    pub(super) globals: HashSet<String>,
     /// A star import binds names that cannot be listed.
     pub(super) opaque: bool,
     /// A top-level `__getattr__` can give any attribute.

@@ -192,6 +192,190 @@ def consume(x: Item):
 }
 
 #[test]
+fn each_accessor_of_a_property_supplies_its_callers() {
+    let text = "def load(): pass
+def store(): pass
+def drop(): pass
+class Item:
+    @property
+    def value(self): return load()
+    @value.setter
+    def value(self, new): store()
+    @value.deleter
+    def value(self): drop()
+class Child(Item):
+    @property
+    def value(self): return load()
+    @value.setter
+    def value(self, new): store()
+def consume(x: Item):
+    x.value; x.value = 1; x.value(); del x.value
+";
+    let base = collect(text, false);
+    let code = collect(text, true);
+    let both = ["app.module.Child.value", "app.module.Item.value"];
+    assert_eq!(callers(&code, "app.module.load"), both);
+    assert_eq!(callers(&code, "app.module.store"), both);
+    assert_eq!(callers(&code, "app.module.drop"), both[1..]);
+    assert!(callers(&code, "app.module.Item.value").is_empty());
+    assert!(callers(&base, "app.module.load").is_empty());
+    assert_eq!(code.direct_calls, base.direct_calls);
+    let accessors: std::collections::HashSet<_> = code
+        .symbols
+        .iter()
+        .filter(|row| row.payload().fields().qualified_name == Some("app.module.Item.value"))
+        .map(|row| row.fact_id())
+        .collect();
+    assert_eq!(accessors.len(), 3);
+}
+
+#[test]
+fn a_replaced_body_supplies_no_caller() {
+    for class in [
+        "    def value(self): step()\n    def value(self): pass\n",
+        "    @property\n    def value(self): step()\n    def value(self): pass\n",
+        "    @property\n    def value(self): step()\n    @property\n    def value(self): pass\n",
+        "    @property\n    def value(self): step()\n    @value.getter\n    def value(self): pass\n",
+        "    @property\n    def value(self): pass\n    @value.setter\n    def value(self, new): step()\n    @value.setter\n    def value(self, new): pass\n",
+        "    @property\n    def value(self): step()\n    @other.setter\n    def value(self, new): pass\n",
+        "    @property\n    def value(self): step()\n    @value.setter\n    @wrap\n    def value(self, new): pass\n",
+        "    @property\n    def value(self): step()\n    @setter\n    def value(self, new): step()\n",
+        "    @property\n    def value(self): step()\n    @deleter\n    def value(self): step()\n",
+        "    @value.property\n    def value(self): step()\n    @value.setter\n    def value(self, new): step()\n",
+        "    @property\n    def value(self): step()\n    @value.setter\n    def value(self, new): pass\n    value = other\n",
+        "    property = other\n    @property\n    def value(self): step()\n    @value.setter\n    def value(self, new): pass\n",
+    ] {
+        let text = format!("def step(): pass\nclass Item:\n{class}");
+        assert!(
+            callers(&collect(&text, true), "app.module.step").is_empty(),
+            "{class}"
+        );
+    }
+}
+
+#[test]
+fn a_context_manager_of_the_standard_library_links_to_its_written_body() {
+    for (import, decorator, def) in [
+        (
+            "from contextlib import contextmanager",
+            "contextmanager",
+            "def",
+        ),
+        ("from contextlib import contextmanager as cm", "cm", "def"),
+        ("import contextlib", "contextlib.contextmanager", "def"),
+        ("import contextlib as lib", "lib.contextmanager", "def"),
+        (
+            "from contextlib import asynccontextmanager",
+            "asynccontextmanager",
+            "async def",
+        ),
+    ] {
+        let text = format!(
+            "{import}
+@{decorator}
+{def} lease(): yield
+class Box:
+    @{decorator}
+    {def} open(self): yield
+    def use(self): self.open()
+class Hidden(Box):
+    def __init__(self, other): self.open = other
+    def use(self): self.open()
+def run(): return lease()
+"
+        );
+        let base = collect(&text, false);
+        let code = collect(&text, true);
+        assert_eq!(
+            callers(&code, "app.module.lease"),
+            ["app.module.run"],
+            "{text}"
+        );
+        assert_eq!(
+            callers(&code, "app.module.Box.open"),
+            ["app.module.Box.use"],
+            "{text}"
+        );
+        assert!(callers(&base, "app.module.lease").is_empty());
+        assert_eq!(code.direct_calls, base.direct_calls);
+    }
+}
+
+#[test]
+fn an_unproven_context_manager_stays_open() {
+    let import = "from contextlib import contextmanager\n";
+    let body = "def lease(): yield\n";
+    let swap = "def swap():\n    global contextmanager\n    ";
+    for text in [
+        format!("def contextmanager(f): return None\n@contextmanager\n{body}"),
+        format!("{import}def wrap(f): return None\n@wrap\n@contextmanager\n{body}"),
+        format!("{import}def wrap(f): return None\n@contextmanager\n@wrap\n{body}"),
+        format!("{import}@contextmanager\n{body}lease = other\n"),
+        format!("{import}@contextmanager\n{body}def swap():\n    global lease\n    lease = other\n"),
+        format!("{import}contextmanager = other\n@contextmanager\n{body}"),
+        format!("try:\n    {import}except ImportError:\n    def contextmanager(f): return None\n@contextmanager\n{body}"),
+        format!("from contextlib import closing\n@closing\n{body}"),
+        format!("{import}{swap}contextmanager = own\nswap()\n@contextmanager\n{body}"),
+        format!("{import}{swap}from app.own import contextmanager\nswap()\n@contextmanager\n{body}"),
+        format!("import contextlib\ndef swap():\n    global contextlib\n    import own as contextlib\n@contextlib.contextmanager\n{body}"),
+        format!("from other import contextmanager\n@contextmanager\n{body}"),
+        format!("import functools\n@functools.cache\n{body}"),
+    ] {
+        let text = format!("{text}def run(): return lease()\n");
+        assert!(callers(&collect(&text, true), "app.module.lease").is_empty(), "{text}");
+    }
+    let own = "def contextmanager(f): return None\n";
+    let user = format!("from app.contextlib import contextmanager\n@contextmanager\n{body}def run(): return lease()\n");
+    let files = [
+        ("src/app/contextlib.py", own),
+        ("src/app/module.py", user.as_str()),
+    ];
+    assert!(callers(&collect_files(&files, true), "app.module.lease").is_empty());
+}
+
+#[test]
+fn a_nested_class_links_with_and_without_a_constructor() {
+    let text = "class Box:
+    class Plain: pass
+    class Built:
+        def __init__(self, x): self.x = x
+    class Twice: x = 1
+    class Twice: pass
+    def __new__(cls): return object.__new__(cls)
+    def __init__(self, other): self.Plain = other
+    def plain(self): type(self).Plain(); self.__class__.Plain(); Box.Plain()
+    def twice(self): self.Twice()
+class Sets:
+    class Plain: pass
+    class Built:
+        def __init__(self, x): self.x = x
+    def __setattr__(self, name, value): pass
+    def plain(self): self.Plain()
+class Good:
+    class Built:
+        def __init__(self, x): self.x = x
+    def built(self): self.Built(1)
+class Child(Good):
+    def built(self): self.Built(2)
+class Override(Good):
+    class Built:
+        def __init__(self, x): self.x = x
+    def built(self): self.Built(3)
+def outside(): Good.Built(4)
+";
+    let found = collect(text, false);
+    let links = |target: &str| callers(&found, &format!("app.module.{target}")).join(" ");
+    let expected = "app.module.Box.plain app.module.Box.plain app.module.Box.plain";
+    assert_eq!(links("Box.Plain"), expected);
+    assert_eq!(links("Sets.Plain"), "app.module.Sets.plain");
+    let expected = "app.module.Child.built app.module.Good.built app.module.outside";
+    assert_eq!(links("Good.Built"), expected);
+    assert_eq!(links("Override.Built"), "app.module.Override.built");
+    assert_eq!(links("Good.Built.__init__"), "");
+    assert_eq!(links("Box.Twice"), "");
+}
+
+#[test]
 fn nested_method_body_uses_the_lexical_scope_and_the_captured_receiver() {
     let code = collect(
         "def work(): pass

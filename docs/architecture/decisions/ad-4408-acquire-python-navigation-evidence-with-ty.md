@@ -29,6 +29,14 @@ collide. Match `ty_ide::goto_definition` target `focus_range()` against exact de
 resolve to the enclosing function. Skip receiver attribute calls whose receiver class (from
 `ty_ide::goto_type_definition`) mutates that attribute or defines runtime lookup hooks
 (`__new__`, `__getattribute__`, `__getattr__`, `__setattr__`, `__class__`, `__init_subclass__`).
+`ty` can give the constructor of a nested class next to the class (`self.Inner()`). Link the class only,
+as for a call of a plain class name (#3108). A decorator of the class does not change this.
+
+A decorated function is a target only if `ty_ide::goto_definition` on its sole decorator gives only
+declarations of `contextmanager` or `asynccontextmanager` in the `contextlib` file that `ty` contains
+(AD-520, #3108). Compare the file and the declared name, never the written decorator name. A decorator
+with another possible declaration, or a root name that a function declares `global`, leaves the call
+open. A decorated method keeps the receiver check.
 
 ## Evidence and authority
 

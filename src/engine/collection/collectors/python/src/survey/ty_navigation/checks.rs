@@ -126,6 +126,13 @@ impl<'a> ClassChecks<'a> {
         true
     }
 
+    /// True when a class of the scan owns the declaration.
+    pub(super) fn owns(&self, qualname: &str) -> bool {
+        qualname
+            .rsplit_once('.')
+            .is_some_and(|(owner, _)| self.id_by_qualname.contains_key(owner))
+    }
+
     pub(super) fn enclosing_class_id(
         &self,
         symbol_index: &HashMap<SpanKey<'a>, &'a Record<SymbolFact>>,
