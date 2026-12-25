@@ -407,11 +407,12 @@ impl<'m> Writer<'m, '_> {
             if members::mangled(name) {
                 continue;
             }
-            if !bound.sole(name, statement.range().start()) {
-                // Each accessor of a property runs, but the name has no single binding (AD-520).
-                if members::property_accessors(&node.body, name, bound, self.binders) {
-                    self.decorated(function, Some((qualname, id)));
-                }
+            let sole = bound.sole(name, statement.range().start());
+            // Each accessor of a property runs, but the name has no single binding (AD-520).
+            if !sole && members::property_accessors(&node.body, name, bound, self.binders) {
+                self.decorated(function, Some((qualname, id)));
+            }
+            if !sole {
                 continue;
             }
             let marked = || {

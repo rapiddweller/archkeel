@@ -194,10 +194,10 @@ impl<'a> Decls<'a> {
                     self.name_spans.insert(ev, span);
                     let key = (module.rel.as_str(), span.0, span.1);
                     self.decl_spans.insert(key);
-                    if let Some(offset) = sole_decorator(func) {
-                        if bound.sole(func.name.as_str(), stmt.start()) {
-                            self.sole_decorators.insert(key, offset);
-                        }
+                    let decorator = sole_decorator(func)
+                        .filter(|_| bound.sole(func.name.as_str(), stmt.start()));
+                    if let Some(offset) = decorator {
+                        self.sole_decorators.insert(key, offset);
                     }
                     record_self_param(
                         module.rel.as_str(),

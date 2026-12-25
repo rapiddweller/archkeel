@@ -318,9 +318,9 @@ fn an_unproven_context_manager_stays_open() {
         assert!(callers(&collect(&text, true), "app.module.lease").is_empty(), "{text}");
     }
     let own = "def contextmanager(f): return None\n";
-    let user = format!("{import}@contextmanager\n{body}def run(): return lease()\n");
+    let user = format!("from app.contextlib import contextmanager\n@contextmanager\n{body}def run(): return lease()\n");
     let files = [
-        ("src/contextlib.py", own),
+        ("src/app/contextlib.py", own),
         ("src/app/module.py", user.as_str()),
     ];
     assert!(callers(&collect_files(&files, true), "app.module.lease").is_empty());
