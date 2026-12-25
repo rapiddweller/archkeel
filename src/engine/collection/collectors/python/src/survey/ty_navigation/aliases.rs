@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use ruff_python_ast::{visitor, visitor::Visitor, Alias, Expr, Stmt};
+use ruff_python_ast::{visitor, visitor::Visitor, Alias, Expr, Operator, Stmt};
 use ruff_python_parser::parse_expression;
 use ruff_text_size::TextRange;
 
@@ -51,6 +51,7 @@ impl Visitor<'_> for Aliases {
             // A string below a call or `Literal` is a value. An overloaded call needs it.
             Expr::Call(_) => {}
             Expr::Subscript(node) if self.is_literal(&node.value) => {}
+            Expr::BinOp(node) if node.op != Operator::BitOr => {}
             Expr::StringLiteral(text) if self.string.is_none() => {
                 self.string = text
                     .as_single_part_string()
