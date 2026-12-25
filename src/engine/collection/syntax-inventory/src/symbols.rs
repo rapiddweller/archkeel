@@ -11,7 +11,9 @@ use archkeel_facts::data::{CallData, CallableData, ClassData, Declared, GapData,
 use archkeel_facts::envelope::{Evidence, ExcludedSource, FileFact, SourceCallCandidate};
 use archkeel_facts::identity::{package_of, stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
-use archkeel_facts::nested::{MemberInventory, NavigationTrust, VisibilityDetail};
+use archkeel_facts::nested::{
+    MemberInventory, NavigationBinding, NavigationTrust, VisibilityDetail,
+};
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::{
     Area, ExceptionName, InventoryStatus, MemberKind, MethodKind, Status, SymbolCategory,
@@ -323,6 +325,11 @@ impl Inventory {
         let Ok(link) = choice else {
             return;
         };
+        if let (NavigationBinding::WrittenName { .. }, Some(written)) =
+            (&link.binding, &call.written)
+        {
+            cite(&mut self.evidence, written.clone());
+        }
         self.links.push(SourceCallCandidate {
             source_module: file.module.clone(),
             target_module: link.target_module.to_owned(),
@@ -367,15 +374,22 @@ fn written_call(
     (name, site, caller, form): (&str, Range<usize>, Option<Range<usize>>, Option<CallForm>),
     published: &BTreeMap<usize, (FactId, String)>,
 ) -> Result<links::Pending, String> {
-    let receiver = match &form {
-        Some(CallForm::Type(at, _)) => text.get(at.clone()).map(str::to_owned),
+    let written = match &form {
+        Some(CallForm::Type(at, _) | CallForm::Variable(at, _)) => Some(at.clone()),
         _ => None,
     };
+    let receiver = written
+        .as_ref()
+        .and_then(|at| text.get(at.clone()))
+        .map(str::to_owned);
     Ok(links::Pending {
         name: name.to_owned(),
         caller: caller.as_ref().map(|at| at.start),
         published: caller.and_then(|at| published.get(&at.start).cloned()),
         evidence: anchor(path, text, starts, &site)?,
+        written: written
+            .map(|at| anchor(path, text, starts, &at))
+            .transpose()?,
         site,
         form,
         receiver,

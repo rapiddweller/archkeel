@@ -27,7 +27,7 @@
       "through": ["public.collect_parts"],
       "uses": [
         {"type": "Declaration", "members": ["Class", "Method", "Constructor", "Gap", "SymbolGap", "ModuleName", "Import", "ImportGap", "IncompleteNames", "ImplicitName", "HiddenName", "StaticImportOnDemand", "Call"]},
-        {"type": "CallForm", "members": ["Bare", "This", "ThisConstructor", "Type", "New", "Unread", "Other"]},
+        {"type": "CallForm", "members": ["Bare", "This", "ThisConstructor", "Type", "Variable", "New", "Unread", "Other"]},
         {"type": "Parameters", "members": ["count", "variable"]}
       ]
     }

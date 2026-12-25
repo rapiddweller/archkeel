@@ -9,6 +9,8 @@ use std::ops::Range;
 use archkeel_syntax_inventory::{CallForm, Declaration as Item, Parameters};
 use tree_sitter::Node;
 
+use crate::receivers::{Receiver, Variables};
+
 /// The written supertype names without type arguments. An enum and an annotation type extend a
 /// library type that no scan shows.
 pub(crate) fn supertypes(node: Node<'_>) -> Option<Vec<Range<usize>>> {
@@ -115,7 +117,7 @@ pub(crate) fn parameters(node: Node<'_>) -> Option<Parameters> {
 }
 
 /// The form of a call whose written names can decide its declaration.
-pub(crate) fn call_form(node: Node<'_>) -> Option<CallForm> {
+pub(crate) fn call_form(node: Node<'_>, variables: &Variables, source: &str) -> Option<CallForm> {
     let mut cursor = node.walk();
     let arguments = node
         .child_by_field_name("arguments")?
@@ -135,7 +137,12 @@ pub(crate) fn call_form(node: Node<'_>) -> Option<CallForm> {
         ("method_invocation", None) => Some(CallForm::Bare(arguments)),
         ("method_invocation", Some("this")) => Some(CallForm::This(arguments)),
         ("method_invocation", Some("identifier")) => {
-            Some(CallForm::Type(object?.byte_range(), arguments))
+            let object = object?.byte_range();
+            match variables.receiver(object.start, &source[object.clone()]) {
+                Receiver::Written(written) => Some(CallForm::Variable(written, arguments)),
+                Receiver::Unwritten => None,
+                Receiver::Unknown => Some(CallForm::Type(object, arguments)),
+            }
         }
         ("explicit_constructor_invocation", _)
             if node.child_by_field_name("constructor")?.kind() == "this" =>

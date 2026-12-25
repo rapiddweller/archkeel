@@ -57,6 +57,7 @@ fn linked(name: &str, files: &[(&str, &str)], code_index: bool) -> Result<Vec<St
             let binding = match &link.binding {
                 NavigationBinding::Receiver { .. } => "receiver",
                 NavigationBinding::Import { .. } => "import",
+                NavigationBinding::WrittenName { .. } => "written",
                 _ => "other",
             };
             format!(
@@ -198,6 +199,7 @@ fn a_single_type_import_decides_the_type_of_a_static_call_and_a_creation() -> Re
             "T 4 -> shop.a.T.T.T 3 import",
             "T.s 4 -> shop.a.T.T.s 5 import",
             "T.s 5 -> shop.a.T.T.s 4 import",
+            "X.x 7 -> shop.b.U.X.x 7 written",
         ]
     );
     Ok(())
@@ -322,6 +324,64 @@ fn a_comment_in_an_import_keeps_its_simple_name() -> Result<(), String> {
     assert_eq!(
         linked("import-comment", &files, true)?,
         ["m 2 -> shop.p.C.C.m 2 receiver"]
+    );
+    Ok(())
+}
+
+#[test]
+fn the_written_type_of_a_receiver_variable_decides_its_call() -> Result<(), String> {
+    let stock = "package shop;\npublic class Stock { public void take() {} \
+        public static class Lot { public void take() {} } }\n";
+    let order = "package shop;\npublic class Order { public void take() {} }\n";
+    let a = "package shop;\n\
+        class A<T> {\n\
+          Stock field;\n\
+          Stock[] lots;\n\
+          void hides() { Order field = null; field.take(); }\n\
+          void own() { field.take(); }\n\
+          void siblings() { { Stock x = null; } { Order x = null; x.take(); } }\n\
+          void member(Stock.Lot lot) { lot.take(); }\n\
+          void variable(T t, Stock[] many, Stock one[]) { t.take(); many.clone(); one.clone(); }\n\
+          void inferred() { var v = new Stock(); v.take(); }\n\
+          void lambdas() { java.util.function.Consumer<Stock> c = s -> s.take(); \
+            java.util.function.Consumer<Stock> d = (Stock s) -> s.take(); }\n\
+          void pattern(Object o) { if (o instanceof Stock p) { p.take(); } }\n\
+          class Inner { void inner() { field.take(); } }\n\
+        }\n";
+    // A record component, a single static import, a comment in an import and an escape.
+    let record = "package shop;\nrecord R(Stock s) { void r() { s.take(); } }\n";
+    let k =
+        "package shop.k;\npublic class K { public static class Stock { public void take() {} } }\n";
+    let imported = "package shop;\nimport static shop.k.K.Stock;\n\
+        class S { void s(Stock x) { x.take(); } }\n";
+    let other = "package shop.o;\npublic class Stock { public void take() {} }\n";
+    let commented = "package shop;\nimport shop.o./* c */Stock;\n\
+        class C { void c(Stock x) { x.take(); } }\n";
+    // An escape in a package closes every type of that package.
+    let escaped =
+        "package shop.e;\npublic class E { public void take() {} void \\u0074ake() {} }\n";
+    let user = "package shop.e;\nclass U { void u(E x) { x.take(); } }\n";
+    let files = [
+        ("src/A.java", a),
+        ("src/Stock.java", stock),
+        ("src/Order.java", order),
+        ("src/R.java", record),
+        ("src/k/K.java", k),
+        ("src/S.java", imported),
+        ("src/o/Stock.java", other),
+        ("src/C.java", commented),
+        ("src/e/E.java", escaped),
+        ("src/e/U.java", user),
+    ];
+    assert_eq!(
+        linked("variable", &files, true)?,
+        [
+            "field.take 5 -> shop.Order.Order.take 2 written",
+            "field.take 6 -> shop.Stock.Stock.take 2 written",
+            "x.take 7 -> shop.Order.Order.take 2 written",
+            "lot.take 8 -> shop.Stock.Stock.Lot.take 2 written",
+            "s.take 11 -> shop.Stock.Stock.take 2 written",
+        ]
     );
     Ok(())
 }

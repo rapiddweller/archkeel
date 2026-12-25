@@ -128,6 +128,9 @@ pub enum CallForm {
     ThisConstructor(usize),
     /// `T.m(...)`: a method of the type that the simple name `T` at this range names.
     Type(Range<usize>, usize),
+    /// `x.m(...)`: a method of the class type written at this range in the declaration of the
+    /// local, parameter or field `x`.
+    Variable(Range<usize>, usize),
     /// `new T(...)` without a class body: a constructor of the type that the simple name `T` names.
     New(usize),
     /// `new A.B(...)`, `new T(...) {..}` or a call with type arguments such as `this.<T>m()`.

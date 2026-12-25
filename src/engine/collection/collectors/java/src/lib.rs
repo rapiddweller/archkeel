@@ -14,6 +14,7 @@ use tree_sitter::{Node, Parser, Tree};
 
 mod escapes;
 mod forms;
+mod receivers;
 
 /// Keep each part's evidence separate while checking names across its source inventory.
 pub fn typed_replies(
@@ -327,6 +328,25 @@ fn class(scopes: &mut Vec<Scope>, name: Range<usize>, node: Node<'_>, kind: Clas
     }
 }
 
+/// A written call of a method or constructor, and the form that its link reads.
+fn call(
+    (kind, name, extent): (Kind, Range<usize>, Range<usize>),
+    node: Node<'_>,
+    scopes: &[Scope],
+    variables: &receivers::Variables,
+    source: &str,
+) -> Item {
+    Item::Call {
+        callee: match kind {
+            Kind::Call => extent.start..name.end,
+            _ => without_type_arguments(node).unwrap_or(name),
+        },
+        site: extent,
+        caller: scopes.last().and_then(|scope| scope.caller.clone()),
+        form: Some(forms::call_form(node, variables, source).unwrap_or(CallForm::Other)),
+    }
+}
+
 /// Enter a member of a published type, or a gap. Only such a member is the caller of its calls.
 fn member(scopes: &mut Vec<Scope>, name: Range<usize>, node: Node<'_>, constructor: bool) -> Item {
     let owner = scopes.last().and_then(|scope| scope.owner.clone());
@@ -365,6 +385,7 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
     let intact = |end| uncertain.is_none_or(|offset| end <= offset);
     let mut package = None;
     let mut scopes: Vec<Scope> = Vec::new();
+    let mut variables = receivers::Variables::default();
     walk(&tree, |node| {
         if node.is_error() || node.is_missing() {
             result.push(Item::Gap(node.byte_range()));
@@ -379,6 +400,7 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
         }
         result.extend(forms::hiding(node).into_iter().map(Item::HiddenName));
         leave_and_enter(&mut scopes, node);
+        variables.visit(node, source);
         let Some(site) = observe(node) else { return };
         let name = site.name;
         let end = site.extent.end;
@@ -419,15 +441,10 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
                 let constructor = site.kind == Kind::Constructor;
                 result.push(member(&mut scopes, name, node, constructor));
             }
-            Kind::Call | Kind::ConstructorCall => result.push(Item::Call {
-                callee: match site.kind {
-                    Kind::Call => site.extent.start..name.end,
-                    _ => without_type_arguments(node).unwrap_or(name),
-                },
-                site: site.extent,
-                caller: scopes.last().and_then(|scope| scope.caller.clone()),
-                form: Some(forms::call_form(node).unwrap_or(CallForm::Other)),
-            }),
+            Kind::Call | Kind::ConstructorCall => {
+                let parts = (site.kind, name, site.extent);
+                result.push(call(parts, node, &scopes, &variables, source));
+            }
             Kind::Package if intact(end) => {
                 package = package_name(&tree, name.clone(), source);
                 if package.is_none() {

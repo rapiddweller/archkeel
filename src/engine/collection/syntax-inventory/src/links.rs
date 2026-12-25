@@ -32,6 +32,8 @@ const UNREAD_CALL: &str = "this form of call is not read";
 const NO_MEMBER: &str = "the call is outside a published method";
 const OWN: &str = "own type; navigation only";
 const IMPORTED: &str = "single-type import; navigation only";
+const PACKAGE: &str = "type of the same file or package; navigation only";
+const WRITTEN: &str = "written type of the receiver variable; navigation only";
 const OPEN: &str = "no single declaration fits";
 const NO_IMPORT: &str = "the written names decide no receiver type";
 const UNDECIDED: &str = "a supertype that the written names do not decide can declare it";
@@ -52,8 +54,10 @@ pub(super) struct Pending {
     /// The published caller: its id and qualified name.
     pub(super) published: Option<(FactId, String)>,
     pub(super) form: Option<CallForm>,
-    /// The written `T` of `T.m(...)`.
+    /// The written `T` of `T.m(...)`, or the written type of `x` in `x.m(...)`.
     pub(super) receiver: Option<String>,
+    /// The site of that written name.
+    pub(super) written: Option<Evidence>,
 }
 
 pub(super) struct Type {
@@ -298,6 +302,23 @@ impl<'a> Index<'a> {
         Some(((target, files[target].type_in(None, name)?), import))
     }
 
+    /// The type that a written path `A.B` names from inside the type at `from`: `A` as a simple
+    /// name, then each member type that the type before it declares.
+    fn type_path(
+        &mut self,
+        file: usize,
+        from: usize,
+        path: &str,
+        visiting: &mut BTreeSet<At>,
+    ) -> Option<(At, Option<FactId>)> {
+        let mut segments = path.split('.').map(str::trim);
+        let (mut at, import) = self.type_named(file, Some(from), segments.next()?, visiting)?;
+        for segment in segments {
+            at = (at.0, self.files[at.0].type_in(Some(at.1), segment)?);
+        }
+        Some((at, import))
+    }
+
     /// The declaration that a written call of `file` selects, or the reason why it selects none.
     pub(super) fn select(&mut self, file: usize, call: &Pending) -> Result<Link<'a>, String> {
         let files = self.files;
@@ -337,13 +358,27 @@ impl<'a> Index<'a> {
                 }
                 at = f.types[&at].outer.ok_or(OPEN)?;
             },
+            CallForm::Variable(_, n) => {
+                let written_type = call.receiver.as_deref().ok_or(NO_IMPORT)?;
+                let evidence = call.written.as_ref().ok_or(NO_IMPORT)?.id.clone();
+                let ((target, ty), _) = self
+                    .type_path(file, at, written_type, &mut visiting)
+                    .ok_or(NO_IMPORT)?;
+                let member = self
+                    .method((target, ty), written, *n, &mut visiting)?
+                    .ok_or_else(|| OPEN.to_owned())?;
+                Ok(Link {
+                    member,
+                    target_module: &files[target].module,
+                    binding: NavigationBinding::WrittenName { evidence },
+                    reason: WRITTEN,
+                })
+            }
             CallForm::Type(_, n) | CallForm::New(n) => {
                 let named = call.receiver.as_deref().unwrap_or(&call.name);
-                let Some(((target, ty), Some(import_id))) =
-                    self.type_named(file, Some(at), named, &mut visiting)
-                else {
-                    return Err(NO_IMPORT.to_owned());
-                };
+                let ((target, ty), import) = self
+                    .type_named(file, Some(at), named, &mut visiting)
+                    .ok_or(NO_IMPORT)?;
                 // Only an expression `T` can name a field; `new T()` names a type.
                 if f.static_on_demand && matches!(form, CallForm::Type(..)) {
                     return Err(STATIC.to_owned());
@@ -354,11 +389,21 @@ impl<'a> Index<'a> {
                     self.method((target, ty), written, *n, &mut visiting)?
                         .ok_or_else(|| OPEN.to_owned())?
                 };
+                let written = call.written.as_ref().unwrap_or(&call.evidence);
+                let (binding, reason) = match import {
+                    Some(import_id) => (NavigationBinding::Import { import_id }, IMPORTED),
+                    None => (
+                        NavigationBinding::WrittenName {
+                            evidence: written.id.clone(),
+                        },
+                        PACKAGE,
+                    ),
+                };
                 Ok(Link {
                     member,
                     target_module: &files[target].module,
-                    binding: NavigationBinding::Import { import_id },
-                    reason: IMPORTED,
+                    binding,
+                    reason,
                 })
             }
         }
