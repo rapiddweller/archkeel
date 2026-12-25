@@ -242,3 +242,30 @@ fn a_scanned_file_with_the_name_of_the_question_file_keeps_its_links() {
         assert_eq!(targets, [format!("{module}.Box.run")]);
     }
 }
+
+/// The question file has the names `c0`, `f`, `o` and `t` too. `class` is no name for an import.
+#[test]
+fn a_project_name_never_mixes_with_a_name_of_the_question_file() {
+    let class = |name: &str| {
+        format!("class {name}:\n    def run(self): pass\n    def use(self): self.run()\n")
+    };
+    let api = ["c0", "f", "o", "t"].map(class).concat();
+    let tree = Tree::new(&[
+        ("src/pkg/api.py", api.as_str()),
+        ("src/pkg/c0.py", class("c0").as_str()),
+        ("src/pkg/class.py", class("Box").as_str()),
+    ]);
+    let found = survey_of(&tree, &["src"], "pkg", true).source_call_candidates;
+    let mut targets: Vec<_> = found.iter().map(|link| link.target.as_str()).collect();
+    targets.sort_unstable();
+    assert_eq!(
+        targets,
+        [
+            "pkg.api.c0.run",
+            "pkg.api.f.run",
+            "pkg.api.o.run",
+            "pkg.api.t.run",
+            "pkg.c0.c0.run",
+        ]
+    );
+}
