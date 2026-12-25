@@ -521,7 +521,9 @@ servers in the client), then call `session_info(expected_root="/abs/path/to/repo
 ### Tools and query limits
 
 Call `session_info()` for the tools registered in this session. A pinned
-session has no `story_template`, `story_save`, `contract_edit` or `contract_edit_schema`.
+session has no `story_template`, `story_save`, `contract_draft`, `contract_edit` or
+`contract_edit_schema`. Without a contract, call `contract_draft()` to read a first draft. Pass its
+`snapshot` as `confirm_snapshot` to write it, then call `rescan()`.
 The read tools `contract_read` and `contract_revision` still read the live
 worktree. In writable sessions, inspect `contract_edit_schema(op="add_grant")`
 for the nested request fields. The Writer decides whether an edit is valid.

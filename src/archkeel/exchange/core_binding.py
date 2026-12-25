@@ -169,6 +169,16 @@ def parse_scan_toml(raw: bytes) -> dict[str, object]:
     return tomllib.loads(raw.decode("utf-8-sig"))
 
 
+def python_requirement(root: Path) -> str:
+    """The `requires-python` of the project, or no text when the manifest states none."""
+    try:
+        project = parse_scan_toml((root / "pyproject.toml").read_bytes()).get("project")
+    except (OSError, UnicodeError, tomllib.TOMLDecodeError):
+        return ""
+    stated = project.get("requires-python") if isinstance(project, dict) else None
+    return stated.strip() if isinstance(stated, str) else ""
+
+
 def _stated_root(file: Path) -> str:
     """The `[scan] root` of a configuration: `.` or a path of `..` parts. A file that cannot be
     read states none; the core then names why it cannot read it."""
@@ -216,6 +226,7 @@ def request_started_ns() -> int:
 
 
 CONTRACT_FILE: Final = ".archkeel.json"
+SCAN_CONFIG: Final = "archkeel.toml"
 
 
 def read_premise(frame: Mapping[str, object], scan: bool, passes: bool) -> str | None:

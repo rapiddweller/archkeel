@@ -27,7 +27,7 @@ test("the design shell uses only published records", () => {
   assert.equal(modeFor("verification"), "explore");
   assert.match(modeRefusal("explore", "target"), /No measured scan/);
   assert.equal(modeRefusal("design", "verification"), null);
-  assert.match(modeRefusal("design", "discovery"), /--target/);
+  assert.match(modeRefusal("design", "discovery"), /verified contract/);
   assert.equal(modeRefusal("design", "target"), null);
   assert.equal(viewOwner("system", tree, model, leaf), root);
   assert.equal(viewOwner("components", tree, root, leaf), core);

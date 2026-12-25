@@ -26,6 +26,12 @@
   ],
   "requires": [
     {
+      "component": "shell-draft",
+      "rationale": "Show and write the first contract draft that the user confirms.",
+      "decided_by": "agent",
+      "through": ["draft.draft_contract"]
+    },
+    {
       "component": "shell-exchange",
       "rationale": "Read and edit contracts through the one Writer; architect approved shell components, December 2026.",
       "decided_by": "agent",

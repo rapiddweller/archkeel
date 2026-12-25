@@ -76,6 +76,21 @@
       "constants": ["AUTHORIZATION", "CONTRACT_FILE", "INITIAL_REVISION", "MAX_EDIT_BYTES", "OUTCOME_TABLE"]
     },
     {
+      "component": "shell-draft",
+      "rationale": "Use the one draft plan and its writer for `archkeel init`.",
+      "decided_by": "agent",
+      "through": [
+        "draft.measured_draft",
+        "draft.python_target",
+        "draft.scan_config",
+        "draft.slug_id",
+        "draft.unique_ids",
+        "draft.valid_id",
+        "draft.write_draft"
+      ],
+      "types": ["Draft", "NothingToDraft"]
+    },
+    {
       "component": "shell",
       "rationale": "Start and manage the local Studio server; architect approved shell components, December 2026.",
       "decided_by": "agent",

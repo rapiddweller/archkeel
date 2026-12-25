@@ -679,6 +679,7 @@
         "shell-query",
         "shell-publish",
         "shell-stories",
+        "shell-draft",
         "shell-code",
         "shell",
         "shell-mcp",

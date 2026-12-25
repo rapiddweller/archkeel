@@ -22,7 +22,7 @@ export function modeRefusal(mode: StudioMode, artifact: ArtifactKind): string | 
   if (mode === "design" && artifact === "verification") return null;
   return mode === "explore"
     ? "No measured scan is loaded. Start Studio on a project to measure it."
-    : "Design edits a Target contract tree. Start Studio with --target.";
+    : "Design needs a verified contract. Explore shows why there is no verdict and what to do.";
 }
 
 interface ViewRow {

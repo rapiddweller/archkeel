@@ -31,6 +31,7 @@ select the operations that start and manage the server.
 | `explorer/query` | Populate the index, dispatch reads and keep the caches of one generation. |
 | `explorer/publish` | Prepare a checked scan or a declared target for publication. |
 | `explorer/stories` | Request drafts from the model. Read, check and save stories against snapshot evidence. |
+| `explorer/draft` | Plan a first contract from the measured folders. Write a confirmed plan through the Contract Writer. |
 | `explorer/code` | Run live code and impact queries on a separate index. |
 | `explorer/http` | Serve local Studio routes and manage the server instance. |
 | `explorer/mcp` | Register tools and serve MCP sessions over standard input and output. |

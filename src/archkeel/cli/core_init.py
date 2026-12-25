@@ -4,19 +4,41 @@
 """Write a draft only when the user runs `init`."""
 
 import json
+from contextlib import ExitStack
+from pathlib import Path
 
 from ..delivery.core_exit import Outcome, envelope, exit_for
-from ..exchange.core_binding import ProjectRoot
+from ..exchange.core_binary import locate_core
+from ..exchange.core_binding import CONTRACT_FILE, ProjectRoot
+from ..exchange.scan import ScanOptions
+from ..explorer.draft.plan import Draft, measured_draft
+from ..explorer.publish.prepare import prepare_live
 from .commands import Command
 from .core_arguments import Options
-from .init_discovery import create_contract, derive, skeleton, write_sidecar
+from .init_discovery import NeedsScan, create_contract, derive, skeleton, write_sidecar
+
+
+def _plan(root: Path, out: Path, area: str | None) -> Draft:
+    """The draft of the manifests, or the draft of a Discovery scan where they name no parts."""
+    try:
+        return skeleton(root, area)
+    except NeedsScan:
+        if (out / CONTRACT_FILE).exists():
+            raise FileExistsError(
+                f"{out} holds {CONTRACT_FILE} already; a draft replaces none"
+            ) from None
+    with ExitStack() as lease:
+        project = ProjectRoot.of(root, None)
+        options = ScanOptions(discovery=True)
+        snapshot, _ = prepare_live(project, locate_core(), options, {}, lease=lease)
+        return measured_draft(snapshot, root)
 
 
 def _run_skeleton(as_json: bool, options: Options) -> int:
-    """`archkeel init`: the marker-6 skeleton of a Rust workspace or Python project."""
+    """`archkeel init`: the marker-6 skeleton of the project."""
     root = ProjectRoot.top(options.root).path
-    plan = skeleton(root, options.area)
-    files = create_contract(options.out or root, plan)
+    out = options.out or root
+    files = create_contract(out, _plan(root, out, options.area))
     code = exit_for(Outcome.COMPLETED, None)
     if as_json:
         print(json.dumps(envelope(Command.INIT, Outcome.COMPLETED, None, code) | {"files": files}))

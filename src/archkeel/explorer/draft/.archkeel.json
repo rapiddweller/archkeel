@@ -1,0 +1,56 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "shell-draft",
+  "decided_by": "agent",
+  "responsibilities": [
+    "Plan a first contract from the measured folders for the CLI, MCP and Studio.",
+    "Write a confirmed plan through the Contract Writer. Remove the new files when a step fails."
+  ],
+  "forbidden_responsibilities": [
+    "Replace a file, propose a grant as decided or state who decided.",
+    "Decide a verdict, a rule result or a status: Eval owns every verdict and Report publishes it; the Shell only delivers and shows it."
+  ],
+  "layer": "clients",
+  "provides": [
+    {
+      "id": "draft",
+      "operations": [
+        {"name": "draft_contract", "binding": "archkeel.explorer.draft.write:draft_contract"},
+        {"name": "measured_draft", "binding": "archkeel.explorer.draft.plan:measured_draft"},
+        {"name": "python_target", "binding": "archkeel.explorer.draft.plan:python_target"},
+        {"name": "scan_config", "binding": "archkeel.explorer.draft.plan:scan_config"},
+        {"name": "slug_id", "binding": "archkeel.explorer.draft.plan:slug_id"},
+        {"name": "unique_ids", "binding": "archkeel.explorer.draft.plan:unique_ids"},
+        {"name": "valid_id", "binding": "archkeel.explorer.draft.plan:valid_id"},
+        {"name": "write_draft", "binding": "archkeel.explorer.draft.write:write_draft"}
+      ]
+    }
+  ],
+  "types": [
+    {"kind": "opaque", "name": "Draft", "binding": "archkeel.explorer.draft.plan:Draft"},
+    {"kind": "opaque", "name": "NothingToDraft", "binding": "archkeel.explorer.draft.plan:NothingToDraft"}
+  ],
+  "requires": [
+    {
+      "component": "shell-exchange",
+      "rationale": "Write the draft through the one Contract Writer and read the Python version range of the project.",
+      "decided_by": "agent",
+      "through": ["contract.run_edit", "project.python_requirement"],
+      "types": ["CoreError"],
+      "constants": ["CONTRACT_FILE", "INITIAL_REVISION", "SCAN_CONFIG"]
+    },
+    {
+      "component": "shell-records",
+      "rationale": "Read the measured modules without the test files.",
+      "decided_by": "agent",
+      "through": ["index.read_measured_modules"],
+      "uses": [{"type": "MeasuredModule", "members": ["name", "path", "language"]}, {"type": "Row", "members": []}]
+    },
+    {
+      "component": "shell-snapshot",
+      "rationale": "Open the snapshot that measured the project.",
+      "decided_by": "agent",
+      "through": ["snapshots.open_snapshot"]
+    }
+  ]
+}

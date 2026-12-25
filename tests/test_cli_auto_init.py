@@ -233,7 +233,7 @@ def test_a_configured_project_without_its_root_node_is_refused_and_writes_nothin
     assert not (root / ".archkeel.json").exists()
 
 
-def test_init_drafts_a_python_layout_and_refuses_typescript_without_writing(
+def test_init_drafts_a_python_layout_and_the_packages_of_a_typescript_workspace(
     tmp_path: Path,
     release_core: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -256,10 +256,11 @@ def test_init_drafts_a_python_layout_and_refuses_typescript_without_writing(
 
     ts_root = node_workspace(tmp_path / "ts")
     code, text = run(capsys, ts_root, "init", "--json")
-    refusal = json.loads(text)["refusal"]
-    assert code == 2 and "TypeScript" in refusal["message"]
-    assert "studio --discovery" in refusal["message"]
-    assert drafted(ts_root) == set() and not (ts_root / ".archkeel.json").exists()
+    document = json.loads(text)
+    assert code == 0, document
+    packages = {f"packages/{name}/.archkeel.json" for name in ("api-core", "web")}
+    assert set(document["files"]) == {".archkeel.json"} | packages
+    assert drafted(ts_root) == set()
 
 
 @pytest.mark.parametrize("flag", ["--preset", "--layers", "--adapters"])

@@ -44,3 +44,27 @@ and types of a provider; a Core request that runs the derivation. Studio reads t
 **Check.** `tests/test_init_discovery.py`: each guarantee has a valid case and a negative control. The documents are
 checked without the Core. Two cases use the Core: it reads the skeleton, and a real run with the skeleton as contract and
 one rule that a person decides gives a violation for the import, with and without the sidecar.
+
+## Amendment, 25 December 2026: one draft from measured folders for init, MCP and Studio
+
+**Problem.** Step 1 read manifests only. It refused TypeScript, Dart and one Rust crate, and it named the wrong cause for
+Java and Kotlin. An open MCP or Studio session had no draft at all.
+
+**Decision.** `explorer.draft` owns the draft. `archkeel init`, the MCP tool `contract_draft` and the Studio control
+**Draft a contract** use the same plan and the same writer.
+- The components are folders of the measured modules without the test files. Two or more packages with an own manifest are
+  the components. Else the plan follows the one folder that holds everything until the tree divides. In a Python
+  package it stops at the first folder with files. Files above the components stay in the root node.
+- A folder is a proposal. The draft holds no `requires`, no `provides` and no `decided_by`. Each responsibility is `TODO`.
+- MCP and Studio show the plan first and write nothing. To write, the caller sends the snapshot id of the plan. Another
+  snapshot is refused, because it can give another plan.
+- `init` keeps the manifest layout for a Cargo workspace and a Python project, without a scan. For each other project it
+  runs a Discovery scan. The earlier refusal of TypeScript, Dart and one Rust crate ends.
+- The draft writes `archkeel.toml` only when the scan needs it: the Python 3.11 pin, or one scan for a build of several
+  Rust, Java or Kotlin modules. Without that scan, the Core reads each module as a project of its own.
+
+**Limits.** A draft does not name dependencies. Step 2 still needs `archkeel init --from-snapshot`. A Java or Kotlin file outside
+the folder of its package gives no scan entry, so a build of several modules then has no verdict, with the reason.
+
+**Counter-examples.** `tests/test_contract_draft.py`: a plan without confirmation, a wrong snapshot id, an existing contract, a
+refused writer, a test folder, and a draft that must not rename a module.

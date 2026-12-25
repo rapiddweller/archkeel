@@ -8,11 +8,13 @@ import sqlite3
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from enum import Enum, StrEnum
+from pathlib import PurePosixPath
 from typing import NotRequired, TypedDict
 
 from ...exchange.store_schema import RelationKind
 from .filters import text_arg
 from .locations import Row
+from .source_paths import discovery_test_path
 
 OPEN_MODULE = "open_module"
 _RESOLVED = "resolved"
@@ -341,6 +343,27 @@ class DiscoveryFacts:
     functions: Mapping[str, Mapping[str, str]]
     imports: tuple[ImportSite, ...]
     missing_digest: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class MeasuredModule:
+    """A module of the scan with its file."""
+
+    name: str
+    path: str
+    language: str
+
+
+def read_measured_modules(db: sqlite3.Connection) -> list[MeasuredModule]:
+    """List the modules that the scan read from a file, without the test files."""
+    return [
+        MeasuredModule(name, path, language or "")
+        for name, path, language, is_test in db.execute(
+            "SELECT name,path,language,is_test FROM element "
+            "WHERE kind='module' AND path IS NOT NULL ORDER BY path"
+        )
+        if not is_test and not discovery_test_path(PurePosixPath(path))
+    ]
 
 
 def read_discovery_facts(db: sqlite3.Connection) -> DiscoveryFacts:

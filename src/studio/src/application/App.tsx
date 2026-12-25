@@ -18,7 +18,7 @@ import { useStory } from "../story/use-story.js";
 import type { InterfaceAccessScope, StudioMode, Workspace } from "../workspace/contracts.js";
 import { modeFor, modeRefusal, modes } from "../workspace/design-navigation.js";
 import { Search } from "./Search.js";
-import { ExploreControls, ExportButton, InspectModule, LiveRefreshButton, StudioBrand, StudioStart, TestPaths, ThemeButton } from "./StudioControls.js";
+import { DraftContract, ExploreControls, ExportButton, InspectModule, LiveRefreshButton, StudioBrand, StudioStart, TestPaths, ThemeButton } from "./StudioControls.js";
 import { VerificationPanel } from "./VerificationPanel.js";
 import { Limitations } from "./Limitations.js";
 import { useDesignAuthoring, useVerificationDrawerFocus } from "./studio-hooks.js";
@@ -375,7 +375,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
       <ScopeBar workspace={workspace} designScope={target ? designScope : null}
         verificationOpen={verificationOpen} verificationVerdict={verificationVerdict}
         onSelectVerification={openVerification} measurementsOpen={measurementsOpen}
-        onMeasurementsOpenChange={setMeasurementsOpen} noVerdictReason={artifact.noVerdictReason} rescanning={rescanning} onRescan={onRescanSource}>
+        onMeasurementsOpenChange={setMeasurementsOpen} noVerdictReason={artifact.noVerdictReason} rescanning={rescanning} onRescan={onRescanSource} draftContract={<DraftContract key={artifact.noVerdictReason} rescan={onRescanSource} rescanning={rescanning} />}>
         {target ? null : <>
           <ExploreControls inspectModule={inspectModule} onSurface={item => { workspace.select(item); showDetail(null); }}
             onInspect={inspect} onVerify={trigger => openVerification("", trigger)}

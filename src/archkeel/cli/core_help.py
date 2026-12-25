@@ -139,18 +139,19 @@ _INIT: Final = """\
 usage: archkeel init [--out FOLDER] [--area FOLDER] [--root PATH] [--json]
        archkeel init --from-snapshot SNAPSHOT --out FOLDER [--root PATH] [--json]
 
-Draft a first contract of a Cargo workspace or Python project: archkeel.toml, and the draft
-intent through the Core's one writer (`init_contract`, then `add_component` for each crate or
-package directory; every responsibility is a TODO). The writer authorizes nothing: the review of
-the revision does. It replaces no file and starts no scan. TypeScript, Dart, and single-crate Rust
-layouts are refused by name for now. It prints text; --json prints JSON.
+Draft a first contract through the Core's one writer (`init_contract`, then `add_component` for
+each component; every responsibility is a TODO). The writer authorizes nothing: the review of the
+revision does. It replaces no file. A Cargo workspace and a Python project get one component for
+each crate or package directory from the manifests, without a scan. For each other project, init
+runs a Discovery scan and proposes the folders that divide the measured files, without the tests.
+That scan needs a Git commit. It prints text; --json prints JSON.
 Use `archkeel studio --discovery` to inspect
 the observed structure without a contract. A 4.x archkeel.toml must first lose its
 `contract` key: every 5.0 command, also discovery, refuses it as a retired format.
 
 --out names the folder to write into (the root by default). The draft is one node for the
-repository and one for each crate folder of a Cargo workspace or physical package/subpackage folder
-of a Python project (--area names the folder when the repository has several areas). Each text
+repository and one for each component folder. It also writes archkeel.toml when the scan needs one.
+--area names the folder of a Python or Rust area when the repository has several areas. Each text
 that a person must write is TODO. The documents hold no grant and authorize nothing.
 --from-snapshot reads the snapshot of that run, collects nothing, and writes the sidecar
 .archkeel.draft.json into FOLDER: a proposed grant for each import across two components, a proposed

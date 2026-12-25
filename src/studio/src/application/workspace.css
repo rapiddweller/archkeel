@@ -33,6 +33,7 @@
   position: absolute; bottom: calc(100% + 10px); left: 0; width: min(320px,74vw); display: grid; gap: 10px; padding: 14px;
   background: var(--studio-panel); border: 1px solid var(--studio-line); border-radius: 8px; box-shadow: var(--studio-lift);
 }
+#draft-contract ul { max-height: 40vh; overflow: auto; margin: 0; padding-inline-start: 18px; overflow-wrap: anywhere; }
 .studio-footer { display: none; }
 .studio-main #architecture-notice { order: 3; margin: 0; padding-block: 0; background: var(--studio-sub); font-size: 11px; }
 .studio-coverage { padding: 3px 0; }

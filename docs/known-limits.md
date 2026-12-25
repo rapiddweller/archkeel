@@ -214,10 +214,16 @@ See the [CLI reference](reference.md) for current commands and baselines.
 - The core decides on Windows since AD-442, and the installed Windows wheel must equal the core of
   the checkout. A release from `main` is open (AD-476): it publishes the sdist and the six platform
   wheels that Full builds and runs. The Windows wheel writes no report file (see `report --output`).
-- `init` drafts Cargo workspaces and Python projects: `archkeel.toml` and, through the Core's one
-  writer, a root and one component for each crate or physical package directory. Each decision is a
-  `TODO`. Nothing is authorized. TypeScript, Dart, and single-crate Rust layouts remain refused by
-  name.
+- `init`, `contract_draft` in MCP and **Draft a contract** in Studio write a root and one component
+  for each crate, package or measured folder. Each decision is a `TODO`. Nothing is authorized.
+  A folder is a proposal: it does not prove a responsibility.
+- A draft names no dependency. After the first verdict, `archkeel init --from-snapshot` writes the
+  measured dependencies as proposals. MCP and Studio show them, but cannot create them yet.
+- With `--area`, `init` drafts Python and Rust areas only. A repository with several projects gets a
+  draft, but its root gives no verdict until `scan` selects one project.
+- `init` reads the manifests of a Cargo workspace or Python project. MCP and Studio read the
+  measured folders. The components can differ when a workspace member holds no source file, or when
+  a Python repository has several packages.
 - `studio` opens the local Explorer. Existing scripts can use `explore`. Removed 4.0.1 commands
   and options (`check`, `--baseline`, `--write-baseline`, `--against`, `--amendment`, `--only`,
   `--input`, `--write-graph`) fail as unknown arguments (`invalid_input`, exit 2; see

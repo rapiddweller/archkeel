@@ -54,6 +54,7 @@
         {"name": "read_component_imports", "binding": "archkeel.explorer.records.rows:read_component_imports"},
         {"name": "read_component_grants", "binding": "archkeel.explorer.records.rows:read_component_grants"},
         {"name": "read_discovery_facts", "binding": "archkeel.explorer.records.rows:read_discovery_facts"},
+        {"name": "read_measured_modules", "binding": "archkeel.explorer.records.rows:read_measured_modules"},
         {"name": "containing_module", "binding": "archkeel.explorer.records.rows:containing_module"},
         {"name": "declared_docs", "binding": "archkeel.explorer.records.rows:declared_docs"},
         {"name": "endpoint", "binding": "archkeel.explorer.records.rows:endpoint"},
@@ -109,6 +110,16 @@
         {"name": "route_complete", "type": "bool"},
         {"name": "last_hop", "type": {"optional":"text"}},
         {"name": "evidence", "type": {"list":"text"}}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "MeasuredModule",
+      "binding": "archkeel.explorer.records.rows:MeasuredModule",
+      "fields": [
+        {"name": "name", "type": "text"},
+        {"name": "path", "type": "text"},
+        {"name": "language", "type": "text"}
       ]
     },
     {
