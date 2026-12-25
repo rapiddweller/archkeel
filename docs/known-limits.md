@@ -959,6 +959,9 @@ a condition (`cfg`) can change gives no verdict. A `requires` entry for the targ
 and `interface_boundary` stays UNKNOWN
 ([AD-3426](architecture/decisions/ad-3426-one-path-for-the-compiler-evidence-of-a-rust-scan.md)).
 A path that a file writes first in one of these places and later in plain code also gives no verdict.
+A path into another crate gives a verdict only as a `use` path or a `::` path, from edition 2018 on, and only when neither
+the file nor the crate root declares or imports its first name. A conditional crate attribute such as
+`#![cfg_attr(docsrs, feature(doc_cfg))]` removes the proof for its file.
 
 Explorer resolves direct calls between unconditional module functions in the
 same crate target, including proven relative module paths. It can also

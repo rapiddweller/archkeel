@@ -4,7 +4,8 @@
 
 //! The written paths that name their module without a compiler.
 
-use super::state::Index;
+use super::state::{Frame, Index};
+use crate::resolve::{classify, Found, Named};
 use crate::scan::{Reference, Via};
 
 impl Index<'_> {
@@ -35,13 +36,7 @@ impl Index<'_> {
                 from.module.target.clone()
             }
             (first, _) if first == "self" || first == "super" => from.lexical_at(&reference.scope),
-            // Another crate. Rust prefers a module of that name, which a glob or a macro can bring.
-            (_, rest) if from.module.target != to.module.target => {
-                let scan = &from.module.scan;
-                let unread = scan.module_macros || scan.body_macros || !scan.includes.is_empty();
-                if !reference.absolute && (unread || from.globs().next().is_some()) {
-                    return None;
-                }
+            (first, rest) if self.names_dependency(from, reference, first, to) => {
                 names = rest;
                 to.module.target.clone()
             }
@@ -59,5 +54,38 @@ impl Index<'_> {
         }
         let below = at.strip_prefix(target)?;
         (below.is_empty() || below.starts_with('.')).then_some(true)
+    }
+
+    /// Whether `first` can only mean the crate of `to`, a dependency of `from`.
+    ///
+    /// From edition 2018 on, a `use` path or a `::` path takes the dependency unless the file
+    /// declares the name, or an `extern crate` of the crate root does. A glob, a macro or an
+    /// `include!` that brings the same name is a compile error there, and a generic parameter
+    /// cannot start such a path.
+    fn names_dependency(
+        &self,
+        from: &Frame<'_>,
+        reference: &Reference,
+        first: &str,
+        to: &Frame<'_>,
+    ) -> bool {
+        let krate = from.krate();
+        let imported = matches!(reference.via, Via::Use { .. } | Via::Glob { .. });
+        let Some(root) = self.frame(&from.module.target) else {
+            return false;
+        };
+        if !(imported || reference.absolute)
+            || !krate.manifest.has_extern_prelude()
+            || root.module.scan.names.contains(first)
+            || to.krate().manifest.lib_name.is_some()
+        {
+            return false;
+        }
+        let Some(Found::Edge(Named::Package { written, .. })) =
+            classify(first, krate, &from.module.scan.names, false)
+        else {
+            return false;
+        };
+        matches!(self.workspace().member_of(krate, &written), Ok(Some(member)) if member.module == to.module.target)
     }
 }
