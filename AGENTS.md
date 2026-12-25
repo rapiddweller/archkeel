@@ -93,7 +93,7 @@ Before you change code, answer these questions in your report:
    information integrity, extensibility, simplicity)?
 
 - Fix the cause in the owning module. Do not fix the symptom downstream.
-- Do not bypass a responsibility boundary. No second resolution, no duplicated decision logic, no parallel source of truth.
+- Do not bypass a responsibility boundary. No second resolution, no duplicated decision logic, no parallel source of truth. Keep language work in its collector.
 - Add no wrapper, adapter, special path or fallback without a proven need.
 - Do not weaken validation, coverage, contracts or tests.
 - Do not create an artificial data structure only so that a view can show something.
