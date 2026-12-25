@@ -35,6 +35,9 @@ call open only if the receiver class (from `ty_ide::goto_type_definition`) or a 
 
 A write with a computed name does not close the link. `__new__`, `__getattr__`, `__setattr__` and
 `__init_subclass__` do not close it either (#2933).
+The same check covers a nested class that a method names through its own object (`self.Inner()`).
+It does not cover a nested class that a call names through the class (`Box.Inner()`, `cls.Inner()`,
+`type(self).Inner()`) or through another object (`x.Inner()`): these calls link to the written class.
 `ty` can give the constructor of a nested class next to the class (`self.Inner()`). Link the class only,
 as for a call of a plain class name (#3108). A decorator of the class does not change this.
 

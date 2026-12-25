@@ -27,7 +27,7 @@ use ty_text_size::TextSize as TyTextSize;
 use super::declared::found::{CallIndex, NavigationSite};
 use crate::module::{EvidenceMap, Module};
 use crate::requirement::Prepared;
-use checks::{ClassChecks, Decls, SpanKey};
+use checks::{ClassChecks, Decls, SelfParam, SpanKey};
 use sites::{call_sites, ReceiverKind, ReceiverSite};
 
 /// Pinned `ty` producer identifier (`ty` 1.5.0 / `ruff` `650cd513d4cb`).
@@ -205,6 +205,14 @@ fn receiver_permits(
         {
             &function.qualified_name
         }
+        // An object can replace a nested class (`self.Inner = other`). Its class keeps the own one.
+        SymbolFact::Class(_) => {
+            return receiver.is_none_or(|recv| {
+                self_param(ctx, file, recv)
+                    .filter(|own| own.is_object)
+                    .is_none_or(|own| ctx.class_checks.permits(own.class, &recv.method))
+            });
+        }
         _ => return true,
     };
     receiver_method_permitted(ctx, file, (rel, call_start), receiver, member).is_some()
@@ -260,22 +268,27 @@ fn receiver_method_permitted(
     // `ty` models unannotated `self`/`cls` as a synthesized `Self` `TypeVar` with no
     // `TypeDefinition`, so `goto_type_definition` returns empty targets; prove it is an
     // unshadowed method receiver parameter before checking its owning class.
+    let own = self_param(ctx, file, recv)?;
+    ctx.class_checks
+        .permits(own.class, &recv.method)
+        .then_some(())
+}
+
+/// The method parameter that is the only declaration of the receiver name.
+fn self_param<'a>(
+    ctx: &CollectContext<'a>,
+    file: File,
+    recv: &ReceiverSite,
+) -> Option<SelfParam<&'a str>> {
     if !matches!(recv.kind, ReceiverKind::Name) {
         return None;
     }
-    let def_found = goto_definition(ctx.db, program_file, TyTextSize::new(recv.offset))?;
-    let mut defs = (&def_found.value).into_iter();
-    let single = defs.next()?;
-    if defs.next().is_some() {
-        return None;
-    }
-    let (def_rel, def_start, def_end) = target_span(ctx.db, ctx.root, single)?;
-    let class_id = ctx
-        .class_checks
-        .self_param_class(def_rel, def_start, def_end)?;
+    let program_file = ctx.db.program_file(file);
+    let found = goto_definition(ctx.db, program_file, TyTextSize::new(recv.offset))?;
+    let mut defs = (&found.value).into_iter();
+    let single = defs.next().filter(|_| defs.next().is_none())?;
     ctx.class_checks
-        .permits(class_id, &recv.method)
-        .then_some(())
+        .self_param(target_span(ctx.db, ctx.root, single)?)
 }
 
 fn push_candidate(
