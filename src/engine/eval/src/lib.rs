@@ -256,7 +256,7 @@ pub fn evaluate_verification<'m>(request: VerificationRequest<'m, '_>) -> RunRow
         }
         Err((reason, Some((contract, sizes)))) => selection::binding_written(contract)
             .map(|rule| {
-                let found = without_model(rule, sizes);
+                let found = without_model(rule, sizes.get(head_of(rule).id().as_text()));
                 let evidence = decide::RuleEvidence::default();
                 decide::decide(Err(reason), rule, found, tree_hold, None, root, evidence)
             })
@@ -281,12 +281,10 @@ pub fn evaluate_verification<'m>(request: VerificationRequest<'m, '_>) -> RunRow
 /// The findings that need no model. Only the file sizes exist without one.
 fn without_model(
     rule: &Rule,
-    sizes: &archkeel_facts::data::file_sizes::FileSizeInventory,
+    sizes: Option<&archkeel_facts::data::file_sizes::FileSizes>,
 ) -> violation::Check {
     match rule {
-        Rule::Limit(spec) => {
-            limit_check::assess(spec, sizes.get(spec.head().id().as_text()), None).into()
-        }
+        Rule::Limit(spec) => limit_check::assess(spec, sizes, None).into(),
         // Without a model there are no facts that these kinds can judge.
         Rule::ForbiddenDependency(_)
         | Rule::ForbiddenConstruct(_)
