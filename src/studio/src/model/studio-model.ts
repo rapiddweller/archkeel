@@ -1,4 +1,5 @@
 import type { DeclaredUml, MapCoverage, MapMetric, MapEdge as GeneratedMapEdge, MapResponse as GeneratedMapResponse, RelationOrigin } from "./map-page.js";
+import type { NavigationBinding } from "./navigation-binding.js";
 import type { TypeShape } from "./type-shape.js";
 
 export type JsonValue = string | number | boolean | null | readonly JsonValue[] | { readonly [key: string]: JsonValue };
@@ -110,7 +111,7 @@ export interface StudioEdge {
   evidence_class?: string;
   source_file?: { kind: "observed"; id: string } | { kind: "not_observed" | "ambiguous" };
   binding_import_id?: string | null;
-  binding?: string | { kind: "module" } | { kind: "import"; import_id: string } | { kind: "receiver"; class_id: string };
+  binding?: string | NavigationBinding;
   trust?: "linked" | "unverified";
   reexport_chain?: string[];
   route_complete?: boolean;

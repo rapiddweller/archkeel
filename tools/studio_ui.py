@@ -41,6 +41,7 @@ def generator_inputs() -> list[Path]:
     """The schemas and the generators of the generated modules: a change makes the assets stale."""
     return [
         ROOT / "schema/studio-map-page.schema.json",
+        ROOT / "schema/archkeel-core-frame-2.schema.json",
         ROOT / "schema/archkeel-contract-6.schema.json",
         STUDIO / "generate-schema.mjs",
         STUDIO / "generate-contract.mjs",
@@ -57,6 +58,8 @@ def generated_outputs() -> list[Path]:
         STUDIO / "src/design-interface/contract-6.ts",
         STUDIO / "src/design-interface/contract-validate.ts",
         STUDIO / "src/model/writer-edit.ts",
+        STUDIO / "src/model/navigation-binding.ts",
+        STUDIO / "src/api/navigation-binding-validate.ts",
     ]
 
 
@@ -115,15 +118,16 @@ def _write_licenses(output: Path, metafile: Path) -> None:
     (output / LICENSES).write_text("\n\n".join(notices) + "\n", encoding="utf-8", newline="\n")
 
 
-def generate_schema_files(node: str, types: Path, validator: Path) -> None:
-    """Write the map types and validator from the one schema (AD-3419)."""
+def generate_schema_files(node: str, schema: str, types: Path, validator: Path, *part: str) -> None:
+    """Write the types and validator of one schema, or of its definition `part` (AD-3419)."""
     subprocess.run(
         [
             node,
             str(STUDIO / "generate-schema.mjs"),
-            str(ROOT / "schema/studio-map-page.schema.json"),
+            str(ROOT / "schema" / schema),
             str(types),
             str(validator),
+            *part,
         ],
         cwd=STUDIO,
         check=True,
@@ -181,9 +185,13 @@ def generate_writer_edits(output: Path) -> None:
 
 def generate_into(node: str, targets: list[Path]) -> None:
     """Write the generated modules; `targets` has the order of `generated_outputs`."""
-    map_types, map_validator, contract_types, contract_validator, edits = targets
+    map_types, map_validator, contract_types, contract_validator, edits, binding, binding_check = (
+        targets
+    )
     generate_writer_edits(edits)
-    generate_schema_files(node, map_types, map_validator)
+    generate_schema_files(node, "studio-map-page.schema.json", map_types, map_validator)
+    frame = "archkeel-core-frame-2.schema.json"
+    generate_schema_files(node, frame, binding, binding_check, "NavigationBinding")
     generate_contract_files(node, contract_types, contract_validator)
 
 
