@@ -267,3 +267,38 @@ fn a_link_outside_the_inventory_is_no_link_of_the_tree() {
     assert!(source.is_link("listed.py"));
     assert!(SourceTree::new(&tree.path()).is_link("ignored.py"));
 }
+
+// The name of the link decides, so a missing and an ignored target give one result (#3133).
+#[test]
+fn an_unlisted_link_can_be_a_directory_only_without_an_extension() {
+    let seen = |present: bool| {
+        let tree = Tree::new(&[("src/a.py", "")]);
+        for name in ["gen", "data.json", "notes.md", "mod.py"] {
+            if present {
+                std::fs::create_dir_all(tree.root.join("gen").join(name)).unwrap();
+            }
+            symlink(format!("../gen/{name}"), tree.root.join("src").join(name)).unwrap();
+        }
+        let listed = [
+            "src/a.py",
+            "src/gen",
+            "src/data.json",
+            "src/notes.md",
+            "src/mod.py",
+        ];
+        let mut source_tree = scoped(&tree, &listed);
+        let entries = source_tree.entries("src");
+        assert_eq!(source_tree.entries("src/gen"), (Vec::new(), Vec::new()));
+        let mut links = source_tree.listing("src").unwrap();
+        links.retain(|(_, entry)| *entry == listing::Entry::Link { to_directory: true });
+        (entries, links)
+    };
+    let missing = seen(false);
+    assert_eq!(missing, seen(true));
+    assert_eq!(missing.0, (vec!["a.py".to_owned()], vec!["gen".to_owned()]));
+    let gen = (
+        "gen".to_owned(),
+        listing::Entry::Link { to_directory: true },
+    );
+    assert_eq!(missing.1, [gen]);
+}

@@ -16,11 +16,26 @@ use crate::pubspec::{self, Pubspec};
 
 /// The files that can change the package of a URI. The import survey names each one that the
 /// walk sees, because it resolves URIs from the root `pubspec.yaml` alone (AD-454).
-pub(crate) const PACKAGE_FILES: [&str; 4] = [
-    "pubspec.yaml",
-    "pubspec_overrides.yaml",
-    "package_config.json",
-    ".packages",
+pub(crate) const PACKAGE_FILES: [&str; 4] =
+    [PUBSPEC, PUBSPEC_OVERRIDES, BARE_CONFIG, LEGACY_CONFIG];
+
+const PUBSPEC: &str = "pubspec.yaml";
+const PUBSPEC_OVERRIDES: &str = "pubspec_overrides.yaml";
+const BARE_CONFIG: &str = "package_config.json";
+const LEGACY_CONFIG: &str = ".packages";
+pub(crate) const PUBSPEC_LOCK: &str = "pubspec.lock";
+/// The path of the package configuration below a package directory.
+pub(crate) const PACKAGE_CONFIG: &str = ".dart_tool/package_config.json";
+
+/// Each file that the survey looks up by name, beside a `pubspec.yaml` or a source file. Git often
+/// ignores these files, so the runner keys them and adds them to the read scope (#3013).
+pub const PACKAGE_INPUTS: &[&str] = &[
+    PUBSPEC,
+    PACKAGE_CONFIG,
+    PUBSPEC_OVERRIDES,
+    PUBSPEC_LOCK,
+    BARE_CONFIG,
+    LEGACY_CONFIG,
 ];
 
 /// One file or directory that the collector cannot read as a Dart source.
@@ -257,10 +272,6 @@ impl Walk<'_> {
                 self.file(root, &rel, entry);
             }
             _ if PACKAGE_FILES.contains(&name) => self.package_files.push(rel),
-            // The inventory does not list the target, so it can be a directory of sources (#3013).
-            Entry::Link { .. } if !self.source_tree.is_file(&rel) => {
-                self.problems.extend(excluded_or_link(&rel, name, entry));
-            }
             _ => {}
         }
         None

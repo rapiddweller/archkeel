@@ -53,11 +53,8 @@ pub fn scope_toolchain_identity<'a>(
     let profiles: BTreeSet<Profile> = parts.map(|part| part.profile).collect();
     let extras: BTreeMap<String, Option<String>> = profiles
         .iter()
-        .flat_map(|&profile| {
-            let input = registered(profile).extra_input;
-            let listed = inventory.entries.keys();
-            listed.filter_map(move |path| input.and_then(|input| input.beside(path)))
-        })
+        .filter_map(|&profile| registered(profile).extra_input)
+        .flat_map(|input| input.of(inventory.entries.keys()))
         .map(|path| {
             let state = inventory.state_of(&path).cloned();
             (path, state)

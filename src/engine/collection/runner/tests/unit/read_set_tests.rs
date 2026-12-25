@@ -49,9 +49,13 @@ fn a_producer_without_extra_inputs_reads_the_listing_without_a_copy() {
 }
 
 #[test]
-fn the_dart_scope_reads_the_ignored_package_configuration() {
+fn the_dart_scope_reads_the_ignored_package_files() {
     let mut expected = listing().paths().clone();
-    expected.insert(archkeel_dart_collector::PACKAGE_CONFIG.to_owned());
+    expected.extend(
+        archkeel_dart_collector::PACKAGE_INPUTS
+            .iter()
+            .map(|path| (*path).to_owned()),
+    );
     assert_eq!(
         read_scope(&listing(), Profile::Dart),
         ReadScope::Inventory(Arc::new(expected))

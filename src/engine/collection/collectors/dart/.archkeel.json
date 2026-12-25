@@ -155,9 +155,11 @@
   ],
   "constants": [
     {
-      "name": "PACKAGE_CONFIG",
-      "binding": "native.archkeel_dart_collector:PACKAGE_CONFIG",
-      "type": "text"
+      "name": "PACKAGE_INPUTS",
+      "binding": "native.archkeel_dart_collector:PACKAGE_INPUTS",
+      "type": {
+        "list": "text"
+      }
     },
     {
       "name": "TEST_FEATURES",

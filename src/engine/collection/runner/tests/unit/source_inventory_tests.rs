@@ -418,8 +418,18 @@ fn ignored_package_configs_bind_the_base_part_of_a_dart_scope() {
     let extras = [
         ".dart_tool/package_config.json",
         "pkg/.dart_tool/package_config.json",
+        "pubspec_overrides.yaml",
+        "pubspec.lock",
+        "package_config.json",
+        ".packages",
+        "pkg/pubspec_overrides.yaml",
     ];
-    assert_extra_inputs_bind_base("dart", ".dart_tool/", &listed, &extras);
+    assert_extra_inputs_bind_base(
+        "dart",
+        ".dart_tool/\npubspec_overrides.yaml\npubspec.lock\npackage_config.json\n.packages",
+        &listed,
+        &extras,
+    );
 }
 
 #[cfg(unix)]

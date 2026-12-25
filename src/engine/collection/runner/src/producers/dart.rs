@@ -28,10 +28,12 @@ impl Producer for Dart {
     type Prepared = ReadScope;
     const REGISTRATION: Registration = Registration {
         manifests: &[PUBSPEC],
-        // The survey reads the configuration that `pub get` writes (AD-454).
+        // The survey reads the package files, which Git often ignores (AD-454). Dart takes the first
+        // package configuration above a source file, so a nested one counts too.
         extra_input: Some(ExtraInput {
             next_to: PUBSPEC,
-            path: archkeel_dart_collector::PACKAGE_CONFIG,
+            above: Some("dart"),
+            paths: archkeel_dart_collector::PACKAGE_INPUTS,
         }),
         priority: 2,
         reads_inventory: true,

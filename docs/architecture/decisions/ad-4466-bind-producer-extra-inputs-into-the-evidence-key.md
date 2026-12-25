@@ -17,7 +17,7 @@ served a stale verdict.
 ## Decision
 
 - Each producer declares its extra input as data in its `Registration`
-  (`extra_input`): an `ExtraInput { next_to, path }`. Rust declares
+  (`extra_input`): an `ExtraInput { next_to, above, paths }`. Rust declares
   `Cargo.lock` next to `Cargo.toml`. Dart declares
   `.dart_tool/package_config.json` next to `pubspec.yaml`. The type
   belongs to the source inventory and names no language.
@@ -44,9 +44,20 @@ the meaning of that digest and an existing test expectation. Hashing
 them for every scope would change Python keys after a lock change. A
 second list of file names in Core would duplicate producer knowledge.
 
-An ignored file that no producer names stays outside the keys, also
-when a collector walk reads it. That is part 2 of #3013 and waits for
-an owner decision. The Dart survey only checks for the existence of a
+An ignored file that no producer names stays outside the keys. Part 2 of
+#3013 decides that a collector does not read such a file
+([AD-564](ad-564-a-gap-states-its-effect-and-holds-only-the-rules-that-read-it.md)).
+Python, Dart and the project detection follow this rule. The other
+collectors still read the whole tree until their step of #3013.
+Since that step, Dart declares each file that its survey looks up by
+name (`PACKAGE_INPUTS`): `pubspec.yaml`, `pubspec_overrides.yaml`,
+`pubspec.lock`, `package_config.json` and `.packages` too. It declares them
+next to `pubspec.yaml` and in each directory at or above a tracked `.dart`
+file (`above`). Dart searches from the directory of a script upwards and
+takes the first package configuration, so a nested ignored one can map a
+package into the scan. A nested `.dart_tool` without a configuration is a
+gap of a fresh scan and stays outside the keys; Dart resolves nothing
+from it. The Dart survey only checks for the existence of a
 configuration in a directory above a nested package that has no
 `pubspec.yaml`. These existence checks stay outside the keys.
 

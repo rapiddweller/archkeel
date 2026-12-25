@@ -31,7 +31,7 @@ pub(in crate::producers) fn identity(
     let manifests: BTreeMap<_, _> = inventory
         .entries
         .iter()
-        .filter(|(path, _)| CARGO_LOCK.beside(path).is_some())
+        .filter(|(path, _)| CARGO_LOCK.is_next_to(path))
         .collect();
     let inventory_version = (!manifests.is_empty()).then(|| {
         crate::cargo_metadata::cargo_version()
