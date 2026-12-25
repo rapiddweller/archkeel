@@ -183,6 +183,26 @@ fn evaluate_scanned(
         .collect()
 }
 
+/// The outcomes of the written rules that do not bind.
+fn written_observations<'m>(
+    model: &'m Model,
+    tree_hold: Option<&Reason>,
+    test_scope: Option<&Reason>,
+    approvals: &WindowApprovals,
+    scope: &proof::Scope,
+) -> Vec<EngineeringObservation<'m>> {
+    model
+        .contract()
+        .rules()
+        .iter()
+        .filter(|rule| !archkeel_contract::is_binding(rule))
+        .map(|rule| {
+            let (result, coverage) = outcome(rule, model, tree_hold, test_scope, approvals, scope);
+            EngineeringObservation::written(rule, result, coverage)
+        })
+        .collect()
+}
+
 /// Evaluate the checks requested for verification and retain their findings and holds.
 pub fn evaluate_verification<'m>(request: VerificationRequest<'m, '_>) -> RunRows<'m> {
     let VerificationRequest {
@@ -224,17 +244,7 @@ pub fn evaluate_verification<'m>(request: VerificationRequest<'m, '_>) -> RunRow
     }
     let engineering = match &derived {
         Ok((model, scope)) => {
-            let written = model
-                .contract()
-                .rules()
-                .iter()
-                .filter(|rule| !archkeel_contract::is_binding(rule))
-                .map(|rule| {
-                    let (result, coverage) =
-                        outcome(rule, model, tree_hold, test_scope, root, scope);
-                    EngineeringObservation::written(rule, result, coverage)
-                })
-                .collect();
+            let written = written_observations(model, tree_hold, test_scope, root, scope);
             Ok(engineering::observations(
                 model, scope, tree_hold, test_scope, written,
             ))
@@ -256,7 +266,26 @@ pub fn evaluate_verification<'m>(request: VerificationRequest<'m, '_>) -> RunRow
         }
         Err((reason, Some((contract, sizes)))) => selection::binding_written(contract)
             .map(|rule| {
-                let found = without_model(rule, sizes.get(head_of(rule).id().as_text()));
+                let found = match rule {
+                    Rule::Limit(spec) => {
+                        limit_check::assess(spec, sizes.get(spec.head().id().as_text()), None)
+                            .into()
+                    }
+                    // Without a model there are no facts that these kinds can judge.
+                    Rule::ForbiddenDependency(_)
+                    | Rule::ForbiddenConstruct(_)
+                    | Rule::ExternalDependencyScope(_)
+                    | Rule::CompleteAssignment(_)
+                    | Rule::RootLayout(_)
+                    | Rule::CompleteExternalScope(_)
+                    | Rule::CompleteRequires(_)
+                    | Rule::LayerOrder(_)
+                    | Rule::NoComponentCycles(_)
+                    | Rule::InterfaceBoundary(_)
+                    | Rule::SiblingIsolation(_)
+                    | Rule::UnusedPublic(_)
+                    | Rule::SignatureConformity(_) => violation::Check::default(),
+                };
                 let evidence = decide::RuleEvidence::default();
                 decide::decide(Err(reason), rule, found, tree_hold, None, root, evidence)
             })
@@ -275,30 +304,6 @@ pub fn evaluate_verification<'m>(request: VerificationRequest<'m, '_>) -> RunRow
         builtins,
         approvals,
         coverage,
-    }
-}
-
-/// The findings that need no model. Only the file sizes exist without one.
-fn without_model(
-    rule: &Rule,
-    sizes: Option<&archkeel_facts::data::file_sizes::FileSizes>,
-) -> violation::Check {
-    match rule {
-        Rule::Limit(spec) => limit_check::assess(spec, sizes, None).into(),
-        // Without a model there are no facts that these kinds can judge.
-        Rule::ForbiddenDependency(_)
-        | Rule::ForbiddenConstruct(_)
-        | Rule::ExternalDependencyScope(_)
-        | Rule::CompleteAssignment(_)
-        | Rule::RootLayout(_)
-        | Rule::CompleteExternalScope(_)
-        | Rule::CompleteRequires(_)
-        | Rule::LayerOrder(_)
-        | Rule::NoComponentCycles(_)
-        | Rule::InterfaceBoundary(_)
-        | Rule::SiblingIsolation(_)
-        | Rule::UnusedPublic(_)
-        | Rule::SignatureConformity(_) => violation::Check::default(),
     }
 }
 
