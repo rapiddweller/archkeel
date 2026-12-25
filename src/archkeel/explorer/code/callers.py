@@ -69,7 +69,7 @@ def read_callers(
         shown = sites[offset : offset + _PAGE]
         items = [_site(row, db, shown_page, source) for row in shown]
     end = offset + len(shown)
-    gaps = traced["gaps"]
+    gaps, coverage = traced["gaps"], record_object(traced["coverage"])
     if isinstance(gaps, list):
         gaps = [gap for gap in gaps if gap != _DEEPER]
     answer: Row = {
@@ -79,6 +79,8 @@ def read_callers(
         "total": len(sites),
         "next_cursor": f"{index}:{end}" if end < len(sites) else None,
         "gaps": gaps,
+        "limitations": coverage["call_coverage_limitations"],
+        "limitations_total": coverage["call_coverage_limitations_total"],
     }
     if not cursor:
         name = str(record_object(rows[0]["symbol"])["name"])

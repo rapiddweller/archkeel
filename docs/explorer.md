@@ -704,8 +704,9 @@ Use `check_index_coverage(paths=["src/app.py"], scopes=["tests"])` to check
 individual files and directories. Omit both filters to list the inventory.
 Check `status`, `reason`, `unlinked_calls`, `gap_count` and `unlocated_gaps`.
 In the call inventory, each entry in `call_coverage_limitations` gives the
-project part and the reason. Check `call_coverage_limitations_total` and
-`call_coverage_limitations_truncated` before using an empty list.
+project part and the reason. A part without linked calls comes first: its scan failed,
+or its collector does not link calls to their targets. `call_paths` shows no caller from that part.
+Check `call_coverage_limitations_total` and `call_coverage_limitations_truncated` before using an empty list.
 A file can have no definitions and still have a complete observation.
 Use `search_code(pattern="return ", file_pattern="*.py", context=2)` for
 case-sensitive text search. Set `regex=true` to use a regular expression.

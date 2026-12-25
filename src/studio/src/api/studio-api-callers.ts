@@ -10,6 +10,9 @@ export interface CallerSite {
 /** A written call with the same name and no known target. It is no proof of a caller. */
 export interface UnlinkedCall { id: string; path: string; line: number; expression: string; expression_cut: boolean; reason: string | null }
 
+/** Why calls of a part are missing. A part without linked calls comes first. */
+export interface CallLimitation { part: string | null; reason: string }
+
 export interface CallerList {
   state: "complete";
   index: string;
@@ -22,6 +25,8 @@ export interface CallerList {
   total: number;
   next_cursor: string | null;
   gaps: string[];
+  limitations: CallLimitation[];
+  limitations_total: number;
   unlinked: { total: number; truncated: boolean; items: UnlinkedCall[] } | null;
 }
 
@@ -39,6 +44,10 @@ function isSite(value: unknown): value is CallerSite {
 function isUnlinked(value: unknown): value is UnlinkedCall {
   return isRecord(value) && isText(value.id) && isText(value.path) && isLineNumber(value.line) &&
     isText(value.expression) && typeof value.expression_cut === "boolean" && isTextOrNull(value.reason);
+}
+
+function isLimitation(value: unknown): value is CallLimitation {
+  return isRecord(value) && isTextOrNull(value.part) && isText(value.reason);
 }
 
 function unlinkedCalls(value: unknown): CallerList["unlinked"] {
@@ -59,12 +68,14 @@ export function decodeCallers(value: unknown): Callers {
       const known = { state: "complete", index: value.index, snapshot: value.snapshot, checked_at: value.checked_at,
         changed: value.page_change !== null } as const;
       if (value.reason === "not_indexed") {
-        return { ...known, indexed: false, items: [], total: 0, next_cursor: null, gaps: [], unlinked: null };
+        return { ...known, indexed: false, items: [], total: 0, next_cursor: null, gaps: [],
+          limitations: [], limitations_total: 0, unlinked: null };
       }
       if (value.reason === null && Array.isArray(value.items) && value.items.every(isSite) && isCount(value.total) &&
-          isTextOrNull(value.next_cursor) && isStringList(value.gaps)) {
+          isTextOrNull(value.next_cursor) && isStringList(value.gaps) &&
+          Array.isArray(value.limitations) && value.limitations.every(isLimitation) && isCount(value.limitations_total)) {
         return { ...known, indexed: true, items: value.items, total: value.total, next_cursor: value.next_cursor,
-          gaps: value.gaps, unlinked: unlinkedCalls(value.unlinked) };
+          gaps: value.gaps, limitations: value.limitations, limitations_total: value.limitations_total, unlinked: unlinkedCalls(value.unlinked) };
       }
     }
   }
