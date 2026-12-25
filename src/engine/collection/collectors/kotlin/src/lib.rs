@@ -28,12 +28,16 @@ pub fn typed_reply(
 /// A written declaration with a name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Declaration {
-    /// Class, including enum and annotation classes.
+    /// Class, including annotation classes.
     Class,
+    /// Enum class.
+    Enum,
     /// Interface, including functional interfaces.
     Interface,
-    /// Named singleton.
+    /// Named singleton or companion. The name of an unnamed companion is its keyword.
     Object,
+    /// Secondary constructor. Its name is the keyword.
+    Constructor,
     /// Function, including nested functions.
     Function,
     /// Alias for a type.
@@ -75,6 +79,8 @@ pub struct Site {
     pub span: Range<usize>,
     /// Index of the closest recorded enclosing declaration, if present.
     pub enclosing: Option<usize>,
+    /// A definition written directly in the body of the enclosing declaration.
+    pub member: bool,
     /// The observation.
     pub syntax: Syntax,
 }
@@ -107,12 +113,15 @@ pub fn collect(source: &str) -> Result<Vec<Site>, Failure> {
         let node = cursor.node();
         if let Some(syntax) = observe(node) {
             let enclosing = owners.last().map(|&(_, index)| index);
-            if matches!(syntax, Syntax::Definition(..)) {
+            let definition = matches!(syntax, Syntax::Definition(..));
+            let member = definition && owners.last().is_some_and(|&(id, _)| in_body(node, id));
+            if definition {
                 owners.push((node.id(), sites.len()));
             }
             sites.push(Site {
                 span: node.byte_range(),
                 enclosing,
+                member,
                 syntax,
             });
         }
@@ -142,6 +151,43 @@ fn child<'tree>(node: Node<'tree>, kind: &str) -> Option<Node<'tree>> {
         .children(&mut cursor)
         .find(|child| child.kind() == kind);
     found
+}
+
+// An initializer, a delegate or an argument can also hold declarations, but no members.
+fn in_body(node: Node<'_>, owner: usize) -> bool {
+    let Some(body) = node.parent() else {
+        return false;
+    };
+    let between: &[&str] = match body.kind() {
+        "class_body" | "enum_class_body" => &[],
+        // The grammar reads the class body in `class A : B by b() { }` as a lambda of the call.
+        "lambda_literal" => &[
+            "annotated_lambda",
+            "call_expression",
+            "explicit_delegation",
+            "delegation_specifier",
+            "delegation_specifiers",
+        ],
+        _ => return false,
+    };
+    between
+        .iter()
+        .try_fold(body.parent(), |holder, kind| {
+            let holder = holder.filter(|holder| holder.kind() == *kind)?;
+            Some(holder.parent())
+        })
+        .flatten()
+        .is_some_and(|holder| holder.id() == owner)
+}
+
+fn is_enum(node: Node<'_>) -> bool {
+    child(node, "modifiers").is_some_and(|modifiers| {
+        let mut cursor = modifiers.walk();
+        let found = modifiers
+            .children(&mut cursor)
+            .any(|modifier| child(modifier, "enum").is_some());
+        found
+    })
 }
 
 // The grammar puts a prefix operator on the first name of a callee: `!a.b()` (#3015).
@@ -212,14 +258,20 @@ fn observe(node: Node<'_>) -> Option<Syntax> {
         "class_declaration" => {
             let kind = if child(node, "interface").is_some() {
                 Declaration::Interface
+            } else if is_enum(node) {
+                Declaration::Enum
             } else {
                 Declaration::Class
             };
             (kind, node.child_by_field_name("name"))
         }
-        "object_declaration" | "companion_object" => {
-            (Declaration::Object, node.child_by_field_name("name"))
-        }
+        "object_declaration" => (Declaration::Object, node.child_by_field_name("name")),
+        "companion_object" => (
+            Declaration::Object,
+            node.child_by_field_name("name")
+                .or_else(|| child(node, "companion")),
+        ),
+        "secondary_constructor" => (Declaration::Constructor, child(node, "constructor")),
         "function_declaration" => (Declaration::Function, node.child_by_field_name("name")),
         "type_alias" => (Declaration::TypeAlias, node.child_by_field_name("type")),
         "class_parameter" if child(node, "val").is_some() || child(node, "var").is_some() => {
@@ -239,12 +291,14 @@ fn observe(node: Node<'_>) -> Option<Syntax> {
     )
 }
 
-// A call in a property belongs to the function around the property.
+// A call in a property belongs to the function or constructor around the property.
 fn caller(sites: &[Site], mut enclosing: Option<usize>) -> Option<Range<usize>> {
     while let Some(site) = enclosing.and_then(|index| sites.get(index)) {
         match &site.syntax {
             Syntax::Definition(Declaration::Property, _) => enclosing = site.enclosing,
-            Syntax::Definition(Declaration::Function, name) => return Some(name.clone()),
+            Syntax::Definition(Declaration::Function | Declaration::Constructor, name) => {
+                return Some(name.clone())
+            }
             _ => break,
         }
     }
@@ -254,9 +308,10 @@ fn caller(sites: &[Site], mut enclosing: Option<usize>) -> Option<Range<usize>> 
 fn declarations(source: &str) -> Result<Vec<Item>, String> {
     let sites = collect(source).map_err(|error| format!("Kotlin parser: {error:?}"))?;
     let mut result = Vec::new();
-    // An unnamed companion has no owner index. Its members cannot belong to the outer class.
     let mut gap_end = 0;
-    for site in &sites {
+    // The name of each published type, by site.
+    let mut types = vec![None; sites.len()];
+    for (index, site) in sites.iter().enumerate() {
         let (kind, name) = match &site.syntax {
             Syntax::Gap => {
                 gap_end = gap_end.max(site.span.end);
@@ -277,33 +332,38 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
         if site.span.start < gap_end {
             continue;
         }
-        result.push(match (kind, site.enclosing) {
-            (Declaration::Class, None) => Item::Class {
-                name,
-                kind: ClassKind::Class,
-                owner: None,
-            },
-            (Declaration::Function, None) => Item::Function(name),
-            (Declaration::Function, Some(index)) => match sites.get(index) {
-                Some(Site {
-                    enclosing: None,
-                    syntax: Syntax::Definition(Declaration::Class, owner),
-                    ..
-                }) => Item::Method {
-                    name,
-                    owner: owner.clone(),
-                },
-                _ => Item::Gap(name),
-            },
-            (Declaration::Class, Some(_))
-            | (
-                Declaration::Interface
-                | Declaration::Object
-                | Declaration::TypeAlias
-                | Declaration::Property
-                | Declaration::EnumEntry,
-                _,
-            ) => Item::Gap(name),
+        let owner: Option<Range<usize>> = site
+            .enclosing
+            .filter(|_| site.member)
+            .and_then(|index| types[index].clone());
+        let class = match kind {
+            Declaration::Class | Declaration::Object => ClassKind::Class,
+            Declaration::Interface => ClassKind::Protocol,
+            Declaration::Enum => ClassKind::Enum,
+            Declaration::Function | Declaration::Constructor => {
+                let constructor = kind == Declaration::Constructor;
+                result.push(match (owner, site.enclosing) {
+                    (Some(owner), _) if constructor => Item::Constructor { name, owner },
+                    (Some(owner), _) => Item::Method { name, owner },
+                    (None, None) if !constructor => Item::Function(name),
+                    _ => Item::Gap(name),
+                });
+                continue;
+            }
+            Declaration::TypeAlias | Declaration::Property | Declaration::EnumEntry => {
+                result.push(Item::Gap(name));
+                continue;
+            }
+        };
+        if owner.is_none() && site.enclosing.is_some() {
+            result.push(Item::Gap(name));
+            continue;
+        }
+        types[index] = Some(name.clone());
+        result.push(Item::Class {
+            name,
+            kind: class,
+            owner,
         });
     }
     Ok(result)

@@ -55,8 +55,7 @@ Base from 0.58 s and 410 MiB to 1.07 s and 920 MiB.
 
 - Java method references and enum constants with arguments are not calls.
 - Calls in a Java field, an initializer block, an anonymous class or a local class belong to the module.
-- Calls in a Kotlin secondary constructor, `init` block, getter or local function also belong
-  to the module.
+- Calls in a Kotlin `init` block, getter or local function also belong to the module.
 - An explicit Java method type argument stays in the callee (`x.<T>f`). The callee is one
   written range.
 - A Kotlin annotation with arguments is a written constructor invocation, so it is a call.
@@ -94,3 +93,28 @@ types. No recorded reason excluded them.
 
 No rule for Java reads a symbol: Admission accepts only file limits and direct module bans. A new
 definition changes no verdict. `tests/test_cli_java_definitions.py` holds the counter-examples.
+
+## Amendment: publish each named Kotlin definition
+
+**Status.** Proposal (#3098). It applies the Java amendment to the Kotlin forms.
+
+| Written form | Published as |
+|---|---|
+| class, annotation class, object, companion object | class, kind `class` |
+| interface, functional interface | class, kind `protocol` |
+| enum class | class, kind `enum` |
+| function or extension function at the top level | function |
+| function or extension function in a type | method |
+| secondary constructor | method, method kind `constructor` |
+
+- An unnamed companion and a secondary constructor have no written name. Their name is the keyword,
+  `companion` or `constructor`.
+- Properties, enum entries, type aliases and primary constructors are not published. The first three
+  keep their coverage gap. A primary constructor is part of the header of its class.
+- Local and anonymous code keeps its gap, also in an initializer or an argument of the header.
+- Some valid Kotlin files give a parser error over most of a class. Its definitions there stay open.
+  kotlinpoet `794a139e` has five such files. They hold 240 of the 1,009 definitions that the parser
+  of the Kotlin compiler finds.
+
+No rule for Kotlin reads a symbol or an import: Admission accepts only file limits.
+`tests/test_cli_kotlin_definitions.py` holds the checks.
