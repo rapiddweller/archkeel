@@ -336,6 +336,23 @@ def read_definitions(db: sqlite3.Connection, query: DefinitionQuery) -> Definiti
     }
 
 
+def defines(db: sqlite3.Connection, query: DefinitionQuery) -> bool:
+    """Whether a definition has exactly the searched name, in the searched file if one is given.
+
+    A published name holds its owners (`p.Order.run`) and can end with a place (`run [3:9]`).
+    """
+    return (
+        db.execute(
+            f"WITH {ALL_ELEMENTS_CTE} SELECT 1 FROM all_el WHERE {LOCATED_DEFINITION} "
+            "AND instr('.'||name||' [', '.'||:text||' [')>0 AND (:file IS NULL OR "
+            "coalesce(loc_path, json_extract(body,'$.declaration_evidence[0].path'))=:file) "
+            "LIMIT 1",
+            {"text": query.text, "file": query.file},
+        ).fetchone()
+        is not None
+    )
+
+
 def _connector_bindings(db: sqlite3.Connection) -> dict[str, tuple[str, str]]:
     """Compare only Core-measured deployments. Do not bind a deployment in the shell."""
     return {
