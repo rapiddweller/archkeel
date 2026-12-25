@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: MIT
 """Publish written JVM calls as observations that change no verdict.
 
-A Java call links only when its written names select one declaration (AD-4465).
+A Java call links only when its written names select one declaration (AD-4465). An edit inside a
+body names its method.
 """
 
 import json
@@ -129,3 +130,40 @@ def test_written_calls_link_only_by_written_names_and_change_no_verdict(
             # The link names its written place: the type `Order` of the field `next` at line 3.
             assert step["binding"]["kind"] == "written_name", step
             assert [place["line"] for place in step["written_place"]] == [3], step
+
+
+EDITED = {
+    "java": (
+        "class Order {\n@Deprecated\nvoid run() {\n  int a = 1;\n}\n\nvoid go() {\n  run();\n}\n}",
+        ("int a = 1;", "int a = 2;"),
+    ),
+    "kotlin": (
+        "class Order {\nfun run() {\n  val a = 1\n}\n\nfun go() =\n  run()\n}\n"
+        "fun top() {\n  Order()\n}",
+        ("val a = 1", "val a = 2"),
+    ),
+}
+
+
+@pytest.mark.parametrize("language", ["java", "kotlin"])
+def test_an_edit_inside_a_body_names_its_method(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, language: str
+) -> None:
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    root = tmp_path / "calls"
+    text, edit = EDITED[language]
+    project(root, language, text)
+    (path,) = (root / "src").iterdir()
+    path.write_text(path.read_text().replace(*edit))
+    with ExitStack() as lease:
+        api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
+        impact = api.change_impact(mode="local")
+        named = {
+            (r["symbol"]["name"].rpartition(".")[2], r["role"])
+            for r in impact["items"]
+            if "symbol" in r
+        }
+        # Java links `run()` in the same type. No step reads a Kotlin call.
+        callers = {("go", "caller")} if language == "java" else set()
+        assert named == {("run", "seed")} | callers, impact["items"]
+        assert "changes_outside_recorded_definitions" not in str(impact)

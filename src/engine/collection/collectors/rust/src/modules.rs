@@ -21,6 +21,7 @@ use crate::resolve::classify;
 use crate::scan::Reference;
 use alias::Aliases;
 mod alias;
+mod certain;
 mod climb;
 mod filled;
 mod outcome;

@@ -394,6 +394,39 @@ def test_a_navigation_limitation_reaches_the_answer(native_schemas):
     assert "partial_or_unknown_call_coverage" in answer["gaps"]
 
 
+def test_a_part_without_call_evidence_comes_first_and_makes_the_coverage_partial(native_schemas):
+    db = _gap_snapshot(native_schemas, 4)
+    recorded = [{"part": "shell", "reason": "a type alias names itself"}] * 60
+    db.execute(
+        "UPDATE code.code_coverage SET call_coverage_partial=0,call_coverage_limitations_json=?",
+        (json.dumps(recorded),),
+    )
+    limit = "web/tsconfig.json: provider_output_limit: excessive TypeScript output"
+    db.executemany(
+        "INSERT INTO code.code_file_gap(seq,part,kind,reason,body) VALUES (?,?,?,?,'{}')",
+        [
+            *((n, "shell", "collection_gap", "x" * 90) for n in range(40)),
+            (40, "web", "project_gap", limit),
+            (41, "tools", "project_gap", "y" * 4096),
+        ],
+    )
+    db.execute(
+        "INSERT INTO code.code_file(path,part,status,source_calls_state) "
+        "VALUES ('a.dart','app','partial','unsupported'),('b.dart','app','partial','unsupported')"
+    )
+    answer = paths(db, symbol=_RUN)
+    db.close()
+    coverage = answer["coverage"]
+    web, tools, app, *rest = coverage["call_coverage_limitations"]
+    assert web == {"part": "web", "reason": limit}
+    assert tools == {"part": "tools", "reason": "y" * 300 + "…"}
+    reason = "the collector does not link calls to their targets: unsupported"
+    assert app == {"part": "app", "reason": reason}
+    assert rest and coverage["call_coverage_limitations_total"] == 63
+    assert coverage["call_coverage_limitations_truncated"] is True
+    assert "partial_or_unknown_call_coverage" in answer["gaps"]
+
+
 def test_an_omitted_navigation_reason_still_counts(native_schemas):
     db = _gap_snapshot(native_schemas, 4)
     db.execute(

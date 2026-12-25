@@ -109,7 +109,7 @@
         {"type": "Declared", "members": ["module", "package", "name", "qualified_name", "parent", "lexical_parent_id", "unique", "visibility"]},
         {"type": "VisibilityDetail", "projection": true},
         {"type": "ClassData", "members": ["declared", "source_file", "class_header_static", "source_member_binding_static", "member_inventories"]},
-        {"type": "CallableData", "members": ["declared", "source_file", "symbol_category", "is_test"]},
+        {"type": "CallableData", "members": ["declared", "source_file", "symbol_category", "is_test", "body_end_line"]},
         {"type": "MemberKind", "members": ["Attribute", "Method"]},
         {"type": "InventoryStatus", "members": ["Partial"]},
         {"type": "SymbolCategory", "members": ["Method"]},

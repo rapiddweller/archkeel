@@ -203,7 +203,8 @@ report adds that place to the evidence of the link. `call_paths` shows it as `wr
   another root. Inside one root, main and test code never share a package: a test directory or a
   module directory below the root is part of the module name, and a root inside a test directory
   holds only test code.
-- Accepted loss (owner, 2026-12-25): a test class that extends a main class of its package without
+- Accepted loss (decided by the lead on 2026-12-25 by the owner's step-back rule, which counts
+  the correct links of a project in total): a test class that extends a main class of its package without
   an import has an undecided supertype, so each call in it stays open. Against main `c9d8b94510`,
   1 test site in jsoup and 197 in `rd-lib-common` that main linked stay open (M); javac did not
   check the test calls. In total the step links more: main code 1,170 against 677 sites in jsoup and
@@ -231,3 +232,30 @@ report adds that place to the evidence of the link. `call_paths` shows it as `wr
   - a call writes type arguments, `new A.B()` or an anonymous class: "this form of call is not read".
 - The link states the declared target, not the runtime target. An override in a subtype is not a
   second link.
+
+## Amendment: record the end of each callable
+
+**Status.** Accepted. Owner order of 25 December 2026, 15:05: record where a method ends, in the
+existing field.
+
+**Reason.** `change_impact` compares the changed lines with the lines of each definition. A Java or
+Kotlin definition held only the line of its name. So an edit inside a method named no method, and the
+answer was "file modified".
+
+**Decision.** The Java and Kotlin collectors report the offset after each method, constructor and
+top-level function. The inventory writes its line into the existing field `body_end_line`, as the
+TypeScript and Rust collectors do. A callable on one line keeps the field empty.
+
+- The store format does not change. The value of the field in the Base store and in the code store
+  changes. No rule reads the field, so no verdict changes.
+- A line inside a local or anonymous type belongs to the method around it.
+- `compare_graphs` compares a digest of the lines of each definition. For Java and Kotlin it now
+  covers the whole body, not only the line of the name.
+- Limit: a definition starts at the line of its name. An edit of an annotation, a modifier or a
+  return type on a line before the name stays `changes_outside_recorded_definitions`.
+- Limit: without its closing brace, a method can also cover the next method. Then an edit in the
+  second method names the first. The file has a parser gap.
+- Limit: a field, a property and an initializer block have no definition of their own.
+
+**Checks.** `tests/test_cli_jvm_written_calls.py`: an edit inside a body names its method, and for
+Java also its caller. The unit tests of both collectors compare the source text up to each end.

@@ -955,6 +955,14 @@ destructor and receiver gap stays and the scan names the cause `type reach not a
 permission, the build of the scanned repository runs without a sandbox: allow it only for a repository that you trust
 (#1999).
 
+Without compiler facts, a written import can give FAIL and never PASS. An import that a macro, a re-export or
+a condition (`cfg`) can change gives no verdict. A `requires` entry for the target also leaves the decision open,
+and `interface_boundary` stays UNKNOWN
+([AD-3426](architecture/decisions/ad-3426-one-path-for-the-compiler-evidence-of-a-rust-scan.md)).
+A path that a file writes first in one of these places and later in plain code also gives no verdict.
+A path into another crate gives no verdict: only a path that starts with `crate`, `self` or `super` can give FAIL.
+A conditional crate attribute such as `#![cfg_attr(docsrs, feature(doc_cfg))]` removes the proof for its file.
+
 Explorer resolves direct calls between unconditional module functions in the
 same crate target, including proven relative module paths. It can also
 resolve a plain call on `self` when both methods share a proven inherent

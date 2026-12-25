@@ -156,7 +156,7 @@ fn text_catalog_states_the_dependency_conditions() {
     for condition in [
         "typescript without target_symbol",
         "dart without target_symbol",
-        "rust with compiler facts configured",
+        "rust PASS only with compiler facts",
         "java direct module imports only",
     ] {
         assert!(row.contains(condition), "{row}");

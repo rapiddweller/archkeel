@@ -68,6 +68,7 @@ pub(crate) fn scan_sources(
             derives: Vec::new(),
             out: Scan {
                 tally: Tally::of(&file, scope),
+                plain: plain_places::read(&file),
                 ..Scan::default()
             },
         },
@@ -119,6 +120,8 @@ pub(crate) fn written_calls(
 
 #[path = "scan_path_safety.rs"]
 mod path_safety;
+#[path = "scan_plain.rs"]
+mod plain_places;
 
 /// The walk of a file: the state that the files below fill, and the visit of the syntax tree.
 struct Visitor<'a> {
@@ -398,6 +401,10 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
         self.walker
             .gates
             .enter_module(&node.attrs, self.walker.scope.code_index);
+        if self.walker.gates.gated() {
+            let inline = self.walker.inline.clone();
+            self.walker.out.conditional_inlines.insert(inline);
+        }
         if let Some((_, items)) = &node.content {
             for item in items {
                 self.visit_item(item);

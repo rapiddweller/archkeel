@@ -50,6 +50,11 @@ fn identity(path: &str, offset: usize) -> FactId {
     ))
 }
 
+/// The line of the last byte before `end`.
+fn last_line(starts: &[usize], end: usize) -> usize {
+    starts.partition_point(|&i| i < end)
+}
+
 fn anchor(
     path: &str,
     text: &str,
@@ -58,7 +63,7 @@ fn anchor(
 ) -> Result<Evidence, String> {
     let row = starts.partition_point(|&i| i <= span.start);
     // A missing token is a point, even at the start of a new line.
-    let last = starts.partition_point(|&i| i < span.end).max(row);
+    let last = last_line(starts, span.end).max(row);
     let start = starts[row - 1];
     let excerpt = text[start..].lines().next().unwrap_or_default().trim_end();
     let number = |n: usize| i64::try_from(n).map_err(|e| e.to_string());
@@ -248,6 +253,11 @@ impl Inventory {
                 _ => {}
             }
             let evidence = anchor(path, text, &starts, range)?;
+            let body_end = site
+                .end()
+                .map(|end| i64::try_from(last_line(&starts, end)).map_err(|e| e.to_string()))
+                .transpose()?
+                .filter(|&last| last > evidence.end_line);
             if let Declaration::Import(_) = &site {
                 file.import(name, &evidence.id);
             }
@@ -287,7 +297,13 @@ impl Inventory {
                     .map(|at| anchor(path, text, &starts, at));
                 ty.supertype_sites = sites.collect::<Result<_, _>>()?;
             }
-            let data = symbol(path, site, header, methods.remove(&offset), test);
+            let data = symbol(
+                path,
+                (site, body_end),
+                header,
+                methods.remove(&offset),
+                test,
+            );
             self.symbols.push(Record::fact(
                 identity(path, offset),
                 Area::Source,
@@ -424,7 +440,7 @@ fn member_ids(path: &str, sites: &[Declaration]) -> BTreeMap<usize, Vec<FactId>>
 
 fn symbol(
     path: &str,
-    site: Declaration,
+    (site, body_end): (Declaration, Option<i64>),
     header: Declared,
     mut method_ids: Option<Vec<FactId>>,
     test: bool,
@@ -455,6 +471,7 @@ fn symbol(
         let mut callable =
             CallableData::declared(header, constructor.then_some(MethodKind::Constructor));
         callable.source_file = Some(path.to_owned());
+        callable.body_end_line = body_end;
         // A definition of a test source is test code, so `code_search scope=tests` finds it.
         callable.is_test = test.then_some(true);
         if constructor || matches!(site, Declaration::Method { .. }) {

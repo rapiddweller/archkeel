@@ -18,6 +18,8 @@ from . import call_evidence
 from .collection_gaps import list_gaps
 from .impact_git import FileChange
 
+# A compiler message can fill the whole list. The start names the cause.
+_REASON = 300
 _Ranges = tuple[tuple[int, int], ...]
 _MAX_EDGES = 10000
 RESOLVED = "resolved"
@@ -226,10 +228,33 @@ def _steps(db: sqlite3.Connection, symbol: str, inbound: bool) -> Iterator[Row]:
         yield body
 
 
-def _call_limitations(raw: str | None) -> Row:
-    items = json.loads(raw) if raw is not None else []
-    if not isinstance(items, list):
+def _parts_without_calls(db: sqlite3.Connection) -> list[Row]:
+    """The parts without calls that are linked to a target, each with the stored reason.
+
+    The core records limitations only for a part with facts. A part whose code scan failed has no
+    facts, only a `project_gap`.
+    """
+    failed = db.execute(
+        "SELECT part, reason FROM code.code_file_gap WHERE kind='project_gap' ORDER BY seq"
+    ).fetchall()
+    silent = db.execute(
+        "SELECT DISTINCT part, "
+        "'the collector does not link calls to their targets: '||source_calls_state "
+        "FROM code.code_file WHERE source_calls_state IN ('unsupported','not_requested') "
+        "ORDER BY part"
+    ).fetchall()
+    return [
+        {"part": part, "reason": reason if len(reason) <= _REASON else reason[:_REASON] + "…"}
+        for part, reason in (*failed, *silent)
+    ]
+
+
+def _call_limitations(missing: list[Row], raw: str | None) -> Row:
+    """The parts without linked calls come first: a reader must not miss them."""
+    recorded = json.loads(raw) if raw is not None else []
+    if not isinstance(recorded, list):
         raise ValueError("invalid call coverage limitations")
+    items = [*missing, *recorded]
     shown: list[Row] = []
     remaining = 2048
     for item in items:
@@ -261,6 +286,8 @@ def inventory(db: sqlite3.Connection, gaps: set[str]) -> Row:
     if cov_row is None:
         raise ValueError("the snapshot has no observed source")
     tests, unlinked, candidates, static_calls, call_partial, limitations = cov_row
+    without_calls = _parts_without_calls(db)
+    call_partial = call_partial or bool(without_calls)
     # Base can omit calls that the Code scan requested. Only Code knows their coverage.
     part_count, missing_calls = db.execute(
         "WITH inventory AS (SELECT coalesce(part,'') AS scope, count(*) AS files, "
@@ -280,7 +307,7 @@ def inventory(db: sqlite3.Connection, gaps: set[str]) -> Row:
     if not tests:
         gaps.add("no_test_definitions_observed")
     return {
-        **_call_limitations(limitations),
+        **_call_limitations(without_calls, limitations),
         **list_gaps(db),
         "test_definitions": int(tests or 0),
         "unlinked_calls": int(unlinked or 0),

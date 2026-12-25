@@ -51,6 +51,8 @@ pub enum Declaration {
         name: Range<usize>,
         /// Name of the enclosing type, which precedes this method.
         owner: Range<usize>,
+        /// The offset after the declaration, with its body.
+        end: usize,
         /// The written parameters, if the grammar counts them.
         parameters: Option<Parameters>,
         /// The written modifiers that decide who inherits the method, if the grammar reads them.
@@ -62,11 +64,18 @@ pub enum Declaration {
         name: Range<usize>,
         /// Name of the enclosing type, which precedes this constructor.
         owner: Range<usize>,
+        /// The offset after the declaration, with its body.
+        end: usize,
         /// The written parameters, if the grammar counts them.
         parameters: Option<Parameters>,
     },
     /// A top-level function.
-    Function(Range<usize>),
+    Function {
+        /// Function name.
+        name: Range<usize>,
+        /// The offset after the declaration, with its body.
+        end: usize,
+    },
     /// A written call. It names no target.
     Call {
         /// The written callee.
@@ -98,10 +107,20 @@ impl Declaration {
             | Declaration::Class { name, .. }
             | Declaration::Method { name, .. }
             | Declaration::Constructor { name, .. }
-            | Declaration::Function(name)
+            | Declaration::Function { name, .. }
             | Declaration::Call { callee: name, .. }
             | Declaration::SymbolGap(name)
             | Declaration::Gap(name) => Some(name),
+        }
+    }
+
+    /// The offset after a callable declaration and its body.
+    pub(crate) fn end(&self) -> Option<usize> {
+        match self {
+            Declaration::Method { end, .. }
+            | Declaration::Constructor { end, .. }
+            | Declaration::Function { end, .. } => Some(*end),
+            _ => None,
         }
     }
 }

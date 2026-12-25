@@ -7,7 +7,8 @@ validate`.
 The requested analysis selects compiler facts. Only the operator can allow a build
 (`ARCHKEEL_ALLOW_BUILD`). `fixtures/P-rust-story` has a marker-6 root contract. The
 premise `rust_type_reach` of the old mode is gone (AD-3426), so the verdict classes are: a proven
-violation is FAIL at its site, a clean tree is decided, and a run without the permission is UNKNOWN
+violation is FAIL at its site, and a clean tree is decided. Without the permission, a violation
+that the code writes inside one crate is still FAIL at its site (#3118), and a clean tree is UNKNOWN
 with its cause, never PASS. Each control has a mutation: the same check, run on a changed fixture,
 must raise.
 """
@@ -127,23 +128,28 @@ def test_mutation_2_a_violation_is_no_pass(release_core: Path, tmp_path: Path) -
     )
 
 
-# 3. Property: without the permission the rule is UNKNOWN with its cause, with or without a
-# violation.
-@pytest.mark.parametrize("violation", [True, False], ids=["violation", "clean"])
-def test_without_the_permission_the_rule_is_unknown_with_its_cause(
-    release_core: Path, tmp_path: Path, violation: bool
+# 3. Property: without the permission a written violation is FAIL at its site. The clean tree below
+# is its mutation: no violation, so UNKNOWN.
+def test_without_the_permission_a_written_violation_fails_at_its_site(
+    release_core: Path, tmp_path: Path
 ) -> None:
-    unknown_without_the_permission(run(tmp_path, release_core, violation=violation, allow=False))
+    fails_at_its_site(run(tmp_path, release_core, violation=True, allow=False))
 
 
-# Mutation 3: the permission is given, so the cause is gone and the rule is decided.
-@pytest.mark.parametrize("violation", [True, False], ids=["violation", "clean"])
-def test_mutation_3_with_the_permission_the_rule_is_decided(
-    release_core: Path, tmp_path: Path, violation: bool
+# 4. Property: without the permission a clean tree is UNKNOWN with its cause.
+def test_without_the_permission_the_rule_is_unknown_with_its_cause(
+    release_core: Path, tmp_path: Path
+) -> None:
+    unknown_without_the_permission(run(tmp_path, release_core, violation=False, allow=False))
+
+
+# Mutation 4: the permission is given, so the cause is gone and the rule is decided.
+def test_mutation_4_with_the_permission_the_rule_is_decided(
+    release_core: Path, tmp_path: Path
 ) -> None:
     raises(
         unknown_without_the_permission,
-        run(tmp_path, release_core, violation=violation, allow=True),
+        run(tmp_path, release_core, violation=False, allow=True),
     )
 
 

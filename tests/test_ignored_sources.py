@@ -404,8 +404,11 @@ def test_a_tracked_link_out_of_the_inventory_is_a_gap_only_when_sources_can_be_b
             # A known limit: a directory with the name of a data file.
             ("x.d", "gen/x.d", "PASS"),
         ]
+        # Python imports these files too, and the scan cannot read them (#3146).
+        modules = [] if dart else [f"nat.{suffix}" for suffix in ("pyi", "pyw", "so", "pyd", "pyc")]
+        cases += [(name, f"gen/{name}", "UNKNOWN") for name in modules]
         files = {f"gen/gen.{ext}": bad, f"gen/x.d/send.{ext}": bad}
-        files |= {f"gen/{name}": "{}\n" for name in ("LICENSE", "daten.json", "notes.md")}
+        files |= {f"gen/{name}": "{}\n" for name in ("LICENSE", "daten.json", "notes.md", *modules)}
         for case, (name, target, expected) in enumerate(cases):
             for present in (True, False):
                 at = f"{ext}{case}{present}"
