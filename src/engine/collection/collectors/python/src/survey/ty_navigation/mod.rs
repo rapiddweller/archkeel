@@ -83,7 +83,7 @@ pub(super) fn collect(
     let mut symbol_index = build_symbol_index(symbols.base, evidence, &decls.name_spans);
     let decorated = build_symbol_index(symbols.code, evidence, &decls.name_spans);
     let root = SystemPath::new(VIRTUAL_ROOT);
-    let written = decorators::written_bodies((&db, root), modules, &decls.class_nodes, &decorated);
+    let written = decorators::written_bodies((&db, root), modules, &decorated);
     symbol_index.extend(
         decorated
             .into_iter()
@@ -219,15 +219,16 @@ fn receiver_permits(
     receiver: Option<&ReceiverSite>,
     target_sym: &Record<SymbolFact>,
 ) -> bool {
-    let Some(member) = target_sym.payload().fields().qualified_name else {
-        return true;
+    let member = match target_sym.payload() {
+        SymbolFact::Method(method) => &method.qualified_name,
+        // The Code index keeps a decorated method as a function.
+        SymbolFact::Function(function)
+            if receiver.is_some() && ctx.class_checks.owns(&function.qualified_name) =>
+        {
+            &function.qualified_name
+        }
+        _ => return true,
     };
-    // A receiver can hide each member of its class: a method, a nested class, a decorated body.
-    let checked = matches!(target_sym.payload(), SymbolFact::Method(_))
-        || receiver.is_some() && ctx.class_checks.owns(member);
-    if !checked {
-        return true;
-    }
     receiver_method_permitted(ctx, file, (rel, call_start), receiver, member).is_some()
 }
 

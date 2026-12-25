@@ -11,14 +11,14 @@ use archkeel_facts::{Record, SymbolFact};
 use ruff_db::files::system_path_to_file;
 use ruff_db::source::source_text;
 use ruff_db::system::SystemPath;
-use ruff_python_ast::{Expr, Stmt, StmtClassDef, StmtFunctionDef};
+use ruff_python_ast::{Expr, Stmt, StmtFunctionDef};
 use ruff_text_size::Ranged;
 use ty_ide::goto_definition;
 use ty_project::{ProjectDatabase, SemanticDb};
 use ty_text_size::TextSize as TyTextSize;
 
 use super::checks::SpanKey;
-use crate::module::Module;
+use crate::module::{plain_name, Module};
 use crate::survey::bound::Bound;
 
 /// The `contextlib` declarations that `ty` contains.
@@ -28,48 +28,54 @@ const CONTEXTLIB: &str = "stdlib/contextlib.pyi";
 pub(super) fn written_bodies<'a>(
     (db, root): (&ProjectDatabase, &SystemPath),
     modules: &'a [Module],
-    classes: &HashMap<SpanKey<'a>, &'a StmtClassDef>,
     decorated: &HashMap<SpanKey<'a>, &'a Record<SymbolFact>>,
 ) -> HashSet<SpanKey<'a>> {
-    let top = modules
-        .iter()
-        .map(|module| (module.rel.as_str(), &module.tree.body));
-    let nested = classes
-        .iter()
-        .map(|(&(rel, _, _), class)| (rel, &class.body));
     let mut written = HashSet::new();
-    for (rel, body) in top.chain(nested) {
-        let bound = LazyCell::new(|| Bound::of(body));
-        written.extend(
-            body.iter()
-                .filter_map(Stmt::as_function_def_stmt)
-                .map(|func| {
-                    let name = &func.name;
-                    let span = (rel, name.start().to_usize(), name.end().to_usize());
-                    (func, span)
-                })
-                .filter(|(func, span)| {
-                    decorated.contains_key(span)
-                        && bound.sole(func.name.as_str(), func.start())
-                        && sole_decorator(func)
-                            .is_some_and(|offset| keeps_body(db, &root.join(rel), offset))
-                })
-                .map(|(_, span)| span),
-        );
+    for module in modules {
+        let path = root.join(&module.rel);
+        let scope = LazyCell::new(|| Bound::of(&module.tree.body));
+        // A function that declares a name `global` can replace it before the decorator runs.
+        let keeps = |(name, offset): (&str, u32)| {
+            !scope.globals.contains(name) && keeps_body(db, &path, offset)
+        };
+        let mut bodies = vec![&module.tree.body];
+        while let Some(body) = bodies.pop() {
+            let classes = body.iter().filter_map(Stmt::as_class_def_stmt);
+            bodies.extend(classes.map(|class| &class.body));
+            let bound = LazyCell::new(|| Bound::of(body));
+            let functions = body.iter().filter_map(Stmt::as_function_def_stmt);
+            let spans = functions.map(|func| (name_span(module, func), func));
+            let kept = spans.filter(|(span, func)| {
+                decorated.contains_key(span)
+                    && bound.sole(func.name.as_str(), func.start())
+                    && sole_decorator(func).is_some_and(keeps)
+            });
+            written.extend(kept.map(|(span, _)| span));
+        }
     }
     written
 }
 
-fn sole_decorator(func: &StmtFunctionDef) -> Option<u32> {
+fn name_span<'a>(module: &'a Module, func: &StmtFunctionDef) -> SpanKey<'a> {
+    let name = &func.name;
+    (
+        module.rel.as_str(),
+        name.start().to_usize(),
+        name.end().to_usize(),
+    )
+}
+
+/// The root name of the only decorator, and the offset of the name that it reads last.
+fn sole_decorator(func: &StmtFunctionDef) -> Option<(&str, u32)> {
     let [decorator] = func.decorator_list.as_slice() else {
         return None;
     };
-    let name = match &decorator.expression {
-        Expr::Name(name) => name.start(),
-        Expr::Attribute(attr) => attr.attr.start(),
+    let (root, last) = match &decorator.expression {
+        Expr::Name(name) => (name.id.as_str(), name.start()),
+        Expr::Attribute(attr) => (plain_name(&attr.value)?, attr.attr.start()),
         _ => return None,
     };
-    u32::try_from(name.to_usize()).ok()
+    Some((root, last.to_u32()))
 }
 
 /// True when each declaration of the decorator is a `contextlib` one that runs the written body.

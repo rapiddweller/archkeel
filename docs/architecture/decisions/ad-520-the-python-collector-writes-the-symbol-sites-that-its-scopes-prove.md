@@ -50,7 +50,8 @@ calls. This includes property getters. The body supplies no binding or member pr
 Its calls stay unresolved for verification. Only `ty` can link them for navigation (AD-4408).
 The accessors of a property share one name, and each body runs. Keep each body when `@property`
 comes first and at most one `@name.setter` and one `@name.deleter` follow (#3108). Any other
-repeated name keeps no body, because Python never runs the first one.
+repeated name keeps no body, because Python never runs the first one. A second decorator on one
+accessor (`@property` with `@abstractmethod`) also drops all bodies of this name.
 `contextlib.contextmanager` and `contextlib.asynccontextmanager` run the written body. A function can
 be a navigation target if one of them is its only decorator and one statement binds its name (#3108).
 It still supplies no binding or member proof. Each other decorated function stays no target.

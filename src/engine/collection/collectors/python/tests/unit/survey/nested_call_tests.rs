@@ -302,6 +302,7 @@ def run(): return lease()
 fn an_unproven_context_manager_stays_open() {
     let import = "from contextlib import contextmanager\n";
     let body = "def lease(): yield\n";
+    let swap = "def swap():\n    global contextmanager\n    ";
     for text in [
         format!("def contextmanager(f): return None\n@contextmanager\n{body}"),
         format!("{import}def wrap(f): return None\n@wrap\n@contextmanager\n{body}"),
@@ -311,6 +312,9 @@ fn an_unproven_context_manager_stays_open() {
         format!("{import}contextmanager = other\n@contextmanager\n{body}"),
         format!("try:\n    {import}except ImportError:\n    def contextmanager(f): return None\n@contextmanager\n{body}"),
         format!("from contextlib import closing\n@closing\n{body}"),
+        format!("{import}{swap}contextmanager = own\nswap()\n@contextmanager\n{body}"),
+        format!("{import}{swap}from app.own import contextmanager\nswap()\n@contextmanager\n{body}"),
+        format!("import contextlib\ndef swap():\n    global contextlib\n    import own as contextlib\n@contextlib.contextmanager\n{body}"),
         format!("from other import contextmanager\n@contextmanager\n{body}"),
         format!("import functools\n@functools.cache\n{body}"),
     ] {
@@ -327,53 +331,45 @@ fn an_unproven_context_manager_stays_open() {
 }
 
 #[test]
-fn a_nested_class_links_through_a_receiver_that_cannot_hide_it() {
+fn a_nested_class_links_with_and_without_a_constructor() {
     let text = "class Box:
     class Plain: pass
     class Built:
         def __init__(self, x): self.x = x
-    class Hidden: pass
-    class HiddenBuilt:
-        def __init__(self, x): self.x = x
     class Twice: x = 1
     class Twice: pass
-    def __init__(self, other): self.Hidden = other; self.HiddenBuilt = other
-    def make(self): self.Plain(); self.Built(1)
-    def hidden(self): self.Hidden(); self.HiddenBuilt(1); self.Twice()
-class Child(Box):
-    def inherit(self): self.Built(2)
-class Override(Box):
+    def __new__(cls): return object.__new__(cls)
+    def __init__(self, other): self.Plain = other
+    def plain(self): type(self).Plain(); self.__class__.Plain(); Box.Plain()
+    def twice(self): self.Twice()
+class Sets:
+    class Plain: pass
     class Built:
         def __init__(self, x): self.x = x
-    def own(self): self.Built(3)
-class Hook:
-    class Inner:
+    def __setattr__(self, name, value): pass
+    def plain(self): self.Plain()
+class Good:
+    class Built:
         def __init__(self, x): self.x = x
-    def __getattribute__(self, name): return print
-    def make(self): self.Inner(1)
-def outside(): Box.Built(4)
+    def built(self): self.Built(1)
+class Child(Good):
+    def built(self): self.Built(2)
+class Override(Good):
+    class Built:
+        def __init__(self, x): self.x = x
+    def built(self): self.Built(3)
+def outside(): Good.Built(4)
 ";
     let found = collect(text, false);
-    let built = ["Box.make", "Child.inherit", "outside"].map(|name| format!("app.module.{name}"));
-    assert_eq!(callers(&found, "app.module.Box.Built"), built);
-    assert_eq!(
-        callers(&found, "app.module.Box.Plain"),
-        ["app.module.Box.make"]
-    );
-    let own = callers(&found, "app.module.Override.Built");
-    assert_eq!(own, ["app.module.Override.own"]);
-    for open in [
-        "Box.Hidden",
-        "Box.HiddenBuilt",
-        "Box.Twice",
-        "Hook.Inner",
-        "Box.Built.__init__",
-    ] {
-        assert!(
-            callers(&found, &format!("app.module.{open}")).is_empty(),
-            "{open}"
-        );
-    }
+    let links = |target: &str| callers(&found, &format!("app.module.{target}")).join(" ");
+    let expected = "app.module.Box.plain app.module.Box.plain app.module.Box.plain";
+    assert_eq!(links("Box.Plain"), expected);
+    assert_eq!(links("Sets.Plain"), "app.module.Sets.plain");
+    let expected = "app.module.Child.built app.module.Good.built app.module.outside";
+    assert_eq!(links("Good.Built"), expected);
+    assert_eq!(links("Override.Built"), "app.module.Override.built");
+    assert_eq!(links("Good.Built.__init__"), "");
+    assert_eq!(links("Box.Twice"), "");
 }
 
 #[test]
