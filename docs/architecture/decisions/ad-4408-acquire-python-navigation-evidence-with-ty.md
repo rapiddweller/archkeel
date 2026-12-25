@@ -44,6 +44,9 @@ If `ty` gives several methods for `self` or `cls`, as after `isinstance(self, Su
 Limits (#2933): these replacements are not seen, so the link can name a method that does not run:
 - a write with a computed name (`setattr(self, name, value)`), or a write outside the class;
 - a write through a method or an alias of the namespace (`self.__dict__.update(run=f)`, `d = self.__dict__; d["run"] = f`);
+- a write of the whole namespace (`self.__dict__ = {...}`, `self.__dict__ |= {...}`);
+- a write through another name of the function (`s = setattr; s(self, "run", f)`);
+- a decorator of the calling method that passes another object as `self`;
 - a replacement in a base class that the class reaches by a re-export, as `module.Base` or as `Base[int]`;
 - an object from `Box()` that a name holds first (`box = Box(); box.run()`), if `Box.__new__` returns another type.
 `__getattr__`, `__setattr__` and `__init_subclass__` do not keep a call open.
