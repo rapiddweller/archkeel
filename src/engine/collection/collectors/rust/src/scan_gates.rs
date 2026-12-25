@@ -129,28 +129,46 @@ pub(super) fn kind_of(sig: &Signature) -> Option<SelfKind> {
     }
 }
 
-/// The depth of the inline modules that a `cfg` or another attribute may remove.
+/// What the attributes of one enclosing scope do.
+#[derive(Debug)]
+struct Gate {
+    gated: bool,
+    test_build: bool,
+}
+
+/// The enclosing scopes that a `cfg` or another attribute may remove.
 #[derive(Debug, Default)]
 pub(super) struct Gates {
-    gated: Vec<bool>,
+    scopes: Vec<Gate>,
 }
 
 impl Gates {
     /// An enclosing scope can disappear or change before compilation.
     pub(super) fn gated(&self) -> bool {
-        self.gated.iter().any(|gated| *gated)
+        self.scopes.iter().any(|scope| scope.gated)
+    }
+
+    /// Only the test build has an enclosing scope.
+    pub(super) fn test_build(&self) -> bool {
+        self.scopes.iter().any(|scope| scope.test_build)
     }
 
     pub(super) fn enter_module(&mut self, attrs: &[Attribute], code_index: bool) {
-        self.gated.push(!module_inert(attrs, code_index));
+        self.scopes.push(Gate {
+            gated: !module_inert(attrs, code_index),
+            test_build: crate::attrs::test_build_only(attrs),
+        });
     }
 
     pub(super) fn enter_item(&mut self, attrs: &[Attribute]) {
-        self.gated.push(!signature_inert(attrs));
+        self.scopes.push(Gate {
+            gated: !signature_inert(attrs),
+            test_build: crate::attrs::test_build_only(attrs),
+        });
     }
 
     pub(super) fn leave(&mut self) {
-        self.gated.pop();
+        self.scopes.pop();
     }
 }
 

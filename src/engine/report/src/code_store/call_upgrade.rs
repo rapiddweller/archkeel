@@ -53,6 +53,7 @@ enum NavigationTarget {
     Project(String),
     Unknown,
     ConflictingProfiles,
+    ConflictingEvidence,
 }
 
 impl NavigationContext<'_> {
@@ -71,13 +72,18 @@ pub(super) fn project_code_call<'a>(
         Nullable::Value(id) => context.definition(id)?,
         Nullable::Null | Nullable::Absent => None,
     };
-    let link = context.links.get(call.id.as_str()).filter(|candidate| {
-        call.target_definition_id.is_none()
-            && candidate
-                .evidence_ids
-                .first()
-                .is_some_and(|first| call.evidence_ids.iter().any(|id| id.as_str() == first))
+    let candidate = context.links.get(call.id.as_str()).filter(|candidate| {
+        candidate
+            .evidence_ids
+            .first()
+            .is_some_and(|first| call.evidence_ids.iter().any(|id| id.as_str() == first))
     });
+    let contradicted = call
+        .target_definition_id
+        .as_ref()
+        .zip(candidate)
+        .is_some_and(|(own, candidate)| *own != candidate.target_definition_id);
+    let link = candidate.filter(|_| call.target_definition_id.is_none());
     let target = call
         .target_definition_id
         .as_ref()
@@ -97,6 +103,10 @@ pub(super) fn project_code_call<'a>(
             .map_err(|_| ProjectionError::InvalidStatus)?
     };
     let target = match target {
+        _ if contradicted => {
+            resolution = RelationResolution::Unknown;
+            NavigationTarget::ConflictingEvidence
+        }
         Some(key) if context.base_target.is_some_and(|base| base != key) => {
             resolution = RelationResolution::Unknown;
             NavigationTarget::ConflictingProfiles
@@ -117,7 +127,9 @@ impl ProjectedCall<'_> {
     pub(super) fn project_target(&self) -> Option<&str> {
         match &self.target {
             NavigationTarget::Project(key) => Some(key),
-            NavigationTarget::Unknown | NavigationTarget::ConflictingProfiles => None,
+            NavigationTarget::Unknown
+            | NavigationTarget::ConflictingProfiles
+            | NavigationTarget::ConflictingEvidence => None,
         }
     }
 
@@ -180,8 +192,16 @@ impl ProjectedCall<'_> {
         row.insert("evidence".into(), json!(evidence));
         row.insert("targets".into(), json!(call.targets));
         row.insert("candidates".into(), json!(call.targets));
-        if matches!(self.target, NavigationTarget::ConflictingProfiles) {
-            let conflict = "Base and Code identify different declarations for this call.";
+        let conflict = match self.target {
+            NavigationTarget::ConflictingProfiles => {
+                Some("Base and Code identify different declarations for this call.")
+            }
+            NavigationTarget::ConflictingEvidence => {
+                Some("The call and its navigation link identify different declarations.")
+            }
+            NavigationTarget::Project(_) | NavigationTarget::Unknown => None,
+        };
+        if let Some(conflict) = conflict {
             let reason = match call.reason.as_deref() {
                 Some(original) if !original.is_empty() => format!("{conflict} {original}"),
                 _ => conflict.to_owned(),

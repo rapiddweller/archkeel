@@ -20,6 +20,7 @@ use archkeel_source::SourceTree;
 
 use crate::builder::Builder;
 use crate::call_sources::Endpoint;
+use crate::calls::withdraw_written_target;
 use crate::tree::Module;
 use crate::workspace::Workspace;
 
@@ -52,6 +53,15 @@ impl Outcome {
             (0, _, _) => Some(Self::NotScannedDefinition),
             (1, 1, 0) => None,
             _ => Some(Self::Several),
+        }
+    }
+
+    /// No answer is not a contradiction. One other scanned function is a candidate, and Report
+    /// sees the conflict. These outcomes leave no declaration that Report could compare.
+    fn contradicts_written_path(self) -> bool {
+        match self {
+            Self::NoDefinition => false,
+            Self::OutsideScan | Self::NotScannedDefinition | Self::Several => true,
         }
     }
 
@@ -165,6 +175,9 @@ impl Builder {
             ));
         }
         for (row, outcome) in outcomes {
+            if outcome.contradicts_written_path() {
+                withdraw_written_target(&mut self.calls[row]);
+            }
             let CallFact::Calls(data) = &mut self.calls[row].data else {
                 continue;
             };

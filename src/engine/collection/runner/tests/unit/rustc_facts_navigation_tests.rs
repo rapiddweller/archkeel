@@ -264,12 +264,7 @@ fn rust_code_index_keeps_test_and_macro_call_sites() {
     assert_conflicting_pair(&facts);
 
     let no_compiler = code(&dir, None, &mut metadata);
-    assert!(no_compiler
-        .sections
-        .iter()
-        .filter_map(archkeel_facts::CallFact::records)
-        .flatten()
-        .all(|row| row.payload().data().reason.as_deref() == Some("no compiler call evidence")));
+    assert_written_link_without_a_compiler(&no_compiler);
     assert!(!no_compiler
         .sections
         .iter()
@@ -284,6 +279,33 @@ fn rust_code_index_keeps_test_and_macro_call_sites() {
         .filter_map(archkeel_facts::CallFact::records)
         .flatten()
         .any(|row| row.payload().data().compiler_target.is_some()));
+}
+
+#[test]
+fn a_code_index_without_a_compiler_keeps_the_written_link() {
+    let dir = scratch("call-index-no-compiler");
+    write_fixture(&dir);
+    assert_written_link_without_a_compiler(&code(&dir, None, &mut CargoMetadata::new()));
+}
+
+/// The written path proves one call without a compiler. Each other call names the missing fact.
+fn assert_written_link_without_a_compiler(facts: &Facts) {
+    let (written, open): (Vec<_>, Vec<_>) = facts
+        .sections
+        .iter()
+        .filter_map(archkeel_facts::CallFact::records)
+        .flatten()
+        .map(|row| row.payload().data())
+        .partition(|data| data.written_target.is_some());
+    let names: Vec<_> = written
+        .iter()
+        .map(|data| data.expression.as_str())
+        .collect();
+    assert_eq!(names, ["helper"]);
+    assert!(!open.is_empty());
+    assert!(open
+        .iter()
+        .all(|data| data.reason.as_deref() == Some("no compiler call evidence")));
 }
 
 /// One invocation that expands to two calls keeps both candidates and binds neither.
