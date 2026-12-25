@@ -91,12 +91,10 @@ pub(crate) fn reply_or_refusal(
     let mut encoder = ZlibEncoder::new(Vec::new(), Compression::fast());
     let _ = encoder.write_all(value.to_string().as_bytes());
     let bytes = encoder.finish().unwrap_or_default();
-    // A linked TypeScript reply states the compiler's builtin list, which no JSON reply carries (#3085).
     let ingested = archkeel_admission::ingest_reply(&bytes, 1 << 30)?;
     let mut reply = ingested.reply().clone();
-    if reply.facts.analysis_capabilities().several_builtin_forms {
-        reply.facts.builtin_modules = crate::evidence_scope_tests::node_builtins();
-    }
+    let names = crate::evidence_scope_tests::node_names;
+    crate::evidence_scope_tests::state_all_names(&mut reply, Some(names));
     archkeel_admission::ingest_typed(reply)
 }
 

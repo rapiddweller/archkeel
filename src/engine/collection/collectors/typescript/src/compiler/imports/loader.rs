@@ -19,6 +19,26 @@ pub(super) fn root(callee: P<Node>) -> Option<P<Node>> {
     (name == "require" && is_ident(unwrap(parent), "module")).then(|| unwrap(parent))
 }
 
+/// The literal name in a call of `getBuiltinModule`, and the object when it is written `process`.
+pub(super) fn builtin_load(node: P<Node>) -> Option<(Option<P<Node>>, P<Node>)> {
+    if node.kind() != Kind::CallExpression {
+        return None;
+    }
+    let callee = unwrap(node.as_call_expression().expression());
+    let object = match member(callee) {
+        Some((object, "getBuiltinModule")) => Some(unwrap(object)),
+        None if is_ident(callee, "getBuiltinModule") => None,
+        _ => return None,
+    };
+    let argument = unwrap(*node.arguments().first()?);
+    is_string_literal_like(argument).then(|| {
+        (
+            object.filter(|&object| is_ident(object, "process")),
+            argument,
+        )
+    })
+}
+
 pub(super) fn escape(node: P<Node>) -> Option<P<Node>> {
     // The tag name of `@module` is an identifier of the JSDoc, not a use of the loader.
     if node.kind() != Kind::Identifier

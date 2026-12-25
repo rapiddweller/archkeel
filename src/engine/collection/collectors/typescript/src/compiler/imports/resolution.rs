@@ -163,14 +163,18 @@ fn primary_directive_manifest_name(
     None
 }
 
-pub(super) fn builtin(specifier: &str) -> bool {
-    node_core_modules().contains(specifier)
-}
-
-/// The builtin names in each written form, sorted: the same list that `builtin` reads (#3085).
-pub(crate) fn builtin_modules() -> Vec<String> {
-    let mut names: Vec<String> = node_core_modules().iter().cloned().collect();
-    names.sort_unstable();
+/// The written names of the built-in module of `specifier`, the canonical name first; empty when
+/// the compiler lists no such module. `node:events` and `events` are one module. The prefix stays
+/// in the name of a module that has no other form: `test` is not `node:test`.
+pub(super) fn builtin_names(specifier: &str) -> Vec<String> {
+    const PREFIX: &str = "node:";
+    let known = node_core_modules();
+    if !known.contains(specifier) {
+        return Vec::new();
+    }
+    let bare = specifier.strip_prefix(PREFIX).unwrap_or(specifier);
+    let mut names = vec![bare.to_owned(), format!("{PREFIX}{bare}")];
+    names.retain(|name| known.contains(name));
     names
 }
 
@@ -197,10 +201,10 @@ impl WrittenTarget<'_> {
         };
         let specifier = literal.text();
         let resolved = resolved.filter(|module| module.is_resolved());
-        if builtin(specifier) && (resolved.is_none() || specifier.starts_with("node:")) {
-            return Ok(Target::Builtin {
-                name: specifier.to_owned(),
-            });
+        if let Some(name) = builtin_names(specifier).into_iter().next()
+            && (resolved.is_none() || specifier.starts_with("node:"))
+        {
+            return Ok(Target::Builtin { name });
         }
         let Some(resolved) = resolved else {
             return Ok(self.asset(project, resolver, specifier).map_or_else(

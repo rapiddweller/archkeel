@@ -104,8 +104,9 @@ CASES = {
         ["CommonJS runtime target is not proven: ./util"],
     ),
     # Each form of an ES module import, export and dynamic import names `lib`, `types`, `side` or
-    # the declaration `shim.d.ts`; `node:fs` is external; a missing file is unresolved; a computed
-    # specifier is held. (`export type *` and triple-slash references are held, not asserted.)
+    # the declaration `shim.d.ts`; `node:fs` is the built-in `fs`; a missing file is unresolved; a
+    # computed specifier is held. (`export type *` and triple-slash references are held, not
+    # asserted.)
     "synthetic-esm-forms": (
         {
             ("imports.ts", "lib.ts"),
@@ -119,7 +120,7 @@ CASES = {
             ("reexports.ts", "types.ts"),
         },
         {
-            ("imports.ts", "external:node:fs"),
+            ("imports.ts", "external:fs"),
             ("dynamic.ts", "unresolved:./gone"),
             ("reexports.ts", "unresolved:./missing"),
         },

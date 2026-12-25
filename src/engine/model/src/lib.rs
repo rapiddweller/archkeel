@@ -91,7 +91,9 @@ pub use cycles::Cycle;
 pub use edges::{Edge, Level};
 pub use graph::{DoorInventory, Graph};
 pub use ids::{ComponentId, ModuleId};
-pub use imports::{FixedRuntimeLoad, Import, OwnedImport, Resolved, UnresolvedImport};
+pub use imports::{
+    FixedRuntimeLoad, Import, ObservedName, OwnedImport, Resolved, UnresolvedImport,
+};
 pub use library::{Library, NameUse, UnnamedEcosystem};
 pub use model::{owner_of, ComponentRelationship, Model};
 pub use modules::Module;

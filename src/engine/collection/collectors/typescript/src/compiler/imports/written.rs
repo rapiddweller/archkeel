@@ -72,6 +72,8 @@ impl Reference {
 
 pub(super) enum Observation {
     Reference(Reference),
+    /// A call of `getBuiltinModule` with a literal name.
+    BuiltinLoad(P<Node>),
     LoaderEscape(P<Node>),
 }
 
@@ -87,6 +89,9 @@ pub(super) fn references(source: P<SourceFile>) -> Vec<Observation> {
             if !js || reference.form != Form::ImportType || jsdoc_spans.insert(node.loc()) {
                 result.push(Observation::Reference(reference));
             }
+        }
+        if loader::builtin_load(node).is_some() && (!repaired || intact(node)) {
+            result.push(Observation::BuiltinLoad(node));
         }
         if let Some(binding) = loader::escape(node).filter(|_| !repaired || intact(node)) {
             result.push(Observation::LoaderEscape(binding));

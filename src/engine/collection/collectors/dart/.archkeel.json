@@ -94,7 +94,7 @@
         },
         {
           "type": "ImportData",
-          "members": ["module_level", "binding", "published_as", "reexport", "reexport_chain", "route_complete", "source_module", "specifier", "symbol", "symbols_known", "target_module", "type_only"]
+          "members": ["module_level", "binding", "bound_module", "published_as", "reexport", "reexport_chain", "route_complete", "source_module", "specifier", "symbol", "symbols_known", "target_module", "type_only"]
         }
       ]
     },

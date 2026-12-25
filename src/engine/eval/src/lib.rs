@@ -82,6 +82,7 @@ mod lifecycle_conformity;
 mod limit_check;
 mod limits;
 mod needed;
+mod observable;
 mod pair_reads;
 mod premises;
 mod profiles;
@@ -91,6 +92,7 @@ mod published;
 mod receipts;
 mod requires;
 mod requires_cause;
+mod requires_decision;
 mod requires_written;
 mod run;
 mod run_proof;
@@ -324,7 +326,8 @@ fn outcome(
             check
         }
         Rule::ExternalDependencyScope(rule) => {
-            let (check, unused) = external::dependency_scope(id, rule, model);
+            let (check, open, unused) = external::dependency_scope(id, rule, model);
+            assessed_holds = Some(open);
             unused_allowances = unused;
             check
         }
@@ -337,7 +340,7 @@ fn outcome(
         }
         Rule::SiblingIsolation(rule) => direction::siblings(id, rule, model).into(),
         Rule::CompleteRequires(spec) => {
-            let out = direction::requires(id, spec, rule, model, scope);
+            let out = requires_decision::requires(id, spec, rule, model, scope);
             assessed_holds = Some(out.holds);
             written_holds = Some(out.written_holds);
             access_decisions = out.access_decisions;

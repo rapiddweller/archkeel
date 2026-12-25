@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::survey::package_body::resolve;
+use archkeel_facts::ids::ModuleName;
 
 fn modules(files: &[(&str, &str, &str)]) -> Vec<Module> {
     files
@@ -39,6 +40,8 @@ fn dotted_module_alias_can_equal_the_package_root() {
             Some("collections")
         );
         assert_eq!(imports.bound_module(record), Some(expected));
+        let stated = record.payload().data().bound_module.as_ref();
+        assert_eq!(stated.map(ModuleName::as_str), Some(expected));
     }
 }
 

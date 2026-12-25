@@ -180,7 +180,10 @@
             "other_crate",
             "relative",
             "selected_impl",
-            "written_name"
+            "written_name",
+            "observed_name",
+            "bound_module",
+            "builtin_names"
           ]
         },
         {
@@ -1176,9 +1179,6 @@
         },
         {
           "name": "excluded_modules"
-        },
-        {
-          "name": "builtin_modules"
         }
       ]
     },
@@ -1361,6 +1361,15 @@
         },
         {
           "name": "written_name"
+        },
+        {
+          "name": "observed_name"
+        },
+        {
+          "name": "bound_module"
+        },
+        {
+          "name": "builtin_names"
         }
       ]
     },
@@ -1781,6 +1790,32 @@
       "kind": "opaque",
       "name": "Needs",
       "binding": "native.archkeel_model:Needs"
+    },
+    {
+      "kind": "enumeration",
+      "name": "ObservedName",
+      "binding": "native.archkeel_model:ObservedName",
+      "values": [
+        {
+          "name": "Package",
+          "fields": [
+            {
+              "name": "value",
+              "type": "text"
+            }
+          ]
+        },
+        {
+          "name": "Path",
+          "fields": [
+            {
+              "name": "value",
+              "type": "text"
+            }
+          ]
+        },
+        "Builtin"
+      ]
     },
     {
       "kind": "opaque",
@@ -3402,8 +3437,7 @@
             "sections",
             "source",
             "validation",
-            "written_sites",
-            "builtin_modules"
+            "written_sites"
           ]
         },
         {

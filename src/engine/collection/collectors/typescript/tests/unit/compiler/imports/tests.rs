@@ -4,6 +4,7 @@
 
 use archkeel_source::test_tree::Tree;
 
+use crate::compiler::imports::resolution::builtin_names;
 use crate::compiler::inputs::{Mode, Request};
 use crate::compiler::{Output, Scan, inspect, work};
 
@@ -445,4 +446,138 @@ fn a_package_export_pattern_resolves_one_plain_capture_for_each_condition() {
     assert!(matches!(&imports[0].target, Target::External { package } if package == "pkg"));
     assert!(matches!(&imports[1].target, Target::External { package } if package == "pkg"));
     assert!(matches!(&imports[2].target, Target::Unresolved { .. }));
+}
+
+#[test]
+fn a_builtin_has_one_canonical_name_and_states_each_written_name() {
+    for (written, names) in [
+        ("events", vec!["events", "node:events"]),
+        ("node:events", vec!["events", "node:events"]),
+        ("fs/promises", vec!["fs/promises", "node:fs/promises"]),
+        ("node:fs/promises", vec!["fs/promises", "node:fs/promises"]),
+        // Only the form with the prefix exists: `test` is another module.
+        ("node:test", vec!["node:test"]),
+        ("node:sqlite", vec!["node:sqlite"]),
+        ("test", vec![]),
+        ("sqlite", vec![]),
+        ("node:unknown", vec![]),
+        ("eventsource", vec![]),
+    ] {
+        assert_eq!(builtin_names(written), names, "{written}");
+    }
+}
+
+#[test]
+fn an_installed_package_takes_only_the_bare_name_of_a_builtin() {
+    let scan = scan(&[
+        (
+            "tsconfig.json",
+            r#"{"compilerOptions":{"module":"nodenext","moduleResolution":"nodenext"}}"#,
+        ),
+        (
+            "app.ts",
+            "import 'events';\nimport 'node:events';\nimport 'node:fs';\nimport 'fs';",
+        ),
+        (
+            "node_modules/events/package.json",
+            r#"{"name":"events","main":"./events.js","types":"./events.d.ts"}"#,
+        ),
+        ("node_modules/events/events.js", "exports.once = 1;"),
+        (
+            "node_modules/events/events.d.ts",
+            "export declare const once: number;",
+        ),
+    ]);
+    let app = scan
+        .files
+        .iter()
+        .find(|file| file.path == "app.ts")
+        .unwrap();
+    let target = |name| {
+        let row = |row: &&crate::imports::Import| row.specifier.as_deref() == Some(name);
+        &app.imports.iter().find(row).unwrap().target
+    };
+    assert!(matches!(target("events"), Target::External { package } if package == "events"));
+    for (written, canonical) in [("node:events", "events"), ("node:fs", "fs"), ("fs", "fs")] {
+        assert!(
+            matches!(target(written), Target::Builtin { name } if name == canonical),
+            "{written}"
+        );
+    }
+}
+
+/// The call loads the built-in module and never the installed package `events` (#3088).
+#[test]
+fn a_proven_builtin_load_is_an_import_also_without_the_types_of_node() {
+    for receiver in ["process", "(process as any)", "process!"] {
+        let scan = scan(&[
+            (
+                "tsconfig.json",
+                r#"{"compilerOptions":{"module":"nodenext","moduleResolution":"nodenext","types":[]}}"#,
+            ),
+            (
+                "app.ts",
+                &format!(
+                    "export const e = {receiver}.getBuiltinModule('node:events');\nfoo.getBuiltinModule('fs');\nexport function f(process: any) {{ process.getBuiltinModule('fs'); }}"
+                ),
+            ),
+            (
+                "node_modules/events/package.json",
+                r#"{"name":"events","main":"./events.js"}"#,
+            ),
+            ("node_modules/events/events.js", "exports.once = 1;"),
+        ]);
+        let imports = &scan.files[0].imports;
+        assert_eq!(imports.len(), 1, "{receiver}");
+        assert!(matches!(&imports[0].target, Target::Builtin { name } if name == "events"));
+        assert_eq!(imports[0].builtin_names, ["events", "node:events"]);
+        assert_eq!(imports[0].specifier.as_deref(), Some("node:events"));
+    }
+}
+
+/// One rule for each other object and for the function itself: a gap, and no import (#3088).
+#[test]
+fn a_builtin_load_on_an_unproven_object_is_a_gap() {
+    for (code, gaps) in [
+        (
+            "import process from 'node:process'; process.getBuiltinModule('events');",
+            1,
+        ),
+        (
+            "import * as process from 'node:process'; process.getBuiltinModule('events');",
+            1,
+        ),
+        (
+            "import { getBuiltinModule } from 'node:process'; getBuiltinModule('events');",
+            1,
+        ),
+        (
+            "export function f(process: any) { process.getBuiltinModule('events'); }",
+            1,
+        ),
+        (
+            "declare const foo: any; foo.getBuiltinModule('x'); foo.other('events');",
+            0,
+        ),
+        ("process.getBuiltinModule('events');", 0),
+    ] {
+        let scan = scan(&[
+            (
+                "tsconfig.json",
+                r#"{"compilerOptions":{"module":"nodenext","moduleResolution":"nodenext","types":[]}}"#,
+            ),
+            ("app.ts", &format!("{code}\nexport {{}};")),
+        ]);
+        let found =
+            (scan.gaps.iter()).filter(|gap| gap.reason == "Unproven call of getBuiltinModule");
+        assert_eq!(found.count(), gaps, "{code}");
+        let loads = (scan.files[0].imports.iter()).filter(
+            |import| matches!(&import.target, Target::Builtin { name } if name == "events"),
+        );
+        assert_eq!(
+            loads.count(),
+            usize::from(code.starts_with("process.")),
+            "{code}"
+        );
+    }
 }

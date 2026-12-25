@@ -458,6 +458,7 @@ fn imports(site: &Site) -> Vec<Import> {
             call_by_name: false,
             unbound_type: false,
             selected_impl: false,
+            naming: crate::imports::Naming::one_form(),
             reexport: false,
         }
     };

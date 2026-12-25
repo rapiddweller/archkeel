@@ -276,6 +276,8 @@ fn record(
     } else {
         directive.prefix.clone()
     };
+    // A prefix gives the library itself, also when it has the name of the package.
+    data.bound_module = data.binding.is_some().then(|| data.target_module.clone());
     data.reexport = export;
     named
         .binding

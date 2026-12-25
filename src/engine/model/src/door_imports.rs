@@ -9,9 +9,10 @@ use std::collections::HashMap;
 use archkeel_contract::TrojanHorseReach as Declaration;
 use archkeel_facts::envelope::FileFact;
 use archkeel_facts::identity::{stable_id, Part};
+use archkeel_facts::profile_traits::AnalysisCapabilities;
 
 use crate::door_match::TrojanHorse;
-use crate::imports::{Import, Published, Resolved};
+use crate::imports::{Import, Naming, Published, Resolved};
 use crate::ownership::in_scope;
 
 pub(super) fn files_below<'a>(files: &HashMap<&'a str, &FileFact>, prefix: &str) -> Vec<&'a str> {
@@ -41,6 +42,7 @@ pub(super) fn declared(
     horse: &TrojanHorse<'_>,
     (source_package, target, target_package): (&str, &str, &str),
     resolved: Resolved,
+    analysis: AnalysisCapabilities,
 ) -> Import {
     let id = stable_id(
         "DECLARED",
@@ -68,6 +70,7 @@ pub(super) fn declared(
         call_by_name: true,
         published: Published::complete(false),
         relative: false,
+        naming: Naming::declared(&resolved, analysis),
         resolved,
         evidence,
         unbound_type: false,

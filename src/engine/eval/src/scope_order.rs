@@ -132,8 +132,12 @@ pub(crate) fn rule_causes(model: &Model, rule: &Rule, users_proven: bool) -> Vec
             assessed: Some(crate::direction::forbidden(id, s, model).1),
             written: None,
         },
+        Rule::ExternalDependencyScope(s) => AssessedHolds {
+            assessed: Some(crate::external::dependency_scope(id, s, model).1),
+            written: None,
+        },
         Rule::CompleteRequires(s) => {
-            let out = crate::direction::requires(id, s, rule, model, &scope);
+            let out = crate::requires_decision::requires(id, s, rule, model, &scope);
             AssessedHolds {
                 assessed: Some(out.holds),
                 written: Some(out.written_holds),
@@ -436,6 +440,7 @@ fn rule_receipt(model: &Model, subject: Subject<'_>, carry: &mut Carry) {
         Rule::Limit(_)
         | Rule::CompleteRequires(_)
         | Rule::ForbiddenConstruct(_)
+        | Rule::ExternalDependencyScope(_)
         | Rule::ForbiddenDependency(_) => {
             carry.holds.extend(
                 carry.assessed_holds.take().unwrap_or_else(|| {
@@ -446,6 +451,9 @@ fn rule_receipt(model: &Model, subject: Subject<'_>, carry: &mut Carry) {
                 carry
                     .holds
                     .extend(receipts::requires(model, &evidence, roots()));
+            }
+            if matches!(rule, Rule::ExternalDependencyScope(_)) {
+                carry.holds.extend(receipt(model, rule));
             }
         }
         _ => carry.holds.extend(receipt(model, rule)),

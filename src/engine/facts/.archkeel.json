@@ -1141,6 +1141,8 @@
             "source_member_binding_static",
             "symbol_visibility",
             "binding_operation",
+            "builtin_names",
+            "bound_module",
             "withheld",
             "statement"
           ]
@@ -3571,12 +3573,6 @@
           }
         },
         {
-          "name": "builtin_modules",
-          "type": {
-            "list": "text"
-          }
-        },
-        {
           "name": "owned_files",
           "type": {
             "list": "OwnedFile"
@@ -4596,6 +4592,20 @@
           "name": "binding_operation",
           "type": {
             "optional": "bool"
+          }
+        },
+        {
+          "name": "builtin_names",
+          "type": {
+            "optional": {
+              "list": "text"
+            }
+          }
+        },
+        {
+          "name": "bound_module",
+          "type": {
+            "optional": "ModuleName"
           }
         }
       ]

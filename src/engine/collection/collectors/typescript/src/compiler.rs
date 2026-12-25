@@ -12,7 +12,6 @@ mod call_owners;
 mod current;
 mod declarations;
 mod imports;
-pub(crate) use imports::builtin_modules;
 mod inputs;
 mod location;
 pub(crate) use inputs::Measured as Input;

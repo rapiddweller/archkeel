@@ -30,6 +30,37 @@ Each rule below is UNKNOWN, with the stated reason, when its subject is absent.
    `setattr(f, "__code__", c)` give the same gap. `co_consts` and `co_names` are not scalar
    fields: they can hold a nested code object.
 
+## Amendment (#3088): the evidence must be able to show the target
+
+Status: approved (owner, 25 December 2026).
+
+A rule on a name outside the project compares each judged import with its target:
+
+- The import names the target or a part of it: a use, so FAIL outside the allowed sources.
+- The import ends above the target, or writes a built-in name that resolves to something else: a use is
+  possible, so UNKNOWN with the reason.
+- The evidence does not state the written names of the built-in module: UNKNOWN with the reason.
+- The import binds a module above its own target: `import os.path` binds `os`, so `os.system` is a possible
+  use, and the rule is UNKNOWN. `import os.path as q` binds only `os.path`.
+- The import names something else: this import does not hold the rule.
+
+Model states how far the evidence names a target (`ObservedName`). One Eval module compares the names
+(`eval/src/observable.rs`) and reads no language. The consequence for Rust: a ban below `std` is UNKNOWN for
+each source that names `std`.
+
+A name that no import uses keeps PASS. [AD-4107](ad-4107-govern-structural-boundaries.md) states what a PASS claims.
+
+The TypeScript collector writes `process.getBuiltinModule("events")` as an import of the built-in module, when the
+name is a literal and `process` is the global object. A call of `getBuiltinModule` with the literal name of a built-in
+module on another object, or of the function itself, is a gap of the imports of the file, so UNKNOWN.
+
+`complete_external_scope` does not use this comparison. `from google import cloud` does not prove the library
+`google.cloud`, because `cloud` can be a function of `google`. The import stays undeclared, so FAIL.
+
+Known limit, Dart: a ban on a name directly below an imported library (`dart.io.x`) is UNKNOWN. Before, it was
+PASS. The evidence does not mark that a Dart import names the whole library, and a language branch in Model or Eval
+is not justified for it.
+
 ## Rejected
 
 - A table that maps `PyYAML` to `yaml`: the contract does not state it, and a wrong entry gives

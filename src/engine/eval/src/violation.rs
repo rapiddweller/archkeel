@@ -476,3 +476,9 @@ impl Violation {
         }
     }
 }
+
+/// The violations in the order of their ids.
+pub(crate) fn sorted(mut violations: Vec<Violation>) -> Vec<Violation> {
+    violations.sort_by(|a, b| a.id().cmp(b.id()));
+    violations
+}
