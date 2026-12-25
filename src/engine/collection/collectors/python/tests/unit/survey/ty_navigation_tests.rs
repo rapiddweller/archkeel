@@ -231,57 +231,6 @@ fn a_class_call_keeps_its_written_declaration_without_a_direct_function_witness(
 }
 
 #[test]
-fn a_nested_class_links_through_a_receiver_that_cannot_hide_it() {
-    let tree = Tree::new(&[(
-        "src/pkg/api.py",
-        "class Box:
-    class Plain: pass
-    class Built:
-        def __init__(self, x): self.x = x
-    class Hidden: pass
-    class HiddenBuilt:
-        def __init__(self, x): self.x = x
-    class Twice:
-        def __init__(self, x): self.x = x
-    class Twice: pass
-    def __init__(self, other):
-        self.Hidden = other
-        self.HiddenBuilt = other
-    def make(self): self.Plain(); self.Built(1)
-    def hidden(self): self.Hidden(); self.HiddenBuilt(1); self.Twice()
-class Child(Box):
-    def inherit(self): self.Built(2)
-class Override(Box):
-    class Built:
-        def __init__(self, x): self.x = x
-    def own(self): self.Built(3)
-class Hook:
-    class Inner:
-        def __init__(self, x): self.x = x
-    def __getattribute__(self, name): return print
-    def make(self): self.Inner(1)
-def outside(): Box.Built(4)
-",
-    )]);
-    let found = survey_of(&tree, &["src"], "pkg", true);
-    let mut links: Vec<_> = ty_links(&found)
-        .into_iter()
-        .map(|(expression, target, _)| (expression, target))
-        .collect();
-    links.sort_unstable();
-    assert_eq!(
-        links,
-        [
-            ("Box.Built", "pkg.api.Box.Built"),
-            ("self.Built", "pkg.api.Box.Built"),
-            ("self.Built", "pkg.api.Box.Built"),
-            ("self.Built", "pkg.api.Override.Built"),
-            ("self.Plain", "pkg.api.Box.Plain"),
-        ]
-    );
-}
-
-#[test]
 fn a_shadowed_class_name_has_no_module_declaration_candidate() {
     let tree = Tree::new(&[(
         "src/pkg/api.py",

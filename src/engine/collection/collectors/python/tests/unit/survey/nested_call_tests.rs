@@ -209,10 +209,7 @@ class Child(Item):
     @value.setter
     def value(self, new): store()
 def consume(x: Item):
-    x.value
-    x.value = 1
-    x.value()
-    del x.value
+    x.value; x.value = 1; x.value(); del x.value
 ";
     let base = collect(text, false);
     let code = collect(text, true);
@@ -327,6 +324,56 @@ fn an_unproven_context_manager_stays_open() {
         ("src/app/module.py", user.as_str()),
     ];
     assert!(callers(&collect_files(&files, true), "app.module.lease").is_empty());
+}
+
+#[test]
+fn a_nested_class_links_through_a_receiver_that_cannot_hide_it() {
+    let text = "class Box:
+    class Plain: pass
+    class Built:
+        def __init__(self, x): self.x = x
+    class Hidden: pass
+    class HiddenBuilt:
+        def __init__(self, x): self.x = x
+    class Twice: x = 1
+    class Twice: pass
+    def __init__(self, other): self.Hidden = other; self.HiddenBuilt = other
+    def make(self): self.Plain(); self.Built(1)
+    def hidden(self): self.Hidden(); self.HiddenBuilt(1); self.Twice()
+class Child(Box):
+    def inherit(self): self.Built(2)
+class Override(Box):
+    class Built:
+        def __init__(self, x): self.x = x
+    def own(self): self.Built(3)
+class Hook:
+    class Inner:
+        def __init__(self, x): self.x = x
+    def __getattribute__(self, name): return print
+    def make(self): self.Inner(1)
+def outside(): Box.Built(4)
+";
+    let found = collect(text, false);
+    let built = ["Box.make", "Child.inherit", "outside"].map(|name| format!("app.module.{name}"));
+    assert_eq!(callers(&found, "app.module.Box.Built"), built);
+    assert_eq!(
+        callers(&found, "app.module.Box.Plain"),
+        ["app.module.Box.make"]
+    );
+    let own = callers(&found, "app.module.Override.Built");
+    assert_eq!(own, ["app.module.Override.own"]);
+    for open in [
+        "Box.Hidden",
+        "Box.HiddenBuilt",
+        "Box.Twice",
+        "Hook.Inner",
+        "Box.Built.__init__",
+    ] {
+        assert!(
+            callers(&found, &format!("app.module.{open}")).is_empty(),
+            "{open}"
+        );
+    }
 }
 
 #[test]
