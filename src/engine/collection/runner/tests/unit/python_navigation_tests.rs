@@ -164,7 +164,7 @@ fn navigation_candidates_must_cite_existing_locations() {
     candidate.declaration_evidence = other.declaration_evidence.clone();
     assert_eq!(
         crate::run::check(&forged.facts).err().as_deref(),
-        Some("invalid source navigation binding")
+        Some("invalid source navigation binding: src/app/service.py:3: `Output` to `app.service.Other`")
     );
     let mut forged = original.clone();
     let candidate = &mut forged.facts.source_call_candidates[output];
@@ -284,7 +284,7 @@ fn a_real_import_id_cannot_be_substituted_for_another_alias_of_the_same_class() 
         archkeel_facts::nested::NavigationBinding::Import { import_id };
     assert_eq!(
         crate::run::check(&forged.facts).err().as_deref(),
-        Some("invalid source navigation binding")
+        Some("invalid source navigation binding: src/app/client.py:4: `First` to `app.api.Output`")
     );
     let mut bad_producer = original.clone();
     bad_producer.facts.source_call_candidates[first].binding =
@@ -293,7 +293,7 @@ fn a_real_import_id_cannot_be_substituted_for_another_alias_of_the_same_class() 
         };
     assert_eq!(
         crate::run::check(&bad_producer.facts).err().as_deref(),
-        Some("invalid source navigation binding")
+        Some("invalid source navigation binding: src/app/client.py:4: `First` to `app.api.Output`")
     );
     let mut saved = original;
     saved.facts.coverage.scope_states = Some(archkeel_facts::envelope::ScopeStates {
@@ -321,7 +321,7 @@ fn a_real_import_id_cannot_be_substituted_for_another_alias_of_the_same_class() 
     let archived = archkeel_admission::ingest_reply(&encoder.finish().unwrap(), 1 << 20).unwrap();
     assert_eq!(
         crate::run::check(archived.facts()).err().as_deref(),
-        Some("invalid source navigation binding")
+        Some("invalid source navigation binding: src/app/client.py:4: `First` to `app.api.Output`")
     );
 }
 
@@ -360,7 +360,7 @@ fn a_qualified_call_cannot_borrow_the_other_import_site() {
         };
     assert_eq!(
         crate::run::check(&forged.facts).err().as_deref(),
-        Some("invalid source navigation binding")
+        Some("invalid source navigation binding: src/app/client.py:4: `endpoint.Output` to `app.api.Output`")
     );
 }
 
@@ -401,7 +401,7 @@ fn a_same_named_method_in_another_class_is_not_the_binding() {
     forged.facts.source_call_candidates[a].declaration_evidence = b.declaration_evidence.clone();
     assert_eq!(
         crate::run::check(&forged.facts).err().as_deref(),
-        Some("invalid source navigation binding")
+        Some("invalid source navigation binding: src/app/service.py:3: `self.draw` to `app.service.B.draw`")
     );
     let mut archived = serde_json::to_value(&forged).unwrap();
     archived["facts"]["source_call_candidates"] =
@@ -418,7 +418,7 @@ fn a_same_named_method_in_another_class_is_not_the_binding() {
         }));
     assert_eq!(
         crate::run::check(saved.facts()).err().as_deref(),
-        Some("invalid source navigation binding")
+        Some("invalid source navigation binding: src/app/service.py:3: `self.draw` to `app.service.B.draw`")
     );
 }
 
@@ -455,13 +455,13 @@ fn a_receiver_call_cannot_borrow_another_method_of_the_same_class() {
     assert!(archkeel_admission::ingest_typed(forged.clone()).is_ok());
     assert_eq!(
         crate::run::check(&forged.facts).err().as_deref(),
-        Some("invalid source navigation binding")
+        Some("invalid source navigation binding: src/app/service.py:4: `self.draw` to `app.service.A.erase`")
     );
     let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
     serde_json::to_writer(&mut encoder, &forged).unwrap();
     let saved = archkeel_admission::ingest_reply(&encoder.finish().unwrap(), 1 << 20).unwrap();
     assert_eq!(
         crate::run::check(saved.facts()).err().as_deref(),
-        Some("invalid source navigation binding")
+        Some("invalid source navigation binding: src/app/service.py:4: `self.draw` to `app.service.A.erase`")
     );
 }
