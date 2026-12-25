@@ -86,11 +86,11 @@ layout does not have refuses the draft and writes nothing.
 directory; no `decided_by` and no `requires`). It reads the components of a Cargo workspace and of a
 Python project from the manifests. For each other project (TypeScript, Java, Kotlin, Dart, one Rust
 crate) it runs a Discovery scan. The folders that divide the measured files become the components.
-Test files do not count. Files above these folders stay in the root node. The draft lists the folders
-with source files that its verdict does not read, with the reason. An example is a `web` project beside
-a Python project in the root.
+Test files do not count. Files above these folders stay in the root node. This
+measured draft lists the folders with source files that its verdict does not read, with the reason. A
+draft from manifests did not check them: `init` says so, and `init --json` gives `left_out: null`.
 
-An open session gives the same draft. In MCP, call `contract_draft` to read the plan. Pass its
+An open session always drafts from the measured folders. In MCP, call `contract_draft` to read the plan. Pass its
 `snapshot` as `confirm_snapshot` to write it, then call `rescan`. When the project changed after the
 plan, nothing is written: scan again and read the new plan. In Studio, open **Draft a contract**
 beside the reason for the missing verdict, then select **Write the draft and rescan**.

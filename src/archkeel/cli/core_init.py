@@ -47,7 +47,9 @@ def _run_skeleton(as_json: bool, options: Options) -> int:
         return code
     print(f"Drafted {len(files)} files: the intent skeleton, no grant, nothing authorized:")
     print("\n".join(f"  {name}" for name in files))
-    for folder, count, reason in plan.left_out:
+    if plan.left_out is None:
+        print("Not checked: folders that the verdict does not read. This draft used manifests.")
+    for folder, count, reason in plan.left_out or ():
         print(f"Not in the draft: {folder} ({count} files): {reason}")
     print(
         "Review the revision in Git, run `archkeel studio` (note the printed Snapshot path), then "

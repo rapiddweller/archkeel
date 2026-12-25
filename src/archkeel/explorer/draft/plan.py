@@ -49,7 +49,8 @@ class Draft:
     #: The number of measured modules for each folder. A draft from a manifest measures none.
     modules: dict[str, int] = field(default_factory=dict)
     #: The folders with source files that the verdict does not read: folder, files and reason.
-    left_out: list[tuple[str, int, LeftOut]] = field(default_factory=list)
+    #: `None` for a draft from a manifest: nothing measured them.
+    left_out: list[tuple[str, int, LeftOut]] | None = None
 
     def as_json(self) -> Row:
         """The plan as MCP and Studio show it before a file exists."""
@@ -59,7 +60,9 @@ class Draft:
                 {"id": name, "directory": folder, "modules": self.modules.get(folder)}
                 for folder, name in self.components
             ],
-            "left_out": [
+            "left_out": None
+            if self.left_out is None
+            else [
                 {"directory": folder, "files": files, "reason": reason}
                 for folder, files, reason in self.left_out
             ],

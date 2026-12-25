@@ -226,8 +226,12 @@ See the [CLI reference](reference.md) for current commands and baselines.
   file or when a Python package divides only below its first folder.
 - The measured draft holds the folders that the verdict reads. It names each other folder with source
   files and the reason: a project of its own, test code, or not read. The manifest draft of `init`
-  names none. The draft finds test code by path. A Rust file with the name `tests.rs` or `*_test.rs`
-  counts as test code, also when the crate builds it as production code.
+  does not check them and says so. The draft finds test code by path. It lists a Rust file with the name
+  `tests.rs` or `*_test.rs` as left out, although the verdict reads it as production code when the crate
+  builds it so.
+- A failed draft deletes only files that still hold what it wrote. It reads each node back after the
+  Writer wrote it. An edit by another program in these few milliseconds counts as the content of the
+  draft, so the rollback can delete it.
 - `studio` opens the local Explorer. Existing scripts can use `explore`. Removed 4.0.1 commands
   and options (`check`, `--baseline`, `--write-baseline`, `--against`, `--amendment`, `--only`,
   `--input`, `--write-graph`) fail as unknown arguments (`invalid_input`, exit 2; see

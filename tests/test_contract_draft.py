@@ -13,6 +13,7 @@ from explorer_support import browser
 from mcp_support import client_for, wait_for_snapshot
 from test_verdict_after_draft import _api, _call, _project, _studio
 
+from archkeel.cli import core_only
 from archkeel.exchange.core_contract import APPLIED, REFUSED, Cause, EditResult
 from archkeel.exchange.core_json import CoreError
 from archkeel.explorer.draft import write as draft_write
@@ -391,3 +392,20 @@ def test_a_failed_draft_keeps_a_file_that_the_user_changed(
     left = {p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*") if p.is_file()}
     assert left == {changed}
     assert (tmp_path / changed).read_text() == "the work of the user\n"
+
+
+@pytest.mark.usefixtures("release_core")
+def test_init_does_not_claim_that_a_manifest_draft_left_nothing_out(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The manifests name no unread file, so an empty list would be a false answer (Q20)."""
+    files = {
+        "pyproject.toml": PYTHON["pyproject.toml"],
+        **{f"{name}/__init__.py": "" for name in ("src/x", "src/x/a", "y")},
+    }
+    root = _project(tmp_path / "shop", files)
+    code, document = run("init", "--root", str(root), "--out", str(tmp_path / "json"))
+    assert code == 0 and document["left_out"] is None, document
+    capsys.readouterr()
+    assert core_only.run(["init", "--root", str(root), "--out", str(tmp_path / "text")]) == 0
+    assert "Not checked: folders that the verdict does not read" in capsys.readouterr().out
