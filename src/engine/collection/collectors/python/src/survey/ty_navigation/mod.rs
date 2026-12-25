@@ -15,6 +15,7 @@ use archkeel_facts::pyminor::PyMinor;
 use archkeel_facts::vocab::Status;
 use archkeel_facts::{CallFact, FactData, Record, SymbolFact};
 use ruff_db::files::{system_path_to_file, File};
+use ruff_db::source::source_text;
 use ruff_db::system::{
     InMemorySystem, MemoryFileSystem, SystemPath, SystemPathBuf, WritableSystem,
 };
@@ -32,15 +33,20 @@ use checks::{ClassChecks, Decls, SpanKey};
 
 /// Pinned `ty` producer identifier (`ty` 1.5.0 / `ruff` `650cd513d4cb`).
 pub(crate) const PRODUCER: &str = "ty 650cd513d4cb3f50c2694b68a895e2a5e86854f1";
+/// The `contextlib` declarations that `ty` contains.
+const CONTEXTLIB: &str = "stdlib/contextlib.pyi";
 const VIRTUAL_ROOT: &str = "/repo";
 const VIRTUAL_CONFIG: &str = "/repo/.archkeel-ty.toml";
+
+/// The Base declarations, and the bodies that only the Code index keeps.
+type Declarations<'a> = (&'a [Record<SymbolFact>], &'a [Record<SymbolFact>]);
 
 /// Merge `ty` navigation candidates for calls not already covered by lexical navigation.
 pub(super) fn merge(
     prepared: &Prepared,
     modules: &[Module],
     index: &CallIndex<'_>,
-    symbols: &[Record<SymbolFact>],
+    symbols: Declarations<'_>,
     evidence: &EvidenceMap,
     candidates: &mut Vec<SourceCallCandidate>,
 ) -> bool {
@@ -64,7 +70,7 @@ pub(super) fn collect(
     prepared: &Prepared,
     modules: &[Module],
     index: &CallIndex<'_>,
-    symbols: &[Record<SymbolFact>],
+    (symbols, code): Declarations<'_>,
     evidence: &EvidenceMap,
 ) -> (Vec<SourceCallCandidate>, bool) {
     if modules.is_empty() {
@@ -74,7 +80,14 @@ pub(super) fn collect(
         return (Vec::new(), false);
     };
     let decls = Decls::collect(modules);
-    let symbol_index = build_symbol_index(symbols, evidence, &decls.name_spans);
+    let mut symbol_index = build_symbol_index(symbols, evidence, &decls.name_spans);
+    let decorated = build_symbol_index(code, evidence, &decls.name_spans);
+    symbol_index.extend(decorated.into_iter().filter(|(span, _)| {
+        decls
+            .sole_decorators
+            .get(span)
+            .is_some_and(|&offset| keeps_body(&db, span.0, offset))
+    }));
     let class_checks =
         ClassChecks::build(symbols, &symbol_index, decls.class_nodes, decls.self_params);
     let proven = proven_direct_calls(index);
@@ -96,6 +109,26 @@ pub(super) fn collect(
         .sort_by(|a, b| (&a.call_id, &a.declaration_id).cmp(&(&b.call_id, &b.declaration_id)));
     candidates.dedup_by(|a, b| a.call_id == b.call_id && a.declaration_id == b.declaration_id);
     (candidates, complete)
+}
+
+/// True when each declaration of the decorator is a `contextlib` one that runs the written body.
+fn keeps_body(db: &ProjectDatabase, rel: &str, decorator: u32) -> bool {
+    let Ok(file) = system_path_to_file(db, SystemPath::new(VIRTUAL_ROOT).join(rel)) else {
+        return false;
+    };
+    let Some(found) = goto_definition(db, db.program_file(file), TyTextSize::new(decorator)) else {
+        return false;
+    };
+    let mut targets = found.value.into_iter().peekable();
+    targets.peek().is_some()
+        && targets.all(|target| {
+            let path = target.file().path(db).as_vendored_path();
+            path.is_some_and(|path| path.as_str() == CONTEXTLIB)
+                && matches!(
+                    &source_text(db, target.file())[target.focus_range()],
+                    "contextmanager" | "asynccontextmanager"
+                )
+        })
 }
 
 struct CollectContext<'a> {
@@ -151,14 +184,16 @@ fn collect_module(
                 complete = false;
             }
         }
-        for target_sym in resolved {
-            if receiver_permits(
-                ctx,
-                file,
-                (module.rel.as_str(), start),
-                receiver.as_ref(),
-                target_sym,
-            ) {
+        for &target_sym in &resolved {
+            if !constructs(target_sym, &resolved)
+                && receiver_permits(
+                    ctx,
+                    file,
+                    (module.rel.as_str(), start),
+                    receiver.as_ref(),
+                    target_sym,
+                )
+            {
                 let info = (call_record, call_data, call_ev.as_str());
                 push_candidate(ctx, module, info, target_sym, candidates);
             }
@@ -178,6 +213,20 @@ fn unrecorded_local_target(ctx: &CollectContext<'_>, file: File, callee: u32) ->
     })
 }
 
+/// True for the constructor that `ty` gives next to its class: the call names the class.
+fn constructs(target: &Record<SymbolFact>, resolved: &[&Record<SymbolFact>]) -> bool {
+    let SymbolFact::Method(method) = target.payload() else {
+        return false;
+    };
+    let owner = method
+        .qualified_name
+        .rsplit_once('.')
+        .map(|(owner, _)| owner);
+    resolved.iter().any(|row| {
+        matches!(row.payload(), SymbolFact::Class(class) if owner == Some(&class.qualified_name))
+    })
+}
+
 fn receiver_permits(
     ctx: &CollectContext<'_>,
     file: File,
@@ -185,17 +234,16 @@ fn receiver_permits(
     receiver: Option<&ReceiverSite>,
     target_sym: &Record<SymbolFact>,
 ) -> bool {
-    let SymbolFact::Method(m_data) = target_sym.payload() else {
+    let Some(member) = target_sym.payload().fields().qualified_name else {
         return true;
     };
-    receiver_method_permitted(
-        ctx,
-        file,
-        (rel, call_start),
-        receiver,
-        &m_data.qualified_name,
-    )
-    .is_some()
+    // A receiver can hide each member of its class: a method, a nested class, a decorated body.
+    let checked = matches!(target_sym.payload(), SymbolFact::Method(_))
+        || receiver.is_some() && ctx.class_checks.owns(member);
+    if !checked {
+        return true;
+    }
+    receiver_method_permitted(ctx, file, (rel, call_start), receiver, member).is_some()
 }
 
 fn receiver_method_permitted(

@@ -375,7 +375,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         prepared,
         modules,
         &index,
-        &symbols.records,
+        (&symbols.records, &symbols.code.symbols),
         &evidence,
         &mut source_call_candidates,
     );
