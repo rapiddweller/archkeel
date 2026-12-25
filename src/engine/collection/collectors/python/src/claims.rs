@@ -101,14 +101,13 @@ fn navigation(facts: &Facts) -> Result<(), String> {
         evidence,
         constructors,
     };
-    if facts
+    match facts
         .source_call_candidates
         .iter()
-        .all(|c| index.check(c).is_some())
+        .find(|candidate| index.check(candidate).is_none())
     {
-        Ok(())
-    } else {
-        Err("invalid source navigation binding".to_owned())
+        None => Ok(()),
+        Some(refused) => Err(index.refusal(refused)),
     }
 }
 
@@ -136,6 +135,16 @@ impl Navigation<'_> {
             && star.symbol.as_deref() == Some("*")
             && star.binding.as_deref() == Some("*"))
         .then(|| star.source_module.as_str())
+    }
+
+    /// The place and the names of a refused binding, so that a user can find the call.
+    fn refusal(&self, candidate: &SourceCallCandidate) -> String {
+        let place = self
+            .evidence
+            .get(&candidate.call_evidence)
+            .map_or_else(String::new, |site| format!("{}:{}: ", site.file, site.line));
+        let (call, target) = (&candidate.expression, &candidate.target);
+        format!("invalid source navigation binding: {place}`{call}` to `{target}`")
     }
 
     fn check(&self, candidate: &SourceCallCandidate) -> Option<()> {
