@@ -418,14 +418,34 @@ fn rust_signature_conformity_covers_pass_fail_and_unknown_end_to_end() {
         {"name": "make", "binding": "inventory.inventory.Service:make", "signature": {"parameters": [{"name": "id", "type": "integer"}], "returns": "Service"}}
     ]}]);
     let ok_src = "use std::collections::HashMap;\nmacro_rules! noop { () => {}; }\npub struct Order { pub id: u64 }\npub struct ChargeErr;\npub struct Service { id: u64 }\npub fn charge(amount: i64, note: Option<&str>, raw: &[u8], tags: &[String]) -> Result<Order, ChargeErr> { let _ = (amount, note, raw, tags); Ok(Order { id: 1 }) }\npub fn ping(msg: &str) { let _ = msg; }\npub async fn run(counts: HashMap<String, usize>) -> (bool, i32) { (counts.is_empty(), 0) }\nimpl Service { pub fn decide(&self, amount: i64) -> bool { self.id > 0 && amount > 0 } pub fn make(id: u64) -> Service { Service { id } } }\n";
+    // #3152: the last name does not prove `Order`, `ChargeErr` and `Service`.
+    let named = ["charge", "make"];
+    let mut builtin = provides.clone();
+    builtin[0]["operations"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|operation| !named.iter().any(|name| operation["name"] == *name));
     let ok = rust_plant(
         "rs-sig-pass",
+        rules.clone(),
+        Some(builtin),
+        Some(types.clone()),
+        ok_src,
+    );
+    check_rule(&ok, "SIG", "PASS");
+    let open = rust_plant(
+        "rs-sig-named",
         rules.clone(),
         Some(provides),
         Some(types.clone()),
         ok_src,
     );
-    check_rule(&ok, "SIG", "PASS");
+    check_rule(&open, "SIG", "UNKNOWN");
+    let holds = open["rule_holds"]["SIG"].to_string();
+    for name in named {
+        assert!(holds.contains(name), "{name} missing in {holds}");
+        assert!(holds.contains("type identity not proven"), "{holds}");
+    }
 
     let bad_provides = json!([{"id": "api", "operations": [
         {"name": "ping", "binding": "inventory.inventory:ping", "signature": {"parameters": [{"name": "msg", "type": "text"}], "returns": "bool"}},

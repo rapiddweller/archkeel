@@ -20,7 +20,21 @@ keeps ownership of `FactId.as_str` and entity IDs.
 An unqualified `Order` keeps the short-name comparison. Matching an external reference
 does not prove its definition outside the scan. The existing coverage hold still applies.
 
+## Rust: the last name proves nothing (#3152)
+
+For Rust, Eval compared only the last path segment of a written type with the declared name. A signature that used
+`other::Order` got PASS for a declared `model::Order`. A named type in a Rust signature is now UNKNOWN, as in Python.
+A written builtin form against a declared name is still FAIL.
+
+This also ends the PASS for the right type, with and without compiler facts. The compiler states the definition of a
+parameter and of a return type, so Eval can prove it later. That needs the owning component and the shape of each type
+argument in the comparison, which is about 125 lines. Rejected for now because of its size.
+Fields, constants and tuple elements have no compiler shape, so they stay UNKNOWN in both designs.
+
 ## Checks
+
+`tests/test_cli_native_rust_named_type.py` checks the Rust cases: another module, a renamed `use`, a glob, `self::`, a
+nested module, a type alias and a list.
 
 `tests/test_cli_typescript_type_identity.py` checks local definitions, installed packages,
 an alias, a generic parameter, merged declarations and a missing package.

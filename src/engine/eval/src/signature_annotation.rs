@@ -392,17 +392,13 @@ fn compare_rust(declared: &DeclaredType, found: &RustType) -> Compared {
             }
             rust_other(found)
         }
-        DeclaredType::Name(_) if rust_other(found) == Compared::Differ => Compared::Differ,
-        DeclaredType::Name(name) => {
-            let expected = name.rsplit('.').next().unwrap_or(name);
-            if matches!(
-                found,
-                RustType::Path(s, a) if a.is_empty() && s.last().map(String::as_str) == Some(expected)
-            ) {
-                return Compared::Same;
-            }
-            Compared::Unmapped
-        }
+        // Two types can have one last name, so the text cannot prove the declared type (#3152).
+        DeclaredType::Name(name) => match rust_other(found) {
+            Compared::Unmapped if matches!(found, RustType::Path(..)) => Compared::Unproven(
+                format!("the text does not prove which `{name}` this is; check the type by hand"),
+            ),
+            other => other,
+        },
         DeclaredType::Optional(inner) => rust_generic(&["Option"], found, &[inner]),
         DeclaredType::List(inner) => match found {
             RustType::Slice(elem) => compare_rust(inner, elem),

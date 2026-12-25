@@ -491,15 +491,34 @@ The bundled collector has a 300-second deadline unless `[scan] collector_timeout
 raises it. Timeout exits 2 without a complete observation. An older report file is not
 fresh evidence. Match the analyzed project's Python runtime to avoid `runtime_mismatch`.
 
+## A dependency rule between two languages has no PASS
+
+`forbidden_dependency` from a part of one language to a part of another language is UNKNOWN, also when the source has no
+import (#3153). An import that names a module of the target by its scanned name is FAIL.
+
+The reason: the target of a written import can be unknown. A Python file contains `import app`, and `maturin` builds
+`app` from a Rust crate of the same system. The build tool chooses this name, so the scan cannot connect the two. A JNI
+library and a wasm package have the same problem.
+
+What to do: review the boundary by hand. No code change makes this rule PASS.
+
+## A computed import does not change a dependency rule
+
+A PASS of `forbidden_dependency` speaks about written imports (AD-1800, #3163). With `importlib.import_module(name)` in a
+module of the rule, the rule stays PASS. `WINDOWS-ACCEPTED` reports the place, so the run is not PASS until the contract
+approves it. With `indirect: true`, the same holds for a module on the chain.
+
+What a reader must not conclude: PASS of the rule alone does not exclude a computed import. Read `WINDOWS-ACCEPTED` also.
+
 ## A type binding is not checked against signatures
 
-Known limit (#2679, part of #2632). Python only. The Rust comparison matches the last path segment of a
-declared name; it does not read the `binding` either.
+Known limit (#2679, part of #2632), for Python and Rust. TypeScript compares the proven definition of a type that
+the contract names as `component.Name` (AD-4432).
 
 A declared type (`opaque`, `record`, `alias`) can carry `binding: "module:Name"`. A `signature_conformity`
 rule does not compare that binding with the annotation of a bound definition. In a signature, a
-declared named type is `Unmapped`: the result is `UNKNOWN` with the text `annotation form not mapped`.
-The check never reads the binding of the type. It also never gives PASS for a named type.
+declared named type gives `UNKNOWN`, never PASS. For Rust, the message says that the text does not prove which type
+this is. For Python, it says `annotation form not mapped`. The check never reads the binding of the type.
 
 | Contract | Result on DATAMIMIC CE `22a7604b` (`io` binds `ProjectPath`) |
 |---|---|
@@ -510,8 +529,18 @@ The CE contract has no `signature_conformity` rule. The run then holds the gap
 `hygiene:S8 signature conformity` (`contract_hygiene_not_ported`), which is UNKNOWN, not PASS.
 With the rule added, the wrong binding gives the same result as the right one.
 
+The comparison for Python and Rust reads the written text. Two more limits follow (#3154, #2985):
+
+- **An alias in Rust can give a wrong FAIL.** With `pub type Order = i64;`, a declared `Order` against a written `i64`
+  is FAIL, although both are the same type.
+- **A file can define a builtin name again, or import it, also by a glob or with `as`.** The text still reads as the
+  builtin type, so the result can be a wrong FAIL or a wrong PASS. Examples of the wrong PASS:
+  - Rust: `use crate::other::Result;`, a declared `result<integer, bool>` and a written `Result<i64, bool>`;
+  - Python: `class list: ...`, a declared `list<integer>` and a written `list[int]`.
+  Examples of the wrong FAIL: `type String = i64;` in Rust and `str = int` in Python.
+
 What a reader must not conclude: a resolved `binding` is documentation, not evidence. No rule proves
-that the Python signatures use the bound type.
+that the Python or Rust signatures use the bound type.
 
 What is missing for a check (not built; needs an owner decision):
 

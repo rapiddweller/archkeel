@@ -47,7 +47,7 @@ is built from the verdicts of each part, or of each profile group, is excluded (
      The Python rule `forbidden_construct` does not refuse the TypeScript part.
 6. **A dependency across profiles** exists only as a declared `requires` or interface of the tree. No import fact
    joins two languages, so no code-level edge is inferred. A rule that needs code-level evidence of such an edge is
-   UNKNOWN and names its rule id. The measures of one part do not state a system of several parts: the frame says
+   UNKNOWN and names its rule id. A Python import that names a module of the other part by its scanned name is FAIL. The measures of one part do not state a system of several parts: the frame says
    `measures_state: "NOT_MEASURED"`.
 7. **The frame.** A row with one proven originating part names that part; a single scan has no `part` in any row.
    A joined component-edge aggregate keeps its existing identity and count when facts come from several parts. Each
