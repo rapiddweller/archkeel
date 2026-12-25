@@ -12,6 +12,8 @@ use archkeel_facts::vocab::ClassKind;
 use archkeel_syntax_inventory::Declaration as Item;
 use tree_sitter::{Node, Parser, Tree};
 
+mod escapes;
+
 /// Keep each part's evidence separate while checking names across its source inventory.
 pub fn typed_replies(
     requests: Vec<(JavaRequest, &[String])>,
@@ -335,12 +337,8 @@ fn member(scopes: &mut Vec<Scope>, name: &Range<usize>, end: usize) -> Option<Ra
 fn declarations(source: &str) -> Result<Vec<Item>, String> {
     let tree = parse(source).map_err(|error| format!("Java parser: {error:?}"))?;
     let mut result = Vec::new();
-    // Java translates Unicode escapes and ends line comments at a bare CR.
-    // The grammar can miss imports and declarations after either one.
-    let uncertain = source
-        .as_bytes()
-        .windows(2)
-        .position(|pair| pair == br"\u" || (pair[0] == b'\r' && pair[1] != b'\n'));
+    // The grammar can miss imports and declarations after an escape or a CR that javac reads.
+    let uncertain = escapes::first_uncertain(&tree, source);
     if let Some(start) = uncertain {
         result.push(Item::ImportGap(
             start..start + 1,

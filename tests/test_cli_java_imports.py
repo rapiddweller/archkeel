@@ -77,6 +77,9 @@ def project(
         ("import shop.stock.Missing;", "UNKNOWN"),
         ("import java.util.List;", "UNKNOWN"),
         (r"// \u000a import shop.stock.Stock;", "UNKNOWN"),
+        (r"/* \u002a/ import shop.stock.Stock; */", "UNKNOWN"),
+        (r"/* caf\u00e9 */ import shop.stock.Stock;", "FAIL"),
+        (r"/* \u0041 */ import shop.api.Catalog;", "PASS"),
         ("import shop.stock.;", "UNKNOWN"),
     ],
 )
@@ -325,6 +328,21 @@ def test_an_obscured_duplicate_cannot_prove_an_allowed_import(
         for gap in frame["verification"]["gaps"]
         for site in gap["locations"]
     )
+
+
+@pytest.mark.parametrize(
+    ("stock_source", "expected"),
+    [
+        (r'package shop.stock; public class Stock { String s = "caf\u00e9"; }', "FAIL"),
+        (r'package shop.stock; public class Stock { String s = "\u0022 + \u0022"; }', "UNKNOWN"),
+    ],
+)
+def test_only_an_escape_that_can_change_a_token_hides_a_package(
+    release_core: Path, tmp_path: Path, stock_source: str, expected: str
+) -> None:
+    project(tmp_path, "import shop.stock.Stock;", stock_source=stock_source)
+    frame = json.loads(command(release_core, tmp_path, "--json").stdout)["frame"]
+    assert frame["rules"]["BOUNDARY"][1] == expected
 
 
 def test_crlf_and_package_comments_keep_the_link_and_line(

@@ -47,9 +47,10 @@ directives. A dependency rule could use some of them without a compiler.
   A link requires a unique top-level declaration. Its qualified name, the
   import and the file module must match exactly. Keep other names unresolved.
   Use the grammar identifiers for package names. Spaces and comments inside
-  an import, static imports and wildcards can leave gaps. A bare CR, a raw
-  Unicode escape or parser recovery can hide another declaration. Withhold
-  links into that package, or all links if the package is unknown.
+  an import, static imports and wildcards can leave gaps. Parser recovery,
+  or an escape or a CR that can change a token (amendment below), can hide
+  another declaration. Withhold links into that package, or all links if
+  the package is unknown.
   A Java file can use a type without an import. Preserve the source and
   location of a qualified type, annotation or possible qualified receiver.
   A simple name can also match a declaration in another file of the same
@@ -69,6 +70,41 @@ directives. A dependency rule could use some of them without a compiler.
   of a simple name. Preserve the site with the existing source gap.
   A shared inventory uses one bounded collection and one Git listing.
 - Reuse only the Cargo member names that Cargo confirmed during this discovery.
+
+## Amendment: only an escape or a CR that can change a token hides a package
+
+Javac translates each Unicode escape before it reads tokens (JLS 3.3). It
+ends a line at a CR alone (JLS 3.4). The grammar does neither. Before this
+amendment, any `\u` or CR alone in a file withheld the links into its whole
+package. On jsoup, 25 of 216 files have one, most of them in tests. So 1,637
+of 1,784 import sites stayed unresolved.
+
+Now the grammar gives the place of the character. Up to the first escape or
+CR that can change a token, the grammar and javac read the same tokens. So
+the place of that character is exact. These characters can change a token:
+
+| Place | Escaped character that counts | CR alone |
+|---|---|---|
+| Code | each one | no: the grammar reads it as space |
+| Line comment | LF, CR: they end the comment | yes |
+| Block comment | `*`, `/`: they can write `*/` | no |
+| String literal or text block | `"`, `\`, LF, CR | yes |
+| Character literal | `'`, `\`, LF, CR | yes |
+
+A backslash starts an escape only after an even number of backslashes. A
+malformed escape stops javac, so it counts. A text block accepts a line
+end, so the rule is stricter than javac there, never weaker. Other escapes,
+for example `\u00e9` in a string or a comment, change no token.
+
+Limit: an escape that counts still withholds the links into the whole
+package. A file-exact limit needs the gap to name the hidden range.
+
+Checks: `escapes_tests.rs` holds the counter-examples for each place. In
+`test_cli_java_imports.py`, an escaped `*/` in a block comment keeps
+UNKNOWN; `\u00e9` in a comment or a string of the imported package gives
+FAIL. `\u0041` in a comment before an allowed import gives PASS. Javac
+reads the same imports in each fixture. On jsoup at `5e3c284` and
+`rd-lib-common` at `9aa5de8`, no file has such a character.
 
 ## Alternatives and limits
 
