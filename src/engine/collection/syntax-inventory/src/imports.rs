@@ -22,6 +22,10 @@ struct Site {
 pub(super) enum Reference {
     Import(String),
     Implicit(String),
+    /// The type that an import names, and the reason to publish if no single declaration fits.
+    Type(String, String),
+    /// A type written in full in the code. A type in scope can hide its package (JLS 6.4.2).
+    Qualified(String),
     Gap(String),
 }
 
@@ -30,6 +34,8 @@ pub(super) struct Names {
     // A second declaration, even in a different file module, invalidates the link.
     files: BTreeMap<String, Option<String>>,
     incomplete_packages: BTreeSet<Option<String>>,
+    /// The simple names of the published types of every file, with member types.
+    pub(super) types: BTreeSet<String>,
     pub(super) complete: bool,
 }
 
@@ -77,6 +83,32 @@ impl Names {
             .filter(|path| selected.binary_search(path).is_ok())
             .ok_or("Written import has no unique matching local file module")
     }
+
+    /// The top-level type that a type written in full names, if no project type hides its package.
+    fn qualified<'w>(&self, written: &'w str, selected: &[String]) -> Option<&'w str> {
+        let first = written.split('.').next()?;
+        (!self.types.contains(first))
+            .then(|| self.holder(written, selected))
+            .flatten()
+    }
+
+    /// The top-level type that holds the type `written`, which can name a member type (JLS 6.7).
+    fn holder<'w>(&self, written: &'w str, selected: &[String]) -> Option<&'w str> {
+        let ends = written.match_indices('.').map(|(at, _)| at);
+        let mut declared = ends
+            .skip(1)
+            .chain([written.len()])
+            .map(|end| &written[..end])
+            .filter(|name| self.files.contains_key(*name) || self.incomplete(package_of(name)));
+        let holder = declared.next()?;
+        // A type and a package of one name do not compile. Neither decides the target.
+        (declared.next().is_none() && self.target(holder, selected).is_ok()).then_some(holder)
+    }
+}
+
+/// The reason of a gap for a type written in full.
+pub(super) fn unproven(written: &str) -> String {
+    format!("Qualified reference {written} has no proven target")
 }
 
 /// The identity of the import fact for one written import.
@@ -128,7 +160,22 @@ impl Imports {
         } in self.sites
         {
             let module = match &reference {
-                Reference::Import(name) => name.as_str(),
+                Reference::Import(name) => names.holder(name, selected).unwrap_or(name),
+                Reference::Type(name, reason) => match names.holder(name, selected) {
+                    Some(module) => module,
+                    None => {
+                        gaps.push(import_gap(&source, &cite(sites, evidence), reason));
+                        continue;
+                    }
+                },
+                Reference::Qualified(name) => match names.qualified(name, selected) {
+                    Some(module) => module,
+                    None => {
+                        let reason = unproven(name);
+                        gaps.push(import_gap(&source, &cite(sites, evidence), &reason));
+                        continue;
+                    }
+                },
                 Reference::Gap(reason) => {
                     let site = cite(sites, evidence);
                     let first = seen.insert((site.as_str().to_owned(), reason.clone()));

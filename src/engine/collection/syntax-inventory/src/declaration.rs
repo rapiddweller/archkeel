@@ -17,6 +17,13 @@ pub enum Declaration {
     IncompleteNames(Option<String>),
     /// A written direct import of one module.
     Import(Range<usize>),
+    /// The type of a static import or of an import on demand, and the reason to publish if no
+    /// single declaration fits. On demand, the name can be a package.
+    TypeImport(Range<usize>, String),
+    /// A type written in full, in a place where only a type can stand (JLS 6.5.1).
+    QualifiedType(Range<usize>),
+    /// A type import on demand. It can bring a type that hides a package name.
+    ImportOnDemand(Range<usize>),
     /// An observation that can hide a dependency. The grammar supplies the explanation.
     ImportGap(Range<usize>, String),
     /// A simple name that can refer to a declaration without an import.
@@ -99,6 +106,9 @@ impl Declaration {
         match self {
             Declaration::ModuleName(_) | Declaration::IncompleteNames(_) => None,
             Declaration::Import(name)
+            | Declaration::TypeImport(name, _)
+            | Declaration::QualifiedType(name)
+            | Declaration::ImportOnDemand(name)
             | Declaration::ImportGap(name, _)
             | Declaration::ImplicitName(name, _)
             | Declaration::HiddenName(name)

@@ -240,7 +240,9 @@ fn reference(node: Node<'_>, source: &str, package: Option<&str>) -> Option<Item
         _ => return None,
     };
     let text = &source[span.clone()];
-    Some(if qualified {
+    Some(if qualified && node.kind() != "field_access" {
+        Item::QualifiedType(span)
+    } else if qualified {
         Item::ImportGap(
             span,
             format!("Qualified reference {text} has no proven target"),
@@ -457,17 +459,14 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
                 }
             }
             Kind::Import {
-                is_static: false,
-                wildcard: false,
-            } if intact(end)
-                && qualified_name(node).is_some_and(|n| n.kind() == "scoped_identifier") =>
-            {
-                result.push(Item::Import(name))
+                is_static,
+                wildcard,
+            } if intact(end) => {
+                result.push(forms::directive(node, name, (is_static, wildcard), source));
             }
-            Kind::Import { .. } | Kind::Module => result.push(Item::ImportGap(
-                name,
-                format!("Unresolved directive {}", &source[site.extent]),
-            )),
+            Kind::Import { .. } | Kind::Module => {
+                result.push(forms::open_directive(name, node, source))
+            }
             Kind::Package => {}
         }
     });

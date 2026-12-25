@@ -113,8 +113,11 @@ pub(crate) fn import_hiding(node: Node<'_>, is_static: bool, wildcard: bool) -> 
     if is_static && wildcard {
         return vec![Item::StaticImportOnDemand(written.byte_range())];
     }
+    if wildcard {
+        return vec![Item::ImportOnDemand(written.byte_range())];
+    }
     let commented = has_comment(written);
-    if !is_static && (wildcard || !commented) {
+    if !is_static && !commented {
         return Vec::new();
     }
     let name = written.child_by_field_name("name").unwrap_or(written);
@@ -125,6 +128,36 @@ pub(crate) fn import_hiding(node: Node<'_>, is_static: bool, wildcard: bool) -> 
         found.push(Item::StaticImport(kept.byte_range()));
     }
     found
+}
+
+/// A directive that names no target.
+pub(crate) fn open_directive(name: Range<usize>, node: Node<'_>, source: &str) -> Item {
+    Item::ImportGap(name, unresolved(node, source))
+}
+
+fn unresolved(node: Node<'_>, source: &str) -> String {
+    format!("Unresolved directive {}", &source[node.byte_range()])
+}
+
+/// The type that an import names. An import on demand can name a package instead.
+pub(crate) fn directive(
+    node: Node<'_>,
+    name: Range<usize>,
+    (is_static, wildcard): (bool, bool),
+    source: &str,
+) -> Item {
+    let mut cursor = node.walk();
+    let written = node
+        .named_children(&mut cursor)
+        .find(|child| child.kind() == "scoped_identifier");
+    let owner = written.and_then(|member| member.child_by_field_name("scope"));
+    match (is_static, wildcard, written, owner) {
+        (false, false, Some(_), _) => Item::Import(name),
+        (_, true, Some(ty), _) | (true, false, _, Some(ty)) => {
+            Item::TypeImport(ty.byte_range(), unresolved(node, source))
+        }
+        _ => open_directive(name, node, source),
+    }
 }
 
 fn has_comment(node: Node<'_>) -> bool {
