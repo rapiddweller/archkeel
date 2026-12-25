@@ -450,6 +450,7 @@ fn build_audit_json(
             NavigationBinding::Import { .. } => "import",
             NavigationBinding::StarExport { .. } => "star_export",
             NavigationBinding::Constructed { .. } => "constructed",
+            NavigationBinding::Receiver { .. } => "receiver",
             NavigationBinding::Analyzer { .. } => "analyzer",
         };
         serde_json::json!({

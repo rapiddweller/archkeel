@@ -12,7 +12,6 @@ use ruff_db::files::system_path_to_file;
 use ruff_db::system::SystemPath;
 use ruff_python_ast::helpers::any_over_body;
 use ruff_python_ast::{Expr, Stmt, StmtClassDef};
-use ruff_text_size::Ranged;
 use ty_ide::{goto_definition, NavigationTargets};
 use ty_project::{ProjectDatabase, SemanticDb};
 use ty_text_size::TextSize as TyTextSize;
@@ -53,31 +52,32 @@ impl<'a> Questions<'a> {
     }
 
     fn ask(&mut self, module: &'a Module, class: &'a StmtClassDef, path: &str) {
-        let names = called(class);
-        if !names.is_empty() {
-            let owner = path.rfind('.').map_or(0, |dot| dot + 1);
-            self.text += "def f(o: ";
-            let named = self.text.len() + owner;
-            self.text += &format!("{path}, t: type[{path}]):\n");
-            let class = span_key(&module.rel, &class.name);
-            let mut members = Vec::new();
-            for (is_object, name) in names {
-                let receiver = if is_object { "o" } else { "t" };
-                // `ty` skips the lines after a call that never returns. A lambda keeps each apart.
-                self.text += &format!("    lambda: {receiver}.");
-                let own = SelfParam { class, is_object };
-                members.push((own, name.clone(), self.text.len()));
-                self.text += &format!("{name}()\n");
-            }
-            self.asked.push(Asked {
-                class,
-                named,
-                members,
-            });
-        }
         for inner in class.body.iter().filter_map(Stmt::as_class_def_stmt) {
             self.ask(module, inner, &format!("{path}.{}", inner.name));
         }
+        let names = called(class);
+        if names.is_empty() {
+            return;
+        }
+        let owner = path.rfind('.').map_or(0, |dot| dot + 1);
+        self.text += "def f(o: ";
+        let named = self.text.len() + owner;
+        self.text += &format!("{path}, t: type[{path}]):\n");
+        let class = span_key(&module.rel, &class.name);
+        let mut members = Vec::new();
+        for (is_object, name) in names {
+            let receiver = if is_object { "o" } else { "t" };
+            // `ty` skips the lines after a call that never returns. A lambda keeps each apart.
+            self.text += &format!("    lambda: {receiver}.");
+            let own = SelfParam { class, is_object };
+            members.push((own, name.clone(), self.text.len()));
+            self.text += &format!("{name}()\n");
+        }
+        self.asked.push(Asked {
+            class,
+            named,
+            members,
+        });
     }
 
     /// Leaves out a class whose name gives another declaration in the generated file.
