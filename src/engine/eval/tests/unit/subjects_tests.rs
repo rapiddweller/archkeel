@@ -53,8 +53,8 @@ fn subjects_with(
     let names = Names {
         symbols: Vec::new(),
         targets: subjects.clone(),
+        builtins: subjects.iter().map(|module| (*module, builtins)).collect(),
         subjects,
-        builtins,
     };
     Some(check(&contract.rules()[0], &names))
 }
@@ -150,7 +150,7 @@ fn a_target_side_reads_every_module_and_a_source_side_only_the_domain() {
             symbols: Vec::new(),
             subjects,
             targets,
-            builtins: &[],
+            builtins: std::collections::BTreeMap::new(),
         };
         check(&contract.rules()[0], &names)
     };

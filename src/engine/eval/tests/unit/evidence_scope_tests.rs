@@ -39,6 +39,29 @@ pub(super) struct RustOpts {
     pub(super) ext_from_rust: bool,
 }
 
+/// A part of the builtin list of the TypeScript compiler (`tsrs_core::node_core_modules`).
+pub(super) fn node_builtins() -> Vec<String> {
+    NODE_BUILTINS
+        .iter()
+        .map(|name| (*name).to_owned())
+        .collect()
+}
+
+const NODE_BUILTINS: &[&str] = &[
+    "buffer",
+    "events",
+    "fs",
+    "fs/promises",
+    "node:buffer",
+    "node:events",
+    "node:fs",
+    "node:fs/promises",
+    "node:path",
+    "node:punycode",
+    "path",
+    "punycode",
+];
+
 pub(super) fn base_reply(
     profile: Profile,
     root_scope: &str,
@@ -50,6 +73,12 @@ pub(super) fn base_reply(
         .clone();
     let template_file = reply.facts.files[0].clone();
     reply.facts.profile = profile;
+    // A reply of the linked TypeScript collector states the compiler's builtin list (#3085).
+    reply.facts.builtin_modules = if profile.language().several_builtin_forms() {
+        node_builtins()
+    } else {
+        Vec::new()
+    };
     reply.facts.adapter.name = profile.as_str().to_owned();
     reply.facts.source.scope = vec![format!("{root_scope}/**")];
     reply.facts.profile_limits = Some(ProfileLimits {
@@ -443,6 +472,12 @@ fn control_4_unauthorized_external_dependency_outside_allowed_sources_is_detecte
     );
     assert_eq!(verdict(&py_outside, "EXT-SCOPE").0, "FAIL");
 
+    let mut rules = base_rules();
+    rules.push(rule(
+        "NATIVE-EXT",
+        "complete_external_scope",
+        json!({"source": "native"}),
+    ));
     let rust_outside = evaluate_mixed(
         &PythonOpts::default(),
         &RustOpts {
@@ -450,18 +485,24 @@ fn control_4_unauthorized_external_dependency_outside_allowed_sources_is_detecte
             unresolved_written: true,
             coverage_gap: false,
         },
-        base_rules(),
+        rules,
         false,
     );
-    assert_eq!(
-        verdict(&rust_outside, "EXT-SCOPE"),
-        ("FAIL".to_owned(), None),
-        "EXT-SCOPE violations: {:?}",
-        rust_outside
-            .iter()
-            .find(|o| o.rule() == "EXT-SCOPE")
-            .map(|o| o.violations().len())
-    );
+    assert_eq!(verdict(&rust_outside, "NATIVE-EXT").0, "FAIL");
+    // Only Cargo uses the name of the Python rule: one hold names the field `ecosystem` (#3070).
+    // The fixture also leaves Rust written sites unresolved, so the decision can cite that hold first.
+    assert_eq!(verdict(&rust_outside, "EXT-SCOPE").0, "UNKNOWN");
+    let holds = crate::tree_tests::find(&rust_outside, "EXT-SCOPE")
+        .map(|outcome| outcome.result().holds().to_vec())
+        .unwrap_or_default();
+    let unnamed = holds.iter().find(|hold| {
+        matches!(
+            hold,
+            archkeel_model::Reason::NotComplete(archkeel_model::Cause::EcosystemUnnamed(_))
+        )
+    });
+    let text = unnamed.map(ToString::to_string).unwrap_or_default();
+    assert!(text.contains("set the rule field `ecosystem`"), "{holds:?}");
 }
 
 #[test]

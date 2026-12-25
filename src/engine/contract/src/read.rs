@@ -178,7 +178,6 @@ pub(crate) fn decided_by(raw: &Json, label: &str) -> Parsed<DecidedBy> {
 pub(crate) const RECORD_FIELDS: [&str; 2] = ["id", "provenance"];
 pub(crate) const RULE_FIELDS: [&str; 3] = ["kind", "rationale", "decided_by"];
 
-const SOURCES: &[&str] = &["allowed_sources", "exact_sources"];
 const TYPE_CHECKING: &[&str] = &["include_type_checking"];
 
 impl crate::model::RuleKind {
@@ -229,7 +228,10 @@ pub(crate) fn rule_fields(
                 "selector",
             ],
         ),
-        K::ExternalDependencyScope => (&["dependency"], SOURCES),
+        K::ExternalDependencyScope => (
+            &["dependency"],
+            &["allowed_sources", "exact_sources", "ecosystem"],
+        ),
         K::CompleteAssignment | K::CompleteExternalScope => (&["source"], &[]),
         K::RootLayout => (&["root", "allowed_children"], &[]),
         K::CompleteRequires => (&[], TYPE_CHECKING),

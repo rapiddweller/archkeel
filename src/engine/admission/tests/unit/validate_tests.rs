@@ -433,3 +433,49 @@ fn a_limitation_is_checked_for_shape_and_never_for_trust() {
         .unwrap_err()
         .contains("dangling source evidence reference"));
 }
+
+/// #3055: a written site of a module that the reply does not list is refused, with the module and
+/// the place of the site. The graph cannot place such a site in a part, so a rule would drop it.
+#[test]
+fn a_written_site_of_an_unobserved_module_is_refused_with_its_place() {
+    use archkeel_facts::door::{Configuration, Site, Use, WrittenSites};
+    let admitted = |source: Option<&str>| {
+        let mut reply: archkeel_facts::envelope::Reply =
+            serde_json::from_value(reply()).expect("golden reply");
+        let collection = reply.collection_mut();
+        let module = collection.files[0].module.as_str().to_owned();
+        let evidence = collection.evidence[0].clone();
+        let site = Site {
+            source: source.map_or(module, str::to_owned),
+            target_kind: None,
+            other_crate: true,
+            evidence: evidence.id.as_str().to_owned(),
+            identity: None,
+            used: Use::External {
+                krate: "tempfile".to_owned(),
+                identity: "CRATE-tempfile".to_owned(),
+                macro_path: None,
+            },
+        };
+        collection.written_sites = Some(WrittenSites {
+            unavailable: None,
+            complete: true,
+            configurations: vec![Configuration {
+                name: "check".to_owned(),
+                bindings: Vec::new(),
+                sites: vec![site],
+            }],
+            platform_coverage: Vec::new(),
+        });
+        let place = format!("{}:{}", evidence.file, evidence.line);
+        crate::ingest_typed(reply)
+            .map(|_| ())
+            .map_err(|error| (error, place))
+    };
+    assert_eq!(admitted(None), Ok(()));
+    let (error, place) = admitted(Some("ghost.module")).unwrap_err();
+    assert_eq!(
+        error,
+        format!("source record names an unobserved module: ghost.module at {place}")
+    );
+}

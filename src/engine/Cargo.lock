@@ -65,6 +65,7 @@ dependencies = [
 name = "archkeel-contract"
 version = "0.0.0"
 dependencies = [
+ "archkeel-facts",
  "schemars",
  "serde",
  "serde_json",

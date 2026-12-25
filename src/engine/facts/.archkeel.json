@@ -466,6 +466,16 @@
       ]
     },
     {
+      "id": "ecosystem-identity",
+      "operations": [],
+      "uses": [
+        {
+          "type": "Ecosystem",
+          "members": ["Cargo", "PyPI", "Npm", "Pub", "Maven", "Standard", "of", "family"]
+        }
+      ]
+    },
+    {
       "id": "language-identity",
       "operations": [],
       "uses": [
@@ -3561,6 +3571,12 @@
           }
         },
         {
+          "name": "builtin_modules",
+          "type": {
+            "list": "text"
+          }
+        },
+        {
           "name": "owned_files",
           "type": {
             "list": "OwnedFile"
@@ -4844,6 +4860,35 @@
     },
     {
       "kind": "enumeration",
+      "name": "Ecosystem",
+      "binding": "native.archkeel_facts.language:Ecosystem",
+      "values": [
+        "Cargo",
+        "PyPI",
+        "Npm",
+        "Pub",
+        "Maven",
+        {
+          "name": "Standard",
+          "fields": [
+            {
+              "name": "value",
+              "type": "Language"
+            }
+          ]
+        }
+      ],
+      "methods": [
+        {
+          "name": "of"
+        },
+        {
+          "name": "family"
+        }
+      ]
+    },
+    {
+      "kind": "enumeration",
       "name": "Language",
       "binding": "native.archkeel_facts.language:Language",
       "values": ["Python", "Dart", "TypeScript", "Rust", "Java", "Kotlin"],
@@ -4862,6 +4907,9 @@
         },
         {
           "name": "written_sites_required"
+        },
+        {
+          "name": "several_builtin_forms"
         },
         {
           "name": "public_symbols"

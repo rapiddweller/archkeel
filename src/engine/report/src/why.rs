@@ -94,6 +94,7 @@ fn not_complete(cause: &Cause) -> WhyUnknown {
         | Cause::NoRuleSubjects(_)
         | Cause::ExcludedSubjectsOnly(_)
         | Cause::CrossProfileEdge(_)
+        | Cause::EcosystemUnnamed(_)
         | Cause::OutsideNamespace(_)
         | Cause::DependencyScopeUnproven
         | Cause::InputHold(_, _)

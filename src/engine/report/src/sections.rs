@@ -135,11 +135,14 @@ fn row(violation: &Violation) -> Value {
             &[child],
             json!({"root": root, "child": child, "allowed_children": allowed}),
         ),
+        // The frame record keeps its fields; the finding text and the `EcosystemUnnamed`
+        // hold of the rule carry the readings of an open rule (#3055).
         Violation::OutsideScope {
             id,
             rule,
             dependency,
             cited,
+            readings: _,
         } => import_record(
             [id, rule],
             cited,
@@ -152,6 +155,7 @@ fn row(violation: &Violation) -> Value {
             source,
             dependency,
             cited,
+            readings: _,
         } => import_record(
             [id, rule],
             cited,
