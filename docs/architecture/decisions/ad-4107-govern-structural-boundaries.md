@@ -36,7 +36,7 @@ Neither approach protects encapsulation.
 
 ## Amendment: what a PASS states
 
-Proposed on 25 December 2026. It applies to all contract modes.
+Status: approved by the owner on 25 December 2026. It applies to all contract modes.
 
 > A PASS of a structural rule states: in the scanned source files, no written import, call or type use
 > breaks the rule. It does not state what a browser, a library or the program loads or changes at run

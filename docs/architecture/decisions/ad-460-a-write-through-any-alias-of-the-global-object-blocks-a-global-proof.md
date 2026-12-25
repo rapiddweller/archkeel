@@ -3,6 +3,7 @@
 Status: accepted. Part of #880. Refs #740.
 Amended by AD-508: the forms of the limits that need no value flow (a run-time key on `this` of a
 method, a run-time key call, a reflection, a navigation, a window pattern) are closed.
+Limited by [AD-4107](ad-4107-govern-structural-boundaries.md#amendment-what-a-pass-states): the open classes below are run-time changes, so they are known limits.
 
 ## Context
 

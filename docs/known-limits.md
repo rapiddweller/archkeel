@@ -180,8 +180,8 @@ time withholds the receipt, and the rule is UNKNOWN with the site: "a call can c
 
 The plants are in `tests/test_collector_false_pass_python_placement.py`. Open: the factory of
 another library, whose result the module only returns, gives no such site. The rule then reads the
-module as holding no class. This is an open false-PASS class, not an accepted limit: a factory
-joins the table with a plant whose Python truth is a class.
+module as holding no class. This is a known limit: a PASS does not state what a library creates at
+run time (AD-4107). The factories in the table keep their verdicts.
 
 **Python module and class bindings (AD-642, #1360).** A module- or class-level binding such as
 `for site in sites: site.id` can retain an `import_system_change` gap. These namespaces resolve
