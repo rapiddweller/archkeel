@@ -130,34 +130,25 @@ pub(crate) fn import_hiding(node: Node<'_>, is_static: bool, wildcard: bool) -> 
     found
 }
 
-/// A directive that names no target.
-pub(crate) fn open_directive(name: Range<usize>, node: Node<'_>, source: &str) -> Item {
-    Item::ImportGap(name, unresolved(node, source))
+/// A type written in full where only a type can stand. In an expression, a variable can hide the
+/// package.
+pub(crate) fn qualified_type(node: Node<'_>) -> Option<Item> {
+    matches!(node.kind(), "scoped_type_identifier" | "scoped_identifier")
+        .then(|| Item::QualifiedType(node.byte_range()))
 }
 
-fn unresolved(node: Node<'_>, source: &str) -> String {
-    format!("Unresolved directive {}", &source[node.byte_range()])
-}
-
-/// The type that an import names. An import on demand can name a package instead.
-pub(crate) fn directive(
-    node: Node<'_>,
-    name: Range<usize>,
-    (is_static, wildcard): (bool, bool),
-    source: &str,
-) -> Item {
+/// The type of a static import or of an import on demand, which can name a package instead.
+pub(crate) fn imported_type(node: Node<'_>, is_static: bool, wildcard: bool) -> Option<Item> {
     let mut cursor = node.walk();
     let written = node
         .named_children(&mut cursor)
-        .find(|child| child.kind() == "scoped_identifier");
-    let owner = written.and_then(|member| member.child_by_field_name("scope"));
-    match (is_static, wildcard, written, owner) {
-        (false, false, Some(_), _) => Item::Import(name),
-        (_, true, Some(ty), _) | (true, false, _, Some(ty)) => {
-            Item::TypeImport(ty.byte_range(), unresolved(node, source))
-        }
-        _ => open_directive(name, node, source),
-    }
+        .find(|child| child.kind() == "scoped_identifier")?;
+    let named = match (is_static, wildcard) {
+        (_, true) => written,
+        (true, false) => written.child_by_field_name("scope")?,
+        (false, false) => return None,
+    };
+    Some(Item::TypeImport(named.byte_range()))
 }
 
 fn has_comment(node: Node<'_>) -> bool {

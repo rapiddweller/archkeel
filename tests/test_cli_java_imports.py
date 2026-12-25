@@ -177,13 +177,13 @@ DEPENDENCY, DECLARATION = "collection_gap", "exception_gap"
         (
             "interface Order { shop.stock.Stock value(); }",
             {"Order", "Order.value"},
-            set(),
+            {(DEPENDENCY, 18)},
             "FAIL",
         ),
         (
             "class Order { Order() { new shop.stock.Stock(); } }",
             {"Order", "Order.Order"},
-            set(),
+            {(DEPENDENCY, 28)},
             "FAIL",
         ),
         (
@@ -246,12 +246,12 @@ def test_each_unproved_directive_and_parser_error_has_its_own_site(
     frame = json.loads(command(release_core, tmp_path, "--json").stdout)["frame"]
     assert frame["rules"]["BOUNDARY"][1] == "FAIL"
     gaps = frame["verification"]["gaps"]
-    # The static import names one file, so it is the violation and no gap.
+    # The static import names one file, so it is the violation. A supertype can declare the member,
+    # so the gap stays.
     (detail,) = frame["details"]["BOUNDARY"]
     (site,) = detail["evidence"]
     assert (frame["locations"][site]["line"], detail["target"]) == (2, "shop.stock.Stock")
-    assert not any(first in gap["reason"] for gap in gaps)
-    for line, written in [(3, second), (4, "Parser recovery")]:
+    for line, written in [(2, first), (3, second), (4, "Parser recovery")]:
         assert any(
             written in gap["reason"] and site["line"] == line
             for gap in gaps

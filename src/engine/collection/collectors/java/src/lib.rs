@@ -240,9 +240,7 @@ fn reference(node: Node<'_>, source: &str, package: Option<&str>) -> Option<Item
         _ => return None,
     };
     let text = &source[span.clone()];
-    Some(if qualified && node.kind() != "field_access" {
-        Item::QualifiedType(span)
-    } else if qualified {
+    Some(if qualified {
         Item::ImportGap(
             span,
             format!("Qualified reference {text} has no proven target"),
@@ -403,6 +401,7 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
         }
         if let Some(use_site) = reference(node, source, package.as_deref()) {
             result.push(use_site);
+            result.extend(forms::qualified_type(node));
         }
         result.extend(forms::hiding(node).into_iter().map(Item::HiddenName));
         leave_and_enter(&mut scopes, node);
@@ -428,6 +427,8 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
         } = site.kind
         {
             result.extend(forms::import_hiding(node, is_static, wildcard));
+            let written = forms::imported_type(node, is_static, wildcard);
+            result.extend(written.filter(|_| intact(end)));
         }
         match site.kind {
             Kind::Class | Kind::Record | Kind::Interface | Kind::Annotation | Kind::Enum => {
@@ -459,14 +460,17 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
                 }
             }
             Kind::Import {
-                is_static,
-                wildcard,
-            } if intact(end) => {
-                result.push(forms::directive(node, name, (is_static, wildcard), source));
+                is_static: false,
+                wildcard: false,
+            } if intact(end)
+                && qualified_name(node).is_some_and(|n| n.kind() == "scoped_identifier") =>
+            {
+                result.push(Item::Import(name))
             }
-            Kind::Import { .. } | Kind::Module => {
-                result.push(forms::open_directive(name, node, source))
-            }
+            Kind::Import { .. } | Kind::Module => result.push(Item::ImportGap(
+                name,
+                format!("Unresolved directive {}", &source[site.extent]),
+            )),
             Kind::Package => {}
         }
     });

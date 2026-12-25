@@ -221,7 +221,8 @@ These four rules give FAIL or UNKNOWN, never PASS, because the scan does
 not prove that it sees every dependency. A written import must match a unique
 top-level declaration whose package and name match its file module. An import
 of a member type and a static import count as an import of that top-level
-type. Wildcards on a package and unresolved names leave gaps. Comments or spaces inside
+type, and keep their gap, because a supertype can declare the member.
+Wildcards on a package and unresolved names leave gaps. Comments or spaces inside
 an import can prevent a match. The parser reads package declarations by
 identifier. If a gap can hide a second declaration in the target package,
 the import stays unresolved. An intact forbidden import proves FAIL even
@@ -233,8 +234,8 @@ The gap affects checks that need the symbol. Parser recovery can leave
 the whole scope unknown.
 
 Java code can name a type without an import. For example,
-`new shop.stock.Stock()` depends on `Stock`. This link needs a place where
-only a type can stand. It also needs that no import on demand, no name of
+`new shop.stock.Stock()` depends on `Stock` and keeps a located gap.
+This link needs a place where only a type can stand. It also needs that no import on demand, no name of
 the file and no project type can hide the package `shop`. A qualified
 expression such as `shop.stock.Stock.create()` gives a located gap,
 because a variable can hide the package. A simple name such as

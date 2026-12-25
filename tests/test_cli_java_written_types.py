@@ -83,6 +83,37 @@ def test_a_name_without_one_declaration_stays_open(
 @pytest.mark.parametrize(
     ("directive", "order"),
     [
+        ("", "class Order { shop.api.Catalog.Part p; }"),
+        ("", "class Order { Object p = new shop.api.Catalog.Part(); }"),
+        ("", "class Order extends shop.api.Catalog.Part {}"),
+        ("import static shop.api.Catalog.Part;", "class Order {}"),
+        ("import static shop.api.Catalog.*;", "class Order { Part p; }"),
+        ("import static shop.api.Catalog.make;", "class Order { Object o = make(); }"),
+        ("import static shop.api.Catalog.value;", "class Order { int v = value; }"),
+        ("import shop.api.Catalog.Part;", "class Order { Part p; }"),
+        ("import shop.api.Catalog.*;", "class Order { Part p; }"),
+        # The type itself closes no gap either.
+        ("", "class Order { shop.api.Catalog c; }"),
+    ],
+)
+def test_a_member_that_a_supertype_can_declare_keeps_its_gap(
+    release_core: Path, tmp_path: Path, directive: str, order: str
+) -> None:
+    # `Catalog` inherits each member from the forbidden `Stock`; javac binds it there.
+    project(
+        tmp_path,
+        directive,
+        order_source=order,
+        stock_source="package shop.stock;\npublic class Stock { public static int value = 1; "
+        "public static class Part {} public static Object make() { return null; } }",
+        catalog_source="package shop.api; public class Catalog extends shop.stock.Stock {}",
+    )
+    assert verdict(release_core, tmp_path) == ("UNKNOWN", [])
+
+
+@pytest.mark.parametrize(
+    ("directive", "order"),
+    [
         ("import shop.stock.*;", "class Order { Stock s; }"),
         # A type `shop` in scope takes the place of the package `shop` (JLS 6.4.2).
         ("", "class Order<shop> { shop.stock.Stock s; }"),

@@ -133,7 +133,7 @@ impl Inventory {
         let reference = match site {
             Declaration::Import(_) => Reference::Import(name.to_owned()),
             Declaration::ImplicitName(_, candidate) => Reference::Implicit(candidate.clone()),
-            Declaration::TypeImport(_, reason) => Reference::Type(name.to_owned(), reason.clone()),
+            Declaration::TypeImport(_) => Reference::Type(name.to_owned()),
             Declaration::ImportGap(_, reason) => Reference::Gap(reason.clone()),
             Declaration::SymbolGap(_) => {
                 self.declaration_gap(path, evidence, Some(module));
@@ -311,11 +311,10 @@ impl Inventory {
     /// Publish each type written in full, when every name of its file is known.
     fn observe_qualified(&mut self, module: &str, file: &mut written::File) {
         for (written, evidence) in std::mem::take(&mut file.qualified) {
-            let reference = match file.hides_package(&written) {
-                true => Reference::Gap(super::imports::unproven(&written)),
-                false => Reference::Qualified(written),
-            };
-            self.imports.observe(module, reference, evidence);
+            if !file.hides_package(&written) {
+                let reference = Reference::Qualified(written);
+                self.imports.observe(module, reference, evidence);
+            }
         }
     }
 

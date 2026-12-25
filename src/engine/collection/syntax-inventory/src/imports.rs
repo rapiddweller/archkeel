@@ -22,8 +22,8 @@ struct Site {
 pub(super) enum Reference {
     Import(String),
     Implicit(String),
-    /// The type that an import names, and the reason to publish if no single declaration fits.
-    Type(String, String),
+    /// The type of a static import or of an import on demand.
+    Type(String),
     /// A type written in full in the code. A type in scope can hide its package (JLS 6.4.2).
     Qualified(String),
     Gap(String),
@@ -106,11 +106,6 @@ impl Names {
     }
 }
 
-/// The reason of a gap for a type written in full.
-pub(super) fn unproven(written: &str) -> String {
-    format!("Qualified reference {written} has no proven target")
-}
-
 /// The identity of the import fact for one written import.
 pub(super) fn import_id(source: &str, module: &str, site: &EvidenceId) -> FactId {
     FactId::new(stable_id(
@@ -160,21 +155,15 @@ impl Imports {
         } in self.sites
         {
             let module = match &reference {
-                Reference::Import(name) => names.holder(name, selected).unwrap_or(name),
-                Reference::Type(name, reason) => match names.holder(name, selected) {
+                Reference::Import(name) => name.as_str(),
+                // A link without a proven target adds nothing: its site has its own gap.
+                Reference::Type(name) => match names.holder(name, selected) {
                     Some(module) => module,
-                    None => {
-                        gaps.push(import_gap(&source, &cite(sites, evidence), reason));
-                        continue;
-                    }
+                    None => continue,
                 },
                 Reference::Qualified(name) => match names.qualified(name, selected) {
                     Some(module) => module,
-                    None => {
-                        let reason = unproven(name);
-                        gaps.push(import_gap(&source, &cite(sites, evidence), &reason));
-                        continue;
-                    }
+                    None => continue,
                 },
                 Reference::Gap(reason) => {
                     let site = cite(sites, evidence);
@@ -198,17 +187,10 @@ impl Imports {
                 Reference::Implicit(_) => continue,
             };
             let evidence = cite(sites, evidence);
-            let id = import_id(&source, module, &evidence);
-            let package = package_of(module);
-            let data = ImportData::module_level(&source, module, PackageName::new(package));
-            targets.push(match names.target(module, selected) {
-                Ok(file) => Target::Local {
-                    import_id: id.clone(),
-                    module: ModuleName::new(module),
-                    file: file.clone(),
-                    runtime_file: None,
-                    declaration_file: None,
-                },
+            let (id, record) = import_record(&source, module, &evidence);
+            records.push(record);
+            match names.target(module, selected) {
+                Ok(file) => targets.push(local(id, module, file)),
                 Err(reason) => {
                     let fact = GapFact::resolution(reason, &source);
                     let (_, mut gap) =
@@ -217,26 +199,50 @@ impl Imports {
                         modules: vec![ModuleName::new(&source)],
                     });
                     gaps.push(gap);
-                    Target::Unresolved {
-                        import_id: id.clone(),
+                    targets.push(Target::Unresolved {
+                        import_id: id,
                         specifier: module.to_owned(),
                         reason: reason.to_owned(),
-                    }
+                    });
                 }
-            });
-            let mut subjects = vec![source.clone(), module.to_owned()];
-            subjects.sort();
-            subjects.dedup();
-            records.push(Record::fact(
-                id,
-                Area::Source,
-                format!("{source} imports {module}"),
-                subjects,
-                vec![evidence],
-                ImportFact::Import(data),
-            ));
+            }
+            // A member type also depends on the type that its name passes. The gap stays: a
+            // supertype can declare the member.
+            let holder = names.holder(module, selected).filter(|h| *h != module);
+            if let Some((holder, Ok(file))) = holder.map(|h| (h, names.target(h, selected))) {
+                let (id, record) = import_record(&source, holder, &evidence);
+                records.push(record);
+                targets.push(local(id, holder, file));
+            }
         }
         (records, targets)
+    }
+}
+
+fn import_record(source: &str, module: &str, site: &EvidenceId) -> (FactId, Record<ImportFact>) {
+    let id = import_id(source, module, site);
+    let data = ImportData::module_level(source, module, PackageName::new(package_of(module)));
+    let mut subjects = vec![source.to_owned(), module.to_owned()];
+    subjects.sort();
+    subjects.dedup();
+    let record = Record::fact(
+        id.clone(),
+        Area::Source,
+        format!("{source} imports {module}"),
+        subjects,
+        vec![site.clone()],
+        ImportFact::Import(data),
+    );
+    (id, record)
+}
+
+fn local(import_id: FactId, module: &str, file: &str) -> Target {
+    Target::Local {
+        import_id,
+        module: ModuleName::new(module),
+        file: file.to_owned(),
+        runtime_file: None,
+        declaration_file: None,
     }
 }
 

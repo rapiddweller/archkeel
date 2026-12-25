@@ -133,8 +133,16 @@ link to the top-level type that they name. The link needs one selected file
 that declares the name, and no gap in the package that can hide a second one.
 A type written in full needs more: no import on demand in the file, and no
 name of the file or project type that is equal to the first part of the
-written name (JLS 6.4.2). An expression keeps its gap, because a variable
-can hide the package. Before, all these forms left a gap.
+written name (JLS 6.4.2). An expression gets no link, because a variable
+can hide the package.
+
+A link can add a FAIL. It never removes a gap. The written type can inherit
+the member that the name selects. Example: `C extends shop.b.B`, and `Part`
+is a member type of `B`. `shop.c.C.Part` in `A` then depends on `shop.b.B`,
+and no text in `A` shows it. The first version of this change removed the gap
+together with the link and gave PASS for such a use. The review found it.
+A later step can close a gap only with a proof that the type itself declares
+the member.
 
 `complete_requires`, `interface_boundary`, `sibling_isolation` and
 `no_component_cycles` accept a scan that reads direct imports only. A written
