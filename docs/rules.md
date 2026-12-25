@@ -396,7 +396,7 @@ See the [language recipes](recipes.md) for ports, launch wiring and dispatch lim
 `signature_conformity` compares the declared signature of an operation with the written annotation
 text. It compares builtin types, `optional`, `list`, `map` and `tuple`. It does not compare a
 declared named type (`opaque`, `record`, `alias`) with the annotation. A named type in a
-signature is `UNKNOWN` for Python, and the `binding` of that type is not read. A wrong `binding`
+signature is `UNKNOWN` for Python and Rust, and the `binding` of that type is not read. A wrong `binding`
 therefore gives the same verdict as a right one. Without the rule, the gap
 `hygiene:S8 signature conformity` holds the run. See
 [a type binding is not checked against signatures](known-limits.md#a-type-binding-is-not-checked-against-signatures).

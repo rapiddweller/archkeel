@@ -173,7 +173,6 @@ fn rust_type_annotations_map_deterministically_and_keep_unmapped_forms_unknown()
         ("bytes", "&[u8]"),
         ("bytes", "Vec<u8>"),
         ("unit", "()"),
-        ("Order", "&'a crate::model::Order"),
     ] {
         ok(n(d), rs);
     }
@@ -213,12 +212,14 @@ fn rust_type_annotations_map_deterministically_and_keep_unmapped_forms_unknown()
         DeclaredType::Map(Box::new(n("text")), Box::new(n("integer"))),
         "std::collections::BTreeMap<String, i32>",
     );
-    ok(res.clone(), "Result<Order, Err>");
     assert_eq!(compare_for(Rust, &n("integer"), "String"), C::Differ);
     assert_eq!(compare_for(Rust, &n("Order"), "String"), C::Differ);
     for (d, rs) in [
         (n("text"), "impl Display"),
         (n("Order"), "&dyn Trait"),
+        // #3152: the last name does not prove the type.
+        (n("Order"), "&'a crate::model::Order"),
+        (res.clone(), "Result<Order, Err>"),
         (n("bytes"), "[u8; 32]"),
         (res, "anyhow::Result<Order>"),
     ] {

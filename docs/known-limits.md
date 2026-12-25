@@ -493,8 +493,8 @@ fresh evidence. Match the analyzed project's Python runtime to avoid `runtime_mi
 
 ## A type binding is not checked against signatures
 
-Known limit (#2679, part of #2632). Python only. The Rust comparison matches the last path segment of a
-declared name; it does not read the `binding` either.
+Known limit (#2679, part of #2632), for Python and Rust. TypeScript compares the proven definition of a type that
+the contract names as `component.Name` (AD-4432).
 
 A declared type (`opaque`, `record`, `alias`) can carry `binding: "module:Name"`. A `signature_conformity`
 rule does not compare that binding with the annotation of a bound definition. In a signature, a
@@ -510,8 +510,16 @@ The CE contract has no `signature_conformity` rule. The run then holds the gap
 `hygiene:S8 signature conformity` (`contract_hygiene_not_ported`), which is UNKNOWN, not PASS.
 With the rule added, the wrong binding gives the same result as the right one.
 
+The comparison for Python and Rust reads the written text. Two more limits follow (#3154, #2985):
+
+- **An alias in Rust can give a wrong FAIL.** With `pub type Order = i64;`, a declared `Order` against a written `i64`
+  is FAIL, although both are the same type.
+- **A file can define a builtin name again.** With `type String = i64;` in Rust or `str = int` in Python, the text
+  still reads as the builtin type. The result can be a wrong FAIL or a wrong PASS. Example of the wrong PASS: `class list: ...`,
+  a declared `list<integer>` and a written `list[int]`.
+
 What a reader must not conclude: a resolved `binding` is documentation, not evidence. No rule proves
-that the Python signatures use the bound type.
+that the Python or Rust signatures use the bound type.
 
 What is missing for a check (not built; needs an owner decision):
 
