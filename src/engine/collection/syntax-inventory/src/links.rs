@@ -48,7 +48,6 @@ const UNDECIDED_ACCESS: &str =
 const STATIC_IMPORT: &str = "single static import; navigation only";
 const UNWRITTEN: &str = "a constructor is not written";
 const NO_FIT: &str = "no declaration takes the arguments";
-const TEST_TYPE: &str = "the target is test code, which main code does not see";
 
 /// A type: its file in the part and the offset of its name.
 type At = (usize, usize);
@@ -71,11 +70,16 @@ pub(super) struct Index<'a> {
     selected: &'a [String],
     /// The project supertypes of a type, all of them, or `None` if a supertype is not certain.
     ancestors: BTreeMap<At, Option<Vec<At>>>,
-    tests: BTreeSet<&'a str>,
+    /// The scan root of each file, by its index.
+    roots: Vec<Option<&'a str>>,
 }
 
 impl<'a> Index<'a> {
-    pub(super) fn new(files: &'a [File], names: &'a Names, selected: &'a [String]) -> Self {
+    pub(super) fn new(
+        files: &'a [File],
+        names: &'a Names,
+        (selected, roots): (&'a [String], &'a [String]),
+    ) -> Self {
         let by_path = files
             .iter()
             .enumerate()
@@ -87,20 +91,8 @@ impl<'a> Index<'a> {
             names,
             selected,
             ancestors: BTreeMap::new(),
-            tests: files
-                .iter()
-                .filter(|f| f.test)
-                .map(|f| f.module.as_str())
-                .collect(),
+            roots: files.iter().map(|f| root_of(&f.path, roots)).collect(),
         }
-    }
-
-    /// javac compiles main code without the test sources: a main file never links to test code.
-    pub(super) fn visible<'l>(&self, from: &File, link: Link<'l>) -> Result<Link<'l>, String> {
-        if !from.test && self.tests.contains(link.target_module) {
-            return Err(TEST_TYPE.to_owned());
-        }
-        Ok(link)
     }
 
     fn ancestors(&mut self, at: At, visiting: &mut BTreeSet<At>) -> Option<Vec<At>> {
@@ -170,6 +162,11 @@ impl<'a> Index<'a> {
         let target = *self
             .by_path
             .get(self.names.target(&module, self.selected).ok()?.as_str())?;
+        // Another source set or module can be compiled apart (a test set, a second module): a
+        // type of the package that it holds decides nothing without an import.
+        if import.is_none() && self.roots[target] != self.roots[file] {
+            return None;
+        }
         Some(((target, files[target].type_in(None, name)?), import))
     }
 
@@ -422,6 +419,15 @@ impl<'a> Index<'a> {
             written: Some(site.clone()),
         })
     }
+}
+
+/// The longest scan root that holds `path`.
+fn root_of<'r>(path: &str, roots: &'r [String]) -> Option<&'r str> {
+    roots
+        .iter()
+        .filter(|root| *root == "." || path.starts_with(&format!("{root}/")))
+        .max_by_key(|root| root.len())
+        .map(String::as_str)
 }
 
 /// Whether a subtype inherits `member`, `None` if its written modifiers do not say (JLS 8.4.8).

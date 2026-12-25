@@ -607,3 +607,69 @@ fn a_for_variable_and_a_commented_static_import_do_not_decide_a_call() -> Result
         .contains(&"run 6 -> shop.K.K.run 2 written".to_owned()));
     Ok(())
 }
+
+#[test]
+fn a_type_of_the_package_in_another_source_root_decides_nothing() -> Result<(), String> {
+    // javac compiles `A` without the test set, so `Base` is `shop.o.Base` and `m()` is its
+    // method. The test `Base` decides nothing, and nothing falls through to the static import.
+    let sets = [
+        (
+            "src/main/java/p/A.java",
+            "package shop.p;\nimport shop.o.*;\nimport static shop.p.K.m;\n\
+             class A extends Base { void k() { m(); } }\n",
+        ),
+        (
+            "src/main/java/p/K.java",
+            "package shop.p;\npublic class K { public static void m() {} }\n",
+        ),
+        (
+            "src/test/java/p/Base.java",
+            "package shop.p;\nclass Base {}\n",
+        ),
+        (
+            "src/main/java/o/Base.java",
+            "package shop.o;\npublic class Base { public void m() {} }\n",
+        ),
+        (
+            "src/test/java/p/ATest.java",
+            "package shop.p;\nclass ATest { K k; void t() { k.m(); } }\n",
+        ),
+    ];
+    let roots = ["src/main/java", "src/test/java"];
+    // A test that calls a main type of its package stays open too (AD-4465).
+    assert_eq!(
+        linked_in(&roots, "sets", &sets, true)?,
+        Vec::<String>::new()
+    );
+    // Two modules that share a package, and a project class named like a JDK class.
+    let modules = [
+        (
+            "m1/src/main/java/p/A.java",
+            "package shop.p;\nclass A { Stock s; Thread t; void k() { s.take(); t.start(); } }\n",
+        ),
+        (
+            "m2/src/main/java/p/Stock.java",
+            "package shop.p;\npublic class Stock { public void take() {} }\n",
+        ),
+        (
+            "m2/src/main/java/p/Thread.java",
+            "package shop.p;\npublic class Thread { public void start() {} }\n",
+        ),
+    ];
+    let roots = ["m1/src/main/java", "m2/src/main/java"];
+    assert_eq!(
+        linked_in(&roots, "modules", &modules, true)?,
+        Vec::<String>::new()
+    );
+    // In one source root the same package decides the call.
+    let one = modules.map(|(path, text)| (path.replace("m2/", "m1/"), text));
+    let one: Vec<(&str, &str)> = one.iter().map(|(p, t)| (p.as_str(), *t)).collect();
+    assert_eq!(
+        linked_in(&["m1/src/main/java"], "one-root", &one, true)?,
+        [
+            "s.take 2 -> shop.p.Stock.Stock.take 2 written",
+            "t.start 2 -> shop.p.Thread.Thread.start 2 written",
+        ]
+    );
+    Ok(())
+}

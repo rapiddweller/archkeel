@@ -70,7 +70,6 @@ pub(super) struct File {
     pub(super) static_imports: BTreeMap<String, Vec<(String, Evidence)>>,
     /// An escape, a CR or parser recovery can hide a declaration of this file.
     pub(super) incomplete: bool,
-    pub(super) test: bool,
     pub(super) pending: Vec<Pending>,
 }
 

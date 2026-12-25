@@ -210,7 +210,6 @@ impl Inventory {
         let mut file = written::File {
             path: path.to_owned(),
             module: module.to_owned(),
-            test,
             ..Default::default()
         };
         for site in sites {
@@ -308,10 +307,10 @@ impl Inventory {
     pub(super) fn link_calls(
         &mut self,
         names: &super::imports::Names,
-        selected: &[String],
+        scope: (&[String], &[String]),
     ) -> Result<(), String> {
         let files = std::mem::take(&mut self.link_files);
-        let mut index = links::Index::new(&files, names, selected);
+        let mut index = links::Index::new(&files, names, scope);
         for (at, file) in files.iter().enumerate() {
             for call in &file.pending {
                 self.link_call(&mut index, (at, file), call);
@@ -327,9 +326,7 @@ impl Inventory {
         (at, file): (usize, &written::File),
         call: &written::Pending,
     ) {
-        let choice = index
-            .select(at, call)
-            .and_then(|link| index.visible(file, link));
+        let choice = index.select(at, call);
         let reason = choice
             .as_ref()
             .map_or_else(Clone::clone, |link| link.reason.to_owned());

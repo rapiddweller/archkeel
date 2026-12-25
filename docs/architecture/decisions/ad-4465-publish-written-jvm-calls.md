@@ -195,6 +195,11 @@ report adds that place to the evidence of the link. `call_paths` shows it as `wr
   simple name and `B` as a member type that `A` declares. The evidence is the written type.
 - `T.m(...)` and `new T(...)` link when `T` is a type of the same file or the same package. The
   evidence is the written `T`.
+- A type that a name selects without an import counts only from the same scan root as the file
+  that names it. A test set and each module can be compiled apart, so a type of the same package
+  in another root does not decide the name. The call stays open, and nothing falls through to an
+  outer type or a static import. This holds for `x.m()`, `T.m()`, `new T()` and the supertypes of
+  an inherited `m()`.
 - `m(...)` links to a method that a project supertype passes on by its written modifiers
   (JLS 8.4.8, 9.4.1). A private method and a static method of an interface pass on nothing. A
   package-private method of another package is not inherited. A package-private method of the
@@ -211,8 +216,8 @@ report adds that place to the evidence of the link. `call_paths` shows it as `wr
     the outer type does not declare;
   - two single static imports name `m`, also when a comment hides the owner of one, or only a
     static import on demand can bring `m`;
-  - the target is test code and the call is in main code: javac compiles main code without the
-    test sources;
+  - a name without an import selects a type of the same package in another scan root. So a call
+    from a test to a main type of its package without an import stays open too, a known loss;
   - the modifiers of a supertype method are unknown, or a package-private method of the package of
     the type can pass through another package;
   - a call writes type arguments, `new A.B()` or an anonymous class: "this form of call is not read".

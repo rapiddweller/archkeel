@@ -131,7 +131,7 @@ fn assemble<R: SyntaxSettings>(
 ) -> Result<Reply, CollectorFailure> {
     let profile = R::profile();
     let excluded_sources = std::mem::take(&mut inventory.excluded);
-    inventory.link_calls(names, &selected_files)?;
+    inventory.link_calls(names, (&selected_files, &request.scope.roots))?;
     let links = std::mem::take(&mut inventory.links);
     let source = request.source;
     let scope = request.scope;
