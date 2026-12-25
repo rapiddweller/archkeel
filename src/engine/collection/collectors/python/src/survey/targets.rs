@@ -135,10 +135,10 @@ fn unlocated(name: &str) -> archkeel_facts::data::TrojanHorseSite {
 }
 
 /// Attribute writes in the package and modules that its written imports reach.
-fn write_evidence(
-    anchor: Option<&str>,
-    (modules, bounds): (&[crate::module::Module], &[super::bound::Bound]),
-    imports: &[Record<ImportFact>],
+fn write_evidence<'a>(
+    anchor: Option<&'a str>,
+    modules: &HashMap<&str, (&crate::module::Module, &super::bound::Bound)>,
+    reached: &HashMap<&str, Vec<&'a str>>,
     written: &HashSet<String>,
     evidence: &mut crate::module::EvidenceMap,
 ) -> Vec<archkeel_facts::ids::EvidenceId> {
@@ -152,19 +152,12 @@ fn write_evidence(
         if !seen.insert(name) {
             continue;
         }
-        if let Some((module, bound)) = modules
-            .iter()
-            .zip(bounds)
-            .find(|(item, _)| item.name == name)
-        {
+        if let Some((module, bound)) = modules.get(name) {
             for range in &bound.foreign_writes {
                 let site = module.evidence(evidence, range);
                 found.push(archkeel_facts::ids::EvidenceId::new(site));
             }
-            pending.extend(imports.iter().filter_map(|record| {
-                let data = record.payload().data();
-                (data.source_module.as_str() == name).then_some(data.target_module.as_str())
-            }));
+            pending.extend(reached.get(name).into_iter().flatten());
         }
     }
     found
@@ -205,7 +198,7 @@ pub(super) fn resolve(
         bool,
     ),
     ambiguous: &HashSet<String>,
-    (sources, written, evidence_map): (
+    ((modules, bounds), written, evidence_map): (
         (&[crate::module::Module], &[super::bound::Bound]),
         &HashSet<String>,
         &mut crate::module::EvidenceMap,
@@ -218,6 +211,19 @@ pub(super) fn resolve(
         })
         .map(|file| (file.module.as_str(), String::as_str(&file.rel_path)))
         .collect();
+    // Of two modules with one name, the first one counts.
+    let mut sources = HashMap::new();
+    for (module, bound) in modules.iter().zip(bounds) {
+        sources
+            .entry(module.name.as_str())
+            .or_insert((module, bound));
+    }
+    let mut reached: HashMap<&str, Vec<&str>> = HashMap::new();
+    for import in imports {
+        let data = import.payload().data();
+        let targets = reached.entry(data.source_module.as_str()).or_default();
+        targets.push(data.target_module.as_str());
+    }
     let mut found = Resolved {
         targets: Vec::with_capacity(imports.len()),
         gaps: BTreeMap::new(),
@@ -240,7 +246,7 @@ pub(super) fn resolve(
                 let (_, data) = record.gap_site_mut();
                 // No line: the name of the submodule is the key of the site (AD-1052).
                 data.trojan_horse = Some(unlocated(detail));
-                let mut writes = write_evidence(anchor, sources, imports, written, evidence_map);
+                let mut writes = write_evidence(anchor, &sources, &reached, written, evidence_map);
                 writes.append(&mut record.evidence_ids);
                 record.evidence_ids = writes;
             }

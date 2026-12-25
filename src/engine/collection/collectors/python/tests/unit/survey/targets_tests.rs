@@ -498,3 +498,69 @@ fn written_hazards_distinguish_siblings_and_keep_identical_copies() {
     assert_eq!(copies.len(), 2);
     assert_eq!(copies[0], copies[1]);
 }
+
+#[test]
+fn an_ambiguous_import_cites_the_writes_in_the_order_of_the_walk() {
+    // `left` and `right` share `deep`, `left` is imported again, and `deep` leads back to `left`.
+    let write = |name: &str| format!("import app\nsetattr(app, \"{name}\", 1)\n");
+    let left = format!("import app.deep\n{}", write("left"));
+    let right = format!("import app.left\nimport app.deep\n{}", write("right"));
+    let deep = format!("import app.left\n{}", write("deep"));
+    let init = "import app.left\nimport app.right\nfrom app.left import again\nservice = 1\n";
+    let found = surveyed(&[
+        ("src/app/__init__.py", init),
+        ("src/app/client.py", "from app import service\n"),
+        ("src/app/deep.py", &deep),
+        ("src/app/left.py", &left),
+        ("src/app/right.py", &right),
+        ("src/app/service.py", "VALUE = 1\n"),
+    ]);
+    let ambiguous = format!("{AMBIGUOUS}: app.service");
+    let gap = found.unknowns.iter().find(|gap| reason(gap) == ambiguous);
+    let cited: Vec<_> = gap
+        .expect("ambiguous import")
+        .evidence_ids
+        .iter()
+        .filter_map(|id| found.evidence.iter().find(|item| item.id == *id))
+        .map(|item| (item.file.as_str(), item.line))
+        .collect();
+    let expected = [
+        ("src/app/right.py", 4),
+        ("src/app/left.py", 3),
+        ("src/app/deep.py", 3),
+        ("src/app/client.py", 1),
+    ];
+    assert_eq!(cited, expected);
+}
+
+#[test]
+fn an_ambiguous_import_cites_the_first_of_two_modules_with_one_name() {
+    // Two roots cannot show this: the survey drops an importable name that two roots give.
+    // Without a namespace, a script `deep.extra.py` keeps the name of the module `deep/extra.py`.
+    let init = "import app\nimport app.deep.extra\nsetattr(app, \"x\", 1)\nservice = 1\n";
+    let write = "setattr(object(), \"x\", 1)\n";
+    let found = surveyed_in(
+        &[
+            ("src/app/__init__.py", init),
+            ("src/app/client.py", "from app import service\n"),
+            ("src/app/service.py", "VALUE = 1\n"),
+            ("src/app/deep.extra.py", write),
+            ("src/app/deep/extra.py", write),
+        ],
+        &["src"],
+        "",
+    );
+    let modules = found.files.iter();
+    let copies: Vec<_> = modules
+        .filter(|file| file.module.as_str() == "app.deep.extra")
+        .map(|file| file.rel_path.as_str())
+        .collect();
+    let ambiguous = format!("{AMBIGUOUS}: app.service");
+    let gap = found.unknowns.iter().find(|gap| reason(gap) == ambiguous);
+    let ids = &gap.expect("ambiguous import").evidence_ids;
+    let cited = found.evidence.iter().filter(|item| ids.contains(&item.id));
+    let cited: Vec<_> = cited.map(|item| item.file.as_str()).collect();
+    assert_eq!(copies.len(), 2);
+    assert!(cited.contains(&copies[0]), "{copies:?} {cited:?}");
+    assert!(!cited.contains(&copies[1]), "{copies:?} {cited:?}");
+}
