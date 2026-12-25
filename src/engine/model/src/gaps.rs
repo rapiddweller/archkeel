@@ -65,7 +65,7 @@ pub(crate) fn coverage_gaps(
                 module: data.module.as_ref().map(|m| m.as_str().to_owned()),
                 whole: *class == Class::Whole,
                 window_inventory_incomplete: data.window_inventory_incomplete,
-                browser_member: data.browser_member.clone(),
+                browser_member: data.attribute.clone(),
                 evidence: gap
                     .evidence_ids
                     .iter()

@@ -95,7 +95,7 @@ pub(crate) fn record_effects(
         if let (Kind::PageMember(name), GapFact::SourceResolutionGap(data)) =
             (effect.kind, &mut gap)
         {
-            data.browser_member = Some(name.to_owned());
+            data.attribute = Some(name.to_owned());
         }
         gaps.push(Record::unknown_gap(reason, Some(row.id.as_str()), module, gap).1);
         evidence.push(row);

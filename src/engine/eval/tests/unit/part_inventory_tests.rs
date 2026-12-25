@@ -108,6 +108,7 @@ fn cycles(rust: impl FnOnce(&mut Reply), studio: impl FnOnce(&mut Reply)) -> [St
         let settings = Settings::new(namespace.to_owned(), profile.as_str().to_owned(), vec![])
             .with_roots(vec![dir.to_owned()])
             .with_producer(Producer::Trusted)
+            .with_door_rules(true)
             .with_contract_source(CONTRACT_PATH, &source);
         crate::tests::derive_graph(&ingested, settings).expect("graph derives")
     };
