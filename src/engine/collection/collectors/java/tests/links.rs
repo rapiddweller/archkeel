@@ -673,3 +673,51 @@ fn a_type_of_the_package_in_another_source_root_decides_nothing() -> Result<(), 
     );
     Ok(())
 }
+
+#[test]
+fn one_root_that_holds_main_and_test_code_or_two_modules_decides_no_package_type(
+) -> Result<(), String> {
+    let a = "package shop.p;\nclass A extends Base { Stock s; void k() { m(); s.take(); } }\n";
+    let base = "package shop.p;\nclass Base { void m() {} }\n";
+    let stock = "package shop.p;\npublic class Stock { public void take() {} }\n";
+    // Nested roots give a main file and a test file the same package `shop.p`: the longest root
+    // that holds a file is its root, so the test `Base` and the `Stock` of the test root decide
+    // nothing for `A`.
+    let nested = [
+        ("src/p/A.java", a),
+        ("src/test/java/p/Base.java", base),
+        ("src/test/java/p/Stock.java", stock),
+    ];
+    for roots in [["src/test/java", "src"], ["src", "src/test/java"]] {
+        assert_eq!(
+            linked_in(&roots, "nested", &nested, true)?,
+            Vec::<String>::new(),
+            "{roots:?}"
+        );
+    }
+    // One root `.`: a test set or a second module below it is part of the module name, so it is
+    // another package and the lookup does not reach it.
+    let below = [
+        ("p/A.java", a),
+        ("src/test/java/p/Base.java", base),
+        ("m2/p/Stock.java", stock),
+    ];
+    assert_eq!(
+        linked_in(&["."], "below", &below, true)?,
+        Vec::<String>::new()
+    );
+    // Control: in one root the same files link.
+    let one = [
+        ("src/p/A.java", a),
+        ("src/p/Base.java", base),
+        ("src/p/Stock.java", stock),
+    ];
+    assert_eq!(
+        linked_in(&["src"], "control", &one, true)?,
+        [
+            "m 2 -> shop.p.Base.Base.m 2 written",
+            "s.take 2 -> shop.p.Stock.Stock.take 2 written",
+        ]
+    );
+    Ok(())
+}

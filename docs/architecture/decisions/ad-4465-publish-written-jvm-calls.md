@@ -199,7 +199,15 @@ report adds that place to the evidence of the link. `call_paths` shows it as `wr
   that names it. A test set and each module can be compiled apart, so a type of the same package
   in another root does not decide the name. The call stays open, and nothing falls through to an
   outer type or a static import. This holds for `x.m()`, `T.m()`, `new T()` and the supertypes of
-  an inherited `m()`.
+  an inherited `m()`. A file's root is the longest scan root that holds it, so a nested root is
+  another root. Inside one root, main and test code never share a package: a test directory or a
+  module directory below the root is part of the module name, and a root inside a test directory
+  holds only test code.
+- Accepted loss (owner, 2026-12-25): a test class that extends a main class of its package without
+  an import has an undecided supertype, so each call in it stays open. Against main `c9d8b94510`,
+  1 test site in jsoup and 197 in `rd-lib-common` that main linked stay open (M); javac did not
+  check the test calls. In total the step links more: main code 1,170 against 677 sites in jsoup and
+  2,035 against 1,431 in `rd-lib-common`, all right against javac, and more test sites too.
 - `m(...)` links to a method that a project supertype passes on by its written modifiers
   (JLS 8.4.8, 9.4.1). A private method and a static method of an interface pass on nothing. A
   package-private method of another package is not inherited. A package-private method of the
