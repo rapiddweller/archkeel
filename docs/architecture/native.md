@@ -81,7 +81,7 @@ the records component builds the records of the collector. Rule `NATIVE-REQUIRES
 arrows in the contract, and rule `NATIVE-NO-MODULE-CYCLES` forbids a module cycle. No module is out of scope: the macro cycle of `archkeel-facts` ([#954](https://github.com/rapiddweller/archkeel/issues/954)) is gone since #961.
 The old layer file and its test are removed (AD-327): a declared
 Cargo dependency that no module uses is a crate edge, and the contract rejects it.
-The rule reads the modules of every language part, not only Rust, although its name starts with `NATIVE`.
+`NATIVE-NO-MODULE-CYCLES` reads the modules of every language part, not only Rust.
 A Studio script element that loads another Studio module can close a module cycle, so a browser gap holds this rule.
 
 Four crates of the decision side have parts by responsibility too (AD-588). No code moved for this:
