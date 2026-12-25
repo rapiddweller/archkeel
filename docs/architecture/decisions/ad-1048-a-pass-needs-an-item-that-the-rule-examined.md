@@ -39,6 +39,7 @@ A rule on a name outside the project compares each judged import with its target
 - The import names the target or a part of it: a use, so FAIL outside the allowed sources.
 - The import ends above the target, or writes a built-in name that resolves to something else: a use is
   possible, so UNKNOWN with the reason.
+- The evidence does not state the written names of the built-in module: UNKNOWN with the reason.
 - The import names something else: it proves nothing against PASS.
 
 Model states how far the evidence names a target (`ObservedName`). One Eval module compares the names

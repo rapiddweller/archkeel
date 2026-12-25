@@ -31,6 +31,8 @@ pub(crate) enum Open {
     EndsAbove,
     /// The import writes the name of a built-in module and resolves to something else.
     TakenName,
+    /// The evidence does not state the written names of the built-in module of the import.
+    NamesAbsent,
 }
 
 impl Open {
@@ -43,6 +45,10 @@ impl Open {
             Self::TakenName => {
                 "an import writes the name of a built-in module and resolves to a package or a \
                  project file; the evidence does not show which one the runtime loads"
+            }
+            Self::NamesAbsent => {
+                "the evidence does not state the written names of the built-in module that an \
+                 import can load, so another written form of the target can be in use"
             }
         })
         .into()
@@ -96,7 +102,10 @@ impl<'a> Target<'a> {
         if !self.outside {
             return Relation::Apart;
         }
-        let forms = || import.builtin_names().iter().map(String::as_str);
+        let Some(names) = import.builtin_names() else {
+            return Relation::Possible(Open::NamesAbsent);
+        };
+        let forms = || names.iter().map(String::as_str);
         match import.observed_name() {
             Some(ObservedName::Package(name)) if self.names.matches(name) => Relation::Inside,
             Some(ObservedName::Package(name)) if self.below(name) => {

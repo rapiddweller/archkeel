@@ -174,7 +174,7 @@ impl<'a> Named<'a> {
         let reads = |import: &Import, open: Open| {
             let library = match open {
                 Open::EndsAbove => library_of(model, import),
-                Open::TakenName => builtin_of(model, import),
+                Open::TakenName | Open::NamesAbsent => builtin_of(model, import, self.dependency),
             };
             library.is_some_and(|library| self.named.is_none() || self.admits(&library))
         };
@@ -245,9 +245,13 @@ fn relation(import: &Import, dependency: &str) -> Relation {
     Target::library(dependency, import).relation(import)
 }
 
-/// The built-in module whose name the import writes.
-fn builtin_of(model: &Model, import: &Import) -> Option<Library> {
-    let name = import.builtin_names().first()?;
+/// The built-in module whose name the import writes, or `dependency` when the evidence does not
+/// state the written names: the import can load each built-in module.
+fn builtin_of(model: &Model, import: &Import, dependency: &str) -> Option<Library> {
+    let name = match import.builtin_names() {
+        Some(names) => names.first()?,
+        None => dependency,
+    };
     model
         .graph()
         .library(import.source_module(), name, &Resolved::Builtin)

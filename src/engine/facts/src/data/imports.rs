@@ -59,7 +59,8 @@ facts_data! {
         [live never] binding_operation: Option<bool>,
         /// Each written name of the built-in module that the import can load, the canonical name
         /// first. An installed package can take such a name, so other targets have names too (#3088).
-        [live never] builtin_names: Vec<String>,
+        /// Absent when the producer does not state them: no JSON reply does. Empty for no such module.
+        [live never] builtin_names: Option<Vec<String>>,
         /// Whether a literal export list covers the written name. Absent for an unread list.
         [live never] written_exposure: Option<bool>,
         /// `false` when the collector proves only the first hops of `reexport_chain`: a later
@@ -145,7 +146,7 @@ impl ImportData {
             route_withheld_hops: None,
             written_binding: None,
             binding_operation: None,
-            builtin_names: Vec::new(),
+            builtin_names: None,
             written_exposure: None,
             published_as: None,
             other_crate: None,

@@ -25,6 +25,9 @@ part whose package ecosystem the rule can read. Matching the written forms is #3
 
 Draft amendment (#3088); the owner decides it. It replaces the hold of #3085. The TypeScript collector
 states one canonical name for a proven built-in and each written name (`ImportData::builtin_names`), so
-a rule reads each form. The facts field `builtin_modules` and `Language::several_builtin_forms` are
-removed. Only an import that writes a built-in name and resolves to a package or a project file keeps a
-rule on the built-in module UNKNOWN.
+a rule reads each form. The facts field `builtin_modules` is removed. An import that writes a built-in name
+and resolves to a package or a project file keeps a rule on the built-in module UNKNOWN.
+
+Absent names are not empty names. The collector states an empty list when the import can load no built-in
+module. A reply without the names, such as a reply that went through JSON, keeps a rule on a built-in module
+UNKNOWN. `Language::several_builtin_forms` stays: it says for which languages absent names matter.

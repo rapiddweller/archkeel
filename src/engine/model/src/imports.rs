@@ -414,7 +414,11 @@ pub(crate) fn split<'a>(
             reexport: matches!(record.payload(), ImportFact::Reexport(_)) || data.reexport,
             published: Published::of(record.payload(), analysis),
             relative: data.relative_level != 0,
-            naming: Naming::of(data, targets.get(record.fact_id().as_str()).copied(), typed),
+            naming: Naming::of(
+                data,
+                targets.get(record.fact_id().as_str()).copied(),
+                analysis,
+            ),
             resolved,
             evidence: sorted(evidence(record)),
         });

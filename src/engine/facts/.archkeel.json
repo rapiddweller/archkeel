@@ -4596,7 +4596,9 @@
         {
           "name": "builtin_names",
           "type": {
-            "list": "text"
+            "optional": {
+              "list": "text"
+            }
           }
         }
       ]
@@ -4908,6 +4910,9 @@
         },
         {
           "name": "written_sites_required"
+        },
+        {
+          "name": "several_builtin_forms"
         },
         {
           "name": "public_symbols"

@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 
 use archkeel_facts::data::ImportData;
 use archkeel_facts::envelope::{Facts, Target};
-use archkeel_facts::profile_traits::TargetMarks;
+use archkeel_facts::profile_traits::{AnalysisCapabilities, TargetMarks};
 
 use super::{resolution, Import, Resolved};
 
@@ -25,23 +25,40 @@ pub enum ObservedName<'a> {
 }
 
 /// What the import record states about a name outside the project, beside its typed target.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Naming {
     /// The path of an import that a profile reads by its module, with the imported name.
     path: Option<String>,
-    /// Each written name of the built-in module that the import can load.
-    builtin: Vec<String>,
+    /// Each written name of the built-in module that the import can load. `None` when the evidence
+    /// does not state them and the language writes such a module in several forms.
+    builtin: Option<Vec<String>>,
+}
+
+/// An import of a language with one written form of a built-in module: it has no other name.
+impl Default for Naming {
+    fn default() -> Self {
+        Self {
+            path: None,
+            builtin: Some(Vec::new()),
+        }
+    }
 }
 
 impl Naming {
-    pub(crate) fn of(data: &ImportData, target: Option<&Target>, typed: bool) -> Self {
+    pub(crate) fn of(
+        data: &ImportData,
+        target: Option<&Target>,
+        analysis: AnalysisCapabilities,
+    ) -> Self {
+        let typed = analysis.target_marks == TargetMarks::Typed;
         let outside = matches!(
             target,
             Some(Target::External { .. } | Target::Builtin { .. })
         );
         Self {
             path: (outside && !typed).then(|| path(data)),
-            builtin: data.builtin_names.clone(),
+            builtin: (data.builtin_names.clone())
+                .or_else(|| (!analysis.several_builtin_forms).then(Vec::new)),
         }
     }
 }
@@ -70,9 +87,10 @@ impl Import {
     }
 
     /// Each written name of the built-in module that the import can load, the canonical name
-    /// first. An import that resolved to a package or a project file can have names too.
-    pub fn builtin_names(&self) -> &[String] {
-        &self.naming.builtin
+    /// first. An import that resolved to a package or a project file can have names too. `None`
+    /// when the evidence does not state them: then no other name proves that the module is unused.
+    pub fn builtin_names(&self) -> Option<&[String]> {
+        self.naming.builtin.as_deref()
     }
 }
 
@@ -91,7 +109,6 @@ pub(crate) fn builtins(
             })
             .collect();
     }
-    let typed = facts.analysis_capabilities().target_marks == TargetMarks::Typed;
     let targets = resolution::targets(facts);
     let mut names = BTreeSet::new();
     for record in facts.sections.iter().flat_map(resolution::records) {
@@ -99,10 +116,14 @@ pub(crate) fn builtins(
         let Some(Target::Builtin { name, .. }) = target else {
             continue;
         };
-        let naming = Naming::of(record.payload().data(), target, typed);
+        let naming = Naming::of(
+            record.payload().data(),
+            target,
+            facts.analysis_capabilities(),
+        );
         names.insert(name.clone());
         names.extend(naming.path);
-        names.extend(naming.builtin);
+        names.extend(naming.builtin.into_iter().flatten());
     }
     names.into_iter().collect()
 }

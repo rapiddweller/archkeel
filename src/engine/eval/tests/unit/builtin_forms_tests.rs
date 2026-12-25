@@ -371,16 +371,141 @@ fn a_rule_without_an_allowed_source_fails_for_a_use_in_any_language() {
     }
 }
 
+/// The part whose evidence lost the written names, as a reply that went through JSON does.
+fn without_names(part: &StdPart) -> archkeel_facts::envelope::Reply {
+    let mut reply = std_reply(part);
+    crate::evidence_scope_tests::state_all_names(&mut reply, None);
+    reply
+}
+
+/// Q20, Q21: lost names never make a verdict stronger. A PASS without them is a PASS with them.
+#[test]
+fn lost_builtin_names_never_make_a_verdict_stronger() {
+    let (mut wrong, mut weaker) = (Vec::new(), 0);
+    for (label, rule, inside, outside, _) in form_cases().into_iter().chain(package_cases()) {
+        let stated = judge_case(rule, inside, outside);
+        let parts = [
+            typescript("lang", "py", inside.0, inside.1),
+            typescript("other", "rs", outside.0, outside.1),
+        ];
+        for (value, (with, _)) in typescript_values().into_iter().zip(stated) {
+            let mut scope = scope_rule(rule, &["lang.a"]);
+            if let Some(value) = &value {
+                scope["ecosystem"] = value.clone();
+            }
+            let replies = parts.iter().map(|part| (without_names(part), part));
+            let lost = observable_tests::judge_replies(json!([scope]), "SCOPE", replies.collect());
+            if lost.0 == "PASS" && with != "PASS" {
+                wrong.push(format!("{label} {value:?}: {with} -> {lost:?}"));
+            }
+            weaker += usize::from(lost.0 == "UNKNOWN" && with != "UNKNOWN");
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    // The clean rows without a value and with the standard value lose their PASS.
+    assert!(weaker >= 2, "{weaker}");
+}
+
+/// The rule names `events`; the import outside writes `node:events` and states no names.
+#[test]
+fn a_builtin_outside_without_its_names_is_never_a_pass() {
+    use Form::{Builtin, External};
+    let inside = typescript("lang", "py", "events", Builtin);
+    let cause = "does not state the written names";
+    for (written, form) in [("node:events", Builtin), ("alias", External)] {
+        let outside = typescript("other", "rs", written, form);
+        let mut reply = without_names(&outside);
+        // The target as an older producer states it: the written form, not the canonical name.
+        for target in &mut reply.facts.imports {
+            if let archkeel_facts::envelope::Target::Builtin { name, .. } = target {
+                *name = written.to_owned();
+            }
+        }
+        for section in &mut reply.facts.sections {
+            if let archkeel_facts::Section::Imports(records) = section {
+                for record in records {
+                    record.import_mut().target_module = ModuleName::new(written);
+                }
+            }
+        }
+        let scope = json!([scope_rule("events", &["lang.a"])]);
+        let replies = vec![(std_reply(&inside), &inside), (reply.clone(), &outside)];
+        let (word, holds) = observable_tests::judge_replies(scope, "SCOPE", replies);
+        assert_eq!(word, "UNKNOWN", "{written}: {holds:?}");
+        assert!(holds.iter().any(|hold| hold.contains(cause)), "{holds:?}");
+        let ban = observable_tests::ban("other", "events", "import_namespace");
+        let replies = vec![(std_reply(&inside), &inside), (reply, &outside)];
+        let (word, holds) = observable_tests::judge_replies(json!([ban]), "BAN", replies);
+        assert_eq!(word, "UNKNOWN", "{written}: {holds:?}");
+        assert!(holds.iter().any(|hold| hold.contains(cause)), "{holds:?}");
+    }
+}
+
 /// Counter-example (c) of the lead, 24 December 2026: sources of Rust and TypeScript, and only the
 /// TypeScript builtin `events` is imported inside them. The rule names one library. The evidence
-/// names each written form, so no other form can hide (#3088): PASS, not the UNKNOWN of the #3085 hold.
+/// names each written form, so no other form can hide (#3088): PASS, not the UNKNOWN of the #3085
+/// hold. Each other row changes one fact and loses the PASS.
 #[test]
-fn sources_of_two_languages_read_each_form_of_the_one_builtin() {
-    let inside = typescript("lang", "py", "events", Form::Builtin);
-    let scope = scope_rule("events", &["native.a", "lang.a"]);
-    let parts = [RUST_TEMPFILE, inside];
-    let clean = judge_rules(vec![scope], "SCOPE", node("py"), node("rs"), &parts);
-    assert_eq!(clean.0, "PASS", "{:?}", clean.1);
+fn sources_of_two_languages_pass_only_for_the_one_builtin_use() {
+    use Form::{Builtin, External, Unresolved};
+    let rust = |imports, form| StdPart {
+        imports,
+        form,
+        ..RUST_TEMPFILE
+    };
+    let inside = typescript("lang", "py", "events", Builtin);
+    let unread = StdPart {
+        unread: true,
+        ..typescript("lang", "py", "events", Builtin)
+    };
+    let both: &[&str] = &["native.a", "lang.a"];
+    let mut wrong = Vec::new();
+    for (label, sources, native, lang, expected) in [
+        ("one use", both, rust("tempfile", External), inside, "PASS"),
+        (
+            "the prefix form is the one use",
+            both,
+            rust("tempfile", External),
+            typescript("lang", "py", "node:events", Builtin),
+            "PASS",
+        ),
+        (
+            "a crate of the name too",
+            both,
+            rust("events", External),
+            typescript("lang", "py", "events", Builtin),
+            "UNKNOWN",
+        ),
+        (
+            "an unresolved Rust use of the name",
+            both,
+            rust("events", Unresolved),
+            typescript("lang", "py", "events", Builtin),
+            "UNKNOWN",
+        ),
+        (
+            "an unread source",
+            both,
+            rust("tempfile", External),
+            unread,
+            "UNKNOWN",
+        ),
+        (
+            "the use is outside",
+            &["native.a"],
+            rust("tempfile", External),
+            typescript("lang", "py", "node:events", Builtin),
+            "FAIL",
+        ),
+    ] {
+        let parts = [native, lang];
+        let scope = vec![scope_rule("events", sources)];
+        let (word, holds) = judge_rules(scope, "SCOPE", node("py"), node("rs"), &parts);
+        if word != expected {
+            wrong.push(format!("{label}: {word}, expected {expected}: {holds:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 /// Review row `x5` (probe 11): sources of Python and TypeScript, and only npm uses `foo`, inside

@@ -52,6 +52,20 @@ pub(super) fn node_names(written: &str) -> Vec<String> {
     }
 }
 
+/// State the names of each import as the linked TypeScript collector does, or none (`names` is
+/// `None`): no JSON reply carries them (#3088).
+pub(super) fn state_all_names(reply: &mut Reply, names: Option<fn(&str) -> Vec<String>>) {
+    for section in &mut reply.facts.sections {
+        if let Section::Imports(records) = section {
+            for record in records {
+                let data = record.import_mut();
+                let written = data.specifier.as_deref().unwrap_or_default();
+                data.builtin_names = names.map(|names| names(written));
+            }
+        }
+    }
+}
+
 /// Set the imported name and the built-in names of the import record `id`.
 pub(super) fn state_names(reply: &mut Reply, id: &str, symbol: Option<&str>, names: &[String]) {
     for section in &mut reply.facts.sections {
@@ -63,7 +77,7 @@ pub(super) fn state_names(reply: &mut Reply, id: &str, symbol: Option<&str>, nam
                 data.symbol = symbol.map(str::to_owned);
                 data.binding = symbol.map(str::to_owned);
                 data.symbols_known = true;
-                data.builtin_names = names.to_vec();
+                data.builtin_names = Some(names.to_vec());
             }
         }
     }
@@ -192,6 +206,7 @@ pub(super) fn add_import(
     data.target_package = PackageName::new(target_package);
     data.under_type_checking = false;
     data.reexport = false;
+    data.builtin_names = Some(node_names(target_module));
     record.data = archkeel_facts::sections::ImportFact::Import(data.clone());
     reply.facts.evidence.push(evidence_for(evd, path));
     reply.facts.imports.push(target);

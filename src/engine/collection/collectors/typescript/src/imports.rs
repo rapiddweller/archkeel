@@ -256,7 +256,7 @@ impl Import {
             module_level_import: self.module_level,
             reexport_chain,
             route_complete: self.route_complete,
-            builtin_names: builtin_names(&specifier),
+            builtin_names: Some(builtin_names(&specifier)),
             ..ImportData::statement()
         };
         targets.push(target);

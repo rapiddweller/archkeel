@@ -75,11 +75,31 @@ fn judge_all(
     reply: Reply,
     part: &StdPart,
 ) -> (String, Vec<String>) {
+    judge_replies(rules, id, vec![(reply, part)])
+}
+
+/// The same over the joined parts of these replies. The scan roots are `py` and `rs`.
+pub(super) fn judge_replies(
+    rules: serde_json::Value,
+    id: &str,
+    replies: Vec<(Reply, &StdPart)>,
+) -> (String, Vec<String>) {
     let mut root = node("sys");
     root["rules"] = rules;
     let bytes = root.to_string().into_bytes();
-    let tree = tree(&[("", root), ("py", node("py"))]).unwrap();
-    let graph = std_graph(reply, part, &bytes);
+    let mut nodes = vec![("", root), ("py", node("py"))];
+    if replies.len() > 1 {
+        nodes.push(("rs", node("rs")));
+    }
+    let tree = tree(&nodes).unwrap();
+    let mut graphs: Vec<Graph> = (replies.into_iter())
+        .map(|(reply, part)| std_graph(reply, part, &bytes))
+        .collect();
+    let graph = if graphs.len() == 1 {
+        graphs.remove(0)
+    } else {
+        Graph::join(graphs).unwrap()
+    };
     let model = Model::of_directories(tree.comparison(), graph, None)
         .map_err(|error| error.1)
         .unwrap();
@@ -405,19 +425,8 @@ fn a_rust_rule_without_an_ecosystem_is_open_for_a_possible_typescript_use() {
         if let Some(ecosystem) = ecosystem {
             scope["ecosystem"] = json!(ecosystem);
         }
-        let mut root = node("sys");
-        root["rules"] = json!([scope]);
-        let bytes = root.to_string().into_bytes();
-        let tree = tree(&[("", root), ("py", node("py")), ("rs", node("rs"))]).unwrap();
-        let graphs = vec![
-            std_part(&rust, &bytes),
-            std_graph(reply.clone(), &typescript, &bytes),
-        ];
-        let graph = Graph::join(graphs).unwrap();
-        let model = Model::of_directories(tree.comparison(), graph, None)
-            .map_err(|error| error.1)
-            .unwrap();
-        let outcomes = crate::evaluate(&model, None);
-        assert_eq!(verdict(&outcomes, "SCOPE").0, expected, "{ecosystem:?}");
+        let replies = vec![(std_reply(&rust), &rust), (reply.clone(), &typescript)];
+        let judged = judge_replies(json!([scope]), "SCOPE", replies);
+        assert_eq!(judged.0, expected, "{ecosystem:?}: {:?}", judged.1);
     }
 }
