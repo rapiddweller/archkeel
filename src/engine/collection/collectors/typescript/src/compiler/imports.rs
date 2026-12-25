@@ -13,7 +13,9 @@ mod routes;
 mod tests;
 mod written;
 
-use tsrs_ast::{Node, SourceFile, get_source_file_of_node};
+use tsrs_ast::{
+    ModifierFlags, Node, SourceFile, get_combined_modifier_flags, get_source_file_of_node,
+};
 use tsrs_checker::Checker;
 use tsrs_core::{ModuleKind, P, tspath};
 use tsrs_module::DefaultResolver;
@@ -35,6 +37,16 @@ struct Rows<'a, 'p> {
     routes: Routes<'a, 'p>,
     implementation: DefaultResolver<'a>,
     gaps: &'a mut Vec<Gap>,
+}
+
+/// True when no value of the project has this name: `declare` states the global itself.
+fn is_global(checker: &mut Checker, name: P<Node>) -> bool {
+    (checker.get_symbol_at_location_exported(name)).is_none_or(|symbol| {
+        symbol.declarations().iter().all(|&declaration| {
+            get_source_file_of_node(declaration).is_some_and(|file| file.is_declaration_file())
+                || get_combined_modifier_flags(declaration).contains(ModifierFlags::Ambient)
+        })
+    })
 }
 
 impl Rows<'_, '_> {
@@ -247,6 +259,43 @@ impl Rows<'_, '_> {
         })
     }
 
+    /// `process.getBuiltinModule("events")` on the global `process` loads the built-in module, also
+    /// when an installed package has its name. On another object the call is a gap of the imports.
+    fn builtin_load(&mut self, checker: &mut Checker, call: P<Node>) -> Result<()> {
+        let Some((process, literal)) = loader::builtin_load(call) else {
+            return Ok(());
+        };
+        let global = process.is_some_and(|process| is_global(checker, process));
+        let names = builtin_names(literal.text());
+        let Some(name) = names.first().cloned() else {
+            return Ok(());
+        };
+        if !global {
+            self.gaps.push(Gap::resolution(
+                "Unproven call of getBuiltinModule",
+                Some(excerpt(site(call)?)),
+            ));
+            return Ok(());
+        }
+        self.items.push(Import {
+            form: Form::Require,
+            site: excerpt(site(call)?),
+            specifier: Some(literal.text().to_owned()),
+            type_only: false,
+            module_level: false,
+            fixed_runtime_load: true,
+            target: Target::Builtin { name },
+            builtin_names: names,
+            symbol: None,
+            binding: None,
+            symbols_known: false,
+            reexport_chain: None,
+            route_complete: None,
+            operation: None,
+        });
+        Ok(())
+    }
+
     fn directives(&mut self) -> Result<()> {
         let program = self.project.program;
         let source = self.source;
@@ -375,6 +424,9 @@ pub(in crate::compiler) fn collect(
         }
         match observation {
             Observation::Reference(reference) => rows.write(&mut checker, &resolver, reference)?,
+            Observation::BuiltinLoad(call) if !source.is_declaration_file() => {
+                rows.builtin_load(&mut checker, call)?
+            }
             Observation::LoaderEscape(binding)
                 if !source.is_declaration_file() && rows.real_require(&mut checker, binding) =>
             {
@@ -383,7 +435,7 @@ pub(in crate::compiler) fn collect(
                     Some(excerpt(site(binding)?)),
                 ))
             }
-            Observation::LoaderEscape(_) => {}
+            Observation::BuiltinLoad(_) | Observation::LoaderEscape(_) => {}
         }
     }
     rows.items
@@ -407,7 +459,7 @@ pub(in crate::compiler) fn script_routes(
                 Some(site(reference.node).map(|site| (site.line, url)))
             }
             Observation::LoaderEscape(node) => Some(site(node).map(|site| (site.line, None))),
-            Observation::Reference(_) => None,
+            Observation::Reference(_) | Observation::BuiltinLoad(_) => None,
         })
         .collect()
 }
