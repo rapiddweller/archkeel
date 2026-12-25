@@ -395,11 +395,11 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
             )));
         }
         if let Kind::Import {
-            is_static: true,
+            is_static,
             wildcard,
         } = site.kind
         {
-            result.extend(forms::static_import(node, wildcard));
+            result.extend(forms::import_hiding(node, is_static, wildcard));
         }
         match site.kind {
             Kind::Class | Kind::Record | Kind::Interface | Kind::Annotation | Kind::Enum => {

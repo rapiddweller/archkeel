@@ -158,7 +158,8 @@ The call record stays unresolved and changes no verdict. The link is a navigatio
   - the call is in an anonymous class, a local class, a field or an initializer.
 - Limit: an annotation processor can add a member that no source shows. Lombok
   `@AllArgsConstructor` adds a constructor, so `new T(a, b)` can link to a written constructor
-  with the same count that javac does not select. No rule reads these links.
+  with the same count that javac does not select. No rule reads these links. This limit is
+  reasoned from the documented behaviour of Lombok; no test or scan runs it.
 - The links of a part are built after all its files are read, in one module of the inventory.
   A link never crosses parts.
 

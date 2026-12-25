@@ -301,3 +301,27 @@ fn a_file_with_incomplete_names_decides_no_link() -> Result<(), String> {
     );
     Ok(())
 }
+
+#[test]
+fn a_comment_in_an_import_keeps_its_simple_name() -> Result<(), String> {
+    let q = "package shop.r.q;\npublic class T { public void m() {} }\n";
+    let t = "package shop.p;\npublic class T {}\n";
+    // javac selects the inherited `q.T.m()`: a fixed arity wins over a variable arity.
+    let a = "package shop.p;\nimport shop.r.q./* c */T;\n\
+        class A extends T { void m(int... x) {} void c() { m(); } }\n";
+    let b = "package shop.p;\nimport shop.r.q. // c\nT;\n\
+        class B extends T { void m(int... x) {} void c() { m(); } }\n";
+    let c = "package shop.p;\nclass C extends T { void m(int... x) {} void c() { m(); } }\n";
+    let files = [
+        ("src/r/q/T.java", q),
+        ("src/p/T.java", t),
+        ("src/p/A.java", a),
+        ("src/p/B.java", b),
+        ("src/p/C.java", c),
+    ];
+    assert_eq!(
+        linked("import-comment", &files, true)?,
+        ["m 2 -> shop.p.C.C.m 2 receiver"]
+    );
+    Ok(())
+}

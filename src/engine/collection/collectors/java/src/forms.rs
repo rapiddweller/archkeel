@@ -72,18 +72,30 @@ pub(crate) fn accessors(node: Node<'_>) -> Vec<Range<usize>> {
         .collect()
 }
 
-/// What a static import can hide. A single static import writes the name of a field or a member
-/// type. A static import on demand can bring any field name.
-pub(crate) fn static_import(node: Node<'_>, wildcard: bool) -> Option<Item> {
+/// What an import can hide. A single static import writes the name of a field or a member type.
+/// A static import on demand can bring any field name. A comment in a single-type import hides
+/// the written simple name from the inventory, which reads the import as text.
+pub(crate) fn import_hiding(node: Node<'_>, is_static: bool, wildcard: bool) -> Option<Item> {
     let mut cursor = node.walk();
     let written = node
         .named_children(&mut cursor)
         .find(|child| matches!(child.kind(), "scoped_identifier" | "identifier"))?;
-    if wildcard {
+    if is_static && wildcard {
         return Some(Item::StaticImportOnDemand(written.byte_range()));
+    }
+    if !is_static && (wildcard || !has_comment(written)) {
+        return None;
     }
     let name = written.child_by_field_name("name").unwrap_or(written);
     Some(Item::HiddenName(name.byte_range()))
+}
+
+fn has_comment(node: Node<'_>) -> bool {
+    let mut cursor = node.walk();
+    let children: Vec<_> = node.children(&mut cursor).collect();
+    children
+        .into_iter()
+        .any(|child| child.kind().ends_with("comment") || has_comment(child))
 }
 
 /// The written parameters. A compact constructor and an annotation element write no list.

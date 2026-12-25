@@ -332,7 +332,6 @@ impl<'a> Index<'a> {
                 }
                 at = f.types[&at].outer.ok_or(OPEN)?;
             },
-            CallForm::Type(..) if f.static_on_demand => Err(STATIC.to_owned()),
             CallForm::Type(_, n) | CallForm::New(n) => {
                 let named = call.receiver.as_deref().unwrap_or(&call.name);
                 let Some(((target, ty), Some(import_id))) =
@@ -340,6 +339,10 @@ impl<'a> Index<'a> {
                 else {
                     return Err(NO_IMPORT.to_owned());
                 };
+                // Only an expression `T` can name a field; `new T()` names a type.
+                if f.static_on_demand && matches!(form, CallForm::Type(..)) {
+                    return Err(STATIC.to_owned());
+                }
                 let member = if matches!(form, CallForm::New(_)) {
                     constructor(&files[target], ty, *n)?
                 } else {
