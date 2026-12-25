@@ -9,25 +9,23 @@ hljs.registerLanguage("typescript", typescript);
 hljs.registerLanguage("rust", rust);
 hljs.registerLanguage("dart", dart);
 
+// highlight.js returns only these escapes, class spans and text. Other markup fails the text check below.
+const ESCAPED: Readonly<Record<string, string>> = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#x27;": "'" };
+const MARKUP = /<span class="([^"]*)">|(<\/span>)|(\n)|([^<\n]+)/g;
+
 export function sourceTokens(lines: readonly string[], language?: string | null) {
   if (!language || !hljs.getLanguage(language)) return null;
-  const text = lines.join("\n");
-  const html = hljs.highlight(text, { language }).value;
-  const code = new DOMParser().parseFromString(`<pre><code>${html}</code></pre>`, "text/html").querySelector("code");
-  if (!code || code.textContent !== text) return null;
   const tokens: { classes: string; text: string }[][] = [[]];
-  function visit(node: Node, classes: string) {
-    if (node.nodeType === Node.TEXT_NODE) {
-      const parts = (node.textContent ?? "").split("\n");
-      for (const [i, part] of parts.entries()) {
-        if (i > 0) tokens.push([]);
-        if (part) tokens[tokens.length - 1].push({ classes, text: part });
-      }
-      return;
+  const open: string[] = [];
+  for (const [, classes, close, lineBreak, escaped] of hljs.highlight(lines.join("\n"), { language }).value.matchAll(MARKUP)) {
+    if (classes !== undefined) open.push(classes);
+    else if (close) open.pop();
+    else if (lineBreak) tokens.push([]);
+    else {
+      const text = escaped.replace(/&(?:amp|lt|gt|quot|#x27);/g, entity => ESCAPED[entity]);
+      tokens[tokens.length - 1].push({ classes: open.join(" "), text });
     }
-    const next = node instanceof HTMLSpanElement ? [classes, ...node.classList].filter(Boolean).join(" ") : classes;
-    node.childNodes.forEach(child => visit(child, next));
   }
-  visit(code, "");
-  return tokens;
+  const same = tokens.map(line => line.map(token => token.text).join("")).join("\n") === lines.join("\n");
+  return same ? tokens : null;
 }
