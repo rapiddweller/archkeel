@@ -32,8 +32,7 @@ pub use base_verdict_types::{
     WindowInventoryRow, WindowPatternRow,
 };
 pub use code_types::{
-    BaseIndex, CodeBodyRow, CodeCoverageRow, CodeFileGapRow, CodeFileRow, CodeNavigationRow,
-    CodeTables,
+    BaseIndex, CodeBodyRow, CodeCoverageRow, CodeFileGapRow, CodeFileRow, CodeTables,
 };
 pub use error::StoreError;
 pub use locks::lease_path;

@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Code-layer SQLite delta projection (`code_element`, `code_relation`, `code_navigation`,
+//! Code-layer SQLite delta projection (`code_element`, `code_relation`,
 //! `code_file`, `code_file_gap`, `code_body`, `code_coverage`, `code_superseded_relation`).
 
 use std::collections::BTreeMap;
