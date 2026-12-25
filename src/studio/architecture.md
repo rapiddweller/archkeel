@@ -200,6 +200,7 @@ Each reply is JSON. A repeated argument, more than 12 arguments or a path over 4
 | `story` | `id` | `{ items: hop[]; reason? }` (the Shell serves it; the Studio client does not call it) | `explorer_records` |
 | `map` | `parent`, `view`, `cursor?`, `limit` | `MapResponse` | `explorer_map` |
 | `engineering_review` | `snapshot`, `view`, `cursor?`, `limit` | `HotspotPage` or catalog page containing `ReviewQuestion[]` | `explorer_engineering.read_engineering_review` |
+| `callers` | `element`, `cursor?`, `retry?` | `Callers` | `shell-code`, through `explorer/http/callers.py` |
 | `atlas` | none | `AtlasData` | `explorer_atlas.read_atlas` |
 | `rules` | `cursor?` | `RulePage` | `explorer_verdict` |
 | `verification` | `cursor?`, `limit?` | `VerificationPage` | `explorer_verdict` |
