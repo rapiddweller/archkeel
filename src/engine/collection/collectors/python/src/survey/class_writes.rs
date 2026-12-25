@@ -155,7 +155,6 @@ impl ClassWrites {
             application: None,
         }
         .visit_body(&node.body);
-        writes.any = writes.opens_namespace();
         writes
     }
 
@@ -167,6 +166,11 @@ impl ClassWrites {
 
     pub(super) fn can_replace_binding(&self, name: &str) -> bool {
         self.mapping || self.can_write(name)
+    }
+
+    /// True when the code writes exactly this name. A write with a computed name does not count.
+    pub(super) fn writes_name(&self, name: &str) -> bool {
+        self.names.contains(name)
     }
 
     /// True when a class namespace can get `name` after the class statement.

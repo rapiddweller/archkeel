@@ -384,41 +384,16 @@ fn a_same_named_method_in_another_class_is_not_the_binding() {
         .unwrap();
     assert_ne!(candidates[a].call_id, b.call_id);
     assert_ne!(candidates[a].declaration_id, b.declaration_id);
-    let class = |candidate: &archkeel_facts::envelope::SourceCallCandidate| match &candidate.binding
-    {
-        archkeel_facts::nested::NavigationBinding::Receiver { class_id } => Some(class_id.clone()),
-        _ => None,
-    };
-    let a_class = class(&candidates[a]);
-    let b_class = class(b);
-    assert!(a_class.is_some());
-    assert!(b_class.is_some());
-    assert_ne!(a_class, b_class);
     assert!(crate::run::check(&original.facts).is_ok());
+    // Another language writes the receiver kind. Python refuses it, also for a correct target.
     let mut forged = original.clone();
-    forged.facts.source_call_candidates[a].target = b.target.clone();
-    forged.facts.source_call_candidates[a].declaration_id = b.declaration_id.clone();
-    forged.facts.source_call_candidates[a].declaration_evidence = b.declaration_evidence.clone();
+    forged.facts.source_call_candidates[a].binding =
+        archkeel_facts::nested::NavigationBinding::Receiver {
+            class_id: candidates[a].declaration_id.clone(),
+        };
     assert_eq!(
         crate::run::check(&forged.facts).err().as_deref(),
-        Some("invalid source navigation binding: src/app/service.py:3: `self.draw` to `app.service.B.draw`")
-    );
-    let mut archived = serde_json::to_value(&forged).unwrap();
-    archived["facts"]["source_call_candidates"] =
-        serde_json::to_value(&forged.facts.source_call_candidates).unwrap();
-    let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
-    serde_json::to_writer(&mut encoder, &archived).unwrap();
-    let saved = archkeel_admission::ingest_reply(&encoder.finish().unwrap(), 1 << 20).unwrap();
-    assert!(saved
-        .facts()
-        .source_call_candidates
-        .iter()
-        .all(|candidate| {
-            candidate.trust == archkeel_facts::nested::NavigationTrust::Unverified
-        }));
-    assert_eq!(
-        crate::run::check(saved.facts()).err().as_deref(),
-        Some("invalid source navigation binding: src/app/service.py:3: `self.draw` to `app.service.B.draw`")
+        Some("invalid source navigation binding: src/app/service.py:3: `self.draw` to `app.service.A.draw`")
     );
 }
 

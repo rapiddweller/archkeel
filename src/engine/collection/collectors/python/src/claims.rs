@@ -255,21 +255,8 @@ impl Navigation<'_> {
                     })
                     && !matches!(target, SymbolFact::Method(_))
             }
-            NavigationBinding::Receiver { class_id } => {
-                let (SymbolFact::Method(target), Nullable::Value(caller_id)) =
-                    (target, &call.source_definition_id)
-                else {
-                    return None;
-                };
-                let Some(SymbolFact::Method(caller)) = self.symbols.get(caller_id) else {
-                    return None;
-                };
-                source_module == target_module
-                    && caller.lexical_parent_id.as_ref() == Some(class_id)
-                    && target.lexical_parent_id.as_ref() == Some(class_id)
-                    && candidate.expression.rsplit('.').next() == Some(target.name.as_str())
-                    && matches!(self.symbols.get(class_id), Some(SymbolFact::Class(_)))
-            }
+            // Another language writes this kind. `ty` resolves each Python receiver.
+            NavigationBinding::Receiver { .. } => false,
             NavigationBinding::Analyzer { producer } => {
                 candidate.trust == NavigationTrust::Linked
                     && producer == crate::survey::ty_navigation::PRODUCER

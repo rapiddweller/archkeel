@@ -494,3 +494,6 @@ fn build_audit_json(
         "merged_candidates": merged,
     })
 }
+
+#[path = "receiver_check_tests.rs"]
+mod receiver;

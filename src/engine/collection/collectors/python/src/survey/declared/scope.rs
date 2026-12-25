@@ -85,7 +85,7 @@ pub(super) const DEAD_CALL: &str =
 /// inside it, in source order. A site is `dead` under a constant-false test or after a statement
 /// that leaves the block: Python never runs it, so the survey never states it as met (AD-520).
 #[derive(Default)]
-pub(in crate::survey) struct Uses<'a> {
+pub(super) struct Uses<'a> {
     pub calls: Vec<(&'a ExprCall, bool)>,
     pub names: Vec<(&'a ExprName, bool)>,
     pub(super) nested: Option<Vec<(Nested<'a>, bool)>>,
@@ -94,10 +94,6 @@ pub(in crate::survey) struct Uses<'a> {
 }
 
 impl<'a> Uses<'a> {
-    pub(in crate::survey) fn of(node: &'a StmtFunctionDef) -> Self {
-        Self::in_body(&node.body)
-    }
-
     pub(super) fn in_body(body: &'a [Stmt]) -> Self {
         let mut found = Self::default();
         found.visit_body(body);

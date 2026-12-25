@@ -13,6 +13,7 @@ use crate::module::Module;
 pub(super) enum ReceiverKind {
     Super,
     Name,
+    Call,
     Expr,
 }
 
@@ -69,7 +70,7 @@ fn receiver_offset(expr: &Expr) -> Option<(u32, ReceiverKind)> {
             Expr::Name(n) if n.id.as_str() == "super" && call.arguments.is_empty() => {
                 (n.start(), ReceiverKind::Super)
             }
-            _ => (call.arguments.start(), ReceiverKind::Expr),
+            _ => (call.arguments.start(), ReceiverKind::Call),
         },
         Expr::Subscript(sub) => (sub.value.end(), ReceiverKind::Expr),
         _ => return None,

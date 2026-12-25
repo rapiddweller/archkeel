@@ -30,7 +30,6 @@ pub(crate) mod binders;
 pub(crate) mod bound;
 pub(crate) mod bound_kind;
 mod call_count;
-mod call_navigation;
 mod class_writes;
 mod console;
 mod constructs;
@@ -366,12 +365,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         &outside.shadows,
         &mut evidence,
     );
-    let (mut source_call_candidates, mut navigation_complete) = if prepared.navigation {
-        call_navigation::collect(modules, &index, &symbols.records, &mut evidence)
-    } else {
-        (Vec::new(), false)
-    };
-    navigation_complete &= ty_navigation::merge(
+    let (source_call_candidates, navigation_complete) = ty_navigation::collect(
         prepared,
         modules,
         &index,
@@ -380,7 +374,6 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
             code: &symbols.code.symbols,
         },
         &evidence,
-        &mut source_call_candidates,
     );
     let http_get_routes = if prepared.navigation && read {
         http_routes::collect(
