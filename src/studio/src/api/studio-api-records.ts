@@ -1,6 +1,7 @@
 // Runtime JSON shape decoders for Studio items, edges, coverage, identity, and story records.
 import type { StudioEdge, StudioIdentity, StudioItem } from "../model/studio-model.js";
 import { errorType, isTypeShape } from "../model/type-shape.js";
+import isNavigationBinding from "./navigation-binding-validate.js";
 import { isLineNumber, isRelationKind, isResolution } from "./studio-api-source.js";
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -53,12 +54,6 @@ function isEdgeSite(value: unknown): boolean {
     optionalString(value.role) && (value.reference == null || typeof value.reference === "string");
 }
 
-function navigationBinding(value: unknown): boolean {
-  return isRecord(value) && (value.kind === "module" ||
-    (value.kind === "import" && typeof value.import_id === "string" && value.import_id !== "") ||
-    (value.kind === "receiver" && typeof value.class_id === "string" && value.class_id !== ""));
-}
-
 export function isEdge(value: unknown): value is StudioEdge {
   if (!isRecord(value) || typeof value.id !== "string" || !value.id ||
       typeof value.source !== "string" || (value.target !== null && typeof value.target !== "string") ||
@@ -79,7 +74,7 @@ export function isEdge(value: unknown): value is StudioEdge {
     (value.source_display_name == null || typeof value.source_display_name === "string") &&
     (value.target_display_name == null || typeof value.target_display_name === "string") &&
     (value.binding_import_id == null || typeof value.binding_import_id === "string") &&
-    (optionalString(value.binding) || (value.kind === "source_call" && navigationBinding(value.binding))) &&
+    (optionalString(value.binding) || (value.kind === "source_call" && isNavigationBinding(value.binding))) &&
     (value.trust === undefined || value.trust === "linked" || value.trust === "unverified") &&
     optionalString(value.published_as) && optionalStrings(value.reexport_chain) &&
     (value.route_complete === undefined || typeof value.route_complete === "boolean") &&

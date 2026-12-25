@@ -6,6 +6,9 @@
   and the validator (`ajv` 8 standalone, served as `/map-page-validate.js`). Neither file is versioned (AD-3244).
   `MapResponse`, `MapEdge`, `RelationOrigin`, `StudioCoverage` and `DeclaredUml` come from the generated types.
   `isMapPage` calls the generated validator and keeps only the checks that depend on the request.
+- Second use (25 December 2026): Studio generates the type and the validator of `NavigationBinding` from
+  `archkeel-core-frame-2.schema.json`. The hand-written check knew three of its six kinds, and one row with another
+  kind refused the whole page of relations.
 - Left open, by point 5: the symbol record is open in the schema. `StudioItem` and `StudioEdge` stay hand-written
   for their `TypeShape` and vocabulary checks and for the replies that are not the map. They go when the schema closes
   the symbol record and the other replies get a schema.
