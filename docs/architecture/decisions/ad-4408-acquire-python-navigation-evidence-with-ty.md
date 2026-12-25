@@ -58,8 +58,8 @@ open. A decorated method keeps the receiver check.
 
 Preserve all existing call, reference, import, symbol and lexical navigation facts. `ty_navigation`
 appends `NavigationBinding::Analyzer { producer: "ty 650cd513d4cb3f50c2694b68a895e2a5e86854f1" }`
-candidates. No second resolver links Python calls. A `self` call has the same binding, so
-the binding `Receiver` is removed. Store format 36 invalidates stores that hold it. `claims::check` accepts that
+candidates. No second resolver links Python calls. A `self` call has the same binding.
+The kind `Receiver` stays in FACTS for other languages. Python does not write it, and `claims::check` refuses it. The check accepts that
 producer witness with `NavigationTrust::Linked`. If the written target of the call is a class, function or
 method, the link must name the same one. If it is a re-export, the link must name the end of the route that
 FACTS prove (`reexport_chain`). Without a proven route, and for a field or an alias, `ty` states the

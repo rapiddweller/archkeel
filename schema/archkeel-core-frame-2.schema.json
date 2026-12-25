@@ -4364,6 +4364,25 @@
           "properties": {
             "kind": {
               "type": "string",
+              "const": "receiver"
+            },
+            "class_id": {
+              "$ref": "#/$defs/FactId",
+              "description": "The class declaration of the caller and target method."
+            }
+          },
+          "required": [
+            "kind",
+            "class_id"
+          ],
+          "description": "The call reads a method of its containing class."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "type": "string",
               "const": "analyzer"
             },
             "producer": {

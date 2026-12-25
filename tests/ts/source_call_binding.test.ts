@@ -8,6 +8,7 @@ const bindings: Record<string, string>[] = [
   { kind: "import", import_id: "IMP-a" },
   { kind: "star_export", import_id: "IMP-a", export_id: "IMP-b" },
   { kind: "constructed", constructor_id: "CAL-a", class_id: "CLS-c" },
+  { kind: "receiver", class_id: "CLS-c" },
   { kind: "analyzer", producer: "ty 0.0.1" },
 ];
 const edge = { kind: "source_call", id: "site", source: "app.handler", target: "app.model", resolution: "candidate" };
@@ -28,7 +29,7 @@ for (const binding of bindings) {
 }
 
 test("a source call with an unknown binding kind is refused", () => {
-  for (const binding of [{ kind: "dynamic" }, { kind: "receiver", class_id: "CLS-c" }, { kind: "compiler_signature" }, {}, null]) {
+  for (const binding of [{ kind: "dynamic" }, { kind: "compiler_signature" }, {}, null]) {
     assert.ok(!isEdge({ ...edge, binding }));
   }
 });
