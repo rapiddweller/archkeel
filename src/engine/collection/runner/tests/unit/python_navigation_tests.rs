@@ -7,7 +7,6 @@
 use super::*;
 use archkeel_facts::envelope::CollectionState;
 use archkeel_facts::request::Request;
-use archkeel_facts::FactData;
 use archkeel_source::ReadScope;
 
 pub(super) fn navigate(request: &Request, scope: ReadScope) -> (Reply, CollectionState) {
