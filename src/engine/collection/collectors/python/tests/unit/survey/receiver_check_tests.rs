@@ -127,3 +127,88 @@ fn an_object_that_replaces_a_nested_class_leaves_only_its_own_calls_open() {
         }
     }
 }
+
+/// Each call that links, for calls on the own object or class.
+fn own_links(text: &str) -> Vec<String> {
+    let tree = Tree::new(&[("src/pkg/api.py", text)]);
+    let found = survey_of(&tree, &["src"], "pkg", true).source_call_candidates;
+    let links = found.into_iter().map(|link| {
+        let target = link.target.trim_start_matches("pkg.api.");
+        format!("{} -> {target}", link.expression)
+    });
+    links.collect()
+}
+
+#[test]
+fn a_call_links_in_a_branch_that_the_analyzer_holds_for_dead() {
+    let links = own_links(
+        "class Box:
+    def run(self): pass
+    def use(self):
+        if hasattr(self, \"content\"): return
+        self.run()
+    def fill(self): self.content = 1
+",
+    );
+    assert_eq!(links, ["self.run -> Box.run"]);
+}
+
+#[test]
+fn a_call_that_never_returns_hides_no_other_call_of_the_class() {
+    let mut links = own_links(
+        "from typing import NoReturn
+class Box:
+    def fail(self) -> NoReturn: raise ValueError
+    def run(self): pass
+    def use(self, bad):
+        if bad: self.fail()
+        self.run()
+",
+    );
+    links.sort_unstable();
+    assert_eq!(links, ["self.fail -> Box.fail", "self.run -> Box.run"]);
+}
+
+#[test]
+fn a_typed_field_links_to_its_call_method() {
+    let links = own_links(
+        "class Match:
+    def __call__(self, name): pass
+class Box:
+    match: Match
+    def use(self): self.match(1)
+",
+    );
+    assert_eq!(links, ["self.match -> Match.__call__"]);
+}
+
+#[test]
+fn a_constructor_links_only_if_the_call_writes_its_name() {
+    let links = own_links(
+        "class Base:
+    def __new__(cls): return object.__new__(cls)
+    def __init__(self): pass
+class Item(Base): pass
+class Box(Base):
+    kind = Item
+    def use(self): self.kind()
+    def __init__(self): super().__init__()
+",
+    );
+    assert_eq!(links, ["super().__init__ -> Base.__init__"]);
+}
+
+#[test]
+fn a_private_name_of_a_base_and_a_method_of_the_outer_class_stay_open() {
+    let links = own_links(
+        "class Base:
+    def __run(self): pass
+class Box(Base):
+    def outer(self): pass
+    def use(self): self.__run()
+    class Inner:
+        def use(self): self.outer()
+",
+    );
+    assert!(links.is_empty(), "{links:?}");
+}

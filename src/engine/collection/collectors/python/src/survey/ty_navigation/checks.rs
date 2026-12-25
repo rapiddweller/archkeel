@@ -17,13 +17,17 @@ use crate::survey::bound::Bound;
 
 pub(super) type SpanKey<'a> = (&'a str, usize, usize);
 
+pub(super) fn span_key<'a>(rel: &'a str, node: &impl Ranged) -> SpanKey<'a> {
+    (rel, node.start().to_usize(), node.end().to_usize())
+}
+
 /// A class that binds one of these names replaces the lookup of each written member.
 const LOOKUP_HOOKS: [&str; 2] = ["__getattribute__", "__class__"];
 
-/// The first parameter of a method, in the class `class` (a span or an ID).
-#[derive(Clone, Copy)]
-pub(super) struct SelfParam<C> {
-    pub(super) class: C,
+/// The first parameter of a method, and the class that owns the method.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(super) struct SelfParam<'a> {
+    pub(super) class: SpanKey<'a>,
     /// False when the parameter holds the class itself, as in a `classmethod`.
     pub(super) is_object: bool,
 }
@@ -38,7 +42,7 @@ pub(super) struct ClassChecks<'a> {
     by_id: HashMap<&'a str, ClassCheck<'a>>,
     pub(super) id_by_qualname: HashMap<&'a str, &'a str>,
     nodes: HashMap<SpanKey<'a>, &'a StmtClassDef>,
-    self_params: HashMap<SpanKey<'a>, SelfParam<&'a str>>,
+    pub(super) self_params: HashMap<SpanKey<'a>, SelfParam<'a>>,
 }
 
 impl<'a> ClassChecks<'a> {
@@ -46,7 +50,7 @@ impl<'a> ClassChecks<'a> {
         symbols: &'a [Record<SymbolFact>],
         symbol_index: &HashMap<SpanKey<'a>, &'a Record<SymbolFact>>,
         nodes: HashMap<SpanKey<'a>, &'a StmtClassDef>,
-        self_param_spans: HashMap<SpanKey<'a>, SelfParam<SpanKey<'a>>>,
+        self_params: HashMap<SpanKey<'a>, SelfParam<'a>>,
     ) -> Self {
         let id_by_qualname = symbols
             .iter()
@@ -80,23 +84,12 @@ impl<'a> ClassChecks<'a> {
                 ))
             })
             .collect();
-        let self_params = self_param_spans
-            .into_iter()
-            .filter_map(|(param_span, SelfParam { class, is_object })| {
-                let class = symbol_index.get(&class)?.fact_id().as_str();
-                Some((param_span, SelfParam { class, is_object }))
-            })
-            .collect();
         Self {
             by_id,
             id_by_qualname,
             nodes,
             self_params,
         }
-    }
-
-    pub(super) fn self_param(&self, span: SpanKey<'_>) -> Option<SelfParam<&'a str>> {
-        self.self_params.get(&span).copied()
     }
 
     pub(super) fn permits(&self, class_id: &str, method: &str) -> bool {
@@ -151,7 +144,7 @@ impl<'a> ClassChecks<'a> {
     }
 }
 
-fn first_param(func: &StmtFunctionDef) -> Option<&Parameter> {
+pub(super) fn first_param(func: &StmtFunctionDef) -> Option<&Parameter> {
     let parameters = &func.parameters;
     let mut positional = parameters.posonlyargs.iter().chain(&parameters.args);
     positional.next().map(|param| &param.parameter)
@@ -188,7 +181,7 @@ fn replaced_name(expr: &Expr, own: [Option<&str>; 2]) -> Option<String> {
 }
 
 /// True when the method receives its class: a `classmethod`, or a hook that needs no decorator.
-fn receives_class(func: &StmtFunctionDef) -> bool {
+pub(super) fn receives_class(func: &StmtFunctionDef) -> bool {
     has_decorator(func, "classmethod")
         || matches!(
             func.name.as_str(),
@@ -196,7 +189,7 @@ fn receives_class(func: &StmtFunctionDef) -> bool {
         )
 }
 
-fn has_decorator(func: &StmtFunctionDef, name: &str) -> bool {
+pub(super) fn has_decorator(func: &StmtFunctionDef, name: &str) -> bool {
     func.decorator_list.iter().any(|d| match &d.expression {
         Expr::Name(n) => n.id.as_str() == name,
         Expr::Attribute(a) => a.attr.as_str() == name,
@@ -208,7 +201,7 @@ pub(super) struct Decls<'a> {
     pub(super) name_spans: HashMap<String, (usize, usize)>,
     pub(super) decl_spans: HashSet<SpanKey<'a>>,
     pub(super) class_nodes: HashMap<SpanKey<'a>, &'a StmtClassDef>,
-    pub(super) self_params: HashMap<SpanKey<'a>, SelfParam<SpanKey<'a>>>,
+    pub(super) self_params: HashMap<SpanKey<'a>, SelfParam<'a>>,
 }
 
 impl<'a> Decls<'a> {
@@ -260,23 +253,14 @@ fn record_self_param<'a>(
     rel: &'a str,
     func: &'a StmtFunctionDef,
     enclosing_class: Option<SpanKey<'a>>,
-    self_param_spans: &mut HashMap<SpanKey<'a>, SelfParam<SpanKey<'a>>>,
+    self_param_spans: &mut HashMap<SpanKey<'a>, SelfParam<'a>>,
 ) {
     let Some(class) = enclosing_class.filter(|_| !has_decorator(func, "staticmethod")) else {
         return;
     };
     if let Some(param) = first_param(func) {
-        self_param_spans.insert(
-            (
-                rel,
-                param.name.start().to_usize(),
-                param.name.end().to_usize(),
-            ),
-            SelfParam {
-                class,
-                is_object: !receives_class(func),
-            },
-        );
+        let is_object = !receives_class(func);
+        self_param_spans.insert(span_key(rel, &param.name), SelfParam { class, is_object });
     }
 }
 

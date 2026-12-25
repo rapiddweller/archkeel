@@ -6,6 +6,7 @@
 
 mod checks;
 mod decorators;
+mod members;
 mod sites;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -28,6 +29,7 @@ use super::declared::found::{CallIndex, NavigationSite};
 use crate::module::{EvidenceMap, Module};
 use crate::requirement::Prepared;
 use checks::{ClassChecks, Decls, SelfParam, SpanKey};
+use members::{Answers, Questions};
 use sites::{call_sites, ReceiverKind, ReceiverSite};
 
 /// Pinned `ty` producer identifier (`ty` 1.5.0 / `ruff` `650cd513d4cb`).
@@ -52,7 +54,8 @@ pub(super) fn collect(
     if !prepared.navigation || modules.is_empty() {
         return (Vec::new(), true);
     }
-    let Some(db) = build_database(prepared, modules) else {
+    let questions = Questions::of(modules);
+    let Some(db) = build_database(prepared, modules, &questions.text) else {
         return (Vec::new(), false);
     };
     let decls = Decls::collect(modules);
@@ -72,6 +75,7 @@ pub(super) fn collect(
         decls.self_params,
     );
     let proven = proven_direct_calls(index);
+    let members = questions.answers(&db, root);
     let ctx = CollectContext {
         db: &db,
         root,
@@ -80,6 +84,7 @@ pub(super) fn collect(
         class_checks: &class_checks,
         index,
         proven: &proven,
+        members: &members,
     };
     let mut candidates = Vec::new();
     let mut complete = true;
@@ -102,6 +107,7 @@ struct CollectContext<'a> {
     class_checks: &'a ClassChecks<'a>,
     index: &'a CallIndex<'a>,
     proven: &'a HashSet<(&'a str, &'a str)>,
+    members: &'a Answers<'a>,
 }
 
 fn collect_module(
@@ -134,11 +140,19 @@ fn collect_module(
         else {
             continue;
         };
-        let Some(found) = goto_definition(ctx.db, program_file, TyTextSize::new(callee)) else {
+        let own = receiver
+            .as_ref()
+            .and_then(|recv| self_param(ctx, file, recv));
+        let found = match receiver.as_ref().zip(own) {
+            Some((recv, own)) => ctx.members.get(&(own, recv.method.clone())).cloned(),
+            None => goto_definition(ctx.db, program_file, TyTextSize::new(callee))
+                .map(|found| found.value),
+        };
+        let Some(found) = found else {
             continue;
         };
         let mut resolved = Vec::new();
-        for target in found.value {
+        for target in found {
             if let Some(sym) = resolve_target(ctx.db, ctx.root, ctx.symbol_index, &target) {
                 resolved.push(sym);
             } else if target_span(ctx.db, ctx.root, &target)
@@ -148,12 +162,13 @@ fn collect_module(
             }
         }
         for &target_sym in &resolved {
-            if !constructs(target_sym, &resolved)
+            let written = receiver.as_ref();
+            if !constructs(target_sym, written)
                 && receiver_permits(
                     ctx,
                     file,
                     (module.rel.as_str(), start),
-                    receiver.as_ref(),
+                    (written, own),
                     target_sym,
                 )
             {
@@ -176,25 +191,20 @@ fn unrecorded_local_target(ctx: &CollectContext<'_>, file: File, callee: u32) ->
     })
 }
 
-/// True for the constructor that `ty` gives next to its class: the call names the class.
-fn constructs(target: &Record<SymbolFact>, resolved: &[&Record<SymbolFact>]) -> bool {
+/// True for a constructor that the call does not write: such a call names a class.
+fn constructs(target: &Record<SymbolFact>, receiver: Option<&ReceiverSite>) -> bool {
     let SymbolFact::Method(method) = target.payload() else {
         return false;
     };
-    let owner = method
-        .qualified_name
-        .rsplit_once('.')
-        .map(|(owner, _)| owner);
-    resolved.iter().any(|row| {
-        matches!(row.payload(), SymbolFact::Class(class) if owner == Some(&class.qualified_name))
-    })
+    matches!(method.name.as_str(), "__init__" | "__new__")
+        && receiver.is_none_or(|written| written.method != method.name)
 }
 
 fn receiver_permits(
     ctx: &CollectContext<'_>,
     file: File,
     (rel, call_start): (&str, usize),
-    receiver: Option<&ReceiverSite>,
+    (receiver, own): (Option<&ReceiverSite>, Option<SelfParam<'_>>),
     target_sym: &Record<SymbolFact>,
 ) -> bool {
     let member = match target_sym.payload() {
@@ -207,22 +217,21 @@ fn receiver_permits(
         }
         // An object can replace a nested class (`self.Inner = other`). Its class keeps the own one.
         SymbolFact::Class(_) => {
-            return receiver.is_none_or(|recv| {
-                self_param(ctx, file, recv)
-                    .filter(|own| own.is_object)
-                    .is_none_or(|own| ctx.class_checks.permits(own.class, &recv.method))
-            });
+            let object = own.filter(|own| own.is_object);
+            return receiver
+                .zip(object)
+                .is_none_or(|(recv, own)| own_permits(ctx, own, recv));
         }
         _ => return true,
     };
-    receiver_method_permitted(ctx, file, (rel, call_start), receiver, member).is_some()
+    receiver_method_permitted(ctx, file, (rel, call_start), (receiver, own), member).is_some()
 }
 
 fn receiver_method_permitted(
     ctx: &CollectContext<'_>,
     file: File,
     (rel, call_start): (&str, usize),
-    receiver: Option<&ReceiverSite>,
+    (receiver, own): (Option<&ReceiverSite>, Option<SelfParam<'_>>),
     method_qualname: &str,
 ) -> Option<()> {
     let recv = receiver?;
@@ -252,26 +261,21 @@ fn receiver_method_permitted(
             .permits(enclosing, &recv.method)
             .then_some(());
     }
+    if let Some(own) = own {
+        return own_permits(ctx, own, recv).then_some(());
+    }
     let found = goto_type_definition(ctx.db, program_file, TyTextSize::new(recv.offset))?;
     let mut targets = (&found.value).into_iter();
-    if let Some(first) = targets.next() {
-        let check_target = |t: &ty_ide::NavigationTarget| {
-            resolve_target(ctx.db, ctx.root, ctx.symbol_index, t).is_some_and(|sym| {
-                matches!(sym.payload(), SymbolFact::Class(_))
-                    && ctx
-                        .class_checks
-                        .permits(sym.fact_id().as_str(), &recv.method)
-            })
-        };
-        return (check_target(first) && targets.all(check_target)).then_some(());
-    }
-    // `ty` models unannotated `self`/`cls` as a synthesized `Self` `TypeVar` with no
-    // `TypeDefinition`, so `goto_type_definition` returns empty targets; prove it is an
-    // unshadowed method receiver parameter before checking its owning class.
-    let own = self_param(ctx, file, recv)?;
-    ctx.class_checks
-        .permits(own.class, &recv.method)
-        .then_some(())
+    let first = targets.next()?;
+    let check_target = |t: &ty_ide::NavigationTarget| {
+        resolve_target(ctx.db, ctx.root, ctx.symbol_index, t).is_some_and(|sym| {
+            matches!(sym.payload(), SymbolFact::Class(_))
+                && ctx
+                    .class_checks
+                    .permits(sym.fact_id().as_str(), &recv.method)
+        })
+    };
+    (check_target(first) && targets.all(check_target)).then_some(())
 }
 
 /// The method parameter that is the only declaration of the receiver name.
@@ -279,7 +283,7 @@ fn self_param<'a>(
     ctx: &CollectContext<'a>,
     file: File,
     recv: &ReceiverSite,
-) -> Option<SelfParam<&'a str>> {
+) -> Option<SelfParam<'a>> {
     if !matches!(recv.kind, ReceiverKind::Name) {
         return None;
     }
@@ -287,8 +291,16 @@ fn self_param<'a>(
     let found = goto_definition(ctx.db, program_file, TyTextSize::new(recv.offset))?;
     let mut defs = (&found.value).into_iter();
     let single = defs.next().filter(|_| defs.next().is_none())?;
-    ctx.class_checks
-        .self_param(target_span(ctx.db, ctx.root, single)?)
+    let span = target_span(ctx.db, ctx.root, single)?;
+    ctx.class_checks.self_params.get(&span).copied()
+}
+
+fn own_permits(ctx: &CollectContext<'_>, own: SelfParam<'_>, recv: &ReceiverSite) -> bool {
+    let class = ctx.symbol_index.get(&own.class);
+    class.is_some_and(|row| {
+        ctx.class_checks
+            .permits(row.fact_id().as_str(), &recv.method)
+    })
 }
 
 fn push_candidate(
@@ -396,7 +408,11 @@ fn proven_direct_calls<'a>(index: &'a CallIndex<'a>) -> HashSet<(&'a str, &'a st
         .collect()
 }
 
-fn build_database(prepared: &Prepared, modules: &[Module]) -> Option<ProjectDatabase> {
+fn build_database(
+    prepared: &Prepared,
+    modules: &[Module],
+    questions: &str,
+) -> Option<ProjectDatabase> {
     let root_path = SystemPathBuf::from(VIRTUAL_ROOT);
     let memory_fs = MemoryFileSystem::with_current_directory(&root_path);
     for module in modules {
@@ -406,6 +422,9 @@ fn build_database(prepared: &Prepared, modules: &[Module]) -> Option<ProjectData
         }
         memory_fs.write_file(&path, module.text().as_bytes()).ok()?;
     }
+    memory_fs
+        .write_file(SystemPath::new(members::PATH), questions.as_bytes())
+        .ok()?;
     let version = match prepared.interpreter.version.minor() {
         PyMinor::Py311 => "3.11",
         PyMinor::Py312 => "3.12",
