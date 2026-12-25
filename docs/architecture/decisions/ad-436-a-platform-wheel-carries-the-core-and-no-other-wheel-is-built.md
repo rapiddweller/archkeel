@@ -66,3 +66,35 @@ beside the environment never runs.
 `tests/test_collector_native_wheel.py` checks the hook, the refusal of a build without the core
 and the content of the built wheel. `tests/test_native_ci.py` checks the guard, the flag rule and
 `tools/release_core.py`. `tests/test_publish_release.py` checks the set of release assets.
+
+## Amendment 2026-12-25: read the core file again only after a change
+
+**Decision.** The shell still checks the binary immediately before each start. It reads the digest
+file each time. It reads the binary again only when its file state differs from the last read in the
+same process. The state is the path, device, inode, size, modification time and change time, both
+times in nanoseconds. A failed `stat` is a refusal, as a missing binary is.
+
+The state is not used in these cases, and each check reads the binary:
+
+- on Windows, because Python gives the creation time there and not the change time;
+- when the change time is less than two seconds before the read, because a write in the same clock
+  tick keeps the change time;
+- when the state changed during the read.
+
+**Reason.** Each code query starts the core. The full read of the 60 MB binary took about 21 ms of
+each query on macOS and on Linux. The check finds a damaged or wrong file. It never protected
+against a party that can write both files, and the time between the check and the start was open
+before. Both stay the same.
+
+**No longer seen in a running process.** A change of the bytes that keeps the whole state: a defect
+of the disk, a write to the raw device, or a system clock that was set back to the exact earlier
+time. Two changes are seen late:
+
+- on macOS, a write through a memory map changes the times only when the system writes the pages to
+  the disk;
+- a network drive can give old `stat` values from its cache.
+
+On a local disk, a normal write, a replacement and a restored modification time change the change
+time or the inode, so the next check reads the binary. A new process always reads it.
+
+**Tests.** `tests/test_cli_core_binary.py`.
