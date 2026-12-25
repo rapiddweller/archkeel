@@ -137,6 +137,13 @@ fn prepend(pending: &mut VecDeque<(String, bool)>, text: &str) {
     }
 }
 
+/// Whether a directory with sources can be behind the link `rel` whose target the inventory does not
+/// list. Only the name of the link decides, so a missing and an ignored target give one result. A
+/// collector selects a link with the extension of its language as a source file.
+pub(crate) fn can_be_directory(rel: &str) -> bool {
+    Path::new(rel).extension().is_none()
+}
+
 fn holds(paths: &BTreeSet<String>, dir: &str) -> bool {
     let prefix = format!("{dir}/");
     paths

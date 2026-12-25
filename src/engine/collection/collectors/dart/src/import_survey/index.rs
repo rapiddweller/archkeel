@@ -58,7 +58,7 @@ impl Index<'_> {
         super::uri::classify_in(importer, uri, self.package, self.package_dir)
     }
 
-    /// The selected source at `rel`, or whether a file that is not selected exists there.
+    /// The selected source at `rel`, or whether the inventory lists a file there that is not selected.
     pub(crate) fn locate(&self, source_tree: &mut SourceTree, rel: &str) -> Located {
         match self.by_rel.get(rel) {
             Some(index) => Located::Source(*index),

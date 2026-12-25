@@ -281,3 +281,21 @@ fn a_manifest_outside_the_read_scope_declares_no_script() {
     let scope = ReadScope::Inventory(std::sync::Arc::default());
     assert_eq!(scripts(&tree.path(), PYPROJECT, scope), Ok(Vec::new()));
 }
+
+// #3013: an ignored `pyproject.toml` link is no input of the run, so its metadata is missing,
+// not invalid. The whole tree still sees the link.
+#[cfg(unix)]
+#[test]
+fn an_ignored_manifest_link_is_missing_metadata_not_invalid() {
+    let tree = Tree::new(&[("src/a.py", "")]);
+    std::os::unix::fs::symlink("missing.toml", tree.root.join(PYPROJECT)).unwrap();
+    let state = |mut source: SourceTree| requirement(&mut source, PYPROJECT).1;
+    assert_eq!(
+        state(SourceTree::scoped(&tree.path(), tree.scope())),
+        RequirementState::MetadataMissing
+    );
+    assert_eq!(
+        state(SourceTree::new(&tree.path())),
+        RequirementState::MetadataInvalid
+    );
+}

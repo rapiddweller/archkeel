@@ -24,8 +24,8 @@ mod symbols;
 mod syntax;
 mod tree;
 
+pub use discover::PACKAGE_INPUTS;
 pub use import_survey::claims::check;
-pub use import_survey::config::PACKAGE_CONFIG;
 pub use import_survey::reply::decode;
 pub use import_survey::reply::typed_reply;
 pub use pubspec::package_name;

@@ -179,13 +179,18 @@ fn claimed(
     }
 }
 
-/// The message of a URI that gives no file.
+/// The message of a URI that gives no file. The survey never looks on disk for a file that the Git
+/// inventory does not list, so the message names both causes (#3013).
 pub(crate) fn missing(rel: &str) -> String {
-    if generated(rel) {
-        format!("the generated file {rel} does not exist; run the build step before the scan")
+    let (kind, create) = if generated(rel) {
+        ("the generated file ", "run the build step")
     } else {
-        format!("the file {rel} does not exist")
-    }
+        ("", "create it")
+    };
+    format!(
+        "no file in the Git inventory matches {kind}{rel} (missing, or ignored by Git). If it is missing, \
+         {create}. If Git ignores it, track it with `git add -f {rel}`"
+    )
 }
 
 /// The one `part of` of `part` names `library` in the syntax that the directive uses.

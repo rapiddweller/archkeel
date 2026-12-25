@@ -16,7 +16,7 @@ use archkeel_facts::identity::sha256_hex;
 use archkeel_text::line_count;
 
 use crate::paths::{is_outside, join, normpath};
-use crate::read_scope::{Listed, ReadScope};
+use crate::read_scope::{can_be_directory, Listed, ReadScope};
 
 use crate::bounded::{self, Miss};
 
@@ -321,7 +321,8 @@ impl SourceTree {
 
     /// Sorted file and directory names; symlinks are followed only inside the source tree.
     ///
-    /// A directory or an entry that cannot be read is a problem, never a silent omission.
+    /// A directory or an entry that cannot be read is a problem, never a silent omission. A link to
+    /// an unlisted target that can be a directory is a directory without entries (#3133).
     pub fn entries(&mut self, rel: &str) -> (Vec<String>, Vec<String>) {
         let (mut files, mut directories) = (Vec::new(), Vec::new());
         let Some(real) = self.real(rel) else {
@@ -350,7 +351,12 @@ impl SourceTree {
         names.sort();
         for name in names {
             let child = join(rel, &name);
-            let Some(real) = self.real(&child) else {
+            let real = self.real(&child);
+            if self.unlisted.contains(&normpath(&child)) && can_be_directory(&name) {
+                directories.push(name);
+                continue;
+            }
+            let Some(real) = real else {
                 continue;
             };
             match fs::metadata(self.absolute(&real)) {

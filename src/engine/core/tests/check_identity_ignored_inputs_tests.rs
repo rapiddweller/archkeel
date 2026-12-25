@@ -104,8 +104,8 @@ fn ignored_dart_package_config_change_or_creation_makes_the_stored_identity_stal
     Ok(())
 }
 
-/// The remaining part of #3013 waits for an owner decision: an ignored file that no producer
-/// names as an extra input stays outside the keys, also when a collector walk reads it.
+/// An ignored file that no producer names as an extra input stays outside the keys, and the Dart
+/// collector does not read it (#3013, AD-564).
 #[test]
 fn ignored_file_that_no_producer_names_keeps_the_stored_identity() -> Result<(), Box<dyn Error>> {
     for absent in [false, true] {
