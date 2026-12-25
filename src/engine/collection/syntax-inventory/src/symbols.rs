@@ -210,6 +210,7 @@ impl Inventory {
         let mut file = written::File {
             path: path.to_owned(),
             module: module.to_owned(),
+            test,
             ..Default::default()
         };
         for site in sites {
@@ -326,7 +327,9 @@ impl Inventory {
         (at, file): (usize, &written::File),
         call: &written::Pending,
     ) {
-        let choice = index.select(at, call);
+        let choice = index
+            .select(at, call)
+            .and_then(|link| index.visible(file, link));
         let reason = choice
             .as_ref()
             .map_or_else(Clone::clone, |link| link.reason.to_owned());

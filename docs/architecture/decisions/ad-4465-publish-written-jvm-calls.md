@@ -190,14 +190,16 @@ report adds that place to the evidence of the link. `call_paths` shows it as `wr
 
 - `x.m(...)` links through the written class type of `x`. The collector finds the declaration of
   `x` by the scope rules of the grammar (JLS 6.3, 6.4.1): a local or a parameter whose scope holds
-  the call, else a field of the type around the call. The written path `A.B` resolves `A` as a
+  the call, else a field of the type around the call. The variable of an enhanced `for` is in scope
+  in the body only; a call on its name in the iterated expression stays open. The written path `A.B` resolves `A` as a
   simple name and `B` as a member type that `A` declares. The evidence is the written type.
 - `T.m(...)` and `new T(...)` link when `T` is a type of the same file or the same package. The
   evidence is the written `T`.
 - `m(...)` links to a method that a project supertype passes on by its written modifiers
   (JLS 8.4.8, 9.4.1). A private method and a static method of an interface pass on nothing. A
-  package-private method passes only if the type and all its supertypes are in one package. The
-  evidence is the written supertype of the type around the call that leads to the method.
+  package-private method of another package is not inherited. A package-private method of the
+  package of the type passes only if the type and all its supertypes are in one package; else the
+  call stays open, because a missing proof is never "not inherited". The evidence is the written supertype of the type around the call that leads to the method.
 - `m(...)` links through one single static import of `m` when no type around the call has a member
   `m` (JLS 15.12.1). The target must be static. The evidence is the import.
 - A call stays open, with its reason, when any of these is true:
@@ -207,9 +209,12 @@ report adds that place to the evidence of the link. `call_paths` shows it as `wr
     inherited field;
   - the written type is a type variable, a qualified name with a package, or a member type that
     the outer type does not declare;
-  - two single static imports name `m`, or only a static import on demand can bring `m`;
-  - the modifiers of a supertype method are unknown, or a package-private method can pass through
-    another package;
+  - two single static imports name `m`, also when a comment hides the owner of one, or only a
+    static import on demand can bring `m`;
+  - the target is test code and the call is in main code: javac compiles main code without the
+    test sources;
+  - the modifiers of a supertype method are unknown, or a package-private method of the package of
+    the type can pass through another package;
   - a call writes type arguments, `new A.B()` or an anonymous class: "this form of call is not read".
 - The link states the declared target, not the runtime target. An override in a subtype is not a
   second link.

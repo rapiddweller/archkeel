@@ -119,8 +119,10 @@ pub(crate) fn import_hiding(node: Node<'_>, is_static: bool, wildcard: bool) -> 
     }
     let name = written.child_by_field_name("name").unwrap_or(written);
     let mut found = vec![Item::HiddenName(name.byte_range())];
-    if is_static && !commented {
-        found.push(Item::StaticImport(written.byte_range()));
+    // A comment hides the owner: the import counts by its name and decides no owner.
+    if is_static {
+        let kept = if commented { name } else { written };
+        found.push(Item::StaticImport(kept.byte_range()));
     }
     found
 }

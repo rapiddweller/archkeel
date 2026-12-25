@@ -48,6 +48,7 @@ const UNDECIDED_ACCESS: &str =
 const STATIC_IMPORT: &str = "single static import; navigation only";
 const UNWRITTEN: &str = "a constructor is not written";
 const NO_FIT: &str = "no declaration takes the arguments";
+const TEST_TYPE: &str = "the target is test code, which main code does not see";
 
 /// A type: its file in the part and the offset of its name.
 type At = (usize, usize);
@@ -70,6 +71,7 @@ pub(super) struct Index<'a> {
     selected: &'a [String],
     /// The project supertypes of a type, all of them, or `None` if a supertype is not certain.
     ancestors: BTreeMap<At, Option<Vec<At>>>,
+    tests: BTreeSet<&'a str>,
 }
 
 impl<'a> Index<'a> {
@@ -85,7 +87,20 @@ impl<'a> Index<'a> {
             names,
             selected,
             ancestors: BTreeMap::new(),
+            tests: files
+                .iter()
+                .filter(|f| f.test)
+                .map(|f| f.module.as_str())
+                .collect(),
         }
+    }
+
+    /// javac compiles main code without the test sources: a main file never links to test code.
+    pub(super) fn visible<'l>(&self, from: &File, link: Link<'l>) -> Result<Link<'l>, String> {
+        if !from.test && self.tests.contains(link.target_module) {
+            return Err(TEST_TYPE.to_owned());
+        }
+        Ok(link)
     }
 
     fn ancestors(&mut self, at: At, visiting: &mut BTreeSet<At>) -> Option<Vec<At>> {
@@ -290,12 +305,15 @@ impl<'a> Index<'a> {
             .all(|&(f, _)| package_of(&files[f].module) == package);
         let declared = ancestors.iter().flat_map(|&(f, t)| {
             let interface = files[f].types[&t].interface;
+            let local = package_of(&files[f].module) == package;
             let found = files[f].declared(t, Some(name));
-            found.into_iter().map(move |m| (m, (f, t), interface))
+            found
+                .into_iter()
+                .map(move |m| (m, (f, t), interface, local))
         });
         let mut inherited = Vec::new();
-        for (member, owner, interface) in declared {
-            if inherits(member, interface, one_package).ok_or(UNDECIDED_ACCESS)? {
+        for (member, owner, interface, local) in declared {
+            if inherits(member, interface, (local, one_package)).ok_or(UNDECIDED_ACCESS)? {
                 inherited.push((member, owner));
             }
         }
@@ -407,12 +425,15 @@ impl<'a> Index<'a> {
 }
 
 /// Whether a subtype inherits `member`, `None` if its written modifiers do not say (JLS 8.4.8).
-fn inherits(member: &Member, interface: bool, one_package: bool) -> Option<bool> {
+/// A package-private method of the caller's package behind a type of another package is `None`:
+/// a missing proof is never "not inherited".
+fn inherits(member: &Member, interface: bool, (local, one_package): (bool, bool)) -> Option<bool> {
     let modifiers = member.modifiers?;
     Some(match modifiers.access {
         Access::Private => false,
         _ if interface && modifiers.is_static => false,
-        Access::Package if !interface => one_package,
+        Access::Package if !interface && !local => false,
+        Access::Package if !interface && !one_package => return None,
         _ => true,
     })
 }

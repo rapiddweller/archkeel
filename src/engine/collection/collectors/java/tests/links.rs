@@ -14,6 +14,16 @@ use archkeel_facts::request::{JavaRequest, JavaSettings, Scope, SourceInput};
 /// Collect the files `(path, text)` and return each link as
 /// `expression line -> target line binding`. The first file is `src/A.java`.
 fn linked(name: &str, files: &[(&str, &str)], code_index: bool) -> Result<Vec<String>, String> {
+    linked_in(&["src"], name, files, code_index)
+}
+
+/// `linked` with these scan roots.
+fn linked_in(
+    roots: &[&str],
+    name: &str,
+    files: &[(&str, &str)],
+    code_index: bool,
+) -> Result<Vec<String>, String> {
     let root: PathBuf =
         std::env::temp_dir().join(format!("archkeel-java-links-{}-{name}", std::process::id()));
     let io = |error: std::io::Error| error.to_string();
@@ -30,7 +40,7 @@ fn linked(name: &str, files: &[(&str, &str)], code_index: bool) -> Result<Vec<St
             dirty: Dirty::Known(false),
         },
         scope: Scope {
-            roots: vec!["src".to_owned()],
+            roots: roots.iter().map(|root| (*root).to_owned()).collect(),
             namespace: "shop".to_owned(),
             exclude_test_sources: Some(false),
         },
@@ -476,5 +486,124 @@ fn a_single_static_import_decides_a_bare_call_that_no_type_around_it_declares() 
             "run 3 -> shop.B.B.run 3 receiver",
         ]
     );
+    Ok(())
+}
+
+#[test]
+fn a_package_private_method_behind_another_package_keeps_the_call_open() -> Result<(), String> {
+    // `S` in `p` extends `q.E`; `A` and `O.In` in `p` extend `S`. javac selects `S.put(String)`,
+    // `S.b()` and `S.run()`; the written names do not prove that `S` passes them on.
+    let files = [
+        (
+            "src/q/E.java",
+            "package shop.q;\npublic class E { public void put(Object o) {} public void other() {} }\n",
+        ),
+        (
+            "src/p/S.java",
+            "package shop.p;\nimport shop.q.E;\n\
+             public class S extends E { void put(String s) {} void b() {} static void run() {} }\n",
+        ),
+        (
+            "src/p/K.java",
+            "package shop.p;\npublic class K { public static void run() {} }\n",
+        ),
+        (
+            "src/p/A.java",
+            "package shop.p;\nimport static shop.p.K.run;\n\
+             class A extends S { void k(A a) { put(\"s\"); a.put(\"s\"); run(); other(); } }\n",
+        ),
+        (
+            "src/p/O.java",
+            "package shop.p;\nclass O { void b() {} class In extends S { void x() { b(); } } }\n",
+        ),
+    ];
+    // Only the public method of `E` passes through both packages.
+    assert_eq!(
+        linked("package-private", &files, true)?,
+        ["other 3 -> shop.q.E.E.other 2 written"]
+    );
+    // A chain `A` (p) -> `M` (q) -> `S2` (p): the package-private `z` stays open too.
+    let chain = [
+        (
+            "src/p/S2.java",
+            "package shop.p;\npublic class S2 { void z() {} }\n",
+        ),
+        (
+            "src/q/M.java",
+            "package shop.q;\nimport shop.p.S2;\npublic class M extends S2 {}\n",
+        ),
+        (
+            "src/p/A.java",
+            "package shop.p;\nimport shop.q.M;\nclass A extends M { void k() { z(); } }\n",
+        ),
+    ];
+    assert_eq!(linked("chain", &chain, true)?, Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn main_code_never_links_to_test_code() -> Result<(), String> {
+    // javac compiles `src/main` without `src/test`, so `Stock` is `shop.o.Stock` there.
+    let files = [
+        (
+            "src/main/java/p/A.java",
+            "package shop.p;\nimport shop.o.*;\nclass A { Stock s; void k() { s.take(); } }\n",
+        ),
+        (
+            "src/main/java/o/Stock.java",
+            "package shop.o;\npublic class Stock { public void take() {} }\n",
+        ),
+        (
+            "src/test/java/p/Stock.java",
+            "package shop.p;\nclass Stock { void take() {} void t() { new Stock().take(); } }\n",
+        ),
+    ];
+    let found = linked_in(
+        &["src/main/java", "src/test/java"],
+        "test-code",
+        &files,
+        true,
+    )?;
+    assert!(
+        found.iter().all(|link| !link.starts_with("s.take")),
+        "{found:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_for_variable_and_a_commented_static_import_do_not_decide_a_call() -> Result<(), String> {
+    // The second `x` names the field `Order x`, not the for variable (JLS 6.3): it stays open.
+    // javac selects the more specific `L.run(String)`; the comment hides the owner `L`.
+    let source = "package shop;\n\
+        import static shop.K.run;\n\
+        import static shop.L./* c */run;\n\
+        class A {\n\
+          Order x;\n\
+          void k() { for (Stock x : x.list()) { x.take(); } run(\"s\"); }\n\
+        }\n\
+        class Order { java.util.List<Stock> list() { return null; } }\n\
+        class Stock { void take() {} }\n";
+    let files = [
+        ("src/A.java", source),
+        (
+            "src/K.java",
+            "package shop;\npublic class K { public static void run(Object o) {} }\n",
+        ),
+        (
+            "src/L.java",
+            "package shop;\npublic class L { public static void run(String s) {} }\n",
+        ),
+    ];
+    assert_eq!(
+        linked("for-static", &files, true)?,
+        ["x.take 6 -> shop.A.Stock.take 9 written"]
+    );
+    // Without the commented import, the one static import decides the call.
+    let one =
+        files.map(|(path, text)| (path, text.replace("import static shop.L./* c */run;", "")));
+    let one: Vec<(&str, &str)> = one.iter().map(|(p, t)| (*p, t.as_str())).collect();
+    assert!(linked("for-static-one", &one, true)?
+        .contains(&"run 6 -> shop.K.K.run 2 written".to_owned()));
     Ok(())
 }

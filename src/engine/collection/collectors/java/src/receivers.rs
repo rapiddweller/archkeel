@@ -78,12 +78,21 @@ impl Variables {
                 );
             }
             "enhanced_for_statement" | "resource" if node.child_by_field_name("type").is_some() => {
+                let declared = self.variables.len();
                 self.declare(
                     node,
                     written(node.child_by_field_name("type"), source),
                     top,
                     source,
                 );
+                // The variable of an enhanced for is in scope in the body only (JLS 6.3). The
+                // expression keeps an untyped entry of the name, so a call there stays open.
+                let body = node.child_by_field_name("body");
+                if let (Some(body), Some(v)) = (body, self.variables.get_mut(declared)) {
+                    let (name, from) = (v.name.clone(), v.from);
+                    v.from = body.start_byte();
+                    self.push(name, from, body.start_byte(), None);
+                }
             }
             "catch_formal_parameter" => self.declare(node, None, top, source),
             "spread_parameter" if self.in_callable() => {
