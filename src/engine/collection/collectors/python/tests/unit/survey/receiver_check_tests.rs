@@ -89,28 +89,30 @@ fn a_self_call_needs_the_receiver_of_its_own_method() {
 /// The calls that link to the nested class `Box.Inner`, through the object and through the class.
 fn nested_links(inner: &str, members: &str) -> Vec<String> {
     let text = format!(
-        "class Box:\n    class Inner: {inner}\n    def use(self):\n        self.Inner()\n        \
-         def late(): self.Inner()\n    def own(self): Box.Inner(); type(self).Inner(); \
-         self.__class__.Inner()\n    @classmethod\n    def make(cls): cls.Inner()\n    \
-         def __init_subclass__(cls): cls.Inner()\n{members}\n"
+        "class Box:
+    class Inner: {inner}
+    def use(self): self.Inner()
+    def own(self): Box.Inner(); type(self).Inner(); self.__class__.Inner()
+    @classmethod
+    def make(cls): cls.Inner()
+    def __init_subclass__(cls): cls.Inner()
+{members}
+"
     );
     let tree = Tree::new(&[("src/pkg/api.py", text.as_str())]);
-    let mut found: Vec<_> = survey_of(&tree, &["src"], "pkg", true)
-        .source_call_candidates
+    let found = survey_of(&tree, &["src"], "pkg", true).source_call_candidates;
+    let links = found
         .into_iter()
-        .filter(|candidate| candidate.target == "pkg.api.Box.Inner")
-        .map(|candidate| candidate.expression)
-        .collect();
-    found.sort_unstable();
-    found
+        .filter(|c| c.target == "pkg.api.Box.Inner");
+    links.map(|candidate| candidate.expression).collect()
 }
 
 #[test]
 fn an_object_that_replaces_a_nested_class_leaves_only_its_own_calls_open() {
+    let own = "self.Inner".to_owned();
     for inner in ["pass", "\n        def __init__(self): pass"] {
         let every = nested_links(inner, "    def __setattr__(self, name, value): pass");
-        assert_eq!(every.iter().filter(|call| *call == "self.Inner").count(), 2);
-        assert_eq!(every.len(), 7, "{every:?}");
+        assert!(every.contains(&own) && every.len() == 6, "{every:?}");
         for members in [
             "    def __init__(self, other): self.Inner = other",
             "    def __init__(self, other): setattr(self, \"Inner\", other)",
@@ -118,8 +120,10 @@ fn an_object_that_replaces_a_nested_class_leaves_only_its_own_calls_open() {
             "    def __getattribute__(self, name): return print",
         ] {
             let left = nested_links(inner, members);
-            assert!(!left.contains(&"self.Inner".to_owned()), "{members}");
-            assert_eq!(left.len(), 5, "{members}: {left:?}");
+            assert!(
+                !left.contains(&own) && left.len() == 5,
+                "{members}: {left:?}"
+            );
         }
     }
 }

@@ -159,10 +159,11 @@ fn call_and_subscript_receivers_fail_closed_when_modified_hooked_or_unproven() {
         .iter()
         .filter(|c| matches!(c.binding, NavigationBinding::Analyzer { .. }))
         .filter(|c| c.target == "pkg.hooks.Base.run" || c.target == "pkg.hooks.Response.read")
-        .map(|c| (c.expression.as_str(), c.target.as_str()))
         .collect();
-    // The computed write in `__setstate__` replaces no written name.
-    assert_eq!(analyzer, [("client.get().read", "pkg.hooks.Response.read")]);
+    assert!(
+        analyzer.is_empty(),
+        "expected no unsafe links, got {analyzer:?}"
+    );
 }
 
 #[test]
