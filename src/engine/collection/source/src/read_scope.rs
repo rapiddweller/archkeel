@@ -23,36 +23,52 @@ const MAX_LINKS: usize = 40;
 pub enum ReadScope {
     /// Only these repository-relative paths: the inputs of the evidence key.
     Inventory(Arc<BTreeSet<String>>),
+    /// The same paths, and each entry below a directory with the name `directory`, also when Git
+    /// ignores it. The evidence key does not bind those entries: a stored result can be stale.
+    InventoryAnd {
+        /// The inputs of the evidence key.
+        paths: Arc<BTreeSet<String>>,
+        /// The name of the directory that the evidence key does not bind.
+        directory: &'static str,
+    },
     /// Every file below the root, for a tree that no evidence key covers.
     Whole,
 }
 
 impl ReadScope {
+    /// The inventory, and the entries below each directory with the name `directory`.
+    pub fn with_directory(self, directory: &'static str) -> Self {
+        match self {
+            Self::Inventory(paths) => Self::InventoryAnd { paths, directory },
+            other => other,
+        }
+    }
+
     /// Whether the written path `rel` is in the scope: it is listed, it is a directory that holds
     /// a listed path, or a listed entry above it is a link to a directory.
     pub(crate) fn names(&self, rel: &str) -> bool {
-        let Self::Inventory(paths) = self else {
-            return true;
-        };
         let rel = normpath(rel);
-        rel == "."
-            || paths.contains(&rel)
-            || holds(paths, &rel)
-            || ancestors(&rel).any(|above| paths.contains(above))
+        self.file(&rel) || self.directory(&rel) || ancestors(&rel).any(|above| self.file(above))
     }
 
-    /// Whether the real path `real` of a file is listed.
+    /// Whether the real path `real` of a file is in the scope.
     pub(crate) fn file(&self, real: &str) -> bool {
         match self {
             Self::Inventory(paths) => paths.contains(real),
+            Self::InventoryAnd { paths, directory } => {
+                paths.contains(real) || below(real, directory)
+            }
             Self::Whole => true,
         }
     }
 
-    /// Whether the real path `real` of a directory holds a listed path.
+    /// Whether the real path `real` of a directory holds a path of the scope.
     pub(crate) fn directory(&self, real: &str) -> bool {
         match self {
             Self::Inventory(paths) => real == "." || holds(paths, real),
+            Self::InventoryAnd { paths, directory } => {
+                real == "." || holds(paths, real) || below(real, directory)
+            }
             Self::Whole => true,
         }
     }
@@ -76,7 +92,7 @@ pub(crate) enum Listed {
 impl ReadScope {
     /// Resolve the written path `rel` below `root` through the listing. Each listed link is
     /// followed by its text, read from the link itself. Only listed paths are looked up on disk.
-    /// `Whole` lists everything, so call this only for `Inventory`.
+    /// `Whole` lists everything, so do not call this for it.
     pub(crate) fn resolve(&self, root: &Path, rel: &str) -> Listed {
         // Each part carries whether it comes from the text of a link.
         let mut pending: VecDeque<(String, bool)> = normpath(rel)
@@ -142,6 +158,11 @@ fn prepend(pending: &mut VecDeque<(String, bool)>, text: &str) {
 /// collector selects a link with the extension of its language as a source file.
 pub(crate) fn can_be_directory(rel: &str) -> bool {
     Path::new(rel).extension().is_none()
+}
+
+/// Whether `rel` is a directory with the name `directory`, or lies below one.
+fn below(rel: &str, directory: &str) -> bool {
+    rel.split('/').any(|part| part == directory)
 }
 
 fn holds(paths: &BTreeSet<String>, dir: &str) -> bool {

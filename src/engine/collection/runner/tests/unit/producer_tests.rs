@@ -2,32 +2,27 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-use super::typescript::ModeState;
+use super::typescript::Prepared;
 use super::*;
 
 #[test]
-fn typescript_requires_inventory_only_for_the_index() {
+fn a_typescript_code_index_wins_over_the_other_modes() {
     use archkeel_typescript_collector::Mode;
 
-    for automatic in [false, true] {
-        assert_eq!(ModeState::Exports.inputs(automatic), (Mode::Exports, None));
-        for paths in [vec![], vec!["src/a.ts".to_owned()]] {
-            let listing = crate::git::GitListing::from_paths(paths.into_iter().collect());
-            let index = ModeState::Index(listing.clone());
-            assert_eq!(
-                index.inputs(automatic),
-                (Mode::CodeIndex, Some(listing.paths()))
-            );
-        }
+    for (index, exports, automatic, expected) in [
+        (true, true, true, Mode::CodeIndex),
+        (false, true, true, Mode::Exports),
+        (false, false, true, Mode::Discovery),
+        (false, false, false, Mode::Verification),
+    ] {
+        let scope = archkeel_source::ReadScope::Whole;
+        let prepared = Prepared {
+            scope,
+            exports,
+            automatic,
+        };
+        assert_eq!(prepared.mode(index), expected);
     }
-    assert_eq!(
-        ModeState::Verification.inputs(true),
-        (Mode::Discovery, None)
-    );
-    assert_eq!(
-        ModeState::Verification.inputs(false),
-        (Mode::Verification, None)
-    );
 }
 
 #[test]

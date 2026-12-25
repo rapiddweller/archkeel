@@ -238,7 +238,6 @@ pub(crate) struct Plan {
     /// A rule of the contract checks who reads a member.
     pub(crate) member_types: bool,
     excluded: Vec<String>,
-    listing: Option<crate::git::GitListing>,
     compiler: Option<rust::Planning>,
     java_part: Option<Box<Reply>>,
 }
@@ -251,7 +250,6 @@ impl Plan {
             manifest: None,
             verification: true,
             member_types: false,
-            listing: None,
             excluded: Vec::new(),
         }
     }
@@ -277,9 +275,6 @@ impl Plan {
         Ok(())
     }
 
-    pub(crate) fn keep_listing(&mut self, listing: crate::git::GitListing) {
-        self.listing = Some(listing)
-    }
     pub(crate) fn code_index(
         &mut self,
         resolver: &mut Resolver,
@@ -332,7 +327,7 @@ impl Plan {
             )),
             Profile::TypeScript => Ready::TypeScript(typescript::prepare(
                 config,
-                self.listing,
+                files.scope,
                 files.manifest.is_some(),
             )),
             Profile::Java => Ready::Java(match self.java_part {
@@ -358,7 +353,11 @@ impl Ready {
             Profile::Python => Self::Python(Files::for_test()),
             Profile::Dart => Self::Dart(archkeel_source::ReadScope::Whole),
             Profile::Rust => Self::Rust(Box::new(<Rust as Producer>::Prepared::for_test(request))),
-            Profile::TypeScript => Self::TypeScript(Default::default()),
+            Profile::TypeScript => Self::TypeScript(typescript::Prepared {
+                scope: archkeel_source::ReadScope::Whole,
+                exports: false,
+                automatic: false,
+            }),
             Profile::Java => Self::Java(java::Inputs::Single(Files::for_test())),
             Profile::Kotlin => Self::Kotlin(Files::for_test()),
         }
