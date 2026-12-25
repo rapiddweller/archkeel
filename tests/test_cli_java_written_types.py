@@ -11,7 +11,8 @@ from corpus_support import commit_tree
 from test_cli_core_only_scan import command
 from test_cli_java_imports import project
 
-STOCK = "package shop.stock;\npublic class Stock { public static int value; public static class Part {} }"
+STOCK = """package shop.stock;
+public class Stock { public static int value; public static class Part {} }"""
 
 
 def verdict(core: Path, root: Path) -> tuple[str, list[int]]:

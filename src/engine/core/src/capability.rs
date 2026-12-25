@@ -95,7 +95,15 @@ impl Capability {
                 ImportEvidence::DirectModules if kind == RuleKind::ForbiddenDependency => {
                     RuleSupport::DirectModuleImportsOnly
                 }
-                ImportEvidence::None | ImportEvidence::DirectModules => Refused,
+                // A written import can break these rules. The missing closure keeps them open.
+                ImportEvidence::DirectModules => RuleSupport::when(matches!(
+                    kind,
+                    RuleKind::CompleteRequires
+                        | RuleKind::InterfaceBoundary
+                        | RuleKind::SiblingIsolation
+                        | RuleKind::NoComponentCycles
+                )),
+                ImportEvidence::None => Refused,
                 _ if language.written_sites_required() => CompilerFactsRequired,
                 ImportEvidence::Modules if kind == RuleKind::ForbiddenDependency => {
                     WithoutTargetSymbol
