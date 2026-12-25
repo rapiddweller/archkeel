@@ -167,7 +167,7 @@ def test_a_layout_only_rust_contract_without_facts_is_not_refused(
 @pytest.mark.parametrize(
     ("name", "kind"), [("REQUIRES", "CompleteRequires"), ("INTERFACE", "InterfaceBoundary")]
 )
-def test_each_door_without_the_permission_is_unknown_with_its_cause(
+def test_without_the_permission_a_written_import_fails_and_each_door_is_unknown(
     tmp_path: Path, release_core: Path, name: str, kind: str
 ) -> None:
     root = repository(
@@ -181,7 +181,16 @@ def test_each_door_without_the_permission_is_unknown_with_its_cause(
         rules=DOORS,
     )
     code, result = outcome(root, allow_build=False)
-    assert code == 3, result
+    # #3118: the written import proves the forbidden dependency. Each door still needs the compiler.
+    assert code == 1, result
+    frame = result["frame"]
+    assert frame["rules"]["FORBIDDEN"][1] == "FAIL", frame["rules"]
+    findings = frame["verification"]["findings"]
+    assert [
+        (row["rule"], row["source"], row["target"], place["path"], place["line"])
+        for row in findings
+        for place in row["locations"]
+    ] == [("FORBIDDEN", "native.app", "native.base_crate", "crates/app/src/lib.rs", 1)]
     assert result["frame"]["rules"][name][1] == "UNKNOWN", result["frame"]["rules"]
     reasons = [hold["reason"] for hold in result["frame"]["rule_holds"][name]]
     assert any("operator_not_allowed" in why for why in reasons), (kind, reasons)
