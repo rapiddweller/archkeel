@@ -288,7 +288,7 @@ def test_code_receipt_must_match_the_probe(
         "exchange",
         lambda _, command, *args, **kwargs: (json.dumps(replies[command]).encode(), 0),
     )
-    with pytest.raises(CoreError, match="Code store identity changed"):
+    with pytest.raises(CoreError, match="sources changed while publishing the code index"):
         publisher.current_store(
             ProjectRoot.of(tmp_path, None),
             tmp_path / "core",

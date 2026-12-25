@@ -84,6 +84,7 @@ def test_compiler_policy_reaches_both_children_and_freshness_probe(
     assert fresh_ordinary.state is publisher.StoreState.FRESH
     assert calls == [("check-identity", "0")]
 
+    calls.clear()
     (root / "src/lib.rs").write_text("pub fn changed() {}\n", encoding="utf-8")
     stale_explicit = publisher.check_store_identity(explicit, root, binary)
     assert stale_explicit is not None

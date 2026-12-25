@@ -162,6 +162,10 @@ export interface VerificationPage {
   action?: string;
 }
 
+// A page that a cursor selects. The first page alone states the freshness and the kind.
+export type LaterVerificationPage =
+  Pick<VerificationPage, "target_holds" | "snapshot" | "verification" | "rationales" | "next_cursor">;
+
 export interface VerificationFilter {
   status?: VerdictWord;
   rule?: string;

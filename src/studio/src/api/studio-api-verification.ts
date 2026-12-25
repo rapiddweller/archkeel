@@ -1,4 +1,4 @@
-import { verdictWords as WORDS, type Verification, type VerificationPage } from "../model/verification-model.js";
+import { verdictWords as WORDS, type LaterVerificationPage, type Verification, type VerificationPage } from "../model/verification-model.js";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -53,6 +53,13 @@ export function isVerificationPage(value: unknown): value is VerificationPage {
   if (value.action !== undefined && typeof value.action !== "string") return false;
   if (verification === null) return kind === "discovery";
   return kind !== "discovery" && isVerification(verification) && verification.kind === kind;
+}
+
+// A later page with a freshness is refused: it would be a second statement about the inputs.
+export function isLaterVerificationPage(value: unknown): value is LaterVerificationPage {
+  if (!isRecord(value) || !isRecord(value.verification) || "kind" in value || "freshness" in value) return false;
+  const kind = "historical";
+  return isVerificationPage({ ...value, kind, freshness: "unknown", verification: { ...value.verification, kind } });
 }
 
 function isTargetHold(row: unknown): boolean {

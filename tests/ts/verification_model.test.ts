@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isVerificationPage, joinRowParts } from "../../src/studio/src/api/studio-api-verification.js";
+import { isLaterVerificationPage, isVerificationPage, joinRowParts } from "../../src/studio/src/api/studio-api-verification.js";
 import {
   componentHasViolation,
   selectFindings,
@@ -216,6 +216,19 @@ test("target evidence is qualified by part and byte-paged independently of the v
   assert.ok(isVerificationPage(joined));
   assert.ok(!isVerificationPage(answer({ ...hold, part: "two" }, null)));
   assert.ok(isVerificationPage(answer({ ...hold, evidence: [{...evidence, part: null, location: null}] }, null)));
+});
+
+test("only the first page states the freshness; a page never passes as the other one", () => {
+  const first = page("current");
+  const { kind: _kind, freshness: _freshness, ...rest } = first;
+  assert.ok(first.verification);
+  const { kind: _verificationKind, ...body } = first.verification;
+  const later = { ...rest, verification: body };
+  assert.ok(isLaterVerificationPage(later));
+  assert.ok(!isVerificationPage(later));
+  assert.ok(!isLaterVerificationPage(first));
+  assert.ok(!isLaterVerificationPage({ ...later, freshness: "fresh" }));
+  assert.ok(!isLaterVerificationPage({ ...later, verification: null }));
 });
 
 test("coverage is separate from zero UNKNOWN rules, including missing stream evidence", () => {

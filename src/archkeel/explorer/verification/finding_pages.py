@@ -6,7 +6,6 @@
 import json
 import sqlite3
 
-from ..records.filters import text_arg
 from ..records.locations import Row
 from ..records.pages import ANSWER_BYTES, cursor_scope, detail_page
 from .finding import present_finding
@@ -65,13 +64,3 @@ def finding_detail(db: sqlite3.Connection, snapshot: str, row_id: str, cursor: s
     text = json.dumps(present_finding(db, json.loads(stored[0])))
     scope = cursor_scope(snapshot, "finding_detail", row_id)
     return detail_page(snapshot, row_id, text, cursor, scope)
-
-
-def row_cursor(args: Row) -> tuple[int, int]:
-    """Read the row of a verification cursor and the text offset in this row."""
-    row, _, part = (text_arg(args, "cursor", "0") or "0").partition(":")
-    start, offset = int(row), int(part or 0)
-    # SQLite offsets and row slices use signed 64-bit indices.
-    if not (0 <= start < 2**63 and 0 <= offset < 2**63):
-        raise ValueError("invalid verification cursor")
-    return start, offset

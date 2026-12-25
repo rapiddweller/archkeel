@@ -24,7 +24,6 @@ from ..records.pages import ANSWER_BYTES, bounded, cursor_scope, fit_page, parse
 from ..records.rows import record_object
 from ..snapshot.store import SnapshotIdentity
 from .finding import located_finding, str_list, with_source_references
-from .finding_pages import row_cursor
 from .projection import (
     VerificationProjection,
     read_access_rows,
@@ -66,7 +65,11 @@ def read_verification(
     freshness = snapshot_freshness(db, root, current, digests)
     if published is None:
         return {"snapshot": snapshot, "kind": "discovery", "verification": None} | freshness
-    start, offset = row_cursor(args)
+    row_text, _, part_text = (text_arg(args, "cursor", "0") or "0").partition(":")
+    start, offset = int(row_text), int(part_text or 0)
+    # SQLite offsets and row slices use signed 64-bit indices.
+    if not (0 <= start < 2**63 and 0 <= offset < 2**63):
+        raise ValueError("invalid verification cursor")
     limit = number_arg(args, "limit", 25, 200)
     if args.get("gap_order") == "located_first" and isinstance(gaps := published.get("gaps"), list):
         published = published | {
@@ -82,8 +85,9 @@ def read_verification(
     named = revision.get("contract_revision") if isinstance(revision, dict) else None
     identity_known = isinstance(named, str) and bool(named.strip())
     fresh = freshness["freshness"] == Freshness.FRESH
-    # The first part of a row states the freshness for the later parts.
-    state = {} if offset else {"kind": "current" if fresh and identity_known else "historical"}
+    # A later page belongs to the query of the first page, which states the freshness.
+    later = bool(text_arg(args, "cursor", ""))
+    state = {} if later else {"kind": "current" if fresh and identity_known else "historical"}
 
     elements: dict[tuple[str, str], str | None] = {}
 
@@ -162,7 +166,7 @@ def read_verification(
             **topology,
             "identity_known": identity_known,
             "next_cursor": f"{start}:{offset + size}" if rest else str(taken) if more else None,
-        } | ({} if offset else freshness)
+        } | ({} if later else freshness)
 
     def fits(value: Row) -> bool:
         return len(json.dumps(value).encode()) <= ANSWER_BYTES

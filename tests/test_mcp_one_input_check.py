@@ -5,6 +5,7 @@
 
 import json
 from collections.abc import Callable, Iterator
+from concurrent.futures import wait
 from contextlib import ExitStack
 from datetime import UTC, datetime
 from pathlib import Path
@@ -138,7 +139,9 @@ def test_a_cold_query_and_its_background_build_share_one_check(
 ) -> None:
     early = api.code_search("calculate")
     assert early["index_state"] == "building"
-    api.index.first.settle()
+    build = api.index.first._build
+    assert build is not None
+    wait([build.result])
     assert commands == ["check-identity", "scan", "scan"]
     assert early["freshness_checked_at"]
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { fetchPreviousVerification, fetchVerification } from "../api/studio-api.js";
+import { fetchLaterVerification, fetchPreviousVerification, fetchVerification } from "../api/studio-api.js";
 import type { StudioArtifact } from "../model/studio-model.js";
 import type { VerificationRows, VerificationState, VerificationSummary } from "./contracts.js";
 
@@ -48,10 +48,15 @@ export function useVerificationState(input: {
     let current = true;
     const { cursor } = verificationRequest;
     setVerificationError(null);
-    void fetchVerification(cursor || undefined, false, verificationRequest.snapshot).then(
+    const { snapshot } = verificationRequest;
+    // Only the first page sets the head, so a later page never changes the shown freshness.
+    const read = cursor ? fetchLaterVerification(cursor, snapshot) : fetchVerification(false, snapshot).then(head => {
+      if (current) setVerificationHead(head);
+      return head;
+    });
+    void read.then(
       page => {
         if (!current) return;
-        if (!cursor) setVerificationHead(page);
         const more = page.verification;
         setVerificationRows(previous => ({
           targetHolds: [...(cursor ? previous.targetHolds ?? [] : []), ...(page.target_holds?.items ?? [])],

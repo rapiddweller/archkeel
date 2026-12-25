@@ -776,6 +776,9 @@ Each code query checks the inputs once, at its start. `freshness_checked_at` is
 the time of this check. If it precedes the edit, start a new search. A changed
 snapshot ID alone can refer to an earlier edit.
 
+The first page of `verification` states the freshness for all its pages. A page
+that a `cursor` selects makes no check and has no `freshness` and no `kind`.
+
 For `dependency`, use `--root /abs/path/to/consumer --code --dependency-root
 /abs/path/to/producer`. This scans the consumer sources and tests with each
 producer package. It does not require a separate full scan at startup.
