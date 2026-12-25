@@ -25,6 +25,7 @@ mod inputs;
 mod names;
 mod parse;
 mod requirement;
+mod setuptools;
 pub use crate::requirement::{python_source, scripts, Script, ScriptTable};
 
 mod claims;

@@ -192,3 +192,17 @@ def use():
     );
     assert!(found.coverage.source_call_limitations.is_empty());
 }
+
+#[test]
+fn only_a_union_joins_types_with_an_operator() {
+    let text = "from pathlib import Path
+def use(root: Path):
+    outside = root / \"secret.txt\"
+    secret = outside / \"outside\"
+    return secret
+";
+    let tree = Tree::new(&[("src/pkg/api.py", text)]);
+    let found = survey_of(&tree, &["src"], "pkg", true);
+    let limits = found.coverage.source_call_limitations;
+    assert!(limits.is_empty(), "{limits:?}");
+}

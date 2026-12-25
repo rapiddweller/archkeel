@@ -14,6 +14,7 @@ use toml::value::{Datetime, Offset};
 use toml::{Table, Value};
 
 use crate::inputs::PYPROJECT;
+use crate::setuptools::{manifest_folders, setup_cfg_folders};
 
 /// A request whose target is selected (AD-753): the interpreter is not an `Option` that a reader
 /// must unwrap, and the source of the target travels with it. `Prepared::of` is the one place
@@ -403,25 +404,32 @@ fn py_strip(text: &str) -> &str {
     })
 }
 
+/// The package root that maturin declares, else the package folders that setuptools declares.
+pub fn python_source(
+    manifest: Option<&[u8]>,
+    setup_cfg: Option<&str>,
+) -> Result<(Option<String>, Vec<String>), String> {
+    let table = match manifest {
+        Some(bytes) => parse_manifest(bytes).ok_or("invalid Python project manifest")?,
+        None => Table::new(),
+    };
+    let maturin = table.get("tool").and_then(|tool| tool.get("maturin"));
+    if let Some(value) = maturin.and_then(|maturin| maturin.get("python-source")) {
+        let path = value
+            .as_str()
+            .ok_or("python-source must be a relative path")?;
+        if path.is_empty() || path.starts_with('/') || path.contains([':', '\\']) {
+            return Err("python-source must be inside the project".into());
+        }
+        return Ok((Some(path.to_owned()), Vec::new()));
+    }
+    let mut folders = manifest_folders(&table);
+    if folders.is_empty() {
+        folders = setup_cfg.map(setup_cfg_folders).unwrap_or_default();
+    }
+    Ok((None, folders))
+}
+
 #[cfg(test)]
 #[path = "../tests/unit/requirement_tests.rs"]
 mod tests;
-
-/// Explicit package root declared by the Python build backend.
-pub fn python_source(bytes: &[u8]) -> Result<Option<String>, String> {
-    let table = parse_manifest(bytes).ok_or("invalid Python project manifest")?;
-    let Some(value) = table
-        .get("tool")
-        .and_then(|v| v.get("maturin"))
-        .and_then(|v| v.get("python-source"))
-    else {
-        return Ok(None);
-    };
-    let path = value
-        .as_str()
-        .ok_or("python-source must be a relative path")?;
-    if path.is_empty() || path.starts_with('/') || path.contains([':', '\\']) {
-        return Err("python-source must be inside the project".into());
-    }
-    Ok(Some(path.to_owned()))
-}

@@ -160,4 +160,6 @@ pub(crate) struct DetectedProject {
     pub(crate) manifest: String,
     pub(crate) scan: DeclaredScan,
     pub(crate) owned_roots: Vec<String>,
+    /// Why the search did not use the folders that the project declares.
+    pub(crate) unused_declaration: Option<String>,
 }
