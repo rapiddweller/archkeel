@@ -11,6 +11,11 @@ from ...exchange.core_schema import schema_file
 
 _DART_LIBRARY = "lib"
 _TEST_NAMES = frozenset({"conftest.py", "tests.rs"})
+# Cargo builds these folders as targets of their own. The Rust collector reads them as test code.
+_RUST_TARGETS = frozenset({"benches", "examples"})
+_JVM_LANGUAGES = frozenset({"java", "kotlin"})
+# The shared suffix table has no rows for these languages.
+_NATIVE_SUFFIXES = (".rs", ".java", ".kt")
 
 
 @cache
@@ -41,3 +46,26 @@ def discovery_test_path(path: PurePosixPath) -> bool:
         or path.name in _TEST_NAMES
         or path.stem.endswith((".test", ".spec"))
     )
+
+
+def is_test_source(path: PurePosixPath) -> bool:
+    """Whether a verification scan leaves the file out as test code, by its path."""
+    if path.suffix == ".rs" and not _RUST_TARGETS.isdisjoint(path.parts[:-1]):
+        return True
+    # A Kotlin or Java source set: `src/test/java/`, `src/jvmTest/kotlin/`.
+    sets = zip(path.parts, path.parts[1:], path.parts[2:], strict=False)
+    return discovery_test_path(path) or any(
+        above == "src" and name.endswith("Test") and language in _JVM_LANGUAGES
+        for above, name, language in sets
+    )
+
+
+@cache
+def _source_suffixes() -> tuple[str, ...]:
+    rows = schema_file("../data/archkeel-source-suffixes.txt").read_text(encoding="utf-8")
+    return (*(row.split()[1] for row in rows.splitlines()), *_NATIVE_SUFFIXES)
+
+
+def is_source(path: PurePosixPath) -> bool:
+    """Whether the name of the file belongs to a language that ArchKeel reads."""
+    return path.suffix in _source_suffixes()

@@ -34,6 +34,7 @@
         "frame.unique_fields",
         "process.installed_version",
         "process.locate_core",
+        "project.python_requirement",
         "project.resolve_root",
         "scan.exchange_scan",
         "scan.use_discovery"
@@ -74,6 +75,21 @@
         {"type": "Status", "members": ["PASS"]}
       ],
       "constants": ["AUTHORIZATION", "CONTRACT_FILE", "INITIAL_REVISION", "MAX_EDIT_BYTES", "OUTCOME_TABLE"]
+    },
+    {
+      "component": "shell-draft",
+      "rationale": "Use the one draft plan and its writer for `archkeel init`.",
+      "decided_by": "agent",
+      "through": [
+        "draft.measured_draft",
+        "draft.python_target",
+        "draft.scan_config",
+        "draft.slug_id",
+        "draft.unique_ids",
+        "draft.valid_id",
+        "draft.write_draft"
+      ],
+      "types": ["Draft", "NothingToDraft"]
     },
     {
       "component": "shell",

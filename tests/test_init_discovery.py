@@ -117,6 +117,7 @@ def test_init_rolls_back_all_created_files_on_mid_sequence_writer_failure(
     from archkeel.cli import init_discovery
     from archkeel.exchange import core_contract
     from archkeel.exchange.core_json import CoreError
+    from archkeel.explorer.draft import write as draft_write
 
     repo, out = _repo(tmp_path / "repo"), tmp_path / "draft"
     out.mkdir()
@@ -142,9 +143,9 @@ def test_init_rolls_back_all_created_files_on_mid_sequence_writer_failure(
         )
 
     monkeypatch.setattr(init_discovery, "locate_core", lambda: tmp_path / "fake-core")
-    monkeypatch.setattr(init_discovery, "run_edit", fake_run_edit)
+    monkeypatch.setattr(draft_write, "run_edit", fake_run_edit)
 
-    rollback = init_discovery._rollback_created
+    rollback = draft_write._rollback_created
     rollback_calls = 0
 
     def track_rollback(root: Path, created: list[str], existing: set[Path]) -> list[str]:
@@ -152,7 +153,7 @@ def test_init_rolls_back_all_created_files_on_mid_sequence_writer_failure(
         rollback_calls += 1
         return rollback(root, created, existing)
 
-    monkeypatch.setattr(init_discovery, "_rollback_created", track_rollback)
+    monkeypatch.setattr(draft_write, "_rollback_created", track_rollback)
     with pytest.raises(CoreError, match="rolled back partial files"):
         init_discovery.create_contract(out, plan)
     assert rollback_calls == 1

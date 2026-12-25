@@ -136,7 +136,8 @@ def test_discovery_offers_no_declared_facet_and_no_verdict_link(
         design = "document.getElementById('mode-design')"
         assert page.evaluate(f"[{design}.disabled, {design}.title]") == [
             True,
-            "Design edits a Target contract tree. Start Studio with --target.",
+            "Design needs a verified contract. "
+            "Explore shows why there is no verdict and what to do.",
         ]
         assert page.evaluate("document.getElementById('studio-tab-contract') === null")
         assert page.evaluate("document.getElementById('verification').hidden") is True

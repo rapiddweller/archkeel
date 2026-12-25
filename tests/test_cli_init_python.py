@@ -20,6 +20,7 @@ from archkeel.cli.init_discovery import NODE, SIDECAR, create_contract, skeleton
 from archkeel.exchange import core_contract
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.exchange.core_json import CoreError
+from archkeel.explorer.draft import write as draft_write
 
 GIT = ["git", "-c", "user.email=t@example.invalid", "-c", "user.name=Test"]
 
@@ -378,7 +379,8 @@ def test_negative_controls_existing_files_unsupported_and_writer_rollback(
         },
     )
     code, doc = _cli(release_core, monkeypatch, "init", "--root", str(ts_repo))
-    assert code == 2 and "TypeScript" in str(doc["refusal"]["message"])
+    # A scan measures the folders of these layouts, and it needs a commit.
+    assert code == 2 and "Git work tree with a commit" in str(doc["refusal"]["message"])
     assert not (ts_repo / "archkeel.toml").exists()
 
     dart_repo = _write(
@@ -386,10 +388,10 @@ def test_negative_controls_existing_files_unsupported_and_writer_rollback(
         {"pubspec.yaml": "name: dart_app\n", "lib/core/a.dart": "void a() {}\n"},
     )
     code, doc = _cli(release_core, monkeypatch, "init", "--root", str(dart_repo))
-    assert code == 2 and "Dart" in str(doc["refusal"]["message"])
+    assert code == 2 and "Git work tree with a commit" in str(doc["refusal"]["message"])
     assert not (dart_repo / "archkeel.toml").exists()
 
-    # 3. Single-crate Rust layout still refused cleanly.
+    # 3. With --area, a single-crate Rust layout is still refused cleanly.
     rust_single = _write(
         tmp_path / "rust_single",
         {
@@ -397,7 +399,7 @@ def test_negative_controls_existing_files_unsupported_and_writer_rollback(
             "src/lib.rs": "pub fn x() {}\n",
         },
     )
-    code, doc = _cli(release_core, monkeypatch, "init", "--root", str(rust_single))
+    code, doc = _cli(release_core, monkeypatch, "init", "--area", ".", "--root", str(rust_single))
     assert code == 2 and "Cargo workspace" in str(doc["refusal"]["message"])
 
     # 4. Writer failure mid-sequence rolls back all created Python files cleanly.
@@ -414,7 +416,7 @@ def test_negative_controls_existing_files_unsupported_and_writer_rollback(
     plan = skeleton(py_ok, None)
     monkeypatch.setattr(init_discovery, "locate_core", lambda: tmp_path / "fake-core")
     monkeypatch.setattr(
-        init_discovery,
+        draft_write,
         "run_edit",
         lambda *_args: core_contract.EditResult(
             core_contract.REFUSED, core_contract.Cause.INVALID, None, (), "writer refused"
@@ -491,3 +493,49 @@ def test_python_pep508_dotted_project_name_slugifies_cleanly(
     code, doc = _cli(release_core, monkeypatch, "init", "--root", str(repo))
     assert code == 0, doc
     _assert_draft_only(repo, {"my-package", "alpha", "beta"})
+
+
+@pytest.mark.parametrize(
+    ("required", "pinned"),
+    [
+        (">=3.10", True),
+        (">=3.9,<4", True),
+        (">=3.11", False),
+        (">=3.9,<3.11", False),
+        (">=3.10,!=3.11.0", False),
+        ("==3.10.*", False),
+    ],
+)
+def test_the_draft_pins_python_3_11_only_when_the_range_holds_it(
+    tmp_path: Path, required: str, pinned: bool
+) -> None:
+    repo = _write(
+        tmp_path / "pin",
+        {
+            "pyproject.toml": f'[project]\nname = "shop"\nrequires-python = "{required}"\n',
+            "shop/__init__.py": "",
+        },
+    )
+    config = skeleton(repo, None).config
+    assert (
+        f'# {required} allows 3.11; ArchKeel supports 3.11 to 3.14.\npython = "3.11"\n' in config
+    ) is pinned
+    assert ("python = " in config) is pinned
+
+
+def test_a_draft_for_python_3_10_reaches_a_verdict(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _write(
+        tmp_path / "old",
+        {
+            "pyproject.toml": '[project]\nname = "shop"\nrequires-python = ">=3.10"\n',
+            "shop/__init__.py": "VALUE = 1\n",
+        },
+    )
+    _commit(repo)
+    code, doc = _cli(release_core, monkeypatch, "init", "--root", str(repo))
+    assert code == 0, doc
+    code, doc = _cli(release_core, monkeypatch, "validate", "--root", str(repo))
+    assert doc["outcome"] == "verdict", doc
+    assert doc["contract_state"] == "Contract: uncommitted draft, not authorized"

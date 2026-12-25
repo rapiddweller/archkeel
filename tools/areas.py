@@ -69,6 +69,7 @@ AREAS: dict[str, tuple[str, ...]] = {
         "test_explorer_*.py",
         "test_studio_*.py",
         "test_verification_finding_source_browser.py",
+        "test_contract_draft.py",  # The first contract draft in `init`, Studio and MCP (AD-3422).
         "test_verdict_after_draft.py",  # From the open project to the verdict, in Studio and MCP.
         "test_cli_verdict_view.py",
     ),

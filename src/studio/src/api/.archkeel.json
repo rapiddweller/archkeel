@@ -155,6 +155,10 @@
           "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:sendEdit"
         },
         {
+          "name": "draftContract",
+          "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:draftContract"
+        },
+        {
           "name": "fetchContractNode",
           "binding": "studio.src.studio.src.api.contract_x2d_overview_x2e_ts:fetchContractNode"
         }
@@ -181,6 +185,11 @@
       "kind": "opaque",
       "name": "AtlasModule",
       "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:AtlasModule"
+    },
+    {
+      "kind": "opaque",
+      "name": "DraftPlan",
+      "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:DraftPlan"
     },
     {
       "kind": "opaque",

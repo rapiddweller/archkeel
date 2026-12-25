@@ -97,8 +97,9 @@ by hand:
 3. Draft the nodes in a new, empty folder: `archkeel init --out /absolute/path/draft`. The path must
    be absolute and canonical. Use `--area FOLDER` when the repository has more than one language
    area (the message `the repository has 2 language areas` names them). `init` replaces no file.
-   `init` drafts Python and Rust only. For TypeScript, Dart or any other project, write the root
-   node by hand (see "Write the root node by hand") and go on with step 5.
+   Without `--area`, `init` drafts Python, Rust, TypeScript, Dart, Java and Kotlin projects. With
+   `--area` it drafts Python and Rust areas only. For another area, write the root node by hand
+   (see "Write the root node by hand") and go on with step 5.
 4. Copy the `.archkeel.json` files from the draft folder into the repository, in the same
    relative places. Do not copy its `archkeel.toml` over yours.
 5. Move the intent of the 4.x file into the nodes. Use `archkeel contract edit` or MCP

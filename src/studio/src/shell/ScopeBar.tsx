@@ -28,6 +28,7 @@ export function ScopeBar({
   noVerdictReason,
   rescanning,
   onRescan,
+  draftContract,
   children,
 }: {
   workspace: Workspace;
@@ -40,6 +41,7 @@ export function ScopeBar({
   noVerdictReason: string | undefined;
   rescanning: boolean;
   onRescan: () => Promise<void>;
+  draftContract?: ReactNode;
   children?: ReactNode;
 }) {
   const { tree, scope, view } = workspace;
@@ -153,6 +155,7 @@ export function ScopeBar({
       <span className="studio-verif-meta">{noVerdictReason}</span>
       <button type="button" id="studio-rescan-project" className="studio-verif-btn" disabled={rescanning}
         onClick={() => void onRescan()}>{rescanning ? "Rescanning…" : "Rescan"}</button>
+      {draftContract}
     </section> : null}
   </>;
 }

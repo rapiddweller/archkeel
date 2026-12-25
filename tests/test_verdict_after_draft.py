@@ -77,6 +77,15 @@ def test_mcp_goes_from_the_open_project_to_a_verdict(tmp_path: Path, language: s
             verdict = await _call(client, "verdict")
             assert verdict["status"] is None and "then rescan" in verdict["reason"]
 
+            # A refused contract is no missing contract.
+            (root / ".archkeel.json").write_text("{")
+            assert (await _call(client, "rescan"))["outcome"] in {"refused", "failed"}
+            refused = await _call(client, "verdict")
+            assert refused["status"] is None and "was refused" in refused["reason"], refused
+            assert "No contract exists" not in refused["reason"]
+            assert ".archkeel.json" in refused["reason"]
+            (root / ".archkeel.json").unlink()
+
             edit = await _call(client, "contract_edit", expected_revision="none", edit=INIT)
             assert edit["outcome"] == "applied", edit
             first = await _call(client, "rescan")
@@ -232,6 +241,12 @@ def test_studio_goes_from_the_open_project_to_a_verdict(tmp_path: Path, language
         page.send("Page.navigate", url=f"http://127.0.0.1:{port}/")
         text = "document.querySelector('#{}')?.innerText"
         page.wait(f"{text.format('no-verdict')}?.includes('No contract exists')", 20)
+        (root / ".archkeel.json").write_text("{")
+        page.evaluate("document.querySelector('#studio-rescan-project').click()")
+        page.wait(f"{text.format('no-verdict')}?.includes('was refused')", 30)
+        assert "No contract exists" not in page.evaluate(text.format("no-verdict"))
+        (root / ".archkeel.json").unlink()
+
         status, edit = _api(
             port, "POST", "/api/v1/contract/edit", {"expected_revision": "none", "edit": INIT}
         )
@@ -244,7 +259,7 @@ def test_studio_goes_from_the_open_project_to_a_verdict(tmp_path: Path, language
 
         (root / ".archkeel.json").write_text("{")
         status, failed = _api(port, "POST", "/api/v1/contract/rescan")
-        assert status == 500 and ".archkeel.json" in failed["error"]
+        assert status == 422 and ".archkeel.json" in failed["error"]
         assert _api(port, "GET", "/api/v1/verification")[1]["kind"] == "historical"
 
 

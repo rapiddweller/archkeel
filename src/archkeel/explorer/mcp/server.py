@@ -323,9 +323,10 @@ def _contract_tools(
     root: Path,
     *,
     mode: _Mode,
+    active: _Session | None = None,
     on_applied: Callable[[str, str, Row], None] | None = None,
 ) -> None:
-    for operation in contract_handlers(root, mode=mode, on_applied=on_applied):
+    for operation in contract_handlers(root, mode=mode, active=active, on_applied=on_applied):
         server.tool(operation)
 
 
@@ -494,6 +495,6 @@ def main() -> None:
             _query_tools(server, active, root)
             _verdict_tools(server, active, root, fingerprint)
             _story_tools(server, active, root)
-            _contract_tools(server, root, mode=active.mode, on_applied=record)
+            _contract_tools(server, root, mode=active.mode, active=active, on_applied=record)
         server.tool(session_info)
         server.run(transport="stdio", show_banner=False)

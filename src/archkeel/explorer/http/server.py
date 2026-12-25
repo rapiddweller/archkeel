@@ -22,7 +22,8 @@ from ...exchange.core_contract import (
     read_tree,
     run_edit,
 )
-from ...exchange.core_json import CoreError
+from ...exchange.core_json import CoreError, CoreRefused
+from ..draft.write import draft_contract
 from ..query.activity import activity
 from ..query.dispatch import query
 from ..query.startup import ScanState, SnapshotSession
@@ -59,6 +60,7 @@ class _Post(Enum):
     STOP = SHUTDOWN_PATH
     RETRY = "/api/v1/startup/retry"
     EDIT = "/api/v1/contract/edit"
+    DRAFT = "/api/v1/contract/draft"
     RESCAN = "/api/v1/contract/rescan"
     COMPILER_FACTS = "/api/v1/contract/collect-compiler-facts"
     CHAT = "/api/v1/story-chat"
@@ -205,18 +207,23 @@ class _Browse(BaseHTTPRequestHandler):
     def _json(self, status: int, value: object) -> None:
         self._reply(status, json.dumps(value).encode(), "application/json; charset=utf-8")
 
+    def _contract_body(self, *fields: str) -> dict[str, object]:
+        """Read one JSON object with exactly these fields."""
+        lengths = self.headers.get_all("Content-Length") or []
+        if self.headers.get_content_type() != "application/json" or len(lengths) != 1:
+            raise ValueError("Send one JSON edit request.")
+        size = int(lengths[0])
+        if not 0 < size <= MAX_EDIT_BYTES + 4096:
+            raise ValueError("The edit request is too large.")
+        data = json.loads(self.rfile.read(size))
+        if not isinstance(data, dict) or data.keys() != set(fields):
+            raise ValueError(f"Expected {' and '.join(fields)}.")
+        return data
+
     def _contract_edit(self) -> None:
         """Return the Contract Writer's answer for this edit and base revision."""
         try:
-            lengths = self.headers.get_all("Content-Length") or []
-            if self.headers.get_content_type() != "application/json" or len(lengths) != 1:
-                raise ValueError("Send one JSON edit request.")
-            size = int(lengths[0])
-            if not 0 < size <= MAX_EDIT_BYTES + 4096:
-                raise ValueError("The edit request is too large.")
-            data = json.loads(self.rfile.read(size))
-            if not isinstance(data, dict) or data.keys() != {"expected_revision", "edit"}:
-                raise ValueError("Expected expected_revision and edit.")
+            data = self._contract_body("expected_revision", "edit")
             revision, edit = data["expected_revision"], data["edit"]
             if not isinstance(revision, str) or not isinstance(edit, dict):
                 raise ValueError("Expected a revision text and an edit object.")
@@ -224,6 +231,17 @@ class _Browse(BaseHTTPRequestHandler):
             self._json(400, {"error": str(error)})
             return
         self._json(200, edit_response(self.server.state, revision, edit))
+
+    def _contract_draft(self) -> None:
+        """Show the draft plan, or write the plan of the snapshot that the user confirmed."""
+        try:
+            confirmed = self._contract_body("confirm_snapshot")["confirm_snapshot"]
+            if not isinstance(confirmed, str):
+                raise ValueError("Expected a snapshot text.")
+        except ValueError as error:
+            self._json(400, {"error": str(error)})
+            return
+        self._json(200, draft_response(self.server.state, confirmed))
 
     def _contract_rescan(self, route: _Post) -> None:
         """Keep the old view until the new snapshot is ready."""
@@ -233,6 +251,9 @@ class _Browse(BaseHTTPRequestHandler):
             return
         try:
             snapshot = run_rescan(state, collect_compiler_facts=route is _Post.COMPILER_FACTS)
+        except CoreRefused as error:
+            # The Core answered: the project or its contract is the cause, not this server.
+            self._json(422, {"error": f"The scan was refused: {error}"})
         except (CoreError, OSError, ValueError, sqlite3.Error) as error:
             self._json(500, {"error": f"The scan failed: {error}"})
         else:
@@ -262,6 +283,8 @@ class _Browse(BaseHTTPRequestHandler):
             self._json(503, blocked)
         elif route is _Post.EDIT:
             self._contract_edit()
+        elif route is _Post.DRAFT:
+            self._contract_draft()
         elif route in (_Post.RESCAN, _Post.COMPILER_FACTS):
             self._contract_rescan(route)
         elif route is _Post.CHAT:
@@ -401,6 +424,14 @@ def edit_response(
         with state.write_lock:
             result = run_edit(state.root, state.core(), revision, edit)
     return result.as_json()
+
+
+def draft_response(state: _ExplorerState, confirmed: str) -> dict[str, object]:
+    """Serialize a draft with the rescan. The plan comes from the snapshot on the page."""
+    if state.core is None:
+        return could_not_run("this Studio has no Contract Writer").as_json()
+    with state.write_lock:
+        return draft_contract(state.root, state.core(), state.snapshot, confirmed)
 
 
 def contract_response(state: _ExplorerState, revision_only: bool) -> dict[str, object]:

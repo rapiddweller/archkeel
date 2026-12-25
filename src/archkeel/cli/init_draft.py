@@ -11,7 +11,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Final
 
 from .init_areas import (
     DOCUMENT,
@@ -25,7 +24,7 @@ from .init_areas import (
 )
 from .init_typescript import _TYPESCRIPT, _typescript_layout
 
-__all__ = ["CONFIG", "DOCUMENT", "File", "NothingToDraft", "write_missing"]
+__all__ = ["DOCUMENT", "File", "NothingToDraft", "write_missing"]
 
 
 def _layout_of(repo: Path, folder: Path) -> Layout | None:
@@ -80,9 +79,6 @@ def _detect(repo: Path) -> list[Area]:
             "(folder layout and manifest only)."
         )
     return areas
-
-
-CONFIG: Final = "archkeel.toml"
 
 
 @dataclass(frozen=True)

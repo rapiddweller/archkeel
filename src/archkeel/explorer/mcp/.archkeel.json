@@ -27,6 +27,12 @@
       "through": ["text.contract_operations"]
     },
     {
+      "component": "shell-draft",
+      "rationale": "Show and write the first contract draft that the user confirms.",
+      "decided_by": "agent",
+      "through": ["draft.draft_contract"]
+    },
+    {
       "component": "shell-exchange",
       "rationale": "Use the checked Core protocol, project identity and shell process operations; architect approved shell components, December 2026.",
       "decided_by": "agent",

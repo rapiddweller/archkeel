@@ -30,9 +30,8 @@ typed Contract Writer (`run_edit`), rolling back partial files on any failure. `
 from __future__ import annotations
 
 import json
-import re
 import sqlite3
-from collections import Counter, defaultdict
+from collections import defaultdict
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -49,15 +48,20 @@ from archkeel.explorer.snapshot.store import open_snapshot, read_snapshot_contex
 
 from ..exchange.core_binary import locate_core
 from ..exchange.core_binding import CONTRACT_FILE
-from ..exchange.core_contract import run_edit
-from ..exchange.core_json import CoreError
-from .init_areas import Layout, NothingToDraft
-from .init_draft import CONFIG, DOCUMENT, File, _detect, write_missing
+from ..explorer.draft.plan import (
+    Draft,
+    NothingToDraft,
+    scan_config,
+    slug_id,
+    unique_ids,
+    valid_id,
+)
+from ..explorer.draft.write import write_draft
+from .init_areas import Layout
+from .init_draft import DOCUMENT, File, _detect, write_missing
 
 NODE = CONTRACT_FILE
 SIDECAR = ".archkeel.draft.json"
-_OPEN = "TODO"
-_SLUG = re.compile(r"[a-z0-9][a-z0-9_-]*")
 
 
 class SnapshotRefused(ValueError):
@@ -109,20 +113,18 @@ class Derived:
         return {name: dict(sorted(causes.items())) for name, causes in sorted(counts.items())}
 
 
-@dataclass
-class Skeleton:
-    """What `init` creates: the scan configuration, the root, and one node per component folder."""
-
-    config: str
-    root_id: str
-    components: list[tuple[str, str]]
-    language: str
-    namespace: str
+class NeedsScan(NothingToDraft):
+    """The manifests name no components here. A scan can measure the folders."""
 
 
 def _area(repo: Path, area: str | None) -> Layout:
     """The one Rust or Python area layout: the named folder, or the only area of the repository."""
-    areas = _detect(repo)
+    try:
+        areas = _detect(repo)
+    except NothingToDraft as error:
+        if area is None:
+            raise NeedsScan(str(error)) from error
+        raise
     found = [item for item in areas if area is None or item.folder == area]
     if len(found) != 1:
         folders = ", ".join(item.folder for item in areas)
@@ -132,72 +134,37 @@ def _area(repo: Path, area: str | None) -> Layout:
     return found[0].layout
 
 
-def _slug_id(label: str) -> str:
-    return label.strip("_").replace("_", "-").lower()
-
-
-def _unique_ids(root_id: str, components: list[tuple[str, str]]) -> list[tuple[str, str]]:
-    """A component whose id the root or another component also has takes its path as id.
-
-    The directory is unique, so `pkg/a/core` and `pkg/b/core` become `pkg-a-core` and `pkg-b-core`.
-    A component with a free id keeps it, so the ids stay stable when a folder is added elsewhere.
-    """
-    taken = Counter([root_id, *(identifier for _, identifier in components)])
-    result = []
-    for directory, identifier in components:
-        if taken[identifier] > 1:
-            identifier = _slug_id(directory.replace("/", "-"))
-            if not _SLUG.fullmatch(identifier):
-                raise NothingToDraft(
-                    f"the folder {directory!r} shares its id with another node and its path "
-                    "is no component id; rename one of the folders"
-                )
-        result.append((directory, identifier))
-    ids = [root_id, *(identifier for _, identifier in result)]
-    clash = sorted(name for name, count in Counter(ids).items() if count > 1)
-    if clash:
-        raise NothingToDraft(f"two nodes share the id {clash[0]!r}; rename one of the folders")
-    return result
-
-
-def skeleton(repo: Path, area: str | None) -> Skeleton:
+def skeleton(repo: Path, area: str | None) -> Draft:
     """The intent skeleton of the layout of `repo`: no snapshot, no observed use."""
     layout = _area(repo, area)
     if layout.language not in {"rust", "python"}:
-        raise NothingToDraft(
-            f"init cannot draft this {layout.language} layout. "
-            "For TypeScript or Dart, run `archkeel studio --discovery` without drafting. "
-            f"Guide: {DOCUMENT}"
+        raise (NeedsScan if area is None else NothingToDraft)(
+            f"with --area, init drafts Python and Rust areas only, not {layout.language}. "
+            f"Run `archkeel studio --discovery` to inspect this area. Guide: {DOCUMENT}"
         )
     if layout.language == "rust" and (
         len(layout.crates) != len(layout.parts) or not all(part.directory for part in layout.parts)
     ):
-        raise NothingToDraft(
-            "a Rust draft supports a Cargo workspace with two or more crates; "
-            "single-crate layouts are not supported yet"
+        raise (NeedsScan if area is None else NothingToDraft)(
+            "with --area, a Rust draft supports a Cargo workspace with two or more crates"
         )
-    roots = ", ".join(json.dumps(root, ensure_ascii=False) for root in layout.roots)
-    config = (
-        f'[scan]\nlanguage = "{layout.language}"\nnamespace = "{layout.namespace}"\n'
-        f"roots = [{roots}]\n{layout.extra}"
-    )
+    config = scan_config(layout.language, layout.namespace, layout.roots, layout.extra)
     components: list[tuple[str, str]] = []
     for part in layout.parts:
         if not part.directory:
             continue
-        identifier = _slug_id(part.label)
-        if not _SLUG.fullmatch(identifier):
+        identifier = slug_id(part.label)
+        if not valid_id(identifier):
             raise NothingToDraft(f"the component label {part.label!r} is no component id")
         components.append((part.directory, identifier))
     raw_root = layout.namespace or layout.root_name or repo.name
-    root_id = _slug_id(raw_root)
-    if not _SLUG.fullmatch(root_id):
+    root_id = slug_id(raw_root)
+    if not valid_id(root_id):
         raise NothingToDraft(f"the root label {raw_root!r} is no component id")
     dirs = [directory for directory, _ in components]
     if len(set(dirs)) != len(dirs):
         raise NothingToDraft("two components share one directory")
-    components = _unique_ids(root_id, components)
-    return Skeleton(config, root_id, components, layout.language, layout.namespace)
+    return Draft(config, root_id, unique_ids(root_id, components))
 
 
 def derive(snapshot: Path, repo: Path) -> Derived:
@@ -348,86 +315,9 @@ def sidecar(derived: Derived) -> dict[str, object]:
     }
 
 
-def _rollback_created(out: Path, created: list[str], preexisting_dirs: set[Path]) -> list[str]:
-    """Remove files and newly created empty directories written before a failed init step."""
-    root = out.resolve()
-    remaining: list[str] = []
-    for rel in reversed(created):
-        target = (out / rel).resolve()
-        if not target.is_relative_to(root):
-            remaining.append(rel)
-            continue
-        try:
-            target.unlink(missing_ok=True)
-        except OSError:
-            remaining.append(rel)
-            continue
-        parent = target.parent
-        while parent != root and parent.is_relative_to(root) and parent not in preexisting_dirs:
-            try:
-                parent.rmdir()
-            except OSError:
-                break
-            parent = parent.parent
-    return list(reversed(remaining))
-
-
-def create_contract(out: Path, plan: Skeleton) -> list[str]:
-    """Create `archkeel.toml` and the contract through the Core's one writer; replace nothing.
-
-    Preflights all target paths (config, root node, and every child node) before writing anything,
-    and rolls back created files if a mid-sequence writer edit fails.
-    The writer writes draft intent and authorizes nothing: the review of the revision does.
-    """
-    targets = [CONFIG, NODE, *(f"{directory}/{NODE}" for directory, _ in plan.components)]
-    taken = sorted(name for name in targets if (out / name).exists() or (out / name).is_symlink())
-    if taken:
-        raise FileExistsError(f"{out} holds {', '.join(taken)} already; init replaces none")
-    root = out.resolve()
-    preexisting_dirs: set[Path] = {root}
-    for rel in targets:
-        parent = (out / rel).parent.resolve()
-        while parent != root and parent.is_relative_to(root):
-            if parent.exists():
-                preexisting_dirs.add(parent)
-            parent = parent.parent
-    binary = locate_core()
-    files: list[str] = []
-    edits: list[dict[str, object]] = [
-        {"op": "init_contract", "id": plan.root_id, "responsibilities": [_OPEN]},
-    ]
-    edits += [
-        {
-            "op": "add_component",
-            "directory": directory,
-            "id": identifier,
-            "responsibilities": [_OPEN],
-        }
-        for directory, identifier in plan.components
-    ]
-    try:
-        files.extend(write_missing(out, (File(CONFIG, plan.config),)))
-        revision = "none"
-        for edit in edits:
-            result = run_edit(out, binary, revision, edit)
-            for written in result.files:
-                if written not in files:
-                    files.append(written)
-            if not result.applied or result.revision is None:
-                pending, files = files, []
-                leftover = _rollback_created(out, pending, preexisting_dirs)
-                hint = (
-                    "; could not remove partial files: " + ", ".join(leftover)
-                    if leftover
-                    else "; rolled back partial files"
-                )
-                raise CoreError(f"the writer refused {edit['op']}: {result.message}{hint}")
-            revision = result.revision
-    except BaseException:
-        if files:
-            _rollback_created(out, files, preexisting_dirs)
-        raise
-    return files
+def create_contract(out: Path, plan: Draft) -> list[str]:
+    """Write the draft with the installed Core."""
+    return write_draft(out, locate_core(), plan)[0]
 
 
 def write_sidecar(out: Path, derived: Derived) -> list[str]:

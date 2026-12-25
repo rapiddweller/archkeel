@@ -49,6 +49,37 @@ export async function sendEdit(expectedRevision: string, edit: ContractEdit): Pr
   throw new Error("Invalid edit reply.");
 }
 
+/** A first contract: the measured folders as proposed components. Nothing in it is authorized. */
+export interface DraftPlan {
+  snapshot: string;
+  components: { id: string; directory: string; modules: number | null }[];
+  /** Folders with source files that the verdict of the draft does not read. */
+  left_out: { directory: string; files: number; reason: string }[];
+}
+
+function isDraftPlan(value: unknown): value is DraftPlan {
+  return isRecord(value) && typeof value.snapshot === "string" && Array.isArray(value.components) &&
+    value.components.every(item => isRecord(item) && typeof item.id === "string" &&
+      typeof item.directory === "string" && (item.modules === null || typeof item.modules === "number")) &&
+    Array.isArray(value.left_out) && value.left_out.every(item => isRecord(item) && typeof item.directory === "string" &&
+      typeof item.files === "number" && typeof item.reason === "string");
+}
+
+// Without `confirmed` the server only shows the plan. With the snapshot of a plan it writes that plan.
+// `null` says that a contract exists, so there is nothing to draft.
+export async function draftContract(confirmed = ""): Promise<DraftPlan | null> {
+  const response = await fetch("/api/v1/contract/draft", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ confirm_snapshot: confirmed }),
+  });
+  const value: unknown = await response.json();
+  if (response.ok && isDraftPlan(value)) return value;
+  if (response.ok && isRecord(value) && value.cause === "exists") return null;
+  const message = isRecord(value) ? value.message ?? value.error : null;
+  throw new Error(typeof message === "string" ? message : "Invalid draft reply.");
+}
+
 // Scan the Contract on disk again, through the one scan path of the server. The old views stay historical until it ends.
 export async function rescanViews(kind: "rescan" | "compiler-facts" = "rescan"): Promise<void> {
   const route = kind === "compiler-facts" ? "collect-compiler-facts" : "rescan";

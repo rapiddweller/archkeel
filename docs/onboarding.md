@@ -57,7 +57,7 @@ Use `--json` for JSON output.
 `validate` and `report` require a Contract and a scan scope that the core can resolve.
 If a required input is missing, they refuse without a verdict and do not draft files.
 
-The draft reads the folder layout and manifests, not the code:
+For these layouts, `init` reads the folders and manifests, not the code:
 
 | Layout | One component for each |
 |---|---|
@@ -82,9 +82,19 @@ alone does not establish the import path of the application.
 The first verdict is still `UNKNOWN`, because each responsibility is a `TODO`. A name that the
 layout does not have refuses the draft and writes nothing.
 
-**Current limit.** `archkeel init` drafts Cargo workspaces and Python projects through the Core's
-one writer (`init_contract`, then `add_component` per physical directory; no `decided_by` and no
-`requires`). It refuses TypeScript, Dart, and single-crate Rust layouts by name and writes nothing.
+`archkeel init` drafts through the Core's one writer (`init_contract`, then `add_component` for each
+directory; no `decided_by` and no `requires`). It reads the components of a Cargo workspace and of a
+Python project from the manifests. For each other project (TypeScript, Java, Kotlin, Dart, one Rust
+crate) it runs a Discovery scan. The folders that divide the measured files become the components.
+Test files do not count. Files above these folders stay in the root node. This
+measured draft lists the folders with source files that its verdict does not read, with the reason. A
+draft from manifests did not check them: `init` says so, and `init --json` gives `left_out: null`.
+
+An open session always drafts from the measured folders. In MCP, call `contract_draft` to read the plan. Pass its
+`snapshot` as `confirm_snapshot` to write it, then call `rescan`. When the project changed after the
+plan, nothing is written: scan again and read the new plan. In Studio, open **Draft a contract**
+beside the reason for the missing verdict, then select **Write the draft and rescan**.
+
 After adopting the skeleton and running `archkeel studio`, run
 `archkeel init --from-snapshot <SNAPSHOT> --out <FOLDER>` to write `.archkeel.draft.json` with
 proposed grants, proven operations, and gaps.

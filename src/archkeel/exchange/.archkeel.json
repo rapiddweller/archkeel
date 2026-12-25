@@ -39,6 +39,7 @@
       "id": "project",
       "operations": [
         {"name": "parse_scan_toml", "binding": "archkeel.exchange.core_binding:parse_scan_toml"},
+        {"name": "python_requirement", "binding": "archkeel.exchange.core_binding:python_requirement"},
         {"name": "resolve_root", "binding": "archkeel.exchange.core_binding:resolve_root"}
       ]
     },
@@ -79,6 +80,12 @@
     }
   ],
   "types": [
+    {
+      "kind": "enumeration",
+      "name": "Cause",
+      "binding": "archkeel.exchange.core_contract:Cause",
+      "values": ["STALE", "INVALID", "UNSAFE", "STORE", "EXISTS"]
+    },
     {
       "kind": "enumeration",
       "name": "RelationKind",
@@ -275,6 +282,7 @@
     {"name": "INITIAL_REVISION", "type": "text", "binding": "archkeel.exchange.core_contract:INITIAL_REVISION"},
     {"name": "MAX_EDIT_BYTES", "type": "integer", "binding": "archkeel.exchange.core_contract:MAX_EDIT_BYTES"},
     {"name": "OUTCOME_TABLE", "type": "text", "binding": "archkeel.exchange.core_contract:OUTCOME_TABLE"},
+    {"name": "SCAN_CONFIG", "type": "text", "binding": "archkeel.exchange.core_binding:SCAN_CONFIG"},
     {"name": "SCAN_PROTOCOL", "type": "text", "binding": "archkeel.exchange.native_scan:SCAN_PROTOCOL"},
     {"name": "STORE_TIMINGS_PROTOCOL", "type": "text", "binding": "archkeel.exchange.timings:STORE_TIMINGS_PROTOCOL"}
   ],

@@ -2,7 +2,7 @@ import { EngineeringReview } from "./EngineeringReview.js";
 import { useEffect, useRef, useState } from "react";
 import type { NeighborFocus, Workspace } from "../workspace/contracts.js";
 import type { ContractDraft, LiveRefreshStatus } from "./useContractDraft.js";
-import { fetchItem, type ScanProgress } from "../api/studio-api.js";
+import { draftContract, fetchItem, type DraftPlan, type ScanProgress } from "../api/studio-api.js";
 
 export function TestPaths({ workspace }: { workspace: Workspace }) {
   if (workspace.artifact !== "discovery" || workspace.mode !== "explore") return null;
@@ -211,4 +211,54 @@ export function StudioBrand() {
     ArchKeel<span>.</span> <b>Studio</b>
     {project && <strong className="studio-project" title={project}>{project}</strong>}
   </strong>;
+}
+
+/** Show the measured folders as a proposed first contract. Only the button writes it. */
+export function DraftContract({ rescan, rescanning }: { rescan: () => Promise<void>; rescanning: boolean }) {
+  const [plan, setPlan] = useState<DraftPlan | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [writing, setWriting] = useState(false);
+  const [scans, setScans] = useState(0);
+  useEffect(() => {
+    let shown = true;
+    // A project with a contract gets no plan. The line beside this control names its cause.
+    void draftContract().then(value => { if (shown) { setPlan(value); setError(null); } },
+      cause => { if (shown) { setPlan(null); setError(draftError(cause)); } });
+    return () => { shown = false; };
+  }, [scans]);
+  const write = async (confirmed: string) => {
+    setWriting(true); setError(null);
+    try { await draftContract(confirmed); }
+    catch (cause) { setError(draftError(cause)); return; }
+    finally { setWriting(false); }
+    await rescan();
+  };
+  if (!plan && !error) return null;
+  return <details id="draft-contract" className="studio-measurements">
+    <summary>Draft a contract</summary><div>
+      {plan && <>
+        <span className="studio-verif-meta">{plan.components.length
+          ? "Proposed components from the measured folders. Each folder gets a .archkeel.json. You state the responsibilities."
+          : "The measured files do not divide into folders. The draft has one component for the project."}</span>
+        <ul>{plan.components.map(item => <li key={item.directory}>
+          <code>{item.id}</code> {item.directory}{item.modules === null ? "" : ` (${item.modules} files)`}
+        </li>)}</ul>
+        {plan.left_out.length > 0 && <>
+          <span className="studio-verif-meta">Not in the draft and not in its verdict:</span>
+          <ul id="draft-left-out">{plan.left_out.map(item => <li key={`${item.directory} ${item.reason}`}>
+            {item.directory} ({item.files} files): {item.reason}
+          </li>)}</ul>
+        </>}
+      </>}
+      {error ? <>
+        <span role="alert">{error}</span>
+        <button type="button" id="draft-rescan" className="studio-verif-btn" disabled={rescanning}
+          onClick={() => void rescan().then(() => setScans(count => count + 1))}>Scan again and read the new plan</button>
+      </> : plan && <button type="button" id="write-draft" className="studio-verif-btn" disabled={writing || rescanning}
+        onClick={() => void write(plan.snapshot)}>{writing ? "Writing…" : "Write the draft and rescan"}</button>}
+    </div></details>;
+}
+
+function draftError(cause: unknown): string {
+  return cause instanceof Error ? cause.message : "The draft failed.";
 }

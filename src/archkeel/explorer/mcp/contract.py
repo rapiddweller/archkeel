@@ -19,12 +19,14 @@ from ...exchange.core_contract import (
 )
 from ...exchange.core_edit_schema import EditInput, contract_edit_schema
 from ...exchange.core_json import CoreError
+from ..draft.write import draft_contract
 from ..records.locations import Row
 from .session import (
     _contract_read_call,
     _contract_revision_call,
     _freshness_reason,
     _Mode,
+    _Session,
 )
 
 
@@ -32,6 +34,7 @@ def contract_handlers(
     root: Path,
     *,
     mode: _Mode,
+    active: _Session | None = None,
     on_applied: Callable[[str, str, Row], None] | None = None,
 ) -> Iterator[Callable[..., Row]]:
     """Expose edits only for sessions that can write the live contract."""
@@ -80,3 +83,28 @@ def contract_handlers(
     )
     yield contract_edit_schema
     yield contract_edit
+    if active is None:
+        return
+    session = active
+
+    def contract_draft(confirm_snapshot: str = "") -> Row:
+        """Draft a first contract with the measured folders as components.
+
+        Call it without arguments to read the plan: nothing is written. Show the plan to the user.
+        When the user agrees, pass the `snapshot` of that plan as confirm_snapshot to write it.
+        It writes no grant and authorizes nothing. It replaces no file.
+        Then call rescan to get the verdict.
+        """
+        from ...exchange.core_binary import locate_core
+
+        try:
+            binary = locate_core()
+        except (CoreError, OSError) as error:
+            return could_not_run(str(error)).as_json()
+        answer = draft_contract(root, binary, session.current().path, confirm_snapshot)
+        if on_applied and answer["outcome"] == "written":
+            draft: Row = {"op": "init_contract", "id": answer["root_id"]}
+            on_applied(INITIAL_REVISION, str(answer["revision"]), draft)
+        return answer
+
+    yield contract_draft
