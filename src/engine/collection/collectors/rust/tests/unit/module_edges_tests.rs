@@ -454,3 +454,59 @@ fn a_declaration_of_a_child_module_is_no_name_of_its_parent() {
         ]
     );
 }
+
+/// The targets of the imports of `a` that need no compiler (#3118).
+fn certain(lib: &str, a: &str) -> Vec<String> {
+    let files = [
+        APP_MANIFEST,
+        ("crates/app/src/lib.rs", lib),
+        ("crates/app/src/a.rs", a),
+        (
+            "crates/app/src/b.rs",
+            "use crate::c::own;\npub use crate::c as alias;\npub fn make() { own() }\npub mod deep { pub fn d() {} }\n",
+        ),
+        ("crates/app/src/c.rs", "pub fn own() {}\n"),
+    ];
+    run(&files, false)
+        .imports
+        .iter()
+        .map(|record| record.payload().data())
+        .filter(|data| data.source_module.as_str() == "ns.app.a")
+        .filter(|data| data.written_binding == Some(true))
+        .map(|data| data.target_module.as_str().to_owned())
+        .collect()
+}
+
+#[test]
+fn a_written_path_is_certain_only_through_the_modules_that_it_names() {
+    const LIB: &str = "mod a;\nmod b;\nmod c;\n";
+    for path in [
+        "use crate::b::make;\n",
+        "use crate::b::{self as x};\n",
+        "use crate::b::*;\n",
+        "fn f() { super::b::make() }\n",
+        "fn f() { self::super::b::deep::d() }\n",
+        "mod i { fn f() { super::super::b::make() } }\n",
+        // The parent provides an imported name, as the compiler says (#3121).
+        "fn f() { crate::b::own() }\n",
+    ] {
+        assert_eq!(certain(LIB, path), ["ns.app.b"], "{path}");
+    }
+    for path in [
+        "pub use crate::b::make;\n",
+        "pub(crate) use crate::b::*;\n",
+        "fn f() { crate::b::alias::own() }\n",
+        "#[cfg(x)]\nuse crate::b::make;\n",
+        "macro_rules! m { () => { crate::b::make() } }\nfn f() { m!() }\n",
+        "fn f() { stringify!(crate::b::make()); }\n",
+    ] {
+        assert_eq!(certain(LIB, path), [""; 0], "{path}");
+    }
+    let path = "use crate::b::make;\n";
+    for lib in [
+        "#[cfg(x)]\nmod a;\nmod b;\nmod c;\n",
+        "mod a;\n#[cfg(x)]\nmod b;\nmod c;\n",
+    ] {
+        assert_eq!(certain(lib, path), [""; 0], "{lib}");
+    }
+}

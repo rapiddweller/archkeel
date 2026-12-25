@@ -27,6 +27,8 @@ def _explorer_page(scan: Any, profile: Path) -> Iterator[Any]:
         try:
             page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
             page.wait(READY, 60)
+            # The verdict strip has its own request. It can arrive after the map.
+            page.wait("document.querySelector('[data-verif-action=violations]') !== null")
             yield page
         finally:
             server.shutdown()
@@ -242,3 +244,25 @@ def test_closing_the_panel_restores_the_view_that_was_on_screen_when_it_opened(
             page.evaluate("document.querySelector('.verification-close-btn').click()")
             page.wait("!document.querySelector('#verification').open", timeout=10)
             page.wait(f"{transform} === {zoomed!r}", timeout=10)
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_closing_the_panel_leaves_a_later_focus_alone(release_core: Path, tmp_path: Path) -> None:
+    """The panel gives the focus back to its button. It must not take it from a newer choice."""
+    with _scan(release_core, tmp_path / "cache", _plants()) as scan:
+        with _explorer_page(scan, tmp_path / "profile") as page:
+            page.facet("imports")
+            edge = "document.querySelector('.react-flow__edge[role=button]')"
+            page.wait(f"{edge} !== null", timeout=20)
+            page.evaluate("document.querySelector('[data-verif-action=violations]').click()")
+            page.wait("document.querySelector('#verification').open", timeout=10)
+            # One task: the panel closes and the focus moves on before the next frame.
+            focused = page.evaluate(
+                "(async () => { document.querySelector('.verification-close-btn').click();"
+                "for (let i = 0; i < 20; i++) await Promise.resolve();"
+                "const returned = document.activeElement?.dataset.verifAction;"
+                f"const edge = {edge}; edge.focus();"
+                "await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));"
+                "return [returned, document.activeElement === edge]; })()"
+            )
+            assert focused == ["violations", True]

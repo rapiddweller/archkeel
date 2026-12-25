@@ -105,7 +105,9 @@ fn profile_crossings<'m>(
     evidence: &'m Graph,
 ) -> Vec<Crossing<'m>> {
     if let Some(doors) = evidence.written_doors() {
-        return crate::requires_written::crossings(model, doors);
+        let mut found = crate::requires_written::crossings(model, doors);
+        found.extend(undeclared(model, evidence));
+        return found;
     }
     if evidence.observed().analysis().written_sites_required {
         return Vec::new();
@@ -183,6 +185,28 @@ fn profile_crossings<'m>(
         });
     }
     found
+}
+
+/// The written imports that the graph holds in place of missing compiler facts. One is a violation
+/// when the source has no `requires` entry for the target: no other fact can supply the right. An
+/// entry leaves the import to the compiler, because only that binds the used item.
+fn undeclared<'m>(model: &'m Model, evidence: &'m Graph) -> impl Iterator<Item = Crossing<'m>> {
+    model
+        .observed_crossings()
+        .filter(|owned| {
+            owned.import.written_binding() == Some(true)
+                && crate::profiles::in_profile(model, evidence, owned.import.source_module())
+                && !(owned.source.requires().iter().flatten())
+                    .any(|entry| entry.component() == owned.target.label())
+        })
+        .map(|owned| Crossing {
+            import: owned.import,
+            source: owned.source,
+            target: owned.target,
+            permission: crate::crossing::Permission::Checked(Some(false)),
+            written_cause: None,
+            from_written_doors: true,
+        })
 }
 
 fn reexport_hop_granted(

@@ -447,6 +447,7 @@ fn module_record(
         relative_level: edge.level,
         reexport,
         module_level_import: !block,
+        written_binding: index.written_route(&module.module, reference, &edge.module),
         ..ImportData::statement()
     };
     let subjects = vec![module.module.clone(), edge.module.clone()];

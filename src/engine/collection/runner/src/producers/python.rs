@@ -167,18 +167,15 @@ impl Producer for Python {
     }
 
     fn collect(inputs: Self::Prepared, request: Request, explorer: bool) -> Production {
-        let (reply, navigation) = archkeel_python_collector::typed_reply_with_navigation(
+        let (mut reply, state, limits) = archkeel_python_collector::typed_reply_with_navigation(
             &request.python()?,
             explorer,
             &inputs.excluded,
             inputs.manifest.as_deref(),
             inputs.scope,
         )?;
-        Ok(Observations::new(
-            reply,
-            CollectionState::Complete,
-            navigation,
-        ))
+        reply.collection_mut().coverage.source_call_limitations = limits;
+        Ok(Observations::new(reply, CollectionState::Complete, state))
     }
 
     fn check(facts: &Facts, _: Option<Scan<'_>>) -> Result<(), ClaimFailure> {

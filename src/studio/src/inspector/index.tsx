@@ -7,6 +7,7 @@ import { AggregateDisclosure, Bundle } from "./Bundle.js";
 import { Edge } from "./Edge.js";
 import { ObservedSurface } from "./ObservedSurface.js";
 import { attributeCoverage, classifierLabel, enumMembers, isCallable, isTypeDefinition, visibilityLabel } from "./ObservedSurfaceModel.js";
+import { Callers } from "./Callers.js";
 import { Relations } from "./Relations.js";
 import { InterfaceAccesses, RelationshipReview } from "./RelationshipReview.js";
 import { SignatureType } from "./SignatureType.js";
@@ -113,7 +114,7 @@ export function Inspector({
       {revealError ? <p role="alert">{revealError}</p> : null}
       {definition ? pin && pin.item.id !== item.id
         ? <SourceComparison left={pin} right={{ snapshot: response.snapshot, item }} onClear={() => setPinned(null)}
-          parts={coverage?.parts} complete={complete} artifact={artifact} onOpenRelated={onOpenRelated} />
+          onOpenRelated={onOpenRelated} />
         : pin ? <p role="status">Location A is pinned. Select another definition to compare.{" "}
           <button type="button" onClick={() => setPinned(null)}>Clear comparison</button></p>
         : <button type="button" onClick={() => setPinned({ snapshot: response.snapshot, item })}>Compare with another location</button>
@@ -167,7 +168,7 @@ export function Inspector({
         {typeDefinition ? <>
           <p className="inspector-muted">Unknown: type uses are not published</p>
           <p>Owning module: <code>{item.module ?? "not published"}</code></p>
-        </> : <Relations item={item} kind="call" direction="in" title="Observed callers" {...relationProps} />}
+        </> : <Callers item={item} snapshot={response.snapshot} onOpenRelated={onOpenRelated} />}
       </section> : null}
       {!definition ? <section aria-label="Purpose"><h3>Purpose</h3>
         {item.kind === "component" && <p className="inspector-muted">Responsibilities describe design intent.

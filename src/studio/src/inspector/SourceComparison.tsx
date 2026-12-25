@@ -1,16 +1,14 @@
 import { useEffect, useState } from "react";
 import { fetchMapPage, fetchReview } from "../api/studio-api.js";
-import type { ArtifactKind, StudioCoverage, StudioItem } from "../model/studio-model.js";
-import { Relations } from "./Relations.js";
+import type { StudioItem } from "../model/studio-model.js";
+import { Callers } from "./Callers.js";
 import { Source } from "./Source.js";
 
 export interface SourceLocation { snapshot: string; item: StudioItem }
 
-interface Shared {
-  parts: StudioCoverage["parts"]; complete: boolean; artifact: ArtifactKind; onOpenRelated(id: string): void;
-}
+interface Shared { onOpenRelated(id: string): void }
 
-export function SourceComparison({ left, right, onClear, ...shared }: Shared & {
+export function SourceComparison({ left, right, onClear, onOpenRelated }: Shared & {
   left: SourceLocation; right: SourceLocation; onClear(): void;
 }) {
   return <section className="source-comparison" aria-label="Compare source locations">
@@ -18,8 +16,8 @@ export function SourceComparison({ left, right, onClear, ...shared }: Shared & {
     <p className="inspector-muted">Similar or identical text does not prove dual authority. Eval decides rule results.
       This view shows the published owner, operations, callers and source of each location.</p>
     <div className="source-comparison-columns">
-      <Column key={left.item.id} side="A" location={left} {...shared} />
-      <Column key={right.item.id} side="B" location={right} {...shared} />
+      <Column key={left.item.id} side="A" location={left} onOpenRelated={onOpenRelated} />
+      <Column key={right.item.id} side="B" location={right} onOpenRelated={onOpenRelated} />
     </div>
     <button type="button" onClick={onClear}>Clear comparison</button>
   </section>;
@@ -42,7 +40,7 @@ function useOwner({ snapshot, item }: SourceLocation): Owner {
   return owner;
 }
 
-function Column({ side, location, ...shared }: Shared & { side: string; location: SourceLocation }) {
+function Column({ side, location, onOpenRelated }: Shared & { side: string; location: SourceLocation }) {
   const { snapshot, item } = location;
   const owner = useOwner(location);
   const site = item.declaration_evidence?.[0];
@@ -60,7 +58,7 @@ function Column({ side, location, ...shared }: Shared & { side: string; location
     {owner === "unknown" && <p className="inspector-muted">Contract operations: Unknown without a known owner.</p>}
     <Source key={site?.reference ?? item.source} snapshot={snapshot} language={item.language}
       reference={site?.reference ?? item.source} path={site?.path} line={site?.line} autoOpen />
-    <Relations item={item} kind="call" direction="in" title="Observed callers" snapshot={snapshot} {...shared} />
+    <Callers item={item} snapshot={snapshot} onOpenRelated={onOpenRelated} />
   </article>;
 }
 

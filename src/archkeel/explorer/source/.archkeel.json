@@ -20,6 +20,7 @@
         {"name": "continued_definitions", "binding": "archkeel.explorer.source.call_paths:continued_definitions"},
         {"name": "inventory", "binding": "archkeel.explorer.source.call_paths:inventory"},
         {"name": "paths", "binding": "archkeel.explorer.source.call_paths:paths"},
+        {"name": "missing_name", "binding": "archkeel.explorer.source.collection_gaps:missing_name"},
         {"name": "compare", "binding": "archkeel.explorer.source.compare:compare"},
         {"name": "check_index_coverage", "binding": "archkeel.explorer.source.files:check_index_coverage"},
         {"name": "search_code", "binding": "archkeel.explorer.source.files:search_code"},

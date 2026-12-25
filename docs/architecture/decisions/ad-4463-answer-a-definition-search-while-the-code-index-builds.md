@@ -148,3 +148,50 @@ seconds. An edit in these two seconds was not seen: a search gave no hit and the
 queries; a warm query runs one `check-identity`, two queries run two; a cold query and its background
 build share one check; an edit during a build, during `change_impact` and during `compare_graphs` is
 refused.
+
+## Amendment 2026-12-25, Part C: Studio reads the callers from this index
+
+**Status.** Decided by the lead, 25 December 2026 (agent-owned entries).
+
+### Reason
+
+Studio read the callers of a function from its snapshot. The snapshot links written calls for
+Python only, so Studio and MCP gave different callers for the same function.
+
+### Decision
+
+1. For a function or a method, Studio reads **Observed callers** from the code index, through the
+   operations of `shell-code` that MCP uses. The old snapshot list stays for modules and components.
+2. The route `/api/v1/callers` is read-only. It takes an element ID, a cursor and a retry flag. It
+   refuses a path and a query text.
+3. The first click starts the build and does not wait. The page asks again until the index is
+   ready. Another click or tab uses the same build. A failed build stays failed until the user
+   selects **Load again**. The end of Studio stops the build and its core process.
+4. The index describes the files on disk, and the page describes its snapshot. The answer names
+   both. When they differ, the page says so. A cursor names its index and is refused for another one.
+5. The index must hold the ID with the qualified name and the kind that the page shows. Else the
+   answer is the reason `not_indexed` and no list. A Java or Kotlin ID holds a path and an offset, so
+   an edit in place can give it to another definition. A list without
+   rows says that this does not prove that no caller exists.
+6. Each call site shows only its own line of source. More lines show a neighbour function that is
+   no caller.
+
+### Rejected alternatives
+
+- A second call resolver in the snapshot: two owners of the same fact.
+- The first definition answer of this record as the source: it holds no callers.
+
+### Limits
+
+- A Java call links only by its written names ([AD-4465](ad-4465-publish-written-jvm-calls.md)). No
+  resolver reads Kotlin and Dart calls. Studio shows each call without a target as a possible caller.
+- The warnings can hold a gap that belongs to the callers of a caller.
+- For a definition that is no longer on disk, Studio says that the file changed or was deleted and
+  asks for a new scan. It no longer shows the callers of the snapshot.
+
+### Checks
+
+`tests/test_studio_callers.py`: Studio and MCP name the same callers for Python, Rust,
+TypeScript and Java; a Java name or owner that changed in place;
+an edit, a removed definition, two tabs, a refused cursor, a refused path; one build for repeated
+requests; a failed build and its retry; the end of Studio stops the build.

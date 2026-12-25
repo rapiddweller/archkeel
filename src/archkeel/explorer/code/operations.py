@@ -24,9 +24,11 @@ from ..records.rows import row_iter
 from ..snapshot.store import open_code_store
 from ..source.call_evidence import CallQuery, DefinitionQuery, read_calls, read_definitions
 from ..source.call_paths import inventory, paths
+from ..source.collection_gaps import missing_name
 from ..source.files import check_index_coverage, search_code
 from ..source.graph import GraphQuery, graph_schema, query_graph
 from ..source.impact_git import ImpactMode
+from .callers import excerpt_arguments, read_callers
 from .first_answer import IndexState, IndexStatus
 from .impact import open_code_index
 
@@ -170,6 +172,11 @@ class _CodeTools:
         scope "calls" and "tests" wait for the complete index ("complete"). Use "complete"
         for a snapshot, a total or a full file outline. Each query checks
         the inputs once, at freshness_checked_at; it does not show a later edit.
+        With "name_in_code_with_gaps" in gaps, no definition has exactly this name, but the
+        name is in code with a collection gap: name_at in coverage.collection_gaps gives the
+        place, and its reason what is not known there. It can be a definition, a use or
+        other text, for example a comment.
+        "last_part_in_code_with_gaps": Outer.Inner was not found, only Inner at last_part_at.
         """
         scope = SearchScope(scope)
         answer = SearchAnswer(answer)
@@ -181,6 +188,9 @@ class _CodeTools:
             found = read_definitions(db, request) if definitions else read_calls(db, calls)
             return {**found, "index_state": IndexState.COMPLETE}
 
+        def explain(db: sqlite3.Connection) -> tuple[Row, set[str]]:
+            return missing_name(db, self.index.project.path, request)
+
         def run() -> Row:
             check = self.index.check()
             if answer == SearchAnswer.FIRST and scope == SearchScope.DEFINITIONS:
@@ -189,9 +199,36 @@ class _CodeTools:
                 )
                 if early is not None:
                     return early
-            return self._live(check, search)
+            return self._live(check, search, explain if definitions else None)
 
         return self._page(("code_search", text, file, scope), run, cursor, limit)
+
+    def callers(self, symbol: str, page: Path, cursor: str, retry: bool) -> Row:
+        """List the direct call sites for Studio. Start a missing index and do not wait for it."""
+        with self._lock:
+            check = self.index.check()
+            status = self.index.first.start(check, retry)
+            answer: Row = {
+                "index_state": status["state"],
+                "error": status["error"],
+                "checked_at": check.checked_at,
+            }
+            if status["state"] != IndexState.COMPLETE:
+                return answer
+            pair = self.index.current(check)
+            root = self.index.project.path
+            with open_code_store(*pair) as db:
+                return answer | read_callers(
+                    db,
+                    symbol,
+                    self.index.handle(*pair),
+                    page,
+                    cursor,
+                    self._summary(db, pair),
+                    lambda reference: query(
+                        pair[0], root, "source", excerpt_arguments(reference), code_path=pair[1]
+                    ),
+                )
 
     def index_state(self) -> IndexStatus:
         """The state of the code index of this connection, for session_info."""
@@ -294,11 +331,20 @@ class _CodeTools:
         _, coverage, observed = self._inventory
         return deepcopy(coverage), observed
 
-    def _live(self, check: InputCheck, operation: Callable[[sqlite3.Connection], Row]) -> Row:
+    def _live(
+        self,
+        check: InputCheck,
+        operation: Callable[[sqlite3.Connection], Row],
+        explain: Callable[[sqlite3.Connection], tuple[Row, set[str]]] | None = None,
+    ) -> Row:
         base_path, code_path = self.index.current(check)
         with open_code_store(base_path, code_path) as db:
             result = operation(db)
             coverage, gaps = self._summary(db, (base_path, code_path))
+            if explain is not None:
+                limits, notes = explain(db)
+                coverage |= limits
+                gaps |= notes
             return {
                 "snapshot": self.index.handle(base_path, code_path),
                 "freshness_checked_at": check.checked_at,

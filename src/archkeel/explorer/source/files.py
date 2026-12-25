@@ -133,16 +133,22 @@ def _symbols(db: sqlite3.Connection, items: list[Row]) -> None:
             item["symbol"] = {"id": active[-1][4], "name": active[-1][5]}
 
 
-def read_snapshot_bytes(root: Path, path: str, digest: str | None) -> bytes | None:
-    """Read an admitted regular file verified against its recorded SHA-256 digest."""
+def read_snapshot_bytes(
+    root: Path, path: str, digest: str | None, limit: int = _SEARCH_BYTES
+) -> bytes | None:
+    """Read an admitted regular file verified against its recorded SHA-256 digest.
+
+    None for a file without a digest or with more than `limit` bytes.
+    """
     if not is_sha256_text(digest):
         return None
     file = source_path(root, path)
     info = file.lstat()
-    if info.st_size > _SEARCH_BYTES:
+    limit = min(limit, _SEARCH_BYTES)
+    if info.st_size > limit:
         return None
     with open_regular(file, info) as stream:
-        data = stream.read(_SEARCH_BYTES + 1)
+        data = stream.read(limit + 1)
     if hashlib.sha256(data).hexdigest() != digest:
         raise ValueError("source changed since scan")
     return data
