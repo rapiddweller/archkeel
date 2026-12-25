@@ -174,7 +174,8 @@ class _CodeTools:
         the inputs once, at freshness_checked_at; it does not show a later edit.
         With "name_in_code_with_gaps" in gaps, no definition has exactly this name, but the
         name is in code with a collection gap: name_at in coverage.collection_gaps gives the
-        place, and its reason what is not known there. It can be a definition, a use or a comment.
+        place, and its reason what is not known there. It can be a definition, a use or
+        other text, for example a comment.
         "last_part_in_code_with_gaps": Outer.Inner was not found, only Inner at last_part_at.
         """
         scope = SearchScope(scope)

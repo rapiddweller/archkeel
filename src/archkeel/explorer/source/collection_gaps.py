@@ -99,13 +99,15 @@ def missing_name(
 ) -> tuple[Row, set[str]]:
     """Explain a search without a definition of that name by the gaps that can hide it.
 
-    A hit states only that the name is in code with a gap. It can be a definition, a use or a
-    comment, and the reason of the gap says what the collector does not know there. The gap of an
-    unresolved import (`source_resolution_gap`) cannot hide a definition, so it is no hit.
+    A hit states only that the name is in code with a gap. It can be a definition, a use or
+    other text, for example a comment, and the reason of the gap says what the collector does not
+    know there. The gap of an unresolved import (`source_resolution_gap`) cannot hide a definition,
+    so it is no hit.
     A nested definition does not stand with its owner in the source: when `Outer.Inner` is in no
     gap as written, the answer shows the places of `Inner` and says that it searched only this part.
     """
-    if query.text and defines(db, query):
+    # Without a name and a file, there is nothing to search and no file to put first.
+    if (not query.text and not query.file) or (query.text and defines(db, query)):
         return {}, set()
     files = db.execute(
         "SELECT f.path, f.part, f.digest, f.reason, (SELECT max(coalesce(g.end_line, g.line) "
@@ -149,7 +151,8 @@ def missing_name(
             f"AND {_CAN_HIDE} AND (:all OR g.end_line>g.line "
             "OR g.line IN (SELECT value FROM json_each(:lines))) "
             "UNION ALL SELECT g.seq, 1, :last, json_extract(g.body,'$.id'), g.kind, g.reason "
-            "FROM code.code_file_gap g WHERE g.seq IN (SELECT value FROM json_each(:whole))",
+            "FROM code.code_file_gap g WHERE g.seq IN (SELECT value FROM json_each(:whole)) "
+            "ORDER BY 1",
             {
                 "path": path,
                 "part": part,

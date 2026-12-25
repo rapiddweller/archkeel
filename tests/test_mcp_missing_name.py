@@ -282,6 +282,18 @@ def test_the_outline_of_a_file_shows_its_own_gaps_first(release_core: Path, tmp_
     assert "Z.java" in str(first["reason"]), shown
 
 
+def test_a_search_without_a_name_and_a_file_reports_no_file_limit(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root, _ = project(tmp_path / "p", "java")
+    monkeypatch.setattr(collection_gaps, "_READ_FILES", 0)
+    assert "gap_files_not_searched" in search(release_core, root, "Lost")["gaps"]
+    answer = search(release_core, root, "")
+    assert "gap_files_not_searched" not in answer["gaps"]
+    assert "gap_files_not_searched" not in record_object(answer["coverage"])
+    assert record_object(answer["coverage"])["collection_gaps"]
+
+
 def test_the_byte_limits_state_what_is_left_out(
     release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
