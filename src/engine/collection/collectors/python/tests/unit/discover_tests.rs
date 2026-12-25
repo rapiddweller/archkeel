@@ -120,6 +120,28 @@ fn a_dangling_link_under_pycache_is_not_selected() {
 
 #[cfg(unix)]
 #[test]
+fn a_dangling_link_to_a_stub_or_compiled_module_is_foreign() {
+    let tree = Tree::new(&[("src/a.py", "")]);
+    let src = std::path::Path::new(&tree.path()).join("src");
+    for name in ["a.pyi", "b.pyi", "c.pyw", "d.so", "e.pyd", "f.pyc", "g.md"] {
+        std::os::unix::fs::symlink("missing", src.join(name)).unwrap();
+    }
+    let mut source_tree = SourceTree::new(&tree.path());
+    let found = scope(&mut source_tree, &["src".to_owned()], false, &[], false);
+    assert_eq!(found.selected, ["src/a.py"]);
+    // `a.pyi` is beside its source (AD-472).
+    let foreign = [
+        "src/b.pyi",
+        "src/c.pyw",
+        "src/d.so",
+        "src/e.pyd",
+        "src/f.pyc",
+    ];
+    assert_eq!(found.foreign, foreign);
+}
+
+#[cfg(unix)]
+#[test]
 fn a_link_to_a_test_source_is_a_test_source() {
     let tree = Tree::new(&[("src/real/test_a.py", "")]);
     let src = std::path::Path::new(&tree.path()).join("src");
