@@ -59,7 +59,8 @@ Each other written import stays without a verdict. A `requires` entry leaves the
 compiler, because only the compiler binds the used item. `interface_boundary` stays UNKNOWN for the
 same reason. A private `use` in a parent module gives the parent, as the compiler does (#3121).
 
-`tests/test_cli_native_rust_written_fail.py` holds the counter-examples.
+`tests/test_cli_native_rust_written_fail.py` holds the counter-examples. `tests/test_cli_native_rust_one_path.py`
+shows the same FAIL site with and without the permission.
 
 ## Context
 
@@ -79,7 +80,8 @@ evidence a scan collects.
 1. **The contract derives the evidence.** The rules decide whether the scan needs compiler facts. No key and no
    premise asks for them.
 2. **The operator controls only the permission to run the compiler** (`ARCHKEEL_ALLOW_BUILD=1`, AD-1130).
-3. **Without the permission no compiler runs.** Each rule that needs compiler facts is UNKNOWN. Its hold names the
+3. **Without the permission no compiler runs.** Each rule that needs compiler facts is UNKNOWN, except for a written
+   violation inside one crate (section "Written imports without compiler facts"). Its hold names the
    cause (`operator_not_allowed`, text "type reach not allowed by the operator"). The run is a verdict with this
    hold, not a refusal. Rules that need no compiler facts are decided as before.
 4. **The collector produces the requested facts and coverage.** `RustPlan` has one mode: `bind(requirements)` sets
@@ -119,7 +121,8 @@ definition cannot prove the absence of a public re-export.
   without evidence: Eval still holds a rule on missing coverage and on an incomplete compiler inventory.
 - A proven violation stays a FAIL with its site. A declared premise without approval still holds the rule beside it
   (the flat control).
-- Without the permission no receipt exists, so each rule that needs facts is UNKNOWN. This replaces a refusal
+- Without the permission no receipt exists, so each rule that needs facts is UNKNOWN, or FAIL for a written violation
+  inside one crate (#3118). This replaces a refusal
   (no verdict) with a verdict that is UNKNOWN: equal or stronger, never PASS.
 - The one expectation that moved from UNKNOWN to PASS is a clean crate in a scan that has the facts. Before, the
   legacy mode without the premise did not request the coverage. Now the coverage is requested and complete, and the
