@@ -243,3 +243,32 @@ fn a_member_states_its_written_parameters_and_a_type_its_written_supertypes() {
         ]
     );
 }
+
+/// Each reported callable with the source text up to its end.
+fn callables(source: &str) -> Vec<&str> {
+    declarations(source)
+        .unwrap()
+        .into_iter()
+        .filter_map(|item| match item {
+            Item::Method { name, end, .. } | Item::Constructor { name, end, .. } => {
+                Some(&source[name.start..end])
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_callable_ends_after_its_body() {
+    let source =
+        "class A {\n A() {\n f();\n }\n void m() {\n new Object() { void n() {\n } };\n }\n}\n\
+        interface I {\n void f();\n}\n";
+    assert_eq!(
+        callables(source),
+        [
+            "A() {\n f();\n }",
+            "m() {\n new Object() { void n() {\n } };\n }",
+            "f();",
+        ]
+    );
+}

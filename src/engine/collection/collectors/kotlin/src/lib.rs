@@ -356,18 +356,21 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
             Declaration::Enum => ClassKind::Enum,
             Declaration::Function | Declaration::Constructor => {
                 let constructor = kind == Declaration::Constructor;
+                let end = site.span.end;
                 result.push(match owner {
                     Some(owner) if constructor => Item::Constructor {
                         name,
                         owner,
+                        end,
                         parameters: None,
                     },
                     Some(owner) => Item::Method {
                         name,
                         owner,
+                        end,
                         parameters: None,
                     },
-                    None if top && !constructor => Item::Function(name),
+                    None if top && !constructor => Item::Function { name, end },
                     _ => Item::Gap(name),
                 });
                 continue;

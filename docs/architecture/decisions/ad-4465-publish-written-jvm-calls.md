@@ -177,3 +177,25 @@ fall. Cost against main, 3 alternating rounds: the code index takes 1.219 -> 1.2
 and 1.123 -> 1.197 s on `rd-lib-common`. The code store grows by 3.1 MB and 3.9 MB. The Base store
 does not change. A name that can hide a type is read from its declaring node: a parent lookup
 in the grammar searches from the root and cost 0.3 s on jsoup.
+
+## Amendment: record the end of each callable
+
+**Status.** Proposed. The review of the pull request decides.
+
+**Reason.** `change_impact` compares the changed lines with the lines of each definition. A Java or
+Kotlin definition held only the line of its name. So an edit inside a method named no method, and the
+answer was "file modified".
+
+**Decision.** The Java and Kotlin collectors report the offset after each method, constructor and
+top-level function. The inventory writes its line into the existing field `body_end_line`, as the
+TypeScript and Rust collectors do. A callable on one line keeps the field empty.
+
+- The store format does not change. The value of the field in the Base store and in the code store
+  changes. No rule reads the field, so no verdict changes.
+- A line inside a local or anonymous type belongs to the method around it.
+- Limit: a definition starts at the line of its name. An edit of an annotation or a modifier on a
+  line before the name stays `changes_outside_recorded_definitions`.
+- Limit: a field, a property and an initializer block have no definition of their own.
+
+**Checks.** `tests/test_cli_jvm_written_calls.py`: an edit inside a body names its method, and for
+Java also its caller. The unit tests of both collectors compare the source text up to each end.
