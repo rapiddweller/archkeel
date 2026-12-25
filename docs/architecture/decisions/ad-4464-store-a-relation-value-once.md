@@ -1,6 +1,8 @@
 # AD-4464 Store a relation value once
 
-**Status.** Proposal for owner review. Raises the store format to 35.
+**Status.** Accepted by the owner on 25 December 2026. Raises the store format to 35.
+The owner also accepted the contract change: it only deletes the `code_navigation` row type,
+its field and the member right of the report crate on it, which was an architect decision.
 
 ## Reason
 
@@ -25,3 +27,8 @@ That gives a second source of truth.
 
 Readers give the same answers on stores of format 34 and 35 of one repository.
 An old store has another format number, so the Explorer builds it again.
+
+The `body` of format 34 set `resolution` to `declared` when a row had none. The column has the
+same value: the Base projection sets `declared` for `requires` and `interface` rows, and every
+other section carries a typed resolution (calls and source calls set it, `Import` and `Edge`
+have a required `resolution` field). So a reader that takes the column gets the same value.
