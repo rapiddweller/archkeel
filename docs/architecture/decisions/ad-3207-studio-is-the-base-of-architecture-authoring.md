@@ -225,4 +225,4 @@ itself. Verified with the installed wheel on a Rust fixture:
 | with `ARCHKEEL_ALLOW_BUILD=1` and `cargo` on `PATH` | PASS, exit 0 |
 
 The tests `tests/test_cli_native_rust_one_path.py::test_without_the_permission_the_rule_is_unknown_with_its_cause`
-and `::test_mutation_3_with_the_permission_the_rule_is_decided` hold this control.
+and `::test_mutation_4_with_the_permission_the_rule_is_decided` hold this control.

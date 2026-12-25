@@ -194,6 +194,14 @@ impl Graph {
     }
 }
 
+/// The written imports that each build compiles as they stand. They can show a violation. The
+/// missing compiler inventory still holds each rule, so they give no PASS.
+fn written_imports(facts: &Facts, analysis: AnalysisCapabilities) -> Vec<Import> {
+    let mut found = imports::split(facts, analysis.target_marks, std::iter::empty()).imports;
+    found.retain(|import| import.written_binding() == Some(true));
+    found
+}
+
 fn import_inputs(
     facts: &Facts,
     analysis: AnalysisCapabilities,
@@ -202,9 +210,14 @@ fn import_inputs(
 ) -> (imports::Split, Option<Vec<std::ops::Range<usize>>>) {
     let (mut split, ranges) = if analysis.written_sites_required {
         let mut split = imports::Split::default();
-        let ranges = doors
-            .map(|doors| doors.project(facts, &mut split.imports))
-            .unwrap_or_default();
+        let ranges = match doors {
+            Some(doors) if doors.configurations().next().is_none() => {
+                split.imports = written_imports(facts, analysis);
+                std::iter::once(0..split.imports.len()).collect()
+            }
+            Some(doors) => doors.project(facts, &mut split.imports),
+            None => Vec::new(),
+        };
         (split, Some(ranges))
     } else {
         let declared = trojan_horses.applied().iter().map(|item| item.gap.as_str());

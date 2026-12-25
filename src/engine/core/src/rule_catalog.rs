@@ -32,7 +32,7 @@ impl Catalog {
                         Some(format!("{name} without target_symbol"))
                     }
                     RuleSupport::CompilerFactsRequired => {
-                        Some(format!("{name} with compiler facts configured"))
+                        Some(format!("{name} PASS only with compiler facts"))
                     }
                 })
                 .collect::<Vec<_>>();
