@@ -156,4 +156,15 @@ The call record stays unresolved and changes no verdict. The link is a navigatio
   A link never crosses parts.
 
 **Acceptance.** javac resolves each call of the production sources; every link must name the
-declaration that javac names. The cost and the counts follow below.
+declaration that javac names.
+
+| Project | Linked production sites | Right pairs | Wrong | Not judged |
+|---|---|---|---|---|
+| jsoup `5e3c284` | 280 | 245 | 0 | 0 |
+| `rd-lib-common` `9aa5de8` | 1,081 | 966 | 0 | 0 |
+
+On jsoup most import sites are still unresolved here: a raw escape in a test file hides its package
+(AD-4461). Cost against main, 3 alternating rounds: the code index takes 1.219 -> 1.264 s on jsoup
+and 1.123 -> 1.197 s on `rd-lib-common`. The code store grows by 3.1 MB and 3.9 MB. The Base store
+does not change. A name that can hide a type is read from its declaring node: a parent lookup
+in the grammar searches from the root and cost 0.3 s on jsoup.
