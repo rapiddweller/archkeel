@@ -239,6 +239,9 @@ fn a_replaced_body_supplies_no_caller() {
         "    @property\n    def value(self): pass\n    @value.setter\n    def value(self, new): step()\n    @value.setter\n    def value(self, new): pass\n",
         "    @property\n    def value(self): step()\n    @other.setter\n    def value(self, new): pass\n",
         "    @property\n    def value(self): step()\n    @value.setter\n    @wrap\n    def value(self, new): pass\n",
+        "    @property\n    def value(self): step()\n    @setter\n    def value(self, new): step()\n",
+        "    @property\n    def value(self): step()\n    @deleter\n    def value(self): step()\n",
+        "    @value.property\n    def value(self): step()\n    @value.setter\n    def value(self, new): step()\n",
         "    @property\n    def value(self): step()\n    @value.setter\n    def value(self, new): pass\n    value = other\n",
         "    property = other\n    @property\n    def value(self): step()\n    @value.setter\n    def value(self, new): pass\n",
     ] {

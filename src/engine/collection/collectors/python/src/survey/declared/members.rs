@@ -290,9 +290,9 @@ fn accessor(node: &StmtFunctionDef) -> Option<&str> {
         return None;
     };
     match &decorator.expression {
-        Expr::Name(word) => Some(word.id.as_str()),
+        Expr::Name(word) => Some(word.id.as_str()).filter(|word| *word == "property"),
         Expr::Attribute(attr) if plain_name(&attr.value) == Some(node.name.as_str()) => {
-            Some(attr.attr.as_str())
+            Some(attr.attr.as_str()).filter(|word| *word != "property")
         }
         _ => None,
     }
