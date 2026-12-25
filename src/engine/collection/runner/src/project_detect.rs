@@ -15,7 +15,7 @@ use crate::producers::{detect, registered};
 use crate::refusal::{no_single_project, ProjectFailure, Refusal, RefusalKind};
 use crate::repository::ContractDirectories;
 use archkeel_facts::envelope::Profile;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Detect whether `base_dir` holds a single unambiguous standalone project manifest and return
 /// its repository-relative owned source roots (`None` when no standalone project is present).
@@ -219,18 +219,19 @@ pub(super) fn discovery_projects(
     failures: &mut Vec<ProjectFailure>,
 ) -> Result<Vec<(String, String, DeclaredScan)>, Refusal> {
     let detectors = detectors();
-    let paths: Vec<_> = detectors
+    let names: BTreeSet<&str> = detectors
         .iter()
         .flat_map(|&profile| registered(profile).manifests)
-        .map(|name| format!("**/{name}"))
+        .copied()
         .collect();
-    let names = crate::git::project_files(files.root().path(), &paths)?;
+    let listing = files.listing()?;
     let mut dirs: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-    for path in names.iter().map(String::as_str) {
+    for path in listing.paths().iter().map(String::as_str) {
         let (dir, manifest) = path.rsplit_once('/').unwrap_or((".", path));
-        if !dir
-            .split('/')
-            .any(|name| IGNORED_DIRS.contains(&name) || name == "fixtures")
+        if names.contains(manifest)
+            && !dir
+                .split('/')
+                .any(|name| IGNORED_DIRS.contains(&name) || name == "fixtures")
         {
             dirs.entry(dir).or_default().push(manifest);
         }

@@ -116,6 +116,11 @@ impl<'a> ProjectTree<'a> {
         self.root
     }
 
+    /// The one Git listing of the run, if Git gave no warning.
+    pub(crate) fn listing(&self) -> Result<GitListing, Refusal> {
+        self.listing.for_projects()
+    }
+
     /// A refused link, or a link to a path that the inventory does not list, is an error and not
     /// an absent file: the target can decide the detection (D1).
     fn checked(&self, path: &str, found: bool) -> Result<bool, Refusal> {
