@@ -4,7 +4,6 @@
 
 //! Receiver class mutation and runtime-hook checks for `ty` navigation (`AD-4408`).
 
-use std::cell::LazyCell;
 use std::collections::{HashMap, HashSet};
 
 use archkeel_facts::{Record, SymbolFact};
@@ -163,8 +162,6 @@ fn is_staticmethod(func: &StmtFunctionDef) -> bool {
 pub(super) struct Decls<'a> {
     pub(super) name_spans: HashMap<String, (usize, usize)>,
     pub(super) decl_spans: HashSet<SpanKey<'a>>,
-    /// The name offset of the only decorator of a function that one statement binds.
-    pub(super) sole_decorators: HashMap<SpanKey<'a>, u32>,
     pub(super) class_nodes: HashMap<SpanKey<'a>, &'a StmtClassDef>,
     pub(super) self_params: HashMap<SpanKey<'a>, SpanKey<'a>>,
 }
@@ -174,7 +171,6 @@ impl<'a> Decls<'a> {
         let mut decls = Self {
             name_spans: HashMap::new(),
             decl_spans: HashSet::new(),
-            sole_decorators: HashMap::new(),
             class_nodes: HashMap::new(),
             self_params: HashMap::new(),
         };
@@ -185,19 +181,14 @@ impl<'a> Decls<'a> {
     }
 
     fn walk(&mut self, module: &'a Module, body: &'a [Stmt], enclosing_class: Option<SpanKey<'a>>) {
-        let bound = LazyCell::new(|| Bound::of(body));
         for stmt in body {
             match stmt {
                 Stmt::FunctionDef(func) => {
                     let ev = module.evidence_id(&Def::Function(func).range(module.text()));
                     let span = (func.name.start().to_usize(), func.name.end().to_usize());
                     self.name_spans.insert(ev, span);
-                    let key = (module.rel.as_str(), span.0, span.1);
-                    self.decl_spans.insert(key);
-                    let decorator = sole_decorator(func)
-                        .filter(|_| bound.sole(func.name.as_str(), stmt.start()));
-                    self.sole_decorators
-                        .extend(decorator.map(|offset| (key, offset)));
+                    self.decl_spans
+                        .insert((module.rel.as_str(), span.0, span.1));
                     record_self_param(
                         module.rel.as_str(),
                         func,
@@ -218,18 +209,6 @@ impl<'a> Decls<'a> {
             }
         }
     }
-}
-
-fn sole_decorator(func: &StmtFunctionDef) -> Option<u32> {
-    let [decorator] = func.decorator_list.as_slice() else {
-        return None;
-    };
-    let name = match &decorator.expression {
-        Expr::Name(name) => name.start(),
-        Expr::Attribute(attr) => attr.attr.start(),
-        _ => return None,
-    };
-    u32::try_from(name.to_usize()).ok()
 }
 
 fn record_self_param<'a>(

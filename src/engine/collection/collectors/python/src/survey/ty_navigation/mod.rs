@@ -5,6 +5,7 @@
 //! In-process `ty` call-navigation adapter isolated behind `EXTERNAL-TY-*` (AD-4408).
 
 mod checks;
+mod decorators;
 mod sites;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -16,7 +17,6 @@ use archkeel_facts::pyminor::PyMinor;
 use archkeel_facts::vocab::Status;
 use archkeel_facts::{CallFact, FactData, Record, SymbolFact};
 use ruff_db::files::{system_path_to_file, File};
-use ruff_db::source::source_text;
 use ruff_db::system::{
     InMemorySystem, MemoryFileSystem, SystemPath, SystemPathBuf, WritableSystem,
 };
@@ -32,8 +32,6 @@ use sites::{call_sites, ReceiverKind, ReceiverSite};
 
 /// Pinned `ty` producer identifier (`ty` 1.5.0 / `ruff` `650cd513d4cb`).
 pub(crate) const PRODUCER: &str = "ty 650cd513d4cb3f50c2694b68a895e2a5e86854f1";
-/// The `contextlib` declarations that `ty` contains.
-const CONTEXTLIB: &str = "stdlib/contextlib.pyi";
 const VIRTUAL_ROOT: &str = "/repo";
 const VIRTUAL_CONFIG: &str = "/repo/.archkeel-ty.toml";
 
@@ -84,12 +82,13 @@ pub(super) fn collect(
     let decls = Decls::collect(modules);
     let mut symbol_index = build_symbol_index(symbols.base, evidence, &decls.name_spans);
     let decorated = build_symbol_index(symbols.code, evidence, &decls.name_spans);
-    symbol_index.extend(decorated.into_iter().filter(|(span, _)| {
-        decls
-            .sole_decorators
-            .get(span)
-            .is_some_and(|&offset| keeps_body(&db, span.0, offset))
-    }));
+    let root = SystemPath::new(VIRTUAL_ROOT);
+    let written = decorators::written_bodies((&db, root), modules, &decls.class_nodes, &decorated);
+    symbol_index.extend(
+        decorated
+            .into_iter()
+            .filter(|(span, _)| written.contains(span)),
+    );
     let class_checks = ClassChecks::build(
         symbols.base,
         &symbol_index,
@@ -99,7 +98,7 @@ pub(super) fn collect(
     let proven = proven_direct_calls(index);
     let ctx = CollectContext {
         db: &db,
-        root: SystemPath::new(VIRTUAL_ROOT),
+        root,
         symbol_index: &symbol_index,
         decl_spans: &decls.decl_spans,
         class_checks: &class_checks,
@@ -115,26 +114,6 @@ pub(super) fn collect(
         .sort_by(|a, b| (&a.call_id, &a.declaration_id).cmp(&(&b.call_id, &b.declaration_id)));
     candidates.dedup_by(|a, b| a.call_id == b.call_id && a.declaration_id == b.declaration_id);
     (candidates, complete)
-}
-
-/// True when each declaration of the decorator is a `contextlib` one that runs the written body.
-fn keeps_body(db: &ProjectDatabase, rel: &str, decorator: u32) -> bool {
-    let Ok(file) = system_path_to_file(db, SystemPath::new(VIRTUAL_ROOT).join(rel)) else {
-        return false;
-    };
-    let Some(found) = goto_definition(db, db.program_file(file), TyTextSize::new(decorator)) else {
-        return false;
-    };
-    let mut targets = found.value.into_iter().peekable();
-    targets.peek().is_some()
-        && targets.all(|target| {
-            let path = target.file().path(db).as_vendored_path();
-            path.is_some_and(|path| path.as_str() == CONTEXTLIB)
-                && matches!(
-                    &source_text(db, target.file())[target.focus_range()],
-                    "contextmanager" | "asynccontextmanager"
-                )
-        })
 }
 
 struct CollectContext<'a> {
