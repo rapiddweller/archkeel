@@ -31,9 +31,7 @@ fn a_class_that_does_not_replace_the_name_links_both_call_forms() {
         "    def __setattr__(self, name, value): pass\n",
         "    def __setstate__(self, state):\n        for k, v in state.items(): setattr(self, k, v)\n",
         "    def __init__(self, state):\n        for k, v in state.items(): setattr(self, k, v)\n",
-        "    def __init__(self, other): other.run = self\n",
         "    def __init__(self): self.walk = 1\n",
-        "    @staticmethod\n    def fill(other): other.run = 1\n",
     ] {
         assert_eq!(links(members), ["self.run", "x.run"], "{members}");
     }
@@ -54,6 +52,11 @@ fn a_written_replacement_leaves_both_call_forms_open() {
         "    __class__ = property(print)\n",
         "    run = print\n",
         "    @staticmethod\n    def swap(other): Box.run = other\n",
+        "    def __init__(self, other): other.run = self\n",
+        "    def swap(self, other): self.__dict__[\"run\"] = other\n",
+        "    def swap(self, other): object.__setattr__(self, \"run\", other)\n",
+        "    def swap(self, other): type(self).run = other\n",
+        "    def swap(self, other):\n        me = self\n        me.run = other\n",
     ] {
         assert!(links(members).is_empty(), "{members}");
     }
@@ -268,4 +271,73 @@ fn a_project_name_never_mixes_with_a_name_of_the_question_file() {
             "pkg.c0.c0.run",
         ]
     );
+}
+
+/// Two classes with `run`, and a subclass of the first one that has its own `run`.
+const CLASSES: &str = "class Other:
+    def run(self): pass
+class Base:
+    def run(self): pass
+class Sub(Base):
+    def run(self): pass
+";
+
+#[test]
+fn the_type_at_the_call_decides_and_not_the_class_of_the_method() {
+    for (method, links) in [
+        ("def use(self: Other): self.run()", vec!["Other.run"]),
+        ("def use(self: \"Other\"): self.run()", vec!["Other.run"]),
+        (
+            "def use(self):\n        if isinstance(self, Sub): self.run()",
+            vec!["Sub.run"],
+        ),
+        ("def use(self): self.run()", vec!["Base.run"]),
+        (
+            "def use(self):\n        if hasattr(self, \"x\"): return\n        self.run()\n    def fill(self): self.x = 1",
+            vec!["Base.run"],
+        ),
+    ] {
+        let found = own_links(&format!("{CLASSES}class Box(Base):\n    {method}\n"));
+        let runs = found.iter().filter_map(|link| link.strip_prefix("self.run -> "));
+        assert_eq!(runs.collect::<Vec<_>>(), links, "{method}");
+    }
+}
+
+#[test]
+fn a_narrowed_receiver_in_a_dead_branch_stays_open() {
+    let found = own_links(&format!(
+        "{CLASSES}class Box(Base):
+    def use(self):
+        if hasattr(self, \"x\"): return
+        if isinstance(self, Sub): self.run()
+    def fill(self): self.x = 1
+"
+    ));
+    assert!(found.is_empty(), "{found:?}");
+}
+
+#[test]
+fn an_object_that_the_call_makes_stays_open_if_its_class_writes_new() {
+    for (members, links) in [
+        ("", vec!["Box().run -> Box.run"]),
+        ("    def __new__(cls): return Other()\n", vec![]),
+    ] {
+        let mut found = own_links(&format!(
+            "{CLASSES}class Box:\n    def run(self): pass\n{members}def use(): Box().run()\n"
+        ));
+        found.retain(|link| link.starts_with("Box().run"));
+        assert_eq!(found, links, "{members}");
+    }
+}
+
+#[test]
+fn a_second_binding_of_the_name_in_the_class_never_stops_the_scan() {
+    for members in [
+        "    run = stop\n",
+        "    walk = stop\n    def go(self): self.walk()\n",
+    ] {
+        own_links(&format!(
+            "class Box:\n    def run(self): pass\n    def stop(self): pass\n{members}    def use(self): self.run()\n"
+        ));
+    }
 }

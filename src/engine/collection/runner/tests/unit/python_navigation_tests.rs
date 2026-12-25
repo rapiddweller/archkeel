@@ -7,6 +7,7 @@
 use super::*;
 use archkeel_facts::envelope::CollectionState;
 use archkeel_facts::request::Request;
+use archkeel_facts::FactData;
 use archkeel_source::ReadScope;
 
 pub(super) fn navigate(request: &Request, scope: ReadScope) -> (Reply, CollectionState) {
@@ -393,5 +394,49 @@ fn a_same_named_method_in_another_class_is_not_the_binding() {
     assert_eq!(
         crate::run::check(&forged.facts).err().as_deref(),
         Some("invalid source navigation binding: src/app/service.py:3: `self.draw` to `app.service.A.draw`")
+    );
+}
+
+#[test]
+fn a_receiver_call_cannot_borrow_another_method_of_the_same_class() {
+    let tree = Tree::new(&[(
+        "src/app/service.py",
+        "class A:\n    def draw(self): pass\n    def erase(self): pass\n    def run(self): self.draw()\n",
+    )]);
+    let request: Request = serde_json::from_str(&request(&tree)).unwrap();
+    let (original, _) = navigate(&request, tree.scope());
+    let candidates = &original.facts.source_call_candidates;
+    let draw = candidates
+        .iter()
+        .position(|candidate| candidate.target == "app.service.A.draw")
+        .unwrap();
+    let erase = original
+        .facts
+        .sections
+        .iter()
+        .filter_map(|section| match section {
+            archkeel_facts::Section::Symbols(rows) => Some(rows),
+            _ => None,
+        })
+        .flatten()
+        .find(|row| row.payload().fields().qualified_name == Some("app.service.A.erase"))
+        .unwrap();
+    let declaration_evidence = erase.evidence_ids[0].clone();
+    assert!(crate::run::check(&original.facts).is_ok());
+    let mut forged = original.clone();
+    forged.facts.source_call_candidates[draw].target = "app.service.A.erase".to_owned();
+    forged.facts.source_call_candidates[draw].declaration_id = erase.fact_id().clone();
+    forged.facts.source_call_candidates[draw].declaration_evidence = declaration_evidence;
+    assert!(archkeel_admission::ingest_typed(forged.clone()).is_ok());
+    assert_eq!(
+        crate::run::check(&forged.facts).err().as_deref(),
+        Some("invalid source navigation binding: src/app/service.py:4: `self.draw` to `app.service.A.erase`")
+    );
+    let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
+    serde_json::to_writer(&mut encoder, &forged).unwrap();
+    let saved = archkeel_admission::ingest_reply(&encoder.finish().unwrap(), 1 << 20).unwrap();
+    assert_eq!(
+        crate::run::check(saved.facts()).err().as_deref(),
+        Some("invalid source navigation binding: src/app/service.py:4: `self.draw` to `app.service.A.erase`")
     );
 }
