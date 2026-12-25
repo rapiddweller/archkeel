@@ -108,7 +108,8 @@ export function useVerificationDrawerFocus(input: {
       if (targetEl?.isConnected) {
         targetEl.focus();
         requestAnimationFrame(() => {
-          if (targetEl.isConnected && document.activeElement !== targetEl) targetEl.focus();
+          // The user can move on before this frame. Only a lost focus goes back.
+          if (targetEl.isConnected && document.activeElement === document.body) targetEl.focus();
         });
       }
     }
