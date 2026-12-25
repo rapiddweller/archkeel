@@ -15,6 +15,7 @@ import {
 } from "./studio-api-records.js";
 import { decodeCanonicalFindingsPage, decodeFindingDetail, decodeGroupedFindingsPage } from "./studio-api-review.js";
 import { isLaterVerificationPage, isVerificationPage, joinRowParts } from "./studio-api-verification.js";
+export { fetchCallers, type CallerList, type CallerSite } from "./studio-api-callers.js";
 export { draftContract, EditRejected, isEditAnswer, readContract, readContractRevision, rescanViews, sendEdit, type DraftPlan } from "./studio-api-contract.js";
 export { fetchReview, type ReviewQueryArgs } from "./studio-api-review.js";
 import type { Located, VerificationFinding, VerificationPage } from "../model/verification-model.js";

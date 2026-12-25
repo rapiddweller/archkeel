@@ -31,6 +31,7 @@ from ..snapshot.core_explorer_identity import FingerprintResult
 from ..snapshot.runs import Run
 from ..stories.agent import create_story
 from ..stories.library import list_stories, read_story
+from .callers import ReadCallers, callers_response
 from .instance import IDENTITY_PATH, SHUTDOWN_PATH, TOKEN_HEADER, identity, token_ok
 
 _COMPARISON = "comparison"
@@ -47,7 +48,7 @@ _ROUTES = {
 _OPERATIONS = frozenset(
     (
         "overview atlas engineering_review children search relations evidence source story map "
-        "rules findings verdict verify unknowns limitations windows proposals verification"
+        "callers rules findings verdict verify unknowns limitations windows proposals verification"
     ).split()
 ) | {_COMPARISON}
 _CSP = (
@@ -79,6 +80,7 @@ class _ExplorerState(SnapshotSession):
         token: str | None = None,
         reasons: dict[Path, str] | None = None,
     ) -> None:
+        self.callers: ReadCallers | None = None  # set by a live launch
         self.token = token  # the secret of `--restart`; None when the Studio is not recorded
         super().__init__(path, reasons)
         self.root = root
@@ -456,6 +458,8 @@ def query_response(
     state: _ExplorerState, operation: str, arguments: dict[str, object]
 ) -> dict[str, object] | None:
     """Select the requested run and attach its HTTP history fields to the shared page."""
+    if operation == "callers":
+        return callers_response(state.callers, state.confirm, state.snapshot, arguments)
     if operation == _COMPARISON:
         if arguments:
             raise ValueError("comparison takes no arguments")

@@ -77,6 +77,12 @@
       "constants": ["AUTHORIZATION", "CONTRACT_FILE", "INITIAL_REVISION", "MAX_EDIT_BYTES", "OUTCOME_TABLE"]
     },
     {
+      "component": "shell-code",
+      "rationale": "Give Studio the callers of the code index that MCP reads, and stop its build when Studio ends.",
+      "decided_by": "agent",
+      "through": ["analysis.open_code_tools"]
+    },
+    {
       "component": "shell-draft",
       "rationale": "Use the one draft plan and its writer for `archkeel init`.",
       "decided_by": "agent",

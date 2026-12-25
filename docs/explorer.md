@@ -143,7 +143,7 @@ each individual Eval rule. Load more rows when the current snapshot is partial.
 
 | Question IDs | Where to investigate |
 | --- | --- |
-| Q01, Q02, Q08, Q22 | In **Explore**, search for a definition and choose **Compare with another location**. Then select a second definition in the same snapshot. The Inspector shows the source, owner component, declared operations and observed callers of both side by side. Similar text alone does not prove dual authority. **Verification** keeps the comparison of two saved runs and their coverage changes. |
+| Q01, Q02, Q08, Q22 | In **Explore**, search for a definition and choose **Compare with another location**. Then select a second definition in the same snapshot. The Inspector shows the source, owner component, declared operations and observed callers of both side by side. The callers come from the code index of the files on disk, not from the snapshot, and the page says when the two differ. Similar text alone does not prove dual authority. **Verification** keeps the comparison of two saved runs and their coverage changes. |
 | Q03, Q05, Q13, Q14, Q17, Q18 | **Scenarios → Transitions** shows checked calls, claims and missing links. Search for a condition or filter repeated names. Verify execution counts separately. |
 | Q04, Q06, Q07 | **Atlas → Fingerprint** or **Skyline** ranks files by import targets and owners by declared interfaces. A large count alone cannot identify dead code or duplicate work. |
 | Q09, Q15, Q16, Q19 | **Architecture** and **Dependencies** show consumers in rows and providers in columns. Choose a pair for grants, access evidence and findings. Blank cells have no published count. |

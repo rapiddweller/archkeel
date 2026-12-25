@@ -10,6 +10,7 @@ import os
 import subprocess
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from pathlib import Path
 
 import pytest
@@ -17,6 +18,9 @@ from explorer_support import Browser, browser
 from studio_dataset import READY
 from test_explorer_review_query import node, scan_repo
 
+from archkeel.exchange.core_binding import ProjectRoot
+from archkeel.exchange.core_json import CoreError
+from archkeel.explorer.code.operations import open_code_tools
 from archkeel.explorer.http.server import _ExplorerServer
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
@@ -109,11 +113,26 @@ def _compare(
     root = tmp_path / "repo"
     _write_repo(root, *texts)
     snap, fingerprint = scan_repo(root, tmp_path / "cache", release_core, monkeypatch)
+    scanned = fingerprint()
+    assert scanned is not None
+
+    def confirm() -> None:
+        current = fingerprint()
+        if current is None or current[0] != scanned[0]:
+            raise CoreError("the project changed after the scan")
+
     if remove:
         (root / remove).unlink()
     name = "within_limit" if "within_limit" in texts[0] else "normalize"
-    server = _ExplorerServer(snap, root, 0, fingerprint=fingerprint, core=lambda: release_core)
-    with server, ThreadPoolExecutor() as pool, browser(tmp_path / "chrome", width=1600) as page:
+    server = _ExplorerServer(snap, root, 0, confirm, fingerprint, lambda: release_core)
+    with (
+        server,
+        ExitStack() as lease,
+        ThreadPoolExecutor() as pool,
+        browser(tmp_path / "chrome", width=1600) as page,
+    ):
+        project = ProjectRoot.of(root, None)
+        server.state.callers = open_code_tools(project, release_core, False, None, lease).callers
         running = pool.submit(server.serve_forever)
         try:
             page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
@@ -139,15 +158,12 @@ def _compare(
                     f"[...{_column(side)}.querySelectorAll('details > summary')]"
                     ".find(s => s.textContent.startsWith('Observed callers')).click()"
                 )
-            page.wait(
-                f"{_column('A')}.querySelector('.inspector-connections') !== null && "
-                f"{_column('B')}.querySelector('.inspector-connections') !== null",
-                timeout=20,
-            )
-            page.evaluate(
-                f"{COMPARISON}.querySelectorAll('.inspector-connections > summary')"
-                ".forEach(s => s.click())"
-            )
+            for side in ("A", "B"):
+                page.wait(
+                    f"{_column(side)}.querySelector('.inspector-callers')"
+                    ".textContent.includes('Checked ')",
+                    timeout=60,
+                )
             check(page)
             if shots := os.environ.get("ARCHKEEL_SCREENSHOTS"):
                 page.screenshot(Path(shots) / f"source-comparison-{name}-{bool(remove)}.png")
@@ -160,14 +176,19 @@ def _text(selector: str, page: Browser) -> str:
     return str(page.evaluate(f"{selector}.textContent"))
 
 
-def _assert_context(page: Browser) -> tuple[str, str]:
-    """Each column names its own owner and caller. The page states no verdict on similarity."""
+def _assert_context(page: Browser, *, deleted: bool = False) -> tuple[str, str]:
+    """Each column names its own owner and caller. A deleted file has no known caller.
+
+    The page states no verdict on similarity.
+    """
     left, right = _text(_column("A"), page), _text(_column("B"), page)
     assert "src/app/alpha/rules.py" in left and "src/app/beta/rules.py" in right
     assert "Owner component: alpha" in left and "Owner component: beta" in right
     assert "Own alpha." in left and "Own beta." in right
     assert "check_order" in left and "check_import" not in left
-    assert "check_import" in right and "check_order" not in right
+    assert "check_order" not in right
+    gone = "Unknown: this file changed or was deleted after the snapshot. Scan again."
+    assert ("check_import" in right, gone in right) == (not deleted, deleted)
     assert "Implements: limits." in left
     # A planned operation has no definition yet, so it cannot prove absence for this one.
     assert "Unknown: 1 declared operation of alpha without an observed definition." in left
@@ -201,11 +222,11 @@ def test_identical_text_in_separate_contexts(
     _compare(tmp_path, release_core, monkeypatch, (NORMALIZE, NORMALIZE), check)
 
 
-def test_unavailable_source_keeps_owner_and_callers(
+def test_unavailable_source_keeps_the_owner_and_asks_for_a_scan(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def check(page: Browser) -> None:
-        left, right = _assert_context(page)
+        left, right = _assert_context(page, deleted=True)
         assert "return n < 10" in left
         assert "Unknown: Could not load source." in right
         assert "n <= 10" not in right
@@ -227,7 +248,6 @@ def test_a_caller_from_another_component_reads_its_own_owner(
 
     def check(page: Browser) -> None:
         _assert_context(page)
-        page.evaluate(f"{_column('B')}.querySelector('.inspector-relation > summary').click()")
         page.wait(f"{_column('B')}.querySelector('.inspector-relation button') !== null", 20)
         page.evaluate(
             f"[...{_column('B')}.querySelectorAll('button')]"

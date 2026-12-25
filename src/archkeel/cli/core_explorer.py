@@ -6,12 +6,15 @@
 from __future__ import annotations
 
 import json
+import signal
 import sys
 import webbrowser
 from collections.abc import Callable
 from contextlib import ExitStack, suppress
 from pathlib import Path
+from types import FrameType
 
+from archkeel.explorer.code.operations import open_code_tools
 from archkeel.explorer.http.instance import claim, forget, new_token, record, stop_running
 from archkeel.explorer.http.server import open_server
 from archkeel.explorer.publish.prepare import prepare_live, prepare_target
@@ -137,6 +140,9 @@ def _launch_snapshot(
             token,
         ) as server,
     ):
+        if not options.target:
+            code_index = open_code_tools(project, binary, options.system, None, later)
+            server.state.callers = code_index.callers
         if path is not None and prepared is not None:
             with open_snapshot(path, snapshot):
                 attach_rescan(
@@ -165,6 +171,9 @@ def _launch_snapshot(
                 published(current, identity)
 
             server.state.start(later, initialize, lambda message: print(message, file=sys.stderr))
+        # The default action ends this process at once and leaves a running scan behind.
+        with suppress(ValueError):  # A test can serve outside the main thread.
+            signal.signal(signal.SIGTERM, _interrupt)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
@@ -175,6 +184,10 @@ def _launch_snapshot(
     if path is None and server.state.unavailable():
         return exit_for(Outcome.COMMAND_REFUSED, None)
     return code
+
+
+def _interrupt(_signal: int, _frame: FrameType | None) -> None:
+    raise KeyboardInterrupt
 
 
 def _shape(options: Options, project: ProjectRoot) -> str:

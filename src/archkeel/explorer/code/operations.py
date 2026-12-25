@@ -27,6 +27,7 @@ from ..source.call_paths import inventory, paths
 from ..source.files import check_index_coverage, search_code
 from ..source.graph import GraphQuery, graph_schema, query_graph
 from ..source.impact_git import ImpactMode
+from .callers import excerpt_arguments, read_callers
 from .first_answer import IndexState, IndexStatus
 from .impact import open_code_index
 
@@ -192,6 +193,33 @@ class _CodeTools:
             return self._live(check, search)
 
         return self._page(("code_search", text, file, scope), run, cursor, limit)
+
+    def callers(self, symbol: str, page: Path, cursor: str, retry: bool) -> Row:
+        """List the direct call sites for Studio. Start a missing index and do not wait for it."""
+        with self._lock:
+            check = self.index.check()
+            status = self.index.first.start(check, retry)
+            answer: Row = {
+                "index_state": status["state"],
+                "error": status["error"],
+                "checked_at": check.checked_at,
+            }
+            if status["state"] != IndexState.COMPLETE:
+                return answer
+            pair = self.index.current(check)
+            root = self.index.project.path
+            with open_code_store(*pair) as db:
+                return answer | read_callers(
+                    db,
+                    symbol,
+                    self.index.handle(*pair),
+                    page,
+                    cursor,
+                    self._summary(db, pair),
+                    lambda reference: query(
+                        pair[0], root, "source", excerpt_arguments(reference), code_path=pair[1]
+                    ),
+                )
 
     def index_state(self) -> IndexStatus:
         """The state of the code index of this connection, for session_info."""

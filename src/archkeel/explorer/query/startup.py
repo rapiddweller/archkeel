@@ -55,6 +55,8 @@ class SnapshotSession:
         self._retry: Callable[[], Future[str | None]] | None = None
         self._lock = Lock()
         self.rescan_lock = Lock()
+        # A publication can evict the previous file. A reader must not look like a running scan.
+        self._history = Lock()
         self._publish: Callable[[], tuple[Path, Sequence[Run]]] | None = None
         self._collect: Callable[[], tuple[Path, Sequence[Run]]] | None = None
         self.phase = ScanPhase.PREPARE
@@ -94,7 +96,7 @@ class SnapshotSession:
 
     def previous(self, reader: ExitStack) -> Generation | None:
         """Pin the preceding file before rotation can evict it."""
-        with self.rescan_lock:
+        with self._history:
             generation = self.current()
             if len(generation.runs) < 2:
                 return None
@@ -106,7 +108,7 @@ class SnapshotSession:
 
         A missing finding does not prove a fix. Inspect both stored revisions and coverage.
         """
-        with self.rescan_lock:
+        with self._history:
             generation = self.current()
             runs = generation.runs
             previous = runs[-2].path if len(runs) >= 2 else None
@@ -135,9 +137,10 @@ class SnapshotSession:
         publish = self._collect if collect_compiler_facts else self._publish
         if publish is None:
             raise ValueError("rescan is not configured")
-        path, kept_runs = publish()
-        with self._lock:
-            self._generation = Generation(path, tuple(kept_runs))
+        with self._history:
+            path, kept_runs = publish()
+            with self._lock:
+                self._generation = Generation(path, tuple(kept_runs))
         return path
 
     def start(
