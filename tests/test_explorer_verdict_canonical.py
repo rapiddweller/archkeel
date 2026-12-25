@@ -252,7 +252,7 @@ def test_real_signature_unknowns_never_empty_and_fail_matches_component_filter(
         )
 
     # Phase 1: UNKNOWN verdict with zero gaps — only rule hold `signature.unmeasured`.
-    unknown_snap, _ = publisher.prepare_snapshot(project, release_core, scan, observed=False)
+    unknown_snap, _ = publisher._prepare_snapshot(project, release_core, observed=False)
     verdict = query(unknown_snap, root, "verdict", {})
     assert verdict["status"] == "UNKNOWN"
     verif_unknown = query(unknown_snap, root, "verification", {})["verification"]
@@ -296,7 +296,7 @@ def test_real_signature_unknowns_never_empty_and_fail_matches_component_filter(
     (root / "src" / "app" / "billing" / "api.py").write_text(
         "def charge(amount: str) -> int:\n    return 1\n", encoding="utf-8"
     )
-    fail_snap, _ = publisher.prepare_snapshot(project, release_core, scan, observed=False)
+    fail_snap, _ = publisher._prepare_snapshot(project, release_core, observed=False)
     by_billing = query(fail_snap, root, "findings", {"component": "billing"})
     assert by_billing["total"] == 1
     with pytest.raises(ValueError, match="unknown component"):

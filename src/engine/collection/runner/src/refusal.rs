@@ -37,6 +37,14 @@ impl Refusal {
         }
     }
 
+    /// The contract parts of a directory name no single project, and no `scan` selects one.
+    pub fn no_single_project(reason: impl Into<String>) -> Self {
+        Self {
+            kind: RefusalKind::NoSingleProject,
+            ..Self::contract(reason)
+        }
+    }
+
     /// The scan cannot use its contract.
     pub fn contract(reason: impl Into<String>) -> Self {
         Self {

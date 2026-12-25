@@ -13,7 +13,7 @@ from corpus_support import commit_tree
 
 from archkeel.exchange import scan as scan_request
 from archkeel.exchange.core_binding import ProjectRoot
-from archkeel.exchange.core_document import read_discovery
+from archkeel.exchange.core_document import read_document
 
 
 def discover(
@@ -40,4 +40,7 @@ def discover(
         json.dumps(request).encode(),
         max_output_bytes=scan_request.SCAN_RESPONSE_BYTES,
     )
-    return read_discovery(stdout, status, request)
+    assert status in (0, 3), status
+    frame, _ = read_document(stdout, True)
+    assert frame["mode"] == "discovery"
+    return frame

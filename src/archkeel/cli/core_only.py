@@ -325,7 +325,7 @@ def _scan(options: Options, project: ProjectRoot, binary: Path, mode: OutputMode
     failures = _deliver(options, frame, document, timings)
     outcome = outcome_of(delivered=not failures)
     code = exit_for(outcome, frame)
-    state = contract_state(project.path)
+    state = contract_state(project.path, _contract_files(document))
     result = (
         envelope(options.command, outcome, frame.status, code, frame)
         | project.as_json(config_optional=not options.config_given)

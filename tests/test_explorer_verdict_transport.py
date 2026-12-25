@@ -96,7 +96,7 @@ def test_discovery_explorer_keeps_observations_without_a_contract(
         core_only._explore(options, OutputMode.TEXT)
         _, _, project, binary, scan = launched[0]
         assert use_discovery(project, scan)
-        path, _ = publisher.prepare_snapshot(project, binary, observed=True)
+        path, _ = publisher._prepare_snapshot(project, binary, observed=True)
         overview = query(path, root, "overview", {})
         assert overview["items"]
         assert all(item["kind"] == "module" for item in overview["items"])
@@ -109,7 +109,7 @@ def test_discovery_explorer_keeps_observations_without_a_contract(
             rule_cnt = db.execute("SELECT count(*) FROM rule_verdict").fetchone()[0]
         assert art_kind == "discovery" and rule_cnt == 0
         assert not (root / "architecture-contract.json").exists()
-        assert publisher.prepare_snapshot(project, binary, observed=True)[0] == path
+        assert publisher._prepare_snapshot(project, binary, observed=True)[0] == path
 
 
 def test_published_windows_keep_rejection_origin_and_evidence(
@@ -119,7 +119,7 @@ def test_published_windows_keep_rejection_origin_and_evidence(
     with materialized(Case("approved-window", "fixtures/Q-approved-window")) as root:
         project = ProjectRoot.of(root, None)
 
-        path, _ = publisher.prepare_snapshot(project, release_core, observed=False)
+        path, _ = publisher._prepare_snapshot(project, release_core, observed=False)
         answer = query(path, root, "windows", {"component": "service"})
         registered = {}
 
@@ -162,7 +162,7 @@ def test_published_windows_keep_rejection_origin_and_evidence(
         chk2 = check_store_identity(path, root, release_core)
         assert chk2 is not None
         assert query(path, root, "windows", {}, current=chk2.identity())["freshness"] == "stale"
-        path, _ = publisher.prepare_snapshot(project, release_core, observed=False)
+        path, _ = publisher._prepare_snapshot(project, release_core, observed=False)
         answer = query(path, root, "windows", {"component": "service"})
         (item,) = answer["items"]
         assert item["window"].get("approval") is None

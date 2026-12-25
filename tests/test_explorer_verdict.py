@@ -94,7 +94,9 @@ def _scan(core: Path, cache: Path, files: dict[str, str]) -> Iterator[Scan]:
         options = parse(["explore", "--config", SHOP_PART, "--root", str(root), "--no-open"])
         core_only._explore(options, OutputMode.TEXT)
         _, _, project, binary, scan = launched[0]
-        path, _ = publisher.prepare_snapshot(project, binary, observed=use_discovery(project, scan))
+        path, _ = publisher._prepare_snapshot(
+            project, binary, observed=use_discovery(project, scan)
+        )
 
         def probe() -> SnapshotIdentity | None:
             checked = check_store_identity(path, root.resolve(), binary)
@@ -475,7 +477,9 @@ def _view(core: Path, cache: Path, root: Path) -> Scan:
         options = parse(["explore", "--root", str(root), "--no-open"])
         core_only._explore(options, OutputMode.TEXT)
         _, _, project, binary, scan = launched[0]
-        path, _ = publisher.prepare_snapshot(project, binary, observed=use_discovery(project, scan))
+        path, _ = publisher._prepare_snapshot(
+            project, binary, observed=use_discovery(project, scan)
+        )
     return Scan(root.resolve(), path)
 
 

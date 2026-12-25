@@ -36,6 +36,7 @@ from .session import (
     _Session,
     _session_of,
     _target_session,
+    blocked,
     read_session_page,
     rescan_tools,
 )
@@ -473,10 +474,10 @@ def main() -> None:
                 self, context: MiddlewareContext[Request], call_next: CallNext[Request, Result]
             ) -> Result:
                 if active is not None and context.message.name != session_info.__name__:
-                    if reason := active.unavailable():
+                    if reason := await asyncio.to_thread(blocked, active, context.message.name):
                         from fastmcp.exceptions import ToolError
 
-                        raise ToolError(reason["message"])
+                        raise ToolError(reason)
                 return await call_next(context)
 
         server.add_middleware(SessionMiddleware())

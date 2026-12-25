@@ -37,7 +37,7 @@ from archkeel.cli import core_only
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.exchange.core_contract import read_tree
 from archkeel.explorer.mcp import server as explorer_mcp
-from archkeel.explorer.publish.prepare import prepare_snapshot
+from archkeel.explorer.publish.prepare import _prepare_snapshot
 from archkeel.explorer.snapshot.store import SnapshotIdentity
 
 FIXTURE = Path(__file__).parents[1] / "fixtures/R-authoring"
@@ -191,7 +191,7 @@ def test_the_authoring_workflow_from_a_repository_without_a_contract_to_pass_and
     project = ProjectRoot.of(root, None)
 
     def collect(lease: ExitStack) -> tuple[Path, SnapshotIdentity]:
-        return prepare_snapshot(
+        return _prepare_snapshot(
             project, release_core, observed=False, lease=lease, collect_compiler_facts=True
         )
 

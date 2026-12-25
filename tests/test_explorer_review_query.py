@@ -99,7 +99,7 @@ def scan_repo(
     monkeypatch.setenv("XDG_CACHE_HOME", str(cache))
     monkeypatch.setattr(core_binary, "locate_core", lambda: core)
     project = ProjectRoot.of(root, "archkeel.toml")
-    snap, _ = publisher.prepare_snapshot(project, core, observed=False)
+    snap, _ = publisher._prepare_snapshot(project, core, observed=False)
     return (
         snap,
         lambda: (

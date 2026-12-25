@@ -46,18 +46,20 @@ from .native_scan import SCAN_PROTOCOL, exchange
 AUTHORIZATION: Final = (
     "writes DRAFT intent; authorization is the protected Git review of the revision"
 )
-_CONTRACT_FILES: Final = ("--", f":(glob)**/{CONTRACT_FILE}")
+_CONTRACT_FILES: Final = f":(glob)**/{CONTRACT_FILE}"
 
 
-def contract_state(root: Path, *, current: bool = True) -> str:
+def contract_state(root: Path, files: Sequence[str], *, current: bool = True) -> str:
     """The one line that says what a verdict on this contract rests on. It changes no verdict.
 
     Git proves an uncommitted draft. It proves no authorization (AD-3247), so a committed or
     unreadable contract stays "not checked". The files on disk say nothing about a verdict that is
-    not `current`.
+    not `current`. Git reports an ignored file only on request, and only the `files` that the scan
+    read count there: an ignored folder can hold copies.
     """
-    found = identity(root, pathspec=_CONTRACT_FILES) if current else None
-    if found is not None and found[1]:
+    read = [f":(literal){name}" for name in files]
+    asked = [["--", _CONTRACT_FILES], *([["--ignored=matching", "--", *read]] if read else [])]
+    if current and any((identity(root, pathspec=paths) or ("", False))[1] for paths in asked):
         return "Contract: uncommitted draft, not authorized"
     return "Contract: authorization not checked"
 

@@ -279,28 +279,28 @@ def test_verification_refresh_keeps_the_leased_snapshot_and_reuses_the_revision(
 ) -> None:
     from test_explorer_identity_freshness import _init_repo
 
-    from archkeel.explorer.publish.prepare import prepare_snapshot
+    from archkeel.explorer.publish.prepare import _prepare_snapshot
 
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     root, binary = _init_repo(tmp_path)
     project = ProjectRoot.of(root, None)
     with ExitStack() as lease:
-        old, before = prepare_snapshot(project, binary, observed=False, lease=lease)
+        old, before = _prepare_snapshot(project, binary, observed=False, lease=lease)
         head = _commit_unchanged_tree(root)
-        new, after = prepare_snapshot(project, binary, observed=False, lease=lease)
+        new, after = _prepare_snapshot(project, binary, observed=False, lease=lease)
         assert old != new
         assert after == SnapshotIdentity(head, before.contract, before.source)
         with open_snapshot(old, before), open_snapshot(new, after):
             assert query(old, root, "verdict", {}, current=after)["freshness"] == "stale"
             assert query(new, root, "verdict", {}, current=after)["freshness"] == "fresh"
-        assert prepare_snapshot(project, binary, observed=False) == (new, after)
+        assert _prepare_snapshot(project, binary, observed=False) == (new, after)
 
 
 def test_system_rescan_before_the_next_search_preserves_code_handles(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from archkeel.explorer.code.operations import open_code_tools
-    from archkeel.explorer.publish.prepare import prepare_snapshot
+    from archkeel.explorer.publish.prepare import _prepare_snapshot
     from archkeel.git.repository import prepare_disposable_git
 
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
@@ -313,7 +313,7 @@ def test_system_rescan_before_the_next_search_preserves_code_handles(
         answer = api.code_search("p.x.run", answer="complete")
         (hit,) = answer["items"]
         head = _commit_unchanged_tree(root)
-        _, verified = prepare_snapshot(
+        _, verified = _prepare_snapshot(
             project, release_core, observed=False, system=True, lease=lease
         )
         assert verified.revision == head

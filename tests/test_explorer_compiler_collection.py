@@ -18,7 +18,7 @@ from archkeel.exchange.core_json import CoreError
 from archkeel.explorer.http.server import _ExplorerServer
 from archkeel.explorer.mcp.session import _ActiveSession, _live_session, _Mode, rescan_tools
 from archkeel.explorer.publish import current_store as publisher
-from archkeel.explorer.publish.prepare import prepare_snapshot
+from archkeel.explorer.publish.prepare import _prepare_snapshot
 from archkeel.explorer.snapshot.runs import Run
 
 
@@ -58,11 +58,11 @@ def test_compiler_policy_reaches_both_children_and_freshness_probe(
 
     monkeypatch.setattr(publisher, "exchange", observe)
 
-    ordinary, ordinary_id = prepare_snapshot(project, binary, observed=False)
+    ordinary, ordinary_id = _prepare_snapshot(project, binary, observed=False)
     assert calls == [("check-identity", "0"), ("scan", "0")]
     calls.clear()
 
-    explicit, explicit_id = prepare_snapshot(
+    explicit, explicit_id = _prepare_snapshot(
         project, binary, observed=False, collect_compiler_facts=True
     )
     assert calls == [("check-identity", "1"), ("scan", "1")]
@@ -149,10 +149,10 @@ def test_only_the_local_compiler_post_uses_the_compiler_publisher(
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     root, binary = rust_compiler_repo(tmp_path), locate_core()
     project = ProjectRoot.of(root, None)
-    plain, _ = prepare_snapshot(project, binary, observed=False)
+    plain, _ = _prepare_snapshot(project, binary, observed=False)
 
     def collect() -> tuple[Path, list[Run]]:
-        path, _ = prepare_snapshot(project, binary, observed=False, collect_compiler_facts=True)
+        path, _ = _prepare_snapshot(project, binary, observed=False, collect_compiler_facts=True)
         return path, []
 
     with _ExplorerServer(plain, root, 0) as server:

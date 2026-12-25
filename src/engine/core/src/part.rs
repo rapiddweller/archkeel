@@ -15,6 +15,7 @@ use std::cell::Cell;
 
 use archkeel_contract::policy::{ContractTree, ReadFailure, TreeReader};
 use archkeel_contract::ScanScope;
+use archkeel_runner::Refusal;
 
 /// One part: its component id, repository-relative directory, optional `archkeel.toml` path, and
 /// optional contract `scan` declaration.
@@ -72,17 +73,17 @@ fn standalone_project_roots(
     directories: Option<&archkeel_runner::ContractDirectories>,
     dir: &str,
     id: &str,
-) -> Result<Option<Vec<String>>, String> {
+) -> Result<Option<Vec<String>>, Refusal> {
     if directories.is_none() {
         let cargo = if dir.is_empty() {
             "Cargo.toml".to_owned()
         } else {
             format!("{dir}/Cargo.toml")
         };
-        if file_exists(reader, &cargo)? {
-            return Err(format!(
+        if file_exists(reader, &cargo).map_err(Refusal::contract)? {
+            return Err(Refusal::contract(format!(
                 "cannot read {cargo}: cargo metadata requires a filesystem directory"
-            ));
+            )));
         }
         return Ok(None);
     }
@@ -122,7 +123,7 @@ fn resolve_root_standalone(
     root_id: &str,
     detected_roots: &[String],
     parts: &mut Vec<Part>,
-) -> Result<(), String> {
+) -> Result<(), Refusal> {
     if !parts.is_empty()
         && detected_roots
             .iter()
@@ -134,11 +135,11 @@ fn resolve_root_standalone(
         .iter()
         .any(|root| overlaps_any_child(root, parts))
     {
-        return Err(format!(
+        return Err(Refusal::no_single_project(format!(
             "root component {root_id} has a standalone project ({}) that partially overlaps child \
              parts; declare explicit scan in .archkeel.json",
             detected_roots.join(", ")
-        ));
+        )));
     }
     parts.insert(
         0,
@@ -161,7 +162,7 @@ pub(crate) fn parts_of(
     tree: &ContractTree,
     reader: &impl TreeReader,
     directories: Option<&archkeel_runner::ContractDirectories>,
-) -> Result<Vec<Part>, String> {
+) -> Result<Vec<Part>, Refusal> {
     #[cfg(test)]
     PART_DISCOVERIES.with(|count| count.set(count.get() + 1));
 
@@ -174,7 +175,7 @@ pub(crate) fn parts_of(
     let mut root_has_toml = false;
     let mut root_scan: Option<ScanScope> = None;
     if let Some(root) = root_component {
-        let toml_bytes = read_file(reader, CONFIG_FILE)?;
+        let toml_bytes = read_file(reader, CONFIG_FILE).map_err(Refusal::contract)?;
         root_has_toml = toml_bytes.is_some();
         let has_part_toml = toml_bytes
             .as_deref()
@@ -195,7 +196,7 @@ pub(crate) fn parts_of(
             continue;
         }
         let file = format!("{dir}/{CONFIG_FILE}");
-        let has_toml = file_exists(reader, &file)?;
+        let has_toml = file_exists(reader, &file).map_err(Refusal::contract)?;
         let scan = component.scan().clone();
         if scan.is_some() || has_toml {
             parts.push(Part {

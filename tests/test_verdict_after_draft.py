@@ -82,6 +82,7 @@ def test_mcp_goes_from_the_open_project_to_a_verdict(tmp_path: Path, language: s
             first = await _call(client, "rescan")
             assert first["outcome"] == "completed" and first["kind"] == "current", first
             assert first["status"] in {"PASS", "UNKNOWN"} and "reason" not in first
+            assert first["contract_state"] == UNCOMMITTED
             info = await _call(client, "session_info")
             assert info["session_mode"] == "live_part" and info["no_verdict_reason"] is None
             assert (await _call(client, "verdict"))["contract_state"] == UNCOMMITTED
@@ -132,12 +133,61 @@ def test_mcp_opens_discovery_beside_a_contract_only_without_a_single_project(
                 while (info := await _call(client, "session_info"))["scan_state"] == "pending":
                     await asyncio.sleep(0.1)
             assert info["scan_state"] == "failed" and ".archkeel.json" in info["message"], info
+            # The first scan met a broken contract. The same session reads the corrected one.
+            again = await client.call_tool("rescan", {}, raise_on_error=False)
+            assert again.is_error and ".archkeel.json" in again.content[0].text
+            assert "call rescan again" in again.content[0].text
+            (root / ".archkeel.json").write_text(json.dumps(DRAFT))
+            assert (await _call(client, "rescan"))["outcome"] == "completed"
+            info = await _call(client, "session_info")
+            assert info["scan_state"] == "ready" and info["session_mode"] == "discovery"
         (root / ".archkeel.json").write_text(json.dumps(DRAFT))
         async with client_for(root, tmp_path / "cache", "--discovery") as client:
             info = await wait_for_snapshot(client, root)
             assert "without --discovery" in info["no_verdict_reason"]
             tools = {tool.name for tool in await client.list_tools()}
             assert not tools & {"comparison", "collect_compiler_facts"}
+
+    asyncio.run(drive())
+
+
+MIXED = PROJECTS["python"] | PROJECTS["typescript"]
+CHILD = {
+    "schema": "archkeel-contract-6",
+    "id": "cart",
+    "responsibilities": ["Own the cart."],
+    "scan": {"language": "python", "roots": ["cart"], "namespace": "cart"},
+}
+SEVERAL = {
+    "two languages": (MIXED, DRAFT, "ambiguous project layout"),
+    "two languages and scan.exclude": (
+        MIXED,
+        DRAFT | {"scan": {"exclude": ["docs"]}},
+        "ambiguous project layout",
+    ),
+    "a child part inside the root project": (
+        PROJECTS["python"]
+        | {"cart/__init__.py": "", "cart/.archkeel.json": json.dumps(CHILD), "shop/other.py": ""},
+        DRAFT,
+        "partially overlaps",
+    ),
+}
+
+
+@pytest.mark.parametrize("case", SEVERAL)
+@pytest.mark.usefixtures("release_core")
+def test_a_root_that_names_no_single_project_still_opens_with_the_reason(
+    tmp_path: Path, case: str
+) -> None:
+    files, contract, reason = SEVERAL[case]
+    root = _project(tmp_path / "shop", files | {".archkeel.json": json.dumps(contract)})
+
+    async def drive() -> None:
+        async with client_for(root, tmp_path / "cache") as client:
+            info = await wait_for_snapshot(client, root)
+            assert info["session_mode"] == "discovery"
+            assert reason in info["no_verdict_reason"], info
+            assert (await _call(client, "verdict"))["status"] is None
 
     asyncio.run(drive())
 
@@ -209,13 +259,27 @@ def test_studio_says_why_a_repository_with_two_projects_has_no_verdict(tmp_path:
 
 def test_the_contract_state_names_only_what_git_proves(tmp_path: Path) -> None:
     root = _project(tmp_path / "shop", PROJECTS["python"])
-    assert contract_state(root) == NOT_CHECKED
+    files = [".archkeel.json", "new/part/.archkeel.json"]
+    assert contract_state(root, files) == NOT_CHECKED
     (root / "shop/cart.py").write_text("changed = 1\n")
-    assert contract_state(root) == NOT_CHECKED
+    assert contract_state(root, files) == NOT_CHECKED
     (root / "new/part").mkdir(parents=True)
     (root / "new/part/.archkeel.json").write_text("{}")
-    assert contract_state(root) == UNCOMMITTED
-    assert contract_state(root, current=False) == NOT_CHECKED
+    assert contract_state(root, files) == UNCOMMITTED
+    assert contract_state(root, files, current=False) == NOT_CHECKED
     committed = _project(tmp_path / "done", {".archkeel.json": json.dumps(DRAFT)})
-    assert contract_state(committed) == NOT_CHECKED
-    assert contract_state(tmp_path / "no-repository") == NOT_CHECKED
+    assert contract_state(committed, files[:1]) == NOT_CHECKED
+    assert contract_state(tmp_path / "no-repository", files) == NOT_CHECKED
+
+
+def test_a_contract_that_git_ignores_is_an_uncommitted_draft(tmp_path: Path) -> None:
+    ignore = {".gitignore": "local/\n/.archkeel.json\n"}
+    root = _project(tmp_path / "shop", PROJECTS["python"] | {"shop/part.py": ""})
+    (root / ".gitignore").write_text(ignore[".gitignore"])
+    (root / "local/copy").mkdir(parents=True)
+    (root / "local/copy/.archkeel.json").write_text("{}")
+    # The scan read no contract in the ignored folder, so a copy there says nothing.
+    assert contract_state(root, []) == NOT_CHECKED
+    (root / ".archkeel.json").write_text(json.dumps(DRAFT))
+    assert contract_state(root, [".archkeel.json"]) == UNCOMMITTED
+    assert contract_state(root, ["local/copy/.archkeel.json"]) == UNCOMMITTED

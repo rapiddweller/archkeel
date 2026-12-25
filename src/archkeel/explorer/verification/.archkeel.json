@@ -85,7 +85,8 @@
         {"type": "TargetEvidence", "members": ["id", "part", "location"]},
         {"type": "TargetHold", "members": ["fact_id", "source", "part", "evidence", "evidence_total", "evidence_truncated"]},
         {"type": "TargetHolds", "members": ["items", "total", "truncated"]}
-      ]
+      ],
+      "constants": ["CONTRACT_FILE"]
     },
     {
       "component": "shell-records",

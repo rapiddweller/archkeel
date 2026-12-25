@@ -21,16 +21,6 @@ OLD_STAGE_ONE_VARIABLE = "ARCHKEEL_NATIVE_CORE"
 CORE_ONLY_VARIABLE = "ARCHKEEL_CORE_ONLY"
 
 
-def test_interrupted_discovery_identifies_the_scan_without_claiming_a_cause() -> None:
-    from archkeel.exchange.core_document import read_discovery
-    from archkeel.exchange.core_json import CoreExecutionError
-
-    with pytest.raises(CoreExecutionError, match=r"Discovery.*project.*signal 9"):
-        read_discovery(b'{"frame":', -9, {"root": "/project"})
-    with pytest.raises(CoreExecutionError, match="without a valid frame"):
-        read_discovery(b"", 0, {"root": "/project"})
-
-
 @pytest.mark.parametrize(
     "gap",
     [

@@ -27,6 +27,8 @@ from ..snapshot.core_explorer_identity import (
 from ..snapshot.runs import attach_rescan
 from ..snapshot.store import SnapshotIdentity
 
+_RESCAN = "rescan"
+
 
 class _Mode(StrEnum):
     LIVE_PART = "live_part"
@@ -68,6 +70,10 @@ class _Session(Protocol):
     rescan_lock: Lock
 
     def unavailable(self) -> dict[str, str] | None: ...
+
+    def first_scan_failed(self) -> bool: ...
+
+    def retry_first_scan(self) -> None: ...
 
     def current(self, expected: str | None = None) -> Generation: ...
 
@@ -184,6 +190,7 @@ def _rescan_summary(
             "freshness": ver_answer.get("freshness"),
             **checked,
             "kind": ver_answer.get("kind"),
+            "contract_state": ver_answer.get("contract_state"),
             "authorized": False,
         }
     kind, ident = _snapshot_metadata(current_path, root)
@@ -206,6 +213,17 @@ def _rescan_summary(
         "kind": kind,
         "authorized": False,
     }
+
+
+def blocked(active: _Session, tool: str) -> str | None:
+    """Say why `tool` cannot run yet. After a failed first scan, rescan reads the project again."""
+    if tool == _RESCAN:
+        active.retry_first_scan()
+    reason = active.unavailable()
+    if reason is None:
+        return None
+    retry = ". Correct the cause, then call rescan again." if active.first_scan_failed() else ""
+    return reason["message"] + retry
 
 
 def rescan_tools(

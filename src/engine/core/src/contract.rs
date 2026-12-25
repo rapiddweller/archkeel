@@ -232,7 +232,7 @@ pub(crate) fn directory_tree(reader: &impl TreeReader, config_dir: &str) -> Resu
     }
     // A part scan judges the whole tree on the evidence of its own roots: Eval reads UNKNOWN for each rule whose
     // components lie outside them. The configuration must belong to a part of the tree.
-    let parts = crate::part::parts_of(&tree, reader, None)?;
+    let parts = crate::part::parts_of(&tree, reader, None).map_err(|refusal| refusal.reason)?;
     crate::part::part_at(&parts, config_dir)?;
     Ok(usable)
 }

@@ -321,7 +321,7 @@ def test_query_freshness_reuses_fingerprint_digests_without_same_input_disk_read
     project = ProjectRoot.of(root, None)
 
     with ExitStack() as lease:
-        path, _ = publisher.prepare_snapshot(
+        path, _ = publisher._prepare_snapshot(
             project,
             binary,
             observed=False,
@@ -391,7 +391,7 @@ def test_empty_commit_git_head_change_makes_snapshot_stale_and_historical(
     root, binary = _init_repo(tmp_path)
     project = ProjectRoot.of(root, None)
     with ExitStack() as lease:
-        path, before = publisher.prepare_snapshot(
+        path, before = publisher._prepare_snapshot(
             project,
             binary,
             lambda _proj: (b"", _verification_frame(root, status=Status.PASS, finding_count=0)),

@@ -5,13 +5,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
 from contextlib import ExitStack
 from pathlib import Path
 
 from ...exchange.core_binary import locate_core
 from ...exchange.core_binding import ProjectRoot
-from ...exchange.core_frame import CoreFrame
 from ...exchange.core_json import NoSingleProject
 from ...exchange.native_scan import SCAN_PROTOCOL
 from ...exchange.scan import ScanOptions, use_discovery
@@ -31,15 +29,13 @@ __all__ = [
     "check_store_identity",
     "current_store",
     "prepare_live",
-    "prepare_snapshot",
     "prepare_target",
 ]
 
 
-def prepare_snapshot(
+def _prepare_snapshot(
     project: ProjectRoot,
     binary: Path,
-    _scan: Callable[[ProjectRoot], tuple[bytes, CoreFrame | Mapping[str, object]]] | None = None,
     *,
     observed: bool,
     code_cache: Path | None = None,
@@ -93,7 +89,7 @@ def prepare_live(
     refusal, such as a broken contract, reaches the caller."""
 
     def publish(observed: bool, collect: bool) -> tuple[Path, SnapshotIdentity]:
-        return prepare_snapshot(
+        return _prepare_snapshot(
             project,
             binary,
             observed=observed,

@@ -118,14 +118,17 @@ pub(crate) fn load_authoritative_tree(
     let reader = RepositoryReader(directories);
     let outcome = reader.0.guarded(|| {
         let capturing = RootCapturingReader::new(&reader);
-        let tree = assemble_directory_tree(&capturing)
-            .map_err(|error| format_assembly_error(error, capturing.take_root_bytes()))?;
-        let root_bytes = capturing
-            .take_root_bytes()
-            .ok_or_else(|| format!("the core cannot read the contract {NODE_FILE}"))?;
+        let tree = assemble_directory_tree(&capturing).map_err(|error| {
+            Refusal::contract(format_assembly_error(error, capturing.take_root_bytes()))
+        })?;
+        let root_bytes = capturing.take_root_bytes().ok_or_else(|| {
+            Refusal::contract(format!("the core cannot read the contract {NODE_FILE}"))
+        })?;
         let usable = contract::usable_of_tree(&tree);
         if archkeel_facts::identity::sha256_hex(&root_bytes) != usable.root.digest().as_text() {
-            return Err(format!("contract root digest mismatch for {NODE_FILE}"));
+            return Err(Refusal::contract(format!(
+                "contract root digest mismatch for {NODE_FILE}"
+            )));
         }
         let root_scan = tree
             .root()
@@ -147,7 +150,7 @@ pub(crate) fn load_authoritative_tree(
     });
     match outcome {
         Ok(Ok(auth)) => Ok((reader.0, auth)),
-        Ok(Err(message)) => Err(Error::contract(message)),
+        Ok(Err(refusal)) => Err(Error::Refused(refusal)),
         Err(_) => Err(Error::contract(
             "the contract store cannot take its read guard",
         )),

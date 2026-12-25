@@ -19,11 +19,13 @@ use std::collections::BTreeMap;
 
 /// Detect whether `base_dir` holds a single unambiguous standalone project manifest and return
 /// its repository-relative owned source roots (`None` when no standalone project is present).
+/// An ambiguous layout names no single project; any other refusal concerns the contract part.
 pub(crate) fn standalone_project_roots(
     base_dir: &str,
     part_id: &str,
     directories: Option<&ContractDirectories>,
-) -> Result<Option<Vec<String>>, String> {
+) -> Result<Option<Vec<String>>, Refusal> {
+    let unusable = |refusal: Refusal| Refusal::contract(refusal.to_string());
     let Some(directories) = directories else {
         // Callers without a `ContractDirectories` handle (in-memory `TreeReader` contract tests)
         // must check for `Cargo.toml` themselves and fail closed; `core/src/part.rs` does so.
@@ -31,20 +33,15 @@ pub(crate) fn standalone_project_roots(
     };
     let mut detection = Detection::default();
     let display_dir = if base_dir.is_empty() { "." } else { base_dir };
-    let listing = directories
-        .listing()
-        .map_err(|refusal| refusal.to_string())?;
-    let mut files =
-        ProjectTree::new(directories.root(), listing).map_err(|refusal| refusal.to_string())?;
-    match probe_standalone(&mut files, &mut detection, base_dir)
-        .map_err(|refusal| refusal.to_string())?
-    {
+    let listing = directories.listing().map_err(unusable)?;
+    let mut files = ProjectTree::new(directories.root(), listing).map_err(unusable)?;
+    match probe_standalone(&mut files, &mut detection, base_dir).map_err(unusable)? {
         StandaloneMatch::None => Ok(None),
         StandaloneMatch::One(project) => Ok(Some(project.owned_roots)),
-        StandaloneMatch::Ambiguous(languages) => Err(format!(
+        StandaloneMatch::Ambiguous(languages) => Err(Refusal::no_single_project(format!(
             "part {part_id} in {display_dir} has an ambiguous project layout ({}); declare scan in .archkeel.json or provide archkeel.toml",
             languages.join(", ")
-        )),
+        ))),
     }
 }
 
