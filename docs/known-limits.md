@@ -41,6 +41,7 @@ The issues record follow-up work for these findings.
 | TypeScript unread source | imports in Vue, Svelte, Astro, MDX, inline HTML and `.es6` | false PASS | [#1528](https://github.com/rapiddweller/archkeel/issues/1528) |
 | TypeScript installed source | a package in `node_modules` imports project source | false PASS | [#1529](https://github.com/rapiddweller/archkeel/issues/1529) |
 | TypeScript page document created at run time | an inline page script `document.body.insertAdjacentHTML('beforeend', '<frame src="../outside.html">')`, where `outside.html` writes `parent.Math` (checked on main at `b3fab260f`, not at the audit base) | false PASS, release blocker | [#2264](https://github.com/rapiddweller/archkeel/issues/2264) |
+| TypeScript React element | `<iframe src="outside.html" />` and the other forms in [TypeScript profile](#typescript-profile) (checked on main at `49b18a770`, not at the audit base) | false PASS, release blocker | [#2264](https://github.com/rapiddweller/archkeel/issues/2264) |
 
 These tested forms no longer give a false PASS. The first ones were measured at the audit base;
 the last two were fixed after it and are checked on main at `157dc8851`:
@@ -763,8 +764,16 @@ The native TypeScript collector reads a file up to 4 MiB. Above that size it giv
 the file, where the Python collector reads the file and can give FAIL. The two collectors give
 the same facts only for files under the limit.
 
-**JSX elements are not read (#2264).** The collector does not read a JSX element or its attributes as page content.
-`<iframe src="…">`, `dangerouslySetInnerHTML` and `{...props}` on an HTML element give no gap. This can give a wrong PASS.
+**React elements are not read (#2264): wrong PASS, release blocker.** The collector does not read a JSX element, its
+attributes or a React `createElement` call as page content. In Chromium with React 19.2.0, each form below ran a project
+file outside the scan roots. That file changed the first page and the result of a scanned module. The verdict was PASS, exit 0.
+
+- `<iframe src>`, `<iframe srcDoc>`, `<object data>` and `<embed src>`
+- `<script src async>`
+- `dangerouslySetInnerHTML` with an `onerror` attribute or an `<iframe>`
+- `{...props}` that holds `src` of an `<iframe>` or `dangerouslySetInnerHTML`
+- `createElement("iframe", { src })`
+- `<a href target="name">` and `<a href target="_blank" rel="opener">`, after a click
 
 ## Rust profile
 
