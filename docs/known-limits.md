@@ -9,6 +9,7 @@ Every false-PASS fix PR updates its row in this file in the same PR.
 | Python fixed-load detection leaves non-empty `fromlist` and nonzero `level` calls as windows. These forms can load more modules or need package context. | `tests/test_collector_false_pass_python_literal_loader.py` | Python collector |
 | A conditional assignment can hide a dictionary that still drives a branch on another path. | `tests/test_cli_python_string_dispatch.py::test_unobserved_dictionary_dispatch[conditional-rebinding]` (strict xfail) | Python collector #2705 |
 | A later assignment can hide the table that a function reads before that assignment. | `tests/test_cli_python_string_dispatch.py::test_unobserved_dictionary_dispatch[call-before-rebinding]` (strict xfail) | Python collector #2705 |
+| TypeScript: Git ignores `node_modules`, so a package that is removed from it does not change the store key. A stored PASS can be stale. | [#3013](https://github.com/rapiddweller/archkeel/issues/3013) | TypeScript collector |
 
 ## Outside the claim of a PASS
 
@@ -19,7 +20,7 @@ says what a PASS states. The forms below are outside that claim, so a rule can g
 |---|---|---|
 | React: `iframe` (`src`, `srcDoc`), `object`, `embed`, `script` with `async`, `dangerouslySetInnerHTML`, these attributes in a spread, `createElement`, and a link with a named `target` or with `rel="opener"` | The browser loads a file outside the scan. Its code can change the page. No rule names the file. | [12 forms in Chromium](https://github.com/rapiddweller/archkeel/issues/2264#issuecomment-8057672134) |
 | Browser: page code that adds elements from a text, for example `insertAdjacentHTML` | The added element can load or run code. Some forms, for example `document.write`, are recognized and give UNKNOWN. | [AD-4460, Limits](architecture/decisions/ad-4460-a-page-element-that-loads-another-document-holds-the-page.md#limits) |
-| Rust: `for`, `?` and `From::from(e)` run a trait implementation of a crate that the code does not name | A `forbidden_dependency` rule on that crate gives PASS. The compiler facts do not record these calls today. A later version can show them on request. | [#3059](https://github.com/rapiddweller/archkeel/issues/3059) |
+| Rust: `for`, `?`, `From::from(e)`, `y.into()`, `y.try_into()`, `s.to_string()`, `s == t` on references, `make().m()` where `make` returns `impl Trait`, and a call in a generic function, for example `c::run(s)`, run a trait implementation of a crate that the code does not name | A `forbidden_dependency` rule on that crate gives PASS. The compiler facts do not record these calls today. A later version can show them on request. Without compiler facts, `into`, `try_into` and `to_string` give UNKNOWN. | [#3059](https://github.com/rapiddweller/archkeel/issues/3059), [#1004](https://github.com/rapiddweller/archkeel/issues/1004) |
 
 ## Supported projects on main
 
