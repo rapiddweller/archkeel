@@ -91,7 +91,7 @@ fn source_project(language: &str, file: &str, source: &str) -> crate::repository
 #[test]
 fn an_unresolved_import_keeps_the_written_name_and_its_site() {
     use crate::tests::{identity, scan};
-    use archkeel_facts::{envelope::Target, ImportFact};
+    use archkeel_facts::{ImportFact, envelope::Target};
 
     let dir = source_project(
         "java",
@@ -118,7 +118,7 @@ fn an_unresolved_import_keeps_the_written_name_and_its_site() {
 #[test]
 fn direct_import_coverage_needs_both_sections_a_live_reply_and_unchanged_sources() {
     use crate::tests::{identity, scan};
-    use archkeel_facts::{profile_traits::Layout, Section};
+    use archkeel_facts::{Section, profile_traits::Layout};
     use std::fs;
 
     let dir = source_project("java", "Order.java", "class Order {}");
@@ -146,7 +146,28 @@ fn direct_import_coverage_needs_both_sections_a_live_reply_and_unchanged_sources
         result.reply.reply(),
     )
     .unwrap_err();
-    assert!(error
-        .reason
-        .contains("src/Order.java differs from its digest"));
+    assert!(
+        error
+            .reason
+            .contains("src/Order.java differs from its digest")
+    );
+}
+
+#[test]
+fn the_scan_settings_pass_an_empty_namespace_on_and_still_refuse_a_malformed_one() {
+    // AD-4469: only the request check in Facts decides which language needs a namespace.
+    for (text, accepted) in [
+        ("namespace = ''", true),
+        ("namespace = 'shop.orders'", true),
+        ("namespace = '1shop'", false),
+    ] {
+        let scan: toml::Table = toml::from_str(text).unwrap();
+        for profile in Profile::ALL {
+            assert_eq!(
+                super::python::import_scope(&scan, *profile).is_ok(),
+                accepted,
+                "{text} {profile:?}"
+            );
+        }
+    }
 }

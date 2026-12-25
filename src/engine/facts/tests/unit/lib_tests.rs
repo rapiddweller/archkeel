@@ -67,3 +67,35 @@ fn syntax_profiles_have_distinct_identities_without_wire_replay_or_closure_proof
         assert!(request.validate().is_err());
     }
 }
+
+#[test]
+fn jvm_requests_accept_an_empty_namespace_and_dart_requests_do_not() {
+    use crate::envelope::Dirty;
+    use crate::protocol::Version;
+    use crate::request::{
+        DartSettings, JavaSettings, KotlinSettings, Request, Resolver, Scope, SourceInput,
+    };
+
+    // JVM source set roots can hold several top packages (AD-4469).
+    for (resolver, accepted) in [
+        (Resolver::Java(JavaSettings { code_index: false }), true),
+        (Resolver::Kotlin(KotlinSettings { code_index: false }), true),
+        (Resolver::Dart(DartSettings {}), false),
+    ] {
+        let request = Request {
+            protocol_version: Version::V18,
+            source: SourceInput {
+                root: "/repository".to_owned(),
+                git_head: "a".repeat(40),
+                dirty: Dirty::Known(false),
+            },
+            scope: Scope {
+                roots: vec!["src".to_owned()],
+                namespace: String::new(),
+                exclude_test_sources: Some(false),
+            },
+            resolver,
+        };
+        assert_eq!(request.validate().is_ok(), accepted);
+    }
+}

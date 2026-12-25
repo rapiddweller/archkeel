@@ -103,6 +103,12 @@ impl Profile {
 }
 
 impl Language {
+    /// Whether the scan roots can hold several top packages, so that the namespace can be empty:
+    /// Python import roots and JVM source set roots (AD-4469).
+    pub(crate) fn open_namespace(self) -> bool {
+        matches!(self, Self::Python | Self::Java | Self::Kotlin)
+    }
+
     /// The linked languages, in profile registration order.
     pub fn all() -> impl Iterator<Item = Self> {
         Profile::ALL.iter().map(|profile| profile.language())

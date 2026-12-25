@@ -73,19 +73,20 @@ pub(super) fn detect<S: SyntaxSettings>(
     if sources.is_empty() {
         return Ok(None);
     }
-    // Only Python scans without a namespace, so the package directory that every file shares
-    // becomes the namespace, and each root moves down to it: module names stay package names.
+    // The package directory that every file shares becomes the namespace, and each root moves down
+    // to it. Without one, the source set folders stay the roots with an empty namespace, as Python
+    // import roots do (AD-4469). Module names are package names in both cases. A module of an empty
+    // namespace counts an import only when it resolves to a project file (AD-3432).
     let package = shared_package(sources.iter().map(|(_, _, inner)| *inner));
-    if package.is_empty() {
-        return Err(Refusal::project(format!(
-            "{}: the {} sources share no package directory; declare scan in .archkeel.json or provide archkeel.toml",
-            input.manifest,
-            language.as_str()
-        )));
-    }
     let roots: Vec<String> = sources
         .iter()
-        .map(|(root, _, _)| format!("{root}/{package}"))
+        .map(|(root, _, _)| {
+            if package.is_empty() {
+                root.clone()
+            } else {
+                format!("{root}/{package}")
+            }
+        })
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect();

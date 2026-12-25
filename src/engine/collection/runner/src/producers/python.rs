@@ -6,13 +6,13 @@
 use super::declared::DeclaredLanguage;
 use super::interface::{DetectedProject, DetectionInput, TestSources};
 use super::interface::{Files, Producer, Registration, Scan, ScannedFile};
-use super::project_files::{dir_or_dot, join_rel, ProjectTree, IGNORED_DIRS};
+use super::project_files::{IGNORED_DIRS, ProjectTree, dir_or_dot, join_rel};
 use crate::config::Config;
-use crate::config::{flag, invalid, namespace, Refused};
+use crate::config::{Refused, flag, invalid, namespace};
 use crate::config_scope::DeclaredScan;
 use crate::entry_points::declared;
 use crate::observations::{ClaimFailure, Observations, Production};
-use crate::refusal::{refused, Refusal};
+use crate::refusal::{Refusal, refused};
 use crate::repository::Root;
 use archkeel_facts::data::entry_points::{
     EntryBasis, EntryEvidence, EntryKind, EntryPoint, EntryPoints,
@@ -197,9 +197,8 @@ pub(crate) fn target_version(scan: &Table, profile: Profile) -> Result<Option<St
     }
 }
 
-/// Only Python may describe import roots without a namespace.
 pub(crate) fn import_scope(scan: &Table, profile: Profile) -> Result<(String, bool), Refused> {
-    let namespace = namespace(scan, profile == Profile::Python)?;
+    let namespace = namespace(scan)?;
     let ambiguous = flag(
         scan,
         "import_roots_ambiguous",

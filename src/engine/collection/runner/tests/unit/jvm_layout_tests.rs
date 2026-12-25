@@ -264,17 +264,41 @@ fn a_build_without_a_standard_source_set_is_refused() {
 }
 
 #[test]
-fn sources_without_one_shared_package_are_refused() {
+fn sources_without_one_shared_package_keep_their_source_sets_as_roots() {
+    // benerator-ce (#3082): a demo set beside the main set, and two top packages in the main set.
     let dir = project(
         "jvm-two-packages",
         &[
             ("pom.xml", "<project/>"),
             ("src/main/java/org/shop/Order.java", "package org.shop;"),
             ("src/main/java/com/stock/Stock.java", "package com.stock;"),
+            ("src/demo/java/shop/Demo.java", "package shop;"),
         ],
     );
-    let refusal = standalone(&dir).unwrap_err();
-    assert!(refusal.contains("share no package directory"), "{refusal}");
+    assert_eq!(
+        standalone(&dir).unwrap(),
+        (
+            Language::Java,
+            vec!["src/demo/java".to_owned(), "src/main/java".to_owned()],
+            String::new()
+        )
+    );
+    let dir = project(
+        "kotlin-two-packages",
+        &[
+            ("build.gradle.kts", ""),
+            ("src/main/kotlin/org/shop/Order.kt", "package org.shop"),
+            ("src/main/kotlin/com/stock/Stock.kt", "package com.stock"),
+        ],
+    );
+    assert_eq!(
+        standalone(&dir).unwrap(),
+        (
+            Language::Kotlin,
+            vec!["src/main/kotlin".to_owned()],
+            String::new()
+        )
+    );
 }
 
 #[test]
