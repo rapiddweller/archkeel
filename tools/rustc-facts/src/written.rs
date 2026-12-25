@@ -358,6 +358,10 @@ impl<'tcx> Written<'_, 'tcx> {
                     if index == head && !root && module && def.is_crate_root() && named {
                         self.external_head(source, span, name, def);
                     }
+                    // `super` and `self` at the end of an import name the module itself.
+                    if root && module && last && import {
+                        self.namespace(source, span, def);
+                    }
                     if let Some(provider) = provider {
                         if open && !root && !self.binds(provider, name, def) {
                             self.unresolved(source, span, Cause::UnresolvedBinding);

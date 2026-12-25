@@ -81,9 +81,13 @@ that must not use its parent read PASS.
 - The driver computes the module of each `super` segment: the parent of the module that the path
   has reached. The next name is a use of that module, as after `crate::a::`.
 - Rustc resolves the next name. The computed module must bind that item, as its own item or as an
-  import. If it does not, the use is unresolved and the rule is UNKNOWN.
+  import. If it does not, the use is unresolved and the rule is UNKNOWN. A nightly `macro` item
+  reaches this case: there `super` means the parent of the macro, not of the caller.
 - An import through `super` also keeps the use of the module that defines the item, as before.
   This record can only add a use.
+- An import of the module itself uses that module: `use super as par;`, `use super::{self as par};`,
+  `use crate::a::{self};`. Its last segment is `super` or `self`, and rustc resolves it to the module.
+  The use counts also when no code uses the new name.
 - `Self::` and a visibility such as `pub(in super::super)` name no item of the parent.
 - The digest of the driver source is part of the cache path of the compiler facts, so no fact of an
   older driver is read again. The receipt format does not change.
