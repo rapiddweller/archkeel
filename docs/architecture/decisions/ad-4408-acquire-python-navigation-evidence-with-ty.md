@@ -79,8 +79,24 @@ A string below `Literal` is a value and stays, also for `t.Literal` and for an i
 Each blank string gives an entry in `source_call_limitations` with file and line, and the source calls count as partial.
 `call_paths` shows both. Verdicts do not read them.
 Accepted: dictionary reads can have the same form (`key = node["parent"]`, `parent = tree[key]["key"]`) and then state a limit without need.
-Measured: none in httpx, requests, scrapy, pytest and sqlalchemy, two in `src/archkeel`. If such an object has an overloaded
-`__getitem__` with `Literal` keys, the blank key selects another overload, so a link can name a wrong method.
+Measured: none in httpx, requests, scrapy, pytest and sqlalchemy, two in `src/archkeel`. If the object is
+of a class with an overloaded `__getitem__` and `Literal` keys, the blank key selects another overload, so the link is wrong:
+
+```python
+class Config:
+    @overload
+    def __getitem__(self, key: Literal["host"]) -> Host: ...
+    @overload
+    def __getitem__(self, key: str) -> Other: ...
+def use(config: Config):
+    url = config["host"]
+    host = config["url"]
+    url.go()              # links to Other.go, runs Host.go
+```
+
+The answer states both places as limits. No class of the six projects has such a method. The other choice is a list of all
+typing forms; each form that it misses is a scan that never ends.
+
 Remove this module in one step when a pinned `ty` returns for this form. A time limit is no solution: `ty` does not
 stop between its steps, and a slow project can reach the limit without an error.
 Limit: the module reads one file. If the cycle goes over two modules, `ty` still does not return. Workarounds: annotate
