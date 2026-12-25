@@ -84,84 +84,68 @@ impl Producer for Python {
         } else {
             fs.read_file(manifest)?
         };
-        let setup_cfg = fs.read_file(&join_rel(base_dir, "setup.cfg"))?;
-        let mut folders =
-            archkeel_python_collector::python_source(text.as_deref(), setup_cfg.as_deref())
-                .map_err(Refusal::project)?;
-        let declared = !folders.is_empty();
-        if !declared {
-            folders.push("src".to_owned());
-        }
-        let mut scan_roots = Vec::new();
-        let mut packages = Vec::new();
-        for folder in &folders {
-            let folder = archkeel_source::paths::join(base_dir, folder);
-            if !archkeel_facts::identity::inside(&folder) {
-                return Err(refused(
-                    "config",
-                    format!("{manifest}: the package folder {folder} escapes repository"),
-                ));
+        // A declaration that the scan cannot use must not change what the search below meets.
+        let mut probe = fs.fresh()?;
+        let setup_cfg = setup_cfg(&mut probe, base_dir);
+        let (declared, folders) = archkeel_python_collector::python_source(
+            text.as_deref(),
+            setup_cfg.as_ref().ok().and_then(Option::as_deref),
+        )
+        .map_err(Refusal::project)?;
+        let mut unused_declaration = None;
+        if declared.is_none() {
+            let (usable, mut reasons) = usable_folders(&mut probe, base_dir, &folders);
+            if folders.is_empty() {
+                reasons.extend(setup_cfg.err());
             }
-            if !archkeel_source::paths::within(&dir_or_dot(base_dir), &folder) {
-                return Err(Refusal::project(format!(
-                    "{manifest}: the package folder {folder} escapes project"
-                )));
+            if !reasons.is_empty() {
+                let reasons = reasons.join("; ");
+                unused_declaration =
+                    Some(format!("package folder declaration not used: {reasons}"));
             }
-            let found = if fs.is_dir(&folder)? {
-                regular_python_packages(fs, &folder)?
-            } else {
-                Vec::new()
-            };
-            if !found.is_empty() && !scan_roots.contains(&folder) {
-                packages.extend(found.into_iter().map(|package| (folder.clone(), package)));
-                scan_roots.push(folder);
+            if !usable.is_empty() {
+                return Ok(Some(DetectedProject {
+                    unused_declaration,
+                    ..project(manifest, base_dir, discovery, usable)
+                }));
             }
         }
-        if packages.is_empty() && !declared {
-            let found = regular_python_packages(fs, base_dir)?;
-            packages.extend(
-                found
-                    .into_iter()
-                    .map(|package| (base_dir.to_owned(), package)),
-            );
-            scan_roots.push(dir_or_dot(base_dir));
+        let src = archkeel_source::paths::join(base_dir, declared.as_deref().unwrap_or("src"));
+        if !archkeel_facts::identity::inside(&src) {
+            return Err(refused(
+                "config",
+                format!("{manifest}: python-source escapes repository"),
+            ));
         }
+        if !archkeel_source::paths::within(&dir_or_dot(base_dir), &src) {
+            return Err(Refusal::project(format!(
+                "{manifest}: python-source escapes project"
+            )));
+        }
+        let src_pkgs = if fs.is_dir(&src)? {
+            regular_python_packages(fs, &src)?
+        } else {
+            Vec::new()
+        };
+        let (scan_root, packages) = if !src_pkgs.is_empty() || declared.is_some() {
+            (src, src_pkgs)
+        } else {
+            (dir_or_dot(base_dir), regular_python_packages(fs, base_dir)?)
+        };
         if packages.is_empty() {
-            if declared && discovery {
+            if declared.is_some() && discovery {
                 return Err(Refusal::project(format!(
-                    "no importable packages in the declared package folders {}",
-                    folders.join(", ")
+                    "no importable packages in declared python-source {scan_root}"
                 )));
             }
-            return Ok(None);
-        }
-        // Report the concrete Python package directories so container roots (e.g. root `pyproject.toml`
-        // packaging `src/archkeel` when `src/archkeel` is a child part) are distinguished cleanly from
-        // root-owned packages sitting beside child parts.
-        let owned_roots: Vec<String> = packages
-            .iter()
-            .map(|(parent, package)| join_rel(parent, package))
-            .collect();
-        // A dedicated import root can contain independent modules beside the package.
-        // Flat projects must not treat every repository directory as part of one package.
-        let namespace =
-            if packages.len() == 1 && (!discovery || scan_roots[0] == dir_or_dot(base_dir)) {
-                packages[0].1.clone()
-            } else {
-                String::new()
+            return match unused_declaration.filter(|_| discovery) {
+                Some(reason) => Err(Refusal::project(reason)),
+                None => Ok(None),
             };
+        }
         Ok(Some(DetectedProject {
-            manifest: manifest.to_owned(),
-            scan: DeclaredScan {
-                language: DeclaredLanguage::Default(Language::Python),
-                roots: if !discovery || namespace.is_empty() {
-                    scan_roots
-                } else {
-                    owned_roots.clone()
-                },
-                namespace,
-            },
-            owned_roots,
+            unused_declaration,
+            ..project(manifest, base_dir, discovery, vec![(scan_root, packages)])
         }))
     }
 
@@ -229,6 +213,105 @@ pub(crate) fn import_scope(scan: &Table, profile: Profile) -> Result<(String, bo
         ));
     }
     Ok((namespace, ambiguous))
+}
+
+/// The project of the packages in each scan root.
+fn project(
+    manifest: &str,
+    base_dir: &str,
+    discovery: bool,
+    found: Vec<(String, Vec<String>)>,
+) -> DetectedProject {
+    // Report the concrete Python package directories so container roots (e.g. root `pyproject.toml`
+    // packaging `src/archkeel` when `src/archkeel` is a child part) are distinguished cleanly from
+    // root-owned packages sitting beside child parts.
+    let owned_roots: Vec<String> = found
+        .iter()
+        .flat_map(|(root, packages)| packages.iter().map(|package| join_rel(root, package)))
+        .collect();
+    // A dedicated import root can contain independent modules beside the package.
+    // Flat projects must not treat every repository directory as part of one package.
+    let namespace = match &found[..] {
+        [(root, packages)]
+            if packages.len() == 1 && (!discovery || *root == dir_or_dot(base_dir)) =>
+        {
+            packages[0].clone()
+        }
+        _ => String::new(),
+    };
+    DetectedProject {
+        manifest: manifest.to_owned(),
+        scan: DeclaredScan {
+            language: DeclaredLanguage::Default(Language::Python),
+            roots: if !discovery || namespace.is_empty() {
+                found.into_iter().map(|(root, _)| root).collect()
+            } else {
+                owned_roots.clone()
+            },
+            namespace,
+        },
+        owned_roots,
+        unused_declaration: None,
+    }
+}
+
+/// The text of `setup.cfg`, or why the scan cannot read it.
+fn setup_cfg(probe: &mut ProjectTree<'_>, base_dir: &str) -> Result<Option<String>, String> {
+    let path = join_rel(base_dir, "setup.cfg");
+    let bytes = probe.read_file(&path).map_err(|refusal| refusal.reason)?;
+    let text = bytes.map(String::from_utf8).transpose();
+    text.map_err(|_| format!("{path} is not UTF-8"))
+}
+
+/// The declared folders that hold a package, and why the scan cannot use the others. A folder inside
+/// another one is already read.
+fn usable_folders(
+    probe: &mut ProjectTree<'_>,
+    base_dir: &str,
+    folders: &[String],
+) -> (Vec<(String, Vec<String>)>, Vec<String>) {
+    let mut usable: Vec<(String, Vec<String>)> = Vec::new();
+    let mut reasons = Vec::new();
+    for folder in folders {
+        let path = archkeel_source::paths::join(base_dir, folder);
+        match declared_packages(probe, &dir_or_dot(base_dir), folder, &path) {
+            Ok(packages) => usable.push((path, packages)),
+            Err(reason) => reasons.push(format!("{folder:?} {reason}")),
+        }
+    }
+    usable.sort();
+    usable.dedup();
+    let roots: Vec<String> = usable.iter().map(|(root, _)| root.clone()).collect();
+    let inner = |path: &str| {
+        let mut others = roots.iter().filter(|root| *root != path);
+        others.any(|root| archkeel_source::paths::within(root, path))
+    };
+    usable.retain(|(path, _)| !inner(path));
+    (usable, reasons)
+}
+
+fn declared_packages(
+    probe: &mut ProjectTree<'_>,
+    project: &str,
+    folder: &str,
+    path: &str,
+) -> Result<Vec<String>, String> {
+    if !archkeel_facts::identity::inside(path) || !archkeel_source::paths::within(project, path) {
+        return Err("is not inside the project".to_owned());
+    }
+    if folder.is_empty() || path == project {
+        return Err("is the project folder".to_owned());
+    }
+    let is_dir = probe.is_dir(path).map_err(|refusal| refusal.reason)?;
+    let packages = if is_dir {
+        regular_python_packages(probe, path).map_err(|refusal| refusal.reason)?
+    } else {
+        Vec::new()
+    };
+    if packages.is_empty() {
+        return Err("has no package".to_owned());
+    }
+    Ok(packages)
 }
 
 fn regular_python_packages(fs: &mut ProjectTree<'_>, dir: &str) -> Result<Vec<String>, Refusal> {

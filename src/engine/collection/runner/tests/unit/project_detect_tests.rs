@@ -240,8 +240,16 @@ fn only_a_missing_or_ambiguous_project_is_no_single_project() {
     assert_eq!(kind(), RefusalKind::NoSingleProject);
 }
 
-/// The manifest, the scan roots and the namespace of the one Python project, or its refusal.
+/// The scan roots of each Python project, then the stated failures.
 fn python_roots(name: &str, files: &[(&str, &str)]) -> Vec<Result<Vec<String>, String>> {
+    let files: Vec<_> = files
+        .iter()
+        .map(|(path, text)| (*path, text.as_bytes()))
+        .collect();
+    python_roots_of(name, &files)
+}
+
+fn python_roots_of(name: &str, files: &[(&str, &[u8])]) -> Vec<Result<Vec<String>, String>> {
     let dir = crate::repository::tests::scratch(name);
     for (path, text) in files {
         std::fs::create_dir_all(dir.join(path).parent().unwrap()).unwrap();
@@ -296,7 +304,14 @@ fn setuptools_can_declare_several_folders() {
     let mut files = SHOP.to_vec();
     files.extend([("plugins/tax/__init__.py", ""), ("pyproject.toml", text)]);
     let found = python_roots("setuptools-folders", &files);
-    assert_eq!(found, [Ok(vec!["lib".to_owned(), "plugins".to_owned()])]);
+    let reason = "package folder declaration not used: \"empty\" has no package";
+    assert_eq!(
+        found,
+        [
+            Ok(vec!["lib".to_owned(), "plugins".to_owned()]),
+            Err(reason.to_owned())
+        ]
+    );
 }
 
 #[test]
@@ -319,10 +334,6 @@ fn other_setuptools_settings_keep_the_old_search() {
             "pyproject.toml",
             "[tool.setuptools.package-dir]\nshop = \"lib/shop\"\n",
         ),
-        (
-            "pyproject.toml",
-            "[tool.setuptools.packages.find]\nwhere = [\".\"]\n",
-        ),
     ] {
         let mut files = SHOP.to_vec();
         files.push((file, text));
@@ -331,14 +342,109 @@ fn other_setuptools_settings_keep_the_old_search() {
     }
 }
 
+/// A project that opens without the declaration opens with it, and the answer names the reason.
 #[test]
-fn a_declared_folder_without_a_package_is_a_stated_failure() {
-    let text = "[tool.setuptools.packages.find]\nwhere = [\"missing\"]\n";
-    let mut files = SHOP.to_vec();
-    files.push(("pyproject.toml", text));
-    let found = python_roots("setuptools-missing", &files);
-    assert!(
-        matches!(&found[..], [Err(reason)] if reason.contains("missing")),
-        "{found:?}"
-    );
+fn an_unusable_declaration_keeps_the_old_search_and_is_stated() {
+    let find = "[tool.setuptools.packages.find]\nwhere = ";
+    let latin = b"[metadata]\nauthor = J\xf6rg\n[options.packages.find]\nwhere = lib\n";
+    for (file, text, reason) in [
+        (
+            "pyproject.toml",
+            format!("{find}[\".\"]\n"),
+            "\".\" is the project folder",
+        ),
+        (
+            "pyproject.toml",
+            format!("{find}[\"missing\"]\n"),
+            "\"missing\" has no package",
+        ),
+        (
+            "pyproject.toml",
+            format!("{find}[\"docs\"]\n"),
+            "\"docs\" has no package",
+        ),
+        (
+            "pyproject.toml",
+            format!("{find}[\"../../x\"]\n"),
+            "\"../../x\" is not inside the project",
+        ),
+        (
+            "pyproject.toml",
+            format!("{find}[\"/lib\"]\n"),
+            "\"/lib\" is not inside the project",
+        ),
+        ("setup.cfg", String::new(), "setup.cfg is not UTF-8"),
+    ] {
+        let text = if text.is_empty() {
+            &latin[..]
+        } else {
+            text.as_bytes()
+        };
+        for (package, root) in [
+            ("src/shop/__init__.py", "src/shop"),
+            ("shop/__init__.py", "shop"),
+        ] {
+            let files = [
+                (file, text),
+                (package, b"".as_slice()),
+                ("setup.py", b"from setuptools import setup\nsetup()\n"),
+                ("docs/conf.py", b""),
+                ("b/pyproject.toml", b"[project]\nname = \"good\"\n"),
+                ("b/good/__init__.py", b""),
+            ];
+            let found = python_roots_of("setuptools-unusable", &files);
+            let roots: Vec<_> = found.iter().flatten().flatten().collect();
+            assert_eq!(roots.len(), 2, "{reason}: {found:?}");
+            assert!(root.starts_with(roots[0].as_str()), "{reason}: {found:?}");
+            let stated: Vec<_> = found.iter().filter_map(|it| it.as_ref().err()).collect();
+            assert!(
+                matches!(&stated[..], [it] if it.contains(reason)),
+                "{reason}: {found:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_usable_folder_counts_beside_an_unusable_one() {
+    let find = |folders: &str| format!("[tool.setuptools.packages.find]\nwhere = [{folders}]\n");
+    for (file, text) in [
+        ("pyproject.toml", find("\".\", \"lib\"")),
+        ("pyproject.toml", find("\"lib\", \"lib/shop/plugins\"")),
+        (
+            "pyproject.toml",
+            find("\"lib/shop/plugins\", \"./lib/\", \"lib\""),
+        ),
+        (
+            "setup.cfg",
+            "[options]\npackage_dir = =lib, x=other/x\n".to_owned(),
+        ),
+        (
+            "setup.cfg",
+            "[options]\npackage_dir = x=other/x, = lib\n".to_owned(),
+        ),
+        // setuptools takes the first folder only.
+        (
+            "setup.cfg",
+            "[options.packages.find]\nwhere =\n    lib\n    other\n".to_owned(),
+        ),
+        (
+            "setup.cfg",
+            "[options.packages.find]\nwhere = lib, other\n".to_owned(),
+        ),
+    ] {
+        let mut files = SHOP.to_vec();
+        files.extend([
+            (file, text.as_str()),
+            ("lib/shop/plugins/tax/__init__.py", ""),
+            ("other/x/__init__.py", ""),
+        ]);
+        let found = python_roots("setuptools-usable", &files);
+        assert_eq!(found[0], Ok(vec!["lib".to_owned()]), "{text}");
+        // The packages beside `lib` stay unread, so the answer names the folder.
+        let stated = found.iter().filter_map(|it| it.as_ref().err());
+        let stated: Vec<_> = stated.map(|it| it.contains("\".\" is")).collect();
+        let expected: &[bool] = if text.contains("\".\"") { &[true] } else { &[] };
+        assert_eq!(stated, expected, "{text}: {found:?}");
+    }
 }

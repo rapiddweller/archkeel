@@ -22,10 +22,10 @@ pub(crate) fn manifest_folders(table: &Table) -> Vec<String> {
     declared.into_iter().map(str::to_owned).collect()
 }
 
-/// `where` of `[options.packages.find]` in `setup.cfg`, else the root entry of `package_dir`.
+/// The first `where` of `[options.packages.find]` in `setup.cfg`, else the root entry of `package_dir`.
 pub(crate) fn setup_cfg_folders(text: &str) -> Vec<String> {
     let (mut section, mut key) = ("", "");
-    let (mut found, mut root) = (Vec::new(), Vec::new());
+    let (mut found, mut dirs) = (Vec::new(), Vec::new());
     for line in text.lines() {
         let entry = line.trim();
         if entry.is_empty() || entry.starts_with(['#', ';']) {
@@ -44,17 +44,24 @@ pub(crate) fn setup_cfg_folders(text: &str) -> Vec<String> {
             continue;
         };
         match (section, key) {
-            ("options.packages.find", "where") if !value.is_empty() => found.push(value.to_owned()),
-            ("options", "package_dir") => {
-                let folder = value.strip_prefix('=').map(str::trim);
-                root.extend(folder.map(str::to_owned));
-            }
+            ("options.packages.find", "where") => found.push(value),
+            ("options", "package_dir") => dirs.push(value),
             _ => {}
         }
     }
-    if found.is_empty() {
-        root
-    } else {
-        found
-    }
+    let root = items(&dirs)
+        .into_iter()
+        .find_map(|entry| entry.strip_prefix('='));
+    let folder = items(&found).first().copied().or(root);
+    folder.map(|it| it.trim().to_owned()).into_iter().collect()
+}
+
+/// A value on one line has commas between its items. Else each line is an item.
+fn items<'a>(lines: &[&'a str]) -> Vec<&'a str> {
+    let split = match lines {
+        [line] => line.split(',').collect(),
+        _ => lines.to_vec(),
+    };
+    let items = split.into_iter().map(str::trim);
+    items.filter(|item| !item.is_empty()).collect()
 }

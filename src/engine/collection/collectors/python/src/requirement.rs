@@ -404,31 +404,30 @@ fn py_strip(text: &str) -> &str {
     })
 }
 
-/// The package folders that the build backend declares: maturin, else setuptools.
+/// The package root that maturin declares, else the package folders that setuptools declares.
 pub fn python_source(
     manifest: Option<&[u8]>,
-    setup_cfg: Option<&[u8]>,
-) -> Result<Vec<String>, String> {
+    setup_cfg: Option<&str>,
+) -> Result<(Option<String>, Vec<String>), String> {
     let table = match manifest {
         Some(bytes) => parse_manifest(bytes).ok_or("invalid Python project manifest")?,
         None => Table::new(),
     };
     let maturin = table.get("tool").and_then(|tool| tool.get("maturin"));
-    let mut folders = match maturin.and_then(|maturin| maturin.get("python-source")) {
-        Some(Value::String(folder)) => vec![folder.clone()],
-        Some(_) => return Err("python-source must be a relative path".into()),
-        None => manifest_folders(&table),
-    };
+    if let Some(value) = maturin.and_then(|maturin| maturin.get("python-source")) {
+        let path = value
+            .as_str()
+            .ok_or("python-source must be a relative path")?;
+        if path.is_empty() || path.starts_with('/') || path.contains([':', '\\']) {
+            return Err("python-source must be inside the project".into());
+        }
+        return Ok((Some(path.to_owned()), Vec::new()));
+    }
+    let mut folders = manifest_folders(&table);
     if folders.is_empty() {
-        let text = std::str::from_utf8(setup_cfg.unwrap_or_default());
-        folders = setup_cfg_folders(text.map_err(|_| "setup.cfg is not UTF-8")?);
+        folders = setup_cfg.map(setup_cfg_folders).unwrap_or_default();
     }
-    let outside =
-        |path: &String| path.is_empty() || path.starts_with('/') || path.contains([':', '\\']);
-    if folders.iter().any(outside) {
-        return Err("a declared package folder must be inside the project".into());
-    }
-    Ok(folders)
+    Ok((None, folders))
 }
 
 #[cfg(test)]

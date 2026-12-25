@@ -133,6 +133,19 @@ enum Purpose<'a> {
     },
 }
 
+impl Purpose<'_> {
+    /// Only discovery can state why it did not use a declaration of a project that it opens.
+    fn state_unused(&mut self, reason: Option<String>, manifest: String) {
+        if let Purpose::Discovery { failures, .. } = self {
+            failures.extend(reason.map(|reason| ProjectFailure {
+                id: manifest.clone(),
+                manifest,
+                reason,
+            }));
+        }
+    }
+}
+
 /// Discovery priority differs from the order of the profile catalogue.
 fn detectors() -> Vec<Profile> {
     let mut profiles: Vec<_> = Profile::ALL
@@ -174,7 +187,10 @@ fn probe_directory(
                 },
             );
             match result {
-                Ok(Some(project)) => found.push(project),
+                Ok(Some(mut project)) => {
+                    purpose.state_unused(project.unused_declaration.take(), path);
+                    found.push(project);
+                }
                 Ok(None) => {}
                 Err(error) if error.kind == RefusalKind::Project => match &mut purpose {
                     Purpose::Standalone { errors } => errors.push((profile, error)),

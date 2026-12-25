@@ -110,6 +110,7 @@ impl Producer for TypeScript {
                 namespace,
             },
             owned_roots: vec![owned],
+            unused_declaration: None,
         }))
     }
 

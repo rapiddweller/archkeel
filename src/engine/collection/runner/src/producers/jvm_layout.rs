@@ -104,6 +104,7 @@ pub(super) fn detect<S: SyntaxSettings>(
             namespace: package.replace('/', "."),
         },
         owned_roots: roots,
+        unused_declaration: None,
     }))
 }
 

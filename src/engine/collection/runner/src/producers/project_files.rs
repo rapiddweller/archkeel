@@ -90,6 +90,7 @@ pub(crate) const IGNORED_DIRS: [&str; 10] = [
 /// The project files of one run that `detect` probes: the paths of its Git listing (#3013).
 pub(crate) struct ProjectTree<'a> {
     root: &'a Root,
+    listing: GitListing,
     tree: SourceTree,
 }
 
@@ -101,8 +102,14 @@ impl<'a> ProjectTree<'a> {
             .ok_or_else(|| refused("root", "the root is not UTF-8"))?;
         Ok(Self {
             root,
+            listing: listing.clone(),
             tree: SourceTree::scoped(text, ReadScope::Inventory(listing.shared())),
         })
+    }
+
+    /// The same files without what this run has met so far: a probe leaves no trace here.
+    pub(super) fn fresh(&self) -> Result<Self, Refusal> {
+        Self::new(self.root, &self.listing)
     }
 
     pub(crate) fn root(&self) -> &Root {

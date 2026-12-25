@@ -76,6 +76,7 @@ impl Producer for Dart {
                 namespace,
             },
             owned_roots: vec![scan_root],
+            unused_declaration: None,
         }))
     }
     fn configure(_: &Config) -> Resolver {

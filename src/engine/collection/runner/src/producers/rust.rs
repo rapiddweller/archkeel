@@ -156,6 +156,7 @@ impl Producer for Rust {
                 namespace,
             },
             owned_roots: vec![root],
+            unused_declaration: None,
         }))
     }
 
