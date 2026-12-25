@@ -166,6 +166,9 @@ fn build_verified_link(
     for candidate in chain {
         push_unique(candidate.call_evidence.as_str());
         push_unique(candidate.declaration_evidence.as_str());
+        if let NavigationBinding::WrittenName { evidence } = &candidate.binding {
+            push_unique(evidence.as_str());
+        }
         for field_id in binding_import_fields(&candidate.binding) {
             let receipts = imports.get(field_id).filter(|r| !r.is_empty())?;
             for r in receipts {

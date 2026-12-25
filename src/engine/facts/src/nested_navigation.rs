@@ -78,6 +78,12 @@ pub enum NavigationBinding {
         /// The class declaration of the caller and target method.
         class_id: FactId,
     },
+    /// A written name selects the target (AD-4465): the written type of the receiver variable, a
+    /// written supertype, a single static import or the type itself. Navigation only.
+    WrittenName {
+        /// The site of the written name that selects the target.
+        evidence: EvidenceId,
+    },
     /// An embedded language analyzer resolved the written name (AD-4412). Navigation only.
     Analyzer {
         /// The analyzer and its pinned version, for example `rust-analyzer 0.0.372`.

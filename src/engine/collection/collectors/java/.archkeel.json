@@ -22,13 +22,15 @@
     },
     {
       "component": "native-syntax-inventory",
-      "rationale": "Supply declarations, direct imports and gaps. A simple name can refer to another file in the same package without an import. State the written form and argument count of a call, the parameters of a member, the written supertypes of a type and the names that can hide a type, so that the inventory can link a call by its written names.",
+      "rationale": "Supply declarations, direct imports and gaps. A simple name can refer to another file in the same package without an import. State the written form and argument count of a call, the parameters and modifiers of a member, the written supertypes of a type, the written type of a receiver variable, single static imports and the names that can hide a type, so that the inventory can link a call by its written names.",
       "decided_by": "agent",
       "through": ["public.collect_parts"],
       "uses": [
-        {"type": "Declaration", "members": ["Class", "Method", "Constructor", "Gap", "SymbolGap", "ModuleName", "Import", "ImportGap", "IncompleteNames", "ImplicitName", "HiddenName", "StaticImportOnDemand", "Call"]},
-        {"type": "CallForm", "members": ["Bare", "This", "ThisConstructor", "Type", "New", "Other"]},
-        {"type": "Parameters", "members": ["count", "variable"]}
+        {"type": "Declaration", "members": ["Class", "Method", "Constructor", "Gap", "SymbolGap", "ModuleName", "Import", "ImportGap", "IncompleteNames", "ImplicitName", "HiddenName", "StaticImportOnDemand", "StaticImport", "Call"]},
+        {"type": "CallForm", "members": ["Bare", "This", "ThisConstructor", "Type", "Variable", "New", "Unread", "Other"]},
+        {"type": "Parameters", "members": ["count", "variable"]},
+        {"type": "Modifiers", "members": ["access", "is_static"]},
+        {"type": "Access", "members": ["Private", "Package", "Protected", "Public"]}
       ]
     }
   ],

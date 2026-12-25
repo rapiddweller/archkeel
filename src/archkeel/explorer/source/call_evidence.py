@@ -102,6 +102,15 @@ def locations(body: Row, field: str) -> list[Row]:
     ]
 
 
+def written_place(edge: Row) -> list[Row]:
+    """Return the located site that a `written_name` binding names as its witness."""
+    witness = record_object(edge["binding"]).get("evidence")
+    if witness is None:
+        return []
+    places = [item for item in row_iter(edge.get("evidence")) if item.get("evidence_id") == witness]
+    return locations({"evidence": places}, "evidence")
+
+
 def declaration_locations(
     loc_path: object,
     loc_line: object,

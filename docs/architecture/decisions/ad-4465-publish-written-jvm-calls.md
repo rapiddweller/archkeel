@@ -178,6 +178,61 @@ and 1.123 -> 1.197 s on `rd-lib-common`. The code store grows by 3.1 MB and 3.9 
 does not change. A name that can hide a type is read from its declaring node: a parent lookup
 in the grammar searches from the root and cost 0.3 s on jsoup.
 
+## Amendment: name the written place with `WrittenName`
+
+**Status.** The owner approved the value `WrittenName` on 2026-12-25, 15:05: one new value for a
+navigation link in the facts, with its entry for the component that states it and for the readers
+that show it. It is navigation only. Model and Eval do not read it, and no existing entry gets wider.
+Java uses it now. Kotlin and Dart can use the same value later.
+
+`NavigationBinding::WrittenName { evidence }` names the written place that decides a link. The
+report adds that place to the evidence of the link. `call_paths` shows it as `written_place`.
+
+- `x.m(...)` links through the written class type of `x`. The collector finds the declaration of
+  `x` by the scope rules of the grammar (JLS 6.3, 6.4.1): a local or a parameter whose scope holds
+  the call, else a field of the type around the call. The variable of an enhanced `for` is in scope
+  in the body only; a call on its name in the iterated expression stays open. The written path `A.B` resolves `A` as a
+  simple name and `B` as a member type that `A` declares. The evidence is the written type.
+- `T.m(...)` and `new T(...)` link when `T` is a type of the same file or the same package. The
+  evidence is the written `T`.
+- A type that a name selects without an import counts only from the same scan root as the file
+  that names it. A test set and each module can be compiled apart, so a type of the same package
+  in another root does not decide the name. The call stays open, and nothing falls through to an
+  outer type or a static import. This holds for `x.m()`, `T.m()`, `new T()` and the supertypes of
+  an inherited `m()`. A file's root is the longest scan root that holds it, so a nested root is
+  another root. Inside one root, main and test code never share a package: a test directory or a
+  module directory below the root is part of the module name, and a root inside a test directory
+  holds only test code.
+- Accepted loss (decided by the lead on 2026-12-25 by the owner's step-back rule, which counts
+  the correct links of a project in total): a test class that extends a main class of its package without
+  an import has an undecided supertype, so each call in it stays open. Against main `c9d8b94510`,
+  1 test site in jsoup and 197 in `rd-lib-common` that main linked stay open (M); javac did not
+  check the test calls. In total the step links more: main code 1,170 against 677 sites in jsoup and
+  2,035 against 1,431 in `rd-lib-common`, all right against javac, and more test sites too.
+- `m(...)` links to a method that a project supertype passes on by its written modifiers
+  (JLS 8.4.8, 9.4.1). A private method and a static method of an interface pass on nothing. A
+  package-private method of another package is not inherited. A package-private method of the
+  package of the type passes only if the type and all its supertypes are in one package; else the
+  call stays open, because a missing proof is never "not inherited". The evidence is the written supertype of the type around the call that leads to the method.
+- `m(...)` links through one single static import of `m` when no type around the call has a member
+  `m` (JLS 15.12.1). The target must be static. The evidence is the import.
+- A call stays open, with its reason, when any of these is true:
+  - `x` is declared by `var`, as an array, a primitive, an untyped lambda parameter, a pattern,
+    a record component or an enum constant;
+  - `x` is not a local, a parameter or a field of the type around the call: it can be a type or an
+    inherited field;
+  - the written type is a type variable, a qualified name with a package, or a member type that
+    the outer type does not declare;
+  - two single static imports name `m`, also when a comment hides the owner of one, or only a
+    static import on demand can bring `m`;
+  - a name without an import selects a type of the same package in another scan root. So a call
+    from a test to a main type of its package without an import stays open too, a known loss;
+  - the modifiers of a supertype method are unknown, or a package-private method of the package of
+    the type can pass through another package;
+  - a call writes type arguments, `new A.B()` or an anonymous class: "this form of call is not read".
+- The link states the declared target, not the runtime target. An override in a subtype is not a
+  second link.
+
 ## Amendment: record the end of each callable
 
 **Status.** Accepted. Owner order of 25 December 2026, 15:05: record where a method ends, in the

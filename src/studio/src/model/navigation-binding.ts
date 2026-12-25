@@ -44,6 +44,13 @@ export type NavigationBinding =
       class_id: string;
     }
   | {
+      kind: "written_name";
+      /**
+       * The site of the written name that selects the target.
+       */
+      evidence: string;
+    }
+  | {
       kind: "analyzer";
       /**
        * The analyzer and its pinned version, for example `rust-analyzer 0.0.372`.

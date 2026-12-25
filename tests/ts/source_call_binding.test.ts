@@ -9,6 +9,7 @@ const bindings: Record<string, string>[] = [
   { kind: "star_export", import_id: "IMP-a", export_id: "IMP-b" },
   { kind: "constructed", constructor_id: "CAL-a", class_id: "CLS-c" },
   { kind: "receiver", class_id: "CLS-c" },
+  { kind: "written_name", evidence: "EVD-w" },
   { kind: "analyzer", producer: "ty 0.0.1" },
 ];
 const edge = { kind: "source_call", id: "site", source: "app.handler", target: "app.model", resolution: "candidate" };

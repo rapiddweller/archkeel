@@ -4383,6 +4383,25 @@
           "properties": {
             "kind": {
               "type": "string",
+              "const": "written_name"
+            },
+            "evidence": {
+              "$ref": "#/$defs/EvidenceId",
+              "description": "The site of the written name that selects the target."
+            }
+          },
+          "required": [
+            "kind",
+            "evidence"
+          ],
+          "description": "A written name selects the target (AD-4465): the written type of the receiver variable, a\nwritten supertype, a single static import or the type itself. Navigation only."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "type": "string",
               "const": "analyzer"
             },
             "producer": {

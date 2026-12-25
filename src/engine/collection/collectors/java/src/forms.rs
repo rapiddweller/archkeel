@@ -6,8 +6,10 @@
 
 use std::ops::Range;
 
-use archkeel_syntax_inventory::{CallForm, Declaration as Item, Parameters};
+use archkeel_syntax_inventory::{Access, CallForm, Declaration as Item, Modifiers, Parameters};
 use tree_sitter::Node;
+
+use crate::receivers::{Receiver, Variables};
 
 /// The written supertype names without type arguments. An enum and an annotation type extend a
 /// library type that no scan shows.
@@ -72,22 +74,57 @@ pub(crate) fn accessors(node: Node<'_>) -> Vec<Range<usize>> {
         .collect()
 }
 
+/// The written access and `static` modifiers of a method.
+pub(crate) fn modifiers(node: Node<'_>) -> Modifiers {
+    let mut cursor = node.walk();
+    let written: Vec<&str> = node
+        .children(&mut cursor)
+        .find(|child| child.kind() == "modifiers")
+        .map(|list| {
+            let mut inner = list.walk();
+            list.children(&mut inner).map(|word| word.kind()).collect()
+        })
+        .unwrap_or_default();
+    let access = [
+        ("private", Access::Private),
+        ("protected", Access::Protected),
+        ("public", Access::Public),
+    ]
+    .into_iter()
+    .find(|(word, _)| written.contains(word))
+    .map_or(Access::Package, |(_, access)| access);
+    Modifiers {
+        access,
+        is_static: written.contains(&"static"),
+    }
+}
+
 /// What an import can hide. A single static import writes the name of a field or a member type.
 /// A static import on demand can bring any field name. A comment in a single-type import hides
 /// the written simple name from the inventory, which reads the import as text.
-pub(crate) fn import_hiding(node: Node<'_>, is_static: bool, wildcard: bool) -> Option<Item> {
+pub(crate) fn import_hiding(node: Node<'_>, is_static: bool, wildcard: bool) -> Vec<Item> {
     let mut cursor = node.walk();
-    let written = node
+    let Some(written) = node
         .named_children(&mut cursor)
-        .find(|child| matches!(child.kind(), "scoped_identifier" | "identifier"))?;
+        .find(|child| matches!(child.kind(), "scoped_identifier" | "identifier"))
+    else {
+        return Vec::new();
+    };
     if is_static && wildcard {
-        return Some(Item::StaticImportOnDemand(written.byte_range()));
+        return vec![Item::StaticImportOnDemand(written.byte_range())];
     }
-    if !is_static && (wildcard || !has_comment(written)) {
-        return None;
+    let commented = has_comment(written);
+    if !is_static && (wildcard || !commented) {
+        return Vec::new();
     }
     let name = written.child_by_field_name("name").unwrap_or(written);
-    Some(Item::HiddenName(name.byte_range()))
+    let mut found = vec![Item::HiddenName(name.byte_range())];
+    // A comment hides the owner: the import counts by its name and decides no owner.
+    if is_static {
+        let kept = if commented { name } else { written };
+        found.push(Item::StaticImport(kept.byte_range()));
+    }
+    found
 }
 
 fn has_comment(node: Node<'_>) -> bool {
@@ -115,7 +152,7 @@ pub(crate) fn parameters(node: Node<'_>) -> Option<Parameters> {
 }
 
 /// The form of a call whose written names can decide its declaration.
-pub(crate) fn call_form(node: Node<'_>) -> Option<CallForm> {
+pub(crate) fn call_form(node: Node<'_>, variables: &Variables, source: &str) -> Option<CallForm> {
     let mut cursor = node.walk();
     let arguments = node
         .child_by_field_name("arguments")?
@@ -123,18 +160,24 @@ pub(crate) fn call_form(node: Node<'_>) -> Option<CallForm> {
         .filter(|argument| !matches!(argument.kind(), "line_comment" | "block_comment"))
         .count();
     // `super.m()` writes `super` as a child without a field name. A class body is anonymous.
-    let other = node
-        .named_children(&mut cursor)
-        .any(|c| matches!(c.kind(), "super" | "class_body"));
-    if other || node.child_by_field_name("type_arguments").is_some() {
+    let kinds: Vec<_> = node.named_children(&mut cursor).map(|c| c.kind()).collect();
+    if kinds.contains(&"super") {
         return None;
+    }
+    if kinds.contains(&"class_body") || node.child_by_field_name("type_arguments").is_some() {
+        return Some(CallForm::Unread);
     }
     let object = node.child_by_field_name("object");
     match (node.kind(), object.map(|object| object.kind())) {
         ("method_invocation", None) => Some(CallForm::Bare(arguments)),
         ("method_invocation", Some("this")) => Some(CallForm::This(arguments)),
         ("method_invocation", Some("identifier")) => {
-            Some(CallForm::Type(object?.byte_range(), arguments))
+            let object = object?.byte_range();
+            match variables.receiver(object.start, &source[object.clone()]) {
+                Receiver::Written(written) => Some(CallForm::Variable(written, arguments)),
+                Receiver::Unwritten => None,
+                Receiver::Unknown => Some(CallForm::Type(object, arguments)),
+            }
         }
         ("explicit_constructor_invocation", _)
             if node.child_by_field_name("constructor")?.kind() == "this" =>
@@ -142,10 +185,12 @@ pub(crate) fn call_form(node: Node<'_>) -> Option<CallForm> {
             Some(CallForm::ThisConstructor(arguments))
         }
         // `outer.new T()` starts with its outer instance, not with `new`.
-        ("object_creation_expression", _)
-            if node.child(0)?.kind() == "new" && simple(node.child_by_field_name("type")?) =>
-        {
-            Some(CallForm::New(arguments))
+        ("object_creation_expression", _) if node.child(0)?.kind() == "new" => {
+            if simple(node.child_by_field_name("type")?) {
+                Some(CallForm::New(arguments))
+            } else {
+                Some(CallForm::Unread)
+            }
         }
         _ => None,
     }

@@ -43,6 +43,8 @@ pub enum Declaration {
     HiddenName(Range<usize>),
     /// A static import on demand. It can bring a field that hides a type in `T.m()`.
     StaticImportOnDemand(Range<usize>),
+    /// A single static import `p.K.m` without a comment in its name: the whole written name.
+    StaticImport(Range<usize>),
     /// A method directly inside a reported type.
     Method {
         /// Method name.
@@ -53,6 +55,8 @@ pub enum Declaration {
         end: usize,
         /// The written parameters, if the grammar counts them.
         parameters: Option<Parameters>,
+        /// The written modifiers that decide who inherits the method, if the grammar reads them.
+        modifiers: Option<Modifiers>,
     },
     /// A constructor directly inside a reported type.
     Constructor {
@@ -99,6 +103,7 @@ impl Declaration {
             | Declaration::ImplicitName(name, _)
             | Declaration::HiddenName(name)
             | Declaration::StaticImportOnDemand(name)
+            | Declaration::StaticImport(name)
             | Declaration::Class { name, .. }
             | Declaration::Method { name, .. }
             | Declaration::Constructor { name, .. }
@@ -118,6 +123,28 @@ impl Declaration {
             _ => None,
         }
     }
+}
+
+/// The written modifiers of a method that decide who inherits it (JLS 8.4.8, 9.4.1).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Modifiers {
+    /// The written access modifier.
+    pub access: Access,
+    /// The method is `static`. An interface does not pass a static method to its subtypes.
+    pub is_static: bool,
+}
+
+/// A written access modifier. No modifier is `Package`; in an interface it means public.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Access {
+    /// `private`: no subtype inherits it.
+    Private,
+    /// No modifier: a subtype in the same package inherits it.
+    Package,
+    /// `protected`.
+    Protected,
+    /// `public`.
+    Public,
 }
 
 /// The written parameter list of a method or a constructor.
@@ -147,9 +174,15 @@ pub enum CallForm {
     ThisConstructor(usize),
     /// `T.m(...)`: a method of the type that the simple name `T` at this range names.
     Type(Range<usize>, usize),
+    /// `x.m(...)`: a method of the class type written at this range in the declaration of the
+    /// local, parameter or field `x`.
+    Variable(Range<usize>, usize),
     /// `new T(...)` without a class body: a constructor of the type that the simple name `T` names.
     New(usize),
-    /// Any other call: its receiver is an expression, a variable or `super`, or it writes type
-    /// arguments or an anonymous class. The link step does not read its receiver type.
+    /// `new A.B(...)`, `new T(...) {..}` or a call with type arguments such as `this.<T>m()`.
+    /// The link step does not read this form.
+    Unread,
+    /// Any other call: its receiver is an expression, a variable or `super`.
+    /// The link step does not read its receiver type.
     Other,
 }

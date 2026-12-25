@@ -5101,6 +5101,15 @@
               "type": "FactId"
             }
           ]
+        },
+        {
+          "name": "WrittenName",
+          "fields": [
+            {
+              "name": "evidence",
+              "type": "EvidenceId"
+            }
+          ]
         }
       ]
     },

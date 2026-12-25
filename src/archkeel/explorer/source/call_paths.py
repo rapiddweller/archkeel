@@ -409,6 +409,8 @@ def paths(
                     }
                     if edge["resolution"] == CANDIDATE:
                         step["binding"] = edge["binding"]
+                        if place := call_evidence.written_place(edge):
+                            step["written_place"] = place
                         if edge.get("reason"):
                             step["reason"] = edge["reason"]
                     if _CONNECTOR in edge:

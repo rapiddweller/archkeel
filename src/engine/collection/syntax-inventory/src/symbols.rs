@@ -7,6 +7,7 @@ use super::declaration::{CallForm, Declaration};
 use super::evidence::cite;
 use super::imports::Reference;
 use super::links;
+use super::written;
 use archkeel_facts::data::{CallData, CallableData, ClassData, Declared, GapData, GapEffect};
 use archkeel_facts::envelope::{Evidence, ExcludedSource, FileFact, SourceCallCandidate};
 use archkeel_facts::identity::{package_of, stable_id, Part};
@@ -30,7 +31,7 @@ pub(super) struct Inventory {
     /// Calls that their written form links to one declaration of the type around them.
     pub(super) links: Vec<SourceCallCandidate>,
     /// The declarations and written calls of each file, until the part links its calls.
-    pub(super) link_files: Vec<links::File>,
+    pub(super) link_files: Vec<written::File>,
     pub(super) gaps: Vec<Record<GapFact>>,
     /// The declaration gaps so far. Parser recovery can repeat one at the same place.
     pub(super) declaration_gaps: BTreeSet<String>,
@@ -52,6 +53,13 @@ fn identity(path: &str, offset: usize) -> FactId {
 /// The line of the last byte before `end`.
 fn last_line(starts: &[usize], end: usize) -> usize {
     starts.partition_point(|&i| i < end)
+}
+
+/// The last line of the body of `site`, when it ends below the line of its name.
+fn body_end(site: &Declaration, starts: &[usize], name_line: i64) -> Result<Option<i64>, String> {
+    let last = site.end().map(|end| i64::try_from(last_line(starts, end)));
+    let last = last.transpose().map_err(|e| e.to_string())?;
+    Ok(last.filter(|&last| last > name_line))
 }
 
 fn anchor(
@@ -145,7 +153,7 @@ impl Inventory {
     fn call(
         &mut self,
         (path, module): (&str, &str),
-        call: &links::Pending,
+        call: &written::Pending,
         reason: String,
     ) -> Option<(FactId, EvidenceId)> {
         let calls = self.calls.as_mut()?;
@@ -211,7 +219,7 @@ impl Inventory {
         let mut methods = member_ids(path, &sites);
         // An owner or a caller always precedes its members or calls in source order.
         let mut published = BTreeMap::<usize, (FactId, String)>::new();
-        let mut file = links::File {
+        let mut file = written::File {
             path: path.to_owned(),
             module: module.to_owned(),
             ..Default::default()
@@ -237,6 +245,10 @@ impl Inventory {
                     file.static_on_demand = true;
                     continue;
                 }
+                Declaration::StaticImport(_) => {
+                    file.static_import(name, anchor(path, text, &starts, range)?);
+                    continue;
+                }
                 Declaration::Call {
                     site, caller, form, ..
                 } => {
@@ -248,11 +260,7 @@ impl Inventory {
                 _ => {}
             }
             let evidence = anchor(path, text, &starts, range)?;
-            let body_end = site
-                .end()
-                .map(|end| i64::try_from(last_line(&starts, end)).map_err(|e| e.to_string()))
-                .transpose()?
-                .filter(|&last| last > evidence.end_line);
+            let body_end = body_end(&site, &starts, evidence.end_line)?;
             if let Declaration::Import(_) = &site {
                 file.import(name, &evidence.id);
             }
@@ -283,6 +291,7 @@ impl Inventory {
                 &cited,
                 identity(path, offset),
             );
+            file.supertype_sites(offset, &site, |at| anchor(path, text, &starts, at))?;
             let data = symbol(
                 path,
                 (site, body_end),
@@ -309,10 +318,10 @@ impl Inventory {
     pub(super) fn link_calls(
         &mut self,
         names: &super::imports::Names,
-        selected: &[String],
+        scope: (&[String], &[String]),
     ) -> Result<(), String> {
         let files = std::mem::take(&mut self.link_files);
-        let mut index = links::Index::new(&files, names, selected);
+        let mut index = links::Index::new(&files, names, scope);
         for (at, file) in files.iter().enumerate() {
             for call in &file.pending {
                 self.link_call(&mut index, (at, file), call);
@@ -325,8 +334,8 @@ impl Inventory {
     fn link_call(
         &mut self,
         index: &mut links::Index<'_>,
-        (at, file): (usize, &links::File),
-        call: &links::Pending,
+        (at, file): (usize, &written::File),
+        call: &written::Pending,
     ) {
         let choice = index.select(at, call);
         let reason = choice
@@ -339,6 +348,9 @@ impl Inventory {
         let Ok(link) = choice else {
             return;
         };
+        if let Some(written) = &link.written {
+            cite(&mut self.evidence, written.clone());
+        }
         self.links.push(SourceCallCandidate {
             source_module: file.module.clone(),
             target_module: link.target_module.to_owned(),
@@ -382,16 +394,23 @@ fn written_call(
     (path, text, starts): (&str, &str, &[usize]),
     (name, site, caller, form): (&str, Range<usize>, Option<Range<usize>>, Option<CallForm>),
     published: &BTreeMap<usize, (FactId, String)>,
-) -> Result<links::Pending, String> {
-    let receiver = match &form {
-        Some(CallForm::Type(at, _)) => text.get(at.clone()).map(str::to_owned),
+) -> Result<written::Pending, String> {
+    let written = match &form {
+        Some(CallForm::Type(at, _) | CallForm::Variable(at, _)) => Some(at.clone()),
         _ => None,
     };
-    Ok(links::Pending {
+    let receiver = written
+        .as_ref()
+        .and_then(|at| text.get(at.clone()))
+        .map(str::to_owned);
+    Ok(written::Pending {
         name: name.to_owned(),
         caller: caller.as_ref().map(|at| at.start),
         published: caller.and_then(|at| published.get(&at.start).cloned()),
         evidence: anchor(path, text, starts, &site)?,
+        written: written
+            .map(|at| anchor(path, text, starts, &at))
+            .transpose()?,
         site,
         form,
         receiver,
