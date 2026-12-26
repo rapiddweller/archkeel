@@ -16,7 +16,9 @@ use syn::{Ident, Item, ItemImpl, ItemTrait, Signature, Type};
 
 use super::gates::{inert, type_inert};
 use super::state::Walker;
-use crate::definitions::{Access, Definition, EnumVariant, Form, Holder, Owner, StructField};
+use crate::definitions::{
+    Access, Definition, EnumVariant, Form, Holder, ImplType, Owner, StructField,
+};
 use crate::tokens::plain;
 
 fn access(vis: &syn::Visibility) -> Access {
@@ -306,6 +308,7 @@ pub(super) fn trait_bodies(
             label: label.clone(),
             site,
             is_async: method.sig.asyncness.is_some(),
+            receiver: method.sig.receiver().is_some(),
         });
     }
 }
@@ -315,7 +318,14 @@ pub(super) fn enter_impl(walker: &mut Walker<'_>, item: &ItemImpl) -> Holder {
     let holder = if item.trait_.is_some() {
         Holder::TraitImpl
     } else {
-        Holder::Impl(type_name(item))
+        Holder::Impl(ImplType {
+            local_name: type_name(item),
+            written: item
+                .self_ty
+                .span()
+                .source_text()
+                .map_or_else(|| "<type>".to_owned(), |ty| ty.replace(['\r', '\n'], " ")),
+        })
     };
     std::mem::replace(&mut walker.holder, holder)
 }

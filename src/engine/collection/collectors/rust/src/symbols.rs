@@ -35,8 +35,7 @@ pub(crate) fn item_name(module: &str, def: &Definition) -> String {
     path.fold(module.to_owned(), |id, part| format!("{id}.{part}"))
 }
 
-/// The place of each definition. A member has a place only when its holder is a definition of the
-/// same module and scope: an `impl` of a type that is not found there is not read (AD-351).
+/// Only a holder declared in the same scope gets a member in its inventory.
 fn place(module: &str, defs: &[Definition]) -> Vec<Option<Place>> {
     let held = |def: &Definition, forms: &[Form], name: &str| {
         defs.iter().position(|other| {
@@ -56,9 +55,23 @@ fn place(module: &str, defs: &[Definition]) -> Vec<Option<Place>> {
                     })
                 }
                 Owner::Trait(name) => held(def, &[Form::Trait], name),
-                Owner::Impl(ty) => ty
-                    .as_deref()
-                    .and_then(|name| held(def, &[Form::Struct, Form::Enum, Form::Alias], name)),
+                Owner::Impl(ty) => {
+                    let holder = ty
+                        .local_name
+                        .as_deref()
+                        .and_then(|name| held(def, &[Form::Struct, Form::Enum, Form::Alias], name));
+                    if holder.is_none() && def.form == Form::Function {
+                        let scope = def
+                            .scope
+                            .iter()
+                            .fold(module.to_owned(), |path, part| format!("{path}.{part}"));
+                        return Some(Place {
+                            qualified: format!("{scope}.impl.{}.{}", ty.written, def.name),
+                            parent: None,
+                        });
+                    }
+                    holder
+                }
             }?;
             Some(Place {
                 qualified: format!("{}.{}", item_name(module, defs.get(holder)?), def.name),
@@ -217,7 +230,8 @@ impl Builder {
                 qualified_name: at.qualified.clone(),
                 parent: holder.map(|held| held.qualified.clone()),
                 lexical_parent_id: lexical.map(FactId::new),
-                unique: counts.get(at.qualified.as_str()) == Some(&1),
+                unique: (at.parent.is_some() || def.owner == Owner::Module)
+                    && counts.get(at.qualified.as_str()) == Some(&1),
                 visibility: visibility_detail(&def.access, &def.name),
             };
             let signature = def

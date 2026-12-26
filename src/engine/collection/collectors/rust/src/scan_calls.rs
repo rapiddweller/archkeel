@@ -13,7 +13,7 @@ use syn::{Expr, ImplItem, Item, PathArguments};
 
 use super::gates::{exact_path, inert, kind_of, module_inert, test_call_inert};
 use crate::attrs::{item_attributes, scoped_nodes, statement_attributes, Scope};
-use crate::definitions::{Call, Calls, Closure, SelfKind, SelfMethod};
+use crate::definitions::{Call, CallSyntax, Calls, Closure, SelfKind, SelfMethod};
 use crate::site::{Site, MAX_CALL_LINE_BYTES};
 use crate::tokens::plain;
 
@@ -139,7 +139,9 @@ impl Reader<'_, '_> {
             .then_some("The call is in a nested callable or item");
         for site in &body.sites {
             let self_method = inherent.and_then(|(ty, source, kind, item)| {
-                let arity = site.self_arity?;
+                let CallSyntax::Method(Some(arity)) = site.syntax else {
+                    return None;
+                };
                 let target = same_receiver(item, &site.expression, kind, arity)?;
                 Some(SelfMethod {
                     type_name: ty.to_owned(),
@@ -165,6 +167,7 @@ impl Reader<'_, '_> {
                 callee,
                 reason,
                 self_method,
+                syntax: site.syntax.clone(),
             });
         }
     }
@@ -240,7 +243,7 @@ struct Written {
     expression: String,
     path: Vec<String>,
     reason: Option<&'static str>,
-    self_arity: Option<usize>,
+    syntax: CallSyntax,
 }
 
 impl Written {
@@ -308,7 +311,7 @@ impl Body<'_, '_> {
         expression: String,
         path: Vec<String>,
         reason: Option<&'static str>,
-        self_arity: Option<usize>,
+        syntax: CallSyntax,
     ) {
         let deferred = self
             .deferred
@@ -320,7 +323,7 @@ impl Body<'_, '_> {
             expression,
             path,
             reason: reason.or(deferred),
-            self_arity: self_arity.filter(|_| !self.deferred),
+            syntax,
         });
     }
 }
@@ -335,7 +338,7 @@ impl<'ast> Visit<'ast> for Body<'_, 'ast> {
     }
 
     fn visit_item_impl(&mut self, item: &'ast syn::ItemImpl) {
-        if self.filter.code_index && item.trait_.is_some() {
+        if item.trait_.is_some() {
             self.trait_impls.push(item);
         }
         visit::visit_item_impl(self, item);
@@ -457,12 +460,13 @@ impl<'ast> Visit<'ast> for Body<'_, 'ast> {
             callee.0,
             callee.1,
             callee.2,
-            None,
+            CallSyntax::Function,
         );
         visit::visit_expr_call(self, call);
     }
 
     fn visit_expr_method_call(&mut self, call: &'ast syn::ExprMethodCall) {
+        let is_self = !self.deferred && call.turbofish.is_none() && plain_self(&call.receiver);
         self.site(
             (
                 call.method.span(),
@@ -471,7 +475,7 @@ impl<'ast> Visit<'ast> for Body<'_, 'ast> {
             plain(&call.method),
             Vec::new(),
             Some("Method dispatch is outside local function resolution"),
-            (call.turbofish.is_none() && plain_self(&call.receiver)).then_some(call.args.len()),
+            CallSyntax::Method(is_self.then_some(call.args.len())),
         );
         visit::visit_expr_method_call(self, call);
     }
@@ -489,7 +493,7 @@ impl<'ast> Visit<'ast> for Body<'_, 'ast> {
             format!("{}!", path.join("::")),
             Vec::new(),
             Some("Macro expansion can contain calls that are not read"),
-            None,
+            CallSyntax::Macro(call.path.get_ident().map(plain)),
         );
     }
 }

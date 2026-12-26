@@ -231,7 +231,7 @@ impl Builder {
     ) {
         let found = names.resolve(call);
         if cause == Gap::NoEvidence && proven_target(names, call, &found).is_some() {
-            self.call(names, call, &found);
+            self.call(names, call, &found, None);
         } else {
             let cause = match (cause, &found.target) {
                 (Gap::NoEvidence, Err(Unproven::TestBuildOnly)) => Gap::TestBuildOnly,

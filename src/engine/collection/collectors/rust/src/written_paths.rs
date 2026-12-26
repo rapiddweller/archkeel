@@ -4,7 +4,7 @@
 
 //! Which unconditional function a written call path names, from the syntax alone (AD-3425).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_facts::ids::FactId;
 use archkeel_facts::nested::CallOperation;
@@ -54,7 +54,7 @@ fn inherent_methods<'a>(module: &'a Module, call: &Call) -> Option<(Function<'a>
                 && def.receiver
                 && def.scope == call.scope
                 && def.site == *site
-                && matches!(&def.owner, Owner::Impl(Some(ty)) if ty == &proof.type_name)
+                && matches!(&def.owner, Owner::Impl(ty) if ty.local_name.as_ref() == Some(&proof.type_name))
         })?;
         Some(Function {
             module,
@@ -71,6 +71,7 @@ type Uses<'a> = BTreeMap<(&'a [String], &'a str), Option<&'a [String]>>;
 /// The unconditional functions of a scan that a written path can name.
 pub(crate) struct WrittenPaths<'a> {
     functions: Functions<'a>,
+    type_aliases: BTreeSet<(usize, String, String)>,
     module_counts: BTreeMap<&'a str, usize>,
     workspace: &'a Workspace,
 }
@@ -120,6 +121,21 @@ impl<'a> WrittenPaths<'a> {
 }
 
 impl<'a> ModulePaths<'a> {
+    pub(crate) fn alias_call_name<'c>(&self, call: &'c Call) -> Option<&'c str> {
+        let (name, prefix) = call.path.split_last()?;
+        if prefix.is_empty() {
+            return None;
+        }
+        let scope = qualified(&self.module.module, &call.scope);
+        let path = rooted(&self.module.target, &scope, &call.path)
+            .or_else(|| relative(self.module, &scope, call, &self.uses))?;
+        let (holder, _) = path.rsplit_once('.')?;
+        self.paths
+            .type_aliases
+            .contains(&key(self.module, holder.to_owned()))
+            .then_some(name.as_str())
+    }
+
     pub(crate) fn resolve(&self, call: &Call) -> Resolution<'a> {
         let module = self.module;
         let functions = &self.paths.functions;
@@ -178,18 +194,28 @@ impl Builder {
                 }
                 _ => None,
             })
-            .collect::<std::collections::BTreeSet<_>>();
+            .collect::<BTreeSet<_>>();
         let functions: Functions<'_> = modules
             .iter()
             .filter(|module| !module.gated)
             .flat_map(|module| functions_in(module, &unique))
             .collect();
         let mut module_counts = BTreeMap::new();
+        let mut type_aliases = BTreeSet::new();
         for module in modules {
             *module_counts.entry(module.module.as_str()).or_insert(0) += 1;
+            type_aliases.extend(
+                module
+                    .scan
+                    .definitions
+                    .iter()
+                    .filter(|def| def.owner == Owner::Module && def.form == Form::Alias)
+                    .map(|def| key(module, item_name(&module.module, def))),
+            );
         }
         WrittenPaths {
             functions,
+            type_aliases,
             module_counts,
             workspace,
         }

@@ -10,7 +10,7 @@ use archkeel_facts::data::{CallableData, Declared};
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
 use archkeel_facts::nested::VisibilityDetail;
-use archkeel_facts::vocab::{Area, EvidenceClass};
+use archkeel_facts::vocab::{Area, EvidenceClass, MethodKind};
 use archkeel_facts::{Record, SymbolFact};
 
 use crate::builder::Builder;
@@ -68,7 +68,7 @@ impl Builder {
         qualified: &str,
         site: &Site,
         parent: Option<(&String, &FactId)>,
-        is_async: bool,
+        (is_async, method_kind): (bool, Option<MethodKind>),
     ) -> FactId {
         let id = FactId::new(site_id(&module.module, qualified, site));
         let header = Declared {
@@ -78,14 +78,20 @@ impl Builder {
             qualified_name: qualified.to_owned(),
             parent: parent.map(|(holder, _)| holder.clone()),
             lexical_parent_id: parent.map(|(_, id)| id.clone()),
-            unique: true,
+            unique: method_kind.is_none(),
             visibility: visibility_detail(&Access::Private, name),
         };
-        let mut data = CallableData::declared(header, None);
+        let is_method = method_kind.is_some();
+        let mut data = CallableData::declared(header, method_kind);
         data.body_end_line = Some(site.end_line);
         data.is_async = is_async.then_some(true);
         let evidence = self.cite(&module.rel, site);
-        self.declaration(id.clone(), qualified, evidence, SymbolFact::Function(data));
+        let symbol = if is_method {
+            SymbolFact::Method(data)
+        } else {
+            SymbolFact::Function(data)
+        };
+        self.declaration(id.clone(), qualified, evidence, symbol);
         id
     }
 
@@ -103,13 +109,26 @@ impl Builder {
                 label,
                 site,
                 is_async,
+                receiver,
             } = body;
             let scope = std::iter::once(module.module.as_str())
                 .chain(scope.iter().map(String::as_str))
                 .collect::<Vec<_>>()
                 .join(".");
             let qualified = format!("{scope}.{label}.{name}");
-            let id = self.body_symbol(module, name, &qualified, site, None, *is_async);
+            let kind = if *receiver {
+                MethodKind::Instance
+            } else {
+                MethodKind::Static
+            };
+            let id = self.body_symbol(
+                module,
+                name,
+                &qualified,
+                site,
+                None,
+                (*is_async, Some(kind)),
+            );
             self.body_callers.insert(id.clone());
             parents
                 .entry((site.line, site.column, name.as_str()))
@@ -142,7 +161,7 @@ impl Builder {
                 &qualified,
                 site,
                 Some((holder, lexical)),
-                closure.is_async,
+                (closure.is_async, None),
             );
             if self.body_callers.contains(lexical) {
                 self.body_callers.insert(id.clone());

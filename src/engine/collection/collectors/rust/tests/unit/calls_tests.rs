@@ -9,6 +9,96 @@ use archkeel_facts::CallFact;
 use crate::collect::tests::run;
 
 #[test]
+fn an_associated_call_through_an_alias_keeps_its_open_name() {
+    let collected = run(
+        &[
+            ("crates/Cargo.toml", "[package]\nname = \"app\"\n"),
+            (
+                "crates/src/lib.rs",
+                "pub mod cli; pub mod facade; pub mod http;",
+            ),
+            (
+                "crates/src/cli.rs",
+                "pub fn run() { crate::facade::ClientAlias::send(); }",
+            ),
+            (
+                "crates/src/facade.rs",
+                "pub type ClientAlias = crate::http::Client;",
+            ),
+            (
+                "crates/src/http.rs",
+                "pub struct Client; impl Client { pub fn send() {} }",
+            ),
+        ],
+        false,
+    );
+    let [record] = collected.calls.as_slice() else {
+        panic!("expected one written call");
+    };
+    let CallFact::Calls(call) = record.payload() else {
+        panic!("expected a call fact");
+    };
+    assert_eq!(call.expression, "crate::facade::ClientAlias::send");
+    assert_eq!(call.open_name.as_deref(), Some("send"));
+    assert_eq!(call.status, Status::Unresolved);
+}
+
+#[test]
+fn open_names_cover_unresolved_methods_and_bare_workspace_macros() {
+    let result = run(
+        &[
+            ("crates/Cargo.toml", "[package]\nname = \"app\"\n"),
+            (
+                "crates/src/lib.rs",
+                "
+                #[macro_use]
+                mod error;
+                struct Item;
+                impl Item {
+                    fn done(&self) {}
+                    fn run(&self) { self.done(); }
+                }
+                fn run(item: Item) {
+                    item.done();
+                    print_error!();
+                    crate::print_error!();
+                    println!(\"outside\");
+                }
+                ",
+            ),
+            (
+                "crates/src/error.rs",
+                "#[macro_export]\nmacro_rules! print_error { () => {} }\n",
+            ),
+        ],
+        false,
+    );
+    let mut names: Vec<_> = result
+        .calls
+        .iter()
+        .filter_map(|row| match row.payload() {
+            CallFact::Calls(call) => Some((
+                call.expression.as_str(),
+                call.open_name.as_deref(),
+                call.status == Status::Resolved,
+            )),
+            _ => None,
+        })
+        .collect();
+    names.sort_unstable();
+    assert_eq!(
+        names,
+        [
+            ("crate::print_error!", None, false),
+            ("done", None, true),
+            ("done", Some("done"), false),
+            ("print_error!", Some("print_error"), false),
+            ("println!", None, false),
+        ]
+    );
+}
+
+#[test]
 fn lexical_and_conditional_calls_do_not_get_targets() {
     let result = run(
         &[

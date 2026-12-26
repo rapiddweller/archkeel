@@ -4,6 +4,8 @@
 
 //! The record of each written call, and the match of its written operation with its callee.
 
+use std::collections::BTreeSet;
+
 use archkeel_facts::data::CallData;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName};
@@ -13,7 +15,7 @@ use archkeel_facts::vocab::{Area, EvidenceClass, Status};
 use archkeel_facts::{CallFact, Record};
 
 use crate::builder::Builder;
-use crate::definitions::Call;
+use crate::definitions::{Call, CallSyntax};
 use crate::site::call_line_matches;
 use crate::symbols::id;
 use crate::tree::Module;
@@ -23,16 +25,36 @@ use crate::written_paths::{qualified, rooted, Function, ModulePaths, Resolution}
 impl Builder {
     pub(crate) fn calls(&mut self, workspace: &Workspace, modules: &[Module]) {
         let paths = self.written_paths(workspace, modules);
+        let macros: BTreeSet<_> = modules
+            .iter()
+            .flat_map(|module| &module.scan.macro_defs)
+            .map(|definition| definition.name.as_str())
+            .collect();
         for module in modules {
             let names = paths.of(module);
             for call in module.scan.call_sites() {
-                self.call(&names, call, &names.resolve(call));
+                let found = names.resolve(call);
+                let open_name = match (found.target.is_err(), &call.syntax) {
+                    (true, CallSyntax::Function) => names.alias_call_name(call),
+                    (true, CallSyntax::Method(_)) => Some(call.expression.as_str()),
+                    (true, CallSyntax::Macro(Some(name))) if macros.contains(name.as_str()) => {
+                        Some(name.as_str())
+                    }
+                    _ => None,
+                };
+                self.call(&names, call, &found, open_name);
             }
         }
         self.calls.sort_by(|a, b| a.fact_id().cmp(b.fact_id()));
     }
 
-    pub(crate) fn call(&mut self, names: &ModulePaths<'_>, call: &Call, found: &Resolution<'_>) {
+    pub(crate) fn call(
+        &mut self,
+        names: &ModulePaths<'_>,
+        call: &Call,
+        found: &Resolution<'_>,
+        open_name: Option<&str>,
+    ) {
         let module = names.module;
         let (status, targets, reason) = match &found.target {
             Ok(target) => (Status::Resolved, vec![target.name.clone()], None),
@@ -49,6 +71,7 @@ impl Builder {
             targets,
         );
         data.reason = reason;
+        data.open_name = open_name.map(str::to_owned);
         data.source_file = Some(module.rel.clone());
         if let Some(source) = &found.source {
             data.source_definition_id = Nullable::Value(FactId::new(id(
