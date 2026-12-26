@@ -1589,6 +1589,41 @@
       ]
     },
     {
+      "kind": "enumeration",
+      "name": "MissingSymbols",
+      "binding": "native.archkeel_model:MissingSymbols",
+      "values": [
+        {
+          "name": "NotCollected",
+          "fields": [
+            {
+              "name": "value",
+              "type": "native-facts.Language"
+            }
+          ]
+        },
+        {
+          "name": "NoMemberReads",
+          "fields": [
+            {
+              "name": "value",
+              "type": "native-facts.Language"
+            }
+          ]
+        },
+        "NotRequested",
+        {
+          "name": "Refused",
+          "fields": [
+            {
+              "name": "value",
+              "type": "text"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "kind": "opaque",
       "name": "Model",
       "binding": "native.archkeel_model:Model",
@@ -2315,7 +2350,15 @@
       "binding": "native.archkeel_model:SignatureRelation",
       "values": [
         "BindingMissing",
-        "NoSymbolTable",
+        {
+          "name": "NoSymbolTable",
+          "fields": [
+            {
+              "name": "value",
+              "type": "MissingSymbols"
+            }
+          ]
+        },
         {
           "name": "UnprovenBinding",
           "fields": [

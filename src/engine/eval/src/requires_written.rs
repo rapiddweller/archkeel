@@ -8,7 +8,9 @@ use std::collections::BTreeSet;
 
 use archkeel_contract::Component;
 use archkeel_facts::door::Binding;
-use archkeel_model::{owner_of, DoorInventory, Model, OwnedImport, WrittenCrossing, WrittenRoute};
+use archkeel_model::{
+    owner_of, DoorInventory, Model, OwnedImport, SignatureRelation, WrittenCrossing, WrittenRoute,
+};
 
 use crate::crossing::{
     has_grants, permits_written, published_path, publishes_nothing, Crossing, Permission,
@@ -21,10 +23,14 @@ const MISSING_MEMBER: Permission<'static> =
 pub(super) fn alias_cause(model: &Model, c: &Crossing<'_>) -> Option<&'static str> {
     let binding = format!("{}:{}", c.import.target_module(), c.import.symbol()?);
     match model.related_declaration(Some(&binding)) {
-        archkeel_model::SignatureRelation::Matched(entity) => {
-            entity.alias_gap.map(|gap| gap.as_str())
-        }
-        _ => None,
+        SignatureRelation::Matched(entity) => entity.alias_gap.map(|gap| gap.as_str()),
+        // Without the table the caller states its own UNKNOWN reason for the route.
+        SignatureRelation::NoSymbolTable(_)
+        | SignatureRelation::BindingMissing
+        | SignatureRelation::UnprovenBinding { .. }
+        | SignatureRelation::NoObserved { .. }
+        | SignatureRelation::Ambiguous(_)
+        | SignatureRelation::ObservedIncomplete(_) => None,
     }
 }
 

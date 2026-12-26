@@ -14,12 +14,13 @@
 use archkeel_contract::{EntityKind, RelationshipKind, ResolutionKind};
 use archkeel_facts::data::{CallData, ClassData, ReferenceData};
 use archkeel_facts::envelope::Facts;
+use archkeel_facts::ids::ModuleName;
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::Status;
 use archkeel_facts::{CallFact, Record, ReferenceFact, Section, SymbolFact};
 
 use crate::symbols::resolution;
-use crate::symbols::{evidence, parse, BaseReceipt, Edge, Entity, Symbols};
+use crate::symbols::{evidence, module_id, parse, BaseReceipt, Edge, Entity, Symbols};
 
 /// The parts of one site record that `_site_relationship` reads.
 struct Site<'r> {
@@ -98,7 +99,7 @@ fn call(table: &mut Symbols, record: &Record<CallFact>) {
     let Some(source) = source(
         table,
         record.fact_id().as_str(),
-        &data.source_scope,
+        (&data.source_module, &data.source_scope),
         &data.source_definition_id,
     ) else {
         return;
@@ -128,15 +129,16 @@ fn call(table: &mut Symbols, record: &Record<CallFact>) {
 
 fn reference(table: &mut Symbols, record: &Record<ReferenceFact>) {
     let id = record.fact_id().as_str();
-    let (scope, names, status, count, definition) = match record.payload() {
+    let ((module, scope), names, status, count, definition) = match record.payload() {
         ReferenceFact::SourceRole(data) => {
-            (&data.source_scope, &data.targets, data.status, None, None)
+            let written = (&data.source_module, &data.source_scope);
+            (written, &data.targets, data.status, None, None)
         }
         ReferenceFact::References(data)
         | ReferenceFact::Reference(data)
         | ReferenceFact::ValueReference(data)
         | ReferenceFact::AttributeReference(data) => (
-            &data.source_scope,
+            (&data.source_module, &data.source_scope),
             &data.targets,
             data.status,
             data.candidate_count,
@@ -145,7 +147,7 @@ fn reference(table: &mut Symbols, record: &Record<ReferenceFact>) {
     };
     let absent = Nullable::Absent;
     let declared = definition.map_or(&absent, |data| &data.source_definition_id);
-    let Some(mut source) = source(table, id, scope, declared) else {
+    let Some(mut source) = source(table, id, (module, scope), declared) else {
         return;
     };
     if let Some(data) = definition {
@@ -194,11 +196,11 @@ fn declaration(
     }
 }
 
-/// `_source_endpoint`: the entity of the scope of a site.
+/// `_source_endpoint`: the entity of the scope of a site, written as its module and its name.
 fn source(
     table: &mut Symbols,
     record: &str,
-    name: &str,
+    (module, name): (&ModuleName, &str),
     declared: &Nullable<archkeel_facts::ids::FactId>,
 ) -> Option<String> {
     match declared {
@@ -217,6 +219,10 @@ fn source(
             entity.defined = false;
             table.insert(entity, false);
             Some(id)
+        }
+        // Code outside each definition runs in its module, also when a function has the module name.
+        Nullable::Absent if module.as_str() == name && table.get(&module_id(name)).is_some() => {
+            Some(module_id(name))
         }
         Nullable::Absent => {
             let found = endpoint(table, name);

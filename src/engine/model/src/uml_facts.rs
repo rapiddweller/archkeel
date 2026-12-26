@@ -42,19 +42,9 @@ impl<'m> UmlFacts<'m> {
 
     /// The admitted symbol table of the run, or the reason that it is unavailable (AD-512).
     pub fn symbols(&self) -> Result<&'m Symbols, String> {
-        if !self.model.graph().observed().analysis.symbol_facts {
-            return Err(format!(
-                "the {} collector states no symbol facts",
-                self.language
-            ));
-        }
-        let Some(table) = self.model.graph().symbols() else {
-            return Err("the run has no symbol table".to_owned());
-        };
-        match &table.broken {
-            Some(why) => Err(format!("the symbol facts are not consistent: {why}")),
-            None => Ok(table),
-        }
+        self.graph()
+            .symbols()
+            .map_err(|missing| missing.to_string())
     }
 
     /// The observed definitions and references that a declared symbol can name.

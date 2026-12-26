@@ -59,7 +59,7 @@ fn of(model: &Model, related: &RelatedSignature<'_>, language: Option<Dialect<'_
     let mut found = Found::default();
     if let Some(entity) = type_conformity::check_relation_common(&related.relation, &mut found) {
         if let Err(reason) = check_method(model, related.declared, entity, &mut found) {
-            found.unmeasured.push(reason.to_owned());
+            found.unmeasured.push(reason);
             return found;
         }
         if !found.differences.is_empty() {
@@ -85,7 +85,7 @@ fn check_method(
     declared: &DeclaredSignature,
     bound: &SymbolEntity,
     found: &mut Found,
-) -> Result<(), &'static str> {
+) -> Result<(), String> {
     let Some((spec, name)) = model
         .declared_types()
         .iter()
@@ -95,13 +95,17 @@ fn check_method(
         return Ok(());
     };
     if !plain_method(bound) {
-        return Err("the binding does not name a stable method");
+        return Err("the binding does not name a stable method".to_owned());
     }
     let binding = spec.binding.as_deref();
     let relation = model.related_declaration(binding);
-    let symbols = binding.and_then(|binding| model.declaration_symbols(binding));
-    let (SignatureRelation::Matched(owner), Some(symbols)) = (relation, symbols) else {
-        return Err("the binding of the declared type is not proven");
+    let unproven = "the binding of the declared type is not proven";
+    let symbols = binding
+        .and_then(|binding| model.declaration_symbols(binding))
+        .ok_or(unproven)?
+        .map_err(|missing| missing.to_string())?;
+    let SignatureRelation::Matched(owner) = relation else {
+        return Err(unproven.to_owned());
     };
     let actual = bound
         .parent
@@ -113,7 +117,7 @@ fn check_method(
     if actual.id == owner.id {
         return (bound.name == expected)
             .then_some(())
-            .ok_or("the binding names another method on the declared type");
+            .ok_or_else(|| "the binding names another method on the declared type".to_owned());
     }
     if !model
         .graph()
@@ -121,7 +125,7 @@ fn check_method(
         .iter()
         .all(|graph| graph.linked() && graph.observed().inventory_complete())
     {
-        return Err("the scan did not cover all selected source");
+        return Err("the scan did not cover all selected source".to_owned());
     }
     let mut members = symbols
         .definitions(&expected)
@@ -135,13 +139,15 @@ fn check_method(
         {
             None
         }
-        _ => return Err("the declared type can take the method from another definition"),
+        _ => {
+            return Err("the declared type can take the method from another definition".to_owned())
+        }
     };
     if (owner.kind, actual.kind) != (EntityKind::Class, EntityKind::Class)
         || !absent_from_bases(symbols, owner, actual)
         || !absent_from_bases(symbols, actual, owner)
     {
-        return Err("the method owners are related or their bases are not proven");
+        return Err("the method owners are related or their bases are not proven".to_owned());
     }
     found.differ("method owner", owner.name.clone(), &actual.name);
     found.additional_evidence.clone_from(&owner.evidence);

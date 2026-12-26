@@ -17,6 +17,7 @@ use crate::door_reach::TrojanHorses;
 use crate::edges::{Edge, Level};
 use crate::ids::{id_of, Id, ModuleId, PackageId, Table};
 use crate::imports::{self, FixedRuntimeLoad, Import};
+use crate::missing_symbols::{usable, MissingSymbols};
 use crate::modules::{Module, Package};
 use crate::observed::Observed;
 use crate::settings::Settings;
@@ -319,9 +320,13 @@ impl Graph {
         &self.constructs
     }
 
-    /// The symbol table, when a need of the run reads it (AD-512).
-    pub(crate) fn symbols(&self) -> Option<&crate::symbols::Symbols> {
-        self.symbols.as_ref()
+    /// The symbol table (AD-512), or the reason that it is missing (AD-4555).
+    pub(crate) fn symbols(&self) -> Result<&crate::symbols::Symbols, MissingSymbols<'_>> {
+        let analysis = &self.observed.analysis;
+        if !analysis.symbol_facts {
+            return Err(MissingSymbols::NotCollected(analysis.language));
+        }
+        usable(self.symbols.as_ref())
     }
 
     /// The language name of the collector that read the modules, as the collector states it

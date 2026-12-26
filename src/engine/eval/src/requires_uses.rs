@@ -11,10 +11,15 @@ use archkeel_contract::{
     ResolutionKind, Selector,
 };
 use archkeel_facts::identity::{stable_id, Part};
-use archkeel_model::{Cause, Model, Reason, SymbolEdge, SymbolEntity, Symbols};
+use archkeel_facts::reason::GapKind;
+use archkeel_model::{
+    Cause, Graph, MissingSymbols, Model, Reason, SymbolEdge, SymbolEntity, Symbols,
+};
 
 #[path = "requires_uses_audit.rs"]
 pub(super) mod audit;
+#[path = "requires_member_evidence.rs"]
+pub(super) mod evidence;
 #[path = "requires_projection.rs"]
 mod projection;
 
@@ -46,31 +51,39 @@ pub(super) fn check(
     }
 
     for graph in model.graph().evidence_all() {
-        let symbols = model.profile_symbols(graph);
-        let doors = graph.written_doors();
         // Scope grant.uses evidence checks to components belonging to this profile so a grant.uses
         // in one language profile does not hold an unrelated profile lacking symbol_sites.
         let profile_uses = model.component_rows().any(|c| {
             crate::profiles::component_in_evidence(model, c, graph) && has_member_grants(c)
         });
-        if let Some(symbols) = symbols {
-            check_symbol_edges(
-                rule_id,
-                model,
-                symbols,
-                &opaque_types,
-                violations,
-                holds,
-                &mut audit,
-            );
-        }
-        if !profile_uses {
-            continue;
-        }
-        if doors.is_none() && (!graph.observed().analysis().symbol_sites || symbols.is_none()) {
-            let reason = "collector states no member-access evidence for grant.uses";
-            holds.push(Cause::Receipt(reason).into());
-            audit.hold_profile(model, graph, reason);
+        let unread = match model.profile_symbols(graph) {
+            Ok(symbols) => {
+                check_symbol_edges(
+                    rule_id,
+                    (model, graph),
+                    symbols,
+                    &opaque_types,
+                    violations,
+                    holds,
+                    &mut audit,
+                );
+                None
+            }
+            Err(missing) if profile_uses => evidence::unread(graph, missing),
+            Err(missing) if evidence::restricts_members(model, graph) => {
+                evidence::unread_restriction(graph, missing)
+            }
+            // The contract restricts no member here, so no verdict needs the reads.
+            Err(
+                MissingSymbols::NotCollected(_)
+                | MissingSymbols::NoMemberReads(_)
+                | MissingSymbols::NotRequested
+                | MissingSymbols::Refused(_),
+            ) => None,
+        };
+        if let Some(why) = unread {
+            holds.push(Cause::InputHold(GapKind::Other, why).into());
+            audit.hold_profile(model, graph, "the member reads were not checked");
         }
     }
     audit
@@ -93,6 +106,14 @@ fn is_access(edge: &SymbolEdge) -> bool {
     ) && edge.resolution != ResolutionKind::NotApplicable
 }
 
+/// AD-4555: the consumer has no grant with `uses`, but its grants lead to a restricted member.
+const UNKNOWN_RECEIVER: &str = "an access without a known target can reach a restricted member; \
+     write the type of the value that the code reads from";
+
+/// AD-4522: the analyzer names the member, but the scan has no declaration of it.
+const UNRECORDED_MEMBER: &str = "the scan has no record of the member that the code reads; \
+     review this read by hand";
+
 fn unresolved_access(edge: &SymbolEdge) -> &'static str {
     match (edge.kind, edge.resolution) {
         (_, ResolutionKind::Partial) => "partial target evidence cannot verify grant.uses",
@@ -111,7 +132,7 @@ fn binding_access(model: &Model, edge: &SymbolEdge) -> bool {
 
 fn check_symbol_edges(
     rule_id: &str,
-    model: &Model,
+    (model, graph): (&Model, &Graph),
     symbols: &Symbols,
     opaque_types: &HashMap<&str, Vec<String>>,
     violations: &mut Vec<Violation>,
@@ -128,14 +149,22 @@ fn check_symbol_edges(
             .target
             .as_deref()
             .filter(|_| edge.resolution == ResolutionKind::Resolved);
-        let unrecorded = target.and_then(|id| unrecorded_member(model, symbols, source_comp, id));
+        let limited = || {
+            has_member_grants(source_comp)
+                || evidence::can_reach_restriction(model, graph, source_comp)
+        };
+        let unrecorded = target
+            .and_then(|id| unrecorded_member(model, symbols, source_comp, id))
+            .filter(|_| limited());
         let Some(target_id) = target.filter(|_| unrecorded.is_none()) else {
-            if !has_member_grants(source_comp) {
+            let reason = if unrecorded.is_some() {
+                UNRECORDED_MEMBER
+            } else if has_member_grants(source_comp) {
+                unresolved_access(edge)
+            } else if limited() {
+                UNKNOWN_RECEIVER
+            } else {
                 continue;
-            }
-            let reason = match unrecorded {
-                Some(_) => "a member without a record cannot verify grant.uses",
-                None => unresolved_access(edge),
             };
             if binding_access(model, edge) && emitted.insert((source_comp.id(), reason)) {
                 holds.push(Cause::Receipt(reason).into());
@@ -227,7 +256,7 @@ fn unrecorded_member<'m>(
     source: &Component,
     target_id: &str,
 ) -> Option<&'m Component> {
-    if !has_member_grants(source) || symbols.get(target_id)?.defined {
+    if symbols.get(target_id)?.defined {
         return None;
     }
     entity_owner(model, symbols, target_id).filter(|owner| owner.id() != source.id())

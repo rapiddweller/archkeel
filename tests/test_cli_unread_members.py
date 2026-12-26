@@ -1,0 +1,314 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""AD-4555: `complete_requires` is UNKNOWN when the scan did not check the member reads (#3219)."""
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+from contract_projects import project, rule
+from contract_tree import node, write_tree
+from corpus_support import commit_tree
+from test_cli_core_only_scan import command
+
+RULES = [rule("REQUIRES", "complete_requires")]
+VAULT = "class Vault:\n    code: int = 7\n\n    def open(self) -> int:\n        return 1\n"
+READ = (
+    "from app.store.vault import Vault\n\n\ndef show(vault: Vault) -> int:\n    return vault.code\n"
+)
+OPAQUE = {"types": [{"kind": "opaque", "name": "Vault", "binding": "app.store.vault:Vault"}]}
+RECORD = {
+    "kind": "record",
+    "name": "Vault",
+    "binding": "app.store.vault:Vault",
+    "fields": [{"name": "code", "type": "integer"}],
+}
+# One full name for a module and a function (`clock`), and a read outside a function.
+CLOCK = "def tick() -> int:\n    return 1\n\n\nNAME = tick.__name__\n"
+
+
+def grant(component: str, module: str, **fields: Any) -> dict[str, Any]:
+    return {
+        "component": component,
+        "rationale": "Use it.",
+        "through": [],
+        "modules": [module],
+        "decided_by": "architect",
+        **fields,
+    }
+
+
+def tools(function: str) -> dict[str, str]:
+    """An unrelated package. The function name `clock` is also the name of its module."""
+    return {
+        "src/app/tools/__init__.py": f"def {function}() -> int:\n    return 1\n",
+        "src/app/tools/clock.py": CLOCK,
+    }
+
+
+def scan(
+    core: Path,
+    root: Path,
+    files: dict[str, str],
+    nodes: dict[str, dict[str, Any]],
+    language: str = "python",
+) -> tuple[str, str]:
+    """The verdict of REQUIRES, and every reason that holds a rule."""
+    project(root, language, files, rules=RULES, nodes=nodes)
+    frame = json.loads(command(core, root, "--json").stdout)["frame"]
+    return frame["rules"]["REQUIRES"][1], json.dumps(frame["explained"])
+
+
+def python(
+    core: Path,
+    root: Path,
+    function: str,
+    *,
+    store: dict[str, Any] = OPAQUE,
+    page: dict[str, Any] | None = None,
+    read: str = READ,
+    more: dict[str, str] | None = None,
+    nodes: dict[str, dict[str, Any]] | None = None,
+) -> tuple[str, str]:
+    files = {
+        **{f"src/app/{name}__init__.py": "" for name in ("", "store/", "page/")},
+        "src/app/store/vault.py": VAULT,
+        "src/app/page/view.py": read,
+        **tools(function),
+        **(more or {}),
+    }
+    page = page or grant("store", "app.store.vault")
+    found = {
+        "src/app/store": node("store", modules=["app.store.vault"], **store),
+        "src/app/page": node("page", requires=[page]),
+        **(nodes or {}),
+    }
+    return scan(core, root, files, found)
+
+
+PLANNED = {
+    "provides": [
+        {
+            "id": "api",
+            "operations": [
+                {"name": "open", "binding": "app.store.vault.Vault:open", "lifecycle": "planned"}
+            ],
+        }
+    ]
+}
+MAKE = {
+    "types": [RECORD],
+    "provides": [
+        {
+            "id": "api",
+            "operations": [
+                {
+                    "name": "make",
+                    "binding": "app.store.vault:make",
+                    "signature": {"parameters": [], "returns": "Vault"},
+                }
+            ],
+        }
+    ],
+}
+MIDDLE = {
+    "src/app/middle/__init__.py": "",
+    "src/app/middle/door.py": "from app.store.vault import Vault as Vault\n",
+}
+RESTRICTED = {
+    "opaque": {},
+    "projection": {
+        "store": {
+            "types": [{k: v for k, v in RECORD.items() if k != "fields"} | {"projection": []}]
+        }
+    },
+    "planned-method": {"store": PLANNED, "read": READ.replace("vault.code", "vault.open()")},
+    # The signature of the granted operation names the record, but grants none of its fields.
+    "signature": {
+        "store": MAKE,
+        "page": {
+            k: v for k, v in grant("store", "", through=["api.make"]).items() if k != "modules"
+        },
+        "read": READ.replace("import Vault", "import Vault, make"),
+        "more": {
+            "src/app/store/vault.py": f"{VAULT}\n\ndef make() -> Vault:\n    return Vault()\n"
+        },
+    },
+    # The value comes through a third component, and the reader has no grant to the owner.
+    "no-grant": {
+        "page": grant("middle", "app.middle.door"),
+        "read": READ.replace("app.store.vault", "app.middle.door"),
+        "more": MIDDLE,
+        "nodes": {
+            "src/app/middle": node(
+                "middle", modules=["app.middle.door"], requires=[grant("store", "app.store.vault")]
+            )
+        },
+    },
+}
+
+
+@pytest.mark.parametrize("case", RESTRICTED)
+@pytest.mark.parametrize("function", ["clock", "watch"])
+def test_a_shared_name_does_not_hide_a_forbidden_member_read(
+    release_core: Path, tmp_path: Path, case: str, function: str
+) -> None:
+    verdict, reasons = python(release_core, tmp_path, function, **RESTRICTED[case])
+    assert verdict == "FAIL", reasons
+
+
+@pytest.mark.parametrize("store", [{}, {"types": [RECORD]}], ids=["plain", "record"])
+def test_a_contract_without_a_restricted_member_stays_pass(
+    release_core: Path, tmp_path: Path, store: dict[str, Any]
+) -> None:
+    assert python(release_core, tmp_path, "clock", store=store)[0] == "PASS"
+
+
+@pytest.mark.parametrize(
+    ("read", "expected"),
+    [(RESTRICTED["no-grant"]["read"], "PASS"), ("X = 1\n", "FAIL")],
+    ids=["read through a re-export", "no use"],
+)
+def test_a_required_use_can_go_through_a_re_export(
+    release_core: Path, tmp_path: Path, read: str, expected: str
+) -> None:
+    page = node(
+        "page",
+        requires=[
+            grant("store", "app.store.vault", obligation="required"),
+            grant("middle", "app.middle.door"),
+        ],
+    )
+    nodes = {**RESTRICTED["no-grant"]["nodes"], "src/app/page": page}
+    found = python(release_core, tmp_path, "clock", store={}, read=read, more=MIDDLE, nodes=nodes)
+    assert found[0] == expected, found
+
+
+HEAD = "from typing import Any\nfrom app.store.vault import Vault as Vault, make\n\n\n"
+RECEIVERS = {
+    "untyped": ("def show(vault):\n    return vault.code\n", "UNKNOWN"),
+    "any": ("def show(vault: Any) -> int:\n    return vault.code\n", "UNKNOWN"),
+    "typed": ("def show(vault: Vault) -> int:\n    return vault.code\n", "FAIL"),
+    "made": ("def show() -> int:\n    return make().code\n", "FAIL"),
+}
+
+
+@pytest.mark.parametrize("static", [False, True], ids=["default", "static_structure"])
+@pytest.mark.parametrize("receiver", RECEIVERS)
+def test_a_read_from_a_value_without_a_known_type(
+    release_core: Path, tmp_path: Path, receiver: str, static: bool
+) -> None:
+    """#3221: UNKNOWN by default. `static_structure` needs a known target (AD-4112): PASS."""
+    text, expected = RECEIVERS[receiver]
+    more = {"src/app/store/vault.py": f"{VAULT}\n\ndef make() -> Vault:\n    return Vault()\n"}
+    verdict, reasons = python(release_core, tmp_path, "watch", read=HEAD + text, more=more)
+    if static:
+        root = tmp_path / ".archkeel.json"
+        contract = {**json.loads(root.read_text()), "contract_mode": "static_structure"}
+        root.write_text(json.dumps(contract))
+        commit_tree(tmp_path)
+        frame = json.loads(command(release_core, tmp_path, "--json").stdout)["frame"]
+        verdict, reasons = frame["rules"]["REQUIRES"][1], json.dumps(frame["explained"])
+    unknown = expected == "UNKNOWN"
+    assert verdict == ("PASS" if static and unknown else expected), reasons
+    assert ("write the type of the value" in reasons) == (unknown and not static), reasons
+    shown = command(release_core, tmp_path, "--text").stdout
+    assert ("1 · first at src/app/page/view.py:6:11 · an access without" in shown) == unknown, shown
+
+
+@pytest.mark.parametrize("field", ["note: Other", "note: int = len('a')"])
+def test_a_named_member_without_a_record_is_unknown(
+    release_core: Path, tmp_path: Path, field: str
+) -> None:
+    """The contract has an `opaque` type and no grant with `uses` (#3221)."""
+    vault = f"class Other: pass\nclass Vault:\n    {field}\n"
+    read = READ.replace("vault.code", "vault.note")
+    more = {"src/app/store/vault.py": vault}
+    verdict, reasons = python(release_core, tmp_path, "watch", read=read, more=more)
+    assert verdict == "UNKNOWN", reasons
+    assert "no record of the member" in reasons
+
+
+def test_an_unknown_read_without_a_grant_to_a_restricted_member_stays_pass(
+    release_core: Path, tmp_path: Path
+) -> None:
+    nodes = {
+        "src/app/plain": node("plain", modules=["app.plain.data"]),
+        "src/app/reader": node("reader", requires=[grant("plain", "app.plain.data")]),
+    }
+    more = {
+        "src/app/plain/__init__.py": "",
+        "src/app/plain/data.py": "SIZE: int = 1\n",
+        "src/app/reader/__init__.py": "",
+        "src/app/reader/use.py": (
+            "from app.plain.data import SIZE as SIZE\n\n\ndef show(item):\n    return item.code\n"
+        ),
+    }
+    found = python(release_core, tmp_path, "watch", read="X = 1\n", more=more, nodes=nodes)
+    assert found[0] == "PASS", found
+
+
+def test_a_dart_call_of_a_planned_method_is_unknown(release_core: Path, tmp_path: Path) -> None:
+    files = {
+        "pubspec.yaml": "name: shop\nenvironment:\n  sdk: ^3.4.0\n",
+        "lib/store/vault.dart": "class Vault {\n  int open() => 1;\n}\n",
+        "lib/page/view.dart": (
+            "import 'package:shop/store/vault.dart';\n\nint show(Vault v) => v.open();\n"
+        ),
+    }
+    planned = json.loads(json.dumps(PLANNED).replace("app.", "shop."))
+    for name, store, expected in (("planned", planned, "UNKNOWN"), ("plain", {}, "PASS")):
+        nodes = {
+            "lib/store": node("store", modules=["shop.store.vault"], **store),
+            "lib/page": node("page", requires=[grant("store", "shop.store.vault")]),
+        }
+        found = scan(release_core, tmp_path / name, files, nodes, "dart")
+        assert found[0] == expected, found
+        assert ("review these reads by hand" in found[1]) == (expected == "UNKNOWN"), found
+
+
+def test_a_component_alone_in_its_language_has_no_reader(
+    release_core: Path, tmp_path: Path
+) -> None:
+    """Python code reads no Dart member, so the missing Dart table changes no verdict."""
+    planned = json.loads(json.dumps(PLANNED).replace("app.", "shop."))
+    nodes = {
+        "lib/store": node("store", modules=["shop.store.vault"], **planned),
+        "page": node("page"),
+    }
+    write_tree(tmp_path, node("app", rules=RULES), nodes)
+    scan_of = '[scan]\nlanguage = "{}"\nroots = ["{}"]\nnamespace = "{}"\n'
+    for name, text in {
+        "README.md": "# Fixture\n",
+        "pubspec.yaml": "name: shop\nenvironment:\n  sdk: ^3.4.0\n",
+        "lib/archkeel.toml": scan_of.format("dart", "lib", "shop"),
+        "lib/store/vault.dart": "class Vault {\n  int open() => 1;\n}\n",
+        "page/archkeel.toml": scan_of.format("python", "page", "page"),
+        "page/view.py": "X = 1\n",
+    }.items():
+        (tmp_path / name).write_text(text)
+    commit_tree(tmp_path)
+    done = command(release_core, tmp_path, "--system", "--json")
+    frame = json.loads(done.stdout).get("frame")
+    assert frame, done.stdout
+    assert frame["rules"]["REQUIRES"][1] == "PASS", frame["explained"]
+
+
+@pytest.mark.xfail(strict=True, reason="#3220: the TypeScript collector records no member read")
+def test_a_typescript_read_of_an_opaque_type_is_no_pass(release_core: Path, tmp_path: Path) -> None:
+    files = {
+        "src/store/vault.ts": "export class Vault {\n  code: number = 7;\n}\n",
+        "src/page/view.ts": (
+            'import { Vault } from "../store/vault";\n\n'
+            "export function show(vault: Vault): number {\n  return vault.code;\n}\n"
+        ),
+    }
+    module = "app.src.store.vault_x2e_ts"
+    opaque = {"types": [{"kind": "opaque", "name": "Vault", "binding": f"{module}:Vault"}]}
+    nodes = {
+        "src/store": node("store", modules=[module], **opaque),
+        "src/page": node("page", requires=[grant("store", module)]),
+    }
+    assert scan(release_core, tmp_path, files, nodes, "typescript")[0] != "PASS"
