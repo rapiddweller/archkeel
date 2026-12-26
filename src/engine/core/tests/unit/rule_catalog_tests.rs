@@ -43,13 +43,13 @@ fn rule_support_matches_the_public_catalog() {
         (RuleKind::Limit, [Yes; 6]),
         (
             RuleKind::ForbiddenDependency,
-            [Yes, Modules, Modules, Compiler, Direct, No],
+            [Yes, Modules, Modules, Yes, Direct, No],
         ),
         (RuleKind::ForbiddenConstruct, [Yes, No, No, No, No, No]),
-        (RuleKind::ExternalDependencyScope, symbols),
+        (RuleKind::ExternalDependencyScope, inventory),
         (RuleKind::CompleteAssignment, inventory),
         (RuleKind::RootLayout, inventory),
-        (RuleKind::CompleteExternalScope, symbols),
+        (RuleKind::CompleteExternalScope, inventory),
         (RuleKind::CompleteRequires, graph),
         (RuleKind::LayerOrder, inventory),
         (RuleKind::NoComponentCycles, graph),
@@ -126,7 +126,7 @@ fn catalog_conditions_match_contract_admission() {
         Language::Rust.imports(),
         archkeel_facts::language::ImportEvidence::Symbols
     );
-    assert_eq!(statuses["rust"], "compiler_facts_required");
+    assert_eq!(statuses["rust"], "decided");
     assert_eq!(
         catalog["contract_limits"]["rust"],
         json!(["symbol_uml_refused", "uml_imports_require_compiler_facts"])

@@ -50,8 +50,8 @@ from the open snapshot.
   declarations and the parser requirements still apply.
 - **Without target symbol** means the profile refuses a rule that sets `target_symbol` to a name.
 - **Compiler facts required** means that a PASS needs compiler facts. Without them the rule stays UNKNOWN.
-  For Rust, a written import inside one crate can still give FAIL for `forbidden_dependency`, `sibling_isolation`,
-  `no_component_cycles` and `complete_requires`
+  For Rust, a written import can still give FAIL for `sibling_isolation`, `no_component_cycles` and `complete_requires`.
+  A Rust `forbidden_dependency` with `indirect` or `target_symbol` also needs compiler facts for a PASS
   ([AD-3426](architecture/decisions/ad-3426-one-path-for-the-compiler-evidence-of-a-rust-scan.md)).
 - **Refused** means the profile does not admit the rule kind.
 - **Windows** lists the possible links for the rule. A scan lists only windows that intersect the
@@ -86,12 +86,12 @@ Limits on contract declarations:
 | Rule kind | Need | python | dart | typescript | rust | java | kotlin | Decides doors | Windows | Other required fields | Optional fields |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `limit` | Limit one measured value of each selected file. | decided | decided | decided | decided | decided | decided | yes | — | `metric`, `unit`, `max`, `source` | `applications`, `effect` |
-| `forbidden_dependency` | Reject an import or an import chain across a selected boundary. | decided | without target symbol | without target symbol | compiler facts required | direct module imports only | refused | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source`, `target`, `include_type_checking` | `target_symbol`, `source_symbol_only`, `allowed_sources`, `source_match`, `target_match`, `target_kind`, `indirect`, `effect` |
+| `forbidden_dependency` | Reject an import or an import chain across a selected boundary. | decided | without target symbol | without target symbol | decided | direct module imports only | refused | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source`, `target`, `include_type_checking` | `target_symbol`, `source_symbol_only`, `allowed_sources`, `source_match`, `target_match`, `target_kind`, `indirect`, `effect` |
 | `forbidden_construct` | Reject selected source constructs. | decided | refused | refused | refused | refused | refused | yes | `pair_dispatch`, `edges`, `symbols`, `modules`, `every_module` | `source`, `constructs` | `allowed_sources`, `exact_sources`, `allowed_type_ignores`, `selector`, `effect` |
-| `external_dependency_scope` | Restrict where an external dependency can be imported. | decided | decided | decided | compiler facts required | refused | refused | yes | `pair_dispatch`, `dynamic_import`, `edges`, `modules`, `every_module` | `dependency` | `allowed_sources`, `exact_sources`, `ecosystem`, `effect` |
+| `external_dependency_scope` | Restrict where an external dependency can be imported. | decided | decided | decided | decided | refused | refused | yes | `pair_dispatch`, `dynamic_import`, `edges`, `modules`, `every_module` | `dependency` | `allowed_sources`, `exact_sources`, `ecosystem`, `effect` |
 | `complete_assignment` | Require one owner for each module. | decided | decided | decided | decided | refused | refused | yes | — | `source` | `effect` |
 | `root_layout` | Restrict the immediate children of a root. | decided | decided | decided | decided | refused | refused | yes | — | `root`, `allowed_children` | `effect` |
-| `complete_external_scope` | Reject undeclared external dependencies. | decided | decided | decided | compiler facts required | refused | refused | yes | `dynamic_import`, `edges`, `modules`, `every_module` | `source` | `effect` |
+| `complete_external_scope` | Reject undeclared external dependencies. | decided | decided | decided | decided | refused | refused | yes | `dynamic_import`, `edges`, `modules`, `every_module` | `source` | `effect` |
 | `complete_requires` | Require a declared permission for each component dependency. | decided | decided | decided | compiler facts required | direct module imports only | refused | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | — | `include_type_checking`, `effect` |
 | `layer_order` | Require declared dependencies to follow layer order. | decided | decided | decided | decided | refused | refused | yes | — | `layers` | `components`, `effect` |
 | `no_component_cycles` | Reject component or module import cycles. | decided | decided | decided | compiler facts required | direct module imports only | refused | yes | `pair_dispatch`, `dynamic_import`, `edges`, `modules`, `every_module` | — | `level`, `components`, `effect` |
