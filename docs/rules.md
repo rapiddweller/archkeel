@@ -255,6 +255,11 @@ or if Pyrefly finds no target and the forbidden module declares that name. The f
 the file, the line, the name and the module. A proven forbidden import still gives FAIL.
 See [AD-4522](architecture/decisions/ad-4522-hold-python-module-dependencies-for-open-call-names.md).
 
+For a Rust module dependency, a written method call or a call of a workspace macro holds the rule in the same
+way, if the forbidden module declares that name. A direct rule between modules needs no compiler facts
+([AD-4107](architecture/decisions/ad-4107-govern-structural-boundaries.md#amendment-what-a-pass-states)).
+A rule with `indirect` or `target_symbol` needs them for a PASS.
+
 A `forbidden_dependency` with `target_symbol` forbids the use of one item, for
 example the vocabulary of the languages in a crate that must name no language
 (AD-668). An import uses the item when it names it, by its own name or through a

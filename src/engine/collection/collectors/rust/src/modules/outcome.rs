@@ -17,6 +17,8 @@ pub(crate) struct Edge {
     pub symbol: Option<String>,
     /// 0 for `crate::`, 1 for `self::` and a child name, `n + 1` for `super::` n times.
     pub level: i64,
+    /// Each module that the path names on the way through its re-export, and the name there.
+    pub through: Vec<(String, String)>,
 }
 
 #[derive(Debug, PartialEq, Eq)]

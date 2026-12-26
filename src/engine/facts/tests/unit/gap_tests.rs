@@ -57,19 +57,18 @@ fn the_keys_of_the_data_keep_the_order_of_the_untyped_record() {
 }
 
 #[test]
-fn operator_permission_does_not_determine_source_layout_coverage() {
-    for (cause, expected) in [
-        (
-            RefusalCause::OperatorNotAllowed,
-            Some(GapEffect::EveryModule),
-        ),
-        (RefusalCause::FactsUnreadable, None),
-        (RefusalCause::CargoCheckFailed, None),
+fn missing_compiler_facts_leave_the_symbols_of_the_scanned_modules_open() {
+    for cause in [
+        RefusalCause::OperatorNotAllowed,
+        RefusalCause::FactsUnreadable,
+        RefusalCause::CargoCheckFailed,
     ] {
         let refusal = FactsRefusal::new(cause, "missing compiler evidence");
-        let record = Record::compiler_facts_refusal(&refusal);
+        let modules = vec![ModuleName::new("ns.app")];
+        let record = Record::compiler_facts_refusal(&refusal, modules.clone());
+        let effect = Some(GapEffect::Symbols { modules });
         assert!(matches!(record.payload(), GapFact::CollectionGap(data)
-            if data.reason.as_deref() == Some(cause.as_str()) && data.effect == expected));
+            if data.reason.as_deref() == Some(cause.as_str()) && data.effect == effect));
     }
 }
 

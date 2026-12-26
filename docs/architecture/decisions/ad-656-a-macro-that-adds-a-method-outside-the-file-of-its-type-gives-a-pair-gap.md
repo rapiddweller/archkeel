@@ -1,6 +1,6 @@
 # AD-656 A macro that adds a method outside the file of its type gives a pair gap
 
-**Status.** Accepted (owner order: fix the false PASS). Part of #880, closes #1196. It amends AD-357 and AD-383.
+**Status.** Superseded by [AD-4107](ad-4107-govern-structural-boundaries.md#amendment-what-a-pass-states). The scan expands no macro.
 
 **Reason.** A method call `s.m()` whose receiver the scan does not prove gets a pair gap to each module whose `impl` block outside the file of its type defines `m` (AD-357). An `impl` block that a `macro_rules!` call writes is not read, so it gave no gap: `a -> d` was PASS while rustc calls the `m` that `mk!(m)` adds in `d` (#1196). A `fn $name` was not even read as a member, because a metavariable stands after `fn`.
 

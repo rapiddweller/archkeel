@@ -1,7 +1,7 @@
 # AD-424: Known registry derives need identity and helper proofs
 
 Date: 2026-11-13
-Status: Accepted
+Status: Superseded by [AD-4107](ad-4107-govern-structural-boundaries.md#amendment-what-a-pass-states). The scan models no derive.
 Owner decision: L-117
 Issues: #1020, #880
 

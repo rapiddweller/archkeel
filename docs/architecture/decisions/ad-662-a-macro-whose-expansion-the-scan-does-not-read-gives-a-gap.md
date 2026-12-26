@@ -1,6 +1,6 @@
 # AD-662 A macro whose expansion the scan does not read gives a gap
 
-**Status.** Accepted (owner order: fix the false PASS). Part of #880, closes #1371 and #1374. It amends AD-516, AD-614 and AD-656.
+**Status.** Superseded by [AD-4107](ad-4107-govern-structural-boundaries.md#amendment-what-a-pass-states). The expansion of an external macro holds no rule.
 
 **Reason.** The scan reads the body of each `macro_rules!` of the workspace. It reads no other expansion: a procedural macro, a `macro_rules!` of a crate outside the scan, or a macro that an import binds. A call of such a macro gave no gap when its tokens held no path, so `mac::call_d!()` in `a`, which writes `crate::d::f()`, left `a -> d` PASS. rustc resolves a `crate::` path of a `macro_rules!` body in the crate of the call, so a registry `macro_rules!` can do the same. An expansion can also write an `impl` anywhere, even in a block. That impl applies in the whole crate, so other modules can run it without naming the module of the call.
 

@@ -49,6 +49,12 @@ Status: approved by the owner on 25 December 2026. It applies to all contract mo
 - Loader forms that the collectors already recognize keep their verdicts.
 - A written Python call that can reach the forbidden module without a written import gives UNKNOWN,
   never FAIL ([AD-4522](ad-4522-hold-python-module-dependencies-for-open-call-names.md)).
+- **Rust.** `external_dependency_scope`, `complete_external_scope` and a direct `forbidden_dependency`
+  between modules decide from the written code. They need no compiler build. A path in macro tokens, in a
+  `macro_rules!` body, in an attribute or in a derive list is written. A `use` or a `mod` behind a `cfg` is
+  written too. A call without a written path to its target gives UNKNOWN if the forbidden module declares
+  its name. The expansion of an external macro, attribute or derive holds no rule. ArchKeel proves no
+  identity of a macro or a derive.
 - `WINDOWS-ACCEPTED` covers the runtime forms that a collector recognizes. It does not state that no
   other form exists.
 

@@ -60,13 +60,28 @@ impl<'a> Index<'a> {
     }
     /// What the path of `reference`, written in `frame`, names.
     pub(crate) fn resolve(&self, frame: &Frame<'_>, reference: &Reference) -> Outcome {
+        self.resolve_from(frame, reference, Some(frame.module.crate_index))
+    }
+    /// The module of this crate that the path names, when an import there takes it to another crate.
+    pub(crate) fn provider(&self, frame: &Frame<'_>, reference: &Reference) -> Option<Edge> {
+        match self.resolve_from(frame, reference, None) {
+            Outcome::Edge(edge) => Some(edge),
+            Outcome::None | Outcome::Crate(_) | Outcome::Unknown(_) => None,
+        }
+    }
+    fn resolve_from(
+        &self,
+        frame: &Frame<'_>,
+        reference: &Reference,
+        origin_crate: Option<usize>,
+    ) -> Outcome {
         let lexical = lexical(frame, &reference.scope);
         self.path(
             frame,
             &reference.names,
             reference.absolute,
             (&lexical, matches!(reference.via, Via::Path)),
-            (0, Some(frame.module.crate_index)),
+            (0, origin_crate),
         )
     }
     /// The path that `reference` names through the `use` leaves of its file when it starts at

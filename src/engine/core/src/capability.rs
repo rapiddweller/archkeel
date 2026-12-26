@@ -106,7 +106,16 @@ impl Capability {
                     RuleSupport::DirectModuleImportsOnly
                 }
                 ImportEvidence::None | ImportEvidence::DirectModules => Refused,
-                _ if language.written_sites_required() => CompilerFactsRequired,
+                _ if language.written_sites_required()
+                    && !matches!(
+                        kind,
+                        RuleKind::ForbiddenDependency
+                            | RuleKind::ExternalDependencyScope
+                            | RuleKind::CompleteExternalScope
+                    ) =>
+                {
+                    CompilerFactsRequired
+                }
                 ImportEvidence::Modules if kind == RuleKind::ForbiddenDependency => {
                     WithoutTargetSymbol
                 }

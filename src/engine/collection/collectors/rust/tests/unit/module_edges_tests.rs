@@ -418,3 +418,19 @@ fn two_imports_of_one_name_give_an_edge_to_each_target() {
         assert_eq!(written(LIB, path), both, "{path}");
     }
 }
+
+#[test]
+fn a_path_through_a_reexported_module_is_an_edge_to_each_module_that_it_names() {
+    let targets = |a: &str| {
+        let mut found = written("mod a;\nmod b;\nmod c;\n", a);
+        found.dedup();
+        found
+    };
+    for path in [
+        "fn f() { crate::b::alias::own() }\n",
+        "use crate::b::alias::own;\n",
+        "use crate::b as door;\nfn f() { door::alias::own() }\n",
+    ] {
+        assert_eq!(targets(path), ["ns.app.b", "ns.app.c"], "{path}");
+    }
+}

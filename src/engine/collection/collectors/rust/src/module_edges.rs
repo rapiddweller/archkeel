@@ -38,7 +38,19 @@ impl Builder {
                 ..reference.clone()
             });
         }
-        match index.resolve(frame, glob.as_ref().unwrap_or(reference)) {
+        let written = glob.as_ref().unwrap_or(reference);
+        let found = index.resolve(frame, written);
+        let leaves = match &found {
+            Outcome::Crate(_) => true,
+            Outcome::Edge(edge) => index
+                .frame(&edge.module)
+                .is_some_and(|target| target.module.crate_index != module.crate_index),
+            Outcome::None | Outcome::Unknown(_) => false,
+        };
+        if let Some(edge) = leaves.then(|| index.provider(frame, written)).flatten() {
+            self.named_on_the_way(index, module, reference, &edge);
+        }
+        match found {
             // A path inside one crate that no module edge names: a local outcome.
             Outcome::None => {
                 self.ended += 1;
@@ -59,10 +71,40 @@ impl Builder {
                         }
                     }
                 }
+                for (lexical, name) in &edge.through {
+                    if let Some(file) = index.file_of(lexical).filter(|file| *file != edge.module) {
+                        let named = Edge {
+                            module: file.to_owned(),
+                            lexical: lexical.clone(),
+                            symbol: Some(name.clone()),
+                            level: edge.level,
+                            through: Vec::new(),
+                        };
+                        self.named_on_the_way(index, module, reference, &named);
+                    }
+                }
                 self.module_import(index, module, reference, &edge);
                 None
             }
         }
+    }
+
+    /// The edge to a module that the path names before an import there takes it on.
+    fn named_on_the_way(
+        &mut self,
+        index: &Index<'_>,
+        module: &Module,
+        reference: &Reference,
+        edge: &Edge,
+    ) {
+        let path = Reference {
+            via: Via::Path,
+            ..reference.clone()
+        };
+        // One written path is one outcome.
+        let ended = self.ended;
+        self.module_import(index, module, &path, edge);
+        self.ended = ended;
     }
 
     fn unreadable(&mut self, module: &Module, reference: &Reference, reason: String) {

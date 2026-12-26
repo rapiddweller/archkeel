@@ -136,6 +136,7 @@ impl Index<'_> {
             lexical: cur,
             symbol: rest.get(used).cloned(),
             level,
+            through: Vec::new(),
         })
     }
     fn bare(
@@ -305,7 +306,7 @@ impl Index<'_> {
         let frame = self.file_of(at).and_then(|file| self.frames.get(file))?;
         // An empty last name lets the member end at a module, as `through_glob` does.
         let probe = [names[0].clone(), String::new()];
-        match self.bare(frame, &probe, (at, true), (hops + 1, origin_crate), true) {
+        let mut found = match self.bare(frame, &probe, (at, true), (hops + 1, origin_crate), true) {
             Outcome::Edge(edge) if edge.symbol.as_deref().is_none_or(str::is_empty) => {
                 Some(self.walk(&edge.lexical, level, &names[1..], (hops + 1, origin_crate)))
             }
@@ -320,7 +321,11 @@ impl Index<'_> {
                     Err(outcome) => Some(outcome),
                 }
             }
+        }?;
+        if let Outcome::Edge(edge) = &mut found {
+            edge.through.push((at.to_owned(), names[0].clone()));
         }
+        Some(found)
     }
 
     /// Resolve a single-segment member `name` of `cur` when `cur` binds it via one unambiguous
