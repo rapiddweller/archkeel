@@ -54,7 +54,8 @@ pub(super) fn check(
         // Scope grant.uses evidence checks to components belonging to this profile so a grant.uses
         // in one language profile does not hold an unrelated profile lacking symbol_sites.
         let profile_uses = model.component_rows().any(|c| {
-            crate::profiles::component_in_evidence(model, c, graph) && has_member_grants(c)
+            crate::profiles::component_in_evidence(model, c, graph)
+                && evidence::has_member_grants(c)
         });
         let unread = match model.profile_symbols(graph) {
             Ok(symbols) => {
@@ -89,14 +90,6 @@ pub(super) fn check(
     audit
 }
 
-fn has_member_grants(component: &Component) -> bool {
-    component
-        .requires()
-        .iter()
-        .flatten()
-        .any(|grant| !grant.uses().is_empty())
-}
-
 // Only the call or reference can access a member. Its construction and result types
 // are separate relationships. A decided local call has no target in this graph.
 fn is_access(edge: &SymbolEdge) -> bool {
@@ -104,22 +97,6 @@ fn is_access(edge: &SymbolEdge) -> bool {
         edge.kind,
         RelationshipKind::Calls | RelationshipKind::References
     ) && edge.resolution != ResolutionKind::NotApplicable
-}
-
-/// AD-4555: the consumer has no grant with `uses`, but its grants lead to a restricted member.
-const UNKNOWN_RECEIVER: &str = "an access without a known target can reach a restricted member; \
-     write the type of the value that the code reads from";
-
-/// AD-4522: the analyzer names the member, but the scan has no declaration of it.
-const UNRECORDED_MEMBER: &str = "the scan has no record of the member that the code reads; \
-     review this read by hand";
-
-fn unresolved_access(edge: &SymbolEdge) -> &'static str {
-    match (edge.kind, edge.resolution) {
-        (_, ResolutionKind::Partial) => "partial target evidence cannot verify grant.uses",
-        (RelationshipKind::Calls, _) => "unresolved call target cannot verify grant.uses",
-        _ => "unresolved member reference cannot verify grant.uses",
-    }
 }
 
 // A static crossing requires an identified target. Partial resolution,
@@ -149,23 +126,14 @@ fn check_symbol_edges(
             .target
             .as_deref()
             .filter(|_| edge.resolution == ResolutionKind::Resolved);
-        let limited = || {
-            has_member_grants(source_comp)
-                || evidence::can_reach_restriction(model, graph, source_comp)
-        };
         let unrecorded = target
             .and_then(|id| unrecorded_member(model, symbols, source_comp, id))
-            .filter(|_| limited());
+            .filter(|_| evidence::is_restricted(model, graph, source_comp));
         let Some(target_id) = target.filter(|_| unrecorded.is_none()) else {
-            let reason = if unrecorded.is_some() {
-                UNRECORDED_MEMBER
-            } else if has_member_grants(source_comp) {
-                unresolved_access(edge)
-            } else if limited() {
-                UNKNOWN_RECEIVER
-            } else {
+            if !evidence::is_restricted(model, graph, source_comp) {
                 continue;
-            };
+            }
+            let reason = evidence::undecided_access(source_comp, edge, unrecorded.is_some());
             if binding_access(model, edge) && emitted.insert((source_comp.id(), reason)) {
                 holds.push(Cause::Receipt(reason).into());
             }

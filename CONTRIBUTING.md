@@ -70,7 +70,7 @@ Integration, architecture acceptance and final release acceptance are separate d
 condition below remains unchanged. A PR that deletes a whole feature states the owner's approval.
 
 - Do not update the branch unless the merge-tree shows a real conflict.
-- Full runs on `main` nightly, and by dispatch when useful. A failure on `main` becomes a backlog issue with a priority, except when `main` no longer builds locally: then fix it at once, because no agent can work.
+- Full runs on `main` nightly, and by dispatch when useful. A failure on `main` follows the [issue rule](AGENTS.md#what-to-work-on), except when `main` no longer builds locally: then fix it at once, because no agent can work.
 - Run `python3 tools/ci_daily.py` for the daily line. Targets: CI at most 10 min, queue wait at most 3 min.
 - Revisit these rules when the Rust corpus is complete, or after a second red `main` of more than 1 hour.
 

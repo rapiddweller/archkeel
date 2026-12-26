@@ -6,8 +6,8 @@
 
 use std::collections::HashSet;
 
-use archkeel_contract::{Component, DeclaredTypeKind};
-use archkeel_model::{owner_of, Graph, MissingSymbols, Model};
+use archkeel_contract::{Component, DeclaredTypeKind, RelationshipKind, ResolutionKind};
+use archkeel_model::{owner_of, Graph, MissingSymbols, Model, SymbolEdge};
 
 /// Why nobody checked the member reads of a profile. Written doors decide them from compiler facts.
 pub(super) fn unread(graph: &Graph, missing: MissingSymbols<'_>) -> Option<String> {
@@ -50,9 +50,53 @@ pub(super) fn restricts_members(model: &Model, graph: &Graph) -> bool {
     })
 }
 
+/// AD-4555: the consumer has no grant with `uses`, but its grants lead to a restricted member.
+const UNKNOWN_RECEIVER: &str = "an access without a known target can reach a restricted member; \
+     write the type of the value that the code reads from";
+
+/// AD-4522: the analyzer names the member, but the scan has no declaration of it.
+const UNRECORDED_MEMBER: &str = "the scan has no record of the member that the code reads; \
+     review this read by hand";
+
+fn unresolved_access(edge: &SymbolEdge) -> &'static str {
+    match (edge.kind, edge.resolution) {
+        (_, ResolutionKind::Partial) => "partial target evidence cannot verify grant.uses",
+        (RelationshipKind::Calls, _) => "unresolved call target cannot verify grant.uses",
+        _ => "unresolved member reference cannot verify grant.uses",
+    }
+}
+
+/// Why an access of a restricted component has no decision.
+pub(super) fn undecided_access(
+    source: &Component,
+    edge: &SymbolEdge,
+    unrecorded: bool,
+) -> &'static str {
+    if unrecorded {
+        UNRECORDED_MEMBER
+    } else if has_member_grants(source) {
+        unresolved_access(edge)
+    } else {
+        UNKNOWN_RECEIVER
+    }
+}
+
+/// True when the member accesses of `source` need a decision.
+pub(super) fn is_restricted(model: &Model, graph: &Graph, source: &Component) -> bool {
+    has_member_grants(source) || can_reach_restriction(model, graph, source)
+}
+
+pub(super) fn has_member_grants(component: &Component) -> bool {
+    component
+        .requires()
+        .iter()
+        .flatten()
+        .any(|grant| !grant.uses().is_empty())
+}
+
 /// True when a grant of `source` leads to a restricted member, so an access without a known target
 /// can reach it.
-pub(super) fn can_reach_restriction(model: &Model, graph: &Graph, source: &Component) -> bool {
+fn can_reach_restriction(model: &Model, graph: &Graph, source: &Component) -> bool {
     names_signature_type(source)
         || source.requires().iter().flatten().any(|grant| {
             model

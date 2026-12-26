@@ -51,8 +51,11 @@ Of four task slots, two serve Understand, one Govern and one Use. Take the large
 gap in that part. Name what a user can do after the task. Useful evidence needs no
 rule as a reason. It needs a consumer, an existing parser or resolver, and a cost
 that fits. One more special case of a verdict needs a wrong PASS inside the claim.
-For bug triage, rate frequency in normal projects and severity from 1 to 10. If the
-product is below 20, file an issue without code. Always fix data loss and security bugs.
+Before you open an issue, rate frequency in normal projects and severity, each from 1 to 10.
+Below a product of 20, open no issue. If the case is inside the PASS claim, add one line to
+[known-limits.md](docs/known-limits.md). From 20, first search for an open issue of the same
+subject and add the case there. Correct a review finding in the PR or drop it. It becomes
+an issue only from 20. Always fix data loss and security bugs.
 Finish the job; do not offer to continue. Ask before deleting anything you did not create.
 End with a plain recap, key points first.
 
