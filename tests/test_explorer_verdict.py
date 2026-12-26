@@ -124,7 +124,7 @@ def _bytes(value: object) -> str:
 
 def test_verdict_has_status_exit_code_and_counts_in_equal_bytes(broken: Scan) -> None:  # item 1
     first = broken.ask("verdict")
-    assert (first["status"], first["exit_code"], first["violations"]) == ("FAIL", 1, 4)
+    assert (first["status"], first["exit_code"], first["violations"]) == ("FAIL", 1, 6)
     assert first["rules_violated"] == 4
     assert first["freshness"] == "fresh"
     assert _bytes(broken.ask("verdict")) == _bytes(first)
@@ -139,8 +139,20 @@ def test_findings_list_each_violation_as_proven_in_rule_order(broken: Scan) -> N
         "COMPONENT-NO-CYCLES",
         "DEP-MODEL-NO-STORE",
         "REQUIRES-COMPLETE",
+        "REQUIRES-COMPLETE",
+        "REQUIRES-COMPLETE",
         "WINDOWS-ACCEPTED",
     ]
+    # AD-748: a field with an open type has a record, so a read without a grant is a FAIL.
+    members = {
+        (row["target"], row["locations"][0]["path"], row["locations"][0]["line"])
+        for row in items
+        if ":uses:" in str(row["target"])
+    }
+    assert members == {
+        ("shop.store.sqlite:uses:Connection.path", ORDERS, 39),
+        ("shop.model.entities:uses:Order.lines", "shop/render/text.py", 13),
+    }
     assert {item["basis"] for item in items} == {"proven"}
     by_rule = {item["rule"]: item for item in items}
     assert by_rule["COMPONENT-NO-CYCLES"]["subject"] == "model -> store -> model"
@@ -148,13 +160,14 @@ def test_findings_list_each_violation_as_proven_in_rule_order(broken: Scan) -> N
         "shop.model.entities -> shop.store.repository"
     )
     assert str(by_rule["DEP-MODEL-NO-STORE"]["at"]).startswith(f"{ENTITIES}:")
-    assert (answer["total"], answer["truncated"]) == (4, False)
+    assert (answer["total"], answer["truncated"]) == (6, False)
     only = broken.ask("findings", rule="DEP-MODEL-NO-STORE", component="model")
     assert [item["rule"] for item in only["items"]] == ["DEP-MODEL-NO-STORE"]
     in_store = broken.ask("findings", component="store")
     assert [item["rule"] for item in in_store["items"]] == [
         "COMPONENT-NO-CYCLES",
         "DEP-MODEL-NO-STORE",
+        "REQUIRES-COMPLETE",
         "REQUIRES-COMPLETE",
         "WINDOWS-ACCEPTED",  # the own-state window of `shop/store/repository.py`
     ]  # the target of each row is in the store

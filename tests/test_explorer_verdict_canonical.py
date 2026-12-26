@@ -120,7 +120,7 @@ def test_findings_and_verification_expose_identical_canonical_fields_on_real_sca
             if cursor is None:
                 break
         assert isinstance(finding_items, list) and isinstance(verif_items, list)
-        assert len(finding_items) == len(verif_items) == 4
+        assert len(finding_items) == len(verif_items) == 6
         assert [_canonical_slice(row) for row in finding_items] == [
             _canonical_slice(row) for row in verif_items
         ]
