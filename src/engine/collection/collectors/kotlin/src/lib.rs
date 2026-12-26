@@ -342,7 +342,7 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
                 continue;
             }
         };
-        // The grammar can read a class as an expression: its members then have no owner.
+        // A type in a top-level expression is no member of the file.
         if owner.is_none() && !top {
             result.push(Item::Gap(name));
             continue;
