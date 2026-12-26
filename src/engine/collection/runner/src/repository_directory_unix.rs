@@ -30,7 +30,7 @@ use rustix::fs::{
 };
 use rustix::io::Errno;
 
-use crate::repository_root::{DirectoryReadError, Root, MAX_ENTRIES};
+use crate::repository_root::{relative, DirectoryReadError, Root, MAX_ENTRIES};
 
 use DirectoryReadError::{Changed, Escape, Leftover, Misplaced, Residue, TooMany, Unreadable};
 
@@ -416,11 +416,6 @@ fn directory_error(error: Errno) -> DirectoryReadError {
         Errno::LOOP | Errno::NOTDIR => Escape,
         _ => Unreadable,
     }
-}
-
-fn relative(path: &str) -> bool {
-    !path.contains(['\0', '\\', ':'])
-        && path.split('/').all(|part| !matches!(part, "" | "." | ".."))
 }
 
 fn child_path(path: &str, name: &str) -> String {

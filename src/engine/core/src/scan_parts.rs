@@ -121,22 +121,13 @@ pub(super) fn parts_run(
             Err(reason) => return stopped(request, &format!("system: {reason}")),
         };
     let usable = auth.usable;
-    let mut prepare_total = PhaseClock::elapsed(clock, preparing);
-    let mut producer_prepare_total = Duration::ZERO;
-    let mut collect_total = Duration::ZERO;
-    let mut validate_total = Duration::ZERO;
+    let prepare_total = PhaseClock::elapsed(clock, preparing);
     let mut scans = Vec::with_capacity(prepared.len());
     for (id, collector) in prepared {
         #[cfg(test)]
         super::decision::COLLECTION_STARTS.with(|count| count.set(count.get() + 1));
         match collector.collect(clock, request.explorer) {
             Ok(scanned) => {
-                // Accumulate every part's disjoint collect-time phases before splitting primary
-                // and extra parts so no part's timings are dropped.
-                prepare_total += scanned.prepared;
-                producer_prepare_total += scanned.producer_prepared;
-                collect_total += scanned.collected;
-                validate_total += scanned.validated;
                 scans.push((id, scanned));
             }
             Err(refusal) => return stopped(request, &format!("system: part {id}: {refusal}")),
@@ -145,43 +136,12 @@ pub(super) fn parts_run(
     if request.code_index {
         return crate::dual_run::discovered(&scans, true, Vec::new()).map_err(Into::into);
     }
-    let mut scans = scans.into_iter();
-    let Some((primary_id, primary)) = scans.next() else {
+    if scans.is_empty() {
         return stopped(request, "system: the contract tree holds no part");
-    };
-    let preparing_others = clock.map(PhaseClock::now);
-    // Measure all `limit` rules once in batch and share via `Arc<FileSizeInventory>` across
-    // primary and extra parts (zero duplicate listings or file reads).
-    let shared_file_sizes = Arc::new(scan_contracts::file_sizes(&primary, &usable, MAX_BYTES));
-    let others: Vec<ExtraPart> = scans
-        .map(|(id, scanned)| {
-            extra_part(
-                request,
-                id,
-                scanned,
-                &usable,
-                Arc::clone(&shared_file_sizes),
-            )
-        })
-        .collect();
-    prepare_total += PhaseClock::elapsed(clock, preparing_others);
-    let mut evaluated = decide(
-        primary,
-        (usable, 0),
-        request,
-        Some((primary_id, others)),
-        Some(shared_file_sizes),
-        clock,
-    )?;
-    evaluated.timings.prepare += prepare_total;
-    evaluated.timings.prepare_repo = evaluated
-        .timings
-        .prepare
-        .saturating_sub(producer_prepare_total);
-    evaluated.timings.prepare_producer = producer_prepare_total;
-    evaluated.timings.collect += collect_total;
-    evaluated.timings.validate += validate_total;
-    evaluated.publish(clock, true).map_err(Into::into)
+    }
+    evaluate_parts(scans, usable, request, clock, prepare_total)?
+        .publish(clock, true)
+        .map_err(Into::into)
 }
 
 pub(crate) fn parts_evaluated(
@@ -201,22 +161,33 @@ pub(crate) fn parts_evaluated(
     let prepared = prepare_system_parts(request, identity, &directories, &auth, request.code_index)
         .map_err(|reason| crate::refusal::Error::Request(format!("system: {reason}")))?;
     let usable = auth.usable;
-    let mut prepare_total = PhaseClock::elapsed(clock, preparing);
-    let mut producer_prepare_total = Duration::ZERO;
-    let mut collect_total = Duration::ZERO;
-    let mut validate_total = Duration::ZERO;
+    let prepare_total = PhaseClock::elapsed(clock, preparing);
     let mut scans = Vec::with_capacity(prepared.len());
     for (part_id, collector) in prepared {
         let scanned = collector
             .collect(clock, request.explorer)
             .map_err(crate::refusal::Error::Refused)?;
         timing.part(Some(&part_id), &scanned);
-        prepare_total += scanned.prepared;
-        producer_prepare_total += scanned.producer_prepared;
-        collect_total += scanned.collected;
-        validate_total += scanned.validated;
         scans.push((part_id, scanned));
     }
+    evaluate_parts(scans, usable, request, clock, prepare_total)
+}
+
+fn evaluate_parts(
+    scans: Vec<(String, Scanned)>,
+    usable: Usable,
+    request: &ScanRequest,
+    clock: Option<&PhaseClock>,
+    mut prepare_total: Duration,
+) -> Result<crate::dual_run::EvaluatedScan, crate::refusal::Error> {
+    let producer_prepare_total: Duration =
+        scans.iter().map(|(_, scan)| scan.producer_prepared).sum();
+    let collect_total: Duration = scans.iter().map(|(_, scan)| scan.collected).sum();
+    let validate_total: Duration = scans.iter().map(|(_, scan)| scan.validated).sum();
+    prepare_total += scans
+        .iter()
+        .map(|(_, scan)| scan.prepared)
+        .sum::<Duration>();
     let mut scans = scans.into_iter();
     let Some((primary_id, primary)) = scans.next() else {
         return Err(crate::refusal::Error::Request(
@@ -224,6 +195,7 @@ pub(crate) fn parts_evaluated(
         ));
     };
     let preparing_others = clock.map(PhaseClock::now);
+    // Measure file sizes once and share the inventory across all parts.
     let shared_file_sizes = Arc::new(scan_contracts::file_sizes(&primary, &usable, MAX_BYTES));
     let others: Vec<ExtraPart> = scans
         .map(|(id, scanned)| {
