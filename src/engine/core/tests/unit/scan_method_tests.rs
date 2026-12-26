@@ -567,6 +567,126 @@ fn signed_method_owner_is_unproven_for_a_class_assignment() {
 }
 
 #[test]
+fn signed_method_rejects_an_unrelated_owner_when_the_class_defines_the_method() {
+    let root = signed_method_fixture("signed-method-with-own-definition");
+    bind_counter_method(&root, "demo.source.Other:count");
+    let with_empty_base = format!(
+        "class Base: pass\n{}",
+        UNRELATED_COUNTER_METHODS.replace("class Counter:", "class Counter(Base):")
+    );
+    let with_base = with_empty_base.replace(
+        "class Base: pass",
+        "class Base:\n    def inherited(self) -> int: return 1",
+    );
+    let with_attribute = UNRELATED_COUNTER_METHODS.replace(
+        "class Counter:\n",
+        "class Counter:\n    def __init__(self):\n        self.n = 0\n\n",
+    );
+    let with_base_and_attribute = with_base.replace(
+        "class Counter(Base):\n",
+        "class Counter(Base):\n    def __init__(self):\n        self.n = 0\n\n",
+    );
+    let reported_source = with_base.replace(
+        "class Counter(Base):\n",
+        "class Counter(Base):\n    def other(self) -> int:\n        return 1\n\n",
+    ) + "\ndef free() -> int:\n    return 1\n";
+    for (case, source) in [
+        ("no base or attribute", UNRELATED_COUNTER_METHODS),
+        ("empty base", &with_empty_base),
+        ("base with a method", &with_base),
+        ("instance attribute", &with_attribute),
+        ("base and instance attribute", &with_base_and_attribute),
+        ("reported source", &reported_source),
+    ] {
+        fs::write(root.join("demo/source.py"), source).unwrap();
+        let f = frame(&request(&root)).0;
+        assert_eq!(
+            verdict(&f, "S8-CONFORMITY"),
+            "FAIL",
+            "{case}: {}",
+            summary(&f)
+        );
+        let [finding]: [&Value; 1] = findings_of(&f, "S8-CONFORMITY").try_into().unwrap();
+        assert!(
+            finding["cause"].as_str().unwrap().contains("method owner"),
+            "{case}: {finding}"
+        );
+    }
+}
+
+#[test]
+fn signed_method_owner_is_unproven_for_a_decorated_class() {
+    let root = signed_method_fixture("signed-method-decorated-owner");
+    bind_counter_method(&root, "demo.source.Other:count");
+    fs::write(
+        root.join("archkeel.toml"),
+        "[scan]\nroots = [\".\"]\nnamespace = \"\"\nlanguage = \"python\"\n",
+    )
+    .unwrap();
+    fs::create_dir(root.join("tools")).unwrap();
+    fs::write(
+        root.join("tools/__init__.py"),
+        "def replace(cls):\n    from demo.source import Other\n    class Derived(Other): pass\n    return Derived\n",
+    )
+    .unwrap();
+    let before_counter = "\
+from tools import replace
+
+class Other:
+    def count(self) -> int:
+        return 1
+
+class Base:
+    pass
+
+@replace
+class Counter(Base):
+";
+    for body in [
+        "    pass\n",
+        "    def count(self) -> str:\n        return 'one'\n",
+    ] {
+        fs::write(
+            root.join("demo/source.py"),
+            format!("{before_counter}{body}"),
+        )
+        .unwrap();
+        let f = frame(&request(&root)).0;
+        assert_eq!(
+            f["verification"]["coverage"][0]["states"]["source"],
+            "complete"
+        );
+        check_rule(&f, "S8-CONFORMITY", "UNKNOWN");
+        assert!(findings_of(&f, "S8-CONFORMITY").is_empty());
+    }
+}
+
+#[test]
+fn signed_method_cannot_disprove_unreported_typescript_heritage() {
+    let root = fixture_repository("signed-method-typescript-heritage", "H-typescript");
+    let module = "shop.src.owners_x2e_ts";
+    let mut contract = node("shop");
+    contract["types"] = json!([{
+        "name": "Counter", "kind": "opaque", "binding": format!("{module}:Counter"),
+        "methods": [{"name": "count", "binding": format!("{module}.Base:count"),
+            "signature": {"parameters": [], "returns": "number"}}]
+    }]);
+    put(&root, ".archkeel.json", &contract);
+    fs::write(
+        root.join("src/owners.ts"),
+        "export class Base { count(): number { return 1; } }\n\
+         export class Counter extends Base { static count(): number { return 2; } }\n",
+    )
+    .unwrap();
+    let f = frame(&request(&root)).0;
+    check_rule(&f, "S8-CONFORMITY", "UNKNOWN");
+    assert!(f["rule_holds"]["S8-CONFORMITY"]
+        .to_string()
+        .contains("their bases are not proven"));
+    assert!(findings_of(&f, "S8-CONFORMITY").is_empty());
+}
+
+#[test]
 fn signed_method_owner_is_unproven_with_incomplete_scan_coverage() {
     let root = signed_method_fixture("signed-method-partial-coverage");
     bind_counter_method(&root, "demo.source.Other:count");

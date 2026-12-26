@@ -23,6 +23,7 @@ use archkeel_facts::{FactData, Record, SymbolFact};
 mod inventory;
 #[path = "symbols_types.rs"]
 mod types;
+pub(crate) use inventory::BaseReceipt;
 pub use types::{Edge, Entity, Param, Receiver, Signature, Visibility};
 
 /// The symbol table of one reply.
@@ -36,8 +37,8 @@ pub struct Symbols {
     /// but the scope of a site without its declaration.
     pub(crate) lookup: HashMap<String, Vec<usize>>,
     pub(crate) by_id: HashMap<String, usize>,
-    /// Each class and whether each of its bases is resolved (the base receipt of `_coverage`).
-    pub(crate) bases: HashMap<String, bool>,
+    /// Base resolution and owner stability by class.
+    pub(crate) bases: HashMap<String, BaseReceipt>,
     /// The member inventories of each class, by the id of the class (AD-747).
     inventories: HashMap<String, Vec<crate::symbol_inventory::Inventory>>,
     /// Modules with an unread macro-call symbol (`visibility_detail.basis == "macro_call"`).

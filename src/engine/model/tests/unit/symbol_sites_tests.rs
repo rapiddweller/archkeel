@@ -355,7 +355,7 @@ fn complete_bases_of_each_kind_give_the_base_receipt() {
         .edges
         .iter()
         .all(|e| e.resolution == ResolutionKind::Resolved));
-    assert!(table.bases_complete("pkg.Shop"));
+    assert!(table.bases_complete("pkg.Shop", true));
 }
 
 #[test]
@@ -374,7 +374,7 @@ fn a_partial_base_of_another_kind_takes_the_base_receipt() {
         class(&mut table, "pkg.Shop", None, found);
 
         assert_eq!(table.edges[1].resolution, ResolutionKind::Partial);
-        assert!(!table.bases_complete("pkg.Shop"));
+        assert!(!table.bases_complete("pkg.Shop", true));
     }
 }
 
@@ -397,7 +397,7 @@ fn a_partial_base_of_a_nested_class_takes_the_base_receipt_of_its_owner() {
         );
 
         assert_eq!(table.edges[1].resolution, ResolutionKind::Partial);
-        assert!(!table.bases_complete("pkg.Shop.Inner"));
-        assert!(!table.bases_complete("pkg.Shop"));
+        assert!(!table.bases_complete("pkg.Shop.Inner", true));
+        assert!(!table.bases_complete("pkg.Shop", true));
     }
 }

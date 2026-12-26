@@ -123,17 +123,20 @@ fn check_method(
     {
         return Err("the scan did not cover all selected source");
     }
-    let members: Vec<_> = symbols
+    let mut members = symbols
         .definitions(&expected)
-        .filter(|member| member.parent.as_deref() == Some(owner.id.as_str()))
-        .collect();
-    if members.iter().any(|member| !plain_method(member))
-        || symbols
-            .check_member_inventory(&owner.id, &[EntityKind::Method, EntityKind::Attribute])
-            .is_err()
-    {
-        return Err("the declared type can take the method from another definition");
-    }
+        .filter(|member| member.parent.as_deref() == Some(owner.id.as_str()));
+    let member = match (members.next(), members.next()) {
+        (Some(member), None) if plain_method(member) => Some(member),
+        (None, None)
+            if symbols
+                .check_member_inventory(&owner.id, &[EntityKind::Method, EntityKind::Attribute])
+                .is_ok() =>
+        {
+            None
+        }
+        _ => return Err("the declared type can take the method from another definition"),
+    };
     if (owner.kind, actual.kind) != (EntityKind::Class, EntityKind::Class)
         || !absent_from_bases(symbols, owner, actual)
         || !absent_from_bases(symbols, actual, owner)
@@ -143,7 +146,7 @@ fn check_method(
     found.differ("method owner", owner.name.clone(), &actual.name);
     found.additional_evidence.clone_from(&owner.evidence);
     found.additional_evidence.extend(
-        members
+        member
             .into_iter()
             .flat_map(|member| member.evidence.iter().cloned()),
     );
@@ -163,13 +166,7 @@ fn absent_from_bases(symbols: &Symbols, owner: &SymbolEntity, other: &SymbolEnti
         if !seen.insert(id) {
             continue;
         }
-        // A producer can omit base edges when its class inventory is partial.
-        if id == other.id
-            || !symbols.bases_complete(id)
-            || symbols
-                .check_member_inventory(id, &[EntityKind::Method])
-                .is_err()
-        {
+        if id == other.id || !symbols.bases_complete(id, false) {
             return false;
         }
         for edge in symbols.edges().iter().filter(|edge| {
