@@ -436,10 +436,13 @@ def outer():
     def inner(x=make()):
         return lambda y=make(): make()
     return inner
+class Item:
+    @make()
+    def method(self, x=make()): pass
 ",
         true,
     );
-    assert_eq!(code.calls.len(), 4);
+    assert_eq!(code.calls.len(), 6);
     let mut scopes: Vec<_> = code
         .calls
         .iter()
@@ -452,6 +455,8 @@ def outer():
     assert_eq!(
         scopes,
         [
+            "app.module.Item",
+            "app.module.Item",
             "app.module.outer",
             "app.module.outer",
             "app.module.outer.inner",

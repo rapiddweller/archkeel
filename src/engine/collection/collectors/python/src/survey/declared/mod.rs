@@ -278,6 +278,9 @@ impl<'m> Writer<'m, '_> {
                     && node.type_params.is_none())
                     || self.project.plain_class(&qualname, stores))
         });
+        if let Some(code) = &mut self.code {
+            code.method_headers(&mut self.scan, (&qualname, &id), node);
+        }
         let methods = self.methods(node, &bound, (&qualname, &id), test_class, stable_owner);
         let closed = (stable_owner || self.project.enum_owners.contains(&qualname))
             && self
