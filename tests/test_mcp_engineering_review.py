@@ -9,7 +9,7 @@ import json
 import sqlite3
 from pathlib import Path
 
-import pytest
+import fastmcp
 from review_group_fixture import grouped_snapshot
 from review_measurement_fixture import measured_snapshot
 from studio_dataset import _new_studio_store, flat_snapshot
@@ -19,8 +19,6 @@ from archkeel.explorer.mcp.server import _query_tools, _story_tools, _verdict_to
 from archkeel.explorer.mcp.session import _ActiveSession
 from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.records.locations import location_reference
-
-fastmcp = pytest.importorskip("fastmcp")
 
 
 def test_review_pages_match_studio_and_reject_another_snapshot(

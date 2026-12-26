@@ -141,8 +141,8 @@ def remove(repo: str, asset: dict) -> None:
 def notes_of(sha: str, date: str, version: str, wheels: list[str], run: str) -> str:
     # hatch-vcs makes `<next>.devN+g<sha>`. Its `.dev0` is the lowest version of the line.
     floor = version.partition(".dev")[0] + ".dev0"
-    exact = f"'archkeel[mcp]=={version}'"
-    newest = f"'archkeel[mcp]>={floor}'"
+    exact = f"'archkeel=={version}'"
+    newest = f"'archkeel>={floor}'"
     uv = f"uv tool install --no-build-package archkeel --find-links {LINKS}"
     pip = f"pip install --only-binary=archkeel --find-links {LINKS}"
     return (

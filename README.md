@@ -28,14 +28,14 @@ Follow one connection from the [ship’s plan to the code](docs/architecture/bou
 
 ## Install
 
-Install the prebuilt wheel of `main`. It carries the core binary and the MCP extra:
+Install the prebuilt wheel of `main`. It carries the core binary and the MCP server:
 
 ```sh
-uv tool install --no-build-package archkeel --find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build 'archkeel[mcp]>=5.0.0.dev0'
+uv tool install --no-build-package archkeel --find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build 'archkeel>=5.0.0.dev0'
 archkeel --version
 ```
 
-Without uv, run `python -m pip install --only-binary=archkeel --find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build 'archkeel[mcp]>=5.0.0.dev0'`.
+Without uv, run `python -m pip install --only-binary=archkeel --find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build 'archkeel>=5.0.0.dev0'`.
 Do not build the core to get the CLI. The wheel exists for macOS x86_64 and arm64, manylinux
 x86_64 and aarch64, musllinux x86_64 and win_amd64.
 
@@ -88,12 +88,12 @@ or `archkeel validate` to check it. Use `archkeel validate --summary` for a shor
 Run the MCP server over standard input and output from the project root:
 
 ```sh
-archkeel-mcp --root . --code   # code queries, no contract
-archkeel-mcp --root .          # code queries and the contract of ./archkeel.toml
+archkeel mcp --root . --code   # code queries, no contract
+archkeel mcp --root .          # code queries and the contract of ./archkeel.toml
 ```
 
 For a contract tree with several parts, add `--system --config <part>/archkeel.toml`.
-ArchKeel checks itself with `archkeel-mcp --root . --system --config src/archkeel/archkeel.toml`.
+ArchKeel checks itself with `archkeel mcp --root . --system --config src/archkeel/archkeel.toml`.
 
 Call `session_info` first. It reports the repository, the session mode and `available_tools`.
 [Wait for the first snapshot](docs/explorer.md#wait-for-the-first-snapshot) before you query.
@@ -261,7 +261,7 @@ Node.js builds the Studio UI. The installed analyzer does not need it.
 ```bash
 make core
 make studio-ui-generate
-uv sync --locked --extra mcp
+uv sync --locked
 source .venv/bin/activate
 archkeel studio --system --config src/archkeel/archkeel.toml
 ```
@@ -324,3 +324,5 @@ TypeScript installation. Supply a valid `tsconfig.json`. Missing project depende
 ## License
 
 [MIT](https://github.com/rapiddweller/archkeel/blob/main/LICENSE) © 2026 Rapiddweller Asia Co., Ltd. Maintained by [Alexander Kell](https://github.com/ake2l).
+
+<!-- mcp-name: io.github.rapiddweller/archkeel -->

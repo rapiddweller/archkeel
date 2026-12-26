@@ -11,10 +11,6 @@ inputs:
     description: "Python runtime set: default (3.11), gate (3.11/3.12/3.14), or all (3.11/3.12/3.13/3.14)"
     required: false
     default: "default"
-  python-extra:
-    description: "Optional space-separated uv sync --extra names"
-    required: false
-    default: ""
   uv-sync:
     description: "Run uv sync --locked after Python setup"
     required: false
@@ -114,18 +110,7 @@ runs:
     - name: Install locked Python dependencies
       if: inputs.python == 'true' && inputs.uv-sync == 'true'
       shell: bash
-      env:
-        PYTHON_EXTRA: ${{ inputs.python-extra }}
-      run: |
-        set -euo pipefail
-        args=()
-        if [ -n "$PYTHON_EXTRA" ]; then
-          read -r -a extras <<< "$PYTHON_EXTRA"
-          for extra in "${extras[@]}"; do
-            args+=(--extra "$extra")
-          done
-        fi
-        uv sync --locked "${args[@]}"
+      run: uv sync --locked
 
     # Separate steps avoid installing the src/engine toolchain twice when rust-compiler is enabled.
     - name: Install pinned Rust toolchain

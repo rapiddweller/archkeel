@@ -8,12 +8,14 @@ of that binary, and a command that is not on this line must refuse. Run: `make s
 """
 
 import json
+import platform
 import subprocess
 import sys
 from importlib.metadata import distribution
 from importlib.resources import files
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from urllib.request import urlopen
 
 from archkeel.exchange.core_schema import LIVE_SCHEMAS
 from archkeel.explorer.http.server import StudioServer
@@ -30,7 +32,6 @@ def files_of_the_package() -> None:
     }
     assert scripts == {
         "archkeel": "archkeel.cli:main",
-        "archkeel-mcp": "archkeel.explorer.mcp.server:main",
     }
     schemas = files("archkeel").joinpath("schema")
     # The live schemas come from the one list in `core_schema.py`; each must ship and parse as JSON.
@@ -88,6 +89,18 @@ def assert_clean_frame(
     assert result["frame"]["windows"] == {"WINDOWS-ACCEPTED": []}, result
 
 
+INITIALIZE = {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {
+        "protocolVersion": "2025-06-18",
+        "capabilities": {},
+        "clientInfo": {"name": "smoke", "version": "1"},
+    },
+}
+
+
 CONTRACT = {
     "schema": "archkeel-contract-6",
     "id": "app",
@@ -134,6 +147,27 @@ def clean_typescript_project(root: Path) -> None:
     commit(root)
 
 
+def studio_answers(root: Path) -> None:
+    """Start Studio as a user does, and read its page."""
+    server = subprocess.Popen(
+        [sys.executable, "-m", "archkeel.cli", "studio"]
+        + ["--root", str(root), "--no-open", "--json"],
+        cwd=root,
+        stdout=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+    )
+    try:
+        assert server.stdout is not None
+        started = json.loads(server.stdout.readline())
+        assert "url" in started, started
+        with urlopen(started["url"], timeout=60) as page:
+            assert page.status == 200 and b"<html" in page.read().lower()
+    finally:
+        server.terminate()
+        server.wait(timeout=30)
+
+
 def commands() -> None:
     native = Path(str(files("archkeel").joinpath("_native")))
     held = sorted(item.name.replace(".exe", "") for item in native.iterdir())
@@ -157,6 +191,23 @@ def commands() -> None:
         contract_help = cli("contract", "--help")
         assert contract_help.returncode == 0, contract_help
         assert "revision" in contract_help.stdout and "edit" in contract_help.stdout, contract_help
+        # The plain install serves MCP: the reply of the server to the first message of a client.
+        greeting = subprocess.run(
+            [sys.executable, "-m", "archkeel.cli", "mcp", "--code", "--root", str(root)],
+            input=json.dumps(INITIALIZE) + "\n",
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=60,
+        )
+        if (sys.platform, platform.machine()) == ("darwin", "x86_64"):
+            assert greeting.returncode == 2, greeting
+            assert "not available on an Intel Mac" in greeting.stderr, greeting
+        else:
+            assert greeting.returncode == 0, greeting
+            info = json.loads(greeting.stdout.splitlines()[0])["result"]["serverInfo"]
+            assert info == info | {"name": "ArchKeel Explorer"}, greeting
+        studio_answers(root)
         for command in ("studio", "explore"):
             help_page = cli(command, "--help")
             assert help_page.returncode == 0 and help_page.stdout.startswith(

@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""Observe registration and the lifetime of a stdio run without the optional MCP package."""
+"""Observe registration and the lifetime of a stdio run without the MCP transport."""
 
 import sys
 from collections.abc import Callable

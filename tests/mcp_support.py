@@ -39,20 +39,15 @@ async def wait_for_snapshot(client: Client, root: Path) -> dict[str, object]:
 
 
 def client_for(root: Path, cache: Path, *flags: str) -> Client:
-    try:
-        from fastmcp import Client
-        from fastmcp.client.transports import StdioTransport
-    except ModuleNotFoundError:
-        if os.environ.get("CI"):
-            pytest.fail("fastmcp is missing: run `uv sync --locked --extra mcp`")
-        pytest.skip("fastmcp is not installed (the mcp extra)")
+    from fastmcp import Client
+    from fastmcp.client.transports import StdioTransport
 
     env = {
         **os.environ,
         "PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src"),
         "XDG_CACHE_HOME": str(cache),
     }
-    args = ["-m", "archkeel.explorer.mcp", *flags, "--root", str(root)]
+    args = ["-m", "archkeel.cli", "mcp", *flags, "--root", str(root)]
     return Client(StdioTransport(sys.executable, args, cwd=str(root), env=env))
 
 

@@ -364,7 +364,7 @@ def test_build_processes_are_found_by_their_program_name() -> None:
 def test_a_build_under_the_session_server_is_not_foreign_but_another_build_is() -> None:
     rows = [
         Process(100, 1, 0, "python -m tools.bench.run"),
-        Process(101, 100, 0, "archkeel-mcp --root httpx"),
+        Process(101, 100, 0, "archkeel mcp --root httpx"),
         Process(102, 101, 0, "archkeel-core scan --store"),
         Process(103, 102, 0, "/x/bin/cargo metadata --format-version 1"),
         Process(104, 102, 0, "rustc --print sysroot"),

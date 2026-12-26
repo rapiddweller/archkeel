@@ -357,3 +357,48 @@ def parse_contract(
         edit=options.edit,
         edit_file=options.edit_file,
     )
+
+
+class McpOptions(argparse.Namespace):
+    """The typed command-line options of `archkeel mcp`."""
+
+    root: Path
+    config: str | None
+    system: bool
+    code: bool
+    discovery: bool
+    target: bool
+    snapshot: Path | None
+    dependency_root: Path | None
+    compare_root: Path | None
+
+
+def parse_mcp(argv: Sequence[str]) -> McpOptions:
+    """Parse `archkeel mcp ...`. A refusal goes to standard error with exit 2."""
+    parser = argparse.ArgumentParser(
+        prog="archkeel mcp", description="Serve one project over MCP on standard input and output."
+    )
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--snapshot", type=Path, help="Serve one pinned snapshot file.")
+    source.add_argument("--target", action="store_true", help="Serve the contract tree only.")
+    source.add_argument("--discovery", action="store_true", help="Scan without a contract.")
+    source.add_argument("--code", action="store_true", help="Scan on demand for code queries only.")
+    parser.add_argument("--root", required=True, type=Path, help="The project folder.")
+    parser.add_argument("--config", help="Select a project configuration (archkeel.toml).")
+    parser.add_argument("--system", action="store_true", help="Verify all parts as one system.")
+    parser.add_argument("--dependency-root", type=Path, help="Bind the source of a dependency.")
+    parser.add_argument(
+        "--compare-root", type=Path, help="Bind a second live repository as graph baseline."
+    )
+    options = parser.parse_args(argv, McpOptions())
+    if (options.compare_root or options.dependency_root) and (
+        options.target or options.snapshot is not None
+    ):
+        parser.error("--compare-root and --dependency-root require a live source session")
+    if options.target and (options.config is not None or options.system):
+        parser.error("--target reads the contract tree; omit --config and --system")
+    if options.discovery and options.system:
+        parser.error("--discovery and --system select different modes")
+    if options.snapshot is not None and options.system:
+        parser.error("--snapshot reads a pinned file; omit --system")
+    return options

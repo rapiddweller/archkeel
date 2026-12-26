@@ -222,6 +222,7 @@ observations. The code index sees only Git inputs and the compiler libraries.
 
 The Rust core is the only decision path (AD-432). There is no Python fallback.
 Saved results do not carry host verification; dependency scope proofs replay as UNKNOWN with `dependency_scope_runtime_unverified`.
+MCP is not available with a Python for Intel on macOS: `cryptography` 49 and newer have no wheel for it, and 48.0.1 has known vulnerabilities. The CLI and Studio work.
 Windows ARM64, musllinux aarch64, Linux ppc64le/s390x/armv7 and BSD have no shipped binary.
 The colocated digest detects file changes. It does not protect against an attacker with install-write access.
 Sections about the Python engine and its `check` command describe release 4.0.1.
@@ -233,7 +234,7 @@ See the [CLI reference](reference.md) for current commands and baselines.
   when no other supported area is found. Multiple standalone scripts need an explicit scan or
   a supported [Python project layout](onboarding.md).
 - No release carries the core binary. A platform wheel of `main` carries it (`make native-wheel`),
-  and a build without the core refuses. Install the prebuilt wheel with `uv tool install --no-build-package archkeel --find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build 'archkeel[mcp]>=5.0.0.dev0'`.
+  and a build without the core refuses. Install the prebuilt wheel with `uv tool install --no-build-package archkeel --find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build 'archkeel>=5.0.0.dev0'`.
   In a source checkout of ArchKeel, run `make core` instead.
 - The core decides on Windows since AD-442, and the installed Windows wheel must equal the core of
   the checkout. A release from `main` is open (AD-476): it publishes the sdist and the six platform

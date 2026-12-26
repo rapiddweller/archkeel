@@ -42,6 +42,7 @@ from .core_arguments import (
     command_of,
     output_mode,
     parse,
+    parse_mcp,
 )
 from .core_delivery import _deliver, _Refusal
 from .core_help import DISCOVERY_COMMAND, help_for
@@ -54,6 +55,8 @@ from .init_draft import DOCUMENT
 
 def run(argv: Sequence[str]) -> int:
     """Run one command line and return its exit code. The core decides; the shell only maps."""
+    if argv and argv[0] == "mcp":
+        return _serve_mcp(argv[1:])  # standard output belongs to the MCP protocol
     mode = output_mode(argv)  # AD-735: one output mode for the result and each refusal
     try:
         if not argv or argv[0] in {"-h", "--help"}:
@@ -97,6 +100,23 @@ def run(argv: Sequence[str]) -> int:
             f"{type(error).__name__}: {error}",
             mode,
         )
+
+
+def _serve_mcp(argv: Sequence[str]) -> int:
+    from ..explorer.mcp.server import main
+
+    options = parse_mcp(argv)
+    return main(
+        options.root,
+        config=options.config,
+        system=options.system,
+        code=options.code,
+        discovery=options.discovery,
+        target=options.target,
+        snapshot=options.snapshot,
+        dependency_root=options.dependency_root,
+        compare_root=options.compare_root,
+    )
 
 
 def _command_or_none(argv: Sequence[str]) -> Command | None:

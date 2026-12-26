@@ -94,8 +94,8 @@ function Ranking(props: Props & { view: HotspotView; onCoupling(): void }) {
       <div><h2>{measure.title}</h2><p>{measure.hint}</p></div>
       <div className="hotspot-handoff"><CopyMcp name="engineering_review" args={{ view, snapshot, limit, hide_tests: hideTests || undefined, cursor: position.cursor }} />
         <details><summary>Connect an agent</summary>
-          Start archkeel-mcp with the Root and Snapshot paths printed by Studio.
-          <code>archkeel-mcp --root &quot;…&quot; --snapshot &quot;….sqlite3&quot;</code>
+          Start archkeel mcp with the Root and Snapshot paths printed by Studio.
+          <code>archkeel mcp --root &quot;…&quot; --snapshot &quot;….sqlite3&quot;</code>
           A separate scan has a different ID.
         </details>
       </div>

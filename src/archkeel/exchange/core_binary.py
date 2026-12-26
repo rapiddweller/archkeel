@@ -28,7 +28,7 @@ from .core_json import CoreError
 INSTALL_COMMAND = (
     "uv tool install --no-build-package archkeel "
     "--find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build "
-    "'archkeel[mcp]>=5.0.0.dev0'"
+    "'archkeel>=5.0.0.dev0'"
 )
 
 
@@ -37,7 +37,7 @@ def pip_install_command(python: str) -> str:
     return (
         f"{python} -m pip install --only-binary=archkeel "
         "--find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build "
-        "'archkeel[mcp]>=5.0.0.dev0'"
+        "'archkeel>=5.0.0.dev0'"
     )
 
 
