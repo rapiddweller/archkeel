@@ -9,6 +9,7 @@ import shlex
 import sqlite3
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 from threading import Event
 
@@ -16,11 +17,13 @@ import fastmcp
 import pytest
 from mcp_recording import record_server
 from mcp_support import make_repo, refused_target
+from packaging.requirements import Requirement
 
 from archkeel.cli import main
 from archkeel.exchange import core_binary
 from archkeel.exchange.core_binary import pip_install_command
 from archkeel.explorer.mcp import session as explorer_mcp_session
+from archkeel.explorer.mcp.diagnostics import missing_transport
 from archkeel.explorer.publish import prepare as publisher
 from archkeel.explorer.publish.current_store import publish_rust_store
 from archkeel.explorer.query.projections import ProjectionCache
@@ -241,16 +244,41 @@ def test_a_broken_installation_names_the_missing_package_and_the_install_command
     assert "Traceback" not in done.stderr
 
 
-def test_an_intel_mac_gets_the_reason_and_no_install_command(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize(
+    ("kernel", "expected"),
+    [
+        ("root:xnu-13432.41.4~25/RELEASE_X86_64", "not available on an Intel Mac"),
+        ("root:xnu-13432.41.4~25/RELEASE_ARM64_T6050", "Install a Python for arm64"),
+    ],
+    ids=["intel-mac", "intel-python-on-apple-silicon"],
+)
+def test_a_python_for_intel_on_macos_gets_its_own_reason(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], kernel: str, expected: str
 ) -> None:
     monkeypatch.setitem(sys.modules, "fastmcp", None)
-    monkeypatch.setattr("platform.system", lambda: "Darwin")
+    monkeypatch.setattr(sys, "platform", "darwin")
     monkeypatch.setattr("platform.machine", lambda: "x86_64")
+    monkeypatch.setattr("platform.version", lambda: kernel)
     assert main(["mcp", "--code", "--root", "."]) == 2
     output = capsys.readouterr()
-    assert "not available on an Intel Mac" in output.err and "pip install" not in output.err
+    assert expected in output.err and "Studio" in output.err and "pip install" not in output.err
     assert not output.out
+
+
+@pytest.mark.parametrize("system", ["darwin", "linux", "win32"])
+@pytest.mark.parametrize("machine", ["x86_64", "arm64"])
+def test_the_dependency_marker_and_the_message_use_one_condition(
+    monkeypatch: pytest.MonkeyPatch, system: str, machine: str
+) -> None:
+    project = tomllib.loads((Path(__file__).parents[1] / "pyproject.toml").read_text())["project"]
+    [transport] = [
+        found for found in map(Requirement, project["dependencies"]) if found.name == "fastmcp-slim"
+    ]
+    assert transport.marker is not None
+    installed = transport.marker.evaluate({"sys_platform": system, "platform_machine": machine})
+    monkeypatch.setattr(sys, "platform", system)
+    monkeypatch.setattr("platform.machine", lambda: machine)
+    assert ("installation is not complete" in missing_transport(ImportError("x"))) == installed
 
 
 def test_an_import_error_of_archkeel_itself_keeps_its_name() -> None:

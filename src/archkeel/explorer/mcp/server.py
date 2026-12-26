@@ -7,8 +7,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import platform
-import shlex
 import sys
 from collections.abc import Callable, Mapping
 from contextlib import ExitStack
@@ -16,7 +14,7 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol, TypeVar
 
-from ...exchange.core_binary import installed_version, locate_core, pip_install_command
+from ...exchange.core_binary import installed_version, locate_core
 from ...exchange.core_binding import ProjectRoot
 from ...exchange.core_catalog import rule_catalog
 from ..code.operations import open_code_tools
@@ -29,7 +27,7 @@ from ..snapshot.store import open_snapshot
 from ..stories.library import list_stories, read_story, save_story
 from ..stories.library import story_template as template
 from .contract import contract_handlers
-from .diagnostics import session_diagnostics
+from .diagnostics import missing_transport, session_diagnostics
 from .limitations import limitations_tool
 from .session import (
     _live_session,
@@ -382,16 +380,8 @@ def main(
     """Bind a trusted snapshot or live verification recipe before the client connects."""
     try:
         from fastmcp import FastMCP
-    except ImportError as error:  # fastmcp hides a missing nested package behind its own hint
-        if (platform.system(), platform.machine()) == ("Darwin", "x86_64"):
-            return _refuse(
-                "`archkeel mcp` is not available on an Intel Mac: the package `cryptography` has "
-                "no secure version with a wheel for it. The other commands of ArchKeel work."
-            )
-        return _refuse(
-            f"The ArchKeel installation is not complete: {error.__cause__ or error}. "
-            f"Install it again: {pip_install_command(shlex.quote(sys.executable))}"
-        )
+    except ImportError as error:
+        return _refuse(missing_transport(error))
     peer = compare_root.resolve(strict=True) if compare_root else None
     dependency = dependency_root.resolve(strict=True) if dependency_root else None
     root = root.resolve(strict=True)

@@ -15,6 +15,9 @@ the optional extra that [AD-1017](ad-1017-studio-and-mcp-query-one-local-snapsho
 5. The package depends on `fastmcp-slim[server]`, not on `fastmcp`.
 6. `server.json` describes the server for the MCP Registry. A final release sends it after the
    upload to PyPI. The release tag gives the version.
+7. A Python for Intel on macOS gets no MCP transport. `archkeel mcp` gives the reason and exits 2.
+   The CLI and Studio work there. `cryptography` 49 and newer have no wheel for this platform.
+   Version 48.0.1 has known vulnerabilities, so ArchKeel does not install it.
 
 **Reason.** MCP is the default way for a coding agent to use ArchKeel. A second command and an extra
 gave a user two ways to install a product that could not serve an agent.

@@ -6,6 +6,9 @@
 from __future__ import annotations
 
 import hashlib
+import platform
+import shlex
+import sys
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Final
@@ -14,6 +17,7 @@ from ...exchange.core_binary import (
     INSTALL_COMMAND,
     installed_version,
     locate_core,
+    pip_install_command,
 )
 from ...exchange.core_contract import contract_edit_schema_summary
 from ...exchange.core_json import CoreError
@@ -43,6 +47,28 @@ def _tax(code: str, summary: str, symptoms: str, detection: str, recovery: str) 
 
 
 _CODE_TOOLS = frozenset({"code_search", "code_source", "call_paths", "change_impact"})
+
+
+def missing_transport(error: ImportError) -> str:
+    """Say why the MCP transport cannot load, and what the user can do."""
+    # The same condition as the marker of the dependency in pyproject.toml.
+    if (sys.platform, platform.machine()) == ("darwin", "x86_64"):
+        # Rosetta changes the machine name, but not the version text of the kernel.
+        if "ARM64" in platform.version():
+            return (
+                "MCP is not available with this Python: it is for Intel, and this Mac has Apple "
+                "Silicon. Install a Python for arm64, then install ArchKeel with it. "
+                "The CLI and Studio also work with this Python."
+            )
+        return (
+            "MCP is not available on an Intel Mac: the package `cryptography` has no secure "
+            "version with a wheel for it. The CLI and Studio work."
+        )
+    # fastmcp hides a missing nested package behind its own install hint.
+    return (
+        f"The ArchKeel installation is not complete: {error.__cause__ or error}. "
+        f"Install it again: {pip_install_command(shlex.quote(sys.executable))}"
+    )
 
 
 _TAXONOMY_ENTRIES: Final[tuple[dict[str, str], ...]] = (

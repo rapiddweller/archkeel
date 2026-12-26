@@ -15,6 +15,7 @@ from importlib.metadata import distribution
 from importlib.resources import files
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from urllib.request import urlopen
 
 from archkeel.exchange.core_schema import LIVE_SCHEMAS
 from archkeel.explorer.http.server import _ExplorerServer
@@ -146,6 +147,27 @@ def clean_typescript_project(root: Path) -> None:
     commit(root)
 
 
+def studio_answers(root: Path) -> None:
+    """Start Studio as a user does, and read its page."""
+    server = subprocess.Popen(
+        [sys.executable, "-m", "archkeel.cli", "studio"]
+        + ["--root", str(root), "--no-open", "--json"],
+        cwd=root,
+        stdout=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+    )
+    try:
+        assert server.stdout is not None
+        started = json.loads(server.stdout.readline())
+        assert "url" in started, started
+        with urlopen(started["url"], timeout=60) as page:
+            assert page.status == 200 and b"<html" in page.read().lower()
+    finally:
+        server.terminate()
+        server.wait(timeout=30)
+
+
 def commands() -> None:
     native = Path(str(files("archkeel").joinpath("_native")))
     held = sorted(item.name.replace(".exe", "") for item in native.iterdir())
@@ -178,13 +200,14 @@ def commands() -> None:
             encoding="utf-8",
             timeout=60,
         )
-        if (platform.system(), platform.machine()) == ("Darwin", "x86_64"):
+        if (sys.platform, platform.machine()) == ("darwin", "x86_64"):
             assert greeting.returncode == 2, greeting
             assert "not available on an Intel Mac" in greeting.stderr, greeting
         else:
             assert greeting.returncode == 0, greeting
             info = json.loads(greeting.stdout.splitlines()[0])["result"]["serverInfo"]
             assert info == info | {"name": "ArchKeel Explorer"}, greeting
+        studio_answers(root)
         for command in ("studio", "explore"):
             help_page = cli(command, "--help")
             assert help_page.returncode == 0 and help_page.stdout.startswith(
