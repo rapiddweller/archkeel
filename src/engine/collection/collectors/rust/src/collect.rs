@@ -138,7 +138,9 @@ pub(crate) fn collect_with(
     drop(modules);
     drop(workspace);
     if let Some(why) = unavailable {
-        let gap = Record::compiler_facts_refusal(&why);
+        let names = walked.modules.iter().map(|module| module.module.as_str());
+        let scanned = names.map(archkeel_facts::ids::ModuleName::new).collect();
+        let gap = Record::compiler_facts_refusal(&why, scanned);
         builder.gaps.insert(gap.fact_id().as_str().to_owned(), gap);
     }
     let mut collected = builder.finish(request, provenance, scope, selected, walked, source);

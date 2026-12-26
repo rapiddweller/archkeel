@@ -193,6 +193,7 @@ fn profile_holds(
         | Rule::SignatureConformity(_) => {
             let missing = || Cause::Receipt("Missing Rust written site coverage").into();
             match doors.unavailable() {
+                _ if decides_as_written(rule, doors) => {}
                 Some(Unavailability::Failed { cause }) => {
                     holds.push(Cause::FactsFailed(cause).into())
                 }
@@ -235,6 +236,28 @@ fn profile_holds(
         }
     }
     holds
+}
+
+/// Without a compiler build, the graph holds the written imports and `direction.rs` reads the open
+/// calls: a direct rule over modules decides from them (AD-4107). A partial build replaces those
+/// imports, so it keeps its hold.
+fn decides_as_written(rule: &Rule, doors: &archkeel_model::DoorInventory) -> bool {
+    doors.unavailable().is_some()
+        && match rule {
+            Rule::ExternalDependencyScope(_) | Rule::CompleteExternalScope(_) => true,
+            Rule::ForbiddenDependency(rule) => !*rule.indirect() && rule.target_symbol().is_none(),
+            Rule::Limit(_)
+            | Rule::ForbiddenConstruct(_)
+            | Rule::CompleteAssignment(_)
+            | Rule::RootLayout(_)
+            | Rule::CompleteRequires(_)
+            | Rule::LayerOrder(_)
+            | Rule::InterfaceBoundary(_)
+            | Rule::NoComponentCycles(_)
+            | Rule::SiblingIsolation(_)
+            | Rule::UnusedPublic(_)
+            | Rule::SignatureConformity(_) => false,
+        }
 }
 
 /// Whether the rule reads only written edges, so a closure call hides nothing from it.
