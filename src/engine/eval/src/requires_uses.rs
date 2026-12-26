@@ -13,7 +13,7 @@ use archkeel_contract::{
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::reason::GapKind;
 use archkeel_model::{
-    Cause, Graph, MissingSymbols, Model, Reason, SymbolEdge, SymbolEntity, Symbols,
+    owner_of, Cause, Graph, MissingSymbols, Model, Reason, SymbolEdge, SymbolEntity, Symbols,
 };
 
 #[path = "requires_uses_audit.rs"]
@@ -224,7 +224,13 @@ fn unrecorded_member<'m>(
     source: &Component,
     target_id: &str,
 ) -> Option<&'m Component> {
-    if symbols.get(target_id)?.defined {
+    let target = symbols.get(target_id)?;
+    // The import rules check an item of a module. Only an item of a type is a member.
+    let module_item = target
+        .name
+        .rsplit_once('.')
+        .is_some_and(|(holder, _)| owner_of(model, holder).is_some());
+    if target.defined || module_item {
         return None;
     }
     entity_owner(model, symbols, target_id).filter(|owner| owner.id() != source.id())

@@ -509,6 +509,32 @@ fn a_missing_table_holds_a_restriction_and_a_required_grant() {
     }
 }
 
+/// AD-4522: the import rules check an item of a module, also when it has no record.
+#[test]
+fn a_named_target_without_a_record_holds_only_as_a_member() {
+    let grant = json!({
+        "component": "provider",
+        "rationale": "Read Order.total only.",
+        "through": [],
+        "uses": [{"type": "Order", "members": ["total"]}]
+    });
+    for (target, expected) in [
+        ("app.provider.wrapped", "PASS"),
+        ("app.provider.Order.late", "UNKNOWN"),
+        ("app.provider.Order.Inner.late", "UNKNOWN"),
+        ("app.consumer.Own.late", "PASS"),
+    ] {
+        for mode in [false, true] {
+            let out = eval_profile_requires(Profile::Python, json!([grant]), mode, |reply| {
+                push_python_provider_symbols(reply);
+                push_ref_edge(reply, "REF-late", Some(target), Status::Resolved);
+            });
+            let (status, reason) = verdict(&out, "REQ");
+            assert_eq!(status, expected, "{target} {reason:?}");
+        }
+    }
+}
+
 /// Rust without compiler facts: the collector has symbols, but nothing states who reads `Token`.
 #[test]
 fn rust_without_compiler_facts_holds_a_member_restriction() {

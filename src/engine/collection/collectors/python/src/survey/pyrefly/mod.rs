@@ -40,8 +40,6 @@ type DeclarationIndex<'a> = HashMap<Anchor<'a>, Option<&'a Record<SymbolFact>>>;
 struct Target {
     /// The named targets. A call without one goes to code outside the project.
     names: Vec<String>,
-    /// A scanned target has no symbol fact, such as a method of a nested class.
-    undeclared: bool,
     /// A scanned target is in another module than the site.
     foreign: bool,
     /// The receiver has no certain type, so another class can declare the member.
@@ -107,7 +105,7 @@ impl Links {
                 return (Status::Decided, None);
             }
             let names = target.names.join(" or ");
-            let status = Status::of_candidates(target.names.len(), !target.undeclared);
+            let status = Status::of_candidates(target.names.len(), true);
             return (status, Some(format!("Pyrefly links it to {names}")));
         }
         if self.covered.contains(file) {
@@ -135,7 +133,6 @@ impl Links {
             self.targets.entry(site.clone()).or_default();
         } else if let Some(name) = symbol.qualified_name() {
             self.add(site, name, symbol.module().as_deref() != Some(module));
-            self.targets.entry(site.clone()).or_default().undeclared = true;
         }
     }
 
