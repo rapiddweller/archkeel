@@ -81,6 +81,14 @@ def _refuse(why: str) -> NothingToDraft:
     return NothingToDraft(f"{why}. Write archkeel.toml by hand: {DOCUMENT}")
 
 
+class UnsupportedRootCargo(NothingToDraft):
+    """A root Cargo workspace that cannot be drafted without omitting its root package."""
+
+    def __init__(self, message: str, members: list[Path]) -> None:
+        super().__init__(message)
+        self.members = members
+
+
 def _members(root: Path, patterns: list[str], marker: str) -> list[Path]:
     """The workspace members: each folder that a pattern names (one `*` level) and that holds
     the marker file."""
@@ -339,14 +347,24 @@ def _rust_layout(repo: Path, root: Path) -> Layout | None:
                 for target in targets:
                     path = _value(target, "path")
                     if path and not (crate / path).resolve().is_relative_to(source):
-                        raise _refuse(
-                            f"the root Cargo target {path!r} is outside src; "
-                            "write the contract by hand"
+                        raise UnsupportedRootCargo(
+                            str(
+                                _refuse(
+                                    f"the root Cargo target {path!r} is outside src; "
+                                    "write the contract by hand"
+                                )
+                            ),
+                            [member for member in named if member != root],
                         )
                 if not source.is_dir() or source != crate / "src":
-                    raise _refuse(
-                        "the root Cargo package has no regular src folder; "
-                        "write the contract by hand"
+                    raise UnsupportedRootCargo(
+                        str(
+                            _refuse(
+                                "the root Cargo package has no regular src folder; "
+                                "write the contract by hand"
+                            )
+                        ),
+                        [member for member in named if member != root],
                     )
             parts.append(
                 Part(
