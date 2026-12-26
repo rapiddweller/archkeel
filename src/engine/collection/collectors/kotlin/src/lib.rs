@@ -394,4 +394,5 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
 }
 
 #[cfg(test)]
+#[path = "../tests/unit/lib_tests.rs"]
 mod tests;
