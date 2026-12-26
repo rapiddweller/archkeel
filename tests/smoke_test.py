@@ -8,6 +8,7 @@ of that binary, and a command that is not on this line must refuse. Run: `make s
 """
 
 import json
+import platform
 import subprocess
 import sys
 from importlib.metadata import distribution
@@ -177,9 +178,13 @@ def commands() -> None:
             encoding="utf-8",
             timeout=60,
         )
-        assert greeting.returncode == 0, greeting
-        info = json.loads(greeting.stdout.splitlines()[0])["result"]["serverInfo"]
-        assert info == info | {"name": "ArchKeel Explorer"}, greeting
+        if (platform.system(), platform.machine()) == ("Darwin", "x86_64"):
+            assert greeting.returncode == 2, greeting
+            assert "not available on an Intel Mac" in greeting.stderr, greeting
+        else:
+            assert greeting.returncode == 0, greeting
+            info = json.loads(greeting.stdout.splitlines()[0])["result"]["serverInfo"]
+            assert info == info | {"name": "ArchKeel Explorer"}, greeting
         for command in ("studio", "explore"):
             help_page = cli(command, "--help")
             assert help_page.returncode == 0 and help_page.stdout.startswith(

@@ -22,7 +22,8 @@ classifiers = [
 ]
 # The Rust core decides each run (AD-432). Only `archkeel mcp` uses these packages (AD-4531).
 dependencies = [
-    "fastmcp-slim[server]==4.2.0",
+    # The secure versions of its dependency `cryptography` have no wheel for an Intel Mac.
+    "fastmcp-slim[server]==4.2.0; sys_platform != 'darwin' or platform_machine != 'x86_64'",
     "antlr4-cypher==0.1.2",
     "regex==2026.12.10",
 ]

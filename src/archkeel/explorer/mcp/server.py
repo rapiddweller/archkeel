@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import platform
 import shlex
 import sys
 from collections.abc import Callable, Mapping
@@ -382,6 +383,11 @@ def main(
     try:
         from fastmcp import FastMCP
     except ImportError as error:  # fastmcp hides a missing nested package behind its own hint
+        if (platform.system(), platform.machine()) == ("Darwin", "x86_64"):
+            return _refuse(
+                "`archkeel mcp` is not available on an Intel Mac: the package `cryptography` has "
+                "no secure version with a wheel for it. The other commands of ArchKeel work."
+            )
         return _refuse(
             f"The ArchKeel installation is not complete: {error.__cause__ or error}. "
             f"Install it again: {pip_install_command(shlex.quote(sys.executable))}"

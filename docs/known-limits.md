@@ -217,6 +217,7 @@ observations. The code index sees only Git inputs and the compiler libraries.
 
 The Rust core is the only decision path (AD-432). There is no Python fallback.
 Saved results do not carry host verification; dependency scope proofs replay as UNKNOWN with `dependency_scope_runtime_unverified`.
+`archkeel mcp` is not available on an Intel Mac: `cryptography` 49 and newer have no wheel for it, and 48.0.1 has known vulnerabilities. The other commands work.
 Windows ARM64, musllinux aarch64, Linux ppc64le/s390x/armv7 and BSD have no shipped binary.
 The colocated digest detects file changes. It does not protect against an attacker with install-write access.
 Sections about the Python engine and its `check` command describe release 4.0.1.

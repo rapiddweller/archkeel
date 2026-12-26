@@ -241,6 +241,18 @@ def test_a_broken_installation_names_the_missing_package_and_the_install_command
     assert "Traceback" not in done.stderr
 
 
+def test_an_intel_mac_gets_the_reason_and_no_install_command(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setitem(sys.modules, "fastmcp", None)
+    monkeypatch.setattr("platform.system", lambda: "Darwin")
+    monkeypatch.setattr("platform.machine", lambda: "x86_64")
+    assert main(["mcp", "--code", "--root", "."]) == 2
+    output = capsys.readouterr()
+    assert "not available on an Intel Mac" in output.err and "pip install" not in output.err
+    assert not output.out
+
+
 def test_an_import_error_of_archkeel_itself_keeps_its_name() -> None:
     done = _start_without("archkeel.explorer.mcp.limitations")
     assert done.returncode == 1 and "installation is not complete" not in done.stderr
