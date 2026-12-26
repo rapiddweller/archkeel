@@ -77,8 +77,9 @@ impl<'a> Document<'a> {
         &self.0.relative_path
     }
 
+    /// A zero-length module marker does not establish source coverage.
     pub(super) fn is_empty(&self) -> bool {
-        self.0.occurrences.is_empty()
+        self.occurrences().next().is_none()
     }
 
     /// Single-line occurrences with an explicit position encoding.
@@ -171,6 +172,27 @@ mod tests {
             let encoded = index.write_to_bytes().unwrap();
             assert_eq!(Index::decode(&mut encoded.as_slice()).is_ok(), accepted);
         }
+    }
+
+    #[test]
+    fn a_module_marker_alone_is_not_a_usable_occurrence() {
+        let mut document = types::Document {
+            position_encoding: PositionEncoding::UTF8CodeUnitOffsetFromLineStart.into(),
+            occurrences: vec![types::Occurrence {
+                symbol: "scip-python python pkg . mod/".to_owned(),
+                range: vec![0, 0, 0],
+                ..types::Occurrence::default()
+            }],
+            ..types::Document::default()
+        };
+        assert!(Document(&document).is_empty());
+
+        document.occurrences.push(types::Occurrence {
+            symbol: "scip-python python external . read().".to_owned(),
+            range: vec![0, 0, 4],
+            ..types::Occurrence::default()
+        });
+        assert!(!Document(&document).is_empty());
     }
 
     #[test]
