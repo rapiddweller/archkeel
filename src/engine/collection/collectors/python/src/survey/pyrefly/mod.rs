@@ -10,7 +10,7 @@ mod scip;
 use std::collections::{HashMap, HashSet};
 
 use archkeel_facts::data::CallData;
-use archkeel_facts::envelope::{Coverage, DirectCall, SourceCallCandidate};
+use archkeel_facts::envelope::{Coverage, SourceCallCandidate};
 use archkeel_facts::ids::FactId;
 use archkeel_facts::nested::{NavigationBinding, NavigationTrust};
 use archkeel_facts::nullable::Nullable;
@@ -22,7 +22,7 @@ use ruff_python_ast::{Expr, Stmt};
 use ruff_text_size::Ranged;
 
 use self::scip::{Document, Index, Occurrence, Symbol};
-use super::declared::found::{callee_range, place, CallIndex};
+use super::declared::found::{callee_range, place, CallIndex, Sites};
 use crate::claims::{WrittenBindings, PYREFLY_PRODUCER};
 use crate::module::definition::Def;
 use crate::module::Module;
@@ -55,14 +55,9 @@ pub(super) struct Links {
 
 impl Links {
     /// Replace the written targets of calls and attributes by those of Pyrefly.
-    pub(super) fn verify(
-        &self,
-        calls: &mut [Record<CallFact>],
-        direct: &mut Vec<DirectCall>,
-        references: &mut [Record<ReferenceFact>],
-    ) {
+    pub(super) fn verify(&self, sites: &mut Sites) {
         let mut witnessed = HashSet::new();
-        for row in calls {
+        for row in &mut sites.calls {
             let CallFact::Calls(call) = &mut row.data else {
                 continue;
             };
@@ -70,8 +65,8 @@ impl Links {
                 witnessed.insert(row.id.clone());
             }
         }
-        direct.retain(|(site, _, _)| witnessed.contains(site));
-        for row in references {
+        sites.direct.retain(|(site, _, _)| witnessed.contains(site));
+        for row in &mut sites.references {
             let ReferenceFact::References(reference) = &mut row.data else {
                 continue;
             };
@@ -117,7 +112,10 @@ impl Links {
             return (status, Some(format!("Pyrefly links it to {names}")));
         }
         if file.is_some_and(|file| self.covered.contains(file)) {
-            return (Status::Unresolved, None);
+            return (
+                Status::Unresolved,
+                Some("Pyrefly names no target".to_owned()),
+            );
         }
         let why = self.failure.as_deref();
         let why = why.unwrap_or("Pyrefly did not cover this file");
@@ -232,13 +230,12 @@ pub(super) fn collect<'a>(
             };
         }
     };
-    let documents = selected_documents(&index, modules, coverage);
+    let written_calls = written_calls(modules);
+    let documents = selected_documents(&index, modules, &written_calls, coverage);
     let limits = &mut coverage.source_call_limitations;
     let members = member_names(symbols.clone());
     let declarations = declarations(modules, symbols);
     let targets = last_anchors(&documents, &declarations);
-
-    let written_calls = written_calls(modules);
     let mut unrecorded = Vec::new();
     let external: HashSet<_> = index.external_symbols().collect();
     let attributes = calls.sites.attributes();
@@ -375,6 +372,7 @@ fn last_anchors<'index, 'source>(
 fn selected_documents<'index, 'source>(
     index: &'index Index,
     modules: &'source [Module],
+    written_calls: &HashSet<Anchor<'_>>,
     coverage: &mut Coverage,
 ) -> Vec<(&'source Module, Document<'index>)> {
     let by_path: HashMap<_, _> = modules
@@ -399,19 +397,16 @@ fn selected_documents<'index, 'source>(
             .filter(|module| !reported.contains(module.rel.as_str()))
             .map(|module| format!("{}: Pyrefly omitted the selected source file", module.rel)),
     );
-    for file in coverage
-        .measures
+    let unseen: HashSet<_> = written_calls
         .iter()
-        .flatten()
-        .filter(|file| file.calls_total > 0)
-    {
-        if empty.contains(file.file.as_str()) {
-            coverage.source_call_limitations.push(format!(
-                "{}: Pyrefly reported no occurrences for written calls",
-                file.file
-            ));
-        }
-    }
+        .map(|(file, _, _)| *file)
+        .filter(|file| empty.contains(file))
+        .collect();
+    coverage.source_call_limitations.extend(
+        unseen
+            .into_iter()
+            .map(|file| format!("{file}: Pyrefly reported no occurrences for written calls")),
+    );
     selected
 }
 

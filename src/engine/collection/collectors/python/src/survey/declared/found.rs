@@ -67,7 +67,6 @@ pub(in crate::survey) struct Sites {
     call_spans: Vec<CallSpan>,
     pub references: Vec<Record<ReferenceFact>>,
     attribute_spans: Vec<(usize, String, TextRange)>,
-    pub dead: HashSet<String>,
     pub direct: Vec<DirectCall>,
     pub launches: Vec<ProcessLaunch>,
 }
@@ -83,7 +82,6 @@ type SpanIndex<'a, D> = HashMap<(&'a str, usize, usize), &'a Record<D>>;
 
 pub(in crate::survey) struct CallIndex<'a> {
     pub(in crate::survey) sites: &'a Sites,
-    pub(in crate::survey) by_evidence: HashMap<&'a str, &'a Record<CallFact>>,
     /// `None` marks a recorded call in dead code: it has a record, but no link.
     pub(in crate::survey) by_callee: HashMap<(&'a str, usize, usize), Option<&'a Record<CallFact>>>,
 }
@@ -117,10 +115,6 @@ impl Sites {
         mut record: Record<CallFact>,
         dead: bool,
     ) {
-        if dead {
-            self.dead
-                .extend(record.evidence_ids.iter().map(|id| id.as_str().to_owned()));
-        }
         if let CallFact::Calls(call) = &mut record.data {
             call.source_file = Some(rel.to_owned());
         }
@@ -154,7 +148,6 @@ impl Sites {
                 .map(|(index, file, span)| (offset + index, file, span)),
         );
         self.references.extend(more.references);
-        self.dead.extend(more.dead);
         self.direct.extend(more.direct);
         self.launches.extend(more.launches);
     }
@@ -172,12 +165,6 @@ impl Sites {
     }
 
     pub(in crate::survey) fn index<'a>(&'a self, code: &'a CodeBodies) -> CallIndex<'a> {
-        let by_evidence = self
-            .calls
-            .iter()
-            .filter_map(|call| call.evidence_ids.first().map(|id| (id.as_str(), call)))
-            .collect();
-        // Only navigation can use calls from bodies without a proven binding.
         let by_callee = [self, &code.sites]
             .into_iter()
             .flat_map(|sites| sites.call_spans.iter().zip(&sites.calls))
@@ -188,7 +175,6 @@ impl Sites {
             .collect();
         CallIndex {
             sites: self,
-            by_evidence,
             by_callee,
         }
     }
