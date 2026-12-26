@@ -98,10 +98,9 @@ impl OpenCalls {
         }
     }
 
-    pub(super) fn joined(parts: &mut [super::Graph]) -> Self {
+    pub(super) fn joined<'a>(parts: impl Iterator<Item = &'a mut Self>) -> Self {
         let mut found = Self::default();
-        for part in parts {
-            let calls = std::mem::take(&mut part.open_calls);
+        for calls in parts.map(std::mem::take) {
             found.declarations.extend(calls.declarations);
             found.sites.extend(calls.sites);
         }

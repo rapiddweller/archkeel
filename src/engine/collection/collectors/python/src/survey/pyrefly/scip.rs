@@ -13,6 +13,10 @@ use protobuf::{CodedInputStream, Message};
 use scip::types::{self, descriptor::Suffix, occurrence::Typed_range, PositionEncoding};
 
 use crate::claims::PYREFLY_PRODUCER;
+use crate::module::Module;
+
+/// The place of a name: its file and its byte range.
+pub(super) type Anchor<'a> = (&'a str, usize, usize);
 
 /// A report whose occurrences keep the encoding of their source document.
 pub(super) struct Index(types::Index);
@@ -35,6 +39,16 @@ pub(super) struct Occurrence<'a> {
     pub(super) line: usize,
     columns: Range<usize>,
     encoding: PositionEncoding,
+}
+
+pub(super) fn anchor<'a>(module: &'a Module, occurrence: &Occurrence<'_>) -> Option<Anchor<'a>> {
+    let (line, offset) = module.line(occurrence.line)?;
+    let bytes = occurrence.bytes(line)?;
+    Some((
+        module.rel.as_str(),
+        offset + bytes.start,
+        offset + bytes.end,
+    ))
 }
 
 impl Index {

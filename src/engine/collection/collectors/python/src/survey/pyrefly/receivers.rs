@@ -17,8 +17,7 @@ use ruff_python_ast::{
 use ruff_python_parser::parse_expression;
 use ruff_text_size::{Ranged, TextRange};
 
-use super::scip::{Document, Symbol};
-use super::{anchor, Anchor};
+use super::scip::{anchor, Anchor, Document, Symbol};
 use crate::module::Module;
 use crate::survey::binders::{handler_name, pattern_name};
 use crate::survey::declared::found::place;

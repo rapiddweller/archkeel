@@ -261,7 +261,12 @@ fn edge(table: &mut Symbols, site: Site<'_>) -> Option<ResolutionKind> {
     let mut targets: Vec<String> = Vec::new();
     for name in site.names {
         for id in endpoint(table, name) {
-            if !targets.contains(&id) {
+            // Nobody can call a module, but a function can have its name.
+            let module = site.kind == RelationshipKind::Calls
+                && table
+                    .get(&id)
+                    .is_some_and(|entity| entity.kind == EntityKind::Module);
+            if !module && !targets.contains(&id) {
                 targets.push(id);
             }
         }

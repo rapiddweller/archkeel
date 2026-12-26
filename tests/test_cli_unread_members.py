@@ -186,6 +186,17 @@ def test_a_required_use_can_go_through_a_re_export(
     assert found[0] == expected, found
 
 
+def in_static_structure(core: Path, root: Path) -> tuple[str, str]:
+    """The verdict and the reasons of the same project in `static_structure`."""
+    path = root / ".archkeel.json"
+    path.write_text(
+        json.dumps({**json.loads(path.read_text()), "contract_mode": "static_structure"})
+    )
+    commit_tree(root)
+    frame = json.loads(command(core, root, "--json").stdout)["frame"]
+    return frame["rules"]["REQUIRES"][1], json.dumps(frame["explained"])
+
+
 HEAD = "from typing import Any\nfrom app.store.vault import Vault as Vault, make\n\n\n"
 RECEIVERS = {
     "untyped": ("def show(vault):\n    return vault.code\n", "UNKNOWN"),
@@ -205,12 +216,7 @@ def test_a_read_from_a_value_without_a_known_type(
     more = {"src/app/store/vault.py": f"{VAULT}\n\ndef make() -> Vault:\n    return Vault()\n"}
     verdict, reasons = python(release_core, tmp_path, "watch", read=HEAD + text, more=more)
     if static:
-        root = tmp_path / ".archkeel.json"
-        contract = {**json.loads(root.read_text()), "contract_mode": "static_structure"}
-        root.write_text(json.dumps(contract))
-        commit_tree(tmp_path)
-        frame = json.loads(command(release_core, tmp_path, "--json").stdout)["frame"]
-        verdict, reasons = frame["rules"]["REQUIRES"][1], json.dumps(frame["explained"])
+        verdict, reasons = in_static_structure(release_core, tmp_path)
     unknown = expected == "UNKNOWN"
     assert verdict == ("PASS" if static and unknown else expected), reasons
     assert ("write the type of the value" in reasons) == (unknown and not static), reasons
@@ -229,6 +235,59 @@ def test_a_named_member_without_a_record_is_unknown(
     verdict, reasons = python(release_core, tmp_path, "watch", read=read, more=more)
     assert verdict == "UNKNOWN", reasons
     assert "no record of the member" in reasons
+
+
+CLASH = "def clock() -> int:\n    return 1\n\n\ndef show() -> int:\n    return clock()\n"
+TWICE = "import sys\n\nif sys.argv:\n\n    def clock() -> int:\n        return 1\n\nelse:\n\n"
+TWICE += "    def clock() -> int:\n        return 2\n\n\ndef show() -> int:\n    return clock()\n"
+CALLS = {
+    # The call target is the function. The module `app.page.clock` has the same name.
+    "shared name": ("X = 1\n", CLASH, ("PASS", "PASS")),
+    "two functions": ("X = 1\n", TWICE, ("UNKNOWN", "PASS")),
+    "module attribute": (
+        "import app.store.vault as box\n\n\n"
+        "def show(vault: box.Vault) -> int:\n    return vault.code\n",
+        CLASH,
+        ("FAIL", "FAIL"),
+    ),
+    # Known limit: the call facts do not say that `callback()` calls no member.
+    "callback": (
+        "from typing import Callable\n\nfrom app.store.vault import Vault as Vault\n\n\n"
+        "def run(callback: Callable[[], int]) -> int:\n    return callback()\n",
+        "",
+        ("UNKNOWN", "PASS"),
+    ),
+    "callback result": (
+        "from typing import Callable\n\nfrom app.store.vault import Vault as Vault\n\n\n"
+        "def run(callback: Callable[[], Vault]) -> int:\n    return callback().code\n",
+        "",
+        ("UNKNOWN", "PASS"),
+    ),
+}
+
+
+@pytest.mark.parametrize("static", [False, True], ids=["default", "static_structure"])
+@pytest.mark.parametrize("case", CALLS)
+def test_a_call_holds_the_rule_only_without_a_known_target(
+    release_core: Path, tmp_path: Path, case: str, static: bool
+) -> None:
+    read, package, expected = CALLS[case]
+    more = {"src/app/page/__init__.py": package, "src/app/page/clock.py": "Y = 1\n"}
+    verdict, reasons = python(release_core, tmp_path, "watch", read=read, more=more)
+    if static:
+        verdict, reasons = in_static_structure(release_core, tmp_path)
+    assert verdict == expected[static], reasons
+    asks = "for a call of a member, write the type of its value" in reasons
+    assert asks == (verdict == "UNKNOWN"), reasons
+
+
+@pytest.mark.xfail(strict=True, reason="a write to a field is no member read in the Python facts")
+@pytest.mark.parametrize("write", ["vault.code = 9", "vault.code += 1"])
+def test_a_write_to_an_opaque_field_is_no_pass(
+    release_core: Path, tmp_path: Path, write: str
+) -> None:
+    read = READ.replace("-> int", "-> None").replace("return vault.code", write)
+    assert python(release_core, tmp_path, "watch", read=read)[0] != "PASS"
 
 
 def test_an_unknown_read_without_a_grant_to_a_restricted_member_stays_pass(

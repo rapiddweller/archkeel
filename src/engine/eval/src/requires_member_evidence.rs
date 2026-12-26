@@ -51,8 +51,19 @@ pub(super) fn restricts_members(model: &Model, graph: &Graph) -> bool {
 }
 
 /// AD-4555: the consumer has no grant with `uses`, but its grants lead to a restricted member.
-const UNKNOWN_RECEIVER: &str = "an access without a known target can reach a restricted member; \
-     write the type of the value that the code reads from";
+/// The call facts do not say if the code calls a member or a plain name.
+fn unknown_receiver(edge: &SymbolEdge) -> &'static str {
+    match edge.kind {
+        RelationshipKind::Calls => {
+            "a call without a known target can reach a restricted member; \
+             for a call of a member, write the type of its value; review any other call by hand"
+        }
+        _ => {
+            "an access without a known target can reach a restricted member; \
+             write the type of the value that the code reads from"
+        }
+    }
+}
 
 /// AD-4522: the analyzer names the member, but the scan has no declaration of it.
 const UNRECORDED_MEMBER: &str = "the scan has no record of the member that the code reads; \
@@ -77,7 +88,7 @@ pub(super) fn undecided_access(
     } else if has_member_grants(source) {
         unresolved_access(edge)
     } else {
-        UNKNOWN_RECEIVER
+        unknown_receiver(edge)
     }
 }
 

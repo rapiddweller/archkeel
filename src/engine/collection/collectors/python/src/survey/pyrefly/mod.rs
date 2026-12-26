@@ -22,7 +22,7 @@ use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Expr, Stmt};
 use ruff_text_size::Ranged;
 
-use self::scip::{Document, Index, Occurrence, Symbol};
+use self::scip::{anchor, Anchor, Document, Index, Symbol};
 use super::declared::found::{callee_range, place, CallIndex, Sites};
 use crate::claims::{WrittenBindings, PYREFLY_PRODUCER};
 use crate::module::definition::Def;
@@ -31,7 +31,6 @@ use crate::module::Module;
 pub(super) use run::start;
 use run::Run;
 
-type Anchor<'a> = (&'a str, usize, usize);
 /// `None` marks a written definition without a record in this scan.
 type DeclarationIndex<'a> = HashMap<Anchor<'a>, Option<&'a Record<SymbolFact>>>;
 
@@ -61,22 +60,23 @@ impl Links {
     pub(super) fn verify(&self, sites: &mut Sites) {
         let mut witnessed = HashSet::new();
         for row in &mut sites.calls {
+            let id = row.fact_id().clone();
             let CallFact::Calls(call) = &mut row.data else {
                 continue;
             };
-            if call.open_name.is_some() && self.decide(&row.id, call) {
-                witnessed.insert(row.id.clone());
+            if call.open_name.is_some() && self.decide(&id, call) {
+                witnessed.insert(id);
             }
         }
         sites.direct.retain(|(site, _, _)| witnessed.contains(site));
         for row in &mut sites.references {
+            let target = self.targets.get(row.fact_id());
             let ReferenceFact::References(reference) = &mut row.data else {
                 continue;
             };
             if reference.use_ != Use::Attribute {
                 continue;
             }
-            let target = self.targets.get(&row.id);
             (reference.status, reference.reason) =
                 self.state(target, reference.source_file.as_deref());
             reference.targets = target.map_or_else(Vec::new, |target| target.names.clone());
@@ -391,16 +391,6 @@ fn selected_documents<'index, 'source>(
             .map(|file| format!("{file}: Pyrefly reported no occurrences for written calls")),
     );
     selected
-}
-
-fn anchor<'a>(module: &'a Module, occurrence: &Occurrence<'_>) -> Option<Anchor<'a>> {
-    let (line, offset) = module.line(occurrence.line)?;
-    let bytes = occurrence.bytes(line)?;
-    Some((
-        module.rel.as_str(),
-        offset + bytes.start,
-        offset + bytes.end,
-    ))
 }
 
 fn declarations<'a>(
