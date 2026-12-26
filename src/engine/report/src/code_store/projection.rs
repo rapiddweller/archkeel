@@ -15,7 +15,7 @@ use super::relations::project_code_relations;
 use super::types::{CodePartInput, CodeStoreContext, DefinitionBodyTarget, PartInventoryCounts};
 use crate::base_store::graph_rows::unassigned_module_body;
 use crate::base_store::location_index::{
-    array_objs, extract_site_coords, is_sha256_hex, opt_text, record_key, text_or, LocationIndex,
+    array_objs, is_sha256_hex, opt_text, record_key, text_or, EvidenceLocations, LocationIndex,
 };
 use crate::base_store::metrics::{
     file_fields, line_counts, measure_map, push_element, BuiltGraphContext, MeasureMap,
@@ -119,13 +119,15 @@ pub(crate) fn build_code_tables(
         code_parts,
         &topology,
         &nav.locations,
-        &nav.links_by_part,
+        nav.links_by_part,
         context,
         &mut index,
         &mut ctx,
         &mut counts,
     )?;
 
+    drop(topology);
+    drop(nav.locations);
     let (source_file, location) = index.into_rows();
     let code_file = build_code_files(code_parts, &counts, &nav.gapped_paths, context);
     let code_body = context
@@ -166,10 +168,6 @@ fn code_topology(code_parts: &[CodePartInput<'_>]) -> serde_json::Result<Map<Str
             ("measures".into(), to_value(&data.measures)?),
             ("symbols".into(), to_value(&data.symbols)?),
             ("imports".into(), to_value(&data.imports)?),
-            (
-                "source_call_candidates".into(),
-                to_value(&data.source_call_candidates)?,
-            ),
         ])));
     }
     Ok(Map::from_iter([(
@@ -228,7 +226,7 @@ fn project_code_modules(
 
 fn project_code_symbols(
     explorers: &[&Map<String, Value>],
-    locations: &Map<String, Value>,
+    locations: &EvidenceLocations<'_>,
     base_element_ids: &BTreeSet<String>,
     index: &mut LocationIndex,
     ctx: &mut BuiltGraphContext,
@@ -263,7 +261,7 @@ fn project_one_symbol(
     sym: &Map<String, Value>,
     scope: &Option<String>,
     language: Option<&Value>,
-    locations: &Map<String, Value>,
+    locations: &EvidenceLocations<'_>,
     base_element_ids: &BTreeSet<String>,
     seen_keys: &mut BTreeSet<String>,
     index: &mut LocationIndex,
@@ -313,7 +311,7 @@ fn project_one_symbol(
         }
     }
     let (source_loc_id, anchor_ref, declaration_evidence) =
-        collect_symbol_anchor(&body, Some(locations), index);
+        collect_symbol_anchor(&body, locations, index);
     body.insert("fact_id".to_owned(), Value::String(sym_id));
     if let Some(short) = qname.rsplit('.').next() {
         body.insert("display_name".to_owned(), Value::String(short.to_owned()));
@@ -345,12 +343,13 @@ fn project_one_symbol(
     )
 }
 
-fn first_evidence_path(sym: &Map<String, Value>, locations: &Map<String, Value>) -> Option<String> {
-    let ev_ids = sym.get("evidence_ids")?.as_array()?;
-    for eid in ev_ids.iter().filter_map(Value::as_str) {
-        if let Some((path, _, _, _)) = extract_site_coords(locations.get(eid)) {
-            return Some(path);
-        }
-    }
-    None
+fn first_evidence_path(
+    sym: &Map<String, Value>,
+    locations: &EvidenceLocations<'_>,
+) -> Option<String> {
+    sym.get("evidence_ids")?
+        .as_array()?
+        .iter()
+        .filter_map(Value::as_str)
+        .find_map(|id| locations.coords(id).map(|(path, ..)| path))
 }

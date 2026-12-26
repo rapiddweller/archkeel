@@ -12,10 +12,10 @@ use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::FactId;
 use archkeel_facts::nested::{NavigationBinding, NavigationTrust};
 use archkeel_store::CodeFileGapRow;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value};
 
 use super::types::{CodePartInput, CodeProjectGap};
-use crate::base_store::location_index::{compact_json, extract_site_coords};
+use crate::base_store::location_index::{compact_json, EvidenceLocations};
 
 #[derive(Clone)]
 pub(crate) struct UpgradedCallLink {
@@ -24,17 +24,17 @@ pub(crate) struct UpgradedCallLink {
     pub(crate) evidence_ids: Vec<String>,
 }
 
-pub(crate) struct NavigationAndGaps {
-    pub(crate) locations: Map<String, Value>,
+pub(crate) struct NavigationAndGaps<'a> {
+    pub(crate) locations: EvidenceLocations<'a>,
     pub(crate) links_by_part: Vec<BTreeMap<String, UpgradedCallLink>>,
     pub(crate) code_file_gap: Vec<CodeFileGapRow>,
     pub(crate) gapped_paths: BTreeSet<(Option<String>, String)>,
 }
 
-pub(crate) fn build_navigation_and_gaps(
-    code_parts: &[CodePartInput<'_>],
+pub(crate) fn build_navigation_and_gaps<'a>(
+    code_parts: &[CodePartInput<'a>],
     standalone_gaps: &[CodeProjectGap],
-) -> Result<NavigationAndGaps, String> {
+) -> Result<NavigationAndGaps<'a>, String> {
     let locations = collect_locations(code_parts);
     let mut seen = BTreeSet::new();
     let mut repeated = BTreeSet::new();
@@ -64,31 +64,17 @@ pub(crate) fn build_navigation_and_gaps(
     })
 }
 
-pub(crate) fn collect_locations(code_parts: &[CodePartInput<'_>]) -> Map<String, Value> {
-    let mut locations = Map::new();
-    for part in code_parts {
-        let Some(facts) = part.facts else {
-            continue;
-        };
-        for ev in &facts.evidence {
-            locations.insert(
-                ev.id.as_str().to_owned(),
-                json!({
-                    "evidence_id": ev.id,
-                    "path": ev.file,
-                    "line": ev.line.max(0),
-                    "end_line": ev.end_line,
-                    "column": ev.column,
-                }),
-            );
-        }
+fn collect_locations<'a>(code_parts: &[CodePartInput<'a>]) -> EvidenceLocations<'a> {
+    let mut locations = BTreeMap::new();
+    for facts in code_parts.iter().filter_map(|part| part.facts) {
+        locations.extend(facts.evidence.iter().map(|ev| (ev.id.as_str(), ev)));
     }
-    locations
+    EvidenceLocations::Facts(locations)
 }
 
 fn resolve_part_navigation(
     part: &CodePartInput<'_>,
-    locations: &Map<String, Value>,
+    locations: &EvidenceLocations<'_>,
     seen: &mut BTreeSet<String>,
     repeated: &mut BTreeSet<String>,
 ) -> BTreeMap<String, UpgradedCallLink> {
@@ -136,7 +122,7 @@ fn build_verified_link(
     candidates: &BTreeMap<String, &SourceCallCandidate>,
     ambiguous: &BTreeSet<String>,
     imports: &BTreeMap<&str, Vec<&str>>,
-    locations: &Map<String, Value>,
+    locations: &EvidenceLocations<'_>,
 ) -> Option<UpgradedCallLink> {
     let mut chain = vec![row.clone()];
     if let NavigationBinding::Constructed {
@@ -177,9 +163,7 @@ fn build_verified_link(
         }
     }
 
-    let all_located = ids
-        .iter()
-        .all(|id| extract_site_coords(locations.get(id)).is_some());
+    let all_located = ids.iter().all(|id| locations.coords(id).is_some());
     if !all_located {
         return None;
     }
@@ -207,7 +191,7 @@ type GapCollection = (Vec<CodeFileGapRow>, BTreeSet<(Option<String>, String)>);
 fn collect_file_gaps(
     code_parts: &[CodePartInput<'_>],
     standalone_gaps: &[CodeProjectGap],
-    locations: &Map<String, Value>,
+    locations: &EvidenceLocations<'_>,
 ) -> Result<GapCollection, String> {
     let mut rows = Vec::new();
     let mut gapped = BTreeSet::new();
@@ -234,7 +218,7 @@ fn collect_file_gaps(
 fn push_fact_gap_rows(
     gap: &archkeel_facts::Record<archkeel_facts::GapFact>,
     scope: &Option<String>,
-    locations: &Map<String, Value>,
+    locations: &EvidenceLocations<'_>,
     rows: &mut Vec<CodeFileGapRow>,
     gapped: &mut BTreeSet<(Option<String>, String)>,
 ) -> Result<(), String> {
@@ -287,22 +271,19 @@ fn push_fact_gap_rows(
 
     for ev in &gap.evidence_ids {
         let ev_str = ev.as_str();
-        let site_val = locations.get(ev_str);
-        let coords = extract_site_coords(site_val);
-        let path = coords.as_ref().map(|(p, _, _, _)| p.clone()).or_else(|| {
-            site_val
-                .and_then(|v| v.get("path"))
-                .and_then(Value::as_str)
-                .map(str::to_owned)
-        });
+        let site = locations.object(ev_str);
+        let coords = locations.coords(ev_str);
+        let path = site
+            .as_ref()
+            .and_then(|site| site.get("path"))
+            .and_then(Value::as_str)
+            .map(str::to_owned);
         if let Some(p) = &path {
             gapped.insert((scope.clone(), p.clone()));
         }
         let mut detail = gap_obj.clone();
-        if let Some(site_obj) = site_val.and_then(Value::as_object) {
-            for (k, v) in site_obj {
-                detail.insert(k.clone(), v.clone());
-            }
+        if let Some(site) = site {
+            detail.extend(site);
         }
         detail.insert("evidence".to_owned(), Value::String(ev_str.to_owned()));
         rows.push(CodeFileGapRow {

@@ -340,6 +340,45 @@ fn missing_candidate_declaration_keeps_only_the_written_call_evidence() {
 }
 
 #[test]
+fn navigation_requires_a_span_and_linked_evidence() {
+    use archkeel_facts::nested::NavigationTrust;
+    use archkeel_store::RelationResolution;
+
+    for (line, trust) in [
+        (0, NavigationTrust::Linked),
+        (3, NavigationTrust::Unverified),
+    ] {
+        let (mut facts, mut explorer) = build_code_delta_fixture();
+        let candidate = &mut explorer.source_call_candidates[0];
+        candidate.trust = trust;
+        facts
+            .evidence
+            .iter_mut()
+            .find(|evidence| evidence.id == candidate.declaration_evidence)
+            .unwrap()
+            .line = line;
+        let tables = prepare_code_store(
+            &[part(&facts, &explorer)],
+            &CodeStoreContext {
+                file_digests: &BTreeMap::new(),
+                body_digests: &BTreeMap::new(),
+                base_index: &BaseIndex::default(),
+                project_gaps: &[],
+            },
+        )
+        .unwrap();
+        let call = tables
+            .code_relation
+            .iter()
+            .find(|row| row.fact_id.as_deref() == Some("TSCALL-1111111111111111"))
+            .unwrap();
+        assert_eq!(call.target, None);
+        assert_eq!(call.resolution, Some(RelationResolution::PartiallyResolved));
+        assert_eq!(call.evidence_count, 1);
+    }
+}
+
+#[test]
 fn a_production_target_does_not_replace_missing_or_conflicting_code_evidence() {
     let base = Some("definition:TSDEF-1111111111111111");
     check_open_call(base, "TSDEF-ffffffffffffffff");

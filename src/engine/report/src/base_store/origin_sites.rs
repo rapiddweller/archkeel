@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value};
 
-use super::location_index::extract_site_coords;
+use super::location_index::EvidenceLocations;
 
 pub(super) struct EvidenceSite {
     pub(super) path: String,
@@ -23,7 +23,7 @@ pub(super) struct EvidenceSite {
 pub(super) fn resolve_origin_sites(
     row: &Map<String, Value>,
     mut refs: Vec<EvidenceSite>,
-    locations: &Map<String, Value>,
+    locations: &EvidenceLocations<'_>,
     parts: Option<&BTreeSet<String>>,
 ) -> (Vec<EvidenceSite>, bool) {
     if !row.contains_key("origin_facts") && !row.contains_key("origin_facts_complete") {
@@ -145,7 +145,7 @@ fn add_origin_evidence(
     row_part: Option<&str>,
     parts: Option<&BTreeSet<String>>,
     scan: &OriginScan,
-    locations: &Map<String, Value>,
+    locations: &EvidenceLocations<'_>,
     origins: &mut BTreeMap<(Option<String>, String), EvidenceSite>,
 ) -> bool {
     let Some(fid) = obj
@@ -194,7 +194,7 @@ fn add_origin_evidence(
             ok = false;
             continue;
         }
-        let Some((path, line, end_line, col)) = extract_site_coords(locations.get(ev_id)) else {
+        let Some((path, line, end_line, col)) = locations.coords(ev_id) else {
             ok = false;
             continue;
         };

@@ -9,7 +9,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use archkeel_store::RelationKind;
 use serde_json::{Map, Value};
 
-use super::location_index::{array_objs, extract_site_coords, opt_text, record_key, text_or};
+use super::location_index::{
+    array_objs, compact_json, extract_site_coords, opt_text, record_key, text_or, EvidenceLocations,
+};
 use super::metrics::{metric_hint, resolve_module_endpoint, BuiltGraphContext};
 use super::origin_sites::{resolve_origin_sites, EvidenceSite};
 
@@ -200,52 +202,58 @@ fn collect_connector_evidence(
 
 pub(crate) fn build_source_call_rows(
     topology: &Map<String, Value>,
-    locations: &Map<String, Value>,
+    locations: &EvidenceLocations<'_>,
 ) -> Result<Vec<Map<String, Value>>, String> {
     let mut rows = Vec::new();
-    for part_obj in array_objs(topology.get("explorer")) {
-        let scope = part_obj.get("part").cloned().unwrap_or(Value::Null);
-        for sc in array_objs(part_obj.get("source_call_candidates")) {
-            let site = text_or(sc.get("call_evidence"), "");
-            let decl = text_or(sc.get("declaration_evidence"), "");
-            let id = format!(
-                "[\"source_call\", {}, {}, {}]",
-                serde_json::to_string(&scope).map_err(|e| e.to_string())?,
-                serde_json::to_string(&site).map_err(|e| e.to_string())?,
-                serde_json::to_string(&decl).map_err(|e| e.to_string())?
-            );
-            let ev = [(site, "call_site"), (decl, "declaration")]
-                .into_iter()
-                .filter_map(|(key, role)| {
-                    let mut item = evidence_location(locations, &key)?;
-                    item.insert("role".to_owned(), Value::String(role.to_owned()));
-                    Some(Value::Object(item))
-                })
-                .collect();
-            let mut row = (*sc).clone();
-            row.insert("id".to_owned(), Value::String(id));
-            row.insert("part".to_owned(), scope.clone());
-            row.insert(
-                "source".to_owned(),
-                sc.get("source_module").cloned().unwrap_or(Value::Null),
-            );
-            row.insert(
-                "target".to_owned(),
-                sc.get("target_module").cloned().unwrap_or(Value::Null),
-            );
-            row.insert(
-                "declaration".to_owned(),
-                sc.get("target").cloned().unwrap_or(Value::Null),
-            );
-            row.insert(
-                "resolution".to_owned(),
-                Value::String("candidate".to_owned()),
-            );
-            row.insert("evidence".to_owned(), Value::Array(ev));
-            rows.push(row);
+    for part in array_objs(topology.get("explorer")) {
+        let scope = part.get("part").unwrap_or(&Value::Null);
+        for candidate in array_objs(part.get("source_call_candidates")) {
+            rows.push(build_source_call_row(scope, candidate.clone(), locations)?);
         }
     }
     Ok(rows)
+}
+
+pub(crate) fn build_source_call_row(
+    scope: &Value,
+    mut row: Map<String, Value>,
+    locations: &EvidenceLocations<'_>,
+) -> Result<Map<String, Value>, String> {
+    let site = text_or(row.get("call_evidence"), "");
+    let decl = text_or(row.get("declaration_evidence"), "");
+    let id = format!(
+        "[\"source_call\", {}, {}, {}]",
+        compact_json(scope)?,
+        compact_json(&site)?,
+        compact_json(&decl)?
+    );
+    let evidence = [(site, "call_site"), (decl, "declaration")]
+        .into_iter()
+        .filter_map(|(key, role)| {
+            let mut location = locations.object(&key)?;
+            location.insert("evidence_id".to_owned(), Value::String(key));
+            location.insert("role".to_owned(), Value::String(role.to_owned()));
+            Some(Value::Object(location))
+        })
+        .collect();
+    let declaration = row.get("target").cloned().unwrap_or(Value::Null);
+    row.insert("id".to_owned(), Value::String(id));
+    row.insert("part".to_owned(), scope.clone());
+    row.insert(
+        "source".to_owned(),
+        row.get("source_module").cloned().unwrap_or(Value::Null),
+    );
+    row.insert(
+        "target".to_owned(),
+        row.get("target_module").cloned().unwrap_or(Value::Null),
+    );
+    row.insert("declaration".to_owned(), declaration);
+    row.insert(
+        "resolution".to_owned(),
+        Value::String("candidate".to_owned()),
+    );
+    row.insert("evidence".to_owned(), Value::Array(evidence));
+    Ok(row)
 }
 
 pub(crate) fn build_import_site_rows(
@@ -340,7 +348,7 @@ pub(crate) fn update_import_targets(
 pub(super) fn build_evidence_sites(
     row: &Map<String, Value>,
     part: Option<&str>,
-    locations: &Map<String, Value>,
+    locations: &EvidenceLocations<'_>,
     part_ids: Option<&BTreeSet<String>>,
 ) -> (Vec<EvidenceSite>, bool) {
     let mut refs = Vec::new();
@@ -416,7 +424,7 @@ mod tests {
         let (sites, incomplete) = build_evidence_sites(
             row.as_object().unwrap(),
             None,
-            locations.as_object().unwrap(),
+            &EvidenceLocations::Json(locations.as_object()),
             None,
         );
         assert!(incomplete);
@@ -435,7 +443,7 @@ mod tests {
         let locations = json!({"call": {"path": "app.py", "line": 4}});
         let rows = build_source_call_rows(
             topology.as_object().unwrap(),
-            locations.as_object().unwrap(),
+            &EvidenceLocations::Json(locations.as_object()),
         )
         .unwrap();
         assert_eq!(rows[0]["resolution"], "candidate");

@@ -7,12 +7,47 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
+use archkeel_facts::envelope::Evidence;
 use archkeel_facts::identity::sha256_hex;
 use archkeel_store::{LocationRow, SourceFileRow};
 use serde::Serialize;
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 
 type PendingLocation = (i64, String, i64, i64, Option<i64>, Option<i64>);
+
+pub(crate) enum EvidenceLocations<'a> {
+    Json(Option<&'a Map<String, Value>>),
+    Facts(BTreeMap<&'a str, &'a Evidence>),
+}
+
+impl EvidenceLocations<'_> {
+    pub(crate) fn coords(&self, id: &str) -> Option<(String, i64, Option<i64>, Option<i64>)> {
+        match self {
+            Self::Json(locs) => extract_site_coords((*locs)?.get(id)),
+            Self::Facts(locs) => {
+                let ev = locs.get(id)?;
+                (ev.line > 0)
+                    .then(|| (ev.file.clone(), ev.line, Some(ev.end_line), Some(ev.column)))
+            }
+        }
+    }
+
+    pub(crate) fn object(&self, id: &str) -> Option<Map<String, Value>> {
+        match self {
+            Self::Json(locs) => (*locs)?.get(id)?.as_object().cloned(),
+            Self::Facts(locs) => {
+                let ev = locs.get(id)?;
+                Some(Map::from_iter([
+                    ("evidence_id".to_owned(), json!(ev.id)),
+                    ("path".to_owned(), json!(ev.file)),
+                    ("line".to_owned(), json!(ev.line.max(0))),
+                    ("end_line".to_owned(), json!(ev.end_line)),
+                    ("column".to_owned(), json!(ev.column)),
+                ]))
+            }
+        }
+    }
+}
 
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
 enum LocationKey {
