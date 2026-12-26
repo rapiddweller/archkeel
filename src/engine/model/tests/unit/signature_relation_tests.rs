@@ -5,6 +5,7 @@
 use archkeel_contract::{DeclaredSignature, DeclaredType, EntityKind};
 
 use super::{relate, SignatureRelation};
+use crate::missing_symbols::MissingSymbols;
 use crate::symbols::{Entity, Signature, Symbols};
 
 fn declared(binding: Option<&str>) -> DeclaredSignature {
@@ -44,7 +45,7 @@ fn kind(binding: Option<&str>, symbols: Option<&Symbols>) -> String {
     let related = relate(&list, symbols);
     match &related[0].relation {
         SignatureRelation::BindingMissing => "binding-missing",
-        SignatureRelation::NoSymbolTable => "no-table",
+        SignatureRelation::NoSymbolTable(_) => "no-table",
         SignatureRelation::NoObserved { .. } => "no-observed",
         SignatureRelation::UnprovenBinding { .. } => "unproven-binding",
         SignatureRelation::Ambiguous(_) => "ambiguous",
@@ -237,15 +238,15 @@ fn non_callable_declaration_matches_without_signature() {
     let symbols = table(vec![class_entity, const_entity]);
 
     assert!(matches!(
-        super::relation_of(Some("app:Item"), Some(&symbols), None, false),
+        super::relation_of(Some("app:Item"), Ok(&symbols), None, false),
         SignatureRelation::Matched(e) if e.kind == EntityKind::Class
     ));
     assert!(matches!(
-        super::relation_of(Some("app:MAX"), Some(&symbols), None, false),
+        super::relation_of(Some("app:MAX"), Ok(&symbols), None, false),
         SignatureRelation::Matched(e) if e.kind == EntityKind::Constant
     ));
     assert!(matches!(
-        super::relation_of(Some("app:Item"), Some(&symbols), None, true),
+        super::relation_of(Some("app:Item"), Ok(&symbols), None, true),
         SignatureRelation::ObservedIncomplete(_)
     ));
 
@@ -271,7 +272,10 @@ fn non_callable_declaration_matches_without_signature() {
             ..
         }
     ));
-    assert!(super::declaration_symbols(&graph, &mod_name).is_some());
+    assert!(matches!(
+        super::declaration_symbols(&graph, &mod_name),
+        Some(Ok(_))
+    ));
 }
 
 #[test]
@@ -433,6 +437,7 @@ fn model_stores_one_entity_per_id_and_eval_paths_never_copy() {
     let model = model_of(graph_of(reply));
     let symbols = model
         .declaration_symbols("shop.src.domain.order_x2e_ts")
+        .expect("owner")
         .expect("symbols");
     assert_unique_id_storage(symbols);
 
@@ -479,7 +484,7 @@ fn duplicate_symbol_ids_cannot_create_two_copies_on_model_eval_path() {
     let reply = crate::edges::tests::golden().expect("fixture reply");
     let reply_two = single_symbol_reply(&reply);
     let joined = crate::Graph::join(vec![graph_of(reply), graph_of(reply_two)]).expect("joined");
-    let raw = joined.symbols().expect("raw symbol table");
+    let raw = joined.raw_symbols().expect("raw symbol table");
     let broken = raw.broken.as_deref();
     assert!(broken.is_some_and(|w| w.contains("duplicate symbol id across parts")));
     assert_unique_id_storage(raw);
@@ -488,11 +493,14 @@ fn duplicate_symbol_ids_cannot_create_two_copies_on_model_eval_path() {
 
     let model = model_of(joined);
     let mod_name = "shop.src.domain.order_x2e_ts";
-    assert!(model.declaration_symbols(mod_name).is_none());
+    assert!(matches!(
+        model.declaration_symbols(mod_name),
+        Some(Err(MissingSymbols::Refused(_)))
+    ));
     let no_table = |b| {
         matches!(
             model.related_declaration(Some(b)),
-            SignatureRelation::NoSymbolTable
+            SignatureRelation::NoSymbolTable(MissingSymbols::Refused(_))
         )
     };
     assert!(no_table("shop.src.domain.order_x2e_ts:Order"));

@@ -105,8 +105,7 @@ fn definition<'m>(model: &'m Model, binding: Option<&str>) -> Identity<'m> {
         }
         SignatureRelation::Ambiguous(_) => unproven("the binding names several definitions"),
         SignatureRelation::BindingMissing => unproven("the declared type states no binding"),
-        SignatureRelation::NoSymbolTable | SignatureRelation::NoObserved { .. } => {
-            unproven("no observed definition has the binding")
-        }
+        SignatureRelation::NoSymbolTable(missing) => Identity::Unproven(missing.to_string()),
+        SignatureRelation::NoObserved { .. } => unproven("no observed definition has the binding"),
     }
 }

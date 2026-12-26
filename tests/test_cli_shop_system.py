@@ -177,7 +177,7 @@ def test_type_only_import_is_covered_while_unresolved_accesses_hold(release_core
     reasons = _hold_reasons(frame, "REQUIRES-COMPLETE")
     assert not any("left 1 imports undecided" in r for r in reasons), reasons
     assert frame["rule_holds"]["REQUIRES-COMPLETE"] == baseline["rule_holds"]["REQUIRES-COMPLETE"]
-    assert not any("collector states no member-access evidence" in r for r in reasons), reasons
+    assert not any("member reads of the" in r for r in reasons), reasons
     hold = "unresolved member reference cannot verify grant.uses"
     assert any(hold in r for r in reasons), reasons
     assert rows["REQUIRES-COMPLETE"] == "UNKNOWN"

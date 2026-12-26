@@ -221,7 +221,10 @@ pub(super) fn check_relation_common<'a>(
             return None;
         }
         SignatureRelation::BindingMissing => "binding missing",
-        SignatureRelation::NoSymbolTable => "the collector states no signature evidence",
+        SignatureRelation::NoSymbolTable(missing) => {
+            found.unmeasured.push(missing.to_string());
+            return None;
+        }
         SignatureRelation::NoObserved {
             complete_coverage: true,
             ..
@@ -294,11 +297,17 @@ fn check_type(
         return found;
     };
     let binding = spec.binding.as_deref();
-    let Some(symbols) = binding.and_then(|name| model.declaration_symbols(name)) else {
-        found
-            .unmeasured
-            .push("the collector states no signature evidence for this language".to_owned());
-        return found;
+    let symbols = match binding.and_then(|name| model.declaration_symbols(name)) {
+        Some(Ok(symbols)) => symbols,
+        Some(Err(missing)) => {
+            found.unmeasured.push(missing.to_string());
+            return found;
+        }
+        None => {
+            let why = "no scanned module owns the binding";
+            found.unmeasured.push(why.to_owned());
+            return found;
+        }
     };
 
     check_methods(&spec.methods, entity, symbols, &mut found);

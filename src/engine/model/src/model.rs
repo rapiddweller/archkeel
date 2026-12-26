@@ -14,6 +14,7 @@ use crate::gaps::{CoverageGap, Window, WindowComponent, WindowOrigin};
 use crate::graph::Graph;
 use crate::ids::{ComponentId, ModuleId, Table};
 use crate::imports::{Import, OwnedImport, Resolved};
+use crate::missing_symbols::MissingSymbols;
 use crate::ownership;
 use crate::page_boundary::PageBoundary;
 use crate::pair_gaps::{self, PairGap};
@@ -232,13 +233,25 @@ impl Model {
     }
 
     /// The symbol table owning `binding` (`module:Name` or module name), across single or mixed graphs.
-    pub fn declaration_symbols(&self, binding: &str) -> Option<&crate::symbols::Symbols> {
+    /// `None` when no scanned module owns the binding.
+    pub fn declaration_symbols(
+        &self,
+        binding: &str,
+    ) -> Option<Result<&crate::symbols::Symbols, MissingSymbols<'_>>> {
         crate::signature_relation::declaration_symbols(&self.graph, binding)
     }
 
-    /// The symbol table of one profile graph, when populated and unbroken.
-    pub fn profile_symbols<'a>(&self, graph: &'a Graph) -> Option<&'a crate::symbols::Symbols> {
-        graph.symbols().filter(|s| s.broken.is_none())
+    /// The symbol table of one profile graph with its member reads, or the reason that they are
+    /// missing (AD-4555).
+    pub fn profile_symbols<'a>(
+        &self,
+        graph: &'a Graph,
+    ) -> Result<&'a crate::symbols::Symbols, MissingSymbols<'a>> {
+        let analysis = graph.observed().analysis;
+        if analysis.symbol_facts && !analysis.symbol_sites {
+            return Err(MissingSymbols::NoMemberReads(analysis.language));
+        }
+        graph.symbols()
     }
 
     /// The declared signatures related to the observed entities of the reply. The Model relates; it maps no type and
