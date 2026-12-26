@@ -124,6 +124,8 @@ pub struct Edge {
     pub source: String,
     /// The one target of a resolved site.
     pub target: Option<String>,
+    /// The named targets of a partial site.
+    pub candidates: Vec<String>,
     /// How the site identifies its target.
     pub resolution: ResolutionKind,
     /// The evidence locations of the site.

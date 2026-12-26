@@ -110,6 +110,7 @@ fn join_rebinds_cross_part_ref_targets_to_defined_entities_and_marks_ambiguous_p
         kind: RelationshipKind::Calls,
         source: "sym:caller".to_owned(),
         target: Some("ref:shop.model.Order.total".to_owned()),
+        candidates: Vec::new(),
         resolution: ResolutionKind::Resolved,
         evidence: Vec::new(),
     });
@@ -119,6 +120,7 @@ fn join_rebinds_cross_part_ref_targets_to_defined_entities_and_marks_ambiguous_p
         kind: RelationshipKind::Calls,
         source: "sym:caller".to_owned(),
         target: Some("ref:shared.dup".to_owned()),
+        candidates: Vec::new(),
         resolution: ResolutionKind::Resolved,
         evidence: Vec::new(),
     });

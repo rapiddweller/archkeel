@@ -13,7 +13,7 @@ use archkeel_contract::{
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::reason::GapKind;
 use archkeel_model::{
-    owner_of, Cause, Graph, MissingSymbols, Model, Reason, SymbolEdge, SymbolEntity, Symbols,
+    Cause, Graph, MissingSymbols, Model, Reason, SymbolEdge, SymbolEntity, Symbols,
 };
 
 #[path = "requires_uses_audit.rs"]
@@ -107,6 +107,48 @@ fn binding_access(model: &Model, edge: &SymbolEdge) -> bool {
         || edge.resolution == ResolutionKind::Partial
 }
 
+fn requirement_on<'c>(source: &'c Component, target: &Component) -> Option<&'c Requirement> {
+    let mut requires = source.requires().iter().flatten();
+    requires.find(|requirement| requirement.component() == target.label())
+}
+
+/// AD-4112: the receiver of a static access has no certain type, but the grants cover each member
+/// that the analyzer names. Without a named target the site still holds.
+fn names_only_granted(
+    edge: &SymbolEdge,
+    source: &Component,
+    opaque_types: &HashMap<&str, Vec<String>>,
+    aliases: &ReexportAliases,
+    (model, symbols): (&Model, &Symbols),
+) -> bool {
+    let granted = |target: &String| {
+        if evidence::unrecorded_member(model, symbols, source, target).is_some() {
+            return false;
+        }
+        let Some((member, owner_entity, owner)) =
+            evidence::resolve_member_target(model, symbols, target)
+        else {
+            return true;
+        };
+        source.id() == owner.id()
+            || matches!(
+                check_member_permission(
+                    requirement_on(source, owner),
+                    member,
+                    owner_entity,
+                    owner,
+                    opaque_types,
+                    aliases,
+                    (model, symbols),
+                ),
+                Permission::Allowed
+            )
+    };
+    crate::selection::static_structure(model.contract())
+        && !edge.candidates.is_empty()
+        && edge.candidates.iter().all(granted)
+}
+
 fn check_symbol_edges(
     rule_id: &str,
     (model, graph): (&Model, &Graph),
@@ -127,14 +169,16 @@ fn check_symbol_edges(
             .as_deref()
             .filter(|_| edge.resolution == ResolutionKind::Resolved);
         let unrecorded = target
-            .and_then(|id| unrecorded_member(model, symbols, source_comp, id))
+            .and_then(|id| evidence::unrecorded_member(model, symbols, source_comp, id))
             .filter(|_| evidence::is_restricted(model, graph, source_comp));
         let Some(target_id) = target.filter(|_| unrecorded.is_none()) else {
             if !evidence::is_restricted(model, graph, source_comp) {
                 continue;
             }
             let reason = evidence::undecided_access(source_comp, edge, unrecorded.is_some());
-            if binding_access(model, edge) && emitted.insert((source_comp.id(), reason)) {
+            let holds_rule = binding_access(model, edge)
+                && !names_only_granted(edge, source_comp, opaque_types, &aliases, (model, symbols));
+            if holds_rule && emitted.insert((source_comp.id(), reason)) {
                 holds.push(Cause::Receipt(reason).into());
             }
             audit.push_undecided(
@@ -148,7 +192,7 @@ fn check_symbol_edges(
             continue;
         };
         let Some((member, owner_entity, target_comp)) =
-            resolve_member_target(model, symbols, target_id)
+            evidence::resolve_member_target(model, symbols, target_id)
         else {
             audit.record_nonmember(
                 rule_id,
@@ -162,11 +206,7 @@ fn check_symbol_edges(
         if source_comp.id() == target_comp.id() {
             continue;
         }
-        let req = source_comp
-            .requires()
-            .iter()
-            .flatten()
-            .find(|r| r.component() == target_comp.label());
+        let req = requirement_on(source_comp, target_comp);
         match check_member_permission(
             req,
             member,
@@ -215,42 +255,6 @@ fn check_symbol_edges(
             }
         }
     }
-}
-
-/// The other component that owns a named target without a declaration record.
-fn unrecorded_member<'m>(
-    model: &'m Model,
-    symbols: &Symbols,
-    source: &Component,
-    target_id: &str,
-) -> Option<&'m Component> {
-    let target = symbols.get(target_id)?;
-    // The import rules check an item of a module. Only an item of a type is a member.
-    let module_item = target
-        .name
-        .rsplit_once('.')
-        .is_some_and(|(holder, _)| owner_of(model, holder).is_some());
-    if target.defined || module_item {
-        return None;
-    }
-    entity_owner(model, symbols, target_id).filter(|owner| owner.id() != source.id())
-}
-
-fn resolve_member_target<'a, 'm>(
-    model: &'m Model,
-    symbols: &'a Symbols,
-    target_id: &str,
-) -> Option<(&'a SymbolEntity, &'a SymbolEntity, &'m Component)> {
-    let member = symbols.get(target_id)?;
-    if !matches!(
-        member.kind,
-        EntityKind::Attribute | EntityKind::EnumLiteral | EntityKind::Method
-    ) {
-        return None;
-    }
-    let owner_entity = symbols.get(member.parent.as_deref()?)?;
-    let target_comp = entity_owner(model, symbols, target_id)?;
-    Some((member, owner_entity, target_comp))
 }
 
 enum Permission {

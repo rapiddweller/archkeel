@@ -23,6 +23,7 @@ use crate::evidence_scope_tests::{
 use crate::rule_kind_tests::rule;
 use crate::tree_tests::verdict;
 use crate::window_approval::WindowApprovals;
+use crate::AccessVerdict;
 
 fn vis(kind: &str, name: &str) -> VisibilityDetail {
     VisibilityDetail {
@@ -531,6 +532,37 @@ fn a_named_target_without_a_record_holds_only_as_a_member() {
             });
             let (status, reason) = verdict(&out, "REQ");
             assert_eq!(status, expected, "{target} {reason:?}");
+        }
+    }
+}
+
+/// AD-4112, amendment: a static access without a certain receiver.
+#[test]
+fn a_static_access_without_a_certain_receiver_holds_for_a_named_member_without_a_grant() {
+    let grant = json!({
+        "component": "provider",
+        "rationale": "Read Order.total only.",
+        "through": [],
+        "uses": [{"type": "Order", "members": ["total"]}]
+    });
+    for (target, expected) in [
+        (Some("app.provider.Order.total"), "PASS"),
+        (Some("app.provider.Order.secret"), "UNKNOWN"),
+        (Some("app.provider.Order.late"), "UNKNOWN"),
+        (Some("app.provider.Token.raw"), "UNKNOWN"),
+        (Some("pathlib.PurePath.name"), "PASS"),
+        (None, "UNKNOWN"),
+    ] {
+        for (mode, expected) in [(false, "UNKNOWN"), (true, expected)] {
+            let out = eval_profile_requires(Profile::Python, json!([grant]), mode, |reply| {
+                push_python_provider_symbols(reply);
+                push_ref_edge(reply, "REF-open", target, Status::PartiallyResolved);
+            });
+            let (status, reason) = verdict(&out, "REQ");
+            assert_eq!(status, expected, "{target:?} static {mode} {reason:?}");
+            let decisions = out.iter().flat_map(|outcome| outcome.access_decisions());
+            let mut open = decisions.filter(|row| row.fact_id.as_deref() == Some("REF-open"));
+            assert!(open.any(|row| row.verdict == AccessVerdict::Undecided));
         }
     }
 }

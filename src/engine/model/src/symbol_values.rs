@@ -167,6 +167,7 @@ pub(crate) fn construction(
             kind,
             source: caller,
             target: proven.then(|| targets[0].clone()),
+            candidates: Vec::new(),
             resolution: if proven {
                 ResolutionKind::Resolved
             } else if unresolved {

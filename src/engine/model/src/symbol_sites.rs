@@ -315,6 +315,7 @@ fn edge(table: &mut Symbols, site: Site<'_>) -> Option<ResolutionKind> {
         kind: site.kind,
         source: site.source,
         target: resolved.then(|| targets.remove(0)),
+        candidates: targets,
         resolution,
         evidence: site.evidence,
     });

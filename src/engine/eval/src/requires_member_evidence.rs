@@ -6,8 +6,12 @@
 
 use std::collections::HashSet;
 
-use archkeel_contract::{Component, DeclaredTypeKind, RelationshipKind, ResolutionKind};
-use archkeel_model::{owner_of, Graph, MissingSymbols, Model, SymbolEdge};
+use archkeel_contract::{
+    Component, DeclaredTypeKind, EntityKind, RelationshipKind, ResolutionKind,
+};
+use archkeel_model::{owner_of, Graph, MissingSymbols, Model, SymbolEdge, SymbolEntity, Symbols};
+
+use super::audit::entity_owner;
 
 /// Why nobody checked the member reads of a profile. Written doors decide them from compiler facts.
 pub(super) fn unread(graph: &Graph, missing: MissingSymbols<'_>) -> Option<String> {
@@ -150,4 +154,40 @@ fn planned_method(graph: &Graph, item: &str) -> bool {
         }
     }
     inside
+}
+
+/// The other component that owns a named target without a declaration record.
+pub(super) fn unrecorded_member<'m>(
+    model: &'m Model,
+    symbols: &Symbols,
+    source: &Component,
+    target_id: &str,
+) -> Option<&'m Component> {
+    let target = symbols.get(target_id)?;
+    // The import rules check an item of a module. Only an item of a type is a member.
+    let module_item = target
+        .name
+        .rsplit_once('.')
+        .is_some_and(|(holder, _)| owner_of(model, holder).is_some());
+    if target.defined || module_item {
+        return None;
+    }
+    entity_owner(model, symbols, target_id).filter(|owner| owner.id() != source.id())
+}
+
+pub(super) fn resolve_member_target<'a, 'm>(
+    model: &'m Model,
+    symbols: &'a Symbols,
+    target_id: &str,
+) -> Option<(&'a SymbolEntity, &'a SymbolEntity, &'m Component)> {
+    let member = symbols.get(target_id)?;
+    if !matches!(
+        member.kind,
+        EntityKind::Attribute | EntityKind::EnumLiteral | EntityKind::Method
+    ) {
+        return None;
+    }
+    let owner_entity = symbols.get(member.parent.as_deref()?)?;
+    let target_comp = entity_owner(model, symbols, target_id)?;
+    Some((member, owner_entity, target_comp))
 }

@@ -231,7 +231,7 @@ fn targetless_observations_do_not_discharge_partial_crossings() {
                 ("REF-open", None, Status::Unresolved),
                 (
                     "REF-part",
-                    Some("app.provider.Order.total"),
+                    Some("app.provider.Order.secret"),
                     Status::PartiallyResolved,
                 ),
             ];

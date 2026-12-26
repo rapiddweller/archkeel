@@ -99,7 +99,9 @@ impl Links {
         if let Some(target) = target {
             if target.open {
                 let why = "another class can declare this member; write one type for the value";
-                return (Status::PartiallyResolved, Some(why.to_owned()));
+                // A target outside the project is no candidate for a project member.
+                let status = Status::of_candidates(target.names.len(), false);
+                return (status, Some(why.to_owned()));
             }
             if target.names.is_empty() {
                 return (Status::Decided, None);

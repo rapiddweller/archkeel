@@ -274,7 +274,16 @@
       "uses": [
         {
           "type": "SymbolEdge",
-          "members": ["reason", "kind", "source", "target", "resolution", "evidence", "fact_id"]
+          "members": [
+            "reason",
+            "kind",
+            "source",
+            "target",
+            "candidates",
+            "resolution",
+            "evidence",
+            "fact_id"
+          ]
         },
         {
           "type": "SymbolEntity",
@@ -3289,6 +3298,12 @@
           "name": "target",
           "type": {
             "optional": "text"
+          }
+        },
+        {
+          "name": "candidates",
+          "type": {
+            "list": "text"
           }
         },
         {
