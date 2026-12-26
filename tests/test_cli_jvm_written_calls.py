@@ -106,7 +106,8 @@ def test_written_calls_link_only_by_written_names_and_change_no_verdict(
         (method,) = [
             row for row in api.code_search("run")["items"] if row["name"].endswith(".Order.run")
         ]
-        rows = api.code_search("", scope="calls")["items"]
+        found = api.code_search("", scope="calls", answer="complete")
+        rows = found["items"]
         assert [row["line"] for row in rows] == [5, 6], rows
         # javac selects `Order.run()` for `next.run()` at line 6 by the written type of the field
         # `next` at line 3. Kotlin calls are never linked.
@@ -122,9 +123,7 @@ def test_written_calls_link_only_by_written_names_and_change_no_verdict(
                 assert row["callee"] is None, row
                 assert row["reason"] == UNREAD[language], row
         if language == "java":
-            # A call search waits for the complete index, so it has a snapshot.
-            snapshot = api.code_search("", scope="calls")["snapshot"]
-            items = api.call_paths(method["id"], snapshot)["items"]
+            items = api.call_paths(method["id"], found["snapshot"])["items"]
             (caller,) = [item for item in items if item["role"] == "caller"]
             (step,) = caller["calls"]
             # The link names its written place: the type `Order` of the field `next` at line 3.

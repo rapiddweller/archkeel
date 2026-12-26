@@ -639,7 +639,7 @@ Target and pinned sessions do not expose these tools.
    Use `direction="out"` for callees. A row with `symbol.is_test=true` identifies
    a test. Each linked direct call gets a row, including a recursive call.
    If `gaps` contains `missing_caller`, search for the written name with
-   `code_search(text="name", scope="calls")`. A site can name the target
+   `code_search(text="name", scope="calls", answer="complete")`. A site can name the target
    even when the collector cannot identify the enclosing function.
    For indirect calls, read one shortest path per definition. Check the
    resolution of each step. A source candidate does not prove a runtime call.

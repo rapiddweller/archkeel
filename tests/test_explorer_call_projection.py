@@ -34,7 +34,9 @@ def test_two_calls_on_one_line_keep_distinct_source_references(
     logic.write_text(f"def calculate(): return 1\ndef pair():\n{line}\n")
     with ExitStack() as lease:
         api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
-        calls = api.code_search("calculate", scope="calls", file="src/app/logic.py")
+        calls = api.code_search(
+            "calculate", scope="calls", file="src/app/logic.py", answer="complete"
+        )
         first, second = calls["items"]
         assert first["reference"] != second["reference"]
         assert {first["column"], second["column"]} == {

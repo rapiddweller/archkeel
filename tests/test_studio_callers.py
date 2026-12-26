@@ -137,7 +137,7 @@ def test_each_answer_names_the_part_whose_scan_failed(tmp_path: Path) -> None:
         async with client_for(root, tmp_path / "cache") as client:
             await wait_for_snapshot(client, root)
             found = await _call(client, "code_search", text="total", answer="complete")
-            calls = await _call(client, "code_search", text="pay", scope="calls")
+            calls = await _call(client, "code_search", text="pay", scope="calls", answer="complete")
             known = {"symbol": element, "snapshot": found["snapshot"]}
             callers = await _call(client, "call_paths", **known, direction="in")
             callees = await _call(client, "call_paths", **known, direction="out")
