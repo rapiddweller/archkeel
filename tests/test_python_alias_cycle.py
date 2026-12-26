@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""A type alias that names itself leaves the Python code index usable and has a limit (AD-4408)."""
+"""A cycle in written type aliases leaves the Python code index usable."""
 
 from contextlib import ExitStack
 from pathlib import Path
@@ -22,7 +22,7 @@ def use():
 """
 
 
-def test_the_caller_answer_names_the_alias_without_a_known_type(
+def test_the_code_index_keeps_the_caller_beside_an_alias_cycle(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.delenv("ARCHKEEL_ALLOW_BUILD", raising=False)
@@ -41,5 +41,3 @@ def test_the_caller_answer_names_the_alias_without_a_known_type(
         (box,) = [row for row in found["items"] if row["name"].endswith(".Box")]
         answer = api.call_paths(box["id"], found["snapshot"], direction="in")
     assert [step["locations"][0]["line"] for row in answer["items"] for step in row["calls"]] == [7]
-    reasons = [item["reason"] for item in answer["coverage"]["call_coverage_limitations"]]
-    assert [reason.split(": ")[0] for reason in reasons] == ["app/api.py:4", "app/api.py:5"]

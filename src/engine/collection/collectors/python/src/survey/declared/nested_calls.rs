@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Code-only call sites in nested Python bodies. Only ty supplies navigation targets.
+//! Written call sites in nested Python bodies. Pyrefly supplies the navigation targets.
 
 use archkeel_facts::data::{CallData, CallableData};
 use archkeel_facts::ids::{FactId, ModuleName};
@@ -10,7 +10,7 @@ use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::Status;
 use archkeel_facts::{CallFact, SymbolFact};
 use ruff_python_ast::visitor::Visitor;
-use ruff_python_ast::{Parameters, StmtFunctionDef};
+use ruff_python_ast::{Parameters, Stmt, StmtClassDef, StmtFunctionDef};
 
 use super::super::found::{CodeBodies, Source};
 use super::super::reader::{header, Reader};
@@ -19,7 +19,50 @@ use super::member_scope::record;
 use crate::module::definition::Def;
 
 impl CodeBodies {
-    pub(in crate::survey::declared) fn decorated(
+    pub(in crate::survey::declared) fn compound_functions(
+        &mut self,
+        reader: &mut Reader<'_, '_>,
+        owner: Option<(&str, &str)>,
+        statement: &Stmt,
+    ) {
+        if !matches!(
+            statement,
+            Stmt::If(_)
+                | Stmt::For(_)
+                | Stmt::While(_)
+                | Stmt::With(_)
+                | Stmt::Try(_)
+                | Stmt::Match(_)
+        ) {
+            return;
+        }
+        let mut scope = Uses::for_code(false);
+        scope.visit_stmt(statement);
+        for (child, _) in scope.nested.into_iter().flatten() {
+            if let Nested::Function(node) = child {
+                self.written_function(reader, node, owner);
+            }
+        }
+    }
+
+    pub(in crate::survey::declared) fn method_headers(
+        &mut self,
+        reader: &mut Reader<'_, '_>,
+        owner: (&str, &str),
+        class: &StmtClassDef,
+    ) {
+        let mut class_scope = Uses::for_code(false);
+        class_scope.visit_body(&class.body);
+        for (child, dead) in class_scope.nested.into_iter().flatten() {
+            if let Nested::Function(method) = child {
+                let mut header = Uses::for_code(dead);
+                function_header(&mut header, method);
+                self.calls(reader, owner, header);
+            }
+        }
+    }
+
+    pub(in crate::survey::declared) fn written_function(
         &mut self,
         reader: &mut Reader<'_, '_>,
         node: &StmtFunctionDef,
@@ -115,10 +158,7 @@ fn split_scopes<'a>(
 ) -> (Def<'a>, String) {
     match child {
         Nested::Function(node) => {
-            for decorator in &node.decorator_list {
-                outer.visit_expr(&decorator.expression);
-            }
-            defaults(outer, &node.parameters);
+            function_header(outer, node);
             body.visit_body(&node.body);
             (Def::Function(node), node.name.to_string())
         }
@@ -134,6 +174,13 @@ fn split_scopes<'a>(
             )
         }
     }
+}
+
+fn function_header<'a>(uses: &mut Uses<'a>, node: &'a StmtFunctionDef) {
+    for decorator in &node.decorator_list {
+        uses.visit_expr(&decorator.expression);
+    }
+    defaults(uses, &node.parameters);
 }
 
 fn defaults<'a>(uses: &mut Uses<'a>, parameters: &'a Parameters) {

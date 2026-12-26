@@ -4,7 +4,8 @@
   "responsibilities": [
     "Survey the Python sources of one request: the imports, the bindings, the definitions, the declarations and the runtime hazards, and write the typed reply (AD-334, AD-450, AD-518).",
     "Prove an own-state write only by the syntactic proof of the scan, otherwise name the window (AD-2260 rules 6 and 10).",
-    "Read the build scripts and the Python source directory from the project manifest."
+    "Read the build scripts and the Python source directory from the project manifest.",
+    "Run the packaged Python resolver only for call navigation in Code and Explorer. Stage selected sources in a private directory. Do not query an interpreter, run project code, or download during analysis."
   ],
   "forbidden_responsibilities": [
     "Deciding a rule or a verdict: an observed form is a fact, not a decision (AD-1720).",

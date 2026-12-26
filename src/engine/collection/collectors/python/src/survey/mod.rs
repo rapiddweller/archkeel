@@ -57,6 +57,7 @@ mod namespace;
 mod outside;
 mod package_body;
 mod parse_files;
+mod pyrefly;
 pub(crate) mod routes;
 mod stable;
 mod statement;
@@ -66,7 +67,6 @@ mod symbols;
 #[path = "../../tests/unit/survey/syspath_tests.rs"]
 mod syspath_tests;
 mod targets;
-pub(crate) mod ty_navigation;
 mod typing_count;
 mod uses;
 mod uses_scan;
@@ -134,6 +134,8 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         naming,
         uncertain.then_some(prepared.manifest.as_str()),
     );
+    let pending_navigation = (prepared.navigation && !parsed.modules.is_empty())
+        .then(|| pyrefly::start(prepared, &parsed.modules));
     let (module_names, directories) = module_uses::module_names(&parsed.modules);
     let mut namespace_packages: Vec<String> = directories
         .difference(&module_names)
@@ -365,17 +367,14 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         &outside.shadows,
         &mut evidence,
     );
-    let (source_call_candidates, navigation_complete) = ty_navigation::collect(
-        prepared,
-        modules,
-        &index,
-        &ty_navigation::Declarations {
-            base: &symbols.records,
-            code: &symbols.code.symbols,
-        },
-        &evidence,
-        &mut coverage.source_call_limitations,
-    );
+    let source_call_candidates = pending_navigation.map_or_else(Vec::new, |pending| {
+        let symbols = symbols.records.iter().chain(&symbols.code.symbols);
+        let written = crate::claims::WrittenBindings::new(
+            symbols.clone().map(Record::payload),
+            imports.iter().map(Record::payload),
+        );
+        pyrefly::collect(pending, modules, &index, symbols, &written, &mut coverage)
+    });
     let http_get_routes = if prepared.navigation && read {
         http_routes::collect(
             modules,
@@ -389,11 +388,20 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     };
     let source_call_coverage = if !prepared.navigation {
         CollectionState::NotRequested
-    } else if read && !uncertain && selected.len() == modules.len() && navigation_complete {
+    } else if read
+        && !uncertain
+        && selected.len() == modules.len()
+        && coverage.source_call_limitations.is_empty()
+    {
         CollectionState::Complete
     } else {
         CollectionState::Partial
     };
+    // Code can cite each written overload without proving which function the name binds.
+    let code_ids: HashSet<_> = symbols.code.symbols.iter().map(Record::fact_id).collect();
+    symbols.records.retain(|record| {
+        !matches!(record.payload(), SymbolFact::Binding(_)) || !code_ids.contains(record.fact_id())
+    });
     symbols.records.extend(symbols.code.symbols);
     symbols.sites.calls.extend(symbols.code.sites.calls);
     Ok(Survey {

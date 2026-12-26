@@ -143,21 +143,6 @@ impl ClassWrites {
             })
     }
 
-    /// Restrict instance shadowing checks to stores in the declaring class.
-    pub(super) fn in_class(node: &ruff_python_ast::StmtClassDef) -> Self {
-        let mut writes = Self::default();
-        Walk {
-            writes: &mut writes,
-            module: None,
-            function: None,
-            in_annotation: false,
-            postponed: false,
-            application: None,
-        }
-        .visit_body(&node.body);
-        writes
-    }
-
     /// True when code runs from a text or changes a module namespace (`globals()[k] = v`): any
     /// name of the module, a class among them, can get another value.
     pub(crate) fn opens_namespace(&self) -> bool {
@@ -166,11 +151,6 @@ impl ClassWrites {
 
     pub(super) fn can_replace_binding(&self, name: &str) -> bool {
         self.mapping || self.can_write(name)
-    }
-
-    /// True when the code writes exactly this name. A write with a computed name does not count.
-    pub(super) fn writes_name(&self, name: &str) -> bool {
-        self.names.contains(name)
     }
 
     /// True when a class namespace can get `name` after the class statement.

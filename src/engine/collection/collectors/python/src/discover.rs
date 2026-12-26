@@ -295,18 +295,32 @@ pub(crate) fn is_test_source(path: &str) -> bool {
     test_in_scope(path, &[])
 }
 
+/// The outer directory that makes a path a test source.
+pub(crate) fn test_root(path: &str) -> Option<&str> {
+    let mut end = 0;
+    for (directory, _) in path.match_indices('/') {
+        let component = &path[end..directory];
+        if is_test_directory(component) {
+            return Some(&path[..directory]);
+        }
+        end = directory + 1;
+    }
+    None
+}
+
+fn is_test_directory(name: &str) -> bool {
+    TEST_PATTERNS
+        .lines()
+        .any(|row| row.strip_suffix('/') == Some(name))
+}
+
 /// Explicit exclusions replace the basename convention, never the test directory boundary.
 pub(crate) fn test_in_scope(path: &str, excluded_paths: &[String]) -> bool {
     let mut parts = path
         .rsplit('/')
         .filter(|part| !part.is_empty() && *part != ".");
     let name = parts.next().unwrap_or_default();
-    (excluded_paths.is_empty() && is_test_module(name))
-        || parts.any(|part| {
-            TEST_PATTERNS
-                .lines()
-                .any(|row| row.strip_suffix('/') == Some(part))
-        })
+    (excluded_paths.is_empty() && is_test_module(name)) || parts.any(is_test_directory)
 }
 
 /// A file basename that the default pytest collection recognizes.

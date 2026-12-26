@@ -140,6 +140,7 @@ impl<'m> Writer<'m, '_> {
                 }
                 Stmt::FunctionDef(node) if bound.repeated_callable(node.name.as_str()) => {
                     let name = node.name.as_str();
+                    self.written_function(node, None);
                     let mut header = self.header(name, &module.name, None);
                     header.unique = false;
                     let data = archkeel_facts::data::ValueData::declared(header, None, None);
@@ -149,6 +150,7 @@ impl<'m> Writer<'m, '_> {
                         SymbolFact::Binding(data),
                     ));
                 }
+                Stmt::FunctionDef(node) => self.written_function(node, None),
                 Stmt::ClassDef(node) if bound.sole(node.name.as_str(), start) => {
                     let reading = Reading::top(
                         (&module.name, body),
@@ -175,7 +177,7 @@ impl<'m> Writer<'m, '_> {
                     );
                     self.out.extend(found);
                 }
-                _ => {}
+                _ => self.compound_functions(statement, None),
             }
             let exported = &self.binders.all_exports;
             let extra = values::extra(&mut self.scan, statement, bound, exported, &self.out);
@@ -202,9 +204,15 @@ impl<'m> Writer<'m, '_> {
         Ok(())
     }
 
-    fn decorated(&mut self, node: &StmtFunctionDef, owner: Option<(&str, &str)>) {
+    fn written_function(&mut self, node: &StmtFunctionDef, owner: Option<(&str, &str)>) {
         if let Some(code) = &mut self.code {
-            code.decorated(&mut self.scan, node, owner);
+            code.written_function(&mut self.scan, node, owner);
+        }
+    }
+
+    fn compound_functions(&mut self, statement: &Stmt, owner: Option<(&str, &str)>) {
+        if let Some(code) = &mut self.code {
+            code.compound_functions(&mut self.scan, owner, statement);
         }
     }
 
@@ -215,7 +223,7 @@ impl<'m> Writer<'m, '_> {
             .as_ref()
             .is_some_and(|tests| tests.function(node, None));
         if !node.decorator_list.is_empty() && (self.code.is_none() || !is_test) {
-            self.decorated(node, None);
+            self.written_function(node, None);
             return;
         }
         let holder = &self.scan.module.name;
@@ -277,6 +285,9 @@ impl<'m> Writer<'m, '_> {
                     && node.type_params.is_none())
                     || self.project.plain_class(&qualname, stores))
         });
+        if let Some(code) = &mut self.code {
+            code.method_headers(&mut self.scan, (&qualname, &id), node);
+        }
         let methods = self.methods(node, &bound, (&qualname, &id), test_class, stable_owner);
         let closed = (stable_owner || self.project.enum_owners.contains(&qualname))
             && self
@@ -400,18 +411,12 @@ impl<'m> Writer<'m, '_> {
         let mut found = Vec::new();
         for statement in &node.body {
             let Stmt::FunctionDef(function) = statement else {
+                self.compound_functions(statement, Some((qualname, id)));
                 continue;
             };
             let name = function.name.as_str();
-            if members::mangled(name) {
-                continue;
-            }
-            let sole = bound.sole(name, statement.range().start());
-            // Each accessor of a property runs, but the name has no single binding (AD-520).
-            if !sole && members::property_accessors(&node.body, name, bound, self.binders) {
-                self.decorated(function, Some((qualname, id)));
-            }
-            if !sole {
+            if members::mangled(name) || !bound.sole(name, statement.range().start()) {
+                self.written_function(function, Some((qualname, id)));
                 continue;
             }
             let marked = || {
@@ -421,7 +426,7 @@ impl<'m> Writer<'m, '_> {
                     .map(|_| MethodKind::Instance)
             };
             let Some(method) = members::method_kind(function, self.binders).or_else(marked) else {
-                self.decorated(function, Some((qualname, id)));
+                self.written_function(function, Some((qualname, id)));
                 continue;
             };
             // The constructor is its own kind: its signature has no return position (AD-550).

@@ -63,12 +63,12 @@
     {
       "kind": "external_dependency_scope",
       "id": "EXTERNAL-TEMPFILE",
-      "rationale": "Only the runner creates private temporary directories for Cargo metadata. The Python standard module of the same name is another library.",
+      "rationale": "The runner and Python navigation stage private inputs for Cargo metadata and Pyrefly.",
       "provenance": ["docs/architecture/native.md"],
       "decided_by": "agent",
       "dependency": "tempfile",
       "ecosystem": "cargo",
-      "allowed_sources": ["native.archkeel_runner"]
+      "allowed_sources": ["native.archkeel_runner", "native.archkeel_python_collector.survey.pyrefly.run"]
     },
     {
       "kind": "external_dependency_scope",
@@ -449,30 +449,23 @@
     },
     {
       "kind": "external_dependency_scope",
-      "id": "EXTERNAL-RUFF-DB",
-      "rationale": "Only the ty_navigation module of the Python collector reads ruff_db to set up the in-memory ty database (AD-4408). Approved by the owner on 18 December 2026.",
-      "provenance": ["docs/architecture/decisions/ad-4408-acquire-python-navigation-evidence-with-ty.md"],
-      "decided_by": "architect",
-      "dependency": "ruff_db",
-      "allowed_sources": ["native.archkeel_python_collector.survey.ty_navigation"]
+      "id": "EXTERNAL-SCIP",
+      "rationale": "Only the Python SCIP reader decodes resolver indexes.",
+      "provenance": ["docs/architecture/decisions/ad-4407-evaluate-resolvers-for-code-navigation.md"],
+      "decided_by": "agent",
+      "dependency": "scip",
+      "ecosystem": "cargo",
+      "allowed_sources": ["native.archkeel_python_collector.survey.pyrefly.scip"]
     },
     {
       "kind": "external_dependency_scope",
-      "id": "EXTERNAL-TY-IDE",
-      "rationale": "Only the ty_navigation module of the Python collector queries navigation targets from ty_ide (AD-4408). Approved by the owner on 18 December 2026.",
-      "provenance": ["docs/architecture/decisions/ad-4408-acquire-python-navigation-evidence-with-ty.md"],
-      "decided_by": "architect",
-      "dependency": "ty_ide",
-      "allowed_sources": ["native.archkeel_python_collector.survey.ty_navigation"]
-    },
-    {
-      "kind": "external_dependency_scope",
-      "id": "EXTERNAL-TY-PROJECT",
-      "rationale": "Only the ty_navigation module of the Python collector configures the in-memory ty_project database (AD-4408). Approved by the owner on 18 December 2026.",
-      "provenance": ["docs/architecture/decisions/ad-4408-acquire-python-navigation-evidence-with-ty.md"],
-      "decided_by": "architect",
-      "dependency": "ty_project",
-      "allowed_sources": ["native.archkeel_python_collector.survey.ty_navigation"]
+      "id": "EXTERNAL-PROTOBUF",
+      "rationale": "Only the Python SCIP reader invokes the protobuf decoder for resolver indexes.",
+      "provenance": ["docs/architecture/decisions/ad-4407-evaluate-resolvers-for-code-navigation.md"],
+      "decided_by": "agent",
+      "dependency": "protobuf",
+      "ecosystem": "cargo",
+      "allowed_sources": ["native.archkeel_python_collector.survey.pyrefly.scip"]
     },
     {
       "kind": "forbidden_dependency",

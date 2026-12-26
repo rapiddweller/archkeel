@@ -262,42 +262,6 @@ pub(super) fn method_kind(node: &StmtFunctionDef, binders: &Binders) -> Option<M
     }
 }
 
-/// True when the definitions of `name` are one `@property` and then at most one `@name.setter` and
-/// one `@name.deleter`. Any other repetition, also `@name.getter`, leaves a body that never runs.
-pub(super) fn property_accessors(
-    body: &[Stmt],
-    name: &str,
-    bound: &Bound,
-    binders: &Binders,
-) -> bool {
-    let mut accessors = body.iter().filter_map(|statement| match statement {
-        Stmt::FunctionDef(node) if node.name.as_str() == name => Some(accessor(node)),
-        _ => None,
-    });
-    let property = binders.builtin_visible("property") && bound.unbound("property");
-    let mut seen = HashSet::new();
-    property
-        && bound.repeated_callable(name)
-        && accessors.next() == Some(Some("property"))
-        && accessors.all(|item| {
-            item.is_some_and(|word| matches!(word, "setter" | "deleter") && seen.insert(word))
-        })
-}
-
-/// The word of a sole `@property`, `@name.setter` or `@name.deleter` decorator.
-fn accessor(node: &StmtFunctionDef) -> Option<&str> {
-    let [decorator] = node.decorator_list.as_slice() else {
-        return None;
-    };
-    match &decorator.expression {
-        Expr::Name(word) => Some(word.id.as_str()).filter(|word| *word == "property"),
-        Expr::Attribute(attr) if plain_name(&attr.value) == Some(node.name.as_str()) => {
-            Some(attr.attr.as_str()).filter(|word| *word != "property")
-        }
-        _ => None,
-    }
-}
-
 /// True when the namespace of the class can hold `name` when its annotation is read (#1714): a
 /// `__slots__` entry (a member of the class), or, when the annotation is read late, a store of
 /// the name in a file of the scan or a non-test file of the repository (AD-802).
