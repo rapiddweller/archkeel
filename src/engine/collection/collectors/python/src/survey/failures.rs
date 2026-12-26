@@ -23,6 +23,8 @@ const FILE_FAILURE: &str = " could not be analyzed";
 /// The message of `OSError.strerror` for a file that does not exist.
 pub(super) const NOT_FOUND: &str = "No such file or directory";
 
+pub(super) const UNREADABLE: &str = "unreadable_source";
+
 /// A gap record with the sorted subjects and evidence ids of `classified`.
 pub(super) fn record(
     (id, area, title): (String, Area, String),

@@ -10,7 +10,7 @@ import os
 from pathlib import Path
 
 import pytest
-from test_cli_native_python_imports import BASE, command, edit_json, project, rows, verdict
+from test_cli_native_python_imports import BASE, command, edit_json, project, rows, rules, verdict
 
 
 @pytest.mark.parametrize("member", ["version", "entry_points"])
@@ -27,20 +27,61 @@ def test_metadata_runtime_read_keeps_its_window(
     assert any(site["path"] == "src/app/client/__init__.py" and site["line"] == 2 for site in sites)
 
 
-def test_unread_string_annotation_keeps_its_window(release_core: Path, tmp_path: Path) -> None:
-    expr = r"(__import__('app.service'), '\N{TANGUT IDEOGRAPH-17000}', int)[2]"
-    source = f'\nx: r"{"(" * 150}{expr}{")" * 150}"\n'
-    root = project(tmp_path, {**BASE, "src/app/client.py": source})
+UNREAD_EXPRESSION = r"(__import__('app.service'), '\N{TANGUT IDEOGRAPH-17000}', int)[2]"
+UNREAD_ANNOTATION = "(" * 150 + UNREAD_EXPRESSION + ")" * 150
+
+
+@pytest.mark.parametrize(
+    ("source", "line"),
+    [
+        (f'\nx: r"{UNREAD_ANNOTATION}"\n', 2),
+        ('x: "not valid code ("\n', 1),
+        ('def f() -> "a b": ...\n', 1),
+        ('x: int | "a b"\n', 1),
+        ('ref = "a b"\nx: ref\n', 1),
+        ('from typing import ForwardRef\nref = ForwardRef("a b")\n', 2),
+        ('from typing import Annotated\nx: Annotated["a b", "free text"]\n', 2),
+    ],
+)
+def test_unread_type_text_holds_the_rules_that_read_it(
+    release_core: Path, tmp_path: Path, source: str, line: int
+) -> None:
+    reverse = {**rules()[0], "id": "REVERSE", "source": "app.service", "target": "app.client"}
+    root = project(
+        tmp_path, {**BASE, "src/app/client.py": source}, contract_rules=[*rules(), reverse]
+    )
     (root / "pyproject.toml").write_text('[project]\nrequires-python = ">=3.13"\n')
     edit_json(root, "src/app/client/.archkeel.json", lambda node: node.pop("requires"))
     result = verdict(release_core, root)
-    assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
+    assert rows(result)["WINDOWS-ACCEPTED"] == "UNKNOWN"
+    assert rows(result)["FORBID"] == "UNKNOWN"
+    assert rows(result)["REVERSE"] == "PASS"
+    assert rows(result)["ASSIGN"] == "PASS"
     frame = result["frame"]
     [gap] = frame["collection_gaps"]
     assert gap["kind"] == "source_resolution_gap"
-    assert gap["reason"] == "dynamic_import: annotation"
+    assert gap["reason"] == "unreadable_source: annotation"
     [site] = [frame["locations"][evidence] for evidence in gap["evidence"]]
-    assert (site["path"], site["line"]) == ("src/app/client/__init__.py", 2)
+    assert (site["path"], site["line"]) == ("src/app/client/__init__.py", line)
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        'registry = {"first name": str}\nx: registry["first name"]\n',
+        'from pydantic import constr\nname: constr(pattern="^[a-z]+$")\n',
+        'from pydantic import Field\nx: Field(description="Free text (a)")\n',
+        'from typing import Annotated\nx: Annotated[int, "free text"]\n',
+        'from typing import Literal\nx: Literal["not code"]\n',
+    ],
+)
+def test_annotation_data_does_not_leave_an_import_gap(
+    release_core: Path, tmp_path: Path, source: str
+) -> None:
+    root = project(tmp_path, {**BASE, "src/app/client.py": source}, contract_rules=rules()[:1])
+    result = verdict(release_core, root)
+    assert rows(result)["WINDOWS-ACCEPTED"] == "PASS"
+    assert not result["frame"]["collection_gaps"]
 
 
 GAPS = {

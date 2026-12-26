@@ -21,14 +21,13 @@ use archkeel_facts::vocab::Area;
 use archkeel_facts::{GapFact, Record};
 
 use super::effects::AMBIGUOUS_ROOTS;
-use super::failures::record;
+use super::failures::{record, UNREADABLE};
 use crate::module::{first_part, Module};
 use crate::names::{below_root, importable_path, scoped};
 
 pub(super) const DUPLICATE: &str = "duplicate_module";
 pub(super) const OUTSIDE_LAYOUT: &str = "module_outside_layout";
 pub(super) const FOREIGN: &str = "stub_or_compiled_module";
-pub(super) const UNREADABLE: &str = "unreadable_source";
 const REFUSED_LINK: &str = "the link target is outside the Git inventory or the repository";
 pub(super) const LINKED: &str = "linked_source";
 

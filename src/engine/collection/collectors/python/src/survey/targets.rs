@@ -63,6 +63,12 @@ pub(super) fn hazard_gap(
 
     let (key, mut gap) = site_gap(site.kind, &site.detail, &module.name, id);
     let (_, data) = gap.gap_site_mut();
+    if site.kind == super::failures::UNREADABLE {
+        data.file = Some(module.rel.clone());
+        data.line = Some(module.location(&site.range).line);
+        data.window_inventory_incomplete = true;
+        return (key, gap);
+    }
     data.runtime_hazard = true;
     data.namespace = site.namespace;
     data.import_system = site.kind == super::hazards_names::IMPORT_SYSTEM;

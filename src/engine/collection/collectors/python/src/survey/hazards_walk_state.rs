@@ -21,6 +21,8 @@ use super::super::{annotation, bind, reflect, trojan_horse};
 pub(in super::super) struct Walk<'r> {
     pub(super) reexports: &'r Reexports,
     pub(super) annotation: bool,
+    /// Only the next expression is a type. Its children can contain data.
+    pub(super) type_position: bool,
     pub(super) strings: annotation::Strings,
     pub(in super::super) found: Vec<Site>,
     pub(super) bound: &'r HashMap<String, Vec<String>>,
@@ -81,6 +83,7 @@ impl<'r> Walk<'r> {
                 .collect(),
             reexports,
             annotation: false,
+            type_position: false,
             strings: annotation::Strings::of(tree),
         }
     }
