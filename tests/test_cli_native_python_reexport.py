@@ -391,7 +391,7 @@ def test_receiver_binding_precedes_builtin_spelling(
     else:
         assert any(
             row["verdict"] == "undecided"
-            and " cannot verify grant.uses: " in row["reason"]
+            and "`create_tables`: Pyrefly does not know each class of the value" in row["reason"]
             and row["evidence"]
             for row in result["frame"]["verification"]["access_conformance"]["items"]
         )

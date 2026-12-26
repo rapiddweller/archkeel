@@ -18,11 +18,19 @@ def read(items: Mapping[str, Session], other):
     result = verdict(release_core, property_project(tmp_path, source))
     assert rows(result)["REQUIRES"] == "UNKNOWN"
     verification = result["frame"]["verification"]
-    category = "unresolved member reference cannot verify grant.uses"
+    category = (
+        "the classes of the value are not completely known, and a restricted class declares this "
+        "member; write the type of the value"
+    )
     sites = [
         row for row in verification["access_conformance"]["items"] if row["verdict"] == "undecided"
     ]
-    [held] = [row for row in sites if row["reason"] == f"{category}: Pyrefly names no target"]
+    [held] = [
+        row
+        for row in sites
+        if row["reason"]
+        == f"{category}: `internal_reset`: Pyrefly does not know each class of the value"
+    ]
     assert result["frame"]["locations"][held["evidence"][0]]["line"] == 5
     assert "app.io.session:Session.create_tables" in covered_bindings(result)
     [group] = [row for row in verification["access_causes"] if row["example"]["reason"] == category]
@@ -230,6 +238,7 @@ def test_mapping_value_checks_both_grants(
         "Mapping = other\ndef read(m: Mapping[str, Session]): return m[0].create_tables",
         "dict = other\ndef read(m: dict[str, Session]): return m[0].create_tables",
         "def read(m: dict[str, Session], other): return m.get(0, other).create_tables",
+        "def read(m: dict[str, Session], args): return m.get(*args).create_tables",
         "def read(m: dict[str, Session], other):\n    for _, s in m.items():\n"
         "        s = other\n        return s.create_tables",
     ],
@@ -246,7 +255,7 @@ def test_unproven_mapping_value_keeps_the_site(
         for row in frame["verification"]["access_conformance"]["items"]
         if row["verdict"] == "undecided" and row["fact_id"].startswith("SITE-")
     ]
-    assert " cannot verify grant.uses: " in held["reason"]
+    assert held["reason"].endswith("`create_tables`: Pyrefly does not know each class of the value")
     assert frame["locations"][held["evidence"][0]]["line"] == len(client.splitlines()) + 1
 
 
@@ -282,7 +291,6 @@ def test_a_value_of_a_standard_class_needs_no_grant(
         "    return m[0].create_tables",
         "class Record(TypedDict): item: Session\n"
         "def read(m: Record): return m['item'].create_tables",
-        "def read(m: dict[str, Session], args): return m.get(*args).create_tables",
         "def read(m: Mapping[str, Session], other):\n    m = other\n    return m[0].create_tables",
         "def read(m: Mapping[str, Session]):\n    del m\n    return m[0].create_tables",
     ],
