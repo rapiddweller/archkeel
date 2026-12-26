@@ -336,7 +336,6 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
                     callee: callee.clone(),
                     site: site.span.clone(),
                     caller: caller(&sites, site.enclosing),
-                    form: None,
                 });
                 continue;
             }
@@ -358,19 +357,8 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
                 let constructor = kind == Declaration::Constructor;
                 let end = site.span.end;
                 result.push(match owner {
-                    Some(owner) if constructor => Item::Constructor {
-                        name,
-                        owner,
-                        end,
-                        parameters: None,
-                    },
-                    Some(owner) => Item::Method {
-                        name,
-                        owner,
-                        end,
-                        parameters: None,
-                        modifiers: None,
-                    },
+                    Some(owner) if constructor => Item::Constructor { name, owner, end },
+                    Some(owner) => Item::Method { name, owner, end },
                     None if top && !constructor => Item::Function { name, end },
                     _ => Item::Gap(name),
                 });
@@ -391,9 +379,6 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
             name,
             kind: class,
             owner,
-            supertypes: None,
-            implicit_constructor: true,
-            accessors: Vec::new(),
         });
     }
     Ok(result)

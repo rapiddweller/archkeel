@@ -4,7 +4,7 @@
 
 [package]
 name = "archkeel-java-collector"
-description = "Java source declarations, imports and written calls"
+description = "Java source declarations, imports, written calls and their targets"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -14,8 +14,22 @@ publish.workspace = true
 [dependencies]
 archkeel-facts.workspace = true
 archkeel-syntax-inventory = { path = "../../syntax-inventory" }
+archkeel-wire.workspace = true
+# AD-4465: java-analyzer names the target of each written call. The fork holds the reviewed revision.
+base-db = { git = "https://github.com/rapiddweller/java-analyzer", rev = "1e6a7de7aa087ae8e89820b1643b658b4299187f" }
+classfile = { git = "https://github.com/rapiddweller/java-analyzer", rev = "1e6a7de7aa087ae8e89820b1643b658b4299187f" }
+hir = { git = "https://github.com/rapiddweller/java-analyzer", rev = "1e6a7de7aa087ae8e89820b1643b658b4299187f" }
+syntax = { git = "https://github.com/rapiddweller/java-analyzer", rev = "1e6a7de7aa087ae8e89820b1643b658b4299187f" }
+rayon = "1.12"
+salsa = "0.23"
+serde.workspace = true
+serde_json.workspace = true
 tree-sitter.workspace = true
 tree-sitter-java = "=0.23.5"
+
+[dev-dependencies]
+tempfile.workspace = true
+zip = { version = "2.6", default-features = false }
 
 [lints]
 workspace = true

@@ -56,8 +56,6 @@ mod repository_directory;
 mod repository_directory_unix;
 mod repository_root;
 mod run;
-#[path = "producers/rust/rust_navigation.rs"]
-mod rust_navigation;
 #[path = "producers/rust/rustc_facts.rs"]
 mod rustc_facts;
 #[path = "producers/rust/rustc_facts_analysis_cache.rs"]

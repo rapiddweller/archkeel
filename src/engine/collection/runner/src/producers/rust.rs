@@ -6,6 +6,7 @@
 use super::declared::DeclaredLanguage;
 use super::interface::{CodeIndex, DetectedProject, DetectionInput};
 use super::interface::{Producer, Registration, Scan, ScannedFile};
+use super::navigation_worker::{self, RUST_NAVIGATION_WORKER};
 use super::project_files::{dir_or_dot, fallback_namespace, sanitize_identifier, ProjectTree};
 use crate::cargo_metadata::CargoMetadata;
 use crate::config::Config;
@@ -27,26 +28,6 @@ use std::path::PathBuf;
 pub(super) type Planning = RustPlan;
 
 pub(super) mod toolchain;
-
-/// Handle one collection subprocess. Leave other command lines to Core.
-pub fn run_collection_command(
-    args: &[String],
-    limit_memory: impl FnOnce(usize) -> std::io::Result<()>,
-) -> Option<std::io::Result<()>> {
-    use std::io::{self, Write};
-    let [command] = args else { return None };
-    match command.as_str() {
-        crate::rust_navigation::RUST_NAVIGATION_WORKER => {
-            Some(crate::rust_navigation::rust_navigation_worker(limit_memory))
-        }
-        "prepare-rustc-facts" => Some(
-            crate::rustc_facts_preparation::prepare_rustc_facts()
-                .map_err(|why| io::Error::other(why.to_string()))
-                .and_then(|digest| writeln!(io::stdout().lock(), "{digest}")),
-        ),
-        _ => None,
-    }
-}
 
 pub(crate) struct Rust;
 
@@ -193,7 +174,7 @@ pub(super) fn code_index(settings: &mut RustSettings, index: CodeIndex) {
     settings.analyzer =
         toolchain::navigation_enabled(index).then(|| archkeel_facts::request::RustAnalyzer {
             library: toolchain::rust_navigation_available(),
-            worker: Some(crate::rust_navigation::worker_command()),
+            worker: Some(navigation_worker::command(RUST_NAVIGATION_WORKER)),
         });
 }
 

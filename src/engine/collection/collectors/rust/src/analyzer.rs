@@ -8,7 +8,6 @@
 
 mod graph;
 mod query;
-mod worker;
 
 use std::collections::BTreeMap;
 
@@ -17,6 +16,8 @@ use archkeel_facts::nested::{NavigationBinding, NavigationTrust};
 use archkeel_facts::request::RustRequest;
 use archkeel_facts::{CallFact, CommonData};
 use archkeel_source::SourceTree;
+use archkeel_wire::worker;
+use serde::{Deserialize, Serialize};
 
 use crate::builder::Builder;
 use crate::call_sources::Endpoint;
@@ -24,7 +25,7 @@ use crate::calls::withdraw_written_target;
 use crate::tree::Module;
 use crate::workspace::Workspace;
 
-use self::worker::Worked;
+use self::query::Answer;
 
 /// The analyzer and its exact pin in `Cargo.toml`: a test keeps both equal.
 pub(crate) const PRODUCER: &str = "rust-analyzer 0.0.372";
@@ -34,6 +35,14 @@ pub const NAVIGATION_MEMORY_BYTES: usize = 4 << 30;
 
 const NO_LIBRARY: &str =
     "rust-analyzer has no standard library sources: calls on its types stay unresolved";
+
+/// The reply of the analyzer for one plan: the message from the worker process.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+struct Worked {
+    /// `core`, `alloc` and `std` were loaded.
+    library: bool,
+    answers: Vec<Answer>,
+}
 
 /// Why a written call has no navigation candidate, or why it has several.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

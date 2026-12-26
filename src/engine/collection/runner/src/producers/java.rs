@@ -5,6 +5,7 @@
 //! Java detects the standard Maven and Gradle layout and binds the live source listing.
 use super::interface::{DetectedProject, DetectionInput, Files, Producer, Registration, Scan};
 use super::jvm_layout;
+use super::navigation_worker::{self, JAVA_NAVIGATION_WORKER};
 use super::project_files::ProjectTree;
 use crate::config::Config;
 use crate::observations::{no_navigation, ClaimFailure, Observations, Production};
@@ -30,7 +31,13 @@ pub(super) fn collect_parts(
         .first()
         .ok_or_else(|| "missing Java request".to_owned())?;
     let candidates = super::project_files::syntax_candidates(&first.0)?;
-    archkeel_java_collector::typed_replies(requests, candidates)
+    let worker = navigation_worker::command(JAVA_NAVIGATION_WORKER);
+    let jdk = requests
+        .iter()
+        .any(|(request, _)| request.resolver.code_index)
+        .then(super::jdk::find)
+        .flatten();
+    archkeel_java_collector::typed_replies(requests, candidates, &worker, jdk)
 }
 
 impl Producer for Java {
@@ -55,7 +62,7 @@ impl Producer for Java {
     }
 
     fn collect(inputs: Self::Prepared, request: Request, explorer: bool) -> Production {
-        // The code index links the calls that a declaration of the type around them decides.
+        // The code index links the calls whose target java-analyzer names.
         let links = matches!(&request.resolver, Resolver::Java(settings) if settings.code_index);
         let reply = match inputs {
             Inputs::Single(files) => collect_parts(vec![(request, &files.excluded)])?

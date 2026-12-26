@@ -4,15 +4,16 @@
 
 //! Publish file-backed declarations for explicit syntax profiles. A file module
 //! describes the path under its root. It does not assert a JVM package or export.
+mod calls;
 mod declaration;
 mod evidence;
 mod imports;
 mod layout;
-mod links;
 mod symbols;
 mod written;
 
-pub use declaration::{Access, CallForm, Declaration, Modifiers, Parameters};
+pub use calls::{CallAnswer, CallAnswers, Place};
+pub use declaration::Declaration;
 pub use layout::{is_release_source, is_test_source};
 
 use archkeel_facts::envelope::validation::{InterfaceNeed, Registered};
@@ -37,17 +38,19 @@ pub fn collect<R: SyntaxSettings>(
     excluded: &[String],
     parse: impl Fn(&str) -> Result<Vec<Declaration>, String>,
 ) -> Result<Reply, CollectorFailure> {
-    let mut replies = collect_parts(vec![(request, excluded)], candidates, parse)?;
+    let mut replies = collect_parts(vec![(request, excluded)], candidates, parse, |_| None)?;
     replies
         .pop()
         .ok_or_else(|| "missing syntax inventory".to_owned().into())
 }
 
-/// Read each selected file once. Check the declaration scope before binding each part.
+/// Read each selected file once. Check the declaration scope before binding each part. For a code
+/// index, `resolve` gets the text of each selected file of every part by its path.
 pub fn collect_parts<R: SyntaxSettings>(
     requests: Vec<(Request<R>, &[String])>,
     candidates: Vec<String>,
     parse: impl Fn(&str) -> Result<Vec<Declaration>, String>,
+    resolve: impl FnOnce(BTreeMap<String, String>) -> Option<CallAnswers>,
 ) -> Result<Vec<Reply>, CollectorFailure> {
     let source = &requests
         .first()
@@ -57,6 +60,7 @@ pub fn collect_parts<R: SyntaxSettings>(
     let mut tree = SourceTree::open_root(&source.root)?;
     let mut names = imports::Names::default();
     let mut digests = BTreeMap::new();
+    let mut sources = BTreeMap::new();
     let mut inventories = Vec::with_capacity(requests.len());
     let suffix = format!(".{}", R::extension());
     let (files, others): (Vec<String>, Vec<String>) = candidates
@@ -88,6 +92,9 @@ pub fn collect_parts<R: SyntaxSettings>(
             let text = std::str::from_utf8(&bytes)
                 .map_err(|_| CollectorFailure::Project(format!("invalid UTF-8 in {path}")))?;
             inventory.add(path, &module, text, parse(text)?, test, &mut names)?;
+            if inventory.calls.is_some() {
+                sources.insert(path.to_owned(), text.to_owned());
+            }
             let digest = tree
                 .input_digest(path)
                 .ok_or_else(|| format!("missing digest for {path}"))?;
@@ -97,11 +104,12 @@ pub fn collect_parts<R: SyntaxSettings>(
         inventories.push(inventory);
     }
     names.complete = digests.len() == files.len();
+    let answers = (!sources.is_empty()).then(|| resolve(sources)).flatten();
     requests
         .into_iter()
         .zip(inventories)
         .enumerate()
-        .map(|(index, ((request, _), inventory))| {
+        .map(|(index, ((request, _), mut inventory))| {
             let mut selected_files = Vec::new();
             let mut inputs = Vec::new();
             for (&path, (owner, digest)) in &digests {
@@ -117,7 +125,12 @@ pub fn collect_parts<R: SyntaxSettings>(
                     role: Role::of_read(selected),
                 });
             }
-            assemble(request, inventory, &names, selected_files, inputs)
+            inventory.link_calls(answers.as_ref());
+            let mut reply = assemble(request, inventory, &names, selected_files, inputs)?;
+            if let Some(answers) = &answers {
+                reply.facts.coverage.source_call_limitations = answers.limitations.clone();
+            }
+            Ok(reply)
         })
         .collect()
 }
@@ -131,7 +144,6 @@ fn assemble<R: SyntaxSettings>(
 ) -> Result<Reply, CollectorFailure> {
     let profile = R::profile();
     let excluded_sources = std::mem::take(&mut inventory.excluded);
-    inventory.link_calls(names, (&selected_files, &request.scope.roots))?;
     let links = std::mem::take(&mut inventory.links);
     let source = request.source;
     let scope = request.scope;
@@ -207,8 +219,7 @@ fn assemble<R: SyntaxSettings>(
     });
     reply.facts.scope_premise = Some(if direct {
         "File modules, written imports and types written in full only. No type or visibility resolution. \
-         A call links only when its written names select one declaration: in the type around it, \
-         a project supertype of that type, or a type that a single-type import names."
+         A call link comes from a call resolver and is for navigation only."
             .into()
     } else {
         "File-based syntax inventory only. Imports, visibility and call targets are not resolved."
@@ -320,6 +331,10 @@ fn selected<'a>(
     selected.sort();
     Ok((selected, dropped))
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/calls_tests.rs"]
+mod calls_tests;
 
 #[cfg(test)]
 mod tests {

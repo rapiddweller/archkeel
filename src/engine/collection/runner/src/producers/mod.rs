@@ -10,8 +10,10 @@ pub(crate) mod interface;
 #[path = "rust/inventory.rs"]
 pub(crate) mod inventory;
 mod java;
+mod jdk;
 mod jvm_layout;
 mod kotlin;
+mod navigation_worker;
 pub(crate) mod project_files;
 mod python;
 mod rust;
@@ -42,9 +44,10 @@ pub(crate) use interface::{Scan, ScannedFile};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub use interface::{CodeIndex, ToolchainIdentity};
-pub use rust::run_collection_command;
+pub use navigation_worker::run_collection_command;
 
-/// The selected producers bind their extra inputs into Base; only Rust reads external tools.
+/// The selected producers bind their extra inputs into Base. Rust and Java also read tools outside
+/// the repository.
 pub fn scope_toolchain_identity<'a>(
     parts: impl Iterator<Item = &'a settings::PartPolicy>,
     inventory: &mut crate::source_inventory::SourceInventory,
@@ -65,6 +68,9 @@ pub fn scope_toolchain_identity<'a>(
     } else {
         ToolchainIdentity::default()
     };
+    if profiles.contains(&Profile::Java) {
+        tools.code = Some(jdk::code_identity(tools.code.as_deref())?);
+    }
     if !extras.is_empty() {
         let bytes = serde_json::to_vec(&extras)
             .map_err(|why| refused("collector", format!("cannot encode extra inputs: {why}")))?;
