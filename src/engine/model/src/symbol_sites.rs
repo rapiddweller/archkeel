@@ -99,7 +99,7 @@ fn call(table: &mut Symbols, record: &Record<CallFact>) {
     let Some(source) = source(
         table,
         record.fact_id().as_str(),
-        (&data.source_module, &data.source_scope),
+        (Some(&data.source_module), &data.source_scope),
         &data.source_definition_id,
     ) else {
         return;
@@ -131,14 +131,14 @@ fn reference(table: &mut Symbols, record: &Record<ReferenceFact>) {
     let id = record.fact_id().as_str();
     let ((module, scope), names, status, count, definition) = match record.payload() {
         ReferenceFact::SourceRole(data) => {
-            let written = (&data.source_module, &data.source_scope);
+            let written = (None, &data.source_scope);
             (written, &data.targets, data.status, None, None)
         }
         ReferenceFact::References(data)
         | ReferenceFact::Reference(data)
         | ReferenceFact::ValueReference(data)
         | ReferenceFact::AttributeReference(data) => (
-            (&data.source_module, &data.source_scope),
+            (Some(&data.source_module), &data.source_scope),
             &data.targets,
             data.status,
             data.candidate_count,
@@ -200,7 +200,7 @@ fn declaration(
 fn source(
     table: &mut Symbols,
     record: &str,
-    (module, name): (&ModuleName, &str),
+    (module, name): (Option<&ModuleName>, &str),
     declared: &Nullable<archkeel_facts::ids::FactId>,
 ) -> Option<String> {
     match declared {
@@ -221,7 +221,10 @@ fn source(
             Some(id)
         }
         // Code outside each definition runs in its module, also when a function has the module name.
-        Nullable::Absent if module.as_str() == name && table.get(&module_id(name)).is_some() => {
+        Nullable::Absent
+            if module.is_some_and(|module| module.as_str() == name)
+                && table.get(&module_id(name)).is_some() =>
+        {
             Some(module_id(name))
         }
         Nullable::Absent => {

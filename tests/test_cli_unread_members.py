@@ -288,7 +288,7 @@ def test_a_call_holds_the_rule_only_without_a_known_target(
     assert asks == (verdict == "UNKNOWN"), reasons
 
 
-@pytest.mark.xfail(strict=True, reason="a write to a field is no member read in the Python facts")
+@pytest.mark.xfail(strict=True, reason="#3225: the Python facts record no member for a write")
 @pytest.mark.parametrize("write", ["vault.code = 9", "vault.code += 1"])
 def test_a_write_to_an_opaque_field_is_no_pass(
     release_core: Path, tmp_path: Path, write: str

@@ -8,9 +8,7 @@ use std::collections::BTreeSet;
 
 use archkeel_contract::Component;
 use archkeel_facts::door::Binding;
-use archkeel_model::{
-    owner_of, DoorInventory, Model, OwnedImport, SignatureRelation, WrittenCrossing, WrittenRoute,
-};
+use archkeel_model::{owner_of, DoorInventory, Model, OwnedImport, WrittenCrossing, WrittenRoute};
 
 use crate::crossing::{
     has_grants, permits_written, published_path, publishes_nothing, Crossing, Permission,
@@ -19,23 +17,8 @@ use crate::crossing::{
 const MISSING_MEMBER: Permission<'static> =
     Permission::MissingMember("written site does not identify accessed member for grant.uses");
 
-/// The unresolved operand that the collector kept for an imported alias.
-pub(super) fn alias_cause(model: &Model, c: &Crossing<'_>) -> Option<&'static str> {
-    let binding = format!("{}:{}", c.import.target_module(), c.import.symbol()?);
-    match model.related_declaration(Some(&binding)) {
-        SignatureRelation::Matched(entity) => entity.alias_gap.map(|gap| gap.as_str()),
-        // Without the table the caller states its own UNKNOWN reason for the route.
-        SignatureRelation::NoSymbolTable(_)
-        | SignatureRelation::BindingMissing
-        | SignatureRelation::UnprovenBinding { .. }
-        | SignatureRelation::NoObserved { .. }
-        | SignatureRelation::Ambiguous(_)
-        | SignatureRelation::ObservedIncomplete(_) => None,
-    }
-}
-
 pub(super) fn undecided_reason(model: &Model, c: &Crossing<'_>) -> &'static str {
-    if let Some(cause) = alias_cause(model, c) {
+    if let Some(cause) = crate::requires::requires_aliases::alias_cause(model, c) {
         return cause;
     }
     match c.permission {

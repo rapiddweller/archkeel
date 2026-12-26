@@ -6,7 +6,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use archkeel_model::{Import, Model};
+use archkeel_model::{Import, Model, SignatureRelation};
+
+use crate::crossing::Crossing;
 
 /// Maps between re-export facades (`pkg.api.Symbol`) and their defining targets
 /// (`pkg.impl.Symbol`), while tracking ambiguous or incomplete routes.
@@ -143,5 +145,20 @@ fn record_complete(
         .or_else(|| symbol.map(|sym| format!("{}.{sym}", import.target_module())));
     if let Some(endpoint) = endpoint.filter(|ep| *ep != facade) {
         candidates.entry(facade).or_default().insert(endpoint);
+    }
+}
+
+/// The unresolved operand that the collector kept for an imported alias.
+pub(crate) fn alias_cause(model: &Model, c: &Crossing<'_>) -> Option<&'static str> {
+    let binding = format!("{}:{}", c.import.target_module(), c.import.symbol()?);
+    match model.related_declaration(Some(&binding)) {
+        SignatureRelation::Matched(entity) => entity.alias_gap.map(|gap| gap.as_str()),
+        // Without the table the caller states its own UNKNOWN reason for the route.
+        SignatureRelation::NoSymbolTable(_)
+        | SignatureRelation::BindingMissing
+        | SignatureRelation::UnprovenBinding { .. }
+        | SignatureRelation::NoObserved { .. }
+        | SignatureRelation::Ambiguous(_)
+        | SignatureRelation::ObservedIncomplete(_) => None,
     }
 }
