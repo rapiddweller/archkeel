@@ -4,6 +4,7 @@
 
 //! Bind Pyrefly occurrences to written Python calls and declarations.
 
+mod origins;
 mod receivers;
 mod run;
 mod scip;
@@ -22,6 +23,7 @@ use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Expr, Stmt};
 use ruff_text_size::Ranged;
 
+use self::receivers::OpenMember;
 use self::scip::{anchor, Anchor, Document, Index, Symbol};
 use super::declared::found::{callee_range, place, CallIndex, Sites};
 use super::declared::Site;
@@ -44,6 +46,25 @@ struct Target {
     foreign: bool,
     /// The receiver has no certain type, so another class can declare the member.
     open: bool,
+    /// A written type of the receiver is not resolved, so no member is named.
+    unresolved: bool,
+}
+
+impl Target {
+    fn widen(&mut self, member: &OpenMember) {
+        self.open = true;
+        match member {
+            OpenMember::Unresolved => {
+                self.unresolved = true;
+                self.names.clear();
+            }
+            OpenMember::Members(names) => {
+                self.names.extend(names.iter().cloned());
+                self.names.sort_unstable();
+                self.names.dedup();
+            }
+        }
+    }
 }
 
 #[derive(Default)]
@@ -97,6 +118,10 @@ impl Links {
 
     fn state(&self, target: Option<&Target>, file: &str) -> (Status, Option<String>) {
         if let Some(target) = target {
+            if target.unresolved {
+                let why = "a written type of this value is not resolved";
+                return (Status::PartiallyResolved, Some(why.to_owned()));
+            }
             if target.open {
                 let why = "another class can declare this member; write one type for the value";
                 // A target outside the project is no candidate for a project member.
@@ -270,12 +295,12 @@ pub(super) fn collect<'a>(
             }
         }
     }
-    for key in receivers::open_members(&documents, &external) {
+    for (key, member) in receivers::open_members(&documents, &external) {
         let call = calls.by_callee.get(&key).copied().flatten();
         let sites = call.map(|site| &site.id).into_iter();
         for site in sites.chain(attributes.get(&key).map(|row| &row.id)) {
             if let Some(target) = links.targets.get_mut(site) {
-                target.open = true;
+                target.widen(&member);
             }
         }
     }

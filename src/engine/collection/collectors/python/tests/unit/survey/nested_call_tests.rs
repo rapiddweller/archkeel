@@ -710,3 +710,53 @@ fn module_members_use_typed_returns_and_sole_bindings() {
     let label = vec!["app.user.Page.label".into()];
     assert_eq!(attrs, [("p.label".into(), Resolved, label)]);
 }
+
+#[test]
+fn a_read_names_each_written_class_that_can_stand_behind_the_value() {
+    let head = "class One:
+    size: int = 1
+class Two:
+    size: int = 2
+class Sub(One):
+    size: int = 3
+";
+    let targets = |body: &str| {
+        let (_, reads) = collect_module_sites(&format!("{head}{body}"));
+        let (_, status, targets) = reads
+            .into_iter()
+            .find(|row| row.0.ends_with("size"))
+            .unwrap();
+        let names = targets
+            .iter()
+            .map(|name| name.trim_start_matches("app.user.").to_owned());
+        (status, names.collect::<Vec<_>>().join(" "))
+    };
+    let one = (Status::Resolved, "One.size".to_owned());
+    assert_eq!(targets("def f(s: One): return s.size\n"), one);
+    assert_eq!(targets("def f(s: One | None): return s and s.size\n"), one);
+    let both = (Status::PartiallyResolved, "One.size Two.size".to_owned());
+    for body in [
+        "def f(s: One | Two): return s.size\n",
+        "def f(s: Two | One): return s.size\n",
+        "def f(s: One, c):\n    if c: s = Two()\n    return s.size\n",
+        "def f(a: One, b: Two): return (a or b).size\n",
+        "def f(a: One, b: Two): return max(a, b).size\n",
+        "def f(o):\n    if isinstance(o, (One, Two)): return o.size\n",
+        "def f(a: One, b: Two):\n    for s in [a, b]: return s.size\n",
+        "def f(o):\n    match o:\n        case One() | Two(): return o.size\n",
+        "def g(c, a: One, b: Two): return a if c else b\ndef f(c, a: One, b: Two): return g(c, a, b).size\n",
+    ] {
+        assert_eq!(targets(body), both, "{body}");
+    }
+    let family = (Status::PartiallyResolved, "One.size Sub.size".to_owned());
+    assert_eq!(targets("def f(s: One | Sub): return s.size\n"), family);
+    // An argument is no possible type of a call whose return type the project writes.
+    let made = "def make(b: Two) -> One: ...\ndef f(b: Two, c):\n    s = make(b)\n    if c: s = make(b)\n    return s.size\n";
+    assert_eq!(
+        targets(made),
+        (Status::PartiallyResolved, "One.size".to_owned())
+    );
+    // A type that is not resolved names no member, so the read stays open.
+    let missing = "from absent import Missing\ndef f(s: One | Missing): return s.size\n";
+    assert_eq!(targets(missing), (Status::PartiallyResolved, String::new()));
+}

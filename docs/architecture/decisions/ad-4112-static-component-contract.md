@@ -20,12 +20,15 @@ written entry and a missing field still need proof. Evidence about an inferred
 call with no identified target remains in the access audit. Such a call cannot
 establish an obligation. Partial target evidence still holds the rule.
 
-**Amendment, December 2026 (waits for the owner).** An access can have a named member and a receiver
-without one certain type. It holds the rule when a named member has no grant or no record. When the
-grants cover each named member, the access stays in the audit and does not hold the rule. An access
-with partial evidence and without a named member still holds. The default mode does not change: each
-such access gives UNKNOWN. Limit: Pyrefly names one class of a union. A read through
-`Session | Hidden` gives PASS here when it names the granted `Session`.
+**Amendment, December 2026 (waits for the owner).** An access can have a receiver without one certain
+type. Its possible members are the member that Pyrefly names and the member of each class that the
+source writes for the value. The source writes a class in an annotation, an assigned value, a `return`,
+an `isinstance` check or a `match` pattern. In `static_structure`, the access holds the rule when one
+possible member has no grant or no record, or when a written type is not resolved. So a read through
+`Session | Hidden` needs both grants. When the grants cover each possible member, the access stays in
+the audit and does not hold the rule. An access without a possible project member follows #3221: it is counted.
+The default mode does not change: each such access gives UNKNOWN. Limit: when Pyrefly infers a union
+and the source does not write its second class, only the named class is checked.
 
 The contract selects the signature comparison with an explicit
 `signature_conformity` rule. The static check alone promises no annotation or
