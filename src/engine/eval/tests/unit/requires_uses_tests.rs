@@ -452,18 +452,16 @@ fn typescript_structural_symbols_without_symbol_sites_holds_unknown_for_grant_us
 /// Give one reference a definition id of another scope, so that Model refuses the table.
 fn push_contradiction(reply: &mut Reply) {
     push_ref_edge(reply, "REF-refused", None, Status::Unresolved);
-    let records = reply
-        .facts
-        .sections
-        .iter_mut()
-        .find_map(|section| match section {
-            Section::References(records) => records.last_mut(),
-            _ => None,
-        });
-    let Some(ReferenceFact::Reference(data)) = records.map(|record| &mut record.data) else {
-        panic!("the reply has the reference");
-    };
-    data.source_definition_id = Nullable::Value(FactId::new("SYM-Order"));
+    let sections = reply.facts.sections.iter_mut();
+    let references = sections.filter_map(|section| match section {
+        Section::References(records) => records.last_mut(),
+        _ => None,
+    });
+    for record in references {
+        if let ReferenceFact::Reference(data) = &mut record.data {
+            data.source_definition_id = Nullable::Value(FactId::new("SYM-Order"));
+        }
+    }
 }
 
 /// AD-4555: an `opaque` type without a grant with `uses`, and a required grant without a seen use.
