@@ -486,3 +486,86 @@ fn returning_a_type_does_not_activate_a_planned_method() {
 
 #[path = "scan_owner_tests.rs"]
 mod owner;
+
+#[test]
+fn signed_method_binding_must_name_the_declared_method() {
+    let root = fixture_repository("signed-method-binding", "P-rust-story");
+    fs::write(
+        root.join("archkeel.toml"),
+        "[scan]\nroots = [\"demo\"]\nnamespace = \"demo\"\nlanguage = \"python\"\n",
+    )
+    .unwrap();
+    fs::create_dir(root.join("demo")).unwrap();
+    fs::write(root.join("demo/__init__.py"), "").unwrap();
+    let classes = "\
+class Counter:
+    def count(self) -> str:
+        return \"one\"
+
+class Other:
+    def count(self) -> int:
+        return 1
+";
+    let inherited = "\
+class Base:
+    def count(self) -> int:
+        return 1
+
+class Counter(Base):
+    pass
+";
+    let function = format!("{classes}\ndef free() -> int:\n    return 1\n");
+    for (binding, source, expected) in [
+        ("demo.source.Other:count", classes, "FAIL"),
+        ("demo.source:free", function.as_str(), "UNKNOWN"),
+        ("demo.source.Base:count", inherited, "UNKNOWN"),
+    ] {
+        let mut contract = node("demo");
+        contract["types"] = json!([{
+            "name": "Counter", "kind": "opaque", "binding": "demo.source:Counter",
+            "methods": [{"name": "count", "binding": binding,
+                "signature": {"parameters": [], "returns": "integer"}}]
+        }]);
+        put(&root, ".archkeel.json", &contract);
+        fs::write(root.join("demo/source.py"), source).unwrap();
+        let f = frame(&request(&root)).0;
+        check_rule(&f, "S8-CONFORMITY", expected);
+        if expected == "FAIL" {
+            let findings = findings_of(&f, "S8-CONFORMITY");
+            assert_eq!(findings.len(), 1, "{findings:?}");
+            let detail = &f["details"]["S8-CONFORMITY"][0];
+            assert!(detail["target"].as_str().unwrap().contains("method owner"));
+            let evidence = detail["evidence"].as_array().unwrap();
+            for line in [2, 6] {
+                assert!(evidence.iter().any(|id| {
+                    f["locations"][id.as_str().unwrap()]["line"] == line
+                }));
+            }
+        } else {
+            assert!(findings_of(&f, "S8-CONFORMITY").is_empty(), "{binding}");
+        }
+    }
+}
+
+#[test]
+fn a_reexported_owner_keeps_its_signed_method() {
+    let root = fixture_repository("signed-method-reexport", "P-rust-story");
+    let mut contract = node("inventory");
+    contract["types"] = json!([{
+        "name": "Counter", "kind": "opaque", "binding": "inventory.inventory:Counter",
+        "methods": [{"name": "count", "binding": "inventory.inventory.implementation.Counter:count",
+            "signature": {"parameters": [], "returns": "bool"}}]
+    }]);
+    put(&root, ".archkeel.json", &contract);
+    fs::write(
+        root.join("src/lib.rs"),
+        "mod implementation;\npub use implementation::Counter;\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("src/implementation.rs"),
+        "pub struct Counter;\nimpl Counter { pub fn count(&self) -> bool { true } }\n",
+    )
+    .unwrap();
+    check_rule(&frame(&request(&root)).0, "S8-CONFORMITY", "PASS");
+}

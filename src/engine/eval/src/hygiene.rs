@@ -118,9 +118,9 @@ fn unretired_capabilities(
         }
         "DataType.methods" => {
             (measured || (sig_covered && signed(hold)))
-                && types
-                    .iter()
-                    .any(|t| t.component == hold.component && t.declares_method(&hold.item))
+                && types.iter().any(|t| {
+                    t.component == hold.component && t.declares_method(&hold.item).is_some()
+                })
         }
         "Constant.type" => {
             (sig_covered || measured)
