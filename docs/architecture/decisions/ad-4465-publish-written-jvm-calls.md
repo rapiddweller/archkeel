@@ -151,6 +151,7 @@ each call open that needs the type of an expression. An existing tool answers th
   folders. The version, the image path and its size are part of the code key, so the index of
   another JDK is never used.
 - A class without a written constructor stands for its implicit one: `new X()` links to `X`.
+- An image with a class that the library cannot read, for example of a newer JDK, counts as no JDK.
 - Without a JDK, a call of a method with other methods of the same name in its class is a
   candidate. The reason of the call says so, and the coverage says what to do.
 

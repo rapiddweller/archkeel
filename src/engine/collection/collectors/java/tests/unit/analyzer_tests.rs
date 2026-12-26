@@ -132,17 +132,25 @@ fn a_jdk_selects_the_overload_and_a_bad_or_missing_one_gives_candidates() {
         }\n";
     let files = [("A.java", source)];
     let folder = tempfile::tempdir().unwrap();
-    let image = folder.path().join("rt.jar");
-    let mut jar = zip::ZipWriter::new(std::fs::File::create(&image).unwrap());
-    let options = zip::write::SimpleFileOptions::default();
-    for (name, supertype) in [
-        ("java/lang/Object", None),
-        ("java/lang/String", Some("java/lang/Object")),
-    ] {
-        jar.start_file(format!("{name}.class"), options).unwrap();
-        jar.write_all(&class_file(name, supertype)).unwrap();
-    }
-    jar.finish().unwrap();
+    let object = class_file("java/lang/Object", None);
+    let string = class_file("java/lang/String", Some("java/lang/Object"));
+    let write = |name: &str, string: &[u8]| {
+        let image = folder.path().join(name);
+        let mut jar = zip::ZipWriter::new(std::fs::File::create(&image).unwrap());
+        let options = zip::write::SimpleFileOptions::default();
+        for (name, bytes) in [("Object", &object[..]), ("String", string)] {
+            jar.start_file(format!("java/lang/{name}.class"), options)
+                .unwrap();
+            jar.write_all(bytes).unwrap();
+        }
+        jar.finish().unwrap();
+        image
+    };
+    let image = write("rt.jar", &string);
+    // One class of a newer JDK: its first constant has a kind that no reader knows.
+    let mut unknown = string.clone();
+    (unknown[7], unknown[10]) = (200, 99);
+    let newer = write("newer.jar", &unknown);
     let jdk = |image: &Path| {
         let version = "1.8.0_402".to_owned();
         let image = image.to_owned();
@@ -160,7 +168,13 @@ fn a_jdk_selects_the_overload_and_a_bad_or_missing_one_gives_candidates() {
     std::fs::write(&modules, [0xDA, 0xDA, 0xFE, 0xCA, 1, 2, 3]).unwrap();
     let broken = folder.path().join("broken.jar");
     std::fs::write(&broken, "no archive").unwrap();
-    for bad in [None, jdk(&modules), jdk(&broken), jdk(folder.path())] {
+    for bad in [
+        None,
+        jdk(&modules),
+        jdk(&broken),
+        jdk(&newer),
+        jdk(folder.path()),
+    ] {
         let named = bad.is_some();
         let found = asked(&plan(&files, bad));
         assert_eq!(found.producer, format!("{PRODUCER} without a JDK"));

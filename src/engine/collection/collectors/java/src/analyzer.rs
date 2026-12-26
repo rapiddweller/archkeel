@@ -180,11 +180,9 @@ fn analyze(plan: Plan) -> Result<Worked, String> {
     let mut db = Database::default();
     base_db::init_workspace(&db);
     let workspace = base_db::workspace(&db);
-    let image = plan.jdk.as_ref().and_then(|jdk| container(&jdk.image));
-    let jdk_read = image.is_some();
-    if let Some(image) = image {
-        // `with_container` reads the JDK without the user cache that `ClassPath::build` writes.
-        let path = ClassPath::default().with_container(image);
+    let classes = plan.jdk.as_ref().and_then(|jdk| class_path(&jdk.image));
+    let jdk_read = classes.is_some();
+    if let Some(path) = classes {
         let paths = ClassPaths::new(vec![path], None, PlatformPlan::default(), Vec::new());
         workspace.set_class_paths(&mut db).to(Arc::new(paths));
     }
@@ -241,17 +239,18 @@ fn one_module() -> ModuleData {
     }
 }
 
-/// The class image, or `None` if it holds no `java.lang.Object`.
-fn container(image: &Path) -> Option<Arc<dyn ClassContainer>> {
+/// The classes of the JDK. An image with a class that the library cannot read, for example of a newer
+/// JDK, is `None`: a missing library type can select a wrong overload.
+fn class_path(image: &Path) -> Option<ClassPath> {
     let found: Arc<dyn ClassContainer> = if image.extension().is_some_and(|kind| kind == "jar") {
         Arc::new(JarContainer::jdk(image.to_owned()))
     } else {
         Arc::new(JImageContainer::open(image.to_owned())?)
     };
-    found
-        .read_class("java/lang/Object")
-        .is_some()
-        .then_some(found)
+    // `with_container` reads the JDK without the user cache that `ClassPath::build` writes.
+    let path = ClassPath::default().with_container(found.clone());
+    let complete = path.len() == found.class_names().len();
+    (complete && path.contains("java/lang/Object")).then_some(path)
 }
 
 /// The target of each written call of one file, by the offset after its written callee.

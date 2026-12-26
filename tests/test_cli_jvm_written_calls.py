@@ -9,6 +9,7 @@ java-analyzer names the target of a Java call (AD-4465). An edit inside a body n
 import json
 import sqlite3
 import subprocess
+import zipfile
 from contextlib import ExitStack, closing
 from pathlib import Path
 
@@ -126,6 +127,36 @@ def test_written_calls_link_to_their_target_and_change_no_verdict(
             (step,) = caller["calls"]
             assert step["binding"]["kind"] == "analyzer", step
             assert step["binding"]["producer"].startswith("java-analyzer 1e6a7de7aa08 with"), step
+
+
+@pytest.mark.parametrize("image", ["damaged", "newer"])
+def test_an_unreadable_jdk_keeps_the_definitions_and_marks_the_links(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, image: str
+) -> None:
+    home = tmp_path / "jdk"
+    (home / "lib").mkdir(parents=True)
+    (home / "release").write_text('JAVA_VERSION="99"\n')
+    if image == "damaged":
+        (home / "lib/modules").write_bytes(bytes.fromhex("dadafeca") + b"cut")
+    else:
+        # The class version is 200, and the first constant has the unknown kind 99.
+        with zipfile.ZipFile(home / "lib/rt.jar", "w") as jar:
+            jar.writestr("java/lang/Object.class", bytes.fromhex("cafebabe000000c8000263"))
+    monkeypatch.setenv("JAVA_HOME", str(home))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    root = tmp_path / "calls"
+    text = "class A {\nvoid m(Object o) {}\nvoid m(String s) {}\nvoid n() { m(this); n(); }\n}"
+    project(root, "java", text)
+    with ExitStack() as lease:
+        api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
+        found = api.code_search("", scope="calls", answer="complete")
+        names = [row["name"].rpartition(".")[2] for row in api.code_search("A")["items"]]
+        assert sorted(names) == ["A", "m", "m", "n"], names
+        assert {row["expression"]: row["reason"] for row in found["items"]} == {
+            "m": "candidate: no JDK found, and the class has several methods of this name",
+            "n": "java-analyzer names this target; navigation only",
+        }
+        assert f"Cannot read the JDK image {home / 'lib'}" in str(found)
 
 
 EDITED = {
