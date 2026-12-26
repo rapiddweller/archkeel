@@ -33,7 +33,7 @@ pub(super) use run::start;
 #[cfg(test)]
 pub(crate) use run::STARTS;
 use run::{Run, TypeReport};
-use types::{member_sites, Target, Types};
+use types::{member_sites, ClassMembers, Target, Types};
 
 /// `None` marks a written definition without a record in this scan.
 type DeclarationIndex<'a> = HashMap<Anchor<'a>, Option<&'a Record<SymbolFact>>>;
@@ -44,6 +44,8 @@ pub(super) struct Links {
     targets: HashMap<FactId, Target>,
     covered: HashSet<String>,
     failure: Option<String>,
+    /// The members that the type report lists, by the name of the class.
+    pub(in crate::survey) members: ClassMembers,
     /// Why there is no type report.
     untyped: Option<String>,
 }
@@ -161,6 +163,7 @@ impl Links {
                 self.targets.insert(read.id.clone(), target(None));
             }
         }
+        self.members = types.into_members();
     }
 
     fn sort(&mut self) {

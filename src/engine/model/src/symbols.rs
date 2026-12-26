@@ -214,7 +214,9 @@ impl Symbols {
                     let found = data.member_inventories.iter();
                     let inventories = found.map(crate::symbol_inventory::Inventory::of).collect();
                     self.inventories.insert(entity.id.clone(), inventories);
-                    attributes(record, data, &entity)
+                    let mut members = attributes(record, data, &entity);
+                    members.extend(crate::symbol_inventory::unrecorded(record, data, &entity));
+                    members
                 }
                 _ => Vec::new(),
             };

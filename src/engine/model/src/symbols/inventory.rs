@@ -156,7 +156,8 @@ fn rebind_cross_part_refs(
 ) -> HashMap<String, Option<String>> {
     let mut defined_by_name: HashMap<String, Vec<String>> = HashMap::new();
     for entity in &joined.entities {
-        if entity.defined {
+        // A member that only the type checker lists has an owner, but no definition.
+        if entity.defined || entity.parent.is_some() {
             defined_by_name
                 .entry(entity.name.clone())
                 .or_default()

@@ -749,6 +749,8 @@ def same[T](value: T) -> T: return value
         "def f(s: Optional[One]): return s and s.size",
         "def f(s: Sub): return s.size",
         "def f(s: One): return same(s).size",
+        // Pyrefly counts the columns in bytes.
+        "def f(s: One): return ('größe 日本 🚢', s.size)",
     ] {
         assert_eq!(
             targets(body),

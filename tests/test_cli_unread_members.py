@@ -4,6 +4,8 @@
 """AD-4555: `complete_requires` is UNKNOWN when the scan did not check the member reads (#3219)."""
 
 import json
+import shutil
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -228,7 +230,7 @@ def test_a_read_from_a_value_without_a_known_type(
 @pytest.mark.parametrize(
     ("field", "expected", "text"),
     [
-        ("def __init__(self): self.note = 1", "UNKNOWN", "no record of the member"),
+        ("def __init__(self): self.note = 1", "FAIL", ""),
         ("note: Other", "FAIL", ""),
         ("note: int = len('a')", "FAIL", ""),
     ],
@@ -243,6 +245,95 @@ def test_a_named_member_of_an_opaque_type_never_passes(
     verdict, reasons = python(release_core, tmp_path, "watch", read=read, more=more)
     assert verdict == expected, reasons
     assert text in reasons
+
+
+# No line of a class body declares `late`, `base` and `cached` as a plain field or method.
+LATE = """\
+from functools import cached_property
+
+
+class Plain:
+    def __init__(self) -> None:
+        self.free = 1
+
+
+class Base:
+    def __init__(self) -> None:
+        self.base = 1
+
+
+class Vault(Base):
+    def __init__(self) -> None:
+        super().__init__()
+        self.late = 1
+
+    @cached_property
+    def cached(self) -> int:
+        return 1
+
+    @property
+    def inner(self) -> "Vault":
+        return self
+"""
+
+
+@pytest.mark.parametrize("static", [False, True], ids=["default", "static_structure"])
+@pytest.mark.parametrize(
+    ("value", "read", "expected"),
+    [
+        ("vault", "vault.late", "UNKNOWN"),
+        ("vault", "vault.cached", "UNKNOWN"),
+        ("vault: Vault", "vault.late", "FAIL"),
+        ("vault: Vault", "vault.cached", "FAIL"),
+        # `Base` declares the member and is opaque too.
+        ("vault: Vault", "vault.base", "FAIL"),
+        ("vault", "vault.base", "UNKNOWN"),
+        # The class `Plain` has no restricted member, so its name restricts nothing.
+        ("vault", "vault.free", "PASS"),
+    ],
+)
+def test_a_field_that_only_code_sets_is_a_member(
+    release_core: Path, tmp_path: Path, value: str, read: str, expected: str, static: bool
+) -> None:
+    """AD-4112: the type checker lists the members that have no declaration."""
+    base = {"kind": "opaque", "name": "Base", "binding": "app.store.vault:Base"}
+    source = (
+        f"from app.store.vault import Vault as Vault\n\n\ndef show({value}):\n    return {read}\n"
+    )
+    verdict, reasons = python(
+        release_core,
+        tmp_path,
+        "watch",
+        store={"types": [*OPAQUE["types"], base]},
+        read=source,
+        more={"src/app/store/vault.py": LATE},
+    )
+    if static:
+        verdict, reasons = in_static_structure(release_core, tmp_path)
+    assert verdict == expected, reasons
+    if verdict == "UNKNOWN":
+        shown = command(release_core, tmp_path, "--text").stdout
+        assert "first at src/app/page/view.py:5:11" in shown, shown
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the logging wrapper is a shell script")
+@pytest.mark.parametrize(("store", "reports"), [(OPAQUE, 1), ({}, 0)], ids=["opaque", "plain"])
+def test_only_a_restricted_member_starts_the_type_report(
+    release_core: Path, tmp_path: Path, store: dict[str, Any], reports: int
+) -> None:
+    """The contract, not the code, decides if the second Pyrefly process runs."""
+    core = tmp_path / "bin" / release_core.name
+    core.parent.mkdir()
+    shutil.copy(release_core, core)
+    log = tmp_path / "starts.txt"
+    pyrefly = core.with_name("pyrefly")
+    real = release_core.resolve().with_name("pyrefly")
+    pyrefly.write_text(f'#!/bin/sh\necho "$@" >> "{log}"\nexec "{real}" "$@"\n')
+    pyrefly.chmod(0o755)
+    python(core, tmp_path / "project", "watch", store=store)
+    starts = log.read_text().splitlines()
+    assert sum("--report-scip" in row for row in starts) == 1, starts
+    assert sum("--report-pysa " in row for row in starts) == reports, starts
 
 
 CLASH = "def clock() -> int:\n    return 1\n\n\ndef show() -> int:\n    return clock()\n"

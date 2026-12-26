@@ -185,7 +185,7 @@ pub(super) fn unrecorded_member<'m>(
         .name
         .rsplit_once('.')
         .is_some_and(|(holder, _)| owner_of(model, holder).is_some());
-    if target.defined || module_item {
+    if target.defined || target.parent.is_some() || module_item {
         return None;
     }
     entity_owner(model, symbols, target_id).filter(|owner| owner.id() != source.id())

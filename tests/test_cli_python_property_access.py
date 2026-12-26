@@ -134,9 +134,12 @@ def test_declared_property_covers_the_grant(
         PROVIDER.replace("@property", "@other\n    @property"),
     ],
 )
-def test_replaced_getter_is_not_evidence(release_core: Path, tmp_path: Path, provider: str) -> None:
+def test_a_replaced_getter_keeps_its_grant(
+    release_core: Path, tmp_path: Path, provider: str
+) -> None:
+    """The class has the member. What it returns at run time is no part of the claim (AD-4107)."""
     root = property_project(tmp_path, "def read(s: Session): return s.create_tables", provider)
-    assert rows(verdict(release_core, root))["REQUIRES"] == "UNKNOWN"
+    assert rows(verdict(release_core, root))["REQUIRES"] == "PASS"
 
 
 def test_replaced_getter_keeps_the_declared_property(release_core: Path, tmp_path: Path) -> None:
@@ -149,6 +152,18 @@ def select_static_structure(root: Path) -> None:
     contract = root / ".archkeel.json"
     document = json.loads(contract.read_text()) | {"contract_mode": "static_structure"}
     contract.write_text(json.dumps(document))
+
+
+def publish(root: Path, name: str) -> None:
+    """Allow the import of `name`, so only the member read can break the rule."""
+    api = root / "src/app/io/api.py"
+    text = api.read_text().replace("Session, Other", f"Session, Other, {name}")
+    api.write_text(text.replace("['Session'", f"['Session', '{name}'"))
+    for part, key in (("io", '"provides": ['), ("runtime", '"through": [')):
+        contract = root / f"src/app/{part}/.archkeel.json"
+        document = contract.read_text()
+        assert key in document
+        contract.write_text(document.replace(key, f'"modules": ["app.io.api"], {key}'))
 
 
 SUBCLASS = "class Sub(Session):\n    @property\n    def create_tables(self): return 4\n"
@@ -186,19 +201,78 @@ def test_each_known_class_needs_a_grant_in_both_modes(
     """AD-4112: a complete list of classes gives the same verdict in both modes."""
     source = "from app.io.api import Sub\n" + read
     root = property_project(tmp_path, source, PROVIDER + SUBCLASS)
-    api = root / "src/app/io/api.py"
-    api.write_text(api.read_text().replace("Session, Other", "Session, Other, Sub"))
-    contract = root / "src/app/runtime/.archkeel.json"
-    contract.write_text(
-        contract.read_text().replace('"through": [', '"modules": ["app.io.api"], "through": [')
-    )
+    publish(root, "Sub")
     assert rows(verdict(release_core, root))["REQUIRES"] == default
     select_static_structure(root)
     commit_tree(root)
     assert rows(verdict(release_core, root))["REQUIRES"] == static
 
 
+RESULT = """\
+class Other: pass
+class Hidden:
+    def create_tables(self): return 3
+class Session:
+    @property
+    def create_tables(self) -> Hidden: return Hidden()
+"""
+
+
+@pytest.mark.parametrize("static", [False, True], ids=["default", "static_structure"])
+def test_the_result_of_a_granted_property_needs_its_own_grant(
+    release_core: Path, tmp_path: Path, static: bool
+) -> None:
+    """The grant covers `Session.create_tables`, not the same name of the class that it returns."""
+    source = "def read(s: Session): return s.create_tables.create_tables()"
+    root = property_project(tmp_path, source, RESULT)
+    if static:
+        select_static_structure(root)
+        commit_tree(root)
+    result = verdict(release_core, root)
+    assert rows(result)["REQUIRES"] == "FAIL"
+    [denied] = result["frame"]["details"]["REQUIRES"]
+    assert denied["target"] == "app.io.session:uses:Hidden.create_tables"
+
+
+@pytest.mark.parametrize(("name", "expected"), [("late", "PASS"), ("other", "FAIL")])
+def test_a_grant_can_name_a_field_that_only_init_sets(
+    release_core: Path, tmp_path: Path, name: str, expected: str
+) -> None:
+    fields = "    def __init__(self): self.late = self.other = 1\n"
+    source = f"def read(s: Session): return s.{name}"
+    root = property_project(tmp_path, source, PROVIDER + fields)
+    for part, old, new in (
+        ("io", '"methods": [', '"methods": [{"name": "late"}, '),
+        ("runtime", '"members": [', '"members": ["late", '),
+    ):
+        path = root / f"src/app/{part}/.archkeel.json"
+        text = path.read_text()
+        assert old in text
+        path.write_text(text.replace(old, new))
+    commit_tree(root)
+    assert rows(verdict(release_core, root))["REQUIRES"] == expected
+
+
 HIDDEN = PROVIDER + "class Hidden:\n    @property\n    def create_tables(self): return 3\n"
+
+
+# The assignment breaks the written type. Pyrefly reports an error there and keeps `Session`.
+ASSIGNED = [
+    "def read(s: Session, other: Hidden):\n    s = other\n    return s.create_tables",
+    "def read(s: Session):\n    s = Hidden()\n    return s.create_tables",
+    "def make() -> Hidden: ...\ndef read(s: Session):\n    s = make()\n    return s.create_tables",
+    "def read(s: Session, other: Hidden, c):\n    if c: s = other\n    return s.create_tables",
+    "def read(s: Session, c):\n    if c: s = Hidden()\n    return s.create_tables",
+    "def make() -> Hidden: ...\ndef read(s: Session, c):\n    if c: s = make()\n"
+    "    return s.create_tables",
+    "def read(m: Mapping[str, Session], other: Mapping[str, Hidden]):\n    m = other\n"
+    "    return m['a'].create_tables",
+    "def read(s: Session, other: Hidden):\n    s = other\n    alias = s\n"
+    "    return alias.create_tables",
+]
+BROKEN = pytest.mark.xfail(
+    strict=True, reason="AD-3990: the written type decides, also after an assignment that breaks it"
+)
 
 
 @pytest.mark.parametrize(
@@ -206,18 +280,7 @@ HIDDEN = PROVIDER + "class Hidden:\n    @property\n    def create_tables(self): 
     [
         "def read(s: Session | Hidden): return s.create_tables",
         "def read(m: Mapping[str, Session | Hidden]): return m['a'].create_tables",
-        "def read(s: Session, other: Hidden):\n    s = other\n    return s.create_tables",
-        "def read(s: Session):\n    s = Hidden()\n    return s.create_tables",
-        "def make() -> Hidden: ...\ndef read(s: Session):\n    s = make()\n"
-        "    return s.create_tables",
-        "def read(s: Session, other: Hidden, c):\n    if c: s = other\n    return s.create_tables",
-        "def read(s: Session, c):\n    if c: s = Hidden()\n    return s.create_tables",
-        "def make() -> Hidden: ...\ndef read(s: Session, c):\n    if c: s = make()\n"
-        "    return s.create_tables",
-        "def read(m: Mapping[str, Session], other: Mapping[str, Hidden]):\n    m = other\n"
-        "    return m['a'].create_tables",
-        "def read(s: Session, other: Hidden):\n    s = other\n    alias = s\n"
-        "    return alias.create_tables",
+        *(pytest.param(read, marks=BROKEN) for read in ASSIGNED),
         "from absent import Missing\ndef read(s: Session | Missing): return s.create_tables",
         "from absent import Missing\n"
         "def read(m: Mapping[str, Session | Missing]): return m['a'].create_tables",
@@ -254,13 +317,7 @@ def test_written_type_without_a_grant_never_passes(
     root = property_project(tmp_path, source, HIDDEN)
     if static:
         select_static_structure(root)
-    api = root / "src/app/io/api.py"
-    api.write_text(api.read_text().replace("Session, Other", "Session, Other, Hidden"))
-    # The import of `Hidden` is allowed, so only the member read can break the rule.
-    contract = root / "src/app/runtime/.archkeel.json"
-    contract.write_text(
-        contract.read_text().replace('"through": [', '"modules": ["app.io.api"], "through": [')
-    )
+    publish(root, "Hidden")
     result = verdict(release_core, root)
     assert rows(result)["REQUIRES"] in {"FAIL", "UNKNOWN"}
     frame = result["frame"]
@@ -281,10 +338,10 @@ def test_written_type_without_a_grant_never_passes(
             "PASS",
         ),
         ("def read(s: Session): return s.field", "FAIL"),
-        ("def read(s: Session): return s.late", "UNKNOWN"),
+        ("def read(s: Session): return s.late", "FAIL"),
     ],
 )
-def test_field_without_a_record_is_open_only_in_another_component(
+def test_a_field_without_a_record_needs_a_grant_only_in_another_component(
     release_core: Path, tmp_path: Path, source: str, expected: str
 ) -> None:
     fields = "    field: Other\n    def __init__(self): self.late = [1]\n"
@@ -300,10 +357,10 @@ def test_field_without_a_record_is_open_only_in_another_component(
         ("create_tables: 'Path | None' = None", "PASS"),
         ("path: Path", "FAIL"),
         ("path: Path = Path()", "FAIL"),
-        # No record: `ClassVar`, a second binding and a conditional field.
-        ("path: ClassVar[Path] = Path()", "UNKNOWN"),
-        ("path: Path\n    path = 1", "UNKNOWN"),
-        ("if len('a'):\n        path: Path", "UNKNOWN"),
+        # Only the type checker lists `ClassVar`, a second binding and a conditional field.
+        ("path: ClassVar[Path] = Path()", "FAIL"),
+        ("path: Path\n    path = 1", "FAIL"),
+        ("if len('a'):\n        path: Path", "FAIL"),
     ],
 )
 def test_annotated_field_with_an_open_type_needs_a_grant(

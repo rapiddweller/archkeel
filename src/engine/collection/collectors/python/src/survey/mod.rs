@@ -415,6 +415,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         !matches!(record.payload(), SymbolFact::Binding(_)) || !code_ids.contains(record.fact_id())
     });
     symbols.records.extend(symbols.code.symbols);
+    links.members.complete(&mut symbols.records);
     symbols.sites.calls.extend(symbols.code.sites.calls);
     Ok(Survey {
         source_call_candidates: links.candidates,

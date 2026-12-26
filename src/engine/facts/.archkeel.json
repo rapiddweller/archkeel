@@ -823,7 +823,7 @@
       "uses": [
         {
           "type": "ClassData",
-          "members": ["attribute_declarations", "class_kind", "enum_members", "member_inventories", "property_members", "visibility_detail"]
+          "members": ["attribute_declarations", "class_kind", "enum_members", "member_inventories", "property_members", "unrecorded_attributes", "unrecorded_methods", "visibility_detail"]
         },
         {
           "type": "AttributeDeclaration",
@@ -2742,6 +2742,14 @@
           "type": {
             "optional": "bool"
           }
+        },
+        {
+          "name": "unrecorded_attributes",
+          "type": {"optional": {"list": "text"}}
+        },
+        {
+          "name": "unrecorded_methods",
+          "type": {"optional": {"list": "text"}}
         },
         {
           "name": "visibility",

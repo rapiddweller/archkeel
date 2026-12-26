@@ -6,8 +6,12 @@
 //! inventory, whether the collector states it complete, why not, and the ids of its members.
 
 use archkeel_contract::EntityKind;
+use archkeel_facts::data::ClassData;
 use archkeel_facts::nested::MemberInventory;
 use archkeel_facts::vocab::{InventoryStatus, MemberKind};
+use archkeel_facts::{Record, SymbolFact};
+
+use crate::symbols::{evidence, Entity};
 
 /// One member inventory of a class.
 #[derive(Clone, Debug)]
@@ -38,4 +42,27 @@ impl Inventory {
                 .collect(),
         }
     }
+}
+
+/// The members that only the type checker lists. They are no definitions, but rules can name them.
+pub(crate) fn unrecorded(
+    record: &Record<SymbolFact>,
+    data: &ClassData,
+    owner: &Entity,
+) -> Vec<Entity> {
+    [
+        (EntityKind::Attribute, &data.unrecorded_attributes),
+        (EntityKind::Method, &data.unrecorded_methods),
+    ]
+    .into_iter()
+    .flat_map(|(kind, names)| names.iter().flatten().map(move |name| (kind, name)))
+    .map(|(kind, short)| {
+        let name = format!("{}.{short}", owner.name);
+        let id = format!("member:{}:{short}", owner.id);
+        let mut member = Entity::named(id, kind, &name, evidence(&record.evidence_ids));
+        member.defined = false;
+        member.parent = Some(owner.id.clone());
+        member
+    })
+    .collect()
 }

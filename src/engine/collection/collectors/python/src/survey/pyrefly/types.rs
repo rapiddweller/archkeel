@@ -7,7 +7,7 @@
 //! The report has one index and, for each module, the type of each expression and the definitions.
 //! Only the files of the project are read. A class without a definition here is outside the project.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::File;
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
@@ -15,6 +15,8 @@ use std::path::{Path, PathBuf};
 use serde::de::{DeserializeOwned, IgnoredAny};
 use serde::Deserialize;
 
+use archkeel_facts::vocab::MemberKind;
+use archkeel_facts::{FactData, Record, SymbolFact};
 use ruff_python_ast::helpers::any_over_body;
 use ruff_python_ast::Expr;
 use ruff_text_size::Ranged;
@@ -99,6 +101,7 @@ struct Class {
 #[derive(Deserialize)]
 struct Definitions {
     module_id: u32,
+    module_name: String,
     #[serde(default)]
     function_definitions: HashMap<String, Function>,
     #[serde(default)]
@@ -109,6 +112,18 @@ struct Definitions {
 struct Function {
     name: String,
     parent: Parent,
+    #[serde(default)]
+    is_property_getter: bool,
+}
+
+impl Function {
+    fn member(self) -> (String, MemberKind) {
+        let kind = match self.is_property_getter {
+            true => MemberKind::Attribute,
+            false => MemberKind::Method,
+        };
+        (self.name, kind)
+    }
 }
 
 #[derive(Clone, Copy, Deserialize)]
@@ -125,7 +140,13 @@ struct ClassDefinition {
     parent: Parent,
     mro: Mro,
     #[serde(default)]
-    fields: HashMap<String, IgnoredAny>,
+    fields: HashMap<String, Field>,
+}
+
+#[derive(Deserialize)]
+struct Field {
+    /// Absent for a field that no source line writes, for example `__match_args__`.
+    declaration_kind: Option<IgnoredAny>,
 }
 
 #[derive(Deserialize)]
@@ -135,9 +156,10 @@ enum Mro {
 }
 
 struct Declared {
-    /// The class name with the names of the classes around it.
+    /// The name of the module, of the classes around the class and of the class.
     path: String,
-    members: HashSet<String>,
+    /// Each written member. A property is an attribute.
+    members: BTreeMap<String, MemberKind>,
     mro: Vec<Class>,
 }
 
@@ -236,10 +258,11 @@ impl<'a> Types<'a> {
     }
 
     fn define(&mut self, found: Definitions) {
-        let mut methods: HashMap<u32, Vec<String>> = HashMap::new();
+        let mut methods: HashMap<u32, Vec<_>> = HashMap::new();
         for function in found.function_definitions.into_values() {
             if let Parent::Class { class_id } = function.parent {
-                methods.entry(class_id).or_default().push(function.name);
+                let row = methods.entry(class_id).or_default();
+                row.push(function.member());
             }
         }
         let paths: Vec<_> = found
@@ -256,15 +279,24 @@ impl<'a> Types<'a> {
             let Some(class) = rows.remove(&id) else {
                 continue;
             };
-            let mut members: HashSet<_> = class.fields.into_keys().collect();
-            members.extend(methods.remove(&id).into_iter().flatten());
+            let mut members: BTreeMap<_, _> = methods.remove(&id).into_iter().flatten().collect();
+            let fields = class.fields.into_iter();
+            let written = fields.filter(|(_, field)| field.declaration_kind.is_some());
+            members.extend(written.map(|(name, _)| (name, MemberKind::Attribute)));
             let mro = match class.mro {
                 Mro::Resolved(classes) => classes,
                 Mro::Cyclic => Vec::new(),
             };
+            let path = format!("{}.{path}", found.module_name);
             let declared = Declared { path, members, mro };
             self.classes.insert((found.module_id, id), declared);
         }
+    }
+
+    /// The members of each class of the project, by the name of the class.
+    pub(super) fn into_members(self) -> ClassMembers {
+        let classes = self.classes.into_values();
+        ClassMembers(classes.map(|class| (class.path, class.members)).collect())
     }
 
     /// The members with the name `name` of the value at `value`. `None`: its classes are not
@@ -286,7 +318,7 @@ impl<'a> Types<'a> {
         let mut holder = class;
         for candidate in order {
             match self.classes.get(&(candidate.module_id, candidate.class_id)) {
-                Some(found) if found.members.contains(name) => {
+                Some(found) if found.members.contains_key(name) => {
                     return self.of(candidate, name);
                 }
                 Some(_) => {}
@@ -299,9 +331,12 @@ impl<'a> Types<'a> {
 
     fn of(&self, class: &Class, name: &str) -> Member {
         let declared = self.classes.get(&(class.module_id, class.class_id));
-        let path = declared.map_or(&class.class_name, |declared| &declared.path);
+        let name = match declared {
+            Some(declared) => format!("{}.{name}", declared.path),
+            None => format!("{}.{}.{name}", class.module_name, class.class_name),
+        };
         Member {
-            name: format!("{}.{path}.{name}", class.module_name),
+            name,
             module: class.module_name.clone(),
             project: declared.is_some(),
         }
@@ -323,6 +358,44 @@ pub(super) fn member_sites(modules: &[Module]) -> Vec<MemberSite<'_>> {
         });
     }
     found
+}
+
+/// The written members of each class, by the name of the class.
+#[derive(Default)]
+pub(in crate::survey) struct ClassMembers(HashMap<String, BTreeMap<String, MemberKind>>);
+
+impl ClassMembers {
+    /// Add to each class the members of the type report that have no record.
+    pub(in crate::survey) fn complete(&self, records: &mut [Record<SymbolFact>]) {
+        let known: HashSet<_> = records
+            .iter()
+            .filter_map(|row| row.payload().fields().qualified_name.map(str::to_owned))
+            .collect();
+        for record in records {
+            let SymbolFact::Class(class) = &mut record.data else {
+                continue;
+            };
+            let Some(members) = self.0.get(&class.qualified_name) else {
+                continue;
+            };
+            let declared = |name: &str| {
+                known.contains(&format!("{}.{name}", class.qualified_name))
+                    || class
+                        .attribute_declarations
+                        .iter()
+                        .any(|row| row.name == name)
+            };
+            let of = |wanted| {
+                let rows = members.iter().filter(|(_, kind)| **kind == wanted);
+                rows.map(|(name, _)| name.clone())
+                    .filter(|name| !declared(name))
+                    .collect()
+            };
+            let (attributes, methods) = (of(MemberKind::Attribute), of(MemberKind::Method));
+            class.unrecorded_attributes = Some(attributes);
+            class.unrecorded_methods = Some(methods);
+        }
+    }
 }
 
 /// The name of a class with the names of the classes around it.

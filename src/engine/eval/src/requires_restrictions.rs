@@ -6,7 +6,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use archkeel_contract::{Component, ResolutionKind};
+use archkeel_contract::{Component, EntityKind, ResolutionKind};
 use archkeel_model::{Cause, Model, Reason, SymbolEdge, SymbolEntity, Symbols};
 
 use super::audit::{short_name_of, UsesAudit};
@@ -37,7 +37,7 @@ impl<'a> Restrictions<'a> {
             .edges()
             .iter()
             .any(|edge| edge.open_member.is_some());
-        let recorded = symbols.entities().iter().filter(|row| open && row.defined);
+        let recorded = symbols.entities().iter().filter(|_| open);
         Self {
             model,
             symbols,
@@ -119,19 +119,23 @@ impl<'a> Restrictions<'a> {
         )
     }
 
-    /// The member names of each type of another component that keeps a member from `source`.
+    /// The member names of each type of another component whose members `source` needs a grant for.
     fn names(&self, source: &Component) -> HashSet<&'a str> {
         let foreign = || {
             let members = self.members.iter();
             members.filter(|(_, _, owner)| owner.id() != source.id())
         };
+        let kept = |found: (&SymbolEntity, _, _)| {
+            !matches!(self.permission(source, found), Permission::Allowed)
+        };
         let mut restricted = HashSet::new();
         for &(member, class, owner) in foreign() {
+            // A class is restricted too when the grants name each member that it has today.
+            let mut unlisted = member.clone();
+            unlisted.name = format!("{}.", class.name);
+            unlisted.kind = EntityKind::Attribute;
             if !restricted.contains(class.id.as_str())
-                && !matches!(
-                    self.permission(source, (member, class, owner)),
-                    Permission::Allowed
-                )
+                && (kept((member, class, owner)) || kept((&unlisted, class, owner)))
             {
                 restricted.insert(class.id.as_str());
             }

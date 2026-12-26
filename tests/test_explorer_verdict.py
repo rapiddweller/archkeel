@@ -150,7 +150,7 @@ def test_findings_list_each_violation_as_proven_in_rule_order(broken: Scan) -> N
         if ":uses:" in str(row["target"])
     }
     assert members == {
-        ("shop.store.sqlite:uses:Connection.path", ORDERS, 39),
+        ("shop.store.sqlite:uses:Connection.path", ORDERS, 40),
         ("shop.model.entities:uses:Order.lines", "shop/render/text.py", 13),
     }
     assert {item["basis"] for item in items} == {"proven"}
