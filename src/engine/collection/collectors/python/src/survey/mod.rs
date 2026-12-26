@@ -57,7 +57,7 @@ mod namespace;
 mod outside;
 mod package_body;
 mod parse_files;
-pub(crate) mod pyrefly;
+mod pyrefly;
 pub(crate) mod routes;
 mod stable;
 mod statement;

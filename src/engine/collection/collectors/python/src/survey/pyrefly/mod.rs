@@ -16,17 +16,14 @@ use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::Stmt;
 use ruff_text_size::Ranged;
 
+use self::scip::Occurrence;
 use super::declared::found::CallIndex;
-use crate::claims::WrittenBindings;
+use crate::claims::{WrittenBindings, PYREFLY_PRODUCER};
 use crate::module::definition::Def;
 use crate::module::Module;
 
 pub(super) use run::start;
 use run::Run;
-use scip::Occurrence;
-
-/// The pinned producer named in each Python analyzer candidate.
-pub(crate) const PRODUCER: &str = "pyrefly 1.5.3";
 
 type DeclarationIndex<'a> = HashMap<(&'a str, usize, usize), &'a Record<SymbolFact>>;
 
@@ -125,7 +122,7 @@ pub(super) fn collect<'a>(
                 call_id: site.fact_id().clone(),
                 declaration_id: declaration.fact_id().clone(),
                 binding: NavigationBinding::Analyzer {
-                    producer: PRODUCER.to_owned(),
+                    producer: PYREFLY_PRODUCER.to_owned(),
                 },
                 trust: NavigationTrust::Linked,
             });

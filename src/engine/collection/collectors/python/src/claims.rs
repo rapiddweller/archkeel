@@ -18,6 +18,9 @@ use archkeel_facts::nested::{NavigationBinding, NavigationTrust};
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::{pinned_names, CallFact, FactData, ImportFact, Section, SymbolFact};
 
+/// The producer accepted for a Python analyzer binding.
+pub(crate) const PYREFLY_PRODUCER: &str = "pyrefly 1.5.3";
+
 /// The claims of the survey that the model reads for a decision.
 pub fn check(facts: &Facts) -> Result<(), String> {
     archkeel_facts::surveys::gaps_are_unknowns(facts)?;
@@ -281,7 +284,7 @@ impl Navigation<'_> {
             NavigationBinding::Receiver { .. } | NavigationBinding::WrittenName { .. } => false,
             NavigationBinding::Analyzer { producer } => {
                 candidate.trust == NavigationTrust::Linked
-                    && producer == crate::survey::pyrefly::PRODUCER
+                    && producer == PYREFLY_PRODUCER
                     && self.evidence.contains_key(&candidate.call_evidence)
                     && self.evidence.contains_key(&candidate.declaration_evidence)
                     && self.written.agrees(call, &candidate.target)
