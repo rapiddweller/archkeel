@@ -254,9 +254,11 @@ See the [CLI reference](reference.md) for current commands and baselines.
   collector states no symbol sites" (H-uml stays UNKNOWN). A Dart class inventory is `partial` when
   a mixin application, a part of the library or a project extension can add a member that the class
   body does not show. A Dart site binds only a declaration of the snapshot: a member that only a
-  base outside it can declare stays unresolved. Python keeps the last written class statement
-  for each name in its namespace, including statements in `if` and `try` blocks (#3207).
-  This does not prove which branch runs or which object the name binds at run time (AD-4107).
+  base outside it can declare stays unresolved. A Python class has a record for each
+  written class statement of a module or class body, also in `if`, `try`, `for`, `with` and `match` (#3207).
+  A second binder, a star import or an unproven keyword such as `metaclass=M` leaves the class unproven:
+  `signature_conformity` gives UNKNOWN for it, also when one of two written classes breaks the declared type.
+  `unused_public` reads the written statement. It gives FAIL for an unused class that a later `del` removes.
   For functions, methods and class attributes, a second binder or an unproven decorator can
   leave the declaration unread (UNKNOWN). A class that a base which may be
   a class writes to (`type.__setattr__`, `cls.x = v`, `self` of a metaclass), or whose name is

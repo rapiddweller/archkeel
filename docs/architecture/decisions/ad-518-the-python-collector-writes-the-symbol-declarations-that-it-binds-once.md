@@ -56,3 +56,18 @@ where the truth differs, nor FAIL where it agrees.
 
 **Open** (`docs/known-limits.md`). A write from a C extension or through `globals()` of another
 module; a module outside the scan roots.
+
+## Amendment: a written class is not absent
+
+**Status.** Proposed (#3207).
+
+Rules 3, 5 and 6 omitted a class without a proven binding. The model read the omission as absence,
+so `signature_conformity` gave FAIL and `unused_public` gave no finding. Each class statement of a
+module or class body now has a record. A class without a sole binder, or with an unproven keyword,
+has no proven kind, owner or member, so a type rule gives UNKNOWN. Rules 3 and 5 stay for functions,
+methods and attributes.
+
+**Rejected.** Keep only the last written class: an earlier class that breaks the declared type
+then gives PASS. Mark the class with `namespace_bound`: this needs new rights and more code.
+
+**Tests.** `tests/test_cli_native_python_binding_conformity.py`, `tests/test_cli_native_unused_public.py`.
