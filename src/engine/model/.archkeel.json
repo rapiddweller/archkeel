@@ -280,6 +280,8 @@
             "source",
             "target",
             "candidates",
+            "exhaustive",
+            "open_member",
             "resolution",
             "evidence",
             "fact_id"
@@ -3305,6 +3307,14 @@
           "type": {
             "list": "text"
           }
+        },
+        {
+          "name": "exhaustive",
+          "type": "bool"
+        },
+        {
+          "name": "open_member",
+          "type": {"optional": "text"}
         },
         {
           "name": "resolution",

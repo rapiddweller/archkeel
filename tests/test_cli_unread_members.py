@@ -221,7 +221,8 @@ def test_a_read_from_a_value_without_a_known_type(
     assert verdict == expected, reasons
     assert ("write the type of the value" in reasons) == unknown, reasons
     shown = command(release_core, tmp_path, "--text").stdout
-    assert ("1 · first at src/app/page/view.py:6:11 · the classes of the value" in shown) == unknown, shown
+    first = "1 · first at src/app/page/view.py:6:11 · the classes of the value"
+    assert (first in shown) == unknown, shown
 
 
 @pytest.mark.parametrize(

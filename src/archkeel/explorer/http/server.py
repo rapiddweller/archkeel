@@ -133,10 +133,12 @@ class StudioServer(ThreadingHTTPServer):
 
     @property
     def state(self) -> _ExplorerState:
+        """The state that each request reads."""
         return self._state
 
     @property
     def snapshot(self) -> Path:
+        """The snapshot that the server shows."""
         return self._state.snapshot
 
     def publish(self, snapshot: Path) -> None:
@@ -166,6 +168,7 @@ class StudioServer(ThreadingHTTPServer):
         runs: Sequence[Run],
         collect: Callable[[], tuple[Path, Sequence[Run]]] | None = None,
     ) -> None:
+        """Set how a rescan publishes a snapshot and collects the code."""
         self._state.set_rescan(publish, runs, collect)
 
 

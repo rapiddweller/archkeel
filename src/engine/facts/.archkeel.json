@@ -1170,6 +1170,7 @@
             "candidates_truncated",
             "construction",
             "expression",
+            "open_member",
             "open_name",
             "reason",
             "result_bindings",
@@ -1187,6 +1188,7 @@
             "candidates_truncated",
             "declaration_definition_id",
             "declaration_scope",
+            "open_member",
             "reason",
             "reference_context",
             "source_definition_id",
@@ -2099,6 +2101,10 @@
           "type": {
             "optional": "FactId"
           }
+        },
+        {
+          "name": "open_member",
+          "type": {"optional": "text"}
         },
         {
           "name": "open_name",
@@ -5616,6 +5622,10 @@
         {
           "name": "expression",
           "type": "text"
+        },
+        {
+          "name": "open_member",
+          "type": {"optional": "text"}
         },
         {
           "name": "local_source_binding",

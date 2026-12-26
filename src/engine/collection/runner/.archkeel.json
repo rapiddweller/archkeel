@@ -107,6 +107,7 @@
             "policy",
             "prepare_discovery",
             "prepare_discovery_policies",
+            "read_member_types",
             "reconcile_declared_scan",
             "set_excluded"
           ]
@@ -278,6 +279,9 @@
         },
         {
           "name": "reconcile_declared_scan"
+        },
+        {
+          "name": "read_member_types"
         },
         {
           "name": "set_excluded"
