@@ -51,6 +51,7 @@ pub(super) mod standard;
 mod values;
 pub(crate) use found::{Found, Source};
 pub(super) use shapes::attach as attach_shapes;
+pub(in crate::survey) use sites::Site;
 pub(crate) use sites::{site_records, Context};
 pub(super) use values::classify_aliases;
 

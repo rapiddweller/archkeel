@@ -15,8 +15,8 @@ use archkeel_facts::envelope::{Coverage, SourceCallCandidate};
 use archkeel_facts::ids::FactId;
 use archkeel_facts::nested::{NavigationBinding, NavigationTrust};
 use archkeel_facts::nullable::Nullable;
-use archkeel_facts::vocab::{Status, Use};
-use archkeel_facts::{CallFact, FactData, Record, ReferenceFact, SymbolFact};
+use archkeel_facts::vocab::Status;
+use archkeel_facts::{FactData, Record, SymbolFact};
 use ruff_python_ast::helpers::any_over_body;
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Expr, Stmt};
@@ -24,6 +24,7 @@ use ruff_text_size::Ranged;
 
 use self::scip::{anchor, Anchor, Document, Index, Symbol};
 use super::declared::found::{callee_range, place, CallIndex, Sites};
+use super::declared::Site;
 use crate::claims::{WrittenBindings, PYREFLY_PRODUCER};
 use crate::module::definition::Def;
 use crate::module::Module;
@@ -59,37 +60,28 @@ impl Links {
     /// Replace the written targets of calls and attributes by those of Pyrefly.
     pub(super) fn verify(&self, sites: &mut Sites) {
         let mut witnessed = HashSet::new();
-        for row in &mut sites.calls {
-            let id = row.fact_id().clone();
-            let CallFact::Calls(call) = &mut row.data else {
-                continue;
-            };
-            if call.open_name.is_some() && self.decide(&id, call) {
-                witnessed.insert(id);
+        for (file, site) in sites.calls_mut() {
+            if site.data.open_name.is_some() && self.decide(file, site) {
+                witnessed.insert(site.id.clone());
             }
         }
         sites.direct.retain(|(site, _, _)| witnessed.contains(site));
-        for row in &mut sites.references {
-            let target = self.targets.get(row.fact_id());
-            let ReferenceFact::References(reference) = &mut row.data else {
-                continue;
-            };
-            if reference.use_ != Use::Attribute {
-                continue;
-            }
-            (reference.status, reference.reason) =
-                self.state(target, reference.source_file.as_deref());
+        sites.change_attributes(|file, site| {
+            let target = self.targets.get(&site.id);
+            let reference = &mut site.data;
+            (reference.status, reference.reason) = self.state(target, file);
             reference.targets = target.map_or_else(Vec::new, |target| target.names.clone());
             reference.candidate_count = i64::try_from(reference.targets.len()).ok();
-        }
+        });
     }
 
     /// True when Pyrefly confirms the written binding of the call. The name stays open unless the
     /// target is that binding, in the same module or outside the project.
-    fn decide(&self, id: &FactId, call: &mut CallData) -> bool {
+    fn decide(&self, file: &str, site: &mut Site<CallData>) -> bool {
+        let call = &mut site.data;
         let written = std::mem::take(&mut call.targets);
-        let target = self.targets.get(id);
-        (call.status, call.reason) = self.state(target, call.source_file.as_deref());
+        let target = self.targets.get(&site.id);
+        (call.status, call.reason) = self.state(target, file);
         let confirmed = target.is_some_and(|t| !written.is_empty() && t.names == written);
         if let Some(target) = target {
             if confirmed || !(target.foreign || target.open) {
@@ -105,7 +97,7 @@ impl Links {
         confirmed
     }
 
-    fn state(&self, target: Option<&Target>, file: Option<&str>) -> (Status, Option<String>) {
+    fn state(&self, target: Option<&Target>, file: &str) -> (Status, Option<String>) {
         if let Some(target) = target {
             if target.open {
                 let why = "another class can declare this member; write one type for the value";
@@ -118,7 +110,7 @@ impl Links {
             let status = Status::of_candidates(target.names.len(), !target.undeclared);
             return (status, Some(format!("Pyrefly links it to {names}")));
         }
-        if file.is_some_and(|file| self.covered.contains(file)) {
+        if self.covered.contains(file) {
             return (
                 Status::Unresolved,
                 Some("Pyrefly names no target".to_owned()),
@@ -150,38 +142,34 @@ impl Links {
     /// Keep a declared target. False when it contradicts the written binding.
     fn link(
         &mut self,
-        (site, call): (&Record<CallFact>, &CallData),
+        site: &Site<CallData>,
         declaration: &Record<SymbolFact>,
         written: &WrittenBindings<'_>,
         hidden: bool,
     ) -> bool {
         let fields = declaration.payload().fields();
-        let (Some(target), Some(target_module), Some(at), Some(from)) = (
+        let (Some(target), Some(target_module), Some(at)) = (
             fields.qualified_name,
             fields.module.flatten(),
             declaration.evidence_ids.first(),
-            site.evidence_ids.first(),
         ) else {
             return true;
         };
-        if !written.agrees(call, target) {
+        if !written.agrees(&site.data, target) {
             return false;
         }
+        let call = &site.data;
         let source_module = call.source_module.as_str();
-        self.add(
-            site.fact_id(),
-            target.to_owned(),
-            target_module != source_module,
-        );
+        self.add(&site.id, target.to_owned(), target_module != source_module);
         if !hidden {
             self.candidates.push(SourceCallCandidate {
                 source_module: source_module.to_owned(),
                 target_module: target_module.to_owned(),
                 target: target.to_owned(),
                 expression: call.expression.clone(),
-                call_evidence: from.clone(),
+                call_evidence: site.evidence.clone(),
                 declaration_evidence: at.clone(),
-                call_id: site.fact_id().clone(),
+                call_id: site.id.clone(),
                 declaration_id: declaration.fact_id().clone(),
                 binding: NavigationBinding::Analyzer {
                     producer: PYREFLY_PRODUCER.to_owned(),
@@ -248,7 +236,7 @@ pub(super) fn collect<'a>(
         let outside = external.contains(&occurrence.symbol);
         if let Some(reference) = attributes.get(&key) {
             if let Some(name) = occurrence.symbol.qualified_name() {
-                links.add(reference.fact_id(), name, false);
+                links.add(&reference.id, name, false);
             }
         }
         if !written_calls.contains(&key) {
@@ -256,28 +244,25 @@ pub(super) fn collect<'a>(
         }
         let declarations = targets.get(&occurrence.symbol);
         let site = calls.by_callee.get(&key).copied();
-        let call = site.flatten().and_then(|row| match row.payload() {
-            CallFact::Calls(call) => Some((row, call)),
-            _ => None,
-        });
+        let call = site.flatten();
         // A null caller is a body that the inventory of this run does not hold.
-        let hidden = call.map_or(site.is_none(), |(_, call)| {
-            call.source_definition_id == Nullable::Null
+        let hidden = call.map_or(site.is_none(), |call| {
+            call.data.source_definition_id == Nullable::Null
         });
         if declarations.is_some_and(|rows| hidden || rows.iter().any(Option::is_none)) {
             unrecorded.push((module.rel.as_str(), occurrence.line + 1, key.1));
         }
-        let Some((site, call)) = call else {
+        let Some(site) = call else {
             continue;
         };
         let undeclared = declarations.map_or(occurrence.symbol.is_callable(), |rows| {
             rows.iter().any(Option::is_none)
         });
         if undeclared {
-            links.add_symbol(site.fact_id(), occurrence.symbol, &module.name, outside);
+            links.add_symbol(&site.id, occurrence.symbol, &module.name, outside);
         }
         for declaration in declarations.into_iter().flatten().flatten() {
-            if !links.link((site, call), declaration, written, hidden) {
+            if !links.link(site, declaration, written, hidden) {
                 limits.push(format!(
                     "{}:{}: Pyrefly and the written binding name different declarations",
                     module.rel,
@@ -288,8 +273,8 @@ pub(super) fn collect<'a>(
     }
     for key in receivers::open_members(&documents, &external) {
         let call = calls.by_callee.get(&key).copied().flatten();
-        let sites = call.map(Record::fact_id).into_iter();
-        for site in sites.chain(attributes.get(&key).map(|row| row.fact_id())) {
+        let sites = call.map(|site| &site.id).into_iter();
+        for site in sites.chain(attributes.get(&key).map(|row| &row.id)) {
             if let Some(target) = links.targets.get_mut(site) {
                 target.open = true;
             }

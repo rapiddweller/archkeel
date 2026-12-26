@@ -14,7 +14,9 @@ use archkeel_facts::ids::ModuleName;
 use archkeel_facts::pyminor::PyMinor;
 use archkeel_facts::request::PythonRequest;
 use archkeel_facts::sections::SignalFact;
-use archkeel_facts::{ConstructFact, GapFact, ImportFact, Record, SymbolFact};
+use archkeel_facts::{
+    CallFact, ConstructFact, GapFact, ImportFact, Record, ReferenceFact, SymbolFact,
+};
 use archkeel_source::SourceTree;
 use binders::Binders;
 use bound::Bound;
@@ -92,8 +94,8 @@ pub(crate) struct Survey {
     pub ambiguous: HashSet<String>,
     pub parsed: Vec<Input>,
     pub symbols: Vec<Record<SymbolFact>>,
-    pub calls: Vec<Record<archkeel_facts::CallFact>>,
-    pub references: Vec<Record<archkeel_facts::ReferenceFact>>,
+    pub calls: Vec<Record<CallFact>>,
+    pub references: Vec<Record<ReferenceFact>>,
     pub direct_calls: Vec<archkeel_facts::envelope::DirectCall>,
     pub source_call_candidates: Vec<archkeel_facts::envelope::SourceCallCandidate>,
     pub source_call_coverage: CollectionState,
@@ -447,10 +449,20 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
             .flatten()
             .collect(),
         symbols: symbols.records,
-        calls: symbols.sites.calls,
+        calls: symbols
+            .sites
+            .calls
+            .into_iter()
+            .map(|site| site.record(CallFact::Calls))
+            .collect(),
         process_launches: symbols.sites.launches,
         http_get_routes,
-        references: symbols.sites.references,
+        references: symbols
+            .sites
+            .references
+            .into_iter()
+            .map(|site| site.record(ReferenceFact::References))
+            .collect(),
         direct_calls: symbols.sites.direct,
         signals: constructs.signals,
         construct_capabilities: constructs.support.reply(),

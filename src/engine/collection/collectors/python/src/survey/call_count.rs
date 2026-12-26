@@ -10,7 +10,7 @@ use archkeel_facts::envelope::Target;
 use archkeel_facts::measures::FileMeasures;
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::Status;
-use archkeel_facts::{CallFact, FactData, ImportFact, Record, SymbolFact};
+use archkeel_facts::{FactData, ImportFact, Record, SymbolFact};
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Decorator, Expr};
 
@@ -136,14 +136,8 @@ impl<'a> Visitor<'a> for Calls<'_> {
             let proof = site
                 .copied()
                 .flatten()
-                .and_then(|site| match site.payload() {
-                    CallFact::Calls(data)
-                        if data.status == Status::Resolved && !data.targets.is_empty() =>
-                    {
-                        Some(data)
-                    }
-                    _ => None,
-                });
+                .map(|site| &site.data)
+                .filter(|data| data.status == Status::Resolved && !data.targets.is_empty());
             let withheld = matches!(site, Some(None));
             let imported = match &*call.func {
                 Expr::Name(name) => self.import(name.id.as_str(), None),

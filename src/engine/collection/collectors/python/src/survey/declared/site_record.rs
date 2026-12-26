@@ -40,12 +40,34 @@ pub(super) fn result_binding(
     }
 }
 
-pub(super) fn record<D>(
+/// A written call or read. It becomes a record when its target is known.
+pub(in crate::survey) struct Site<D> {
+    pub id: FactId,
+    pub evidence: EvidenceId,
+    pub data: D,
+    title: String,
+    subjects: Vec<String>,
+}
+
+impl<D> Site<D> {
+    pub(in crate::survey) fn record<F>(self, fact: impl FnOnce(D) -> F) -> Record<F> {
+        Record::fact(
+            self.id,
+            Area::Source,
+            self.title,
+            self.subjects,
+            vec![self.evidence],
+            fact(self.data),
+        )
+    }
+}
+
+pub(super) fn written_site<D>(
     reader: &mut Reader<'_, '_>,
     (source_id, qualname): (&str, &str),
     node: &impl Ranged,
     (title, data): (String, D),
-) -> Record<D> {
+) -> Site<D> {
     let module = reader.module;
     // The span, not the start: `f()()` and `f()` start at the same place.
     let (start, end) = (node.start().to_usize(), node.end().to_usize());
@@ -61,12 +83,11 @@ pub(super) fn record<D>(
     let mut subjects = vec![qualname.to_owned(), module.name.clone()];
     subjects.sort();
     subjects.dedup();
-    Record::fact(
-        FactId::new(id),
-        Area::Source,
+    Site {
+        id: FactId::new(id),
+        evidence: EvidenceId::new(reader.evidence(node)),
+        data,
         title,
         subjects,
-        vec![EvidenceId::new(reader.evidence(node))],
-        data,
-    )
+    }
 }

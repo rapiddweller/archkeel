@@ -10,13 +10,12 @@ use archkeel_facts::data::CallData;
 use archkeel_facts::ids::ModuleName;
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::Status;
-use archkeel_facts::CallFact;
 use ruff_text_size::TextRange;
 
 use super::super::found::{callee_range, written_name, CodeBodies, Sites};
 use super::super::reader::Reader;
 use super::super::scope::Uses;
-use super::site_record::record;
+use super::site_record::written_site;
 
 pub(super) fn collect(
     reader: &mut Reader<'_, '_>,
@@ -39,11 +38,11 @@ pub(super) fn collect(
         );
         data.source_definition_id = Nullable::Null;
         data.open_name = written_name(call);
-        let row = record(
+        let row = written_site(
             reader,
             (&module.name, &module.name),
             call,
-            (expression, CallFact::Calls(data)),
+            (expression, data),
         );
         sites.record_call(&module.rel, call, row, false);
     }
