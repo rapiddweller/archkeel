@@ -98,16 +98,19 @@ fn plant_with(
     frame(&request(&root)).0
 }
 
-/// The core looks for Pyrefly beside its executable. Cargo puts a test executable into `deps`.
+/// The core looks for Pyrefly beside its executable. Cargo puts a test executable deeper.
 #[cfg(unix)]
 fn stage_pyrefly() {
     static STAGED: std::sync::Once = std::sync::Once::new();
     STAGED.call_once(|| {
         let exe = std::env::current_exe().unwrap();
-        let deps = exe.parent().unwrap();
-        let link = deps.join("pyrefly");
+        let mut above = exe.ancestors().skip(1).map(|dir| dir.join("pyrefly"));
+        let link = above.next().unwrap();
         if !link.is_file() {
-            std::os::unix::fs::symlink(deps.parent().unwrap().join("pyrefly"), link).unwrap();
+            let source = above
+                .find(|path| path.is_file())
+                .expect("make python-resolver-debug");
+            std::os::unix::fs::symlink(source, link).unwrap();
         }
     });
 }
