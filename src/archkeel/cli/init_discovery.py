@@ -57,7 +57,8 @@ from ..explorer.draft.plan import (
     valid_id,
 )
 from ..explorer.draft.write import write_draft
-from .init_areas import Layout, UnsupportedRootCargo
+from .init_areas import Layout
+from .init_cargo import UnsupportedRootCargo
 from .init_draft import DOCUMENT, File, _detect, write_missing
 
 NODE = CONTRACT_FILE

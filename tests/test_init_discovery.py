@@ -26,7 +26,8 @@ from init_discovery_store import (
 )
 from test_explorer_identity import _store
 
-from archkeel.cli.init_areas import NothingToDraft, _rust_layout
+from archkeel.cli.init_areas import NothingToDraft
+from archkeel.cli.init_cargo import _rust_layout
 from archkeel.cli.init_discovery import (
     NODE,
     SIDECAR,
