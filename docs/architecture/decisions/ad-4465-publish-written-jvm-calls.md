@@ -22,7 +22,8 @@ This is evidence acquisition ([AD-4406](ad-4406-measure-deeply-govern-structural
   resolver settings of Python and Rust. Java and Kotlin now take the same value.
   A check and the Discovery Base have no call consumer and do not pay
   ([AD-4454](ad-4454-budget-evidence-collection-by-consumer-and-cost.md), B).
-- `code_search` with `scope="calls"` always waits for the code index (PR #3017).
+- A search for JVM calls waits for the code index. [AD-4479](ad-4479-answer-a-written-call-search-while-the-code-index-builds.md)
+  allows written calls, target not checked, only when the project scan store holds matching calls.
   Views that read only the Base show no Java or Kotlin call.
 
 Rejected: the inventory derives the caller from source extents. Each parser would have to

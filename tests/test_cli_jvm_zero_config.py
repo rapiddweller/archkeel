@@ -362,7 +362,7 @@ def test_code_search_finds_test_definitions_and_test_callers(
         assert {item["path"] for item in tests} == {test_file}, tests
         assert any(item["name"].endswith(".checks") for item in tests), tests
         assert all(item["is_test"] is True for item in tests), tests
-        callers = api.code_search("total", scope="calls")["items"]
+        callers = api.code_search("total", scope="calls", answer="complete")["items"]
         assert test_file in {item["path"] for item in callers}, callers
 
 

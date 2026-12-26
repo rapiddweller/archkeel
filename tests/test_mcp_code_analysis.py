@@ -49,7 +49,12 @@ def test_code_stdio(tmp_path: Path, release_core: Path) -> None:
             calls = (
                 await client.call_tool(
                     "code_search",
-                    {"text": "calculate", "scope": "calls", "file": "tests/test_logic.py"},
+                    {
+                        "text": "calculate",
+                        "scope": "calls",
+                        "file": "tests/test_logic.py",
+                        "answer": "complete",
+                    },
                 )
             ).structured_content
             (site,) = calls["items"]
@@ -340,7 +345,7 @@ def test_compiler_binding_requires_current_configuration(
     with ExitStack() as lease:
         api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
         for text in ("x.run", "local", "make"):
-            lookup = api.code_search(text, scope="calls")
+            lookup = api.code_search(text, scope="calls", answer="complete")
             assert lookup["coverage"]["source_candidates"] == 3
             assert lookup["coverage"]["statically_resolved_calls"] == 3
             assert lookup["coverage"]["unlinked_calls"] == 0
@@ -449,7 +454,8 @@ def test_compiler_selects_siblings_and_git_tests(
         if allow_js:
             expected.add("tests/js.test.js")
         assert {v["path"] for v in api.code_search("", scope="tests")["items"]} == expected
-        assert {v["path"] for v in api.code_search("entry", scope="calls")["items"]} == expected
+        calls = api.code_search("entry", scope="calls", answer="complete")
+        assert {v["path"] for v in calls["items"]} == expected
 
 
 def test_compiler_gap_is_stable_across_git_copies(tmp_path: Path, release_core: Path) -> None:

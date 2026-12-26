@@ -113,7 +113,8 @@ Serena references and CBM caller names give no equivalent whole-project denomina
 
 ### Why calls lack a link
 
-For each source file, read every page of `code_search(scope="calls", text="", file=PATH)`.
+For each source file, read every page of `code_search(scope="calls", text="", file=PATH, answer="complete")`.
+On versions before the `answer` option, omit it.
 The number of unlinked rows matched the inventory for each source directory. The table shows the
 most frequent reported reason. A reason describes a limit of the scan. It cannot establish that a
 different tool found the target.
@@ -187,6 +188,7 @@ This sample measures process lifetimes. It does not isolate database writes or C
 1. On macOS 27.2 arm64, install `archkeel-5.0.0.dev137+gac8836bdc-py3-none-macosx_11_0_arm64.whl` with the `mcp` extra in a fresh Python 3.11.12 environment.
    Use separate clean checkouts at the commits in the JSON file. Block project builds. Allow Cargo metadata.
 2. Run `archkeel-mcp --root PATH --code`. Use `code_search` with the short target name and select the file and line.
+   On versions with the `answer` option, set it to `complete` to get a snapshot.
    Request `call_paths` with the returned symbol and snapshot, direction `in` and depth 1.
    Read all pages of `check_index_coverage(scopes=["."])`. Sum file call counts and check unlinked totals
    against the snapshot. Check that static targets plus unlinked calls equal the recorded total.

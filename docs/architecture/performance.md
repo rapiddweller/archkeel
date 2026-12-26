@@ -16,8 +16,8 @@ to the answer. The bench takes no other time of its own.
 never replaces it. `last` is the last finished scan: the code-index scan of the first code
 query. A first definition answer does not wait for that scan, so the bench reads `last` only
 after `session_info.code_index.state` has left `building`. When the first code query reuses the
-index, `last` equals `start`. "First caller" waits for the complete code index: a `calls` search
-always waits.
+index, `last` equals `start`. "First call search" measures the default call search. It can return
+written calls, target not checked, while the Code index builds (AD-4479). A miss waits for Code.
 
 ```mermaid
 sequenceDiagram
@@ -30,7 +30,7 @@ sequenceDiagram
     end
     Note right of B: First definition
     B->>S: code_search {"text": name, "scope": "calls"}
-    Note right of B: First caller
+    Note right of B: First call search
     loop while scan_timings.running is set or code_index.state is "building"
         B->>S: session_info
     end
@@ -41,9 +41,9 @@ sequenceDiagram
 |---|---|
 | Initialize | the time to the answer of the MCP `initialize` request |
 | First definition | the time to the first answer of `code_search {"text": name}`, sent right after initialize. The answer must name the definition `name`, else the bench stops. The cell names the `index_state` of the answers: `building` is a first answer from the project scan store (AD-4463), `complete` is the code index. A commit before AD-4463 gives no state; its answer waited for the code index |
-| First caller | the time to the first answer of `code_search {"text": name, "scope": "calls"}` |
+| First call search | the time to the first answer of `code_search {"text": name, "scope": "calls"}`. While the index builds, this is written calls, target not checked |
 | Startup check (start) | `start.startup_check_seconds`: the one `check-identity` core run of the start |
-| Base scan (start) | `start.base_scan_seconds`: the Base layer of `scan --store`. The cell names the layer of the samples: `base_verification` or `base_discovery` (the ArchKeel repository starts with Discovery) |
+| Base scan (start) | `start.base_scan_seconds`: the Base layer of `scan --store`. The cell names the layer of the samples: `base_verification` or `base_discovery` |
 | Startup check (code query) | `last.startup_check_seconds`: `not run` since AD-4463 Part B, because the query checks the inputs before the build. An earlier commit shows two `check-identity` runs |
 | Base scan (code query) | `last.base_scan_seconds`: the Base layer of the code index, with its layer as above |
 | Code scan | `last.code_scan_seconds`: all phases of the Code layer |

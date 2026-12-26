@@ -111,7 +111,7 @@ def test_the_code_index_keeps_written_links_without_rust_analyzer(
     monkeypatch.setattr(current_store, "exchange", without_navigation)
     with ExitStack() as lease:
         api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
-        found = api.code_search("", file="src/lib.rs", scope="calls")
+        found = api.code_search("", file="src/lib.rs", scope="calls", answer="complete")
         calls = {row["expression"]: row for row in found["items"]}
         assert calls["helper"]["resolution"] == "resolved"
         assert calls["helper"]["callee"].startswith("definition:")

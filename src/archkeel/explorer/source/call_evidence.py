@@ -78,15 +78,16 @@ ALL_REL_EVIDENCE_CTE = (
     )
     + ")"
 )
-# Join before UNION ALL so SQLite can use each store's (relation_id, seq) key.
-_CALL_SITES = _visible_rows(
+_CALL_SITE_ROWS = (
     _RELATION_COLUMNS + ", sf.path, l.ref_id, l.line, l.end_line, l.col "
     "FROM {relation} r "
     "LEFT JOIN {relation}_evidence re ON re.relation_id=r.id AND re.seq=0 "
     "LEFT JOIN {store}.location l ON l.loc_id=re.loc_id "
-    "LEFT JOIN {store}.source_file sf ON sf.file_id=l.file_id",
-    key="r.id",
+    "LEFT JOIN {store}.source_file sf ON sf.file_id=l.file_id"
 )
+# Join before UNION ALL so SQLite can use each store's (relation_id, seq) key.
+_CALL_SITES = _visible_rows(_CALL_SITE_ROWS, key="r.id")
+_SCAN_CALL_SITES = _CALL_SITE_ROWS.format(store="main", relation="main.relation")
 
 
 def locations(body: Row, field: str) -> list[Row]:
@@ -247,12 +248,13 @@ class DefinitionPage(TypedDict):
     truncated: bool
 
 
-def read_calls(db: sqlite3.Connection, query: CallQuery) -> CallPage:
-    """Select the first evidence site of each indexed call."""
+def read_calls(db: sqlite3.Connection, query: CallQuery, *, code_layer: bool = True) -> CallPage:
+    """Select the first evidence site of each call. Base alone shows written sites only."""
     # A nullable condition prevents SQLite from using the path index for missing files.
     file_filter = "AND r.path=:file " if query.file is not None else ""
+    sites = _CALL_SITES if code_layer else _SCAN_CALL_SITES
     rows = db.execute(
-        f"WITH sites AS ({_CALL_SITES}) "
+        f"WITH sites AS ({sites}) "
         "SELECT r.id, json_extract(r.body,'$.expression') AS expression, r.kind, "
         "r.source AS caller, r.target AS callee, r.resolution, "
         "json_extract(r.body,'$.reason') AS reason, "
@@ -268,9 +270,11 @@ def read_calls(db: sqlite3.Connection, query: CallQuery) -> CallPage:
                 expression=expression,
                 kind=kind,
                 caller=caller,
-                callee=callee,
-                resolution=RelationResolution(resolution) if resolution is not None else None,
-                reason=reason,
+                callee=callee if code_layer else None,
+                resolution=RelationResolution(resolution)
+                if code_layer and resolution is not None
+                else None,
+                reason=reason if code_layer else "Target not checked.",
                 reference=reference,
                 path=path,
                 line=line,

@@ -47,7 +47,7 @@ class SearchScope(StrEnum):
 class SearchAnswer(StrEnum):
     """What a code_search caller gets."""
 
-    # A definition search with hits answers at once, also while the code index builds.
+    # Definition and written-call hits can answer while the code index builds.
     FIRST = "first"
     # The answer waits for the complete code index.
     COMPLETE = "complete"
@@ -165,13 +165,14 @@ class _CodeTools:
 
         Use empty text and a file for an outline in line order. A matching call
         expression alone does not establish a target. Check resolution and reason.
-        Each answer has index_state. With answer "first", a definition search with hits
-        answers while the code index builds: index_state "building", no snapshot, no total
-        and truncated null; test files and nested definitions can be missing. It waits for
-        a running query of this connection. A search without hits, answer "complete", and
-        scope "calls" and "tests" wait for the complete index ("complete"). Use "complete"
-        for a snapshot, a total or a full file outline. Each query checks
-        the inputs once, at freshness_checked_at; it does not show a later edit.
+        With answer "first", definitions and written calls, target not checked, can answer while
+        the code index builds. The answer has index_state "building", no snapshot and no total.
+        Calls in tests and nested definitions can be missing. Each early call row says
+        "Target not checked." Call results have truncated true when the query omits written hits,
+        or null while the full set is unknown. A search without hits, answer "complete", and
+        scope "tests" wait for index_state "complete". Use "complete" for checked callers,
+        a snapshot or a full file outline. Each new search checks the inputs once, at
+        freshness_checked_at.
         With "name_in_code_with_gaps" in gaps, no definition has exactly this name, but the
         name is in code with a collection gap: name_at in coverage.collection_gaps gives the
         place, and its reason what is not known there. It can be a definition, a use or
@@ -193,10 +194,11 @@ class _CodeTools:
 
         def run() -> Row:
             check = self.index.check()
-            if answer == SearchAnswer.FIRST and scope == SearchScope.DEFINITIONS:
-                early = self.index.first.answer(
-                    DefinitionQuery(text, file or None, code_layer=False), check
+            if answer == SearchAnswer.FIRST and scope != SearchScope.TESTS:
+                early_query = (
+                    DefinitionQuery(text, file or None, code_layer=False) if definitions else calls
                 )
+                early = self.index.first.answer(early_query, check)
                 if early is not None:
                     return early
             return self._live(check, search, explain if definitions else None)

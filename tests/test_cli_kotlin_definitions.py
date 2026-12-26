@@ -44,7 +44,7 @@ def test_code_search_finds_each_named_definition(
     with ExitStack() as lease:
         api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
         rows = api.code_search("shop.Order", limit=50)["items"]
-        calls = api.code_search("fallback", scope="calls")["items"]
+        calls = api.code_search("fallback", scope="calls", answer="complete")["items"]
         companion = api.code_search("Builder.Companion")["items"]
     found = {row["name"].removeprefix("shop.Order."): (row["kind"], row["line"]) for row in rows}
     assert found == {

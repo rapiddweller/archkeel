@@ -43,7 +43,7 @@ def test_code_search_finds_each_named_definition(
         api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
         rows = api.code_search("Connection", limit=50)["items"]
         found = {(row["name"].split(".Order.", 1)[1], row["line"]) for row in rows}
-        calls = api.code_search("", scope="calls")["items"]
+        calls = api.code_search("", scope="calls", answer="complete")["items"]
     constructors = {row["id"] for row in rows if row["name"].endswith(("Failure", "Header.Header"))}
     assert {name for name, _ in found} == {
         "Connection",
