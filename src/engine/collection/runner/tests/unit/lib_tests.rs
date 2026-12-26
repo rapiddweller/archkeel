@@ -63,7 +63,7 @@ fn a_git_warning_is_admitted_as_a_source_coverage_gap() {
     .unwrap();
     commit(&root);
     let ignore = root.join("src/shop/.gitignore");
-    fs::write(&ignore, "").unwrap();
+    fs::write(&ignore, "!extra.py\n").unwrap();
     fs::set_permissions(&ignore, fs::Permissions::from_mode(0o000)).unwrap();
     if fs::read(&ignore).is_ok() {
         return;
@@ -75,7 +75,10 @@ fn a_git_warning_is_admitted_as_a_source_coverage_gap() {
         git_head: None,
         dirty: None,
     };
-    let scanned = scan(&identity, 1 << 26);
+    let directories = crate::ContractFiles::directory(&identity, 1 << 26, None).unwrap();
+    let scanned = LanguagePrepared::prepare(&identity, &directories, None, None, true)
+        .unwrap()
+        .collect(None, true);
     fs::set_permissions(&ignore, fs::Permissions::from_mode(0o644)).unwrap();
 
     let scanned = scanned.unwrap();
