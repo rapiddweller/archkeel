@@ -247,23 +247,19 @@ pub(super) fn no_annotation_hooks(members: &Bound) -> bool {
     HOOKS.iter().all(|name| members.unbound(name))
 }
 
-/// The last class statement for each name in this namespace, in source order.
+/// Each class statement of this namespace, in source order.
 pub(super) fn written_classes(body: &[Stmt]) -> Vec<&StmtClassDef> {
-    let mut walk = WrittenClasses(HashMap::new());
+    let mut walk = WrittenClasses(Vec::new());
     walk.visit_body(body);
-    let mut classes: Vec<_> = walk.0.into_values().collect();
-    classes.sort_unstable_by_key(|node| node.start());
-    classes
+    walk.0
 }
 
-struct WrittenClasses<'a>(HashMap<&'a str, &'a StmtClassDef>);
+struct WrittenClasses<'a>(Vec<&'a StmtClassDef>);
 
 impl<'a> StatementVisitor<'a> for WrittenClasses<'a> {
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
         match stmt {
-            Stmt::ClassDef(node) => {
-                self.0.insert(node.name.as_str(), node);
-            }
+            Stmt::ClassDef(node) => self.0.push(node),
             Stmt::FunctionDef(_) => {}
             _ => statement_visitor::walk_stmt(self, stmt),
         }

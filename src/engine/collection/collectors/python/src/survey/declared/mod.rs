@@ -141,7 +141,13 @@ impl<'m> Writer<'m, '_> {
                     (&local, self.project),
                 );
                 let (frame, kind) = self.class(node, &reading, None)?;
-                local.insert(node.name.as_str().to_owned(), kind);
+                // Only a sole binder proves which class a later base or literal names.
+                let name = node.name.as_str();
+                local.extend(
+                    bound
+                        .sole(name, node.start())
+                        .then(|| (name.to_owned(), kind)),
+                );
                 pending.push(frame);
             }
             match statement {
@@ -268,8 +274,14 @@ impl<'m> Writer<'m, '_> {
             members::attributes(&mut self.scan, node, &bound, class_kind, self.postponed)?;
         let test_class =
             self.tests.is_some() && owner.is_none() && pytest::test_class(node, &bound);
-        let stable_owner = self.stores.is_some_and(|stores| {
-            stores.stable_owner(node.name.as_str())
+        // Another statement that binds the name can replace the class and its members (#3207).
+        let unique = reading
+            .enclosing
+            .unwrap_or(self.bound)
+            .sole(name, node.start());
+        let stores = self.stores.filter(|_| unique);
+        let stable_owner = stores.is_some_and(|stores| {
+            stores.stable_owner(name)
                 && ((node.decorator_list.is_empty()
                     && node.bases().is_empty()
                     && node.keywords().is_empty()
@@ -281,9 +293,7 @@ impl<'m> Writer<'m, '_> {
         }
         let methods = self.methods(node, &bound, (&qualname, &id), test_class, stable_owner);
         let closed = (stable_owner || self.project.enum_owners.contains(&qualname))
-            && self
-                .stores
-                .is_some_and(|stores| stores.closed_inventory(name))
+            && stores.is_some_and(|stores| stores.closed_inventory(name))
             && members::closed(node, &attributes, methods.len(), self.postponed);
         if !attributes.annotations.is_empty() {
             self.fields.push(found::ClassFields {
@@ -294,7 +304,7 @@ impl<'m> Writer<'m, '_> {
         }
         let parent = owner.map(|frame| (frame.qualname.as_str(), frame.id.as_str()));
         let mut header = self.header(name, holder, parent);
-        header.unique = reading.enclosing.unwrap_or(self.bound).sole(name, node.start());
+        header.unique = unique;
         let word = match class_kind {
             Kind::Plain => ClassKind::Class,
             Kind::Protocol => ClassKind::Protocol,

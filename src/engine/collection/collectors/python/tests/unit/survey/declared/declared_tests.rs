@@ -60,6 +60,43 @@ fn a_class_with_type_parameters_keeps_its_written_members() {
 }
 
 #[test]
+fn each_written_class_has_a_record_and_only_a_sole_binder_is_unique() {
+    let cases = [
+        ("class A(metaclass=M): pass\n", vec![true]),
+        ("if x:\n    class A: pass\n", vec![false]),
+        (
+            "if x:\n    class A: pass\nelse:\n    class A: pass\n",
+            vec![false; 2],
+        ),
+        ("class A: pass\nA = 0\n", vec![false]),
+        ("from b import *\nclass A: pass\n", vec![false]),
+        ("def f():\n    class A: pass\n", vec![]),
+    ];
+    for (text, expected) in cases {
+        let unique: Vec<bool> = declared(text, 12)
+            .iter()
+            .filter_map(|record| match record.payload() {
+                SymbolFact::Class(data) => Some(data.source_binding_unique),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(unique, expected, "{text}");
+    }
+}
+
+#[test]
+fn a_class_without_a_sole_binder_proves_no_base() {
+    let text = "if x:\n    class A: pass\nelse:\n    class A: pass\nclass B(A): pass\n";
+    let found = declared(text, 12);
+    assert!(
+        found
+            .iter()
+            .any(|record| matches!(record.payload(), SymbolFact::Class(data)
+            if data.name == "B" && data.class_kind.is_none() && data.base_declarations.is_empty()))
+    );
+}
+
+#[test]
 fn a_function_with_type_parameters_is_written_with_its_signature_text() {
     let found = declared("def f[T](a: T) -> T:\n    return a\n", 12);
     assert_eq!(names(&found), ["app.probe.f"]);

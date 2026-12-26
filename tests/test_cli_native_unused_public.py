@@ -24,6 +24,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from contract_projects import project
+from contract_projects import rule as project_rule
 from contract_tree import node, provides, write_tree
 from core_support import run
 from corpus_support import commit_tree
@@ -31,6 +33,7 @@ from discovery_support import discover
 from rust_repository import APP as APP_MANIFEST
 from rust_repository import component, repository, rule, statuses, validate
 from rustc_dev_support import needs_rustc_dev
+from test_cli_core_only_scan import command
 from test_cli_native_rust_interface import _rustc_accepts
 
 from archkeel.cli import core_only
@@ -276,3 +279,38 @@ def test_stated_external_users_without_approval_do_not_make_a_pass(
     assert frame["rules"]["UNUSED"][1] == "UNKNOWN", frame.get("explained")
     assert "UNUSED" not in frame.get("premises", {})
     assert "external_user has no approved decision" in frame["explained"]["UNUSED"]
+
+
+@pytest.mark.parametrize(
+    "shape",
+    [
+        "class Shape:\n    pass\n",
+        "class _Meta(type):\n    pass\n\n\nclass Shape(metaclass=_Meta):\n    pass\n",
+        "import os\n\nif os.name:\n    class Shape:\n        pass\n",
+        "class Shape:\n    pass\n\n\nclass Shape:\n    pass\n",
+    ],
+    ids=["plain", "metaclass", "if", "written twice"],
+)
+@pytest.mark.parametrize(("used", "status"), [(False, "FAIL"), (True, "PASS")])
+def test_each_written_class_of_a_public_module_needs_a_user(
+    release_core: Path, tmp_path: Path, shape: str, used: bool, status: str
+) -> None:
+    """#3207: the collector omitted a class with a metaclass, so its missing user was not seen."""
+    names = "Shape, used" if used else "used"
+    root = project(
+        tmp_path,
+        "python",
+        {
+            "src/app/__init__.py": "",
+            "src/app/lib/__init__.py": shape + "\n\ndef used() -> int:\n    return 1\n",
+            "src/app/client/__init__.py": f"from app.lib import {names}\n\nX = ({names},)\n",
+        },
+        rules=[project_rule("UNUSED", "unused_public", source="app.lib")],
+        nodes={
+            "src/app/lib": node("lib", modules=["app.lib"]),
+            "src/app/client": node("client"),
+        },
+    )
+    result = json.loads(command(release_core, root, "--no-init", "--json").stdout)
+    assert result["frame"]["rules"]["UNUSED"][1] == status, result
+    assert set(_targets(result)) == (set() if used else {"app.lib:Shape"})

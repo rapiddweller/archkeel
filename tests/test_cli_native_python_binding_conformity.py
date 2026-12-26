@@ -91,39 +91,55 @@ def test_a_matching_binding_is_pass(tmp_path: Path, core_binary: Path) -> None:
 
 
 COUNT = "class Counter:\n    def count(self) -> int:\n        return 1\n"
+TEXT = "class Counter:\n    def count(self) -> str:\n        return ''\n"
+IF = "import os\nif os.getenv('ENABLE'):\n"
+
+
+def _either(first: str, second: str) -> str:
+    return IF + indent(first, "    ") + "else:\n" + indent(second, "    ")
 
 
 @pytest.mark.parametrize(
     ("source", "expected"),
     [
-        (
+        pytest.param(COUNT, "PASS", id="plain"),
+        pytest.param(TEXT, "FAIL", id="plain-breaks"),
+        pytest.param(COUNT.replace("Counter", "Other"), "FAIL", id="absent"),
+        pytest.param(
             "from abc import ABCMeta\n" + COUNT.replace("Counter:", "Counter(metaclass=ABCMeta):"),
-            {"PASS", "UNKNOWN"},
+            "UNKNOWN",
+            id="abcmeta",
         ),
-        (
+        pytest.param(
             "class Meta(type): pass\n" + COUNT.replace("Counter:", "Counter(metaclass=Meta):"),
-            {"PASS", "UNKNOWN"},
+            "UNKNOWN",
+            id="metaclass",
         ),
-        (
+        pytest.param(
             "from functools import total_ordering\n"
             + COUNT
             + "    def __lt__(self, other): return False\n\n"
             + "Counter = total_ordering(Counter)\n",
-            {"PASS", "UNKNOWN"},
+            "UNKNOWN",
+            id="rebound-by-call",
         ),
-        ("import os\nif os.getenv('ENABLE'):\n" + indent(COUNT, "    "), {"PASS", "UNKNOWN"}),
-        (
-            "try:\n    class Counter:\n        def count(self) -> int: return 1\n"
-            "except ImportError:\n    pass\n",
-            {"PASS", "UNKNOWN"},
+        pytest.param(COUNT + "Counter = 0\n", "UNKNOWN", id="rebound-to-value"),
+        pytest.param(IF + indent(COUNT, "    "), "UNKNOWN", id="if"),
+        pytest.param(
+            "try:\n" + indent(COUNT, "    ") + "except ImportError:\n    pass\n",
+            "UNKNOWN",
+            id="try",
         ),
-        (COUNT.replace("Counter", "Other"), {"FAIL"}),
-        (COUNT + "\nclass Counter:\n    pass\n", {"FAIL", "UNKNOWN"}),
+        pytest.param("from os import *\n" + COUNT, "UNKNOWN", id="star-import"),
+        # A later class that agrees must not hide a written class that breaks the signature.
+        pytest.param(_either(TEXT, COUNT), "UNKNOWN", id="first-branch-breaks"),
+        pytest.param(_either(COUNT, TEXT), "UNKNOWN", id="last-branch-breaks"),
+        pytest.param(TEXT + COUNT, "UNKNOWN", id="first-of-two-breaks"),
+        pytest.param(COUNT + "class Counter:\n    pass\n", "UNKNOWN", id="last-has-no-method"),
     ],
-    ids=["abcmeta", "metaclass", "rebound", "if", "try", "absent", "last-class-has-no-method"],
 )
-def test_class_conformity_reads_the_last_written_class(
-    tmp_path: Path, release_core: Path, source: str, expected: set[str]
+def test_a_written_class_without_a_proven_binding_is_unknown(
+    tmp_path: Path, release_core: Path, source: str, expected: str
 ) -> None:
     root = project(
         tmp_path,
@@ -152,4 +168,4 @@ def test_class_conformity_reads_the_last_written_class(
     )
     response = json.loads(command(release_core, root, "--no-init", "--json").stdout)
     assert response["outcome"] == "verdict", response
-    assert response["frame"]["rules"]["SIG"][1] in expected, response
+    assert response["frame"]["rules"]["SIG"][1] == expected, response
