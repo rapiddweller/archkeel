@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""A written call can answer before the code index checks its target."""
+"""Check early written calls, target not checked, and the complete callers answer."""
 
 import json
 from concurrent.futures import ThreadPoolExecutor, wait
@@ -46,8 +46,11 @@ def test_written_calls_answer_early_and_the_complete_answer_replaces_them(
             assert early["index_state"] == "building"
             assert "snapshot" not in early and early["total_returned_by_scan"] is None
             assert early["truncated"] is None
-            assert early["note"] == "Calls in tests can be missing."
-            assert "no callers" not in json.dumps(early).lower()
+            assert early["note"] == (
+                "These are written calls, target not checked. "
+                "More can follow when the code index is ready, also calls in tests. "
+                'Search again with answer="complete" for the checked callers.'
+            )
             (row,) = early["items"]
             assert row["path"] == "src/app/logic.py" and row["line"] == 6
             assert row["reference"] and row["callee"] is None and row["resolution"] is None

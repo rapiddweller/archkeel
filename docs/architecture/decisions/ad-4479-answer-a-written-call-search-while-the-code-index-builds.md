@@ -1,4 +1,4 @@
-# AD-4479 Answer a written call search while the code index builds
+# AD-4479 Return written calls, target not checked, while the code index builds
 
 **Status.** Accepted. The owner approved the behavior on 26 December 2026.
 Amends the call search in [AD-4463](ad-4463-answer-a-definition-search-while-the-code-index-builds.md).
@@ -10,10 +10,13 @@ SQLAlchemy. The first call searches answered at 47 s and 58 s. The project scan 
 
 ## Decision
 
-- `code_search(scope="calls", answer="first")` can return written hits from the current project scan store.
-  It uses the definition search's input check, store lease and background Code build.
-- Each early row keeps its written expression, caller and evidence location. The `callee` and `resolution`
-  fields are null and `reason` is `Target not checked.` The response says calls in tests can be missing.
+- `code_search(scope="calls", answer="first")` can return written calls, target not checked, from the
+  current project scan store. It uses the definition search's input check, store lease and background
+  Code build.
+- Each early row keeps its written expression, enclosing definition and evidence location. The
+  `callee` and `resolution` fields are null and `reason` is `Target not checked.` More calls can
+  follow when the code index is ready, including calls in tests. Use `answer="complete"` for
+  checked callers.
 - The state is `building`, with no snapshot or total. A known query limit gives `truncated: true`.
   Otherwise it is null. A cursor continues the first page at its recorded freshness.
 - A new search checks the inputs again. A miss waits for Code, as does `answer="complete"`.
@@ -46,6 +49,6 @@ No contract entry changes. The path uses these existing `requires` entries:
   (`decided_by: agent`).
 - `shell-code` → `shell-source`: `inspection.read_calls` and `CallQuery` (`decided_by: agent`).
 
-`tests/test_mcp_provisional_calls.py` checks early and complete answers, edits, test-only calls,
-same-named methods, the query limit, and Kotlin's Code-only calls. Existing definition and input
-check tests cover the shared build and freshness path.
+`tests/test_mcp_provisional_calls.py` checks early written calls, target not checked, and complete
+answers. It covers edits, test-only calls, same-named methods, the query limit and Kotlin's
+Code-only calls. Existing definition and input check tests cover the shared build and freshness path.

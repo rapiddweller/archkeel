@@ -31,7 +31,7 @@ Value = float | Missing
 
 HEADER = (
     "| Date | Commit | Project | Mode | Load 1 min | Initialize (s) | First definition (s) "
-    "| First caller (s) | Startup check (start) (s) | Base scan (start) (s) "
+    "| First call search (s) | Startup check (start) (s) | Base scan (start) (s) "
     "| Startup check (code query) (s) | Base scan (code query) (s) | Code scan (s) "
     "| Peak memory (MB) | Index on disk (MB) |"
 )

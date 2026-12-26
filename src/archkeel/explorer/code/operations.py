@@ -165,13 +165,14 @@ class _CodeTools:
 
         Use empty text and a file for an outline in line order. A matching call
         expression alone does not establish a target. Check resolution and reason.
-        With answer "first", definition and written-call hits can answer while the code index
-        builds. The answer has index_state "building", no snapshot and no total. Test files and
-        nested definitions can be missing. An early call row says "Target not checked." Call
-        results have truncated true when the query omits written hits, or null while the full
-        set is unknown. A search without hits, answer "complete", and scope "tests" wait for
-        index_state "complete". Use "complete" for checked call targets, a snapshot or a full
-        file outline. Each new search checks the inputs once, at freshness_checked_at.
+        With answer "first", definitions and written calls, target not checked, can answer while
+        the code index builds. The answer has index_state "building", no snapshot and no total.
+        Calls in tests and nested definitions can be missing. Each early call row says
+        "Target not checked." Call results have truncated true when the query omits written hits,
+        or null while the full set is unknown. A search without hits, answer "complete", and
+        scope "tests" wait for index_state "complete". Use "complete" for checked callers,
+        a snapshot or a full file outline. Each new search checks the inputs once, at
+        freshness_checked_at.
         With "name_in_code_with_gaps" in gaps, no definition has exactly this name, but the
         name is in code with a collection gap: name_at in coverage.collection_gaps gives the
         place, and its reason what is not known there. It can be a definition, a use or

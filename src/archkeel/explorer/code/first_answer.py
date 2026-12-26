@@ -106,7 +106,14 @@ class _FirstAnswer:
             with open_snapshot(path) as db:
                 if isinstance(request, CallQuery):
                     calls = read_calls(db, request, code_layer=False)
-                    found: Row = {**calls, "note": "Calls in tests can be missing."}
+                    found: Row = {
+                        **calls,
+                        "note": (
+                            "These are written calls, target not checked. "
+                            "More can follow when the code index is ready, also calls in tests. "
+                            'Search again with answer="complete" for the checked callers.'
+                        ),
+                    }
                     truncated = True if calls["truncated"] else None
                 else:
                     found = {**read_definitions(db, request)}

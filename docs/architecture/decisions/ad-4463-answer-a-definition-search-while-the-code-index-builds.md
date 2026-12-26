@@ -35,7 +35,7 @@ files, nested definitions, calls and name resolution. It takes most of the time.
   The code index can change a call resolution, so an early call answer could be stronger than
   the complete one. All other code tools wait. Use `answer="complete"` for a snapshot, a total or
   a full file outline. [AD-4479](ad-4479-answer-a-written-call-search-while-the-code-index-builds.md)
-  amends the rule for calls.
+  amends the rule to allow written calls, target not checked.
 
 ### One build record
 

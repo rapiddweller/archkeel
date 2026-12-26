@@ -23,7 +23,7 @@ This is evidence acquisition ([AD-4406](ad-4406-measure-deeply-govern-structural
   A check and the Discovery Base have no call consumer and do not pay
   ([AD-4454](ad-4454-budget-evidence-collection-by-consumer-and-cost.md), B).
 - A search for JVM calls waits for the code index. [AD-4479](ad-4479-answer-a-written-call-search-while-the-code-index-builds.md)
-  allows an early hit only when the project scan store holds matching written calls.
+  allows written calls, target not checked, only when the project scan store holds matching calls.
   Views that read only the Base show no Java or Kotlin call.
 
 Rejected: the inventory derives the caller from source extents. Each parser would have to

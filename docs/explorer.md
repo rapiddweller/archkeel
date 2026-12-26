@@ -684,14 +684,14 @@ Use `scope="tests"` to search only test definitions, including supported
 pytest markers and methods of plain `Test*` classes. This counts definitions.
 Parameter sets and runtime registration can change the number of test cases.
 Use `scope="calls"` to inspect indexed expressions, their locations and
-unresolved reasons. With `answer="first"` (the default), a search with
-written hits can answer while the code index builds. Each early row says
+unresolved reasons. With `answer="first"` (the default), the search can return
+written calls, target not checked, while the code index builds. Each early row says
 `Target not checked.` The answer has `index_state="building"`, no snapshot
 or total, and calls in tests can be missing. `truncated` is `true` if the
 project scan query omits hits at its limit, or `null` if completeness is
 unknown. A miss waits for the complete index, as do searches in languages
 whose project scan store has no written calls. Use `answer="complete"` to
-wait for checked targets and a snapshot. See
+wait for checked callers and a snapshot. See
 [AD-4479](architecture/decisions/ad-4479-answer-a-written-call-search-while-the-code-index-builds.md).
 
 Python keeps non-local calls in function bodies for
