@@ -21,11 +21,11 @@ pub(super) fn unread_members(model: &Model, graph: &Graph) -> Option<String> {
     let why = if analysis.symbol_sites {
         model.profile_symbols(graph).err()?
     } else {
-        "the collector does not record them; review these reads by hand".to_owned()
+        "the collector does not record them".to_owned()
     };
     let language = analysis.language.display_name();
     Some(format!(
-        "the member reads of the {language} code were not checked: {why}"
+        "the member reads of the {language} code were not checked: {why}; review these reads by hand"
     ))
 }
 
