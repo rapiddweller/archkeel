@@ -23,7 +23,7 @@ pub(super) fn navigate(request: &Request, scope: ReadScope) -> (Reply, Collectio
 }
 
 #[cfg(unix)]
-fn stage_helper() {
+pub(super) fn stage_helper() {
     static STAGED: std::sync::Once = std::sync::Once::new();
     STAGED.call_once(|| {
         let exe = std::env::current_exe().unwrap();
