@@ -9,14 +9,14 @@ mod scip;
 
 use std::collections::{HashMap, HashSet};
 
-use archkeel_facts::envelope::SourceCallCandidate;
+use archkeel_facts::envelope::{Coverage, SourceCallCandidate};
 use archkeel_facts::nested::{NavigationBinding, NavigationTrust};
 use archkeel_facts::{CallFact, FactData, Record, SymbolFact};
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::Stmt;
 use ruff_text_size::Ranged;
 
-use self::scip::Occurrence;
+use self::scip::{Document, Index, Occurrence};
 use super::declared::found::CallIndex;
 use crate::claims::{WrittenBindings, PYREFLY_PRODUCER};
 use crate::module::definition::Def;
@@ -33,34 +33,19 @@ pub(super) fn collect<'a>(
     calls: &CallIndex<'_>,
     symbols: impl Iterator<Item = &'a Record<SymbolFact>>,
     written: &WrittenBindings<'_>,
-    limits: &mut Vec<String>,
+    coverage: &mut Coverage,
 ) -> Vec<SourceCallCandidate> {
     let index = match pending.and_then(Run::finish) {
         Ok(index) => index,
         Err(why) => {
-            limits.push(format!("Python call navigation: {why}"));
+            coverage
+                .source_call_limitations
+                .push(format!("Python call navigation: {why}"));
             return Vec::new();
         }
     };
-    let by_path: HashMap<_, _> = modules
-        .iter()
-        .map(|module| (module.rel.as_str(), module))
-        .collect();
-    let documents: Vec<_> = index
-        .documents()
-        .filter_map(|doc| Some((by_path.get(doc.path()).copied()?, doc)))
-        .collect();
-    let reported: HashSet<_> = documents
-        .iter()
-        .map(|(module, _)| module.rel.as_str())
-        .collect();
-    limits.extend(
-        modules
-            .iter()
-            .filter(|module| !reported.contains(module.rel.as_str()))
-            .map(|module| format!("{}: Pyrefly omitted the selected source file", module.rel)),
-    );
-
+    let documents = selected_documents(&index, modules, coverage);
+    let limits = &mut coverage.source_call_limitations;
     let declarations = declarations(modules, symbols);
     let mut targets: HashMap<_, Vec<_>> = HashMap::new();
     for (module, doc) in &documents {
@@ -135,6 +120,49 @@ pub(super) fn collect<'a>(
     limits.sort_unstable();
     limits.dedup();
     candidates
+}
+
+fn selected_documents<'index, 'source>(
+    index: &'index Index,
+    modules: &'source [Module],
+    coverage: &mut Coverage,
+) -> Vec<(&'source Module, Document<'index>)> {
+    let by_path: HashMap<_, _> = modules
+        .iter()
+        .map(|module| (module.rel.as_str(), module))
+        .collect();
+    let selected: Vec<_> = index
+        .documents()
+        .filter_map(|doc| Some((by_path.get(doc.path()).copied()?, doc)))
+        .collect();
+    let reported: HashSet<_> = selected
+        .iter()
+        .map(|(module, _)| module.rel.as_str())
+        .collect();
+    let empty: HashSet<_> = selected
+        .iter()
+        .filter_map(|(module, doc)| doc.is_empty().then_some(module.rel.as_str()))
+        .collect();
+    coverage.source_call_limitations.extend(
+        modules
+            .iter()
+            .filter(|module| !reported.contains(module.rel.as_str()))
+            .map(|module| format!("{}: Pyrefly omitted the selected source file", module.rel)),
+    );
+    for file in coverage
+        .measures
+        .iter()
+        .flatten()
+        .filter(|file| file.calls_total > 0)
+    {
+        if empty.contains(file.file.as_str()) {
+            coverage.source_call_limitations.push(format!(
+                "{}: Pyrefly reported no occurrences for written calls",
+                file.file
+            ));
+        }
+    }
+    selected
 }
 
 fn anchor<'a>(module: &'a Module, occurrence: &Occurrence<'_>) -> Option<(&'a str, usize, usize)> {

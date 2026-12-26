@@ -121,12 +121,18 @@ impl<'a> Uses<'a> {
 /// `TYPE_CHECKING` and `typing.TYPE_CHECKING`.
 pub(super) fn never(test: &Expr) -> bool {
     match test {
+        Expr::Name(node) => node.id.as_str() == "TYPE_CHECKING",
+        Expr::Attribute(node) => node.attr.as_str() == "TYPE_CHECKING",
+        _ => literal_false(test),
+    }
+}
+
+pub(super) fn literal_false(test: &Expr) -> bool {
+    match test {
         Expr::BooleanLiteral(node) => !node.value,
         Expr::NoneLiteral(_) => true,
         Expr::NumberLiteral(node) => is_zero(node),
         Expr::StringLiteral(node) => node.value.to_str().is_empty(),
-        Expr::Name(node) => node.id.as_str() == "TYPE_CHECKING",
-        Expr::Attribute(node) => node.attr.as_str() == "TYPE_CHECKING",
         _ => false,
     }
 }

@@ -35,26 +35,13 @@ pub(in crate::survey) fn start(prepared: &Prepared, modules: &[Module]) -> Resul
         "pyrefly"
     };
     let binary = directory.join(name);
-    // Cargo stores test executables under either `deps` or `build/<crate>/<hash>/out`.
-    let profile = if directory.ends_with("deps") {
-        directory.parent()
-    } else if directory.ends_with("out") {
-        directory
-            .ancestors()
-            .nth(3)
-            .filter(|path| path.ends_with("build"))
-            .and_then(Path::parent)
-    } else {
-        None
-    };
-    let binary = profile
-        .filter(|_| !binary.is_file())
-        .map_or(binary, |path| path.join(name));
+    #[cfg(test)]
+    let binary = test_binary(binary, directory, name);
     if !binary.is_file() {
         return Err("the packaged Pyrefly 1.5.3 executable is missing".to_owned());
     }
 
-    let directory = tempfile::tempdir().map_err(|why| why.to_string())?;
+    let directory = private_workspace().map_err(|why| why.to_string())?;
     let workspace = directory
         .path()
         .canonicalize()
@@ -118,6 +105,40 @@ pub(in crate::survey) fn start(prepared: &Prepared, modules: &[Module]) -> Resul
         child,
         deadline: Instant::now() + TIMEOUT,
     })
+}
+
+#[cfg(test)]
+fn test_binary(binary: std::path::PathBuf, directory: &Path, name: &str) -> std::path::PathBuf {
+    let profile = if directory.ends_with("deps") {
+        directory.parent()
+    } else if directory.ends_with("out") {
+        directory.ancestors().nth(4)
+    } else {
+        None
+    };
+    profile
+        .filter(|_| !binary.is_file())
+        .map_or(binary, |path| path.join(name))
+}
+
+fn private_workspace() -> std::io::Result<tempfile::TempDir> {
+    let mut builder = tempfile::Builder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        builder.permissions(fs::Permissions::from_mode(0o700));
+    }
+    builder.tempdir()
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn staged_workspace_is_private() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let directory = private_workspace().unwrap();
+    let mode = fs::metadata(directory.path()).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o700);
 }
 
 impl Run {

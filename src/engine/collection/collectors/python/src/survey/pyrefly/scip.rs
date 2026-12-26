@@ -5,12 +5,14 @@
 //! Decode SCIP navigation indexes. Collectors bind occurrences to their own source facts.
 
 use std::fs::File;
-use std::io::BufReader;
+use std::io::{BufRead, BufReader};
 use std::ops::Range;
 use std::path::Path;
 
 use protobuf::{CodedInputStream, Enum, Message};
 use scip::types::{self, occurrence::Typed_range, PositionEncoding, SymbolRole};
+
+use crate::claims::PYREFLY_PRODUCER;
 
 /// A report whose occurrences keep the encoding of their source document.
 pub(super) struct Index(types::Index);
@@ -44,10 +46,24 @@ impl Index {
         if file.metadata().map_err(|why| why.to_string())?.len() > 256 * 1024 * 1024 {
             return Err("the SCIP index exceeds 256 MiB".to_owned());
         }
-        let mut reader = BufReader::new(file);
-        let mut stream = CodedInputStream::from_buf_read(&mut reader);
+        Self::decode(&mut BufReader::new(file))
+    }
+
+    fn decode(reader: &mut dyn BufRead) -> Result<Self, String> {
+        let mut stream = CodedInputStream::from_buf_read(reader);
         let index = types::Index::parse_from(&mut stream).map_err(|why| why.to_string())?;
         stream.check_eof().map_err(|why| why.to_string())?;
+        let tool = index
+            .metadata
+            .as_ref()
+            .and_then(|metadata| metadata.tool_info.as_ref())
+            .ok_or("the SCIP index has no producer metadata")?;
+        if tool.name != "scip-pyrefly" || format!("pyrefly {}", tool.version) != PYREFLY_PRODUCER {
+            return Err(format!(
+                "expected a SCIP index from {PYREFLY_PRODUCER}; got {} {}",
+                tool.name, tool.version
+            ));
+        }
         Ok(Self(index))
     }
 
@@ -61,6 +77,10 @@ impl<'a> Document<'a> {
     /// Path relative to the index root.
     pub(super) fn path(&self) -> &'a str {
         &self.0.relative_path
+    }
+
+    pub(super) fn is_empty(&self) -> bool {
+        self.0.occurrences.is_empty()
     }
 
     /// Single-line occurrences with an explicit position encoding.
@@ -132,6 +152,29 @@ impl Occurrence<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rejects_a_tool_or_version_other_than_the_pinned_pyrefly() {
+        for (name, version, accepted) in [
+            ("scip-pyrefly", "1.5.3", true),
+            ("scip-pyrefly", "1.5.4", false),
+            ("another-tool", "1.5.3", false),
+        ] {
+            let index = types::Index {
+                metadata: protobuf::MessageField::some(types::Metadata {
+                    tool_info: protobuf::MessageField::some(types::ToolInfo {
+                        name: name.to_owned(),
+                        version: version.to_owned(),
+                        ..types::ToolInfo::default()
+                    }),
+                    ..types::Metadata::default()
+                }),
+                ..types::Index::default()
+            };
+            let encoded = index.write_to_bytes().unwrap();
+            assert_eq!(Index::decode(&mut encoded.as_slice()).is_ok(), accepted);
+        }
+    }
 
     #[test]
     fn keeps_an_import_and_converts_unicode_columns() {

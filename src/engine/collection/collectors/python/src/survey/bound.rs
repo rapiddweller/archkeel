@@ -27,6 +27,7 @@ use super::bound_kind::{value_kind, Kind};
 use crate::module::plain_name;
 
 pub(super) const OVERLOAD: &str = "overload";
+pub(super) type OverloadImports<'a> = HashMap<(&'a str, bool), TextSize>;
 
 /// One statement that binds a name at module scope.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -115,25 +116,19 @@ impl Bound {
 
     /// The written binding of each standard overload group, without a signature proof.
     pub(super) fn overloads<'a>(&self, body: &'a [Stmt]) -> HashMap<&'a str, bool> {
-        let decorators = self.overload_imports(body);
+        self.overloads_with_imports(body, &self.overload_imports(body))
+    }
+
+    pub(super) fn overloads_with_imports<'a>(
+        &self,
+        body: &'a [Stmt],
+        decorators: &OverloadImports<'_>,
+    ) -> HashMap<&'a str, bool> {
         if decorators.is_empty() {
             return HashMap::new();
         }
 
-        let signature = |node: &StmtFunctionDef| {
-            let Some(decorator) = node.decorator_list.first() else {
-                return false;
-            };
-            let name = match &decorator.expression {
-                Expr::Name(name) => Some((name.id.as_str(), false)),
-                Expr::Attribute(attr) if attr.attr.as_str() == OVERLOAD => {
-                    plain_name(&attr.value).map(|name| (name, true))
-                }
-                _ => None,
-            };
-            name.and_then(|key| decorators.get(&key))
-                .is_some_and(|start| *start < decorator.range().start())
-        };
+        let signature = |node: &StmtFunctionDef| overload_signature(node, decorators);
 
         body.chunk_by(|left, right| {
             matches!((left, right), (Stmt::FunctionDef(left), Stmt::FunctionDef(right))
@@ -163,7 +158,7 @@ impl Bound {
     }
 
     /// The sole direct imports that identify the standard decorator before its use.
-    fn overload_imports<'a>(&self, body: &'a [Stmt]) -> HashMap<(&'a str, bool), TextSize> {
+    pub(super) fn overload_imports<'a>(&self, body: &'a [Stmt]) -> OverloadImports<'a> {
         let mut found = HashMap::new();
         for stmt in body {
             let (aliases, imported, qualified) = match stmt {
@@ -206,6 +201,29 @@ impl Bound {
             .is_some_and(|sites| matches!(sites.as_slice(), [only] if only.start == start))
             && !self.globals.contains(name)
     }
+}
+
+pub(super) fn overload_target(
+    node: &StmtFunctionDef,
+    group: Option<&bool>,
+    decorators: &OverloadImports<'_>,
+) -> bool {
+    group.is_some_and(|complete| *complete || overload_signature(node, decorators))
+}
+
+fn overload_signature(node: &StmtFunctionDef, decorators: &OverloadImports<'_>) -> bool {
+    let Some(decorator) = node.decorator_list.first() else {
+        return false;
+    };
+    let name = match &decorator.expression {
+        Expr::Name(name) => Some((name.id.as_str(), false)),
+        Expr::Attribute(attr) if attr.attr.as_str() == OVERLOAD => {
+            plain_name(&attr.value).map(|name| (name, true))
+        }
+        _ => None,
+    };
+    name.and_then(|key| decorators.get(&key))
+        .is_some_and(|start| *start < decorator.range().start())
 }
 
 /// The statements of the module body that bind each name of a plain `from . import name`.

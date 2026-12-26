@@ -11,6 +11,8 @@ use archkeel_facts::FactData;
 use archkeel_source::ReadScope;
 
 pub(super) fn navigate(request: &Request, scope: ReadScope) -> (Reply, CollectionState) {
+    #[cfg(unix)]
+    stage_helper();
     let mut python = request.clone().python().unwrap();
     python.resolver.code_index = true;
     let (mut reply, state, limits) =
@@ -18,6 +20,29 @@ pub(super) fn navigate(request: &Request, scope: ReadScope) -> (Reply, Collectio
             .unwrap();
     reply.facts.coverage.source_call_limitations = limits;
     (reply, state)
+}
+
+#[cfg(unix)]
+fn stage_helper() {
+    static STAGED: std::sync::Once = std::sync::Once::new();
+    STAGED.call_once(|| {
+        let exe = std::env::current_exe().unwrap();
+        let directory = exe.parent().unwrap();
+        let helper = directory.join("pyrefly");
+        let profile = if directory.ends_with("deps") {
+            directory.parent()
+        } else if directory.ends_with("out") {
+            directory.ancestors().nth(4)
+        } else {
+            None
+        };
+        if let Some(profile) = profile.filter(|_| !helper.is_file()) {
+            let source = profile.join("pyrefly");
+            if let Err(error) = std::os::unix::fs::symlink(source, helper) {
+                assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists);
+            }
+        }
+    });
 }
 
 #[test]

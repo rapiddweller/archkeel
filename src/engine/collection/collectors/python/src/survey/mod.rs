@@ -369,6 +369,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         &mut evidence,
     );
     let source_call_candidates = pending_navigation.map_or_else(Vec::new, |pending| {
+        let unlinked = &symbols.code.unlinked;
         let symbols = symbols.records.iter().chain(&symbols.code.symbols);
         let written = crate::claims::WrittenBindings::new(
             symbols.clone().map(Record::payload),
@@ -378,9 +379,9 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
             pending,
             modules,
             &index,
-            symbols,
+            symbols.filter(|row| !unlinked.contains(row.fact_id())),
             &written,
-            &mut coverage.source_call_limitations,
+            &mut coverage,
         )
     });
     let http_get_routes = if prepared.navigation && read {

@@ -20,7 +20,7 @@ use ruff_python_ast::{Stmt, StmtClassDef, StmtFunctionDef};
 use ruff_text_size::Ranged;
 
 use super::binders::Binders;
-use super::bound::Bound;
+use super::bound::{overload_target, Bound, OverloadImports};
 use super::class_writes::{future_annotations, ClassWrites};
 use crate::declare::definition_id;
 use crate::module::definition::Def;
@@ -80,6 +80,9 @@ pub(crate) fn records<'m>(
         // Code reuses Base declarations. Plain tests must agree before marker analysis.
         tests: pytest::ModuleTests::of(module, bound, pytest),
         code: pytest.map(|_| found::CodeBodies::default()),
+        overload_imports: pytest
+            .map(|_| bound.overload_imports(&module.tree.body))
+            .unwrap_or_default(),
         out: Vec::new(),
         fields: Vec::new(),
         aliases: Vec::new(),
@@ -118,6 +121,7 @@ struct Writer<'m, 'b> {
     project: &'b Project,
     tests: Option<pytest::ModuleTests<'m>>,
     code: Option<found::CodeBodies>,
+    overload_imports: OverloadImports<'m>,
     out: Vec<Record<SymbolFact>>,
     sources: Vec<Source<'m>>,
     fields: Vec<found::ClassFields<'m>>,
@@ -129,6 +133,7 @@ impl<'m> Writer<'m, '_> {
         let module: &'m Module = self.scan.module;
         let body = &module.tree.body;
         let bound = self.bound;
+        let overloads = bound.overloads_with_imports(body, &self.overload_imports);
         let mut pending = Vec::new();
         // The classes of the module body with a record, by name.
         let mut local: HashMap<String, Local> = HashMap::new();
@@ -139,8 +144,10 @@ impl<'m> Writer<'m, '_> {
                     self.function(node);
                 }
                 Stmt::FunctionDef(node) if bound.repeated_callable(node.name.as_str()) => {
-                    self.decorated(node, None);
                     let name = node.name.as_str();
+                    let can_link =
+                        overload_target(node, overloads.get(name), &self.overload_imports);
+                    self.decorated(node, None, can_link);
                     let mut header = self.header(name, &module.name, None);
                     header.unique = false;
                     let data = archkeel_facts::data::ValueData::declared(header, None, None);
@@ -203,9 +210,9 @@ impl<'m> Writer<'m, '_> {
         Ok(())
     }
 
-    fn decorated(&mut self, node: &StmtFunctionDef, owner: Option<(&str, &str)>) {
+    fn decorated(&mut self, node: &StmtFunctionDef, owner: Option<(&str, &str)>, can_link: bool) {
         if let Some(code) = &mut self.code {
-            code.decorated(&mut self.scan, node, owner);
+            code.decorated(&mut self.scan, node, owner, can_link);
         }
     }
 
@@ -216,7 +223,7 @@ impl<'m> Writer<'m, '_> {
             .as_ref()
             .is_some_and(|tests| tests.function(node, None));
         if !node.decorator_list.is_empty() && (self.code.is_none() || !is_test) {
-            self.decorated(node, None);
+            self.decorated(node, None, true);
             return;
         }
         let holder = &self.scan.module.name;
@@ -402,19 +409,16 @@ impl<'m> Writer<'m, '_> {
         stable_owner: bool,
     ) -> Vec<(Record<SymbolFact>, String)> {
         let mut found = Vec::new();
+        let imports = self
+            .overload_imports
+            .iter()
+            .filter(|((name, _), _)| bound.unbound(name))
+            .map(|(key, start)| (*key, *start))
+            .collect();
+        let overloads = bound.overloads_with_imports(&node.body, &imports);
         for statement in &node.body {
-            if let Stmt::If(branch) = statement {
-                // Code can cite a conditional declaration without treating it as a bound method.
-                let bodies = std::iter::once(branch.body.as_slice()).chain(
-                    branch
-                        .elif_else_clauses
-                        .iter()
-                        .map(|clause| clause.body.as_slice()),
-                );
-                bodies
-                    .flatten()
-                    .filter_map(Stmt::as_function_def_stmt)
-                    .for_each(|function| self.decorated(function, Some((qualname, id))));
+            if let (Stmt::If(branch), Some(code)) = (statement, &mut self.code) {
+                code.conditional_methods(&mut self.scan, (qualname, id), branch, bound, &imports);
             }
             let Stmt::FunctionDef(function) = statement else {
                 continue;
@@ -424,9 +428,12 @@ impl<'m> Writer<'m, '_> {
                 continue;
             }
             let sole = bound.sole(name, statement.range().start());
-            // Each accessor of a property runs, but the name has no single binding (AD-520).
-            if !sole && members::property_accessors(&node.body, name, bound, self.binders) {
-                self.decorated(function, Some((qualname, id)));
+            if !sole
+                && self.code.is_some()
+                && (overload_target(function, overloads.get(name), &imports)
+                    || members::property_accessors(&node.body, name, bound, self.binders))
+            {
+                self.decorated(function, Some((qualname, id)), true);
             }
             if !sole {
                 continue;
@@ -438,7 +445,7 @@ impl<'m> Writer<'m, '_> {
                     .map(|_| MethodKind::Instance)
             };
             let Some(method) = members::method_kind(function, self.binders).or_else(marked) else {
-                self.decorated(function, Some((qualname, id)));
+                self.decorated(function, Some((qualname, id)), true);
                 continue;
             };
             // The constructor is its own kind: its signature has no return position (AD-550).
