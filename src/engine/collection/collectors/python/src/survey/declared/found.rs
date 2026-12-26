@@ -8,14 +8,11 @@ use std::collections::{HashMap, HashSet};
 
 use archkeel_facts::data::{CallData, ReferenceData};
 use archkeel_facts::envelope::{DirectCall, ProcessLaunch};
-use archkeel_facts::{FactData, Record, SymbolFact};
-use ruff_python_ast::{Expr, StmtFunctionDef};
-
-use ruff_python_ast::ExprCall;
-use ruff_text_size::{Ranged, TextRange};
-
 use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::vocab::Area;
+use archkeel_facts::{FactData, Record, SymbolFact};
+use ruff_python_ast::{Expr, ExprCall, StmtFunctionDef};
+use ruff_text_size::{Ranged, TextRange};
 
 /// A written call or read. It becomes a record when its target is known.
 pub(in crate::survey) struct Site<D> {
