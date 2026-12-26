@@ -120,7 +120,7 @@ def test_a_project_without_configuration_is_refused_without_writing(
     code, text = run(capsys, root, command, "--text")
     assert code == 2, text
     assert f"{command}: REFUSED -> exit 2" in text
-    assert "archkeel init" in text and "archkeel explore --discovery" in text
+    assert "archkeel init" in text and "archkeel studio --discovery" in text
     assert drafted(root) == set()
 
 
@@ -145,7 +145,7 @@ def test_the_legacy_no_init_flag_still_refuses_without_writing(
     assert code == 2 and drafted(root) == set()
     assert "REFUSED" in text
     assert "archkeel init" in text
-    assert "archkeel explore --discovery" in text
+    assert "archkeel studio --discovery" in text
 
 
 def test_report_refuses_without_output_in_the_real_cli(tmp_path: Path) -> None:
@@ -177,7 +177,7 @@ def test_report_refuses_without_output_in_the_real_cli(tmp_path: Path) -> None:
 @pytest.mark.parametrize("command", ["validate", "report"])
 def test_first_run_help_names_discovery(capsys: pytest.CaptureFixture[str], command: str) -> None:
     assert core_only.run([command, "--help"]) == 0
-    assert "archkeel explore --discovery" in capsys.readouterr().out
+    assert "archkeel studio --discovery" in capsys.readouterr().out
 
 
 @pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="needs a folder that is read-only")

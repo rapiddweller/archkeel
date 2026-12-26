@@ -353,7 +353,7 @@ def test_contractless_refusals_do_not_claim_discovery_needs_config(
     code_validate = core_only.run(["validate", "--root", str(empty), "--text"])
     text_validate = capsys.readouterr().out
     assert code_validate == 2, text_validate
-    assert "archkeel explore --discovery" in text_validate
+    assert "archkeel studio --discovery" in text_validate
     assert "Discovery needs a scan configuration" not in text_validate
     assert "--discovery --config" not in text_validate
 

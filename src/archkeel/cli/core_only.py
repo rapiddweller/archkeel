@@ -44,7 +44,7 @@ from .core_arguments import (
     parse,
 )
 from .core_delivery import _deliver, _Refusal
-from .core_help import help_for
+from .core_help import DISCOVERY_COMMAND, help_for
 from .core_init import _run_init
 from .core_text import _contract_files, header, refusal, render, summary
 from .core_verdict_view import Style, github_summary_path, terminal_style
@@ -231,13 +231,13 @@ def _decide(options: Options, mode: OutputMode) -> int:
     if no_toml and not contract.exists() and not contract.is_symlink():
         reason = _config_reason(options, project, f"No {project.config}")
         fix = (
-            "Run `archkeel init` to draft a contract, or `archkeel explore --discovery` "
+            f"Run `archkeel init` to draft a contract, or `{DISCOVERY_COMMAND}` "
             "to inspect the repository without a contract."
         )
         if (project.path / FOUR_X_CONTRACT).is_file():
             where = _where(options, project)
             reason = f"No {project.config}: the file does not exist in {where}. {FOUR_X_WORDS}"
-            fix = "Follow the guide, section 7, or run `archkeel explore --discovery` to inspect."
+            fix = f"Follow the guide, section 7, or run `{DISCOVERY_COMMAND}` to inspect."
         return _refused(
             options.command,
             RefusalKind.INVALID_INPUT,
