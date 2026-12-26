@@ -7,11 +7,11 @@
     "Map declaration spans to file modules, source locations and partial member inventories. Assemble a typed reply with input digests, provenance and coverage gaps.",
     "Link a written import to a unique matching file module. Keep other sites as gaps with their source locations.",
     "Select files by the extension of the typed syntax request and read them through Source (AD-4453).",
-    "Link a written call to the one declaration that its written names and argument count select: in a type around the call, in a project supertype that inherits it by its written modifiers, in a type that a single-type import, the same file or package, or the written type of the receiver variable names, or through one single static import. Keep every other call open (AD-4465)."
+    "Join the answers of a call resolver to the written calls and the published callables by exact source place. Keep every other call open with its reason (AD-4465)."
   ],
   "forbidden_responsibilities": [
     "Admitting evidence, verifying live inputs or deciding a rule.",
-    "Listing Git files, starting a process, parsing a language, searching namespaces or inferring the type of an expression."
+    "Listing Git files, starting a process, parsing a language, searching namespaces, resolving a call or inferring the type of an expression."
   ],
   "provides": [
     {
@@ -29,31 +29,19 @@
       "kind": "enumeration",
       "name": "Declaration",
       "binding": "native.archkeel_syntax_inventory:Declaration",
-      "values": ["Class", "Method", "Constructor", "Function", "Gap", "SymbolGap", "ModuleName", "Import", "ImportGap", "IncompleteNames", "ImplicitName", "HiddenName", "StaticImportOnDemand", "StaticImport", "Call"]
-    },
-    {
-      "kind": "enumeration",
-      "name": "CallForm",
-      "binding": "native.archkeel_syntax_inventory:CallForm",
-      "values": ["Bare", "This", "ThisConstructor", "Type", "Variable", "New", "Unread", "Other"]
+      "values": ["Class", "Method", "Constructor", "Function", "Gap", "SymbolGap", "ModuleName", "Import", "ImportGap", "IncompleteNames", "ImplicitName", "HiddenName", "ImportOnDemand", "TypeImport", "QualifiedType", "Call"]
     },
     {
       "kind": "record",
-      "name": "Parameters",
-      "binding": "native.archkeel_syntax_inventory:Parameters",
-      "fields": [{"name": "count", "type": "integer"}, {"name": "variable", "type": "bool"}]
+      "name": "CallAnswers",
+      "binding": "native.archkeel_syntax_inventory:CallAnswers",
+      "projection": []
     },
     {
       "kind": "record",
-      "name": "Modifiers",
-      "binding": "native.archkeel_syntax_inventory:Modifiers",
-      "fields": [{"name": "access", "type": "Access"}, {"name": "is_static", "type": "bool"}]
-    },
-    {
-      "kind": "enumeration",
-      "name": "Access",
-      "binding": "native.archkeel_syntax_inventory:Access",
-      "values": ["Private", "Package", "Protected", "Public"]
+      "name": "CallAnswer",
+      "binding": "native.archkeel_syntax_inventory:CallAnswer",
+      "projection": []
     }
   ],
   "requires": [
@@ -84,7 +72,7 @@
     },
     {
       "component": "native-facts",
-      "rationale": "Bind each part to its selected files and to the other inputs used to check declaration names. Report the limits of syntax evidence (AD-4461). Publish written calls without targets; the owner approved these rights for that change. List each file that the scope leaves out on purpose and mark the definitions of test sources (#3038).",
+      "rationale": "Bind each part to its selected files and to the other inputs used to check declaration names. Report the limits of syntax evidence (AD-4461). Publish written calls, and the targets and limits that a call resolver states (AD-4465). List each file that the scope leaves out on purpose and mark the definitions of test sources (#3038).",
       "decided_by": "agent",
       "through": ["evidence-identity.stable_id", "public.reply_version", "public.package_of"],
       "types": ["Provenance", "Status", "ClassKind"],
@@ -124,9 +112,10 @@
         {"type": "LimitSupport", "members": ["Unsupported"]},
         {"type": "ProfileLimits", "projection": true},
         {"type": "Reply", "members": ["facts"]},
-        {"type": "Facts", "members": ["profile_limits", "scope_premise", "excluded_sources", "source_call_candidates"]},
+        {"type": "Facts", "members": ["profile_limits", "scope_premise", "excluded_sources", "source_call_candidates", "coverage"]},
         {"type": "SourceCallCandidate", "projection": true},
-        {"type": "NavigationBinding", "members": ["Receiver", "Import", "WrittenName"]},
+        {"type": "Coverage", "members": ["source_call_limitations"]},
+        {"type": "NavigationBinding", "members": ["Analyzer"]},
         {"type": "NavigationTrust", "members": ["Linked"]},
         {"type": "Language", "members": ["imports"]},
         {"type": "ImportEvidence", "members": ["DirectModules"]},

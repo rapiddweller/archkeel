@@ -125,114 +125,47 @@ definition changes no verdict. `tests/test_cli_java_definitions.py` holds the co
 No rule for Kotlin reads a symbol or an import: Admission accepts only file limits.
 `tests/test_cli_kotlin_definitions.py` holds the checks.
 
-## Amendment: link a Java call by its written names
+## Amendment: java-analyzer names the target of a Java call
 
-**Status.** Proposal (#3098). The owner chose this order on 2026-12-25: first the written forms that
-need no new binding, no type inference, and several overloads stay open.
+**Status.** Accepted (#3213). The owner approved the dependency, its fork and both license exceptions
+on 26 December 2026. It replaces two amendments of 25 December 2026 that linked a call by its
+written names, and the resolver that they described.
 
-The code index kept each Java call open. A user could not ask "who calls this method". This step
-links a call only when its written names select one declaration (JLS 6.5.5, 15.9, 15.12.1).
-The call record stays unresolved and changes no verdict. The link is a navigation candidate.
+**Reason.** The code index could answer "who calls this method" for few Java calls. ArchKeel had its
+own resolver for that: scopes, imports, supertypes and access rules in about 1,300 lines. It left
+each call open that needs the type of an expression. An existing tool answers these calls.
 
-- `m(...)` links to the nearest type around the call that has a member `m`. `this.m(...)` links
-  to the type around the call. `this(...)` links to a constructor of that type.
-  The binding is `Receiver` with that type.
-- A type with supertypes links only if each supertype is a project type that the written names
-  decide: a type around it, a type of the same file, a single-type import, or the same package.
-  The methods of all these supertypes are candidates too. A link needs one fitting declaration,
-  and the own type must declare it. A method that only a supertype declares stays open, because
-  `Receiver` cannot name that supertype.
-- `T.m(...)` and `new T(...)` link when a single-type import names `T`. The binding is `Import`
-  with that import. A type of the same file or the same package stays open: no existing binding
-  states it. `Module` does not fit, because the target is a member, not a module declaration.
-- A call stays open, with its reason, when any of these is true:
-  - a supertype is outside the scan, or the type is an enum or an annotation type;
-  - the name is a method of `Object`;
-  - several declarations take the written argument count, or a parameter count is unknown;
-  - a variable, parameter, type parameter, local type or single static import in the file has
-    the name `T`, or an inherited member type or field can hide it;
-  - `T.m(...)` is in a file with a static import on demand: it can bring a field `T`;
-  - the type is a record: its canonical constructor and its component accessors are not written,
-    so a call with the name of a component stays open;
-  - the file of the call, of the target type or of a supertype has incomplete names: an escape,
-    a CR alone or parser recovery can hide a declaration (AD-4461);
-  - the call is in an anonymous class, a local class, a field or an initializer.
-- Limit: an annotation processor can add a member that no source shows. Lombok
-  `@AllArgsConstructor` adds a constructor, so `new T(a, b)` can link to a written constructor
-  with the same count that javac does not select. No rule reads these links. This limit is
-  reasoned from the documented behaviour of Lombok; no test or scan runs it.
-- The links of a part are built after all its files are read, in one module of the inventory.
-  A link never crosses parts.
+**Decision.** The Java collector embeds [java-analyzer](https://github.com/l0ng-ai/java-analyzer)
+(MIT) through the fork `rapiddweller/java-analyzer` at one exact revision.
 
-**Acceptance.** javac resolves each call of the production sources; every link must name the
-declaration that javac names.
+- The library decides each target. ArchKeel joins a call to its target by exact source places: the
+  end of the written callee and the start of the declared name. It has no fallback and no own rule.
+- A link has the binding `Analyzer` with the revision and the JDK version. It is for navigation
+  only. No rule reads it, and the call record stays unresolved.
+- The library runs in a worker process of the core, as rust-analyzer does
+  ([AD-4412](ad-4412-rust-analyzer-navigation-without-a-build.md)). Its failure, its time limit and
+  its memory limit end only the call links. The coverage names the cause.
+- It gets only the sources that the scan selected. Main code sees no test code. It reads no build
+  file, no library archive and no user cache, and it starts no JVM.
+- A JDK gives the types of library calls. `JAVA_HOME` selects it, else the newest JDK of the known
+  folders. The version, the image path and its size are part of the code key, so the index of
+  another JDK is never used.
+- Without a JDK, a call of a method with other methods of the same name in its class is a
+  candidate. The reason of the call says so, and the coverage says what to do.
 
-| Project | Linked production sites | Right pairs | Wrong | Not judged |
-|---|---|---|---|---|
-| jsoup `5e3c284`, with the exact escape rule of AD-4461 | 699 | 590 | 0 | 0 |
-| jsoup `5e3c284`, before that rule | 280 | 245 | 0 | 0 |
-| `rd-lib-common` `9aa5de8` | 1,081 | 966 | 0 | 0 |
+**Search before you build.** Five Java tools were compared in #3213. This one gave the most correct
+caller pairs without a JVM at scan time.
 
-These counts are from before the record, static import and incomplete-file rules. They can only
-fall. Cost against main, 3 alternating rounds: the code index takes 1.219 -> 1.264 s on jsoup
-and 1.123 -> 1.197 s on `rd-lib-common`. The code store grows by 3.1 MB and 3.9 MB. The Base store
-does not change. A name that can hide a type is read from its declaring node: a parent lookup
-in the grammar searches from the root and cost 0.3 s on jsoup.
+**Limits.**
 
-## Amendment: name the written place with `WrittenName`
-
-**Status.** The owner approved the value `WrittenName` on 2026-12-25, 15:05: one new value for a
-navigation link in the facts, with its entry for the component that states it and for the readers
-that show it. It is navigation only. Model and Eval do not read it, and no existing entry gets wider.
-Java uses it now. Kotlin and Dart can use the same value later.
-
-`NavigationBinding::WrittenName { evidence }` names the written place that decides a link. The
-report adds that place to the evidence of the link. `call_paths` shows it as `written_place`.
-
-- `x.m(...)` links through the written class type of `x`. The collector finds the declaration of
-  `x` by the scope rules of the grammar (JLS 6.3, 6.4.1): a local or a parameter whose scope holds
-  the call, else a field of the type around the call. The variable of an enhanced `for` is in scope
-  in the body only; a call on its name in the iterated expression stays open. The written path `A.B` resolves `A` as a
-  simple name and `B` as a member type that `A` declares. The evidence is the written type.
-- `T.m(...)` and `new T(...)` link when `T` is a type of the same file or the same package. The
-  evidence is the written `T`.
-- A type that a name selects without an import counts only from the same scan root as the file
-  that names it. A test set and each module can be compiled apart, so a type of the same package
-  in another root does not decide the name. The call stays open, and nothing falls through to an
-  outer type or a static import. This holds for `x.m()`, `T.m()`, `new T()` and the supertypes of
-  an inherited `m()`. A file's root is the longest scan root that holds it, so a nested root is
-  another root. Inside one root, main and test code never share a package: a test directory or a
-  module directory below the root is part of the module name, and a root inside a test directory
-  holds only test code.
-- Accepted loss (decided by the lead on 2026-12-25 by the owner's step-back rule, which counts
-  the correct links of a project in total): a test class that extends a main class of its package without
-  an import has an undecided supertype, so each call in it stays open. Against main `c9d8b94510`,
-  1 test site in jsoup and 197 in `rd-lib-common` that main linked stay open (M); javac did not
-  check the test calls. In total the step links more: main code 1,170 against 677 sites in jsoup and
-  2,035 against 1,431 in `rd-lib-common`, all right against javac, and more test sites too.
-- `m(...)` links to a method that a project supertype passes on by its written modifiers
-  (JLS 8.4.8, 9.4.1). A private method and a static method of an interface pass on nothing. A
-  package-private method of another package is not inherited. A package-private method of the
-  package of the type passes only if the type and all its supertypes are in one package; else the
-  call stays open, because a missing proof is never "not inherited". The evidence is the written supertype of the type around the call that leads to the method.
-- `m(...)` links through one single static import of `m` when no type around the call has a member
-  `m` (JLS 15.12.1). The target must be static. The evidence is the import.
-- A call stays open, with its reason, when any of these is true:
-  - `x` is declared by `var`, as an array, a primitive, an untyped lambda parameter, a pattern,
-    a record component or an enum constant;
-  - `x` is not a local, a parameter or a field of the type around the call: it can be a type or an
-    inherited field;
-  - the written type is a type variable, a qualified name with a package, or a member type that
-    the outer type does not declare;
-  - two single static imports name `m`, also when a comment hides the owner of one, or only a
-    static import on demand can bring `m`;
-  - a name without an import selects a type of the same package in another scan root. So a call
-    from a test to a main type of its package without an import stays open too, a known loss;
-  - the modifiers of a supertype method are unknown, or a package-private method of the package of
-    the type can pass through another package;
-  - a call writes type arguments, `new A.B()` or an anonymous class: "this form of call is not read".
-- The link states the declared target, not the runtime target. An override in a subtype is not a
-  second link.
+- A target that is a record accessor, an implicit constructor or a member of a local or anonymous
+  class has no published definition. The call stays open with that reason.
+- A target in another scan part stays open.
+- The dependencies between modules are not read. If two modules declare the same type name, a link
+  can name the wrong one.
+- Generated members, for example of Lombok, are not in the sources.
+- `NavigationBinding::WrittenName` and `Receiver` have no producer now. Their removal changes the
+  FACTS schema and Studio, so it is a separate change.
 
 ## Amendment: record the end of each callable
 

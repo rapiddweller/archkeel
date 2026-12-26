@@ -695,9 +695,16 @@
     },
     {
       "component": "native-java",
-      "rationale": "Submit the Java scopes together so each direct import uses the selected declarations of the system (AD-4461).",
+      "rationale": "Submit the Java scopes together so each direct import uses the selected declarations of the system (AD-4461). Find the JDK, and serve the java-analyzer worker process with its memory limit (AD-4465).",
       "decided_by": "agent",
-      "through": ["public.typed_replies"]
+      "through": ["public.typed_replies", "public.navigation_worker"],
+      "uses": [
+        {
+          "type": "Jdk",
+          "members": ["version", "image"]
+        }
+      ],
+      "constants": ["NAVIGATION_MEMORY_BYTES"]
     },
     {
       "component": "native-kotlin",
