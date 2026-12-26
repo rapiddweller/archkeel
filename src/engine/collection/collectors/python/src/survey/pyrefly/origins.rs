@@ -228,6 +228,7 @@ pub(super) struct Writes<'p, 'i> {
     pub(super) origins: &'p mut Origins<'i>,
     /// The class whose body the walk reads.
     pub(super) class: Option<Symbol<'i>>,
+    /// The enclosing function when no return type is written.
     pub(super) function: Option<Symbol<'i>>,
     /// The value that the enclosing `match` compares.
     pub(super) subject: Option<Symbol<'i>>,
@@ -303,7 +304,10 @@ impl<'a> Visitor<'a> for Writes<'_, '_> {
             Stmt::FunctionDef(node) => {
                 self.class = None;
                 self.signature(node, outer.0);
-                self.function = self.places.at(node.name.range());
+                let inferred = node.returns.is_none();
+                self.function = inferred
+                    .then(|| self.places.at(node.name.range()))
+                    .flatten();
             }
             Stmt::Assign(node) => {
                 for target in &node.targets {
