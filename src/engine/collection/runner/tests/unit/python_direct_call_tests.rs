@@ -147,11 +147,10 @@ fn a_shop_direct_call_needs_its_binding_and_not_whole_scan_coverage() {
             config: "shop/archkeel.toml",
             ..crate::tests::identity(root.to_str().unwrap())
         };
-        let clock = None;
         let directories = crate::ContractFiles::directory(&identity, 1 << 26, None).unwrap();
-        LanguagePrepared::prepare(&identity, &directories, Some(1 << 26), clock, true)
+        LanguagePrepared::prepare(&identity, &directories, Some(1 << 26), None, true)
             .unwrap()
-            .collect(clock, true)
+            .collect(None, true)
             .unwrap()
     };
     let clean = scan();

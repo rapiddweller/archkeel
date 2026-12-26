@@ -697,13 +697,16 @@ fn module_members_use_typed_returns_and_sole_bindings() {
          if False:\n    p.read()\nq = acquire()\nq = other\nq.read()\n",
     );
     let read = vec!["app.user.Page.read".to_owned()];
+    // Pyrefly reads the sole type of `p`, also before the assignment. Dead code keeps no target.
     let expected = [
-        ("p.read".into(), Unresolved, vec![]),
+        ("p.read".into(), Resolved, read.clone()),
         ("p.read".into(), Resolved, read.clone()),
         ("acquire().read".into(), Resolved, read),
+        ("p.read".into(), Unresolved, vec![]),
         ("q.read".into(), Unresolved, vec![]),
     ];
-    assert_eq!(calls, expected);
+    let members = calls.into_iter().filter(|row| row.0 != "acquire");
+    assert_eq!(members.collect::<SiteRows>(), expected);
     let label = vec!["app.user.Page.label".into()];
     assert_eq!(attrs, [("p.label".into(), Resolved, label)]);
 }

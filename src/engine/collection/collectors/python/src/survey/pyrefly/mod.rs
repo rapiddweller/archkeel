@@ -51,31 +51,28 @@ pub(super) struct Links {
 }
 
 impl Links {
-    /// Replace the written targets of calls and attributes by those of Pyrefly. Verification also
-    /// drops the target of a site that Pyrefly does not name. Navigation keeps what is written.
-    pub(super) fn apply(
+    /// Replace the written targets of calls and attributes by those of Pyrefly.
+    pub(super) fn verify(
         &self,
-        verification: bool,
         calls: &mut [Record<CallFact>],
         direct: &mut Vec<DirectCall>,
         references: &mut [Record<ReferenceFact>],
     ) {
-        let decided = |id: &FactId| verification || self.targets.contains_key(id);
-        let mut refuted = HashSet::new();
+        let mut witnessed = HashSet::new();
         for row in calls {
             let CallFact::Calls(call) = &mut row.data else {
                 continue;
             };
-            if decided(&row.id) && (call.open_name.is_none() || !self.decide(&row.id, call)) {
-                refuted.insert(row.id.clone());
+            if call.open_name.is_some() && self.decide(&row.id, call) {
+                witnessed.insert(row.id.clone());
             }
         }
-        direct.retain(|(site, _, _)| !refuted.contains(site));
+        direct.retain(|(site, _, _)| witnessed.contains(site));
         for row in references {
             let ReferenceFact::References(reference) = &mut row.data else {
                 continue;
             };
-            if reference.use_ != Use::Attribute || !decided(&row.id) {
+            if reference.use_ != Use::Attribute {
                 continue;
             }
             let target = self.targets.get(&row.id);
@@ -145,6 +142,24 @@ impl Links {
         }
     }
 
+    /// Keep what `symbol` names for an attribute: code outside the project or a declared member.
+    fn add_attribute(
+        &mut self,
+        site: &FactId,
+        symbol: Symbol<'_>,
+        outside: bool,
+        members: &HashSet<String>,
+    ) {
+        if outside {
+            self.targets.entry(site.clone()).or_default();
+        } else if let Some(name) = symbol
+            .qualified_name()
+            .filter(|name| members.contains(name))
+        {
+            self.add(site, name, false);
+        }
+    }
+
     fn add(&mut self, site: &FactId, name: String, foreign: bool) {
         let target = self.targets.entry(site.clone()).or_default();
         target.foreign |= foreign;
@@ -199,15 +214,8 @@ pub(super) fn collect<'a>(
             continue;
         };
         if let Some(reference) = attributes.get(&key) {
-            let name = occurrence.symbol.qualified_name();
-            if external.contains(&occurrence.symbol) {
-                links
-                    .targets
-                    .entry(reference.fact_id().clone())
-                    .or_default();
-            } else if let Some(name) = name.filter(|name| members.contains(name)) {
-                links.add(reference.fact_id(), name, false);
-            }
+            let outside = external.contains(&occurrence.symbol);
+            links.add_attribute(reference.fact_id(), occurrence.symbol, outside, &members);
         }
         let Some(site) = calls.by_callee.get(&key) else {
             continue;
@@ -243,6 +251,10 @@ pub(super) fn collect<'a>(
                 target.to_owned(),
                 target_module != module.name,
             );
+            // A null caller is a body that the inventory of this run does not hold.
+            if call.source_definition_id == Nullable::Null {
+                continue;
+            }
             links.candidates.push(SourceCallCandidate {
                 source_module: call.source_module.as_str().to_owned(),
                 target_module: target_module.to_owned(),

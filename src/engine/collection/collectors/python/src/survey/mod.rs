@@ -405,9 +405,8 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     });
     symbols.records.extend(symbols.code.symbols);
     symbols.sites.calls.extend(symbols.code.sites.calls);
-    if wants_links {
-        links.apply(
-            prepared.verification,
+    if prepared.verification {
+        links.verify(
             &mut symbols.sites.calls,
             &mut symbols.sites.direct,
             &mut symbols.sites.references,
