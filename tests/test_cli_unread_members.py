@@ -260,19 +260,22 @@ def test_a_component_alone_in_its_language_has_no_reader(
     release_core: Path, tmp_path: Path
 ) -> None:
     """Python code reads no Dart member, so the missing Dart table changes no verdict."""
-    planned = json.loads(json.dumps(PLANNED).replace("app.store.vault", "store.vault"))
-    nodes = {"store": node("store", modules=["store.vault"], **planned), "page": node("page")}
+    planned = json.loads(json.dumps(PLANNED).replace("app.", "shop."))
+    nodes = {
+        "lib/store": node("store", modules=["shop.store.vault"], **planned),
+        "page": node("page"),
+    }
     write_tree(tmp_path, node("app", rules=RULES), nodes)
-    vault = "class Vault {\n  int open() => 1;\n}\n"
-    for part, language, name, text in (
-        ("store", "dart", "vault.dart", vault),
-        ("page", "python", "view.py", "X = 1\n"),
-    ):
-        (tmp_path / part / name).write_text(text)
-        (tmp_path / part / "archkeel.toml").write_text(
-            f'[scan]\nlanguage = "{language}"\nroots = ["{part}"]\nnamespace = "{part}"\n'
-        )
-    (tmp_path / "README.md").write_text("# Fixture\n")
+    scan_of = '[scan]\nlanguage = "{}"\nroots = ["{}"]\nnamespace = "{}"\n'
+    for name, text in {
+        "README.md": "# Fixture\n",
+        "pubspec.yaml": "name: shop\nenvironment:\n  sdk: ^3.4.0\n",
+        "lib/archkeel.toml": scan_of.format("dart", "lib", "shop"),
+        "lib/store/vault.dart": "class Vault {\n  int open() => 1;\n}\n",
+        "page/archkeel.toml": scan_of.format("python", "page", "page"),
+        "page/view.py": "X = 1\n",
+    }.items():
+        (tmp_path / name).write_text(text)
     commit_tree(tmp_path)
     done = command(release_core, tmp_path, "--system", "--json")
     frame = json.loads(done.stdout).get("frame")

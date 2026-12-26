@@ -4,9 +4,11 @@
 
 //! Whether a profile can decide who reads the members of a type, and which contract needs it.
 
+use std::collections::HashSet;
+
 use archkeel_contract::{Component, DeclaredTypeKind};
 use archkeel_facts::language::Language;
-use archkeel_model::{Graph, MissingSymbols, Model};
+use archkeel_model::{owner_of, Graph, MissingSymbols, Model};
 
 /// Why nobody checked the member reads of a profile. Written doors decide them from compiler facts.
 pub(super) fn unread(graph: &Graph, missing: MissingSymbols<'_>) -> Option<String> {
@@ -31,18 +33,20 @@ pub(crate) fn unread_restriction(graph: &Graph, missing: MissingSymbols<'_>) -> 
     }
 }
 
-/// True when a component of the profile can break a member restriction of another one. The reader
-/// needs no grant: a value can reach it through a third component. A read cannot cross profiles:
-/// only Java and Kotlin share a compiler, and Kotlin refuses the rule `complete_requires`.
+/// True when a component of the profile can break a member restriction. The reader owns a module of
+/// the profile, but needs no grant: a value can reach it through a third component. A read cannot
+/// cross profiles: only Java and Kotlin share a compiler, and Kotlin refuses `complete_requires`.
 pub(super) fn restricts_members(model: &Model, graph: &Graph) -> bool {
-    let here: Vec<_> = model
-        .component_rows()
-        .filter(|c| crate::profiles::component_in_evidence(model, c, graph))
+    let readers: HashSet<_> = graph
+        .module_rows()
+        .filter_map(|(_, module)| owner_of(model, module.name()))
         .collect();
-    here.len() > 1
-        && here
-            .iter()
-            .any(|owner| names_signature_type(owner) || restricts_own_member(model, graph, owner))
+    model.component_entries().any(|(id, component)| {
+        crate::profiles::component_in_evidence(model, component, graph)
+            && (names_signature_type(component) && readers.contains(&id)
+                || restricts_own_member(model, graph, component)
+                    && readers.iter().any(|reader| *reader != id))
+    })
 }
 
 /// True when a grant of `source` leads to a restricted member, so an access without a known target
