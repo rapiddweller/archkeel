@@ -27,16 +27,24 @@ fn make_method_and_const_symbols(
     const_ann: Option<&str>,
     assoc_ret: &str,
 ) {
-    syms.push(class_record(
+    let mut owner = class_record(
         "DEF-Token",
         "Token",
         ClassKind::Class,
         vec![],
         None,
         InventoryStatus::Complete,
-    ));
+    );
+    if let SymbolFact::Class(class) = &mut owner.data {
+        class.member_inventories[1].definition_ids = ["DEF-open", "DEF-verify"]
+            .into_iter()
+            .map(FactId::new)
+            .collect();
+    }
+    syms.push(owner);
 
     let method_header = |name| Declared {
+        parent: Some("native.provider.Token".to_owned()),
         lexical_parent_id: Some(FactId::new("DEF-Token")),
         ..header(name, &format!("native.provider.Token.{name}"))
     };
