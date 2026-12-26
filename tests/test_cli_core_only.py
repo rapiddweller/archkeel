@@ -26,6 +26,8 @@ class Guard(importlib.abc.MetaPathFinder):
             raise AssertionError("Python checker imported: " + fullname)
         if fullname == "archkeel.analyzer" or fullname.startswith("archkeel.analyzer."):
             raise AssertionError("Python collector imported: " + fullname)
+        if fullname in ("fastmcp", "mcp"):
+            raise AssertionError("MCP transport imported: " + fullname)
 sys.meta_path.insert(0, Guard())
 from archkeel.cli import main
 code = main(sys.argv[1:])
@@ -69,6 +71,14 @@ def test_no_command_imports_a_python_decision_package(
     assert '"outcome": "command_refused"' in done.stdout and '"status": null' in done.stdout
 
 
+def test_only_the_mcp_command_loads_the_mcp_transport() -> None:
+    """#3211: the package installs the transport; the other commands do not pay for it."""
+    version = shell("--version")
+    assert version.returncode == 0 and version.stdout.startswith("archkeel "), version.stderr
+    served = shell("mcp", "--code", "--root", str(ROOT))
+    assert "MCP transport imported: fastmcp" in served.stderr
+
+
 @pytest.mark.parametrize("value", ["1", "false"])
 def test_a_switch_with_a_value_refuses_without_python_decision_imports(value: str) -> None:
     done = shell("validate", f"--core-only={value}", "--json")
@@ -86,6 +96,7 @@ def test_main_help_lists_working_commands_once(capsys: pytest.CaptureFixture[str
         "report",
         "rules",
         "studio",
+        "mcp",
         "init",
         "contract",
         "skill",

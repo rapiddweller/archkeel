@@ -1,0 +1,31 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.rapiddweller/archkeel",
+  "title": "ArchKeel",
+  "description": "Architecture checks for coding agents: query code, contracts, findings and unknowns.",
+  "version": "5.0.0",
+  "websiteUrl": "https://archkeel.com",
+  "repository": {
+    "url": "https://github.com/rapiddweller/archkeel",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "archkeel",
+      "version": "5.0.0",
+      "runtimeHint": "uvx",
+      "transport": { "type": "stdio" },
+      "packageArguments": [
+        { "type": "positional", "value": "mcp" },
+        {
+          "type": "named",
+          "name": "--root",
+          "description": "The project folder.",
+          "format": "filepath",
+          "isRequired": true
+        }
+      ]
+    }
+  ]
+}

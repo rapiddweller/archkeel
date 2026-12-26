@@ -6,7 +6,6 @@
 from __future__ import annotations
 
 import asyncio
-import importlib
 import json
 import os
 import subprocess
@@ -15,9 +14,11 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import fastmcp
 import pytest
 from mcp_support import wait_for_snapshot
 
+from archkeel.cli import main
 from archkeel.exchange import core_binary
 from archkeel.explorer.mcp import server as explorer_mcp
 from archkeel.explorer.mcp.session import _ActiveSession
@@ -29,15 +30,6 @@ class _ToolRegistry:
 
     def tool(self, fn: Callable[..., Any]) -> None:
         self.tools[fn.__name__] = fn
-
-
-def _fastmcp() -> Any:
-    try:
-        return importlib.import_module("fastmcp")
-    except ModuleNotFoundError:
-        if os.environ.get("CI"):
-            pytest.fail("fastmcp is missing: run `uv sync --locked --extra mcp`")
-        pytest.skip("fastmcp is not installed (the mcp extra)")
 
 
 def _git(root: Path, *args: str) -> None:
@@ -298,7 +290,6 @@ def test_live_mcp_session_fail_to_pass_rescan_and_failure_preservation(
 
 
 def test_real_stdio_mcp_session_fail_to_pass_rescan(tmp_path: Path, release_core: Path) -> None:
-    fastmcp = _fastmcp()
     from fastmcp.client.transports import StdioTransport
 
     root = tmp_path / "stdio-repo"
@@ -312,7 +303,7 @@ def test_real_stdio_mcp_session_fail_to_pass_rescan(tmp_path: Path, release_core
     async def drive() -> None:
         transport = StdioTransport(
             sys.executable,
-            ["-m", "archkeel.explorer.mcp", "--root", str(root)],
+            ["-m", "archkeel.cli", "mcp", "--root", str(root)],
             cwd=str(root),
             env=env,
         )
@@ -359,15 +350,14 @@ def test_mcp_cli_system_flag_and_mutual_exclusions(
     snap = tmp_path / "snap.sqlite3"
     snap.write_bytes(b"")
     for bad_argv in (
-        ["archkeel-mcp", "--target", "--system", "--root", str(root)],
-        ["archkeel-mcp", "--target", "--config", "a.toml", "--root", str(root)],
-        ["archkeel-mcp", "--snapshot", str(snap), "--system", "--root", str(root)],
-        ["archkeel-mcp", "--discovery", "--system", "--root", str(root)],
-        ["archkeel-mcp", "--discovery", "--snapshot", str(snap), "--root", str(root)],
+        ["mcp", "--target", "--system", "--root", str(root)],
+        ["mcp", "--target", "--config", "a.toml", "--root", str(root)],
+        ["mcp", "--snapshot", str(snap), "--system", "--root", str(root)],
+        ["mcp", "--discovery", "--system", "--root", str(root)],
+        ["mcp", "--discovery", "--snapshot", str(snap), "--root", str(root)],
     ):
-        monkeypatch.setattr(sys, "argv", bad_argv)
         with pytest.raises(SystemExit) as exited:
-            explorer_mcp.main()
+            main(bad_argv)
         assert exited.value.code == 2
 
     captured: list[tuple[Path, str | None, bool]] = []
@@ -387,10 +377,5 @@ def test_mcp_cli_system_flag_and_mutual_exclusions(
 
     monkeypatch.setattr(explorer_mcp, "_live_session", fake_live)
     monkeypatch.setitem(sys.modules, "fastmcp", type("M", (), {"FastMCP": object})())
-    monkeypatch.setattr(
-        sys, "argv", ["archkeel-mcp", "--root", str(root), "--config", "a.toml", "--system"]
-    )
-    with pytest.raises(SystemExit) as exited:
-        explorer_mcp.main()
-    assert exited.value.code == 2
+    assert main(["mcp", "--root", str(root), "--config", "a.toml", "--system"]) == 2
     assert captured == [(root.resolve(), "a.toml", True)]

@@ -12,15 +12,15 @@ import sys
 from pathlib import Path
 from threading import Event
 
+import fastmcp
 import pytest
 from mcp_recording import record_server
 from mcp_support import make_repo, refused_target
 
+from archkeel.cli import main
 from archkeel.exchange import core_binary
-from archkeel.exchange.core_binary import INSTALL_COMMAND, pip_install_command
-from archkeel.explorer.mcp import server as explorer_mcp
+from archkeel.exchange.core_binary import pip_install_command
 from archkeel.explorer.mcp import session as explorer_mcp_session
-from archkeel.explorer.mcp.diagnostics import diagnostic_entry
 from archkeel.explorer.publish import prepare as publisher
 from archkeel.explorer.publish.current_store import publish_rust_store
 from archkeel.explorer.query.projections import ProjectionCache
@@ -45,7 +45,6 @@ def test_missing_artifact_cannot_inherit_a_verification_kind(
 def test_initial_scan_gate(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, fail: bool
 ) -> None:
-    fastmcp = pytest.importorskip("fastmcp")
     root = tmp_path / "repo"
     make_repo(root)
     revision = explorer_mcp_session._contract_revision_call(root)["revision"]
@@ -55,7 +54,6 @@ def test_initial_scan_gate(
         "edit": {"op": "add_responsibility", "component": "a", "text": "Own the workflow."},
     }
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    monkeypatch.setattr(sys, "argv", ["archkeel-mcp", "--root", str(root)])
     started, release, closed = Event(), Event(), Event()
     prepare = publisher._prepare_snapshot
 
@@ -145,7 +143,7 @@ def test_initial_scan_gate(
     if fail:
         monkeypatch.setattr(explorer_mcp_session, "query", reject_snapshot)
     monkeypatch.setattr(fastmcp.FastMCP, "run", run)
-    explorer_mcp.main()
+    main(["mcp", "--root", str(root)])
     assert closed.is_set()
 
 
@@ -167,10 +165,9 @@ def test_cancel_transport_during_initial_scan(tmp_path: Path, monkeypatch: pytes
 
     monkeypatch.setattr(core_binary, "locate_core", lambda: Path(sys.executable))
     monkeypatch.setattr(publisher, "_prepare_snapshot", scan)
-    monkeypatch.setattr(sys, "argv", ["archkeel-mcp", "--root", str(tmp_path)])
     record_server(monkeypatch, during_run=disconnect)
     with pytest.raises(asyncio.CancelledError):
-        explorer_mcp.main()
+        main(["mcp", "--root", str(tmp_path)])
     assert closed.is_set()
 
 
@@ -201,21 +198,19 @@ def test_pinned_snapshot_is_immediately_readable(
             tools["limitations"](cursor="1", snapshot="another")
 
     tools = record_server(monkeypatch, during_run=read)
-    monkeypatch.setattr(sys, "argv", ["archkeel-mcp", "--root", str(root), "--snapshot", str(path)])
-    explorer_mcp.main()
+    main(["mcp", "--root", str(root), "--snapshot", str(path)])
     with sqlite3.connect(path) as db:
         db.execute("DELETE FROM snapshot_meta")
     with pytest.raises(ValueError, match="incomplete Explorer snapshot"):
-        explorer_mcp.main()
+        main(["mcp", "--root", str(root), "--snapshot", str(path)])
 
 
 def test_target_refusal_reports_the_exact_core_issues_on_stderr(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    pytest.importorskip("fastmcp")
     root, refusal = refused_target(tmp_path, release_core, monkeypatch)
     result = subprocess.run(
-        [sys.executable, "-m", "archkeel.explorer.mcp", "--root", str(root), "--target"],
+        [sys.executable, "-m", "archkeel.cli", "mcp", "--root", str(root), "--target"],
         capture_output=True,
         text=True,
         check=False,
@@ -226,18 +221,11 @@ def test_target_refusal_reports_the_exact_core_issues_on_stderr(
     assert json.loads(result.stderr)["issues"] == list(refusal.issues)
 
 
-def test_a_missing_mcp_extra_names_the_running_interpreter_before_the_uv_tool(
+def test_a_broken_installation_names_the_missing_package_and_the_install_command(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setitem(sys.modules, "fastmcp", None)
-    monkeypatch.setattr(sys, "argv", ["archkeel-mcp", "--code", "--root", "."])
-    with pytest.raises(SystemExit) as exit_info:
-        explorer_mcp.main()
-    assert exit_info.value.code == 2
-    exit_text = capsys.readouterr().err
-    recovery = str(diagnostic_entry("missing_optional_dependency")["recovery"])
-    for text in (exit_text, recovery):
-        assert pip_install_command(shlex.quote(sys.executable)) in text
-        assert text.index(pip_install_command(shlex.quote(sys.executable))) < text.index(
-            INSTALL_COMMAND
-        )
+    assert main(["mcp", "--code", "--root", "."]) == 2
+    output = capsys.readouterr()
+    assert "fastmcp" in output.err and not output.out
+    assert pip_install_command(shlex.quote(sys.executable)) in output.err

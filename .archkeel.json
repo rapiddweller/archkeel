@@ -690,7 +690,7 @@
     {
       "kind": "complete_external_scope",
       "id": "SHELL-EXTERNAL-COMPLETE",
-      "rationale": "The shell uses the standard library. The optional MCP entry has an explicit dependency rule.",
+      "rationale": "The shell uses the standard library. An external package needs its own rule that names each module that can use it.",
       "provenance": ["docs/architecture/decisions/ad-432-the-rust-core-is-the-only-decision-path.md"],
       "decided_by": "architect",
       "source": "archkeel"
@@ -707,11 +707,11 @@
     {
       "kind": "external_dependency_scope",
       "id": "SHELL-ONLY-COMMANDS-PARSE-ARGUMENTS",
-      "rationale": "Only the command arguments and the optional MCP entry read command lines.",
+      "rationale": "Only the command arguments read command lines.",
       "provenance": ["docs/architecture/decisions/ad-432-the-rust-core-is-the-only-decision-path.md"],
       "decided_by": "architect",
       "dependency": "argparse",
-      "allowed_sources": ["archkeel.cli.core_arguments", "archkeel.explorer.mcp.server"]
+      "allowed_sources": ["archkeel.cli.core_arguments"]
     },
     {
       "kind": "external_dependency_scope",
@@ -752,7 +752,7 @@
     {
       "kind": "external_dependency_scope",
       "id": "SHELL-ONLY-EXPLORER-MCP-USES-FASTMCP",
-      "rationale": "Only the optional MCP entry uses the MCP transport library.",
+      "rationale": "Only the MCP entry uses the MCP transport library.",
       "provenance": ["docs/architecture/shell.md"],
       "decided_by": "architect",
       "dependency": "fastmcp",
@@ -761,7 +761,7 @@
     {
       "kind": "external_dependency_scope",
       "id": "SHELL-MCP-ANTLR4",
-      "rationale": "Only the optional Cypher reader can use the parser runtime.",
+      "rationale": "Only the Cypher reader can use the parser runtime.",
       "provenance": ["docs/architecture/decisions/ad-3631-keep-compiler-upgrades-separate-from-code-queries.md"],
       "decided_by": "architect",
       "dependency": "antlr4",
@@ -770,7 +770,7 @@
     {
       "kind": "external_dependency_scope",
       "id": "SHELL-MCP-ANTLR4-CYPHER",
-      "rationale": "Only the optional Cypher reader can load the generated grammar.",
+      "rationale": "Only the Cypher reader can load the generated grammar.",
       "provenance": ["docs/architecture/decisions/ad-3631-keep-compiler-upgrades-separate-from-code-queries.md"],
       "decided_by": "architect",
       "dependency": "antlr4_cypher",

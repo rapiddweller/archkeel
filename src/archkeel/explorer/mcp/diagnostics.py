@@ -6,8 +6,6 @@
 from __future__ import annotations
 
 import hashlib
-import shlex
-import sys
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Final
@@ -16,7 +14,6 @@ from ...exchange.core_binary import (
     INSTALL_COMMAND,
     installed_version,
     locate_core,
-    pip_install_command,
 )
 from ...exchange.core_contract import contract_edit_schema_summary
 from ...exchange.core_json import CoreError
@@ -48,16 +45,6 @@ def _tax(code: str, summary: str, symptoms: str, detection: str, recovery: str) 
 _CODE_TOOLS = frozenset({"code_search", "code_source", "call_paths", "change_impact"})
 
 
-def missing_extra_recovery() -> str:
-    """Name the environment of the registered executable first: the uv tool installs elsewhere."""
-    return (
-        "Install the extra into the environment that runs the registered `archkeel-mcp`: "
-        f"`{pip_install_command(shlex.quote(sys.executable))}`. "
-        f"Or re-register the `archkeel-mcp` that `{INSTALL_COMMAND}` installs. "
-        "In a source checkout, run `uv sync --extra mcp`."
-    )
-
-
 _TAXONOMY_ENTRIES: Final[tuple[dict[str, str], ...]] = (
     _tax(
         "missing_registration",
@@ -65,8 +52,8 @@ _TAXONOMY_ENTRIES: Final[tuple[dict[str, str], ...]] = (
         "Agent sees no archkeel MCP tools in a fresh session; only SKILL.md is present.",
         "Host-side config check (`codex mcp list`, `.mcp.json`); skill install skips MCP.",
         (
-            "Register `archkeel-mcp --root <repo>` (`codex mcp add archkeel -- "
-            "/abs/path/to/archkeel-mcp --root /abs/path/to/repo`) and reload."
+            "Register `archkeel mcp --root <repo>` (`codex mcp add archkeel -- "
+            "/abs/path/to/archkeel mcp --root /abs/path/to/repo`) and reload."
         ),
     ),
     _tax(
@@ -77,27 +64,20 @@ _TAXONOMY_ENTRIES: Final[tuple[dict[str, str], ...]] = (
             "`overview`, `contract_read`, or `session_info`."
         ),
         "Compare disk config against session tools; server cannot inspect client memory.",
-        "Start a fresh client session or reload MCP servers so the client spawns `archkeel-mcp`.",
+        "Start a fresh client session or reload MCP servers so the client spawns `archkeel mcp`.",
     ),
     _tax(
         "connection_failure",
-        "Client failed to start `archkeel-mcp` or the stdio handshake exited.",
-        "Client reports startup error/broken pipe, or `archkeel-mcp` exits 2 before serving tools.",
+        "Client failed to start `archkeel mcp` or the stdio handshake exited.",
+        "Client reports startup error/broken pipe, or `archkeel mcp` exits 2 before serving tools.",
         (
-            "Run `archkeel-mcp --root <repo>` in a shell to read stderr "
+            "Run `archkeel mcp --root <repo>` in a shell to read stderr "
             "(`CoreBinaryNotFound`, `TargetRefused`, invalid config)."
         ),
         (
             f"Fix the pinned binary path, install the prebuilt wheel with `{INSTALL_COMMAND}` "
             "(in a source checkout: `make core`), and point `--root` at a committed Git repo."
         ),
-    ),
-    _tax(
-        "missing_optional_dependency",
-        "The Python environment running `archkeel-mcp` lacks the optional `mcp` (`fastmcp`) extra.",
-        "`archkeel-mcp` exits 2 with: `Install ArchKeel with the MCP extra`.",
-        "Check whether `fastmcp` is installed in the configured Python environment.",
-        missing_extra_recovery(),
     ),
     _tax(
         "wrong_worktree",
@@ -121,7 +101,7 @@ _TAXONOMY_ENTRIES: Final[tuple[dict[str, str], ...]] = (
             "`fresh_measurement_supported`, and `capabilities`."
         ),
         (
-            "Restart `archkeel-mcp` with `--root <repo>` (and `--system` for multi-part "
+            "Restart `archkeel mcp` with `--root <repo>` (and `--system` for multi-part "
             "trees) for live verification."
         ),
     ),

@@ -4,17 +4,15 @@
 """MCP and CLI Target serving, marker-6 documents, and Studio mode selection."""
 
 import json
-import sys
 from pathlib import Path
 
 import pytest
 from mcp_recording import record_server
 from test_cli_optional_toml_explore import _commit, _run_explore_once
 
-from archkeel.cli import core_explorer, core_only
+from archkeel.cli import core_explorer, core_only, main
 from archkeel.exchange import core_binary
 from archkeel.exchange.native_scan import SCAN_PROTOCOL
-from archkeel.explorer.mcp import server as explorer_mcp
 from archkeel.explorer.publish import current_store, prepare
 from archkeel.explorer.query.dispatch import query
 
@@ -44,10 +42,9 @@ def test_mcp_starts_from_target_without_snapshot(
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     seen = {}
     registered = record_server(monkeypatch, seen=seen, during_run=during_run)
-    monkeypatch.setattr(sys, "argv", ["archkeel-mcp", "--target", "--root", str(root)])
     monkeypatch.setattr(prepare, "locate_core", lambda: release_core)
     monkeypatch.setattr(current_store, "exchange", spy_exchange)
-    explorer_mcp.main()
+    main(["mcp", "--target", "--root", str(root)])
     assert seen["version"] == core_binary.installed_version()
     assert [request["mode"] for _, request in requests] == ["contract_v2"]
 

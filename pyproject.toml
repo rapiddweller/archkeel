@@ -20,8 +20,12 @@ classifiers = [
     "Topic :: Software Development :: Quality Assurance",
     "Typing :: Typed",
 ]
-# The shell uses only the standard library; the Rust core decides each run (AD-432).
-dependencies = []
+# The Rust core decides each run (AD-432). Only `archkeel mcp` uses these packages (AD-4531).
+dependencies = [
+    "fastmcp-slim[server]==4.2.0",
+    "antlr4-cypher==0.1.2",
+    "regex==2026.12.10",
+]
 
 [project.urls]
 Repository = "https://github.com/rapiddweller/archkeel"
@@ -30,14 +34,6 @@ Issues = "https://github.com/rapiddweller/archkeel/issues"
 
 [project.scripts]
 archkeel = "archkeel.cli:main"
-archkeel-mcp = "archkeel.explorer.mcp.server:main"
-
-[project.optional-dependencies]
-mcp = [
-    "fastmcp==4.2.0",
-    "antlr4-cypher==0.1.2",
-    "regex==2026.12.10",
-]
 
 [build-system]
 # Hatchling maps the single schema/ source into wheels; the custom hook only bundles the binary.

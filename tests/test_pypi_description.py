@@ -9,9 +9,12 @@ time; this applies the very same substitutions and fails if one path is left beh
 how four images shipped broken after the substitution list was kept per file.
 """
 
+import json
 import re
 import tomllib
 from pathlib import Path
+
+from archkeel.cli.core_arguments import parse_mcp
 
 ROOT = Path(__file__).parents[1]
 # Anchors are the one local reference that is correct on PyPI: they point within the page.
@@ -46,3 +49,15 @@ def test_every_rewritten_asset_exists_in_the_repository() -> None:
     assert referenced
     missing = sorted(path for path in referenced if not (ROOT / path).is_file())
     assert missing == []
+
+
+def test_the_registry_entry_names_this_package_and_its_mcp_command() -> None:
+    """The MCP Registry accepts the entry only when the PyPI description names it."""
+    entry = json.loads((ROOT / "server.json").read_text())
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
+    [package] = entry["packages"]
+    assert f"<!-- mcp-name: {entry['name']} -->" in _rendered_description()
+    assert package["identifier"] == project["name"] and package["version"] == entry["version"]
+    assert project["scripts"] == {"archkeel": "archkeel.cli:main"}
+    command = [argument.get("value", argument.get("name")) for argument in package["packageArguments"]]
+    assert parse_mcp([*command[1:], "folder"]).root == Path("folder") and command[0] == "mcp"

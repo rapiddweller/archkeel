@@ -67,11 +67,9 @@ wheels = [
 [[package]]
 name = "archkeel"
 source = { editable = "." }
-
-[package.optional-dependencies]
-mcp = [
+dependencies = [
     { name = "antlr4-cypher" },
-    { name = "fastmcp" },
+    { name = "fastmcp-slim", extra = ["server"] },
     { name = "regex" },
 ]
 
@@ -89,11 +87,10 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "antlr4-cypher", marker = "extra == 'mcp'", specifier = "==0.1.2" },
-    { name = "fastmcp", marker = "extra == 'mcp'", specifier = "==4.2.0" },
-    { name = "regex", marker = "extra == 'mcp'", specifier = "==2026.12.10" },
+    { name = "antlr4-cypher", specifier = "==0.1.2" },
+    { name = "fastmcp-slim", extras = ["server"], specifier = "==4.2.0" },
+    { name = "regex", specifier = "==2026.12.10" },
 ]
-provides-extras = ["mcp"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -454,18 +451,6 @@ wheels = [
 ]
 
 [[package]]
-name = "fastmcp"
-version = "4.2.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "fastmcp-slim", extra = ["client", "server"] },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/a6/3f/bb84343d2fec87230659632b7c186c0f0424c9744ca24b11a994bb3d6907/fastmcp-4.2.0.tar.gz", hash = "sha256:833508360b9a5db6ae3524cf12471b31716c210feee0c726a867e38c43a9287f", size = 41447291, upload-time = "2026-11-13T17:09:01.648Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/34/b2/537e540309fbe0b4257db73bb527bda289588da441ea3fc3f2e164703f97/fastmcp-4.2.0-py3-none-any.whl", hash = "sha256:441351551edac39eed248f0ea0f1d87fd95f44812ffee8b72fa05a5053db903d", size = 8247, upload-time = "2026-11-13T17:08:59.309Z" },
-]
-
-[[package]]
 name = "fastmcp-slim"
 version = "4.2.0"
 source = { registry = "https://pypi.org/simple" }
@@ -484,16 +469,6 @@ wheels = [
 ]
 
 [package.optional-dependencies]
-client = [
-    { name = "authlib" },
-    { name = "beartype", marker = "python_full_version >= '3.15'" },
-    { name = "exceptiongroup" },
-    { name = "httpx2" },
-    { name = "mcp" },
-    { name = "opentelemetry-api" },
-    { name = "py-key-value-aio", extra = ["filetree", "memory"] },
-    { name = "starlette" },
-]
 server = [
     { name = "authlib" },
     { name = "beartype", marker = "python_full_version >= '3.15'" },

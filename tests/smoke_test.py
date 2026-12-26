@@ -30,7 +30,6 @@ def files_of_the_package() -> None:
     }
     assert scripts == {
         "archkeel": "archkeel.cli:main",
-        "archkeel-mcp": "archkeel.explorer.mcp.server:main",
     }
     schemas = files("archkeel").joinpath("schema")
     # The live schemas come from the one list in `core_schema.py`; each must ship and parse as JSON.
@@ -86,6 +85,18 @@ def assert_clean_frame(
         )
     assert result["frame"]["rules"] == rules, result
     assert result["frame"]["windows"] == {"WINDOWS-ACCEPTED": []}, result
+
+
+INITIALIZE = {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {
+        "protocolVersion": "2025-06-18",
+        "capabilities": {},
+        "clientInfo": {"name": "smoke", "version": "1"},
+    },
+}
 
 
 CONTRACT = {
@@ -157,6 +168,18 @@ def commands() -> None:
         contract_help = cli("contract", "--help")
         assert contract_help.returncode == 0, contract_help
         assert "revision" in contract_help.stdout and "edit" in contract_help.stdout, contract_help
+        # The plain install serves MCP: the reply of the server to the first message of a client.
+        greeting = subprocess.run(
+            [sys.executable, "-m", "archkeel.cli", "mcp", "--code", "--root", str(root)],
+            input=json.dumps(INITIALIZE) + "\n",
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=60,
+        )
+        assert greeting.returncode == 0, greeting
+        info = json.loads(greeting.stdout.splitlines()[0])["result"]["serverInfo"]
+        assert info == info | {"name": "ArchKeel Explorer"}, greeting
         for command in ("studio", "explore"):
             help_page = cli(command, "--help")
             assert help_page.returncode == 0 and help_page.stdout.startswith(

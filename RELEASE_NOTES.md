@@ -21,8 +21,9 @@ For an EE or CE gate, follow [docs/migration-4-to-5.md](docs/migration-4-to-5.md
 | JSON result | Result schema 7.0 and 8.0. | Starts with `command`, `outcome`, `status`, `exit_code`. A run that decides has a core `frame`. A command refusal has `refusal` and no frame. A collection refusal or a failed file write keeps its frame and also has `refusal`. |
 | Removed schemas | `architecture-graph`, `architecture-report`, `architecture-comparison`, `source-member-inventory` | Not written. |
 | Python API | `archkeel.api`, `archkeel.analyzer`, `archkeel.check`, `archkeel.ir`, `archkeel.host` | Not in the package. Run `archkeel` as a subprocess and read the JSON. |
-| Install | One pure wheel with six runtime dependencies. | Four platform wheels: manylinux x86_64, manylinux aarch64, musllinux x86_64 and macOS arm64. Optional `mcp` extra for `archkeel-mcp`. Other platforms need a native build. |
-| Commands | `check`, `init`, `report`, `skill`, `validate` | `validate`, `report`, `rules`, `init`, `contract`, `skill` and `studio` (`explore` is an alias). `check`, `guide`, `story` and `view` are unknown commands. |
+| Install | One pure wheel with six runtime dependencies. | Four platform wheels: manylinux x86_64, manylinux aarch64, musllinux x86_64 and macOS arm64. One install includes Studio and MCP. Other platforms need a native build. |
+| MCP server | `python -m archkeel.explorer_mcp`. Development builds of 5.0: `archkeel-mcp` with the `mcp` extra. | `archkeel mcp` with the same options. The command `archkeel-mcp` and the extra are removed ([AD-4531](docs/architecture/decisions/ad-4531-ship-mcp-in-the-one-package.md)). |
+| Commands | `check`, `init`, `report`, `skill`, `validate` | `validate`, `report`, `rules`, `init`, `contract`, `skill`, `mcp` and `studio` (`explore` is an alias). `check`, `guide`, `story` and `view` are unknown commands. |
 | Rust main binary | No Rust collector. | A package without a library names its main binary (the bin named like the package, else the bin of `src/main.rs`) with the package module name, `<namespace>.<package>`. A contract that named it `bin_<name>` must rename those modules (AD-1410). |
 
 ## Verdict changes
