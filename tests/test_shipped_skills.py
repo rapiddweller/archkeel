@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from archkeel.cli.core_arguments import parse, parse_contract
+from archkeel.cli.core_arguments import parse, parse_contract, parse_mcp
 from archkeel.exchange.core_binary import INSTALL_COMMAND, pip_install_command
 
 ROOT = Path(__file__).parents[1]
@@ -36,6 +36,9 @@ def _problems(text: str) -> list[str]:
         try:
             if argv and argv[0] == "contract":
                 parse_contract(argv[1:], authorization="", outcome_table="")
+            elif argv and argv[0] == "mcp":
+                # A bare `archkeel mcp` in a sentence names the command; it is no call.
+                parse_mcp(argv[1:] or ["--root", "x"])
             else:
                 parse(argv)
         except SystemExit as exit_err:
@@ -57,6 +60,7 @@ def test_the_parser_check_fails_on_an_unknown_option_a_refusal_and_a_bad_form() 
     assert _problems("`archkeel report --bogus`")
     assert _problems("`archkeel validate --root`")
     assert _problems("`archkeel view`")
+    assert _problems("`archkeel mcp --bogus`")
     assert _problems("`archkeel studio <path>`") == []
     assert _problems("`archkeel report --output r.json --format yaml`")
     good = "`archkeel report --output r.json --format json` `archkeel validate [--root PATH]`"
