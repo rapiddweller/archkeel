@@ -81,6 +81,7 @@ pub(crate) fn records<'m>(
         out: Vec::new(),
         fields: Vec::new(),
         aliases: Vec::new(),
+        replaceable: HashSet::new(),
         sources: Vec::new(),
     };
     let done = writer.run();
@@ -90,6 +91,7 @@ pub(crate) fn records<'m>(
         sources,
         fields,
         aliases,
+        replaceable,
         ..
     } = writer;
     if done.is_err() {
@@ -104,6 +106,7 @@ pub(crate) fn records<'m>(
         sources,
         fields,
         aliases,
+        replaceable,
     }
 }
 
@@ -120,6 +123,7 @@ struct Writer<'m, 'b> {
     sources: Vec<Source<'m>>,
     fields: Vec<found::ClassFields<'m>>,
     aliases: Vec<found::Alias<'m>>,
+    replaceable: HashSet<FactId>,
 }
 
 impl<'m> Writer<'m, '_> {
@@ -275,11 +279,7 @@ impl<'m> Writer<'m, '_> {
         let test_class =
             self.tests.is_some() && owner.is_none() && pytest::test_class(node, &bound);
         // A second binder or an unproven keyword can bind the name to another object (#3207).
-        let unique = (kind_known || node.keywords().is_empty())
-            && reading
-                .enclosing
-                .unwrap_or(self.bound)
-                .sole(name, node.start());
+        let unique = (kind_known || node.keywords().is_empty()) && reading.sole(node);
         let stores = self.stores.filter(|_| unique);
         let stable_owner = stores.is_some_and(|stores| {
             stores.stable_owner(name)
@@ -306,6 +306,8 @@ impl<'m> Writer<'m, '_> {
         let parent = owner.map(|frame| (frame.qualname.as_str(), frame.id.as_str()));
         let mut header = self.header(name, holder, parent);
         header.unique = unique;
+        self.replaceable
+            .extend((!unique).then(|| FactId::new(id.as_str())));
         let word = match class_kind {
             Kind::Plain => ClassKind::Class,
             Kind::Protocol => ClassKind::Protocol,
@@ -342,9 +344,8 @@ impl<'m> Writer<'m, '_> {
             self.scan
                 .record(Def::Class(node), (holder, name), SymbolFact::Class(data)),
         );
-        for (record, _) in methods {
-            self.out.push(record);
-        }
+        self.out
+            .extend(methods.into_iter().map(|(record, _)| record));
         let frame = Frame {
             node,
             qualname,

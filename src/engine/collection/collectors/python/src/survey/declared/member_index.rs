@@ -126,7 +126,8 @@ impl<'a> Context<'a> {
             unconstructible: HashSet::new(),
         };
         for module in found {
-            for record in &module.records {
+            let proven = |r: &&Record<_>| !module.replaceable.contains(r.fact_id());
+            for record in module.records.iter().filter(proven) {
                 index.index_record(record, written, project);
             }
         }
@@ -163,7 +164,6 @@ impl<'a> Context<'a> {
                 return;
             };
             let (class, function, direct_function) = match record.payload() {
-                SymbolFact::Class(data) if !data.source_binding_unique => return,
                 SymbolFact::Class(_) => (true, false, None),
                 SymbolFact::Function(data) => (
                     false,

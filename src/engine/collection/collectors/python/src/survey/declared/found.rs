@@ -7,6 +7,7 @@
 use std::collections::{HashMap, HashSet};
 
 use archkeel_facts::envelope::{DirectCall, ProcessLaunch};
+use archkeel_facts::ids::FactId;
 use archkeel_facts::{CallFact, FactData, Record, ReferenceFact, SymbolFact};
 use ruff_python_ast::{Expr, StmtFunctionDef};
 
@@ -49,6 +50,8 @@ pub(crate) struct Found<'m> {
     pub(in crate::survey) code: Option<CodeBodies>,
     pub(super) fields: Vec<ClassFields<'m>>,
     pub(super) aliases: Vec<Alias<'m>>,
+    /// Written classes whose name can bind another object: they prove no target of a use (#3207).
+    pub(super) replaceable: HashSet<FactId>,
 }
 
 /// Keep navigation-only bodies out of the verified declaration and member indexes.

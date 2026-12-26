@@ -314,6 +314,12 @@ impl<'a> Reading<'a> {
             ..self
         }
     }
+
+    /// The class statement is the only binder of its name in its namespace.
+    pub(super) fn sole(&self, node: &StmtClassDef) -> bool {
+        let names = self.enclosing.unwrap_or(self.bound);
+        names.sole(node.name.as_str(), node.start())
+    }
 }
 
 /// What one base is.
