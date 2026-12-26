@@ -7,11 +7,10 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Callable
-from contextlib import ExitStack
+from contextlib import AbstractContextManager, ExitStack
 from enum import StrEnum
 from functools import partial
 from pathlib import Path
-from threading import Lock
 from typing import Protocol
 
 from ..publish.current_store import check_store_identity
@@ -67,7 +66,6 @@ class _Session(Protocol):
     binary: Path | None
     verifies: bool
     reasons: dict[Path, str]
-    rescan_lock: Lock
 
     def unavailable(self) -> dict[str, str] | None: ...
 
@@ -82,6 +80,8 @@ class _Session(Protocol):
     def explain(self, path: Path, operation: str, answer: Row) -> Row: ...
 
     def has_rescan_recipe(self) -> bool: ...
+
+    def rescan_turn(self) -> AbstractContextManager[bool]: ...
 
     def run_rescan(self, *, collect_compiler_facts: bool = False) -> Path: ...
 
@@ -258,16 +258,14 @@ def _rescan_call(
             "authorized": False,
             "message": _freshness_reason(active.mode, False)[1],
         }
-    if not active.rescan_lock.acquire(blocking=False):
-        return {
-            "outcome": "busy",
-            "authorized": False,
-            "message": "A rescan is already running.",
-        }
-    try:
+    with active.rescan_turn() as free:
+        if not free:
+            return {
+                "outcome": "busy",
+                "authorized": False,
+                "message": "A rescan is already running.",
+            }
         return _publish_rescan(active, root, fingerprint, collect_compiler_facts)
-    finally:
-        active.rescan_lock.release()
 
 
 def _publish_rescan(

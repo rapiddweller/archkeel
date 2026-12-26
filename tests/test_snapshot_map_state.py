@@ -13,7 +13,7 @@ import pytest
 
 from archkeel.exchange.store_schema import CURRENT_STORE_FORMAT
 from archkeel.explorer.http import server as http
-from archkeel.explorer.mcp.session import _ActiveSession
+from archkeel.explorer.mcp.session import _ActiveSession, _rescan_call
 from archkeel.explorer.query import startup as explorer_startup
 from archkeel.explorer.snapshot.runs import Run
 
@@ -106,3 +106,55 @@ def test_failed_rescan_releases_locks_and_keeps_snapshot(tmp_path: Path) -> None
     assert not state.write_lock.locked()
     state.set_rescan(lambda: (new, ()), ())
     assert http.run_rescan(state) == "new"
+
+
+BUSY = {"outcome": "busy", "authorized": False, "message": "A rescan is already running."}
+
+
+@pytest.mark.parametrize("transport", ["studio", "mcp"])
+@pytest.mark.parametrize("fails", [False, True], ids=["published", "refused"])
+def test_one_of_two_parallel_rescans_runs_and_the_turn_is_free_afterwards(
+    tmp_path: Path, transport: str, fails: bool
+) -> None:
+    old, new = tmp_path / "old.sqlite", tmp_path / "new.sqlite"
+    studio = transport == "studio"
+    state = http._ExplorerState(old, tmp_path) if studio else _ActiveSession(old)
+    started, proceed, scans = Event(), Event(), []
+
+    def publish():
+        scans.append(1)
+        started.set()
+        assert proceed.wait(5)
+        if fails:
+            raise OSError("publication failed")
+        return new, ()
+
+    def rescan():
+        if not studio:
+            return _rescan_call(state, tmp_path, None)
+        try:
+            return http.run_rescan(state)
+        except OSError as error:
+            return str(error)
+
+    state.set_rescan(publish, ())
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        first = pool.submit(rescan)
+        try:
+            assert started.wait(5)
+            assert rescan() == (None if studio else BUSY)
+        finally:
+            proceed.set()
+        answer = first.result(timeout=5)
+    assert len(scans) == 1
+    if studio:
+        assert answer == ("publication failed" if fails else "new")
+    else:
+        assert answer["message" if fails else "snapshot"] == (
+            "publication failed" if fails else "new"
+        )
+    with state.rescan_turn() as free:
+        assert free
+    state.set_rescan(lambda: (new, ()), ())
+    answer = rescan()
+    assert (answer if studio else answer["snapshot"]) == "new"

@@ -93,13 +93,11 @@ class _ExplorerState(SnapshotSession):
 
 def run_rescan(state: _ExplorerState, *, collect_compiler_facts: bool = False) -> str | None:
     """Return the published snapshot ID, or None if a scan is already running."""
-    if not state.rescan_lock.acquire(blocking=False):
-        return None
-    try:
+    with state.rescan_turn() as free:
+        if not free:
+            return None
         with state.write_lock:
             return state.run_rescan(collect_compiler_facts=collect_compiler_facts).stem
-    finally:
-        state.rescan_lock.release()
 
 
 class _ExplorerServer(ThreadingHTTPServer):

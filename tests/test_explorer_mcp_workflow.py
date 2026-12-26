@@ -346,7 +346,7 @@ def test_rescan_refusal_for_pinned_snapshot_and_busy_lock(tmp_path: Path) -> Non
     active.set_rescan(lambda: (snap, ()), ())
     busy_server = _ToolRegistry()
     explorer_mcp._verdict_tools(busy_server, active, tmp_path)  # type: ignore[arg-type]
-    with active.rescan_lock:
+    with active.rescan_turn():
         busy = busy_server.tools["rescan"]()
     assert busy["outcome"] == "busy" and busy["authorized"] is False
 

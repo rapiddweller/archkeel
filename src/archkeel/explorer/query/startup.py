@@ -3,9 +3,9 @@
 # SPDX-License-Identifier: MIT
 """Snapshot publication and rescan state for Studio and MCP."""
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from pathlib import Path
@@ -54,7 +54,7 @@ class SnapshotSession:
         self.startup: Future[str | None] | None = None
         self._retry: Callable[[], Future[str | None]] | None = None
         self._lock = Lock()
-        self.rescan_lock = Lock()
+        self._rescan = Lock()
         # A publication can evict the previous file. A reader must not look like a running scan.
         self._history = Lock()
         self._publish: Callable[[], tuple[Path, Sequence[Run]]] | None = None
@@ -131,6 +131,16 @@ class SnapshotSession:
     def can_rescan(self) -> bool:
         """Check whether the publisher is installed."""
         return self._publish is not None
+
+    @contextmanager
+    def rescan_turn(self) -> Iterator[bool]:
+        """Let one caller scan at a time. False: another scan runs, and the caller must not wait."""
+        held = self._rescan.acquire(blocking=False)
+        try:
+            yield held
+        finally:
+            if held:
+                self._rescan.release()
 
     def run_rescan(self, *, collect_compiler_facts: bool = False) -> Path:
         """Swap both caches and the run history after publication succeeds."""
