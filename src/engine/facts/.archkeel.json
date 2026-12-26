@@ -1190,6 +1190,7 @@
             "reason",
             "reference_context",
             "source_definition_id",
+            "source_module",
             "source_scope",
             "status",
             "targets"
