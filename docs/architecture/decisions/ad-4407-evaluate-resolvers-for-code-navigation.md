@@ -18,7 +18,7 @@ Keep ambiguity, incomplete collection and unsupported capability explicit.
 | Language | Authorized producer | Boundary |
 | --- | --- | --- |
 | Rust | Use rust-analyzer as the navigation producer through pinned `ra_ap_*` crates. | Keep rustc for verification. Respect the operator's build permission. |
-| Python | Use ty as the navigation producer. Pin Ruff at `650cd513d4cb3f50c2694b68a895e2a5e86854f1`. | Preserve proven links and their witnesses. |
+| Python | Run packaged Pyrefly 1.5.3 with `--report-scip` for Code navigation. | Join callable definitions to written calls. Keep import edges and verdicts independent. |
 | TypeScript | Keep the embedded tsrs compiler. | Fix evidence loss first. Trace missing sites and targets before extending resolution. |
 | Dart | Use the analysis server when a compatible Dart SDK is installed. | Otherwise report an explicit capability gap. Do not fetch an SDK during a scan. |
 
