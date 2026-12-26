@@ -13,7 +13,7 @@ use syn::{ItemMacro, Macro};
 use super::attributes::concern;
 use super::state::{Local, MacroCall, MacroDef, Via, Walker};
 use crate::definitions::Holder;
-use crate::macro_items::{holds_impl, item_level, path_before};
+use crate::macro_items::{arms, holds_impl, item_level, path_before};
 use crate::net;
 use crate::plant;
 use crate::std_macros;
@@ -37,10 +37,14 @@ pub(super) fn macro_rules(walker: &mut Walker<'_>, node: &ItemMacro) {
         .attrs
         .iter()
         .any(|attr| attr.path().is_ident("macro_export"));
+    let tokens: Vec<_> = node.mac.tokens.clone().into_iter().collect();
+    let bodies: TokenStream = arms(&tokens)
+        .map(|(_, body)| TokenTree::Group(body.clone()))
+        .collect();
     // The reasons below belong to each call in this crate; an exported macro may get one more.
     let first_unknown = walker.out.concerns.len();
-    net::walk(node.mac.tokens.clone(), &mut walker.out.mentioned);
-    let relative = names_relative(node.mac.tokens.clone());
+    net::walk(bodies.clone(), &mut walker.out.mentioned);
+    let relative = names_relative(bodies.clone());
     if relative {
         let reason = format!(
             "The macro_rules! definition {name} names crate, super or self: the scan does not know where it expands"
@@ -50,24 +54,18 @@ pub(super) fn macro_rules(walker: &mut Walker<'_>, node: &ItemMacro) {
     walker.in_macro = Some(name.clone());
     let (mut calls, mut methods) = (BTreeSet::new(), BTreeSet::new());
     let mut members = BTreeSet::new();
-    definition_names(
-        node.mac.tokens.clone(),
-        0,
-        &mut calls,
-        &mut methods,
-        &mut members,
-    );
+    definition_names(bodies.clone(), 0, &mut calls, &mut methods, &mut members);
     let mut found = Vec::new();
-    let strings = string_paths(node.mac.tokens.clone(), 0, &mut found);
+    let strings = string_paths(bodies.clone(), 0, &mut found);
     let mut portable = exported
         && !relative
-        && only_dollar_crate(node.mac.tokens.clone(), 0)
+        && only_dollar_crate(bodies.clone(), 0)
         && calls.iter().all(|call| {
             *call == name
                 || std_macros::has(call.as_str(), std_macros::NO_BIND)
                 || std_macros::has(call.as_str(), std_macros::PLACE_EXPRESSION)
         });
-    match chains(node.mac.tokens.clone()).filter(|_| strings.is_some()) {
+    match chains(bodies).filter(|_| strings.is_some()) {
         Some(more) => {
             found.extend(more);
             let from_crate = |chain: &Chain| chain.names.first().is_some_and(|n| n == "crate");
@@ -111,7 +109,7 @@ pub(super) fn macro_rules(walker: &mut Walker<'_>, node: &ItemMacro) {
         members,
         unknowns,
         local,
-        item_level: item_level(node.mac.tokens.clone()),
+        item_level: item_level(&tokens),
         portable,
     });
 }
@@ -202,6 +200,12 @@ pub(super) fn macro_call(walker: &mut Walker<'_>, node: &Macro) {
         path,
         ..call.clone()
     });
+    let changes_scope = call.writes_use;
+    let plain_tokens = !call.idents.contains("macro_rules")
+        && walker
+            .out
+            .plain
+            .contains(&(call.site.line, call.site.column));
     let before = walker.out.macro_calls.len();
     walker.out.macro_calls.extend(hidden);
     let references = chains(node.tokens.clone());
@@ -225,7 +229,7 @@ pub(super) fn macro_call(walker: &mut Walker<'_>, node: &Macro) {
     } else {
         net::walk(node.tokens.clone(), &mut walker.out.mentioned);
     }
-    let Some(found) = references else {
+    let Some(mut found) = references else {
         concern(
             walker,
             format!("The macro {name}! is nested too deep to read"),
@@ -233,10 +237,14 @@ pub(super) fn macro_call(walker: &mut Walker<'_>, node: &Macro) {
         );
         return;
     };
-    if std_macros::has(name.as_str(), std_macros::EXPRESSION_BODY) {
-        walker.refer_chains(found, &Via::Path);
-    } else if !found.is_empty() {
-        let reason = format!("The macro {name}! holds a path that the scan cannot read");
-        concern(walker, reason, span);
+    found.retain(|chain| !chain.metavariable);
+    if plain_tokens {
+        walker.out.plain.extend(
+            found
+                .iter()
+                .filter(|chain| !changes_scope || chain.names.first().is_some_and(|n| n == "crate"))
+                .filter_map(|chain| crate::site::coordinates(chain.span.start())),
+        );
     }
+    walker.refer_chains(found, &Via::Path);
 }

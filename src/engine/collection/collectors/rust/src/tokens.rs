@@ -9,7 +9,7 @@
 
 use std::collections::BTreeSet;
 
-use proc_macro2::{Delimiter, Span, TokenStream, TokenTree};
+use proc_macro2::{Delimiter, Spacing, Span, TokenStream, TokenTree};
 
 /// The name of an identifier as the compiler compares it: a raw identifier `r#name` is `name`.
 pub(crate) fn plain(ident: &impl std::fmt::Display) -> String {
@@ -25,6 +25,8 @@ pub(crate) struct Chain {
     pub span: Span,
     /// The path starts with `::`, so its first name is a crate and never a local item.
     pub absolute: bool,
+    /// The first name follows `$` and needs a macro substitution.
+    pub metavariable: bool,
 }
 
 /// The nesting of groups that the scan follows. A deeper stream is cut off: its inner paths are
@@ -231,9 +233,11 @@ fn collect(stream: TokenStream, depth: usize, attribute: bool, found: &mut Vec<C
     }
     let mut tokens = stream.into_iter().peekable();
     let mut colons = 0_u8;
+    let mut dollar = false;
     while let Some(token) = tokens.next() {
         let before = colons;
         colons = 0;
+        let metavariable = std::mem::replace(&mut dollar, is_punct(&token, '$'));
         match token {
             TokenTree::Group(group) => {
                 if !collect(group.stream(), depth + 1, attribute, found) {
@@ -254,6 +258,7 @@ fn collect(stream: TokenStream, depth: usize, attribute: bool, found: &mut Vec<C
                         names,
                         span: first.span(),
                         absolute: before >= 2,
+                        metavariable,
                     });
                 }
             }
@@ -270,11 +275,11 @@ fn skips_group(name: &proc_macro2::Ident, next: Option<&TokenTree>) -> bool {
 /// Take `::` and the identifier after it, or take nothing.
 fn separator_then_name(tokens: &mut Rest) -> Option<String> {
     let mut ahead = tokens.clone();
-    let colons = [ahead.next()?, ahead.next()?];
-    let both = colons
-        .iter()
-        .all(|token| matches!(token, TokenTree::Punct(punct) if punct.as_char() == ':'));
-    if !both {
+    let TokenTree::Punct(first) = ahead.next()? else {
+        return None;
+    };
+    if first.as_char() != ':' || first.spacing() != Spacing::Joint || !colon(ahead.next().as_ref())
+    {
         return None;
     }
     let TokenTree::Ident(name) = ahead.next()? else {
@@ -371,6 +376,7 @@ pub(crate) fn read_value(value: &str, span: Span, found: &mut Vec<Chain>) -> Opt
             names,
             span,
             absolute: false,
+            metavariable: false,
         });
     }
     Some(())

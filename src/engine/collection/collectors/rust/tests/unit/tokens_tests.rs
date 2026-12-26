@@ -147,7 +147,10 @@ fn a_raw_identifier_is_the_name_without_its_prefix() {
 #[test]
 fn the_item_level_of_a_macro_names_each_form_that_can_write_a_use() {
     // #1346: `macro_rules! name { ... }` holds its name between the `!` and the body.
-    let read = |text: &str| crate::macro_items::item_level(text.parse().unwrap());
+    let read = |text: &str| {
+        let tokens: TokenStream = text.parse().unwrap();
+        crate::macro_items::item_level(&tokens.into_iter().collect::<Vec<_>>())
+    };
     let nested = read("() => { macro_rules! mk { () => { pub use crate::b; }; } mk!(); };");
     assert!(nested.defines_macros && nested.writes_use);
     let harmless = read("() => { macro_rules! mk { () => { pub struct T; }; } };");

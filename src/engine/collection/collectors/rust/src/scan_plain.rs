@@ -2,10 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The places of the paths and `use` leaves that every build of the file compiles as written.
-//!
-//! The list is positive: a path in the tokens of a macro, in an attribute, or in an item with an
-//! attribute that can remove or rewrite code is absent.
+//! The places of written uses and macro calls outside code that an attribute can remove or rewrite.
 
 use std::collections::BTreeSet;
 
@@ -67,7 +64,13 @@ impl<'ast> Visit<'ast> for Plain {
     /// The module index does not know a module in a function body.
     fn visit_item_mod(&mut self, _: &'ast syn::ItemMod) {}
     fn visit_attribute(&mut self, _: &'ast Attribute) {}
-    fn visit_macro(&mut self, _: &'ast Macro) {}
+    fn visit_macro(&mut self, node: &'ast Macro) {
+        if !node.path.is_ident("macro_rules") {
+            if let Some(first) = node.path.segments.first() {
+                self.place(first.ident.span());
+            }
+        }
+    }
     fn visit_visibility(&mut self, _: &'ast Visibility) {}
 
     fn visit_path(&mut self, node: &'ast syn::Path) {

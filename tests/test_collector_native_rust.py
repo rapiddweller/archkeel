@@ -105,7 +105,7 @@ def test_only_the_allowed_crate_uses_a_parser(
 
 
 UNKNOWN = [
-    ("fn g() { lazy::m!(a::b); }", "The macro m! holds a path that the scan cannot read"),
+    ("fn g() { lazy::m!(a::b); }", "the scan does not read its expansion"),
     (
         "#[macro_export]\nmacro_rules! m { () => { x::y() }; }",
         "The macro_rules! definition m is exported: it expands in other crates",

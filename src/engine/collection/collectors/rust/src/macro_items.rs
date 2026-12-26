@@ -7,7 +7,7 @@
 
 use std::collections::BTreeSet;
 
-use proc_macro2::{TokenStream, TokenTree};
+use proc_macro2::{Group, TokenStream, TokenTree};
 
 use crate::macro_public::{head, item_start, public_item, type_name, Arm, Items};
 use crate::tokens::{called, holds_word, is_punct, plain, writes_use, MAX_DEPTH};
@@ -121,38 +121,42 @@ fn one_name(tokens: &[&TokenTree]) -> String {
     }
 }
 
-pub(crate) fn item_level(rules: TokenStream) -> ItemLevel {
-    let mut found = ItemLevel::default();
-    let tokens: Vec<TokenTree> = rules.into_iter().collect();
-    for (at, token) in tokens.iter().enumerate() {
-        let arrow = at >= 2 && is_punct(&tokens[at - 2], '=') && is_punct(&tokens[at - 1], '>');
-        if let (TokenTree::Group(group), true) = (token, arrow) {
-            let mut arm = ItemLevel::default();
-            items(group.stream(), 0, &mut arm);
-            found.writes_use |= arm.writes_use;
-            found.path_calls |= arm.path_calls;
-            found.defines_macros |= arm.defines_macros;
-            found.calls.extend(arm.calls);
-            found.public.extend(arm.public.iter().cloned());
-            found.opaque |= arm.opaque;
-            let matcher = match at.checked_sub(3).map(|i| &tokens[i]) {
-                Some(TokenTree::Group(group)) => head(group.stream()),
-                _ => Vec::new(),
-            };
-            found.arms.push(Arm {
-                head: matcher,
-                public: arm.public,
-                item_calls: arm.item_calls.clone(),
-                opaque: arm.opaque,
-            });
-            found.item_calls.extend(arm.item_calls);
-            let defines = arm.defines;
-            let own = arm
-                .impls
-                .into_iter()
-                .filter(|(_, ty)| !defines.contains(ty));
-            found.impls.extend(own);
+/// The matcher and transcriber of each arm as written.
+pub(crate) fn arms(tokens: &[TokenTree]) -> impl Iterator<Item = (&Group, &Group)> {
+    tokens.windows(4).filter_map(|window| match window {
+        [TokenTree::Group(matcher), eq, gt, TokenTree::Group(body)]
+            if is_punct(eq, '=') && is_punct(gt, '>') =>
+        {
+            Some((matcher, body))
         }
+        _ => None,
+    })
+}
+
+pub(crate) fn item_level(tokens: &[TokenTree]) -> ItemLevel {
+    let mut found = ItemLevel::default();
+    for (matcher, body) in arms(tokens) {
+        let mut arm = ItemLevel::default();
+        items(body.stream(), 0, &mut arm);
+        found.writes_use |= arm.writes_use;
+        found.path_calls |= arm.path_calls;
+        found.defines_macros |= arm.defines_macros;
+        found.calls.extend(arm.calls);
+        found.public.extend(arm.public.iter().cloned());
+        found.opaque |= arm.opaque;
+        found.arms.push(Arm {
+            head: head(matcher.stream()),
+            public: arm.public,
+            item_calls: arm.item_calls.clone(),
+            opaque: arm.opaque,
+        });
+        found.item_calls.extend(arm.item_calls);
+        let defines = arm.defines;
+        let own = arm
+            .impls
+            .into_iter()
+            .filter(|(_, ty)| !defines.contains(ty));
+        found.impls.extend(own);
     }
     found
 }

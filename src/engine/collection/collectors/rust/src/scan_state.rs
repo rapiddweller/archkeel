@@ -33,7 +33,7 @@ pub(crate) struct Reference {
     pub in_macro: Option<String>,
     /// The `MacroDef::id` of that definition, in the file of the path.
     pub macro_id: usize,
-    /// Every build of the file compiles the path as written (`scan_plain.rs`).
+    /// The path is written in unconditional source (`scan_plain.rs`).
     pub plain: bool,
 }
 

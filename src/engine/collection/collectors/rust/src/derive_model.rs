@@ -287,6 +287,7 @@ impl<'a> Visit<'a> for Paths<'_> {
                 .map(|s| crate::tokens::plain(&s.ident))
                 .collect(),
             absolute: path.leading_colon.is_some(),
+            metavariable: false,
             span: self.literal.span(),
         });
         visit::visit_path(self, path);

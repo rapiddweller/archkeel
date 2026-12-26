@@ -8,7 +8,7 @@ use super::state::Index;
 use crate::scan::{Child, Reference, Via};
 
 impl Index<'_> {
-    /// `Some(true)` when every build of `source` compiles the path, and its written names lead to
+    /// `Some(true)` when the written path is in unconditional source and its names lead to
     /// `target` through `mod` declarations alone. Each module on the way is a file with its own
     /// frame or an unconditional inline module. Every other path is no proof: `None`.
     pub(crate) fn written_route(

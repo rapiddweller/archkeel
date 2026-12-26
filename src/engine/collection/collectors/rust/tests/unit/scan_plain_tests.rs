@@ -30,10 +30,9 @@ fn only_code_that_every_build_compiles_has_a_place() {
         "#[rewrites]\nfn g() { a::h() }\n",
         "#[cfg_attr(x, rewrites)]\nfn g() { a::h() }\n",
         "macro_rules! m { () => { a::h() } }\n",
-        "m!(a::h());\n",
-        "a::m!();\n",
         "#[doc = a::m!()]\npub(in a::b) struct S;\n",
     ] {
         assert_eq!(lines(hidden), [0_i64; 0], "{hidden}");
     }
+    assert_eq!(lines("m!(a::h());\na::m!();\n"), [1, 2]);
 }

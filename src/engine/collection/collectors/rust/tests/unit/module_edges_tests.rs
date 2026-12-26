@@ -489,6 +489,12 @@ fn a_written_path_is_certain_only_through_the_modules_that_it_names() {
         "mod i { fn f() { super::super::b::make() } }\n",
         // The parent provides an imported name, as the compiler says (#3121).
         "fn f() { crate::b::own() }\n",
+        "fn f() { let _ = vec![crate::b::make()]; }\n",
+        "fn f() { println!(\"{:?}\", crate::b::make()); }\n",
+        "fn f() { assert_eq!(crate::b::make(), ()); }\n",
+        "macro_rules! take { ($arg:expr) => { $arg } }\nfn f() { take!(crate::b::make()); }\n",
+        "macro_rules! take { ($arg:item) => { $arg } }\ntake!(use crate::b::make as from_b);\n",
+        "fn f() { stringify!(crate::b::make()); }\n",
     ] {
         assert_eq!(certain(LIB, path), ["ns.app.b"], "{path}");
     }
@@ -498,7 +504,14 @@ fn a_written_path_is_certain_only_through_the_modules_that_it_names() {
         "fn f() { crate::b::alias::own() }\n",
         "#[cfg(x)]\nuse crate::b::make;\n",
         "macro_rules! m { () => { crate::b::make() } }\nfn f() { m!() }\n",
-        "fn f() { stringify!(crate::b::make()); }\n",
+        "fn f() { println!(\"crate::b::make()\"); }\n",
+        "fn f() { println!(\"ok\" /* crate::b::make() */); }\n",
+        "fn f() { stringify!(crate : : b : : make()); }\n",
+        "fn f() { stringify!($crate::b::make()); }\n",
+        "macro_rules! m { (crate::b::make()) => { () } }\n",
+        "#[cfg(x)]\nfn f() { let _ = vec![crate::b::make()]; }\n",
+        "fn f() { mod b { pub fn make() {} } b::make(); }\n",
+        "fn f() { mod b { pub fn make() {} } let _ = vec![b::make()]; }\n",
     ] {
         assert_eq!(certain(LIB, path), [""; 0], "{path}");
     }

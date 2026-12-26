@@ -68,16 +68,23 @@ fn a_well_known_macro_body_is_read_as_expressions() {
 }
 
 #[test]
-fn another_macro_with_a_path_in_its_body_is_unknown() {
+fn an_unexpanded_macro_keeps_its_written_paths() {
     assert_eq!(
-        reasons("fn f() { lazy::make!(a::b); }"),
-        ["The macro make! holds a path that the scan cannot read"]
+        paths("fn f() { lazy::make!(a::b); }"),
+        ["a::b", "lazy::make"]
     );
     // No path in the body: the macro cannot name a crate.
     assert_eq!(
         reasons("fn f() { make!(a, 1, \"x\"); }"),
         Vec::<String>::new()
     );
+}
+
+#[test]
+fn macro_matchers_do_not_name_dependencies() {
+    let text = "macro_rules! match_path { (crate::hidden::name()) => { crate::used::name() }; }";
+    assert_eq!(paths(text), ["crate::used::name"]);
+    assert!(!scanned(text).mentioned.contains("hidden"));
 }
 
 #[test]

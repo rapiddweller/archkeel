@@ -846,6 +846,8 @@ the same facts only for files under the limit.
 
 ## Rust profile
 
+A path written in a macro call counts as a use even if the macro does not evaluate it, as with `stringify!`.
+
 A registry or git dependency named like a crate of the workspace is a pair gap from the module of
 each reference to the module that the path reaches in that crate (AD-704): a redirect in or outside
 the repository (`$CARGO_HOME/config.toml`, the `CARGO_*` environment, `--config`, a patch) or a
