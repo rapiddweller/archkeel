@@ -17,14 +17,14 @@ for examples and the current approval limits.
 
 ## Install
 
-Install the prebuilt wheel, which carries the core binary and the MCP extra:
+Install the prebuilt wheel, which carries the core binary and the MCP server:
 
 ```sh
-uv tool install --no-build-package archkeel --find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build 'archkeel[mcp]>=5.0.0.dev0'
+uv tool install --no-build-package archkeel --find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build 'archkeel>=5.0.0.dev0'
 archkeel --version
 ```
 
-Without uv, use `python -m pip install --only-binary=archkeel --find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build 'archkeel[mcp]>=5.0.0.dev0'`.
+Without uv, use `python -m pip install --only-binary=archkeel --find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build 'archkeel>=5.0.0.dev0'`.
 
 Install only with this command. Never run cargo, make, maturin, uv sync, uv run or pip install
 from a checkout or the plugin directory to get the CLI. If the install fails, report the platform
@@ -32,7 +32,7 @@ and the error, and stop.
 
 ## MCP-first agent workflow
 
-**MCP (`archkeel-mcp`) is the default interactive architecture workflow for coding agents.**
+**MCP (`archkeel mcp`) is the default interactive architecture workflow for coding agents.**
 Use MCP tools to inspect structure, verify verdicts, read contract state, and author draft intent:
 
 - Session & discovery: `session_info`, `overview`, `map`, `children`, `search`, `relations`,
@@ -55,17 +55,16 @@ fail, report the concrete cause and exact recovery step from the diagnostic taxo
 
 - `missing_registration`: Installing a skill (`archkeel skill install codex` or
   `archkeel skill install claude`) writes `SKILL.md` only and does **not** register or connect
-  the MCP server. Register the pinned `archkeel-mcp` binary first:
-  `codex mcp add archkeel -- /abs/path/to/archkeel-mcp --root /abs/path/to/repo`, then start a
+  the MCP server. Register the command `archkeel mcp` first:
+  `codex mcp add archkeel -- /abs/path/to/archkeel mcp --root /abs/path/to/repo`, then start a
   new client session.
 - `configured_server_not_loaded`: `archkeel` appears in client config (e.g. `codex mcp list`),
   but the currently running agent session was started before registration or without reloading
   MCP servers. Start a fresh client session or reload MCP servers.
-- `connection_failure`: Client failed to start `archkeel-mcp` (missing `archkeel-core` or invalid
-  `--config`). Run `archkeel-mcp --root /abs/path/to/repo`
-  directly in a shell to read its stderr error.
-- `missing_optional_dependency`: `archkeel-mcp` exited 2 because `fastmcp` is missing. Run
-  the install command above in the pinned environment.
+- `connection_failure`: Client failed to start `archkeel mcp` (missing `archkeel-core` or invalid
+  `--config`). Run `archkeel mcp --root /abs/path/to/repo`
+  directly in a shell to read its stderr error. If it names a missing Python package, the
+  installation is not complete: run the install command above again.
 - `wrong_worktree`: `session_info(expected_root="<cwd>")` shows `bound_worktree` points to a
   different repository or Git worktree. Re-register `--root` for the active worktree and reload.
 - `unsupported_capability`: Requested operation is unavailable in the active `session_mode`.
@@ -95,7 +94,7 @@ independently of the architecture verdict. Use `rescan` for a new verdict.
 ## 10-step MCP authoring & verification workflow
 
 1. Bootstrap with `archkeel init` if the repository lacks `.archkeel.json` and `archkeel.toml`.
-2. Connect `archkeel-mcp --root <repo>` (or `--target` for contract-only authoring, `--system` for
+2. Connect `archkeel mcp --root <repo>` (or `--target` for contract-only authoring, `--system` for
    multi-part trees) and call `session_info()` to verify `bound_worktree`, `session_mode`, and
    `fresh_measurement_supported`.
 3. Call `contract_read()` and `contract_revision()` to read the current marker-6 tree and revision.

@@ -1,7 +1,7 @@
 # Local architecture Explorer
 
 Install ArchKeel with the prebuilt wheel (see the [README](../README.md#install)):
-`uv tool install --no-build-package archkeel --find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build 'archkeel[mcp]>=5.0.0.dev0'`.
+`uv tool install --no-build-package archkeel --find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build 'archkeel>=5.0.0.dev0'`.
 Open a repository with `archkeel studio /path/to/repository`. In a source checkout of ArchKeel,
 run `make core` first and use `uv run archkeel studio /path/to/repository`.
 Existing scripts can use `explore` as an alias.
@@ -95,7 +95,7 @@ appear separately. The example on the right represents one finding in a file.
 
 For the same evidence in an agent, use the **Root** and **Snapshot** paths
 printed when Studio starts. Configure the MCP client to launch
-`archkeel-mcp --root "<root>" --snapshot "<snapshot-file>"`.
+`archkeel mcp --root "<root>" --snapshot "<snapshot-file>"`.
 Choose **Copy MCP call**. The resulting JSON contains the tool name and
 arguments. A separate live scan has a different snapshot ID even at the
 same commit. Stale calls fail. A pinned session can have unknown freshness.
@@ -381,7 +381,7 @@ Open the saved story in Studio and inspect its checked statuses. A claim is not 
 
 ## Connect an agent
 
-**MCP (`archkeel-mcp`) is the default interactive architecture workflow for coding agents.**
+**MCP (`archkeel mcp`) is the default interactive architecture workflow for coding agents.**
 Use the CLI (`archkeel`) for installation, initial bootstrap (`archkeel init`), standalone human
 runs, scripting, and CI (`archkeel validate --summary`, `archkeel report --output ...`).
 
@@ -391,50 +391,50 @@ state the concrete cause and exact recovery step from the diagnostic taxonomy be
 
 ### Session modes
 
-Start `archkeel-mcp` from a pinned virtualenv/wheel install or from a checkout (`uv sync --extra mcp`):
+Start `archkeel mcp` from a pinned virtualenv/wheel install or from a checkout (`uv sync`):
 
 - **Live part** (verify a configured part with a contract; without a contract the default is Discovery):
 
   ```sh
-  /abs/path/to/.venv/bin/archkeel-mcp --root /abs/path/to/repository
+  /abs/path/to/.venv/bin/archkeel mcp --root /abs/path/to/repository
   ```
 
 - **Discovery** (collect observations without a contract or verdict; `rescan()` refreshes them):
 
   ```sh
-  /abs/path/to/.venv/bin/archkeel-mcp --root /abs/path/to/repository --discovery
+  /abs/path/to/.venv/bin/archkeel mcp --root /abs/path/to/repository --discovery
   ```
 
 - **Live system** (verify all parts of a multi-part contract tree together):
 
   ```sh
-  /abs/path/to/.venv/bin/archkeel-mcp --root /abs/path/to/repository --system
+  /abs/path/to/.venv/bin/archkeel mcp --root /abs/path/to/repository --system
   ```
 
 - **Target authoring** (inspect and edit the declared marker-6 contract tree without collecting source):
 
   ```sh
-  /abs/path/to/.venv/bin/archkeel-mcp --target --root /abs/path/to/repository
+  /abs/path/to/.venv/bin/archkeel mcp --target --root /abs/path/to/repository
   ```
 
 - **Pinned snapshot** (read-only historical snapshot from Studio; `rescan()` is refused):
 
   ```sh
-  /abs/path/to/.venv/bin/archkeel-mcp --snapshot /abs/path/to/snapshot.sqlite3 --root /abs/path/to/repository
+  /abs/path/to/.venv/bin/archkeel mcp --snapshot /abs/path/to/snapshot.sqlite3 --root /abs/path/to/repository
   ```
 
 For a scan that used a non-default configuration in live or pinned mode, add `--config path/to/archkeel.toml`.
-In a checkout without an installed wheel, run via `uv --directory /abs/path/to/archkeel run --extra mcp archkeel-mcp ...`.
+In a checkout without an installed wheel, run via `uv --directory /abs/path/to/archkeel run archkeel mcp ...`.
 
-For an installed wheel, install with the `mcp` extra instead of running `uv sync` in a checkout:
+To install the wheel with pip:
 
 ```sh
-python -m pip install --only-binary=archkeel --find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build 'archkeel[mcp]>=5.0.0.dev0'
+python -m pip install --only-binary=archkeel --find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build 'archkeel>=5.0.0.dev0'
 ```
 
 ### Wait for the first snapshot
 
-`archkeel-mcp` and `python -m archkeel.explorer.mcp` serve the same stdio API.
+`archkeel mcp` and `python -m archkeel.cli mcp` serve the same stdio API.
 Live verification and Discovery start the first scan in the background.
 The handshake and tool list do not prove that the snapshot is ready.
 
@@ -477,18 +477,18 @@ it scans on demand. See [AD-4013](architecture/decisions/ad-4013-start-mcp-befor
 ### Verified Codex setup & reloading
 
 Installing the skill (`archkeel skill install codex`) writes `.agents/skills/archkeel/SKILL.md` **only**.
-It does **not** register or connect the MCP server. Register a pinned `archkeel-mcp` executable
-explicitly, then start a new Codex session (or reload MCP servers) so the tools load:
+It does **not** register or connect the MCP server. Register the pinned `archkeel` executable
+with the command `mcp` explicitly, then start a new Codex session (or reload MCP servers) so the tools load:
 
 ```sh
-codex mcp add archkeel -- /abs/path/to/.venv/bin/archkeel-mcp --root /abs/path/to/repository
+codex mcp add archkeel -- /abs/path/to/.venv/bin/archkeel mcp --root /abs/path/to/repository
 codex mcp list
 ```
 
 **Diagnosing a configured server whose tools are absent from a running session (`configured_server_not_loaded`):**
 If `codex mcp list` (or `.mcp.json`) shows `archkeel` configured on disk, but the active agent
 session has no `session_info`, `overview`, or `contract_read` tool, the client session was started
-before registration or without reloading MCP servers. An unconnected `archkeel-mcp` binary cannot
+before registration or without reloading MCP servers. An unconnected `archkeel mcp` process cannot
 inspect a running client's in-memory session state. Start a fresh Codex session (or reload MCP
 servers in the client), then call `session_info(expected_root="/abs/path/to/repository")` to confirm
 `bound_worktree`, `session_mode`, `native_core`, and `fresh_measurement_supported`.
@@ -497,16 +497,15 @@ servers in the client), then call `session_info(expected_root="/abs/path/to/repo
 
 1. `missing_registration`: No `archkeel` MCP server in client config (installing `SKILL.md` alone does not register MCP). Register with `codex mcp add ...` and reload.
 2. `configured_server_not_loaded`: Configured on disk (`codex mcp list`), absent from the current running session. Start a new client session or reload MCP servers.
-3. `connection_failure`: The client could not start `archkeel-mcp` (for example, missing `archkeel-core` or invalid `--config`). Run `archkeel-mcp --root <repo>` directly in a shell to read stderr. If the handshake succeeded, check `scan_state` and `message` instead.
-4. `missing_optional_dependency`: `archkeel-mcp` exited 2 because `fastmcp` is absent. Run `uv tool install --no-build-package archkeel --find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build 'archkeel[mcp]>=5.0.0.dev0'` (in a source checkout: `uv sync --extra mcp`).
-5. `wrong_worktree`: `session_info(expected_root=...)` reports `worktree_match: false` because `bound_worktree` points at another checkout or Git worktree. Re-register `--root` for the intended worktree and reload.
-6. `unsupported_capability`: Operation is unavailable in the active `session_mode` (e.g., `verdict`/`findings` in `target` mode, or `rescan()` in `pinned_snapshot` mode). Restart with `--root` (and `--system` if multi-part).
-7. `rejected_input`: `contract_edit` returned `refused` (`stale`, `invalid`, `unsafe`, `store`, `exists`) or `could_not_run` / `failed_after_write` / `unknown_outcome`. Read `contract_revision()` before retrying on `stale` or `read_revision_before_retry: true`, and check `session_info()['contract_edit_schema']`.
+3. `connection_failure`: The client could not start `archkeel mcp` (for example, missing `archkeel-core` or invalid `--config`). Run `archkeel mcp --root <repo>` directly in a shell to read stderr. If stderr names a missing Python package, the installation is not complete: install ArchKeel again. If the handshake succeeded, check `scan_state` and `message` instead.
+4. `wrong_worktree`: `session_info(expected_root=...)` reports `worktree_match: false` because `bound_worktree` points at another checkout or Git worktree. Re-register `--root` for the intended worktree and reload.
+5. `unsupported_capability`: Operation is unavailable in the active `session_mode` (e.g., `verdict`/`findings` in `target` mode, or `rescan()` in `pinned_snapshot` mode). Restart with `--root` (and `--system` if multi-part).
+6. `rejected_input`: `contract_edit` returned `refused` (`stale`, `invalid`, `unsafe`, `store`, `exists`) or `could_not_run` / `failed_after_write` / `unknown_outcome`. Read `contract_revision()` before retrying on `stale` or `read_revision_before_retry: true`, and check `session_info()['contract_edit_schema']`.
 
 ### Complete 10-step MCP authoring & verification workflow
 
 1. **Bootstrap (if needed):** If the repository has no `.archkeel.json` / `archkeel.toml`, run `archkeel init` via CLI once to scaffold the directory-owned marker-6 skeleton.
-2. **Connect & inspect session:** Connect `archkeel-mcp` and [wait for the first snapshot](#wait-for-the-first-snapshot). Confirm `bound_worktree`, `session_mode`, and `fresh_measurement_supported`.
+2. **Connect & inspect session:** Connect `archkeel mcp` and [wait for the first snapshot](#wait-for-the-first-snapshot). Confirm `bound_worktree`, `session_mode`, and `fresh_measurement_supported`.
 3. **Read contract & revision:** Call `contract_read()` and `contract_revision()` to obtain the marker-6 node documents and the current `revision` token.
 4. **Apply one typed edit:** Call `contract_edit(expected_revision=rev, edit={"op": "add_responsibility", "component": "orders", "text": "Own order pricing."})`. Every edit writes **DRAFT intent** (`authorized: false`) and never auto-approves observed dependencies.
 5. **Read back the applied revision:** Inspect `outcome == "applied"` and the new `revision` returned by `contract_edit`, then call `contract_read()` to verify the updated node document.
@@ -516,7 +515,7 @@ servers in the client), then call `session_info(expected_root="/abs/path/to/repo
 9. **Refresh the MCP projection:** Call `rescan()`.
    - In **Target mode** (`--target`), `rescan()` refreshes **only** the declared target contract projection; it is **not** a completed source scan (`verdict`/`findings` return `status: "not_available"`).
    - In **Live mode** (`--root` / `--system`), `rescan()` runs source collection + Rust Core verification and swaps the active snapshot atomically.
-10. **Verify against code:** In Live mode, read `verdict()`, `findings()`, `unknowns()`, and `rules()`. After Target-mode authoring, switch to a live MCP session (`archkeel-mcp --root <repo>`) or run `archkeel validate --json` in CLI/CI to obtain an authentic source verdict.
+10. **Verify against code:** In Live mode, read `verdict()`, `findings()`, `unknowns()`, and `rules()`. After Target-mode authoring, switch to a live MCP session (`archkeel mcp --root <repo>`) or run `archkeel validate --json` in CLI/CI to obtain an authentic source verdict.
 
 ### Tools and query limits
 
@@ -874,7 +873,7 @@ Dynamic calls and unsupported test registrations can leave paths open.
 
 ### First open without configuration
 
-Open a Git checkout with `archkeel studio` or `archkeel-mcp --root .`.
+Open a Git checkout with `archkeel studio` or `archkeel mcp --root .`.
 With no contract or ArchKeel configuration, both start in Discovery.
 Search accepts module file paths such as `src/lib.rs`. Check the incomplete
 snapshot details or MCP overview for project diagnostics. A missing project

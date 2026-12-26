@@ -41,7 +41,7 @@ class _Mode(StrEnum):
 def _freshness_reason(mode: _Mode, can_rescan: bool = True) -> tuple[bool, str]:
     if mode == _Mode.PINNED_SNAPSHOT:
         return False, (
-            "This MCP session is pinned to a static snapshot file. Start archkeel-mcp "
+            "This MCP session is pinned to a static snapshot file. Start archkeel mcp "
             "with --root (and optionally --system or --config) to run fresh verification."
         )
     if not can_rescan:
@@ -54,7 +54,7 @@ def _freshness_reason(mode: _Mode, can_rescan: bool = True) -> tuple[bool, str]:
     if mode == _Mode.TARGET:
         return False, (
             "Call rescan() to refresh the target contract projection only. "
-            "Start archkeel-mcp without --target for source verification."
+            "Start archkeel mcp without --target for source verification."
         )
     return True, "Call rescan() to verify against the updated contract and refresh queries."
 

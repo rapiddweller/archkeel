@@ -29,8 +29,6 @@ from archkeel.explorer.source.graph import (
     query_graph,
 )
 
-pytest.importorskip("antlr4_cypher")
-
 
 @pytest.fixture(params=[["other"]])
 def graph(

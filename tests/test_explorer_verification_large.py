@@ -13,7 +13,6 @@ from __future__ import annotations
 import json
 import shutil
 import sqlite3
-import sys
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -27,10 +26,10 @@ from shop_system import SHOP_PART
 from test_explorer_identity import _store
 from test_explorer_verdict import Scan, _scan
 
+from archkeel.cli import main
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.exchange.scan import ScanOptions, exchange_scan
 from archkeel.explorer.http import server as core_explorer_http
-from archkeel.explorer.mcp import server as explorer_mcp
 from archkeel.explorer.query import dispatch as explorer_queries
 from archkeel.explorer.records.pages import ANSWER_BYTES
 from archkeel.explorer.snapshot import store
@@ -207,12 +206,7 @@ def test_every_list_is_fully_readable_over_http_and_the_mcp_tool(
                 running.result(timeout=5)
     with pytest.MonkeyPatch.context() as patch:
         registered = record_server(patch)
-        patch.setattr(
-            sys,
-            "argv",
-            ["archkeel-mcp", "--snapshot", str(large.snapshot), "--root", str(large.root)],
-        )
-        explorer_mcp.main()
+        main(["mcp", "--snapshot", str(large.snapshot), "--root", str(large.root)])
     with pytest.raises(ValueError, match="snapshot changed"):
         registered["verification"](cursor="1", snapshot="other-generation")
     tool_rows, tool_biggest = _read_all(

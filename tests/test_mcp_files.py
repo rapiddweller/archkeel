@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: MIT
 
 import hashlib
-import importlib.util
 import json
 import sqlite3
 from collections.abc import Iterator
@@ -12,10 +11,6 @@ from pathlib import Path
 import pytest
 
 from archkeel.explorer.source.files import check_index_coverage, search_code
-
-needs_regex = pytest.mark.skipif(
-    importlib.util.find_spec("regex") is None, reason="Install the MCP extra for text search."
-)
 
 
 @pytest.fixture
@@ -90,7 +85,6 @@ def test_coverage_keeps_empty_file_and_call_gap(
     assert len(check_index_coverage(project, tmp_path, [], [])["items"]) == 6
 
 
-@needs_regex
 def test_search_non_code_unicode_and_crlf(project: sqlite3.Connection, tmp_path: Path) -> None:
     result = search_code(project, tmp_path, "Foo.bar(", False, [], "", False, 1)
     one, two, code, config = result["items"]
@@ -105,7 +99,6 @@ def test_search_non_code_unicode_and_crlf(project: sqlite3.Connection, tmp_path:
     assert [row["path"] for row in scoped["items"]] == ["src/test.py"]
 
 
-@needs_regex
 def test_stale_content_and_invalid_queries_are_rejected(
     project: sqlite3.Connection, tmp_path: Path
 ) -> None:
@@ -118,7 +111,6 @@ def test_stale_content_and_invalid_queries_are_rejected(
         check_index_coverage(project, tmp_path, ["../outside"], [])
 
 
-@needs_regex
 def test_replaced_link_cannot_expand_scope(project: sqlite3.Connection, tmp_path: Path) -> None:
     original = tmp_path / "README.md"
     original.rename(tmp_path / "outside")
@@ -148,7 +140,6 @@ def test_unknown_capabilities_and_unlocated_gap(
     assert missing["status"] == "missing" and missing["digest"] is None
 
 
-@needs_regex
 def test_search_returns_omissions_and_bounds_hits(
     project: sqlite3.Connection, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -164,7 +155,6 @@ def test_search_returns_omissions_and_bounds_hits(
     assert result["searched_files"] == 0
 
 
-@needs_regex
 def test_text_before_a_callback_is_not_inside_it(
     project: sqlite3.Connection, tmp_path: Path
 ) -> None:
@@ -190,7 +180,6 @@ def test_digest_is_required_before_any_source_access(tmp_path: Path) -> None:
         read_snapshot_bytes(tmp_path, "source", receipt)
 
 
-@needs_regex
 def test_regex_ignores_phantom_line_after_terminal_newline(
     project: sqlite3.Connection, tmp_path: Path
 ) -> None:

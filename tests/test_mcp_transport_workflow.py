@@ -6,7 +6,6 @@
 from __future__ import annotations
 
 import asyncio
-import sys
 from contextlib import ExitStack
 from pathlib import Path
 
@@ -356,7 +355,6 @@ def test_session_diagnostics_all_modes_taxonomy_and_core_schema(
             "missing_registration",
             "configured_server_not_loaded",
             "connection_failure",
-            "missing_optional_dependency",
             "wrong_worktree",
             "unsupported_capability",
             "rejected_input",
@@ -381,21 +379,6 @@ def test_edit_schema_readers_do_not_share_mutable_answers() -> None:
     answer["decided_by_values"].clear()
     fresh = core_contract.contract_edit_schema_summary()
     assert fresh["identifier_formats"] and fresh["decided_by_values"]
-
-
-def test_missing_fastmcp_cli_diagnostics(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    repo = tmp_path / "repo"
-    repo.mkdir()
-
-    # Real CLI entry names the running interpreter when fastmcp is absent.
-    monkeypatch.setitem(sys.modules, "fastmcp", None)
-    monkeypatch.setattr(sys, "argv", ["archkeel-mcp", "--root", str(repo)])
-    with pytest.raises(SystemExit) as exited:
-        explorer_mcp.main()
-    assert exited.value.code == 2
-    assert f"{sys.executable} -m pip install" in capsys.readouterr().err
 
 
 def test_story_template_to_checked_playback(tmp_path: Path, release_core: Path) -> None:

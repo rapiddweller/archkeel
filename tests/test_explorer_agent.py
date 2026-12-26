@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 from test_explorer_identity import _store
 
+from archkeel.cli import main
 from archkeel.explorer.stories import agent as explorer_agent
 
 
@@ -92,7 +93,6 @@ def test_template_rejects_symlink(tmp_path: Path) -> None:
 def test_mcp_registers_story_storage_and_holds_session_lease(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, transport_fails: bool, native_schema: str
 ) -> None:
-    import sys
 
     from mcp_recording import record_server
 
@@ -127,16 +127,13 @@ def test_mcp_registers_story_storage_and_holds_session_lease(
             raise RuntimeError("transport failed")
 
     registered = record_server(monkeypatch, during_run=during_run)
-    monkeypatch.setattr(
-        sys, "argv", ["archkeel-mcp", "--snapshot", str(snapshot), "--root", str(tmp_path)]
-    )
     monkeypatch.setattr(explorer_mcp, "list_stories", lambda root, path: [{"id": "one"}])
     monkeypatch.setattr(explorer_mcp, "read_story", lambda root, path, id: {"id": id})
     if transport_fails:
         with pytest.raises(RuntimeError, match="transport failed"):
-            explorer_mcp.main()
+            main(["mcp", "--snapshot", str(snapshot), "--root", str(tmp_path)])
     else:
-        explorer_mcp.main()
+        main(["mcp", "--snapshot", str(snapshot), "--root", str(tmp_path)])
     with store._lock(store._lease(snapshot), exclusive=True):
         assert snapshot.exists()
 

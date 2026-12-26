@@ -269,7 +269,6 @@ def test_owner_target_publishes_the_scoped_node(
 
 
 def test_real_mcp_target_without_snapshot(tmp_path: Path, release_core: Path, monkeypatch) -> None:
-    pytest.importorskip("fastmcp")
     from fastmcp import Client
     from fastmcp.client.transports import StdioTransport
 
@@ -278,7 +277,7 @@ def test_real_mcp_target_without_snapshot(tmp_path: Path, release_core: Path, mo
 
     async def drive() -> None:
         transport = StdioTransport(
-            sys.executable, ["-m", "archkeel.explorer.mcp", "--target", "--root", str(root)]
+            sys.executable, ["-m", "archkeel.cli", "mcp", "--target", "--root", str(root)]
         )
         async with Client(transport) as client:
             overview = (await client.call_tool("overview", {})).structured_content

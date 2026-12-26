@@ -72,7 +72,7 @@ NO_CORE = (
     "Install the prebuilt wheel instead: "
     "`uv tool install --no-build-package archkeel "
     "--find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build "
-    "'archkeel[mcp]>=5.0.0.dev0'`. "
+    "'archkeel>=5.0.0.dev0'`. "
     "To build a wheel in a source checkout, run `make build` there. "
     f"On a supported host, set {REQUEST} to the absolute path of a prebuilt core "
     f"with {NOTICES} next to it. "

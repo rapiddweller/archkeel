@@ -475,6 +475,10 @@ def test_a_tag_push_drafts_and_only_a_published_release_uploads_to_pypi():
     # It builds nothing: it fetches the release files, attests them and uploads them.
     assert "make " not in publish_job and "artifact" not in publish_job
     assert "publish_release fetch" in publish_job and "dist/*.whl dist/*.tar.gz" in publish_job
+    # The registry reads the package from PyPI, so its entry comes last and cannot stop the upload.
+    registry = jobs["registry"]
+    assert "needs: publish" in registry and "!github.event.release.prerelease" in registry
+    assert 'mcp-publisher" publish' in registry and "mcp-publisher" not in publish_job
 
 
 def test_plugin_upload_selects_only_the_archive_from_the_exporter_directory(tmp_path):

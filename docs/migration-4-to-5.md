@@ -31,8 +31,9 @@ Use a subprocess for the gate. Do not import a Python module of ArchKeel. Sectio
 
 ### MCP server entry point
 
-Replace `python -m archkeel.explorer_mcp` with `archkeel-mcp` in your MCP client.
-If the client starts Python directly, use `python -m archkeel.explorer.mcp`.
+Replace `python -m archkeel.explorer_mcp` with `archkeel mcp` in your MCP client.
+If the client starts Python directly, use `python -m archkeel.cli mcp`.
+The package has no `mcp` extra: `pip install archkeel` includes the server.
 Keep the same arguments, including `--root`. The MCP tool names stay the same.
 
 ### Old JSON keys of the CE gate

@@ -147,7 +147,7 @@ See [doors and windows](../README.md#doors-and-windows) for the two ways to clos
 
 ## 3. Decide (MCP-first for coding agents)
 
-For coding agents, **MCP (`archkeel-mcp`) is the default interactive authoring workflow** once
+For coding agents, **MCP (`archkeel mcp`) is the default interactive authoring workflow** once
 `archkeel init` has drafted `.archkeel.json`. Use `session_info`, `contract_read`,
 `contract_revision`, `contract_edit`, and `rescan` over MCP instead of hand-editing `.archkeel.json`
 files or falling back silently to CLI contract commands. See the
