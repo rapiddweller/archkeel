@@ -7,7 +7,7 @@ use super::*;
 use archkeel_facts::envelope::Dirty;
 use archkeel_facts::protocol::Version;
 use archkeel_facts::request::{JavaSettings, SourceInput};
-use archkeel_facts::Section;
+use archkeel_facts::{FactData, Section};
 
 // Class `A` at 0, method `m` at 2, a call `x.f` in it at 4 and a call `g` outside it at 10.
 const SOURCE: &str = "A m x.f() g()\n";
@@ -77,18 +77,20 @@ fn parts(answers: Option<Vec<(Place, CallAnswer)>>, code_index: bool) -> Vec<(St
     let described = |reply: Reply| {
         let facts = reply.facts;
         let mut reasons = Vec::new();
-        let mut methods = Vec::new();
+        let mut declared = Vec::new();
         for section in &facts.sections {
             match section {
                 Section::Calls(rows) => reasons.extend(rows.iter().filter_map(reason)),
-                Section::Symbols(rows) => methods.push(rows[1].fact_id().clone()),
+                Section::Symbols(rows) => declared.extend(rows.iter().map(|row| {
+                    let name = row.payload().fields().qualified_name;
+                    (row.fact_id().clone(), name.unwrap().to_owned())
+                })),
                 _ => {}
             }
         }
-        let targets = facts.source_call_candidates.iter();
+        let mut targets = facts.source_call_candidates.iter();
         assert!(targets
-            .map(|link| &link.declaration_id)
-            .all(|id| methods.contains(id)));
+            .all(|link| declared.contains(&(link.declaration_id.clone(), link.target.clone()))));
         let links: Vec<_> = facts
             .source_call_candidates
             .iter()
