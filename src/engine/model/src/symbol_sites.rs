@@ -19,7 +19,7 @@ use archkeel_facts::vocab::Status;
 use archkeel_facts::{CallFact, Record, ReferenceFact, Section, SymbolFact};
 
 use crate::symbols::resolution;
-use crate::symbols::{evidence, parse, Edge, Entity, Symbols};
+use crate::symbols::{evidence, parse, BaseReceipt, Edge, Entity, Symbols};
 
 /// The parts of one site record that `_site_relationship` reads.
 struct Site<'r> {
@@ -78,9 +78,13 @@ fn bases(table: &mut Symbols, record: &Record<SymbolFact>, data: &ClassData) {
         };
         resolved &= edge(table, site) == Some(ResolutionKind::Resolved);
     }
-    table
-        .bases
-        .insert(record.fact_id().as_str().to_owned(), resolved);
+    table.bases.insert(
+        record.fact_id().as_str().to_owned(),
+        BaseReceipt {
+            resolved,
+            stable_owner: data.source_member_owner_static == Some(true),
+        },
+    );
 }
 
 fn call(table: &mut Symbols, record: &Record<CallFact>) {

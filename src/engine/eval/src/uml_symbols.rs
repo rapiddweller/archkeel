@@ -148,7 +148,7 @@ pub(super) fn relationship(
             evidence,
         });
     }
-    if BASES.contains(&kind) && written_complete && table.bases_complete(&from.id) {
+    if BASES.contains(&kind) && written_complete && table.bases_complete(&from.id, true) {
         return Assessed::Fail(UmlDiff {
             subject: edge.id().as_text().to_owned(),
             fact: format!("{} -> {}", from.name, to.name),

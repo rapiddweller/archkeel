@@ -89,14 +89,16 @@ pub struct DeclaredTypeSpec {
 }
 
 impl DeclaredTypeSpec {
-    /// Match the declaration path of an active method in a contract hold.
-    pub fn declares_method(&self, item: &str) -> bool {
+    /// Return the active method named by this declaration path.
+    pub fn declares_method(&self, item: &str) -> Option<&str> {
+        if self.lifecycle.is_some() {
+            return None;
+        }
         let owner = crate::grammar::signatures::Owner::Type(&self.name);
-        self.lifecycle.is_none()
-            && self
-                .methods
-                .iter()
-                .any(|name| owner.declaration(name) == item)
+        self.methods
+            .iter()
+            .find(|name| owner.declaration(name) == item)
+            .map(String::as_str)
     }
 
     /// True for a built type with a declared member surface.

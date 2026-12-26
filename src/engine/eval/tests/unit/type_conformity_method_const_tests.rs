@@ -27,19 +27,28 @@ fn make_method_and_const_symbols(
     const_ann: Option<&str>,
     assoc_ret: &str,
 ) {
-    syms.push(class_record(
+    let mut owner = class_record(
         "DEF-Token",
         "Token",
         ClassKind::Class,
         vec![],
         None,
         InventoryStatus::Complete,
-    ));
-
-    let mut open = CallableData::declared(
-        header("open", "native.provider.Token.open"),
-        Some(MethodKind::Static),
     );
+    if let SymbolFact::Class(class) = &mut owner.data {
+        class.member_inventories[1].definition_ids = ["DEF-open", "DEF-verify"]
+            .into_iter()
+            .map(FactId::new)
+            .collect();
+    }
+    syms.push(owner);
+
+    let method_header = |name| Declared {
+        parent: Some("native.provider.Token".to_owned()),
+        lexical_parent_id: Some(FactId::new("DEF-Token")),
+        ..header(name, &format!("native.provider.Token.{name}"))
+    };
+    let mut open = CallableData::declared(method_header("open"), Some(MethodKind::Static));
     open.signature_complete = Some(true);
     open.returns = Some(assoc_ret.to_owned());
     syms.push(Record {
@@ -53,10 +62,7 @@ fn make_method_and_const_symbols(
         data: SymbolFact::Method(open),
     });
 
-    let mut verify = CallableData::declared(
-        header("verify", "native.provider.Token.verify"),
-        Some(MethodKind::Instance),
-    );
+    let mut verify = CallableData::declared(method_header("verify"), Some(MethodKind::Instance));
     verify.signature_complete = Some(true);
     verify.receiver_parameter = Nullable::Value("self".to_owned());
     verify.parameters = vec![

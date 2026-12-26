@@ -439,6 +439,7 @@ pub(crate) fn text(declared: &DeclaredType) -> String {
 pub(super) struct Found {
     pub(super) differences: Vec<(String, String, String)>,
     pub(super) unmeasured: Vec<String>,
+    pub(super) additional_evidence: Vec<String>,
 }
 
 impl Found {

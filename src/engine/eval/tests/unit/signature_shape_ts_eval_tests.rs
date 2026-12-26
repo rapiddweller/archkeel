@@ -166,8 +166,13 @@ pub(super) fn method_rec(
     params: &[(&str, Option<&str>)],
     returns: Option<&str>,
 ) -> Record<SymbolFact> {
-    let qualified = format!("shop.src.api_x2e_ts.{owner}.{name}");
-    let mut data = CallableData::declared(header(name, &qualified), Some(kind));
+    let owner = format!("shop.src.api_x2e_ts.{owner}");
+    let qualified = format!("{owner}.{name}");
+    let method = Declared {
+        parent: Some(owner),
+        ..header(name, &qualified)
+    };
+    let mut data = CallableData::declared(method, Some(kind));
     data.is_async = is_async.then_some(true);
     if matches!(kind, MethodKind::Instance | MethodKind::Constructor) {
         data.receiver_parameter = Nullable::Value("this".to_owned());

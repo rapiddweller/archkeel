@@ -5,8 +5,15 @@
 //! `signature_conformity`: the declared signature of an operation agrees with the signature text that
 //! the collector measured. Eval compares the written text. It does not prove run-time types.
 
-use archkeel_contract::{DeclaredSignature, ModifierKind, ParameterKind};
-use archkeel_model::{Model, RelatedSignature, SymbolEntity, SymbolReceiver, SymbolSignature};
+use std::collections::HashSet;
+
+use archkeel_contract::{
+    DeclaredSignature, EntityKind, ModifierKind, ParameterKind, RelationshipKind, ResolutionKind,
+};
+use archkeel_model::{
+    Model, RelatedSignature, SignatureRelation, SymbolEntity, SymbolReceiver, SymbolSignature,
+    Symbols,
+};
 
 use crate::signature_annotation::{
     annotation_of, record_comparison, Dialect, Found, Language, Written,
@@ -29,7 +36,7 @@ pub(crate) fn check(rule: &archkeel_contract::Rule, model: &Model) -> Check {
     type_conformity::check_into(id, model, &names, written, &mut check);
     for related in model.related_signatures(declared) {
         let language = binding_language(model, related.declared.binding.as_deref(), &names);
-        let found = of(&related, language);
+        let found = of(model, &related, language);
         push_found(
             Emit {
                 rule: id,
@@ -48,9 +55,16 @@ pub(crate) fn check(rule: &archkeel_contract::Rule, model: &Model) -> Check {
     check
 }
 
-fn of(related: &RelatedSignature<'_>, language: Option<Dialect<'_>>) -> Found {
+fn of(model: &Model, related: &RelatedSignature<'_>, language: Option<Dialect<'_>>) -> Found {
     let mut found = Found::default();
     if let Some(entity) = type_conformity::check_relation_common(&related.relation, &mut found) {
+        if let Err(reason) = check_method(model, related.declared, entity, &mut found) {
+            found.unmeasured.push(reason.to_owned());
+            return found;
+        }
+        if !found.differences.is_empty() {
+            return found;
+        }
         match (&entity.signature, language) {
             (Some(observed), Some(lang)) => {
                 compare_signature(lang, related.declared, entity, observed, &mut found)
@@ -64,6 +78,113 @@ fn of(related: &RelatedSignature<'_>, language: Option<Dialect<'_>>) -> Found {
         }
     }
     found
+}
+
+fn check_method(
+    model: &Model,
+    declared: &DeclaredSignature,
+    bound: &SymbolEntity,
+    found: &mut Found,
+) -> Result<(), &'static str> {
+    let Some((spec, name)) = model
+        .declared_types()
+        .iter()
+        .filter(|spec| spec.component == declared.component)
+        .find_map(|spec| Some((spec, spec.declares_method(&declared.declaration)?)))
+    else {
+        return Ok(());
+    };
+    if !plain_method(bound) {
+        return Err("the binding does not name a stable method");
+    }
+    let binding = spec.binding.as_deref();
+    let relation = model.related_declaration(binding);
+    let symbols = binding.and_then(|binding| model.declaration_symbols(binding));
+    let (SignatureRelation::Matched(owner), Some(symbols)) = (relation, symbols) else {
+        return Err("the binding of the declared type is not proven");
+    };
+    let actual = bound
+        .parent
+        .as_deref()
+        .and_then(|id| symbols.get(id))
+        .filter(|entity| entity.defined && !entity.conditional && !owner.conditional)
+        .ok_or("the owner of the bound method is not proven")?;
+    let expected = format!("{}.{name}", owner.name);
+    if actual.id == owner.id {
+        return (bound.name == expected)
+            .then_some(())
+            .ok_or("the binding names another method on the declared type");
+    }
+    if !model
+        .graph()
+        .evidence_all()
+        .iter()
+        .all(|graph| graph.linked() && graph.observed().inventory_complete())
+    {
+        return Err("the scan did not cover all selected source");
+    }
+    let mut members = symbols
+        .definitions(&expected)
+        .filter(|member| member.parent.as_deref() == Some(owner.id.as_str()));
+    let member = match (members.next(), members.next()) {
+        (Some(member), None) if plain_method(member) => Some(member),
+        (None, None)
+            if symbols
+                .check_member_inventory(&owner.id, &[EntityKind::Method, EntityKind::Attribute])
+                .is_ok() =>
+        {
+            None
+        }
+        _ => return Err("the declared type can take the method from another definition"),
+    };
+    if (owner.kind, actual.kind) != (EntityKind::Class, EntityKind::Class)
+        || !absent_from_bases(symbols, owner, actual)
+        || !absent_from_bases(symbols, actual, owner)
+    {
+        return Err("the method owners are related or their bases are not proven");
+    }
+    found.differ("method owner", owner.name.clone(), &actual.name);
+    found.additional_evidence.clone_from(&owner.evidence);
+    found.additional_evidence.extend(
+        member
+            .into_iter()
+            .flat_map(|member| member.evidence.iter().cloned()),
+    );
+    Ok(())
+}
+
+fn plain_method(entity: &SymbolEntity) -> bool {
+    entity.kind == EntityKind::Method
+        && !entity.conditional
+        && entity.member_binding_static == Some(true)
+}
+
+fn absent_from_bases(symbols: &Symbols, owner: &SymbolEntity, other: &SymbolEntity) -> bool {
+    let mut pending = vec![owner.id.as_str()];
+    let mut seen = HashSet::new();
+    while let Some(id) = pending.pop() {
+        if !seen.insert(id) {
+            continue;
+        }
+        if id == other.id || !symbols.bases_complete(id, false) {
+            return false;
+        }
+        for edge in symbols.edges().iter().filter(|edge| {
+            edge.source == id
+                && matches!(
+                    edge.kind,
+                    RelationshipKind::Inherits
+                        | RelationshipKind::Realizes
+                        | RelationshipKind::MixesIn
+                )
+        }) {
+            match (edge.resolution, edge.target.as_deref()) {
+                (ResolutionKind::Resolved, Some(target)) => pending.push(target),
+                _ => return false,
+            }
+        }
+    }
+    true
 }
 
 fn compare_signature(

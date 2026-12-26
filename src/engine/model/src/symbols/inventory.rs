@@ -10,6 +10,20 @@ use archkeel_contract::{EntityKind, ResolutionKind};
 
 use super::{Edge, Entity, Symbols};
 
+/// The collector's base evidence for one class.
+#[derive(Debug)]
+pub(crate) struct BaseReceipt {
+    pub(crate) resolved: bool,
+    pub(crate) stable_owner: bool,
+}
+
+impl BaseReceipt {
+    fn merge(&mut self, other: &Self) {
+        self.resolved &= other.resolved;
+        self.stable_owner &= other.stable_owner;
+    }
+}
+
 impl Symbols {
     /// The observed entities in reply order.
     pub fn entities(&self) -> &[Entity] {
@@ -21,11 +35,23 @@ impl Symbols {
         &self.edges
     }
 
-    /// True when the base inventory covers the class and every class inside it.
-    pub fn bases_complete(&self, class: &str) -> bool {
-        self.bases.get(class) == Some(&true)
-            && self.bases.iter().all(|(id, resolved)| {
-                *resolved || id == class || !self.ancestors(id).iter().any(|item| item == class)
+    /// True when the class has base coverage and its recorded bases and nested bases resolve.
+    /// A caller with its own written inventory can supply the coverage proof.
+    pub fn bases_complete(&self, class: &str, written_coverage: bool) -> bool {
+        let Some(receipt) = self.bases.get(class) else {
+            return false;
+        };
+        // A producer can omit base edges when it has neither a stable owner nor a closed inventory.
+        receipt.resolved
+            && (written_coverage
+                || receipt.stable_owner
+                || self
+                    .check_member_inventory(class, &[EntityKind::Method])
+                    .is_ok())
+            && self.bases.iter().all(|(id, receipt)| {
+                receipt.resolved
+                    || id == class
+                    || !self.ancestors(id).iter().any(|item| item == class)
             })
     }
 
@@ -74,12 +100,12 @@ impl Symbols {
             if joined.broken.is_none() {
                 joined.broken = part.broken;
             }
-            for (class_id, resolved) in part.bases {
+            for (class_id, receipt) in part.bases {
                 joined
                     .bases
                     .entry(class_id)
-                    .and_modify(|current| *current &= resolved)
-                    .or_insert(resolved);
+                    .and_modify(|current| current.merge(&receipt))
+                    .or_insert(receipt);
             }
             for (owner, items) in part.inventories {
                 joined.inventories.entry(owner).or_default().extend(items);

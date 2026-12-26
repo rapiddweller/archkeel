@@ -3,7 +3,10 @@
 // SPDX-License-Identifier: MIT
 
 use archkeel_contract::testing::node;
-use archkeel_facts::vocab::{ClassKind, InventoryStatus, MethodKind};
+use archkeel_facts::ids::{EvidenceId, FactId};
+use archkeel_facts::nested::BaseDeclaration;
+use archkeel_facts::vocab::{ClassKind, InheritanceKind, InventoryStatus, MethodKind, Status};
+use archkeel_facts::{Record, SymbolFact};
 use serde_json::json;
 
 use super::eval_tests::{attr, class_rec, method_rec, ts_eval};
@@ -79,4 +82,84 @@ fn ts_constructor_and_opaque_class_conformity() {
     assert_eq!(verdict(&pass, "SIG").0, "PASS");
     assert_eq!(verdict(&fail, "SIG").0, "FAIL");
     assert_eq!(verdict(&unknown, "SIG").0, "UNKNOWN");
+}
+
+#[test]
+fn ts_static_method_cannot_disprove_an_inherited_instance_method() {
+    let mut provider = node("provider");
+    provider["types"] = json!([{
+        "kind": "opaque", "name": "Counter", "binding": "shop.src.api_x2e_ts:Counter",
+        "methods": [{"name": "count", "binding": "shop.src.api_x2e_ts.Base:count",
+            "signature": {"parameters": [], "returns": "number"}}]
+    }]);
+    for (status, count, targets) in [
+        (
+            Status::Resolved,
+            1,
+            vec!["shop.src.api_x2e_ts.Base".to_owned()],
+        ),
+        (Status::Unresolved, 0, Vec::new()),
+    ] {
+        let base = BaseDeclaration {
+            candidate_count: count,
+            candidates_truncated: Some(false),
+            evidence_ids: vec![EvidenceId::new("EVD-FILE-api")],
+            expression: "Parent".to_owned(),
+            id: FactId::new("COUNTER-BASE"),
+            reason: None,
+            relationship_kind: InheritanceKind::Inherits,
+            status,
+            targets,
+        };
+        let outcomes = ts_eval(provider.clone(), |symbols| {
+            symbols.extend(
+                class_with_count("BASE", "Base", MethodKind::Instance, None).expect("base"),
+            );
+            symbols.extend(
+                class_with_count("COUNTER", "Counter", MethodKind::Static, Some(base))
+                    .expect("counter"),
+            );
+        });
+        let (word, reason) = verdict(&outcomes, "SIG");
+        assert_eq!(word, "UNKNOWN", "{status:?}");
+        assert!(reason
+            .unwrap()
+            .to_string()
+            .contains("their bases are not proven"));
+    }
+}
+
+fn class_with_count(
+    id: &str,
+    name: &str,
+    kind: MethodKind,
+    base: Option<BaseDeclaration>,
+) -> Option<[Record<SymbolFact>; 2]> {
+    let mut owner = class_rec(
+        id,
+        name,
+        ClassKind::Class,
+        vec![],
+        None,
+        InventoryStatus::Complete,
+    );
+    let mut method = method_rec(
+        &format!("{id}-COUNT"),
+        name,
+        "count",
+        kind,
+        false,
+        &[],
+        Some("number"),
+    );
+    let (SymbolFact::Class(class), SymbolFact::Method(call)) = (&mut owner.data, &mut method.data)
+    else {
+        return None;
+    };
+    call.lexical_parent_id = Some(owner.id.clone());
+    class.member_inventories[1]
+        .definition_ids
+        .push(method.id.clone());
+    class.base_declarations.extend(base);
+    Some([owner, method])
 }

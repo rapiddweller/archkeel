@@ -38,13 +38,18 @@ pub(super) struct Emit<'a> {
 }
 
 pub(super) fn push_found(emit: Emit<'_>, found: Found, check: &mut Check) {
-    let evidence = match emit.relation {
+    let mut evidence = match emit.relation {
         SignatureRelation::Matched(entity) | SignatureRelation::ObservedIncomplete(entity) => {
             entity.evidence.clone()
         }
         SignatureRelation::NoObserved { evidence, .. } => evidence.clone(),
         _ => Vec::new(),
     };
+    for location in found.additional_evidence {
+        if !evidence.contains(&location) {
+            evidence.push(location);
+        }
+    }
     for (place, declared, observed) in found.differences {
         check.violations.push(Violation::SignatureMismatch(Box::new(
             MismatchedSignature {
