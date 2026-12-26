@@ -69,6 +69,44 @@ impl Index {
     pub(super) fn documents(&self) -> impl Iterator<Item = Document<'_>> {
         self.0.documents.iter().map(Document)
     }
+
+    pub(super) fn external_symbols(&self) -> impl Iterator<Item = Symbol<'_>> {
+        self.0.external_symbols.iter().map(|row| Symbol {
+            name: &row.symbol,
+            document: None,
+        })
+    }
+}
+
+impl Symbol<'_> {
+    pub(super) fn is_callable(self) -> bool {
+        use scip::types::descriptor::Suffix;
+        scip::symbol::parse_symbol(self.name)
+            .ok()
+            .and_then(|symbol| symbol.descriptors.last()?.suffix.enum_value().ok())
+            .is_some_and(|suffix| matches!(suffix, Suffix::Method | Suffix::Type))
+    }
+
+    /// The module that holds the symbol.
+    pub(super) fn module(self) -> Option<String> {
+        let symbol = scip::symbol::parse_symbol(self.name).ok()?;
+        Some(symbol.descriptors.into_iter().next()?.name)
+    }
+
+    pub(super) fn qualified_name(self) -> Option<String> {
+        if self.document.is_some() {
+            return None;
+        }
+        let symbol = scip::symbol::parse_symbol(self.name).ok()?;
+        Some(
+            symbol
+                .descriptors
+                .into_iter()
+                .map(|part| part.name)
+                .collect::<Vec<_>>()
+                .join("."),
+        )
+    }
 }
 
 impl<'a> Document<'a> {

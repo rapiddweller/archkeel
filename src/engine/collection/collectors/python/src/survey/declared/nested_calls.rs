@@ -12,10 +12,10 @@ use archkeel_facts::{CallFact, SymbolFact};
 use ruff_python_ast::visitor::Visitor;
 use ruff_python_ast::{Parameters, Stmt, StmtClassDef, StmtFunctionDef};
 
-use super::super::found::{CodeBodies, Source};
+use super::super::found::{written_name, CodeBodies, Source};
 use super::super::reader::{header, Reader};
 use super::super::scope::{Nested, Uses, DEAD_CALL};
-use super::member_scope::record;
+use super::site_record::record;
 use crate::module::definition::Def;
 
 impl CodeBodies {
@@ -130,6 +130,7 @@ impl CodeBodies {
             let source = (ModuleName::new(&reader.module.name), scope.to_owned());
             let mut data =
                 CallData::new(expression.clone(), source, Status::Unresolved, Vec::new());
+            data.open_name = (!dead).then(|| written_name(call)).flatten();
             data.source_definition_id = Nullable::Value(FactId::new(id));
             data.reason = Some(
                 if dead {

@@ -75,13 +75,14 @@ pub fn compressed_reply(request: &PythonRequest) -> Result<Vec<u8>, String> {
 /// Collect the reply, written call-link coverage, and apply explicit `scan.exclude` rules.
 pub fn typed_reply_with_navigation(
     request: &PythonRequest,
-    navigation: bool,
+    (navigation, verification): (bool, bool),
     excluded: &[String],
     manifest: Option<&str>,
     scope: archkeel_source::ReadScope,
 ) -> Result<(Reply, CollectionState, Vec<String>), CollectorFailure> {
     let mut prepared = Prepared::at(request, manifest, scope).map_err(CollectorFailure::Project)?;
     prepared.navigation = navigation;
+    prepared.verification = verification && !request.resolver.code_index;
     prepared.excluded = excluded.to_vec();
     let mut survey = survey::survey(&prepared)?;
     let limits = std::mem::take(&mut survey.coverage.source_call_limitations);

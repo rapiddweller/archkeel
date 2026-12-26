@@ -11,7 +11,7 @@ use archkeel_facts::{CallFact, FactData, Record, ReferenceFact, SymbolFact};
 use ruff_python_ast::{Expr, StmtFunctionDef};
 
 use ruff_python_ast::ExprCall;
-use ruff_text_size::Ranged;
+use ruff_text_size::{Ranged, TextRange};
 
 /// A function or method with a record: the scope of its sites (AD-520).
 pub(crate) struct Source<'m> {
@@ -24,13 +24,6 @@ pub(crate) struct Source<'m> {
     /// The `__slots__` entries of the class of a method; `None` when the body computes them, and
     /// empty for a function (#1523).
     pub slots: Option<HashSet<String>>,
-}
-
-/// Sole annotated fields retained until imports are resolved across modules.
-pub(super) struct ClassFields<'m> {
-    pub owner: String,
-    pub hidden: HashSet<String>,
-    pub annotations: Vec<(&'m str, &'m Expr)>,
 }
 
 /// A written alias needs the imports and nested classes of the complete index.
@@ -47,7 +40,6 @@ pub(crate) struct Found<'m> {
     pub records: Vec<Record<SymbolFact>>,
     pub sources: Vec<Source<'m>>,
     pub(in crate::survey) code: Option<CodeBodies>,
-    pub(super) fields: Vec<ClassFields<'m>>,
     pub(super) aliases: Vec<Alias<'m>>,
 }
 
@@ -74,6 +66,7 @@ pub(in crate::survey) struct Sites {
     pub calls: Vec<Record<CallFact>>,
     call_spans: Vec<CallSpan>,
     pub references: Vec<Record<ReferenceFact>>,
+    attribute_spans: Vec<(usize, String, TextRange)>,
     pub dead: HashSet<String>,
     pub direct: Vec<DirectCall>,
     pub launches: Vec<ProcessLaunch>,
@@ -81,9 +74,12 @@ pub(in crate::survey) struct Sites {
 
 struct CallSpan {
     file: String,
-    callee: Option<ruff_text_size::TextRange>,
+    callee: Option<TextRange>,
     dead: bool,
 }
+
+/// Records by the file and the byte range of a name.
+type SpanIndex<'a, D> = HashMap<(&'a str, usize, usize), &'a Record<D>>;
 
 pub(in crate::survey) struct CallIndex<'a> {
     pub(in crate::survey) sites: &'a Sites,
@@ -92,38 +88,87 @@ pub(in crate::survey) struct CallIndex<'a> {
     pub(in crate::survey) by_callee: HashMap<(&'a str, usize, usize), Option<&'a Record<CallFact>>>,
 }
 
+pub(super) fn written_name(call: &ExprCall) -> Option<String> {
+    match call.func.as_ref() {
+        Expr::Name(name) => Some(name.id.to_string()),
+        Expr::Attribute(attr) => Some(attr.attr.to_string()),
+        _ => None,
+    }
+}
+
+pub(in crate::survey) fn callee_range(call: &ExprCall) -> Option<TextRange> {
+    match call.func.as_ref() {
+        Expr::Name(name) => Some(name.range()),
+        Expr::Attribute(attr) => Some(attr.attr.range()),
+        _ => None,
+    }
+}
+
+/// The key of a written name: its file and its byte range.
+pub(in crate::survey) fn place(file: &str, span: TextRange) -> (&str, usize, usize) {
+    (file, span.start().to_usize(), span.end().to_usize())
+}
+
 impl Sites {
     pub(in crate::survey) fn record_call(
         &mut self,
         rel: &str,
         call: &ExprCall,
-        record: Record<CallFact>,
+        mut record: Record<CallFact>,
         dead: bool,
     ) {
         if dead {
             self.dead
                 .extend(record.evidence_ids.iter().map(|id| id.as_str().to_owned()));
         }
-        let callee = match call.func.as_ref() {
-            Expr::Name(name) => Some(name.range()),
-            Expr::Attribute(attr) => Some(attr.attr.range()),
-            _ => None,
-        };
+        if let CallFact::Calls(call) = &mut record.data {
+            call.source_file = Some(rel.to_owned());
+        }
         self.call_spans.push(CallSpan {
             file: rel.to_owned(),
-            callee,
+            callee: callee_range(call),
             dead,
         });
         self.calls.push(record);
     }
 
+    pub(super) fn record_attribute(
+        &mut self,
+        rel: &str,
+        member: &impl Ranged,
+        record: Record<ReferenceFact>,
+    ) {
+        let index = self.references.len();
+        self.attribute_spans
+            .push((index, rel.to_owned(), member.range()));
+        self.references.push(record);
+    }
+
     pub(in crate::survey) fn extend(&mut self, more: Self) {
         self.calls.extend(more.calls);
         self.call_spans.extend(more.call_spans);
+        let offset = self.references.len();
+        self.attribute_spans.extend(
+            more.attribute_spans
+                .into_iter()
+                .map(|(index, file, span)| (offset + index, file, span)),
+        );
         self.references.extend(more.references);
         self.dead.extend(more.dead);
         self.direct.extend(more.direct);
         self.launches.extend(more.launches);
+    }
+
+    pub(in crate::survey) fn callee_ranges(&self) -> impl Iterator<Item = TextRange> + '_ {
+        self.call_spans.iter().filter_map(|span| span.callee)
+    }
+
+    /// The written attribute reads by the file and the byte range of the member name.
+    pub(in crate::survey) fn attributes(&self) -> SpanIndex<'_, ReferenceFact> {
+        self.attribute_spans
+            .iter()
+            .map(|(index, file, span)| (place(file, *span), &self.references[*index]))
+            .collect()
     }
 
     pub(in crate::survey) fn index<'a>(&'a self, code: &'a CodeBodies) -> CallIndex<'a> {
@@ -137,15 +182,8 @@ impl Sites {
             .into_iter()
             .flat_map(|sites| sites.call_spans.iter().zip(&sites.calls))
             .filter_map(|(span, call)| {
-                let callee = span.callee?;
-                Some((
-                    (
-                        span.file.as_str(),
-                        callee.start().to_usize(),
-                        callee.end().to_usize(),
-                    ),
-                    (!span.dead).then_some(call),
-                ))
+                let key = place(&span.file, span.callee?);
+                Some((key, (!span.dead).then_some(call)))
             })
             .collect();
         CallIndex {

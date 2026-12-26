@@ -304,6 +304,7 @@ impl Graph {
                     .collect(),
             ),
             symbols: None,
+            open_calls: Default::default(),
             written_doors: None,
             joined_platform_coverage: Self::joined_platform_coverage(&groups),
             configuration_imports: None,
@@ -387,6 +388,7 @@ impl Graph {
             .iter()
             .flat_map(|part| part.module_parts.clone())
             .collect();
+        let open_calls = super::open_calls::OpenCalls::joined(&mut parts);
         let (named, builtins, incomplete, gaps, windows, loads, unresolved, constructs, published) =
             merge_part_fields(parts);
         Ok(Graph {
@@ -412,6 +414,7 @@ impl Graph {
             builtins,
             constructs,
             symbols,
+            open_calls,
             written_doors: None,
             joined_platform_coverage,
             configuration_imports: None,

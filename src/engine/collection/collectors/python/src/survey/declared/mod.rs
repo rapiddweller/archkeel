@@ -81,7 +81,6 @@ pub(crate) fn records<'m>(
         tests: pytest::ModuleTests::of(module, bound, pytest),
         code: pytest.map(|_| found::CodeBodies::default()),
         out: Vec::new(),
-        fields: Vec::new(),
         aliases: Vec::new(),
         sources: Vec::new(),
     };
@@ -90,7 +89,6 @@ pub(crate) fn records<'m>(
         mut out,
         code,
         sources,
-        fields,
         aliases,
         ..
     } = writer;
@@ -104,7 +102,6 @@ pub(crate) fn records<'m>(
         records: out,
         code,
         sources,
-        fields,
         aliases,
     }
 }
@@ -120,7 +117,6 @@ struct Writer<'m, 'b> {
     code: Option<found::CodeBodies>,
     out: Vec<Record<SymbolFact>>,
     sources: Vec<Source<'m>>,
-    fields: Vec<found::ClassFields<'m>>,
     aliases: Vec<found::Alias<'m>>,
 }
 
@@ -294,13 +290,6 @@ impl<'m> Writer<'m, '_> {
                 .stores
                 .is_some_and(|stores| stores.closed_inventory(name))
             && members::closed(node, &attributes, methods.len(), self.postponed);
-        if !attributes.annotations.is_empty() {
-            self.fields.push(found::ClassFields {
-                owner: qualname.clone(),
-                hidden: bound.names(),
-                annotations: attributes.annotations,
-            });
-        }
         let parent = owner.map(|frame| (frame.qualname.as_str(), frame.id.as_str()));
         let header = self.header(name, holder, parent);
         let word = match class_kind {

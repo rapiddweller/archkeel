@@ -63,7 +63,7 @@
     {
       "kind": "external_dependency_scope",
       "id": "EXTERNAL-TEMPFILE",
-      "rationale": "The runner and Python navigation stage private inputs for Cargo metadata and Pyrefly.",
+      "rationale": "The runner and Python collector stage private inputs for Cargo metadata and Pyrefly.",
       "provenance": ["docs/architecture/native.md"],
       "decided_by": "agent",
       "dependency": "tempfile",

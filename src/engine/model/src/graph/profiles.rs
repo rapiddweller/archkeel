@@ -11,6 +11,7 @@ use archkeel_facts::envelope::Facts;
 use archkeel_facts::language::Ecosystem;
 use archkeel_facts::profile_traits::AnalysisCapabilities;
 
+use super::open_calls::{OpenCall, OpenCalls};
 use super::{Authority, DoorInventory, Graph};
 use crate::constructs::Constructs;
 use crate::imports::{Import, Resolved};
@@ -117,6 +118,16 @@ impl Graph {
             return Some(self);
         }
         self.profile_graph(self.module_profiles.get(module)?)
+    }
+
+    /// The open sites in `source` whose written name is declared in `target` in the same profile.
+    pub fn open_calls<'a>(
+        &'a self,
+        source: &str,
+        target: &'a str,
+    ) -> impl Iterator<Item = &'a OpenCall> {
+        let calls = self.evidence_of(source).map(|graph| &graph.open_calls);
+        OpenCalls::matching(calls, source, target)
     }
 
     /// The capabilities of the profile of `module`; the conjunction is not defined across profiles, so a module of no

@@ -134,7 +134,8 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         naming,
         uncertain.then_some(prepared.manifest.as_str()),
     );
-    let pending_navigation = (prepared.navigation && !parsed.modules.is_empty())
+    let wants_links = prepared.navigation || prepared.verification;
+    let pending_navigation = (wants_links && !parsed.modules.is_empty())
         .then(|| pyrefly::start(prepared, &parsed.modules));
     let (module_names, directories) = module_uses::module_names(&parsed.modules);
     let mut namespace_packages: Vec<String> = directories
@@ -367,7 +368,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         &outside.shadows,
         &mut evidence,
     );
-    let source_call_candidates = pending_navigation.map_or_else(Vec::new, |pending| {
+    let links = pending_navigation.map_or_else(pyrefly::Links::default, |pending| {
         let symbols = symbols.records.iter().chain(&symbols.code.symbols);
         let written = crate::claims::WrittenBindings::new(
             symbols.clone().map(Record::payload),
@@ -386,7 +387,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     } else {
         Vec::new()
     };
-    let source_call_coverage = if !prepared.navigation {
+    let source_call_coverage = if !wants_links {
         CollectionState::NotRequested
     } else if read
         && !uncertain
@@ -404,8 +405,15 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     });
     symbols.records.extend(symbols.code.symbols);
     symbols.sites.calls.extend(symbols.code.sites.calls);
+    if prepared.verification {
+        links.verify(
+            &mut symbols.sites.calls,
+            &mut symbols.sites.direct,
+            &mut symbols.sites.references,
+        );
+    }
     Ok(Survey {
-        source_call_candidates,
+        source_call_candidates: links.candidates,
         source_call_coverage,
         excluded_sources: scope
             .excluded

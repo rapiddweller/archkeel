@@ -832,6 +832,17 @@
       ]
     },
     {
+      "kind": "record",
+      "name": "OpenCall",
+      "binding": "native.archkeel_model:OpenCall",
+      "fields": [
+        {"name": "name", "type": "text"},
+        {"name": "evidence", "type": "text"},
+        {"name": "file", "type": "text"},
+        {"name": "line", "type": "integer"}
+      ]
+    },
+    {
       "kind": "opaque",
       "name": "Cycle",
       "binding": "native.archkeel_model:Cycle",
@@ -1068,6 +1079,9 @@
         },
         {
           "name": "declared"
+        },
+        {
+          "name": "open_calls"
         },
         {
           "name": "edges"

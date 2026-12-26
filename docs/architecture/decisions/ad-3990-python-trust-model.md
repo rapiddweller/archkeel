@@ -6,10 +6,9 @@
 It cannot establish which objects a caller supplies or how Python changes
 them at runtime. A verdict must state the assumptions behind that evidence.
 
-**Decision.** Treat written annotations as type contracts. For example,
-`src/native/python/src/survey/declared/member_scope.rs:397` records the
-parameter annotation. `src/native/python/src/survey/declared/member_sites.rs:253`
-reads it to identify a receiver without checking every caller. ArchKeel
+**Decision.** Treat written annotations as type contracts. A call
+through an annotated parameter reaches the declared type, and no check reads
+every caller. ArchKeel
 does not verify the flow of values into annotated names or containers.
 The collector still needs evidence for the annotation's meaning.
 

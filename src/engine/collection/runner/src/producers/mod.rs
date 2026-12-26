@@ -166,6 +166,8 @@ pub(crate) fn built(features: &[&str]) -> Result<(), Refusal> {
 
 pub(crate) struct Plan {
     pub(crate) manifest: Option<String>,
+    /// Discovery answers before a call resolver has run (AD-4454).
+    pub(crate) verification: bool,
     excluded: Vec<String>,
     listing: Option<crate::git::GitListing>,
     compiler: Option<rust::Planning>,
@@ -178,6 +180,7 @@ impl Plan {
             compiler: (config.profile == Profile::Rust).then(rust::Planning::new),
             java_part: None,
             manifest: None,
+            verification: true,
             listing: None,
             excluded: Vec::new(),
         }
@@ -246,6 +249,7 @@ impl Plan {
         let files = Files {
             scope,
             manifest: self.manifest,
+            verification: self.verification,
             excluded: self.excluded,
         };
         Ok(match config.profile {

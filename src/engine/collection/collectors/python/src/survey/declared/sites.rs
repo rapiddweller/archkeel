@@ -2,13 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Module member sites and the call and reference sites of recorded functions (AD-520).
-//!
-//! A name resolves to a symbol only when no scope between the use and the module hides it
-//! (`scope.rs`) and the module binds it once with a record (AD-518), or one plain import that is
-//! the sole binder of its name brings it from a module that has the record. Any other call is an
-//! unresolved site with no target: a receiver whose type is not proven (`self.m()`), an alias,
-//! a call of a call, a decorated or conditional target.
+//! Written call and reference sites (AD-520).
 
 use std::collections::{HashMap, HashSet};
 
@@ -18,38 +12,32 @@ use archkeel_facts::{
     ids::{FactId, ModuleName},
     nested::Construction,
     nullable::Nullable,
-    vocab::{Area, ReferenceContext, Status, Use},
+    vocab::{ReferenceContext, Status, Use},
     CallFact, Record, ReferenceFact,
 };
 use ruff_python_ast::{Expr, ExprAttribute, ExprCall, ExprName};
 use ruff_text_size::Ranged;
 
-#[path = "mapping_reads.rs"]
-mod mapping_reads;
-#[path = "member_annotations.rs"]
-mod member_annotations;
-#[path = "member_index.rs"]
-mod member_index;
-#[path = "member_scope.rs"]
-mod member_scope;
-#[path = "member_sites.rs"]
-mod member_sites;
+#[path = "bindings.rs"]
+mod bindings;
 #[path = "nested_calls.rs"]
 mod nested_calls;
+#[path = "open_calls.rs"]
+mod open_calls;
 #[path = "process_launch.rs"]
 mod process_launch;
+#[path = "site_record.rs"]
+mod site_record;
 
-use super::found::{CodeBodies, Sites, Source};
+use super::found::{written_name, CodeBodies, Sites, Source};
 use super::reader::Reader;
 use super::scope::{self, Stored, Uses};
 use crate::module::{EvidenceMap, Module};
 use crate::survey::binders::Binders;
 use crate::survey::bound::Bound;
-pub(super) use member_annotations::{qualified_name, TypeRef};
-pub(crate) use member_index::{Context, Sym};
-use member_scope::result_binding;
-use member_scope::{record, AttributeUses, LocalBindings};
-use member_sites::{Access, MemberResolver, ResolvedAttr};
+pub(super) use bindings::qualified_name;
+pub(crate) use bindings::{Context, Sym};
+use site_record::{record, result_binding};
 
 /// The sites of the sources of one module.
 pub(crate) fn site_records(
@@ -69,35 +57,20 @@ pub(crate) fn site_records(
     let mut sites = Sites::default();
     let stable = stable_namespace && !binders.accesses_namespace;
     let launches = context.process_runs.get(&module.name).filter(|_| stable);
-    // At module scope keep local members and uncertain accesses through module bindings. The inventory counts
-    // other top-level calls. A module has no enclosing function or hidden module imports.
-    let writers = context.writes.writer_aliases.get(&module.name);
-    let module_uses = AttributeUses::of(&module.tree.body, writers);
+    let mut seen = HashSet::new();
     for source in sources.iter().map(Some).chain([None]) {
         let body = source.map_or(&module.tree.body, |source| &source.node.body);
         let params = source
             .map(|source| scope::parameters(source.node))
             .unwrap_or_default();
         let bound = Bound::of(body);
-        let mut local_bindings = LocalBindings::of(body, &bound, &params);
-        let mut hidden = HashSet::new();
-        let empty = HashSet::new();
-        if let Some(source) = source {
-            hidden = bound.names();
-            local_bindings.bind_parameters(source.node, &hidden, source.is_method, binders);
-            hidden.extend(params.iter().cloned());
-        }
-        let local_uses = source.map(|_| AttributeUses::of(body, writers));
-        let attr_uses = local_uses.as_ref().unwrap_or(&module_uses);
+        let mut hidden = source.map_or_else(HashSet::new, |_| bound.names());
+        hidden.extend(params.iter().cloned());
         let reading = Reading {
             context,
             module: &module.name,
             source,
             hidden: &hidden,
-            annotation_hidden: source.map_or(&empty, |s| &s.annotation_hidden),
-            local_bindings: &local_bindings,
-            attr_uses,
-            module_uses: &module_uses,
         };
         let uses = match (source, code.as_deref_mut()) {
             (Some(source), Some(code)) => code.collect(&mut reader, source),
@@ -107,6 +80,7 @@ pub(crate) fn site_records(
             .map(|s| scope::stored(s.node, &reader, &params))
             .unwrap_or_default();
         for (call, dead) in &uses.calls {
+            seen.extend(super::found::callee_range(call));
             if let Some(runs) = launches.filter(|_| !dead) {
                 sites.launches.extend(process_launch::observe(
                     &mut reader,
@@ -116,24 +90,14 @@ pub(crate) fn site_records(
                     &hidden,
                 ));
             }
-            let target = match reading.callee((call, *dead), binders, &bound, stable) {
-                Some(target) => target,
-                None if code.is_some() => Callee::NonLocal,
-                None => continue,
-            };
-            // Only the Code index consumes non-local calls in function bodies.
-            let sink = match (&target, code.as_deref_mut()) {
-                (Callee::NonLocal, Some(extra)) => &mut extra.sites,
-                (Callee::NonLocal, None) => continue,
-                _ => &mut sites,
-            };
-            let direct = stable && !dead && matches!(target, Callee::Expression);
-            let record = call_record(&mut reader, &reading, (call, *dead), &stored, target);
+            let direct = source.is_some() && stable && !dead;
+            let record = call_record(&mut reader, &reading, (call, *dead), &stored);
             if let (true, Expr::Name(name)) = (direct, call.func.as_ref()) {
-                sink.direct
+                sites
+                    .direct
                     .extend(reading.direct_call(name.id.as_str(), record.fact_id()));
             }
-            sink.record_call(&module.rel, call, record, *dead);
+            sites.record_call(&module.rel, call, record, *dead);
         }
         if source.is_some() {
             for (name, _) in uses.names.iter().filter(|(_, dead)| !dead) {
@@ -142,14 +106,9 @@ pub(crate) fn site_records(
                     .extend(reference(&mut reader, &reading, name));
             }
         }
-        for (attr, _) in attr_uses.attributes.iter().filter(|(_, dead)| !dead) {
-            sites.references.extend(build_attribute_reference(
-                &mut reader,
-                &reading,
-                attr,
-                stable,
-                &bound,
-            ));
+        for attr in uses.attributes {
+            let record = attribute_reference(&mut reader, &reading, attr);
+            sites.record_attribute(&module.rel, &attr.attr, record);
         }
         if let Some(source) = source {
             sites
@@ -157,57 +116,35 @@ pub(crate) fn site_records(
                 .extend(annotations(&mut reader, &reading, source));
         }
     }
+    open_calls::collect(&mut reader, &mut sites, code.as_deref(), seen);
     sites
 }
 
-fn build_attribute_reference(
+fn attribute_reference(
     reader: &mut Reader<'_, '_>,
     reading: &Reading<'_>,
     attr: &ExprAttribute,
-    stable: bool,
-    bound: &Bound,
-) -> Option<Record<ReferenceFact>> {
-    let resolved = reading.resolve_member(attr, stable, Access::Read);
-    if reading.source.is_none() {
-        match resolved {
-            Ok(ResolvedAttr::NonLocal(_)) => return None,
-            Err(_) if !reading.keeps_unknown(attr, bound) => return None,
-            _ => {}
-        }
-    }
+) -> Record<ReferenceFact> {
     let expression = reader
         .module
         .source_of(attr)
         .map(str::to_owned)
         .unwrap_or_else(|| format!("<attr>.{}", attr.attr.as_str()));
-    let (status, reason) = match &resolved {
-        Ok(_) => (
-            Status::Resolved,
-            "attribute access with a deterministic receiver type or binding",
-        ),
-        Err(why) => (Status::Unresolved, *why),
-    };
-    let targets = resolved
-        .into_iter()
-        .map(ResolvedAttr::into_target)
-        .collect();
     let mut data = ReferenceData::new(
         expression.clone(),
         reading.scope(),
-        (status, Use::Attribute),
-        targets,
+        (Status::Unresolved, Use::Attribute),
+        Vec::new(),
     );
     data.source_definition_id = reading.definition();
+    data.source_file = Some(reader.module.rel.clone());
     data.reference_context = Some(ReferenceContext::Value);
-    data.reason = Some(reason.to_owned());
-    let mut built = record(
+    record(
         reader,
         reading.identity(),
         attr,
         (expression, ReferenceFact::References(data)),
-    );
-    built.area = Area::Source;
-    Some(built)
+    )
 }
 
 /// What the sites of one source read.
@@ -216,85 +153,9 @@ struct Reading<'a> {
     module: &'a str,
     source: Option<&'a Source<'a>>,
     hidden: &'a HashSet<String>,
-    annotation_hidden: &'a HashSet<String>,
-    local_bindings: &'a LocalBindings<'a>,
-    attr_uses: &'a AttributeUses<'a>,
-    module_uses: &'a AttributeUses<'a>,
 }
 
 impl Reading<'_> {
-    fn callee(
-        &self,
-        (call, dead): (&ExprCall, bool),
-        binders: &Binders,
-        bound: &Bound,
-        stable: bool,
-    ) -> Option<Callee> {
-        match &*call.func {
-            Expr::Attribute(attr) if !dead => match self.resolve_member(attr, stable, Access::Call)
-            {
-                Ok(ResolvedAttr::Local(target)) => Some(Callee::Member(target)),
-                Ok(ResolvedAttr::NonLocal(_)) => self.source.map(|_| Callee::NonLocal),
-                Err(why) if self.keeps_unknown(attr, bound) => Some(Callee::Unknown(why)),
-                Err(_) => None,
-            },
-            _ if self.source.is_none() => None,
-            Expr::Name(name) if !dead => {
-                let id = name.id.as_str();
-                if !self.hidden.contains(id)
-                    && self.lookup(id, self.hidden).is_none()
-                    && self.context.non_local_name(self.module, id, binders)
-                {
-                    Some(Callee::NonLocal)
-                } else {
-                    Some(Callee::Expression)
-                }
-            }
-            _ => Some(Callee::Expression),
-        }
-    }
-
-    fn keeps_unknown(&self, attr: &ExprAttribute, bound: &Bound) -> bool {
-        if self.source.is_some() {
-            return true;
-        }
-        let mut receiver = &*attr.value;
-        loop {
-            receiver = match receiver {
-                Expr::Attribute(inner) => &inner.value,
-                Expr::Call(call) => &call.func,
-                Expr::Subscript(item) => &item.value,
-                Expr::Name(name) => return !bound.unbound(name.id.as_str()),
-                _ => return false,
-            };
-        }
-    }
-
-    fn resolve_member(
-        &self,
-        attr: &ExprAttribute,
-        stable: bool,
-        usage: Access,
-    ) -> Result<ResolvedAttr, &'static str> {
-        if self.source.is_none() && !stable {
-            return Err("module bindings are not stable");
-        }
-        let enclosing_class = self.source.and_then(|source| {
-            source.is_method.then_some(())?;
-            source.qualname.rsplit_once('.').map(|(cls, _)| cls)
-        });
-        MemberResolver {
-            context: self.context,
-            module: self.module,
-            enclosing_class,
-            hidden: self.hidden,
-            annotation_hidden: self.annotation_hidden,
-            bindings: self.local_bindings,
-            attr_uses: self.attr_uses,
-            module_uses: self.module_uses,
-        }
-        .resolve_attr(attr, usage)
-    }
     fn direct_call(&self, name: &str, site: &FactId) -> Option<DirectCall> {
         let (target, symbol) = self.lookup(name, self.hidden)?;
         let function = symbol.direct_function.as_ref()?;
@@ -317,6 +178,18 @@ impl Reading<'_> {
         self.context.resolve(name, self.module, hidden)
     }
 
+    /// The definition that a written name or a path through a module binding means here.
+    fn written(&self, callee: &Expr) -> Option<(String, &Sym)> {
+        let name = qualified_name(callee)?;
+        let Some((head, _)) = name.split_once('.') else {
+            return self.lookup(&name, self.hidden);
+        };
+        let shown = !self.hidden.contains(head);
+        let target = shown.then(|| self.context.alias_operand(&name, self.module).ok())??;
+        let symbol = self.context.symbols.get(&target)?;
+        Some((target, symbol))
+    }
+
     fn identity(&self) -> (&str, &str) {
         self.source.map_or((self.module, self.module), |s| {
             (s.id.as_str(), s.qualname.as_str())
@@ -334,84 +207,38 @@ impl Reading<'_> {
     }
 }
 
-enum Callee {
-    Expression,
-    Member(String),
-    Unknown(&'static str),
-    NonLocal,
-}
-
 fn call_record(
     reader: &mut Reader<'_, '_>,
     reading: &Reading<'_>,
     (call, dead): (&ExprCall, bool),
     stored: &HashMap<ruff_text_size::TextSize, Stored<'_>>,
-    callee: Callee,
 ) -> Record<CallFact> {
     let expression = reader.call_expression(call);
-    let local_function = match (&callee, &*call.func) {
-        (Callee::Expression, Expr::Name(name)) if !dead => {
-            let unhidden = HashSet::new();
-            reading
-                .context
-                .resolve(name.id.as_str(), reading.module, &unhidden)
-                .is_some_and(|(_, symbol)| symbol.class || symbol.function)
-                && reading
-                    .source
-                    .is_some_and(|s| scope::direct_local_function(s.node, name.id.as_str()))
-        }
-        _ => false,
-    };
-    // A call that Python never runs is no met edge (AD-520).
-    let (targets, attr_target, callee_reason) = match (callee, &*call.func) {
-        (Callee::Member(target), _) => (
-            vec![target],
-            false,
-            Some("member call with a deterministic receiver type or binding"),
-        ),
-        (Callee::Unknown(why), _) => (Vec::new(), false, Some(why)),
-        (Callee::NonLocal, _) => (Vec::new(), false, Some("no verified local target")),
-        (Callee::Expression, Expr::Name(name)) if !dead => {
-            let found = reading
-                .lookup(name.id.as_str(), reading.hidden)
-                .filter(|(_, sym)| sym.class || sym.function);
-            let is_class = found.as_ref().is_some_and(|(_, sym)| sym.class);
-            let names: Vec<String> = found.into_iter().map(|(target, _)| target).collect();
-            (names, is_class, None)
-        }
-        _ => (Vec::new(), false, None),
-    };
-    let status = if local_function {
-        Status::Decided
-    } else {
-        Status::of_candidates(targets.len(), true)
-    };
-    let mut data = CallData::new(expression.clone(), reading.scope(), status, targets.clone());
+    let written = (!dead)
+        .then(|| reading.written(&call.func))
+        .flatten()
+        .filter(|(_, symbol)| symbol.class || symbol.direct_function.is_some());
+    let mut data = CallData::new(
+        expression.clone(),
+        reading.scope(),
+        Status::of_candidates(usize::from(written.is_some()), true),
+        written.iter().map(|(target, _)| target.clone()).collect(),
+    );
+    data.open_name = (!dead).then(|| written_name(call)).flatten();
     data.source_definition_id = reading.definition();
-    let reason = match (callee_reason, &*call.func) {
-        (Some(reason), _) => reason,
-        _ if !targets.is_empty() => "plain name with a stable direct binding",
-        _ if dead => scope::DEAD_CALL,
-        _ if local_function => "callee is the sole direct local function binding",
-        (_, Expr::Name(name)) if reading.hidden.contains(name.id.as_str()) => {
-            "callee is a local binding"
-        }
-        (_, Expr::Name(_)) => "name has no unique indexed function or class",
-        _ => "computed callee has no direct binding",
-    };
-    data.reason = Some(reason.to_owned());
-    if attr_target {
-        if let Some(name) = targets.first() {
-            data.construction = Nullable::Value(Construction {
-                candidates_truncated: false,
-                reason: "written class name; the result of the call is not known".to_owned(),
-                status: Status::PartiallyResolved,
-                targets: vec![name.clone()],
-            });
-            data.result_bindings = stored
-                .get(&call.range().start())
-                .map(|item| vec![result_binding(reader, reading.identity().0, item)]);
-        }
+    if dead {
+        data.reason = Some(scope::DEAD_CALL.to_owned());
+    }
+    if let Some((name, _)) = written.filter(|(_, symbol)| symbol.class) {
+        data.construction = Nullable::Value(Construction {
+            candidates_truncated: false,
+            reason: "written class name; the result of the call is not known".to_owned(),
+            status: Status::PartiallyResolved,
+            targets: vec![name],
+        });
+        data.result_bindings = stored
+            .get(&call.range().start())
+            .map(|item| vec![result_binding(reader, reading.identity().0, item)]);
     }
     record(
         reader,

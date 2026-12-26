@@ -24,12 +24,14 @@ use crate::topology::{self, Measure};
 
 mod construction;
 pub(crate) mod join;
+mod open_calls;
 pub(crate) mod pair_cycles;
 mod part;
 mod profiles;
 mod publications;
 mod written;
 
+pub use open_calls::OpenCall;
 pub use written::DoorInventory;
 
 #[derive(Clone, Debug)]
@@ -102,6 +104,7 @@ pub struct Graph {
     constructs: Constructs,
     /// The symbol table, when a need of the run reads it (AD-512).
     symbols: Option<crate::symbols::Symbols>,
+    open_calls: open_calls::OpenCalls,
     written_doors: Option<DoorInventory>,
     joined_platform_coverage: Vec<archkeel_facts::door::PlatformGap>,
     configuration_imports: Option<Vec<std::ops::Range<usize>>>,

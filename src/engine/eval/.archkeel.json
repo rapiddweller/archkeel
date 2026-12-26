@@ -1802,6 +1802,7 @@
           "type": "Graph",
           "members": [
             "declared",
+            "open_calls",
             "imported_standard_types",
             "constructs",
             "constructs_under",
@@ -1843,6 +1844,10 @@
             "ecosystem_of",
             "excluded_modules"
           ]
+        },
+        {
+          "type": "OpenCall",
+          "members": ["name", "evidence", "file", "line"]
         },
         {
           "type": "Model",

@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: MIT
 
 use archkeel_facts::nullable::Nullable;
-use archkeel_facts::vocab::Status;
-use archkeel_facts::{CallFact, FactData, SymbolFact};
+use archkeel_facts::vocab::{Status, Use};
+use archkeel_facts::{CallFact, FactData, ReferenceFact, SymbolFact};
 use archkeel_source::test_tree::Tree;
 
 use super::{request, Prepared};
@@ -68,6 +68,14 @@ keep()
     assert_eq!(code.direct_calls, base.direct_calls);
 }
 
+/// Base keeps each written call and its name, without a target.
+fn written_only(found: &Survey) -> bool {
+    found.calls.iter().all(|row| {
+        matches!(row.payload(), CallFact::Calls(call)
+            if call.targets.is_empty() && call.open_name.is_some())
+    })
+}
+
 fn callers<'a>(found: &'a Survey, target: &str) -> Vec<&'a str> {
     let mut callers = Vec::new();
     for candidate in &found.source_call_candidates {
@@ -108,7 +116,7 @@ def run(items):
 ";
     let base = collect(text, false);
     let code = collect(text, true);
-    assert!(base.calls.is_empty());
+    assert!(written_only(&base));
     assert_eq!(base.coverage.measures, code.coverage.measures);
     assert_eq!(base.direct_calls, code.direct_calls);
     assert!(code.source_call_candidates.is_empty());
@@ -137,7 +145,7 @@ def outer():
 ";
     let base = collect(text, false);
     let code = collect(text, true);
-    assert!(base.calls.is_empty());
+    assert!(written_only(&base));
     assert_eq!(base.symbols.len(), 2);
     assert_eq!(code.calls.len(), 1);
     assert_eq!(
@@ -495,4 +503,210 @@ def outer():
     assert_eq!(code.calls.len(), 4);
     assert!(callers(&code, "app.module.run").is_empty());
     assert!(code.direct_calls.is_empty());
+}
+
+/// The open name and the targets of each call of `app.user` after Verification.
+fn verified(files: &[(&str, &str)]) -> Vec<(String, Option<String>, Vec<String>)> {
+    let tree = Tree::new(files);
+    let mut prepared = Prepared::of(&request(&tree.path())).unwrap();
+    prepared.verification = true;
+    let found = survey(&prepared).unwrap();
+    let mut rows = Vec::new();
+    for row in found.calls {
+        if let CallFact::Calls(call) = row.data {
+            if call.source_module.as_str() == "app.user" {
+                rows.push((call.expression, call.open_name, call.targets));
+            }
+        }
+    }
+    rows
+}
+
+#[test]
+fn verification_keeps_a_name_open_unless_the_target_is_decided() {
+    let hidden = "class Tool:
+    def run(self): return 1
+    @property
+    def prop(self): return thing
+def thing(): return 1
+def factory():
+    class Inner:
+        def go(self): return 1
+    return Inner()
+TOOL = Tool()
+";
+    let user = "import app, json
+from app.facade import thing, factory, TOOL
+from app import facade
+from typing import Any
+def own(): return 1
+def use(value: Any, call):
+    def nested(): return 1
+    thing()
+    facade.thing()
+    json.dumps({})
+    own()
+    nested()
+    app.start()
+    TOOL.run()
+    TOOL.prop()
+    factory().go()
+    value.run()
+    call()
+    getattr(TOOL, 'run')()
+class Child(facade.Tool):
+    def run(self): return super().run()
+";
+    let rows = verified(&[
+        ("src/app/__init__.py", "def start(): return 1\n"),
+        ("src/app/hidden.py", hidden),
+        (
+            "src/app/facade.py",
+            "from app.hidden import thing, factory, TOOL, Tool\n",
+        ),
+        ("src/app/user.py", user),
+    ]);
+    let seen = |expression: &str| {
+        let row = rows.iter().find(|row| row.0 == expression).unwrap();
+        (row.1.as_deref(), row.2.join(" "))
+    };
+    // Decided: a written import, code outside the project, or the same module.
+    let decided = |target: &str| (None, target.to_owned());
+    assert_eq!(seen("thing"), decided("app.hidden.thing"));
+    assert_eq!(seen("facade.thing"), decided("app.hidden.thing"));
+    assert_eq!(seen("json.dumps"), decided(""));
+    assert_eq!(seen("own"), decided("app.user.own"));
+    assert_eq!(seen("nested").0, None);
+    assert_eq!(seen("app.start"), decided("app.start"));
+    // Linked to another module without a written import of the target.
+    let linked = |name, target: &str| (Some(name), target.to_owned());
+    assert_eq!(seen("TOOL.run"), linked("run", "app.hidden.Tool.run"));
+    assert_eq!(seen("TOOL.prop"), linked("prop", "app.hidden.Tool.prop"));
+    assert_eq!(seen("super().run"), linked("run", "app.hidden.Tool.run"));
+    let inner = linked("go", "app.hidden.factory.Inner.go");
+    assert_eq!(seen("factory().go"), inner);
+    // No target.
+    assert_eq!(seen("value.run"), linked("run", ""));
+    assert_eq!(seen("call"), linked("call", ""));
+}
+
+type SiteRows = Vec<(String, Status, Vec<String>)>;
+
+/// The calls and the attribute reads of one module after Verification.
+fn collect_module_sites(source: &str) -> (SiteRows, SiteRows) {
+    let tree = Tree::new(&[("src/app/__init__.py", ""), ("src/app/user.py", source)]);
+    let mut prepared = Prepared::of(&request(&tree.path())).unwrap();
+    prepared.verification = true;
+    let found = survey(&prepared).unwrap();
+    let mut calls = Vec::new();
+    for row in found.calls {
+        if let CallFact::Calls(call) = row.data {
+            calls.push((call.expression, call.status, call.targets));
+        }
+    }
+    let mut attributes = Vec::new();
+    for row in found.references {
+        if let ReferenceFact::References(read) = row.data {
+            if read.use_ == Use::Attribute {
+                attributes.push((read.expression, read.status, read.targets));
+            }
+        }
+    }
+    (calls, attributes)
+}
+
+#[test]
+fn member_calls_and_attributes_resolve_deterministically_and_keep_unproven_unresolved() {
+    let source = "\
+class Money:
+    cents: int
+
+class Order:
+    order_id: str
+    def total(self) -> Money:
+        return Money()
+    @classmethod
+    def from_dict(cls, raw: dict) -> Order:
+        return cls()
+
+def use_members(order: Order, untyped) -> int:
+    built = Order.from_dict({})
+    val = built.total().cents
+    oid = order.order_id
+    bad = untyped.missing
+    return val
+";
+    let (calls, attrs) = collect_module_sites(source);
+    assert!(calls.contains(&(
+        "Order.from_dict".to_owned(),
+        Status::Resolved,
+        vec!["app.user.Order.from_dict".to_owned()]
+    )));
+    assert!(calls.contains(&(
+        "built.total".to_owned(),
+        Status::Resolved,
+        vec!["app.user.Order.total".to_owned()]
+    )));
+    assert!(attrs.contains(&(
+        "built.total().cents".to_owned(),
+        Status::Resolved,
+        vec!["app.user.Money.cents".to_owned()]
+    )));
+    assert!(attrs.contains(&(
+        "order.order_id".to_owned(),
+        Status::Resolved,
+        vec!["app.user.Order.order_id".to_owned()]
+    )));
+    assert!(attrs.contains(&("untyped.missing".to_owned(), Status::Unresolved, Vec::new())));
+}
+
+#[test]
+fn staticmethod_and_undeclared_attributes_preserve_soundness() {
+    let source = "\
+class Order:
+    order_id: str
+    def total(self) -> int:
+        return 1
+    @staticmethod
+    def check(order: Order) -> int:
+        return order.total()
+    @staticmethod
+    def unannotated(x):
+        return x.total()
+    def peek(self, order: Order):
+        return (self._secret, order._secret, Order._secret)
+";
+    let (calls, attrs) = collect_module_sites(source);
+    assert!(calls.contains(&(
+        "order.total".to_owned(),
+        Status::Resolved,
+        vec!["app.user.Order.total".to_owned()]
+    )));
+    assert!(calls.contains(&("x.total".to_owned(), Status::Unresolved, Vec::new())));
+    for expr in ["self._secret", "order._secret", "Order._secret"] {
+        assert!(attrs.contains(&(expr.to_owned(), Status::Unresolved, Vec::new())));
+    }
+}
+
+#[test]
+fn module_members_use_typed_returns_and_sole_bindings() {
+    use Status::{Resolved, Unresolved};
+    let (calls, attrs) = collect_module_sites(
+        "class Page:\n    label: str\n    def read(self): pass\ndef acquire() -> Page: ...\n\
+         p.read()\np = acquire()\np.read()\nacquire().read()\nlabel = p.label\n\
+         if False:\n    p.read()\nq = acquire()\nq = other\nq.read()\n",
+    );
+    let read = vec!["app.user.Page.read".to_owned()];
+    // Pyrefly reads the sole type of `p`, also before the assignment. Dead code keeps no target.
+    let expected = [
+        ("p.read".into(), Resolved, read.clone()),
+        ("p.read".into(), Resolved, read.clone()),
+        ("acquire().read".into(), Resolved, read),
+        ("p.read".into(), Unresolved, vec![]),
+        ("q.read".into(), Unresolved, vec![]),
+    ];
+    let members = calls.into_iter().filter(|row| row.0 != "acquire");
+    assert_eq!(members.collect::<SiteRows>(), expected);
+    let label = vec!["app.user.Page.label".into()];
+    assert_eq!(attrs, [("p.label".into(), Resolved, label)]);
 }
