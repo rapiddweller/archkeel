@@ -48,7 +48,7 @@ impl CodeBodies {
             if methods.peek().is_none() {
                 continue;
             }
-            let overloads = Bound::of(body).overloads_with_imports(body, imports);
+            let overloads = Bound::of(body).navigation_overloads(body, imports);
             for method in methods {
                 let name = method.name.as_str();
                 let can_link = reachable

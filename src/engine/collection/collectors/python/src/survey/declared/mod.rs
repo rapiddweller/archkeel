@@ -133,7 +133,7 @@ impl<'m> Writer<'m, '_> {
         let module: &'m Module = self.scan.module;
         let body = &module.tree.body;
         let bound = self.bound;
-        let overloads = bound.overloads_with_imports(body, &self.overload_imports);
+        let overloads = bound.navigation_overloads(body, &self.overload_imports);
         let mut pending = Vec::new();
         // The classes of the module body with a record, by name.
         let mut local: HashMap<String, Local> = HashMap::new();
@@ -415,7 +415,7 @@ impl<'m> Writer<'m, '_> {
             .filter(|((name, _), _)| bound.unbound(name))
             .map(|(key, start)| (*key, *start))
             .collect();
-        let overloads = bound.overloads_with_imports(&node.body, &imports);
+        let overloads = bound.navigation_overloads(&node.body, &imports);
         for statement in &node.body {
             if let (Stmt::If(branch), Some(code)) = (statement, &mut self.code) {
                 code.conditional_methods(&mut self.scan, (qualname, id), branch, bound, &imports);

@@ -122,7 +122,9 @@ fn test_binary(binary: std::path::PathBuf, directory: &Path, name: &str) -> std:
 }
 
 fn private_workspace() -> std::io::Result<tempfile::TempDir> {
-    let mut builder = tempfile::Builder::new();
+    let builder = tempfile::Builder::new();
+    #[cfg(unix)]
+    let mut builder = builder;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;

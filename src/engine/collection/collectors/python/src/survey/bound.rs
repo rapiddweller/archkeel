@@ -116,19 +116,28 @@ impl Bound {
 
     /// The written binding of each standard overload group, without a signature proof.
     pub(super) fn overloads<'a>(&self, body: &'a [Stmt]) -> HashMap<&'a str, bool> {
-        self.overloads_with_imports(body, &self.overload_imports(body))
+        self.overload_groups(body, &self.overload_imports(body), false)
     }
 
-    pub(super) fn overloads_with_imports<'a>(
+    pub(super) fn navigation_overloads<'a>(
         &self,
         body: &'a [Stmt],
         decorators: &OverloadImports<'_>,
+    ) -> HashMap<&'a str, bool> {
+        self.overload_groups(body, decorators, true)
+    }
+
+    fn overload_groups<'a>(
+        &self,
+        body: &'a [Stmt],
+        decorators: &OverloadImports<'_>,
+        navigation: bool,
     ) -> HashMap<&'a str, bool> {
         if decorators.is_empty() {
             return HashMap::new();
         }
 
-        let signature = |node: &StmtFunctionDef| overload_signature(node, decorators);
+        let signature = |node: &StmtFunctionDef| overload_signature(node, decorators, navigation);
 
         body.chunk_by(|left, right| {
             matches!((left, right), (Stmt::FunctionDef(left), Stmt::FunctionDef(right))
@@ -143,7 +152,7 @@ impl Bound {
                 return Some((name, false));
             }
             let complete = !declarations.is_empty()
-                && last.decorator_list.is_empty()
+                && (navigation || last.decorator_list.is_empty())
                 && !self.globals.contains(name)
                 && self
                     .sites
@@ -151,7 +160,7 @@ impl Bound {
                     .is_some_and(|sites| sites.len() == group.len())
                 && declarations
                     .iter()
-                    .all(|stmt| matches!(stmt, Stmt::FunctionDef(node) if node.decorator_list.len() == 1 && signature(node)));
+                    .all(|stmt| matches!(stmt, Stmt::FunctionDef(node) if (navigation || node.decorator_list.len() == 1) && signature(node)));
             complete.then_some((name, true))
         })
         .collect()
@@ -208,22 +217,30 @@ pub(super) fn overload_target(
     group: Option<&bool>,
     decorators: &OverloadImports<'_>,
 ) -> bool {
-    group.is_some_and(|complete| *complete || overload_signature(node, decorators))
+    group.is_some_and(|complete| *complete || overload_signature(node, decorators, true))
 }
 
-fn overload_signature(node: &StmtFunctionDef, decorators: &OverloadImports<'_>) -> bool {
-    let Some(decorator) = node.decorator_list.first() else {
-        return false;
+fn overload_signature(
+    node: &StmtFunctionDef,
+    decorators: &OverloadImports<'_>,
+    navigation: bool,
+) -> bool {
+    let count = if navigation {
+        node.decorator_list.len()
+    } else {
+        1
     };
-    let name = match &decorator.expression {
-        Expr::Name(name) => Some((name.id.as_str(), false)),
-        Expr::Attribute(attr) if attr.attr.as_str() == OVERLOAD => {
-            plain_name(&attr.value).map(|name| (name, true))
-        }
-        _ => None,
-    };
-    name.and_then(|key| decorators.get(&key))
-        .is_some_and(|start| *start < decorator.range().start())
+    node.decorator_list.iter().take(count).any(|decorator| {
+        let name = match &decorator.expression {
+            Expr::Name(name) => Some((name.id.as_str(), false)),
+            Expr::Attribute(attr) if attr.attr.as_str() == OVERLOAD => {
+                plain_name(&attr.value).map(|name| (name, true))
+            }
+            _ => None,
+        };
+        name.and_then(|key| decorators.get(&key))
+            .is_some_and(|start| *start < decorator.range().start())
+    })
 }
 
 /// The statements of the module body that bind each name of a plain `from . import name`.

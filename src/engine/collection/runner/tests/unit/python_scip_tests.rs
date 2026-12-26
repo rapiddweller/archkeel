@@ -14,9 +14,10 @@ fn create_engine_callers_link_through_an_overloaded_reexport_from_a_loose_test_r
         (
             "src/app/engine.py",
             "from typing import overload\n\
+             def wrap(fn): return fn\n\
              @overload\ndef create_engine(url: str) -> str: ...\n\
              @overload\ndef create_engine(url: bytes) -> bytes: ...\n\
-             def create_engine(url: str | bytes): return url\n",
+             @wrap\ndef create_engine(url: str | bytes): return url\n",
         ),
         ("tests/provider.py", "from app import create_engine\n"),
         (
@@ -107,15 +108,15 @@ fn overloaded_methods_keep_the_implementation_as_a_caller() {
         "src/app/example.py",
         "from typing import overload\n\
          def helper(): return 1\n\
-         class Example:\n    @overload\n    def get(self, x: str) -> str: ...\n\
-         \x20   @overload\n    def get(self, x: int) -> int: ...\n\
-         \x20   def get(self, x):\n        helper()\n        return x\n\
-         def use(value: Example): return value.get(1)\n",
+         class Example:\n    @classmethod\n    @overload\n    def get(cls, x: str) -> str: ...\n\
+         \x20   @classmethod\n    @overload\n    def get(cls, x: int) -> int: ...\n\
+         \x20   @classmethod\n    def get(cls, x):\n        helper()\n        return x\n\
+         def use(): return Example.get(1)\n",
     )]);
     let request: Request = serde_json::from_str(&request(&tree)).unwrap();
     let (reply, _) = navigate(&request, tree.scope());
     assert!(reply.facts.source_call_candidates.iter().any(|link| {
-        link.expression == "value.get" && link.target == "app.example.Example.get"
+        link.expression == "Example.get" && link.target == "app.example.Example.get"
     }));
     let helper = reply
         .facts
