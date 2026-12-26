@@ -30,7 +30,10 @@
       "decided_by": "architect",
       "through": ["prepare.current_store", "prepare.probe_identity", "prepare.store_selection"],
       "types": ["CurrentStore", "InputCheck"],
-      "uses": [{"type": "CodeIdentity", "members": ["base", "code_key"]}, {"type": "StoreState", "members": ["FRESH"]}]
+      "uses": [{"type": "CodeIdentity", "members": ["base", "code_key"]}, {"type": "StoreState", "members": ["FRESH"]},
+        {"type": "CurrentStore", "members": ["base_path", "code_key", "code_path", "identity"]},
+        {"type": "InputCheck", "members": ["checked_at", "code_state", "identity"]}
+      ]
     },
     {
       "component": "shell-query",
