@@ -30,7 +30,6 @@ from archkeel.explorer.source.graph import (
 )
 
 
-
 @pytest.fixture(params=[["other"]])
 def graph(
     tmp_path: Path, request: pytest.FixtureRequest, native_schemas: tuple[str, str]

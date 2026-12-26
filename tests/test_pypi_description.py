@@ -59,5 +59,7 @@ def test_the_registry_entry_names_this_package_and_its_mcp_command() -> None:
     assert f"<!-- mcp-name: {entry['name']} -->" in _rendered_description()
     assert package["identifier"] == project["name"] and package["version"] == entry["version"]
     assert project["scripts"] == {"archkeel": "archkeel.cli:main"}
-    command = [argument.get("value", argument.get("name")) for argument in package["packageArguments"]]
+    command = [
+        argument.get("value", argument.get("name")) for argument in package["packageArguments"]
+    ]
     assert parse_mcp([*command[1:], "folder"]).root == Path("folder") and command[0] == "mcp"
