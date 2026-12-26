@@ -62,3 +62,5 @@ side keep their `DECL` ids, but their element ids change with the part name. kot
   library import is no dependency, and a rule on a typing error or a library package is UNKNOWN.
   Kotlin decides only `limit` rules, so its test checks that the scan runs and that module names
   are package names.
+- The same file: a rule that selects only an excluded test package names the left-out side, also
+  without a namespace (`test_set_module` in `syntax-inventory`, #3038).

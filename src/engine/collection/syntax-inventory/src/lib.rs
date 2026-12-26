@@ -249,9 +249,11 @@ fn test_set_module(name: &str, namespace: &str) -> Option<ModuleName> {
     let inner = layout::under_test_set(name)?;
     let stem = Path::new(&inner).with_extension("");
     let module = stem.to_str()?.replace('/', ".");
-    let in_namespace = module
-        .strip_prefix(namespace)
-        .is_some_and(|rest| rest.starts_with('.'));
+    // An empty namespace holds every package (AD-4469).
+    let in_namespace = namespace.is_empty()
+        || module
+            .strip_prefix(namespace)
+            .is_some_and(|rest| rest.starts_with('.'));
     in_namespace.then(|| ModuleName::new(&module))
 }
 

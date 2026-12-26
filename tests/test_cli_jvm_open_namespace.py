@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 from corpus_support import commit_tree
 from test_cli_core_only_scan import command
+from test_cli_excluded_subjects import EXCLUDED_ONLY
 
 BUILD = {"java": ("pom.xml", "<project/>"), "kotlin": ("build.gradle.kts", "")}
 EXTENSION = {"java": "java", "kotlin": "kt"}
@@ -73,6 +74,30 @@ def test_two_top_java_packages_scan_without_a_namespace(
     project(tmp_path, "java", directive, rule)
     frame = frame_of(release_core, tmp_path)
     assert frame["rules"]["BOUNDARY"][1] == expected, (frame["rules"], frame["verification"])
+
+
+def test_a_rule_on_a_test_package_names_the_excluded_side_without_a_namespace(
+    release_core: Path, tmp_path: Path
+) -> None:
+    # The excluded test file keeps its module name, so the cause is the left-out side (#3038).
+    test = tmp_path / "src/test/java/com/check/CheckTest.java"
+    test.parent.mkdir(parents=True)
+    test.write_text("package com.check;\nimport com.stock.Stock;\nclass CheckTest {}\n")
+    rule = {
+        "id": "BOUNDARY",
+        "kind": "forbidden_dependency",
+        "source": "com.check",
+        "target": "com.stock",
+        "include_type_checking": True,
+        "rationale": "Checks must not use the stock.",
+    }
+    project(tmp_path, "java", "", rule)
+    frame = frame_of(release_core, tmp_path)
+    assert "src/test/java/com/check/CheckTest.java" in frame["excluded_sources"], frame
+    assert frame["rules"]["BOUNDARY"][1] == "UNKNOWN", frame["rules"]
+    reasons = [hold["reason"] for hold in frame["rule_holds"]["BOUNDARY"]]
+    assert any(EXCLUDED_ONLY in reason for reason in reasons), reasons
+    assert not any("the rule BOUNDARY selects no module" in reason for reason in reasons), reasons
 
 
 def test_two_top_kotlin_packages_scan_without_a_namespace(
