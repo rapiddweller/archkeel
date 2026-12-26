@@ -11,7 +11,7 @@ use tsrs_checker::{Checker, TypeFlags};
 use tsrs_core::P;
 use tsrs_scanner::get_token_pos_of_node;
 
-use super::model::{Call, Citation, Declaration, Unresolved};
+use super::model::{Call, Citation, Declaration, Record, Unresolved};
 use super::session::{inline_function, is_const, unalias};
 use crate::compiler::inputs::Result;
 use crate::compiler::location::{Place, place, place_at, text};
@@ -46,14 +46,22 @@ pub(super) fn collect(
             if project.context.is_canceled() {
                 return Err("TypeScript call collection timed out".into());
             }
-            let caller = match site.caller {
-                Caller::File => None,
-                Caller::Definition(row) => match symbols.get(row).map(|row| &row.declaration) {
-                    Some(Citation::Span(caller)) => Some(caller.clone()),
+            // Admission links a compiler target only between functions and methods.
+            let (caller, linked) = match site.caller {
+                Caller::File => (None, false),
+                Caller::Definition(row) => match symbols.get(row) {
+                    Some(Declaration {
+                        declaration: Citation::Span(caller),
+                        record,
+                        ..
+                    }) => (
+                        Some(caller.clone()),
+                        matches!(record, Record::Function(_) | Record::Method(_)),
+                    ),
                     _ => return Err("TypeScript call has no caller location".into()),
                 },
             };
-            calls.push(collect_site(&mut checker, anchors, site, caller)?);
+            calls.push(collect_site(&mut checker, anchors, site, caller, linked)?);
         }
     }
     Ok(())
@@ -64,6 +72,7 @@ fn collect_site(
     anchors: &HashMap<P<Node>, Place>,
     pending: &Pending,
     caller: Option<Place>,
+    linked: bool,
 ) -> Result<Call> {
     let node = pending.node;
     let expression = node
@@ -98,8 +107,7 @@ fn collect_site(
         Err(cause) => Err(cause),
     };
     let (target, unresolved) = match outcome {
-        // Admission accepts a compiler link only from a calling definition.
-        Ok(_) if caller.is_none() => (None, Some(Unresolved::NoCallingDefinition)),
+        Ok(_) if !linked => (None, Some(Unresolved::OutsideFunction)),
         Ok(place) => (Some(place), None),
         Err(cause) => (None, Some(cause)),
     };

@@ -252,7 +252,8 @@ test('unrelated', () => 1);
 def test_a_typescript_call_at_file_level_is_a_stated_unlinked_call(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # #3171: Admission links a compiler target only from a definition, so the file call stays open.
+    # #3171: Admission links a compiler target only between functions and methods, so the file call
+    # stays open.
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     root = tmp_path / "repo"
     (root / "src").mkdir(parents=True)
@@ -280,6 +281,41 @@ def test_a_typescript_call_at_file_level_is_a_stated_unlinked_call(
         assert "missing_caller" not in traced["gaps"], traced
         callers = [row["symbol"]["name"] for row in traced["items"] if row["calls"]]
         assert [name.split(".")[-1] for name in callers] == ["use"], traced
+
+
+def test_typescript_calls_in_a_class_body_stay_open_and_the_reply_is_admitted(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Admission links a compiler target only between functions and methods. A field initializer,
+    # a decorator argument and a computed member name must not make it refuse the whole reply.
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    root = tmp_path / "repo"
+    (root / "src").mkdir(parents=True)
+    (root / "archkeel.toml").write_text(
+        '[scan]\nlanguage="typescript"\nroots=["src"]\nnamespace="app"\ntsconfig="tsconfig.json"\n'
+    )
+    (root / "tsconfig.json").write_text('{"include":["src/**/*.ts"]}')
+    (root / "src/k.ts").write_text(
+        "function f(): string { return 'a'; }\n"
+        "export function dec(_: string) { return (c: unknown) => c; }\n"
+        "@dec(f())\n"
+        "export class K {\n"
+        "  i = f();\n"
+        "  static s = f();\n"
+        "  [f()]() { return 'b'; }\n"
+        "}\n"
+        "export function g(): string { return f(); }\n"
+    )
+    prepare_disposable_git(root)
+    with ExitStack() as lease:
+        api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
+        found = api.code_search("f", answer="complete")
+        (item,) = [row for row in found["items"] if row["name"].split(".")[-1] == "f"]
+        traced = api.call_paths(item["id"], found["snapshot"], depth=1)
+        assert "unlinked_calls" in traced["gaps"], traced
+        assert "missing_caller" not in traced["gaps"], traced
+        callers = [row["symbol"]["name"] for row in traced["items"] if row["calls"]]
+        assert [name.split(".")[-1] for name in callers] == ["g"], traced
 
 
 def test_compiler_binding_requires_current_configuration(

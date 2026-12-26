@@ -408,32 +408,58 @@ fn a_call_in_a_body_without_a_definition_never_moves_to_an_outer_definition() {
 }
 
 #[test]
-fn a_call_that_the_file_runs_keeps_no_compiler_target() {
-    // Admission refuses a compiler link without a calling definition, so the file call stays open.
+fn only_a_function_or_a_method_caller_keeps_a_compiler_target() {
+    // Admission links a compiler target only between functions and methods. A call in a class body
+    // or at file level stays open with its reason, and the reply stays admissible.
     let (calls, _) = calls_of(&[(
         "src/a.ts",
-        "export function f(x: number): number { return x }\n\
-         export const top = f(1)\n\
-         export function g(): number { return f(2) }\n",
+        "export function f(): string { return 'a'; }\n\
+         export const top = f();\n\
+         export function g(): string { return f(); }\n\
+         export function dec(_: string) { return (c: unknown) => c; }\n\
+         @dec(f())\n\
+         export class K {\n\
+           i = f();\n\
+           static s = f();\n\
+           [f()]() { return f(); }\n\
+         }\n",
     )]);
-    let open: Vec<_> = calls
+    let mut found: Vec<_> = calls
         .as_array()
         .unwrap()
         .iter()
         .map(|call| {
             (
                 call["site"]["line"].as_u64().unwrap(),
+                call["expression"].as_str().unwrap().to_owned(),
                 call["caller"].is_null(),
                 call["target"].is_null(),
-                call["unresolved"].as_str().unwrap_or(""),
+                call["unresolved"].as_str().unwrap_or("").to_owned(),
             )
         })
         .collect();
+    found.sort();
+    let open = |line, expression: &str, file| {
+        (
+            line,
+            expression.to_owned(),
+            file,
+            true,
+            "outside_function".to_owned(),
+        )
+    };
+    let linked = |line| (line, "f".to_owned(), false, false, String::new());
     assert_eq!(
-        open,
+        found,
         [
-            (2, true, true, "no_calling_definition"),
-            (3, false, false, "")
+            open(2, "f", true),
+            linked(3),
+            open(5, "dec", true),
+            open(5, "f", true),
+            open(7, "f", false),
+            open(8, "f", true),
+            linked(9),
+            open(9, "f", true),
         ]
     );
 }
