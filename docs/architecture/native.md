@@ -54,7 +54,7 @@ Eval and Report also use Admission in tests only.
 | `archkeel-wire` | Decode requests and build collector replies. | `archkeel-facts` |
 | `archkeel-dart-collector` | Measure Dart evidence. Parse Dart with the pinned crate `tree-sitter-dart` 0.3.0 (AD-4430). | `archkeel-build-support`, `archkeel-facts`, `archkeel-source`, `archkeel-text`, `archkeel-wire` |
 | `archkeel-java-collector` | Read declarations and direct imports with `tree-sitter-java` 0.23.5 ([AD-4451](decisions/ad-4451-collect-java-syntax.md)). | `archkeel-facts`, `archkeel-syntax-inventory` |
-| `archkeel-kotlin-collector` | Read declarations with `tree-sitter-kotlin-ng` 1.1.0 ([AD-4450](decisions/ad-4450-collect-kotlin-syntax.md)). | `archkeel-facts`, `archkeel-syntax-inventory` |
+| `archkeel-kotlin-collector` | Read declarations with `tree-sitter-kotlin-codanna` 0.4.0 ([AD-4450](decisions/ad-4450-collect-kotlin-syntax.md)). | `archkeel-facts`, `archkeel-syntax-inventory` |
 | `archkeel-syntax-inventory` | Bind parser evidence to selected files, source locations and input digests. | `archkeel-build-support`, `archkeel-facts`, `archkeel-source`, `archkeel-wire` |
 | `archkeel-python-collector` | Measure Python evidence. | `archkeel-build-support`, `archkeel-facts`, `archkeel-source`, `archkeel-text`, `archkeel-wire` |
 | `archkeel-rust-collector` | Measure Rust evidence. | `archkeel-build-support`, `archkeel-facts`, `archkeel-source`, `archkeel-wire` |
