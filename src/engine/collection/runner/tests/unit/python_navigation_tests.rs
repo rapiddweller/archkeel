@@ -11,10 +11,14 @@ use archkeel_facts::FactData;
 use archkeel_source::ReadScope;
 
 pub(super) fn navigate(request: &Request, scope: ReadScope) -> (Reply, CollectionState) {
+    navigate_with(request, scope, true)
+}
+
+fn navigate_with(request: &Request, scope: ReadScope, code: bool) -> (Reply, CollectionState) {
     #[cfg(unix)]
     stage_helper();
     let mut python = request.clone().python().unwrap();
-    python.resolver.code_index = true;
+    python.resolver.code_index = code;
     let (mut reply, state, limits) =
         archkeel_python_collector::typed_reply_with_navigation(&python, true, &[], None, scope)
             .unwrap();
@@ -67,6 +71,37 @@ fn navigation_cites_the_written_decorated_definition() {
         .any(|candidate| candidate.target == "app.api.lease"));
     assert_eq!(coverage, CollectionState::Complete);
     assert!(archkeel_admission::ingest_typed(reply).is_ok());
+}
+
+#[test]
+fn a_call_without_a_record_is_partial_only_without_the_code_index() {
+    let sources = [
+        "def wrap(f): return f\n@wrap\ndef lease(): pass\ndef use(): return lease()\n",
+        "class Output: pass\nOutput()\n",
+    ];
+    for source in sources {
+        let tree = Tree::new(&[("src/app/__init__.py", source)]);
+        let request: Request = serde_json::from_str(&request(&tree)).unwrap();
+        let (reply, coverage) = navigate_with(&request, tree.scope(), false);
+        assert!(reply.facts.source_call_candidates.is_empty(), "{source}");
+        assert_eq!(coverage, CollectionState::Partial, "{source}");
+        assert_eq!(reply.facts.coverage.source_call_limitations.len(), 1);
+        let (reply, coverage) = navigate_with(&request, tree.scope(), true);
+        assert_eq!(reply.facts.source_call_candidates.len(), 1, "{source}");
+        assert_eq!(coverage, CollectionState::Complete, "{source}");
+    }
+}
+
+#[test]
+fn a_recorded_call_in_dead_code_keeps_the_links_complete() {
+    let source = "def f(a): return a\ndef use():\n    return f(1)\n    f(2)\n";
+    let tree = Tree::new(&[("src/app/__init__.py", source)]);
+    let request: Request = serde_json::from_str(&request(&tree)).unwrap();
+    let (reply, coverage) = navigate_with(&request, tree.scope(), false);
+    let limits = &reply.facts.coverage.source_call_limitations;
+    assert_eq!(limits, &Vec::<String>::new());
+    assert_eq!(reply.facts.source_call_candidates.len(), 1);
+    assert_eq!(coverage, CollectionState::Complete);
 }
 
 #[test]
