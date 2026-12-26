@@ -67,9 +67,8 @@ pub(super) fn check(
                 );
                 None
             }
-            Err(missing) if profile_uses => evidence::unread(graph, missing),
-            Err(missing) if evidence::restricts_members(model, graph) => {
-                evidence::unread_restriction(graph, missing)
+            Err(missing) if profile_uses || evidence::restricts_members(model, graph) => {
+                evidence::unread(graph, missing)
             }
             // The contract restricts no member here, so no verdict needs the reads.
             Err(

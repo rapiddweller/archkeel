@@ -17,8 +17,7 @@ skipped without a word, so a forbidden read gave PASS.
    checked. A re-export can hide the only use, so its absence is not proven.
 5. A proven violation stays FAIL. A contract without a restricted member and without a required grant does not change.
 6. The reason names the language and the cause that Model states. The next step is a review by hand.
-7. TypeScript is the one exception, with one name in the code: `RESTRICTED_READS_NOT_CHECKED`. Its collector
-   records no member read. The wrong PASS stays open in #3220 and in [known limits](../../known-limits.md).
+7. TypeScript has no exception. Its collector records no member read, so a restriction gives UNKNOWN (#3220).
 
 **Rejected.**
 - FAIL without a table: a missing fact is no violation.

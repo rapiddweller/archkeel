@@ -204,8 +204,7 @@ def test_a_dart_call_of_a_planned_method_is_unknown(release_core: Path, tmp_path
         assert ("review these reads by hand" in found[1]) == (expected == "UNKNOWN"), found
 
 
-@pytest.mark.xfail(strict=True, reason="#3220: the TypeScript collector records no member read")
-def test_a_typescript_read_of_an_opaque_type_is_no_pass(release_core: Path, tmp_path: Path) -> None:
+def test_a_typescript_read_of_an_opaque_type_is_unknown(release_core: Path, tmp_path: Path) -> None:
     files = {
         "src/store/vault.ts": "export class Vault {\n  code: number = 7;\n}\n",
         "src/page/view.ts": (
@@ -219,4 +218,4 @@ def test_a_typescript_read_of_an_opaque_type_is_no_pass(release_core: Path, tmp_
         "src/store": node("store", modules=[module], **opaque),
         "src/page": node("page", requires=[grant("store", module)]),
     }
-    assert scan(release_core, tmp_path, files, nodes, "typescript")[0] != "PASS"
+    assert scan(release_core, tmp_path, files, nodes, "typescript")[0] == "UNKNOWN"

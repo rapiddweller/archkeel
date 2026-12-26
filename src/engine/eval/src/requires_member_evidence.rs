@@ -5,11 +5,10 @@
 //! Whether a profile can decide who reads the members of a type, and which contract needs it.
 
 use archkeel_contract::DeclaredTypeKind;
-use archkeel_facts::language::Language;
 use archkeel_model::{Graph, MissingSymbols, Model};
 
 /// Why nobody checked the member reads of a profile. Written doors decide them from compiler facts.
-pub(super) fn unread(graph: &Graph, missing: MissingSymbols<'_>) -> Option<String> {
+pub(crate) fn unread(graph: &Graph, missing: MissingSymbols<'_>) -> Option<String> {
     let language = graph.observed().analysis().language.display_name();
     graph.written_doors().is_none().then(|| {
         format!(
@@ -17,18 +16,6 @@ pub(super) fn unread(graph: &Graph, missing: MissingSymbols<'_>) -> Option<Strin
              review these reads by hand"
         )
     })
-}
-
-/// As `unread`, for a contract that asks for the reads without a grant with `uses`.
-pub(crate) fn unread_restriction(graph: &Graph, missing: MissingSymbols<'_>) -> Option<String> {
-    match missing {
-        // Known wrong PASS (#3220): a forbidden read in TypeScript code stays silent.
-        MissingSymbols::NoMemberReads(Language::TypeScript) => None,
-        MissingSymbols::NoMemberReads(_)
-        | MissingSymbols::NotCollected(_)
-        | MissingSymbols::NotRequested
-        | MissingSymbols::Refused(_) => unread(graph, missing),
-    }
 }
 
 /// True when a component of the profile can break a member restriction of another one. The reader
