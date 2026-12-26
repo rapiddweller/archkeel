@@ -8,6 +8,7 @@
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::time::Duration;
 
 use crate::phase_timings::{StoreLayer, StoreTiming};
 
@@ -177,16 +178,16 @@ fn evaluate_parts(
     usable: Usable,
     request: &ScanRequest,
     clock: Option<&PhaseClock>,
-    mut prepare_total: std::time::Duration,
+    mut prepare_total: Duration,
 ) -> Result<crate::dual_run::EvaluatedScan, crate::refusal::Error> {
-    let producer_prepare_total: std::time::Duration =
+    let producer_prepare_total: Duration =
         scans.iter().map(|(_, scan)| scan.producer_prepared).sum();
-    let collect_total: std::time::Duration = scans.iter().map(|(_, scan)| scan.collected).sum();
-    let validate_total: std::time::Duration = scans.iter().map(|(_, scan)| scan.validated).sum();
+    let collect_total: Duration = scans.iter().map(|(_, scan)| scan.collected).sum();
+    let validate_total: Duration = scans.iter().map(|(_, scan)| scan.validated).sum();
     prepare_total += scans
         .iter()
         .map(|(_, scan)| scan.prepared)
-        .sum::<std::time::Duration>();
+        .sum::<Duration>();
     let mut scans = scans.into_iter();
     let Some((primary_id, primary)) = scans.next() else {
         return Err(crate::refusal::Error::Request(
@@ -194,6 +195,7 @@ fn evaluate_parts(
         ));
     };
     let preparing_others = clock.map(PhaseClock::now);
+    // Measure file sizes once and share the inventory across all parts.
     let shared_file_sizes = Arc::new(scan_contracts::file_sizes(&primary, &usable, MAX_BYTES));
     let others: Vec<ExtraPart> = scans
         .map(|(id, scanned)| {
