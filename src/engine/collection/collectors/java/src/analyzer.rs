@@ -177,6 +177,8 @@ impl Db for Database {
 }
 
 fn analyze(plan: Plan) -> Result<Worked, String> {
+    // The exception for RUSTSEC-2026-0308 in `deny.toml` depends on this order: one database for each
+    // run of the worker process, all inputs before the first query, and no input change after it.
     let mut db = Database::default();
     base_db::init_workspace(&db);
     let workspace = base_db::workspace(&db);

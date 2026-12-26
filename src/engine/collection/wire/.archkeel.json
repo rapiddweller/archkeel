@@ -1,7 +1,8 @@
 {
   "schema": "archkeel-contract-6",
   "id": "native-wire",
-  "responsibilities": ["The collector wire that every native collector shares: requests and replies."],
+  "responsibilities": ["The collector wire that every native collector shares: requests and replies.",
+    "Run a language analyzer in a worker process of the core, with a time limit, and return its reply or the cause of its failure (AD-4412, AD-4465)."],
   "forbidden_responsibilities": ["Reading source of any language, and using a collector crate."],
   "requires": [
     {
@@ -115,6 +116,10 @@
         {
           "name": "encode_stream",
           "binding": "native.archkeel_wire.stream:encode_stream"
+        },
+        {
+          "name": "run_worker",
+          "binding": "native.archkeel_wire.worker:run"
         }
       ]
     },

@@ -159,6 +159,45 @@ def test_an_unreadable_jdk_keeps_the_definitions_and_marks_the_links(
         assert f"Cannot read the JDK image {home / 'lib'}" in str(found)
 
 
+def class_file(name: str, parent: str) -> bytes:
+    """Return a public class without members. An empty parent is the root class."""
+    pool = b"".join(
+        bytes([7, 0, index, 1, 0, len(text)]) + text.encode()
+        for index, text in ((2, name), (4, parent or "x"))
+    )
+    head = bytes.fromhex("cafebabe000000340005") + pool
+    return head + bytes([0, 0x21, 0, 1, 0, 3 if parent else 0]) + bytes(8)
+
+
+def test_a_failed_worker_leaves_the_calls_open_and_changes_no_verdict(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "jdk"
+    (home / "lib").mkdir(parents=True)
+    with zipfile.ZipFile(home / "lib/rt.jar", "w") as jar:
+        for name, parent in (("Object", ""), ("String", "java/lang/Object")):
+            entry = zipfile.ZipInfo(f"java/lang/{name}.class")
+            jar.writestr(entry, class_file(f"java/lang/{name}", parent))
+            # The worker reserves the stated size for a class that it loads, and it stops.
+            entry.file_size = 1 << 62
+    monkeypatch.setenv("JAVA_HOME", str(home))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    root = tmp_path / "calls"
+    text = 'class A {\nvoid m(Object o) {}\nvoid m(String s) {}\nvoid n() { m("s"); }\n}'
+    project(root, "java", text)
+    base, _ = publish(release_core, root, tmp_path / "without", code_index=False)
+    indexed_base, calls = publish(release_core, root, tmp_path / "with", code_index=True)
+    assert calls == 1
+    assert indexed_base == base
+    with ExitStack() as lease:
+        api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
+        found = api.code_search("", scope="calls", answer="complete")
+        (row,) = found["items"]
+        assert (row["resolution"], row["callee"]) == ("unresolved", None), row
+        assert row["reason"] == "the call resolver gave no answer"
+        assert "Java navigation failed: " in str(found)
+
+
 EDITED = {
     "java": (
         "class Order {\n@Deprecated\nvoid run() {\n  int a = 1;\n}\n\nvoid go() {\n  run();\n}\n}",
