@@ -444,3 +444,26 @@ fn two_definitions_with_one_id_in_one_file_are_refused() {
         Some("duplicate symbol id: SYM-app.clock")
     );
 }
+
+#[test]
+fn a_call_target_is_the_function_and_not_the_module_with_its_name() {
+    let name = "app.page.clock".to_owned();
+    let mut table = Symbols::default();
+    let module = known(&mut table, &name, EntityKind::Module);
+    let mut function = Entity::named("first".into(), EntityKind::Function, &name, Vec::new());
+    function.defined = true;
+    table.push(function);
+    assert!(resolved_call(
+        &mut table,
+        std::slice::from_ref(&name),
+        1,
+        false
+    ));
+    assert_eq!(table.edges[0].target.as_deref(), Some("first"));
+    assert_ne!(table.edges[0].target, Some(module));
+
+    let second = Entity::named("second".into(), EntityKind::Function, &name, Vec::new());
+    table.push(second);
+    assert!(!resolved_call(&mut table, &[name], 1, false));
+    assert!(table.edges[1].target.is_none());
+}
