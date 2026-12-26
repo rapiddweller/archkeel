@@ -266,6 +266,8 @@ def test_unproven_mapping_value_keeps_the_site(
         "def read(m: dict[str, Session]): return [s.create_tables for s, _ in m.items()]",
         "def read(*s: Session): return s.create_tables",
         "def read(**s: Session): return s.internal_reset",
+        "def read(*s: Session): return s.create_tables()",
+        "def read(**s: Session): return s.internal_reset()",
     ],
 )
 def test_a_value_of_a_standard_class_needs_no_grant(

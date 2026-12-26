@@ -123,6 +123,7 @@ def test_declared_property_covers_the_grant(
 ) -> None:
     result = verdict(release_core, property_project(tmp_path, source))
     assert rows(result)["REQUIRES"] == "PASS"
+    assert "app.io.session:Session.create_tables" in covered_bindings(result)
 
 
 @pytest.mark.parametrize(
@@ -132,6 +133,7 @@ def test_declared_property_covers_the_grant(
         PROVIDER.replace("class Session:", "class Session:\n    property = staticmethod"),
         PROVIDER + "    create_tables = other\n",
         PROVIDER.replace("@property", "@other\n    @property"),
+        PROVIDER + "Session.create_tables = other\n",
     ],
 )
 def test_a_replaced_getter_keeps_its_grant(
@@ -139,13 +141,65 @@ def test_a_replaced_getter_keeps_its_grant(
 ) -> None:
     """The class has the member. What it returns at run time is no part of the claim (AD-4107)."""
     root = property_project(tmp_path, "def read(s: Session): return s.create_tables", provider)
-    assert rows(verdict(release_core, root))["REQUIRES"] == "PASS"
+    result = verdict(release_core, root)
+    assert rows(result)["REQUIRES"] == "PASS"
+    assert "app.io.session:Session.create_tables" in covered_bindings(result)
 
 
-def test_replaced_getter_keeps_the_declared_property(release_core: Path, tmp_path: Path) -> None:
-    provider = PROVIDER + "Session.create_tables = other\n"
-    root = property_project(tmp_path, "def read(s: Session): return s.create_tables", provider)
-    assert rows(verdict(release_core, root))["REQUIRES"] == "PASS"
+@pytest.mark.parametrize(
+    ("read", "provider"),
+    [
+        # A later value without a type: the written type stays valid.
+        ("def read(s: Session, other):\n    s = other\n    return s.internal_reset", PROVIDER),
+        (
+            "def read(m: dict[int, Session], other):\n    m[0] = other\n"
+            "    return m[0].internal_reset",
+            PROVIDER,
+        ),
+        (
+            "class Box:\n    item: Session\nBox.item = other\n"
+            "def read(b: Box): return b.item.internal_reset",
+            PROVIDER,
+        ),
+        # A replaced member or getter.
+        (
+            "def read(s: Session, other):\n    s.internal_reset = other\n"
+            "    return s.internal_reset",
+            PROVIDER,
+        ),
+        (
+            "def read(s: Session): return s.internal_reset",
+            "def property(fn): return 0\n" + PROVIDER,
+        ),
+        (
+            "def read(s: Session): return s.internal_reset",
+            PROVIDER.replace("class Session:", "class Session:\n    property = staticmethod"),
+        ),
+        (
+            "def read(s: Session): return s.internal_reset",
+            PROVIDER + "    internal_reset = other\n",
+        ),
+        (
+            "def read(s: Session): return s.internal_reset",
+            PROVIDER.replace("@property", "@other\n    @property"),
+        ),
+        # A complete type that is not only one written name.
+        ("def read(s: Session | None): return s.internal_reset", PROVIDER),
+        ("def read(s: Session): return s.internal_reset()", PROVIDER),
+        (
+            "from typing import TypedDict\nclass Item(TypedDict): value: Session\n"
+            "def read(m: Item): return m['value'].internal_reset",
+            PROVIDER,
+        ),
+    ],
+)
+def test_a_member_without_a_grant_fails(
+    release_core: Path, tmp_path: Path, read: str, provider: str
+) -> None:
+    result = verdict(release_core, property_project(tmp_path, read, provider))
+    assert rows(result)["REQUIRES"] == "FAIL"
+    [denied] = result["frame"]["details"]["REQUIRES"]
+    assert denied["target"] == "app.io.session:uses:Session.internal_reset"
 
 
 def select_static_structure(root: Path) -> None:
