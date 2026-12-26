@@ -131,7 +131,9 @@ fn check_obligations(
                 let modules = owned_by_comp.get(&source_id).map_or(&[][..], Vec::as_slice);
                 consumer_coverage_complete(model, source_id, modules)
             });
-            if *covered {
+            if let Some(why) = requires_uses::evidence::unread_use(model, source) {
+                holds.push(Cause::InputHold(GapKind::Other, why).into());
+            } else if *covered {
                 violations.push(obligation_violation(rule_id, source, target));
             } else {
                 holds.push(
@@ -195,7 +197,7 @@ fn has_observed_usage(
         return true;
     }
     model.graph().evidence_all().into_iter().any(|graph| {
-        let Some(symbols) = model.profile_symbols(graph) else {
+        let Ok(symbols) = model.profile_symbols(graph) else {
             return false;
         };
         symbols.edges().iter().any(|edge| {

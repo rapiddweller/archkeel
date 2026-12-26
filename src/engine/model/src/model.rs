@@ -236,9 +236,25 @@ impl Model {
         crate::signature_relation::declaration_symbols(&self.graph, binding)
     }
 
-    /// The symbol table of one profile graph, when populated and unbroken.
-    pub fn profile_symbols<'a>(&self, graph: &'a Graph) -> Option<&'a crate::symbols::Symbols> {
-        graph.symbols().filter(|s| s.broken.is_none())
+    /// The symbol table of one profile graph, or the reason that it is not usable (AD-512).
+    pub fn profile_symbols<'a>(
+        &self,
+        graph: &'a Graph,
+    ) -> Result<&'a crate::symbols::Symbols, String> {
+        let analysis = graph.observed().analysis;
+        if !analysis.symbol_facts {
+            return Err(format!(
+                "the {} collector states no symbol facts",
+                analysis.language.as_str()
+            ));
+        }
+        let Some(table) = graph.symbols() else {
+            return Err("the run has no symbol table".to_owned());
+        };
+        match &table.broken {
+            Some(why) => Err(format!("the symbol facts are not consistent: {why}")),
+            None => Ok(table),
+        }
     }
 
     /// The declared signatures related to the observed entities of the reply. The Model relates; it maps no type and

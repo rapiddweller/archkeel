@@ -223,7 +223,10 @@ fn source(
             if found.len() == 1 {
                 found.into_iter().next()
             } else {
-                table.refuse("an ambiguous source scope has no definition id");
+                table.refuse(&format!(
+                    "`{name}` names more than one definition, and a read outside a function does \
+                     not say which one; rename one of them, then scan again"
+                ));
                 None
             }
         }

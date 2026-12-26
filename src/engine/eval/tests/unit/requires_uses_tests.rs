@@ -429,7 +429,7 @@ fn typescript_structural_symbols_without_symbol_sites_holds_unknown_for_grant_us
             assert!(
                 reason.as_ref().is_some_and(|why| {
                     why.to_string()
-                        .contains("collector states no member-access evidence for grant.uses")
+                        .contains("member reads of the TypeScript code were not checked")
                 }),
                 "{reason:?}"
             );

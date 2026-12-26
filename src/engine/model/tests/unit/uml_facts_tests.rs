@@ -197,7 +197,7 @@ fn cross_part_duplicate_attribute_id_is_refused_before_eval() {
             .clone();
     let model = Model::of_directories(&contract, joined, None).expect("model");
 
-    assert!(model.profile_symbols(model.graph()).is_none());
+    assert!(model.profile_symbols(model.graph()).is_err());
     assert!(model
         .declaration_symbols("shop.src.part_one.order_x2e_ts:Order")
         .is_none());
