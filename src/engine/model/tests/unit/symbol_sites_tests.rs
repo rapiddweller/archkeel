@@ -406,7 +406,7 @@ fn a_partial_base_of_a_nested_class_takes_the_base_receipt_of_its_owner() {
 /// Python: `def clock()` in `app/tools/__init__.py` has the full name of the file `clock.py`.
 #[test]
 fn code_outside_each_definition_runs_in_its_module() {
-    let table_of = || {
+    let table_of = |kind| {
         let mut table = Symbols::default();
         table.push(Entity::named(
             "module:app.clock".to_owned(),
@@ -414,20 +414,33 @@ fn code_outside_each_definition_runs_in_its_module() {
             "app.clock",
             Vec::new(),
         ));
-        known(&mut table, "app.clock", EntityKind::Function);
+        known(&mut table, "app.clock", kind);
         table
     };
-    let function = Nullable::Value(FactId::new("SYM-app.clock"));
-    for (module, declared, expected) in [
-        ("app.clock", Nullable::Absent, Some("module:app.clock")),
-        ("app", function, Some("SYM-app.clock")),
-        // The record names another module, so the scope can be the function: no guess.
-        ("app", Nullable::Absent, None),
-    ] {
-        let mut table = table_of();
-        let written = (&ModuleName::new(module.to_owned()), "app.clock");
-        let found = source(&mut table, "SITE", written, &declared);
-        assert_eq!(found.as_deref(), expected, "{module}");
-        assert_eq!(table.broken.is_none(), expected.is_some(), "{module}");
+    let own = Nullable::Value(FactId::new("SYM-app.clock"));
+    for kind in [EntityKind::Function, EntityKind::Class] {
+        for (module, declared, expected) in [
+            ("app.clock", &Nullable::Absent, Some("module:app.clock")),
+            ("app", &own, Some("SYM-app.clock")),
+            // The record names another module, so the scope can be the definition: no guess.
+            ("app", &Nullable::Absent, None),
+        ] {
+            let mut table = table_of(kind);
+            let written = (&ModuleName::new(module.to_owned()), "app.clock");
+            let found = source(&mut table, "SITE", written, declared);
+            assert_eq!(found.as_deref(), expected, "{module}");
+            assert_eq!(table.broken.is_none(), expected.is_some(), "{module}");
+        }
     }
+}
+
+#[test]
+fn two_definitions_with_one_id_in_one_file_are_refused() {
+    let mut table = Symbols::default();
+    known(&mut table, "app.clock", EntityKind::Function);
+    known(&mut table, "app.clock", EntityKind::Function);
+    assert_eq!(
+        table.broken.as_deref(),
+        Some("duplicate symbol id: SYM-app.clock")
+    );
 }
