@@ -15,6 +15,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+import pytest
+from contract_projects import project as contract_project
 from test_cli_core_only_scan import command
 from test_cli_native_python_imports import RULE, project, rows, verdict
 
@@ -64,6 +66,42 @@ def test_the_default_and_false_judge_a_direct_import_only(
     for name, fields in (("absent", {}), ("false", {"indirect": False})):
         result = scan(release_core, tmp_path / name, forbid(**fields), BASE)
         assert rows(result)["FORBID"] == "PASS", (name, result)
+
+
+@pytest.mark.parametrize(
+    ("shared", "reexport"),
+    [
+        ("shared", "from app.shared import thing\n"),
+        ("shared", "from app.shared import thing as thing\n"),
+        ("shared", 'from app.shared import thing\n__all__ = ["thing"]\n'),
+        ("compat.shared", "from .shared import thing\n"),
+    ],
+    ids=["import", "same-name-alias", "all", "submodule"],
+)
+def test_reexport_is_indirect(
+    release_core: Path, tmp_path: Path, shared: str, reexport: str
+) -> None:
+    shared_file = f"src/app/{shared.replace('.', '/')}.py"
+    files = {
+        "src/app/__init__.py": "",
+        "src/app/user.py": "from app.compat import thing\n",
+        "src/app/compat/__init__.py": reexport,
+        shared_file: "thing = 1\n",
+        "src/app/direct.py": f"from app.{shared} import thing\n",
+    }
+    direct_rule = forbid(source="app.user", target=f"app.{shared}", id="DIRECT")[0]
+    rules = [
+        direct_rule,
+        {**direct_rule, "id": "FORBID", "indirect": True},
+        {**direct_rule, "id": "CONTROL", "source": "app.direct"},
+    ]
+    root = contract_project(tmp_path, "python", files, rules=rules)
+    result = verdict(release_core, root)
+    assert rows(result).items() >= {"DIRECT": "PASS", "FORBID": "FAIL", "CONTROL": "FAIL"}.items()
+    assert hops(result) == [
+        ("app.user", "app.compat", "src/app/user.py", 1),
+        ("app.compat", f"app.{shared}", "src/app/compat/__init__.py", 1),
+    ]
 
 
 def test_a_tie_goes_to_the_smaller_module_name_and_a_rerun_gives_the_same_bytes(

@@ -955,12 +955,11 @@ and [variant](https://serde.rs/variant-attrs.html) docs, and the
 [Schemars helper docs](https://graham.cool/schemars/deriving/attributes/).
 An unclassified attribute or helper has a gap. A file with invalid UTF-8 has a named read gap.
 Not seen, and the verdict can be PASS:
-a path into another crate that goes through a `pub use` of its root. A rule on a module pair
-forbids a direct use; a use through a re-export is seen by the layer and cycle rules (AD-357). For
-`pub use crate::b::make;` in `c` and `use crate::c::make;` in `a`, the edge of `a` goes to `c` and
-the edge of `c` to `b` (a `reexport` record); a module cycle through such a `pub use` gives FAIL
-(`tests/test_collector_false_pass_rust_impls.py`). The same holds for `pub use crate::b::*;` in `c`
-and `use crate::c::*;` in `a`. A macro call with a path in its body, an exported `macro_rules!`, `include!`, a `cfg` that gates a `mod` or
+a path into another crate that goes through a `pub use` of its root.
+See [`forbidden_dependency`](rules.md#ownership-and-dependency-decisions) for the re-export rule in all languages.
+Rust layer and cycle rules also see the adjacent edges of named and glob re-exports
+(AD-357, `tests/test_collector_false_pass_rust_impls.py`).
+A macro call with a path in its body, an exported `macro_rules!`, `include!`, a `cfg` that gates a `mod` or
 `use` (except `cfg(test)` and a declared feature), a `path` attribute that is not a literal, an
 unmodeled attribute macro on any item, brackets nested deeper than 256 and a module deeper than 64 levels
 make the scan UNKNOWN, and so does a path whose first segment is a crate name that the file also

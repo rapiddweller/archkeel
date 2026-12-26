@@ -264,11 +264,12 @@ hold this rule when the live collector proves that distinction. An open name
 route still holds the rule. Omitting `source_symbol_only` keeps the prior
 behavior.
 
-Contract **3.21.0** adds `indirect: true` to `forbidden_dependency` (AD-1085). The rule then
-also proves a chain of imports through other modules. For the source `shop.cli` and the target
-`shop.store`, `shop.cli.main -> shop.app.orders -> shop.store` is FAIL, although no module of
-`shop.cli` imports `shop.store`. The default `false` keeps the direct check, so a rule without
-the key gives the result of before.
+By default, `forbidden_dependency` checks direct dependencies. In every language, an import
+through a re-export depends on the module it names. For example, `user` imports `thing` from
+`compat`, which re-exports `thing` from `shared`. The edges are `user -> compat -> shared`.
+A rule from `user` to `shared` gives PASS by default when the scan proves there is no direct use.
+With `indirect: true` (contract **3.21.0**, AD-1085), that rule gives FAIL because the chain
+reaches `shared`.
 - A chain gives one violation for each source module that has no direct violation. It is the
   chain with the fewest imports. On a tie, the smaller module name wins, so one run always gives
   one chain. The report shows each hop with its file and line.
