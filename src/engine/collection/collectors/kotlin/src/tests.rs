@@ -316,6 +316,30 @@ fn a_line_break_before_a_lambda_arrow_gives_a_gap_and_no_lost_definition() {
 }
 
 #[test]
+fn a_declaration_that_the_grammar_reads_as_an_expression_gives_a_gap_and_no_call(
+) -> Result<(), Failure> {
+    // Valid Kotlin: a known limit of the grammar (AD-4450).
+    let tail = "class Raw(val c: Int) : Response {\n fun last() = c()\n}\nfun end() {}\n";
+    for (misread, rest) in [
+        // https://github.com/fwcd/tree-sitter-kotlin/issues/342
+        ("public sealed interface Response {\n public companion object {\n  public fun of(): Response = Raw(1)\n }\n}", ""),
+        ("internal enum class E { A; public companion object { } }", ""),
+        // https://github.com/fwcd/tree-sitter-kotlin/issues/343
+        ("internal val B.p", "\n get() = 1"),
+    ] {
+        let annotation = "@Ann(1)\n";
+        let source = format!("{annotation}{misread}{rest}\n{tail}");
+        let gap = format!("gap {misread}");
+        assert_eq!(
+            reported(&source),
+            [&gap, "class Raw", "gap c", "method Raw.last", "function end"]
+        );
+        assert_eq!(calls(&source, &collect(&source)?), [("Ann", "Ann(1)"), ("c", "c()")]);
+    }
+    Ok(())
+}
+
+#[test]
 fn local_and_anonymous_code_is_no_member_of_the_type_around_it() {
     let source = "class A(p: Any = object {\n fun a() {}\n}) {\n init {\n fun b() {}\n class L1\n }\n\
         constructor(i: Int) : this() {\n fun c() {}\n }\n fun m() {\n class L2 {\n fun d() {}\n }\n }\n}\n\

@@ -38,7 +38,7 @@ kotlinx.coroutines and ktor. #3201 gives the commits.
 |---|---:|---:|
 | Files with a parse error that the Kotlin compiler 2.2.0 accepts | 172 | 2 |
 | Published definitions | 41,272 | 44,178 |
-| Definitions lost | - | 0 |
+| Definitions lost in these five projects | - | 0 |
 | Damaged files that need more than 5 s, of 3,000 | 12 | 0 |
 
 40 definitions now have their type as owner. Before, they were functions of the file.
@@ -54,3 +54,9 @@ The fwcd crate 0.3.8 on crates.io: it is from August 2024 and does not hold this
 **Limit.** Two valid files of kotlinpoet have a parse error with the new grammar only. The cause is a line
 break between a lambda parameter and its `->`. ArchKeel reports a gap there. The definitions of
 both files stay complete.
+
+**Limit.** The grammar reads some valid declarations at the top level of a file as an expression, without
+a parse error. A Kotlin file holds no expression there, so the collector reports a gap for it and
+reads no call inside it. The collector does not rebuild the declaration.
+The owner accepted this loss on 26 December 2026, because the gap has a file and a line.
+[Known limits](../../known-limits.md) gives the two forms, their upstream issues and the measured loss.

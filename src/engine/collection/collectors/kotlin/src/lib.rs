@@ -111,7 +111,13 @@ pub fn collect(source: &str) -> Result<Vec<Site>, Failure> {
     let mut owners = Vec::new();
     loop {
         let node = cursor.node();
-        if let Some(syntax) = observe(node) {
+        let misread = misread_declaration(node);
+        let syntax = if misread {
+            Some(Syntax::Gap)
+        } else {
+            observe(node)
+        };
+        if let Some(syntax) = syntax {
             let enclosing = owners.last().map(|&(_, index)| index);
             let definition = matches!(syntax, Syntax::Definition(..));
             let member = definition
@@ -132,7 +138,7 @@ pub fn collect(source: &str) -> Result<Vec<Site>, Failure> {
                 syntax,
             });
         }
-        if cursor.goto_first_child() {
+        if !misread && cursor.goto_first_child() {
             continue;
         }
         loop {
@@ -166,6 +172,14 @@ fn in_body(node: Node<'_>, owner: usize) -> bool {
         .filter(|body| matches!(body.kind(), "class_body" | "enum_class_body"))
         .and_then(|body| body.parent())
         .is_some_and(|holder| holder.id() == owner)
+}
+
+// A Kotlin file holds no expression at its top level, so the grammar misread a declaration (AD-4450).
+fn misread_declaration(node: Node<'_>) -> bool {
+    node.kind() == "infix_expression"
+        && node
+            .parent()
+            .is_some_and(|file| file.kind() == "source_file")
 }
 
 // After an error, the next identifier is not proven to be the name.
