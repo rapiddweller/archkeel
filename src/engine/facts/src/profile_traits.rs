@@ -211,3 +211,7 @@ impl Language {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/profile_traits_tests.rs"]
+mod tests;

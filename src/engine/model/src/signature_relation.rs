@@ -12,6 +12,7 @@ use archkeel_contract::{DeclaredSignature, EntityKind};
 use archkeel_facts::type_shape::Unproven;
 
 use crate::graph::Graph;
+use crate::missing_symbols::MissingSymbols;
 use crate::modules::Module;
 use crate::symbols::{Entity, Symbols};
 
@@ -20,8 +21,8 @@ use crate::symbols::{Entity, Symbols};
 pub enum SignatureRelation<'a> {
     /// The declared signature states no binding: nothing can be related.
     BindingMissing,
-    /// The reply has no usable symbol table (none, or one that the reference engine refuses).
-    NoSymbolTable,
+    /// The reply has no usable symbol table, for this reason.
+    NoSymbolTable(MissingSymbols<'a>),
     /// Compiler configurations do not prove one declaration.
     UnprovenBinding {
         /// Why the compiler evidence is insufficient.
@@ -82,7 +83,12 @@ pub(crate) fn relate<'a>(
         .iter()
         .map(|declared| RelatedSignature {
             declared,
-            relation: relation_of(declared.binding.as_deref(), symbols, None, true),
+            relation: relation_of(
+                declared.binding.as_deref(),
+                crate::missing_symbols::usable(symbols),
+                None,
+                true,
+            ),
         })
         .collect()
 }
@@ -116,10 +122,11 @@ pub(crate) fn declaration_in_graph<'a>(
 }
 
 /// The symbol table for `binding` (`module:Name` or module path) in single- or mixed-profile graphs.
-pub(crate) fn declaration_symbols<'a>(graph: &'a Graph, binding: &str) -> Option<&'a Symbols> {
-    evidence_for_binding(graph, binding)?
-        .symbols()
-        .filter(|table| table.broken.is_none())
+pub(crate) fn declaration_symbols<'a>(
+    graph: &'a Graph,
+    binding: &str,
+) -> Option<Result<&'a Symbols, MissingSymbols<'a>>> {
+    evidence_for_binding(graph, binding).map(Graph::symbols)
 }
 
 fn lookup_in_graph<'a>(
@@ -130,19 +137,20 @@ fn lookup_in_graph<'a>(
     let Some(binding) = binding else {
         return SignatureRelation::BindingMissing;
     };
+    let unseen = || SignatureRelation::NoObserved {
+        complete_coverage: false,
+        evidence: Vec::new(),
+    };
     let Some(evidence) = evidence_for_binding(graph, binding) else {
-        let any_table = graph
-            .evidence_all()
-            .into_iter()
-            .any(|g| g.symbols().is_some_and(|table| table.broken.is_none()));
-        return if any_table {
-            SignatureRelation::NoObserved {
-                complete_coverage: false,
-                evidence: Vec::new(),
+        // One usable table is enough to say that no observed definition has the binding.
+        let mut missing = None;
+        for part in graph.evidence_all() {
+            match part.symbols() {
+                Ok(_) => return unseen(),
+                Err(why) => missing = missing.or(Some(why)),
             }
-        } else {
-            SignatureRelation::NoSymbolTable
-        };
+        }
+        return missing.map_or_else(unseen, SignatureRelation::NoSymbolTable);
     };
     relation_of(
         Some(binding),
@@ -154,15 +162,16 @@ fn lookup_in_graph<'a>(
 
 fn relation_of<'a>(
     binding: Option<&str>,
-    symbols: Option<&'a Symbols>,
+    symbols: Result<&'a Symbols, MissingSymbols<'a>>,
     evidence: Option<&'a Graph>,
     require_signature: bool,
 ) -> SignatureRelation<'a> {
     let Some(binding) = binding else {
         return SignatureRelation::BindingMissing;
     };
-    let Some(symbols) = symbols.filter(|table| table.broken.is_none()) else {
-        return SignatureRelation::NoSymbolTable;
+    let symbols = match symbols {
+        Ok(table) => table,
+        Err(missing) => return SignatureRelation::NoSymbolTable(missing),
     };
     // `module:Name` names the entity `module.Name`; a binding with no module part names it as written.
     let qualified = binding.replacen(':', ".", 1);

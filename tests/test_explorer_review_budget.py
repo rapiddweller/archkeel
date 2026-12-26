@@ -58,10 +58,10 @@ def test_relationship_review_large_scope_fits_budget_and_preserves_unfiltered_co
     encoded = json.dumps(reply).encode("utf-8")
     assert len(encoded) <= 16 * 1024, len(encoded)
     assert reply["truncated"] is True
-    # Eval publishes a decision for each granted import in this fixture.
-    # A call to the same binding still needs its own conformance evidence.
-    assert reply["condition_counts"]["covered"] == 40
-    assert reply["condition_counts"]["undecided"] == 140
+    # The planned operation asks for the symbol table, so Eval also decides each granted call:
+    # 40 imports and 40 calls. The 100 calls without a grant still have no conformance evidence.
+    assert reply["condition_counts"]["covered"] == 80
+    assert reply["condition_counts"]["undecided"] == 100
     assert reply["condition_counts"]["uncovered"] == 100
     assert reply["condition_counts"]["planned_unobserved"] == 1
     assert reply["counts"]["underlying_sites"] == fn_count * 2

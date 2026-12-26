@@ -64,6 +64,23 @@ fn evaluate_provider(
     configure: impl FnOnce(&mut Value),
     build: impl FnOnce(&mut Reply),
 ) -> Vec<crate::Outcome> {
+    let needs = Needs::from_reasons([Need::SignatureConformity]);
+    evaluate_with(
+        &needs,
+        (profile, Producer::Trusted, static_structure),
+        consumer_requires,
+        configure,
+        build,
+    )
+}
+
+fn evaluate_with(
+    needs: &Needs,
+    (profile, producer, static_structure): (Profile, Producer, bool),
+    consumer_requires: Value,
+    configure: impl FnOnce(&mut Value),
+    build: impl FnOnce(&mut Reply),
+) -> Vec<crate::Outcome> {
     let mut root = node("sys");
     if static_structure {
         root["contract_mode"] = json!("static_structure");
@@ -124,15 +141,10 @@ fn evaluate_provider(
     let ingested = archkeel_admission::ingest_typed(reply).expect("reply ingests");
     let settings = Settings::new("app".to_owned(), profile.as_str().to_owned(), Vec::new())
         .with_roots(vec!["app".to_owned()])
-        .with_producer(Producer::Trusted)
+        .with_producer(producer)
         .with_contract_source(CONTRACT_PATH, &root_bytes);
-    let graph = Graph::derive_for(
-        &ingested,
-        settings,
-        &Needs::from_reasons([Need::SignatureConformity]),
-        TrojanHorses::default(),
-    )
-    .expect("graph");
+    let graph =
+        Graph::derive_for(&ingested, settings, needs, TrojanHorses::default()).expect("graph");
     let model = Model::of_directories(built.comparison(), graph, None)
         .map_err(|r| r.1)
         .expect("model");
@@ -429,9 +441,93 @@ fn typescript_structural_symbols_without_symbol_sites_holds_unknown_for_grant_us
             assert!(
                 reason.as_ref().is_some_and(|why| {
                     why.to_string()
-                        .contains("collector states no member-access evidence for grant.uses")
+                        .contains("member reads of the TypeScript code were not checked")
                 }),
                 "{reason:?}"
+            );
+        }
+    }
+}
+
+/// Give one reference a definition id of another scope, so that Model refuses the table.
+fn push_contradiction(reply: &mut Reply) {
+    push_ref_edge(reply, "REF-refused", None, Status::Unresolved);
+    let sections = reply.facts.sections.iter_mut();
+    let references = sections.filter_map(|section| match section {
+        Section::References(records) => records.last_mut(),
+        _ => None,
+    });
+    for record in references {
+        if let ReferenceFact::Reference(data) = &mut record.data {
+            data.source_definition_id = Nullable::Value(FactId::new("SYM-Order"));
+        }
+    }
+}
+
+/// AD-4555: an `opaque` type without a grant with `uses`, and a required grant without a seen use.
+#[test]
+fn a_missing_table_holds_a_restriction_and_a_required_grant() {
+    let requested = || Needs::from_reasons([Need::SignatureConformity]);
+    let nothing = || Needs::from_reasons([]);
+    let read = |reply: &mut Reply| {
+        let member = Some("app.provider.Token.raw");
+        push_ref_edge(reply, "REF-raw", member, Status::Resolved);
+    };
+    let unused = |_: &mut Reply| {};
+    let keep = |_: &mut Reply| {};
+    let refused = "the symbol facts are not consistent";
+    let grant = json!({"component": "provider", "rationale": "Ping it.", "through": ["api"]});
+    let mut required = grant.clone();
+    required["obligation"] = json!("required");
+    // A read of the opaque member is a violation. A required grant without a use is one too.
+    type Step<'a> = &'a dyn Fn(&mut Reply);
+    let consumers: [(Value, Step<'_>); 2] = [(grant, &read), (required, &unused)];
+    let tables: [(Needs, Step<'_>, &str, &str); 3] = [
+        (requested(), &keep, "FAIL", ""),
+        (requested(), &push_contradiction, "UNKNOWN", refused),
+        (
+            nothing(),
+            &keep,
+            "UNKNOWN",
+            "did not request the symbol table",
+        ),
+    ];
+    for (grant, uses) in &consumers {
+        for (needs, change, expected, cause) in &tables {
+            let build = |reply: &mut Reply| {
+                push_python_provider_symbols(reply);
+                uses(reply);
+                change(reply);
+            };
+            let profile = (Profile::Python, Producer::Trusted, false);
+            let out = evaluate_with(needs, profile, json!([grant]), |_| {}, build);
+            let (status, reason) = verdict(&out, "REQ");
+            let why = reason.map_or_else(String::new, |why| why.to_string());
+            assert_eq!(&status, expected, "{grant} {why}");
+            assert!(why.contains(cause), "{grant} {why}");
+        }
+    }
+}
+
+/// Rust without compiler facts: the collector has symbols, but nothing states who reads `Token`.
+#[test]
+fn rust_without_compiler_facts_holds_a_member_restriction() {
+    let grant = json!({"component": "provider", "rationale": "Ping it.", "through": ["api"]});
+    let mut required = grant.clone();
+    required["obligation"] = json!("required");
+    for producer in [Producer::External, Producer::Trusted] {
+        for grant in [&grant, &required] {
+            let needs = Needs::from_reasons([Need::SignatureConformity]);
+            let build = |reply: &mut Reply| reply.facts.written_sites = None;
+            let profile = (Profile::Rust, producer, false);
+            let out = evaluate_with(&needs, profile, json!([grant]), |_| {}, build);
+            assert_eq!(verdict(&out, "REQ").0, "UNKNOWN", "{producer:?} {grant}");
+            let mut holds = out.iter().flat_map(|outcome| outcome.result().holds());
+            assert!(
+                holds.any(|why| why
+                    .to_string()
+                    .contains("member reads of the Rust code were not checked")),
+                "{producer:?} {grant}"
             );
         }
     }
