@@ -240,25 +240,38 @@ fn encode(request: Request) -> std::result::Result<Output, CollectorFailure> {
         Err(other) => CollectorFailure::Invalid(other.to_string()),
     })?;
     let mut size = OutputSize(0);
-    if let Err(error) = serde_json::to_writer(&mut size, &output) {
-        if size.0 > 64 << 20 {
-            return Err(CollectorFailure::Project(
-                "provider_output_limit: excessive TypeScript output".to_owned(),
-            ));
-        }
-        return Err(error.to_string().into());
-    }
+    serde_json::to_writer(&mut size, &output).map_err(|error| error.to_string())?;
+    size.check(&output.declarations.provider.tsconfig)?;
     Ok(output)
 }
 
+const MIB: usize = 1 << 20;
+const OUTPUT_LIMIT: usize = 64 * MIB;
+
 struct OutputSize(usize);
+
+impl OutputSize {
+    fn check(&self, project: &str) -> std::result::Result<(), CollectorFailure> {
+        if self.0 <= OUTPUT_LIMIT {
+            return Ok(());
+        }
+        let whole_mib = self.0 / MIB;
+        // Round up so an oversized project never displays the same size as the limit.
+        let tenths = whole_mib * 10 + (self.0 % MIB * 10).div_ceil(MIB);
+        Err(CollectorFailure::Project(format!(
+            "The TypeScript project {project} produces {}.{} MiB of index data. \
+             The limit is {} MiB, so ArchKeel shows no callers for this project. \
+             Scan a smaller TypeScript project to see its callers.",
+            tenths / 10,
+            tenths % 10,
+            OUTPUT_LIMIT / MIB,
+        )))
+    }
+}
 
 impl std::io::Write for OutputSize {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
         self.0 = self.0.saturating_add(bytes.len());
-        if self.0 > 64 << 20 {
-            return Err(std::io::Error::other("output limit"));
-        }
         Ok(bytes.len())
     }
 

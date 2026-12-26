@@ -401,7 +401,11 @@ def test_a_part_without_call_evidence_comes_first_and_makes_the_coverage_partial
         "UPDATE code.code_coverage SET call_coverage_partial=0,call_coverage_limitations_json=?",
         (json.dumps(recorded),),
     )
-    limit = "web/tsconfig.json: provider_output_limit: excessive TypeScript output"
+    limit = (
+        "web/tsconfig.json: The TypeScript project web/tsconfig.json produces 64.1 MiB of "
+        "index data. The limit is 64 MiB, so ArchKeel shows no callers for this project. "
+        "Scan a smaller TypeScript project to see its callers."
+    )
     db.executemany(
         "INSERT INTO code.code_file_gap(seq,part,kind,reason,body) VALUES (?,?,?,?,'{}')",
         [
@@ -424,6 +428,8 @@ def test_a_part_without_call_evidence_comes_first_and_makes_the_coverage_partial
     assert app == {"part": "app", "reason": reason}
     assert rest and coverage["call_coverage_limitations_total"] == 63
     assert coverage["call_coverage_limitations_truncated"] is True
+    assert coverage["collection_gaps"][0]["reason"] == limit
+    assert coverage["collection_gaps_total"] == 42
     assert "partial_or_unknown_call_coverage" in answer["gaps"]
 
 
