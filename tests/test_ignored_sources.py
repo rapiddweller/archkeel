@@ -257,6 +257,37 @@ def test_a_git_warning_changes_identity_even_when_the_listed_paths_do_not_change
         ignore.chmod(0o644)
 
 
+def test_git_tracing_does_not_change_the_stored_verdict(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root, cache, home = (tmp_path / name for name in ("repo", "cache", "home"))
+    root.mkdir()
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(home))
+    seed(root, "", {})
+    before = scan(release_core, root, cache)
+    assert (verdict(before, RULE), before.gaps) == ("PASS", [])
+
+    (home / ".gitconfig").write_text(
+        "[trace2]\nnormalTarget = 1\nperfTarget = 1\neventTarget = 1\n"
+    )
+    for setting in (
+        "GIT_TRACE",
+        "GIT_TRACE2",
+        "GIT_TRACE2_PERF",
+        "GIT_TRACE2_EVENT",
+        "GIT_TRACE_PERFORMANCE",
+        "GIT_TRACE_SETUP",
+        "GIT_CURL_VERBOSE",
+    ):
+        monkeypatch.setenv(setting, "1")
+    assert identity_matches(release_core, root, cache, before.receipt)
+    after = scan(release_core, root, cache)
+    assert (verdict(after, RULE), after.gaps) == ("PASS", [])
+
+
 def test_a_tracked_import_of_an_ignored_or_missing_module_is_unknown_and_never_external(
     release_core: Path, tmp_path: Path
 ) -> None:
