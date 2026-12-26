@@ -25,8 +25,9 @@ store key. That defect belongs to #3013.
 
 On macOS, the Git launcher can warn with a temporary `xcrun_db-…` path when its cache is not
 writable. The result is UNKNOWN when the rule needs complete coverage. The gap shows the reason.
-Set `TMPDIR` to a writable directory and scan again. A reused store can show the diagnostic of
-the scan that built it while Git continues to warn.
+Allow the sandbox to read and write the system temporary directory named in the diagnostic.
+Then scan again. A reused store can show the diagnostic of the scan that built it while Git
+continues to warn.
 
 Tests: `tests/test_ignored_sources.py` checks unreadable ignore files, a tracked violation, store
 identity and tracing. `git_tests.rs` checks the summary limit.
