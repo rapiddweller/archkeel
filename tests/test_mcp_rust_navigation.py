@@ -4,6 +4,7 @@
 """Observe Rust caller and closure navigation without a Cargo build."""
 
 import json
+import os
 from contextlib import ExitStack
 from pathlib import Path
 
@@ -118,6 +119,76 @@ def test_the_code_index_keeps_written_links_without_rust_analyzer(
         # The syntax alone does not name the type of a receiver.
         assert calls["method"]["resolution"] == "unresolved"
         assert calls["method"]["callee"] is None
+
+
+posix_tools = pytest.mark.skipif(os.name == "nt", reason="the test tool is a POSIX shell script")
+
+
+@pytest.fixture
+def tools(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """An own directory for `cargo` and `rustup` at the start of `PATH`."""
+    directory = tmp_path / "bin"
+    directory.mkdir()
+    monkeypatch.setenv("PATH", str(directory), prepend=os.pathsep)
+    return directory
+
+
+def install(tools: Path, name: str, body: str) -> None:
+    (tools / name).write_text(f"#!/bin/sh\n{body}\n")
+    (tools / name).chmod(0o755)
+
+
+@posix_tools
+def test_each_query_asks_the_tools_again(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, tools: Path
+) -> None:
+    """No query uses an earlier answer. A tool that fails or is missing gives another key."""
+    root = rust_navigation_repo(tmp_path, monkeypatch, "    helper();")
+    with ExitStack() as lease:
+        index = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease).index
+        install(tools, "rustup", "exit 1")
+        install(tools, "cargo", 'echo "cargo 1.0.0"')
+        first = index.check().identity()
+        assert index.check().identity() == first
+        install(tools, "cargo", 'echo "cargo 2.0.0"')
+        second = index.check().identity()
+        install(tools, "cargo", "exit 3")
+        failed = index.check().identity()
+        monkeypatch.setenv("PATH", str(tmp_path / "empty"))
+        missing = index.check().identity()
+        assert len({first, second, failed, missing}) == 4
+        monkeypatch.setenv("PATH", str(tools))
+        install(tools, "cargo", 'echo "cargo 1.0.0"')
+        assert index.check().identity() == first
+
+
+@posix_tools
+@pytest.mark.parametrize("language", ["rust", "python"])
+def test_only_a_rust_project_starts_the_rust_tools(
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    tools: Path,
+    language: str,
+) -> None:
+    root = rust_navigation_repo(tmp_path, monkeypatch, "    helper();")
+    if language == "python":
+        fixture = root / "tests/fixtures/x"
+        fixture.mkdir(parents=True)
+        (root / "Cargo.toml").rename(fixture / "Cargo.toml")
+        (root / "src/app.py").write_text("def execute():\n    return 1\n")
+        (root / "archkeel.toml").write_text(
+            '[scan]\nlanguage="python"\nroots=["src"]\nnamespace="app"\n'
+        )
+    log = tmp_path / "log"
+    for name in ("cargo", "rustup"):
+        install(tools, name, f'echo {name} >> "{log}"; exit 1')
+    with ExitStack() as lease:
+        index = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease).index
+        log.unlink(missing_ok=True)
+        index.check()
+    started = set(log.read_text().split()) if log.exists() else set()
+    assert started == ({"cargo", "rustup"} if language == "rust" else set())
 
 
 @pytest.mark.parametrize("staged", [False, True])

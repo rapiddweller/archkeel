@@ -147,22 +147,38 @@ const DRAFT_PATH: &str = ".archkeel.draft.json";
 /// The files that Git lists for the work tree: tracked files and untracked files that Git
 /// does not ignore. One listing serves the digest and every collector of a run.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct GitListing(Arc<BTreeSet<String>>);
+pub struct GitListing {
+    paths: Arc<BTreeSet<String>>,
+    /// Git wrote a warning, so an untracked file can be missing.
+    warned: bool,
+}
 
 impl GitListing {
     #[cfg(test)]
     pub(crate) fn from_paths(paths: BTreeSet<String>) -> Self {
-        Self(Arc::new(paths))
+        Self {
+            paths: Arc::new(paths),
+            warned: false,
+        }
     }
 
     /// The listed paths, shared without a copy.
     pub(crate) fn shared(&self) -> Arc<BTreeSet<String>> {
-        Arc::clone(&self.0)
+        Arc::clone(&self.paths)
     }
 
     /// The listed repository-relative paths, sorted.
     pub(crate) fn paths(&self) -> &BTreeSet<String> {
-        &self.0
+        &self.paths
+    }
+
+    /// The listing for the search of projects. A project that Git did not list has no other sign,
+    /// so each warning of Git refuses the search.
+    pub(crate) fn for_projects(&self) -> Result<Self, Refusal> {
+        if self.warned {
+            return Err(refused("config", "cannot list project files with Git"));
+        }
+        Ok(self.clone())
     }
 }
 
@@ -201,11 +217,15 @@ pub(crate) fn listing(root: &Path) -> Result<GitListing, Refusal> {
             paths.insert(text.to_owned());
         }
     }
-    Ok(GitListing(Arc::new(paths)))
+    Ok(GitListing {
+        paths: Arc::new(paths),
+        warned: !listing.stderr.is_empty(),
+    })
 }
 
-/// Git skips a directory that it cannot open, writes this warning and still exits with 0. The
-/// other `ls-files` warnings, such as an unreadable ignore file, drop no listed file.
+/// Git skips a directory that it cannot open, writes this warning and still exits with 0. Another
+/// warning can also change the list: an unreadable nested ignore file can hold the exception that
+/// shows an untracked file. `GitListing::for_projects` refuses on each warning.
 /// `work_tree` clears the locale, so Git writes the untranslated text.
 const UNREAD_DIRECTORY: &str = "warning: could not open directory '";
 

@@ -7,13 +7,18 @@ The lookup reads only the directory of this package: the bundled binary with its
 build output of the checkout that holds this package below `src/`. An installed package has no
 checkout. The lookup never reads the scanned project, the current directory or `PATH` (AD-432).
 A platform wheel bundles the binary and its digest (AD-436). The digest finds a damaged or wrong
-file. It does not stop a party that can write both files. `confirm` checks the digest again
-immediately before the start, so the window for a change after the first check is one start, not a
-whole run. A change between that check and the start of the process stays open.
+file. It does not stop a party that can write both files. `confirm` checks again immediately before
+each start, so the window for a change after the first check is one start, not a whole run. It reads
+the binary again only when its file state changed (AD-436). A change between that check and the
+start of the process stays open.
 """
 
 import hashlib
+import os
+import sys
 import sysconfig
+import time
+from dataclasses import dataclass
 from email.parser import BytesHeaderParser
 from pathlib import Path
 
@@ -55,12 +60,49 @@ def installed_version() -> str:
     return "unknown (source tree; package not built)"
 
 
+@dataclass(frozen=True, slots=True)
+class _FileState:
+    """What a write or a replacement of a file changes."""
+
+    device: int
+    inode: int
+    size: int
+    mtime_ns: int
+    ctime_ns: int
+
+    @classmethod
+    def of(cls, stat: os.stat_result) -> "_FileState":
+        return cls(stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
+
+
+# On Windows `st_ctime_ns` is the creation time, so a write can keep each value of the state.
+_STATE_SHOWS_A_WRITE = sys.platform != "win32"
+# A write in the same clock tick as the hash keeps the change time. No file system tick is longer.
+_SETTLED_NS = 2_000_000_000
+#: The digest of each binary that this process read, with the file state of that read.
+_READ: dict[Path, tuple[_FileState, str]] = {}
+
+
+def _digest(binary: Path) -> str:
+    """The SHA-256 of the binary. An unchanged file state gives the digest of the last read."""
+    known = _READ.get(binary)
+    if known is not None and known[0] == _FileState.of(binary.stat()):
+        return known[1]
+    started = time.time_ns()
+    with binary.open("rb") as stream:
+        before = _FileState.of(os.fstat(stream.fileno()))
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        after = _FileState.of(os.fstat(stream.fileno()))
+    if _STATE_SHOWS_A_WRITE and before == after and started - after.ctime_ns > _SETTLED_NS:
+        _READ[binary] = after, digest
+    return digest
+
+
 def _verify(bundled: Path) -> None:
     """Refuse a bundled core binary that is missing or whose digest file does not match it."""
     try:
         recorded = bundled.with_name(bundled.name + ".sha256").read_text(encoding="ascii")
-        with bundled.open("rb") as stream:
-            actual = hashlib.file_digest(stream, "sha256").hexdigest()
+        actual = _digest(bundled)
     except (OSError, UnicodeError) as error:
         raise CoreBinaryNotFound(
             f"the installed core binary or digest is missing: {bundled}"

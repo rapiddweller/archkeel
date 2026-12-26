@@ -82,6 +82,47 @@ fn discovery_only_probes_git_visible_manifests() {
     assert_eq!(failures[0].manifest, "app/pyproject.toml");
 }
 
+/// The nested ignore file shows the project again. Git cannot read it, gives a warning and lists
+/// the project no more.
+#[cfg(unix)]
+#[test]
+fn an_unreadable_ignore_file_refuses_the_project_search() {
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = crate::repository::tests::scratch("unreadable-ignore");
+    fs::write(dir.join(".gitignore"), "gen/*\n!gen/.gitignore\n").unwrap();
+    crate::tests::commit(&dir);
+    fs::create_dir_all(dir.join("gen/src")).unwrap();
+    let nested = dir.join("gen/.gitignore");
+    fs::write(&nested, "!Cargo.toml\n!src\n").unwrap();
+    fs::write(
+        dir.join("gen/Cargo.toml"),
+        "[package]\nname='gen'\nversion='0.1.0'\n",
+    )
+    .unwrap();
+    fs::write(dir.join("gen/src/lib.rs"), "").unwrap();
+    let root = Root::of(dir.to_str().unwrap()).unwrap();
+    let search = || {
+        let mut failures = Vec::new();
+        discovery_projects(&mut tree(&root), &mut Detection::default(), &mut failures)
+    };
+    let manifests: Vec<_> = search().unwrap().into_iter().map(|p| p.1).collect();
+    assert_eq!(manifests, ["gen/Cargo.toml"]);
+
+    fs::set_permissions(&nested, fs::Permissions::from_mode(0o000)).unwrap();
+    // A superuser reads the file, so Git gives no warning.
+    if fs::read(&nested).is_ok() {
+        return;
+    }
+    let refusal = search().unwrap_err().to_string();
+    fs::set_permissions(&nested, fs::Permissions::from_mode(0o644)).unwrap();
+    assert!(
+        refusal.contains("cannot list project files with Git"),
+        "{refusal}"
+    );
+}
+
 #[test]
 fn workspace_names_are_local_to_one_discovery() {
     use std::fs;
