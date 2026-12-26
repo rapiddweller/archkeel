@@ -120,6 +120,12 @@
         {"type": "ChangedInputs", "members": ["first_path", "count"]}]
     },
     {
+      "component": "shell-mcp",
+      "rationale": "Start the MCP server for `archkeel mcp`.",
+      "decided_by": "agent",
+      "through": ["command.main"]
+    },
+    {
       "component": "shell-query",
       "rationale": "Use Discovery queries for initialization and track Studio startup; architect approved shell components, December 2026.",
       "decided_by": "agent",
