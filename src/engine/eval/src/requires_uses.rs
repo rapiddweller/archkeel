@@ -12,7 +12,9 @@ use archkeel_contract::{
 };
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::reason::GapKind;
-use archkeel_model::{Cause, MissingSymbols, Model, Reason, SymbolEdge, SymbolEntity, Symbols};
+use archkeel_model::{
+    Cause, Graph, MissingSymbols, Model, Reason, SymbolEdge, SymbolEntity, Symbols,
+};
 
 #[path = "requires_uses_audit.rs"]
 pub(super) mod audit;
@@ -58,7 +60,7 @@ pub(super) fn check(
             Ok(symbols) => {
                 check_symbol_edges(
                     rule_id,
-                    model,
+                    (model, graph),
                     symbols,
                     &opaque_types,
                     violations,
@@ -104,6 +106,10 @@ fn is_access(edge: &SymbolEdge) -> bool {
     ) && edge.resolution != ResolutionKind::NotApplicable
 }
 
+/// AD-4555: the consumer has no grant with `uses`, but its grants lead to a restricted member.
+const UNKNOWN_RECEIVER: &str = "an access without a known target can reach a restricted member; \
+     write the type of the value that the code reads from";
+
 fn unresolved_access(edge: &SymbolEdge) -> &'static str {
     match (edge.kind, edge.resolution) {
         (_, ResolutionKind::Partial) => "partial target evidence cannot verify grant.uses",
@@ -122,7 +128,7 @@ fn binding_access(model: &Model, edge: &SymbolEdge) -> bool {
 
 fn check_symbol_edges(
     rule_id: &str,
-    model: &Model,
+    (model, graph): (&Model, &Graph),
     symbols: &Symbols,
     opaque_types: &HashMap<&str, Vec<String>>,
     violations: &mut Vec<Violation>,
@@ -140,10 +146,13 @@ fn check_symbol_edges(
             .as_deref()
             .filter(|_| edge.resolution == ResolutionKind::Resolved)
         else {
-            if !has_member_grants(source_comp) {
+            let reason = if has_member_grants(source_comp) {
+                unresolved_access(edge)
+            } else if evidence::can_reach_restriction(model, graph, source_comp) {
+                UNKNOWN_RECEIVER
+            } else {
                 continue;
-            }
-            let reason = unresolved_access(edge);
+            };
             if binding_access(model, edge) && emitted.insert((source_comp.id(), reason)) {
                 holds.push(Cause::Receipt(reason).into());
             }

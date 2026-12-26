@@ -9,7 +9,8 @@ from typing import Any
 
 import pytest
 from contract_projects import project, rule
-from contract_tree import node
+from contract_tree import node, write_tree
+from corpus_support import commit_tree
 from test_cli_core_only_scan import command
 
 RULES = [rule("REQUIRES", "complete_requires")]
@@ -185,6 +186,57 @@ def test_a_required_use_can_go_through_a_re_export(
     assert found[0] == expected, found
 
 
+HEAD = "from typing import Any\nfrom app.store.vault import Vault as Vault, make\n\n\n"
+RECEIVERS = {
+    "untyped": ("def show(vault):\n    return vault.code\n", "UNKNOWN"),
+    "any": ("def show(vault: Any) -> int:\n    return vault.code\n", "UNKNOWN"),
+    "typed": ("def show(vault: Vault) -> int:\n    return vault.code\n", "FAIL"),
+    "made": ("def show() -> int:\n    return make().code\n", "FAIL"),
+}
+
+
+@pytest.mark.parametrize("static", [False, True], ids=["default", "static_structure"])
+@pytest.mark.parametrize("receiver", RECEIVERS)
+def test_a_read_from_a_value_without_a_known_type(
+    release_core: Path, tmp_path: Path, receiver: str, static: bool
+) -> None:
+    """#3221: UNKNOWN by default. `static_structure` needs a known target (AD-4112): PASS."""
+    text, expected = RECEIVERS[receiver]
+    more = {"src/app/store/vault.py": f"{VAULT}\n\ndef make() -> Vault:\n    return Vault()\n"}
+    verdict, reasons = python(release_core, tmp_path, "watch", read=HEAD + text, more=more)
+    if static:
+        root = tmp_path / ".archkeel.json"
+        contract = {**json.loads(root.read_text()), "contract_mode": "static_structure"}
+        root.write_text(json.dumps(contract))
+        commit_tree(tmp_path)
+        frame = json.loads(command(release_core, tmp_path, "--json").stdout)["frame"]
+        verdict, reasons = frame["rules"]["REQUIRES"][1], json.dumps(frame["explained"])
+    unknown = expected == "UNKNOWN"
+    assert verdict == ("PASS" if static and unknown else expected), reasons
+    assert ("write the type of the value" in reasons) == (unknown and not static), reasons
+    shown = command(release_core, tmp_path, "--text").stdout
+    assert ("1 · first at src/app/page/view.py:6:11 · an access without" in shown) == unknown, shown
+
+
+def test_an_unknown_read_without_a_grant_to_a_restricted_member_stays_pass(
+    release_core: Path, tmp_path: Path
+) -> None:
+    nodes = {
+        "src/app/plain": node("plain", modules=["app.plain.data"]),
+        "src/app/reader": node("reader", requires=[grant("plain", "app.plain.data")]),
+    }
+    more = {
+        "src/app/plain/__init__.py": "",
+        "src/app/plain/data.py": "SIZE: int = 1\n",
+        "src/app/reader/__init__.py": "",
+        "src/app/reader/use.py": (
+            "from app.plain.data import SIZE as SIZE\n\n\ndef show(item):\n    return item.code\n"
+        ),
+    }
+    found = python(release_core, tmp_path, "watch", read="X = 1\n", more=more, nodes=nodes)
+    assert found[0] == "PASS", found
+
+
 def test_a_dart_call_of_a_planned_method_is_unknown(release_core: Path, tmp_path: Path) -> None:
     files = {
         "pubspec.yaml": "name: shop\nenvironment:\n  sdk: ^3.4.0\n",
@@ -202,6 +254,30 @@ def test_a_dart_call_of_a_planned_method_is_unknown(release_core: Path, tmp_path
         found = scan(release_core, tmp_path / name, files, nodes, "dart")
         assert found[0] == expected, found
         assert ("review these reads by hand" in found[1]) == (expected == "UNKNOWN"), found
+
+
+def test_a_component_alone_in_its_language_has_no_reader(
+    release_core: Path, tmp_path: Path
+) -> None:
+    """Python code reads no Dart member, so the missing Dart table changes no verdict."""
+    planned = json.loads(json.dumps(PLANNED).replace("app.store.vault", "store.vault"))
+    nodes = {"store": node("store", modules=["store.vault"], **planned), "page": node("page")}
+    write_tree(tmp_path, node("app", rules=RULES), nodes)
+    vault = "class Vault {\n  int open() => 1;\n}\n"
+    for part, language, name, text in (
+        ("store", "dart", "vault.dart", vault),
+        ("page", "python", "view.py", "X = 1\n"),
+    ):
+        (tmp_path / part / name).write_text(text)
+        (tmp_path / part / "archkeel.toml").write_text(
+            f'[scan]\nlanguage = "{language}"\nroots = ["{part}"]\nnamespace = "{part}"\n'
+        )
+    (tmp_path / "README.md").write_text("# Fixture\n")
+    commit_tree(tmp_path)
+    done = command(release_core, tmp_path, "--system", "--json")
+    frame = json.loads(done.stdout).get("frame")
+    assert frame, done.stdout
+    assert frame["rules"]["REQUIRES"][1] == "PASS", frame["explained"]
 
 
 @pytest.mark.xfail(strict=True, reason="#3220: the TypeScript collector records no member read")

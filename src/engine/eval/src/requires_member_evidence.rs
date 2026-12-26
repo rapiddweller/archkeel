@@ -4,7 +4,7 @@
 
 //! Whether a profile can decide who reads the members of a type, and which contract needs it.
 
-use archkeel_contract::DeclaredTypeKind;
+use archkeel_contract::{Component, DeclaredTypeKind};
 use archkeel_facts::language::Language;
 use archkeel_model::{Graph, MissingSymbols, Model};
 
@@ -32,34 +32,49 @@ pub(crate) fn unread_restriction(graph: &Graph, missing: MissingSymbols<'_>) -> 
 }
 
 /// True when a component of the profile can break a member restriction of another one. The reader
-/// needs no grant: a value can reach it through a third component.
+/// needs no grant: a value can reach it through a third component. A read cannot cross profiles:
+/// only Java and Kotlin share a compiler, and Kotlin refuses the rule `complete_requires`.
 pub(super) fn restricts_members(model: &Model, graph: &Graph) -> bool {
     let here: Vec<_> = model
         .component_rows()
         .filter(|c| crate::profiles::component_in_evidence(model, c, graph))
         .collect();
     here.len() > 1
-        && here.iter().any(|owner| {
-            let label = owner.label().as_text();
-            owner
-                .requires()
-                .iter()
-                .flatten()
-                .any(|grant| !grant.type_bindings().is_empty())
-                || owner
-                    .planned()
-                    .iter()
-                    .flatten()
-                    .any(|item| planned_method(graph, item.as_text()))
-                || model.declared_types().iter().any(|ty| {
-                    ty.component == label
-                        && ty.lifecycle.is_none()
-                        && ty.binding.is_some()
-                        && matches!(
-                            ty.kind,
-                            DeclaredTypeKind::Opaque | DeclaredTypeKind::Projection
-                        )
-                })
+        && here
+            .iter()
+            .any(|owner| names_signature_type(owner) || restricts_own_member(model, graph, owner))
+}
+
+/// True when a grant of `source` leads to a restricted member, so an access without a known target
+/// can reach it.
+pub(super) fn can_reach_restriction(model: &Model, graph: &Graph, source: &Component) -> bool {
+    names_signature_type(source)
+        || source.requires().iter().flatten().any(|grant| {
+            model
+                .component(grant.component().as_text())
+                .and_then(|id| model.component_by_id(id))
+                .is_some_and(|owner| restricts_own_member(model, graph, owner))
+        })
+}
+
+/// A granted signature names a type, but grants none of its members.
+fn names_signature_type(source: &Component) -> bool {
+    let mut grants = source.requires().iter().flatten();
+    grants.any(|grant| !grant.type_bindings().is_empty())
+}
+
+fn restricts_own_member(model: &Model, graph: &Graph, owner: &Component) -> bool {
+    let label = owner.label().as_text();
+    let mut planned = owner.planned().iter().flatten();
+    planned.any(|item| planned_method(graph, item.as_text()))
+        || model.declared_types().iter().any(|ty| {
+            ty.component == label
+                && ty.lifecycle.is_none()
+                && ty.binding.is_some()
+                && matches!(
+                    ty.kind,
+                    DeclaredTypeKind::Opaque | DeclaredTypeKind::Projection
+                )
         })
 }
 

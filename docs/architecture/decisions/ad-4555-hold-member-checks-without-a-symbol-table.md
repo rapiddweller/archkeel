@@ -1,33 +1,41 @@
 # AD-4555 Hold `complete_requires` when the member reads were not checked
 
-**Status.** Proposed. Fixes #3219. It extends AD-512 and AD-4114.
+**Status.** Proposed. Fixes #3219 and #3221. It extends AD-512, AD-4112 and AD-4114.
 
 **Problem.** A contract can restrict the members of a type. Other components can then hold a value, but must not
 read the restricted members. ArchKeel finds a read in the symbol table: the list of definitions and their uses.
 When the table was missing or refused, only a grant with `uses` gave UNKNOWN. All other restrictions were
-skipped without a word, so a forbidden read gave PASS.
+skipped without a word, so a forbidden read gave PASS. The lookup returned an `Option`, so a reader could skip it.
 
 **Decision.**
-1. A profile (the code of one language) without checked member reads holds `complete_requires` as UNKNOWN when
+1. The lookup returns the table or one reason of the type `MissingSymbols`: `NotCollected`, `NoMemberReads`,
+   `NotRequested` or `Refused`. Each reader names the reason or prints it.
+2. A profile (the code of one language) without checked member reads holds `complete_requires` as UNKNOWN when
    the contract restricts a member. The restrictions are: a grant with `uses`, an `opaque` type, a record with
    `projection`, a planned method, and a type that only the signature of a granted operation names.
-2. The reader needs no grant to the owner, because a value can reach it through a third component.
-3. The contract asks for the table in each of these cases, not only for `uses` and `opaque`.
-4. A grant with `obligation: required` and no observed use gives UNKNOWN when the member reads were not
+3. The reader needs no grant to the owner, because a value can reach it through a third component.
+4. The contract asks for the table in each of these cases and for each required grant.
+5. A required grant (`obligation: required`) without a seen use gives UNKNOWN when the member reads were not
    checked. A re-export can hide the only use, so its absence is not proven.
-5. A proven violation stays FAIL. A contract without a restricted member and without a required grant does not change.
-6. The reason names the language and the cause that Model states. The next step is a review by hand.
-7. TypeScript is the one exception, with one name in the code: `RESTRICTED_READS_NOT_CHECKED`. Its collector
-   records no member read. The wrong PASS stays open in #3220 and in [known limits](../../known-limits.md).
+6. Code outside each definition belongs to its module. A module and a definition can share one full name in
+   Python. The record names its module, so Model does not guess, and the table stays usable.
+7. An access without a known target holds the rule when the grants of the component lead to a restricted member
+   (#3221). The reason says: write the type of the value. The contract mode `static_structure` needs a known
+   target (AD-4112), so it keeps PASS.
+8. The text output states the number of undecided accesses and one place for each cause, in both modes.
+   This is information. It changes no verdict. The JSON output has the same rows in `access_causes`.
+9. TypeScript is the one exception: one match arm for `NoMemberReads(TypeScript)`. Its collector records no
+   member read. The wrong results stay open in #3220 and in [known limits](../../known-limits.md).
+
+A proven violation stays FAIL. A contract without a restricted member and without a required grant does not change.
 
 **Rejected.**
 - FAIL without a table: a missing fact is no violation.
 - A second search for member reads in Eval: the collector owns the facts and Model owns their identity.
 - UNKNOWN for each contract when the table is refused: a contract without a restricted member needs no table.
 
-**Limits.**
-- Model refuses the whole Python table when a module and a definition share one full name and a file reads an
-  attribute outside a function. The reason does not name the two definitions.
-- A parameter without an annotation has no known type. A read through it is not found, also with a good table.
+**Limits.** A value without a known type can come through a third component. Without a grant that leads to the
+restricted member, its read gives no UNKNOWN.
 
-**Tests.** `tests/test_cli_unread_members.py`, `src/engine/eval/tests/unit/requires_uses_tests.rs`.
+**Tests.** `tests/test_cli_unread_members.py`, `src/engine/eval/tests/unit/requires_uses_tests.rs`,
+`src/engine/model/tests/unit/symbol_sites_tests.rs`.
