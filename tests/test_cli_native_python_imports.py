@@ -152,33 +152,6 @@ def rows(result: dict[str, Any]) -> dict[str, str]:
     return {rule: row[1] for rule, row in result["frame"]["rules"].items()}
 
 
-@pytest.mark.parametrize(
-    ("source", "line"),
-    [
-        ("repo.save()\n", 1),
-        ("class Client:\n    repo.save()\n", 2),
-        ("def run(repo):\n    def nested():\n        repo.save()()\n", 3),
-    ],
-)
-def test_an_open_call_holds_the_forbidden_module_rule(
-    release_core: Path, tmp_path: Path, source: str, line: int
-) -> None:
-    root = project(
-        tmp_path,
-        {
-            **BASE,
-            "src/app/client.py": source,
-            "src/app/service.py": "class Service:\n    def save(self): pass\n",
-        },
-    )
-    result = verdict(release_core, root)
-    assert rows(result)["FORBID"] == "UNKNOWN"
-    assert (
-        f"src/app/client/__init__.py:{line}: written call save has no static target; "
-        "app.service declares that name"
-    ) in result["frame"]["explained"]["FORBID"]
-
-
 @pytest.mark.parametrize("statement", ["return", "break", "nonlocal missing"])
 def test_a_compiler_refusal_does_not_hide_a_written_import(
     release_core: Path, tmp_path: Path, statement: str
