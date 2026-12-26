@@ -162,7 +162,7 @@ caller pairs without a JVM at scan time.
 
 - A target that is a record accessor, or a member of an enum constant, a local or an anonymous
   class has no published definition. The call stays open with that reason.
-- The code index reads one scan part at a time, and each Maven or Gradle module is a part. A call
+- Each Maven or Gradle module is a scan part. Admission accepts a link only inside one part, so a call
   into another part stays open. In gson, that is 630 of 12,538 calls that javac resolves.
 - A part can hold two source roots that declare the same type name. A link can then name the wrong one.
 - Generated members, for example of Lombok, are not in the sources.
