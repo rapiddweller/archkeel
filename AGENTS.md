@@ -54,6 +54,10 @@ Of four task slots, two serve Understand, one Govern and one Use. Take the large
 gap in that part. Name what a user can do after the task. Useful evidence needs no
 rule as a reason. It needs a consumer, an existing parser or resolver, and a cost
 that fits. One more special case of a verdict needs a wrong PASS inside the claim.
+For bug triage, rate frequency in normal projects and severity from 1 to 10. If the
+product is below 20, file an issue without code. Always fix data loss and security bugs.
+Finish the job; do not offer to continue. Ask before deleting anything you did not create.
+End with a plain recap, key points first.
 
 ## Who decides
 
@@ -122,7 +126,7 @@ to its owner and back. Include this gate in each task brief. Check it during des
 | Q11 | Weak typing | Look for generic dictionaries, arbitrary strings, `Any` and unstructured results. |
 | Q12 | Parameter complexity | Check long positional signatures, repeated parameter groups and nested tuples. |
 | Q13 | Defensive overengineering | Find unnecessary checks, broad exception handling and speculative recovery. |
-| Q14 | Implicit state machines | Trace scattered flags, contradictory states and undocumented transitions. |
+| Q14 | Implicit state machines | Trace scattered flags, contradictory states and undocumented transitions. Use one typed state when it helps users, code and agents without breaking behavior. |
 | Q15 | Ownership violations | Find consumers that implement business logic owned by a provider. |
 | Q16 | Circular dependencies | Check for mutually dependent responsibilities and misplaced types. |
 | Q17 | Repeated processing | Trace repeated file reads, parsing, hashing, resolution and serialization. |
@@ -154,9 +158,18 @@ For Q20, distinguish truncated results (`delivered < total` or `truncated: true`
   does it need to exist; does this codebase already solve it; does the language or platform solve it;
   does an installed dependency solve it; can the requirement be simpler; only then write the minimum new code.
   Fix a type at its source, not with a cast. Do not drive control flow with strings or `getattr`. A comment says why, never what.
-- Before you write a generic technical capability (parsing, module resolution, graph algorithms, schema validation, layout, a test runner),
-  evaluate established deterministic tools, also those not installed yet. Answer the four questions of [AD-3245](docs/architecture/decisions/ad-3245-evaluate-existing-tools-before-building-generic-capability.md) in the PR text.
-  ArchKeel owns the architecture semantics: FACTS, Model, Contract, Eval, Store. An independent tool can be a test oracle, never a second source of truth.
+- **Search before you build** ([AD-3245](docs/architecture/decisions/ad-3245-evaluate-existing-tools-before-building-generic-capability.md)).
+  Do not write a parser, grammar, name resolver, type inference, call graph or other general technique
+  without the owner's explicit yes, regardless of size. Search GitHub, crates.io and the web with at
+  least five search texts for Rust and other native projects, official compilers and language servers,
+  including projects only weeks old. Check current source, not only published packages. Read the code of the
+  best three; prefer a tool made for the whole task over an editor operation repeated at each site.
+  Put a table in the issue with name, link, licence, age, measured result, size, risk and search texts.
+  No table means no merge; "nothing found" without search texts is not evidence. If an ArchKeel rule
+  excludes the best tool, ask the owner; do not build a replacement. A branch with more than 150 new
+  production lines in `src/engine/collection` needs `Scout: #<issue>` on a commit; the local pre-push
+  hook checks this. The independent reviewer reads that issue first.
+  ArchKeel owns architecture semantics; an independent tool is an oracle, never a second source of truth.
 - Measure first, guess never. A guess is an UNKNOWN, never a PASS. The core decides a verdict, not the agent.
 - Written dependencies, runtime choices and missing evidence are different facts. Retain all sites. Do not infer independence from a missing target.
   Replace a proven input with an opaque one: the result must not get stronger.

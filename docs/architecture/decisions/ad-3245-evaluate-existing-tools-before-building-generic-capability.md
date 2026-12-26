@@ -10,23 +10,12 @@ also showed that replacing them is not free: the TypeScript compiler needs a Nod
 ship, and `petgraph::tarjan_scc` overflowed the stack at 100,000 nodes. The question must be asked each time, with
 evidence.
 
-**Decision.**
-1. Before an agent writes a generic technical capability, it evaluates established deterministic tools.
-2. The PR text answers four questions. Does an established deterministic implementation exist? Can it remove our
-   own code completely? Does it keep at least the same guarantees? Is the total cost lower, with dependencies,
-   packaging and maintenance?
-3. If one answer is no, the existing implementation stays. The PR text says why.
-   Replacing commodity logic can keep a thin adapter that maps the tool to ArchKeel types. The adapter holds no
-   second copy of the logic.
-   A new capability with no existing implementation still needs a build-or-reuse decision. The PR text states
-   that no implementation exists and how the search was done.
-4. Own code for a generic capability needs a documented technical reason and executable evidence.
-5. ArchKeel owns the architecture semantics. It does not own commodity algorithms.
-6. An independent tool can be a test oracle. It is never a second source of truth.
+**Decision, 2026-12-26.** The owner replaces the four-question test with
+[Search before you build](../../../AGENTS.md#the-principles). That rule owns the search,
+evidence, approval and review requirements. ArchKeel retains architecture semantics.
 
 **Rejected.**
-- Replace our own code in advance. The two measured candidates did not pass question 3 or question 4.
+- Replace our own code in advance without evidence. The two measured candidates did not meet the earlier criteria.
 - A rule without evidence. It would only add opinion to review.
 
-**Consequences.** A review checks the four answers. A test that compares ArchKeel with an independent tool
-(compiler, `cargo metadata`, `petgraph`) is welcome. It does not need a dependency in the product.
+**Consequences.** The issue records the search and its measurements before review.
