@@ -441,7 +441,10 @@ fn a_cfg_on_a_use_of_the_parent_keeps_the_written_import() {
     };
     assert!(!parent("").is_empty());
     assert_eq!(parent("#[cfg(unix)]\n"), parent(""));
+}
 
+#[test]
+fn a_shadowed_crate_name_of_the_parent_stays_unknown() {
     // Shadowed crate name in parent (`struct std;` vs `mod std {}`): never resolves to sysroot `std`
     let shadowed_item = [
         (
