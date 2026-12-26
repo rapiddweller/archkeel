@@ -137,7 +137,13 @@ def clean_typescript_project(root: Path) -> None:
 def commands() -> None:
     native = Path(str(files("archkeel").joinpath("_native")))
     held = sorted(item.name.replace(".exe", "") for item in native.iterdir())
-    assert held == ["archkeel-core", "archkeel-core.sha256"], held
+    expected = ["archkeel-core", "archkeel-core.sha256"]
+    # The Windows wheel has no call resolver (AD-4407).
+    if sys.platform != "win32":
+        expected += ["pyrefly", "pyrefly.LICENSE", "pyrefly.sha256"]
+        resolver = subprocess.run([native / "pyrefly", "--version"], capture_output=True, text=True)
+        assert resolver.returncode == 0 and resolver.stdout.startswith("pyrefly "), resolver
+    assert held == expected, held
     with TemporaryDirectory(prefix="archkeel-smoke-") as temporary:
         root = Path(temporary).resolve()
         # Studio reads every static route at startup.
