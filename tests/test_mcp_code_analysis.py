@@ -249,6 +249,37 @@ test('unrelated', () => 1);
             assert cases == {"direct": 1, "indirect": 2}, result
 
 
+def test_a_typescript_call_at_file_level_is_a_stated_missing_caller(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # #3171: the file runs the call as it loads, so the answer names a missing caller, not none.
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    root = tmp_path / "repo"
+    (root / "src").mkdir(parents=True)
+    (root / "archkeel.toml").write_text(
+        '[scan]\nlanguage="typescript"\nroots=["src"]\nnamespace="app"\ntsconfig="tsconfig.json"\n'
+    )
+    (root / "tsconfig.json").write_text('{"include":["src/**/*.ts"]}')
+    (root / "src/regexes.ts").write_text(
+        "function fixedBase64url(length: number): RegExp {\n"
+        "  return new RegExp(`^[A-Za-z0-9_-]{${length}}$`);\n"
+        "}\n"
+        "export const md5 = fixedBase64url(22);\n"
+        "export function use(): RegExp {\n"
+        "  return fixedBase64url(4);\n"
+        "}\n"
+    )
+    prepare_disposable_git(root)
+    with ExitStack() as lease:
+        api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
+        found = api.code_search("fixedBase64url", answer="complete")
+        (item,) = [row for row in found["items"] if row["name"].endswith("fixedBase64url")]
+        traced = api.call_paths(item["id"], found["snapshot"], depth=1)
+        assert "missing_caller" in traced["gaps"], traced
+        callers = [row["symbol"]["name"] for row in traced["items"] if row["calls"]]
+        assert [name.split(".")[-1] for name in callers] == ["use"], traced
+
+
 def test_compiler_binding_requires_current_configuration(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

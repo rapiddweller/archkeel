@@ -104,7 +104,8 @@ impl Unresolved {
 
 #[derive(Serialize)]
 pub(super) struct Call {
-    pub(super) caller: Place,
+    /// Absent when the file runs the call as it loads.
+    pub(super) caller: Option<Place>,
     pub(super) target: Option<Place>,
     /// Why the compiler gave no unique target. Present exactly when `target` is absent.
     #[serde(skip_serializing_if = "Option::is_none")]

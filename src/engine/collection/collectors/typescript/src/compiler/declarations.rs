@@ -87,7 +87,13 @@ impl FileDeclarations<'_, '_> {
         let mut holders = Holders::default();
         let mut tests = HashMap::<_, Vec<usize>>::new();
         let index = self.project.mode == Mode::CodeIndex;
-        let mut stack = vec![(self.source.as_node(), None, None, Lexical::Module)];
+        // `None` as a caller: the code runs in a body that has no recorded definition.
+        let mut stack = vec![(
+            self.source.as_node(),
+            Some(calls::Caller::File),
+            None,
+            Lexical::Module,
+        )];
         while let Some((node, caller, outer, lexical)) = stack.pop() {
             if self.project.context.is_canceled() {
                 return Err("TypeScript declaration collection timed out".into());
@@ -131,10 +137,15 @@ impl FileDeclarations<'_, '_> {
             let owner = owner
                 .filter(|_| index && tsrs_ast::is_function_like_declaration(node))
                 .map(|(row, _, _)| row);
+            // An instance field initializer runs when its class constructs an object.
+            let class = (node.kind() == Kind::PropertyDeclaration)
+                .then(|| node.parent())
+                .flatten()
+                .and_then(|class| holders.members.get(&class).copied());
             let mut children = node.iter_children();
             children.reverse();
             stack.extend(children.into_iter().map(|child| {
-                let scope = child_scope(node, child, caller, outer, owner);
+                let scope = child_scope(node, child, (caller, outer), owner, class);
                 (child, scope, caller, lexical)
             }));
         }
@@ -430,15 +441,15 @@ fn unheld_method(node: P<Node>, holders: &HashMap<P<Node>, usize>) -> bool {
 fn child_scope(
     node: P<Node>,
     child: P<Node>,
-    caller: Option<usize>,
-    outer: Option<usize>,
+    (caller, outer): (Option<calls::Caller>, Option<calls::Caller>),
     owner: Option<usize>,
-) -> Option<usize> {
+    class: Option<usize>,
+) -> Option<calls::Caller> {
     if child.kind() == Kind::Decorator {
         return outer;
     }
     if tsrs_ast::is_function_like(node) && node.name() != Some(child) {
-        return owner;
+        return owner.map(calls::Caller::Definition);
     }
     if node.kind() == Kind::PropertyDeclaration
         && node.initializer() == Some(child)
@@ -446,7 +457,7 @@ fn child_scope(
             .modifier_flags()
             .contains(tsrs_ast::ModifierFlags::Static)
     {
-        return None;
+        return class.map(calls::Caller::Definition);
     }
     caller
 }

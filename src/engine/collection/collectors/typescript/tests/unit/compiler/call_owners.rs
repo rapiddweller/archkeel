@@ -329,3 +329,80 @@ fn a_verification_run_publishes_no_row_for_an_unheld_method() {
     let names: Vec<_> = symbols.iter().map(|row| &row["name"]).collect();
     assert_eq!(names, ["kept"]);
 }
+
+/// Each call as `expression line -> caller`, where the caller is a symbol name or `file`.
+fn callers(files: &[(&str, &str)]) -> Vec<String> {
+    let (calls, symbols) = calls_of(files);
+    let symbols = symbols.as_array().unwrap();
+    let mut found: Vec<_> = calls
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|call| {
+            let caller = &call["caller"];
+            let name = if caller.is_null() {
+                "file".to_owned()
+            } else {
+                let row = symbols
+                    .iter()
+                    .find(|row| &row["declaration"] == caller)
+                    .unwrap();
+                row["name"].as_str().unwrap().to_owned()
+            };
+            format!(
+                "{} {} -> {name}",
+                call["expression"].as_str().unwrap(),
+                call["site"]["line"]
+            )
+        })
+        .collect();
+    found.sort();
+    found
+}
+
+#[test]
+fn a_file_runs_its_top_level_calls_and_a_class_runs_its_field_initializers() {
+    let found = callers(&[(
+        "src/a.ts",
+        "export function f(x: number): number { return x }\n\
+         export const top = f(1)\n\
+         export const items = [1].map((z) => f(z))\n\
+         export class K {\n  static s = f(2)\n  i = f(3)\n  static { f(4) }\n}\n\
+         ;(() => f(5))()\n\
+         export enum E { A = f(6) }\n\
+         export namespace N { export const n = f(7) }\n\
+         if (top > 0) { f(8) }\n\
+         export function outer(): number { class L { j = f(9); static t = f(10) }; return 0 }\n",
+    )]);
+    assert_eq!(
+        found,
+        [
+            "(() => f(5)) 9 -> file",
+            "[1].map 3 -> file",
+            "f 10 -> file",
+            "f 11 -> file",
+            "f 12 -> file",
+            "f 13 -> L",
+            "f 13 -> outer",
+            "f 2 -> file",
+            "f 3 -> <callback> [3:29]",
+            "f 5 -> file",
+            "f 6 -> K",
+            "f 7 -> file",
+            "f 9 -> <callback> [9:2]",
+        ]
+    );
+}
+
+#[test]
+fn a_call_in_a_body_without_a_definition_never_moves_to_an_outer_definition() {
+    // A class expression has no row, so neither its field initializer nor the arrow of its field
+    // is a recorded caller. `wrap` does not run `f`; only the object that it returns does.
+    let found = callers(&[(
+        "src/a.ts",
+        "export function f(x: number): number { return x }\n\
+         export function wrap(): unknown { return class { l = f(1); q = () => f(2) } }\n\
+         export const C = class { i = f(3) }\n",
+    )]);
+    assert_eq!(found, Vec::<String>::new());
+}

@@ -82,6 +82,7 @@ struct Definition<'a> {
 
 #[derive(Default)]
 struct Definitions<'a> {
+    files: HashMap<&'a str, &'a FileFact>,
     rows: Vec<Definition<'a>>,
     locations: HashMap<&'a Place, usize>,
     shapes: Shapes,
@@ -180,23 +181,37 @@ impl<'a> Definitions<'a> {
     }
 
     fn call(&self, call: &Call, citations: &mut Citations) -> Result<Record<CallFact>, String> {
-        let source = self.endpoint(&call.caller)?;
+        // A file that runs a call as it loads is the caller by its module name, as in Python.
+        let source = call
+            .caller
+            .as_ref()
+            .map(|at| self.endpoint(at))
+            .transpose()?;
         let target = call
             .target
             .as_ref()
             .map(|place| self.endpoint(place))
             .transpose()?;
-        if call.site.file != call.caller.file
-            || call.site.line < call.caller.line
-            || call.site.end_line > call.caller.end_line
-            || call.expression.is_empty()
+        let file = self
+            .files
+            .get(call.site.file.as_str())
+            .ok_or_else(|| format!("unselected TypeScript call site {:?}", call.site))?;
+        if call.caller.as_ref().is_some_and(|caller| {
+            call.site.file != caller.file
+                || call.site.line < caller.line
+                || call.site.end_line > caller.end_line
+        }) || call.expression.is_empty()
         {
             return Err(format!("invalid compiler call site {:?}", call.site));
         }
+        let scope = source.map_or_else(
+            || file.module.as_str().to_owned(),
+            |row| row.qualified.clone(),
+        );
         let evidence = citations.site(&call.site)?;
         let mut data = CallData::new(
             call.expression.clone(),
-            (source.file.module.clone(), source.qualified.clone()),
+            (file.module.clone(), scope.clone()),
             if target.is_some() {
                 Status::PartiallyResolved
             } else {
@@ -204,13 +219,15 @@ impl<'a> Definitions<'a> {
             },
             target.iter().map(|row| row.qualified.clone()).collect(),
         );
-        data.source_definition_id = Nullable::Value(source.id.clone());
+        if let Some(row) = source {
+            data.source_definition_id = Nullable::Value(row.id.clone());
+        }
         data.compiler_target = target.map(|row| row.id.clone());
         data.reason = call.unresolved.map(|cause| cause.reason().to_owned());
         let mut evidence_ids = vec![evidence.clone()];
         let mut fact_ids = Vec::new();
         if let Some(place) = &call.import_site {
-            if place.file != call.caller.file {
+            if place.file != call.site.file {
                 return Err("compiler import belongs to another file".to_owned());
             }
             evidence_ids.push(citations.site(place)?);
@@ -223,7 +240,7 @@ impl<'a> Definitions<'a> {
             id: FactId::new(stable_id(
                 "TSCALL",
                 &[
-                    Part::Text(source.id.as_str()),
+                    Part::Text(source.map_or(scope.as_str(), |row| row.id.as_str())),
                     Part::Text(evidence.as_str()),
                     Part::Text(&call.expression),
                 ],
@@ -231,7 +248,7 @@ impl<'a> Definitions<'a> {
             evidence_class: EvidenceClass::Fact,
             area: Area::Source,
             title: call.expression.clone(),
-            subjects: vec![source.qualified.clone()],
+            subjects: vec![scope],
             evidence_ids,
             fact_ids,
             data: CallFact::Calls(data),
@@ -244,12 +261,14 @@ fn definitions<'a>(
     document: &'a Declarations,
     index: bool,
 ) -> Result<Definitions<'a>, String> {
-    let files: HashMap<_, _> = facts
-        .files
-        .iter()
-        .map(|f| (f.rel_path.as_str(), f))
-        .collect();
-    let mut definitions = Definitions::default();
+    let mut definitions = Definitions {
+        files: facts
+            .files
+            .iter()
+            .map(|f| (f.rel_path.as_str(), f))
+            .collect(),
+        ..Definitions::default()
+    };
     if index {
         let sites: HashMap<_, _> = facts.evidence.iter().map(|e| (&e.id, e)).collect();
         for row in facts
@@ -274,7 +293,7 @@ fn definitions<'a>(
         }
     }
     for declaration in &document.symbols {
-        if let Some(file) = files.get(declaration.module.as_str()) {
+        if let Some(file) = definitions.files.get(declaration.module.as_str()).copied() {
             definitions.insert(declaration, file, index)?;
         } else if index {
             return Err(format!(
