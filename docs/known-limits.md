@@ -632,8 +632,8 @@ standing scan disclaimers retain their separate meanings.
 - Dart: a ban on a name directly below an imported library (`dart.io.x`) is UNKNOWN, because the evidence does not
   mark that the import names the whole library (#3088).
 - A Rust target must use the name of the library. A ban on the Cargo package name or on a renamed
-  dependency matches no import and gives PASS (#3060). The same is true for a Python rule that names the
-  distribution (`foo-bar`) and not the import (`foo_bar`).
+  dependency matches no import and gives PASS. The same is true for a Python rule that names the
+  distribution (`foo-bar`) and not the import (`foo_bar`). #3060 stays open: such a rule must say so.
 - TypeScript: a call of Node's `getBuiltinModule` under another name, or with a computed module name, gives no import and
   no gap (#3088).
 - A misspelled whole name (`tokoi`) gives PASS in a `forbidden_dependency` with `import_namespace`: no
