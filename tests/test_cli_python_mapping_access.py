@@ -234,8 +234,6 @@ def test_mapping_value_checks_both_grants(
         "def read(m: dict[str, Session]): return [s.create_tables for s, _ in m.items()]",
         "def read(m: dict[str, Session], other):\n    for _, s in m.items():\n"
         "        s = other\n        return s.create_tables",
-        "def read(m: Mapping[str, Session], other):\n    m = other\n    return m[0].create_tables",
-        "def read(m: Mapping[str, Session]):\n    del m\n    return m[0].create_tables",
     ],
 )
 def test_unproven_mapping_value_keeps_the_site(
@@ -269,6 +267,8 @@ def test_unproven_mapping_value_keeps_the_site(
         "class Record(TypedDict): item: Session\n"
         "def read(m: Record): return m['item'].create_tables",
         "def read(m: dict[str, Session], args): return m.get(*args).create_tables",
+        "def read(m: Mapping[str, Session], other):\n    m = other\n    return m[0].create_tables",
+        "def read(m: Mapping[str, Session]):\n    del m\n    return m[0].create_tables",
     ],
 )
 def test_declared_mapping_value_covers_the_grant(
