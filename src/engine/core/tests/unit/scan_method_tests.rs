@@ -537,9 +537,9 @@ class Counter(Base):
             assert!(detail["target"].as_str().unwrap().contains("method owner"));
             let evidence = detail["evidence"].as_array().unwrap();
             for line in [2, 6] {
-                assert!(evidence.iter().any(|id| {
-                    f["locations"][id.as_str().unwrap()]["line"] == line
-                }));
+                assert!(evidence
+                    .iter()
+                    .any(|id| { f["locations"][id.as_str().unwrap()]["line"] == line }));
             }
         } else {
             assert!(findings_of(&f, "S8-CONFORMITY").is_empty(), "{binding}");
@@ -557,9 +557,10 @@ fn a_reexported_owner_keeps_its_signed_method() {
             "signature": {"parameters": [], "returns": "bool"}}]
     }]);
     put(&root, ".archkeel.json", &contract);
+    let lib = fs::read_to_string(root.join("src/lib.rs")).unwrap();
     fs::write(
         root.join("src/lib.rs"),
-        "mod implementation;\npub use implementation::Counter;\n",
+        format!("{lib}\nmod implementation;\npub use implementation::Counter;\n"),
     )
     .unwrap();
     fs::write(

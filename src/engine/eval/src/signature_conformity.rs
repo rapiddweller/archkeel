@@ -103,14 +103,17 @@ fn check_method(
     {
         return Err("the binding does not name a stable method");
     }
-    let binding = spec.binding.as_deref().ok_or("the declared type has no binding")?;
-    let owner = match model.related_declaration(Some(binding)) {
-        SignatureRelation::Matched(owner) if !owner.conditional => owner,
-        _ => return Err("the binding of the declared type is not proven"),
+    let binding = spec.binding.as_deref();
+    let relation = model.related_declaration(binding);
+    let symbols = binding.and_then(|binding| model.declaration_symbols(binding));
+    let (SignatureRelation::Matched(owner), Some(symbols)) = (relation, symbols) else {
+        return Err("the binding of the declared type is not proven");
     };
-    let symbols = model.declaration_symbols(binding).ok_or("the type has no symbol table")?;
-    let actual = bound.parent.as_deref().and_then(|id| symbols.get(id))
-        .filter(|entity| entity.defined && !entity.conditional)
+    let actual = bound
+        .parent
+        .as_deref()
+        .and_then(|id| symbols.get(id))
+        .filter(|entity| entity.defined && !entity.conditional && !owner.conditional)
         .ok_or("the owner of the bound method is not proven")?;
     let expected = format!("{}.{name}", owner.name);
     if actual.id == owner.id {
@@ -118,14 +121,17 @@ fn check_method(
             .then_some(())
             .ok_or("the binding names another method on the declared type");
     }
-    if matches!((owner.kind, actual.kind), (EntityKind::Class, EntityKind::Class))
-        && absent_from_bases(symbols, owner, actual)
+    if matches!(
+        (owner.kind, actual.kind),
+        (EntityKind::Class, EntityKind::Class)
+    ) && absent_from_bases(symbols, owner, actual)
         && absent_from_bases(symbols, actual, owner)
     {
         found.differ("method owner", owner.name.clone(), &actual.name);
         found.additional_evidence.clone_from(&owner.evidence);
         found.additional_evidence.extend(
-            symbols.definitions(&expected)
+            symbols
+                .definitions(&expected)
                 .filter(|member| member.parent.as_ref() == Some(&owner.id))
                 .flat_map(|member| member.evidence.iter().cloned()),
         );
@@ -141,18 +147,28 @@ fn absent_from_bases(symbols: &Symbols, owner: &SymbolEntity, other: &SymbolEnti
         if !seen.insert(id) {
             continue;
         }
-        // A partial member inventory can hide base clauses on profiles that do not emit them.
-        if id == other.id || !symbols.bases_complete(id)
-            || symbols.check_member_inventory(id, &[EntityKind::Method]).is_err()
+        if id == other.id || !symbols.bases_complete(id) {
+            return false;
+        }
+        let kinds = [
+            RelationshipKind::Inherits,
+            RelationshipKind::Realizes,
+            RelationshipKind::MixesIn,
+        ];
+        let mut bases = symbols
+            .edges()
+            .iter()
+            .filter(|edge| edge.source == id && kinds.contains(&edge.kind))
+            .peekable();
+        // Without base edges, a partial member inventory may indicate unreported heritage.
+        if bases.peek().is_none()
+            && symbols
+                .check_member_inventory(id, &[EntityKind::Method])
+                .is_err()
         {
             return false;
         }
-        for edge in symbols.edges().iter().filter(|edge| {
-            edge.source == id && matches!(
-                edge.kind,
-                RelationshipKind::Inherits | RelationshipKind::Realizes | RelationshipKind::MixesIn
-            )
-        }) {
+        for edge in bases {
             match (edge.resolution, edge.target.as_deref()) {
                 (ResolutionKind::Resolved, Some(target)) => pending.push(target),
                 _ => return false,

@@ -93,7 +93,11 @@ fn ts_static_method_cannot_disprove_an_inherited_instance_method() {
             "signature": {"parameters": [], "returns": "number"}}]
     }]);
     for (status, count, targets) in [
-        (Status::Resolved, 1, vec!["shop.src.api_x2e_ts.Base".to_owned()]),
+        (
+            Status::Resolved,
+            1,
+            vec!["shop.src.api_x2e_ts.Base".to_owned()],
+        ),
         (Status::Unresolved, 0, Vec::new()),
     ] {
         let outcomes = ts_eval(provider.clone(), |symbols| {
@@ -102,15 +106,32 @@ fn ts_static_method_cannot_disprove_an_inherited_instance_method() {
                 ("COUNTER", "Counter", MethodKind::Static),
             ] {
                 let mut owner = class_rec(
-                    id, name, ClassKind::Class, vec![], None, InventoryStatus::Complete,
+                    id,
+                    name,
+                    ClassKind::Class,
+                    vec![],
+                    None,
+                    InventoryStatus::Complete,
                 );
-                let method = method_rec(
-                    &format!("{id}-COUNT"), name, "count", kind, false, &[], Some("number"),
+                let mut method = method_rec(
+                    &format!("{id}-COUNT"),
+                    name,
+                    "count",
+                    kind,
+                    false,
+                    &[],
+                    Some("number"),
                 );
                 let SymbolFact::Class(class) = &mut owner.data else {
                     panic!("expected a class");
                 };
-                class.member_inventories[1].definition_ids.push(method.id.clone());
+                let SymbolFact::Method(call) = &mut method.data else {
+                    panic!("expected a method");
+                };
+                call.lexical_parent_id = Some(owner.id.clone());
+                class.member_inventories[1]
+                    .definition_ids
+                    .push(method.id.clone());
                 if kind == MethodKind::Static {
                     class.base_declarations.push(BaseDeclaration {
                         candidate_count: count,
@@ -129,6 +150,9 @@ fn ts_static_method_cannot_disprove_an_inherited_instance_method() {
         });
         let (word, reason) = verdict(&outcomes, "SIG");
         assert_eq!(word, "UNKNOWN", "{status:?}");
-        assert!(reason.unwrap().to_string().contains("their bases are not proven"));
+        assert!(reason
+            .unwrap()
+            .to_string()
+            .contains("their bases are not proven"));
     }
 }
