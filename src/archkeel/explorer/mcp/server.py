@@ -381,9 +381,9 @@ def main(
     """Bind a trusted snapshot or live verification recipe before the client connects."""
     try:
         from fastmcp import FastMCP
-    except ModuleNotFoundError as error:
+    except ImportError as error:  # fastmcp hides a missing nested package behind its own hint
         return _refuse(
-            f"The ArchKeel installation is not complete: {error}. "
+            f"The ArchKeel installation is not complete: {error.__cause__ or error}. "
             f"Install it again: {pip_install_command(shlex.quote(sys.executable))}"
         )
     peer = compare_root.resolve(strict=True) if compare_root else None

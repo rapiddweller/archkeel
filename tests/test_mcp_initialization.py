@@ -221,11 +221,28 @@ def test_target_refusal_reports_the_exact_core_issues_on_stderr(
     assert json.loads(result.stderr)["issues"] == list(refusal.issues)
 
 
+def _start_without(module: str) -> subprocess.CompletedProcess[str]:
+    """Start `archkeel mcp` in a new process: this one has the transport loaded already."""
+    script = (
+        f"import sys; sys.modules[{module!r}] = None; from archkeel.cli import main; "
+        "raise SystemExit(main(['mcp', '--code', '--root', '.']))"
+    )
+    return subprocess.run([sys.executable, "-c", script], capture_output=True, text=True)
+
+
+@pytest.mark.parametrize("module", ["fastmcp", "starlette"], ids=["direct", "nested"])
 def test_a_broken_installation_names_the_missing_package_and_the_install_command(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    module: str,
 ) -> None:
-    monkeypatch.setitem(sys.modules, "fastmcp", None)
-    assert main(["mcp", "--code", "--root", "."]) == 2
-    output = capsys.readouterr()
-    assert "fastmcp" in output.err and not output.out
-    assert pip_install_command(shlex.quote(sys.executable)) in output.err
+    done = _start_without(module)
+    assert done.returncode == 2 and not done.stdout
+    assert "installation is not complete" in done.stderr and module in done.stderr
+    assert pip_install_command(shlex.quote(sys.executable)) in done.stderr
+    assert "Traceback" not in done.stderr
+
+
+def test_an_import_error_of_archkeel_itself_keeps_its_name() -> None:
+    done = _start_without("archkeel.explorer.mcp.limitations")
+    assert done.returncode == 1 and "installation is not complete" not in done.stderr
+    assert "ImportError" in done.stderr or "ModuleNotFoundError" in done.stderr
+    assert "archkeel.explorer.mcp.limitations" in done.stderr
