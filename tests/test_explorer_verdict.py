@@ -171,7 +171,8 @@ def test_findings_list_each_violation_as_proven_in_rule_order(broken: Scan) -> N
         "REQUIRES-COMPLETE",
         "WINDOWS-ACCEPTED",  # the own-state window of `shop/store/repository.py`
     ]  # the target of each row is in the store
-    assert broken.ask("findings", component="render")["total"] == 0
+    in_render = broken.ask("findings", component="render")["items"]
+    assert [item["target"] for item in in_render] == ["shop.model.entities:uses:Order.lines"]
 
 
 def test_unknowns_name_the_dynamic_import_with_its_place(dynamic: Scan) -> None:  # item 3
