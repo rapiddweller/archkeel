@@ -149,8 +149,7 @@ const DRAFT_PATH: &str = ".archkeel.draft.json";
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GitListing {
     paths: Arc<BTreeSet<String>>,
-    /// Git wrote a warning, so an untracked file can be missing.
-    warned: bool,
+    warning: Option<Arc<str>>,
 }
 
 impl GitListing {
@@ -158,7 +157,7 @@ impl GitListing {
     pub(crate) fn from_paths(paths: BTreeSet<String>) -> Self {
         Self {
             paths: Arc::new(paths),
-            warned: false,
+            warning: None,
         }
     }
 
@@ -172,10 +171,15 @@ impl GitListing {
         &self.paths
     }
 
+    /// Git's diagnostic, without which a missing untracked file has no evidence.
+    pub(crate) fn warning(&self) -> Option<&str> {
+        self.warning.as_deref()
+    }
+
     /// The listing for the search of projects. A project that Git did not list has no other sign,
     /// so each warning of Git refuses the search.
     pub(crate) fn for_projects(&self) -> Result<Self, Refusal> {
-        if self.warned {
+        if self.warning.is_some() {
             return Err(refused("config", "cannot list project files with Git"));
         }
         Ok(self.clone())
@@ -219,7 +223,9 @@ pub(crate) fn listing(root: &Path) -> Result<GitListing, Refusal> {
     }
     Ok(GitListing {
         paths: Arc::new(paths),
-        warned: !listing.stderr.is_empty(),
+        // Git does not give a path or error code for a warning in the file list.
+        warning: (!listing.stderr.is_empty())
+            .then(|| Arc::from(String::from_utf8_lossy(&listing.stderr).trim_end())),
     })
 }
 

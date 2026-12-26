@@ -58,7 +58,7 @@ fn a_directory_that_git_cannot_read_refuses_the_listing() {
     );
 }
 
-// An unreadable ignore file makes Git warn, but Git drops no file, so the listing stays valid.
+// The listing keeps known paths and the warning, even if Git lists every file in this fixture.
 #[cfg(unix)]
 #[test]
 fn a_git_warning_that_drops_no_file_keeps_the_listing() {
@@ -71,7 +71,9 @@ fn a_git_warning_that_drops_no_file_keeps_the_listing() {
     let listed = listing(&root);
     fs::set_permissions(&ignore, fs::Permissions::from_mode(0o644)).unwrap();
     assert!(!raw.stderr.is_empty(), "Git warns about the ignore file");
-    let paths = listed.unwrap().paths().clone();
+    let listed = listed.unwrap();
+    assert!(listed.warning().unwrap().contains("sub/.gitignore"));
+    let paths = listed.paths();
     assert!(
         paths.contains("a.py") && paths.contains("sub/b.py"),
         "{paths:?}"

@@ -294,10 +294,11 @@ impl Ready {
         profile: Profile,
         request: Request,
         explorer: bool,
+        inventory_warning: Option<&str>,
     ) -> Result<Reply, CollectorFailure> {
         let mut observations = self.raw(profile, request, explorer)?;
         let incomplete = mark_ambiguity(observations.reply.collection_mut());
-        Ok(observations.finish(incomplete))
+        Ok(observations.finish(incomplete, inventory_warning))
     }
 
     pub(crate) fn raw(self, profile: Profile, request: Request, explorer: bool) -> Production {

@@ -387,6 +387,10 @@ impl LanguagePrepared {
         };
         let mut receipt = request.request.clone();
         let read_scope = read_set::read_scope(&listing, config.profile);
+        let inventory_warning = match &read_scope {
+            archkeel_source::ReadScope::Inventory(_) => listing.warning(),
+            archkeel_source::ReadScope::Whole => None,
+        };
         let producer = producer.prepare(&root, &config, &mut receipt, read_scope.clone())?;
         let producer_prepared = PhaseClock::elapsed(clock, producer_start);
         let prepared = prepared + producer_prepared;
@@ -395,7 +399,7 @@ impl LanguagePrepared {
             clock,
             move |request| {
                 producer
-                    .collect(profile, request, explorer)
+                    .collect(profile, request, explorer, inventory_warning)
                     .map_err(failure)
             },
             |facts| producers::check_live(facts, &receipt, config.exclude_test_sources),

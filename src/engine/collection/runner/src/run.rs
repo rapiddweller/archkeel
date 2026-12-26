@@ -163,7 +163,7 @@ pub(crate) fn collect(profile: Profile, request: &[u8]) -> Result<Ingested, Refu
             None,
             move |request| {
                 crate::producers::Ready::for_test(profile, &request)
-                    .collect(profile, request, false)
+                    .collect(profile, request, false, None)
                     .map_err(|why| refused("collector", why.to_string()))
             },
             |facts| {
