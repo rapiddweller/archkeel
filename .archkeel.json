@@ -264,7 +264,7 @@
       "rationale": "Only native-kotlin loads the pinned Kotlin grammar (AD-4450).",
       "provenance": ["docs/architecture/decisions/ad-4450-collect-kotlin-syntax.md"],
       "decided_by": "agent",
-      "dependency": "tree_sitter_kotlin_ng",
+      "dependency": "tree_sitter_kotlin_codanna",
       "allowed_sources": ["native.archkeel_kotlin_collector"]
     },
     {

@@ -103,7 +103,7 @@ pub fn collect(source: &str) -> Result<Vec<Site>, Failure> {
     }
     let mut parser = Parser::new();
     parser
-        .set_language(&tree_sitter_kotlin_ng::LANGUAGE.into())
+        .set_language(&tree_sitter_kotlin_codanna::LANGUAGE.into())
         .map_err(|_| Failure::Grammar)?;
     let tree = parser.parse(source, None).ok_or(Failure::NoTree)?;
     let mut cursor = tree.walk();
@@ -162,58 +162,15 @@ fn child<'tree>(node: Node<'tree>, kind: &str) -> Option<Node<'tree>> {
 
 // An initializer, a delegate or an argument can also hold declarations, but no members.
 fn in_body(node: Node<'_>, owner: usize) -> bool {
-    let Some(body) = node.parent() else {
-        return false;
-    };
-    let between: &[&str] = match body.kind() {
-        "class_body" | "enum_class_body" => &[],
-        // The grammar reads the class body in `class A : B by b() { }` as a lambda of the call.
-        "lambda_literal" => &[
-            "annotated_lambda",
-            "call_expression",
-            "explicit_delegation",
-            "delegation_specifier",
-            "delegation_specifiers",
-        ],
-        _ => return false,
-    };
-    between
-        .iter()
-        .try_fold(body.parent(), |holder, kind| {
-            let holder = holder.filter(|holder| holder.kind() == *kind)?;
-            Some(holder.parent())
-        })
-        .flatten()
+    node.parent()
+        .filter(|body| matches!(body.kind(), "class_body" | "enum_class_body"))
+        .and_then(|body| body.parent())
         .is_some_and(|holder| holder.id() == owner)
 }
 
 // After an error, the next identifier is not proven to be the name.
 fn error_before(node: Node<'_>, name: Node<'_>) -> bool {
     child(node, "ERROR").is_some_and(|error| error.start_byte() < name.start_byte())
-}
-
-fn is_enum(node: Node<'_>) -> bool {
-    child(node, "modifiers").is_some_and(|modifiers| {
-        let mut cursor = modifiers.walk();
-        let found = modifiers
-            .children(&mut cursor)
-            .any(|modifier| child(modifier, "enum").is_some());
-        found
-    })
-}
-
-// The grammar puts a prefix operator on the first name of a callee: `!a.b()` (#3015).
-fn without_prefix(callee: Node<'_>) -> Range<usize> {
-    let mut start = callee.start_byte();
-    let mut first = Some(callee);
-    while let Some(node) = first {
-        first = node.child(0);
-        if node.kind() == "unary_expression" && first.is_some_and(|operator| !operator.is_named()) {
-            first = node.child_by_field_name("argument");
-            start = first.map_or(start, |argument| argument.start_byte());
-        }
-    }
-    start..callee.end_byte()
 }
 
 fn observe(node: Node<'_>) -> Option<Syntax> {
@@ -233,18 +190,20 @@ fn observe(node: Node<'_>) -> Option<Syntax> {
         }
         "package_header" => {
             return Some(
-                child(node, "qualified_identifier")
+                child(node, "identifier")
                     .map_or(Syntax::Gap, |path| Syntax::Package(path.byte_range())),
             )
         }
-        "import" => {
-            return Some(
-                child(node, "qualified_identifier").map_or(Syntax::Gap, |path| Syntax::Import {
+        "import_header" => {
+            return Some(child(node, "identifier").map_or(Syntax::Gap, |path| {
+                Syntax::Import {
                     path: path.byte_range(),
-                    alias: child(node, "identifier").map(|alias| alias.byte_range()),
-                    wildcard: child(node, "*").is_some(),
-                }),
-            )
+                    alias: child(node, "import_alias")
+                        .and_then(|alias| child(alias, "type_identifier"))
+                        .map(|alias| alias.byte_range()),
+                    wildcard: child(node, "wildcard_import").is_some(),
+                }
+            }))
         }
         "call_expression"
         | "constructor_invocation"
@@ -254,7 +213,9 @@ fn observe(node: Node<'_>) -> Option<Syntax> {
             let mut children = node.children(&mut cursor).filter(|child| !child.is_extra());
             let callee = if node.kind() == "infix_expression" {
                 // Both operands can also be identifiers.
-                children.nth(1).filter(|child| child.kind() == "identifier")
+                children
+                    .nth(1)
+                    .filter(|child| child.kind() == "simple_identifier")
             } else {
                 children
                     .next()
@@ -263,35 +224,35 @@ fn observe(node: Node<'_>) -> Option<Syntax> {
             return Some(
                 callee
                     .filter(|child| !child.is_missing())
-                    .map_or(Syntax::Gap, |expr| Syntax::Call(without_prefix(expr))),
+                    .map_or(Syntax::Gap, |expr| Syntax::Call(expr.byte_range())),
             );
         }
-        "enum_entry" => (Declaration::EnumEntry, child(node, "identifier")),
+        "enum_entry" => (Declaration::EnumEntry, child(node, "simple_identifier")),
         "class_declaration" => {
             let kind = if child(node, "interface").is_some() {
                 Declaration::Interface
-            } else if is_enum(node) {
+            } else if child(node, "enum").is_some() {
                 Declaration::Enum
             } else {
                 Declaration::Class
             };
-            (kind, node.child_by_field_name("name"))
+            (kind, child(node, "type_identifier"))
         }
-        "object_declaration" => (Declaration::Object, node.child_by_field_name("name")),
+        "object_declaration" => (Declaration::Object, child(node, "type_identifier")),
         "companion_object" => (
             Declaration::Object,
-            node.child_by_field_name("name")
-                .or_else(|| child(node, "companion")),
+            child(node, "type_identifier").or_else(|| child(node, "companion")),
         ),
         "secondary_constructor" => (Declaration::Constructor, child(node, "constructor")),
-        "function_declaration" => (Declaration::Function, node.child_by_field_name("name")),
-        "type_alias" => (Declaration::TypeAlias, node.child_by_field_name("type")),
-        "class_parameter" if child(node, "val").is_some() || child(node, "var").is_some() => {
-            (Declaration::Property, child(node, "identifier"))
+        "function_declaration" => (Declaration::Function, child(node, "simple_identifier")),
+        "type_alias" => (Declaration::TypeAlias, child(node, "type_identifier")),
+        "class_parameter" if child(node, "binding_pattern_kind").is_some() => {
+            (Declaration::Property, child(node, "simple_identifier"))
         }
         "property_declaration" => (
             Declaration::Property,
-            child(node, "variable_declaration").and_then(|binding| child(binding, "identifier")),
+            child(node, "variable_declaration")
+                .and_then(|binding| child(binding, "simple_identifier")),
         ),
         _ => return None,
     };
@@ -381,7 +342,7 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
                 continue;
             }
         };
-        // The grammar can read a class as an expression: its members then have no owner.
+        // A type in a top-level expression is no member of the file.
         if owner.is_none() && !top {
             result.push(Item::Gap(name));
             continue;

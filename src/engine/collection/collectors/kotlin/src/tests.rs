@@ -267,27 +267,52 @@ fn a_body_after_a_delegate_call_still_holds_members() {
 }
 
 #[test]
-fn a_type_that_the_grammar_reads_as_an_expression_lends_no_member_to_the_file() {
+fn a_type_after_annotations_keeps_its_members_and_a_block_lends_none_to_the_file() {
     let source = "@A\n@K\ninterface T {\n fun i(): K = r\n}\ninterface C {\n}\nif (x) {\n fun s() {}\n class L\n}\n";
-    assert_eq!(reported(source), ["gap i", "protocol C", "gap s", "gap L"]);
+    assert_eq!(
+        reported(source),
+        ["protocol T", "method T.i", "protocol C", "gap s", "gap L"]
+    );
+}
+
+#[test]
+fn a_function_with_context_parameters_keeps_its_owner() {
+    // Reduced from valid code that an earlier grammar refused.
+    let source = "internal object EmptyIntersectionTypeChecker {\n    context(c: TypeSystemInferenceExtensionContext)\n    fun computeEmptyIntersectionEmptiness(): EmptyIntersectionTypeInfo? {\n        for (i in types.indices) {\n            for (j in i + 1 until types.size) {\n                if (typeInfo.kind.isDefinitelyEmpty) {}\n            }\n        }\n    }\n    private fun computeByHavingCommonSubtype(): EmptyIntersectionTypeInfo? {\n            if (type.typeConstructor is IntersectionTypeConstructorMarker) {}\n    }\n}\n";
+    assert_eq!(
+        reported(source),
+        [
+            "class EmptyIntersectionTypeChecker",
+            "method EmptyIntersectionTypeChecker.computeEmptyIntersectionEmptiness",
+            "method EmptyIntersectionTypeChecker.computeByHavingCommonSubtype",
+        ]
+    );
 }
 
 #[test]
 fn an_identifier_after_a_parser_error_is_no_name() {
-    // Reduced from valid code. Another indentation can hide the case.
-    let source = "internal object EmptyIntersectionTypeChecker {\n    context(c: TypeSystemInferenceExtensionContext)\n    fun computeEmptyIntersectionEmptiness(): EmptyIntersectionTypeInfo? {\n        for (i in types.indices) {\n            for (j in i + 1 until types.size) {\n                if (typeInfo.kind.isDefinitelyEmpty) {}\n            }\n        }\n    }\n    private fun computeByHavingCommonSubtype(): EmptyIntersectionTypeInfo? {\n            if (type.typeConstructor is IntersectionTypeConstructorMarker) {}\n    }\n}\n";
-    // The functions lose their owner here: a known limit of the grammar (AD-4465).
+    let source = "class % A {\n fun m() {}\n}\nfun f() {}\n";
     assert_eq!(
         reported(source),
-        [
-            "gap internal object EmptyIntersectionTypeChecker {\n    context",
-            "gap EmptyIntersectionTypeChecker {",
-            "gap (c: TypeSystemInferenceExtensionContext)",
-            "function computeEmptyIntersectionEmptiness",
-            "function computeByHavingCommonSubtype",
-            "gap }\n",
-        ]
+        ["gap class % A {\n fun m() {}\n}", "gap %", "function f"]
     );
+}
+
+#[test]
+fn a_damaged_file_does_not_stop_the_scan() {
+    // An earlier grammar doubled its time with each repeated line.
+    let source = format!(
+        "\"\"{{e\nd{{}}\n\\f(\"a\")\n{}",
+        "val a = B<C>()\n".repeat(20)
+    );
+    assert!(reported(&source).iter().any(|item| item.starts_with("gap")));
+}
+
+#[test]
+fn a_line_break_before_a_lambda_arrow_gives_a_gap_and_no_lost_definition() {
+    // Valid Kotlin: a known limit of the grammar (AD-4450).
+    let source = "fun f() = m.map { k\n  ->\n  k.b()\n}\nfun g() {}\n";
+    assert_eq!(reported(source), ["function f", "gap k", "function g"]);
 }
 
 #[test]

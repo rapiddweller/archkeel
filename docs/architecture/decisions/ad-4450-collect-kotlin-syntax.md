@@ -4,9 +4,9 @@
 This decision covers source text supplied to the collector. No permission to use a Runner,
 Admission, FACTS or project build follows from this decision.
 
-Use the existing Tree-sitter 0.25 runtime with
-[tree-sitter-kotlin-ng](https://github.com/tree-sitter-grammars/tree-sitter-kotlin)
-1.1.0 (MIT). Only `native-kotlin` can use this grammar. The grammar uses
+Use the existing Tree-sitter 0.25 runtime with the crate
+[tree-sitter-kotlin-codanna](https://crates.io/crates/tree-sitter-kotlin-codanna)
+0.4.0 (MIT). The amendment below gives the reason for this crate. Only `native-kotlin` can use this grammar. The grammar uses
 `tree-sitter-language`. The workspace contract restricts direct imports and
 `src/engine/deny.toml` restricts the Cargo edges.
 
@@ -22,3 +22,35 @@ its written expression and lexical scope. This does not establish a binding, a r
 target or complete coverage. The unit tests check damaged input, nested calls,
 constructor properties, companion objects and imports. Run
 `cargo test --locked -p archkeel-kotlin-collector` from `src/engine` after a grammar update.
+
+## Amendment: replace the grammar crate
+
+**Status.** Accepted (#3201). The owner approved the grammar and its source on 26 December 2026.
+
+`tree-sitter-kotlin-codanna` 0.4.0 replaces `tree-sitter-kotlin-ng` 1.1.0. The old crate goes.
+
+**Reason.** The old grammar refuses valid Kotlin, for example a nested class with a line break before
+its constructor. It also needs exponential time for some damaged files, so a scan can hang.
+The table compares the two collectors on 4,987 files of kotlinpoet, okio, Exposed,
+kotlinx.coroutines and ktor. #3201 gives the commits.
+
+| | Old | New |
+|---|---:|---:|
+| Files with a parse error that the Kotlin compiler 2.2.0 accepts | 172 | 2 |
+| Published definitions | 41,272 | 44,178 |
+| Definitions lost | - | 0 |
+| Damaged files that need more than 5 s, of 3,000 | 12 | 0 |
+
+40 definitions now have their type as owner. Before, they were functions of the file.
+
+**Origin.** `src/`, `grammar.js`, `queries/`, `build.rs` and `LICENSE` in the crate are equal, byte for byte,
+to commit `d6af96d2e23ef0a8ff5ab512864378cf08fba311` of
+[fwcd/tree-sitter-kotlin](https://github.com/fwcd/tree-sitter-kotlin). A third party publishes the crate.
+`Cargo.lock` pins its checksum. Compare a later version with fwcd before an update.
+
+**Rejected.** A Git dependency on fwcd: it needs one more allowed source for the same content.
+The fwcd crate 0.3.8 on crates.io: it is from August 2024 and does not hold this state.
+
+**Limit.** Two valid files of kotlinpoet have a parse error with the new grammar only. The cause is a line
+break between a lambda parameter and its `->`. ArchKeel reports a gap there. The definitions of
+both files stay complete.
