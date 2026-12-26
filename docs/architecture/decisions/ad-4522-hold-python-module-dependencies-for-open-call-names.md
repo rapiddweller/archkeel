@@ -17,6 +17,16 @@ Eval gives UNKNOWN and cites the file, line, name and target module. A proven fo
 gives FAIL. A call adds no dependency edge. A re-export keeps its written import as the edge.
 Use `"indirect": true` to reject the path through the facade.
 
+**Members.** Pyrefly also gives the declared member of an attribute read. `complete_requires` checks that
+member against the grants. Code can replace a member at run time, for example `Session.run = other`
+or `setattr`. Code can also hand an object to unknown code. Neither holds the rule, because a PASS
+states nothing about run time ([AD-4107](ad-4107-govern-structural-boundaries.md)). A read of a
+declared member without a grant gives FAIL. A member without a target stays UNKNOWN.
+
+Pyrefly keeps the declared type in two cases where the value can have another type. A variable with a
+declared type gets a second value (`s = other`), or a type of a union is not resolved
+(`Session | Missing`). There the member stays UNKNOWN, also behind an alias, a loop or a call.
+
 **Missing evidence.** If Pyrefly is missing, fails or gives no document for a file, the calls of that
 file stay open. The reason names the cause. A failed resolver never gives PASS to a call.
 

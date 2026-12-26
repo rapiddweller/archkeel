@@ -76,10 +76,9 @@ def test_any_hides_the_value_but_not_the_container(
         for row in frame["verification"]["access_conformance"]["items"]
         if row["verdict"] == "undecided"
     ]
-    detail = "container element" if annotation == "list[Any]" else "mapping value"
     assert (
         held["reason"]
-        == f"unresolved member reference cannot verify grant.uses: {detail} type is not proven"
+        == "unresolved member reference cannot verify grant.uses: Pyrefly names no target"
     )
     assert frame["locations"][held["evidence"][0]]["line"] == 5
 
@@ -90,14 +89,10 @@ def test_any_hides_the_value_but_not_the_container(
         "def read(s): return s.create_tables",
         "from typing import Any\ndef read(s: Any): return s.create_tables",
         "import typing as t\ndef read(s: t.Any): return s.create_tables",
-        "def read(s: Session | int): return s.create_tables",
-        "def read(s: Session, other):\n    s = other\n    return s.create_tables",
         "def read(s: Session): return s.create_tables()",
         "def read(s: Session, items): return [s.create_tables for s in items]",
         "def read(s: Session, items): return [s.create_tables for _, s in items]",
         "def read(s: Session, items): return [s.create_tables for [s] in items]",
-        "def read(s: Session, other):\n    s.create_tables = other\n    return s.create_tables",
-        "Session.create_tables = 0\ndef read(s: Session): return s.create_tables",
     ],
 )
 def test_unproven_property_keeps_the_site(release_core: Path, tmp_path: Path, source: str) -> None:
@@ -115,18 +110,111 @@ def test_unproven_property_keeps_the_site(release_core: Path, tmp_path: Path, so
 
 
 @pytest.mark.parametrize(
+    "source",
+    [
+        "def read(s: Session | int): return s.create_tables",
+        "def read(s: Session, other):\n    s.create_tables = other\n    return s.create_tables",
+        "Session.create_tables = 0\ndef read(s: Session): return s.create_tables",
+    ],
+)
+def test_declared_property_covers_the_grant(
+    release_core: Path, tmp_path: Path, source: str
+) -> None:
+    result = verdict(release_core, property_project(tmp_path, source))
+    assert rows(result)["REQUIRES"] == "PASS"
+
+
+@pytest.mark.parametrize(
     "provider",
     [
         "def property(fn): return 0\n" + PROVIDER,
         PROVIDER.replace("class Session:", "class Session:\n    property = staticmethod"),
         PROVIDER + "    create_tables = other\n",
-        PROVIDER + "Session.create_tables = other\n",
         PROVIDER.replace("@property", "@other\n    @property"),
     ],
 )
 def test_replaced_getter_is_not_evidence(release_core: Path, tmp_path: Path, provider: str) -> None:
     root = property_project(tmp_path, "def read(s: Session): return s.create_tables", provider)
     assert rows(verdict(release_core, root))["REQUIRES"] == "UNKNOWN"
+
+
+def test_replaced_getter_keeps_the_declared_property(release_core: Path, tmp_path: Path) -> None:
+    provider = PROVIDER + "Session.create_tables = other\n"
+    root = property_project(tmp_path, "def read(s: Session): return s.create_tables", provider)
+    assert rows(verdict(release_core, root))["REQUIRES"] == "PASS"
+
+
+HIDDEN = PROVIDER + "class Hidden:\n    @property\n    def create_tables(self): return 3\n"
+
+
+@pytest.mark.parametrize(
+    "read",
+    [
+        "def read(s: Session | Hidden): return s.create_tables",
+        "def read(m: Mapping[str, Session | Hidden]): return m['a'].create_tables",
+        "def read(s: Session, other: Hidden):\n    s = other\n    return s.create_tables",
+        "def read(s: Session):\n    s = Hidden()\n    return s.create_tables",
+        "def make() -> Hidden: ...\ndef read(s: Session):\n    s = make()\n"
+        "    return s.create_tables",
+        "def read(s: Session, other: Hidden, c):\n    if c: s = other\n    return s.create_tables",
+        "def read(s: Session, c):\n    if c: s = Hidden()\n    return s.create_tables",
+        "def make() -> Hidden: ...\ndef read(s: Session, c):\n    if c: s = make()\n"
+        "    return s.create_tables",
+        "def read(m: Mapping[str, Session], other: Mapping[str, Hidden]):\n    m = other\n"
+        "    return m['a'].create_tables",
+        "def read(s: Session, other):\n    s = other\n    return s.create_tables",
+        "def read(s: Session, other: Hidden):\n    s = other\n    alias = s\n"
+        "    return alias.create_tables",
+        "from absent import Missing\ndef read(s: Session | Missing): return s.create_tables",
+        "from absent import Missing\n"
+        "def read(m: Mapping[str, Session | Missing]): return m['a'].create_tables",
+        "from absent import Missing\ndef make() -> Session | Missing: ...\n"
+        "def read(): return make().create_tables",
+        "def read(s: 'Session | Missing'): return s.create_tables",
+    ],
+)
+def test_written_type_without_a_grant_never_passes(
+    release_core: Path, tmp_path: Path, read: str
+) -> None:
+    """The grant covers `Session.create_tables`, not a member of `Hidden` or `Missing`."""
+    source = "from typing import Mapping\nfrom app.io.api import Hidden\n" + read
+    root = property_project(tmp_path, source, HIDDEN)
+    api = root / "src/app/io/api.py"
+    api.write_text(api.read_text().replace("Session, Other", "Session, Other, Hidden"))
+    # The import of `Hidden` is allowed, so only the member read can break the rule.
+    contract = root / "src/app/runtime/.archkeel.json"
+    contract.write_text(
+        contract.read_text().replace('"through": [', '"modules": ["app.io.api"], "through": [')
+    )
+    result = verdict(release_core, root)
+    assert rows(result)["REQUIRES"] in {"FAIL", "UNKNOWN"}
+    frame = result["frame"]
+    items = frame["verification"]["access_conformance"]["items"]
+    found = [row for row in items if row["verdict"] == "undecided"]
+    found += frame["details"].get("REQUIRES", [])
+    lines = {frame["locations"][row["evidence"][0]]["line"] for row in found}
+    assert len(source.splitlines()) + 1 in lines, (found, lines)
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("class Own:\n    field: Session\ndef read(o: Own): return o.field.create_tables", "PASS"),
+        ("class Own:\n    field: Session\ndef read(o: Own): return o.field.internal_reset", "FAIL"),
+        (
+            "class Own:\n    def __init__(self): self.n = [1]\n    def read(self): return self.n",
+            "PASS",
+        ),
+        ("def read(s: Session): return s.field", "UNKNOWN"),
+        ("def read(s: Session): return s.late", "UNKNOWN"),
+    ],
+)
+def test_field_without_a_record_is_open_only_in_another_component(
+    release_core: Path, tmp_path: Path, source: str, expected: str
+) -> None:
+    fields = "    field: Other\n    def __init__(self): self.late = [1]\n"
+    result = verdict(release_core, property_project(tmp_path, source, PROVIDER + fields))
+    assert rows(result)["REQUIRES"] == expected
 
 
 ENUM_PROVIDER = """\
@@ -147,23 +235,17 @@ def test_enum_member_read_checks_the_grant(release_core: Path, tmp_path: Path) -
     assert denied["target"] == "app.io.session:uses:Session.internal_reset"
 
 
-def test_projected_enum_keeps_the_cause_on_each_row(release_core: Path, tmp_path: Path) -> None:
-    """AD-4141: a written enum member does not prove a stable class after a projection."""
+def test_escaped_enum_keeps_the_written_members(release_core: Path, tmp_path: Path) -> None:
+    """The call of unknown code stays open. The written member read is still checked."""
     source = "def leak(f): return f(Session)\n" + READ_ENUM
     result = verdict(release_core, property_project(tmp_path, source, ENUM_PROVIDER))
-    assert rows(result)["REQUIRES"] == "UNKNOWN"
+    assert rows(result)["REQUIRES"] == "FAIL"
     frame = result["frame"]
-    assert frame["details"].get("REQUIRES", []) == []
+    [denied] = frame["details"]["REQUIRES"]
+    assert denied["target"] == "app.io.session:uses:Session.internal_reset"
     held = [
         row
         for row in frame["verification"]["access_conformance"]["items"]
-        if row["verdict"] == "undecided" and frame["locations"][row["evidence"][0]]["line"] == 3
+        if row["verdict"] == "undecided"
     ]
-    # Each read holds its own row and the class reference row at the same site.
-    columns = sorted(frame["locations"][row["evidence"][0]]["column"] for row in held)
-    assert columns == [19, 19, 42, 42]
-    assert {row["target_component"] for row in held} == {"", "io"}
-    assert {row["reason"] for row in held} == {
-        "unresolved member reference cannot verify grant.uses: "
-        "a class projection prevents proof of a stable class binding"
-    }
+    assert {frame["locations"][row["evidence"][0]]["line"] for row in held} == {2}

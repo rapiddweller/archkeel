@@ -328,11 +328,11 @@ def test_guarded_import_through_implicit_aliases(
     ("mutation", "expected"),
     [
         ("", "covered"),
-        ("api.Session = Replacement", "undecided"),
-        ("setattr(api, 'Session', Replacement)", "undecided"),
+        ("api.Session = Replacement", "covered"),
+        ("setattr(api, 'Session', Replacement)", "covered"),
     ],
 )
-def test_mutated_module_does_not_prove_a_receiver(
+def test_mutated_module_keeps_the_written_receiver(
     release_core: Path, tmp_path: Path, spelling: str, mutation: str, expected: str
 ) -> None:
     source = (
@@ -358,8 +358,8 @@ def test_mutated_module_does_not_prove_a_receiver(
         ("def use(s: str): return s.create_tables()", "PASS"),
         ("def use(s: str): return s.internal_reset()", "FAIL"),
         ("def get() -> str: ...\ndef use(): return get().internal_reset()", "FAIL"),
-        ("def use(s: 'str'): return s.internal_reset()", "UNKNOWN"),
-        ("def use(s: str | None): return s.create_tables()", "UNKNOWN"),
+        ("def use(s: 'str'): return s.internal_reset()", "FAIL"),
+        ("def use(s: str | None): return s.create_tables()", "PASS"),
         (
             "def use(other):\n    str = other\n    x: str = other\n    return x.create_tables()",
             "UNKNOWN",
@@ -371,7 +371,7 @@ def test_mutated_module_does_not_prove_a_receiver(
         (
             "class Box:\n    item: 'str'\nBox.item = other\n"
             "def use(b: Box): return b.item.create_tables()",
-            "UNKNOWN",
+            "PASS",
         ),
         ("def use(*s: str): return s.create_tables()", "UNKNOWN"),
         ("def use(**s: str): return s.internal_reset()", "UNKNOWN"),
@@ -393,7 +393,7 @@ def test_receiver_binding_precedes_builtin_spelling(
     else:
         assert any(
             row["verdict"] == "undecided"
-            and row["reason"].startswith("unresolved call target cannot verify grant.uses: ")
+            and " cannot verify grant.uses: " in row["reason"]
             and row["evidence"]
             for row in result["frame"]["verification"]["access_conformance"]["items"]
         )

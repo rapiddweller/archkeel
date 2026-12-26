@@ -124,22 +124,26 @@ fn check_symbol_edges(
         let Some(source_comp) = entity_owner(model, symbols, &edge.source) else {
             continue;
         };
-        let Some(target_id) = edge
+        let target = edge
             .target
             .as_deref()
-            .filter(|_| edge.resolution == ResolutionKind::Resolved)
-        else {
+            .filter(|_| edge.resolution == ResolutionKind::Resolved);
+        let unrecorded = target.and_then(|id| unrecorded_member(model, symbols, source_comp, id));
+        let Some(target_id) = target.filter(|_| unrecorded.is_none()) else {
             if !has_member_grants(source_comp) {
                 continue;
             }
-            let reason = unresolved_access(edge);
+            let reason = match unrecorded {
+                Some(_) => "a member without a record cannot verify grant.uses",
+                None => unresolved_access(edge),
+            };
             if binding_access(model, edge) && emitted.insert((source_comp.id(), reason)) {
                 holds.push(Cause::Receipt(reason).into());
             }
             audit.push_undecided(
                 rule_id,
                 source_comp,
-                None,
+                unrecorded,
                 (&edge.evidence, edge.fact_id.as_deref()),
                 reason,
                 edge.reason.as_deref(),
@@ -214,6 +218,19 @@ fn check_symbol_edges(
             }
         }
     }
+}
+
+/// The other component that owns a named target without a declaration record.
+fn unrecorded_member<'m>(
+    model: &'m Model,
+    symbols: &Symbols,
+    source: &Component,
+    target_id: &str,
+) -> Option<&'m Component> {
+    if !has_member_grants(source) || symbols.get(target_id)?.defined {
+        return None;
+    }
+    entity_owner(model, symbols, target_id).filter(|owner| owner.id() != source.id())
 }
 
 fn resolve_member_target<'a, 'm>(

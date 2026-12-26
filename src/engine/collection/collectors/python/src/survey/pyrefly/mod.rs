@@ -147,22 +147,6 @@ impl Links {
         }
     }
 
-    /// Keep what `symbol` names for an attribute: code outside the project or a declared member.
-    fn add_attribute(
-        &mut self,
-        site: &FactId,
-        symbol: Symbol<'_>,
-        outside: bool,
-        members: &HashSet<String>,
-    ) {
-        if let Some(name) = symbol
-            .qualified_name()
-            .filter(|name| outside || members.contains(name))
-        {
-            self.add(site, name, false);
-        }
-    }
-
     /// Keep a declared target. False when it contradicts the written binding.
     fn link(
         &mut self,
@@ -221,7 +205,7 @@ pub(super) fn collect<'a>(
     pending: Result<Run, String>,
     modules: &'a [Module],
     calls: &CallIndex<'_>,
-    symbols: impl Iterator<Item = &'a Record<SymbolFact>> + Clone,
+    symbols: impl Iterator<Item = &'a Record<SymbolFact>>,
     written: &WrittenBindings<'_>,
     coverage: &mut Coverage,
 ) -> Links {
@@ -240,7 +224,6 @@ pub(super) fn collect<'a>(
     let written_calls = written_calls(modules);
     let documents = selected_documents(&index, modules, &written_calls, coverage);
     let limits = &mut coverage.source_call_limitations;
-    let members = member_names(symbols.clone());
     let declarations = declarations(modules, symbols);
     let targets = last_anchors(&documents, &declarations);
     let mut unrecorded = Vec::new();
@@ -264,7 +247,9 @@ pub(super) fn collect<'a>(
         };
         let outside = external.contains(&occurrence.symbol);
         if let Some(reference) = attributes.get(&key) {
-            links.add_attribute(reference.fact_id(), occurrence.symbol, outside, &members);
+            if let Some(name) = occurrence.symbol.qualified_name() {
+                links.add(reference.fact_id(), name, false);
+            }
         }
         if !written_calls.contains(&key) {
             continue;
@@ -322,24 +307,6 @@ pub(super) fn collect<'a>(
     limits.sort_unstable();
     limits.dedup();
     links
-}
-
-fn member_names<'a>(symbols: impl Iterator<Item = &'a Record<SymbolFact>>) -> HashSet<String> {
-    let mut names = HashSet::new();
-    for row in symbols {
-        if let Some(name) = row.payload().fields().qualified_name {
-            names.insert(name.to_owned());
-        }
-        if let SymbolFact::Class(class) = row.payload() {
-            names.extend(
-                class
-                    .attribute_declarations
-                    .iter()
-                    .map(|attribute| format!("{}.{}", class.qualified_name, attribute.name)),
-            );
-        }
-    }
-    names
 }
 
 fn written_calls(modules: &[Module]) -> HashSet<Anchor<'_>> {
