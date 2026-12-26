@@ -90,6 +90,8 @@ pub(in crate::survey) struct Sites {
     call_spans: Vec<CallSpan>,
     pub references: Vec<Site<ReferenceData>>,
     attribute_spans: Vec<(usize, String, TextRange)>,
+    /// The members outside the project that written imports name, by call.
+    pub outside: HashMap<FactId, String>,
     pub direct: Vec<DirectCall>,
     pub launches: Vec<ProcessLaunch>,
 }
@@ -168,6 +170,7 @@ impl Sites {
                 .map(|(index, file, span)| (offset + index, file, span)),
         );
         self.references.extend(more.references);
+        self.outside.extend(more.outside);
         self.direct.extend(more.direct);
         self.launches.extend(more.launches);
     }

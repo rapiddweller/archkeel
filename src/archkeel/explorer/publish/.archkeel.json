@@ -68,7 +68,9 @@
         {"type": "StoreSample", "members": ["layer", "phase", "seconds"]},
         {"type": "CollectionGap", "members": ["kind", "subjects", "reason", "evidence", "id", "detail", "part"]},
         {"type": "Location", "members": ["path", "line"]},
-        {"type": "Status", "members": ["FAIL", "UNKNOWN"]}
+        {"type": "Status", "members": ["FAIL", "UNKNOWN"]},
+        {"type": "ProjectRoot", "members": ["config", "of", "path"]},
+        {"type": "ScanOptions", "members": ["system"]}
       ],
       "constants": ["SCAN_PROTOCOL", "STORE_TIMINGS_PROTOCOL"]
     },
@@ -91,7 +93,8 @@
       ],
       "types": ["SnapshotIdentity"],
       "uses": [
-        {"type": "SnapshotContext", "members": ["config_path", "discovery", "system_mode", "identity", "code_key"]}
+        {"type": "SnapshotContext", "members": ["config_path", "discovery", "system_mode", "identity", "code_key"]},
+        {"type": "SnapshotIdentity", "members": ["contract", "revision", "source"]}
       ]
     }
   ]

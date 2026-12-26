@@ -11,7 +11,7 @@ from explorer_support import browser
 from studio_dataset import READY
 from test_explorer_map_browser import published_import_fixture
 
-from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.http.server import StudioServer
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
 
@@ -31,7 +31,7 @@ def test_a_late_evidence_reply_does_not_reach_the_next_selection(
     tmp_path: Path, native_schema: str
 ) -> None:
     snapshot = published_import_fixture(tmp_path, native_schema, model=True)
-    with _ExplorerServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
+    with StudioServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
         try:
             with browser(tmp_path / "profile") as page:

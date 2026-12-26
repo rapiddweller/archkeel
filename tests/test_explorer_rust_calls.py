@@ -29,7 +29,7 @@ def test_checked_rust_call_path(
     commit_tree(repo)
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     monkeypatch.setattr(core_only, "locate_core", lambda: core_binary)
-    serve = core_explorer_http._ExplorerServer.serve_forever
+    serve = core_explorer_http.StudioServer.serve_forever
 
     def probe(server):
         registered = {}
@@ -130,5 +130,5 @@ def test_checked_rust_call_path(
                 server.shutdown()
                 live.result(timeout=5)
 
-    monkeypatch.setattr(core_explorer_http._ExplorerServer, "serve_forever", probe)
+    monkeypatch.setattr(core_explorer_http.StudioServer, "serve_forever", probe)
     assert core_only.run(["explore", str(repo), "--no-open", "--json"]) == 0

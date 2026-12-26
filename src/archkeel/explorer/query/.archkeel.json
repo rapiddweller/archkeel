@@ -88,7 +88,9 @@
       "decided_by": "agent",
       "through": ["reviews.read_engineering_review", "reviews.relationship_review"],
       "types": ["EngineeringPages"],
-      "uses": [{"type": "EngineeringView", "members": ["CATALOG", "FINDINGS"]}]
+      "uses": [{"type": "EngineeringView", "members": ["CATALOG", "FINDINGS"]},
+        {"type": "EngineeringPages", "members": ["atlas"]}
+      ]
     },
     {
       "component": "shell-snapshot",
@@ -96,7 +98,7 @@
       "decided_by": "agent",
       "through": ["identity.unpack_fingerprint", "snapshots.open_snapshot", "snapshots.open_code_store", "snapshots.read_system_map", "snapshots.snapshot_lease"],
       "types": ["SnapshotIdentity"],
-      "uses": [{"type": "Run", "members": ["path"]}, {"type": "FingerprintResult", "members": []}]
+      "uses": [{"type": "Run", "members": ["path", "at"]}, {"type": "FingerprintResult", "members": []}]
     },
     {
       "component": "shell-verification",

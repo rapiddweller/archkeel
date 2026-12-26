@@ -250,7 +250,7 @@ TWICE += "    def clock() -> int:\n        return 2\n\n\ndef show() -> int:\n   
 CALLS = {
     # The call target is the function. The module `app.page.clock` has the same name.
     "shared name": ("X = 1\n", CLASH, ("PASS", "PASS")),
-    "two functions": ("X = 1\n", TWICE, ("UNKNOWN", "PASS")),
+    "two functions": ("X = 1\n", TWICE, ("PASS", "PASS")),
     "module attribute": (
         "import app.store.vault as box\n\n\n"
         "def show(vault: box.Vault) -> int:\n    return vault.code\n",
@@ -268,7 +268,8 @@ CALLS = {
         "from typing import Callable\n\nfrom app.store.vault import Vault as Vault\n\n\n"
         "def run(callback: Callable[[], Vault]) -> int:\n    return callback().code\n",
         "",
-        ("UNKNOWN", "PASS"),
+        # The annotation names `Vault`, and no grant covers `code`.
+        ("FAIL", "FAIL"),
     ),
 }
 

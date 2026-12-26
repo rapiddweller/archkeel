@@ -245,11 +245,16 @@ pub(crate) fn endpoint(table: &mut Symbols, name: &str) -> Vec<String> {
     if !known.is_empty() {
         return known;
     }
+    vec![referenced(table, name)]
+}
+
+/// The entity of a name that no record defines.
+fn referenced(table: &mut Symbols, name: &str) -> String {
     let id = format!("ref:{name}");
     let mut entity = Entity::named(id.clone(), EntityKind::Symbol, name, Vec::new());
     entity.defined = false;
     table.insert(entity, true);
-    vec![id]
+    id
 }
 
 /// True when the record names one candidate and states that its list is complete. An absent
@@ -263,13 +268,17 @@ fn complete(site: &Site<'_>) -> bool {
 fn edge(table: &mut Symbols, site: Site<'_>) -> Option<ResolutionKind> {
     let mut targets: Vec<String> = Vec::new();
     for name in site.names {
-        for id in endpoint(table, name) {
-            // Nobody can call a module, but a function can have its name.
-            let module = site.kind == RelationshipKind::Calls
-                && table
-                    .get(&id)
-                    .is_some_and(|entity| entity.kind == EntityKind::Module);
-            if !module && !targets.contains(&id) {
+        let mut ids = endpoint(table, name);
+        if site.kind == RelationshipKind::Calls {
+            // Nobody can call a module, but a function can have its name, also without a record.
+            let module = |entity: &Entity| entity.kind == EntityKind::Module;
+            ids.retain(|id| !table.get(id).is_some_and(module));
+            if ids.is_empty() {
+                ids.push(referenced(table, name));
+            }
+        }
+        for id in ids {
+            if !targets.contains(&id) {
                 targets.push(id);
             }
         }

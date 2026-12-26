@@ -38,7 +38,9 @@
       "decided_by": "agent",
       "through": ["contract.run_edit", "project.python_requirement"],
       "types": ["CoreError"],
-      "uses": [{"type": "Cause", "members": ["EXISTS", "STALE"]}],
+      "uses": [{"type": "Cause", "members": ["EXISTS", "STALE"]},
+        {"type": "EditResult", "members": ["files", "message", "revision"]}
+      ],
       "constants": ["CONTRACT_FILE", "INITIAL_REVISION", "SCAN_CONFIG"]
     },
     {

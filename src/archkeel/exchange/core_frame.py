@@ -119,7 +119,7 @@ _WINDOWS_ACCEPTED: Final = "windows_accepted"
 
 
 @dataclass(frozen=True, slots=True)
-class _RuleVerdict:
+class RuleVerdict:
     """The kind and the status of one rule row."""
 
     kind: str
@@ -144,7 +144,7 @@ class CoreFrame:
     engine: str
     status: Status
     scope: str
-    rules: Mapping[str, _RuleVerdict]
+    rules: Mapping[str, RuleVerdict]
     violations: Mapping[str, int]
     explained: Mapping[str, str]
     beyond: Mapping[str, str]
@@ -192,7 +192,7 @@ class _Origin(StrEnum):
 def _check_verification(
     frame: Mapping[str, object],
     status: Status,
-    rules: Mapping[str, _RuleVerdict],
+    rules: Mapping[str, RuleVerdict],
     explain: Explain | None,
 ) -> None:
     """Check both wire projections of the same native publication."""
@@ -227,7 +227,7 @@ def _check_verification(
     rows = published.get("rules")
     if not isinstance(rows, list):
         raise CoreError("the verification result has no rule rows")
-    projected: dict[str, _RuleVerdict] = {}
+    projected: dict[str, RuleVerdict] = {}
     for value in rows:
         row = as_object(value, "verification.rules")
         rule = as_text(row.get("id"), "verification.rules.id")
@@ -236,7 +236,7 @@ def _check_verification(
         origin = _word(_Origin, row.get("origin"), "verification.rules.origin")
         if (origin is _Origin.BUILT_IN) != (rule in builtins):
             raise CoreError(f"the verification rule origin differs for {rule}")
-        projected[rule] = _RuleVerdict(
+        projected[rule] = RuleVerdict(
             as_text(row.get("kind"), "verification.rules.kind"),
             _word(Status, row.get("status"), "verification.rules.status"),
         )
@@ -272,18 +272,18 @@ def _check_verification(
         raise CoreError("the verification result has UNKNOWN evidence for a passing verdict")
 
 
-def _rules(frame: Mapping[str, object]) -> dict[str, _RuleVerdict]:
-    rules: dict[str, _RuleVerdict] = {}
+def _rules(frame: Mapping[str, object]) -> dict[str, RuleVerdict]:
+    rules: dict[str, RuleVerdict] = {}
     for rule, pair in as_object(frame["rules"], "rules").items():
         if not isinstance(pair, list) or len(pair) != 2:
             raise CoreError(f"the core frame rule {rule} is not a kind and a status")
         kind = as_text(pair[0], f"rules.{rule}")
-        rules[rule] = _RuleVerdict(kind, _word(RuleStatus, pair[1], f"rules.{rule}"))
+        rules[rule] = RuleVerdict(kind, _word(RuleStatus, pair[1], f"rules.{rule}"))
     return rules
 
 
 def _explained(
-    rules: Mapping[str, _RuleVerdict], violations: Mapping[str, int], explained: Mapping[str, str]
+    rules: Mapping[str, RuleVerdict], violations: Mapping[str, int], explained: Mapping[str, str]
 ) -> None:
     """Each status has its explaining row and each row its rule (AD-361 point 5)."""
     for rule in (*violations, *explained):

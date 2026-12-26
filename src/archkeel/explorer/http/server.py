@@ -100,7 +100,9 @@ def run_rescan(state: _ExplorerState, *, collect_compiler_facts: bool = False) -
             return state.run_rescan(collect_compiler_facts=collect_compiler_facts).stem
 
 
-class _ExplorerServer(ThreadingHTTPServer):
+class StudioServer(ThreadingHTTPServer):
+    """The local Studio server. Its session stays private to the transport."""
+
     # A browser loads the Studio module graph in parallel.
     request_queue_size = 64
 
@@ -137,6 +139,27 @@ class _ExplorerServer(ThreadingHTTPServer):
     def snapshot(self) -> Path:
         return self._state.snapshot
 
+    def publish(self, snapshot: Path) -> None:
+        """Serve the first snapshot."""
+        self._state.snapshot = snapshot
+
+    def answer_callers(self, callers: ReadCallers) -> None:
+        """Answer caller queries from this code index."""
+        self._state.callers = callers
+
+    def start(
+        self,
+        lease: ExitStack,
+        initialize: Callable[[ExitStack, SnapshotSession], None],
+        report: Callable[[str], None],
+    ) -> None:
+        """Prepare the first snapshot while the server already answers."""
+        self._state.start(lease, lambda attempt: initialize(attempt, self._state), report)
+
+    def unavailable(self) -> bool:
+        """True when no snapshot can be served."""
+        return self._state.unavailable() is not None
+
     def set_rescan(
         self,
         publish: Callable[[], tuple[Path, Sequence[Run]]],
@@ -156,13 +179,13 @@ def open_server(
     assets_dir: Path | None = None,
     reasons: dict[Path, str] | None = None,
     token: str | None = None,
-) -> _ExplorerServer:
-    """Create the local loopback HTTP server without exposing the private server class."""
-    return _ExplorerServer(path, root, port, confirm, fingerprint, core, assets_dir, reasons, token)
+) -> StudioServer:
+    """Create the local loopback HTTP server."""
+    return StudioServer(path, root, port, confirm, fingerprint, core, assets_dir, reasons, token)
 
 
 class _Browse(BaseHTTPRequestHandler):
-    server: _ExplorerServer
+    server: StudioServer
 
     def setup(self) -> None:
         self.request.settimeout(5)

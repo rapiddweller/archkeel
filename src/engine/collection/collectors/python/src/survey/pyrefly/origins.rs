@@ -4,7 +4,7 @@
 
 //! What the source writes for each value: annotations, assignments, class checks and returns.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use ruff_python_ast::helpers::any_over_expr;
 use ruff_python_ast::visitor::{self, Visitor};
@@ -156,9 +156,11 @@ pub(super) struct Value<'i>(pub(super) Vec<(Symbol<'i>, bool)>);
 #[derive(Default)]
 pub(super) struct Type<'i> {
     pub(super) classes: Vec<Symbol<'i>>,
+    /// The types of a union that are no class for Pyrefly.
+    names: Vec<Symbol<'i>>,
     /// A union has more than one type besides `None`.
     pub(super) several: bool,
-    /// A union has a type that is no class for Pyrefly.
+    /// A type of a union has no symbol, or is no class and no proven alias.
     pub(super) unresolved: bool,
 }
 
@@ -177,9 +179,11 @@ impl Types<'_, '_> {
                 _ => part,
             };
             types += 1;
-            let class = self.places.named(name).is_some_and(Symbol::is_class);
             let nested = part.is_bin_op_expr() || self.places.names_union(name);
-            self.found.unresolved |= !class && !nested;
+            let named = self.places.named(name);
+            self.found.unresolved |= named.is_none() && !nested;
+            let open = named.filter(|symbol| !symbol.is_class() && !nested);
+            self.found.names.extend(open);
         }
         self.found.several |= types > 1;
     }
@@ -219,9 +223,36 @@ pub(super) struct Origin<'i> {
     pub(super) value: Option<Value<'i>>,
     /// Each written value, class check and `return`.
     pub(super) sources: Vec<Source<'i>>,
+    /// The type that an annotated assignment gives to its name, for `Row: TypeAlias = ...`.
+    alias: Option<Type<'i>>,
 }
 
 pub(super) type Origins<'i> = HashMap<Symbol<'i>, Origin<'i>>;
+
+/// Put the types of each alias that FACTS prove into the written types that name it.
+pub(super) fn follow_aliases(origins: &mut Origins<'_>, proven: &HashSet<&str>) {
+    let mut aliases = HashMap::new();
+    for (symbol, origin) in origins.iter_mut().filter(|(_, row)| row.writes == 1) {
+        let name = symbol.qualified_name();
+        let known = name.is_some_and(|name| proven.contains(name.as_str()));
+        let alias = origin.alias.take().filter(|_| known);
+        aliases.extend(alias.map(|alias| (*symbol, alias)));
+    }
+    let declared = origins.values_mut().filter_map(|row| row.declared.as_mut());
+    for written in declared {
+        let mut index = 0;
+        while let Some(symbol) = written.classes.get(index) {
+            index += 1;
+            if let Some(alias) = aliases.get(symbol) {
+                written.several |= alias.several;
+                written.unresolved |= alias.unresolved;
+                written.classes.extend(&alias.classes);
+                written.names.extend(&alias.names);
+            }
+        }
+        written.unresolved |= written.names.iter().any(|name| !aliases.contains_key(name));
+    }
+}
 
 pub(super) struct Writes<'p, 'i> {
     pub(super) places: &'p Places<'i>,
@@ -320,6 +351,13 @@ impl<'a> Visitor<'a> for Writes<'_, '_> {
                     target => target.range(),
                 };
                 self.declare(name, self.places.written_type(&node.annotation));
+                if let (Some(value), Some(symbol)) = (&node.value, self.places.at(name)) {
+                    let mut alias = self.places.written_type(value);
+                    // Pyrefly gives another alias in this value no name.
+                    let mut parts = alias.classes.iter();
+                    alias.unresolved |= parts.any(|part| part.qualified_name().is_none());
+                    self.origins.entry(symbol).or_default().alias = Some(alias);
+                }
             }
             Stmt::For(node) => self.give(&node.target, &node.iter),
             Stmt::Return(node) => {

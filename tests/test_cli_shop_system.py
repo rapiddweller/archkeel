@@ -50,8 +50,23 @@ def _the_own_state_window(frame: dict[str, Any]) -> None:
 TYPE_ONLY = "    from shop.store.sqlite import Connection\n"
 
 
+# AD-748: these fields have a record, and the contract does not grant them.
+UNGRANTED = {
+    ("shop.app.orders", "shop.store.sqlite:uses:Connection.path"),
+    ("shop.render.text", "shop.model.entities:uses:Order.lines"),
+}
+
+
 def _rows(frame: dict[str, Any]) -> dict[str, str]:
     return {rule: row[1] for rule, row in frame["rules"].items()}
+
+
+def _new_finding(frame: dict[str, Any]) -> dict[str, Any]:
+    """The one `REQUIRES-COMPLETE` finding beside the two reads of the clean system."""
+    rows = {(row["source"], row["target"]): row for row in frame["details"]["REQUIRES-COMPLETE"]}
+    assert UNGRANTED < rows.keys()
+    [added] = rows.keys() - UNGRANTED
+    return rows[added]
 
 
 def _plant(release_core: Path, *edits: dict[str, str]) -> dict[str, Any]:
@@ -80,8 +95,13 @@ def test_the_clean_system_holds_only_what_the_instrument_cannot_decide(release_c
     result = _plant(release_core)
     frame = result["frame"]
     rows = _rows(frame)
-    assert {rule: status for rule, status in rows.items() if status != "UNKNOWN"} == WINDOW
-    assert frame["details"].keys() == WINDOW.keys()
+    assert {rule: status for rule, status in rows.items() if status != "UNKNOWN"} == {
+        **WINDOW,
+        "REQUIRES-COMPLETE": "FAIL",
+    }
+    assert frame["details"].keys() == {*WINDOW, "REQUIRES-COMPLETE"}
+    found = frame["details"]["REQUIRES-COMPLETE"]
+    assert {(row["source"], row["target"]) for row in found} == UNGRANTED
     assert set(frame["excluded_sources"]) == {
         path.relative_to(SHOP).as_posix() for path in (SHOP / "tests").rglob("*.py")
     }
@@ -132,7 +152,6 @@ def test_the_clean_system_holds_only_what_the_instrument_cannot_decide(release_c
         reasons = _hold_reasons(frame, rule)
         assert any(cause in reason for reason in reasons), reasons
     assert "not measured" not in json.dumps(frame["explained"])
-    assert frame["unknown_kinds"]["REQUIRES-COMPLETE"] == "scope_incomplete"
     assert (result["status"], result["exit_code"]) == ("FAIL", 1)  # the window FAILs
 
 
@@ -180,7 +199,7 @@ def test_type_only_import_is_covered_while_unresolved_accesses_hold(release_core
     assert not any("member reads of the" in r for r in reasons), reasons
     hold = "unresolved member reference cannot verify grant.uses"
     assert any(hold in r for r in reasons), reasons
-    assert rows["REQUIRES-COMPLETE"] == "UNKNOWN"
+    assert rows["REQUIRES-COMPLETE"] == "FAIL"
     assert rows == _rows(baseline)
 
 
@@ -211,7 +230,7 @@ def test_an_undeclared_import_is_excluded_from_tests_and_fails_in_production(
     result = _plant(release_core, {"path": path, "append": import_money})
     frame = result["frame"]
     assert _rows(frame) == {**baseline, "DEP-CLI-NO-MODEL": "FAIL", "REQUIRES-COMPLETE": "FAIL"}
-    [finding] = frame["details"]["REQUIRES-COMPLETE"]
+    finding = _new_finding(frame)
     assert (finding["source"], finding["target"], finding["cause"]) == (
         "shop.cli.main",
         "shop.model.entities",
@@ -235,6 +254,7 @@ def test_the_shop_cannot_import_its_tests(release_core: Path) -> None:
     assert {rule: status for rule, status in rows.items() if status != "UNKNOWN"} == {
         **WINDOW,
         "EXTERNAL-COMPLETE": "FAIL",
+        "REQUIRES-COMPLETE": "FAIL",
     }
     [finding] = frame["details"]["EXTERNAL-COMPLETE"]
     assert (finding["source"], finding["target"], finding["cause"]) == (
@@ -274,7 +294,7 @@ def test_an_import_into_production_internals_keeps_all_findings(release_core: Pa
         ("INTERFACE-BOUNDARY", "missing provider publication"),
         ("REQUIRES-COMPLETE", "undeclared component dependency"),
     ):
-        [finding] = details[rule]
+        [finding] = [_new_finding(frame)] if rule == "REQUIRES-COMPLETE" else details[rule]
         assert (finding["source"], finding["target"], finding["cause"]) == (
             "shop.model.entities",
             "shop.store.codec",

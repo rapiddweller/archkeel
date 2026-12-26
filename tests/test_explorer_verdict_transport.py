@@ -21,7 +21,7 @@ from archkeel.cli import core_explorer, core_only
 from archkeel.cli.core_arguments import OutputMode, parse
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.exchange.scan import discovery_reason
-from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.http.server import StudioServer
 from archkeel.explorer.mcp import server as explorer_mcp
 from archkeel.explorer.publish import prepare as publisher
 from archkeel.explorer.publish.current_store import check_store_identity
@@ -65,7 +65,7 @@ def test_source_marks_only_lines_with_omitted_bytes(
 
     explorer_mcp._query_tools(Server(), path, tmp_path)
     assert registered["source"]("ref", start=1, limit=4) == answer
-    with _ExplorerServer(path, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
+    with StudioServer(path, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
         try:
             client = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
@@ -129,7 +129,7 @@ def test_published_windows_keep_rejection_origin_and_evidence(
 
         explorer_mcp._verdict_tools(Server(), path, root)
         assert registered["windows"]("service", limit=50) == answer
-        with _ExplorerServer(path, root, 0) as server, ThreadPoolExecutor() as pool:
+        with StudioServer(path, root, 0) as server, ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
             try:
                 client = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
@@ -186,7 +186,7 @@ def test_real_findings_match_shared_mcp_and_http_queries(broken: Scan) -> None:
     explorer_mcp._verdict_tools(Server(), broken.snapshot, broken.root)
     assert registered["findings"](rule) == answer
     with (
-        _ExplorerServer(broken.snapshot, broken.root, 0) as server,
+        StudioServer(broken.snapshot, broken.root, 0) as server,
         ThreadPoolExecutor() as pool,
     ):
         running = pool.submit(server.serve_forever)
@@ -243,7 +243,7 @@ def test_real_cycle_component_filter_matches_mcp_and_http(broken: Scan, endpoint
 
     explorer_mcp._verdict_tools(Server(), broken.snapshot, broken.root)
     with (
-        _ExplorerServer(broken.snapshot, broken.root, 0) as server,
+        StudioServer(broken.snapshot, broken.root, 0) as server,
         ThreadPoolExecutor() as pool,
     ):
         running = pool.submit(server.serve_forever)
@@ -297,7 +297,7 @@ def test_real_parse_gap_keeps_subjects_and_detail_in_mcp_and_http(
         explorer_mcp._verdict_tools(Server(), scan.snapshot, scan.root)
         assert registered["unknowns"](gap["kind"]) == answer
         with (
-            _ExplorerServer(scan.snapshot, scan.root, 0) as server,
+            StudioServer(scan.snapshot, scan.root, 0) as server,
             ThreadPoolExecutor() as pool,
         ):
             running = pool.submit(server.serve_forever)

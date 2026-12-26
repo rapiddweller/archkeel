@@ -594,7 +594,11 @@ type SiteRows = Vec<(String, Status, Vec<String>)>;
 
 /// The calls and the attribute reads of one module after Verification.
 fn collect_module_sites(source: &str) -> (SiteRows, SiteRows) {
-    let tree = Tree::new(&[("src/app/__init__.py", ""), ("src/app/user.py", source)]);
+    collect_sites(&[("src/app/__init__.py", ""), ("src/app/user.py", source)])
+}
+
+fn collect_sites(files: &[(&str, &str)]) -> (SiteRows, SiteRows) {
+    let tree = Tree::new(files);
     let mut prepared = Prepared::of(&request(&tree.path())).unwrap();
     prepared.verification = true;
     let found = survey(&prepared).unwrap();
@@ -761,4 +765,61 @@ class Sub(One):
     // A type that is not resolved names no member, so the read stays open.
     let missing = "from absent import Missing\ndef f(s: One | Missing): return s.size\n";
     assert_eq!(targets(missing), (Status::PartiallyResolved, String::new()));
+    let open = (Status::PartiallyResolved, String::new());
+    let unknown = (Status::Unresolved, String::new());
+    let alias = "from typing import TypeAlias\n";
+    for (row, expected) in [
+        ("Row: TypeAlias = One", &one),
+        ("Row: TypeAlias = One | Two", &both),
+        ("Row: TypeAlias = One\nRow = Two", &open),
+        ("if other:\n    Row: TypeAlias = One", &open),
+        ("Row: TypeAlias = One | list[\"Row\"]", &open),
+        // Pyrefly names no member, so the receiver type is unknown.
+        ("Row: TypeAlias = Missing", &unknown),
+        ("Base: TypeAlias = One | Two\nRow: TypeAlias = Base", &open),
+        // A plain assignment has no alias fact.
+        ("Row = One", &open),
+    ] {
+        let body = format!("{alias}{row}\ndef f(s: Row | None): return s and s.size\n");
+        assert_eq!(&targets(&body), expected, "{row}");
+    }
+    let nested = "Base: TypeAlias = One | Two\nRow: TypeAlias = list[Base]\n";
+    let nested = format!("{alias}{nested}def f(s: Row | None): return s and s[0].size\n");
+    assert_eq!(targets(&nested), open);
+    let types = format!("{head}{alias}Row: TypeAlias = One | Two\n");
+    let user = "from app.types import Row\ndef f(s: Row | None): return s and s.size\n";
+    let found = collect_sites(&[("src/app/types.py", &types), ("src/app/user.py", user)]);
+    let read = found.1.into_iter().find(|row| row.0 == "s.size").unwrap();
+    assert_eq!(read.2, ["app.types.One.size", "app.types.Two.size"]);
+    let whole = format!("{alias}Row: TypeAlias = One | Two\ndef f(s: Row): return s.size\n");
+    assert_eq!(targets(&whole), both);
+}
+
+#[test]
+fn a_call_that_pyrefly_skips_takes_the_name_of_its_plain_import() {
+    let status = |files: &[(&str, &str)]| {
+        let rows = verified(files);
+        let row = rows.into_iter().find(|row| row.0.ends_with("run"));
+        row.unwrap().1
+    };
+    let call = "def go():\n    if sys.platform == \"win32\": subprocess.run([])\n";
+    let user = |head: &str| format!("import sys\n{head}\n{call}");
+    let one = |head: &str| status(&[("src/app/user.py", &user(head))]);
+    assert_eq!(one("import subprocess"), None);
+    let open = Some("run".to_owned());
+    for head in [
+        "import subprocess\nsubprocess = other",
+        "try: import subprocess\nexcept ImportError: subprocess = None",
+        "from absent import *\nimport subprocess",
+    ] {
+        assert_eq!(one(head), open, "{head}");
+    }
+    let parameter = user("import subprocess").replace("go()", "go(subprocess)");
+    assert_eq!(status(&[("src/app/user.py", &parameter)]), open);
+    let own = user("from app import subprocess");
+    let files = [
+        ("src/app/user.py", own.as_str()),
+        ("src/app/subprocess.py", "def run(x): ...\n"),
+    ];
+    assert_eq!(status(&files), open);
 }

@@ -31,7 +31,7 @@ from archkeel.cli.core_arguments import OutputMode, parse
 from archkeel.exchange.core_frame import CoreError
 from archkeel.exchange.core_json import CoreRefused
 from archkeel.exchange.scan import discovery_reason
-from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.http.server import StudioServer
 from archkeel.explorer.publish import prepare as publisher
 from archkeel.explorer.publish.current_store import check_store_identity
 
@@ -83,7 +83,7 @@ def test_the_view_shows_a_fail_beside_an_unknown_and_goes_historical(
     files = _plants()
     files[ENTITIES] = files[ENTITIES] + EVAL_LINE
     with _scan(release_core, tmp_path / "cache", files) as scan:
-        server = _ExplorerServer(
+        server = StudioServer(
             scan.snapshot, scan.root, 0, fingerprint=scan.fingerprint, core=lambda: release_core
         )
         with server, ThreadPoolExecutor() as pool, browser(tmp_path / "profile") as page:
@@ -170,7 +170,7 @@ def test_a_failed_rescan_leaves_the_old_snapshot_historical_and_never_current(
         with pytest.raises((CoreError, CoreRefused)):
             publisher._prepare_snapshot(project, binary, observed=False)
         assert sorted(cache.rglob("*.sqlite3")) == before, "a refused scan publishes no snapshot"
-        server = _ExplorerServer(scan.snapshot, scan.root, 0, fingerprint=scan.fingerprint)
+        server = StudioServer(scan.snapshot, scan.root, 0, fingerprint=scan.fingerprint)
         with server, ThreadPoolExecutor() as pool, browser(tmp_path / "profile") as page:
             running = pool.submit(server.serve_forever)
             try:
@@ -200,7 +200,7 @@ def test_an_unknown_run_never_shows_a_pass_and_names_what_is_missing(
     # A module that cannot be read: every rule is undecided, none passes and none fails.
     project_root = _clean_project(tmp_path / "p", "def broken(:\n")
     with _explore_scan(release_core, tmp_path / "cache", project_root) as scan:
-        server = _ExplorerServer(scan.snapshot, scan.root, 0, fingerprint=scan.fingerprint)
+        server = StudioServer(scan.snapshot, scan.root, 0, fingerprint=scan.fingerprint)
         with server, ThreadPoolExecutor() as pool, browser(tmp_path / "profile") as page:
             running = pool.submit(server.serve_forever)
             try:
@@ -280,7 +280,7 @@ def _explore_scan(core: Path, cache: Path, root: Path) -> Iterator[Scan]:
 
 def _open_rules(scan: Scan, tmp_path: Path) -> list[dict]:
     """The rules list of the panel: id, verdict, rationale text and premise lines of each item."""
-    server = _ExplorerServer(scan.snapshot, scan.root, 0, fingerprint=scan.fingerprint)
+    server = StudioServer(scan.snapshot, scan.root, 0, fingerprint=scan.fingerprint)
     with server, ThreadPoolExecutor() as pool, browser(tmp_path / "profile") as page:
         running = pool.submit(server.serve_forever)
         try:

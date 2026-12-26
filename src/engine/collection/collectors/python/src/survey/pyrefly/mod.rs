@@ -48,6 +48,8 @@ struct Target {
     open: bool,
     /// A written type of the receiver is not resolved, so no member is named.
     unresolved: bool,
+    /// The site calls the value that a property returns. The analyzer names only the property.
+    property: bool,
 }
 
 impl Target {
@@ -79,9 +81,17 @@ impl Links {
     /// Replace the written targets of calls and attributes by those of Pyrefly.
     pub(super) fn verify(&self, sites: &mut Sites) {
         let mut witnessed = HashSet::new();
+        let outside = std::mem::take(&mut sites.outside);
         for (file, site) in sites.calls_mut() {
             if site.data.open_name.is_some() && self.decide(file, site) {
                 witnessed.insert(site.id.clone());
+            }
+            // Pyrefly skips the branches of other platforms. The written import names the member.
+            let skipped = !self.targets.contains_key(&site.id) && self.covered.contains(file);
+            if let Some(name) = outside.get(&site.id).filter(|_| skipped) {
+                site.data.open_name = None;
+                site.data.status = Status::Decided;
+                site.data.reason = Some(format!("the written import names {name}"));
             }
         }
         sites.direct.retain(|(site, _, _)| witnessed.contains(site));
@@ -103,7 +113,7 @@ impl Links {
         (call.status, call.reason) = self.state(target, file);
         let confirmed = target.is_some_and(|t| !written.is_empty() && t.names == written);
         if let Some(target) = target {
-            if confirmed || !(target.foreign || target.open) {
+            if confirmed || !(target.foreign || target.open || target.property) {
                 call.open_name = None;
             }
             call.targets.clone_from(&target.names);
@@ -131,6 +141,11 @@ impl Links {
             if target.names.is_empty() {
                 return (Status::Decided, None);
             }
+            if target.property {
+                let why = "the call runs the value of a property; call a method instead";
+                let status = Status::of_candidates(target.names.len(), false);
+                return (status, Some(why.to_owned()));
+            }
             let names = target.names.join(" or ");
             let status = Status::of_candidates(target.names.len(), true);
             return (status, Some(format!("Pyrefly links it to {names}")));
@@ -144,6 +159,14 @@ impl Links {
         let why = self.failure.as_deref();
         let why = why.unwrap_or("Pyrefly did not cover this file");
         (Status::PartiallyResolved, Some(why.to_owned()))
+    }
+
+    fn mark_properties(&mut self, calls: &CallIndex<'_>, properties: &HashSet<String>) {
+        for call in calls.by_callee.values().flatten() {
+            if let Some(target) = self.targets.get_mut(&call.id) {
+                target.property = target.names.iter().any(|name| properties.contains(name));
+            }
+        }
     }
 
     fn sort(&mut self) {
@@ -217,7 +240,7 @@ pub(super) fn collect<'a>(
     pending: Result<Run, String>,
     modules: &'a [Module],
     calls: &CallIndex<'_>,
-    symbols: impl Iterator<Item = &'a Record<SymbolFact>>,
+    symbols: impl Iterator<Item = &'a Record<SymbolFact>> + Clone,
     written: &WrittenBindings<'_>,
     coverage: &mut Coverage,
 ) -> Links {
@@ -236,6 +259,8 @@ pub(super) fn collect<'a>(
     let written_calls = written_calls(modules);
     let documents = selected_documents(&index, modules, &written_calls, coverage);
     let limits = &mut coverage.source_call_limitations;
+    let aliases = proven_aliases(symbols.clone());
+    let properties = properties(symbols.clone());
     let declarations = declarations(modules, symbols);
     let targets = last_anchors(&documents, &declarations);
     let mut unrecorded = Vec::new();
@@ -295,7 +320,7 @@ pub(super) fn collect<'a>(
             }
         }
     }
-    for (key, member) in receivers::open_members(&documents, &external) {
+    for (key, member) in receivers::open_members(&documents, &aliases, &external) {
         let call = calls.by_callee.get(&key).copied().flatten();
         let sites = call.map(|site| &site.id).into_iter();
         for site in sites.chain(attributes.get(&key).map(|row| &row.id)) {
@@ -304,6 +329,7 @@ pub(super) fn collect<'a>(
             }
         }
     }
+    links.mark_properties(calls, &properties);
     links.sort();
     unrecorded.sort_unstable();
     unrecorded.dedup();
@@ -316,6 +342,29 @@ pub(super) fn collect<'a>(
     limits.sort_unstable();
     limits.dedup();
     links
+}
+
+fn properties<'a>(symbols: impl Iterator<Item = &'a Record<SymbolFact>>) -> HashSet<String> {
+    let mut found = HashSet::new();
+    for row in symbols {
+        if let SymbolFact::Class(class) = row.payload() {
+            let members = class.attribute_declarations.iter();
+            let read = members.filter(|member| member.decorators.is_some());
+            found.extend(read.map(|member| format!("{}.{}", class.qualified_name, member.name)));
+        }
+    }
+    found
+}
+
+/// The names that one plain `TypeAlias` assignment binds, each with resolved operands.
+fn proven_aliases<'a>(symbols: impl Iterator<Item = &'a Record<SymbolFact>>) -> HashSet<&'a str> {
+    let names = symbols.filter_map(|row| match row.payload() {
+        SymbolFact::TypeAlias(data) if data.alias_gap.is_none() => {
+            row.payload().fields().qualified_name
+        }
+        _ => None,
+    });
+    names.collect()
 }
 
 fn written_calls(modules: &[Module]) -> HashSet<Anchor<'_>> {

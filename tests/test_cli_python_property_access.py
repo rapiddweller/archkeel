@@ -167,6 +167,14 @@ SUBCLASS = "class Sub(Session):\n    @property\n    def create_tables(self): ret
         ),
         # The written type is `Session`. A subclass that replaces it at run time holds no rule.
         ("def read(s: Session): return s.create_tables", "PASS", "PASS"),
+        (
+            "from typing import TypeAlias\nRow: TypeAlias = Session\n"
+            "def read(s: Row | None): return s and s.create_tables",
+            "PASS",
+            "PASS",
+        ),
+        # The property is granted, but nobody knows the value that the call runs.
+        ("def read(s: Session): return s.create_tables()", "UNKNOWN", "PASS"),
         # The written type names the subclass, and no grant covers its member.
         ("def read(s: Session | Sub): return s.create_tables", "UNKNOWN", "UNKNOWN"),
         ("def read(s: Sub): return s.create_tables", "FAIL", "FAIL"),
@@ -228,6 +236,13 @@ HIDDEN = PROVIDER + "class Hidden:\n    @property\n    def create_tables(self): 
         "def read(c, a: Session, b: Hidden): return make(c, a, b).create_tables",
         "class Sub(Session):\n    @property\n    def create_tables(self): return 4\n"
         "def read(s: Hidden | Sub): return s.create_tables",
+        "from typing import TypeAlias\nRow: TypeAlias = Session | Hidden\n"
+        "def read(s: Row | None): return s and s.create_tables",
+        "from typing import TypeAlias\nRow: TypeAlias = Session | Hidden\n"
+        "def read(s: Row): return s.create_tables",
+        "Row = Session | Hidden\ndef read(s: Row | None): return s and s.create_tables",
+        "from typing import TypeAlias\nRow: TypeAlias = Session\nRow = Hidden\n"
+        "def read(s: Row | None): return s and s.create_tables",
     ],
 )
 @pytest.mark.parametrize("static", [False, True], ids=["default", "static_structure"])

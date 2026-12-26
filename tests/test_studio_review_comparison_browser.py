@@ -16,7 +16,7 @@ from explorer_support import Browser, browser
 from studio_dataset import READY
 from test_explorer_review_query import node, scan_repo
 
-from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.http.server import StudioServer
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
 
@@ -194,7 +194,7 @@ def test_studio_review_comparison_addressable_context_and_resizable_panel(
     root = tmp_path / "repo"
     write_review_repo(root)
     snap, fp = scan_repo(root, tmp_path / "cache", release_core, monkeypatch)
-    server = _ExplorerServer(snap, root, 0, fingerprint=fp, core=lambda: release_core)
+    server = StudioServer(snap, root, 0, fingerprint=fp, core=lambda: release_core)
     with (
         server,
         ThreadPoolExecutor() as pool,

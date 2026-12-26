@@ -19,7 +19,10 @@
       "rationale": "Use the checked project root identity; architect approved shell components, December 2026. Stop the core process of a background code index build when the connection closes (AD-4463).",
       "decided_by": "agent",
       "through": ["process.cancel_on_shutdown"],
-      "types": ["ProjectRoot"]
+      "types": ["ProjectRoot"],
+      "uses": [
+        {"type": "ProjectRoot", "members": ["of", "path"]}
+      ]
     },
     {
       "component": "shell-publish",
@@ -73,7 +76,12 @@
         "inspection.search_code"
       ],
       "types": ["CallQuery", "ChangedLines", "DefinitionQuery", "DependencyImpact", "FileChange", "GraphQuery", "ImpactSnapshot", "SourcePath"],
-      "uses": [{"type": "ImpactMode", "members": ["BRANCH", "DEPENDENCY", "LOCAL", "MR", "VERSION"]}]
+      "uses": [{"type": "ImpactMode", "members": ["BRANCH", "DEPENDENCY", "LOCAL", "MR", "VERSION"]},
+        {"type": "DependencyImpact", "members": ["after_provenance", "before_provenance"]},
+        {"type": "FileChange", "members": ["after_path", "after_ranges", "before_path", "before_ranges", "status"]},
+        {"type": "ImpactSnapshot", "members": ["after_root", "before_root", "changes"]},
+        {"type": "SourcePath", "members": ["path", "repository"]}
+      ]
     }
   ]
 }

@@ -209,6 +209,7 @@
       ]
     },
     {"kind": "opaque", "name": "RequestMismatch", "binding": "archkeel.exchange.core_json:RequestMismatch"},
+    {"kind": "opaque", "name": "RuleVerdict", "binding": "archkeel.exchange.core_frame:RuleVerdict"},
     {"kind": "opaque", "name": "RevisionUnavailable", "binding": "archkeel.exchange.core_contract:RevisionUnavailable"},
     {
       "kind": "enumeration",

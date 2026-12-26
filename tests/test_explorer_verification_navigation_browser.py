@@ -16,12 +16,12 @@ from studio_dataset import READY
 from test_explorer_verdict import _plants, _scan
 from test_explorer_verification_view_browser import PANEL
 
-from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.http.server import StudioServer
 
 
 @contextmanager
 def _explorer_page(scan: Any, profile: Path) -> Iterator[Any]:
-    server = _ExplorerServer(scan.snapshot, scan.root, 0, fingerprint=scan.fingerprint)
+    server = StudioServer(scan.snapshot, scan.root, 0, fingerprint=scan.fingerprint)
     with server, ThreadPoolExecutor() as pool, browser(profile) as page:
         running = pool.submit(server.serve_forever)
         try:

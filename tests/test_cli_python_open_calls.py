@@ -98,3 +98,30 @@ def test_a_class_called_through_an_attribute_keeps_its_import_finding(
     )
     files = {**LINKED, "src/app/client.py": client}
     assert _forbid(release_core, project(tmp_path, files))[0] == "FAIL"
+
+
+RUNNER = {**BASE, "src/app/service.py": "def run(command): pass\n"}
+WINDOWS = "def stop():\n    if sys.platform == 'win32': subprocess.run([])\n"
+
+
+@pytest.mark.parametrize(
+    ("head", "body", "expected"),
+    [
+        ("import subprocess", WINDOWS, "PASS"),
+        ("import subprocess\nsubprocess = other", WINDOWS, "UNKNOWN"),
+        (
+            "try: import subprocess\nexcept ImportError: subprocess = None",
+            WINDOWS,
+            "UNKNOWN",
+        ),
+        ("import subprocess", WINDOWS.replace("stop()", "stop(subprocess)"), "UNKNOWN"),
+        ("from app import service as subprocess", WINDOWS, "FAIL"),
+    ],
+)
+def test_a_call_in_a_skipped_branch_takes_the_name_of_its_import(
+    release_core: Path, tmp_path: Path, head: str, body: str, expected: str
+) -> None:
+    """Pyrefly gives no target in a branch of another platform."""
+    source = f"import sys\n{head}\n{body}"
+    root = project(tmp_path, {**RUNNER, "src/app/client.py": source})
+    assert _forbid(release_core, root)[0] == expected

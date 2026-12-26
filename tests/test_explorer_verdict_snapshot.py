@@ -21,7 +21,7 @@ from test_explorer_verdict import ENTITIES, SHOP, _honest_with_test_file, _plant
 
 from archkeel.cli import core_only
 from archkeel.exchange.core_binding import ProjectRoot
-from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.http.server import StudioServer
 from archkeel.explorer.mcp import server as explorer_mcp
 from archkeel.explorer.publish import current_store
 from archkeel.explorer.publish import prepare as publisher
@@ -97,7 +97,7 @@ def test_mutated_snapshot_never_verifies_and_explore_scans_again(
 
         explorer_mcp._verdict_tools(Server(), tampered_copy, root, lambda: current)
         assert registered["verify"]()["exit_code"] != 0
-        with _ExplorerServer(tampered_copy, root, 0, fingerprint=lambda: current) as server:
+        with StudioServer(tampered_copy, root, 0, fingerprint=lambda: current) as server:
             with ThreadPoolExecutor() as pool:
                 running = pool.submit(server.serve_forever)
                 try:

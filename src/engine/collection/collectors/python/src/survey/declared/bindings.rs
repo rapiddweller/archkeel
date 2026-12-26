@@ -215,6 +215,18 @@ impl<'a> Context<'a> {
         }
     }
 
+    /// The member outside the project that `path` names through its sole import.
+    pub(super) fn outside(&self, path: &str, module: &str) -> Option<String> {
+        let (head, tail) = path
+            .split_once('.')
+            .map_or((path, None), |(head, tail)| (head, Some(tail)));
+        match (self.module_bindings.get(module)?.get(head)?, tail) {
+            (ModuleBinding::ExternalModule(owner), Some(tail)) => Some(format!("{owner}.{tail}")),
+            (ModuleBinding::ExternalSymbol(target), None) => Some(target.clone()),
+            _ => None,
+        }
+    }
+
     pub(in crate::survey) fn resolve(
         &self,
         name: &str,

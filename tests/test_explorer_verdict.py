@@ -370,7 +370,7 @@ def test_repository_text_is_marked_untrusted_and_cut(
     assert registered["findings"]()["rationales"] == findings["rationales"]
     assert registered["unknowns"](kind="scope")["items"] == unknowns["items"]
 
-    with core_explorer_http._ExplorerServer(scan.snapshot, tmp_path, 0) as server:
+    with core_explorer_http.StudioServer(scan.snapshot, tmp_path, 0) as server:
         with ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
             try:

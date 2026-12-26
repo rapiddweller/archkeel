@@ -451,6 +451,15 @@ fn a_call_target_is_the_function_and_not_the_module_with_its_name() {
     let name = "app.page.clock".to_owned();
     let mut table = Symbols::default();
     let module = known(&mut table, &name, EntityKind::Module);
+    // A function without a record: the target is the name, not the module.
+    let names = std::slice::from_ref(&name);
+    assert!(resolved_call(&mut table, names, 1, false));
+    assert_eq!(
+        table.edges.pop().unwrap().target.as_deref(),
+        Some("ref:app.page.clock")
+    );
+    let mut table = Symbols::default();
+    known(&mut table, &name, EntityKind::Module);
     let mut function = Entity::named("first".into(), EntityKind::Function, &name, Vec::new());
     function.defined = true;
     table.push(function);

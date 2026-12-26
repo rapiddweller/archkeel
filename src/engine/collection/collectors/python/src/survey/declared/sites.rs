@@ -96,6 +96,10 @@ pub(crate) fn site_records(
                     .direct
                     .extend(reading.direct_call(name.id.as_str(), &record.id));
             }
+            let outside = reading.outside(&call.func).filter(|_| !dead);
+            sites
+                .outside
+                .extend(outside.map(|name| (record.id.clone(), name)));
             sites.record_call(&module.rel, call, record, *dead);
         }
         if source.is_some() {
@@ -181,6 +185,16 @@ impl Reading<'_> {
         let target = shown.then(|| self.context.alias_operand(&name, self.module).ok())??;
         let symbol = self.context.symbols.get(&target)?;
         Some((target, symbol))
+    }
+
+    /// The member outside the project that the written import of a callee names.
+    fn outside(&self, callee: &Expr) -> Option<String> {
+        let name = qualified_name(callee)?;
+        let head = name.split('.').next()?;
+        let shown = !self.hidden.contains(head);
+        shown
+            .then(|| self.context.outside(&name, self.module))
+            .flatten()
     }
 
     fn identity(&self) -> (&str, &str) {

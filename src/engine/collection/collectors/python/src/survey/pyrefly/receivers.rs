@@ -14,7 +14,7 @@ use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::Expr;
 use ruff_text_size::Ranged;
 
-use super::origins::{Origin, Origins, Places, Source, Value, Writes};
+use super::origins::{follow_aliases, Origin, Origins, Places, Source, Value, Writes};
 use super::scip::{Anchor, Document, Symbol};
 use crate::module::Module;
 use crate::survey::declared::found::place;
@@ -44,6 +44,7 @@ pub(super) enum OpenMember {
 /// The names of the member reads and calls without a certain receiver.
 pub(super) fn open_members<'a, 'i>(
     documents: &Documents<'a, 'i>,
+    aliases: &HashSet<&str>,
     external: &HashSet<Symbol<'i>>,
 ) -> HashMap<Anchor<'a>, OpenMember> {
     let mut origins = Origins::default();
@@ -58,6 +59,7 @@ pub(super) fn open_members<'a, 'i>(
         };
         writes.visit_body(&module.tree.body);
     }
+    follow_aliases(&mut origins, aliases);
     let mut members = Members {
         origins: &origins,
         external,

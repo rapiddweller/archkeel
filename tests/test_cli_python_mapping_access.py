@@ -108,7 +108,7 @@ def test_second_view_keeps_the_unwritten_grant(release_core: Path, tmp_path: Pat
         ("a = [v.__dict__ for v in m.values()]\n    a[0]['create_tables'] = other", "UNKNOWN"),
         ("other(m)", "UNKNOWN"),
         ("for v in m.values(): other(v)", "UNKNOWN"),
-        ("def change(): m[0] = other\n    change()", "UNKNOWN"),
+        ("def change(): m[0] = other\n    change()", "PASS"),
         ("m.update({0: other})", "PASS"),
         ("alias = m\n    alias.setdefault(0, other)", "PASS"),
     ],
