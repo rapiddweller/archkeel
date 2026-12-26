@@ -449,69 +449,64 @@ fn typescript_structural_symbols_without_symbol_sites_holds_unknown_for_grant_us
     }
 }
 
+/// Give one reference a definition id of another scope, so that Model refuses the table.
+fn push_contradiction(reply: &mut Reply) {
+    push_ref_edge(reply, "REF-refused", None, Status::Unresolved);
+    let records = reply
+        .facts
+        .sections
+        .iter_mut()
+        .find_map(|section| match section {
+            Section::References(records) => records.last_mut(),
+            _ => None,
+        });
+    let Some(ReferenceFact::Reference(data)) = records.map(|record| &mut record.data) else {
+        panic!("the reply has the reference");
+    };
+    data.source_definition_id = Nullable::Value(FactId::new("SYM-Order"));
+}
+
 /// AD-4555: an `opaque` type without a grant with `uses`, and a required grant without a seen use.
 #[test]
 fn a_missing_table_holds_a_restriction_and_a_required_grant() {
-    let requested = Needs::from_reasons([Need::SignatureConformity]);
-    let nothing = Needs::from_reasons([]);
-    let refuse = |reply: &mut Reply| {
-        push_ref_edge(reply, "REF-refused", None, Status::Unresolved);
-        for section in &mut reply.facts.sections {
-            if let Section::References(list) = section {
-                for record in list.iter_mut() {
-                    if let ReferenceFact::Reference(data) = &mut record.data {
-                        data.source_definition_id = Nullable::Value(FactId::new("SYM-Order"));
-                    }
-                }
-            }
-        }
+    let requested = || Needs::from_reasons([Need::SignatureConformity]);
+    let nothing = || Needs::from_reasons([]);
+    let read = |reply: &mut Reply| {
+        let member = Some("app.provider.Token.raw");
+        push_ref_edge(reply, "REF-raw", member, Status::Resolved);
     };
-    let grant = |required: bool| {
-        let mut grant = json!({
-            "component": "provider", "rationale": "Ping it.", "through": ["api"]
-        });
-        if required {
-            grant["obligation"] = json!("required");
-        }
-        json!([grant])
-    };
-    for required in [false, true] {
-        // A read of the opaque member is a violation. A required grant without a use is one too.
-        for (needs, refused, expected, cause) in [
-            (&requested, false, "FAIL", ""),
-            (
-                &requested,
-                true,
-                "UNKNOWN",
-                "the symbol facts are not consistent",
-            ),
-            (
-                &nothing,
-                false,
-                "UNKNOWN",
-                "did not request the symbol table",
-            ),
-        ] {
-            let out = evaluate_with(
-                needs,
-                (Profile::Python, false),
-                grant(required),
-                |_| {},
-                |reply| {
-                    push_python_provider_symbols(reply);
-                    if !required {
-                        let member = Some("app.provider.Token.raw");
-                        push_ref_edge(reply, "REF-raw", member, Status::Resolved);
-                    }
-                    if refused {
-                        refuse(reply);
-                    }
-                },
-            );
+    let unused = |_: &mut Reply| {};
+    let keep = |_: &mut Reply| {};
+    let refused = "the symbol facts are not consistent";
+    let grant = json!({"component": "provider", "rationale": "Ping it.", "through": ["api"]});
+    let mut required = grant.clone();
+    required["obligation"] = json!("required");
+    // A read of the opaque member is a violation. A required grant without a use is one too.
+    type Step<'a> = &'a dyn Fn(&mut Reply);
+    let consumers: [(Value, Step<'_>); 2] = [(grant, &read), (required, &unused)];
+    let tables: [(Needs, Step<'_>, &str, &str); 3] = [
+        (requested(), &keep, "FAIL", ""),
+        (requested(), &push_contradiction, "UNKNOWN", refused),
+        (
+            nothing(),
+            &keep,
+            "UNKNOWN",
+            "did not request the symbol table",
+        ),
+    ];
+    for (grant, uses) in &consumers {
+        for (needs, change, expected, cause) in &tables {
+            let build = |reply: &mut Reply| {
+                push_python_provider_symbols(reply);
+                uses(reply);
+                change(reply);
+            };
+            let profile = (Profile::Python, false);
+            let out = evaluate_with(needs, profile, json!([grant]), |_| {}, build);
             let (status, reason) = verdict(&out, "REQ");
-            assert_eq!(status, expected, "{required} {cause} {reason:?}");
             let why = reason.map_or_else(String::new, |why| why.to_string());
-            assert!(why.contains(cause), "{required} {why}");
+            assert_eq!(&status, expected, "{grant} {why}");
+            assert!(why.contains(cause), "{grant} {why}");
         }
     }
 }
