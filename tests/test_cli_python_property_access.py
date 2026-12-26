@@ -171,6 +171,11 @@ HIDDEN = PROVIDER + "class Hidden:\n    @property\n    def create_tables(self): 
         "from absent import Missing\ndef make() -> Session | Missing: ...\n"
         "def read(): return make().create_tables",
         "def read(s: 'Session | Missing'): return s.create_tables",
+        "def read(s: Hidden | Session): return s.create_tables",
+        "class Own:\n    def create_tables(self): pass\ndef read(s: Hidden | Own): return s.create_tables",
+        "def read(s: Session, other: Hidden): return (s or other).create_tables",
+        "def read(s: Session, other: Hidden): return max(s, other).create_tables",
+        "def read(o):\n    if isinstance(o, (Session, Hidden)):\n        return o.create_tables",
     ],
 )
 def test_written_type_without_a_grant_never_passes(

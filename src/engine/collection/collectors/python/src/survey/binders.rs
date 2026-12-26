@@ -311,7 +311,7 @@ pub(crate) trait Bind<'a>: Visitor<'a> {
 /// Count the name of an except handler and walk the handler.
 pub(crate) fn bind_handler<'a, V: Bind<'a>>(visitor: &mut V, handler: &'a ExceptHandler) {
     if let Some(name) = handler_name(handler) {
-        visitor.bind_name(name);
+        visitor.bind_name(name.as_str());
     }
     visitor::walk_except_handler(visitor, handler);
 }
@@ -334,9 +334,9 @@ pub(crate) fn declared(stmt: &Stmt) -> &[Identifier] {
 }
 
 /// The name that `except ... as name` binds.
-pub(super) fn handler_name(handler: &ExceptHandler) -> Option<&str> {
+pub(super) fn handler_name(handler: &ExceptHandler) -> Option<&Identifier> {
     let ExceptHandler::ExceptHandler(node) = handler;
-    node.name.as_ref().map(Identifier::as_str)
+    node.name.as_ref()
 }
 
 /// The name that a capture, a star or a mapping rest pattern binds.

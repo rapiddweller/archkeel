@@ -44,7 +44,7 @@ struct Target {
     undeclared: bool,
     /// A scanned target is in another module than the site.
     foreign: bool,
-    /// The receiver can hold a value of another type.
+    /// The receiver has no certain type, so another class can declare the member.
     open: bool,
 }
 
@@ -92,7 +92,7 @@ impl Links {
         (call.status, call.reason) = self.state(target, call.source_file.as_deref());
         let confirmed = target.is_some_and(|t| !written.is_empty() && t.names == written);
         if let Some(target) = target {
-            if confirmed || !target.foreign {
+            if confirmed || !(target.foreign || target.open) {
                 call.open_name = None;
             }
             call.targets.clone_from(&target.names);
@@ -107,14 +107,14 @@ impl Links {
 
     fn state(&self, target: Option<&Target>, file: Option<&str>) -> (Status, Option<String>) {
         if let Some(target) = target {
+            if target.open {
+                let why = "another class can declare this member; write one type for the value";
+                return (Status::PartiallyResolved, Some(why.to_owned()));
+            }
             if target.names.is_empty() {
                 return (Status::Decided, None);
             }
             let names = target.names.join(" or ");
-            if target.open {
-                let why = format!("the receiver of {names} can hold a value of another type");
-                return (Status::PartiallyResolved, Some(why));
-            }
             let status = Status::of_candidates(target.names.len(), !target.undeclared);
             return (status, Some(format!("Pyrefly links it to {names}")));
         }
@@ -286,7 +286,7 @@ pub(super) fn collect<'a>(
             }
         }
     }
-    for key in receivers::open_members(&documents) {
+    for key in receivers::open_members(&documents, &external) {
         let call = calls.by_callee.get(&key).copied().flatten();
         let sites = call.map(Record::fact_id).into_iter();
         for site in sites.chain(attributes.get(&key).map(|row| row.fact_id())) {

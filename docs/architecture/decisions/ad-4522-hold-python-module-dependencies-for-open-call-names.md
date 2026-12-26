@@ -23,9 +23,12 @@ or `setattr`. Code can also hand an object to unknown code. Neither holds the ru
 states nothing about run time ([AD-4107](ad-4107-govern-structural-boundaries.md)). A read of a
 declared member without a grant gives FAIL. A member without a target stays UNKNOWN.
 
-Pyrefly keeps the declared type in two cases where the value can have another type. A variable with a
-declared type gets a second value (`s = other`), or a type of a union is not resolved
-(`Session | Missing`). There the member stays UNKNOWN, also behind an alias, a loop or a call.
+The SCIP index names one class for a member, also when the value can have several types: a union, a
+second value (`s = other`), `a or b`, `max(a, b)` or `isinstance(x, (A, B))`. So a named member counts
+only in two cases. The receiver has one written type, or no other class of the project declares a member
+with that name. Else the member stays UNKNOWN. A union with a type that is not resolved
+(`Session | Missing`) also stays UNKNOWN. The report of Pyrefly with all types needs a second run, so the
+collector does not use it.
 
 **Missing evidence.** If Pyrefly is missing, fails or gives no document for a file, the calls of that
 file stay open. The reason names the cause. A failed resolver never gives PASS to a call.
