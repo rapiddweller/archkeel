@@ -450,7 +450,7 @@ fn a_path_names_the_module_that_it_writes_and_no_module_between_reexports() {
                 "crates/app/src/hidden.rs",
                 "pub struct Thing;\npub struct Deep;\npub fn own() {}\n",
             ),
-            ("crates/app/src/outer.rs", "pub mod inner { pub fn f() {} }\n"),
+            ("crates/app/src/outer.rs", "pub use crate::facade::*;\npub mod inner { pub fn f() {} }\n"),
             (
                 "crates/base/Cargo.toml",
                 "[package]\nname = \"base\"\nedition = \"2021\"\n",
@@ -481,6 +481,27 @@ fn a_path_names_the_module_that_it_writes_and_no_module_between_reexports() {
         ),
         ("fn f(_: base::facade::Thing) {}\n", BASE),
         ("use base::facade::*;\nfn f(_: Thing) {}\n", BASE),
+        (
+            "use crate::facade::Thing;\nfn f() { let _ = Thing::new; }\n",
+            FACADE,
+        ),
+        (
+            "use crate::facade::*;\nfn f() { let _ = Thing::new; }\n",
+            FACADE,
+        ),
+        (
+            "use base::facade::*;\nfn f() { let _ = Thing::new; }\n",
+            BASE,
+        ),
+        // Two globs: `outer` re-exports `facade`.
+        (
+            "use crate::outer::*;\nfn f() { let _ = Thing::new; }\n",
+            &["ns.app.outer"],
+        ),
+        (
+            "use crate::facade::*;\nfn f() { web::own() }\n",
+            &["ns.app.facade", "ns.app.hub"],
+        ),
         (
             "fn f() { base::facade::web::own() }\n",
             &["ns.base.facade", "ns.base.hidden"],

@@ -241,7 +241,7 @@ impl Builder {
                     {
                         let rest = reference.names.get(1..).unwrap_or(&[]);
                         let written = index.written_below(&root.module, rest);
-                        self.written_module(index, frame.module, reference, written, &module);
+                        self.written_module(index, frame.module, reference, written, Some(&module));
                     }
                     let glob = matches!(reference.via, crate::scan::Via::Glob { .. });
                     (

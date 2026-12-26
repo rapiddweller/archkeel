@@ -434,14 +434,21 @@ impl Index<'_> {
                 let Some(target) = self.frames.get(edge.module.as_str()) else {
                     return glob_unknown(&names[0], "the module of the glob is not in the walk");
                 };
-                match self.bare(
-                    target,
-                    names,
-                    (edge.lexical.as_str(), true),
-                    (hops + 1, reach),
-                    true,
-                ) {
+                let at = (edge.lexical.as_str(), true);
+                let bare = |names: &[String]| self.bare(target, names, at, (hops + 1, reach), true);
+                let is_module = |found: &Outcome| matches!(found, Outcome::Edge(end) if end.symbol.as_deref().is_none_or(str::is_empty));
+                match bare(names) {
                     Outcome::None => self.glob_none(&edge, names, (hops, reach)),
+                    // An item that the module re-exports: the path names that module (AD-772).
+                    found @ Outcome::Edge(_)
+                        if !is_module(&found)
+                            && !is_module(&bare(&[names[0].clone(), String::new()])) =>
+                    {
+                        Outcome::Edge(Edge {
+                            symbol: Some(names[0].clone()),
+                            ..edge
+                        })
+                    }
                     found => found,
                 }
             }

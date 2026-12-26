@@ -41,8 +41,8 @@ impl Builder {
         let written = glob.as_ref().unwrap_or(reference);
         let found = index.resolve(frame, written);
         let end = match &found {
-            Outcome::Edge(edge) => Some(edge.module.as_str()),
-            Outcome::Crate(_) => Some(""),
+            Outcome::Edge(edge) => Some(Some(edge.module.as_str())),
+            Outcome::Crate(_) => Some(None),
             Outcome::None | Outcome::Unknown(_) => None,
         };
         if let Some(end) = end {
@@ -69,26 +69,26 @@ impl Builder {
                         }
                     }
                 }
-                self.module_import(index, module, reference, &edge);
+                self.module_import(index, module, reference, &edge, false);
                 None
             }
         }
     }
 
     /// The edge to the module that the path writes, when a re-export or an import there takes the
-    /// path on to the module or crate `end`. The modules between them are no direct use.
+    /// path on to the module `end`, or to an outside crate (`None`). The modules between them are no direct use.
     pub(crate) fn written_module(
         &mut self,
         index: &Index<'_>,
         module: &Module,
         reference: &Reference,
         written: Outcome,
-        end: &str,
+        end: Option<&str>,
     ) {
         let Outcome::Edge(edge) = written else {
             return;
         };
-        if edge.module == end {
+        if Some(edge.module.as_str()) == end {
             return;
         }
         let path = Reference {
@@ -97,7 +97,7 @@ impl Builder {
         };
         // One written path is one outcome.
         let ended = self.ended;
-        self.module_import(index, module, &path, &edge);
+        self.module_import(index, module, &path, &edge, true);
         self.ended = ended;
     }
 
@@ -113,6 +113,7 @@ impl Builder {
         module: &Module,
         reference: &Reference,
         edge: &Edge,
+        end_recorded: bool,
     ) {
         let Some(target_rel) = index.rel(&edge.module) else {
             return;
@@ -147,7 +148,8 @@ impl Builder {
         let local = Target::local(identity.as_str(), edge.module.as_str(), target_rel);
         self.targets.push(local);
         let named = names::named(index, edge, &reference.via);
-        let external = named.external_package();
+        // The end of the path has its own record, so its origin is no open question here.
+        let external = named.external_package().filter(|_| !end_recorded);
         if let Some(package) = external {
             self.external_origin(&module.module, &evidence, package);
         }

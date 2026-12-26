@@ -190,15 +190,16 @@ fn parent_private_workspace_crate_use_resolves_super_to_workspace_crate() {
     assert_eq!(
         edges,
         [
-            (
-                "local".to_owned(),
-                "ns.base_crate".to_owned(),
-                "Shape::new".to_owned()
-            ),
+            // `use super::Shape;` writes the parent module.
             (
                 "local".to_owned(),
                 "ns.app".to_owned(),
                 "super::Shape".to_owned()
+            ),
+            (
+                "local".to_owned(),
+                "ns.base_crate".to_owned(),
+                "Shape::new".to_owned()
             ),
             (
                 "local".to_owned(),
