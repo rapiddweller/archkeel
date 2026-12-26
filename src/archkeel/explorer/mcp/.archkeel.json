@@ -46,7 +46,7 @@
         "process.installed_version",
         "process.locate_core",
         "process.pip_install_command",
-        "scan.use_discovery"
+        "scan.discovery_reason"
       ],
       "types": ["CoreError", "CoreRefused", "EditInput", "ProjectRoot", "RevisionUnavailable", "ScanOptions"],
       "constants": ["AUTHORIZATION", "INITIAL_REVISION", "INSTALL_COMMAND", "OUTCOME_TABLE"]

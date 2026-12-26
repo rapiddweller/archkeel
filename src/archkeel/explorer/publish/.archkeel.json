@@ -60,7 +60,7 @@
         "process.exchange",
         "process.locate_core",
         "process.observe_store_timings",
-        "scan.use_discovery"
+        "scan.discovery_reason"
       ],
       "types": ["CoreError", "CoreFrame", "NoSingleProject", "ProjectRoot", "ScanOptions"],
       "uses": [

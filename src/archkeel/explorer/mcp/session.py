@@ -428,7 +428,7 @@ def _live_session(
 ) -> tuple[_Session, Path, Callable[[], FingerprintResult]]:
     from ...exchange.core_binary import locate_core
     from ...exchange.core_binding import ProjectRoot
-    from ...exchange.scan import ScanOptions, use_discovery
+    from ...exchange.scan import ScanOptions, discovery_reason
     from ..publish.prepare import prepare_live
 
     project = ProjectRoot.of(root, config)
@@ -437,7 +437,7 @@ def _live_session(
     verified = _Mode.LIVE_SYSTEM if system else _Mode.LIVE_PART
     active = _ActiveSession(
         None,
-        mode=_Mode.DISCOVERY if use_discovery(project, options) else verified,
+        mode=_Mode.DISCOVERY if discovery_reason(project, options) else verified,
         config=project.config,
         binary=binary,
         verifies=not discovery,

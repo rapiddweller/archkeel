@@ -37,7 +37,7 @@
         "project.python_requirement",
         "project.resolve_root",
         "scan.exchange_scan",
-        "scan.use_discovery"
+        "scan.discovery_reason"
       ],
       "types": [
         "CoreBinaryNotFound",

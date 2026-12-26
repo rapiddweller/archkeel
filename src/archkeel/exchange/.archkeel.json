@@ -20,7 +20,7 @@
       "id": "scan",
       "operations": [
         {"name": "exchange_scan", "binding": "archkeel.exchange.scan:exchange_scan"},
-        {"name": "use_discovery", "binding": "archkeel.exchange.scan:use_discovery"}
+        {"name": "discovery_reason", "binding": "archkeel.exchange.scan:discovery_reason"}
       ]
     },
     {

@@ -30,7 +30,7 @@ from archkeel.cli import core_explorer, core_only
 from archkeel.cli.core_arguments import OutputMode, parse
 from archkeel.exchange.core_frame import CoreError
 from archkeel.exchange.core_json import CoreRefused
-from archkeel.exchange.scan import use_discovery
+from archkeel.exchange.scan import discovery_reason
 from archkeel.explorer.http.server import _ExplorerServer
 from archkeel.explorer.publish import prepare as publisher
 from archkeel.explorer.publish.current_store import check_store_identity
@@ -261,7 +261,9 @@ def _explore_scan(core: Path, cache: Path, root: Path) -> Iterator[Scan]:
         patch.setattr(core_explorer, "launch", lambda *args: launched.append(args) or 0)
         core_only._explore(parse(["explore", "--root", str(root), "--no-open"]), OutputMode.TEXT)
         _, _, found, binary, scan = launched[0]
-        path, _ = publisher._prepare_snapshot(found, binary, observed=use_discovery(found, scan))
+        path, _ = publisher._prepare_snapshot(
+            found, binary, observed=discovery_reason(found, scan) is not None
+        )
         yield Scan(
             root.resolve(),
             path,
@@ -271,7 +273,7 @@ def _explore_scan(core: Path, cache: Path, root: Path) -> Iterator[Scan]:
                 else s.identity()
             ),
             lambda later: publisher._prepare_snapshot(
-                found, binary, observed=use_discovery(found, scan), lease=later
+                found, binary, observed=discovery_reason(found, scan) is not None, lease=later
             ),
         )
 

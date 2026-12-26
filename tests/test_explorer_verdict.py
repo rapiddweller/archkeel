@@ -25,7 +25,7 @@ from test_explorer_identity import _store
 
 from archkeel.cli import core_explorer, core_only
 from archkeel.cli.core_arguments import OutputMode, parse
-from archkeel.exchange.scan import use_discovery
+from archkeel.exchange.scan import discovery_reason
 from archkeel.explorer.http import server as core_explorer_http
 from archkeel.explorer.mcp import server as explorer_mcp
 from archkeel.explorer.publish import prepare as publisher
@@ -95,7 +95,7 @@ def _scan(core: Path, cache: Path, files: dict[str, str]) -> Iterator[Scan]:
         core_only._explore(options, OutputMode.TEXT)
         _, _, project, binary, scan = launched[0]
         path, _ = publisher._prepare_snapshot(
-            project, binary, observed=use_discovery(project, scan)
+            project, binary, observed=discovery_reason(project, scan) is not None
         )
 
         def probe() -> SnapshotIdentity | None:
@@ -478,7 +478,7 @@ def _view(core: Path, cache: Path, root: Path) -> Scan:
         core_only._explore(options, OutputMode.TEXT)
         _, _, project, binary, scan = launched[0]
         path, _ = publisher._prepare_snapshot(
-            project, binary, observed=use_discovery(project, scan)
+            project, binary, observed=discovery_reason(project, scan) is not None
         )
     return Scan(root.resolve(), path)
 
