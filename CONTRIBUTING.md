@@ -118,7 +118,7 @@ includes the UML TypeScript compiler check. It also runs `make self-check`. It r
 and the package check on Linux/Python 3.12.
 Full and Release call the same reusable jobs (`_tests.yml`, `_wheels.yml`) with the same time
 limits (#3024). A release tag runs them before package build and publication. Use `make ci BASE=origin/main` locally for the complete gate.
-Jobs run on pinned images (`ubuntu-24.04`, `ubuntu-24.04-arm`, `windows-2025`, `macos-15`,
+Jobs run on pinned images (`ubuntu-24.04`, `ubuntu-24.04-arm`, `macos-15`,
 `macos-15-intel`). The Linux wheel jobs use manylinux and musllinux images pinned by digest. A move
 to a new image is a deliberate change. The PR needs the local gate; CI and the nightly Release run on `main` check the image after the merge.
 
@@ -180,8 +180,7 @@ after the merge. Name a new test file so that an area pattern matches it.
 `fixtures/matrix.json` states the intent of each run (PASS, FAIL or UNKNOWN) and the issue that blocks it when the core
 differs; it holds no observed count. A test fails when the core gives another status than the intent without a named
 blocker (AD-1261). Studio is the one interactive view of a result; the standalone HTML report and its gallery are gone.
-The Windows wheel job builds and checks the wheel. It also runs the disk-root Rust tests and
-`tests/test_cli_windows_root.py` through the release core. It does not run the full shell suite.
+No workflow runs on Windows in 5.0. Windows comes back with 5.1 (#2923).
 
 ## Rust documentation and helpers
 

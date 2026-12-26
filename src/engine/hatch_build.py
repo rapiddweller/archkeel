@@ -66,7 +66,7 @@ PYREFLY_WHEELS = {
 # The minimum macOS of a binary is the default deployment target of Rust for its architecture.
 MACOS = {"x86_64": "10.12", "arm64": "11.0"}
 LINUX = re.compile(r"(manylinux_\d+_\d+_(?:x86_64|aarch64)|musllinux_\d+_\d+_x86_64)")
-SUPPORTED = "macOS x86_64 and arm64, manylinux x86_64 and aarch64, musllinux x86_64, win_amd64"
+SUPPORTED = "macOS x86_64 and arm64, manylinux x86_64 and aarch64, and musllinux x86_64"
 NO_CORE = (
     f"A wheel of archkeel must carry the core binary {BINARY}, and this build has none. "
     "Install the prebuilt wheel instead: "
@@ -87,6 +87,14 @@ INSTALLED = {
     Path("src/studio"): Path("node_modules/json-schema-to-typescript/package.json"),
     Path("tools/browser-runtime"): Path("node_modules/typescript/lib/typescript.js"),
 }
+
+
+def refuse_windows() -> None:
+    """Stop a build on Windows: 5.0 has no Windows wheel. The code for it stays for 5.1."""
+    if sys.platform == "win32":
+        raise ValueError(
+            "ArchKeel 5.0 has no Windows build. Use WSL, or install `archkeel==4.0.1`."
+        )
 
 
 def _wheel_platform(platform: str) -> str | None:
@@ -476,6 +484,7 @@ def get_build_hook() -> type:
             if version != "editable":
                 request = os.environ.get(REQUEST, "")
                 try:
+                    refuse_windows()
                     if request:
                         ensure_studio_assets(Path(self.root))
                     bundle(Path(self.root), self.metadata.version, request, build_data)
