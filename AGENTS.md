@@ -170,6 +170,11 @@ For Q20, distinguish truncated results (`delivered < total` or `truncated: true`
   production lines in `src/engine/collection` needs `Scout: #<issue>` on a commit; the local pre-push
   hook checks this. The independent reviewer reads that issue first.
   ArchKeel owns architecture semantics; an independent tool is an oracle, never a second source of truth.
+- **Never rebuild a language.** ArchKeel contains no own copy of the parser checks, name
+  resolution, type inference, macro expansion, source printer or run-time model of a
+  language, and no own HTML parser. Use the parser and the resolver that others maintain.
+  If the tool does not know something, report a gap or a known limit. Parity with a
+  deleted program is no reason to keep code.
 - Measure first, guess never. A guess is an UNKNOWN, never a PASS. The core decides a verdict, not the agent.
 - Written dependencies, runtime choices and missing evidence are different facts. Retain all sites. Do not infer independence from a missing target.
   Replace a proven input with an opaque one: the result must not get stronger.
