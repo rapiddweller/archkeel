@@ -161,8 +161,9 @@ fn is_parent(parent: &str, child: &str) -> bool {
             .is_some_and(|rest| rest.starts_with('/'))
 }
 
-/// `_NAMESPACE`: an ASCII dotted namespace.
-pub(crate) fn namespace(scan: &Table, allow_empty: bool) -> Result<String, Refused> {
+/// `_NAMESPACE`: an ASCII dotted namespace, or empty. Facts refuses an empty one for a language that
+/// needs a namespace (AD-4469).
+pub(crate) fn namespace(scan: &Table) -> Result<String, Refused> {
     let message = "scan.namespace must be an ASCII dotted namespace";
     let Some(Value::String(text)) = scan.get("namespace") else {
         return Err(invalid(message));
@@ -174,7 +175,7 @@ pub(crate) fn namespace(scan: &Table, allow_empty: bool) -> Result<String, Refus
             .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
             && characters.all(|next| next.is_ascii_alphanumeric() || next == '_')
     };
-    if (allow_empty && text.is_empty()) || text.split('.').all(part) {
+    if text.is_empty() || text.split('.').all(part) {
         Ok(text.clone())
     } else {
         Err(invalid(message))

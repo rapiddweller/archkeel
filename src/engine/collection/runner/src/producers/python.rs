@@ -197,9 +197,8 @@ pub(crate) fn target_version(scan: &Table, profile: Profile) -> Result<Option<St
     }
 }
 
-/// Only Python may describe import roots without a namespace.
 pub(crate) fn import_scope(scan: &Table, profile: Profile) -> Result<(String, bool), Refused> {
-    let namespace = namespace(scan, profile == Profile::Python)?;
+    let namespace = namespace(scan)?;
     let ambiguous = flag(
         scan,
         "import_roots_ambiguous",

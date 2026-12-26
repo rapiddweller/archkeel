@@ -349,6 +349,14 @@ impl Request {
     /// Check the request, settings included.
     pub fn validate(&self) -> Result<(), String> {
         self.check()?;
+        let language = self.resolver.language();
+        // The one rule for an empty namespace: Python import roots and JVM source sets (AD-4469).
+        if self.scope.namespace.is_empty() && !language.open_namespace() {
+            return Err(format!(
+                "The namespace is empty. {} needs the name of its top package, such as `shop`.",
+                language.display_name()
+            ));
+        }
         let python = matches!(self.resolver, Resolver::Python(_));
         match (python, self.protocol_version.is_python()) {
             (true, false) => return Err("the Python resolver requires protocol 19.0.0".into()),
@@ -389,7 +397,7 @@ impl Scope {
         if self.exclude_test_sources.is_some() != version.has_test_scope() {
             return Err("scope fields mismatch".to_owned());
         }
-        if !self.namespace.is_empty() || !version.is_python() {
+        if !self.namespace.is_empty() {
             text(&self.namespace, "scope.namespace")?;
             if !self.namespace.split('.').all(is_identifier) {
                 return Err("scope.namespace must be a dotted namespace".to_owned());

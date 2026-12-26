@@ -150,3 +150,22 @@ fn direct_import_coverage_needs_both_sections_a_live_reply_and_unchanged_sources
         .reason
         .contains("src/Order.java differs from its digest"));
 }
+
+#[test]
+fn the_scan_settings_pass_an_empty_namespace_on_and_still_refuse_a_malformed_one() {
+    // AD-4469: only the request check in Facts decides which language needs a namespace.
+    for (text, accepted) in [
+        ("namespace = ''", true),
+        ("namespace = 'shop.orders'", true),
+        ("namespace = '1shop'", false),
+    ] {
+        let scan: toml::Table = toml::from_str(text).unwrap();
+        for profile in Profile::ALL {
+            assert_eq!(
+                super::python::import_scope(&scan, *profile).is_ok(),
+                accepted,
+                "{text} {profile:?}"
+            );
+        }
+    }
+}
