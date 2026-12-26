@@ -120,11 +120,12 @@ pub(crate) fn route(index: &Index<'_>, at: &str, name: &str) -> Route {
     }
 }
 
-/// Whether the name is defined in the file, so the route ends there (AD-608, AD-614). No `use`
-/// A written definition stays local unless a written import can bind its name.
+/// Whether the file declares the name and no written import can bind it, so the route ends there
+/// (AD-608, AD-614). A name that a macro gives is not declared: its route stays open.
 fn defined_here(frame: &Frame<'_>, name: &str) -> bool {
     let scan = &frame.module.scan;
-    frame.bound(name).is_empty()
+    scan.counts.contains_key(name)
+        && frame.bound(name).is_empty()
         && frame.globs().next().is_none()
         && scan.extern_crates.is_empty()
         && scan.self_aliases.is_empty()

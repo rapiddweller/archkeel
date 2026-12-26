@@ -384,15 +384,16 @@ fn missing_conditional_and_shadowed_super_targets_stay_non_passing() {
         )]
     );
 
-    // Parent has macro that may fill + child references `Missing::foo`: stays Unknown gap
+    // A macro of the parent may give the name: the path still names the parent.
     let macro_super = [
         ("src/lib.rs", "mod child;\nunknown_macro!();\n"),
         ("src/child.rs", "fn f() {\n    super::Missing::foo();\n}\n"),
     ];
-    assert!(matches!(
-        resolve_path(&macro_super, "ns.app.child", "super::Missing::foo"),
-        Outcome::Unknown(_)
-    ));
+    let found = resolve_path(&macro_super, "ns.app.child", "super::Missing::foo");
+    assert!(
+        matches!(&found, Outcome::Edge(edge) if edge.module == "ns.app"),
+        "{found:?}"
+    );
 
     // Above crate root: stays Unknown gap
     let root_super = [("src/lib.rs", "use super::Missing;\n")];

@@ -127,7 +127,7 @@ fn a_forbidden_edge_behind_a_local_name_a_glob_and_a_path_module_is_still_an_edg
 }
 
 #[test]
-fn a_macro_call_is_an_edge_to_the_module_of_the_macro_and_to_the_modules_of_its_body() {
+fn a_macro_body_is_an_edge_of_its_own_module_and_a_call_names_the_macro() {
     let files = [
         (
             "crates/app/src/lib.rs",
@@ -142,50 +142,23 @@ fn a_macro_call_is_an_edge_to_the_module_of_the_macro_and_to_the_modules_of_its_
     ];
     let found = module_edges(&files);
     let pairs: Vec<(&str, &str)> = found.iter().map(|r| (r.1.as_str(), r.2.as_str())).collect();
-    assert_eq!(
-        pairs,
-        [
-            ("ns.app.user", "ns.app.macros"),
-            ("ns.app.user", "ns.app.util"),
-            ("ns.app.macros", "ns.app.util"),
-        ]
-    );
-    // The edge of the definition is a template: only the call has the path as an import.
-    let kinds: Vec<&str> = found.iter().map(|r| r.0).collect();
-    assert_eq!(kinds, ["import", "import", "macro_body"]);
-}
-
-#[test]
-fn a_macro_called_inside_a_macro_body_gives_the_edges_of_both_bodies_to_the_caller() {
-    let files = [
-        (
-            "crates/app/src/lib.rs",
-            "mod macros;\nmod user;\nmod one;\nmod two;\n",
-        ),
-        (
-            "crates/app/src/macros.rs",
-            "macro_rules! outer { () => { $crate::one::f(); inner!() }; }\n\
-             macro_rules! inner { () => { $crate::two::g() }; }",
-        ),
-        ("crates/app/src/one.rs", "pub fn f() {}"),
-        ("crates/app/src/two.rs", "pub fn g() {}"),
-        ("crates/app/src/user.rs", "fn t() { outer!(); }"),
-    ];
-    let found = module_edges(&files);
-    let from_user: Vec<&str> = found
-        .iter()
-        .filter(|r| r.1 == "ns.app.user" && r.0 == "import")
-        .map(|r| r.2.as_str())
+    assert_eq!(pairs, [("ns.app.macros", "ns.app.util")]);
+    // The call names the macro. A rule against the module that declares it reads this name.
+    let mut all = vec![APP_MANIFEST];
+    all.extend_from_slice(&files);
+    let facts = run(&all, false);
+    let calls: Vec<_> = (facts.calls.iter())
+        .filter_map(|record| match record.payload() {
+            archkeel_facts::CallFact::Calls(data) => Some(data),
+            _ => None,
+        })
+        .map(|data| (data.source_module.as_str(), data.open_name.as_deref()))
         .collect();
-    assert_eq!(
-        from_user,
-        ["ns.app.macros", "ns.app.macros", "ns.app.one", "ns.app.two"],
-        "{found:?}"
-    );
+    assert_eq!(calls, [("ns.app.user", Some("build"))]);
 }
 
 #[test]
-fn a_path_in_a_serde_string_of_a_macro_body_is_an_edge_of_each_caller() {
+fn a_path_in_a_serde_string_of_a_macro_body_is_an_edge_of_its_module() {
     let files = [
         (
             "crates/app/src/lib.rs",
@@ -199,54 +172,12 @@ fn a_path_in_a_serde_string_of_a_macro_body_is_an_edge_of_each_caller() {
         ("crates/app/src/user.rs", "row!();"),
     ];
     let found = module_edges(&files);
-    let kinds: Vec<(&str, &str)> = found.iter().map(|r| (r.0, r.1.as_str())).collect();
-    assert!(kinds.contains(&("import", "ns.app.user")), "{found:?}");
-    assert!(
-        found
-            .iter()
-            .any(|r| r.0 == "import" && r.2 == "ns.app.util"),
-        "{found:?}"
-    );
+    let pairs: Vec<(&str, &str)> = found.iter().map(|r| (r.1.as_str(), r.2.as_str())).collect();
+    assert_eq!(pairs, [("ns.app.macros", "ns.app.util")]);
 }
 
 #[test]
-fn a_call_that_the_scan_cannot_place_and_a_body_that_it_cannot_read_are_unknown_in_the_caller() {
-    let files = [
-        ("crates/app/src/lib.rs", "mod macros;\nmod a;\nmod b;\n"),
-        (
-            "crates/app/src/macros.rs",
-            "macro_rules! m { () => { $crate::b::f() }; }\n\
-             macro_rules! var { ($x:ident) => { $crate::$x::f() }; }",
-        ),
-        ("crates/app/src/b.rs", "pub fn f() {}"),
-        (
-            "crates/app/src/a.rs",
-            "fn t() { other::wrap! { m!(); } var!(b); }",
-        ),
-    ];
-    let mut all = vec![APP_MANIFEST];
-    all.extend_from_slice(&files);
-    let facts = run(&all, false);
-    let at_a: Vec<&str> = facts
-        .gaps
-        .iter()
-        .filter(|g| g.subjects.iter().any(|s| s == "ns.app.a"))
-        .map(|g| g.title.as_str())
-        .collect();
-    assert!(
-        at_a.iter()
-            .any(|r| r.contains("m! is called where the scan cannot place it")),
-        "{at_a:?}"
-    );
-    assert!(
-        at_a.iter()
-            .any(|r| r.contains("var! expands where the scan cannot read")),
-        "{at_a:?}"
-    );
-}
-
-#[test]
-fn a_relative_path_in_a_macro_body_and_two_macros_of_one_name_are_unknown() {
+fn a_relative_path_in_a_macro_body_starts_at_the_module_that_writes_it() {
     let files = [
         ("crates/app/src/lib.rs", "mod a;\nmod b;\nmod user;\n"),
         (
@@ -259,22 +190,10 @@ fn a_relative_path_in_a_macro_body_and_two_macros_of_one_name_are_unknown() {
             "macro_rules! twice { () => {}; }\nfn t() { twice!(); }",
         ),
     ];
-    let mut all = vec![APP_MANIFEST];
-    all.extend_from_slice(&files);
-    let facts = run(&all, false);
-    let reasons: Vec<&str> = facts.gaps.iter().map(|g| g.title.as_str()).collect();
-    assert!(
-        reasons
-            .iter()
-            .any(|r| r.contains("names crate, super or self")),
-        "{reasons:?}"
-    );
-    assert!(
-        reasons
-            .iter()
-            .any(|r| r.contains("twice! is defined more than once")),
-        "{reasons:?}"
-    );
+    assert_eq!(gap_titles(&files), Vec::<String>::new());
+    let found = module_edges(&files);
+    let pairs: Vec<(&str, &str)> = found.iter().map(|r| (r.1.as_str(), r.2.as_str())).collect();
+    assert_eq!(pairs, [("ns.app.a", "ns.app.b")]);
 }
 
 #[test]
@@ -326,43 +245,6 @@ fn a_macro_of_a_function_body_is_scoped_to_that_body_and_its_path_is_an_edge() {
     }
 }
 
-#[test]
-fn two_macros_that_one_call_sees_are_unknown_and_a_call_outside_the_body_sees_none() {
-    let both = LOCAL_MACROS.replace("fn two() {", "fn two() {\n    macro_rules! m { () => {}; }");
-    let nested = format!("{both}fn after() {{ m!(); }}\n");
-    let files = [
-        ("crates/app/src/lib.rs", "mod a;\nmod b;\nmod c;\n"),
-        ("crates/app/src/a.rs", nested.as_str()),
-        ("crates/app/src/b.rs", "macro_rules! m { () => {}; }"),
-        ("crates/app/src/c.rs", "pub fn f() {}"),
-    ];
-    let titles = gap_titles(&files);
-    // `two` sees its own definition and the one of `b`; `one` and `after` see only the crate-wide one.
-    let twice = "The macro m! is defined more than once in the crate";
-    assert_eq!(
-        titles.iter().filter(|t| *t == twice).count(),
-        2,
-        "{titles:?}"
-    );
-}
-
-#[test]
-fn a_call_before_the_macro_of_a_body_does_not_see_it() {
-    let files = [
-        ("crates/app/src/lib.rs", "mod a;\nmod b;\n"),
-        (
-            "crates/app/src/a.rs",
-            "fn t() {\n    m!();\n    macro_rules! m { () => { crate::b::f() }; }\n}\n",
-        ),
-        ("crates/app/src/b.rs", "pub fn f() {}"),
-    ];
-    let found = module_edges(&files);
-    assert!(
-        found.iter().all(|r| r.2 != "ns.app.b" || r.0 != "import"),
-        "{found:?}"
-    );
-}
-
 /// The route of each record into another module (AD-604): its true hops, and whether each step
 /// is proven to the definition.
 fn routes(files: &[(&str, &str)]) -> Vec<(String, Vec<String>, Option<bool>)> {
@@ -403,13 +285,12 @@ fn a_route_follows_each_reexport_and_ends_at_a_macro_that_writes_no_import() {
         ),
     ];
     let hops = |names: &[&str]| names.iter().map(|n| format!("ns.app{n}")).collect();
-    // A `use` in a function body of the expansion binds no name of `d`; a `use` at item level of
-    // the expansion of `pass!` may publish `Shape` in `e`, so its route is not complete (AD-608).
+    // No file declares the name that a macro gives, so its route is not complete (AD-608).
     assert_eq!(
         routes(&files),
         [
             ("*".to_owned(), Vec::new(), None),
-            ("Made".to_owned(), hops(&[".d.Made"]), Some(true)),
+            ("Made".to_owned(), hops(&[".d.Made"]), Some(false)),
             (
                 "Shape".to_owned(),
                 hops(&[".Shape", ".b.Shape", ".c.Shape"]),

@@ -200,12 +200,7 @@ fn each_place_that_cannot_be_read_is_a_gap_with_its_line() {
     let facts = workspace("fn g() {\n    other::make!(a::b);\n}\n#[cfg(unix)]\nmod unix;");
     assert_eq!(
         reasons(&facts),
-        [
-            "A cfg condition gates a module: cfg(unix)",
-            "Module file not found: mod unix in crates/app/src/lib.rs",
-            // #1371: the expansion of a macro of another crate is not read.
-            "The macro other::make! is no macro_rules! of the workspace: the scan does not read its expansion",
-        ]
+        ["Module file not found: mod unix in crates/app/src/lib.rs"]
     );
     let lines: BTreeSet<_> = facts
         .evidence

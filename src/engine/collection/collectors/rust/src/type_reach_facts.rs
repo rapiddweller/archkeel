@@ -73,12 +73,11 @@ impl Facts {
                         .read(kind, record, names, target_kind, member)?;
                 }
             }
-            "macro_call" => self.written.macro_calls.read(record, names)?,
             "signature_type" => {
                 let receipt = serde_json::from_value(record.clone()).ok()?;
                 self.written.signature_types.push(receipt);
             }
-            "indirect_inventory" | "indirect_call" | "test_registration" => {}
+            "indirect_inventory" | "indirect_call" | "macro_call" | "test_registration" => {}
             "end" if last => {}
             _ => self.written.unrecognized_record = true,
         }

@@ -2,14 +2,14 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-// Consumer: collection coverage. An expansion can add an edge with an unseen target.
+// Consumer: collection coverage. The expansion of an attribute or a derive holds no rule (AD-4107).
 
 use super::collect::tests::run;
 use crate::scan::scan;
 use std::collections::BTreeSet;
 
 #[test]
-fn an_attribute_on_every_syntax_position_names_its_unseen_expansion() {
+fn an_attribute_or_a_derive_gives_no_gap_at_any_syntax_position() {
     for item in [
         "#[mac::hide] fn f() {}",
         "#[mac::hide] struct S;",
@@ -30,44 +30,14 @@ fn an_attribute_on_every_syntax_position_names_its_unseen_expansion() {
         "fn f() { match 0 { #[mac::hide] _ => () } }",
         "struct S<#[mac::hide] T>(T);",
         "fn f() { #![mac::hide] }",
-    ] {
-        let found = scan(item, &BTreeSet::new(), false).unwrap();
-        assert!(
-            found
-                .concerns
-                .iter()
-                .any(|c| c.reason.contains("mac::hide")),
-            "{item}: {:?}",
-            found.concerns
-        );
-    }
-}
-
-#[test]
-fn a_custom_derive_can_add_items_and_calls() {
-    for item in [
         "#[derive(mac::Hide)] struct S;",
-        "use mac::Clone; #[derive(Clone)] struct S;",
         "use mac::*; #[derive(Clone)] struct S;",
+        "#![no_implicit_prelude] #[clippy::hide] fn f() {}",
+        "#[serde(default)] struct S;",
     ] {
         let found = scan(item, &BTreeSet::new(), false).unwrap();
-        assert!(
-            found
-                .concerns
-                .iter()
-                .any(|c| c.reason.contains("derive macro")),
-            "{item}"
-        );
+        assert_eq!(found.concerns, [], "{item}");
     }
-}
-
-#[test]
-fn excluded_items_do_not_leave_deferred_derive_gaps() {
-    let text = "#[cfg(test)] mod tests { #[derive(mac::Hide)] struct S; }";
-    assert!(scan(text, &BTreeSet::new(), true)
-        .unwrap()
-        .concerns
-        .is_empty());
 }
 
 #[test]
@@ -89,67 +59,6 @@ fn builtins_and_tools_do_not_add_attribute_gaps() {
         false,
     );
     assert!(facts.gaps.is_empty());
-    assert!(
-        !scan("#[serde(default)] struct S;", &BTreeSet::new(), false)
-            .unwrap()
-            .concerns
-            .is_empty()
-    );
-}
-
-#[test]
-fn a_tool_name_without_the_tool_prelude_is_not_a_proof() {
-    for text in [
-        "#![no_implicit_prelude] #[clippy::hide] fn f() {}",
-        "mod m { #![no_implicit_prelude] #[rustfmt::hide] fn f() {} }",
-        "#![cfg_attr(unix, no_implicit_prelude)] #[diagnostic::hide] fn f() {}",
-    ] {
-        let found = scan(text, &BTreeSet::new(), false).unwrap();
-        assert!(
-            found
-                .concerns
-                .iter()
-                .any(|c| c.reason.contains("attribute macro")),
-            "{text}"
-        );
-    }
-}
-
-#[test]
-fn an_inline_attribute_gap_has_a_known_source_and_an_unseen_target() {
-    let facts = run(
-        &[
-            (
-                "crates/Cargo.toml",
-                "[package]\nname = \"app\"\nedition = \"2021\"\n",
-            ),
-            ("crates/src/lib.rs", "mod b { #[mac::hide] fn f() {} }"),
-        ],
-        false,
-    );
-    let gap = facts
-        .gaps
-        .iter()
-        .find(|g| g.title.contains("mac::hide"))
-        .unwrap();
-    let data = match gap.payload() {
-        archkeel_facts::GapFact::CollectionGap(data) => Some(data),
-        _ => None,
-    }
-    .unwrap();
-    assert_eq!(
-        data.source_module.as_ref().map(|s| s.as_str()),
-        Some("ns.app.b")
-    );
-    assert_eq!(data.module.as_ref().map(|s| s.as_str()), Some(""));
-    assert!(
-        !facts
-            .typed(archkeel_facts::protocol::Version::V17)
-            .unwrap()
-            .facts
-            .coverage
-            .full_scope
-    );
 }
 
 #[test]

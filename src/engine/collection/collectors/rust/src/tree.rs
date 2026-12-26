@@ -57,9 +57,6 @@ impl Module {
     }
 }
 
-/// The written `mod` lines that reach a file: the file of each line and `Child::starts`.
-pub(crate) type Declared = BTreeMap<String, Vec<(String, Vec<(i64, i64)>)>>;
-
 pub(crate) struct Walked {
     pub modules: Vec<Module>,
     /// Navigation must use the same bytes as the syntax scan.
@@ -67,7 +64,6 @@ pub(crate) struct Walked {
     pub problems: Vec<Problem>,
     /// Source positions of module load problems for matching compiler coverage.
     pub missing_modules: BTreeMap<usize, Site>,
-    pub declared: Declared,
     /// The files that no module tree reaches are those of `files` that are not here.
     pub claimed: BTreeSet<String>,
     /// Files read for `mod x;` declarations but excluded from the checked scope.
@@ -122,7 +118,6 @@ pub(crate) fn walk_sources(
         navigation_files: BTreeMap::new(),
         problems: Vec::new(),
         missing_modules: BTreeMap::new(),
-        declared: Declared::new(),
         claimed: BTreeSet::new(),
         tests: BTreeSet::new(),
         names: BTreeSet::new(),
@@ -380,10 +375,6 @@ impl Walked {
             return;
         }
         let test = self.test_scope(parent, child, &rel);
-        if !test {
-            let line = (parent.rel.clone(), child.starts.clone());
-            self.declared.entry(rel.clone()).or_default().push(line);
-        }
         // A test declaration cannot reserve the file or module name of a production alternative.
         if test {
             if self.claimed.contains(&rel) || !self.tests.insert(rel.clone()) {

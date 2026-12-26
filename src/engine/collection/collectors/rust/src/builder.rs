@@ -24,8 +24,6 @@ use crate::workspace::Problem;
 mod gap_record;
 mod written;
 #[cfg(test)]
-pub(crate) use written::unopened;
-
 use gap_record::CompactPairGap;
 
 #[derive(Default)]
@@ -126,8 +124,6 @@ pub(crate) struct Builder {
     pub(crate) navigation_limitations: Vec<String>,
     /// Why the scan has no compiler facts, when it has none (AD-2260 rule 14).
     pub(crate) facts_missing: Option<archkeel_facts::door::Unavailability>,
-    /// The macro calls that the compiler expanded. None without a complete inventory.
-    pub(crate) examined_macros: Option<crate::type_reach_macros::Examined>,
 }
 
 impl Builder {

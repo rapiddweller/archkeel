@@ -43,6 +43,7 @@ fn list(facts: &Collected) -> Vec<String> {
             SymbolFact::StaticConstant(data) => value("static", data),
             SymbolFact::TypeAlias(data) => value("alias", data),
             SymbolFact::Macro(data) => value("macro", data),
+            SymbolFact::DynamicBinding(data) => value("any", data),
             other => format!("unexpected {other:?}"),
         })
         .collect();
@@ -248,9 +249,9 @@ fn an_item_that_a_macro_generates_is_not_invented() {
         impl Real { make_method!(); pub fn plain() {} }\n";
     assert_eq!(
         rows(source, false),
-        // AD-718 (#1450): the call tokens hold `pub struct Generated`, which `$t` writes.
+        // AD-718 (#1450): the call tokens hold `pub`, so the module may publish an unread name.
         [
-            "class ns.a.Generated public",
+            "any ns.a.$item public",
             "class ns.a.Real public",
             "macro ns.a.make package",
             "macro ns.a.shown public",
@@ -324,12 +325,7 @@ fn a_definition_gives_no_gap_and_cites_its_name() {
         ("crates/src/lib.rs", "m! {}\npub fn named() {}\n"),
     ];
     let facts = run(&files, false);
-    // The definition gives no gap; the call of a macro that the scan does not read does (#1371).
-    let reasons: Vec<_> = facts.gaps.iter().map(|gap| gap.title.as_str()).collect();
-    assert_eq!(
-        reasons,
-        ["The macro m! is no macro_rules! of the workspace: the scan does not read its expansion"]
-    );
+    assert!(facts.gaps.is_empty(), "{:?}", facts.gaps);
     let record = &facts.symbols[0];
     let cited = facts
         .evidence

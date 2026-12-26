@@ -144,7 +144,6 @@ fn a_raw_identifier_is_the_name_without_its_prefix() {
     assert_eq!(names, ["base_crate::make", "x::y"]);
 }
 
-
 #[test]
 fn macro_tokens_give_each_call_that_they_write() {
     let mut found = Vec::new();

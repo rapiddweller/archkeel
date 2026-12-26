@@ -120,7 +120,6 @@ pub(crate) fn collect_with(
     if !written_sites.complete {
         platform = crate::builder::PlatformSites::default();
     }
-    builder_ref.cover_unopened(&walked.declared, &platform);
     for module in &walked.modules {
         builder_ref.concerns(module);
     }

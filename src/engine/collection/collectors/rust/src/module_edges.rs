@@ -6,8 +6,6 @@
 //! for each distinct path or proven dot call, and one gap for each path that the scan
 //! cannot resolve. The resolution is in `modules.rs`.
 
-use std::collections::BTreeMap;
-
 use archkeel_facts::data::ImportData;
 use archkeel_facts::envelope::Target;
 use archkeel_facts::identity::{stable_id, Part};
@@ -19,7 +17,7 @@ use crate::modules::{Edge, Index, Outcome};
 use crate::names::{self, published, with_name};
 use crate::resolve::Named;
 use crate::scan::{Reference, Via};
-use crate::tree::{Declared, Module};
+use crate::tree::Module;
 
 impl Builder {
     pub(crate) fn module_edge(
