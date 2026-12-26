@@ -166,6 +166,7 @@ def test_a_prebuilt_binary_goes_into_the_package_data(
     hook.bundle(tmp_path, VERSION, str(binary), data, platform="manylinux_2_17_x86_64")
     record = tmp_path / "src/engine/.digests" / f"{hashlib.sha256(b'binary').hexdigest()}.sha256"
     resolver = record.parent / "py3-none-manylinux_2_17_x86_64"
+    resolver_digest = record.parent / f"{hashlib.sha256(b'resolver').hexdigest()}.sha256"
     assert data == {
         "pure_python": False,
         "infer_tag": False,
@@ -175,6 +176,7 @@ def test_a_prebuilt_binary_goes_into_the_package_data(
             str(record): f"{MEMBER}.sha256",
             str(notices): NOTICES,
             str(resolver / "pyrefly"): "archkeel/_native/pyrefly",
+            str(resolver_digest): "archkeel/_native/pyrefly.sha256",
             str(resolver / "pyrefly.LICENSE"): "archkeel/_native/pyrefly.LICENSE",
         },
         "sbom_files": [str(resolver / "pyrefly.cdx.json")],
@@ -416,7 +418,12 @@ def test_a_bundled_wheel_carries_the_core_its_digest_and_its_sbom(
         native = sorted(name for name in names if name.startswith("archkeel/_native/"))
         expected_native = [member, member + ".sha256"]
         if not windows:
-            expected_native.extend(["archkeel/_native/pyrefly", "archkeel/_native/pyrefly.LICENSE"])
+            helper = "archkeel/_native/pyrefly"
+            expected_native.extend([helper, helper + ".sha256", helper + ".LICENSE"])
+            assert (
+                archive.read(helper + ".sha256").decode()
+                == hashlib.sha256(archive.read(helper)).hexdigest()
+            )
         assert native == sorted(expected_native)
         if not windows:
             assert stat.S_IMODE(archive.getinfo(member).external_attr >> 16) == 0o755

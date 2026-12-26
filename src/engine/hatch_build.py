@@ -211,6 +211,8 @@ def bundle(
     if resolver is not None:
         executable, licence, sbom = resolver
         build_data["force_include"][str(executable)] = f"{PACKAGE_DATA}/pyrefly"
+        digest = _write_digest(root, executable)
+        build_data["force_include"][str(digest)] = f"{PACKAGE_DATA}/pyrefly.sha256"
         build_data["force_include"][str(licence)] = f"{PACKAGE_DATA}/pyrefly.LICENSE"
         build_data["sbom_files"].append(str(sbom))
 

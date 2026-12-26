@@ -5,7 +5,8 @@
 
 The Python shell decides nothing. A wheel without `archkeel-core` gives a package that refuses each
 run, so the release build runs this check on `dist/` before it uploads a distribution. Each wheel
-must hold the core binary and the digest of that binary, and its platform must be one of
+must hold the core binary and its digest. Non-Windows wheels also hold the Pyrefly binary,
+its digest and its licence. The platform must be one of
 `PLATFORM_TAGS`, each exactly once: Full builds, installs and runs those wheels on their platforms
 (AD-476). The wheel of the build host, installed alone, must give a verdict of its own core for a
 fixture. Full verification installs the wheel of each other target on that target.
@@ -24,6 +25,7 @@ import zipfile
 from pathlib import Path
 
 MEMBER = "archkeel/_native/archkeel-core"
+PYREFLY = "archkeel/_native/pyrefly"
 FIXTURE = Path(__file__).resolve().parents[1] / "fixtures/H-typescript"
 
 
@@ -34,16 +36,19 @@ def platform_tags() -> tuple[str, ...]:
 
 
 def carries_core(wheel: Path) -> bool:
-    """Whether the wheel holds the binary and digest read by `exchange/core_binary.py`."""
+    """Check the exact native members and the digest of each executable."""
     try:
         with zipfile.ZipFile(wheel) as archive:
-            names = {name for name in archive.namelist() if name.startswith("archkeel/_native/")}
-            suffix = ".exe" if wheel.name.endswith("win_amd64.whl") else ""
-            core = MEMBER + suffix
-            return (
-                names == {core, core + ".sha256"}
-                and archive.read(core + ".sha256")
-                == hashlib.sha256(archive.read(core)).hexdigest().encode()
+            names = [name for name in archive.namelist() if name.startswith("archkeel/_native/")]
+            windows = wheel.name.endswith("win_amd64.whl")
+            binaries = (MEMBER + ".exe",) if windows else (MEMBER, PYREFLY)
+            expected = [file for binary in binaries for file in (binary, binary + ".sha256")]
+            if not windows:
+                expected.append(PYREFLY + ".LICENSE")
+            return sorted(names) == sorted(expected) and all(
+                archive.read(binary + ".sha256")
+                == hashlib.sha256(archive.read(binary)).hexdigest().encode()
+                for binary in binaries
             )
     except (OSError, zipfile.BadZipFile):
         return False
@@ -92,7 +97,7 @@ def problems(dist: Path, host: Path) -> list[str]:
     if not wheels:
         return [f"{dist} holds no wheel"]
     found = [
-        f"{wheel.name} does not carry {MEMBER} and its digest as its only native files"
+        f"{wheel.name} does not carry {MEMBER} and the required checksummed native files"
         for wheel in wheels
     ]
     found = [line for line, wheel in zip(found, wheels, strict=True) if not carries_core(wheel)]

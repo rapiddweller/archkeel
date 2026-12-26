@@ -107,19 +107,25 @@ def test_release_wheel_staging_does_not_dirty_the_checkout(tmp_path: Path) -> No
     assert identity(tmp_path)[1] is True
 
 
-def _wheel(directory: Path, tag: str, *members: str, digest: str = "") -> Path:
+def _wheel(
+    directory: Path, tag: str, *members: str, digest: str = "", helper_digest: str = ""
+) -> Path:
     """A wheel with the members; a `.sha256` member holds the digest of the other members."""
     wheel = directory / f"archkeel-5.0.0-{tag}.whl"
     with zipfile.ZipFile(wheel, "w") as archive:
         for member in ("archkeel/__init__.py", *members):
-            recorded = digest or hashlib.sha256(b"x").hexdigest()
+            given = helper_digest if member == release_core.PYREFLY + ".sha256" else digest
+            recorded = given or hashlib.sha256(b"x").hexdigest()
             archive.writestr(member, recorded if member.endswith(".sha256") else "x")
     return wheel
 
 
 def _binaries(suffix: str = "") -> tuple[str, ...]:
     core = release_core.MEMBER + suffix
-    return core, core + ".sha256"
+    if suffix:
+        return core, core + ".sha256"
+    helper = release_core.PYREFLY
+    return core, core + ".sha256", helper, helper + ".sha256", helper + ".LICENSE"
 
 
 def test_a_wheel_carries_the_core_only_with_the_binary_and_its_digest(tmp_path: Path) -> None:
@@ -137,6 +143,10 @@ def test_a_wheel_carries_the_core_only_with_the_binary_and_its_digest(tmp_path: 
     # A digest of other bytes makes the shell refuse the binary, so the wheel carries no core.
     other = hashlib.sha256(b"other").hexdigest()
     assert not release_core.carries_core(_wheel(tmp_path, "g", *_binaries(), digest=other))
+    assert not release_core.carries_core(
+        _wheel(tmp_path, "bad-helper", *_binaries(), helper_digest=other)
+    )
+    assert not release_core.carries_core(_wheel(tmp_path, "missing-helper", core, core + ".sha256"))
     assert not release_core.carries_core(_wheel(tmp_path, "h", core, core + ".sha256", digest="x"))
     (tmp_path / "no-archive.whl").write_bytes(b"wheel")
     assert not release_core.carries_core(tmp_path / "no-archive.whl")
