@@ -1,6 +1,6 @@
 # AD-3083: Draft a root Cargo package in its source folder
 
-Status: Proposal.
+Status: Accepted.
 
 ## Context
 
@@ -22,4 +22,5 @@ to write the contract by hand. A missing or linked `src/` also stops the draft.
 ## Verification
 
 `tests/test_cli_auto_init.py` checks both forms of the workspace member list,
-both root folder names, and a library target outside `src/`.
+both root folder names, a linked path to the root, and a library target outside
+`src/`. It checks ownership for every file selected by the draft scan.

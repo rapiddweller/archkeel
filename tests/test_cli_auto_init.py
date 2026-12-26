@@ -70,6 +70,10 @@ def cargo_workspace(root: Path) -> Path:
 
 @pytest.mark.parametrize("folder", ["top", "repository"])
 @pytest.mark.parametrize("members", ['"one", "two"', '".", "one", "two"'])
+@pytest.mark.parametrize(
+    "linked_root",
+    [False, pytest.param(True, marks=pytest.mark.skipif(os.name == "nt", reason="needs symlinks"))],
+)
 def test_init_drafts_the_root_package_of_a_workspace(
     tmp_path: Path,
     release_core: Path,
@@ -77,6 +81,7 @@ def test_init_drafts_the_root_package_of_a_workspace(
     capsys: pytest.CaptureFixture[str],
     folder: str,
     members: str,
+    linked_root: bool,
 ) -> None:
     root = write(
         tmp_path / folder,
@@ -90,6 +95,10 @@ def test_init_drafts_the_root_package_of_a_workspace(
         },
     )
     commit(root)
+    if linked_root:
+        linked = tmp_path / "linked"
+        linked.symlink_to(root, target_is_directory=True)
+        root = linked
     monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
     monkeypatch.setattr(init_discovery, "locate_core", lambda: release_core)
     code, text = run(capsys, root, "init", "--json")
@@ -136,6 +145,57 @@ def test_init_refuses_a_root_package_with_a_custom_lib_outside_src(
     assert code == 2, text
     assert "top.rs" in text and "write the contract by hand" in text.lower()
     assert not (root / ".archkeel.json").exists()
+
+
+def test_root_workspace_draft_owns_the_selected_files(
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = write(
+        tmp_path / "workspace",
+        {
+            "Cargo.toml": CRATE.format("top") + '[workspace]\nmembers = ["one", "two"]\n',
+            "src/lib.rs": "pub fn top() {}\n",
+            "build.rs": "fn main() {}\n",
+            "examples/demo.rs": "fn main() {}\n",
+            "tests/check.rs": "#[test] fn check() {}\n",
+            "one/Cargo.toml": CRATE.format("one"),
+            "one/src/lib.rs": "pub fn one() {}\n",
+            "two/Cargo.toml": CRATE.format("two"),
+            "two/src/lib.rs": "pub fn two() {}\n",
+        },
+    )
+    commit(root)
+    monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "0")
+    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
+    monkeypatch.setattr(init_discovery, "locate_core", lambda: release_core)
+    code, text = run(capsys, root, "init", "--json")
+    assert code == 0, text
+    subprocess.run([*GIT, "add", "-A"], cwd=root, check=True)
+    subprocess.run([*GIT, "commit", "-qm", "draft"], cwd=root, check=True)
+    code, text = run(capsys, root, "report", "--json", "--topology")
+    assert code == 3, text
+    frame = json.loads(text)["frame"]
+    topology = frame["topology"]
+    assert not topology["truncated"]
+    modules = topology["modules"]
+    owners = {row["path"]: row["component"] for row in modules}
+    assert len(owners) == len(modules)
+    assert all(row["ownership"] == "owned" for row in modules)
+    assert owners == {
+        "Cargo.toml": "workspace",
+        "build.rs": "workspace",
+        "src/lib.rs": "top",
+        "one/Cargo.toml": "one",
+        "one/src/lib.rs": "one",
+        "two/Cargo.toml": "two",
+        "two/src/lib.rs": "two",
+    }
+    assert set(frame["coverage"][0]["selected_files"]) == set(owners)
+    assert frame["rules"]["FIXED-RUNTIME-LOAD"] == ["fixed_runtime_load", "PASS"]
+    assert frame["rules"]["WINDOWS-ACCEPTED"] == ["windows_accepted", "UNKNOWN"]
 
 
 def node_workspace(root: Path) -> Path:
