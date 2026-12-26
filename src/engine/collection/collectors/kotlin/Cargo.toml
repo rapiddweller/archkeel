@@ -15,7 +15,7 @@ publish.workspace = true
 archkeel-facts.workspace = true
 archkeel-syntax-inventory = { path = "../../syntax-inventory" }
 tree-sitter.workspace = true
-tree-sitter-kotlin-ng = "=1.1.0"
+tree-sitter-kotlin-codanna = "=0.4.0"
 
 [lints]
 workspace = true
