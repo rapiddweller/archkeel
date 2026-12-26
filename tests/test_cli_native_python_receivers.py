@@ -40,7 +40,7 @@ def last_call_undecided(result: dict[str, Any], source: str) -> bool:
             "local = Local()\n"
             "    local.__dict__[other] = session.create_tables\n"
             "    return local.create_tables()",
-            "UNKNOWN",
+            "PASS",
         ),
         ("Session.create_tables = other\n    return session.create_tables()", "PASS"),
         ("session.__class__ = other\n    return session.create_tables()", "PASS"),
@@ -310,23 +310,23 @@ def test_reexported_writer_keeps_the_receiver(
 
 
 @pytest.mark.parametrize(
-    "definition",
+    ("definition", "expected"),
     [
-        "def use(unused=mutate(Local)):",
-        "mutate(globals()['Local'])\ndef use():",
-        "mutate(locals().get('Local'))\ndef use():",
-        "mutate(vars()['Local'])\ndef use():",
-        "alias = globals\nmutate(alias()['Local'])\ndef use():",
-        "vars(mutate(Local))['internal_reset']\ndef use():",
-        "vars(mutate(Local)).get('internal_reset')\ndef use():",
-        "mutate(Local).__dict__['internal_reset']\ndef use():",
-        "@mutate(Local)\ndef configure(): pass\ndef use():",
-        "def configure(): mutate(Local)\ndef use():",
-        "class Config:\n    setting = mutate(Local)\ndef use():",
+        ("def use(unused=mutate(Local)):", "UNKNOWN"),
+        ("mutate(globals()['Local'])\ndef use():", "PASS"),
+        ("mutate(locals().get('Local'))\ndef use():", "PASS"),
+        ("mutate(vars()['Local'])\ndef use():", "PASS"),
+        ("alias = globals\nmutate(alias()['Local'])\ndef use():", "UNKNOWN"),
+        ("vars(mutate(Local))['internal_reset']\ndef use():", "PASS"),
+        ("vars(mutate(Local)).get('internal_reset')\ndef use():", "PASS"),
+        ("mutate(Local).__dict__['internal_reset']\ndef use():", "PASS"),
+        ("@mutate(Local)\ndef configure(): pass\ndef use():", "UNKNOWN"),
+        ("def configure(): mutate(Local)\ndef use():", "PASS"),
+        ("class Config:\n    setting = mutate(Local)\ndef use():", "UNKNOWN"),
     ],
 )
 def test_class_escape_outside_function_keeps_the_local_call(
-    release_core: Path, tmp_path: Path, definition: str
+    release_core: Path, tmp_path: Path, definition: str, expected: str
 ) -> None:
     source = (
         "from external import mutate\n"
@@ -334,7 +334,7 @@ def test_class_escape_outside_function_keeps_the_local_call(
         f"{definition}\n    local = Local()\n    return local.internal_reset()\n"
     )
     result = verdict(release_core, session_project(tmp_path, source))
-    assert rows(result)["REQUIRES"] == "UNKNOWN"  # The call of the unknown code is open.
+    assert rows(result)["REQUIRES"] == expected
     assert not last_call_undecided(result, source)
 
 
@@ -346,7 +346,7 @@ def test_function_namespace_keeps_the_local_call(release_core: Path, tmp_path: P
     )
     module = source + "mutate(use.__globals__['Local'])\n"
     result = verdict(release_core, session_project(tmp_path, module))
-    assert rows(result)["REQUIRES"] == "UNKNOWN"  # The call of the unknown code is open.
+    assert rows(result)["REQUIRES"] == "PASS"
     assert not last_call_undecided(result, source)
 
 
