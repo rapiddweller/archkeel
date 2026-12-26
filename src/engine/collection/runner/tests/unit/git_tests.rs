@@ -4,6 +4,20 @@
 
 use super::*;
 
+#[test]
+fn a_large_git_warning_has_a_bounded_summary_in_stable_order() {
+    let lines: Vec<_> = (0..1500)
+        .map(|index| format!("warning: cannot read folder-{index:04}/.gitignore"))
+        .collect();
+    let forward = lines.join("\n");
+    let reverse = lines.iter().rev().cloned().collect::<Vec<_>>().join("\n");
+    let summary = listing_warning(forward.as_bytes()).unwrap();
+    assert_eq!(listing_warning(reverse.as_bytes()).unwrap(), summary);
+    assert_eq!(summary.lines().count(), 6);
+    assert!(summary.contains("folder-0000/.gitignore"));
+    assert!(summary.ends_with("1500 Git warning lines in total."));
+}
+
 // A repository that has a HEAD and no commit says so, with what to do (a first run of a user).
 #[test]
 fn a_repository_without_a_commit_says_so_and_what_to_do() {

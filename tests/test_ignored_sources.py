@@ -228,6 +228,7 @@ def test_unreadable_ignore_file_cannot_hide_a_violation(
         assert verdict(fresh, LIMIT) == expected
         assert any(ignore_name in gap for gap in fresh.gaps), fresh.gaps
         assert not identity_matches(release_core, root, warm, before.receipt)
+        assert identity_matches(release_core, root, warm, after.receipt)
     finally:
         ignore.chmod(0o644)
 
@@ -285,7 +286,7 @@ def test_git_tracing_does_not_change_the_stored_verdict(
         monkeypatch.setenv(setting, "1")
     assert identity_matches(release_core, root, cache, before.receipt)
     after = scan(release_core, root, cache)
-    assert (verdict(after, RULE), after.gaps) == ("PASS", [])
+    assert (verdict(after, RULE), verdict(after, LIMIT), after.gaps) == ("PASS", "PASS", [])
 
 
 def test_a_tracked_import_of_an_ignored_or_missing_module_is_unknown_and_never_external(

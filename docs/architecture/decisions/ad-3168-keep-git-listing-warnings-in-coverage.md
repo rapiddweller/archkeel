@@ -5,10 +5,12 @@ Status: Proposal.
 Git can exit with status 0 after it fails to read an ignore file. An exception in that file can
 make an untracked source visible. If Git misses the exception, ArchKeel can miss a violation.
 
-The runner keeps the diagnostic from the Git listing. A collector that uses this listing receives
-partial coverage and a gap that includes Git's diagnostic. A known violation still gives FAIL.
-The inventory digest includes the diagnostic so a stored verdict cannot survive a change in coverage.
-Without a diagnostic the inventory digest uses the same inputs as before.
+The runner keeps the diagnostic from the Git listing. The collection has partial coverage and a
+gap that includes Git's diagnostic. A known violation still gives FAIL.
+The runner turns off Git tracing, including the Trace2 targets that Git can read from its global
+configuration. Trace output contains times and process IDs. It must not change the inventory digest.
+The runner sorts the diagnostic lines and reports up to five lines and the total when it truncates
+the list. The inventory digest binds this summary. Without a diagnostic it uses the same inputs as before.
 
 Git does not give a typed error code or path for this warning. The runner uses the presence of
 stderr and does not parse the warning. `git status` also exits with 0 and omits the same path.
@@ -18,6 +20,8 @@ have to repeat Git's ignore decisions to find the directories where Git reads ig
 The gap covers the full Git inventory. A warning about a global excludes file or a directory
 outside the scan roots can therefore hold an absence rule. A directory that Git ignores and does
 not visit gives no warning. Existing refusals of incomplete Java listings stay in effect.
+TypeScript reports the gap. This change does not bind TypeScript reads of Git-ignored files to the
+store key. That defect belongs to #3013.
 
-Tests: `tests/test_ignored_sources.py` checks unreadable ignore files, a tracked violation and
-the identity of the stored result.
+Tests: `tests/test_ignored_sources.py` checks unreadable ignore files, a tracked violation, store
+identity and tracing. `git_tests.rs` checks the summary limit.

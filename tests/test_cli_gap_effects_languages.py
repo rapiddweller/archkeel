@@ -186,6 +186,20 @@ def test_an_unreadable_typescript_source_refuses_without_a_verdict(
     assert "Unreadable resolver input: src/a/x.ts" in result["refusal"]["message"]
 
 
+@pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="needs a file that cannot be read")
+def test_typescript_reports_an_unreadable_gitignore(release_core: Path, tmp_path: Path) -> None:
+    root = project(tmp_path, TYPESCRIPT, {"src/a/.gitignore": "!extra.ts\n"})
+    assert rows(verdict(release_core, root))["A-NO-B"] == "PASS"
+    ignore = root / "src/a/.gitignore"
+    ignore.chmod(0)
+    try:
+        found = verdict(release_core, root)
+    finally:
+        ignore.chmod(0o644)
+    assert rows(found)["A-NO-B"] == "UNKNOWN"
+    assert any("src/a/.gitignore" in gap["reason"] for gap in found["frame"]["collection_gaps"])
+
+
 @pytest.mark.parametrize(
     ("code", "external"),
     [

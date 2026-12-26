@@ -158,7 +158,7 @@ pub(crate) fn snapshot_digests(
             }
         }
         let file_count = entries.len();
-        // A permission change in .git/info/exclude can leave the file list unchanged.
+        // A permission change in .git/info/exclude can change the warning but keep the file list.
         let serialized = match listing.warning() {
             Some(warning) => serde_json::to_vec(&(&entries, warning)),
             None => serde_json::to_vec(&entries),
