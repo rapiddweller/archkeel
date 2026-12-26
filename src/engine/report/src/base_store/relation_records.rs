@@ -256,28 +256,37 @@ pub(crate) fn build_import_site_rows(
     for part_obj in array_objs(topology.get("explorer")) {
         let scope = part_obj.get("part").cloned().unwrap_or(Value::Null);
         for imp in array_objs(part_obj.get("imports")) {
-            let mut row = (*imp).clone();
-            row.insert(
-                "fact_id".to_owned(),
-                imp.get("id").cloned().unwrap_or(Value::Null),
-            );
-            row.insert("part".to_owned(), scope.clone());
-            row.insert(
-                "source".to_owned(),
-                imp.get("source_module").cloned().unwrap_or(Value::Null),
-            );
-            row.insert(
-                "target".to_owned(),
-                imp.get("target_module").cloned().unwrap_or(Value::Null),
-            );
-            row.insert(
-                "evidence".to_owned(),
-                Value::Array(fact_locations(imp, locations)),
-            );
-            rows.push(row);
+            rows.push(import_row(
+                imp,
+                Some(scope.clone()),
+                fact_locations(imp, locations),
+            ));
         }
     }
     rows
+}
+
+pub(crate) fn import_row(
+    import: &Map<String, Value>,
+    part: Option<Value>,
+    evidence: Vec<Value>,
+) -> Map<String, Value> {
+    let mut row = import.clone();
+    row.insert(
+        "fact_id".to_owned(),
+        import.get("id").cloned().unwrap_or(Value::Null),
+    );
+    if let Some(part) = part {
+        row.insert("part".to_owned(), part);
+    }
+    for (endpoint, module) in [("source", "source_module"), ("target", "target_module")] {
+        row.insert(
+            endpoint.to_owned(),
+            import.get(module).cloned().unwrap_or(Value::Null),
+        );
+    }
+    row.insert("evidence".to_owned(), Value::Array(evidence));
+    row
 }
 
 fn fact_locations(record: &Map<String, Value>, locations: &Map<String, Value>) -> Vec<Value> {

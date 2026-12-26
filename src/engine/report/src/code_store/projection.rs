@@ -13,6 +13,7 @@ use super::files::{build_code_coverage, build_code_files};
 use super::navigation::build_navigation_and_gaps;
 use super::relations::project_code_relations;
 use super::types::{CodePartInput, CodeStoreContext, DefinitionBodyTarget, PartInventoryCounts};
+use crate::base_store::graph_rows::unassigned_module_body;
 use crate::base_store::location_index::{
     array_objs, extract_site_coords, is_sha256_hex, opt_text, record_key, text_or, LocationIndex,
 };
@@ -204,21 +205,13 @@ fn project_code_modules(
             }
             let path = text_or(file.get("path"), "");
             let (fields, source_loc_id) = file_fields(&key, &path, measures, lines, index)?;
-            let mut body: Map<String, Value> = fields.into_iter().collect();
-            body.insert("path".to_owned(), Value::String(path));
-            if let Some(lang) = part_obj.get("language") {
-                body.insert("language".to_owned(), lang.clone());
-            }
-            body.insert("ownership".to_owned(), Value::String("unknown".to_owned()));
-            if let Some(p) = &scope {
-                body.insert("part".to_owned(), Value::String(p.clone()));
-            }
-            if let Some(fid) = file.get("id") {
-                body.insert("fact_id".to_owned(), fid.clone());
-            }
-            if let Some(ev) = file.get("evidence_id") {
-                body.insert("evidence_id".to_owned(), ev.clone());
-            }
+            let body = unassigned_module_body(
+                fields,
+                path,
+                part_obj.get("language"),
+                scope.as_deref(),
+                file,
+            );
             push_element(
                 ctx,
                 &key,
