@@ -5,7 +5,6 @@
 //! Tests and counter-examples for `super::` and cross-module resolution of crate vs local items.
 
 use archkeel_facts::envelope::Target;
-use archkeel_facts::ImportFact;
 
 use crate::collect::tests::{is_declared, run, APP, BASE, WORKSPACE};
 use crate::modules::{index, Outcome};
@@ -402,29 +401,25 @@ fn missing_conditional_and_shadowed_super_targets_stay_non_passing() {
         Outcome::Unknown(_)
     ));
 
-    // Conditional `use` in parent: never silently passes as unconditional external
-    let gated = [
-        ("crates/Cargo.toml", WORKSPACE),
-        ("crates/base/Cargo.toml", BASE),
-        ("crates/base/src/lib.rs", ""),
-        ("crates/app/Cargo.toml", APP),
-        (
-            "crates/app/src/lib.rs",
-            "mod child;\n#[cfg(unix)]\nuse std::time::Duration;\n",
-        ),
-        (
-            "crates/app/src/child.rs",
-            "use super::Duration;\nfn f() {\n    let _ = Duration::ZERO;\n}\n",
-        ),
-    ];
-    let gated_facts = run(&gated, false);
-    assert!(!gated_facts.gaps.is_empty(), "{:?}", gated_facts.gaps);
-    assert!(gated_facts.imports.iter().all(|r| {
-        let d = r.payload().data();
-        !(d.source_module.as_str() == "ns.app.child"
-            && matches!(r.payload(), ImportFact::Import(_))
-            && d.target_module.as_str() == "std")
-    }));
+    // A `cfg` on a `use` of the parent keeps the written import: the same edges as without it.
+    let parent = |gate: &str| {
+        let lib = format!("mod child;\n{gate}use std::time::Duration;\n");
+        let files = [
+            ("crates/Cargo.toml", WORKSPACE),
+            ("crates/base/Cargo.toml", BASE),
+            ("crates/base/src/lib.rs", ""),
+            ("crates/app/Cargo.toml", APP),
+            ("crates/app/src/lib.rs", lib.as_str()),
+            (
+                "crates/app/src/child.rs",
+                "use super::Duration;\nfn f() {\n    let _ = Duration::ZERO;\n}\n",
+            ),
+        ];
+        assert!(run(&files, false).gaps.is_empty());
+        collected_edges(&files, "ns.app.child")
+    };
+    assert!(!parent("").is_empty());
+    assert_eq!(parent("#[cfg(unix)]\n"), parent(""));
 
     // Shadowed crate name in parent (`struct std;` vs `mod std {}`): never resolves to sysroot `std`
     let shadowed_item = [

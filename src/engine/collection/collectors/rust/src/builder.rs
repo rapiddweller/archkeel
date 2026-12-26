@@ -23,7 +23,6 @@ use crate::workspace::Problem;
 #[path = "builder_gap_record.rs"]
 mod gap_record;
 mod written;
-#[cfg(test)]
 use gap_record::CompactPairGap;
 
 #[derive(Default)]
