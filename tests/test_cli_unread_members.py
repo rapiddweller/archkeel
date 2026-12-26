@@ -224,17 +224,24 @@ def test_a_read_from_a_value_without_a_known_type(
     assert ("1 · first at src/app/page/view.py:6:11 · an access without" in shown) == unknown, shown
 
 
-@pytest.mark.parametrize("field", ["note: Other", "note: int = len('a')"])
-def test_a_named_member_without_a_record_is_unknown(
-    release_core: Path, tmp_path: Path, field: str
+@pytest.mark.parametrize(
+    ("field", "expected", "text"),
+    [
+        ("def __init__(self): self.note = 1", "UNKNOWN", "no record of the member"),
+        ("note: Other", "FAIL", ""),
+        ("note: int = len('a')", "FAIL", ""),
+    ],
+)
+def test_a_named_member_of_an_opaque_type_never_passes(
+    release_core: Path, tmp_path: Path, field: str, expected: str, text: str
 ) -> None:
     """The contract has an `opaque` type and no grant with `uses` (#3221)."""
     vault = f"class Other: pass\nclass Vault:\n    {field}\n"
     read = READ.replace("vault.code", "vault.note")
     more = {"src/app/store/vault.py": vault}
     verdict, reasons = python(release_core, tmp_path, "watch", read=read, more=more)
-    assert verdict == "UNKNOWN", reasons
-    assert "no record of the member" in reasons
+    assert verdict == expected, reasons
+    assert text in reasons
 
 
 CLASH = "def clock() -> int:\n    return 1\n\n\ndef show() -> int:\n    return clock()\n"

@@ -13,6 +13,7 @@ use crate::survey::annotation_forms::inert_annotation;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::nested::AttributeDeclaration;
+use archkeel_facts::type_shape::TypeShape;
 use archkeel_facts::vocab::MethodKind;
 use std::collections::HashSet;
 
@@ -29,10 +30,15 @@ use crate::survey::bound::Bound;
 use crate::survey::class_writes::ClassWrites;
 use crate::survey::value::{assignment_parts, inert_header};
 
+/// The forms of `typing` and `dataclasses` that annotate a name without an instance field.
+const NO_FIELD: [&str; 3] = ["ClassVar", "InitVar", "KW_ONLY"];
+
 /// The attributes of a class and, for an enum, the names of its literals.
 pub(super) struct Attributes {
     pub declarations: Vec<AttributeDeclaration>,
     pub literals: Option<Vec<String>>,
+    /// The type of an annotated field is not resolved.
+    pub unresolved: bool,
 }
 
 /// The declared attributes of a class body. An enum lists a name only when the whole body is
@@ -113,10 +119,60 @@ pub(super) fn attributes(
         }
     }
     let literals = enumeration.then(|| found.iter().map(|item| item.name.clone()).collect());
+    let open = unresolved_fields(scan, node, bound, &found);
+    let unresolved = !open.is_empty();
+    found.extend(open);
     Ok(Attributes {
         declarations: found,
         literals,
+        unresolved,
     })
+}
+
+/// False for `ClassVar`, `InitVar` and `KW_ONLY`: they state no field of an instance (AD-748).
+fn instance_field(annotation: &Expr) -> bool {
+    match annotation {
+        Expr::Name(name) => !NO_FIELD.contains(&name.id.as_str()),
+        Expr::Attribute(node) => !NO_FIELD.contains(&node.attr.as_str()),
+        Expr::Subscript(node) => instance_field(&node.value) && instance_field(&node.slice),
+        Expr::Tuple(node) => node.elts.iter().all(instance_field),
+        Expr::StringLiteral(text) => ruff_python_parser::parse_expression(text.value.to_str())
+            .is_ok_and(|parsed| instance_field(parsed.expr())),
+        _ => true,
+    }
+}
+
+/// The annotated fields without a resolved type. Each record states only that the field exists.
+fn unresolved_fields(
+    scan: &mut Reader<'_, '_>,
+    node: &StmtClassDef,
+    bound: &Bound,
+    resolved: &[AttributeDeclaration],
+) -> Vec<AttributeDeclaration> {
+    let mut found = Vec::new();
+    for statement in &node.body {
+        let Stmt::AnnAssign(field) = statement else {
+            continue;
+        };
+        let Some(name) = plain_name(&field.target) else {
+            continue;
+        };
+        if mangled(name)
+            || !bound.sole(name, statement.start())
+            || !instance_field(&field.annotation)
+            || resolved.iter().any(|item| item.name == name)
+        {
+            continue;
+        }
+        let text = scan.module.source_of(&*field.annotation);
+        let shape = TypeShape::Forward {
+            text: text.unwrap_or_default().to_owned(),
+        };
+        let mut item = declaration(scan, statement, name, None);
+        item.shape = Some(shape);
+        found.push(item);
+    }
+    found
 }
 
 fn property(
@@ -141,6 +197,7 @@ pub(super) fn open() -> Attributes {
     Attributes {
         declarations: Vec::new(),
         literals: None,
+        unresolved: false,
     }
 }
 
@@ -311,7 +368,8 @@ pub(super) fn closed(
     methods: usize,
     postponed: bool,
 ) -> bool {
-    if !slots(&node.body).is_some_and(|names| names.is_empty())
+    if attributes.unresolved
+        || !slots(&node.body).is_some_and(|names| names.is_empty())
         || !node.keywords().is_empty()
         || !node.decorator_list.is_empty()
         || node.type_params.is_some()

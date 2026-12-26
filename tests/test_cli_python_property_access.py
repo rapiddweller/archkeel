@@ -211,7 +211,7 @@ def test_written_type_without_a_grant_never_passes(
             "class Own:\n    def __init__(self): self.n = [1]\n    def read(self): return self.n",
             "PASS",
         ),
-        ("def read(s: Session): return s.field", "UNKNOWN"),
+        ("def read(s: Session): return s.field", "FAIL"),
         ("def read(s: Session): return s.late", "UNKNOWN"),
     ],
 )
@@ -220,6 +220,34 @@ def test_field_without_a_record_is_open_only_in_another_component(
 ) -> None:
     fields = "    field: Other\n    def __init__(self): self.late = [1]\n"
     result = verdict(release_core, property_project(tmp_path, source, PROVIDER + fields))
+    assert rows(result)["REQUIRES"] == expected
+
+
+@pytest.mark.parametrize(
+    ("field", "expected"),
+    [
+        ("create_tables: Path", "PASS"),
+        ("create_tables: Path = Path()", "PASS"),
+        ("create_tables: 'Path | None' = None", "PASS"),
+        ("path: Path", "FAIL"),
+        ("path: Path = Path()", "FAIL"),
+        # No record: `ClassVar`, a second binding and a conditional field.
+        ("path: ClassVar[Path] = Path()", "UNKNOWN"),
+        ("path: Path\n    path = 1", "UNKNOWN"),
+        ("if len('a'):\n        path: Path", "UNKNOWN"),
+    ],
+)
+def test_annotated_field_with_an_open_type_needs_a_grant(
+    release_core: Path, tmp_path: Path, field: str, expected: str
+) -> None:
+    """AD-748: the record states that the field exists. The grant names `create_tables`."""
+    provider = (
+        "from pathlib import Path\nfrom typing import ClassVar\n"
+        f"class Other: pass\nclass Session:\n    {field}\n"
+    )
+    name = "create_tables" if "create_tables" in field else "path"
+    source = f"def read(s: Session): return s.{name}"
+    result = verdict(release_core, property_project(tmp_path, source, provider))
     assert rows(result)["REQUIRES"] == expected
 
 

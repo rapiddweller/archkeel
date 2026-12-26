@@ -3425,7 +3425,7 @@
             "shape",
             "text"
           ],
-          "description": "A type written as a string: the collector does not resolve it."
+          "description": "A type that the collector does not resolve, for example one that is written as a string."
         },
         {
           "type": "object",

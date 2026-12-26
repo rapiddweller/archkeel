@@ -17,6 +17,14 @@ includes a target that marks the attribute static. A later proof can decide thei
 or instance status. The existing runtime binding and call resolution rules keep their
 AD-518 semantics. No runtime attribute rule consumes the UML attribute declaration.
 
+**Amendment, December 2026 (owner decision, #3198).** A sole annotated field of a class body gets a record
+also when the collector does not resolve its type, for example `path: Path`. The record states that the
+field exists and that its type is not resolved. A member grant can then check a read of the field. A UML
+or signature rule that asks for the type stays UNKNOWN. The member inventory of such a class stays
+partial, so no absence follows from it. `ClassVar`, `InitVar`, `KW_ONLY`, a second binding and a
+conditional field get no record, as before. The check of these three names reads the written name.
+It does not follow an import alias of them.
+
 **Alternative.** Require a runtime binding. This gives UNKNOWN for a valid structural
 declaration and does not express the UML target.
 

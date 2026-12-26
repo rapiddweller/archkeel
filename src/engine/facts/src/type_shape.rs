@@ -189,7 +189,7 @@ pub enum TypeShape {
         /// The type arguments, in order.
         args: Vec<TypeShape>,
     },
-    /// A type written as a string: the collector does not resolve it.
+    /// A type that the collector does not resolve, for example one that is written as a string.
     Forward {
         /// The text of the node, as the reference collector writes it.
         text: String,

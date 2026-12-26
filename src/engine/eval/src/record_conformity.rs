@@ -67,6 +67,9 @@ pub(super) fn check_record(
         };
         match observed.visibility.kind {
             VisibilityKind::Public => match observed.annotation.as_deref() {
+                None if observed.annotation_shape.is_some() => found
+                    .unmeasured
+                    .push(format!("annotation not resolved: {place}")),
                 None => found
                     .unmeasured
                     .push(format!("annotation missing: {place}")),
