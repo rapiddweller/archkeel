@@ -98,6 +98,12 @@ fn parent_private_std_use_resolves_super_and_type_path_to_builtin_not_local_pare
                 "std".to_owned(),
                 "super::Duration".to_owned()
             ),
+            // `use super::Duration;` writes the parent module.
+            (
+                "local".to_owned(),
+                "ns.app".to_owned(),
+                "super::Duration".to_owned()
+            ),
         ],
         "{edges:?}"
     );
@@ -133,6 +139,12 @@ fn parent_private_external_use_resolves_super_and_type_path_to_external_crate() 
             (
                 "external".to_owned(),
                 "serde_json".to_owned(),
+                "super::Value".to_owned()
+            ),
+            // `use super::Value;` writes the parent module.
+            (
+                "local".to_owned(),
+                "ns.app".to_owned(),
                 "super::Value".to_owned()
             ),
         ],
@@ -182,6 +194,11 @@ fn parent_private_workspace_crate_use_resolves_super_to_workspace_crate() {
                 "local".to_owned(),
                 "ns.base_crate".to_owned(),
                 "Shape::new".to_owned()
+            ),
+            (
+                "local".to_owned(),
+                "ns.app".to_owned(),
+                "super::Shape".to_owned()
             ),
             (
                 "local".to_owned(),

@@ -26,6 +26,7 @@ mod filled;
 mod outcome;
 mod state;
 mod walk;
+use outcome::Reach;
 pub(crate) use outcome::{Edge, Outcome};
 use state::lexical;
 pub(crate) use state::MAX_HOPS;
@@ -60,28 +61,24 @@ impl<'a> Index<'a> {
     }
     /// What the path of `reference`, written in `frame`, names.
     pub(crate) fn resolve(&self, frame: &Frame<'_>, reference: &Reference) -> Outcome {
-        self.resolve_from(frame, reference, Some(frame.module.crate_index))
+        self.resolve_from(frame, reference, Reach::Import(frame.module.crate_index))
     }
-    /// The module of this crate that the path names, when an import there takes it to another crate.
-    pub(crate) fn provider(&self, frame: &Frame<'_>, reference: &Reference) -> Option<Edge> {
-        match self.resolve_from(frame, reference, None) {
-            Outcome::Edge(edge) => Some(edge),
-            Outcome::None | Outcome::Crate(_) | Outcome::Unknown(_) => None,
-        }
+    /// The last module that the path itself writes, before a re-export takes it on.
+    pub(crate) fn written(&self, frame: &Frame<'_>, reference: &Reference) -> Outcome {
+        self.resolve_from(frame, reference, Reach::Written)
     }
-    fn resolve_from(
-        &self,
-        frame: &Frame<'_>,
-        reference: &Reference,
-        origin_crate: Option<usize>,
-    ) -> Outcome {
+    /// The same for a path from the crate root `start` of another crate.
+    pub(crate) fn written_below(&self, start: &str, rest: &[String]) -> Outcome {
+        self.walk(start, 0, rest, (0, Reach::Written))
+    }
+    fn resolve_from(&self, frame: &Frame<'_>, reference: &Reference, reach: Reach) -> Outcome {
         let lexical = lexical(frame, &reference.scope);
         self.path(
             frame,
             &reference.names,
             reference.absolute,
             (&lexical, matches!(reference.via, Via::Path)),
-            (0, origin_crate),
+            (0, reach),
         )
     }
     /// The path that `reference` names through the `use` leaves of its file when it starts at
@@ -120,7 +117,7 @@ impl<'a> Index<'a> {
     }
     /// From the module `start`, down each segment that names a child module.
     fn follow(&self, start: &str, level: i64, rest: &[String]) -> Outcome {
-        self.walk(start, level, rest, (0, None))
+        self.walk(start, level, rest, (0, Reach::Module))
     }
 }
 

@@ -11,7 +11,7 @@
 use super::alias::Aliases;
 use super::climb::{ascend, inside};
 use super::filled;
-use super::outcome::{Edge, Outcome};
+use super::outcome::{Edge, Outcome, Reach};
 use super::state::{lexical, Frame, Index, MAX_HOPS};
 use crate::resolve::classify;
 use crate::scan::Reference;
@@ -26,7 +26,7 @@ impl Index<'_> {
         names: &[String],
         absolute: bool,
         place: (&str, bool),
-        (hops, origin_crate): (usize, Option<usize>),
+        (hops, reach): (usize, Reach),
     ) -> Outcome {
         if hops > MAX_HOPS {
             return Outcome::Unknown("A chain of use items is too long to follow".to_owned());
@@ -47,16 +47,16 @@ impl Index<'_> {
         let root_child = format!("{}.{first}", frame.root);
         if rooted && !["crate", "self", "super"].contains(&first) {
             if self.lexical.contains_key(&root_child) {
-                return self.walk(frame.root, 0, names, (hops, origin_crate));
+                return self.walk(frame.root, 0, names, (hops, reach));
             }
             // The alias of the root is an item of the root, not a name of the extern prelude.
-            if let Some(found) = self.prelude_edge(frame, names, (hops, origin_crate)) {
+            if let Some(found) = self.prelude_edge(frame, names, (hops, reach)) {
                 return found;
             }
         }
         if absolute {
             return self
-                .prelude_edge(frame, names, (hops, origin_crate))
+                .prelude_edge(frame, names, (hops, reach))
                 .unwrap_or(Outcome::None);
         }
         let (mut cur, mut level) = (lexical.to_owned(), 1);
@@ -75,9 +75,9 @@ impl Index<'_> {
                     Err(reason) => return Outcome::Unknown(reason.to_owned()),
                 }
             }
-            _ => return self.bare(frame, names, place, (hops, origin_crate), globs),
+            _ => return self.bare(frame, names, place, (hops, reach), globs),
         };
-        self.walk(&cur, level, &names[at..], (hops, origin_crate))
+        self.walk(&cur, level, &names[at..], (hops, reach))
     }
     /// What `names` names when its first name is in the extern prelude: `extern crate self as me;`,
     /// or `extern crate base as me;` of the crate root (#1711).
@@ -85,21 +85,16 @@ impl Index<'_> {
         &self,
         frame: &Frame<'_>,
         names: &[String],
-        (hops, origin_crate): (usize, Option<usize>),
+        (hops, reach): (usize, Reach),
     ) -> Option<Outcome> {
         let first = names.first()?;
         if self.aliases.in_prelude(frame.root, first) {
-            return Some(self.walk(frame.root, 0, &names[1..], (hops, origin_crate)));
+            return Some(self.walk(frame.root, 0, &names[1..], (hops, reach)));
         }
         // #1711: `extern crate base as other;` in the root: `other::m` is a path into `base`.
         let krate = [self.aliases.crate_of(frame.root, first)?.to_owned()];
         let none = BTreeSet::new();
-        self.through_crate(
-            frame,
-            (&krate, true, &none),
-            &names[1..],
-            (0, hops, origin_crate),
-        )
+        self.through_crate(frame, (&krate, true, &none), &names[1..], (0, hops, reach))
     }
     /// `follow` after `hops` steps through `use` leaves. A segment that is no child module and
     /// has more segments after it is read as a member of its module (`member`, #1517).
@@ -108,7 +103,7 @@ impl Index<'_> {
         start: &str,
         level: i64,
         rest: &[String],
-        (hops, origin_crate): (usize, Option<usize>),
+        (hops, reach): (usize, Reach),
     ) -> Outcome {
         let mut cur = start.to_owned();
         let mut used = 0;
@@ -116,7 +111,10 @@ impl Index<'_> {
             let next = format!("{cur}.{part}");
             if self.lexical.contains_key(&next) {
                 cur = next;
-            } else if let Some(root) = self.aliases.member(&cur, part) {
+            } else if let Some(root) = (reach != Reach::Written)
+                .then(|| self.aliases.member(&cur, part))
+                .flatten()
+            {
                 cur = root.to_owned();
             } else {
                 break;
@@ -124,7 +122,7 @@ impl Index<'_> {
             used += 1;
         }
         if self.lexical.contains_key(&cur) {
-            if let Some(found) = self.walk_tail(&cur, level, &rest[used..], (hops, origin_crate)) {
+            if let Some(found) = self.walk_tail(&cur, level, &rest[used..], (hops, reach)) {
                 return found;
             }
         }
@@ -136,7 +134,6 @@ impl Index<'_> {
             lexical: cur,
             symbol: rest.get(used).cloned(),
             level,
-            through: Vec::new(),
         })
     }
     fn bare(
@@ -144,7 +141,7 @@ impl Index<'_> {
         frame: &Frame<'_>,
         names: &[String],
         place: (&str, bool),
-        (hops, origin_crate): (usize, Option<usize>),
+        (hops, reach): (usize, Reach),
         globs: bool,
     ) -> Outcome {
         // The alias check reads the count and the bindings of the whole file. The one declaration of
@@ -165,7 +162,7 @@ impl Index<'_> {
         let own =
             frame.module.module == frame.root && aliases.contains(&(Vec::new(), first.clone()));
         if count == 0 && !local {
-            if let Some(found) = self.unbound(frame, names, (place.0, hops, origin_crate), globs) {
+            if let Some(found) = self.unbound(frame, names, (place.0, hops, reach), globs) {
                 return found;
             }
             return Outcome::None;
@@ -201,7 +198,7 @@ impl Index<'_> {
             .collect();
         if here_count.unwrap_or(0) == 0 && here_bound.is_empty() && !here.1 {
             return self
-                .unbound(frame, names, (place.0, hops, origin_crate), globs)
+                .unbound(frame, names, (place.0, hops, reach), globs)
                 .unwrap_or(Outcome::None);
         }
         let module_and_function =
@@ -212,6 +209,8 @@ impl Index<'_> {
             return Outcome::Unknown(reason);
         }
         match (!here_bound.is_empty()).then_some(here_bound) {
+            // The `use` leaf of this file has a record of its own.
+            Some(_) if reach == Reach::Written => Outcome::None,
             Some(bindings) => {
                 let binding = bindings[0];
                 let at = lexical(frame, &binding.scope);
@@ -221,7 +220,7 @@ impl Index<'_> {
                 // same name: the path cannot start at the leaf itself (`use dep::{dep}`). It
                 // starts at a crate, and the name is no declaration for it.
                 if binding.names.first() == Some(first) {
-                    let unbound = self.unbound(frame, &full, (&at, hops, origin_crate), false);
+                    let unbound = self.unbound(frame, &full, (&at, hops, reach), false);
                     return unbound.unwrap_or(Outcome::None);
                 }
                 self.path(
@@ -229,10 +228,10 @@ impl Index<'_> {
                     &full,
                     binding.absolute,
                     (&at, false),
-                    (hops + 1, origin_crate),
+                    (hops + 1, reach),
                 )
             }
-            None if here.1 => self.walk(&child, 1, &names[1..], (hops, origin_crate)),
+            None if here.1 => self.walk(&child, 1, &names[1..], (hops, reach)),
             // The one declaration here is an item, not a module: the path names no module.
             None => Outcome::None,
         }
@@ -243,7 +242,7 @@ impl Index<'_> {
         &self,
         frame: &Frame<'_>,
         names: &[String],
-        (lexical_at, hops, origin_crate): (&str, usize, Option<usize>),
+        (lexical_at, hops, reach): (&str, usize, Reach),
         globs: bool,
     ) -> Option<Outcome> {
         let first = &names[0];
@@ -251,7 +250,7 @@ impl Index<'_> {
         let aliased = self.aliases.in_prelude(frame.root, first);
         if *first == frame.krate.ident && !aliased {
             let lib = primary.filter(|root| root.module != frame.root)?;
-            return Some(self.walk(&lib.module, 0, &names[1..], (hops, origin_crate)));
+            return Some(self.walk(&lib.module, 0, &names[1..], (hops, reach)));
         }
         let none = BTreeSet::new();
         // A glob of an inline module reaches only its module and below; `use me::b::*` is no alias.
@@ -261,7 +260,7 @@ impl Index<'_> {
             .filter(|glob| inside(lexical_at, &lexical(frame, &glob.scope)))
             .filter(|glob| !(aliased && glob.names.first() == Some(first)))
             .collect();
-        let alias = || self.prelude_edge(frame, names, (hops, origin_crate));
+        let alias = || self.prelude_edge(frame, names, (hops, reach));
         let crate_name = !aliased && classify(first, frame.krate, &none, false).is_some();
         if crate_name || reaching.is_empty() {
             return alias();
@@ -272,7 +271,7 @@ impl Index<'_> {
             return Some(Outcome::Unknown(reason));
         }
         for glob in reaching {
-            match self.through_glob(frame, glob, names, (hops, origin_crate)) {
+            match self.through_glob(frame, glob, names, (hops, reach)) {
                 Outcome::None => {}
                 found => return Some(found),
             }
@@ -284,11 +283,12 @@ impl Index<'_> {
         cur: &str,
         level: i64,
         tail: &[String],
-        (hops, origin_crate): (usize, Option<usize>),
+        (hops, reach): (usize, Reach),
     ) -> Option<Outcome> {
         match tail {
-            [name] => self.leaf_target(cur, name, &[], level, (hops, origin_crate?)),
-            [_, _, ..] => self.member(cur, level, tail, (hops, origin_crate)),
+            _ if reach == Reach::Written => None,
+            [name] => self.leaf_target(cur, name, &[], level, (hops, reach.origin_crate()?)),
+            [_, _, ..] => self.member(cur, level, tail, (hops, reach)),
             [] => None,
         }
     }
@@ -301,31 +301,25 @@ impl Index<'_> {
         at: &str,
         level: i64,
         names: &[String],
-        (hops, origin_crate): (usize, Option<usize>),
+        (hops, reach): (usize, Reach),
     ) -> Option<Outcome> {
         let frame = self.file_of(at).and_then(|file| self.frames.get(file))?;
         // An empty last name lets the member end at a module, as `through_glob` does.
         let probe = [names[0].clone(), String::new()];
-        let mut found = match self.bare(frame, &probe, (at, true), (hops + 1, origin_crate), true) {
+        match self.bare(frame, &probe, (at, true), (hops + 1, reach), true) {
             Outcome::Edge(edge) if edge.symbol.as_deref().is_none_or(str::is_empty) => {
-                Some(self.walk(&edge.lexical, level, &names[1..], (hops + 1, origin_crate)))
+                Some(self.walk(&edge.lexical, level, &names[1..], (hops + 1, reach)))
             }
             Outcome::Edge(_) => None,
             Outcome::Crate(named) => Some(Outcome::Crate(named)),
             Outcome::Unknown(reason) => Some(Outcome::Unknown(reason)),
             Outcome::None => {
-                match filled::undeclared_or_crate(self, frame, at, names, origin_crate)? {
-                    Ok((root, rest)) => {
-                        Some(self.walk(&root, level, &rest, (hops + 1, origin_crate)))
-                    }
+                match filled::undeclared_or_crate(self, frame, at, names, reach.origin_crate())? {
+                    Ok((root, rest)) => Some(self.walk(&root, level, &rest, (hops + 1, reach))),
                     Err(outcome) => Some(outcome),
                 }
             }
-        }?;
-        if let Outcome::Edge(edge) = &mut found {
-            edge.through.push((at.to_owned(), names[0].clone()));
         }
-        Some(found)
     }
 
     /// Resolve a single-segment member `name` of `cur` when `cur` binds it via one unambiguous
@@ -343,7 +337,7 @@ impl Index<'_> {
         if let Some(step) = self.leaf_crate(target, name, leaf, tail, Some(origin_crate)) {
             return match step {
                 Ok((root, rest)) if !reexported => {
-                    Some(self.walk(&root, level, &rest, (hops + 1, Some(origin_crate))))
+                    Some(self.walk(&root, level, &rest, (hops + 1, Reach::Import(origin_crate))))
                 }
                 Ok(_) => None,
                 Err(outcome) => Some(outcome),
@@ -357,7 +351,7 @@ impl Index<'_> {
             &full,
             leaf.absolute,
             place,
-            (hops + 1, Some(origin_crate)),
+            (hops + 1, Reach::Import(origin_crate)),
         ) {
             Outcome::Edge(edge)
                 if !reexported
@@ -380,10 +374,10 @@ impl Index<'_> {
         frame: &Frame<'_>,
         head: (&[String], bool, &BTreeSet<String>),
         tail: &[String],
-        (level, hops, origin_crate): (i64, usize, Option<usize>),
+        (level, hops, reach): (i64, usize, Reach),
     ) -> Option<Outcome> {
-        match self.crate_step(frame, head, tail, origin_crate)? {
-            Ok((root, rest)) => Some(self.walk(&root, level, &rest, (hops + 1, origin_crate))),
+        match self.crate_step(frame, head, tail, reach.origin_crate())? {
+            Ok((root, rest)) => Some(self.walk(&root, level, &rest, (hops + 1, reach))),
             Err(outcome) => Some(outcome),
         }
     }
@@ -396,18 +390,23 @@ impl Index<'_> {
         frame: &Frame<'_>,
         glob: &Reference,
         names: &[String],
-        (hops, origin_crate): (usize, Option<usize>),
+        (hops, reach): (usize, Reach),
     ) -> Outcome {
         let at = lexical(frame, &glob.scope);
         // An empty last name lets the path end at a module (`use yy::*;`, `use crate::*;`).
         let mut target = glob.names.clone();
         target.push(String::new());
+        // The glob has a record of its own, so follow it also for the module that the path writes.
+        let follow = match reach {
+            Reach::Written => Reach::Module,
+            Reach::Module | Reach::Import(_) => reach,
+        };
         let mut reached = self.path(
             frame,
             &target,
             glob.absolute,
             (&at, false),
-            (hops + 1, origin_crate),
+            (hops + 1, follow),
         );
         // A glob of a crate of the workspace (`use base::*;`) brings in the names of its root.
         if reached == Outcome::None && self.external(frame, glob) {
@@ -416,7 +415,7 @@ impl Index<'_> {
                 frame,
                 (&glob.names, glob.absolute, &none),
                 &tail,
-                (0, hops, None),
+                (0, hops, Reach::Module),
             ) {
                 Some(found) => reached = found,
                 None => return Outcome::None,
@@ -425,6 +424,13 @@ impl Index<'_> {
         match reached {
             Outcome::Unknown(reason) => glob_unknown(&names[0], &reason),
             Outcome::Edge(edge) if edge.symbol.as_deref().is_none_or(str::is_empty) => {
+                if reach == Reach::Written {
+                    let child = format!("{}.{}", edge.lexical, names[0]);
+                    return match self.lexical.contains_key(&child) {
+                        true => self.walk(&child, 1, &names[1..], (hops, reach)),
+                        false => Outcome::None,
+                    };
+                }
                 let Some(target) = self.frames.get(edge.module.as_str()) else {
                     return glob_unknown(&names[0], "the module of the glob is not in the walk");
                 };
@@ -432,10 +438,10 @@ impl Index<'_> {
                     target,
                     names,
                     (edge.lexical.as_str(), true),
-                    (hops + 1, origin_crate),
+                    (hops + 1, reach),
                     true,
                 ) {
-                    Outcome::None => self.glob_none(&edge, names, (hops, origin_crate)),
+                    Outcome::None => self.glob_none(&edge, names, (hops, reach)),
                     found => found,
                 }
             }
@@ -443,13 +449,8 @@ impl Index<'_> {
         }
     }
 
-    fn glob_none(
-        &self,
-        edge: &Edge,
-        names: &[String],
-        (hops, origin_crate): (usize, Option<usize>),
-    ) -> Outcome {
-        if let Some(origin) = origin_crate {
+    fn glob_none(&self, edge: &Edge, names: &[String], (hops, reach): (usize, Reach)) -> Outcome {
+        if let Some(origin) = reach.origin_crate() {
             let found =
                 self.leaf_target(&edge.lexical, &names[0], &names[1..], 1, (hops + 1, origin));
             if let Some(found @ (Outcome::Crate(_) | Outcome::Unknown(_))) = found {

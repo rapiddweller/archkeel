@@ -236,6 +236,13 @@ impl Builder {
                         Ok(found) => found,
                         Err(reason) => return self.import_gap(&reason, &evidence, from.module),
                     };
+                    if let Some((index, frame)) =
+                        index.and_then(|index| Some((index, index.frame(from.module)?)))
+                    {
+                        let rest = reference.names.get(1..).unwrap_or(&[]);
+                        let written = index.written_below(&root.module, rest);
+                        self.written_module(index, frame.module, reference, written, &module);
+                    }
                     let glob = matches!(reference.via, crate::scan::Via::Glob { .. });
                     (
                         target,

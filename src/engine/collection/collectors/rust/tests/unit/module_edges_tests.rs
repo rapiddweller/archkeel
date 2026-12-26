@@ -419,18 +419,104 @@ fn two_imports_of_one_name_give_an_edge_to_each_target() {
     }
 }
 
+/// A module that the path writes is a direct use. A module that only a re-export passes through is
+/// none (owner, 26 December 2026). The end of a re-exported module path stays an edge (AD-772).
 #[test]
-fn a_path_through_a_reexported_module_is_an_edge_to_each_module_that_it_names() {
-    let targets = |a: &str| {
-        let mut found = written("mod a;\nmod b;\nmod c;\n", a);
-        found.dedup();
-        found
+fn a_path_names_the_module_that_it_writes_and_no_module_between_reexports() {
+    let files = |a: &'static str| {
+        [
+            (
+                "crates/Cargo.toml",
+                "[workspace]\nmembers = [\"app\", \"base\"]\n",
+            ),
+            (
+                "crates/app/Cargo.toml",
+                "[package]\nname = \"app\"\nedition = \"2021\"\n[dependencies]\nbase = { path = \"../base\" }\n",
+            ),
+            (
+                "crates/app/src/lib.rs",
+                "mod a;\nmod facade;\nmod hub;\nmod hidden;\nmod outer;\n",
+            ),
+            ("crates/app/src/a.rs", a),
+            (
+                "crates/app/src/facade.rs",
+                "pub use crate::hub::Thing;\npub use crate::hub as web;\npub use crate::hub::door::Deep;\n",
+            ),
+            (
+                "crates/app/src/hub.rs",
+                "pub use crate::hidden::Thing;\npub use crate::hidden as door;\n",
+            ),
+            (
+                "crates/app/src/hidden.rs",
+                "pub struct Thing;\npub struct Deep;\npub fn own() {}\n",
+            ),
+            ("crates/app/src/outer.rs", "pub mod inner { pub fn f() {} }\n"),
+            (
+                "crates/base/Cargo.toml",
+                "[package]\nname = \"base\"\nedition = \"2021\"\n",
+            ),
+            (
+                "crates/base/src/lib.rs",
+                "pub mod facade;\npub mod hidden;\n",
+            ),
+            (
+                "crates/base/src/facade.rs",
+                "pub use crate::hidden::Thing;\npub use crate::hidden as web;\n",
+            ),
+            (
+                "crates/base/src/hidden.rs",
+                "pub struct Thing;\npub fn own() {}\n",
+            ),
+        ]
     };
-    for path in [
-        "fn f() { crate::b::alias::own() }\n",
-        "use crate::b::alias::own;\n",
-        "use crate::b as door;\nfn f() { door::alias::own() }\n",
+    const FACADE: &[&str] = &["ns.app.facade"];
+    const BASE: &[&str] = &["ns.base.facade"];
+    for (a, expected) in [
+        ("fn f(_: crate::facade::Thing) {}\n", FACADE),
+        ("use crate::facade::Thing;\nfn f(_: Thing) {}\n", FACADE),
+        ("use crate::facade::*;\nfn f(_: Thing) {}\n", FACADE),
+        (
+            "use crate::facade::*;\nfn f() { let _ = Deep::new; }\n",
+            FACADE,
+        ),
+        ("fn f(_: base::facade::Thing) {}\n", BASE),
+        ("use base::facade::*;\nfn f(_: Thing) {}\n", BASE),
+        (
+            "fn f() { base::facade::web::own() }\n",
+            &["ns.base.facade", "ns.base.hidden"],
+        ),
+        (
+            "fn f() { crate::hub::door::own() }\n",
+            &["ns.app.hidden", "ns.app.hub"],
+        ),
+        (
+            "use crate::hub::door::own;\n",
+            &["ns.app.hidden", "ns.app.hub"],
+        ),
+        (
+            "use crate::hub as h;\nfn f() { h::door::own() }\n",
+            &["ns.app.hidden", "ns.app.hub"],
+        ),
+        (
+            "use crate::*;\nfn f() { hub::door::own() }\n",
+            &["ns.app", "ns.app.hidden", "ns.app.hub"],
+        ),
+        // `hub` is between two re-exports: the path does not write it.
+        (
+            "fn f() { crate::facade::web::door::own() }\n",
+            &["ns.app.facade", "ns.app.hidden"],
+        ),
+        ("fn f() { crate::outer::inner::f() }\n", &["ns.app.outer"]),
     ] {
-        assert_eq!(targets(path), ["ns.app.b", "ns.app.c"], "{path}");
+        let mut targets: Vec<_> = run(&files(a), false)
+            .imports
+            .iter()
+            .map(|record| record.payload().data())
+            .filter(|data| data.source_module.as_str() == "ns.app.a")
+            .map(|data| data.target_module.as_str().to_owned())
+            .collect();
+        targets.sort();
+        targets.dedup();
+        assert_eq!(targets, expected, "{a}");
     }
 }
