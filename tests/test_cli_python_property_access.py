@@ -172,7 +172,8 @@ HIDDEN = PROVIDER + "class Hidden:\n    @property\n    def create_tables(self): 
         "def read(): return make().create_tables",
         "def read(s: 'Session | Missing'): return s.create_tables",
         "def read(s: Hidden | Session): return s.create_tables",
-        "class Own:\n    def create_tables(self): pass\ndef read(s: Hidden | Own): return s.create_tables",
+        "class Own:\n    def create_tables(self): pass\n"
+        "def read(s: Hidden | Own): return s.create_tables",
         "def read(s: Session, other: Hidden): return (s or other).create_tables",
         "def read(s: Session, other: Hidden): return max(s, other).create_tables",
         "def read(o):\n    if isinstance(o, (Session, Hidden)):\n        return o.create_tables",
