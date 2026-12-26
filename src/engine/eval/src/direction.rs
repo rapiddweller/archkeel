@@ -108,12 +108,11 @@ fn open_call_holds(model: &Model, rule: &ForbiddenDependency) -> Vec<Reason> {
     for source in names().filter(|name| sources.matches(name) && !allowed_source(rule, name)) {
         for target in &targets {
             holds.extend(graph.open_calls(source, target).map(|site| {
-                let why = site.reason.as_deref().unwrap_or("no static target");
                 Cause::InputHold(
                     GapKind::ScopeProof,
                     format!(
-                        "{}:{}: written call {} can reach {} without a written import: {} ({})",
-                        site.file, site.line, site.name, target, why, site.evidence,
+                        "{}:{}: written call {} can reach {} without a written import ({})",
+                        site.file, site.line, site.name, target, site.evidence,
                     ),
                 )
                 .into()

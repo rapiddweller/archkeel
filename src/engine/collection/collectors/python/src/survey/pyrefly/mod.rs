@@ -94,9 +94,6 @@ impl Links {
             if confirmed || !target.foreign {
                 call.open_name = None;
             }
-            if target.names.is_empty() {
-                call.status = Status::Decided;
-            }
             call.targets.clone_from(&target.names);
         }
         call.candidate_count = i64::try_from(call.targets.len()).unwrap_or(i64::MAX);
@@ -109,10 +106,12 @@ impl Links {
 
     fn state(&self, target: Option<&Target>, file: Option<&str>) -> (Status, Option<String>) {
         if let Some(target) = target {
+            if target.names.is_empty() {
+                return (Status::Decided, None);
+            }
             let status = Status::of_candidates(target.names.len(), !target.undeclared);
             let names = target.names.join(" or ");
-            let reason = (!names.is_empty()).then(|| format!("Pyrefly links it to {names}"));
-            return (status, reason);
+            return (status, Some(format!("Pyrefly links it to {names}")));
         }
         if file.is_some_and(|file| self.covered.contains(file)) {
             return (Status::Unresolved, None);

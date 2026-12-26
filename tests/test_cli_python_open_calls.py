@@ -23,6 +23,7 @@ OUTSIDE = {**LINKED, "src/app/client.py": "import json\njson.load(json)\n"}
 
 
 def _forbid(core: Path, root: Path) -> tuple[str, str]:
+    """The verdict and its text."""
     result = verdict(core, root)
     return rows(result)["FORBID"], str(result["frame"]["explained"].get("FORBID", ""))
 
@@ -42,7 +43,7 @@ def test_a_call_without_a_target_holds_each_module_with_its_name(
     assert status == "UNKNOWN"
     assert (
         f"src/app/client/__init__.py:{line}: written call save can reach app.service "
-        "without a written import: no static target"
+        "without a written import ("
     ) in why
 
 
@@ -50,8 +51,8 @@ def test_a_linked_call_through_a_facade_holds_the_rule(release_core: Path, tmp_p
     status, why = _forbid(release_core, project(tmp_path, LINKED))
     assert status == "UNKNOWN"
     assert (
-        "src/app/client/__init__.py:2: written call save can reach app.service without a "
-        "written import: Pyrefly links it to app.service.Service.save"
+        "src/app/client/__init__.py:2: written call save can reach app.service "
+        "without a written import ("
     ) in why
 
 
@@ -81,7 +82,19 @@ def test_a_failed_helper_keeps_the_calls_open(
         script = core.with_name("pyrefly")
         script.write_text(f"#!/bin/sh\n{helper}\n")
         script.chmod(0o755)
-    status, why = _forbid(core, project(tmp_path / "project", OUTSIDE))
+    root = project(tmp_path / "project", OUTSIDE)
+    status, why = _forbid(core, root)
     assert status == "UNKNOWN"
     assert "written call load can reach app.service" in why
-    assert cause in why
+    assert cause in str(verdict(core, root)["frame"])
+
+
+def test_a_class_called_through_an_attribute_keeps_its_import_finding(
+    release_core: Path, tmp_path: Path
+) -> None:
+    client = (
+        "from app.service import Service\n"
+        "class Client:\n    kind = Service\n    def make(self): return self.kind()\n"
+    )
+    files = {**LINKED, "src/app/client.py": client}
+    assert _forbid(release_core, project(tmp_path, files))[0] == "FAIL"

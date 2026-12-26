@@ -20,8 +20,6 @@ pub struct OpenCall {
     pub file: String,
     /// The line of the call.
     pub line: i64,
-    /// The link of the resolver, or why it gives none.
-    pub reason: Option<String>,
     /// The modules that hold the linked targets.
     modules: Vec<String>,
 }
@@ -95,7 +93,6 @@ impl OpenCalls {
                 evidence: evidence.as_str().to_owned(),
                 file: site.file.clone(),
                 line: site.line,
-                reason: call.reason.clone(),
                 modules: holders.map(str::to_owned).collect(),
             });
         }

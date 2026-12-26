@@ -238,18 +238,17 @@ fn open_call(
         call["data"]["targets"] = json!(targets);
         call["data"]["candidate_count"] = json!(targets.len());
         call["data"]["status"] = json!(["unresolved", "resolved"][targets.len()]);
-        call["data"]["reason"] = json!(targets.first().map(|name| format!("linked to {name}")));
     }
 }
 
-fn open_hold(site: &str, why: &str) -> Seen {
+fn open_hold(site: &str) -> Seen {
     let (place, name, evidence) = match site {
         "load" => ("src/presentation/page.ts:7", "load", "EVD-8747d4c5a1206a41"),
         _ => ("src/presentation/page.ts:7", "map", "EVD-6313ebf9c481031d"),
     };
     let text = format!(
-        "{place}: written call {name} can reach {OPEN_TARGET} without a written import: \
-         {why} ({evidence})"
+        "{place}: written call {name} can reach {OPEN_TARGET} without a written import \
+         ({evidence})"
     );
     let cause = Cause::InputHold(archkeel_facts::reason::GapKind::ScopeProof, text);
     ("UNKNOWN".to_owned(), not_complete(cause), Vec::new())
@@ -262,7 +261,7 @@ fn an_open_call_holds_a_dependency_on_the_module_that_declares_the_name() {
     assert_eq!(run(&unchanged), Some(pass()));
     assert_eq!(run(&map), Some(pass()));
     let load = open_call("repository.load", "load", &[]);
-    assert_eq!(run(&load), Some(open_hold("load", "no static target")));
+    assert_eq!(run(&load), Some(open_hold("load")));
 
     let macro_declaration = |reply: &mut Value| {
         map(reply);
@@ -287,7 +286,7 @@ fn an_open_call_holds_a_dependency_on_the_module_that_declares_the_name() {
         declaration["subjects"] = json!([format!("{OPEN_TARGET}.map")]);
         declarations.push(declaration);
     };
-    let held = open_hold("map", "no static target");
+    let held = open_hold("map");
     assert_eq!(run(&macro_declaration), Some(held));
 }
 
@@ -296,7 +295,7 @@ fn a_linked_call_holds_only_the_rule_that_forbids_the_linked_module() {
     let run = |reply: &dyn Fn(&mut Value)| seen(OPEN_RULE, open_rule(), reply, PLAIN);
     // The link decides, not the name: `map` is no declaration of the module, `load` is one.
     let linked = open_call("(await repository.load()).map", "map", &[LINKED]);
-    let held = open_hold("map", &format!("linked to {LINKED}"));
+    let held = open_hold("map");
     assert_eq!(run(&linked), Some(held));
     let elsewhere = open_call(
         "repository.load",
