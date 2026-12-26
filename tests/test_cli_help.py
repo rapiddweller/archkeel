@@ -5,6 +5,7 @@
 
 import json
 import re
+import shlex
 from pathlib import Path
 
 import pytest
@@ -131,3 +132,18 @@ def test_studio_and_common_help_document_text_no_color_and_discovery(
     assert core_only.run(["validate", "--help"]) == 0
     validate_help = capsys.readouterr().out
     assert "--no-color" in validate_help and "archkeel studio --discovery" in validate_help
+
+
+def test_refusal_and_init_help_name_the_same_valid_discovery_command(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(core_only, "locate_core", lambda: Path("core"))
+    assert core_only.run(["validate", "--summary", "--root", str(tmp_path)]) == 2
+    refusal = capsys.readouterr().out
+    assert core_only.run(["init", "--help"]) == 0
+    help_text = capsys.readouterr().out
+    commands = [set(re.findall(r"`(archkeel [^`]+)`", text)) for text in (refusal, help_text)]
+    assert "archkeel studio --discovery" in commands[0] & commands[1]
+    examples = set(re.findall(r"^  (archkeel .+)$", help_text, flags=re.MULTILINE))
+    for command in commands[0] | commands[1] | examples:
+        core_arguments.parse(shlex.split(command)[1:])

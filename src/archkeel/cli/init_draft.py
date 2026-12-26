@@ -20,16 +20,20 @@ from .init_areas import (
     _dart_layout,
     _folders,
     _python_layouts,
-    _rust_layout,
 )
+from .init_cargo import UnsupportedRootCargo, _rust_layout
 from .init_typescript import _TYPESCRIPT, _typescript_layout
 
 __all__ = ["DOCUMENT", "File", "NothingToDraft", "write_missing"]
 
 
-def _layout_of(repo: Path, folder: Path) -> Layout | None:
+def _layout_of(repo: Path, folder: Path, *, skip_cargo: bool = False) -> Layout | None:
     """The layout of a Cargo, package.json or pubspec manifest in `folder`, or `None`."""
-    if (folder / "Cargo.toml").is_file() and (layout := _rust_layout(repo, folder)):
+    if (
+        not skip_cargo
+        and (folder / "Cargo.toml").is_file()
+        and (layout := _rust_layout(repo, folder))
+    ):
         return layout
     if (folder / "package.json").is_file() and (folder / "tsconfig.json").is_file():
         return _typescript_layout(repo, folder)
@@ -38,17 +42,20 @@ def _layout_of(repo: Path, folder: Path) -> Layout | None:
     return None
 
 
-def _discover(repo: Path) -> tuple[list[Area], str]:
+def _discover(repo: Path) -> tuple[list[Area], NothingToDraft | None]:
     """The areas of `repo`, and the first reason that a folder gave none (for a refusal)."""
     areas: list[Area] = []
     claimed: list[Path] = []
-    why = ""
+    why: NothingToDraft | None = None
+    blocked_cargo: list[Path] = []
     for folder in _folders(repo):
         if any(folder.is_relative_to(done) for done in claimed):
             continue
         relative = folder.relative_to(repo).as_posix() or "."
         try:
-            layout = _layout_of(repo, folder)
+            layout = _layout_of(
+                repo, folder, skip_cargo=any(folder.is_relative_to(path) for path in blocked_cargo)
+            )
             if layout is not None:
                 areas.append(Area(relative, layout))
                 # The members of a workspace are inside it; a project owns its folder.
@@ -56,8 +63,11 @@ def _discover(repo: Path) -> tuple[list[Area], str]:
                     [repo / root for root in layout.roots] if layout.language == _TYPESCRIPT else []
                 )
                 claimed += members or ([folder] if folder != repo else [])
+        except UnsupportedRootCargo as error:
+            blocked_cargo = error.members
+            why = error
         except NothingToDraft as error:
-            why = why or str(error)
+            why = why or error
         # A Python project can share its folder with a Cargo or Node manifest.
         if folder == repo or any(
             (folder / n).is_file() for n in ("pyproject.toml", "setup.py", "archkeel.toml")
@@ -65,7 +75,7 @@ def _discover(repo: Path) -> tuple[list[Area], str]:
             try:
                 areas += [Area(layout.roots[0], layout) for layout in _python_layouts(repo, folder)]
             except NothingToDraft as error:
-                why = why or str(error)
+                why = why or error
     return areas, why
 
 
@@ -73,9 +83,12 @@ def _detect(repo: Path) -> list[Area]:
     """The areas of the repository, or `NothingToDraft` when it has none."""
     areas, why = _discover(repo)
     if not areas:
+        if isinstance(why, UnsupportedRootCargo):
+            raise why
         raise NothingToDraft(
-            why
-            or "no Python package, Cargo workspace, TypeScript project or Dart package found "
+            str(why)
+            if why
+            else "no Python package, Cargo workspace, TypeScript project or Dart package found "
             "(folder layout and manifest only)."
         )
     return areas

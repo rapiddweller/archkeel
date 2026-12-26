@@ -27,6 +27,7 @@ from init_discovery_store import (
 from test_explorer_identity import _store
 
 from archkeel.cli.init_areas import NothingToDraft
+from archkeel.cli.init_cargo import _rust_layout
 from archkeel.cli.init_discovery import (
     NODE,
     SIDECAR,
@@ -84,6 +85,55 @@ def test_two_folders_with_one_name_in_different_parents_get_ids_from_their_paths
 def test_a_named_area_that_does_not_exist_is_refused(tmp_path: Path) -> None:
     with pytest.raises(NothingToDraft, match="name one with --area"):
         skeleton(_repo(tmp_path / "repo"), "nowhere")
+
+
+@pytest.mark.parametrize("target", ['[lib]\npath = "top.rs"\n', ""])
+def test_python_area_survives_an_unsupported_root_cargo_layout(tmp_path: Path, target: str) -> None:
+    (tmp_path / "Cargo.toml").write_text(
+        f'[package]\nname = "top"\nversion = "0.1.0"\n{target}[workspace]\nmembers = ["one"]\n'
+    )
+    (tmp_path / "one").mkdir()
+    (tmp_path / "one/Cargo.toml").write_text('[package]\nname = "one"\nversion = "0.1.0"\n')
+    if target:
+        (tmp_path / "src").mkdir()
+    (tmp_path / "pkg").mkdir()
+    (tmp_path / "pkg/__init__.py").write_text("")
+    (tmp_path / "pkg/a").mkdir()
+    (tmp_path / "pkg/a/__init__.py").write_text("")
+    reason = "outside src" if target else "no regular src folder"
+    with pytest.raises(NothingToDraft, match=reason + ".*write the contract by hand"):
+        _rust_layout(tmp_path, tmp_path)
+    plan = skeleton(tmp_path, "pkg")
+    assert 'language = "python"' in plan.config
+    assert plan.components == [("pkg/a", "a")]
+    with pytest.raises(NothingToDraft):
+        skeleton(tmp_path, "one")
+
+
+def test_unsupported_root_workspace_does_not_draft_a_member(tmp_path: Path) -> None:
+    (tmp_path / "Cargo.toml").write_text(
+        '[package]\nname = "top"\nversion = "0.1.0"\n'
+        '[lib]\npath = "top.rs"\n[workspace]\nmembers = ["one"]\n'
+    )
+    (tmp_path / "src").mkdir()
+    (tmp_path / "one/src").mkdir(parents=True)
+    (tmp_path / "one/Cargo.toml").write_text('[package]\nname = "one"\nversion = "0.1.0"\n')
+    (tmp_path / "one/src/lib.rs").write_text("pub fn one() {}\n")
+    for args in ((), ("--area", "one")):
+        code, text = run("init", "--root", str(tmp_path), *args)
+        assert code == 2
+        assert "outside src" in text["refusal"]["message"]
+        assert not (tmp_path / ".archkeel.json").exists()
+        assert not (tmp_path / "archkeel.toml").exists()
+
+
+def test_single_workspace_member_keeps_its_refusal(tmp_path: Path) -> None:
+    (tmp_path / "Cargo.toml").write_text('[workspace]\nmembers = ["one"]\n')
+    (tmp_path / "one/src").mkdir(parents=True)
+    (tmp_path / "one/Cargo.toml").write_text('[package]\nname = "one"\nversion = "0.1.0"\n')
+    (tmp_path / "one/src/lib.rs").write_text("pub fn one() {}\n")
+    with pytest.raises(NothingToDraft, match="fewer than two crates"):
+        _rust_layout(tmp_path, tmp_path)
 
 
 def test_the_skeleton_never_replaces_a_document(tmp_path: Path) -> None:

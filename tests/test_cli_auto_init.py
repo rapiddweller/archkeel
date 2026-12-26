@@ -68,6 +68,139 @@ def cargo_workspace(root: Path) -> Path:
     return commit(root)
 
 
+@pytest.mark.parametrize("folder", ["top", "repository"])
+@pytest.mark.parametrize("members", ['"one", "two"', '".", "one", "two"'])
+@pytest.mark.parametrize(
+    "linked_root",
+    [False, pytest.param(True, marks=pytest.mark.skipif(os.name == "nt", reason="needs symlinks"))],
+)
+def test_init_drafts_the_root_package_of_a_workspace(
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    folder: str,
+    members: str,
+    linked_root: bool,
+) -> None:
+    root = write(
+        tmp_path / folder,
+        {
+            "Cargo.toml": CRATE.format("top") + f"[workspace]\nmembers = [{members}]\n",
+            "src/lib.rs": "pub fn top() {}\n",
+            "one/Cargo.toml": CRATE.format("one"),
+            "one/src/lib.rs": "pub fn one() {}\n",
+            "two/Cargo.toml": CRATE.format("two"),
+            "two/src/lib.rs": "pub fn two() {}\n",
+        },
+    )
+    commit(root)
+    if linked_root:
+        linked = tmp_path / "linked"
+        linked.symlink_to(root, target_is_directory=True)
+        root = linked
+    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
+    monkeypatch.setattr(init_discovery, "locate_core", lambda: release_core)
+    code, text = run(capsys, root, "init", "--json")
+    assert code == 0, text
+    files = json.loads(text)["files"]
+    assert sorted(files) == sorted(
+        [
+            "archkeel.toml",
+            ".archkeel.json",
+            "src/.archkeel.json",
+            "one/.archkeel.json",
+            "two/.archkeel.json",
+        ]
+    )
+    ids = [
+        json.loads((root / name).read_text())["id"]
+        for name in files
+        if name.endswith(".archkeel.json")
+    ]
+    assert len(set(ids)) == 4
+    config = (root / "archkeel.toml").read_text()
+    assert "# Rust examples and tests are excluded from the scan." in config
+    assert "exclude_test_sources = true" in config
+
+
+def test_init_refuses_a_root_package_with_a_custom_lib_outside_src(
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = write(
+        tmp_path / "workspace",
+        {
+            "Cargo.toml": CRATE.format("top")
+            + '[lib]\npath = "top.rs"\n[workspace]\nmembers = ["one"]\n',
+            "top.rs": "pub fn top() {}\n",
+            "src/unrelated.rs": "pub fn unrelated() {}\n",
+            "one/Cargo.toml": CRATE.format("one"),
+            "one/src/lib.rs": "pub fn one() {}\n",
+        },
+    )
+    commit(root)
+    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
+    monkeypatch.setattr(init_discovery, "locate_core", lambda: release_core)
+    code, text = run(capsys, root, "init", "--text")
+    assert code == 2, text
+    assert "top.rs" in text and "write the contract by hand" in text.lower()
+    assert not (root / ".archkeel.json").exists()
+
+
+def test_root_workspace_draft_owns_the_selected_files(
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = write(
+        tmp_path / "workspace",
+        {
+            "Cargo.toml": CRATE.format("top") + '[workspace]\nmembers = ["one", "two"]\n',
+            "src/lib.rs": "pub fn top() {}\n",
+            "build.rs": "fn main() {}\n",
+            "examples/demo.rs": "fn main() {}\n",
+            "tests/check.rs": "#[test] fn check() {}\n",
+            "one/Cargo.toml": CRATE.format("one"),
+            "one/src/lib.rs": "pub fn one() {}\n",
+            "two/Cargo.toml": CRATE.format("two"),
+            "two/src/lib.rs": "pub fn two() {}\n",
+        },
+    )
+    commit(root)
+    monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "0")
+    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
+    monkeypatch.setattr(init_discovery, "locate_core", lambda: release_core)
+    code, text = run(capsys, root, "init", "--json")
+    assert code == 0, text
+    subprocess.run([*GIT, "add", "-A"], cwd=root, check=True)
+    subprocess.run([*GIT, "commit", "-qm", "draft"], cwd=root, check=True)
+    code, text = run(capsys, root, "report", "--json", "--topology")
+    assert code == 3, text
+    frame = json.loads(text)["frame"]
+    topology = frame["topology"]
+    assert not topology["truncated"]
+    modules = topology["modules"]
+    owners = {row["path"]: row["component"] for row in modules}
+    assert len(owners) == len(modules)
+    assert all(row["ownership"] == "owned" for row in modules)
+    assert owners == {
+        "Cargo.toml": "workspace",
+        "build.rs": "workspace",
+        "src/lib.rs": "top",
+        "one/Cargo.toml": "one",
+        "one/src/lib.rs": "one",
+        "two/Cargo.toml": "two",
+        "two/src/lib.rs": "two",
+    }
+    assert set(frame["coverage"][0]["selected_files"]) == set(owners)
+    assert frame["rules"]["FIXED-RUNTIME-LOAD"] == ["fixed_runtime_load", "PASS"]
+    assert frame["rules"]["WINDOWS-ACCEPTED"] == ["windows_accepted", "UNKNOWN"]
+
+
 def node_workspace(root: Path) -> Path:
     write(
         root,
@@ -120,7 +253,7 @@ def test_a_project_without_configuration_is_refused_without_writing(
     code, text = run(capsys, root, command, "--text")
     assert code == 2, text
     assert f"{command}: REFUSED -> exit 2" in text
-    assert "archkeel init" in text and "archkeel explore --discovery" in text
+    assert "archkeel init" in text and "archkeel studio --discovery" in text
     assert drafted(root) == set()
 
 
@@ -145,7 +278,7 @@ def test_the_legacy_no_init_flag_still_refuses_without_writing(
     assert code == 2 and drafted(root) == set()
     assert "REFUSED" in text
     assert "archkeel init" in text
-    assert "archkeel explore --discovery" in text
+    assert "archkeel studio --discovery" in text
 
 
 def test_report_refuses_without_output_in_the_real_cli(tmp_path: Path) -> None:
@@ -177,7 +310,7 @@ def test_report_refuses_without_output_in_the_real_cli(tmp_path: Path) -> None:
 @pytest.mark.parametrize("command", ["validate", "report"])
 def test_first_run_help_names_discovery(capsys: pytest.CaptureFixture[str], command: str) -> None:
     assert core_only.run([command, "--help"]) == 0
-    assert "archkeel explore --discovery" in capsys.readouterr().out
+    assert "archkeel studio --discovery" in capsys.readouterr().out
 
 
 @pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="needs a folder that is read-only")

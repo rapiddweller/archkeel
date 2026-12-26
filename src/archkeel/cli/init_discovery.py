@@ -58,6 +58,7 @@ from ..explorer.draft.plan import (
 )
 from ..explorer.draft.write import write_draft
 from .init_areas import Layout
+from .init_cargo import UnsupportedRootCargo
 from .init_draft import DOCUMENT, File, _detect, write_missing
 
 NODE = CONTRACT_FILE
@@ -121,6 +122,8 @@ def _area(repo: Path, area: str | None) -> Layout:
     """The one Rust or Python area layout: the named folder, or the only area of the repository."""
     try:
         areas = _detect(repo)
+    except UnsupportedRootCargo:
+        raise
     except NothingToDraft as error:
         if area is None:
             raise NeedsScan(str(error)) from error

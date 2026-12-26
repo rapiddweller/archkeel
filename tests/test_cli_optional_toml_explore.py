@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from archkeel.cli import core_explorer, core_only, init_areas, init_binding
+from archkeel.cli import core_explorer, core_only, init_areas, init_binding, init_cargo
 from archkeel.cli.init_areas import NothingToDraft
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.explorer.query.dispatch import query
@@ -353,7 +353,7 @@ def test_contractless_refusals_do_not_claim_discovery_needs_config(
     code_validate = core_only.run(["validate", "--root", str(empty), "--text"])
     text_validate = capsys.readouterr().out
     assert code_validate == 2, text_validate
-    assert "archkeel explore --discovery" in text_validate
+    assert "archkeel studio --discovery" in text_validate
     assert "Discovery needs a scan configuration" not in text_validate
     assert "--discovery --config" not in text_validate
 
@@ -383,12 +383,12 @@ def test_init_cargo_toml_uses_tomllib_for_workspaces_and_crates(tmp_path: Path) 
         "[dependencies]\nname = 'decoy'\n[package]\nname = 'util'\n",
         encoding="utf-8",
     )
-    layout = init_areas._rust_layout(ws, ws)
+    layout = init_cargo._rust_layout(ws, ws)
     assert layout is not None
     assert [part.label for part in layout.parts] == ["core_a", "util"]
     # Crate inside workspace must be recognized as in-workspace via tomllib (even dotted workspace).
-    assert init_areas._in_workspace(ws, ws / "crates" / "core-a")
-    assert init_areas._rust_layout(ws, ws / "crates" / "core-a") is None
+    assert init_cargo._in_workspace(ws, ws / "crates" / "core-a")
+    assert init_cargo._rust_layout(ws, ws / "crates" / "core-a") is None
 
     # Dotted workspace key in parent manifest also marks child crate as in-workspace.
     dotted = tmp_path / "dotted"
@@ -396,7 +396,7 @@ def test_init_cargo_toml_uses_tomllib_for_workspaces_and_crates(tmp_path: Path) 
     (dotted / "Cargo.toml").write_text("workspace.members = ['sub']\n", encoding="utf-8")
     (dotted / "sub" / "Cargo.toml").write_text("[package]\nname = 'sub'\n", encoding="utf-8")
     (dotted / "sub" / "src" / "lib.rs").write_text("", encoding="utf-8")
-    assert init_areas._in_workspace(dotted, dotted / "sub")
+    assert init_cargo._in_workspace(dotted, dotted / "sub")
 
     # Single crate: `build = false` suppresses `build_script` even with `build.rs`; custom `[lib]`.
     crate = tmp_path / "single_crate"
@@ -408,7 +408,7 @@ def test_init_cargo_toml_uses_tomllib_for_workspaces_and_crates(tmp_path: Path) 
     (crate / "src" / "entry.rs").write_text("mod api;\n", encoding="utf-8")
     (crate / "src" / "api.rs").write_text("pub fn go() {}\n", encoding="utf-8")
     (crate / "build.rs").write_text("fn main() {}\n", encoding="utf-8")
-    single_layout = init_areas._rust_layout(crate, crate)
+    single_layout = init_cargo._rust_layout(crate, crate)
     assert single_layout is not None
     root_part = next(p for p in single_layout.parts if p.label == "root")
     assert all("build_script" not in mod for mod in root_part.modules)
@@ -418,7 +418,7 @@ def test_init_cargo_toml_uses_tomllib_for_workspaces_and_crates(tmp_path: Path) 
         "[package]\nname = 'demo-app'\nbuild = 'custom_build.rs'\n[lib]\npath = 'src/entry.rs'\n",
         encoding="utf-8",
     )
-    custom_layout = init_areas._rust_layout(crate, crate)
+    custom_layout = init_cargo._rust_layout(crate, crate)
     assert custom_layout is not None
     custom_root = next(p for p in custom_layout.parts if p.label == "root")
     assert any("build_script" in mod for mod in custom_root.modules)
@@ -428,7 +428,7 @@ def test_init_cargo_toml_uses_tomllib_for_workspaces_and_crates(tmp_path: Path) 
     broken.mkdir()
     (broken / "Cargo.toml").write_text("[package\nname = 'oops'\n", encoding="utf-8")
     with pytest.raises(NothingToDraft, match="not valid TOML"):
-        init_areas._rust_layout(broken, broken)
+        init_cargo._rust_layout(broken, broken)
 
 
 @pytest.mark.parametrize(

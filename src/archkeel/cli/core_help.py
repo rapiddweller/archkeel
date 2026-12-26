@@ -14,6 +14,8 @@ from typing import Final
 from ..delivery.core_exit import table_lines
 from .commands import Command
 
+DISCOVERY_COMMAND: Final = "archkeel studio --discovery"
+
 _OUTPUT: Final = """\
 Output: in a terminal, a short text summary (verdict first, then violations, then the causes
 that hold rules, each group with a count). `--json` prints one JSON object, also in a terminal.
@@ -21,7 +23,7 @@ Without a terminal (a pipe or a file) the default is JSON; `--text` asks for tex
 `--all` lists every item instead of the first few. `--verbose` adds the core binary and digest.
 For a CI log use `--summary`: at most fifteen lines of text in any case (the verdict and its exit
 code, the errors, the top jobs, a few violations), also when stdout is a pipe or a file."""
-_COMMON: Final = """\
+_COMMON: Final = f"""\
   --root PATH     Project root. Default: the folder of the configuration (or the folder
                   that its [scan] root names); without --config, the nearest archkeel.toml
                   in the Git work tree, else the top of the work tree.
@@ -34,8 +36,7 @@ _COMMON: Final = """\
   --no-color      Disable ANSI color in text output.
   --verbose       Also print the core binary, its engine and its code digest.
   --no-init       Accepted for compatibility. Verification never drafts files.
-                  Use archkeel studio --discovery
-                  (or archkeel explore --discovery) to inspect observed structure.
+                  Use {DISCOVERY_COMMAND} to inspect observed structure.
                   Delete the retired 4.x key `contract` from [scan] first.
   --timings FILE  Write the seconds of the core phases (prepare, collect, validate, evaluate,
                   render, join) to this JSON file. The output and the verdict do not change.
@@ -135,7 +136,7 @@ examples:
   archkeel skill install claude
   archkeel skill install codex --root ../service
 """
-_INIT: Final = """\
+_INIT: Final = f"""\
 usage: archkeel init [--out FOLDER] [--area FOLDER] [--root PATH] [--json]
        archkeel init --from-snapshot SNAPSHOT --out FOLDER [--root PATH] [--json]
 
@@ -145,7 +146,7 @@ revision does. It replaces no file. A Cargo workspace and a Python project get o
 each crate or package directory from the manifests, without a scan. For each other project, init
 runs a Discovery scan and proposes the folders that divide the measured files, without the tests.
 That scan needs a Git commit. It prints text; --json prints JSON.
-Use `archkeel studio --discovery` to inspect
+Use `{DISCOVERY_COMMAND}` to inspect
 the observed structure without a contract. A 4.x archkeel.toml must first lose its
 `contract` key: every 5.0 command, also discovery, refuses it as a retired format.
 
