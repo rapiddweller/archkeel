@@ -13339,6 +13339,13 @@
           ],
           "description": "The written callee name, kept until a written import or a resolver target decides the call. Its absence makes no coverage claim."
         },
+        "open_member": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The written member when the collector has no complete list of the classes that the value can have."
+        },
         "guarded_effect": {
           "type": [
             "array",
@@ -14226,6 +14233,13 @@
         "expression": {
           "type": "string",
           "description": "The expression as written."
+        },
+        "open_member": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The written member when the collector has no complete list of the classes that the value can have."
         },
         "local_source_binding": {
           "type": [

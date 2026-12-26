@@ -60,6 +60,8 @@ mod outside;
 mod package_body;
 mod parse_files;
 mod pyrefly;
+#[cfg(test)]
+pub(crate) use pyrefly::STARTS as PYREFLY_STARTS;
 pub(crate) mod routes;
 mod stable;
 mod statement;

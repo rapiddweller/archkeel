@@ -211,17 +211,17 @@ RECEIVERS = {
 def test_a_read_from_a_value_without_a_known_type(
     release_core: Path, tmp_path: Path, receiver: str, static: bool
 ) -> None:
-    """#3221: UNKNOWN by default. `static_structure` needs a known target (AD-4112): PASS."""
+    """AD-4112: a restricted class declares the member, so both modes give UNKNOWN."""
     text, expected = RECEIVERS[receiver]
     more = {"src/app/store/vault.py": f"{VAULT}\n\ndef make() -> Vault:\n    return Vault()\n"}
     verdict, reasons = python(release_core, tmp_path, "watch", read=HEAD + text, more=more)
     if static:
         verdict, reasons = in_static_structure(release_core, tmp_path)
     unknown = expected == "UNKNOWN"
-    assert verdict == ("PASS" if static and unknown else expected), reasons
-    assert ("write the type of the value" in reasons) == (unknown and not static), reasons
+    assert verdict == expected, reasons
+    assert ("write the type of the value" in reasons) == unknown, reasons
     shown = command(release_core, tmp_path, "--text").stdout
-    assert ("1 · first at src/app/page/view.py:6:11 · an access without" in shown) == unknown, shown
+    assert ("1 · first at src/app/page/view.py:6:11 · the classes of the value" in shown) == unknown, shown
 
 
 @pytest.mark.parametrize(

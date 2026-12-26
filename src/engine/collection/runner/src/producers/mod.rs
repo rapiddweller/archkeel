@@ -168,6 +168,8 @@ pub(crate) struct Plan {
     pub(crate) manifest: Option<String>,
     /// Discovery answers before a call resolver has run (AD-4454).
     pub(crate) verification: bool,
+    /// A rule of the contract checks who reads a member.
+    pub(crate) member_types: bool,
     excluded: Vec<String>,
     listing: Option<crate::git::GitListing>,
     compiler: Option<rust::Planning>,
@@ -181,6 +183,7 @@ impl Plan {
             java_part: None,
             manifest: None,
             verification: true,
+            member_types: false,
             listing: None,
             excluded: Vec::new(),
         }
@@ -250,6 +253,7 @@ impl Plan {
             scope,
             manifest: self.manifest,
             verification: self.verification,
+            member_types: self.member_types,
             excluded: self.excluded,
         };
         Ok(match config.profile {

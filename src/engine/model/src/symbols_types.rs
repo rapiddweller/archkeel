@@ -126,6 +126,10 @@ pub struct Edge {
     pub target: Option<String>,
     /// The named targets of a partial site.
     pub candidates: Vec<String>,
+    /// True when the producer states that the site has no other target than the candidates.
+    pub exhaustive: bool,
+    /// The written member of a value whose classes are not completely known.
+    pub open_member: Option<String>,
     /// How the site identifies its target.
     pub resolution: ResolutionKind,
     /// The evidence locations of the site.

@@ -73,6 +73,18 @@ fn unknown_receiver(edge: &SymbolEdge) -> &'static str {
 const UNRECORDED_MEMBER: &str = "the scan has no record of the member that the code reads; \
      review this read by hand";
 
+/// AD-4112: the analyzer does not know each class of the value.
+const OPEN_CLASSES: &str = "the classes of the value are not completely known, and a restricted \
+     class declares this member; write the type of the value";
+
+/// AD-4112: the name of the member belongs to no restricted class, so the access is only counted.
+pub(super) const UNRELATED_NAME: &str = "the classes of the value are not completely known; no \
+     restricted class declares this member";
+
+/// AD-4112: the grants do not cover the member of each class.
+const SEVERAL_CLASSES: &str = "the value can have several classes, and the grant does not cover \
+     this member of each class; grant it or write a narrower type";
+
 fn unresolved_access(edge: &SymbolEdge) -> &'static str {
     match (edge.kind, edge.resolution) {
         (_, ResolutionKind::Partial) => "partial target evidence cannot verify grant.uses",
@@ -89,6 +101,10 @@ pub(super) fn undecided_access(
 ) -> &'static str {
     if unrecorded {
         UNRECORDED_MEMBER
+    } else if edge.open_member.is_some() {
+        OPEN_CLASSES
+    } else if edge.exhaustive && edge.target.is_none() {
+        SEVERAL_CLASSES
     } else if has_member_grants(source) {
         unresolved_access(edge)
     } else {

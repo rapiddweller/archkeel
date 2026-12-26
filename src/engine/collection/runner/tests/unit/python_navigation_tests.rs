@@ -21,7 +21,7 @@ fn navigate_with(request: &Request, scope: ReadScope, code: bool) -> (Reply, Col
     python.resolver.code_index = code;
     let (mut reply, state, limits) = archkeel_python_collector::typed_reply_with_navigation(
         &python,
-        (true, false),
+        (true, false, false),
         &[],
         None,
         scope,

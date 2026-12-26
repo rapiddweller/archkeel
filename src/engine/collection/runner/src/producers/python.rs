@@ -166,7 +166,7 @@ impl Producer for Python {
     fn collect(inputs: Self::Prepared, request: Request, explorer: bool) -> Production {
         let (mut reply, state, limits) = archkeel_python_collector::typed_reply_with_navigation(
             &request.python()?,
-            (explorer, inputs.verification),
+            (explorer, inputs.verification, inputs.member_types),
             &inputs.excluded,
             inputs.manifest.as_deref(),
             inputs.scope,

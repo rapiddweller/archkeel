@@ -19,6 +19,7 @@ fn a_decided_call_without_targets_is_not_applicable() {
     edge(
         &mut table,
         Site {
+            open_member: None,
             reason: None,
             fact_id: None,
             kind: RelationshipKind::Calls,
@@ -43,6 +44,7 @@ fn a_decided_call_cannot_carry_targets() {
     edge(
         &mut table,
         Site {
+            open_member: None,
             reason: None,
             fact_id: None,
             kind: RelationshipKind::Calls,
@@ -68,6 +70,7 @@ fn a_decided_call_with_truncated_candidates_is_not_applicable() {
     edge(
         &mut table,
         Site {
+            open_member: None,
             reason: None,
             fact_id: None,
             kind: RelationshipKind::Calls,
@@ -98,6 +101,7 @@ fn resolved_call(table: &mut Symbols, names: &[String], count: i64, truncated: b
     let resolution = edge(
         table,
         Site {
+            open_member: None,
             reason: None,
             fact_id: Some("SITE-run".to_owned()),
             kind: RelationshipKind::Calls,
@@ -200,6 +204,7 @@ fn a_reference_without_a_candidate_count_is_not_an_exact_target() {
     let resolution = edge(
         &mut table,
         Site {
+            open_member: None,
             reason: None,
             fact_id: Some("SITE-run".to_owned()),
             kind: RelationshipKind::References,
@@ -257,6 +262,7 @@ fn a_reference_without_the_truncation_flag_is_not_an_exact_target() {
         edge(
             &mut table,
             Site {
+                open_member: None,
                 reason: None,
                 fact_id: Some("SITE-run".to_owned()),
                 kind: RelationshipKind::References,

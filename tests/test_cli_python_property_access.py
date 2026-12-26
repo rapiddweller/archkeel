@@ -79,7 +79,9 @@ def test_any_hides_the_value_but_not_the_container(
     ]
     assert (
         held["reason"]
-        == "unresolved member reference cannot verify grant.uses: Pyrefly names no target"
+        == "the classes of the value are not completely known; no restricted class declares "
+        "this member: "
+        "`foo`: Pyrefly does not know each class of the value"
     )
     assert frame["locations"][held["evidence"][0]]["line"] == 5
 
@@ -90,7 +92,6 @@ def test_any_hides_the_value_but_not_the_container(
         "def read(s): return s.create_tables",
         "from typing import Any\ndef read(s: Any): return s.create_tables",
         "import typing as t\ndef read(s: t.Any): return s.create_tables",
-        "def read(s: Session): return s.create_tables()",
         "def read(s: Session, items): return [s.create_tables for s in items]",
         "def read(s: Session, items): return [s.create_tables for _, s in items]",
         "def read(s: Session, items): return [s.create_tables for [s] in items]",
@@ -105,8 +106,7 @@ def test_unproven_property_keeps_the_site(release_core: Path, tmp_path: Path, so
         for row in frame["verification"]["access_conformance"]["items"]
         if row["verdict"] == "undecided" and row["fact_id"].startswith("SITE-")
     ]
-    category, detail = held["reason"].split(": ", 1)
-    assert category.endswith("cannot verify grant.uses") and detail
+    assert held["reason"].endswith("`create_tables`: Pyrefly does not know each class of the value")
     assert frame["locations"][held["evidence"][0]]["line"] == len(source.splitlines()) + 1
 
 
@@ -159,10 +159,10 @@ SUBCLASS = "class Sub(Session):\n    @property\n    def create_tables(self): ret
     [
         ("def read(s: Session | None): return s and s.create_tables", "PASS", "PASS"),
         ("def read(s: Session | None):\n    if s: return s.create_tables", "PASS", "PASS"),
-        # No written type names another class, so `static_structure` only counts the read.
+        # Pyrefly keeps the written type of the parameter.
         (
             "def read(s: Session, other):\n    s = other\n    return s.create_tables",
-            "UNKNOWN",
+            "PASS",
             "PASS",
         ),
         # The written type is `Session`. A subclass that replaces it at run time holds no rule.
@@ -173,17 +173,17 @@ SUBCLASS = "class Sub(Session):\n    @property\n    def create_tables(self): ret
             "PASS",
             "PASS",
         ),
-        # The property is granted, but nobody knows the value that the call runs.
-        ("def read(s: Session): return s.create_tables()", "UNKNOWN", "PASS"),
+        # The grant covers the property. The call of its result names no other member.
+        ("def read(s: Session): return s.create_tables()", "PASS", "PASS"),
         # The written type names the subclass, and no grant covers its member.
         ("def read(s: Session | Sub): return s.create_tables", "UNKNOWN", "UNKNOWN"),
         ("def read(s: Sub): return s.create_tables", "FAIL", "FAIL"),
     ],
 )
-def test_the_mode_changes_only_a_read_without_a_forbidden_written_type(
+def test_each_known_class_needs_a_grant_in_both_modes(
     release_core: Path, tmp_path: Path, read: str, default: str, static: str
 ) -> None:
-    """AD-4112: each written class of the value must be granted, in both modes."""
+    """AD-4112: a complete list of classes gives the same verdict in both modes."""
     source = "from app.io.api import Sub\n" + read
     root = property_project(tmp_path, source, PROVIDER + SUBCLASS)
     api = root / "src/app/io/api.py"

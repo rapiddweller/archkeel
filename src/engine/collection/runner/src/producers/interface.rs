@@ -46,6 +46,7 @@ pub(crate) struct Files {
     pub(super) excluded: Vec<String>,
     pub(super) manifest: Option<String>,
     pub(super) verification: bool,
+    pub(super) member_types: bool,
 }
 
 #[cfg(test)]
@@ -56,6 +57,7 @@ impl Files {
             excluded: Vec::new(),
             manifest: None,
             verification: false,
+            member_types: false,
         }
     }
 }

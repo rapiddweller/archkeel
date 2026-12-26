@@ -6,11 +6,12 @@
 
 use std::collections::{BTreeSet, HashSet};
 use std::fs;
-use std::path::{Component, Path};
+use std::path::{Component, Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use super::scip::Index;
+use super::scip::{Anchor, Index};
+use super::types::Types;
 use archkeel_facts::pyminor::PyMinor;
 
 use crate::module::Module;
@@ -19,9 +20,26 @@ use crate::requirement::Prepared;
 const TIMEOUT: Duration = Duration::from_secs(120);
 
 pub(in crate::survey) struct Run {
-    workspace: tempfile::TempDir,
+    links: Process,
+    types: Option<Process>,
+    // The processes stop before the directory goes.
+    workspace: Workspace,
+}
+
+struct Process {
     child: Child,
     deadline: Instant,
+}
+
+struct Workspace {
+    path: PathBuf,
+    _directory: tempfile::TempDir,
+}
+
+/// The type report of the project, if a rule needs it.
+pub(super) struct TypeReport {
+    finished: Result<(), String>,
+    workspace: Workspace,
 }
 
 pub(in crate::survey) fn start(prepared: &Prepared, modules: &[Module]) -> Result<Run, String> {
@@ -78,33 +96,46 @@ pub(in crate::survey) fn start(prepared: &Prepared, modules: &[Module]) -> Resul
     );
     fs::write(&config, settings).map_err(|why| why.to_string())?;
 
-    let child = Command::new(binary)
-        .current_dir(&sources)
-        .env_clear()
-        .env("HOME", &workspace)
-        .env("XDG_CACHE_HOME", &workspace)
-        .env("PATH", "")
-        .args([
-            "check",
-            "--skip-interpreter-query",
-            "--threads",
-            "2",
-            "--config",
-        ])
-        .arg(config)
-        .arg("--report-scip")
-        .arg(workspace.join("navigation.scip"))
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|why| format!("cannot start Pyrefly: {why}"))?;
-
+    // Pyrefly writes one kind of report in one process.
+    let run = |report: &[&str]| {
+        let child = Command::new(&binary)
+            .current_dir(&sources)
+            .env_clear()
+            .env("HOME", &workspace)
+            .env("XDG_CACHE_HOME", &workspace)
+            .env("PATH", "")
+            .args(["check", "--skip-interpreter-query", "--threads", "2"])
+            .arg("--config")
+            .arg(&config)
+            .args(report)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|why| format!("cannot start Pyrefly: {why}"))?;
+        Ok::<_, String>(Process {
+            child,
+            deadline: Instant::now() + TIMEOUT,
+        })
+    };
+    let links = run(&["--report-scip", "../navigation.scip"])?;
+    let types = ["--report-pysa", "../types", "--report-pysa-format", "json"];
+    let types = prepared.member_types.then(|| run(&types)).transpose()?;
+    #[cfg(test)]
+    STARTS.with(|count| count.set(count.get() + 1 + usize::from(types.is_some())));
     Ok(Run {
-        workspace: directory,
-        child,
-        deadline: Instant::now() + TIMEOUT,
+        links,
+        types,
+        workspace: Workspace {
+            path: workspace,
+            _directory: directory,
+        },
     })
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(crate) static STARTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 #[cfg(test)]
@@ -144,17 +175,39 @@ fn staged_workspace_is_private() {
 }
 
 impl Run {
-    pub(super) fn finish(mut self) -> Result<Index, String> {
+    pub(super) fn finish(mut self) -> Result<(Index, Option<TypeReport>), String> {
+        self.links.wait()?;
+        let index = Index::read(&self.workspace.path.join("navigation.scip"))?;
+        let types = self.types.take().map(|mut types| TypeReport {
+            finished: types.wait(),
+            workspace: self.workspace,
+        });
+        Ok((index, types))
+    }
+}
+
+impl TypeReport {
+    pub(super) fn read<'a>(
+        self,
+        modules: &'a [Module],
+        wanted: &HashSet<Anchor<'a>>,
+    ) -> Result<Types<'a>, String> {
+        self.finished?;
+        let root = &self.workspace.path;
+        Types::read(&root.join("types"), &root.join("sources"), modules, wanted)
+    }
+}
+
+impl Process {
+    fn wait(&mut self) -> Result<(), String> {
         loop {
             match self
                 .child
                 .try_wait()
                 .map_err(|why| format!("cannot wait for Pyrefly: {why}"))?
             {
-                // Pyrefly writes the index even when its type check has diagnostics.
-                Some(status) if matches!(status.code(), Some(0 | 1)) => {
-                    return Index::read(&self.workspace.path().join("navigation.scip"));
-                }
+                // Pyrefly writes the report even when its type check has diagnostics.
+                Some(status) if matches!(status.code(), Some(0 | 1)) => return Ok(()),
                 Some(status) => return Err(format!("Pyrefly stopped ({status})")),
                 None if Instant::now() < self.deadline => {
                     std::thread::sleep(Duration::from_millis(20));
@@ -165,7 +218,7 @@ impl Run {
     }
 }
 
-impl Drop for Run {
+impl Drop for Process {
     fn drop(&mut self) {
         if !matches!(self.child.try_wait(), Ok(Some(_))) {
             let _ = self.child.kill();

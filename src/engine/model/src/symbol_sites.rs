@@ -32,6 +32,7 @@ struct Site<'r> {
     status: Status,
     count: Option<i64>,
     truncated: Option<bool>,
+    open_member: Option<String>,
     evidence: Vec<String>,
 }
 
@@ -75,6 +76,7 @@ fn bases(table: &mut Symbols, record: &Record<SymbolFact>, data: &ClassData) {
             status: base.status,
             count: Some(base.candidate_count),
             truncated: base.candidates_truncated,
+            open_member: None,
             evidence: evidence(&base.evidence_ids),
         };
         resolved &= edge(table, site) == Some(ResolutionKind::Resolved);
@@ -113,6 +115,7 @@ fn call(table: &mut Symbols, record: &Record<CallFact>) {
         status: data.status,
         count: Some(data.candidate_count),
         truncated: Some(data.candidates_truncated),
+        open_member: data.open_member.clone(),
         evidence: evidence(&record.evidence_ids),
     };
     let complete = complete(&site);
@@ -166,6 +169,7 @@ fn reference(table: &mut Symbols, record: &Record<ReferenceFact>) {
         status,
         count,
         truncated: definition.and_then(|data| data.candidates_truncated),
+        open_member: definition.and_then(|data| data.open_member.clone()),
         evidence: evidence(&record.evidence_ids),
     };
     edge(table, site);
@@ -318,7 +322,10 @@ fn edge(table: &mut Symbols, site: Site<'_>) -> Option<ResolutionKind> {
     } else {
         ResolutionKind::Partial
     };
+    let several = site.status == Status::Resolved && site.truncated == Some(false);
     table.edges.push(Edge {
+        exhaustive: several && site.count == Some(names) && targets.len() == site.names.len(),
+        open_member: site.open_member,
         reason: site.reason,
         fact_id: site.fact_id,
         kind: site.kind,

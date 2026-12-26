@@ -4,10 +4,9 @@
 
 //! Bind Pyrefly occurrences to written Python calls and declarations.
 
-mod origins;
-mod receivers;
 mod run;
 mod scip;
+mod types;
 
 use std::collections::{HashMap, HashSet};
 
@@ -23,7 +22,6 @@ use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Expr, Stmt};
 use ruff_text_size::Ranged;
 
-use self::receivers::OpenMember;
 use self::scip::{anchor, Anchor, Document, Index, Symbol};
 use super::declared::found::{callee_range, place, CallIndex, Sites};
 use super::declared::Site;
@@ -32,42 +30,13 @@ use crate::module::definition::Def;
 use crate::module::Module;
 
 pub(super) use run::start;
-use run::Run;
+#[cfg(test)]
+pub(crate) use run::STARTS;
+use run::{Run, TypeReport};
+use types::{member_sites, Target, Types};
 
 /// `None` marks a written definition without a record in this scan.
 type DeclarationIndex<'a> = HashMap<Anchor<'a>, Option<&'a Record<SymbolFact>>>;
-
-/// What Pyrefly names at the site of a call or an attribute.
-#[derive(Default)]
-struct Target {
-    /// The named targets. A call without one goes to code outside the project.
-    names: Vec<String>,
-    /// A scanned target is in another module than the site.
-    foreign: bool,
-    /// The receiver has no certain type, so another class can declare the member.
-    open: bool,
-    /// A written type of the receiver is not resolved, so no member is named.
-    unresolved: bool,
-    /// The site calls the value that a property returns. The analyzer names only the property.
-    property: bool,
-}
-
-impl Target {
-    fn widen(&mut self, member: &OpenMember) {
-        self.open = true;
-        match member {
-            OpenMember::Unresolved => {
-                self.unresolved = true;
-                self.names.clear();
-            }
-            OpenMember::Members(names) => {
-                self.names.extend(names.iter().cloned());
-                self.names.sort_unstable();
-                self.names.dedup();
-            }
-        }
-    }
-}
 
 #[derive(Default)]
 pub(super) struct Links {
@@ -75,6 +44,8 @@ pub(super) struct Links {
     targets: HashMap<FactId, Target>,
     covered: HashSet<String>,
     failure: Option<String>,
+    /// Why there is no type report.
+    untyped: Option<String>,
 }
 
 impl Links {
@@ -87,9 +58,12 @@ impl Links {
                 witnessed.insert(site.id.clone());
             }
             // Pyrefly skips the branches of other platforms. The written import names the member.
-            let skipped = !self.targets.contains_key(&site.id) && self.covered.contains(file);
+            let target = self.targets.get(&site.id);
+            let skipped = target.is_none_or(|target| target.open_member.is_some());
+            let skipped = skipped && self.covered.contains(file);
             if let Some(name) = outside.get(&site.id).filter(|_| skipped) {
                 site.data.open_name = None;
+                site.data.open_member = None;
                 site.data.status = Status::Decided;
                 site.data.reason = Some(format!("the written import names {name}"));
             }
@@ -100,6 +74,7 @@ impl Links {
             let reference = &mut site.data;
             (reference.status, reference.reason) = self.state(target, file);
             reference.targets = target.map_or_else(Vec::new, |target| target.names.clone());
+            reference.open_member = target.and_then(|target| target.open_member.clone());
             reference.candidate_count = i64::try_from(reference.targets.len()).ok();
         });
     }
@@ -113,10 +88,11 @@ impl Links {
         (call.status, call.reason) = self.state(target, file);
         let confirmed = target.is_some_and(|t| !written.is_empty() && t.names == written);
         if let Some(target) = target {
-            if confirmed || !(target.foreign || target.open || target.property) {
+            if confirmed || !(target.foreign || target.open_member.is_some()) {
                 call.open_name = None;
             }
             call.targets.clone_from(&target.names);
+            call.open_member.clone_from(&target.open_member);
         }
         call.candidate_count = i64::try_from(call.targets.len()).unwrap_or(i64::MAX);
         if !confirmed {
@@ -128,27 +104,17 @@ impl Links {
 
     fn state(&self, target: Option<&Target>, file: &str) -> (Status, Option<String>) {
         if let Some(target) = target {
-            if target.unresolved {
-                let why = "a written type of this value is not resolved";
-                return (Status::PartiallyResolved, Some(why.to_owned()));
-            }
-            if target.open {
-                let why = "another class can declare this member; write one type for the value";
-                // A target outside the project is no candidate for a project member.
-                let status = Status::of_candidates(target.names.len(), false);
-                return (status, Some(why.to_owned()));
+            if let Some(member) = &target.open_member {
+                let why = self.untyped.as_deref();
+                let why = why.unwrap_or("Pyrefly does not know each class of the value");
+                return (Status::Unresolved, Some(format!("`{member}`: {why}")));
             }
             if target.names.is_empty() {
                 return (Status::Decided, None);
             }
-            if target.property {
-                let why = "the call runs the value of a property; call a method instead";
-                let status = Status::of_candidates(target.names.len(), false);
-                return (status, Some(why.to_owned()));
-            }
-            let names = target.names.join(" or ");
-            let status = Status::of_candidates(target.names.len(), true);
-            return (status, Some(format!("Pyrefly links it to {names}")));
+            // Each name is a target. Pyrefly leaves out no other class of the value.
+            let why = format!("Pyrefly links it to {}", target.names.join(" or "));
+            return (Status::Resolved, Some(why));
         }
         if self.covered.contains(file) {
             return (
@@ -161,10 +127,38 @@ impl Links {
         (Status::PartiallyResolved, Some(why.to_owned()))
     }
 
-    fn mark_properties(&mut self, calls: &CallIndex<'_>, properties: &HashSet<String>) {
-        for call in calls.by_callee.values().flatten() {
-            if let Some(target) = self.targets.get_mut(&call.id) {
-                target.property = target.names.iter().any(|name| properties.contains(name));
+    /// Replace the named member by the member of each class that the value can have.
+    fn type_members<'a>(
+        &mut self,
+        report: TypeReport,
+        modules: &'a [Module],
+        calls: &'a CallIndex<'_>,
+        plain: &HashSet<Anchor<'a>>,
+    ) {
+        let attributes = calls.sites.attributes();
+        let mut sites = member_sites(modules);
+        // Pyrefly names an item of a module or a class without the type of a value.
+        sites.retain(|site| !plain.contains(&site.member));
+        let wanted = sites.iter().map(|site| site.value).collect();
+        let types = report.read(modules, &wanted).unwrap_or_else(|why| {
+            self.untyped = Some(why);
+            Types::default()
+        });
+        for site in &sites {
+            let members = types.members(&site.value, &site.name);
+            let target = |module| match &members {
+                Some(members) => Target::of(members, module),
+                None => Target {
+                    open_member: Some(site.name.clone()),
+                    ..Target::default()
+                },
+            };
+            if let Some(call) = calls.by_callee.get(&site.member).copied().flatten() {
+                let module = Some(call.data.source_module.as_str());
+                self.targets.insert(call.id.clone(), target(module));
+            }
+            if let Some(read) = attributes.get(&site.member) {
+                self.targets.insert(read.id.clone(), target(None));
             }
         }
     }
@@ -240,12 +234,12 @@ pub(super) fn collect<'a>(
     pending: Result<Run, String>,
     modules: &'a [Module],
     calls: &CallIndex<'_>,
-    symbols: impl Iterator<Item = &'a Record<SymbolFact>> + Clone,
+    symbols: impl Iterator<Item = &'a Record<SymbolFact>>,
     written: &WrittenBindings<'_>,
     coverage: &mut Coverage,
 ) -> Links {
-    let index = match pending.and_then(Run::finish) {
-        Ok(index) => index,
+    let (index, report) = match pending.and_then(Run::finish) {
+        Ok(found) => found,
         Err(why) => {
             coverage
                 .source_call_limitations
@@ -259,11 +253,10 @@ pub(super) fn collect<'a>(
     let written_calls = written_calls(modules);
     let documents = selected_documents(&index, modules, &written_calls, coverage);
     let limits = &mut coverage.source_call_limitations;
-    let aliases = proven_aliases(symbols.clone());
-    let properties = properties(symbols.clone());
     let declarations = declarations(modules, symbols);
     let targets = last_anchors(&documents, &declarations);
     let mut unrecorded = Vec::new();
+    let mut plain = HashSet::new();
     let external: HashSet<_> = index.external_symbols().collect();
     let attributes = calls.sites.attributes();
     let mut links = Links {
@@ -283,6 +276,9 @@ pub(super) fn collect<'a>(
             continue;
         };
         let outside = external.contains(&occurrence.symbol);
+        if !occurrence.symbol.is_member() {
+            plain.insert(key);
+        }
         if let Some(reference) = attributes.get(&key) {
             if let Some(name) = occurrence.symbol.qualified_name() {
                 links.add(&reference.id, name, false);
@@ -320,16 +316,9 @@ pub(super) fn collect<'a>(
             }
         }
     }
-    for (key, member) in receivers::open_members(&documents, &aliases, &external) {
-        let call = calls.by_callee.get(&key).copied().flatten();
-        let sites = call.map(|site| &site.id).into_iter();
-        for site in sites.chain(attributes.get(&key).map(|row| &row.id)) {
-            if let Some(target) = links.targets.get_mut(site) {
-                target.widen(&member);
-            }
-        }
+    if let Some(report) = report {
+        links.type_members(report, modules, calls, &plain);
     }
-    links.mark_properties(calls, &properties);
     links.sort();
     unrecorded.sort_unstable();
     unrecorded.dedup();
@@ -342,29 +331,6 @@ pub(super) fn collect<'a>(
     limits.sort_unstable();
     limits.dedup();
     links
-}
-
-fn properties<'a>(symbols: impl Iterator<Item = &'a Record<SymbolFact>>) -> HashSet<String> {
-    let mut found = HashSet::new();
-    for row in symbols {
-        if let SymbolFact::Class(class) = row.payload() {
-            let members = class.attribute_declarations.iter();
-            let read = members.filter(|member| member.decorators.is_some());
-            found.extend(read.map(|member| format!("{}.{}", class.qualified_name, member.name)));
-        }
-    }
-    found
-}
-
-/// The names that one plain `TypeAlias` assignment binds, each with resolved operands.
-fn proven_aliases<'a>(symbols: impl Iterator<Item = &'a Record<SymbolFact>>) -> HashSet<&'a str> {
-    let names = symbols.filter_map(|row| match row.payload() {
-        SymbolFact::TypeAlias(data) if data.alias_gap.is_none() => {
-            row.payload().fields().qualified_name
-        }
-        _ => None,
-    });
-    names.collect()
 }
 
 fn written_calls(modules: &[Module]) -> HashSet<Anchor<'_>> {

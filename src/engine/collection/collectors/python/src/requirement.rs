@@ -28,6 +28,8 @@ pub(crate) struct Prepared {
     pub navigation: bool,
     /// The rules of this run read the call targets.
     pub verification: bool,
+    /// The rules of this run check who reads a member, so they need the type of each value.
+    pub member_types: bool,
     /// Authoritative `scan.exclude` paths/globs forwarded from the contract node walk.
     pub excluded: Vec<String>,
     /// The paths that the collector reads.
@@ -56,6 +58,7 @@ impl Prepared {
             discovery: project.is_some(),
             navigation: false,
             verification: false,
+            member_types: false,
             excluded: Vec::new(),
             scope,
             interpreter,

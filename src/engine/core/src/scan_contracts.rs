@@ -173,6 +173,7 @@ pub(crate) fn bind_part_capabilities(
     .map_err(Error::contract)?;
     // Forward `scan.exclude` out-of-band so Option B keeps the frozen 10.0.0 request schema intact.
     collector.set_excluded(usable.node_walk.excluded.clone());
+    collector.read_member_types(usable.needs_member_types());
     Ok(())
 }
 

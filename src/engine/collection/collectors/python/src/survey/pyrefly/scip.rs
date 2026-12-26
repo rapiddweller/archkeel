@@ -97,29 +97,11 @@ impl<'a> Symbol<'a> {
         matches!(self.suffix(), Some(Suffix::Method | Suffix::Type))
     }
 
-    pub(super) fn is_class(self) -> bool {
-        self.suffix() == Some(Suffix::Type)
-    }
-
-    /// The identity of the class of a member.
-    pub(super) fn owner(self) -> Option<&'a str> {
-        let end = self.name.rfind('#')? + 1;
-        (end < self.name.len()).then(|| &self.name[..end])
-    }
-
-    pub(super) fn is(self, identity: &str) -> bool {
-        self.name == identity
-    }
-
-    /// The last name of a method or a field.
-    pub(super) fn member_name(self) -> Option<String> {
-        let symbol = scip::symbol::parse_symbol(self.name).ok()?;
-        let last = symbol.descriptors.into_iter().next_back()?;
-        let member = matches!(
-            last.suffix.enum_value().ok()?,
-            Suffix::Method | Suffix::Term
-        );
-        member.then_some(last.name)
+    /// True for a member of a class. Its name follows the name of the class.
+    pub(super) fn is_member(self) -> bool {
+        self.name
+            .rfind('#')
+            .is_some_and(|end| end + 1 < self.name.len())
     }
 
     fn suffix(self) -> Option<Suffix> {

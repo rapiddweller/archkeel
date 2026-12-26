@@ -601,6 +601,7 @@ fn collect_sites(files: &[(&str, &str)]) -> (SiteRows, SiteRows) {
     let tree = Tree::new(files);
     let mut prepared = Prepared::of(&request(&tree.path())).unwrap();
     prepared.verification = true;
+    prepared.member_types = true;
     let found = survey(&prepared).unwrap();
     let mut calls = Vec::new();
     for row in found.calls {
@@ -688,7 +689,9 @@ class Order:
     )));
     assert!(calls.contains(&("x.total".to_owned(), Status::Unresolved, Vec::new())));
     for expr in ["self._secret", "order._secret", "Order._secret"] {
-        assert!(attrs.contains(&(expr.to_owned(), Status::Unresolved, Vec::new())));
+        // The class is known. No record declares the member, and Eval decides that.
+        let secret = vec!["app.user.Order._secret".to_owned()];
+        assert!(attrs.contains(&(expr.to_owned(), Status::Resolved, secret)));
     }
 }
 
@@ -715,84 +718,90 @@ fn module_members_use_typed_returns_and_sole_bindings() {
     assert_eq!(attrs, [("p.label".into(), Resolved, label)]);
 }
 
+/// Our decision from the class list of Pyrefly, not how Pyrefly infers it.
 #[test]
-fn a_read_names_each_written_class_that_can_stand_behind_the_value() {
-    let head = "class One:
+fn a_read_names_the_member_of_each_class_of_a_complete_list() {
+    let head = "from typing import Any, Optional, Union
+from absent import Missing
+class One:
     size: int = 1
 class Two:
     size: int = 2
-class Sub(One):
-    size: int = 3
+class Sub(One): pass
+Row = One | Two
+def pick(c, a: One, b: Two):
+    if c: return a
+    return b
+def same[T](value: T) -> T: return value
 ";
     let targets = |body: &str| {
-        let (_, reads) = collect_module_sites(&format!("{head}{body}"));
-        let (_, status, targets) = reads
-            .into_iter()
-            .find(|row| row.0.ends_with("size"))
-            .unwrap();
+        let (_, reads) = collect_module_sites(&format!("{head}{body}\n"));
+        let row = reads.into_iter().find(|row| row.0.ends_with("size"));
+        let (_, status, targets) = row.unwrap();
         let names = targets
             .iter()
-            .map(|name| name.trim_start_matches("app.user.").to_owned());
+            .map(|name| name.trim_start_matches("app.user."));
         (status, names.collect::<Vec<_>>().join(" "))
     };
-    let one = (Status::Resolved, "One.size".to_owned());
-    assert_eq!(targets("def f(s: One): return s.size\n"), one);
-    assert_eq!(targets("def f(s: One | None): return s and s.size\n"), one);
-    let both = (Status::PartiallyResolved, "One.size Two.size".to_owned());
     for body in [
-        "def f(s: One | Two): return s.size\n",
-        "def f(s: Two | One): return s.size\n",
-        "def f(s: One, c):\n    if c: s = Two()\n    return s.size\n",
-        "def f(a: One, b: Two): return (a or b).size\n",
-        "def f(a: One, b: Two): return max(a, b).size\n",
-        "def f(o):\n    if isinstance(o, (One, Two)): return o.size\n",
-        "def f(a: One, b: Two):\n    for s in [a, b]: return s.size\n",
-        "def f(o):\n    match o:\n        case One() | Two(): return o.size\n",
-        "def g(c, a: One, b: Two): return a if c else b\ndef f(c, a: One, b: Two): return g(c, a, b).size\n",
+        "def f(s: One): return s.size",
+        "def f(s: \"One\"): return s.size",
+        "def f(s: Optional[One]): return s and s.size",
+        "def f(s: Sub): return s.size",
+        "def f(s: One): return same(s).size",
     ] {
+        assert_eq!(
+            targets(body),
+            (Status::Resolved, "One.size".into()),
+            "{body}"
+        );
+    }
+    for body in [
+        "def f(s: One | Two): return s.size",
+        "def f(s: Union[One, Two]): return s.size",
+        "def f(s: \"One | Two\"): return s.size",
+        "def f(s: Row): return s.size",
+        "def f(c, a: One, b: Two): return pick(c, a, b).size",
+        "def f(c, a: One, b: Two): return (a if c else b).size",
+        "def f(c):\n    s = One()\n    if c: s = Two()\n    return s.size",
+        "def f(o):\n    if isinstance(o, (One, Two)): return o.size",
+        "def f(o):\n    match o:\n        case One() | Two(): return o.size",
+        "def f(d: dict[str, One], b: Two): return d.get(\"a\", b).size",
+        "def f(a: One, b: Two): return max(a, b).size",
+    ] {
+        let both = (Status::Resolved, "One.size Two.size".to_owned());
         assert_eq!(targets(body), both, "{body}");
     }
-    let family = (Status::PartiallyResolved, "One.size Sub.size".to_owned());
-    assert_eq!(targets("def f(s: One | Sub): return s.size\n"), family);
-    // An argument is no possible type of a call whose return type the project writes.
-    let made = "def make(b: Two) -> One: ...\ndef f(b: Two, c):\n    s = make(b)\n    if c: s = make(b)\n    return s.size\n";
-    assert_eq!(
-        targets(made),
-        (Status::PartiallyResolved, "One.size".to_owned())
-    );
-    let made = "def make(b: Two) -> One: ...\ndef f(a: One, b: Two): return (a or make(b)).size\n";
-    assert_eq!(targets(made).1, "One.size");
-    // A type that is not resolved names no member, so the read stays open.
-    let missing = "from absent import Missing\ndef f(s: One | Missing): return s.size\n";
-    assert_eq!(targets(missing), (Status::PartiallyResolved, String::new()));
-    let open = (Status::PartiallyResolved, String::new());
-    let unknown = (Status::Unresolved, String::new());
-    let alias = "from typing import TypeAlias\n";
-    for (row, expected) in [
-        ("Row: TypeAlias = One", &one),
-        ("Row: TypeAlias = One | Two", &both),
-        ("Row: TypeAlias = One\nRow = Two", &open),
-        ("if other:\n    Row: TypeAlias = One", &open),
-        ("Row: TypeAlias = One | list[\"Row\"]", &open),
-        // Pyrefly names no member, so the receiver type is unknown.
-        ("Row: TypeAlias = Missing", &unknown),
-        ("Base: TypeAlias = One | Two\nRow: TypeAlias = Base", &open),
-        // A plain assignment has no alias fact.
-        ("Row = One", &open),
+    for body in [
+        "def f(s: Any): return s.size",
+        "def f(s): return s.size",
+        "def f(s: Missing): return s.size",
+        "def f(s: One | Missing): return s.size",
     ] {
-        let body = format!("{alias}{row}\ndef f(s: Row | None): return s and s.size\n");
-        assert_eq!(&targets(&body), expected, "{row}");
+        let open = (Status::Unresolved, String::new());
+        assert_eq!(targets(body), open, "{body}");
     }
-    let nested = "Base: TypeAlias = One | Two\nRow: TypeAlias = list[Base]\n";
-    let nested = format!("{alias}{nested}def f(s: Row | None): return s and s[0].size\n");
-    assert_eq!(targets(&nested), open);
-    let types = format!("{head}{alias}Row: TypeAlias = One | Two\n");
-    let user = "from app.types import Row\ndef f(s: Row | None): return s and s.size\n";
-    let found = collect_sites(&[("src/app/types.py", &types), ("src/app/user.py", user)]);
-    let read = found.1.into_iter().find(|row| row.0 == "s.size").unwrap();
-    assert_eq!(read.2, ["app.types.One.size", "app.types.Two.size"]);
-    let whole = format!("{alias}Row: TypeAlias = One | Two\ndef f(s: Row): return s.size\n");
-    assert_eq!(targets(&whole), both);
+}
+
+#[test]
+fn the_type_report_starts_only_for_a_contract_that_restricts_members() {
+    use crate::survey::PYREFLY_STARTS;
+    let tree = Tree::new(&[("src/app/user.py", "def f(s): return s.size\n")]);
+    let mut prepared = Prepared::of(&request(&tree.path())).unwrap();
+    prepared.verification = true;
+    for (needed, processes, member) in [(false, 1, None), (true, 2, Some("size"))] {
+        prepared.member_types = needed;
+        let before = PYREFLY_STARTS.get();
+        let found = survey(&prepared).unwrap();
+        assert_eq!(PYREFLY_STARTS.get() - before, processes);
+        let open = found.references.iter().find_map(|row| match &row.data {
+            ReferenceFact::References(read) if read.use_ == Use::Attribute => {
+                Some(read.open_member.as_deref())
+            }
+            _ => None,
+        });
+        assert_eq!(open, Some(member));
+    }
 }
 
 #[test]

@@ -23,7 +23,6 @@ use crate::evidence_scope_tests::{
 use crate::rule_kind_tests::rule;
 use crate::tree_tests::verdict;
 use crate::window_approval::WindowApprovals;
-use crate::AccessVerdict;
 
 fn vis(kind: &str, name: &str) -> VisibilityDetail {
     VisibilityDetail {
@@ -536,33 +535,54 @@ fn a_named_target_without_a_record_holds_only_as_a_member() {
     }
 }
 
-/// AD-4112, amendment: a static access without a certain receiver.
+/// Give the last reference these targets, or the written member of an unknown class.
+fn set_classes(reply: &mut Reply, targets: &[&str], member: Option<&str>) {
+    let sections = reply.facts.sections.iter_mut();
+    let rows = sections.filter_map(|section| match section {
+        Section::References(rows) => rows.last_mut(),
+        _ => None,
+    });
+    for row in rows {
+        if let ReferenceFact::Reference(read) = &mut row.data {
+            read.targets = targets.iter().map(|name| (*name).to_owned()).collect();
+            read.candidate_count = i64::try_from(targets.len()).ok();
+            read.open_member = member.map(str::to_owned);
+        }
+    }
+}
+
+/// AD-4112, amendment: the classes of the value decide in both modes.
 #[test]
-fn a_static_access_without_a_certain_receiver_holds_for_a_named_member_without_a_grant() {
+fn the_known_classes_or_the_member_name_decide_a_restricted_access() {
     let grant = json!({
         "component": "provider",
         "rationale": "Read Order.total only.",
         "through": [],
         "uses": [{"type": "Order", "members": ["total"]}]
     });
-    for (target, expected) in [
-        (Some("app.provider.Order.total"), "PASS"),
-        (Some("app.provider.Order.secret"), "UNKNOWN"),
-        (Some("app.provider.Order.late"), "UNKNOWN"),
-        (Some("app.provider.Token.raw"), "UNKNOWN"),
-        (Some("pathlib.PurePath.name"), "PASS"),
-        (None, "UNKNOWN"),
+    let total = "app.provider.Order.total";
+    let outside = "pathlib.PurePath.name";
+    for (targets, member, expected) in [
+        // The list of classes is complete.
+        (vec![total], None, "PASS"),
+        (vec!["app.provider.Order.secret"], None, "FAIL"),
+        (vec![total, outside], None, "PASS"),
+        (vec![total, "app.provider.Token.raw"], None, "UNKNOWN"),
+        (vec![total, "app.provider.Order.late"], None, "UNKNOWN"),
+        // The list is not complete. The name decides, also when one class grants the member.
+        (vec![], Some("total"), "UNKNOWN"),
+        (vec![], Some("raw"), "UNKNOWN"),
+        (vec![], Some("append"), "PASS"),
     ] {
-        for (mode, expected) in [(false, "UNKNOWN"), (true, expected)] {
+        for mode in [false, true] {
             let out = eval_profile_requires(Profile::Python, json!([grant]), mode, |reply| {
                 push_python_provider_symbols(reply);
-                push_ref_edge(reply, "REF-open", target, Status::PartiallyResolved);
+                let status = member.map_or(Status::Resolved, |_| Status::Unresolved);
+                push_ref_edge(reply, "REF-open", None, status);
+                set_classes(reply, &targets, member);
             });
             let (status, reason) = verdict(&out, "REQ");
-            assert_eq!(status, expected, "{target:?} static {mode} {reason:?}");
-            let decisions = out.iter().flat_map(|outcome| outcome.access_decisions());
-            let mut open = decisions.filter(|row| row.fact_id.as_deref() == Some("REF-open"));
-            assert!(open.any(|row| row.verdict == AccessVerdict::Undecided));
+            assert_eq!(status, expected, "{targets:?} {member:?} {mode} {reason:?}");
         }
     }
 }
