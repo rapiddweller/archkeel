@@ -127,7 +127,6 @@ pub(crate) fn collect_with(
     record_walk_problems(&walked, &platform.excluded, &modules, builder_ref);
     builder_ref.macro_publications(&walked.modules);
     builder_ref.check_extracted(&walked.modules);
-    builder_ref.module_declarations(&modules_index, &walked.declared, &modules);
     if !request.resolver.code_index {
         builder_ref.calls(&workspace, &walked.modules);
     }

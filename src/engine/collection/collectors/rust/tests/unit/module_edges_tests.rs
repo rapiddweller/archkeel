@@ -4,6 +4,8 @@
 
 // Consumer: the host reads the module edges. Each fixture is a small workspace on disk.
 
+use std::collections::BTreeSet;
+
 use super::*;
 use crate::collect::tests::{is_declared, run, APP, BASE, WORKSPACE};
 

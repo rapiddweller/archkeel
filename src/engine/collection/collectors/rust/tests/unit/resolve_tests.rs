@@ -36,7 +36,6 @@ fn krate() -> Crate {
         roots: Vec::new(),
         primary: None,
         library: false,
-        registry: crate::registry::Registry::default(),
     }
 }
 

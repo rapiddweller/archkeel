@@ -61,7 +61,7 @@ impl Builder {
                         }
                     }
                 }
-                self.module_import(index, module, reference, &edge, false);
+                self.module_import(index, module, reference, &edge);
                 None
             }
         }
@@ -73,55 +73,12 @@ impl Builder {
         self.ended += 1;
     }
 
-    pub(crate) fn module_declarations(
-        &mut self,
-        index: &Index<'_>,
-        declared: &Declared,
-        modules: &BTreeMap<&str, &str>,
-    ) {
-        for (path, sources) in declared {
-            let Some(&target) = modules.get(path.as_str()) else {
-                continue;
-            };
-            for (file, starts) in sources {
-                let Some(source) = modules
-                    .get(file.as_str())
-                    .and_then(|name| index.frame(name))
-                else {
-                    continue;
-                };
-                let module = source.module;
-                let Some(child) = module
-                    .scan
-                    .children
-                    .iter()
-                    .find(|child| &child.starts == starts)
-                else {
-                    continue;
-                };
-                let reference = Reference {
-                    path: format!("mod {}", child.name),
-                    site: child.site.clone(),
-                    ..Reference::default()
-                };
-                let edge = Edge {
-                    module: target.to_owned(),
-                    lexical: target.to_owned(),
-                    symbol: None,
-                    level: 1,
-                };
-                self.module_import(index, module, &reference, &edge, true);
-            }
-        }
-    }
-
     fn module_import(
         &mut self,
         index: &Index<'_>,
         module: &Module,
         reference: &Reference,
         edge: &Edge,
-        declaration: bool,
     ) {
         let Some(target_rel) = index.rel(&edge.module) else {
             return;
@@ -165,9 +122,6 @@ impl Builder {
             named,
         );
         record.import_mut().published_as = published(index, &module.module, reference);
-        if declaration {
-            record.import_mut().module_level_import = true;
-        }
         // AD-622: a binary target reaches the library of its own package through the index
         // (`resolve::classify`): the path crosses crates when the target is another target.
         let target_of = |name: &str| index.frame(name).map(|frame| frame.module.target.as_str());

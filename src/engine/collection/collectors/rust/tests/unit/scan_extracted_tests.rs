@@ -13,7 +13,7 @@ use super::super::scan;
 fn counted(text: &str, exclude_tests: bool) -> (usize, usize) {
     let found = scan(text, &BTreeSet::new(), exclude_tests).unwrap();
     let tally = found.tally;
-    let read = found.references.len() - tally.unseen + found.macro_calls.len() - tally.hidden;
+    let read = found.references.len() - tally.unseen + found.macro_calls;
     (tally.expected, read)
 }
 
@@ -54,12 +54,10 @@ fn every_syntax_walk_uses_the_same_member_scope() {
             #[cfg(any(feature = "probe", feature = "live"))] real::call();
         }
     "#;
-    let features = BTreeSet::from(["probe".to_owned(), "live".to_owned()]);
     let checked = BTreeSet::from(["probe".to_owned()]);
     let read = |production, index| {
         super::super::scan_sources(
             text,
-            &features,
             crate::attrs::Scope::new(production, index, Some(&checked)),
         )
         .unwrap()
@@ -70,15 +68,13 @@ fn every_syntax_walk_uses_the_same_member_scope() {
     assert_eq!(found.references[0].path, "real::call");
     assert_eq!(found.call_sites().len(), 1);
     assert_eq!(found.call_sites()[0].expression, "real::call");
-    assert!(!found.conditional_use && !found.placed_macros);
     assert!(!found.names.contains("Hidden"));
     for full in [read(false, false), read(true, true)] {
         assert_eq!(full.call_sites().len(), 6);
-        assert!(full.conditional_use && full.placed_macros);
         assert!(full.names.contains("Hidden"));
         assert_eq!(
             full.tally.expected,
-            full.references.len() + full.macro_calls.len() - full.tally.unseen
+            full.references.len() + full.macro_calls - full.tally.unseen
         );
     }
 }
@@ -88,7 +84,7 @@ fn a_feature_filter_cannot_create_a_call_witness_that_source_alone_cannot_replay
     let text = r#"fn run() { #[cfg(feature = "probe")] debug(); live(); }"#;
     let features = BTreeSet::from(["probe".to_owned()]);
     let scope = crate::attrs::Scope::new(true, false, Some(&features));
-    let found = super::super::scan_sources(text, &features, scope).unwrap();
+    let found = super::super::scan_sources(text, scope).unwrap();
     let replay = super::super::written_calls(text, &[text], true, false).unwrap();
     assert_eq!(found.call_sites().len(), 1);
     let live = &found.call_sites()[0];
@@ -122,7 +118,7 @@ fn the_count_leaves_out_method_calls() {
     let text = "fn f(x: u8) { x.m(); x.a().b::<u8>(); <u8>::c(); println!(\"{}\", x.hidden()); }\n";
     let found = scan(text, &BTreeSet::new(), false).unwrap();
     let tally = found.tally;
-    let read = found.references.len() - tally.unseen + found.macro_calls.len() - tally.hidden;
+    let read = found.references.len() - tally.unseen + found.macro_calls;
     assert_eq!(tally.expected, read);
     assert_eq!(tally.expected, 1, "only the macro call counts");
 }

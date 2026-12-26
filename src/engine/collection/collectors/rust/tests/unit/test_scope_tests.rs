@@ -243,7 +243,6 @@ fn suffix_collision_between_workspace_roots_does_not_share_a_lock_file() {
     ];
     let ws = crate::workspace::from_cargo(&state, &mut source, &files, "ns");
     assert_eq!(ws.crates.len(), 1);
-    assert!(!ws.crates[0].registry.has_packages());
 }
 
 #[test]

@@ -84,7 +84,6 @@ fn an_unexpanded_macro_keeps_its_written_paths() {
 fn macro_matchers_do_not_name_dependencies() {
     let text = "macro_rules! match_path { (crate::hidden::name()) => { crate::used::name() }; }";
     assert_eq!(paths(text), ["crate::used::name"]);
-    assert!(!scanned(text).mentioned.contains("hidden"));
 }
 
 #[test]
@@ -99,9 +98,11 @@ fn an_exported_macro_rules_and_include_are_unknown() {
         Vec::<String>::new()
     );
     assert_eq!(paths("macro_rules! m { () => { a::b() }; }"), ["a::b"]);
-    assert!(scanned("macro_rules! m { ($c:ident) => { $c::make() }; }")
-        .mentioned
-        .contains("make"));
+    // The path of a metavariable has no written start.
+    assert_eq!(
+        paths("macro_rules! m { ($c:ident) => { $c::make(); $crate::c::go() }; }"),
+        ["crate::c::go"]
+    );
     assert_eq!(
         reasons("include!(concat!(env!(\"OUT_DIR\"), \"/x.rs\"));"),
         ["The macro include! adds code that the scan does not read"]
@@ -374,28 +375,6 @@ fn a_raw_identifier_a_one_segment_string_and_an_attribute_expression_are_read() 
     );
 }
 
-#[test]
-fn the_net_collects_names_only_from_macros_attribute_streams_and_strings() {
-    let mentioned = |text: &str| scanned(text).mentioned.into_iter().collect::<Vec<_>>();
-    let none = Vec::<String>::new();
-    // Ordinary code: a local, a field, a parameter and a value cannot be a crate.
-    assert_eq!(mentioned("fn f(url: u8) { let x = url + 1; x.url; }"), none);
-    assert_eq!(mentioned("struct S { url: String }"), none);
-    assert_eq!(
-        mentioned("/// url in a doc comment\nfn f() {} // url"),
-        none
-    );
-    // A macro body, an attribute stream and a string stay.
-    assert!(mentioned("fn f() { mac!(url); }").contains(&"url".to_owned()));
-    assert!(mentioned("#[other::attr(url)]\nstruct S;").contains(&"url".to_owned()));
-    assert!(mentioned("const A: &str = \"url::x\";").contains(&"url".to_owned()));
-    // AD-614: a bare word in a string of code or of a `std` macro is a value, never a crate.
-    assert_eq!(mentioned("const A: &str = \"url\";"), none);
-    assert!(!mentioned("fn f() { assert_eq!(1, \"url\".len()); }").contains(&"url".to_owned()));
-    assert!(mentioned("fn f() { mac!(\"url\"); }").contains(&"url".to_owned()));
-    assert!(mentioned("#[serde(with = \"url\")]\nstruct S;").contains(&"url".to_owned()));
-}
-
 fn test_scoped(text: &str) -> Scan {
     scan(text, &features(), true).unwrap()
 }
@@ -412,7 +391,6 @@ fn a_test_item_gives_no_fact_when_the_request_excludes_tests() {
     let roots: Vec<&str> = kept.references.iter().map(|r| r.root.as_str()).collect();
     assert_eq!(roots, ["kept_crate"]);
     assert!(!kept.names.contains("tests") && !kept.names.contains("alone"));
-    assert!(kept.mentioned.iter().all(|name| name != "dev"));
 }
 
 #[test]
@@ -462,7 +440,6 @@ fn a_test_member_a_test_statement_and_a_test_attribute_of_a_crate_give_no_fact()
     let kept = test_scoped(text);
     let roots: Vec<&str> = kept.references.iter().map(|r| r.root.as_str()).collect();
     assert_eq!(roots, ["kept_crate", "kept_crate"]);
-    assert!(kept.mentioned.iter().all(|name| name != "dev"));
 }
 
 #[test]
@@ -487,16 +464,3 @@ fn macro_rules_with_pub_crate_visibility_only_does_not_emit_relative_path_gap() 
     );
 }
 
-#[test]
-fn a_qualified_macro_does_not_inherit_the_plain_name_string_exception() {
-    for name in ["other::format", "::format", "::other::format"] {
-        let text = format!(r#"fn f() {{ assert!({name}!("base_crate")); }}"#);
-        assert!(scanned(&text).mentioned.contains("base_crate"), "{name}");
-    }
-    assert!(scanned(r#"fn f() { ::format!("base_crate"); }"#)
-        .mentioned
-        .contains("base_crate"));
-    assert!(!scanned(r#"fn f() { assert!(format!("base_crate")); }"#)
-        .mentioned
-        .contains("base_crate"));
-}

@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 #[test]
-fn restricted_uses_do_not_change_conditional_facts() {
+fn only_a_use_that_is_not_public_is_restricted() {
     let file = syn::parse_file(
         "pub use a::Public; pub(crate) use a::{Hidden, Renamed as Alias, *}; \
              #[cfg(any())] pub use a::Conditional;",
@@ -14,9 +14,4 @@ fn restricted_uses_do_not_change_conditional_facts() {
         facts.restricted_bindings.into_iter().collect::<Vec<_>>(),
         ["Alias", "Hidden"]
     );
-    assert_eq!(
-        facts.conditional_bindings.into_iter().collect::<Vec<_>>(),
-        ["Conditional"]
-    );
-    assert!(facts.conditional_globs.is_empty());
 }
