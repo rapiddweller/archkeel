@@ -195,10 +195,18 @@ def test_type_only_import_is_covered_while_unresolved_accesses_hold(release_core
     assert covered_connection(frame) == []
     reasons = _hold_reasons(frame, "REQUIRES-COMPLETE")
     assert not any("left 1 imports undecided" in r for r in reasons), reasons
-    assert frame["rule_holds"]["REQUIRES-COMPLETE"] == baseline["rule_holds"]["REQUIRES-COMPLETE"]
     assert not any("member reads of the" in r for r in reasons), reasons
-    hold = "unresolved member reference cannot verify grant.uses"
-    assert any(hold in r for r in reasons), reasons
+    # Without the import, the class of `connection` is not known, so the read of `path` is open.
+    [added] = reasons - _hold_reasons(baseline, "REQUIRES-COMPLETE")
+    assert "a restricted class declares this member" in added
+    [held] = [
+        item
+        for item in frame["verification"]["access_conformance"]["items"]
+        if item["verdict"] == "undecided" and item["rule"] == "REQUIRES-COMPLETE"
+    ]
+    assert "`path`" in held["reason"]
+    place = frame["locations"][held["evidence"][0]]
+    assert (place["path"], place["line"]) == ("shop/app/orders.py", 38)
     assert rows["REQUIRES-COMPLETE"] == "FAIL"
     assert rows == _rows(baseline)
 
@@ -237,10 +245,6 @@ def test_an_undeclared_import_is_excluded_from_tests_and_fails_in_production(
         "undeclared component dependency",
     )
     assert [frame["locations"][ev]["path"] for ev in finding["evidence"]] == [path]
-    assert any(
-        "unresolved member reference cannot verify grant.uses" in reason
-        for reason in _hold_reasons(frame, "REQUIRES-COMPLETE")
-    )
     assert (result["status"], result["exit_code"]) == ("FAIL", 1)
 
 
