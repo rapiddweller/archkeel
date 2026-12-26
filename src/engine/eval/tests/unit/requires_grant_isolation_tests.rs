@@ -222,18 +222,22 @@ fn same_module_alias_cannot_lend_a_method_grant_in_either_order() {
 
 #[test]
 fn targetless_observations_do_not_discharge_partial_crossings() {
-    for reverse in [false, true] {
+    // Before the amendment of AD-4112, the granted `total` also gave UNKNOWN.
+    let cases = [
+        ("app.provider.Order.total", "PASS"),
+        ("app.provider.Order.secret", "UNKNOWN"),
+    ];
+    for (target, expected, reverse) in cases
+        .iter()
+        .flat_map(|(target, expected)| [false, true].map(|r| (*target, *expected, r)))
+    {
         let grants =
             json!([{"component":"provider","rationale":"Order totals.","through":["order"]}]);
         let out = eval_profile_requires(Profile::Python, grants, true, |reply| {
             push_python_provider_symbols(reply);
             let mut rows = [
                 ("REF-open", None, Status::Unresolved),
-                (
-                    "REF-part",
-                    Some("app.provider.Order.secret"),
-                    Status::PartiallyResolved,
-                ),
+                ("REF-part", Some(target), Status::PartiallyResolved),
             ];
             if reverse {
                 rows.reverse();
@@ -242,7 +246,7 @@ fn targetless_observations_do_not_discharge_partial_crossings() {
                 push_ref_edge(reply, id, target, status);
             }
         });
-        assert_eq!(verdict(&out, "REQ").0, "UNKNOWN");
+        assert_eq!(verdict(&out, "REQ").0, expected, "{target}");
     }
 }
 

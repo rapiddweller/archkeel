@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 """AD-3942: a property read uses the declaring class through its public alias."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -144,6 +145,51 @@ def test_replaced_getter_keeps_the_declared_property(release_core: Path, tmp_pat
     assert rows(verdict(release_core, root))["REQUIRES"] == "PASS"
 
 
+def select_static_structure(root: Path) -> None:
+    contract = root / ".archkeel.json"
+    document = json.loads(contract.read_text()) | {"contract_mode": "static_structure"}
+    contract.write_text(json.dumps(document))
+
+
+SUBCLASS = "class Sub(Session):\n    @property\n    def create_tables(self): return 4\n"
+
+
+@pytest.mark.parametrize(
+    ("read", "default", "static"),
+    [
+        ("def read(s: Session | None): return s and s.create_tables", "PASS", "PASS"),
+        ("def read(s: Session | None):\n    if s: return s.create_tables", "PASS", "PASS"),
+        # No written type names another class, so `static_structure` only counts the read.
+        (
+            "def read(s: Session, other):\n    s = other\n    return s.create_tables",
+            "UNKNOWN",
+            "PASS",
+        ),
+        # The written type is `Session`. A subclass that replaces it at run time holds no rule.
+        ("def read(s: Session): return s.create_tables", "PASS", "PASS"),
+        # The written type names the subclass, and no grant covers its member.
+        ("def read(s: Session | Sub): return s.create_tables", "UNKNOWN", "UNKNOWN"),
+        ("def read(s: Sub): return s.create_tables", "FAIL", "FAIL"),
+    ],
+)
+def test_the_mode_changes_only_a_read_without_a_forbidden_written_type(
+    release_core: Path, tmp_path: Path, read: str, default: str, static: str
+) -> None:
+    """AD-4112: each written class of the value must be granted, in both modes."""
+    source = "from app.io.api import Sub\n" + read
+    root = property_project(tmp_path, source, PROVIDER + SUBCLASS)
+    api = root / "src/app/io/api.py"
+    api.write_text(api.read_text().replace("Session, Other", "Session, Other, Sub"))
+    contract = root / "src/app/runtime/.archkeel.json"
+    contract.write_text(
+        contract.read_text().replace('"through": [', '"modules": ["app.io.api"], "through": [')
+    )
+    assert rows(verdict(release_core, root))["REQUIRES"] == default
+    select_static_structure(root)
+    commit_tree(root)
+    assert rows(verdict(release_core, root))["REQUIRES"] == static
+
+
 HIDDEN = PROVIDER + "class Hidden:\n    @property\n    def create_tables(self): return 3\n"
 
 
@@ -162,7 +208,6 @@ HIDDEN = PROVIDER + "class Hidden:\n    @property\n    def create_tables(self): 
         "    return s.create_tables",
         "def read(m: Mapping[str, Session], other: Mapping[str, Hidden]):\n    m = other\n"
         "    return m['a'].create_tables",
-        "def read(s: Session, other):\n    s = other\n    return s.create_tables",
         "def read(s: Session, other: Hidden):\n    s = other\n    alias = s\n"
         "    return alias.create_tables",
         "from absent import Missing\ndef read(s: Session | Missing): return s.create_tables",
@@ -177,14 +222,23 @@ HIDDEN = PROVIDER + "class Hidden:\n    @property\n    def create_tables(self): 
         "def read(s: Session, other: Hidden): return (s or other).create_tables",
         "def read(s: Session, other: Hidden): return max(s, other).create_tables",
         "def read(o):\n    if isinstance(o, (Session, Hidden)):\n        return o.create_tables",
+        "def read(o):\n    match o:\n        case Session() | Hidden():\n"
+        "            return o.create_tables",
+        "def make(c, a: Session, b: Hidden): return a if c else b\n"
+        "def read(c, a: Session, b: Hidden): return make(c, a, b).create_tables",
+        "class Sub(Session):\n    @property\n    def create_tables(self): return 4\n"
+        "def read(s: Hidden | Sub): return s.create_tables",
     ],
 )
+@pytest.mark.parametrize("static", [False, True], ids=["default", "static_structure"])
 def test_written_type_without_a_grant_never_passes(
-    release_core: Path, tmp_path: Path, read: str
+    release_core: Path, tmp_path: Path, read: str, static: bool
 ) -> None:
     """The grant covers `Session.create_tables`, not a member of `Hidden` or `Missing`."""
     source = "from typing import Mapping\nfrom app.io.api import Hidden\n" + read
     root = property_project(tmp_path, source, HIDDEN)
+    if static:
+        select_static_structure(root)
     api = root / "src/app/io/api.py"
     api.write_text(api.read_text().replace("Session, Other", "Session, Other, Hidden"))
     # The import of `Hidden` is allowed, so only the member read can break the rule.
