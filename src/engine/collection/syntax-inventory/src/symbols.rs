@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 //! Source anchors and written declarations shared by the two syntax profiles.
-use super::calls::{Callable, Pending, Place};
+use super::calls::{joined, CallAnswers, Callable, Pending, Place};
 use super::declaration::Declaration;
 use super::evidence::cite;
 use super::imports::Reference;
@@ -161,6 +161,16 @@ impl Inventory {
             text.trim().is_empty(),
             file_id.as_str().to_owned(),
         ));
+    }
+
+    /// Publish each written call, with a link if a resolver names a declaration of this part.
+    pub(super) fn link_calls(&mut self, answers: Option<&CallAnswers>) {
+        for call in std::mem::take(&mut self.pending) {
+            let (record, link) = joined(&call, &self.callables, answers);
+            self.links.extend(link);
+            cite(&mut self.evidence, call.evidence);
+            self.calls.get_or_insert_default().push(record);
+        }
     }
 
     pub(super) fn add(

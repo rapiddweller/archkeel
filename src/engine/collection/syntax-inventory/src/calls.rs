@@ -4,7 +4,6 @@
 
 //! Join the answers of a call resolver to the written calls and declarations of a part. The join
 //! compares exact source places. It reads no name and resolves nothing itself.
-use super::symbols::Inventory;
 use archkeel_facts::data::CallData;
 use archkeel_facts::envelope::{Evidence, SourceCallCandidate};
 use archkeel_facts::identity::{stable_id, Part};
@@ -62,41 +61,40 @@ pub(super) struct Callable {
     pub(super) evidence: EvidenceId,
 }
 
-impl Inventory {
-    /// Publish each written call of the part, with a link if its answer names a callable of the part.
-    pub(super) fn link_calls(&mut self, answers: Option<&CallAnswers>) {
-        for call in std::mem::take(&mut self.pending) {
-            let place = (call.path.clone(), call.end);
-            let answer = answers.and_then(|found| found.calls.get(&place));
-            let target = answer.and_then(|found| found.target.as_ref());
-            let callable = target.and_then(|place| self.callables.get(place));
-            let reason = match (answers, answer) {
-                (None, _) => NO_RESOLVER,
-                (_, None) => NO_ANSWER,
-                (_, Some(_)) if target.is_some() && callable.is_none() => UNPUBLISHED,
-                (_, Some(found)) => found.reason,
-            };
-            let record = record(&call, reason);
-            if let Some((callable, found)) = callable.zip(answers) {
-                self.links.push(SourceCallCandidate {
-                    source_module: call.module,
-                    target_module: callable.module.clone(),
-                    target: callable.qualified.clone(),
-                    expression: call.name,
-                    call_evidence: call.evidence.id.clone(),
-                    declaration_evidence: callable.evidence.clone(),
-                    call_id: record.fact_id().clone(),
-                    declaration_id: callable.id.clone(),
-                    binding: NavigationBinding::Analyzer {
-                        producer: found.producer.clone(),
-                    },
-                    trust: NavigationTrust::Linked,
-                });
-            }
-            super::evidence::cite(&mut self.evidence, call.evidence);
-            self.calls.get_or_insert_default().push(record);
-        }
-    }
+/// The record of a written call, with a link if its answer names a declaration of the part.
+pub(super) fn joined(
+    call: &Pending,
+    callables: &BTreeMap<Place, Callable>,
+    answers: Option<&CallAnswers>,
+) -> (Record<CallFact>, Option<SourceCallCandidate>) {
+    let place = (call.path.clone(), call.end);
+    let answer = answers.and_then(|found| found.calls.get(&place));
+    let target = answer.and_then(|found| found.target.as_ref());
+    let callable = target.and_then(|place| callables.get(place));
+    let reason = match (answers, answer) {
+        (None, _) => NO_RESOLVER,
+        (_, None) => NO_ANSWER,
+        (_, Some(_)) if target.is_some() && callable.is_none() => UNPUBLISHED,
+        (_, Some(found)) => found.reason,
+    };
+    let record = record(call, reason);
+    let link = callable
+        .zip(answers)
+        .map(|(callable, found)| SourceCallCandidate {
+            source_module: call.module.clone(),
+            target_module: callable.module.clone(),
+            target: callable.qualified.clone(),
+            expression: call.name.clone(),
+            call_evidence: call.evidence.id.clone(),
+            declaration_evidence: callable.evidence.clone(),
+            call_id: record.fact_id().clone(),
+            declaration_id: callable.id.clone(),
+            binding: NavigationBinding::Analyzer {
+                producer: found.producer.clone(),
+            },
+            trust: NavigationTrust::Linked,
+        });
+    (record, link)
 }
 
 /// The call record. A call in a published function, method or constructor names it. Any other call

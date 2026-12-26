@@ -7,7 +7,7 @@
     "Map declaration spans to file modules, source locations and partial member inventories. Assemble a typed reply with input digests, provenance and coverage gaps.",
     "Link a written import to a unique matching file module. Keep other sites as gaps with their source locations.",
     "Select files by the extension of the typed syntax request and read them through Source (AD-4453).",
-    "Join the answers of a call resolver to the written calls and the published callables by exact source place. Keep every other call open with its reason (AD-4465)."
+    "Join the answers of a call resolver to the written calls and the published declarations by exact source place. Keep every other call open with its reason (AD-4465)."
   ],
   "forbidden_responsibilities": [
     "Admitting evidence, verifying live inputs or deciding a rule.",
@@ -35,13 +35,20 @@
       "kind": "record",
       "name": "CallAnswers",
       "binding": "native.archkeel_syntax_inventory:CallAnswers",
-      "projection": []
+      "fields": [
+        {"name": "producer", "type": "text"},
+        {"name": "calls", "type": {"map": [{"tuple": ["text", "integer"]}, "CallAnswer"]}},
+        {"name": "limitations", "type": {"list": "text"}}
+      ]
     },
     {
       "kind": "record",
       "name": "CallAnswer",
       "binding": "native.archkeel_syntax_inventory:CallAnswer",
-      "projection": []
+      "fields": [
+        {"name": "target", "type": {"optional": {"tuple": ["text", "integer"]}}},
+        {"name": "reason", "type": "text"}
+      ]
     }
   ],
   "requires": [
@@ -115,7 +122,6 @@
         {"type": "Facts", "members": ["profile_limits", "scope_premise", "excluded_sources", "source_call_candidates", "coverage"]},
         {"type": "SourceCallCandidate", "projection": true},
         {"type": "Coverage", "members": ["source_call_limitations"]},
-        {"type": "NavigationBinding", "members": ["Analyzer"]},
         {"type": "NavigationTrust", "members": ["Linked"]},
         {"type": "Language", "members": ["imports"]},
         {"type": "ImportEvidence", "members": ["DirectModules"]},

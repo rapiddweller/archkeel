@@ -56,7 +56,7 @@
       "kind": "record",
       "name": "Jdk",
       "binding": "native.archkeel_java_collector:Jdk",
-      "projection": []
+      "fields": [{"name": "version", "type": "text"}, {"name": "image", "type": "text"}]
     },
     {
       "kind": "enumeration",
@@ -88,6 +88,13 @@
       "name": "Syntax",
       "binding": "native.archkeel_java_collector:Syntax",
       "projection": []
+    }
+  ],
+  "constants": [
+    {
+      "name": "NAVIGATION_MEMORY_BYTES",
+      "binding": "native.archkeel_java_collector:NAVIGATION_MEMORY_BYTES",
+      "type": "integer"
     }
   ],
   "provides": [
