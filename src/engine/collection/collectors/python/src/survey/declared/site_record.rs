@@ -5,10 +5,9 @@
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::nested::ResultBinding;
-use archkeel_facts::vocab::Area;
-use archkeel_facts::Record;
 use ruff_text_size::Ranged;
 
+use super::super::found::Site;
 use super::super::reader::Reader;
 use super::super::scope::Stored;
 
@@ -37,28 +36,6 @@ pub(super) fn result_binding(
         initializer: item.initializer.clone(),
         name: item.name.to_owned(),
         target_kind: "name".to_owned(),
-    }
-}
-
-/// A written call or read. It becomes a record when its target is known.
-pub(in crate::survey) struct Site<D> {
-    pub id: FactId,
-    pub evidence: EvidenceId,
-    pub data: D,
-    title: String,
-    subjects: Vec<String>,
-}
-
-impl<D> Site<D> {
-    pub(in crate::survey) fn record<F>(self, fact: impl FnOnce(D) -> F) -> Record<F> {
-        Record::fact(
-            self.id,
-            Area::Source,
-            self.title,
-            self.subjects,
-            vec![self.evidence],
-            fact(self.data),
-        )
     }
 }
 

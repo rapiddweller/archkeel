@@ -28,7 +28,7 @@ mod process_launch;
 #[path = "site_record.rs"]
 mod site_record;
 
-use super::found::{written_name, CodeBodies, Sites, Source};
+use super::found::{written_name, CodeBodies, Site, Sites, Source};
 use super::reader::Reader;
 use super::scope::{self, Stored, Uses};
 use crate::module::{EvidenceMap, Module};
@@ -36,7 +36,6 @@ use crate::survey::binders::Binders;
 use crate::survey::bound::Bound;
 pub(super) use bindings::qualified_name;
 pub(crate) use bindings::{Context, Sym};
-pub(in crate::survey) use site_record::Site;
 use site_record::{result_binding, written_site};
 
 /// The sites of the sources of one module.

@@ -112,7 +112,12 @@ pub(super) fn attributes(
                 continue;
             }
             if bound.sole(name, start) {
-                found.push(declaration(scan, statement, name, annotation.clone()));
+                found.push(declaration(
+                    scan,
+                    statement,
+                    name,
+                    (annotation.clone(), None),
+                ));
             } else if enumeration {
                 return Ok(open());
             }
@@ -168,9 +173,7 @@ fn unresolved_fields(
         let shape = TypeShape::Forward {
             text: text.unwrap_or_default().to_owned(),
         };
-        let mut item = declaration(scan, statement, name, None);
-        item.shape = Some(shape);
-        found.push(item);
+        found.push(declaration(scan, statement, name, (None, Some(shape))));
     }
     found
 }
@@ -241,7 +244,7 @@ fn declaration(
     scan: &mut Reader<'_, '_>,
     statement: &Stmt,
     name: &str,
-    annotation: Option<String>,
+    (annotation, shape): (Option<String>, Option<TypeShape>),
 ) -> AttributeDeclaration {
     let crate::module::Location {
         line,
@@ -263,7 +266,7 @@ fn declaration(
         _ => None,
     };
     AttributeDeclaration {
-        shape: None,
+        shape,
         annotation,
         constant: archkeel_facts::nullable::Nullable::Absent,
         decorator_evidence_ids: getter.map(|d| vec![EvidenceId::new(scan.evidence(d))]),

@@ -14,7 +14,30 @@ use ruff_python_ast::{Expr, StmtFunctionDef};
 use ruff_python_ast::ExprCall;
 use ruff_text_size::{Ranged, TextRange};
 
-use super::sites::Site;
+use archkeel_facts::ids::{EvidenceId, FactId};
+use archkeel_facts::vocab::Area;
+
+/// A written call or read. It becomes a record when its target is known.
+pub(in crate::survey) struct Site<D> {
+    pub id: FactId,
+    pub evidence: EvidenceId,
+    pub data: D,
+    pub(super) title: String,
+    pub(super) subjects: Vec<String>,
+}
+
+impl<D> Site<D> {
+    pub(in crate::survey) fn record<F>(self, fact: impl FnOnce(D) -> F) -> Record<F> {
+        Record::fact(
+            self.id,
+            Area::Source,
+            self.title,
+            self.subjects,
+            vec![self.evidence],
+            fact(self.data),
+        )
+    }
+}
 
 /// A function or method with a record: the scope of its sites (AD-520).
 pub(crate) struct Source<'m> {
