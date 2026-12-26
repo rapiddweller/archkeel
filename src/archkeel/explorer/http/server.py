@@ -479,18 +479,12 @@ def query_response(
         selected = state.previous(reader) if previous else state.current()
         if selected is None:
             return None
-        runs = selected.runs
-        run = runs[-2] if previous else runs[-1] if runs else None
         result = query(
-            run.path if run else selected.path,
+            selected.path,
             state.root,
             operation,
             arguments,
             fingerprint=None if previous else state.fingerprint,
             verification_cache=selected.cache,
         )
-    result = state.explain(run.path if run else selected.path, operation, result)
-    result = result | {"run_at": run.at if run else None, "has_previous": len(runs) >= 2}
-    if not previous and len(runs) >= 2:
-        result["previous_snapshot"] = runs[-2].path.stem
-    return result
+    return state.explain(selected.path, operation, result) | state.history(selected)

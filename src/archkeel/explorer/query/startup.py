@@ -95,13 +95,24 @@ class SnapshotSession:
             return self._generation
 
     def previous(self, reader: ExitStack) -> Generation | None:
-        """Pin the preceding file before rotation can evict it."""
+        """Pin and select the preceding file before rotation can evict it."""
         with self._history:
             generation = self.current()
             if len(generation.runs) < 2:
                 return None
-            reader.enter_context(snapshot_lease(generation.runs[-2].path))
-            return generation
+            preceding = generation.runs[-2].path
+            reader.enter_context(snapshot_lease(preceding))
+            return replace(generation, path=preceding)
+
+    def history(self, selected: Generation) -> Row:
+        """Tell when the selected run was published, and which run the client can compare."""
+        runs = selected.runs
+        newest = not runs or selected.path == runs[-1].path
+        run = (runs[-1] if newest else runs[-2]) if runs else None
+        answer: Row = {"run_at": run.at if run else None, "has_previous": len(runs) >= 2}
+        if newest and len(runs) >= 2:
+            answer["previous_snapshot"] = runs[-2].path.stem
+        return answer
 
     def comparison(self) -> Row:
         """Compare findings and coverage before and after a rescan of this session.
