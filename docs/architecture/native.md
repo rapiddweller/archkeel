@@ -124,13 +124,11 @@ The `NATIVE-NO-*-TO-*` rules forbid each upward direction also when a `requires`
 access and language names on the core side, the order of the `requires`) are retired: the contract does
 not say them and no test checks them (owner decision 2026-11-27). #1075 lists what the scan of a Rust workspace misses.
 
-The Python collection spine has three layers ([AD-389](decisions/ad-389-the-native-python-collector-checks-compiler-refusals-before-facts.md)):
-`py-survey` -> `py-unparse` -> `py-module`, `py-tree` and `py-parse`; `py-survey` also reads `py-declare`, which reads `py-module` and `facts` (AD-518).
-The arrows state the allowed direction, not a required call. Twelve `NATIVE-PY-*-NO-*` rules
-forbid each upward pair, even with a matching `requires` entry. The entry, dump and reply are
-adapters above this spine. Scope, input and source helpers are below it; their declared
-`requires` stay in the complete-requires gate. `Module` and `EvidenceMap` have one home below
-both consumers. The request carries a checked `PyMinor`; an unknown minor never selects a table.
+The Python survey reads the parsed tree and the source in `Module`. It writes declarations
+through `declare` and keeps the source spelling of signature annotations and defaults
+([AD-4524](decisions/ad-4524-keep-python-signature-source-text.md)).
+Two `NATIVE-PY-*-NO-SURVEY` rules keep the parse and module data below the survey.
+The request carries a checked `PyMinor`; an unknown minor never selects a table.
 Ruff parses the source independently of the standard-library target.
 Ruff refusals and files that are not UTF-8 give a file gap
 ([AD-4521](decisions/ad-4521-use-ruff-to-read-python-syntax.md)).

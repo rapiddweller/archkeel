@@ -1136,10 +1136,10 @@ The native Python collector cannot read the target of a dangling `*.py`
 link. When the scan leaves tests out, each dangling link is a named gap and the scope is not
 complete, also where Python would judge the target as production code (AD-367 point 5).
 
-Its definition table (AD-377, not in the reply yet) gives a module a named gap and no symbol
-record for: an expression deeper than 100 levels (Python writes its text up to its
-RecursionError at about 158 levels), a lone surrogate escape in a string, a 3.12 format spec
-with `\N{...}` or a backslash in a raw spec, and a spec deeper than two levels.
+Eval compares a subset of Python type expressions. The collector keeps their source spelling.
+An annotation that needs comment handling, whitespace inside a dotted name or triple quotes can
+remain UNKNOWN. Eval also leaves a single argument with a trailing comma unmapped
+([AD-4524](architecture/decisions/ad-4524-keep-python-signature-source-text.md)).
 
 Ruff reads Python 3.15 syntax. A file that Ruff cannot parse or that is not UTF-8 has a gap
 with its reason. Ruff can read some files that CPython refuses to compile. The collector reads

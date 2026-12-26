@@ -82,10 +82,12 @@ fn parse(text: &str) -> Option<Annotation> {
     }
     if let Some((head, rest)) = text.split_once('[') {
         let inner = rest.strip_suffix(']')?;
-        let arguments: Vec<_> = split_balanced(inner, ',', Delims::Brackets)?
-            .iter()
-            .map(|p| parse(p))
-            .collect::<Option<_>>()?;
+        let mut parts = split_balanced(inner, ',', Delims::Brackets)?;
+        // A trailing comma does not change a subscript that already has multiple arguments.
+        if parts.len() > 2 && parts.last().is_some_and(|part| part.trim().is_empty()) {
+            parts.pop();
+        }
+        let arguments: Vec<_> = parts.iter().map(|p| parse(p)).collect::<Option<_>>()?;
         return Some(Annotation::Subscript(last(head)?, arguments));
     }
     Some(Annotation::Name(last(text)?))

@@ -811,16 +811,6 @@
     },
     {
       "kind": "forbidden_dependency",
-      "id": "NATIVE-PY-UNPARSE-NO-SURVEY",
-      "rationale": "Expression text is below the survey (AD-389).",
-      "provenance": ["docs/architecture/native.md"],
-      "decided_by": "agent",
-      "source": "native.archkeel_python_collector.unparse",
-      "target": "native.archkeel_python_collector.survey",
-      "include_type_checking": true
-    },
-    {
-      "kind": "forbidden_dependency",
       "id": "NATIVE-PY-MODULE-NO-SURVEY",
       "rationale": "Shared module data is below the survey (AD-389).",
       "provenance": ["docs/architecture/native.md"],
@@ -831,52 +821,12 @@
     },
     {
       "kind": "forbidden_dependency",
-      "id": "NATIVE-PY-MODULE-NO-UNPARSE",
-      "rationale": "Shared module data does not write expression text (AD-389).",
-      "provenance": ["docs/architecture/native.md"],
-      "decided_by": "agent",
-      "source": "native.archkeel_python_collector.module",
-      "target": "native.archkeel_python_collector.unparse",
-      "include_type_checking": true
-    },
-    {
-      "kind": "forbidden_dependency",
-      "id": "NATIVE-PY-TREE-NO-SURVEY",
-      "rationale": "The tree view is below the survey (AD-389).",
-      "provenance": ["docs/architecture/native.md"],
-      "decided_by": "agent",
-      "source": "native.archkeel_python_collector.pyast",
-      "target": "native.archkeel_python_collector.survey",
-      "include_type_checking": true
-    },
-    {
-      "kind": "forbidden_dependency",
-      "id": "NATIVE-PY-TREE-NO-UNPARSE",
-      "rationale": "The tree view does not write expression text (AD-389).",
-      "provenance": ["docs/architecture/native.md"],
-      "decided_by": "agent",
-      "source": "native.archkeel_python_collector.pyast",
-      "target": "native.archkeel_python_collector.unparse",
-      "include_type_checking": true
-    },
-    {
-      "kind": "forbidden_dependency",
       "id": "NATIVE-PY-PARSE-NO-SURVEY",
       "rationale": "The parse is below the survey (AD-389).",
       "provenance": ["docs/architecture/native.md"],
       "decided_by": "agent",
       "source": "native.archkeel_python_collector.parse",
       "target": "native.archkeel_python_collector.survey",
-      "include_type_checking": true
-    },
-    {
-      "kind": "forbidden_dependency",
-      "id": "NATIVE-PY-PARSE-NO-UNPARSE",
-      "rationale": "The parse does not write expression text (AD-389).",
-      "provenance": ["docs/architecture/native.md"],
-      "decided_by": "agent",
-      "source": "native.archkeel_python_collector.parse",
-      "target": "native.archkeel_python_collector.unparse",
       "include_type_checking": true
     },
     {
