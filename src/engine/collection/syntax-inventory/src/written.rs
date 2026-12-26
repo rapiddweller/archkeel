@@ -114,9 +114,11 @@ impl File {
     }
 
     /// Whether a name of this file can hide the package that starts the written path (JLS 6.4.2).
+    /// An incomplete file can hide such a name, or the path itself can be part of a comment.
     pub(super) fn hides_package(&self, written: &str) -> bool {
         let first = written.split('.').next().unwrap_or(written);
-        self.on_demand
+        self.incomplete
+            || self.on_demand
             || self.static_on_demand
             || self.hidden.contains(first)
             || self.imports.contains_key(first)

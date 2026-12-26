@@ -134,7 +134,9 @@ that declares the name, and no gap in the package that can hide a second one.
 A type written in full needs more: no import on demand in the file, and no
 name of the file or project type that is equal to the first part of the
 written name (JLS 6.4.2). An expression gets no link, because a variable
-can hide the package.
+can hide the package. A file with a parse error, or with an escape or a CR
+that can hide code, gets no such link: the name can lie in a comment, or
+the hidden code can declare a type that hides the package.
 
 A link can add a FAIL. It never removes a gap. The written type can inherit
 the member that the name selects. Example: `C extends shop.b.B`, and `Part`

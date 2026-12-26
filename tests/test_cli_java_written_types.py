@@ -139,6 +139,29 @@ def test_a_name_that_another_name_can_hide_stays_open(
     assert verdict(release_core, tmp_path) == ("UNKNOWN", [])
 
 
+SHOP = "static class shop { static class stock { static class Stock {} } }"
+
+
+@pytest.mark.parametrize(
+    ("directive", "order"),
+    [
+        # javac reads the escape as a line end, so the text up to `*/` is a comment.
+        ("// \\u000a /*", "class Order { shop.stock.Stock s; }\n// */\nclass Rest {}"),
+        ("// \\u000a /*\nimport shop.stock.Stock;\n// */", "class Order {}"),
+        ("// \\u000a /*\nimport static shop.stock.Stock.value;\n// */", "class Order {}"),
+        ("// \\u000a /*\nimport shop.stock.Stock.Part;\n// */", "class Order {}"),
+        # The class `shop` behind the escape or the CR hides the package.
+        ("", f"class Order {{ shop.stock.Stock s; // \\u000a {SHOP}\n }}"),
+        ("", f"class Order {{ shop.stock.Stock s; // x\r {SHOP}\n }}"),
+    ],
+)
+def test_a_file_with_hidden_code_links_no_written_type(
+    release_core: Path, tmp_path: Path, directive: str, order: str
+) -> None:
+    project(tmp_path, directive, order_source=order, stock_source=STOCK)
+    assert verdict(release_core, tmp_path) == ("UNKNOWN", [])
+
+
 @pytest.mark.parametrize(("directive", "body"), WRITTEN)
 def test_a_class_of_a_test_set_is_no_target(
     release_core: Path, tmp_path: Path, directive: str, body: str

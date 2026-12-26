@@ -236,7 +236,8 @@ the whole scope unknown.
 Java code can name a type without an import. For example,
 `new shop.stock.Stock()` depends on `Stock` and keeps a located gap.
 This link needs a place where only a type can stand. It also needs that no import on demand, no name of
-the file and no project type can hide the package `shop`. A qualified
+the file and no project type can hide the package `shop`, and that the
+parser read the whole file as `javac` does. A qualified
 expression such as `shop.stock.Stock.create()` gives a located gap,
 because a variable can hide the package. A simple name such as
 `Stock` can also refer to a declaration in another file of the same
