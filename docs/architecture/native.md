@@ -128,17 +128,12 @@ The Python collection spine has three layers ([AD-389](decisions/ad-389-the-nati
 `py-survey` -> `py-unparse` -> `py-module`, `py-tree` and `py-parse`; `py-survey` also reads `py-declare`, which reads `py-module` and `facts` (AD-518).
 The arrows state the allowed direction, not a required call. Twelve `NATIVE-PY-*-NO-*` rules
 forbid each upward pair, even with a matching `requires` entry. The entry, dump and reply are
-adapters above this spine. Scope, input, source and work helpers are below it; their declared
+adapters above this spine. Scope, input and source helpers are below it; their declared
 `requires` stay in the complete-requires gate. `Module` and `EvidenceMap` have one home below
 both consumers. The request carries a checked `PyMinor`; an unknown minor never selects a table.
-The parse checks compiler refusals before the survey can write facts. Each refusal is a named
-file gap with incomplete scope. The host codec and store still refuse the native Python reply.
-**Python reply acceptance — entry condition:** the store must not accept the native Python reply
-before #1072 is closed. [AD-402](decisions/ad-402-the-python-raise-site-inventory-keeps-unproved-paths-open.md)
-refuses the 100 reviewed sources and checks the H1–H5 scope/name families, but keeps #1072 open.
-The pinned CPython inventory has 1,334 calls,
-257 message witnesses and 1,077 unproved rows. All current witnesses get native gaps; this is not
-a completeness proof. The compile oracle uses the default recursion limit of 1,000.
+Ruff parses the source independently of the standard-library target.
+Ruff refusals and files that are not UTF-8 give a file gap
+([AD-4521](decisions/ad-4521-use-ruff-to-read-python-syntax.md)).
 The Dart collector loads its grammar from the pinned crates.io crate `tree-sitter-dart`. Rule
 `EXTERNAL-TREE-SITTER-DART` keeps that crate in the Dart collector
 ([AD-4430](decisions/ad-4430-parse-dart-with-the-published-grammar-crate.md)).

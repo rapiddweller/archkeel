@@ -8,12 +8,11 @@ use std::collections::HashSet;
 use std::mem::take;
 
 use ruff_python_ast::visitor::{self, Visitor};
-use ruff_python_ast::{Expr, ExprContext, Stmt};
+use ruff_python_ast::{Expr, ExprContext, Operator, Stmt};
 use ruff_text_size::Ranged;
 
-use crate::parse::Unread;
-
 use super::super::annotation_forms::{arguments, type_alias, Arguments};
+use super::super::failures::UNREADABLE;
 use super::super::hazards_names::{
     above, attribute_trojan_horse, first_hazard, hazard, module_hazard, BUILTIN_TROJAN_HORSES,
     DYNAMIC, IMPORT_FUNCTIONS, IMPORT_SYSTEM, LITERAL, TROJAN_HORSE_STRINGS,
@@ -170,22 +169,35 @@ impl Walk<'_> {
         }
     }
 
-    fn evaluated(&mut self, string: &ruff_python_ast::ExprStringLiteral) {
+    fn evaluated(&mut self, string: &ruff_python_ast::ExprStringLiteral, is_type: bool) {
         let first = self.found.len();
         // The text runs in the global names of its module: no fact of the real tree applies to it.
         let outer = (take(&mut self.proof), take(&mut self.locals));
         self.proof.shadowed_typing = outer.0.shadowed_typing;
         match annotation::parsed(string) {
-            Ok(code) => self.visit_expr(&code),
-            // CPython can evaluate a text that the parser bound refuses: a gap, never nothing.
-            Err(Unread::Bound) => self.push_text(DYNAMIC, "annotation", string),
-            Err(Unread::Syntax) => {}
+            Ok(code) => {
+                self.type_position = is_type;
+                self.visit_expr(&code);
+            }
+            Err(_) if is_type => self.push_text(UNREADABLE, "annotation", string),
+            Err(_) => {}
         }
         (self.proof, self.locals) = outer;
         for site in &mut self.found[first..] {
             // The text is the code of the site: an edit of it changes the hash (AD-1480).
             site.range = string.range();
             site.statement = site.statement.map(|_| string.range());
+        }
+    }
+
+    fn annotation_text(&mut self, expr: &Expr, is_type: bool) {
+        match annotation::evaluated(expr, self.annotation, &self.strings) {
+            annotation::Text::None => {}
+            annotation::Text::Literal(text) => self.evaluated(text, is_type || expr.is_call_expr()),
+            annotation::Text::Held(texts) => {
+                texts.iter().for_each(|text| self.evaluated(text, is_type))
+            }
+            annotation::Text::Opaque => self.push_text(DYNAMIC, "annotation", expr),
         }
     }
 
@@ -402,17 +414,14 @@ impl<'a> Visitor<'a> for Walk<'_> {
             }
         }
         let outer = std::mem::replace(&mut self.annotation, true);
+        self.type_position = true;
         self.visit_expr(expr);
         self.annotation = outer;
     }
 
     fn visit_expr(&mut self, expr: &'a Expr) {
-        match annotation::evaluated(expr, self.annotation, &self.strings) {
-            annotation::Text::None => {}
-            annotation::Text::Literal(text) => self.evaluated(text),
-            annotation::Text::Held(texts) => texts.iter().for_each(|text| self.evaluated(text)),
-            annotation::Text::Opaque => self.push_text(DYNAMIC, "annotation", expr),
-        }
+        let is_type = take(&mut self.type_position);
+        self.annotation_text(expr, is_type);
         if let Some((first, rest, targets, values)) = comprehension::parts(expr) {
             if !self.key_read(&first.iter, first.is_async) {
                 self.visit_expr(&first.iter);
@@ -429,6 +438,12 @@ impl<'a> Visitor<'a> for Walk<'_> {
             return;
         }
         match expr {
+            Expr::BinOp(node) if is_type && node.op == Operator::BitOr => {
+                self.type_position = true;
+                self.visit_expr(&node.left);
+                self.type_position = true;
+                self.visit_expr(&node.right);
+            }
             Expr::Lambda(node) => self.lambda(node),
             Expr::Call(call) => {
                 self.calls.push(call.range());
@@ -456,6 +471,7 @@ impl<'a> Visitor<'a> for Walk<'_> {
                         self.visit_expr(&node.slice);
                     }
                     Arguments::Annotated(first, metadata) => {
+                        self.type_position = is_type;
                         self.visit_expr(first);
                         self.annotation = false;
                         metadata

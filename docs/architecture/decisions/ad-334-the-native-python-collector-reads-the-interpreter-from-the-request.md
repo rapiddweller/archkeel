@@ -2,6 +2,9 @@
 
 **Status.** Accepted. PR 5 slice 1 of issue #880 (decisions of 2026-11-09 and 2026-11-10, Q2).
 
+The parse and depth decisions below are historical. [AD-4521](ad-4521-use-ruff-to-read-python-syntax.md)
+replaces them.
+
 **Amendment (owner decision of 2026-12-01).** The `dump` feature has one use: plain `--dump`, which prints the parse outcome of each file for the parse corpus tests. All other dump modes are deleted (AD-377).
 
 **Decision.**

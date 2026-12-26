@@ -46,18 +46,19 @@ def test_python_target_can_be_selected_and_an_unsupported_target_is_named(
     done = command(release_core, root, "--text")
     assert done.returncode == 2, done.stdout
     assert "3.10" in done.stdout and "3.11" in done.stdout and "3.14" in done.stdout
-    assert "python =" in done.stdout
+    assert "set python in [scan]" in done.stdout
 
 
-def test_python_target_selects_the_parser_grammar(release_core: Path, tmp_path: Path) -> None:
-    """A type statement is valid from Python 3.12, but not on Python 3.11."""
+def test_ruff_grammar_is_independent_of_the_project_target(
+    release_core: Path, tmp_path: Path
+) -> None:
     root = target_project(tmp_path)
     (root / "src/app/client/__init__.py").write_text("type Item = int\n")
     config = root / "archkeel.toml"
     original = config.read_text()
     config.write_text(original + 'python = "3.11"\n')
     before = command(release_core, root, "--json")
-    assert json.loads(before.stdout)["status"] == "UNKNOWN", before.stdout
+    assert json.loads(before.stdout)["status"] == "PASS", before.stdout
     config.write_text(original + 'python = "3.12"\n')
     after = command(release_core, root, "--json")
     assert json.loads(after.stdout)["status"] == "PASS", after.stdout
@@ -104,16 +105,16 @@ def test_a_configured_python_target_does_not_forgive_an_invalid_requirement(
     assert json.loads(done.stdout)["status"] == "UNKNOWN", done.stdout
 
 
-def test_a_range_with_an_unsupported_lower_bound_is_refused(
+def test_a_range_that_includes_a_supported_version_scans_without_a_python_key(
     release_core: Path, tmp_path: Path
 ) -> None:
-    """The declared lower bound selects the target even when the range includes 3.11."""
     root = target_project(tmp_path)
-    for requires, unsupported in ((">=3.10", "3.10"), (">=3.9", "3.9")):
+    for requires in (">=3.10", ">=3.9"):
         (root / "pyproject.toml").write_text(f'[project]\nrequires-python = "{requires}"\n')
         done = command(release_core, root, "--text")
-        assert done.returncode == 2, done.stdout
-        assert unsupported in done.stdout and "unsupported" in done.stdout
+        assert done.returncode == 0, done.stdout
+        assert "Python 3.11 standard library" in done.stdout
+        assert "Ruff reads Python 3.15 syntax" in done.stdout
 
 
 def test_a_range_entirely_below_3_11_keeps_the_refusal(release_core: Path, tmp_path: Path) -> None:
@@ -121,4 +122,16 @@ def test_a_range_entirely_below_3_11_keeps_the_refusal(release_core: Path, tmp_p
     (root / "pyproject.toml").write_text('[project]\nrequires-python = ">=3.9,<3.11"\n')
     done = command(release_core, root, "--text")
     assert done.returncode == 2, done.stdout
-    assert "unsupported" in done.stdout and "3.11" in done.stdout and "python =" in done.stdout
+    assert 'requires-python ">=3.9,<3.11" is unsupported' in done.stdout
+
+
+@pytest.mark.parametrize("requirement", ["<3.11", "==3.9.*", "<3.13"])
+def test_unread_requirement_does_not_recommend_an_excluded_target(
+    release_core: Path, tmp_path: Path, requirement: str
+) -> None:
+    root = target_project(tmp_path)
+    (root / "pyproject.toml").write_text(f'[project]\nrequires-python = "{requirement}"\n')
+    done = command(release_core, root, "--text")
+    assert done.returncode == 2, done.stdout
+    assert f'Cannot read requires-python "{requirement}"' in done.stdout
+    assert "only if the project allows it" in done.stdout

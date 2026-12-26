@@ -152,6 +152,44 @@ def rows(result: dict[str, Any]) -> dict[str, str]:
     return {rule: row[1] for rule, row in result["frame"]["rules"].items()}
 
 
+@pytest.mark.parametrize("statement", ["return", "break", "nonlocal missing"])
+def test_a_compiler_refusal_does_not_hide_a_written_import(
+    release_core: Path, tmp_path: Path, statement: str
+) -> None:
+    source = f"from app.service import VALUE\n{statement}\n"
+    with pytest.raises(SyntaxError):
+        compile(source, "client.py", "exec")
+    root = project(tmp_path, {**BASE, "src/app/client.py": source})
+    frame = verdict(release_core, root)["frame"]
+    assert frame["rules"]["FORBID"][1] == "FAIL"
+    [hit] = frame["details"]["FORBID"]
+    assert any(
+        frame["locations"][evidence]["path"] == "src/app/client/__init__.py"
+        and frame["locations"][evidence]["line"] == 1
+        for evidence in hit["evidence"]
+    )
+
+
+@pytest.mark.parametrize(
+    ("source", "detail"),
+    [(b"if (\n", None), (b"# \xff\n", "UnicodeDecodeError")],
+)
+def test_an_unreadable_source_keeps_the_dependency_rule_unknown(
+    release_core: Path, tmp_path: Path, source: bytes, detail: str | None
+) -> None:
+    root = project(tmp_path, {**BASE, "src/app/client.py": source})
+    result = verdict(release_core, root)
+    assert rows(result)["FORBID"] == "UNKNOWN"
+    [gap] = [
+        gap
+        for gap in result["frame"]["collection_gaps"]
+        if gap["kind"] == "exception_gap" and "src/app/client/__init__.py" in gap["subjects"]
+    ]
+    assert gap["detail"]
+    if detail is not None:
+        assert gap["detail"] == detail
+
+
 def test_forbidden_dependency_does_not_hide_the_interface_finding(
     release_core: Path, tmp_path: Path
 ) -> None:

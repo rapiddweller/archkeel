@@ -264,6 +264,7 @@ fn annotation_computations_cannot_prove_absence() {
     for expr in [
         "type(1)",
         "'(int := str)'",
+        "(int := str)",
         "int if True else str",
         "'list['",
         "int.__class__",
@@ -275,8 +276,6 @@ fn annotation_computations_cannot_prove_absence() {
             "{expr}"
         );
     }
-    let invalid = surveyed(&[("src/app/page.py", "x: (int := str)\n")]);
-    assert!(!invalid.unknowns.is_empty());
 }
 
 fn hidden_in(files: &[(&str, &str)], module: &str) -> BTreeSet<&'static str> {

@@ -29,7 +29,7 @@
 use archkeel_facts::data::GapEffect;
 use archkeel_facts::ids::ModuleName;
 
-use super::hazards;
+use super::{failures::UNREADABLE, hazards};
 
 /// The named gaps of the import sites (`targets.rs`).
 pub(super) const BEYOND_TOP: &str = "relative_import_beyond_top";
@@ -56,7 +56,7 @@ pub(super) fn of(kind: &str, module: &str) -> Option<GapEffect> {
             modules: vec![ModuleName::new(module)],
         }),
         // #1519: the callee may import a module that no statement names.
-        super::external_loader::EXTERNAL_LOADER => Some(GapEffect::Edges {
+        super::external_loader::EXTERNAL_LOADER | UNREADABLE => Some(GapEffect::Edges {
             sources: vec![ModuleName::new(module)],
         }),
         _ => None,

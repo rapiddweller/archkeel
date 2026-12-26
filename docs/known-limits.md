@@ -1132,7 +1132,7 @@ An exit -9 alone does not establish that memory caused the stop ([#3040](https:/
 
 ## The native Python collector
 
-The native Python collector (not yet the default) cannot read the target of a dangling `*.py`
+The native Python collector cannot read the target of a dangling `*.py`
 link. When the scan leaves tests out, each dangling link is a named gap and the scope is not
 complete, also where Python would judge the target as production code (AD-367 point 5).
 
@@ -1141,25 +1141,12 @@ record for: an expression deeper than 100 levels (Python writes its text up to i
 RecursionError at about 158 levels), a lone surrogate escape in a string, a 3.12 format spec
 with `\N{...}` or a backslash in a raw spec, and a spec deeper than two levels.
 
-The native Python collector also refuses compiler-invalid ASTs and sources beyond its validation
-work or depth bounds. Each refusal names the file and gives incomplete scope
-([AD-389](architecture/decisions/ad-389-the-native-python-collector-checks-compiler-refusals-before-facts.md)).
-**Python reply acceptance — entry condition:** admission must not accept the native Python reply
-before #1072 is closed. [AD-402](architecture/decisions/ad-402-the-python-raise-site-inventory-keeps-unproved-paths-open.md)
-refuses the 100 reviewed sources and checks the H1–H5 scope/name families.
-The pinned raise-site inventory (257 message witnesses, 1,077 unproved rows) is removed
-([AD-3430](architecture/decisions/ad-3430-the-unread-python-raise-site-inventory-is-removed.md)): nothing read it.
-A matching message does not prove every compiler path. Indirect errors, dynamic messages,
-AST-only failure reachability, memory exhaustion and interpreter settings still need proof.
-Issue #1072 stays open. The oracle uses the default recursion limit of 1,000, not the host's 20,000.
-Native checks every static-block branch and reserves an async cleanup block. CPython can remove
-some branches. Native also bounds 3.11 `elif` chains at depth plus clause count 900. These bounds
-can be stricter, with a named gap. Neither measured corpus has a new refusal on any supported minor.
-Two parser false-refusal classes remain. On 3.13/3.14, Tangut named escapes such as
-`'\N{TANGUT IDEOGRAPH-17000}'` get `Got unexpected unicode` from Ruff, although CPython accepts them.
-On 3.12, a single-quoted f-string format spec with a literal newline gets the named newline gap,
-although CPython accepts it. The annotation-comprehension walrus false refusal (F2) on 3.14 is fixed.
-Ordinary annotation comprehensions can bind; type-parameter and type-alias scopes still cannot.
+Ruff reads Python 3.15 syntax. A file that Ruff cannot parse or that is not UTF-8 has a gap
+with its reason. Ruff can read some files that CPython refuses to compile. The collector reads
+their written dependencies. A scan does not prove the file compiles
+([AD-4521](architecture/decisions/ad-4521-use-ruff-to-read-python-syntax.md)).
+A sufficiently long chain of Python unary operators can stop the scan without a file gap.
+Except for the type in `Annotated`, the survey cannot tell an unreadable type argument from a string key in a subscript.
 
 ## Scope and nested contracts
 

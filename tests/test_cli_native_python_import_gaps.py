@@ -10,7 +10,7 @@ import os
 from pathlib import Path
 
 import pytest
-from test_cli_native_python_imports import BASE, command, project, rows, verdict
+from test_cli_native_python_imports import BASE, command, edit_json, project, rows, rules, verdict
 
 
 @pytest.mark.parametrize("member", ["version", "entry_points"])
@@ -27,21 +27,61 @@ def test_metadata_runtime_read_keeps_its_window(
     assert any(site["path"] == "src/app/client/__init__.py" and site["line"] == 2 for site in sites)
 
 
-@pytest.mark.parametrize("kind", ["class", "function", "alias"])
-def test_reserved_type_parameter_leaves_a_named_gap(
-    release_core: Path, tmp_path: Path, kind: str
+UNREAD_EXPRESSION = r"(__import__('app.service'), '\N{TANGUT IDEOGRAPH-17000}', int)[2]"
+UNREAD_ANNOTATION = "(" * 150 + UNREAD_EXPRESSION + ")" * 150
+
+
+@pytest.mark.parametrize(
+    ("source", "line"),
+    [
+        (f'\nx: r"{UNREAD_ANNOTATION}"\n', 2),
+        ('x: "not valid code ("\n', 1),
+        ('def f() -> "a b": ...\n', 1),
+        ('x: int | "a b"\n', 1),
+        ('ref = "a b"\nx: ref\n', 1),
+        ('from typing import ForwardRef\nref = ForwardRef("a b")\n', 2),
+        ('from typing import Annotated\nx: Annotated["a b", "free text"]\n', 2),
+    ],
+)
+def test_unread_type_text_holds_the_rules_that_read_it(
+    release_core: Path, tmp_path: Path, source: str, line: int
 ) -> None:
-    fixture = (
-        Path(__file__).resolve().parents[1]
-        / "src/engine/collection/collectors/python/tests/fixtures"
+    reverse = {**rules()[0], "id": "REVERSE", "source": "app.service", "target": "app.client"}
+    root = project(
+        tmp_path, {**BASE, "src/app/client.py": source}, contract_rules=[*rules(), reverse]
     )
-    source = (fixture / f"reserved-{kind}.txt").read_text()
-    root = project(tmp_path, {**BASE, "src/app/client.py": source})
-    config = root / "archkeel.toml"
-    config.write_text(config.read_text() + 'python = "3.12"\n')
+    (root / "pyproject.toml").write_text('[project]\nrequires-python = ">=3.13"\n')
+    edit_json(root, "src/app/client/.archkeel.json", lambda node: node.pop("requires"))
     result = verdict(release_core, root)
+    assert rows(result)["WINDOWS-ACCEPTED"] == "UNKNOWN"
     assert rows(result)["FORBID"] == "UNKNOWN"
-    assert "src/app/client/__init__.py:2" in json.dumps(result)
+    assert rows(result)["REVERSE"] == "PASS"
+    assert rows(result)["ASSIGN"] == "PASS"
+    frame = result["frame"]
+    [gap] = frame["collection_gaps"]
+    assert gap["kind"] == "source_resolution_gap"
+    assert gap["reason"] == "unreadable_source: annotation"
+    [site] = [frame["locations"][evidence] for evidence in gap["evidence"]]
+    assert (site["path"], site["line"]) == ("src/app/client/__init__.py", line)
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        'registry = {"first name": str}\nx: registry["first name"]\n',
+        'from pydantic import constr\nname: constr(pattern="^[a-z]+$")\n',
+        'from pydantic import Field\nx: Field(description="Free text (a)")\n',
+        'from typing import Annotated\nx: Annotated[int, "free text"]\n',
+        'from typing import Literal\nx: Literal["not code"]\n',
+    ],
+)
+def test_annotation_data_does_not_leave_an_import_gap(
+    release_core: Path, tmp_path: Path, source: str
+) -> None:
+    root = project(tmp_path, {**BASE, "src/app/client.py": source}, contract_rules=rules()[:1])
+    result = verdict(release_core, root)
+    assert rows(result)["WINDOWS-ACCEPTED"] == "PASS"
+    assert not result["frame"]["collection_gaps"]
 
 
 GAPS = {

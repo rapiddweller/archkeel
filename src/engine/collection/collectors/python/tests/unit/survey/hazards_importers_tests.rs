@@ -20,6 +20,7 @@ fn annotation_metadata_is_data_but_its_expressions_still_run() {
     for expr in [
         "A[int, \"__import__('app')\"]",
         "A[int, '__import__', '__globals__']",
+        "A[int, 'free text']",
         "t.Annotated[list[int], \"eval('1')\"]",
         "\"A[int, '__import__(1)']\"",
     ] {
@@ -252,9 +253,8 @@ fn a_string_annotation_without_a_hazard_and_a_literal_value_are_no_site() {
         "x: \"Annotated[int, Field(gt=0)]\"\n",
         "def f(x: \"Foo\") -> \"Bar\": ...\n",
         "from typing import Literal\nx: Literal[\"eval\", \"exec\"]\n",
+        "from typing import Literal\nx: Literal[\"not code\"]\n",
         "import typing\nx: typing.Literal[\"help\"]\n",
-        "x: \"not valid code (\"\n",
-        "x: \"a b\"\n",
         "from typing import ForwardRef\nForwardRef(\"Foo\")\n",
         "s = \"__import__('a.b')\"\n",
     ] {
@@ -263,14 +263,32 @@ fn a_string_annotation_without_a_hazard_and_a_literal_value_are_no_site() {
 }
 
 #[test]
-fn a_text_over_the_parser_bound_a_run_time_write_and_a_string_variable_are_sites() {
+fn a_nested_annotation_keeps_the_written_loader() {
     let nest = format!(
         "x: \"{}__import__('a.b'){}\"\n",
         "[".repeat(150),
         "]".repeat(150)
     );
+    assert_eq!(details(&nest), ["__import__"]);
+}
+
+#[test]
+fn unread_evaluated_text_keeps_an_annotation_site() {
+    let expr = r"(__import__('app.service'), '\N{TANGUT IDEOGRAPH-17000}', int)[2]";
+    let nested = format!("{}{expr}{}", "(".repeat(150), ")".repeat(150));
     for source in [
-        nest.as_str(),
+        format!("x: r\"{nested}\"\n"),
+        format!("ref = r\"{nested}\"\nx: ref\n"),
+        "x: \"not valid code (\"\n".to_owned(),
+        "x: \"a b\"\n".to_owned(),
+    ] {
+        assert_eq!(details(&source), ["annotation"], "{source}");
+    }
+}
+
+#[test]
+fn a_run_time_write_and_a_string_variable_are_sites() {
+    for source in [
         "class K: ...\nK.__annotations__ = {'x': 'int'}\n",
         "def f(): ...\nf.__annotations__['x'] = 'int'\n",
         "K.__annotations__.update(x='int')\n",
