@@ -113,8 +113,11 @@ pub(crate) fn import_hiding(node: Node<'_>, is_static: bool, wildcard: bool) -> 
     if is_static && wildcard {
         return vec![Item::StaticImportOnDemand(written.byte_range())];
     }
+    if wildcard {
+        return vec![Item::ImportOnDemand(written.byte_range())];
+    }
     let commented = has_comment(written);
-    if !is_static && (wildcard || !commented) {
+    if !is_static && !commented {
         return Vec::new();
     }
     let name = written.child_by_field_name("name").unwrap_or(written);
@@ -125,6 +128,27 @@ pub(crate) fn import_hiding(node: Node<'_>, is_static: bool, wildcard: bool) -> 
         found.push(Item::StaticImport(kept.byte_range()));
     }
     found
+}
+
+/// A type written in full where only a type can stand. In an expression, a variable can hide the
+/// package.
+pub(crate) fn qualified_type(node: Node<'_>) -> Option<Item> {
+    matches!(node.kind(), "scoped_type_identifier" | "scoped_identifier")
+        .then(|| Item::QualifiedType(node.byte_range()))
+}
+
+/// The type of a static import or of an import on demand, which can name a package instead.
+pub(crate) fn imported_type(node: Node<'_>, is_static: bool, wildcard: bool) -> Option<Item> {
+    let mut cursor = node.walk();
+    let written = node
+        .named_children(&mut cursor)
+        .find(|child| child.kind() == "scoped_identifier")?;
+    let named = match (is_static, wildcard) {
+        (_, true) => written,
+        (true, false) => written.child_by_field_name("scope")?,
+        (false, false) => return None,
+    };
+    Some(Item::TypeImport(named.byte_range()))
 }
 
 fn has_comment(node: Node<'_>) -> bool {

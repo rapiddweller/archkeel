@@ -215,9 +215,14 @@ outside this example.
 
 Java also supplies [direct imports](architecture/decisions/ad-4461-match-rule-scope-to-live-evidence.md)
 for `forbidden_dependency` with a module
-target, no symbol and no indirect paths. A written import must match a unique
-top-level declaration whose package and name match its file module. Static
-imports, wildcards and unresolved names leave gaps. Comments or spaces inside
+target, no symbol and no indirect paths, and for `complete_requires`,
+`interface_boundary`, `sibling_isolation` and `no_component_cycles`.
+These four rules give FAIL or UNKNOWN, never PASS, because the scan does
+not prove that it sees every dependency. A written import must match a unique
+top-level declaration whose package and name match its file module. An import
+of a member type and a static import count as an import of that top-level
+type, and keep their gap, because a supertype can declare the member.
+Wildcards on a package and unresolved names leave gaps. Comments or spaces inside
 an import can prevent a match. The parser reads package declarations by
 identifier. If a gap can hide a second declaration in the target package,
 the import stays unresolved. An intact forbidden import proves FAIL even
@@ -229,7 +234,12 @@ The gap affects checks that need the symbol. Parser recovery can leave
 the whole scope unknown.
 
 Java code can name a type without an import. For example,
-`new shop.stock.Stock()` gives a located gap. A simple name such as
+`new shop.stock.Stock()` depends on `Stock` and keeps a located gap.
+This link needs a place where only a type can stand. It also needs that no import on demand, no name of
+the file and no project type can hide the package `shop`, and that the
+parser read the whole file as `javac` does. A qualified
+expression such as `shop.stock.Stock.create()` gives a located gap,
+because a variable can hide the package. A simple name such as
 `Stock` can also refer to a declaration in another file of the same
 package. A system scan checks written names across its Java parts.
 Only a unique match in the importing part can prove a local link.

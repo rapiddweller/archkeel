@@ -92,7 +92,17 @@ impl Capability {
             | RuleKind::NoComponentCycles
             | RuleKind::ExternalDependencyScope
             | RuleKind::CompleteExternalScope => match language.imports() {
-                ImportEvidence::DirectModules if kind == RuleKind::ForbiddenDependency => {
+                // A written import can break these rules. Eval keeps them open without a closure.
+                ImportEvidence::DirectModules
+                    if matches!(
+                        kind,
+                        RuleKind::ForbiddenDependency
+                            | RuleKind::CompleteRequires
+                            | RuleKind::InterfaceBoundary
+                            | RuleKind::SiblingIsolation
+                            | RuleKind::NoComponentCycles
+                    ) =>
+                {
                     RuleSupport::DirectModuleImportsOnly
                 }
                 ImportEvidence::None | ImportEvidence::DirectModules => Refused,
@@ -149,7 +159,10 @@ impl Capability {
         {
             match Self::rule_support(profile, kind_of(rule)) {
                 RuleSupport::Refused => unsupported.push(rule_label(rule)),
-                RuleSupport::DirectModuleImportsOnly if !reads_direct_module_imports(rule) => {
+                RuleSupport::DirectModuleImportsOnly
+                    if matches!(rule, Rule::ForbiddenDependency(_))
+                        && !reads_direct_module_imports(rule) =>
+                {
                     unsupported.push(format!("{} (direct module imports only)", rule_label(rule)));
                 }
                 RuleSupport::WithoutTargetSymbol if matches!(rule, Rule::ForbiddenDependency(r) if r.target_symbol().is_some()) =>

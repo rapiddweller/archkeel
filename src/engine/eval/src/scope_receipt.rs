@@ -155,7 +155,14 @@ pub(crate) fn scan_roots_for<'m>(
         evidence.iter().all(|graph| covers(graph))
     };
     if !project_files {
-        holds.push(Part::ScanLayout.into());
+        let mut graphs = evidence.iter().copied().chain([graph]);
+        holds.push(
+            if graphs.any(|g| g.observed().analysis().layout == Layout::DirectImports) {
+                Cause::Receipt("the scan reads written imports only and does not prove that no other dependency exists").into()
+            } else {
+                Part::ScanLayout.into()
+            },
+        );
     }
     let Some(roots) = roots.filter(|_| holds.is_empty()) else {
         return Err(holds);

@@ -8,6 +8,7 @@ use std::collections::{HashMap, HashSet};
 
 use archkeel_contract::Component;
 use archkeel_facts::identity::{stable_id, Part};
+use archkeel_facts::profile_traits::Layout;
 use archkeel_facts::reason::GapKind;
 use archkeel_model::{Cause, ComponentId, Graph, Model, Reason};
 
@@ -232,7 +233,11 @@ fn consumer_coverage_complete(model: &Model, source_id: ComponentId, source_mods
 }
 
 fn profile_complete_for(model: &Model, graph: &Graph, mod_set: &HashSet<&str>) -> bool {
-    if !graph.observed().inventory_complete() || !graph.incomplete().is_empty() {
+    // Without a closure of the imports, an absent use proves nothing.
+    if graph.observed().analysis().layout == Layout::DirectImports
+        || !graph.observed().inventory_complete()
+        || !graph.incomplete().is_empty()
+    {
         return false;
     }
     let has_gap = graph.coverage_gaps().iter().any(|gap| {

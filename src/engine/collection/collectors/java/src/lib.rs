@@ -401,6 +401,7 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
         }
         if let Some(use_site) = reference(node, source, package.as_deref()) {
             result.push(use_site);
+            result.extend(forms::qualified_type(node));
         }
         result.extend(forms::hiding(node).into_iter().map(Item::HiddenName));
         leave_and_enter(&mut scopes, node);
@@ -426,6 +427,8 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
         } = site.kind
         {
             result.extend(forms::import_hiding(node, is_static, wildcard));
+            let written = forms::imported_type(node, is_static, wildcard);
+            result.extend(written.filter(|_| intact(end)));
         }
         match site.kind {
             Kind::Class | Kind::Record | Kind::Interface | Kind::Annotation | Kind::Enum => {

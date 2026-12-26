@@ -74,8 +74,8 @@ public class Stock { public static class Inner { public Inner() {} } }"""
 @pytest.mark.parametrize(
     ("directive", "order", "options", "expected"),
     [
-        ("import shop.stock.Stock.Inner;", "class Order {}", {}, "UNKNOWN"),
-        ("", "class Order { Object o = new shop.stock.Stock.Inner(); }", {}, "UNKNOWN"),
+        ("import shop.stock.Stock.Inner;", "class Order {}", {}, "FAIL"),
+        ("", "class Order { Object o = new shop.stock.Stock.Inner(); }", {}, "FAIL"),
         ("", "class Order {}", {"target": "shop.stock.Stock.Stock.Inner"}, "UNKNOWN"),
         ("", "class Order { interface In { void broken( } }", {}, "UNKNOWN"),
         ("import shop.stock.Stock;", "enum Order { A { void f() {} } }", {}, "FAIL"),

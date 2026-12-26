@@ -66,6 +66,10 @@ pub(super) struct File {
     pub(super) hidden: BTreeSet<String>,
     /// A static import on demand can bring a field that hides a type in `T.m()`.
     pub(super) static_on_demand: bool,
+    /// A type import on demand can bring a type that hides a package name.
+    pub(super) on_demand: bool,
+    /// The types written in full, until every name of the file is known.
+    pub(super) qualified: Vec<(String, Evidence)>,
     /// Single static imports by member name: the written type and the import site.
     pub(super) static_imports: BTreeMap<String, Vec<(String, Evidence)>>,
     /// An escape, a CR or parser recovery can hide a declaration of this file.
@@ -87,6 +91,37 @@ impl File {
             .entry(simple)
             .and_modify(|import| *import = None)
             .or_insert(Some((written.to_owned(), site.clone())));
+    }
+
+    /// Keep a written name that publishes no symbol. False if `site` is another declaration.
+    pub(super) fn keep(
+        &mut self,
+        site: &Declaration,
+        name: &str,
+        evidence: impl Fn() -> Result<Evidence, String>,
+    ) -> Result<bool, String> {
+        match site {
+            Declaration::HiddenName(_) => {
+                self.hidden.insert(name.to_owned());
+            }
+            Declaration::StaticImportOnDemand(_) => self.static_on_demand = true,
+            Declaration::ImportOnDemand(_) => self.on_demand = true,
+            Declaration::StaticImport(_) => self.static_import(name, evidence()?),
+            Declaration::QualifiedType(_) => self.qualified.push((name.to_owned(), evidence()?)),
+            _ => return Ok(false),
+        }
+        Ok(true)
+    }
+
+    /// Whether a name of this file can hide the package that starts the written path (JLS 6.4.2).
+    /// An incomplete file can hide such a name, or the path itself can be part of a comment.
+    pub(super) fn hides_package(&self, written: &str) -> bool {
+        let first = written.split('.').next().unwrap_or(written);
+        self.incomplete
+            || self.on_demand
+            || self.static_on_demand
+            || self.hidden.contains(first)
+            || self.imports.contains_key(first)
     }
 
     /// Keep a single static import `p.K.m` by its member name.

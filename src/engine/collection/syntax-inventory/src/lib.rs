@@ -206,7 +206,7 @@ fn assemble<R: SyntaxSettings>(
         publication_surface: LimitSupport::Unsupported,
     });
     reply.facts.scope_premise = Some(if direct {
-        "File modules and direct written imports only. No type or visibility resolution. \
+        "File modules, written imports and types written in full only. No type or visibility resolution. \
          A call links only when its written names select one declaration: in the type around it, \
          a project supertype of that type, or a type that a single-type import names."
             .into()

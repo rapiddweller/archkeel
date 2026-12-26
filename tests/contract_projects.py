@@ -34,6 +34,7 @@ SCANS = {
 PROJECT_FILES = {
     "python": {"pyproject.toml": '[project]\nrequires-python = ">=3.11"\n'},
     "dart": {},
+    "java": {},
     "typescript": {
         "tsconfig.json": '{"compilerOptions":{"allowJs":true},"include":["src"]}',
     },

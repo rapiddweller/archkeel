@@ -133,6 +133,7 @@ impl Inventory {
         let reference = match site {
             Declaration::Import(_) => Reference::Import(name.to_owned()),
             Declaration::ImplicitName(_, candidate) => Reference::Implicit(candidate.clone()),
+            Declaration::TypeImport(_) => Reference::Type(name.to_owned()),
             Declaration::ImportGap(_, reason) => Reference::Gap(reason.clone()),
             Declaration::SymbolGap(_) => {
                 self.declaration_gap(path, evidence, Some(module));
@@ -236,28 +237,17 @@ impl Inventory {
             if self.calls.is_none() && matches!(site, Declaration::Call { .. }) {
                 continue;
             }
-            match site {
-                Declaration::HiddenName(_) => {
-                    file.hidden.insert(name.to_owned());
-                    continue;
-                }
-                Declaration::StaticImportOnDemand(_) => {
-                    file.static_on_demand = true;
-                    continue;
-                }
-                Declaration::StaticImport(_) => {
-                    file.static_import(name, anchor(path, text, &starts, range)?);
-                    continue;
-                }
-                Declaration::Call {
-                    site, caller, form, ..
-                } => {
-                    let call = (name, site, caller, form);
-                    file.pending
-                        .push(written_call((path, text, &starts), call, &published)?);
-                    continue;
-                }
-                _ => {}
+            if file.keep(&site, name, || anchor(path, text, &starts, range))? {
+                continue;
+            }
+            if let Declaration::Call {
+                site, caller, form, ..
+            } = site
+            {
+                let call = (name, site, caller, form);
+                file.pending
+                    .push(written_call((path, text, &starts), call, &published)?);
+                continue;
             }
             let evidence = anchor(path, text, &starts, range)?;
             let body_end = body_end(&site, &starts, evidence.end_line)?;
@@ -282,6 +272,9 @@ impl Inventory {
             let header = declared(module, name, parent, lexical_parent_id);
             let qualified = header.qualified_name.clone();
             published.insert(offset, (identity(path, offset), qualified.clone()));
+            if let Declaration::Class { .. } = &site {
+                names.types.insert(name.to_owned());
+            }
             let owner_at = owner.map(|range| range.start);
             file.record(
                 text,
@@ -308,10 +301,21 @@ impl Inventory {
                 data,
             ));
         }
+        self.observe_qualified(module, &mut file);
         if self.calls.is_some() {
             self.link_files.push(file);
         }
         Ok(())
+    }
+
+    /// Publish each type written in full, when every name of its file is known.
+    fn observe_qualified(&mut self, module: &str, file: &mut written::File) {
+        for (written, evidence) in std::mem::take(&mut file.qualified) {
+            if !file.hides_package(&written) {
+                let reference = Reference::Qualified(written);
+                self.imports.observe(module, reference, evidence);
+            }
+        }
     }
 
     /// Keep each written call of the part. Link it when its written form selects one declaration.
