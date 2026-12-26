@@ -10,8 +10,6 @@ Use --record NODE_MODULES CARGO_REGISTRY with the recorded reader versions,
 Python 3.13, rust-src and a registry populated by cargo fetch --locked.
 """
 
-from __future__ import annotations
-
 import argparse
 import ast
 import json
@@ -34,7 +32,6 @@ from tools.bench.session import Sampler  # noqa: E402
 
 class Project(NamedTuple):
     repo: str
-    commit: str
     language: str
     package: str
     budget: int
@@ -45,23 +42,15 @@ class Project(NamedTuple):
 
 
 PROJECTS = (
-    Project("pallets/flask", "49943b5a94413a530761350f04e896f76e8d620e", "python", "src/flask", 12),
-    Project(
-        "psf/requests", "76dfda3dbbe33933fa68700320ad889a3b97aa6a", "python", "src/requests", 12
-    ),
-    Project("pallets/click", "934813e4d421071a1b3db3973c02fe2721359a6e", "python", "src/click", 12),
-    Project("fastapi/fastapi", "913c68062c8990ea2c00d856d81b7e2383485155", "python", "fastapi", 12),
-    Project("django/django", "bb4be85f88aa6535bcebf2cf2f7ea5661d8b45b5", "python", "django", 12),
-    Project("encode/httpx", "e347fb5e93b91f7cf63a575f595f33db8d90fe20", "python", "httpx", 12),
-    Project(
-        "sqlalchemy/sqlalchemy",
-        "2f22510e534e46d6260074955fa6bbc3701dcf80",
-        "python",
-        "lib/sqlalchemy",
-        12,
-    ),
-    Project("immerjs/immer", "f7ed8c8f61d4bff2b91ad4876dcd36b4514ed8bc", "typescript", "src", 182),
-    Project("sharkdp/fd", "d5e53849ce96ee1dd8a9a8daa50942bc820d7811", "rust", "src", 240),
+    Project("pallets/flask", "python", "src/flask", 12),
+    Project("psf/requests", "python", "src/requests", 12),
+    Project("pallets/click", "python", "src/click", 12),
+    Project("fastapi/fastapi", "python", "fastapi", 12),
+    Project("django/django", "python", "django", 12),
+    Project("encode/httpx", "python", "httpx", 12),
+    Project("sqlalchemy/sqlalchemy", "python", "lib/sqlalchemy", 12),
+    Project("immerjs/immer", "typescript", "src", 182),
+    Project("sharkdp/fd", "rust", "src", 240),
 )
 REFERENCE = Path(__file__).with_suffix(".json")
 STATUSES = ("FAIL", "UNKNOWN", "PASS")
@@ -92,21 +81,23 @@ def run(command, root, env, exits=(0,), **kwargs):
     return done.stdout
 
 
-def checkout(project, work, env):
+def checkout(project, commit, work, env):
     root = work / "source"
     root.mkdir()
     run(["git", "init", "-q", "--template="], root, env)
     url = f"https://github.com/{project.repo}.git"
-    run(["git", "fetch", "-q", "--depth=1", "--no-tags", url, project.commit], root, env)
+    run(["git", "fetch", "-q", "--depth=1", "--no-tags", url, commit], root, env)
+    if run(["git", "rev-parse", "FETCH_HEAD"], root, env).strip() != commit:
+        raise ValueError(f"{project.name}: reference must pin a full commit ID")
     archive = work / "source.tar"
-    run(["git", "archive", "-o", archive, project.commit], root, env)
+    run(["git", "archive", "-o", archive, commit], root, env)
     with tarfile.open(archive) as source:
         files = [
             entry for entry in source if entry.isfile() and ".cargo" not in Path(entry.name).parts
         ]
         source.extractall(root, members=files, filter="data")
-    run(["git", "read-tree", project.commit], root, env)
-    run(["git", "update-ref", "HEAD", project.commit], root, env)
+    run(["git", "read-tree", commit], root, env)
+    run(["git", "update-ref", "HEAD", commit], root, env)
     return root
 
 
@@ -200,21 +191,20 @@ const program = ts.createProgram(files, {
 });
 const checker = program.getTypeChecker();
 const imports = [], calls = [];
+const fileOf = (decl) => decl && relative(process.cwd(), decl.getSourceFile().fileName);
 for (const file of files) {
   const source = program.getSourceFile(file);
   if (!source || source.parseDiagnostics.length) throw Error(`Cannot read ${file}`);
   const line = (position) => source.getLineAndCharacterOfPosition(position).line + 1;
   function visit(node) {
     if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier) {
-      const decl = checker.getSymbolAtLocation(node.moduleSpecifier)?.declarations?.[0];
-      const target = decl && relative(process.cwd(), decl.getSourceFile().fileName);
+      const target = fileOf(checker.getSymbolAtLocation(node.moduleSpecifier)?.declarations?.[0]);
       if (files.includes(target)) {
         imports.push([file, target, line(node.getStart()), line(node.end)]);
       }
     }
     if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
-      const decl = checker.getResolvedSignature(node)?.declaration;
-      const target = decl && relative(process.cwd(), decl.getSourceFile().fileName);
+      const target = fileOf(checker.getResolvedSignature(node)?.declaration);
       if (files.includes(target)) calls.push([file, target, line(node.getStart())]);
     }
     ts.forEachChild(node, visit);
@@ -239,11 +229,15 @@ def rust_sites(root, env, files):
     """,
     )
     parser = Parser(rust)
-    modules = {rust_path(file): file for file in files}
+    paths = {}
+    for file in files:
+        parts = Path(file).relative_to("src").with_suffix("").parts
+        paths[file] = parts[:-1] if parts[-1] in ("main", "mod") else parts
+    modules = {path: file for file, path in paths.items()}
     imports, calls, callees, covered = [], [], defaultdict(list), set()
     for file in files:
         tree = parser.parse((root / file).read_bytes())
-        module = rust_path(file)
+        module = paths[file]
         parents = {b"crate": (), b"self": module, b"super": module[:-1]}
         for _, capture in QueryCursor(query).matches(tree.root_node):
             if "call" in capture:
@@ -289,11 +283,6 @@ def rust_sites(root, env, files):
     if covered != set(files):
         raise ValueError(f"Rust files missing from SCIP: {set(files) - covered}")
     return imports, calls
-
-
-def rust_path(file):
-    parts = Path(file).relative_to("src").with_suffix("").parts
-    return parts[:-1] if parts[-1] in ("main", "mod") else parts
 
 
 def classify(pairs, imports, calls):
@@ -387,30 +376,33 @@ def scan(core, project, root, env, pairs, is_indirect):
     return frame, elapsed, sampler.peak_rss_bytes
 
 
-def count(project, pairs, frame, counts, is_indirect):
+def count(project, pairs, frame, counts, causes, is_indirect):
     wrong = 0
+    mode = "indirect" if is_indirect else "direct"
+    gaps = {gap["id"]: gap["reason"] for gap in frame.get("collection_gaps", ())}
     for source, target, line, kind in pairs:
         rule = rule_id(source, target)
         _, status = frame["rules"][rule]
         if status not in STATUSES:
             raise ValueError(f"{project.name}: unexpected verdict for {rule}: {status}")
         expected = "FAIL" if is_indirect else EXPECTED[kind]
-        mode = "indirect" if is_indirect else "direct"
         counts[mode, kind, status] += 1
-        if status != expected and status != "UNKNOWN":
-            places = [
-                frame["locations"][site]
-                for row in frame.get("details", {}).get(rule, ())
-                for site in row["evidence"]
-                if site in frame.get("locations", {})
-            ]
-            where = ", ".join(f"{place['path']}:{place['line']}" for place in places)
-            if line:
-                where = f"{source}:{line}"
+        if not is_indirect and status == "UNKNOWN":
+            reasons = {
+                gaps.get(gap, hold["reason"]).split(": ", 1)[0]
+                for hold in frame.get("rule_holds", {}).get(rule, ())
+                for gap in hold["gap_ids"] or [None]
+            }
+            causes.update(sorted(reasons) or ["No cause reported"])
+        if status not in (expected, "UNKNOWN"):
+            where = f"{source}:{line}" if line else "no site reported"
+            if not line and (details := frame.get("details", {}).get(rule)):
+                sites = details[0]["evidence"]
+                if sites and (place := frame.get("locations", {}).get(sites[0])):
+                    where = f"{place['path']}:{place['line']}"
             label = "Unverified FAIL" if kind == "no edge" else f"Wrong {status}"
             print(
-                f"{label} ({mode}, {kind}): {project.name}: {rule} "
-                f"({where or 'no site reported'}; expected {expected})"
+                f"{label} ({mode}, {kind}): {project.name}: {rule} ({where}; expected {expected})"
             )
             wrong += 1
     return wrong
@@ -429,6 +421,7 @@ def main():
         modules, registry = (path.resolve() for path in args.record)
         reference["readers"] = {"Python": sys.version.split()[0]}
     counts = {p.language: Counter() for p in PROJECTS}
+    causes = {language: Counter() for language in counts}
     seconds, memory = Counter(), Counter()
     wrong = 0
     for project in PROJECTS:
@@ -436,12 +429,12 @@ def main():
         with tempfile.TemporaryDirectory(prefix=f"rule-test-{project.name}-") as directory:
             work = Path(directory)
             env = environment(work)
-            root = checkout(project, work, env)
-            print(f"{project.name} {project.commit}", file=sys.stderr, flush=True)
             expected = reference["projects"][project.name]
             pairs = expected["pairs"]
-            if expected["commit"] != project.commit or len(pairs) != project.budget:
-                raise ValueError(f"{project.name}: reference pin or rule count changed")
+            if len(pairs) != project.budget:
+                raise ValueError(f"{project.name}: reference rule count changed")
+            root = checkout(project, expected["commit"], work, env)
+            print(f"{project.name} {expected['commit']}", file=sys.stderr, flush=True)
             if args.record:
                 versions = reference["readers"]
                 files = source_files(project, root)
@@ -476,7 +469,9 @@ def main():
                     frame, elapsed, peak = scan(
                         args.core.resolve(), project, root, env, cases, is_indirect
                     )
-                    wrong += count(project, cases, frame, counts[language], is_indirect)
+                    wrong += count(
+                        project, cases, frame, counts[language], causes[language], is_indirect
+                    )
                     seconds[language, is_indirect] += elapsed
                     memory[language, is_indirect] = max(memory[language, is_indirect], peak)
     if args.record:
@@ -485,6 +480,10 @@ def main():
         print("| Language | Mode | Reference | FAIL | UNKNOWN | PASS | Core seconds | Peak MiB |")
         print("|---|---|---|---:|---:|---:|---:|---:|")
         for language in counts:
+            print(
+                f"{language} UNKNOWN causes (rules per cause): {causes[language].most_common(3)}",
+                file=sys.stderr,
+            )
             for mode, kind in sorted({key[:2] for key in counts[language]}):
                 cells = " | ".join(str(counts[language][mode, kind, status]) for status in STATUSES)
                 timing = language, mode == "indirect"
