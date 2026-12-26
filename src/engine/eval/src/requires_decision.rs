@@ -53,7 +53,8 @@ pub(crate) fn requires(
             unproven.insert(crossing.import.id());
         } else if crossing.import.selected_impl() {
             publication = true;
-        } else if let Some(cause) = crate::requires::requires_aliases::alias_cause(model, crossing)
+        } else if let Some(cause) =
+            crate::requires::requires_aliases::alias_cause(model, crossing.import)
         {
             causes.insert(cause);
         } else {
