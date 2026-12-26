@@ -230,8 +230,6 @@ def test_mapping_value_checks_both_grants(
         "Mapping = other\ndef read(m: Mapping[str, Session]): return m[0].create_tables",
         "dict = other\ndef read(m: dict[str, Session]): return m[0].create_tables",
         "def read(m: dict[str, Session], other): return m.get(0, other).create_tables",
-        "def read(m: dict[str, Session]): return [s.create_tables for s in m]",
-        "def read(m: dict[str, Session]): return [s.create_tables for s, _ in m.items()]",
         "def read(m: dict[str, Session], other):\n    for _, s in m.items():\n"
         "        s = other\n        return s.create_tables",
     ],
@@ -250,6 +248,24 @@ def test_unproven_mapping_value_keeps_the_site(
     ]
     assert " cannot verify grant.uses: " in held["reason"]
     assert frame["locations"][held["evidence"][0]]["line"] == len(client.splitlines()) + 1
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "def read(m: dict[str, Session]): return [s.create_tables for s in m]",
+        "def read(m: dict[str, Session]): return [s.create_tables for s, _ in m.items()]",
+        "def read(*s: Session): return s.create_tables",
+        "def read(**s: Session): return s.internal_reset",
+    ],
+)
+def test_a_value_of_a_standard_class_needs_no_grant(
+    release_core: Path, tmp_path: Path, source: str
+) -> None:
+    """The key is a `str`, and the parameter is a `tuple` or a `dict`, so no `Session` is read."""
+    result = verdict(release_core, property_project(tmp_path, source))
+    assert rows(result)["REQUIRES"] == "PASS"
+    assert "app.io.session:Session.create_tables" not in covered_bindings(result)
 
 
 @pytest.mark.parametrize(

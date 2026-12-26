@@ -373,8 +373,6 @@ def test_mutated_module_keeps_the_written_receiver(
             "def use(b: Box): return b.item.create_tables()",
             "PASS",
         ),
-        ("def use(*s: str): return s.create_tables()", "UNKNOWN"),
-        ("def use(**s: str): return s.internal_reset()", "UNKNOWN"),
         ("str = other\ndef use(s: str): return s.create_tables()", "UNKNOWN"),
     ],
 )
