@@ -22,7 +22,7 @@ use ruff_python_ast::{Expr, Stmt};
 use ruff_text_size::Ranged;
 
 use self::scip::{Document, Index, Occurrence, Symbol};
-use super::declared::found::{callee_range, CallIndex};
+use super::declared::found::{callee_range, place, CallIndex};
 use crate::claims::{WrittenBindings, PYREFLY_PRODUCER};
 use crate::module::definition::Def;
 use crate::module::Module;
@@ -160,6 +160,51 @@ impl Links {
         }
     }
 
+    /// Keep a declared target. False when it contradicts the written binding.
+    fn link(
+        &mut self,
+        (site, call): (&Record<CallFact>, &CallData),
+        declaration: &Record<SymbolFact>,
+        written: &WrittenBindings<'_>,
+        hidden: bool,
+    ) -> bool {
+        let fields = declaration.payload().fields();
+        let (Some(target), Some(target_module), Some(at), Some(from)) = (
+            fields.qualified_name,
+            fields.module.flatten(),
+            declaration.evidence_ids.first(),
+            site.evidence_ids.first(),
+        ) else {
+            return true;
+        };
+        if !written.agrees(call, target) {
+            return false;
+        }
+        let source_module = call.source_module.as_str();
+        self.add(
+            site.fact_id(),
+            target.to_owned(),
+            target_module != source_module,
+        );
+        if !hidden {
+            self.candidates.push(SourceCallCandidate {
+                source_module: source_module.to_owned(),
+                target_module: target_module.to_owned(),
+                target: target.to_owned(),
+                expression: call.expression.clone(),
+                call_evidence: from.clone(),
+                declaration_evidence: at.clone(),
+                call_id: site.fact_id().clone(),
+                declaration_id: declaration.fact_id().clone(),
+                binding: NavigationBinding::Analyzer {
+                    producer: PYREFLY_PRODUCER.to_owned(),
+                },
+                trust: NavigationTrust::Linked,
+            });
+        }
+        true
+    }
+
     fn add(&mut self, site: &FactId, name: String, foreign: bool) {
         let target = self.targets.entry(site.clone()).or_default();
         target.foreign |= foreign;
@@ -245,45 +290,13 @@ pub(super) fn collect<'a>(
             links.add_symbol(site.fact_id(), occurrence.symbol, &module.name, outside);
         }
         for declaration in declarations.into_iter().flatten().flatten() {
-            let fields = declaration.payload().fields();
-            let (Some(target), Some(target_module), Some(at), Some(from)) = (
-                fields.qualified_name,
-                fields.module.flatten(),
-                declaration.evidence_ids.first(),
-                site.evidence_ids.first(),
-            ) else {
-                continue;
-            };
-            if !written.agrees(call, target) {
+            if !links.link((site, call), declaration, written, hidden) {
                 limits.push(format!(
                     "{}:{}: Pyrefly and the written binding name different declarations",
                     module.rel,
                     occurrence.line + 1
                 ));
-                continue;
             }
-            links.add(
-                site.fact_id(),
-                target.to_owned(),
-                target_module != module.name,
-            );
-            if hidden {
-                continue;
-            }
-            links.candidates.push(SourceCallCandidate {
-                source_module: call.source_module.as_str().to_owned(),
-                target_module: target_module.to_owned(),
-                target: target.to_owned(),
-                expression: call.expression.clone(),
-                call_evidence: from.clone(),
-                declaration_evidence: at.clone(),
-                call_id: site.fact_id().clone(),
-                declaration_id: declaration.fact_id().clone(),
-                binding: NavigationBinding::Analyzer {
-                    producer: PYREFLY_PRODUCER.to_owned(),
-                },
-                trust: NavigationTrust::Linked,
-            });
         }
     }
     links.sort();
@@ -323,10 +336,7 @@ fn written_calls(modules: &[Module]) -> HashSet<Anchor<'_>> {
     for module in modules {
         any_over_body(&module.tree.body, |expr| {
             if let Expr::Call(call) = expr {
-                found.extend(callee_range(call).map(|callee| {
-                    let (start, end) = (callee.start().to_usize(), callee.end().to_usize());
-                    (module.rel.as_str(), start, end)
-                }));
+                found.extend(callee_range(call).map(|callee| place(&module.rel, callee)));
             }
             false
         });

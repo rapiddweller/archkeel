@@ -104,6 +104,11 @@ pub(in crate::survey) fn callee_range(call: &ExprCall) -> Option<TextRange> {
     }
 }
 
+/// The key of a written name: its file and its byte range.
+pub(in crate::survey) fn place(file: &str, span: TextRange) -> (&str, usize, usize) {
+    (file, span.start().to_usize(), span.end().to_usize())
+}
+
 impl Sites {
     pub(in crate::survey) fn record_call(
         &mut self,
@@ -162,14 +167,7 @@ impl Sites {
     pub(in crate::survey) fn attributes(&self) -> SpanIndex<'_, ReferenceFact> {
         self.attribute_spans
             .iter()
-            .map(|(index, file, span)| {
-                let place = (
-                    file.as_str(),
-                    span.start().to_usize(),
-                    span.end().to_usize(),
-                );
-                (place, &self.references[*index])
-            })
+            .map(|(index, file, span)| (place(file, *span), &self.references[*index]))
             .collect()
     }
 
@@ -184,15 +182,8 @@ impl Sites {
             .into_iter()
             .flat_map(|sites| sites.call_spans.iter().zip(&sites.calls))
             .filter_map(|(span, call)| {
-                let callee = span.callee?;
-                Some((
-                    (
-                        span.file.as_str(),
-                        callee.start().to_usize(),
-                        callee.end().to_usize(),
-                    ),
-                    (!span.dead).then_some(call),
-                ))
+                let key = place(&span.file, span.callee?);
+                Some((key, (!span.dead).then_some(call)))
             })
             .collect();
         CallIndex {
