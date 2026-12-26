@@ -2,13 +2,14 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-use super::{bases, edge, Site};
+use super::{bases, edge, source, Site};
 use crate::symbol_values::construction;
 use crate::symbols::{Entity, Symbols};
 use archkeel_contract::{EntityKind, RelationshipKind, ResolutionKind};
 use archkeel_facts::data::{CallData, ClassData, Declared};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
 use archkeel_facts::nested::{BaseDeclaration, Construction, VisibilityDetail};
+use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::{Area, ClassKind, InheritanceKind, Status};
 use archkeel_facts::{Record, SymbolFact};
 
@@ -399,5 +400,34 @@ fn a_partial_base_of_a_nested_class_takes_the_base_receipt_of_its_owner() {
         assert_eq!(table.edges[1].resolution, ResolutionKind::Partial);
         assert!(!table.bases_complete("pkg.Shop.Inner", true));
         assert!(!table.bases_complete("pkg.Shop", true));
+    }
+}
+
+/// Python: `def clock()` in `app/tools/__init__.py` has the full name of the file `clock.py`.
+#[test]
+fn code_outside_each_definition_runs_in_its_module() {
+    let table_of = || {
+        let mut table = Symbols::default();
+        table.push(Entity::named(
+            "module:app.clock".to_owned(),
+            EntityKind::Module,
+            "app.clock",
+            Vec::new(),
+        ));
+        known(&mut table, "app.clock", EntityKind::Function);
+        table
+    };
+    let function = Nullable::Value(FactId::new("SYM-app.clock"));
+    for (module, declared, expected) in [
+        ("app.clock", Nullable::Absent, Some("module:app.clock")),
+        ("app", function, Some("SYM-app.clock")),
+        // The record names another module, so the scope can be the function: no guess.
+        ("app", Nullable::Absent, None),
+    ] {
+        let mut table = table_of();
+        let written = (&ModuleName::new(module.to_owned()), "app.clock");
+        let found = source(&mut table, "SITE", written, &declared);
+        assert_eq!(found.as_deref(), expected, "{module}");
+        assert_eq!(table.broken.is_none(), expected.is_some(), "{module}");
     }
 }
