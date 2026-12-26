@@ -1146,7 +1146,8 @@ with its reason. Ruff can read some files that CPython refuses to compile. The c
 their written dependencies. A scan does not prove the file compiles
 ([AD-4521](architecture/decisions/ad-4521-use-ruff-to-read-python-syntax.md)).
 A sufficiently long chain of Python unary operators can stop the scan without a file gap.
-Except for the type in `Annotated`, the survey cannot tell an unreadable type argument from a string key in a subscript.
+Except for the type argument of `Annotated`, the survey cannot tell an unreadable type argument
+from a string key in a subscript. A loader written in such a string is not reported.
 
 ## Scope and nested contracts
 

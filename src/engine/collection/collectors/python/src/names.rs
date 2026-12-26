@@ -9,7 +9,6 @@ use std::collections::HashSet;
 
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::pyminor::PyMinor;
-use archkeel_facts::pyrepr::string;
 
 /// The package names that precede a dotted module, including namespace packages.
 pub(crate) fn packages(module: &str) -> impl Iterator<Item = &str> {
@@ -129,8 +128,8 @@ impl Shadowed {
     /// The text of the gap of `explore_scope._shadowed_gap`.
     pub(crate) fn message(&self) -> String {
         format!(
-            "module {} is shadowed by the package of the same name and is never imported",
-            repr(&self.module)
+            "module '{}' is shadowed by the package of the same name and is never imported",
+            self.module
         )
     }
 
@@ -151,13 +150,6 @@ impl Shadowed {
         ];
         stable_id("COVERAGE", &parts)
     }
-}
-
-/// `repr()` of a Python `str`.
-fn repr(text: &str) -> String {
-    let mut out = String::new();
-    string(text, &mut out);
-    out
 }
 
 const SHADOWED_KIND: &str = "ShadowedModule";

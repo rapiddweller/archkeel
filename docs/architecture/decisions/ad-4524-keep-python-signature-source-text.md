@@ -5,6 +5,10 @@ ranges. Type shapes keep that spelling. The bindings still come from the syntax 
 This removes the expression printers. The matching Ruff printer changes some annotation
 comparisons, for example by adding parentheses to `dict[str, int]`.
 
+The shadowed-module message puts the module name in single quotes. Normal module names keep
+the same message and coverage ID. The owner approved removal of the shared Python repr code
+and its Facts operations on 2026-12-26.
+
 Eval compares Python annotation text. It accepts spaces and line breaks around the delimiters
 it reads. A comma after multiple subscript arguments does not add an argument. Eval keeps
 comments, triple quotes, and a space or line break inside a dotted name outside its comparison.

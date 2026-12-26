@@ -98,20 +98,8 @@
           "binding": "native.archkeel_facts.identity:package_of"
         },
         {
-          "name": "literal_body",
-          "binding": "native.archkeel_facts.pyrepr:literal_body"
-        },
-        {
           "name": "reply_version",
           "binding": "native.archkeel_facts.protocol:reply_version"
-        },
-        {
-          "name": "string",
-          "binding": "native.archkeel_facts.pyrepr:string"
-        },
-        {
-          "name": "string_with",
-          "binding": "native.archkeel_facts.pyrepr:string_with"
         },
         {
           "name": "test_features",
