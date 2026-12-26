@@ -9,7 +9,8 @@ use std::collections::BTreeMap;
 use serde_json::{Map, Value};
 
 use super::location_index::{
-    array_objs, extract_site_coords, opt_text, record_key, text_or, LocationIndex,
+    array_objs, extract_site_coords, opt_text, record_key, text_or, EvidenceLocations,
+    LocationIndex,
 };
 use super::metrics::{push_element, resolve_module_endpoint, BuiltGraphContext};
 
@@ -20,6 +21,7 @@ pub(crate) fn build_symbols(
     ctx: &mut BuiltGraphContext,
 ) -> Result<(), String> {
     let locations = topology.get("locations").and_then(Value::as_object);
+    let evidence_locations = EvidenceLocations::Json(locations);
 
     for part in explorer {
         let scope = opt_text(part.get("part"));
@@ -44,7 +46,7 @@ pub(crate) fn build_symbols(
             let key = record_key("definition", &sym_id, scope.as_deref())?;
             let owner = resolve_symbol_owner(sym, module_name, scope.as_deref(), ctx)?;
             let (source_loc_id, anchor_ref, declaration_evidence) =
-                collect_symbol_anchor(sym, locations, index);
+                collect_symbol_anchor(sym, &evidence_locations, index);
 
             let mut body = (*sym).clone();
             body.insert("fact_id".to_owned(), Value::String(sym_id));
@@ -201,7 +203,7 @@ fn attr_definition_ids(symbols: &[&Map<String, Value>]) -> Vec<String> {
 
 pub(crate) fn collect_symbol_anchor(
     sym: &Map<String, Value>,
-    locations: Option<&Map<String, Value>>,
+    locations: &EvidenceLocations<'_>,
     index: &mut LocationIndex,
 ) -> (Option<i64>, Option<String>, Vec<Value>) {
     let Some(ev_ids) = sym.get("evidence_ids").and_then(Value::as_array) else {
@@ -211,10 +213,7 @@ pub(crate) fn collect_symbol_anchor(
     let mut anchor_ref = None;
     let mut evidence = Vec::new();
     for ev in ev_ids.iter().filter_map(Value::as_str) {
-        let Some(site_val) = locations.and_then(|m| m.get(ev)) else {
-            continue;
-        };
-        let Some((path, line, end_line, col)) = extract_site_coords(Some(site_val)) else {
+        let Some((path, line, end_line, col)) = locations.coords(ev) else {
             continue;
         };
         let (loc_id, ref_id) = index.register_location(&path, line, end_line, col);
@@ -222,7 +221,7 @@ pub(crate) fn collect_symbol_anchor(
             source_loc_id = Some(loc_id);
             anchor_ref = Some(ref_id.clone());
         }
-        let mut decl_site = site_val.as_object().cloned().unwrap_or_default();
+        let mut decl_site = locations.object(ev).unwrap_or_default();
         decl_site.insert("evidence_id".to_owned(), Value::String(ev.to_owned()));
         decl_site.insert("reference".to_owned(), Value::String(ref_id));
         evidence.push(Value::Object(decl_site));

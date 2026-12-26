@@ -8,15 +8,15 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_facts::envelope::CollectionState;
 use archkeel_store::{RelationEvidenceRow, RelationKind, RelationResolution, RelationRow};
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 
 use super::call_upgrade::{fact_locations, project_code_call, NavigationContext};
 use super::navigation::UpgradedCallLink;
 use super::types::{CodePartInput, CodeStoreContext, PartInventoryCounts};
-use crate::base_store::location_index::{array_objs, opt_text, LocationIndex};
+use crate::base_store::location_index::{array_objs, opt_text, EvidenceLocations, LocationIndex};
 use crate::base_store::metrics::BuiltGraphContext;
 use crate::base_store::relation_body::{build_relation_with_evidence, SectionKind};
-use crate::base_store::relation_records::{build_source_call_rows, import_row};
+use crate::base_store::relation_records::{build_source_call_row, import_row};
 use crate::base_store::relation_rows::{
     compute_relation_key, is_known_resolution, published_kind, relation_key, resolve_endpoints,
     DomainKind, ImportCoverage,
@@ -27,7 +27,7 @@ pub(super) type ProjectedCodeRelations = (Vec<RelationRow>, Vec<RelationEvidence
 struct CodeRelationState<'a> {
     part_ids: Option<BTreeSet<String>>,
     context: &'a CodeStoreContext<'a>,
-    locations: &'a Map<String, Value>,
+    locations: &'a EvidenceLocations<'a>,
     index: &'a mut LocationIndex,
     ctx: &'a mut BuiltGraphContext,
     counts: &'a mut PartInventoryCounts,
@@ -45,8 +45,8 @@ struct CodeRelationState<'a> {
 pub(crate) fn project_code_relations(
     code_parts: &[CodePartInput<'_>],
     topology: &Map<String, Value>,
-    locations: &Map<String, Value>,
-    links_by_part: &[BTreeMap<String, UpgradedCallLink>],
+    locations: &EvidenceLocations<'_>,
+    links_by_part: Vec<BTreeMap<String, UpgradedCallLink>>,
     context: &CodeStoreContext<'_>,
     index: &mut LocationIndex,
     ctx: &mut BuiltGraphContext,
@@ -70,8 +70,9 @@ pub(crate) fn project_code_relations(
         declarations: BTreeMap::new(),
     };
 
-    project_calls_delta(code_parts, links_by_part, &mut state)?;
-    project_source_calls_delta(topology, &mut state)?;
+    project_calls_delta(code_parts, &links_by_part, &mut state)?;
+    drop(links_by_part);
+    project_source_calls_delta(code_parts, &mut state)?;
     let imports = project_imports_delta(code_parts, topology, &mut state)?;
     imports.apply(topology, state.ctx)?;
 
@@ -204,10 +205,23 @@ fn record_call_counts(
 }
 
 fn project_source_calls_delta(
-    topology: &Map<String, Value>,
+    parts: &[CodePartInput<'_>],
     state: &mut CodeRelationState<'_>,
 ) -> Result<(), String> {
-    for row in build_source_call_rows(topology, state.locations)? {
+    let candidates = parts.iter().flat_map(|part| {
+        let scope = part.scope();
+        part.explorer
+            .source_call_candidates
+            .iter()
+            .map(move |candidate| (scope, candidate))
+    });
+    for (scope, candidate) in candidates {
+        let Value::Object(row) =
+            serde_json::to_value(candidate).map_err(|error| error.to_string())?
+        else {
+            return Err("source call candidate is not an object".to_owned());
+        };
+        let row = build_source_call_row(&json!(scope), row, state.locations)?;
         let raw_source = opt_text(row.get("source"));
         let raw_target = opt_text(row.get("target"));
         let part = opt_text(row.get("part"));

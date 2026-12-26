@@ -11,7 +11,8 @@ use archkeel_store::{RelationEvidenceRow, RelationKind, RelationRow};
 use serde_json::{Map, Value};
 
 use super::location_index::{
-    array_objs, canonical_map_json, compact_json, opt_text, record_key, LocationIndex,
+    array_objs, canonical_map_json, compact_json, opt_text, record_key, EvidenceLocations,
+    LocationIndex,
 };
 use super::metrics::{resolve_module_endpoint, BuiltGraphContext};
 use super::relation_body::{build_relation_with_evidence, SectionKind};
@@ -94,7 +95,7 @@ fn collect_sections(
             SectionKind::SourceCall,
             RelationKind::SourceCall,
             Some(DomainKind::Module),
-            build_source_call_rows(topology, locations)?,
+            build_source_call_rows(topology, &EvidenceLocations::Json(Some(locations)))?,
         ),
         (
             SectionKind::ImportSite,
@@ -192,7 +193,7 @@ fn process_relation_row(
         target,
         part,
         ctx,
-        locations,
+        &EvidenceLocations::Json(Some(locations)),
         part_ids,
         index,
     )?;

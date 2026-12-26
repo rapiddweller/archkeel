@@ -13,7 +13,7 @@ use archkeel_store::RelationResolution;
 use serde_json::{json, Map, Value};
 
 use super::navigation::UpgradedCallLink;
-use crate::base_store::location_index::record_key;
+use crate::base_store::location_index::{record_key, EvidenceLocations};
 use crate::base_store::metrics::{resolve_module_endpoint, BuiltGraphContext};
 use crate::explorer::Call;
 
@@ -22,7 +22,7 @@ pub(super) struct NavigationContext<'a> {
     pub base_target: Option<&'a str>,
     pub links: &'a BTreeMap<String, UpgradedCallLink>,
     pub graph: &'a BuiltGraphContext,
-    pub locations: &'a Map<String, Value>,
+    pub locations: &'a EvidenceLocations<'a>,
     pub signature_call_candidates: bool,
 }
 
@@ -165,7 +165,7 @@ impl ProjectedCall<'_> {
         );
         let evidence: Vec<_> = ids
             .iter()
-            .filter_map(|id| context.locations.get(*id))
+            .filter_map(|id| context.locations.object(id).map(Value::Object))
             .collect();
         let status = match self.resolution {
             RelationResolution::SourceCandidate => "source_candidate",
@@ -189,7 +189,7 @@ impl ProjectedCall<'_> {
         row.insert("status".into(), json!(status));
         row.insert("resolution".into(), json!(status));
         row.insert("evidence_ids".into(), json!(ids));
-        row.insert("evidence".into(), json!(evidence));
+        row.insert("evidence".into(), Value::Array(evidence));
         row.insert("targets".into(), json!(call.targets));
         row.insert("candidates".into(), json!(call.targets));
         let conflict = match self.target {
@@ -224,13 +224,13 @@ impl ProjectedCall<'_> {
 
 pub(super) fn fact_locations(
     row: &Map<String, Value>,
-    locations: &Map<String, Value>,
+    locations: &EvidenceLocations<'_>,
 ) -> Vec<Value> {
     row.get("evidence_ids")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
         .filter_map(Value::as_str)
-        .filter_map(|id| locations.get(id).cloned())
+        .filter_map(|id| locations.object(id).map(Value::Object))
         .collect()
 }

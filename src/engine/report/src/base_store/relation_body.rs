@@ -12,7 +12,7 @@ use archkeel_store::{
 use serde_json::{Map, Value};
 
 use super::location_index::{
-    array_objs, compact_json, opt_text, record_key, text_or, LocationIndex,
+    array_objs, compact_json, opt_text, record_key, text_or, EvidenceLocations, LocationIndex,
 };
 use super::metrics::BuiltGraphContext;
 use super::relation_records::{build_evidence_sites, resolve_display_names};
@@ -175,7 +175,7 @@ pub(crate) fn build_relation_with_evidence(
     target: Option<String>,
     part: Option<String>,
     ctx: &BuiltGraphContext,
-    locations: &Map<String, Value>,
+    locations: &EvidenceLocations<'_>,
     part_ids: Option<&BTreeSet<String>>,
     index: &mut LocationIndex,
 ) -> Result<(RelationRow, Vec<RelationEvidenceRow>), String> {

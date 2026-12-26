@@ -482,10 +482,10 @@ mod tests {
 
     #[test]
     fn origin_sites_skip_empty_evidence_ids_and_resolve_valid_ones() {
-        let locs: Map<String, Value> = serde_json::from_value(serde_json::json!({
+        let locs = serde_json::json!({
             "EV1": { "path": "src/b.py", "line": 9, "end_line": 9, "column": 1 }
-        }))
-        .expect("locs");
+        });
+        let locs = location_index::EvidenceLocations::Json(locs.as_object());
         let row: Map<String, Value> = serde_json::from_value(serde_json::json!({
             "origin_facts_complete": true,
             "origin_facts": [{ "id": "F1", "evidence_ids": ["", "EV1"] }]
