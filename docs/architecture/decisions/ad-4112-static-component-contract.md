@@ -20,15 +20,21 @@ written entry and a missing field still need proof. Evidence about an inferred
 call with no identified target remains in the access audit. Such a call cannot
 establish an obligation. Partial target evidence still holds the rule.
 
-**Amendment, December 2026 (waits for the owner).** An access can have a receiver without one certain
-type. Its possible members are the member that Pyrefly names and the member of each class that the
-source writes for the value. The source writes a class in an annotation, an assigned value, a `return`,
-an `isinstance` check or a `match` pattern. In `static_structure`, the access holds the rule when one
-possible member has no grant or no record, or when a written type is not resolved. So a read through
-`Session | Hidden` needs both grants. When the grants cover each possible member, the access stays in
-the audit and does not hold the rule. An access without a possible project member follows #3221: it is counted.
-The default mode does not change: each such access gives UNKNOWN. Limit: when Pyrefly infers a union
-and the source does not write its second class, only the named class is checked.
+**Amendment, December 2026 (waits for the owner).** Pyrefly reports which classes a Python value can
+have. A type member is restricted when a contract keeps it from the reader. The list of classes decides
+an access in both modes:
+
+| Classes of the value | Result |
+|---|---|
+| Complete, one class | Check the grant: PASS or FAIL. |
+| Complete, several classes | PASS when the grants cover the member of each class, else UNKNOWN with the member. |
+| Not complete, or no entry | UNKNOWN with file and line when a class with restricted members declares a member with this name. Else the access stays in the audit and holds no rule. |
+
+A named member without a record gives UNKNOWN. When Pyrefly gives no type report, no access has an entry.
+The collector delivers the classes and does not infer them. Eval decides. The second Pyrefly process starts
+only when a `complete_requires` rule and a restricted member are in the contract.
+Limit: the name check uses the recorded members. A member without a record, for example a field that only
+`__init__` sets, is not found when the classes of the value are not known.
 
 The contract selects the signature comparison with an explicit
 `signature_conformity` rule. The static check alone promises no annotation or

@@ -20,8 +20,9 @@ skipped without a word, so a forbidden read gave PASS. The lookup returned an `O
 6. Code outside each definition belongs to its module. A module and a definition can share one full name in
    Python. The record names its module, so Model does not guess, and the table stays usable.
 7. An access without a known target holds the rule when the grants of the component lead to a restricted member
-   (#3221). The reason says what to do: write the type of the value, or review a call by hand. The contract mode
-   `static_structure` needs a known target (AD-4112), so it keeps PASS. A module is no target of a call, so a
+   (#3221). The reason says what to do: write the type of the value, or review a call by hand. For Python, the
+   classes of the value or the name of the member decide in both modes (AD-4112). A call without a member name
+   keeps PASS in the contract mode `static_structure`. A module is no target of a call, so a
    function with the name of a module is one known target.
 8. The text output states the number of undecided accesses and one place for each cause, in both modes.
    This is information. It changes no verdict. The JSON output has the same rows in `access_causes`.
