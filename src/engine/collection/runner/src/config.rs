@@ -112,7 +112,7 @@ pub(crate) fn collector_limits(scan: &Table) -> Result<(), Refused> {
                 return Err(Refused::Invalid(format!(
                     "scan.collector_output_limit_bytes must be a positive integer no greater \
                      than {MAX_RESPONSE_LIMIT_BYTES} bytes"
-                )));
+                )))
             }
         }
     }
@@ -123,7 +123,7 @@ pub(crate) fn collector_limits(scan: &Table) -> Result<(), Refused> {
                 return Err(Refused::Invalid(format!(
                     "scan.collector_timeout_seconds must be a positive integer no larger than \
                      {TIMEOUT_MAX}"
-                )));
+                )))
             }
         }
     }
@@ -203,7 +203,7 @@ pub(crate) fn safe_path(value: &Value, field: &str, allow_dot: bool) -> Result<S
         _ => {
             return Err(Refused::Invalid(format!(
                 "{field} must be a non-empty string"
-            )));
+            )))
         }
     };
     let unsafe_text = text.contains(UNSAFE)

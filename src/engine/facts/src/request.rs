@@ -277,9 +277,9 @@ fn only_true<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Erro
 
 impl<R> Request<R> {
     /// Check the source and the scope. Each language checks its settings separately.
-    fn check(&self, open_namespace: bool) -> Result<(), String> {
+    pub fn check(&self) -> Result<(), String> {
         self.source.check()?;
-        self.scope.check(self.protocol_version, open_namespace)
+        self.scope.check(self.protocol_version)
     }
 
     /// Whether the collector leaves the test sources out.
@@ -348,7 +348,15 @@ impl Request {
 
     /// Check the request, settings included.
     pub fn validate(&self) -> Result<(), String> {
-        self.check(self.resolver.language().open_namespace())?;
+        self.check()?;
+        let language = self.resolver.language();
+        // The one rule for an empty namespace: Python import roots and JVM source sets (AD-4469).
+        if self.scope.namespace.is_empty() && !language.open_namespace() {
+            return Err(format!(
+                "The namespace is empty. {} needs the name of its top package, such as `shop`.",
+                language.display_name()
+            ));
+        }
         let python = matches!(self.resolver, Resolver::Python(_));
         match (python, self.protocol_version.is_python()) {
             (true, false) => return Err("the Python resolver requires protocol 19.0.0".into()),
@@ -385,11 +393,11 @@ impl Scope {
             })
     }
 
-    fn check(&self, version: Version, open_namespace: bool) -> Result<(), String> {
+    fn check(&self, version: Version) -> Result<(), String> {
         if self.exclude_test_sources.is_some() != version.has_test_scope() {
             return Err("scope fields mismatch".to_owned());
         }
-        if !self.namespace.is_empty() || !open_namespace {
+        if !self.namespace.is_empty() {
             text(&self.namespace, "scope.namespace")?;
             if !self.namespace.split('.').all(is_identifier) {
                 return Err("scope.namespace must be a dotted namespace".to_owned());

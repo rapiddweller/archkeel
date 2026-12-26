@@ -96,6 +96,13 @@ fn jvm_requests_accept_an_empty_namespace_and_dart_requests_do_not() {
             },
             resolver,
         };
-        assert_eq!(request.validate().is_ok(), accepted);
+        let answer = request.validate();
+        assert_eq!(answer.is_ok(), accepted);
+        if !accepted {
+            assert_eq!(
+                answer.unwrap_err(),
+                "The namespace is empty. Dart needs the name of its top package, such as `shop`."
+            );
+        }
     }
 }
