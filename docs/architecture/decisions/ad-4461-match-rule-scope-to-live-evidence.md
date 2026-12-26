@@ -117,6 +117,10 @@ or a type. Syntax alone cannot choose between them. The rule checks written
 imports and withholds PASS for possible references. It cannot prove the
 absence of runtime calls.
 
+A Unicode escape in another file of the package can hide a class with the name of a top package;
+`javac` then reads a type written in full as a nested class, and ArchKeel can give a wrong FAIL
+(#3188). This is a known limit.
+
 ## Checks
 
 Use the independent rule matrix in `rule_catalog_tests.rs`, the linked and
