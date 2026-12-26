@@ -6,7 +6,7 @@
 //! for each distinct path or proven dot call, and one gap for each path that the scan
 //! cannot resolve. The resolution is in `modules.rs`.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use archkeel_facts::data::ImportData;
 use archkeel_facts::envelope::Target;
@@ -18,25 +18,8 @@ use crate::builder::{import_record, Builder};
 use crate::modules::{Edge, Index, Outcome};
 use crate::names::{self, published, with_name};
 use crate::resolve::Named;
-use crate::scan::{MacroCall, MacroDef, Reference, Via};
+use crate::scan::{Reference, Via};
 use crate::tree::{Declared, Module};
-
-/// The `macro_rules!` definitions of each crate, by name: the module, and the definition.
-type Defs<'a> = BTreeMap<(usize, &'a str), Vec<(&'a Module, &'a MacroDef)>>;
-
-/// The definitions of `name` that a call sees: each crate-wide one, and each one of a block that
-/// holds the call after the definition.
-fn visible<'a>(
-    defs: &Defs<'a>,
-    module: &Module,
-    call: &MacroCall,
-    name: &str,
-) -> Vec<(&'a Module, &'a MacroDef)> {
-    let all = defs.get(&(module.crate_index, name)).into_iter().flatten();
-    all.filter(|(owner, def)| def.visible_at(&call.site, owner.module == module.module))
-        .copied()
-        .collect()
-}
 
 impl Builder {
     pub(crate) fn module_edge(
@@ -88,35 +71,6 @@ impl Builder {
         let evidence = self.cite(&module.rel, &reference.site);
         self.gap(&reason, Some(&evidence), &module.module);
         self.ended += 1;
-    }
-
-    pub(crate) fn macro_publications(&mut self, index: &Index<'_>, modules: &[Module]) {
-        let mut defs = Defs::new();
-        for module in modules {
-            for def in &module.scan.macro_defs {
-                defs.entry((module.crate_index, &def.name))
-                    .or_default()
-                    .push((module, def));
-            }
-        }
-        for module in modules {
-            for call in &module.scan.public_calls {
-                let mut seen = BTreeSet::new();
-                let mut pending = vec![call.name.as_str()];
-                while let Some(name) = pending.pop() {
-                    let imported = index
-                        .frame(&module.module)
-                        .is_some_and(|frame| !frame.bound(name).is_empty());
-                    if !seen.insert(name) || imported {
-                        continue;
-                    }
-                    if let [(_, def)] = visible(&defs, module, call, name).as_slice() {
-                        self.macro_items(module, call, def, name == call.name);
-                        pending.extend(def.item_level.calls.iter().map(String::as_str));
-                    }
-                }
-            }
-        }
     }
 
     pub(crate) fn module_declarations(
@@ -212,7 +166,6 @@ impl Builder {
         );
         record.import_mut().published_as = published(index, &module.module, reference);
         if declaration {
-            record.import_mut().written_binding = Some(true);
             record.import_mut().module_level_import = true;
         }
         // AD-622: a binary target reaches the library of its own package through the index
@@ -257,7 +210,7 @@ fn module_record(
         relative_level: edge.level,
         reexport,
         module_level_import: !block,
-        written_binding: index.written_route(&module.module, reference, &edge.module),
+        written_binding: Some(true),
         ..ImportData::statement()
     };
     let subjects = vec![module.module.clone(), edge.module.clone()];

@@ -148,6 +148,8 @@ pub(crate) enum CallSyntax {
 
 #[derive(Debug, Default)]
 pub(crate) struct Calls {
+    /// The calls that the tokens of a macro write. The macro can drop or change them.
+    pub(crate) in_macros: Vec<Call>,
     pub(crate) functions: BTreeSet<(Vec<String>, String)>,
     pub(crate) sites: Vec<Call>,
     pub(crate) closures: Vec<Closure>,

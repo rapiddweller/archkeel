@@ -30,19 +30,37 @@ impl Builder {
             .flat_map(|module| &module.scan.macro_defs)
             .map(|definition| definition.name.as_str())
             .collect();
+        let functions: BTreeSet<_> = modules
+            .iter()
+            .flat_map(|module| {
+                let bodies = module.scan.calls.trait_bodies.iter();
+                (module.scan.definitions.iter().map(|def| &def.name))
+                    .chain(bodies.map(|body| &body.name))
+            })
+            .map(String::as_str)
+            .collect();
         for module in modules {
             let names = paths.of(module);
+            let open_name = |call: &'_ Call| match &call.syntax {
+                CallSyntax::Function => names.alias_call_name(call).map(str::to_owned),
+                CallSyntax::Method(_) => Some(call.expression.clone()),
+                CallSyntax::Macro(name) => {
+                    name.clone().filter(|name| macros.contains(name.as_str()))
+                }
+            };
             for call in module.scan.call_sites() {
                 let found = names.resolve(call);
-                let open_name = match (found.target.is_err(), &call.syntax) {
-                    (true, CallSyntax::Function) => names.alias_call_name(call),
-                    (true, CallSyntax::Method(_)) => Some(call.expression.as_str()),
-                    (true, CallSyntax::Macro(Some(name))) if macros.contains(name.as_str()) => {
-                        Some(name.as_str())
-                    }
-                    _ => None,
-                };
-                self.call(&names, call, &found, open_name);
+                let open = found.target.is_err().then(|| open_name(call)).flatten();
+                self.call(&names, call, &found, open);
+            }
+            // A macro can drop these tokens: only a name of the workspace is evidence.
+            for call in &module.scan.calls.in_macros {
+                let open = open_name(call).filter(|name| {
+                    functions.contains(name.as_str()) || macros.contains(name.as_str())
+                });
+                if open.is_some() {
+                    self.call(&names, call, &names.resolve(call), open);
+                }
             }
         }
         self.calls.sort_by(|a, b| a.fact_id().cmp(b.fact_id()));
@@ -53,7 +71,7 @@ impl Builder {
         names: &ModulePaths<'_>,
         call: &Call,
         found: &Resolution<'_>,
-        open_name: Option<&str>,
+        open_name: Option<String>,
     ) {
         let module = names.module;
         let (status, targets, reason) = match &found.target {
@@ -71,7 +89,7 @@ impl Builder {
             targets,
         );
         data.reason = reason;
-        data.open_name = open_name.map(str::to_owned);
+        data.open_name = open_name;
         data.source_file = Some(module.rel.clone());
         if let Some(source) = &found.source {
             data.source_definition_id = Nullable::Value(FactId::new(id(

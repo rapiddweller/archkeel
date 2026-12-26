@@ -7,7 +7,9 @@
 //! A macro body is not Rust syntax, so `syn` cannot parse it. The scan reads `a::b::c` chains of
 //! identifiers and, in an attribute, a string that is only such a path.
 
-use proc_macro2::{Spacing, Span, TokenStream, TokenTree};
+use std::collections::BTreeSet;
+
+use proc_macro2::{Delimiter, Spacing, Span, TokenStream, TokenTree};
 
 /// The name of an identifier as the compiler compares it: a raw identifier `r#name` is `name`.
 pub(crate) fn plain(ident: &impl std::fmt::Display) -> String {
@@ -45,26 +47,20 @@ fn colon(token: Option<&TokenTree>) -> bool {
 /// The rest of a token stream after one token.
 type Rest = std::iter::Peekable<proc_macro2::token_stream::IntoIter>;
 
-/// Whether the stream may write an import or a module: a `use`, `extern` or `mod` word in any
-/// group, or a group
-/// deeper than the scan reads (AD-608). Tokens without one cannot make a name a re-export.
-pub(crate) fn writes_use(stream: TokenStream, depth: usize) -> bool {
-    holds_word(stream, depth, &["use", "extern", "mod"])
-}
-
-/// Whether the stream holds one of `words` in any group, or nests deeper than the scan reads.
-pub(crate) fn holds_word(stream: TokenStream, depth: usize, words: &[&str]) -> bool {
-    depth > MAX_DEPTH
-        || stream.into_iter().any(|token| match token {
-            TokenTree::Group(group) => holds_word(group.stream(), depth + 1, words),
-            TokenTree::Ident(word) => words.iter().any(|w| word == w),
-            _ => false,
-        })
-}
-
-/// A `!` and a group after a name: a macro call.
-pub(crate) fn called(bang: Option<&TokenTree>, group: Option<&TokenTree>) -> bool {
-    bang.is_some_and(|t| is_punct(t, '!')) && matches!(group, Some(TokenTree::Group(_)))
+/// Each identifier in `stream`, in any group that the scan follows.
+pub(crate) fn words(stream: TokenStream, depth: usize, found: &mut BTreeSet<String>) {
+    if depth > MAX_DEPTH {
+        return;
+    }
+    for token in stream {
+        match token {
+            TokenTree::Group(group) => words(group.stream(), depth + 1, found),
+            TokenTree::Ident(word) => {
+                found.insert(plain(&word));
+            }
+            _ => {}
+        }
+    }
 }
 
 pub(crate) fn is_punct(token: &TokenTree, ch: char) -> bool {
@@ -121,6 +117,80 @@ fn collect(stream: TokenStream, depth: usize, attribute: bool, found: &mut Vec<C
     true
 }
 
+pub(crate) enum TokenCallForm {
+    /// `a::b(..)`.
+    Path,
+    /// `x.name(..)` or `x.name::<T>(..)`.
+    Method,
+    /// `name!(..)`.
+    Macro,
+}
+
+/// A call that macro tokens write: its names and its form.
+pub(crate) struct TokenCall {
+    pub names: Vec<String>,
+    pub span: Span,
+    pub form: TokenCallForm,
+}
+
+/// Each written call in `stream`, in any group that the scan follows.
+pub(crate) fn written_calls(stream: TokenStream, depth: usize, found: &mut Vec<TokenCall>) {
+    if depth > MAX_DEPTH {
+        return;
+    }
+    let mut tokens = stream.into_iter().peekable();
+    let mut dots = 0_u8;
+    while let Some(token) = tokens.next() {
+        let method = std::mem::take(&mut dots);
+        match token {
+            TokenTree::Group(group) => written_calls(group.stream(), depth + 1, found),
+            TokenTree::Punct(punct) if punct.as_char() == '.' => dots = method.saturating_add(1),
+            TokenTree::Ident(first) => {
+                let mut names = vec![plain(&first)];
+                while let Some(name) = separator_then_name(&mut tokens) {
+                    names.push(name);
+                }
+                let form = match (method == 1, called(&tokens)) {
+                    (true, Some(Called::Function)) => TokenCallForm::Method,
+                    (_, Some(Called::Macro)) if names.len() == 1 => TokenCallForm::Macro,
+                    (false, Some(Called::Function)) if names.len() > 1 => TokenCallForm::Path,
+                    _ => continue,
+                };
+                let span = first.span();
+                found.push(TokenCall { names, span, form });
+            }
+            _ => {}
+        }
+    }
+}
+
+enum Called {
+    Function,
+    Macro,
+}
+
+/// What the tokens after a name call: `(..)` or `::<..>(..)` a function, `!` and a group a macro.
+fn called(rest: &Rest) -> Option<Called> {
+    let mut ahead = rest.clone();
+    let mut next = ahead.next()?;
+    if is_punct(&next, '!') {
+        return matches!(ahead.next()?, TokenTree::Group(_)).then_some(Called::Macro);
+    }
+    if is_punct(&next, ':') && is_punct(&ahead.next()?, ':') && is_punct(&ahead.next()?, '<') {
+        let mut open = 1_usize;
+        while open > 0 {
+            match ahead.next()? {
+                TokenTree::Punct(punct) if punct.as_char() == '<' => open += 1,
+                TokenTree::Punct(punct) if punct.as_char() == '>' => open -= 1,
+                _ => {}
+            }
+        }
+        next = ahead.next()?;
+    }
+    matches!(&next, TokenTree::Group(group) if group.delimiter() == Delimiter::Parenthesis)
+        .then_some(Called::Function)
+}
+
 fn skips_group(name: &proc_macro2::Ident, next: Option<&TokenTree>) -> bool {
     LINTS.contains(&plain(name).as_str()) && matches!(next, Some(TokenTree::Group(_)))
 }
@@ -140,6 +210,107 @@ fn separator_then_name(tokens: &mut Rest) -> Option<String> {
     };
     *tokens = ahead;
     Some(plain(&name))
+}
+
+/// The keys whose string value is a message or a name, never a path: `deprecated(note = ...)`,
+/// `since`, `should_panic(expected = ...)`, `rename`, `alias`, `doc`, and the text keys of help.
+/// A string under any other key is read as a path, because the crates that read attributes (serde,
+/// serde_with, schemars, validator, derivative, ...) take paths under keys that no list can name.
+pub(crate) const MESSAGE_KEYS: [&str; 18] = [
+    "note",
+    "since",
+    "reason",
+    "message",
+    "expecting",
+    "expected",
+    "rename",
+    "alias",
+    "doc",
+    "help",
+    "about",
+    "long_about",
+    "description",
+    "comment",
+    "must_use",
+    "deprecated",
+    "ignore",
+    "path",
+];
+
+/// The paths in the strings of a token stream that are not under a `MESSAGE_KEYS` key.
+///
+/// A string can hold a whole path (`"crate::codec"`) or a bound (`"T: a::B"`), so the text is read
+/// as tokens, like the body of a macro. A text with `::` that does not read as tokens, or that
+/// nests too deep, makes the result `None`: the caller reports it, and never drops a path silently.
+pub(crate) fn string_paths(
+    stream: TokenStream,
+    depth: usize,
+    found: &mut Vec<Chain>,
+) -> Option<()> {
+    if depth > MAX_DEPTH {
+        return None;
+    }
+    let mut key: Option<String> = None;
+    let mut armed = false;
+    for token in stream {
+        match token {
+            TokenTree::Group(group) => {
+                (key, armed) = (None, false);
+                string_paths(group.stream(), depth + 1, found)?;
+            }
+            TokenTree::Ident(name) => (key, armed) = (Some(plain(&name)), false),
+            TokenTree::Punct(punct) if punct.as_char() == '=' => armed = key.is_some(),
+            TokenTree::Literal(literal) => {
+                let holds_path = armed
+                    && key
+                        .as_deref()
+                        .is_some_and(|name| !MESSAGE_KEYS.contains(&name));
+                (key, armed) = (None, false);
+                if holds_path {
+                    read_string(&literal, found)?;
+                }
+            }
+            _ => (key, armed) = (None, false),
+        }
+    }
+    Some(())
+}
+
+/// The paths in one string literal; `None` when the text has `::` and does not read.
+fn read_string(literal: &proc_macro2::Literal, found: &mut Vec<Chain>) -> Option<()> {
+    let Ok(text) = syn::parse_str::<syn::LitStr>(&literal.to_string()) else {
+        return Some(());
+    };
+    read_value(&text.value(), literal.span(), found)
+}
+
+/// The paths in the text of a string under a key that holds paths. A text with `::` reads as
+/// tokens, and `None` means that it does not read. A text that is one name (`with =
+/// "humantime_serde"`) is a path of one segment: the caller decides whether it names a crate.
+pub(crate) fn read_value(value: &str, span: Span, found: &mut Vec<Chain>) -> Option<()> {
+    if value.contains("::") {
+        for mut chain in chains(value.parse::<TokenStream>().ok()?)? {
+            chain.span = span;
+            found.push(chain);
+        }
+    } else if is_name(value) {
+        let names = vec![plain(&value)];
+        found.push(Chain {
+            names,
+            span,
+            absolute: false,
+            metavariable: false,
+        });
+    }
+    Some(())
+}
+
+fn is_name(text: &str) -> bool {
+    let mut characters = text.chars();
+    characters
+        .next()
+        .is_some_and(|first| first == '_' || first.is_ascii_alphabetic())
+        && characters.all(|next| next == '_' || next.is_ascii_alphanumeric())
 }
 
 /// Split a token stream at top-level commas.

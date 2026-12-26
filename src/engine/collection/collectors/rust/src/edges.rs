@@ -283,6 +283,8 @@ impl Builder {
             reference,
             (identity, evidence),
             (&target_module, &target),
+            // A dependency of a manifest is no import that the source writes.
+            matches!(from.form, Form::Import).then_some(true),
         );
         self.targets.push(target);
         // AD-604: an import into the workspace names its item; an external one is not read.
@@ -336,6 +338,7 @@ fn record(
     reference: &Reference,
     (identity, evidence): (&str, String),
     (target_module, target): (&str, &Target),
+    written_binding: Option<bool>,
 ) -> Record<ImportFact> {
     let source_package = index
         .and_then(|index| index.frame(module))
@@ -353,6 +356,7 @@ fn record(
         target_package: PackageName::new(target_package),
         specifier: Some(reference.path.clone()),
         module_level_import: true,
+        written_binding,
         ..ImportData::statement()
     };
     let subjects = vec![module.to_owned(), target_module.to_owned()];

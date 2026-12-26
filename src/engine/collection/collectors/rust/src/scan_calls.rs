@@ -6,7 +6,7 @@
 
 use std::collections::BTreeSet;
 
-use proc_macro2::Span;
+use proc_macro2::{Span, TokenStream};
 use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
 use syn::{Expr, ImplItem, Item, PathArguments};
@@ -15,7 +15,7 @@ use super::gates::{exact_path, inert, kind_of, module_inert, test_call_inert};
 use crate::attrs::{item_attributes, scoped_nodes, statement_attributes, Scope};
 use crate::definitions::{Call, CallSyntax, Calls, Closure, SelfKind, SelfMethod};
 use crate::site::{Site, MAX_CALL_LINE_BYTES};
-use crate::tokens::plain;
+use crate::tokens::{plain, written_calls, TokenCallForm};
 
 pub(super) fn read(lines: &[&str], filter: Scope<'_>, file: &syn::File) -> Calls {
     let mut reader = Reader {
@@ -157,7 +157,12 @@ impl Reader<'_, '_> {
                     .or_else(|| body.limit(body.caller.is_some(), &site.path))
             };
             let (anchor, callee) = site.locations(self.lines);
-            self.out.sites.push(Call {
+            let sites = if site.in_macro {
+                &mut self.out.in_macros
+            } else {
+                &mut self.out.sites
+            };
+            sites.push(Call {
                 scope: self.scope.clone(),
                 owner: site.caller.as_ref().map(|caller| caller.anchor(self.lines)),
                 path: site.path.clone(),
@@ -244,6 +249,7 @@ struct Written {
     path: Vec<String>,
     reason: Option<&'static str>,
     syntax: CallSyntax,
+    in_macro: bool,
 }
 
 impl Written {
@@ -324,7 +330,33 @@ impl Body<'_, '_> {
             path,
             reason: reason.or(deferred),
             syntax,
+            in_macro: false,
         });
+    }
+}
+
+impl Body<'_, '_> {
+    /// Navigation reads expanded calls from the analyzer. A check reads the calls as written.
+    fn token_calls(&mut self, tokens: TokenStream) {
+        if self.filter.code_index {
+            return;
+        }
+        let mut found = Vec::new();
+        written_calls(tokens, 0, &mut found);
+        self.sites.extend(found.into_iter().map(|call| Written {
+            caller: self.caller.clone(),
+            span: call.span,
+            callee: None,
+            expression: call.names.join("::"),
+            reason: Some("A macro receives the tokens of the call"),
+            syntax: match call.form {
+                TokenCallForm::Path => CallSyntax::Function,
+                TokenCallForm::Method => CallSyntax::Method(None),
+                TokenCallForm::Macro => CallSyntax::Macro(call.names.last().cloned()),
+            },
+            path: call.names,
+            in_macro: true,
+        }));
     }
 }
 
@@ -483,6 +515,8 @@ impl<'ast> Visit<'ast> for Body<'_, 'ast> {
     fn visit_item_macro(&mut self, item: &'ast syn::ItemMacro) {
         if item.ident.is_none() {
             visit::visit_item_macro(self, item);
+        } else {
+            self.token_calls(item.mac.tokens.clone());
         }
     }
 
@@ -495,5 +529,6 @@ impl<'ast> Visit<'ast> for Body<'_, 'ast> {
             Some("Macro expansion can contain calls that are not read"),
             CallSyntax::Macro(call.path.get_ident().map(plain)),
         );
+        self.token_calls(call.tokens.clone());
     }
 }

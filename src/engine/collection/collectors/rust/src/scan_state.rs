@@ -29,8 +29,6 @@ pub(crate) struct Reference {
     /// The inline modules of the file that enclose the path: its lexical module.
     pub scope: Vec<String>,
     pub via: Via,
-    /// The path is written in the source.
-    pub plain: bool,
     /// The path goes through one of two or more imports of its first name.
     pub alternative: bool,
 }
@@ -104,7 +102,7 @@ pub(crate) struct Scan {
     pub inlines: Vec<Vec<String>>,
     pub macro_defs: Vec<MacroDef>,
     pub macro_calls: usize,
-    pub public_calls: Vec<MacroCall>,
+    pub module_calls: Vec<MacroCall>,
     /// The items, the members of the inherent `impl` blocks and the members of the traits.
     pub definitions: Vec<Definition>,
     /// The crate of each `extern crate name;` other than `self`, and its place.
@@ -121,8 +119,6 @@ pub(crate) struct Scan {
     pub gated_file: bool,
     /// Expression paths whose first name can be hidden by a generic parameter in this file.
     pub generic_paths: BTreeSet<(i64, i64)>,
-    /// Places where written path evidence is available.
-    pub plain: BTreeSet<(i64, i64)>,
     /// Names bound by a use that is not public outside the crate.
     pub restricted_bindings: BTreeSet<String>,
     /// The second count of the tree, for the invariant of the extraction.
@@ -160,48 +156,21 @@ impl Scan {
     }
 }
 
-/// A `macro_rules!` definition: the macros that its body calls, and the reasons why the scan
-/// cannot read all of its body. Each call of the macro takes these reasons as UNKNOWN.
+/// A `macro_rules!` definition and each identifier that its body writes.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct MacroDef {
     pub name: String,
-    /// A definition in a function body is visible only in the rest of that body.
-    pub(super) local: Option<Local>,
-    /// What its expansion writes at item level (AD-608).
-    pub item_level: crate::macro_items::ItemLevel,
+    pub words: BTreeSet<String>,
 }
 
-/// The text where a `macro_rules!` of a block is visible: from its definition to the end of the
-/// block. A position is a line and a column.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Local {
-    pub(super) from: (i64, i64),
-    pub(super) until: (i64, i64),
-}
-
-impl Local {
-    /// Whether the call at `site` is in the text of the block after the definition.
-    fn sees(&self, site: &Site) -> bool {
-        let at = (site.line, site.column);
-        self.from < at && at <= self.until
-    }
-}
-
-impl MacroDef {
-    /// Whether a call can see the definition at this site.
-    pub(crate) fn visible_at(&self, site: &Site, same_module: bool) -> bool {
-        self.local
-            .is_none_or(|local| same_module && local.sees(site))
-    }
-}
-
-/// A first-party macro call at module level.
+/// A macro call at module level, by the last name of its path.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct MacroCall {
     pub name: String,
     pub site: Site,
     pub scope: Vec<String>,
-    pub public: crate::macro_public::CallTokens,
+    /// The call tokens hold `pub`.
+    pub writes_pub: bool,
 }
 
 pub(super) struct Walker<'a> {
@@ -245,7 +214,6 @@ impl Walker<'_> {
                 return;
             }
             let site = self.site(span);
-            let plain = self.out.plain.contains(&(site.line, site.column));
             self.out.references.push(Reference {
                 root: first.clone(),
                 path: names.join("::"),
@@ -254,17 +222,16 @@ impl Walker<'_> {
                 names: names.to_vec(),
                 scope: self.inline.clone(),
                 via: via.clone(),
-                plain,
                 alternative: false,
             });
         }
     }
 
-    /// The references of the chains that a scan of tokens found, each written as `via`.
-    pub(super) fn refer_chains(&mut self, found: Vec<Chain>, via: &Via) {
+    /// The references of the paths that a scan of macro or attribute tokens found.
+    pub(super) fn refer_written(&mut self, found: Vec<Chain>) {
         let before = self.out.references.len();
         for chain in found {
-            self.refer_as(&chain.names, chain.span, (chain.absolute, via));
+            self.refer_as(&chain.names, chain.span, (chain.absolute, &Via::Path));
         }
         self.out.tally.unseen += self.out.references.len() - before;
     }

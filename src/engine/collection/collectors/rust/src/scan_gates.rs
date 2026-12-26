@@ -78,10 +78,8 @@ pub(super) fn inert(attrs: &[Attribute]) -> bool {
 
 /// A linkage attribute changes the linker name, not the written Rust signature.
 pub(super) fn signature_inert(attrs: &[Attribute]) -> bool {
-    attrs.iter().all(|attr| match kinds::kind(attr.path()) {
-        Some(kinds::Kind::Inert) => true,
-        Some(kinds::Kind::Conditional) => conditional_lints(attr),
-        _ => false,
+    attrs.iter().all(|attr| {
+        kinds::inert(attr.path()) || attr.path().is_ident("cfg_attr") && conditional_lints(attr)
     })
 }
 

@@ -2,45 +2,40 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Read written paths in calls and first-party public declarations.
+//! Read the paths that macro calls and `macro_rules!` bodies write. No macro is expanded.
 
-use proc_macro2::{Span, TokenStream, TokenTree};
+use std::collections::BTreeSet;
+
+use proc_macro2::{Group, Span, TokenStream, TokenTree};
 use syn::{ItemMacro, Macro};
 
-use super::attributes::concern;
-use super::state::{Local, MacroCall, MacroDef, Via, Walker};
+use super::attributes::{attribute_strings, concern};
+use super::state::{MacroCall, MacroDef, Walker};
 use crate::definitions::Holder;
-use crate::macro_items::{arms, item_level};
-use crate::macro_public::{head, CallTokens};
 use crate::plant;
-use crate::tokens::{chains, plain, MAX_DEPTH};
+use crate::tokens::{chains, is_punct, plain, words};
+
+/// The transcriber of each arm: the group after `=>`.
+fn bodies(tokens: &[TokenTree]) -> impl Iterator<Item = &Group> {
+    tokens.windows(3).filter_map(|window| match window {
+        [eq, gt, TokenTree::Group(body)] if is_punct(eq, '=') && is_punct(gt, '>') => Some(body),
+        _ => None,
+    })
+}
 
 pub(super) fn macro_rules(walker: &mut Walker<'_>, node: &ItemMacro) {
     let Some(ident) = &node.ident else { return };
-    let from = walker.site(ident.span());
     let tokens: Vec<_> = node.mac.tokens.clone().into_iter().collect();
-    let exported = node
-        .attrs
-        .iter()
-        .any(|attr| attr.path().is_ident("macro_export"));
-    let local = walker
-        .block_ends
-        .last()
-        .filter(|_| !exported)
-        .map(|until| Local {
-            from: (from.line, from.column),
-            until: *until,
-        });
+    // The body is code of this file: each path that it writes is a use by this module.
+    let body: TokenStream = bodies(&tokens).cloned().map(TokenTree::Group).collect();
+    let mut names = BTreeSet::new();
+    words(body.clone(), 0, &mut names);
     walker.out.macro_defs.push(MacroDef {
         name: plain(ident),
-        local,
-        item_level: item_level(&tokens),
+        words: names,
     });
-    // The body is code of this file: each path that it writes is a use by this module.
-    let bodies = arms(&tokens)
-        .map(|(_, body)| TokenTree::Group(body.clone()))
-        .collect();
-    written_paths(walker, bodies, ident.span());
+    attribute_strings(walker, body.clone(), ident.span());
+    written_paths(walker, body, ident.span());
 }
 
 /// The paths as written in macro tokens. A path that a metavariable starts has no written start;
@@ -51,27 +46,7 @@ fn written_paths(walker: &mut Walker<'_>, tokens: TokenStream, span: Span) {
         return concern(walker, reason, span);
     };
     found.retain(|chain| !chain.metavariable || chain.names.first().is_some_and(|n| n == "crate"));
-    walker.out.plain.extend(
-        found
-            .iter()
-            .filter_map(|chain| crate::site::coordinates(chain.span.start())),
-    );
-    walker.refer_chains(found, &Via::Path);
-}
-
-fn public_tokens(public: &mut CallTokens, stream: TokenStream, depth: usize) {
-    if depth > MAX_DEPTH {
-        public.unknown_item();
-        return;
-    }
-    let tokens: Vec<_> = stream.into_iter().collect();
-    for (at, token) in tokens.iter().enumerate() {
-        match token {
-            TokenTree::Group(group) => public_tokens(public, group.stream(), depth + 1),
-            TokenTree::Ident(word) if word == "pub" => public.visibility(&tokens, at),
-            _ => {}
-        }
-    }
+    walker.refer_written(found);
 }
 
 pub(super) fn macro_call(walker: &mut Walker<'_>, node: &Macro) {
@@ -82,30 +57,21 @@ pub(super) fn macro_call(walker: &mut Walker<'_>, node: &Macro) {
     let site = walker.site(span);
     if node.path.is_ident("include") {
         let path = node.parse_body::<syn::LitStr>().ok();
-        walker
-            .out
-            .includes
-            .push((path.map(|path| path.value()), site.clone()));
-        concern(
-            walker,
-            "The macro include! adds code that the scan does not read".to_owned(),
-            span,
-        );
+        let file = (path.map(|path| path.value()), site.clone());
+        walker.out.includes.push(file);
+        let reason = "The macro include! adds code that the scan does not read".to_owned();
+        concern(walker, reason, span);
     }
-    if walker.blocks() == 0 && matches!(walker.holder, Holder::Module) {
-        if let Some(name) = node.path.get_ident() {
-            let mut public = CallTokens {
-                head: head(node.tokens.clone()),
-                ..Default::default()
-            };
-            public_tokens(&mut public, node.tokens.clone(), 0);
-            walker.out.public_calls.push(MacroCall {
-                name: plain(name),
-                site,
-                scope: walker.inline.clone(),
-                public,
-            });
-        }
+    let module_level = walker.blocks() == 0 && matches!(walker.holder, Holder::Module);
+    if let (true, Some(last)) = (module_level, node.path.segments.last()) {
+        let mut names = BTreeSet::new();
+        words(node.tokens.clone(), 0, &mut names);
+        walker.out.module_calls.push(MacroCall {
+            name: plain(&last.ident),
+            site,
+            scope: walker.inline.clone(),
+            writes_pub: names.contains("pub"),
+        });
     }
     if !plant::lose("call") {
         walker.out.macro_calls += 1;

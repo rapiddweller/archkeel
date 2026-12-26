@@ -5,12 +5,38 @@
 //! What the scan reads in an attribute: a path in its name, its tokens, its strings and the value
 //! of `key = value`. The walker of `scan.rs` owns the facts; this file only fills them.
 
+use proc_macro2::{Span, TokenStream};
+
 use super::state::{Concern, Walker};
-use proc_macro2::Span;
+use crate::tokens::{read_value, string_paths, MESSAGE_KEYS};
+
+const UNREAD_STRING: &str = "A string in an attribute holds a path that the scan cannot read";
 
 pub(super) fn concern(walker: &mut Walker<'_>, reason: String, span: Span) {
     let site = walker.site(span);
     walker.out.concerns.push(Concern { reason, site });
+}
+
+/// The paths in the strings of attribute tokens (`with = "crate::codec"`), under any key but the
+/// message keys of `tokens`.
+pub(super) fn attribute_strings(walker: &mut Walker<'_>, tokens: TokenStream, span: Span) {
+    let mut found = Vec::new();
+    if string_paths(tokens, 0, &mut found).is_none() {
+        concern(walker, UNREAD_STRING.to_owned(), span);
+    }
+    walker.refer_written(found);
+}
+
+/// The path in the string of `key = "path"`.
+pub(super) fn attribute_value(walker: &mut Walker<'_>, key: &str, text: &syn::LitStr) {
+    if MESSAGE_KEYS.contains(&key) {
+        return;
+    }
+    let mut found = Vec::new();
+    if read_value(&text.value(), text.span(), &mut found).is_none() {
+        concern(walker, UNREAD_STRING.to_owned(), text.span());
+    }
+    walker.refer_written(found);
 }
 
 pub(super) fn gate(walker: &mut Walker<'_>, attrs: &[syn::Attribute], what: &str, span: Span) {

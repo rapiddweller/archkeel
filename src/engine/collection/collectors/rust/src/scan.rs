@@ -56,7 +56,6 @@ pub(crate) fn scan_sources(text: &str, scope: Scope<'_>) -> Result<Scan, String>
             gates: Gates::default(),
             out: Scan {
                 tally: Tally::of(&file, scope),
-                plain: plain_places::read(&file),
                 ..Scan::default()
             },
         },
@@ -101,8 +100,6 @@ pub(crate) fn written_calls(
 
 #[path = "scan_path_safety.rs"]
 mod path_safety;
-#[path = "scan_plain.rs"]
-mod plain_places;
 
 /// The walk of a file: the state that the files below fill, and the visit of the syntax tree.
 struct Visitor<'a> {
@@ -129,11 +126,6 @@ impl Visitor<'_> {
         let names: Vec<String> = path.segments.iter().map(|s| plain(&s.ident)).collect();
         if names.len() > 1 {
             self.walker.out.tally.unseen += 1;
-            let span = path.segments[0].ident.span();
-            self.walker
-                .out
-                .plain
-                .extend(crate::site::coordinates(span.start()));
             self.walker.refer(
                 &names,
                 path.segments
@@ -145,16 +137,24 @@ impl Visitor<'_> {
         let lint = LINTS.iter().any(|lint| path.is_ident(lint));
         if let (Meta::List(list), false) = (&attr.meta, lint) {
             match attribute_chains(list.tokens.clone()) {
-                Some(found) => self.walker.refer_chains(found, &Via::Path),
+                Some(found) => self.walker.refer_written(found),
                 None => concern(
                     &mut self.walker,
                     "An attribute is nested too deep".to_owned(),
                     list.delimiter.span().join(),
                 ),
             }
+            let span = list.delimiter.span().join();
+            attributes::attribute_strings(&mut self.walker, list.tokens.clone(), span);
         }
         if let (Meta::NameValue(pair), false) = (&attr.meta, lint) {
-            self.visit_expr(&pair.value);
+            if let Expr::Lit(value) = &pair.value {
+                if let (syn::Lit::Str(text), Some(key)) = (&value.lit, names.last()) {
+                    attributes::attribute_value(&mut self.walker, key, text);
+                }
+            } else {
+                self.visit_expr(&pair.value);
+            }
         }
     }
 }
@@ -353,7 +353,7 @@ mod calls;
 #[path = "scan_state.rs"]
 mod state;
 use state::{to_i64, Walker};
-pub(crate) use state::{Child, MacroCall, MacroDef, Reference, Scan, Via};
+pub(crate) use state::{Child, MacroCall, Reference, Scan, Via};
 
 /// The read of an attribute: its path, its tokens, its strings and the value of `key = value`.
 #[path = "scan_attributes.rs"]

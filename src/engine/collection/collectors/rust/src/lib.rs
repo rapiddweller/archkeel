@@ -21,8 +21,6 @@ mod declared;
 mod definitions;
 mod edges;
 mod edges_extracted;
-mod macro_items;
-mod macro_public;
 mod manifest_lines;
 mod module_edges;
 mod modules;
