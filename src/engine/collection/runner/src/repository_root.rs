@@ -38,6 +38,11 @@ pub enum DirectoryReadError {
     Leftover,
 }
 
+pub(crate) fn relative(path: &str) -> bool {
+    !path.contains(['\0', '\\', ':'])
+        && path.split('/').all(|part| !matches!(part, "" | "." | ".."))
+}
+
 /// Only disk paths with ordinary Win32 names can lose their verbatim prefix (AD-442).
 #[cfg(any(windows, test))]
 pub(crate) fn disk_text(text: &str) -> Option<&str> {

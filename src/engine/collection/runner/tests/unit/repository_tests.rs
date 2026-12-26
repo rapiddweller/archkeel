@@ -9,6 +9,27 @@ use std::path::PathBuf;
 use super::*;
 
 #[test]
+fn directory_reads_refuse_nonportable_paths() {
+    let root = scratch("nonportable-paths");
+    let directories = ContractDirectories::new(
+        Root::of(root.to_str().unwrap()).unwrap(),
+        1024,
+        OnceLock::new(),
+    )
+    .unwrap();
+    for path in [
+        "", "\0", "a\\b", "a:b", "/a", "a/", "a//b", ".", "a/./b", "..", "a/../b",
+    ] {
+        assert_eq!(
+            directories.read(path),
+            Err(DirectoryReadError::Escape),
+            "{path:?}"
+        );
+    }
+    assert_eq!(directories.child_dirs(""), Ok(Vec::new()));
+}
+
+#[test]
 fn only_a_safe_absolute_disk_path_has_a_plain_form() {
     for (text, expected) in [
         (r"{drive}\repo", Some(r"{drive}\repo")),

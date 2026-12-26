@@ -9,7 +9,7 @@ use std::fs::{self, File, Metadata};
 use std::io::{ErrorKind, Read};
 use std::path::PathBuf;
 
-use crate::repository_root::{local_path, DirectoryReadError, Root, MAX_ENTRIES};
+use crate::repository_root::{local_path, relative, DirectoryReadError, Root, MAX_ENTRIES};
 
 use DirectoryReadError::{Escape, TooMany, Unreadable};
 
@@ -126,11 +126,6 @@ impl FallbackDirectories {
             _ => Err(Escape),
         }
     }
-}
-
-fn relative(path: &str) -> bool {
-    !path.contains(['\0', '\\', ':'])
-        && path.split('/').all(|part| !matches!(part, "" | "." | ".."))
 }
 
 #[cfg(unix)]
