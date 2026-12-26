@@ -60,22 +60,15 @@ impl Reader<'_, '_> {
         expr.map(|expr| plain(expr, &self.shadowed)).transpose()
     }
 
-    /// The plain text, or the `ast.unparse` text when every supported Python writes the same one.
+    /// Keep the spelling of a signature annotation or default.
     pub(super) fn written_text(&self, expr: Option<&Expr>) -> Result<Option<String>, Unwritable> {
-        self.text(expr).or_else(|_| {
-            use archkeel_facts::pyminor::PyMinor::{Py311, Py312, Py313, Py314};
-            let expr = expr.ok_or(Unwritable)?;
-            let source = self.module.text();
-            let mut texts = [Py311, Py312, Py313, Py314]
-                .into_iter()
-                .map(|minor| crate::unparse::unparse(expr, minor, source).map_err(|_| Unwritable));
-            let first = texts.next().ok_or(Unwritable)??;
-            if texts.all(|text| text.is_ok_and(|text| text == first)) {
-                Ok(Some(first))
-            } else {
-                Err(Unwritable)
-            }
+        expr.map(|node| {
+            self.module
+                .source_of(node)
+                .map(str::to_owned)
+                .ok_or(Unwritable)
         })
+        .transpose()
     }
 
     /// `add_evidence`.

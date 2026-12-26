@@ -45,7 +45,6 @@ pub(crate) mod pytest;
 mod reader;
 pub(in crate::survey) mod scope;
 pub(super) mod shape_names;
-mod shape_text;
 pub(super) mod shapes;
 mod sites;
 pub(super) mod standard;

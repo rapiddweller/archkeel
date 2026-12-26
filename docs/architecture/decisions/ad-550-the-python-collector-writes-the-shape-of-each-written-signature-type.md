@@ -3,6 +3,9 @@
 **Status.** Proposed. Part of #880. Slice C of the CE package (L-221). It extends AD-518 and
 amends the schema rule of AD-345.
 
+[AD-4524](ad-4524-keep-python-signature-source-text.md) replaces the text printer.
+The `boundary_types` rule is retired.
+
 **Reason.** Release 4.0.1 checks the written types of the public API of a component
 (`boundary_types`). An annotation is text, and the model does not parse a language. The syntax
 half ships in 5.0.0, the type-facts layer in 5.1 (L-221). What syntax cannot decide is a named

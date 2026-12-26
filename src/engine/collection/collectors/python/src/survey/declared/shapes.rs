@@ -21,7 +21,6 @@ use ruff_python_ast::{Expr, Number, Operator, UnaryOp};
 use super::found::{Found, Source};
 use super::operands::COLLECTIONS;
 use super::shape_names::{Hidden, Lazy, Names};
-use super::shape_text::render;
 use crate::module::Module;
 use crate::survey::binders::Binders;
 use crate::survey::class_writes::{future_annotations, ClassWrites};
@@ -58,6 +57,7 @@ fn form(target: &str) -> Option<Form> {
 /// The reader of the written types of one module.
 pub(super) struct Shaper<'a> {
     pub(super) names: &'a Names<'a>,
+    module: &'a Module,
     /// On Python 3.14 without `from __future__ import annotations`: the stores that can give a
     /// class namespace a name after its statement (#1523).
     pub(super) lazy: Option<&'a ClassWrites>,
@@ -111,7 +111,7 @@ impl Shaper<'_> {
         if depth > MAX_DEPTH {
             return unreadable(String::new(), Unreadable::TooDeep);
         }
-        let Some(text) = render(expr) else {
+        let Some(text) = self.module.source_of(expr).map(str::to_owned) else {
             return unreadable(String::new(), Unreadable::TextUnwritable);
         };
         match expr {
@@ -146,7 +146,7 @@ impl Shaper<'_> {
         if (word == "str" || word == "object")
             && matches!(self.names.name(word, hidden), Binding::Builtin { .. })
         {
-            return builtin(word, word.to_owned());
+            return builtin(word, text);
         }
         TypeShape::Forward { text }
     }
@@ -334,9 +334,17 @@ pub(in crate::survey) fn module_names<'a>(
 impl<'a> Shaper<'a> {
     /// The reader of the written types of `module`: on Python 3.14 a method annotation reads
     /// the class namespace, unless the module makes its annotations strings (#1523).
-    pub(super) fn of(names: &'a Names<'a>, lazy: Option<&'a ClassWrites>, module: &Module) -> Self {
+    pub(super) fn of(
+        names: &'a Names<'a>,
+        lazy: Option<&'a ClassWrites>,
+        module: &'a Module,
+    ) -> Self {
         let lazy = lazy.filter(|_| !future_annotations(&module.tree));
-        Shaper { names, lazy }
+        Shaper {
+            names,
+            module,
+            lazy,
+        }
     }
 }
 

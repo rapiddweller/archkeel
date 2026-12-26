@@ -557,6 +557,9 @@ binding, a same-spelling name in another module, an unannotated position) never 
 FAIL for a wrong binding and the wanted PASS for a right binding are strict xfail: a check that lands
 flips them.
 
+For a bound contract method without a signature, ArchKeel does not check the owner type, so a
+binding to another class's method gives no finding (AD-3183, [#3199](https://github.com/rapiddweller/archkeel/pull/3199)).
+
 ## A facade type position is not always decidable
 
 Supported annotation and re-export forms are defined by
@@ -1136,17 +1139,18 @@ The native Python collector cannot read the target of a dangling `*.py`
 link. When the scan leaves tests out, each dangling link is a named gap and the scope is not
 complete, also where Python would judge the target as production code (AD-367 point 5).
 
-Its definition table (AD-377, not in the reply yet) gives a module a named gap and no symbol
-record for: an expression deeper than 100 levels (Python writes its text up to its
-RecursionError at about 158 levels), a lone surrogate escape in a string, a 3.12 format spec
-with `\N{...}` or a backslash in a raw spec, and a spec deeper than two levels.
+Eval compares a subset of Python type expressions. The collector keeps their source spelling.
+An annotation that needs comment handling, whitespace inside a dotted name or triple quotes can
+remain UNKNOWN. Eval also leaves a single argument with a trailing comma unmapped
+([AD-4524](architecture/decisions/ad-4524-keep-python-signature-source-text.md)).
 
 Ruff reads Python 3.15 syntax. A file that Ruff cannot parse or that is not UTF-8 has a gap
 with its reason. Ruff can read some files that CPython refuses to compile. The collector reads
 their written dependencies. A scan does not prove the file compiles
 ([AD-4521](architecture/decisions/ad-4521-use-ruff-to-read-python-syntax.md)).
 A sufficiently long chain of Python unary operators can stop the scan without a file gap.
-Except for the type in `Annotated`, the survey cannot tell an unreadable type argument from a string key in a subscript.
+Except for the type argument of `Annotated`, the survey cannot tell an unreadable type argument
+from a string key in a subscript. A loader written in such a string is not reported.
 
 ## Scope and nested contracts
 

@@ -121,7 +121,7 @@ fn class_and_receiver_writes_keep_written_members() {
 }
 
 #[test]
-fn complex_signature_text_is_written_when_python_versions_agree() {
+fn each_function_keeps_its_written_signature() {
     let found = declared(
         concat!(
             "def f(a: list[int]) -> int:\n    pass\n\n\ndef g(a: int = None) -> None:\n    pass\n\n\n",

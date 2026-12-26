@@ -1,6 +1,6 @@
 use archkeel_contract::DeclaredType as T;
 
-use super::{compare, Compared};
+use super::{compare, parse, Compared};
 
 fn name(text: &str) -> T {
     T::Name(text.to_owned())
@@ -49,6 +49,11 @@ fn the_forms_of_the_table_map() {
 fn the_map_and_tuple_forms_map() {
     let map = T::Map(Box::new(name("text")), Box::new(name("integer")));
     assert_eq!(compare(&map, "dict[str, int]"), Compared::Same);
+    assert_eq!(
+        compare(&map, "dict [\n    str ,\n    int,\n]"),
+        Compared::Same
+    );
+    assert_eq!(compare(&map, "dict[str, str,]"), Compared::Differ);
     assert_eq!(compare(&map, "Dict[str, str]"), Compared::Differ);
     let tuple = T::Tuple(vec![name("text"), name("integer")]);
     assert_eq!(compare(&tuple, "tuple[str, int]"), Compared::Same);
@@ -68,6 +73,22 @@ fn the_map_and_tuple_forms_map() {
     // A proven difference elsewhere still wins over a named type.
     let pair = T::Tuple(vec![name("Order"), name("integer")]);
     assert_eq!(compare(&pair, "tuple[Order, str]"), Compared::Differ);
+}
+
+#[test]
+fn spacing_does_not_join_names_or_read_comments_and_string_contents() {
+    assert!(parse("A.B").is_some());
+    assert!(parse("A B").is_none());
+    let map = T::Map(Box::new(name("text")), Box::new(name("integer")));
+    for form in [
+        "dict[str, # int\n bytes,]",
+        "dict[str, 'int, bytes',]",
+        "dict[str, '''int''',]",
+        "dict[str, i nt,]",
+        "dict[str, int,,]",
+    ] {
+        assert_eq!(compare(&map, form), Compared::Unmapped, "{form}");
+    }
 }
 
 #[test]

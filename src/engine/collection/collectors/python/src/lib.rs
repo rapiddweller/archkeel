@@ -15,10 +15,8 @@ mod reply;
 
 mod declare;
 mod survey;
-mod unparse;
 
 mod module;
-mod pyast;
 
 mod discover;
 mod inputs;
