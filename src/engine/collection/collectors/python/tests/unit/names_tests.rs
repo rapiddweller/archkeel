@@ -28,13 +28,6 @@ fn a_module_starts_where_the_namespace_starts() {
 }
 
 #[test]
-fn the_repr_quotes_as_python_does() {
-    assert_eq!(repr("a'b"), "\"a'b\"");
-    assert_eq!(repr("a'b\""), "'a\\'b\"'");
-    assert_eq!(repr("é\\"), "'é\\\\'");
-}
-
-#[test]
 fn a_module_name_follows_the_suffix_rule_of_the_python_version() {
     for minor in [11, 12] {
         assert_eq!(
@@ -75,11 +68,14 @@ fn a_module_name_follows_the_suffix_rule_of_the_python_version() {
 }
 
 #[test]
-fn the_repr_escapes_what_python_does_not_print() {
+fn a_shadowed_module_keeps_its_message_and_coverage_id() {
     let shadowed = Shadowed {
         file: "src/app/a.py".to_owned(),
-        module: "app.a\u{a0}b\u{85}".to_owned(),
+        module: "app.a".to_owned(),
     };
-    let message = shadowed.message();
-    assert!(message.contains("'app.a\\xa0b\\x85'"), "{message}");
+    assert_eq!(
+        shadowed.message(),
+        "module 'app.a' is shadowed by the package of the same name and is never imported"
+    );
+    assert_eq!(shadowed.id(), "COVERAGE-4153608c12bbaf1a");
 }

@@ -5,10 +5,6 @@ accepted = [
 ]
 ignore-dev-dependencies = true
 
-[constant_time_eq.clarify]
-license = "CC0-1.0 OR MIT-0 OR Apache-2.0"
-files = [{ path = "LICENSE-CC0", checksum = "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499" }]
-
 [dissimilar.clarify]
 license = "MIT OR Apache-2.0"
 files = [{ path = "LICENSE-MIT", checksum = "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3" }]
@@ -66,13 +62,6 @@ files = [
     { path = "LICENSE-UNICODE", license = "Unicode-3.0", checksum = "e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96" },
 ]
 
-[unicode-width.clarify]
-license = "MIT OR Apache-2.0"
-files = [
-    { path = "LICENSE-MIT", license = "MIT", checksum = "7b63ecd5f1902af1b63729947373683c32745c16a10e8e6292e2e2dcd7e90ae0" },
-    { path = "COPYRIGHT", license = "MIT", checksum = "23860c2a7b5d96b21569afedf033469bab9fe14a1b24a35068b8641c578ce24d" },
-]
-
 [utf8_iter.clarify]
 license = "Apache-2.0 OR MIT"
 files = [
@@ -87,10 +76,6 @@ files = [
     { path = "COPYRIGHT", license = "MIT", checksum = "3210be7332b5bdf48eb24a945258b9f38616a2cceb0dfc06e3c3c7e9740475a0" },
 ]
 
-[pep440_rs.clarify]
-license = "Apache-2.0 OR BSD-2-Clause"
-files = [{ path = "License-Apache", checksum = "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9" }]
-
 [ruff_unicode_names2.clarify]
 license = "(MIT OR Apache-2.0) AND Unicode-DFS-2016"
 files = [
@@ -101,95 +86,6 @@ files = [
 [ryu.clarify]
 license = "Apache-2.0 OR BSL-1.0"
 files = [{ path = "LICENSE-APACHE", checksum = "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a" }]
-
-# These git crates share the license at the Ruff repository root.
-[ruff_cache.clarify]
-license = "MIT"
-files = [{ path = "../../LICENSE", checksum = "f8cefa12192e013795946d1156753043cf70aeaf21995c2e0679e6abb7bed54e" }]
-
-[ruff_db.clarify]
-license = "MIT"
-files = [{ path = "../../LICENSE", checksum = "f8cefa12192e013795946d1156753043cf70aeaf21995c2e0679e6abb7bed54e" }]
-
-[ruff_diagnostics.clarify]
-license = "MIT"
-files = [{ path = "../../LICENSE", checksum = "f8cefa12192e013795946d1156753043cf70aeaf21995c2e0679e6abb7bed54e" }]
-
-[ruff_index.clarify]
-license = "MIT"
-files = [{ path = "../../LICENSE", checksum = "f8cefa12192e013795946d1156753043cf70aeaf21995c2e0679e6abb7bed54e" }]
-
-[ruff_macros.clarify]
-license = "MIT"
-files = [{ path = "../../LICENSE", checksum = "f8cefa12192e013795946d1156753043cf70aeaf21995c2e0679e6abb7bed54e" }]
-
-[ruff_memory_usage.clarify]
-license = "MIT"
-files = [{ path = "../../LICENSE", checksum = "f8cefa12192e013795946d1156753043cf70aeaf21995c2e0679e6abb7bed54e" }]
-
-[ruff_notebook.clarify]
-license = "MIT"
-files = [{ path = "../../LICENSE", checksum = "f8cefa12192e013795946d1156753043cf70aeaf21995c2e0679e6abb7bed54e" }]
-
-[ruff_options_metadata.clarify]
-license = "MIT"
-files = [{ path = "../../LICENSE", checksum = "f8cefa12192e013795946d1156753043cf70aeaf21995c2e0679e6abb7bed54e" }]
-
-[ruff_python_codegen.clarify]
-license = "MIT"
-files = [{ path = "../../LICENSE", checksum = "f8cefa12192e013795946d1156753043cf70aeaf21995c2e0679e6abb7bed54e" }]
-
-[ruff_python_edits.clarify]
-license = "MIT"
-files = [{ path = "../../LICENSE", checksum = "f8cefa12192e013795946d1156753043cf70aeaf21995c2e0679e6abb7bed54e" }]
-
-[ruff_python_importer.clarify]
-license = "MIT"
-files = [{ path = "../../LICENSE", checksum = "f8cefa12192e013795946d1156753043cf70aeaf21995c2e0679e6abb7bed54e" }]
-
-[ruff_python_literal.clarify]
-license = "MIT"
-files = [{ path = "../../LICENSE", checksum = "f8cefa12192e013795946d1156753043cf70aeaf21995c2e0679e6abb7bed54e" }]
-
-[ruff_python_stdlib.clarify]
-license = "MIT"
-files = [{ path = "../../LICENSE", checksum = "f8cefa12192e013795946d1156753043cf70aeaf21995c2e0679e6abb7bed54e" }]
-
-[ruff_ranged_value.clarify]
-license = "MIT"
-files = [{ path = "../../LICENSE", checksum = "f8cefa12192e013795946d1156753043cf70aeaf21995c2e0679e6abb7bed54e" }]
-
-[ty_combine.clarify]
-license = "MIT"
-files = [{ path = "../../LICENSE", checksum = "f8cefa12192e013795946d1156753043cf70aeaf21995c2e0679e6abb7bed54e" }]
-
-[ty_ide.clarify]
-license = "MIT"
-files = [{ path = "../../LICENSE", checksum = "f8cefa12192e013795946d1156753043cf70aeaf21995c2e0679e6abb7bed54e" }]
-
-[ty_module_resolver.clarify]
-license = "MIT"
-files = [{ path = "../../LICENSE", checksum = "f8cefa12192e013795946d1156753043cf70aeaf21995c2e0679e6abb7bed54e" }]
-
-[ty_project.clarify]
-license = "MIT"
-files = [{ path = "../../LICENSE", checksum = "f8cefa12192e013795946d1156753043cf70aeaf21995c2e0679e6abb7bed54e" }]
-
-[ty_python_core.clarify]
-license = "MIT"
-files = [{ path = "../../LICENSE", checksum = "f8cefa12192e013795946d1156753043cf70aeaf21995c2e0679e6abb7bed54e" }]
-
-[ty_python_semantic.clarify]
-license = "MIT"
-files = [{ path = "../../LICENSE", checksum = "f8cefa12192e013795946d1156753043cf70aeaf21995c2e0679e6abb7bed54e" }]
-
-[ty_site_packages.clarify]
-license = "MIT"
-files = [{ path = "../../LICENSE", checksum = "f8cefa12192e013795946d1156753043cf70aeaf21995c2e0679e6abb7bed54e" }]
-
-[ty_static.clarify]
-license = "MIT"
-files = [{ path = "../../LICENSE", checksum = "f8cefa12192e013795946d1156753043cf70aeaf21995c2e0679e6abb7bed54e" }]
 
 [saphyr.clarify]
 license = "MIT OR Apache-2.0"
@@ -210,13 +106,6 @@ files = [
 [tree-sitter.clarify]
 license = "MIT AND Unicode-DFS-2016"
 files = [{ path = "src/unicode/LICENSE", license = "Unicode-DFS-2016", checksum = "6a18c5fac70d7860b57f5b72b4e2c9a1ba6b3d2741eef7ff9767c5379364f10d" }]
-
-[ty_vendored.clarify]
-license = "MIT AND Apache-2.0"
-files = [
-    { path = "../../LICENSE", license = "MIT", checksum = "f8cefa12192e013795946d1156753043cf70aeaf21995c2e0679e6abb7bed54e" },
-    { path = "vendor/typeshed/LICENSE", license = "Apache-2.0", checksum = "295f8538c94ae5c3043301cf7cff1c852dab6a786a8ddee471e061b40d5ecabe" },
-]
 
 [unicode-id-start.clarify]
 license = "(MIT OR Apache-2.0) AND Unicode-DFS-2016"

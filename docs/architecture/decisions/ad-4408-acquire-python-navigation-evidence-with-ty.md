@@ -1,8 +1,12 @@
 # AD-4408: Acquire Python navigation evidence with ty
 
-**Status.** Accepted. Implements the Python decision in
-[AD-4407](ad-4407-evaluate-resolvers-for-code-navigation.md). Category A: Explorer needs the
-declaration behind a written use. No binding rule requests a stronger proof.
+**Status.** Superseded by the Python row of
+[AD-4407](ad-4407-evaluate-resolvers-for-code-navigation.md). The design below is historical.
+
+The platform wheel carries Pyrefly, its licence and its SBOM. The helper uses only staged
+source and runs offline. If it is missing or fails, Code and Explorer report partial call coverage and
+keep written calls. A navigation link can name an overload or a type-only declaration.
+It does not prove which function runs.
 
 ## Boundary and inputs
 

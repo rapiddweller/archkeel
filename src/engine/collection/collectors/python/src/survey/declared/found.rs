@@ -81,21 +81,15 @@ pub(in crate::survey) struct Sites {
 
 struct CallSpan {
     file: String,
-    start: usize,
-    end: usize,
+    callee: Option<ruff_text_size::TextRange>,
     dead: bool,
-}
-
-#[derive(Clone, Copy)]
-pub(in crate::survey) enum NavigationSite<'a> {
-    Dead,
-    Live(&'a Record<CallFact>),
 }
 
 pub(in crate::survey) struct CallIndex<'a> {
     pub(in crate::survey) sites: &'a Sites,
     pub(in crate::survey) by_evidence: HashMap<&'a str, &'a Record<CallFact>>,
-    pub(in crate::survey) by_span: HashMap<(&'a str, usize, usize), NavigationSite<'a>>,
+    /// `None` marks a recorded call in dead code: it has a record, but no link.
+    pub(in crate::survey) by_callee: HashMap<(&'a str, usize, usize), Option<&'a Record<CallFact>>>,
 }
 
 impl Sites {
@@ -110,10 +104,14 @@ impl Sites {
             self.dead
                 .extend(record.evidence_ids.iter().map(|id| id.as_str().to_owned()));
         }
+        let callee = match call.func.as_ref() {
+            Expr::Name(name) => Some(name.range()),
+            Expr::Attribute(attr) => Some(attr.attr.range()),
+            _ => None,
+        };
         self.call_spans.push(CallSpan {
             file: rel.to_owned(),
-            start: call.start().to_usize(),
-            end: call.end().to_usize(),
+            callee,
             dead,
         });
         self.calls.push(record);
@@ -135,22 +133,25 @@ impl Sites {
             .filter_map(|call| call.evidence_ids.first().map(|id| (id.as_str(), call)))
             .collect();
         // Only navigation can use calls from bodies without a proven binding.
-        let by_span = [self, &code.sites]
+        let by_callee = [self, &code.sites]
             .into_iter()
             .flat_map(|sites| sites.call_spans.iter().zip(&sites.calls))
-            .map(|(span, call)| {
-                let site = if span.dead {
-                    NavigationSite::Dead
-                } else {
-                    NavigationSite::Live(call)
-                };
-                ((span.file.as_str(), span.start, span.end), site)
+            .filter_map(|(span, call)| {
+                let callee = span.callee?;
+                Some((
+                    (
+                        span.file.as_str(),
+                        callee.start().to_usize(),
+                        callee.end().to_usize(),
+                    ),
+                    (!span.dead).then_some(call),
+                ))
             })
             .collect();
         CallIndex {
             sites: self,
             by_evidence,
-            by_span,
+            by_callee,
         }
     }
 }

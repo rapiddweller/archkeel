@@ -2,9 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-// Consumer: AD-550. The model decides `boundary_types` from these shapes, so each written form
-// has a row: accepted, refused or named. A name is proven by the binding in scope, never by its
-// spelling.
+// Each type shape keeps the binding from the scope and the spelling from the source.
 
 use archkeel_facts::type_shape::{Binding, TypeShape};
 use archkeel_facts::{FactData, SymbolFact};
@@ -286,13 +284,9 @@ fn a_class_attribute_with_a_subscript_does_not_withhold_the_module() {
 
 #[test]
 fn a_function_with_a_complex_signature_keeps_its_written_text_and_shapes() {
-    let found = surveyed(&[
-        ("src/app/__init__.py", ""),
-        (
-            "src/app/m.py",
-            "def f(a: list[int], b=lambda: 1) -> int: ...\n",
-        ),
-    ]);
+    let annotation = "tuple[\n    int, str,\n]";
+    let source = format!("def f(a: {annotation}, b=lambda : 1) -> \"\"\"int\"\"\": ...\n");
+    let found = surveyed(&[("src/app/__init__.py", ""), ("src/app/m.py", &source)]);
     let record = found
         .symbols
         .iter()
@@ -302,7 +296,17 @@ fn a_function_with_a_complex_signature_keeps_its_written_text_and_shapes() {
         })
         .expect("the function has a record");
     assert_eq!(record.signature_complete, Some(true));
-    assert!(record.parameters.iter().all(|item| item.shape.is_some()));
+    assert_eq!(record.parameters[0].annotation.as_deref(), Some(annotation));
+    assert_eq!(
+        record.parameters[0].shape.as_ref().unwrap().text(),
+        annotation
+    );
+    assert_eq!(record.parameters[1].default.as_deref(), Some("lambda : 1"));
+    assert_eq!(record.returns.as_deref(), Some("\"\"\"int\"\"\""));
+    assert_eq!(
+        record.returns_shape.as_ref().unwrap().text(),
+        "\"\"\"int\"\"\""
+    );
 }
 
 #[test]
@@ -420,8 +424,7 @@ fn a_method_annotation_without_a_namespace_write_or_with_future_annotations_is_p
 }
 
 #[test]
-fn an_unread_default_does_not_erase_other_written_positions() {
-    // Python 3.12 reads the escapes in a raw format specifier differently.
+fn signature_text_keeps_an_unevaluated_default_and_other_positions() {
     let found = surveyed(&[
         ("src/app/__init__.py", ""),
         (
@@ -441,7 +444,7 @@ fn an_unread_default_does_not_erase_other_written_positions() {
             _ => None,
         })
         .unwrap();
-    assert_eq!(method.signature_complete, Some(false));
+    assert_eq!(method.signature_complete, Some(true));
     assert_eq!(method.is_async, Some(true));
     assert_eq!(method.visibility_detail.kind, "private");
     assert_eq!(
@@ -463,8 +466,8 @@ fn an_unread_default_does_not_erase_other_written_positions() {
             ("**kw", "kwargs")
         ]
     );
-    assert!(!params[3].default_known);
-    assert_eq!(params[3].default, None);
+    assert!(params[3].default_known);
+    assert_eq!(params[3].default.as_deref(), Some("rf'{1:\\n}'"));
     assert_eq!(params[3].annotation.as_deref(), Some("str"));
     assert!(params[0].default_known && params[0].default.is_none());
     assert_eq!(params[1].annotation.as_deref(), Some("list[int]"));

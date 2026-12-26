@@ -57,6 +57,8 @@ mod navigation;
 mod navigation_route;
 #[path = "python_read_scope_tests.rs"]
 mod read_scope;
+#[path = "python_scip_tests.rs"]
+mod scip;
 
 #[test]
 fn a_reply_of_the_snapshot_is_bound_to_it() {

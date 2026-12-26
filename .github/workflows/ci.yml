@@ -56,6 +56,7 @@ jobs:
             src/engine/target/release/archkeel-core
             src/engine/target/release/archkeel-core.tree
             src/engine/target/release/archkeel-runner-tests
+            src/engine/target/release/pyrefly
           key: core-gate-v2-${{ runner.os }}-${{ steps.native.outputs.hash }}
 
       - name: Restore the Rust build cache of main
@@ -93,6 +94,7 @@ jobs:
             src/engine/target/release/archkeel-core
             src/engine/target/release/archkeel-core.tree
             src/engine/target/release/archkeel-runner-tests
+            src/engine/target/release/pyrefly
           retention-days: 1
           if-no-files-found: error
 
@@ -116,6 +118,7 @@ jobs:
             src/engine/target/release/archkeel-core
             src/engine/target/release/archkeel-core.tree
             src/engine/target/release/archkeel-runner-tests
+            src/engine/target/release/pyrefly
           key: core-gate-v2-${{ runner.os }}-${{ steps.native.outputs.hash }}
 
       - name: Failure footer
@@ -147,7 +150,7 @@ jobs:
           path: src/engine/target
 
       - name: Make the prebuilt core executable
-        run: chmod +x src/engine/target/release/archkeel-core src/engine/target/release/archkeel-runner-tests
+        run: chmod +x src/engine/target/release/archkeel-core src/engine/target/release/archkeel-runner-tests src/engine/target/release/pyrefly
 
       # AD-2130: the dependency cache stays warm when the driver source changes.
       - name: Restore the compiler facts work of main

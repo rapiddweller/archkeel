@@ -170,7 +170,7 @@ def _routes(
             assert first["resolution"] == "source_candidate"
             assert first["binding"] == {
                 "kind": "analyzer",
-                "producer": "ty 650cd513d4cb3f50c2694b68a895e2a5e86854f1",
+                "producer": "pyrefly 1.5.3",
             }
             _, declaration = first["locations"]
             assert (declaration["path"], declaration["line"]) == (

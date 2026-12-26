@@ -248,6 +248,7 @@ export interface MapCoverage {
   truncated?: boolean | null;
   observed_only?: boolean | null;
   call_coverage_partial?: boolean;
+  call_coverage_limitations?: string[];
   total?: {
     [k: string]: number | null;
   } | null;

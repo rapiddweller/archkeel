@@ -14,16 +14,15 @@ publish.workspace = true
 [dependencies]
 archkeel-text.workspace = true
 archkeel-facts.workspace = true
+protobuf = "=3.7.2"
+scip = "=0.10.0"
 archkeel-source.workspace = true
 archkeel-wire.workspace = true
 ruff_python_ast.workspace = true
 ruff_python_parser.workspace = true
 ruff_text_size.workspace = true
-ty_ide.workspace = true
-ty_project.workspace = true
-ruff_db.workspace = true
-ty_text_size.workspace = true
 serde_json.workspace = true
+tempfile.workspace = true
 toml.workspace = true
 
 [build-dependencies]

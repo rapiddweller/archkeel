@@ -94,6 +94,15 @@ impl Module {
         &self.text
     }
 
+    /// The source line and its offset for joining a SCIP occurrence.
+    pub(crate) fn line(&self, zero_based: usize) -> Option<(&str, usize)> {
+        let line = zero_based.checked_add(1)?;
+        Some((
+            self.lines.text(&self.text, line)?,
+            self.lines.start_of_line(line)?,
+        ))
+    }
+
     /// The exact source of a parsed expression.
     pub(crate) fn source_of(&self, node: &impl Ranged) -> Option<&str> {
         self.text

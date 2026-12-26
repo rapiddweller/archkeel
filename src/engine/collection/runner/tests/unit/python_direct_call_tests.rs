@@ -136,9 +136,10 @@ fn assert_saved_keeps_call(
 
 #[test]
 fn a_shop_direct_call_needs_its_binding_and_not_whole_scan_coverage() {
-    use archkeel_facts::envelope::CollectionState;
-    use archkeel_facts::{CallFact, Section};
+    use archkeel_facts::{envelope::CollectionState, CallFact, Section};
 
+    #[cfg(unix)]
+    super::navigation::stage_helper();
     let root = crate::tests::repository("F-architecture");
     let scan = || {
         let identity = crate::Identity {

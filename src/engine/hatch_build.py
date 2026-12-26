@@ -13,18 +13,21 @@ An editable install bundles nothing, because the shell finds the build output of
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import sysconfig
 import tempfile
 import tomllib
+import zipfile
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote
+from urllib.request import urlopen
 
 Checksums = dict[tuple[str, str], str]
 
@@ -32,6 +35,34 @@ REQUEST = "ARCHKEEL_BUNDLE_NATIVE"
 BINARY = "archkeel-core"
 PACKAGE_DATA = "archkeel/_native"
 NOTICES = "THIRD_PARTY_NOTICES"
+PYREFLY_VERSION = "1.5.3"
+PYREFLY_WHEELS = {
+    "macosx_10_12_x86_64": (
+        "macosx_10_12_x86_64",
+        "e5/77/9fc64a0fc287ce5fbd4f41fb4a281f996cb6dabf5780e614e6d342ce4d9e",
+        "906d8eef3c02c3b0663755208acf60ef289a5191d7cadfc77e06b88f580fa65d",
+    ),
+    "macosx_11_0_arm64": (
+        "macosx_11_0_arm64",
+        "0a/f3/a73b59215bfce2013b620aaa421f8c87dd5fcb91a3e5a9edfe47ff73751b",
+        "7851870a932bac8d3db37ffc3da56ed3a817c9a577bbb3cd6a36d1ec3687b116",
+    ),
+    "manylinux_x86_64": (
+        "manylinux2014_x86_64.manylinux_2_17_x86_64",
+        "c9/2e/d210f13b876f9331754decc79737795a9079dfc5e57ed186ea7a63885302",
+        "207bd2875664e8c124c6dad1d1b5dbba2455b5a3e66a88aa615ff80ef7d22ed6",
+    ),
+    "manylinux_aarch64": (
+        "manylinux2014_aarch64.manylinux_2_17_aarch64",
+        "8b/05/34e2c9c49a33810cf34a36d6a2160a54243ca3fd242824ced649eb4ef7ef",
+        "1ab1da13f0d66deea53fec30bdf5c03de6f5e3be3f9c077ac872f6abb3c6e1e0",
+    ),
+    "musllinux_x86_64": (
+        "musllinux_1_2_x86_64",
+        "de/9c/22f2635174186db81fb9e005cdc20054ff7e5e156b10d43857d1538a04ab",
+        "e36ce20f738b7a05636ad882ff09ec13cba34721fd2f2ab99be73e2d1e28311c",
+    ),
+}
 # The minimum macOS of a binary is the default deployment target of Rust for its architecture.
 MACOS = {"x86_64": "10.12", "arm64": "11.0"}
 LINUX = re.compile(r"(manylinux_\d+_\d+_(?:x86_64|aarch64)|musllinux_\d+_\d+_x86_64)")
@@ -176,6 +207,55 @@ def bundle(
     # The shell starts the core only when its file has this digest (AD-432).
     digest = _write_digest(root, binary)
     build_data["force_include"][str(digest)] = f"{PACKAGE_DATA}/{name}.sha256"
+    resolver = stage_pyrefly(native / ".digests" / tag, tag)
+    if resolver is not None:
+        executable, licence, sbom = resolver
+        build_data["force_include"][str(executable)] = f"{PACKAGE_DATA}/pyrefly"
+        digest = _write_digest(root, executable)
+        build_data["force_include"][str(digest)] = f"{PACKAGE_DATA}/pyrefly.sha256"
+        build_data["force_include"][str(licence)] = f"{PACKAGE_DATA}/pyrefly.LICENSE"
+        build_data["sbom_files"].append(str(sbom))
+
+
+def stage_pyrefly(destination: Path, tag: str) -> tuple[Path, Path, Path] | None:
+    """Extract the approved upstream binary, licence and SBOM at build time."""
+    platform = tag.removeprefix("py3-none-")
+    if platform == "win_amd64":
+        return None
+    linux = re.fullmatch(r"(manylinux|musllinux)_\d+_\d+_(x86_64|aarch64)", platform)
+    key = f"{linux[1]}_{linux[2]}" if linux else platform
+    upstream_tag, prefix, digest = PYREFLY_WHEELS[key]
+    package = f"pyrefly-{PYREFLY_VERSION}"
+    local = os.environ.get("ARCHKEEL_PYREFLY_WHEEL")
+    if local:
+        wheel = Path(local).read_bytes()
+    else:
+        url = f"https://files.pythonhosted.org/packages/{prefix}/{package}-py3-none-{upstream_tag}.whl"
+        with urlopen(url, timeout=30) as response:
+            wheel = response.read(32 * 1024 * 1024)
+    if hashlib.sha256(wheel).hexdigest() != digest:
+        raise ValueError(f"{package} wheel checksum does not match the pin for {platform}.")
+    destination.mkdir(parents=True, exist_ok=True)
+    with (
+        zipfile.ZipFile(io.BytesIO(wheel)) as archive,
+        tempfile.TemporaryDirectory(dir=destination) as staging,
+    ):
+        payload = Path(staging)
+        paths = []
+        for member, name in (
+            (f"{package}.data/scripts/pyrefly", "pyrefly"),
+            (f"{package}.dist-info/licenses/LICENSE", "pyrefly.LICENSE"),
+            (f"{package}.dist-info/sboms/pyrefly.cyclonedx.json", "pyrefly.cdx.json"),
+        ):
+            target = payload / name
+            target.write_bytes(archive.read(member))
+            if name == "pyrefly":
+                target.chmod(0o755)
+            path = destination / name
+            target.replace(path)
+            paths.append(path)
+        executable, licence, sbom = paths
+    return executable, licence, sbom
 
 
 def _write_digest(root: Path, binary: Path) -> Path:
@@ -370,27 +450,6 @@ def _component(
             "version": version,
             "licenses": licenses,
         }
-    if isinstance(source, str) and source.startswith("git+"):
-        # AD-4408: git crates have no Cargo.lock checksum; carry the git commit SHA as identity,
-        # version metadata, and SHA-1 hash instead of skipping or inventing a SHA-256 checksum.
-        repo, sep, commit = source.removeprefix("git+").partition("#")
-        if not sep or not re.fullmatch(r"[0-9a-f]{40}", commit):
-            raise ValueError(f"The git crate {name} {crate_version} has no commit SHA.")
-        repo_url = repo.split("?", 1)[0]
-        if repo_url.startswith("file://"):
-            raise ValueError(f"The git crate {name} {crate_version} uses a local file URL.")
-        vcs = quote(f"git+{repo_url}@{commit}", safe=":/")
-        purl = f"pkg:cargo/{name}@{crate_version}?vcs_url={vcs}"
-        return {
-            "type": kind,
-            "bom-ref": purl,
-            "name": name,
-            "version": f"{crate_version}+git.{commit}",
-            "purl": purl,
-            "licenses": licenses,
-            "hashes": [{"alg": "SHA-1", "content": commit}],
-            "externalReferences": [{"type": "vcs", "url": f"{repo_url}@{commit}"}],
-        }
     checksum = checksums.get((name, crate_version))
     if checksum is None:
         raise ValueError(f"The crate {name} {crate_version} has no checksum in Cargo.lock.")
@@ -425,3 +484,15 @@ def get_build_hook() -> type:
                     raise SystemExit(f"archkeel: {error}") from None
 
     return CoreHook
+
+
+if __name__ == "__main__":
+    host = sysconfig.get_platform().replace("-", "_").replace(".", "_")
+    if sys.platform == "linux":
+        arch = host.removeprefix("linux_")
+        try:
+            glibc = os.confstr("CS_GNU_LIBC_VERSION")
+        except ValueError:
+            glibc = None
+        host = f"manylinux_2_17_{arch}" if glibc else f"musllinux_1_2_{arch}"
+    stage_pyrefly(Path(sys.argv[1]), wheel_tag(host))

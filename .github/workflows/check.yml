@@ -119,6 +119,7 @@ jobs:
             src/engine/target/release/archkeel-core
             src/engine/target/release/archkeel-core.tree
             src/engine/target/release/archkeel-runner-tests
+            src/engine/target/release/pyrefly
           key: core-gate-v2-${{ runner.os }}-${{ steps.native.outputs.hash }}
 
       - name: Verify restored core
@@ -129,8 +130,9 @@ jobs:
         run: |
           core="src/engine/target/release/archkeel-core"
           runner="src/engine/target/release/archkeel-runner-tests"
+          resolver="src/engine/target/release/pyrefly"
           stamp="src/engine/target/release/archkeel-core.tree"
-          if [ "$CACHE_HIT" = "true" ] && [ -x "$core" ] && [ -x "$runner" ] && [ "$(cat "$stamp" 2>/dev/null)" = "$TREE" ] && "$core" --check-build-tree src/engine; then
+          if [ "$CACHE_HIT" = "true" ] && [ -x "$core" ] && [ -x "$runner" ] && [ -x "$resolver" ] && [ "$(cat "$stamp" 2>/dev/null)" = "$TREE" ] && "$core" --check-build-tree src/engine; then
             echo "hit=true" >> "$GITHUB_OUTPUT"
           else
             echo "hit=false" >> "$GITHUB_OUTPUT"
@@ -172,6 +174,7 @@ jobs:
             src/engine/target/release/archkeel-core
             src/engine/target/release/archkeel-core.tree
             src/engine/target/release/archkeel-runner-tests
+            src/engine/target/release/pyrefly
           retention-days: 1
           if-no-files-found: error
 
@@ -194,6 +197,7 @@ jobs:
             src/engine/target/release/archkeel-core
             src/engine/target/release/archkeel-core.tree
             src/engine/target/release/archkeel-runner-tests
+            src/engine/target/release/pyrefly
           key: core-gate-v2-${{ runner.os }}-${{ steps.native.outputs.hash }}
 
       - name: Failure footer

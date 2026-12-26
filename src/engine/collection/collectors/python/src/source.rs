@@ -135,6 +135,11 @@ impl Lines {
             .copied()
             .unwrap_or(0)
     }
+
+    /// The offset of a one-based source line.
+    pub(crate) fn start_of_line(&self, line: usize) -> Option<usize> {
+        self.starts.get(line.checked_sub(1)?).copied()
+    }
 }
 
 #[cfg(test)]

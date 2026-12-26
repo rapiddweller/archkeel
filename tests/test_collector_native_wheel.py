@@ -122,7 +122,7 @@ def test_a_host_without_a_supported_tag_is_a_clear_error(tags: list[str]) -> Non
 
 
 def _data() -> dict[str, Any]:
-    return {"pure_python": True, "infer_tag": False, "force_include": {}}
+    return {"pure_python": True, "infer_tag": False, "force_include": {}, "sbom_files": []}
 
 
 def test_without_a_request_the_hook_refuses_the_wheel(tmp_path: Path) -> None:
@@ -142,14 +142,31 @@ def _executable(path: Path, content: bytes = b"binary") -> Path:
     return path
 
 
-def test_a_prebuilt_binary_goes_into_the_package_data(tmp_path: Path) -> None:
+def test_a_prebuilt_binary_goes_into_the_package_data(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     binary = _executable(tmp_path / "core")
     notices = tmp_path / "THIRD_PARTY_NOTICES"
     notices.write_text("Notices for the prebuilt core.\n", encoding="utf-8")
     _executable(tmp_path / "archkeel-rust-collector", b"stale build output")
+    package = f"pyrefly-{hook.PYREFLY_VERSION}"
+    wheel = tmp_path / "upstream.whl"
+    with zipfile.ZipFile(wheel, "w") as archive:
+        archive.writestr(f"{package}.data/scripts/pyrefly", b"resolver")
+        archive.writestr(f"{package}.dist-info/licenses/LICENSE", b"MIT")
+        archive.writestr(f"{package}.dist-info/sboms/pyrefly.cyclonedx.json", b"{}")
+    tag, prefix, _ = hook.PYREFLY_WHEELS["manylinux_x86_64"]
+    monkeypatch.setitem(
+        hook.PYREFLY_WHEELS,
+        "manylinux_x86_64",
+        (tag, prefix, hashlib.sha256(wheel.read_bytes()).hexdigest()),
+    )
+    monkeypatch.setenv("ARCHKEEL_PYREFLY_WHEEL", str(wheel))
     data = _data()
     hook.bundle(tmp_path, VERSION, str(binary), data, platform="manylinux_2_17_x86_64")
     record = tmp_path / "src/engine/.digests" / f"{hashlib.sha256(b'binary').hexdigest()}.sha256"
+    resolver = record.parent / "py3-none-manylinux_2_17_x86_64"
+    resolver_digest = record.parent / f"{hashlib.sha256(b'resolver').hexdigest()}.sha256"
     assert data == {
         "pure_python": False,
         "infer_tag": False,
@@ -158,10 +175,19 @@ def test_a_prebuilt_binary_goes_into_the_package_data(tmp_path: Path) -> None:
             str(binary): MEMBER,
             str(record): f"{MEMBER}.sha256",
             str(notices): NOTICES,
+            str(resolver / "pyrefly"): "archkeel/_native/pyrefly",
+            str(resolver_digest): "archkeel/_native/pyrefly.sha256",
+            str(resolver / "pyrefly.LICENSE"): "archkeel/_native/pyrefly.LICENSE",
         },
+        "sbom_files": [str(resolver / "pyrefly.cdx.json")],
     }
     # The shell starts a binary only when its file has the digest that the wheel records (AD-432).
     assert record.read_text() == hashlib.sha256(b"binary").hexdigest()
+    assert (resolver / "pyrefly").read_bytes() == b"resolver"
+    assert os.access(resolver / "pyrefly", os.X_OK)
+    wheel.write_bytes(b"wheel does not match the pin")
+    with pytest.raises(ValueError, match="wheel checksum does not match"):
+        hook.stage_pyrefly(resolver, data["tag"])
     data = _data()
     hook.bundle(tmp_path, VERSION, str(binary), data, platform="win_amd64")
     assert data["force_include"] == {
@@ -296,53 +322,6 @@ def test_an_sbom_without_license_or_checksum_is_a_clear_error(change: str, messa
         hook.cyclonedx(metadata, lock, VERSION)
 
 
-def test_the_sbom_carries_git_commit_identity_for_git_crates() -> None:
-    commit = "650cd513d4cb3f50c2694b68a895e2a5e86854f1"
-    git_source = f"git+https://github.com/astral-sh/ruff?rev={commit}#{commit}"
-    ty_ide = {
-        "id": f"{git_source} (ty_ide@0.0.0)",
-        "name": "ty_ide",
-        "version": "0.0.0",
-        "license": "MIT",
-        "source": git_source,
-    }
-    metadata = _metadata(
-        _crate(hook.BINARY, "0.0.0", "MIT", None),
-        ty_ide,
-        edges={hook.BINARY: [("ty_ide", None)]},
-    )
-    sbom = hook.cyclonedx(metadata, {}, "5.0.0")
-    expected_purl = (
-        f"pkg:cargo/ty_ide@0.0.0?vcs_url=git%2Bhttps://github.com/astral-sh/ruff%40{commit}"
-    )
-    assert sbom["components"] == [
-        {
-            "type": "library",
-            "bom-ref": expected_purl,
-            "name": "ty_ide",
-            "version": f"0.0.0+git.{commit}",
-            "purl": expected_purl,
-            "licenses": [{"expression": "MIT"}],
-            "hashes": [{"alg": "SHA-1", "content": commit}],
-            "externalReferences": [
-                {"type": "vcs", "url": f"https://github.com/astral-sh/ruff@{commit}"}
-            ],
-        }
-    ]
-    assert sbom["dependencies"] == [
-        {"ref": hook.BINARY, "dependsOn": [expected_purl]},
-        {"ref": expected_purl, "dependsOn": []},
-    ]
-    bad_git = {**ty_ide, "source": "git+https://github.com/astral-sh/ruff"}
-    bad_meta = _metadata(
-        _crate(hook.BINARY, "0.0.0", "MIT", None),
-        bad_git,
-        edges={hook.BINARY: [("ty_ide", None)]},
-    )
-    with pytest.raises(ValueError, match="ty_ide 0.0.0 has no commit SHA"):
-        hook.cyclonedx(bad_meta, {}, VERSION)
-
-
 def _tool(name: str) -> str:
     found = shutil.which(name)
     # A Rust toolchain is required only for changes in native/; CI always has one.
@@ -437,14 +416,25 @@ def test_a_bundled_wheel_carries_the_core_its_digest_and_its_sbom(
         dist_info = f"archkeel-{version}.dist-info"
         assert "Root-Is-Purelib: false" in archive.read(f"{dist_info}/WHEEL").decode()
         native = sorted(name for name in names if name.startswith("archkeel/_native/"))
-        assert native == [member, member + ".sha256"]
+        expected_native = [member, member + ".sha256"]
+        if not windows:
+            helper = "archkeel/_native/pyrefly"
+            expected_native.extend([helper, helper + ".sha256", helper + ".LICENSE"])
+            assert (
+                archive.read(helper + ".sha256").decode()
+                == hashlib.sha256(archive.read(helper)).hexdigest()
+            )
+        assert native == sorted(expected_native)
         if not windows:
             assert stat.S_IMODE(archive.getinfo(member).external_attr >> 16) == 0o755
         binary = archive.read(member)
         recorded = archive.read(member + ".sha256").decode()
         assert recorded == hashlib.sha256(binary).hexdigest()
         sboms = sorted(name for name in names if name.startswith(f"{dist_info}/sboms/"))
-        assert sboms == [f"{dist_info}/sboms/{hook.BINARY}.cdx.json"]
+        expected_sboms = [f"{dist_info}/sboms/{hook.BINARY}.cdx.json"]
+        if not windows:
+            expected_sboms.append(f"{dist_info}/sboms/pyrefly.cdx.json")
+        assert sboms == expected_sboms
         core = json.loads(archive.read(sboms[0]))
         record = archive.read(f"{dist_info}/RECORD").decode()
         assert f"{sboms[0]}," in record

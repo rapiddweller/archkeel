@@ -54,7 +54,7 @@ jobs:
 
       - name: Make prebuilt core executable
         if: inputs.has_core
-        run: chmod +x src/engine/target/release/archkeel-core src/engine/target/release/archkeel-runner-tests
+        run: chmod +x src/engine/target/release/archkeel-core src/engine/target/release/archkeel-runner-tests src/engine/target/release/pyrefly
 
       # Reuse cached dependency artifacts for the compiler-facts driver so self-check avoids cold Cargo compiles.
       - name: Restore compiler facts cache
@@ -195,7 +195,7 @@ jobs:
 
       - name: Make prebuilt core executable
         if: inputs.has_core
-        run: chmod +x src/engine/target/release/archkeel-core src/engine/target/release/archkeel-runner-tests
+        run: chmod +x src/engine/target/release/archkeel-core src/engine/target/release/archkeel-runner-tests src/engine/target/release/pyrefly
 
       # Cache external real-project fixture checkouts across runs when fixture sources are enabled.
       - name: Restore or save pinned fixture sources
@@ -286,7 +286,7 @@ jobs:
 
       - name: Make prebuilt core executable
         if: inputs.has_core
-        run: chmod +x src/engine/target/release/archkeel-core src/engine/target/release/archkeel-runner-tests
+        run: chmod +x src/engine/target/release/archkeel-core src/engine/target/release/archkeel-runner-tests src/engine/target/release/pyrefly
 
       - name: Restore or save pinned fixture sources
         if: inputs.fetch_sources

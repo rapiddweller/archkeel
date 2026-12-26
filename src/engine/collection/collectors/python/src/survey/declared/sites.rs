@@ -116,8 +116,10 @@ pub(crate) fn site_records(
                     &hidden,
                 ));
             }
-            let Some(target) = reading.callee((call, *dead), binders, &bound, stable) else {
-                continue;
+            let target = match reading.callee((call, *dead), binders, &bound, stable) {
+                Some(target) => target,
+                None if code.is_some() => Callee::NonLocal,
+                None => continue,
             };
             // Only the Code index consumes non-local calls in function bodies.
             let sink = match (&target, code.as_deref_mut()) {
