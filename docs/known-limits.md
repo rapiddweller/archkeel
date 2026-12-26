@@ -557,6 +557,9 @@ binding, a same-spelling name in another module, an unannotated position) never 
 FAIL for a wrong binding and the wanted PASS for a right binding are strict xfail: a check that lands
 flips them.
 
+For a bound contract method without a signature, ArchKeel does not check the owner type, so a
+binding to another class's method gives no finding (AD-3183, [#3199](https://github.com/rapiddweller/archkeel/pull/3199)).
+
 ## A facade type position is not always decidable
 
 Supported annotation and re-export forms are defined by
