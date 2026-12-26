@@ -12,8 +12,9 @@ use std::collections::{HashMap, HashSet};
 use archkeel_facts::envelope::{Coverage, SourceCallCandidate};
 use archkeel_facts::nested::{NavigationBinding, NavigationTrust};
 use archkeel_facts::{CallFact, FactData, Record, SymbolFact};
+use ruff_python_ast::helpers::any_over_body;
 use ruff_python_ast::visitor::{self, Visitor};
-use ruff_python_ast::Stmt;
+use ruff_python_ast::{Expr, Stmt};
 use ruff_text_size::Ranged;
 
 use self::scip::{Document, Index, Occurrence, Symbol};
@@ -25,7 +26,9 @@ use crate::module::Module;
 pub(super) use run::start;
 use run::Run;
 
-type DeclarationIndex<'a> = HashMap<(&'a str, usize, usize), &'a Record<SymbolFact>>;
+type Anchor<'a> = (&'a str, usize, usize);
+/// `None` marks a written definition without a record in this scan.
+type DeclarationIndex<'a> = HashMap<Anchor<'a>, Option<&'a Record<SymbolFact>>>;
 
 pub(super) fn collect<'a>(
     pending: Result<Run, String>,
@@ -49,6 +52,8 @@ pub(super) fn collect<'a>(
     let declarations = declarations(modules, symbols);
     let targets = last_anchors(&documents, &declarations);
 
+    let written_calls = written_calls(modules);
+    let mut unrecorded = Vec::new();
     let mut candidates = Vec::new();
     let references = documents.iter().flat_map(|(module, doc)| {
         doc.occurrences()
@@ -58,14 +63,21 @@ pub(super) fn collect<'a>(
         let Some(declarations) = targets.get(&occurrence.symbol) else {
             continue;
         };
-        let Some(site) = anchor(module, &occurrence).and_then(|key| calls.by_callee.get(&key))
+        let Some(key) = anchor(module, &occurrence).filter(|key| written_calls.contains(key))
         else {
+            continue;
+        };
+        let site = calls.by_callee.get(&key);
+        if site.is_none() || declarations.iter().any(Option::is_none) {
+            unrecorded.push((module.rel.as_str(), occurrence.line + 1));
+        }
+        let Some(site) = site.copied().flatten() else {
             continue;
         };
         let CallFact::Calls(call) = site.payload() else {
             continue;
         };
-        for declaration in declarations {
+        for declaration in declarations.iter().flatten() {
             let fields = declaration.payload().fields();
             let (Some(target), Some(target_module), Some(at), Some(from)) = (
                 fields.qualified_name,
@@ -103,15 +115,45 @@ pub(super) fn collect<'a>(
         (&a.call_id, &a.declaration_id).cmp(&(&b.call_id, &b.declaration_id))
     });
     candidates.dedup_by(|a, b| a.call_id == b.call_id && a.declaration_id == b.declaration_id);
+    unrecorded.sort_unstable();
+    unrecorded.dedup();
+    if let Some((file, line)) = unrecorded.first() {
+        limits.push(format!(
+            "{file}:{line}: the call or its definition has no record in this scan; {} such calls have no link",
+            unrecorded.len()
+        ));
+    }
     limits.sort_unstable();
     limits.dedup();
     candidates
 }
 
+fn written_calls(modules: &[Module]) -> HashSet<Anchor<'_>> {
+    let mut found = HashSet::new();
+    for module in modules {
+        any_over_body(&module.tree.body, |expr| {
+            if let Expr::Call(call) = expr {
+                let callee = match call.func.as_ref() {
+                    Expr::Name(name) => name.range(),
+                    Expr::Attribute(attr) => attr.attr.range(),
+                    _ => return false,
+                };
+                found.insert((
+                    module.rel.as_str(),
+                    callee.start().to_usize(),
+                    callee.end().to_usize(),
+                ));
+            }
+            false
+        });
+    }
+    found
+}
+
 fn last_anchors<'index, 'source>(
     documents: &[(&'source Module, Document<'index>)],
     declarations: &DeclarationIndex<'source>,
-) -> HashMap<Symbol<'index>, Vec<&'source Record<SymbolFact>>> {
+) -> HashMap<Symbol<'index>, Vec<Option<&'source Record<SymbolFact>>>> {
     let mut targets: HashMap<_, Vec<_>> = HashMap::new();
     let mut last = HashMap::new();
     for (module, doc) in documents {
@@ -122,7 +164,7 @@ fn last_anchors<'index, 'source>(
             let Some(&declaration) = declarations.get(&key) else {
                 continue;
             };
-            let name = declaration.payload().fields().qualified_name;
+            let name = declaration.and_then(|row| row.payload().fields().qualified_name);
             // Pyrefly marks later declarations of the same symbol as references.
             let selected = last
                 .entry((occurrence.symbol, name))
@@ -181,7 +223,7 @@ fn selected_documents<'index, 'source>(
     selected
 }
 
-fn anchor<'a>(module: &'a Module, occurrence: &Occurrence<'_>) -> Option<(&'a str, usize, usize)> {
+fn anchor<'a>(module: &'a Module, occurrence: &Occurrence<'_>) -> Option<Anchor<'a>> {
     let (line, offset) = module.line(occurrence.line)?;
     let bytes = occurrence.bytes(line)?;
     Some((
@@ -230,16 +272,14 @@ impl<'a> Visitor<'a> for Declarations<'a, '_> {
         };
         if let Some((def, name)) = named {
             let evidence = self.module.evidence_id(&def.range(self.module.text()));
-            if let Some(symbol) = self.by_evidence.get(evidence.as_str()) {
-                self.index.insert(
-                    (
-                        self.module.rel.as_str(),
-                        name.start().to_usize(),
-                        name.end().to_usize(),
-                    ),
-                    *symbol,
-                );
-            }
+            self.index.insert(
+                (
+                    self.module.rel.as_str(),
+                    name.start().to_usize(),
+                    name.end().to_usize(),
+                ),
+                self.by_evidence.get(evidence.as_str()).copied(),
+            );
         }
         visitor::walk_stmt(self, stmt);
     }

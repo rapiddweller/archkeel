@@ -18,9 +18,6 @@ Correct conflicting rules or tests at their owner with a counterexample. Do not 
 
 ## Goal
 
-ArchKeel shows people and agents how a system is really built. It lets them state
-the architecture, and it checks with each change if the architecture is still true.
-
 The goal is reached when this is true for Python, Rust, TypeScript, Java, Kotlin
 and Dart, without a compiler:
 
@@ -85,7 +82,6 @@ Then record a limit and stop. If the owner does not answer, take other work.
 ## Protect the architecture
 
 This rule ranks above every functional goal, every speed goal and every green test.
-A green test never justifies a bad architecture decision.
 
 Before you change code, answer these questions in your report:
 
@@ -101,7 +97,6 @@ Before you change code, answer these questions in your report:
 - Add no wrapper, adapter, special path or fallback without a proven need.
 - Do not weaken validation, coverage, contracts or tests.
 - Do not create an artificial data structure only so that a view can show something.
-- Do not trade correctness for speed.
 
 The independent reviewer judges the architecture effect of the whole delta, not only its function.
 
@@ -147,11 +142,9 @@ For Q20, distinguish truncated results (`delivered < total` or `truncated: true`
 
 ## The principles
 
-- Write in [Simplified Technical English](CONTRIBUTING.md#write-in-simplified-technical-english), about 80 % of ASD-STE100: docs, decision records, contract rationales, commit and PR text, agent briefs and reports.
 - ArchKeel checks itself on every change. Keep the contracts like code: one truth, as simple as possible, a short rationale for each entry.
 - Read [CONTRIBUTING.md](CONTRIBUTING.md) before you change code. It owns the setup, the
   [verification policy](CONTRIBUTING.md#before-you-push), the decision-record rule and the writing standard. Reuse the base frame.
-- ArchKeel is the single point of truth for every kind of architecture drift in this repository. An architecture rule goes into the contract tree (`.archkeel.json` and its nodes), or it becomes an ArchKeel feature. The self-check enforces it. Do not add a custom test, script, ledger, remembered number or CI gate for architecture drift.
 - Keep agent plans, working specs and evidence out of the repository ([AD-282](docs/architecture/decisions/ad-282-keep-plans-and-evidence-out-of-the-repository.md)).
   A final checked story may live at `.archkeel/stories/<id>.story.json` ([AD-291](docs/architecture/decisions/ad-291-a-story-is-a-checked-view-and-the-trace-proposes-its-path.md)).
 - Read the task and the code it touches first. Then climb this ladder and stop at the first yes:
@@ -175,6 +168,20 @@ For Q20, distinguish truncated results (`delivered < total` or `truncated: true`
   language, and no own HTML parser. Use the parser and the resolver that others maintain.
   If the tool does not know something, report a gap or a known limit. Parity with a
   deleted program is no reason to keep code.
+  At the start of each task, read the five questions here.
+  For each PR that touches `src/engine/collection`, the independent reviewer answers them first,
+  with one proof for each answer. A "yes" to Q1–Q4 or a "no" to Q5 stops the merge.
+
+  - Q1. Does the code grow without replacing any of ArchKeel's own code?
+  - Q2. Does ArchKeel implement its own logic for names, types, inheritance, overloads, macros,
+    language text or run-time effects when an existing tool gives the answer?
+  - Q3. Is this the third form of the same problem?
+  - Q4. Does the change handle a case outside the PASS claim of AD-4107?
+  - Q5. Does the user gain something measurable: a correct verdict, a found definition or caller,
+    less time or memory? Pure deletion counts as "yes".
+
+  If the third review round finds another form of the same problem, the lead must stop and use an
+  existing tool, make the PR smaller, or record a known limit; no fourth round of special cases.
 - Measure first, guess never. A guess is an UNKNOWN, never a PASS. The core decides a verdict, not the agent.
 - Written dependencies, runtime choices and missing evidence are different facts. Retain all sites. Do not infer independence from a missing target.
   Replace a proven input with an opaque one: the result must not get stronger.
@@ -194,13 +201,6 @@ For Q20, distinguish truncated results (`delivered < total` or `truncated: true`
   in, and composition at one root for each launch (CLI, MCP, browser page, worker). Rank options by extensibility,
   maintainability and scalability, after correctness and simplicity. Use the idioms of each language: a typed function,
   a concrete type, an enum or a small interface owned by the caller can be the port. Keep types with their owner, not in one global module.
-  Split a file only at a responsibility seam ([AD-4](docs/architecture/decisions/ad-04-module-length-alone-does-not-justify-a-split.md)).
-- A change that can enable a PASS lists the counter-examples that it tried, and the review adds its own.
-  The full rule is in [CONTRIBUTING.md](CONTRIBUTING.md#counter-examples-for-a-pass), merge rule 1.
-- Review checks the responsibility of each new file, module and crate. It must belong to a component of the
-  contract. It must not hold a `forbidden_responsibilities` item of that component. A new import between
-  components needs a `requires` entry with a reason. The review does not accept a widened rule
-  ([CONTRIBUTING.md](CONTRIBUTING.md#a-behaviour-change-carries-its-decision)).
 - Process hygiene. Never stop a process by name (`pkill -f`, `killall`). Stop only the process that you started, by its PID.
 - Architecture first ([AD-3247](docs/architecture/decisions/ad-3247-architecture-first-workflow-and-contract-principles.md)):
   discover, initialize the contract, design in Studio or MCP, authorize, implement, verify, enforce.

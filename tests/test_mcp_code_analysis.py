@@ -416,9 +416,12 @@ def test_hook():
             query = {"symbol": seed["id"], "snapshot": search["snapshot"]}
             result = (await client.call_tool("call_paths", query)).structured_content
             tests = [row for row in result["items"] if row["symbol"]["is_test"]]
-            (good,) = tests
-            assert good["symbol"]["name"] == "tests.test_logic.test_good"
-            assert good["calls"][0]["binding"]["kind"] == "analyzer"
+            # `Hook.__getattribute__` acts at run time only. The static link names `Base.run`.
+            assert [row["symbol"]["name"] for row in tests] == [
+                "tests.test_logic.test_good",
+                "tests.test_logic.test_hook",
+            ]
+            assert all(row["calls"][0]["binding"]["kind"] == "analyzer" for row in tests)
             assert "source_only_paths" in result["gaps"]
             assert result["coverage"]["test_definitions"] == 3
 

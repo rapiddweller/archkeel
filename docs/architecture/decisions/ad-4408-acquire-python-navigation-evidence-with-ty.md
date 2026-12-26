@@ -4,8 +4,8 @@
 [AD-4407](ad-4407-evaluate-resolvers-for-code-navigation.md). The design below is historical.
 
 The platform wheel carries Pyrefly, its licence and its SBOM. The helper uses only staged
-source and runs offline. If it is missing or fails, Code reports partial call coverage and
-keeps written calls. A navigation link can name an overload or a type-only declaration.
+source and runs offline. If it is missing or fails, Code and Explorer report partial call coverage and
+keep written calls. A navigation link can name an overload or a type-only declaration.
 It does not prove which function runs.
 
 ## Boundary and inputs

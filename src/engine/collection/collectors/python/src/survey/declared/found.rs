@@ -82,12 +82,14 @@ pub(in crate::survey) struct Sites {
 struct CallSpan {
     file: String,
     callee: Option<ruff_text_size::TextRange>,
+    dead: bool,
 }
 
 pub(in crate::survey) struct CallIndex<'a> {
     pub(in crate::survey) sites: &'a Sites,
     pub(in crate::survey) by_evidence: HashMap<&'a str, &'a Record<CallFact>>,
-    pub(in crate::survey) by_callee: HashMap<(&'a str, usize, usize), &'a Record<CallFact>>,
+    /// `None` marks a recorded call in dead code: it has a record, but no link.
+    pub(in crate::survey) by_callee: HashMap<(&'a str, usize, usize), Option<&'a Record<CallFact>>>,
 }
 
 impl Sites {
@@ -103,13 +105,14 @@ impl Sites {
                 .extend(record.evidence_ids.iter().map(|id| id.as_str().to_owned()));
         }
         let callee = match call.func.as_ref() {
-            Expr::Name(name) if !dead => Some(name.range()),
-            Expr::Attribute(attr) if !dead => Some(attr.attr.range()),
+            Expr::Name(name) => Some(name.range()),
+            Expr::Attribute(attr) => Some(attr.attr.range()),
             _ => None,
         };
         self.call_spans.push(CallSpan {
             file: rel.to_owned(),
             callee,
+            dead,
         });
         self.calls.push(record);
     }
@@ -141,7 +144,7 @@ impl Sites {
                         callee.start().to_usize(),
                         callee.end().to_usize(),
                     ),
-                    call,
+                    (!span.dead).then_some(call),
                 ))
             })
             .collect();
