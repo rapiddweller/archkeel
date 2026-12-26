@@ -531,19 +531,23 @@ class Counter(Base):
         let f = frame(&request(&root)).0;
         check_rule(&f, "S8-CONFORMITY", expected);
         if expected == "FAIL" {
-            let findings = findings_of(&f, "S8-CONFORMITY");
-            assert_eq!(findings.len(), 1, "{findings:?}");
-            let detail = &f["details"]["S8-CONFORMITY"][0];
-            assert!(detail["target"].as_str().unwrap().contains("method owner"));
-            let evidence = detail["evidence"].as_array().unwrap();
-            for line in [2, 6] {
-                assert!(evidence
-                    .iter()
-                    .any(|id| { f["locations"][id.as_str().unwrap()]["line"] == line }));
-            }
+            assert_method_owner_finding(&f);
         } else {
             assert!(findings_of(&f, "S8-CONFORMITY").is_empty(), "{binding}");
         }
+    }
+}
+
+fn assert_method_owner_finding(f: &Value) {
+    let findings = findings_of(f, "S8-CONFORMITY");
+    assert_eq!(findings.len(), 1, "{findings:?}");
+    let detail = &f["details"]["S8-CONFORMITY"][0];
+    assert!(detail["target"].as_str().unwrap().contains("method owner"));
+    let evidence = detail["evidence"].as_array().unwrap();
+    for line in [2, 6] {
+        assert!(evidence
+            .iter()
+            .any(|id| f["locations"][id.as_str().unwrap()]["line"] == line));
     }
 }
 

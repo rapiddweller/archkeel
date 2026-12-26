@@ -6,7 +6,7 @@ use archkeel_contract::testing::node;
 use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::nested::BaseDeclaration;
 use archkeel_facts::vocab::{ClassKind, InheritanceKind, InventoryStatus, MethodKind, Status};
-use archkeel_facts::SymbolFact;
+use archkeel_facts::{Record, SymbolFact};
 use serde_json::json;
 
 use super::eval_tests::{attr, class_rec, method_rec, ts_eval};
@@ -100,53 +100,25 @@ fn ts_static_method_cannot_disprove_an_inherited_instance_method() {
         ),
         (Status::Unresolved, 0, Vec::new()),
     ] {
+        let base = BaseDeclaration {
+            candidate_count: count,
+            candidates_truncated: Some(false),
+            evidence_ids: vec![EvidenceId::new("EVD-FILE-api")],
+            expression: "Parent".to_owned(),
+            id: FactId::new("COUNTER-BASE"),
+            reason: None,
+            relationship_kind: InheritanceKind::Inherits,
+            status,
+            targets,
+        };
         let outcomes = ts_eval(provider.clone(), |symbols| {
-            for (id, name, kind) in [
-                ("BASE", "Base", MethodKind::Instance),
-                ("COUNTER", "Counter", MethodKind::Static),
-            ] {
-                let mut owner = class_rec(
-                    id,
-                    name,
-                    ClassKind::Class,
-                    vec![],
-                    None,
-                    InventoryStatus::Complete,
-                );
-                let mut method = method_rec(
-                    &format!("{id}-COUNT"),
-                    name,
-                    "count",
-                    kind,
-                    false,
-                    &[],
-                    Some("number"),
-                );
-                let SymbolFact::Class(class) = &mut owner.data else {
-                    panic!("expected a class");
-                };
-                let SymbolFact::Method(call) = &mut method.data else {
-                    panic!("expected a method");
-                };
-                call.lexical_parent_id = Some(owner.id.clone());
-                class.member_inventories[1]
-                    .definition_ids
-                    .push(method.id.clone());
-                if kind == MethodKind::Static {
-                    class.base_declarations.push(BaseDeclaration {
-                        candidate_count: count,
-                        candidates_truncated: Some(false),
-                        evidence_ids: vec![EvidenceId::new("EVD-FILE-api")],
-                        expression: "Parent".to_owned(),
-                        id: FactId::new("COUNTER-BASE"),
-                        reason: None,
-                        relationship_kind: InheritanceKind::Inherits,
-                        status,
-                        targets: targets.clone(),
-                    });
-                }
-                symbols.extend([owner, method]);
-            }
+            symbols.extend(
+                class_with_count("BASE", "Base", MethodKind::Instance, None).expect("base"),
+            );
+            symbols.extend(
+                class_with_count("COUNTER", "Counter", MethodKind::Static, Some(base))
+                    .expect("counter"),
+            );
         });
         let (word, reason) = verdict(&outcomes, "SIG");
         assert_eq!(word, "UNKNOWN", "{status:?}");
@@ -155,4 +127,39 @@ fn ts_static_method_cannot_disprove_an_inherited_instance_method() {
             .to_string()
             .contains("their bases are not proven"));
     }
+}
+
+fn class_with_count(
+    id: &str,
+    name: &str,
+    kind: MethodKind,
+    base: Option<BaseDeclaration>,
+) -> Option<[Record<SymbolFact>; 2]> {
+    let mut owner = class_rec(
+        id,
+        name,
+        ClassKind::Class,
+        vec![],
+        None,
+        InventoryStatus::Complete,
+    );
+    let mut method = method_rec(
+        &format!("{id}-COUNT"),
+        name,
+        "count",
+        kind,
+        false,
+        &[],
+        Some("number"),
+    );
+    let (SymbolFact::Class(class), SymbolFact::Method(call)) = (&mut owner.data, &mut method.data)
+    else {
+        return None;
+    };
+    call.lexical_parent_id = Some(owner.id.clone());
+    class.member_inventories[1]
+        .definition_ids
+        .push(method.id.clone());
+    class.base_declarations.extend(base);
+    Some([owner, method])
 }
