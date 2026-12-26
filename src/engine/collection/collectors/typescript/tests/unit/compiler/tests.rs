@@ -18,8 +18,9 @@ fn output_size_accepts_the_limit_and_refuses_more() {
     assert!(matches!(failure, CollectorFailure::Project(_)));
     assert_eq!(
         failure.to_string(),
-        "The TypeScript project in web/tsconfig.json has 67108866 bytes of index data. \
-         The limit is 67108864 bytes (64 MiB). Scan a smaller TypeScript project to see its callers."
+        "The TypeScript project web/tsconfig.json produces 64.1 MiB of index data. \
+         The limit is 64 MiB, so ArchKeel shows no callers for this project. \
+         Scan a smaller TypeScript project to see its callers."
     );
 }
 

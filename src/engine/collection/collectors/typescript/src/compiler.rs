@@ -245,7 +245,8 @@ fn encode(request: Request) -> std::result::Result<Output, CollectorFailure> {
     Ok(output)
 }
 
-const OUTPUT_LIMIT: usize = 64 << 20;
+const MIB: usize = 1 << 20;
+const OUTPUT_LIMIT: usize = 64 * MIB;
 
 struct OutputSize(usize);
 
@@ -254,12 +255,16 @@ impl OutputSize {
         if self.0 <= OUTPUT_LIMIT {
             return Ok(());
         }
+        let whole_mib = self.0 / MIB;
+        // Round up so an oversized project never displays the same size as the limit.
+        let tenths = whole_mib * 10 + (self.0 % MIB * 10).div_ceil(MIB);
         Err(CollectorFailure::Project(format!(
-            "The TypeScript project in {project} has {} bytes of index data. \
-             The limit is {OUTPUT_LIMIT} bytes ({} MiB). \
+            "The TypeScript project {project} produces {}.{} MiB of index data. \
+             The limit is {} MiB, so ArchKeel shows no callers for this project. \
              Scan a smaller TypeScript project to see its callers.",
-            self.0,
-            OUTPUT_LIMIT >> 20,
+            tenths / 10,
+            tenths % 10,
+            OUTPUT_LIMIT / MIB,
         )))
     }
 }

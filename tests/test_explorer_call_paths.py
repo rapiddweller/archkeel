@@ -402,9 +402,9 @@ def test_a_part_without_call_evidence_comes_first_and_makes_the_coverage_partial
         (json.dumps(recorded),),
     )
     limit = (
-        "web/tsconfig.json: The TypeScript project in web/tsconfig.json has 67108866 bytes of "
-        "index data. The limit is 67108864 bytes (64 MiB). Scan a smaller TypeScript project "
-        "to see its callers."
+        "web/tsconfig.json: The TypeScript project web/tsconfig.json produces 64.1 MiB of "
+        "index data. The limit is 64 MiB, so ArchKeel shows no callers for this project. "
+        "Scan a smaller TypeScript project to see its callers."
     )
     db.executemany(
         "INSERT INTO code.code_file_gap(seq,part,kind,reason,body) VALUES (?,?,?,?,'{}')",
