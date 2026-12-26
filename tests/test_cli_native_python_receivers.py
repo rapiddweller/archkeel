@@ -115,19 +115,23 @@ def test_member_access_uses_the_declared_receiver(
 
 
 @pytest.mark.parametrize(
-    "body",
-    ["return other.create_tables()", "session = other\n    return session.create_tables()"],
+    ("body", "expected"),
+    [
+        ("return other.create_tables()", "UNKNOWN"),
+        # The written type of the parameter decides, also after the assignment.
+        ("session = other\n    return session.create_tables()", "PASS"),
+    ],
 )
-def test_receiver_without_a_certain_type_stays_open(
-    release_core: Path, tmp_path: Path, body: str
+def test_a_receiver_needs_a_written_or_inferred_type(
+    release_core: Path, tmp_path: Path, body: str, expected: str
 ) -> None:
     source = (
         "from app.io.api import Session\nclass Local:\n    def create_tables(self): pass\n"
         f"def use(session: Session, other):\n    {body}\n"
     )
     result = verdict(release_core, session_project(tmp_path, source))
-    assert rows(result)["REQUIRES"] == "UNKNOWN"
-    assert last_call_undecided(result, source)
+    assert rows(result)["REQUIRES"] == expected
+    assert last_call_undecided(result, source) == (expected == "UNKNOWN")
 
 
 @pytest.mark.parametrize(
