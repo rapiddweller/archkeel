@@ -134,8 +134,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         naming,
         uncertain.then_some(prepared.manifest.as_str()),
     );
-    let wants_navigation = prepared.navigation && request.resolver.code_index;
-    let pending_navigation = (wants_navigation && !parsed.modules.is_empty())
+    let pending_navigation = (prepared.navigation && !parsed.modules.is_empty())
         .then(|| pyrefly::start(prepared, &parsed.modules));
     let (module_names, directories) = module_uses::module_names(&parsed.modules);
     let mut namespace_packages: Vec<String> = directories
@@ -387,7 +386,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     } else {
         Vec::new()
     };
-    let source_call_coverage = if !wants_navigation {
+    let source_call_coverage = if !prepared.navigation {
         CollectionState::NotRequested
     } else if read
         && !uncertain

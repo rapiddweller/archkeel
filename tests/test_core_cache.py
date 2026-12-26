@@ -35,6 +35,14 @@ def _fake_cargo(tmp_path: Path, succeed: bool = True) -> dict[str, str]:
     return {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "MAKEFLAGS": ""}
 
 
+def _packaged_resolver(tmp_path: Path) -> None:
+    """The Pyrefly executable that `make core` expects beside the core; these tests do not run it."""
+    resolver = tmp_path / "src/engine/target/release/pyrefly"
+    resolver.parent.mkdir(parents=True, exist_ok=True)
+    resolver.write_text("#!/bin/sh\nexit 1\n")
+    resolver.chmod(0o755)
+
+
 def _make_core(
     tmp_path: Path,
     env: dict[str, str],
@@ -42,7 +50,7 @@ def _make_core(
     source: str = "cache",
     require_prebuilt: str | None = None,
 ) -> subprocess.CompletedProcess:
-    (tmp_path / "src" / "engine").mkdir(parents=True, exist_ok=True)
+    _packaged_resolver(tmp_path)
     env = {
         k: v
         for k, v in env.items()
@@ -308,7 +316,7 @@ def test_make_core_defaults_to_gate_profile_and_allows_release_override(
     expected: str,
 ) -> None:
     """`make core` defaults to `gate`; explicit `release` keeps the Cargo release profile."""
-    (tmp_path / "src" / "engine").mkdir(parents=True)
+    _packaged_resolver(tmp_path)
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     cargo = bin_dir / "cargo"
