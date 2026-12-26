@@ -929,6 +929,12 @@
         "call_coverage_partial": {
           "type": "boolean"
         },
+        "call_coverage_limitations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "total": {
           "type": [
             "object",

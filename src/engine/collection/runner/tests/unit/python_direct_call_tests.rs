@@ -136,8 +136,7 @@ fn assert_saved_keeps_call(
 
 #[test]
 fn a_shop_direct_call_needs_its_binding_and_not_whole_scan_coverage() {
-    use archkeel_facts::envelope::CollectionState;
-    use archkeel_facts::{CallFact, Section};
+    use archkeel_facts::{envelope::CollectionState, CallFact, Section};
 
     #[cfg(unix)]
     super::navigation::stage_helper();
@@ -147,10 +146,11 @@ fn a_shop_direct_call_needs_its_binding_and_not_whole_scan_coverage() {
             config: "shop/archkeel.toml",
             ..crate::tests::identity(root.to_str().unwrap())
         };
+        let clock = None;
         let directories = crate::ContractFiles::directory(&identity, 1 << 26, None).unwrap();
-        LanguagePrepared::prepare(&identity, &directories, Some(1 << 26), None, true)
+        LanguagePrepared::prepare(&identity, &directories, Some(1 << 26), clock, true)
             .unwrap()
-            .collect(None, true)
+            .collect(clock, true)
             .unwrap()
     };
     let clean = scan();

@@ -16,12 +16,13 @@ use archkeel_facts::nested::{NavigationBinding, NavigationTrust};
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::{Status, Use};
 use archkeel_facts::{CallFact, FactData, Record, ReferenceFact, SymbolFact};
+use ruff_python_ast::helpers::any_over_body;
 use ruff_python_ast::visitor::{self, Visitor};
-use ruff_python_ast::Stmt;
+use ruff_python_ast::{Expr, Stmt};
 use ruff_text_size::Ranged;
 
 use self::scip::{Document, Index, Occurrence, Symbol};
-use super::declared::found::CallIndex;
+use super::declared::found::{callee_range, CallIndex};
 use crate::claims::{WrittenBindings, PYREFLY_PRODUCER};
 use crate::module::definition::Def;
 use crate::module::Module;
@@ -29,7 +30,9 @@ use crate::module::Module;
 pub(super) use run::start;
 use run::Run;
 
-type DeclarationIndex<'a> = HashMap<(&'a str, usize, usize), &'a Record<SymbolFact>>;
+type Anchor<'a> = (&'a str, usize, usize);
+/// `None` marks a written definition without a record in this scan.
+type DeclarationIndex<'a> = HashMap<Anchor<'a>, Option<&'a Record<SymbolFact>>>;
 
 /// What Pyrefly names at the site of a call or an attribute.
 #[derive(Default)]
@@ -131,13 +134,11 @@ impl Links {
 
     /// Keep what `symbol` names for a call without a declaration in FACTS.
     fn add_symbol(&mut self, site: &FactId, symbol: Symbol<'_>, module: &str, outside: bool) {
-        let name = symbol.qualified_name().filter(|_| !outside);
-        if outside || name.is_some() {
-            let foreign = !outside && symbol.module().as_deref() != Some(module);
-            let target = self.targets.entry(site.clone()).or_default();
-            target.undeclared |= !outside;
-            target.foreign |= foreign;
-            target.names.extend(name);
+        if outside {
+            self.targets.entry(site.clone()).or_default();
+        } else if let Some(name) = symbol.qualified_name() {
+            self.add(site, name, symbol.module().as_deref() != Some(module));
+            self.targets.entry(site.clone()).or_default().undeclared = true;
         }
     }
 
@@ -194,6 +195,8 @@ pub(super) fn collect<'a>(
     let declarations = declarations(modules, symbols);
     let targets = last_anchors(&documents, &declarations);
 
+    let written_calls = written_calls(modules);
+    let mut unrecorded = Vec::new();
     let external: HashSet<_> = index.external_symbols().collect();
     let attributes = calls.sites.attributes();
     let mut links = Links {
@@ -212,22 +215,36 @@ pub(super) fn collect<'a>(
         let Some(key) = anchor(module, &occurrence) else {
             continue;
         };
+        let outside = external.contains(&occurrence.symbol);
         if let Some(reference) = attributes.get(&key) {
-            let outside = external.contains(&occurrence.symbol);
             links.add_attribute(reference.fact_id(), occurrence.symbol, outside, &members);
         }
-        let Some(site) = calls.by_callee.get(&key) else {
+        if !written_calls.contains(&key) {
             continue;
-        };
-        let CallFact::Calls(call) = site.payload() else {
-            continue;
-        };
+        }
         let declarations = targets.get(&occurrence.symbol);
-        if declarations.is_none() && occurrence.symbol.is_callable() {
-            let outside = external.contains(&occurrence.symbol);
+        let site = calls.by_callee.get(&key).copied();
+        let call = site.flatten().and_then(|row| match row.payload() {
+            CallFact::Calls(call) => Some((row, call)),
+            _ => None,
+        });
+        // A null caller is a body that the inventory of this run does not hold.
+        let hidden = call.map_or(site.is_none(), |(_, call)| {
+            call.source_definition_id == Nullable::Null
+        });
+        if declarations.is_some_and(|rows| hidden || rows.iter().any(Option::is_none)) {
+            unrecorded.push((module.rel.as_str(), occurrence.line + 1, key.1));
+        }
+        let Some((site, call)) = call else {
+            continue;
+        };
+        let undeclared = declarations.map_or(occurrence.symbol.is_callable(), |rows| {
+            rows.iter().any(Option::is_none)
+        });
+        if undeclared {
             links.add_symbol(site.fact_id(), occurrence.symbol, &module.name, outside);
         }
-        for declaration in declarations.into_iter().flatten() {
+        for declaration in declarations.into_iter().flatten().flatten() {
             let fields = declaration.payload().fields();
             let (Some(target), Some(target_module), Some(at), Some(from)) = (
                 fields.qualified_name,
@@ -250,8 +267,7 @@ pub(super) fn collect<'a>(
                 target.to_owned(),
                 target_module != module.name,
             );
-            // A null caller is a body that the inventory of this run does not hold.
-            if call.source_definition_id == Nullable::Null {
+            if hidden {
                 continue;
             }
             links.candidates.push(SourceCallCandidate {
@@ -271,6 +287,14 @@ pub(super) fn collect<'a>(
         }
     }
     links.sort();
+    unrecorded.sort_unstable();
+    unrecorded.dedup();
+    if let Some((file, line, _)) = unrecorded.first() {
+        limits.push(format!(
+            "{file}:{line}: the call or its definition has no record in this scan; {} such calls have no link",
+            unrecorded.len()
+        ));
+    }
     limits.sort_unstable();
     limits.dedup();
     links
@@ -294,10 +318,26 @@ fn member_names<'a>(symbols: impl Iterator<Item = &'a Record<SymbolFact>>) -> Ha
     names
 }
 
+fn written_calls(modules: &[Module]) -> HashSet<Anchor<'_>> {
+    let mut found = HashSet::new();
+    for module in modules {
+        any_over_body(&module.tree.body, |expr| {
+            if let Expr::Call(call) = expr {
+                found.extend(callee_range(call).map(|callee| {
+                    let (start, end) = (callee.start().to_usize(), callee.end().to_usize());
+                    (module.rel.as_str(), start, end)
+                }));
+            }
+            false
+        });
+    }
+    found
+}
+
 fn last_anchors<'index, 'source>(
     documents: &[(&'source Module, Document<'index>)],
     declarations: &DeclarationIndex<'source>,
-) -> HashMap<Symbol<'index>, Vec<&'source Record<SymbolFact>>> {
+) -> HashMap<Symbol<'index>, Vec<Option<&'source Record<SymbolFact>>>> {
     let mut targets: HashMap<_, Vec<_>> = HashMap::new();
     let mut last = HashMap::new();
     for (module, doc) in documents {
@@ -308,7 +348,7 @@ fn last_anchors<'index, 'source>(
             let Some(&declaration) = declarations.get(&key) else {
                 continue;
             };
-            let name = declaration.payload().fields().qualified_name;
+            let name = declaration.and_then(|row| row.payload().fields().qualified_name);
             // Pyrefly marks later declarations of the same symbol as references.
             let selected = last
                 .entry((occurrence.symbol, name))
@@ -367,7 +407,7 @@ fn selected_documents<'index, 'source>(
     selected
 }
 
-fn anchor<'a>(module: &'a Module, occurrence: &Occurrence<'_>) -> Option<(&'a str, usize, usize)> {
+fn anchor<'a>(module: &'a Module, occurrence: &Occurrence<'_>) -> Option<Anchor<'a>> {
     let (line, offset) = module.line(occurrence.line)?;
     let bytes = occurrence.bytes(line)?;
     Some((
@@ -416,16 +456,14 @@ impl<'a> Visitor<'a> for Declarations<'a, '_> {
         };
         if let Some((def, name)) = named {
             let evidence = self.module.evidence_id(&def.range(self.module.text()));
-            if let Some(symbol) = self.by_evidence.get(evidence.as_str()) {
-                self.index.insert(
-                    (
-                        self.module.rel.as_str(),
-                        name.start().to_usize(),
-                        name.end().to_usize(),
-                    ),
-                    *symbol,
-                );
-            }
+            self.index.insert(
+                (
+                    self.module.rel.as_str(),
+                    name.start().to_usize(),
+                    name.end().to_usize(),
+                ),
+                self.by_evidence.get(evidence.as_str()).copied(),
+            );
         }
         visitor::walk_stmt(self, stmt);
     }

@@ -75,6 +75,7 @@ pub(in crate::survey) struct Sites {
 struct CallSpan {
     file: String,
     callee: Option<TextRange>,
+    dead: bool,
 }
 
 /// Records by the file and the byte range of a name.
@@ -83,7 +84,8 @@ type SpanIndex<'a, D> = HashMap<(&'a str, usize, usize), &'a Record<D>>;
 pub(in crate::survey) struct CallIndex<'a> {
     pub(in crate::survey) sites: &'a Sites,
     pub(in crate::survey) by_evidence: HashMap<&'a str, &'a Record<CallFact>>,
-    pub(in crate::survey) by_callee: SpanIndex<'a, CallFact>,
+    /// `None` marks a recorded call in dead code: it has a record, but no link.
+    pub(in crate::survey) by_callee: HashMap<(&'a str, usize, usize), Option<&'a Record<CallFact>>>,
 }
 
 pub(super) fn written_name(call: &ExprCall) -> Option<String> {
@@ -94,7 +96,7 @@ pub(super) fn written_name(call: &ExprCall) -> Option<String> {
     }
 }
 
-pub(super) fn callee_range(call: &ExprCall) -> Option<TextRange> {
+pub(in crate::survey) fn callee_range(call: &ExprCall) -> Option<TextRange> {
     match call.func.as_ref() {
         Expr::Name(name) => Some(name.range()),
         Expr::Attribute(attr) => Some(attr.attr.range()),
@@ -114,13 +116,13 @@ impl Sites {
             self.dead
                 .extend(record.evidence_ids.iter().map(|id| id.as_str().to_owned()));
         }
-        let callee = (!dead).then(|| callee_range(call)).flatten();
         if let CallFact::Calls(call) = &mut record.data {
             call.source_file = Some(rel.to_owned());
         }
         self.call_spans.push(CallSpan {
             file: rel.to_owned(),
-            callee,
+            callee: callee_range(call),
+            dead,
         });
         self.calls.push(record);
     }
@@ -152,7 +154,7 @@ impl Sites {
         self.launches.extend(more.launches);
     }
 
-    pub(super) fn callee_ranges(&self) -> impl Iterator<Item = TextRange> + '_ {
+    pub(in crate::survey) fn callee_ranges(&self) -> impl Iterator<Item = TextRange> + '_ {
         self.call_spans.iter().filter_map(|span| span.callee)
     }
 
@@ -189,7 +191,7 @@ impl Sites {
                         callee.start().to_usize(),
                         callee.end().to_usize(),
                     ),
-                    call,
+                    (!span.dead).then_some(call),
                 ))
             })
             .collect();
