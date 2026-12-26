@@ -6,6 +6,7 @@
 import json
 import os
 import sqlite3
+import sys
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, wait
@@ -18,6 +19,7 @@ from mcp_support import python_project
 
 from archkeel.exchange import native_scan
 from archkeel.exchange.core_binding import ProjectRoot
+from archkeel.exchange.core_json import CoreError
 from archkeel.explorer.code import first_answer, impact, operations
 from archkeel.explorer.code.operations import open_code_tools
 from archkeel.explorer.publish import current_store as identity
@@ -296,6 +298,47 @@ def test_a_failed_build_makes_the_next_search_wait_and_build(
         found = api.code_search("calculate")
         assert found["index_state"] == "complete" and found["snapshot"]
         assert api.index_state() == {"state": "complete", "error": None}
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX reports signal deaths as negative exit codes")
+def test_killed_code_build_reports_recovery_and_keeps_retry(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = open_project(tmp_path, monkeypatch)
+    killed = tmp_path / "killed-core"
+    killed.write_text(
+        f"#!{sys.executable}\nimport os, signal\nos.kill(os.getpid(), signal.SIGKILL)\n"
+    )
+    killed.chmod(0o755)
+    attempts: list[int] = []
+
+    def fail(self: impact._CodeAnalysis, check: identity.InputCheck) -> None:
+        attempts.append(1)
+        stdout, code = native_scan.exchange(str(killed), "scan", b"{}")
+        identity._receipt(stdout, code, "scan --store")
+
+    monkeypatch.setattr(impact._CodeAnalysis, "_publish_ahead", fail)
+    with ExitStack() as lease:
+        api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
+        assert api.code_search("calculate")["items"]
+        until(lambda: api.index_state()["state"] == "failed")
+        error = api.index_state()["error"]
+        assert error is not None
+        assert "operating system stopped the core (signal 9)" in error
+        assert "Too little free memory is a common cause" in error
+        assert "Close other programs or use a machine with more memory" in error
+        assert "ask again" in error and "fewer folders with `roots`" in error
+        assert "Definitions already returned remain available" in error
+        assert api.code_search("calculate", scope="calls")["index_state"] == "complete"
+        assert api.code_search("calculate")["index_state"] == "complete"
+        assert attempts == [1]
+
+
+@pytest.mark.parametrize("code", [-15, 9, 137])
+def test_other_core_exits_do_not_claim_signal_9_or_memory(code: int) -> None:
+    with pytest.raises(CoreError, match=rf"scan --store failed \({code}\)") as raised:
+        identity._receipt(b"", code, "scan --store")
+    assert "memory" not in str(raised.value)
 
 
 def test_a_search_after_a_failed_build_reports_its_own_error_and_starts_no_build(
