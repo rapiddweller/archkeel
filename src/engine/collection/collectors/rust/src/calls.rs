@@ -44,9 +44,7 @@ impl Builder {
             let open_name = |call: &'_ Call| match &call.syntax {
                 CallSyntax::Function => names.alias_call_name(call).map(str::to_owned),
                 CallSyntax::Method(_) => Some(call.expression.clone()),
-                CallSyntax::Macro(name) => {
-                    name.clone().filter(|name| macros.contains(name.as_str()))
-                }
+                CallSyntax::Macro(name) => name.clone().filter(|n| macros.contains(n.as_str())),
             };
             for call in module.scan.call_sites() {
                 let found = names.resolve(call);
@@ -54,13 +52,16 @@ impl Builder {
                 self.call(&names, call, &found, open);
             }
             // A macro can drop these tokens: only a name of the workspace is evidence.
+            let known = |name: &String| {
+                [&functions, &macros]
+                    .iter()
+                    .any(|all| all.contains(name.as_str()))
+            };
             for call in &module.scan.calls.in_macros {
-                let open = open_name(call).filter(|name| {
-                    functions.contains(name.as_str()) || macros.contains(name.as_str())
-                });
-                if open.is_some() {
-                    self.call(&names, call, &names.resolve(call), open);
-                }
+                let Some(open) = open_name(call).filter(known) else {
+                    continue;
+                };
+                self.call(&names, call, &names.resolve(call), Some(open));
             }
         }
         self.calls.sort_by(|a, b| a.fact_id().cmp(b.fact_id()));

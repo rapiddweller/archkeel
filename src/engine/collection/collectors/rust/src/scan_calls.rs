@@ -139,9 +139,7 @@ impl Reader<'_, '_> {
             .then_some("The call is in a nested callable or item");
         for site in &body.sites {
             let self_method = inherent.and_then(|(ty, source, kind, item)| {
-                let CallSyntax::Method(Some(arity)) = site.syntax else {
-                    return None;
-                };
+                let arity = site.self_arity()?;
                 let target = same_receiver(item, &site.expression, kind, arity)?;
                 Some(SelfMethod {
                     type_name: ty.to_owned(),
@@ -253,6 +251,13 @@ struct Written {
 }
 
 impl Written {
+    /// The number of arguments of a method call on `self`.
+    fn self_arity(&self) -> Option<usize> {
+        match self.syntax {
+            CallSyntax::Method(arity) => arity,
+            CallSyntax::Function | CallSyntax::Macro(_) => None,
+        }
+    }
     fn locations(&self, lines: &[&str]) -> (Site, Option<Site>) {
         let mut anchor = Site::preview(lines, self.span);
         let callee = self

@@ -162,10 +162,9 @@ fn a_function_does_not_hide_a_module_in_a_use_path() {
 
 #[test]
 fn competing_module_bindings_stay_unknown_and_an_expansion_hides_no_module() {
-    for text in ["mod c;\nfn c() {}\n#[cfg(feature = \"choice\")] use crate::b as c;\nuse c::g;"] {
-        let found = run("src/a.rs", text, "ns.app.a", "c::g");
-        assert!(matches!(found, Outcome::Unknown(_)), "{found:?}");
-    }
+    let text = "mod c;\nfn c() {}\n#[cfg(feature = \"choice\")] use crate::b as c;\nuse c::g;";
+    let found = run("src/a.rs", text, "ns.app.a", "c::g");
+    assert!(matches!(found, Outcome::Unknown(_)), "{found:?}");
     for text in [
         "mod c;\nfn c() {}\nunknown!();\nuse c::g;",
         "mod c;\n#[unknown] fn c() {}\nuse c::g;",

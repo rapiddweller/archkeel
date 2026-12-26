@@ -59,16 +59,13 @@ impl Builder {
                 self.unreadable(module, reference, reason);
                 None
             }
-            Outcome::Edge(mut edge) => {
-                if matches!(reference.via, Via::Path) && index.module_or_item(&edge).is_some() {
-                    if let Some((parent, name)) = edge.lexical.rsplit_once('.') {
-                        if let Some(file) = index.file_of(parent) {
-                            edge.module = file.to_owned();
-                            edge.symbol = Some(name.to_owned());
-                            edge.lexical = parent.to_owned();
-                        }
-                    }
-                }
+            Outcome::Edge(edge) => {
+                let item =
+                    matches!(reference.via, Via::Path) && index.module_or_item(&edge).is_some();
+                let edge = item
+                    .then(|| index.item_of_parent(&edge))
+                    .flatten()
+                    .unwrap_or(edge);
                 self.module_import(index, module, reference, &edge, false);
                 None
             }

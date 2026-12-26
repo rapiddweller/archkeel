@@ -146,12 +146,18 @@ impl Visitor<'_> {
             attributes::attribute_strings(&mut self.walker, list.tokens.clone(), span);
         }
         if let (Meta::NameValue(pair), false) = (&attr.meta, lint) {
-            if let Expr::Lit(value) = &pair.value {
-                if let (syn::Lit::Str(text), Some(key)) = (&value.lit, names.last()) {
+            match (&pair.value, names.last()) {
+                (
+                    Expr::Lit(syn::ExprLit {
+                        lit: syn::Lit::Str(text),
+                        ..
+                    }),
+                    Some(key),
+                ) => {
                     attributes::attribute_value(&mut self.walker, key, text);
                 }
-            } else {
-                self.visit_expr(&pair.value);
+                (Expr::Lit(_), _) => {}
+                (value, _) => self.visit_expr(value),
             }
         }
     }

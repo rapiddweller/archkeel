@@ -32,15 +32,15 @@ fn an_associated_call_through_an_alias_keeps_its_open_name() {
         ],
         false,
     );
-    let [record] = collected.calls.as_slice() else {
-        panic!("expected one written call");
-    };
-    let CallFact::Calls(call) = record.payload() else {
-        panic!("expected a call fact");
-    };
-    assert_eq!(call.expression, "crate::facade::ClientAlias::send");
-    assert_eq!(call.open_name.as_deref(), Some("send"));
-    assert_eq!(call.status, Status::Unresolved);
+    assert_eq!(collected.calls.len(), 1);
+    let fact = collected.calls[0].payload();
+    assert!(
+        matches!(fact, CallFact::Calls(call)
+            if call.expression == "crate::facade::ClientAlias::send"
+                && call.open_name.as_deref() == Some("send")
+                && call.status == Status::Unresolved),
+        "{fact:?}"
+    );
 }
 
 #[test]

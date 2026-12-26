@@ -8,6 +8,7 @@
 use serde_json::json;
 
 use super::*;
+use crate::type_reach::RefusalCause;
 
 fn gap(fact: GapFact, evidence: Option<&str>, module: &str) -> serde_json::Value {
     let record = Record::unknown(FactId::new("UNKNOWN-1"), "why", evidence, module, fact);

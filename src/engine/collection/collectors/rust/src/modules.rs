@@ -59,6 +59,16 @@ impl<'a> Index<'a> {
             )
         })
     }
+    /// The item with the name of the module `edge`, in its parent module.
+    pub(crate) fn item_of_parent(&self, edge: &Edge) -> Option<Edge> {
+        let (parent, name) = edge.lexical.rsplit_once('.')?;
+        Some(Edge {
+            module: self.file_of(parent)?.to_owned(),
+            lexical: parent.to_owned(),
+            symbol: Some(name.to_owned()),
+            level: edge.level,
+        })
+    }
     /// What the path of `reference`, written in `frame`, names.
     pub(crate) fn resolve(&self, frame: &Frame<'_>, reference: &Reference) -> Outcome {
         self.resolve_from(frame, reference, Reach::Import(frame.module.crate_index))

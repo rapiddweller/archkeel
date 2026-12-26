@@ -361,9 +361,10 @@ fn glob_and_multihop_super_respect_external_vs_local_without_infinite_loops() {
             "use super::*;\nfn f() {\n    let _ = Thing::new();\n}\n",
         ),
     ];
+    // `pub use inner::Thing;` is an item re-export: the glob names the parent module.
     assert!(matches!(
         resolve_path(&glob_local, "ns.app.child", "Thing::new"),
-        Outcome::Edge(edge) if edge.module == "ns.app.inner" && edge.symbol.as_deref() == Some("Thing")
+        Outcome::Edge(edge) if edge.module == "ns.app" && edge.symbol.as_deref() == Some("Thing")
     ));
 
     // Cyclic use chain terminates with `Unknown` (no infinite loop)
@@ -418,8 +419,10 @@ fn missing_conditional_and_shadowed_super_targets_stay_non_passing() {
         resolve_path(&root_super, "ns.app", "super::Missing"),
         Outcome::Unknown(_)
     ));
+}
 
-    // A `cfg` on a `use` of the parent keeps the written import: the same edges as without it.
+#[test]
+fn a_cfg_on_a_use_of_the_parent_keeps_the_written_import() {
     let parent = |gate: &str| {
         let lib = format!("mod child;\n{gate}use std::time::Duration;\n");
         let files = [

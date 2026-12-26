@@ -419,12 +419,8 @@ fn two_imports_of_one_name_give_an_edge_to_each_target() {
     }
 }
 
-/// A module that the path writes is a direct use. A module that only a re-export passes through is
-/// none (owner, 26 December 2026). The end of a re-exported module path stays an edge (AD-772).
-#[test]
-fn a_path_names_the_module_that_it_writes_and_no_module_between_reexports() {
-    let files = |a: &'static str| {
-        [
+fn reexporting(a: &'static str) -> [(&'static str, &'static str); 12] {
+    [
             (
                 "crates/Cargo.toml",
                 "[workspace]\nmembers = [\"app\", \"base\"]\n",
@@ -467,8 +463,13 @@ fn a_path_names_the_module_that_it_writes_and_no_module_between_reexports() {
                 "crates/base/src/hidden.rs",
                 "pub struct Thing;\npub fn own() {}\n",
             ),
-        ]
-    };
+    ]
+}
+
+/// A module that the path writes is a direct use. A module that only a re-export passes through is
+/// none (owner, 26 December 2026). The end of a re-exported module path stays an edge (AD-772).
+#[test]
+fn a_path_names_the_module_that_it_writes_and_no_module_between_reexports() {
     const FACADE: &[&str] = &["ns.app.facade"];
     const BASE: &[&str] = &["ns.base.facade"];
     for (a, expected) in [
@@ -529,7 +530,7 @@ fn a_path_names_the_module_that_it_writes_and_no_module_between_reexports() {
         ),
         ("fn f() { crate::outer::inner::f() }\n", &["ns.app.outer"]),
     ] {
-        let mut targets: Vec<_> = run(&files(a), false)
+        let mut targets: Vec<_> = run(&reexporting(a), false)
             .imports
             .iter()
             .map(|record| record.payload().data())

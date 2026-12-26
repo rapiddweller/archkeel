@@ -374,11 +374,12 @@ impl Builder {
             }
         }
         for module in modules {
-            for call in &module.scan.module_calls {
+            let publishes = |call: &&crate::scan::MacroCall| {
                 let name = call.name.as_str();
-                if public.contains(name) || (call.writes_pub && names.contains(name)) {
-                    self.macro_publication(module, call);
-                }
+                public.contains(name) || (call.writes_pub && names.contains(name))
+            };
+            for call in module.scan.module_calls.iter().filter(publishes) {
+                self.macro_publication(module, call);
             }
         }
     }
