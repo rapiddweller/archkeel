@@ -83,6 +83,9 @@ pub(super) enum Unresolved {
     TargetNotIndexed,
     /// The callee symbol has several indexed declarations.
     AmbiguousTarget,
+    /// The call runs at file level or in a class body. A compiler link needs a function or a method
+    /// as its caller.
+    OutsideFunction,
 }
 
 impl Unresolved {
@@ -98,13 +101,17 @@ impl Unresolved {
             Self::ConstructorMismatch => "the construct call selects no constructor of the class",
             Self::TargetNotIndexed => "the declaration is not in the index",
             Self::AmbiguousTarget => "the callee symbol has several indexed declarations",
+            Self::OutsideFunction => {
+                "the call runs outside every function and method, so it has no compiler link"
+            }
         }
     }
 }
 
 #[derive(Serialize)]
 pub(super) struct Call {
-    pub(super) caller: Place,
+    /// Absent when the file runs the call as it loads.
+    pub(super) caller: Option<Place>,
     pub(super) target: Option<Place>,
     /// Why the compiler gave no unique target. Present exactly when `target` is absent.
     #[serde(skip_serializing_if = "Option::is_none")]

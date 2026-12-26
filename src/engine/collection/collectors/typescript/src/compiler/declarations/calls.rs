@@ -11,16 +11,23 @@ use tsrs_checker::{Checker, TypeFlags};
 use tsrs_core::P;
 use tsrs_scanner::get_token_pos_of_node;
 
-use super::model::{Call, Citation, Declaration, Unresolved};
+use super::model::{Call, Citation, Declaration, Record, Unresolved};
 use super::session::{inline_function, is_const, unalias};
 use crate::compiler::inputs::Result;
 use crate::compiler::location::{Place, place, place_at, text};
 use crate::compiler::project::Project;
 
+/// The code that runs a call: the file when it loads, or a recorded definition.
+#[derive(Clone, Copy)]
+pub(super) enum Caller {
+    File,
+    Definition(usize),
+}
+
 pub(super) struct Pending {
     pub(super) source: P<SourceFile>,
     pub(super) node: P<Node>,
-    pub(super) caller: usize,
+    pub(super) caller: Caller,
 }
 
 pub(super) fn collect(
@@ -39,11 +46,22 @@ pub(super) fn collect(
             if project.context.is_canceled() {
                 return Err("TypeScript call collection timed out".into());
             }
-            let Some(Citation::Span(caller)) = symbols.get(site.caller).map(|row| &row.declaration)
-            else {
-                return Err("TypeScript call has no caller location".into());
+            // Admission links a compiler target only between functions and methods.
+            let (caller, linked) = match site.caller {
+                Caller::File => (None, false),
+                Caller::Definition(row) => match symbols.get(row) {
+                    Some(Declaration {
+                        declaration: Citation::Span(caller),
+                        record,
+                        ..
+                    }) => (
+                        Some(caller.clone()),
+                        matches!(record, Record::Function(_) | Record::Method(_)),
+                    ),
+                    _ => return Err("TypeScript call has no caller location".into()),
+                },
             };
-            calls.push(collect_site(&mut checker, anchors, site, caller.clone())?);
+            calls.push(collect_site(&mut checker, anchors, site, caller, linked)?);
         }
     }
     Ok(())
@@ -53,7 +71,8 @@ fn collect_site(
     checker: &mut Checker,
     anchors: &HashMap<P<Node>, Place>,
     pending: &Pending,
-    caller: Place,
+    caller: Option<Place>,
+    linked: bool,
 ) -> Result<Call> {
     let node = pending.node;
     let expression = node
@@ -88,6 +107,7 @@ fn collect_site(
         Err(cause) => Err(cause),
     };
     let (target, unresolved) = match outcome {
+        Ok(_) if !linked => (None, Some(Unresolved::OutsideFunction)),
         Ok(place) => (Some(place), None),
         Err(cause) => (None, Some(cause)),
     };
