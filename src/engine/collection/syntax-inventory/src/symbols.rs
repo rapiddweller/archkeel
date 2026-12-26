@@ -30,7 +30,7 @@ pub(super) struct Inventory {
     pub(super) links: Vec<SourceCallCandidate>,
     /// The written calls, until the call resolver has read every file.
     pub(super) pending: Vec<Pending>,
-    /// The published functions, methods and constructors by the place of their name.
+    /// The published declarations by the place of their name.
     pub(super) callables: BTreeMap<Place, Callable>,
     pub(super) gaps: Vec<Record<GapFact>>,
     /// The declaration gaps so far. Parser recovery can repeat one at the same place.
@@ -233,7 +233,8 @@ impl Inventory {
             published.insert(offset, (identity(path, offset), qualified.clone()));
             if let Declaration::Class { .. } = &site {
                 names.types.insert(name.to_owned());
-            } else if self.calls.is_some() {
+            }
+            if self.calls.is_some() {
                 let callable = Callable {
                     id: identity(path, offset),
                     module: module.to_owned(),

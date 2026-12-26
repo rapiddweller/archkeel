@@ -150,6 +150,7 @@ each call open that needs the type of an expression. An existing tool answers th
 - A JDK gives the types of library calls. `JAVA_HOME` selects it, else the newest JDK of the known
   folders. The version, the image path and its size are part of the code key, so the index of
   another JDK is never used.
+- A class without a written constructor stands for its implicit one: `new X()` links to `X`.
 - Without a JDK, a call of a method with other methods of the same name in its class is a
   candidate. The reason of the call says so, and the coverage says what to do.
 
@@ -158,7 +159,7 @@ caller pairs without a JVM at scan time.
 
 **Limits.**
 
-- A target that is a record accessor, an implicit constructor or a member of a local or anonymous
+- A target that is a record accessor, or a member of an enum constant, a local or an anonymous
   class has no published definition. The call stays open with that reason.
 - A target in another scan part stays open.
 - The dependencies between modules are not read. If two modules declare the same type name, a link

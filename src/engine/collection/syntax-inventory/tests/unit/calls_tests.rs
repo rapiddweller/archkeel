@@ -109,21 +109,22 @@ fn answer(path: &str, end: usize, target: Option<(&str, usize)>) -> (Place, Call
 }
 
 #[test]
-fn an_answer_links_only_an_exact_place_to_a_callable_of_the_part() {
+fn an_answer_links_only_an_exact_place_to_a_declaration_of_the_part() {
     let answers = vec![
         answer("a/A.java", 7, Some(("a/A.java", 2))),
         answer("a/A.java", 11, None),
-        // A class, another part, and a call place that no parser reported.
+        // The class stands for its implicit constructor.
         answer("b/A.java", 7, Some(("b/A.java", 0))),
+        // Another part, and a call place that no parser reported.
         answer("b/A.java", 11, Some(("a/A.java", 2))),
         answer("b/A.java", 6, Some(("b/A.java", 2))),
     ];
-    let unpublished = "the target is no published method or constructor of this part";
+    let unpublished = "the target is no published declaration of this part";
     assert_eq!(
         parts(Some(answers), true),
         [
             ("x.f -> a.A.A.m | found, open".to_owned(), 1),
-            (format!(" | {unpublished}, {unpublished}"), 1),
+            (format!("x.f -> b.A.A | found, {unpublished}"), 1),
         ]
     );
 }

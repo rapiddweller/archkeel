@@ -39,7 +39,7 @@ pub struct CallAnswer {
 
 const NO_RESOLVER: &str = "no call resolver ran";
 const NO_ANSWER: &str = "the call resolver gave no answer";
-const UNPUBLISHED: &str = "the target is no published method or constructor of this part";
+const UNPUBLISHED: &str = "the target is no published declaration of this part";
 
 /// A written call, kept until the resolver has read every file.
 pub(super) struct Pending {
@@ -54,7 +54,7 @@ pub(super) struct Pending {
     pub(super) caller: Option<(FactId, String)>,
 }
 
-/// A published method or constructor that a call can name.
+/// A published declaration that a call can name. A class stands for its implicit constructor.
 pub(super) struct Callable {
     pub(super) id: FactId,
     pub(super) module: String,

@@ -51,6 +51,7 @@ fn each_written_form_names_its_declaration() {
           void own() { inherited(); this.own(); field.inherited(); }\n\
           void chain() { new q.S().self().self(); var s = field; s.self(); }\n\
           void outside() { \"x\".trim(); new A() { void in() { own(); } }; missing(); }\n\
+          Object bare() { return new q.T(); }\n\
         }\n";
     let s = "package q;\n\
         public class S {\n\
@@ -58,7 +59,8 @@ fn each_written_form_names_its_declaration() {
           public void inherited() {}\n\
           public S self() { return this; }\n\
         }\n";
-    let files = [("A.java", a), ("S.java", s)];
+    let t = "package q;\npublic class T {}\n";
+    let files = [("A.java", a), ("S.java", s), ("T.java", t)];
     assert_eq!(
         links(&files, None),
         [
@@ -76,6 +78,8 @@ fn each_written_form_names_its_declaration() {
             format!("8 A -> A.java 3 {CANDIDATE}"),
             "8 own -> A.java 6".to_owned(),
             "8 missing -> java-analyzer names no target".to_owned(),
+            // The class stands for its implicit constructor.
+            "9 T -> T.java 2".to_owned(),
         ]
     );
 }
