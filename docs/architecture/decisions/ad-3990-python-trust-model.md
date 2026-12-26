@@ -30,6 +30,11 @@ results or implicit operator dispatch. Some checks catch specific forms.
 An undetected modification can invalidate a verdict. Do not infer runtime
 integrity from the absence of a hold.
 
+**Amendment, December 2026 (AD-4112).** The member check of `complete_requires` does not use this
+withholding. The type checker names the class of the value, and the grant decides. A write such as
+`Mapping.get = other` therefore does not change the result of a member read. The other checks
+withhold the proof as before.
+
 For project objects, apply the integrity assumption only within the scope
 of an approved group or premise (#2718). Otherwise, the project rules
 still require their usual evidence. The profile grants no project approval.
