@@ -189,6 +189,8 @@ def test_an_unreadable_typescript_source_refuses_without_a_verdict(
 @pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="needs a file that cannot be read")
 def test_typescript_reports_an_unreadable_gitignore(release_core: Path, tmp_path: Path) -> None:
     root = project(tmp_path, TYPESCRIPT, {"src/a/.gitignore": "!extra.ts\n"})
+    # Git can skip the ignore file when it finds only tracked files in the directory.
+    (root / "src/a/extra.ts").write_text("export const extra = 1;\n")
     assert rows(verdict(release_core, root))["A-NO-B"] == "PASS"
     ignore = root / "src/a/.gitignore"
     ignore.chmod(0)
