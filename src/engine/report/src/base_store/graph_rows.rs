@@ -131,21 +131,13 @@ fn push_unassigned_modules(
             }
             let path = text_or(file.get("path"), "");
             let (fields, source_loc_id) = file_fields(&key, &path, measures, lines, index)?;
-            let mut body: Map<String, Value> = fields.into_iter().collect();
-            body.insert("path".to_owned(), Value::String(path));
-            if let Some(lang) = part_obj.get("language") {
-                body.insert("language".to_owned(), lang.clone());
-            }
-            body.insert("ownership".to_owned(), Value::String("unknown".to_owned()));
-            if let Some(p) = &scope {
-                body.insert("part".to_owned(), Value::String(p.clone()));
-            }
-            if let Some(fid) = file.get("id") {
-                body.insert("fact_id".to_owned(), fid.clone());
-            }
-            if let Some(ev) = file.get("evidence_id") {
-                body.insert("evidence_id".to_owned(), ev.clone());
-            }
+            let body = unassigned_module_body(
+                fields,
+                path,
+                part_obj.get("language"),
+                scope.as_deref(),
+                file,
+            );
             ctx.module_fact_ids
                 .insert(key.clone(), opt_text(file.get("id")));
             push_element(
@@ -161,6 +153,31 @@ fn push_unassigned_modules(
         }
     }
     Ok(())
+}
+
+pub(crate) fn unassigned_module_body(
+    fields: Vec<(String, Value)>,
+    path: String,
+    language: Option<&Value>,
+    scope: Option<&str>,
+    file: &Map<String, Value>,
+) -> Map<String, Value> {
+    let mut body: Map<String, Value> = fields.into_iter().collect();
+    body.insert("path".to_owned(), Value::String(path));
+    if let Some(lang) = language {
+        body.insert("language".to_owned(), lang.clone());
+    }
+    body.insert("ownership".to_owned(), Value::String("unknown".to_owned()));
+    if let Some(part) = scope {
+        body.insert("part".to_owned(), Value::String(part.to_owned()));
+    }
+    if let Some(id) = file.get("id") {
+        body.insert("fact_id".to_owned(), id.clone());
+    }
+    if let Some(evidence) = file.get("evidence_id") {
+        body.insert("evidence_id".to_owned(), evidence.clone());
+    }
+    body
 }
 
 fn collect_component_rollups(

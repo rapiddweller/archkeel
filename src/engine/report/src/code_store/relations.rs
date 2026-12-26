@@ -16,7 +16,7 @@ use super::types::{CodePartInput, CodeStoreContext, PartInventoryCounts};
 use crate::base_store::location_index::{array_objs, opt_text, LocationIndex};
 use crate::base_store::metrics::BuiltGraphContext;
 use crate::base_store::relation_body::{build_relation_with_evidence, SectionKind};
-use crate::base_store::relation_records::build_source_call_rows;
+use crate::base_store::relation_records::{build_source_call_rows, import_row};
 use crate::base_store::relation_rows::{
     compute_relation_key, is_known_resolution, published_kind, relation_key, resolve_endpoints,
     DomainKind, ImportCoverage,
@@ -278,7 +278,11 @@ fn project_imports_delta(
     for part_obj in array_objs(topology.get("explorer")) {
         let scope = opt_text(part_obj.get("part"));
         for imp in array_objs(part_obj.get("imports")) {
-            let row = build_import_row(imp, scope.as_ref(), state.locations);
+            let row = import_row(
+                imp,
+                scope.clone().map(Value::String),
+                fact_locations(imp, state.locations),
+            );
             let relation_kind = published_kind(RelationKind::ImportSite, &row);
             let raw_source = opt_text(row.get("source"));
             let raw_target = opt_text(row.get("target"));
@@ -347,37 +351,6 @@ fn project_imports_delta(
         }
     }
     Ok(imports)
-}
-
-fn build_import_row(
-    imp: &Map<String, Value>,
-    scope: Option<&String>,
-    locations: &Map<String, Value>,
-) -> Map<String, Value> {
-    let mut row = Map::new();
-    for (k, v) in imp {
-        row.insert(k.clone(), v.clone());
-    }
-    row.insert(
-        "fact_id".to_owned(),
-        imp.get("id").cloned().unwrap_or(Value::Null),
-    );
-    if let Some(p) = scope {
-        row.insert("part".to_owned(), Value::String(p.clone()));
-    }
-    row.insert(
-        "source".to_owned(),
-        imp.get("source_module").cloned().unwrap_or(Value::Null),
-    );
-    row.insert(
-        "target".to_owned(),
-        imp.get("target_module").cloned().unwrap_or(Value::Null),
-    );
-    row.insert(
-        "evidence".to_owned(),
-        Value::Array(fact_locations(imp, locations)),
-    );
-    row
 }
 
 fn first_row_evidence_path(row: &Map<String, Value>) -> Option<String> {

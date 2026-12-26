@@ -12,7 +12,7 @@ use serde_json::{Map, Value};
 mod coverage_rows;
 mod finding_owners;
 mod finding_rows;
-mod graph_rows;
+pub(super) mod graph_rows;
 pub(crate) mod location_index;
 pub(crate) mod metrics;
 mod origin_sites;
