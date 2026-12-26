@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 use proc_macro2::{Group, TokenStream, TokenTree};
 
 use crate::macro_public::{head, item_start, public_item, type_name, Arm, Items};
-use crate::tokens::{called, holds_word, is_punct, plain, writes_use, MAX_DEPTH};
+use crate::tokens::{called, is_punct, plain, writes_use, MAX_DEPTH};
 
 /// What the expansion of a `macro_rules!` body writes at the item level of the module of its call
 /// (AD-608): the tokens of each transcriber (the group after `=>`), with each `$( .. )` repetition
@@ -251,30 +251,4 @@ fn items(stream: TokenStream, depth: usize, found: &mut ItemLevel) {
             _ => {}
         }
     }
-}
-
-/// The path that ends with the name at `at`: the names before it, each with `::`, and whether a
-/// `::` starts it.
-pub(crate) fn path_before(tokens: &[TokenTree], at: usize) -> (bool, Vec<String>) {
-    let colons =
-        |end: usize| end >= 2 && is_punct(&tokens[end - 1], ':') && is_punct(&tokens[end - 2], ':');
-    let mut path = Vec::new();
-    let mut start = at;
-    if let TokenTree::Ident(name) = &tokens[at] {
-        path.push(plain(name));
-    }
-    while colons(start) {
-        let Some(TokenTree::Ident(segment)) = start.checked_sub(3).map(|i| &tokens[i]) else {
-            break;
-        };
-        path.push(plain(segment));
-        start -= 3;
-    }
-    path.reverse();
-    (colons(start), path)
-}
-
-/// True when the stream holds an `impl`, or nests deeper than the scan reads (#1371).
-pub(crate) fn holds_impl(stream: TokenStream) -> bool {
-    holds_word(stream, 0, &["impl"])
 }

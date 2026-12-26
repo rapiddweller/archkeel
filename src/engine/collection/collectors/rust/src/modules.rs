@@ -18,7 +18,7 @@
 //! An item of the module (a type, a trait) ends the walk there, with its route (AD-604).
 
 use crate::resolve::classify;
-use crate::scan::Reference;
+use crate::scan::{Reference, Via};
 use alias::Aliases;
 mod alias;
 mod certain;
@@ -27,7 +27,6 @@ mod filled;
 mod outcome;
 mod state;
 mod walk;
-pub(crate) use filled::binds_nothing;
 pub(crate) use outcome::{Edge, Outcome};
 use state::lexical;
 pub(crate) use state::MAX_HOPS;
@@ -52,9 +51,7 @@ impl<'a> Index<'a> {
             .file_of(parent)
             .and_then(|file| self.frames.get(file))?;
         let scan = &frame.module.scan;
-        let may = scan.counts.get(name).is_some_and(|count| *count > 1)
-            || scan.module_macros
-            || frame.globs().next().is_some();
+        let may = scan.counts.get(name).is_some_and(|count| *count > 1);
         may.then(|| {
             format!(
                 "A path that ends at the module {} may name the item {name} of {parent}",
@@ -64,35 +61,18 @@ impl<'a> Index<'a> {
     }
     /// What the path of `reference`, written in `frame`, names.
     pub(crate) fn resolve(&self, frame: &Frame<'_>, reference: &Reference) -> Outcome {
-        self.resolve_mode(frame, reference, false)
-    }
-    fn resolve_mode(&self, frame: &Frame<'_>, reference: &Reference, types: bool) -> Outcome {
         let lexical = lexical(frame, &reference.scope);
-        let globs = matches!(
-            reference.via,
-            crate::scan::Via::Path | crate::scan::Via::Helper
-        );
-        let helper =
-            matches!(reference.via, crate::scan::Via::Helper) && reference.names.len() == 1;
-        let single = helper.then(|| vec![reference.names[0].clone(), String::new()]);
-        let outcome = self.path(
+        self.path(
             frame,
-            single.as_deref().unwrap_or(&reference.names),
+            &reference.names,
             reference.absolute,
-            (&lexical, globs, types),
+            (&lexical, matches!(reference.via, Via::Path)),
             (0, Some(frame.module.crate_index)),
-        );
-        match outcome {
-            Outcome::Edge(mut edge) if helper && edge.symbol.as_deref() == Some("") => {
-                edge.symbol = None;
-                Outcome::Edge(edge)
-            }
-            other => other,
-        }
+        )
     }
     /// The path that `reference` names through the `use` leaves of its file when it starts at
     /// another crate: `use dep::m; m::f()` names `dep::m::f` (AD-604). Each step needs the one
-    /// declaration of its name, with no attribute that can remove the leaf, as `bare` does.
+    /// declaration of its name, as `bare` does.
     pub(crate) fn crate_path(
         &self,
         frame: &Frame<'_>,
@@ -110,7 +90,7 @@ impl<'a> Index<'a> {
             let [leaf] = frame.bound(first) else {
                 return None;
             };
-            if scan.counts.get(first) != Some(&1) || scan.conditional_bindings.contains(first) {
+            if scan.counts.get(first) != Some(&1) {
                 return None;
             }
             let mut full = leaf.names.clone();

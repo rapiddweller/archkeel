@@ -374,7 +374,6 @@ fn relative(module: &Module, scope: &str, call: &Call, uses: &Uses<'_>) -> Optio
         return None;
     };
     if matches!(String::as_str(head), "crate" | "self" | "super")
-        || module.scan.conditional_bindings.contains(head)
         || module
             .scan
             .module_counts
@@ -402,10 +401,7 @@ fn direct_uses(module: &Module) -> Uses<'_> {
         else {
             continue;
         };
-        if reference.absolute
-            || reference.in_macro.is_some()
-            || scan.conditional_bindings.contains(binding)
-        {
+        if reference.absolute {
             continue;
         }
         uses.entry((Vec::as_slice(&reference.scope), String::as_str(binding)))

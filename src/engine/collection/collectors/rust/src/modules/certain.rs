@@ -5,7 +5,7 @@
 //! The written paths that name their module without a compiler.
 
 use super::state::Index;
-use crate::scan::{Child, Reference, Via};
+use crate::scan::{Child, Reference};
 
 impl Index<'_> {
     /// `Some(true)` when the written path is in unconditional source and its names lead to
@@ -18,14 +18,7 @@ impl Index<'_> {
         target: &str,
     ) -> Option<bool> {
         let (from, to) = (self.frame(source)?, self.frame(target)?);
-        let conditional = [from, to]
-            .iter()
-            .any(|frame| frame.module.gated || frame.module.test_build);
-        let published = matches!(
-            reference.via,
-            Via::Use { reexport: true, .. } | Via::Glob { reexport: true, .. }
-        );
-        if !reference.plain || published || conditional {
+        if !reference.plain {
             return None;
         }
         let mut names = reference.names.as_slice();
@@ -57,7 +50,7 @@ impl Index<'_> {
                 |child: &Child| child.name.as_str() == name && child.inline == inline;
             let declared = scan.children.iter().any(without_frame);
             inline.push(name.to_owned());
-            declared || scan.conditional_inlines.contains(&inline)
+            declared
         });
         ((below.is_empty() || below.starts_with('.')) && !unproven).then_some(true)
     }

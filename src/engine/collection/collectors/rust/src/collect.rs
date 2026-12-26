@@ -102,7 +102,7 @@ pub(crate) fn collect_with(
         .filter(|rel| !walked.is_excluded(rel) && !walked.claimed.contains(rel))
         .collect();
     for module in &walked.modules {
-        builder_ref.module(&workspace, &modules_index, module, &walked.modules);
+        builder_ref.module(&workspace, &modules_index, module);
     }
     if request.resolver.code_index {
         builder_ref.code_index_calls(&workspace, &walked.modules);
@@ -122,17 +122,12 @@ pub(crate) fn collect_with(
     }
     builder_ref.cover_unopened(&walked.declared, &platform);
     for module in &walked.modules {
-        builder_ref.concerns(
-            &workspace,
-            &modules_index,
-            module,
-            &walked.modules,
-            &platform,
-        );
+        builder_ref.concerns(module);
     }
     record_walk_problems(&walked, &platform.excluded, &modules, builder_ref);
-    builder_ref.macro_calls(&workspace, &modules_index, &walked.modules, &written_sites);
+    builder_ref.macro_publications(&modules_index, &walked.modules);
     builder_ref.check_extracted(&walked.modules);
+    builder_ref.module_declarations(&modules_index, &walked.declared, &modules);
     if !request.resolver.code_index {
         builder_ref.calls(&workspace, &walked.modules);
     }
@@ -179,10 +174,6 @@ fn prepare_workspace(
         &files,
         &request.scope.namespace,
     );
-    builder.lock_premise = workspace
-        .crates
-        .iter()
-        .any(|krate| krate.registry.has_packages());
     (files, foreign, test_features, workspace)
 }
 

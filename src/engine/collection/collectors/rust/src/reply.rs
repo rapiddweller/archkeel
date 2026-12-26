@@ -27,12 +27,6 @@ const ROUTES_FEATURE: ResolutionFeature = ResolutionFeature::RustItemRoutes;
 /// a name, so the scan reads code that rustc accepts. Every typed reply states it.
 const COMPILE_PREMISE: &str = "the Rust code compiles (rustc accepts it)";
 
-/// The basis and the assumption that the identity proofs of registry crates rest on (AD-774). The
-/// collector reads the Cargo settings of the repository; it cannot see the settings of the machine
-/// that builds. A literal, not `concat!`: a macro call in the collector is a gap that the scan of
-/// ArchKeel itself reports.
-const LOCK_PREMISE: &str = "the Rust code compiles (rustc accepts it); registry crates are built from the identity that Cargo.lock records; no outside source replacement";
-
 /// The validation table of the collector (AD-688; `evaluate.py:1055-1056`, `ir/profiles.py:227-252`):
 /// the sections `imports` and `unknowns` and optionally `calls` and `symbols`, the crate edges and the routes
 /// as optional features, no construct capability. An interface statement holds exactly when the
@@ -61,8 +55,6 @@ pub(crate) struct Collected {
     pub excluded_sources: Vec<String>,
     pub files_read: usize,
     pub evidence: Vec<Evidence>,
-    /// The scan states `LOCK_PREMISE` with its verdict.
-    pub lock_premise: bool,
     /// Host target of the verified written inventory.
     pub host_target: Option<String>,
     pub written_sites: Option<archkeel_facts::door::WrittenSites>,
@@ -85,7 +77,6 @@ impl Collected {
     /// decide the symbol selectors and the interface rule (AD-500, AD-604). The compressed
     /// stream keeps its frozen statement set, as the Python survey does (AD-504).
     pub(crate) fn typed(mut self, version: Version) -> Result<Reply, String> {
-        let premise = self.lock_premise;
         let host_target = self.host_target.take();
         let written_sites = self.written_sites.take();
         let excluded = std::mem::take(&mut self.excluded_sources);
@@ -115,11 +106,7 @@ impl Collected {
         collection.coverage.source_call_limitations = limitations;
         collection.scope_premise = Some(format!(
             "{}; test-only code (`cfg(test)`) is not part of the checked scope{}",
-            if premise {
-                LOCK_PREMISE
-            } else {
-                COMPILE_PREMISE
-            },
+            COMPILE_PREMISE,
             platform.unwrap_or_default()
         ));
         Ok(reply)
@@ -136,7 +123,6 @@ impl Collected {
             excluded_sources: _,
             files_read,
             evidence,
-            lock_premise: _,
             host_target: _,
             written_sites: _,
             navigation: _,
@@ -206,7 +192,6 @@ impl Builder {
             mut imports,
             mut symbols,
             targets,
-            lock_premise,
             navigation,
             navigation_limitations,
             navigation_state,
@@ -243,7 +228,6 @@ impl Builder {
             excluded_sources: Vec::new(),
             files_read,
             evidence: evidence.into_values().collect(),
-            lock_premise,
             host_target: None,
             written_sites: None,
             navigation,

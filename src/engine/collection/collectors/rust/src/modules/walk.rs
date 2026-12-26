@@ -25,13 +25,13 @@ impl Index<'_> {
         frame: &Frame<'_>,
         names: &[String],
         absolute: bool,
-        place: (&str, bool, bool),
+        place: (&str, bool),
         (hops, origin_crate): (usize, Option<usize>),
     ) -> Outcome {
         if hops > MAX_HOPS {
             return Outcome::Unknown("A chain of use items is too long to follow".to_owned());
         }
-        let (lexical, globs, _) = place;
+        let (lexical, globs) = place;
         let Some(first) = names.first().map(String::as_str) else {
             return Outcome::None;
         };
@@ -142,7 +142,7 @@ impl Index<'_> {
         &self,
         frame: &Frame<'_>,
         names: &[String],
-        place: (&str, bool, bool),
+        place: (&str, bool),
         (hops, origin_crate): (usize, Option<usize>),
         globs: bool,
     ) -> Outcome {
@@ -151,9 +151,6 @@ impl Index<'_> {
         // name here, and a glob of the child stays a glob (AD-614). Within the module the rule is
         // the old one: a name that it declares more than once is UNKNOWN.
         let first = &names[0];
-        if place.2 && frame.module.scan.conditional_bindings.contains(first) {
-            return Outcome::Unknown(format!("A conditional use may not bind {first}"));
-        }
         let aliased = self.aliases.in_prelude(frame.root, first);
         if first == "Self" || (names.len() < 2 && !aliased) {
             return Outcome::None;
@@ -167,9 +164,7 @@ impl Index<'_> {
         let own =
             frame.module.module == frame.root && aliases.contains(&(Vec::new(), first.clone()));
         if count == 0 && !local {
-            if let Some(found) =
-                self.unbound(frame, names, (place.0, hops, place.2, origin_crate), globs)
-            {
+            if let Some(found) = self.unbound(frame, names, (place.0, hops, origin_crate), globs) {
                 return found;
             }
             return Outcome::None;
@@ -205,7 +200,7 @@ impl Index<'_> {
             .collect();
         if here_count.unwrap_or(0) == 0 && here_bound.is_empty() && !here.1 {
             return self
-                .unbound(frame, names, (place.0, hops, place.2, origin_crate), globs)
+                .unbound(frame, names, (place.0, hops, origin_crate), globs)
                 .unwrap_or(Outcome::None);
         }
         let module_and_function =
@@ -225,15 +220,14 @@ impl Index<'_> {
                 // same name: the path cannot start at the leaf itself (`use dep::{dep}`). It
                 // starts at a crate, and the name is no declaration for it.
                 if binding.names.first() == Some(first) {
-                    let unbound =
-                        self.unbound(frame, &full, (&at, hops, place.2, origin_crate), false);
+                    let unbound = self.unbound(frame, &full, (&at, hops, origin_crate), false);
                     return unbound.unwrap_or(Outcome::None);
                 }
                 self.path(
                     frame,
                     &full,
                     binding.absolute,
-                    (&at, false, place.2),
+                    (&at, false),
                     (hops + 1, origin_crate),
                 )
             }
@@ -248,7 +242,7 @@ impl Index<'_> {
         &self,
         frame: &Frame<'_>,
         names: &[String],
-        (lexical_at, hops, types, origin_crate): (&str, usize, bool, Option<usize>),
+        (lexical_at, hops, origin_crate): (&str, usize, Option<usize>),
         globs: bool,
     ) -> Option<Outcome> {
         let first = &names[0];
@@ -277,7 +271,7 @@ impl Index<'_> {
             return Some(Outcome::Unknown(reason));
         }
         for glob in reaching {
-            match self.through_glob(frame, glob, names, (hops, origin_crate), types) {
+            match self.through_glob(frame, glob, names, (hops, origin_crate)) {
                 Outcome::None => {}
                 found => return Some(found),
             }
@@ -311,13 +305,7 @@ impl Index<'_> {
         let frame = self.file_of(at).and_then(|file| self.frames.get(file))?;
         // An empty last name lets the member end at a module, as `through_glob` does.
         let probe = [names[0].clone(), String::new()];
-        match self.bare(
-            frame,
-            &probe,
-            (at, true, false),
-            (hops + 1, origin_crate),
-            true,
-        ) {
+        match self.bare(frame, &probe, (at, true), (hops + 1, origin_crate), true) {
             Outcome::Edge(edge) if edge.symbol.as_deref().is_none_or(str::is_empty) => {
                 Some(self.walk(&edge.lexical, level, &names[1..], (hops + 1, origin_crate)))
             }
@@ -358,7 +346,7 @@ impl Index<'_> {
         }
         let mut full = leaf.names.clone();
         full.extend_from_slice(tail);
-        let place = (cur, false, false);
+        let place = (cur, false);
         match self.path(
             target,
             &full,
@@ -404,17 +392,7 @@ impl Index<'_> {
         glob: &Reference,
         names: &[String],
         (hops, origin_crate): (usize, Option<usize>),
-        types: bool,
     ) -> Outcome {
-        if types
-            && frame
-                .module
-                .scan
-                .conditional_globs
-                .contains(&(glob.site.line, glob.site.column))
-        {
-            return Outcome::Unknown("A conditional glob may not bind the name".to_owned());
-        }
         let at = lexical(frame, &glob.scope);
         // An empty last name lets the path end at a module (`use yy::*;`, `use crate::*;`).
         let mut target = glob.names.clone();
@@ -423,7 +401,7 @@ impl Index<'_> {
             frame,
             &target,
             glob.absolute,
-            (&at, false, types),
+            (&at, false),
             (hops + 1, origin_crate),
         );
         // A glob of a crate of the workspace (`use base::*;`) brings in the names of its root.
@@ -448,21 +426,20 @@ impl Index<'_> {
                 match self.bare(
                     target,
                     names,
-                    (edge.lexical.as_str(), true, types),
+                    (edge.lexical.as_str(), true),
                     (hops + 1, origin_crate),
                     true,
                 ) {
-                    Outcome::None => self.glob_none(target, &edge, names, (hops, origin_crate)),
+                    Outcome::None => self.glob_none(&edge, names, (hops, origin_crate)),
                     found => found,
                 }
             }
-            _ => glob_unknown(&names[0], "its path names no module of the crate"),
+            _ => Outcome::None,
         }
     }
 
     fn glob_none(
         &self,
-        target: &Frame<'_>,
         edge: &Edge,
         names: &[String],
         (hops, origin_crate): (usize, Option<usize>),
@@ -473,12 +450,6 @@ impl Index<'_> {
             if let Some(found @ (Outcome::Crate(_) | Outcome::Unknown(_))) = found {
                 return found;
             }
-        }
-        if filled::may_fill(target.module) {
-            return glob_unknown(
-                &names[0],
-                "a macro call at module level of its module may define it",
-            );
         }
         Outcome::None
     }

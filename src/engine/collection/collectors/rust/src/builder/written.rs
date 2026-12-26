@@ -77,9 +77,6 @@ impl Builder {
         };
         let (platform, other) = Written::unbuilt(&parsed, checked_features);
         let mut sites = PlatformSites::default();
-        for written in &parsed {
-            sites.built.extend(written.built_platform());
-        }
         for (gap, column) in platform
             .into_iter()
             .filter(|(gap, _)| selected.contains(gap.file.as_str()))

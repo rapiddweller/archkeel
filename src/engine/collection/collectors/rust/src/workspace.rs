@@ -9,9 +9,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use archkeel_facts::cargo::{
-    CargoEdition, CargoLockFile, CargoMetadataState, CargoPackage, CargoTargetKind,
-};
+use archkeel_facts::cargo::{CargoEdition, CargoMetadataState, CargoPackage, CargoTargetKind};
 use archkeel_source::paths::{join, normpath};
 use archkeel_source::SourceTree;
 
@@ -101,7 +99,6 @@ pub(crate) struct Crate {
     pub roots: Vec<Root>,
     pub primary: Option<Root>,
     pub library: bool,
-    pub registry: crate::registry::Registry,
 }
 
 pub(crate) struct Workspace {
@@ -154,19 +151,9 @@ pub(crate) fn from_cargo(
         .filter(|f| *f == "Cargo.toml" || f.ends_with("/Cargo.toml"))
         .map(String::as_str)
         .collect();
-    let locks_by_dir: BTreeMap<&str, &CargoLockFile> = snapshot
-        .lock_files
-        .iter()
-        .map(|lock| (lock.dir.as_str(), lock))
-        .collect();
     let mut seen_dirs = BTreeSet::new();
-    let mut digested = BTreeSet::new();
     for ws in &snapshot.workspaces {
         let member_ids: BTreeSet<&str> = ws.workspace_members.iter().map(String::as_str).collect();
-        let ws_lock = ws
-            .rel_dir
-            .as_deref()
-            .and_then(|dir| locks_by_dir.get(dir).copied());
         for pkg in &ws.packages {
             if !member_ids.contains(pkg.id.as_str()) {
                 continue;
@@ -181,9 +168,7 @@ pub(crate) fn from_cargo(
             let text = read_text(source, &manifest_rel).unwrap_or_default();
             let (manifest, mut problems) = build_manifest(pkg, &manifest_rel);
             found.problems.append(&mut problems);
-            let registry = crate::registry::from_cargo(pkg, ws_lock, &snapshot.overrides);
-            digest_withheld(source, &registry, &mut digested);
-            found.add_crate((pkg, dir, manifest, registry, &text), files, namespace);
+            found.add_crate((pkg, dir, manifest, &text), files, namespace);
         }
     }
     found
@@ -301,13 +286,7 @@ impl Workspace {
 
     fn add_crate(
         &mut self,
-        (pkg, dir, manifest, registry, text): (
-            &CargoPackage,
-            &str,
-            Manifest,
-            crate::registry::Registry,
-            &str,
-        ),
+        (pkg, dir, manifest, text): (&CargoPackage, &str, Manifest, &str),
         files: &[String],
         namespace: &str,
     ) {
@@ -387,7 +366,6 @@ impl Workspace {
             roots,
             primary,
             library: has_lib,
-            registry,
         };
         self.crates.push(krate);
     }
@@ -448,18 +426,6 @@ impl Crate {
 
     pub(crate) fn contains(&self, rel: &str) -> bool {
         within(&self.dir, rel)
-    }
-}
-
-fn digest_withheld(
-    source: &mut SourceTree,
-    registry: &crate::registry::Registry,
-    digested: &mut BTreeSet<String>,
-) {
-    for cited in registry.withheld.values() {
-        if cited.line > 0 && digested.insert(cited.rel.clone()) && source.is_file(&cited.rel) {
-            let _ = read_text(source, &cited.rel);
-        }
     }
 }
 

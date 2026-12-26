@@ -5,9 +5,7 @@
 //! Attribute classes from https://doc.rust-lang.org/reference/attributes.html#built-in-attributes-index.
 //! Unknown names stay unclassified. Custom derives are never an expansion proof.
 
-use std::collections::BTreeSet;
-use syn::parse::Parser;
-use syn::{Attribute, Meta, Path};
+use syn::Path;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Kind {
@@ -50,67 +48,3 @@ pub(crate) fn kind(path: &Path) -> Option<Kind> {
         .iter()
         .find_map(|(kind, names)| names.split_whitespace().any(|n| n == name).then_some(*kind))
 }
-
-/// Tool names from the tool-attributes section of the same Rust reference.
-pub(crate) fn tool(path: &Path) -> bool {
-    path.segments.len() > 1
-        && path.segments.first().is_some_and(|s| {
-            ["clippy", "rustfmt", "diagnostic", "miri", "rust_analyzer"]
-                .contains(&s.ident.to_string().as_str())
-        })
-}
-
-pub(crate) fn no_tools(attrs: &[Attribute]) -> bool {
-    attrs.iter().any(|attr| {
-        if attr.path().is_ident("no_implicit_prelude") {
-            return true;
-        }
-        let Meta::List(list) = &attr.meta else {
-            return false;
-        };
-        if !attr.path().is_ident("cfg_attr") {
-            return false;
-        }
-        let mut names = BTreeSet::new();
-        crate::net::walk(list.tokens.clone(), &mut names);
-        names.contains("no_implicit_prelude")
-    })
-}
-
-pub(crate) fn list<T: syn::parse::Parse>(meta: &Meta) -> Option<Vec<T>> {
-    let Meta::List(list) = meta else { return None };
-    syn::punctuated::Punctuated::<T, syn::token::Comma>::parse_terminated
-        .parse2(list.tokens.clone())
-        .ok()
-        .map(|p| p.into_iter().collect())
-}
-
-/// Built-in derives can be shadowed by an imported macro. Such a name is not a proof.
-/// Source: https://doc.rust-lang.org/reference/attributes/derive.html.
-pub(crate) fn builtin_parts(parts: &[String], names: &BTreeSet<String>) -> bool {
-    let Some(last) = parts.last() else {
-        return false;
-    };
-    let module = match last.as_str() {
-        "Clone" => "clone",
-        "Copy" => "marker",
-        "Debug" => "fmt",
-        "Default" => "default",
-        "Eq" | "PartialEq" | "Ord" | "PartialOrd" => "cmp",
-        "Hash" => "hash",
-        _ => return false,
-    };
-    match parts {
-        [name] => !names.contains(name),
-        [root, owner, _] => {
-            "std core".split_whitespace().any(|name| name == root)
-                && owner == module
-                && !names.contains(root)
-        }
-        _ => false,
-    }
-}
-
-#[cfg(test)]
-#[path = "../tests/unit/attribute_kinds_tests.rs"]
-mod tests;

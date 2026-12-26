@@ -16,8 +16,7 @@ use archkeel_facts::nested::CallOperation;
 use archkeel_facts::vocab::{Area, EvidenceClass};
 use archkeel_facts::{GapFact, ImportFact, Record, SymbolFact};
 
-use crate::modules::Edge;
-use crate::scan::{Reference, Site};
+use crate::scan::Site;
 use crate::tree::Module;
 use crate::workspace::Problem;
 
@@ -32,14 +31,6 @@ use gap_record::CompactPairGap;
 #[derive(Default)]
 pub(crate) struct PlatformSites {
     pub(crate) excluded: BTreeSet<(String, i64, i64)>,
-    pub(crate) built: BTreeSet<(String, i64, i64)>,
-}
-
-impl PlatformSites {
-    pub(crate) fn decides(&self, file: &str, site: &Site) -> bool {
-        let at = (file.to_owned(), site.line, site.column);
-        self.excluded.contains(&at) || self.built.contains(&at)
-    }
 }
 
 /// Interned strings shared across pair gaps (#1942).
@@ -119,20 +110,12 @@ pub(crate) struct Builder {
     pub(crate) seen: BTreeSet<ImportKey>,
     /// The manifests of the crates: each is a module that holds the declared dependencies.
     pub(crate) manifests: Vec<String>,
-    /// A proof of the scan rests on a registry identity that `Cargo.lock` records (AD-774).
-    pub(crate) lock_premise: bool,
     /// The request leaves test scope out: a dev-dependency is then no edge.
     pub(crate) exclude_tests: bool,
-    /// The modules that the body of each `macro_rules!` names from the crate root, by the module
-    /// of the file and the id of the definition in it.
-    pub(crate) macro_uses: BTreeMap<(String, usize), Vec<(Edge, Reference)>>,
-    /// The reasons why the scan cannot read the body of each `macro_rules!`, by the same key.
-    pub(crate) macro_unknowns: BTreeMap<(String, usize), Vec<String>>,
     /// The outcomes that the edges ended, for the invariant of the extraction
     /// (`edges_extracted.rs`): a running total, and the references and macro calls by file.
     pub(crate) ended: usize,
     pub(crate) ended_references: BTreeMap<String, usize>,
-    pub(crate) ended_calls: BTreeMap<String, usize>,
     /// The compiler's written records for each configuration.
     pub(crate) type_reach: Vec<crate::type_reach_facts::Facts>,
     /// The rust-analyzer navigation candidates of a code index (AD-4412).
@@ -216,12 +199,6 @@ impl Builder {
             reason: reason_id,
             evidence: evidence_id,
         });
-    }
-
-    /// Whether a call at this evidence has a gap already.
-    pub(crate) fn has_pair_gap(&mut self, evidence: &str) -> bool {
-        let evidence = self.strings.intern(evidence);
-        self.pair_gaps.iter().any(|gap| gap.evidence == evidence)
     }
 
     pub(crate) fn cite(&mut self, rel: &str, site: &Site) -> String {

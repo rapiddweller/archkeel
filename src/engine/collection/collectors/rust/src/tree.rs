@@ -202,8 +202,8 @@ impl Walked {
 
     /// A module id that no other file has. Rust refuses two modules of one name in one parent,
     /// unless `cfg` leaves one of them out: so a second file for the same id is a cfg alternative
-    /// and keeps its own file and edges under a suffixed id. The `cfg` on each alternative stays a
-    /// gap, so a rule about the module is UNKNOWN: a path to the id names only the first file.
+    /// and keeps its own file and edges under a suffixed id. The caller records a gap, because a
+    /// path to the id names only the first file.
     fn distinct(&mut self, module: String) -> String {
         let mut chosen = module.clone();
         let mut number = 2;
@@ -241,7 +241,7 @@ impl Walked {
             let Some(text) = self.read(source, &file) else {
                 continue;
             };
-            let scanned = self.scanned(&file, &text, krate, test_features);
+            let scanned = self.scanned(&file, &text, test_features);
             file.test |= scanned.test_only;
             file.gated |= scanned.gated_file;
             file.test_build |= scanned.test_build;
@@ -325,7 +325,6 @@ impl Walked {
         &mut self,
         file: &Pending,
         text: &str,
-        krate: &Crate,
         test_features: Option<&BTreeSet<String>>,
     ) -> Scan {
         let failure = if too_deep(text) {
@@ -337,7 +336,6 @@ impl Walked {
             let production = self.exclude_tests && !file.test;
             match crate::scan::scan_sources(
                 text,
-                &krate.manifest.features,
                 crate::attrs::Scope::new(production, self.code_index, test_features),
             ) {
                 Ok(scanned) => return scanned,
@@ -411,7 +409,16 @@ impl Walked {
         for part in child.inline.iter().map(String::as_str).chain([name]) {
             module = format!("{module}.{}", part.trim_start_matches("r#"));
         }
-        let module = if test { module } else { self.distinct(module) };
+        let module = if test {
+            module
+        } else {
+            let distinct = self.distinct(module.clone());
+            if distinct != module {
+                let reason = format!("Two mod declarations give the module name {module}: a path to it names one of them");
+                self.both(&reason, &rel, &parent.rel);
+            }
+            distinct
+        };
         // A file that a `path` attribute loads owns its directory, as a `mod.rs` does.
         let mod_rs = path_loaded || rel.ends_with("/mod.rs") || rel == "mod.rs";
         let stem = rel.rsplit('/').next().unwrap_or("").trim_end_matches(".rs");

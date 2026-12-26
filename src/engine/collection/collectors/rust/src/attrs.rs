@@ -2,13 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! What a conditional attribute on a `mod` or a `use` item can hide from the scan.
-//!
-//! A `cfg` can remove a module, a `cfg_attr` can add a `path`, and an attribute macro can rewrite
-//! the module. The scan cannot prove an edge across such an item, so it says UNKNOWN.
-//! A `cfg(test)` and a `cfg(feature = "x")` of a declared feature are the exceptions, also inside
-//! `any` and `all`: the scan reads the item as if the condition were true, so its edges
-//! are the union over the selected features. Only checked member evidence narrows that union.
+//! Test scope and attributes that select the source file of a module.
 
 use std::collections::BTreeSet;
 
@@ -18,44 +12,21 @@ use crate::tokens::{first_name, split_commas};
 
 #[path = "attribute_kinds.rs"]
 pub(crate) mod kinds;
-#[path = "derive_model.rs"]
-pub(crate) mod model;
 
 /// The first reason that an attribute list hides something, or `None`.
-pub(crate) fn hidden_by(
-    attrs: &[Attribute],
-    what: &str,
-    features: &BTreeSet<String>,
-) -> Option<String> {
-    attrs.iter().find_map(|attr| reason(attr, what, features))
+pub(crate) fn hidden_by(attrs: &[Attribute], what: &str) -> Option<String> {
+    attrs.iter().find_map(|attr| reason(attr, what))
 }
 
-fn reason(attr: &Attribute, what: &str, features: &BTreeSet<String>) -> Option<String> {
+fn reason(attr: &Attribute, what: &str) -> Option<String> {
     match &attr.meta {
-        Meta::List(list) if list.path.is_ident("cfg") => (!Cfg::Known(features).matches(list))
-            .then(|| format!("A cfg condition gates a {what}: cfg({})", list.tokens)),
         Meta::List(list) if list.path.is_ident("cfg_attr") => split_commas(list.tokens.clone())
             .iter()
             .skip(1)
-            .any(|part| !first_name(part).is_some_and(|name| lint_like(&name)))
+            .any(|part| first_name(part).is_some_and(|name| name == "path"))
             .then(|| format!("A cfg_attr gates a {what}: cfg_attr({})", list.tokens)),
         _ => None,
     }
-}
-
-fn lint_like(name: &str) -> bool {
-    matches!(
-        name,
-        "allow"
-            | "warn"
-            | "deny"
-            | "forbid"
-            | "expect"
-            | "doc"
-            | "must_use"
-            | "inline"
-            | "deprecated"
-    )
 }
 
 /// The deepest `any(all(...))` that is read; a deeper condition is UNKNOWN.
@@ -64,7 +35,6 @@ const MAX_CFG_DEPTH: usize = 16;
 type Conditions = syn::punctuated::Punctuated<Meta, syn::token::Comma>;
 
 enum Cfg<'a> {
-    Known(&'a BTreeSet<String>),
     NeedsTest(Option<&'a BTreeSet<String>>),
 }
 
@@ -91,9 +61,7 @@ impl Cfg<'_> {
                     return false;
                 };
                 match self {
-                    Self::Known(features) | Self::NeedsTest(Some(features)) => {
-                        features.contains(&name.value())
-                    }
+                    Self::NeedsTest(Some(features)) => features.contains(&name.value()),
                     Self::NeedsTest(None) => false,
                 }
             }

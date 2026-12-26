@@ -330,10 +330,7 @@ pub(super) fn enter_impl(walker: &mut Walker<'_>, item: &ItemImpl) -> Holder {
     std::mem::replace(&mut walker.holder, holder)
 }
 
-/// Keep a struct or an enum at module level that every configuration has (AD-383). A derive and
-/// a helper attribute of a derive keep the type as written only when the derive is the macro of
-/// the prelude (#1276): `use m::rewrite as derive;` makes `#[derive(..)]` an attribute macro that
-/// can rewrite the type. Only the workspace can prove the helper identity.
+/// Only an unconditional declaration can anchor a written receiver proof.
 fn exact_type(walker: &mut Walker<'_>, item: &Item, found: &mut Definition) {
     let (attrs, reason) = match item {
         Item::Struct(s) => (
@@ -361,39 +358,6 @@ fn exact_type(walker: &mut Walker<'_>, item: &Item, found: &mut Definition) {
         return;
     }
     found.fields_partial = Some(reason);
-    if walker.gates.gated() {
-        return;
-    }
-    let helper =
-        |attr: &&syn::Attribute| attr.path().is_ident("serde") || attr.path().is_ident("schemars");
-    let helpers: Vec<_> = attrs
-        .iter()
-        .enumerate()
-        .filter(|(_, a)| helper(a))
-        .collect();
-    let rest: Vec<_> = attrs.iter().filter(|a| !helper(a)).cloned().collect();
-    if helpers.is_empty() || !type_inert(&rest) {
-        return;
-    }
-    let concerns = helpers
-        .into_iter()
-        .map(|(index, attr)| {
-            let mut concern = super::attributes::expansion_concern(
-                walker,
-                String::new(),
-                attr.path().segments[0].ident.span(),
-            );
-            concern.proof = Some(crate::attrs::model::Proof::Helper {
-                namespace: plain(&attr.path().segments[0].ident),
-                candidates: walker.helpers.before(index).to_vec(),
-            });
-            concern
-        })
-        .collect();
-    walker
-        .out
-        .helper_types
-        .push((walker.out.definitions.len(), concerns));
 }
 
 pub(super) fn enter_trait(walker: &mut Walker<'_>, item: &ItemTrait) -> Holder {

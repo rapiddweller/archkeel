@@ -181,11 +181,7 @@ pub(crate) fn id(module: &str, qualified: &str, def: &Definition) -> String {
 impl Builder {
     /// The symbol records of one module. A definition that the scan cannot read gives no record
     /// and no gap (AD-351).
-    pub(crate) fn symbols(
-        &mut self,
-        module: &Module,
-        proven_helpers: &std::collections::BTreeSet<usize>,
-    ) {
+    pub(crate) fn symbols(&mut self, module: &Module) {
         let defs = &module.scan.definitions;
         let places = place(&module.module, defs);
         let ids: Vec<Option<String>> = (defs.iter().zip(&places))
@@ -242,8 +238,7 @@ impl Builder {
             let attributes = self.struct_attributes(module, &at.qualified, def);
             let mut data = fact(
                 def,
-                def.fields_partial
-                    .filter(|_| !proven_helpers.contains(&index)),
+                def.fields_partial,
                 header,
                 attributes,
                 methods.get(&index).map_or(&[], Vec::as_slice),
@@ -372,9 +367,6 @@ impl Builder {
         def: &crate::scan::MacroDef,
         named: bool,
     ) {
-        if !call.fills {
-            return;
-        }
         let level = &def.item_level;
         let (mut items, opaque) = match named {
             true => crate::macro_items::published(level, &def.name, &call.public.head),
