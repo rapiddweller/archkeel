@@ -30,7 +30,7 @@ struct SharedRead<'a, 'i> {
     at: Anchor<'a>,
     target: Symbol<'i>,
     name: &'a str,
-    source: Source<'i>,
+    sources: Vec<Source<'i>>,
 }
 
 /// What can stand behind a read without a certain receiver.
@@ -137,7 +137,9 @@ impl<'i> Members<'_, 'i, '_> {
     /// its member, also when a base class declares it.
     fn possible(&self, read: &SharedRead<'_, 'i>) -> OpenMember {
         let mut written = Written::default();
-        self.follow(&read.source, &mut written);
+        for source in &read.sources {
+            self.follow(source, &mut written);
+        }
         if written.unresolved {
             return OpenMember::Unresolved;
         }
@@ -271,7 +273,7 @@ impl<'a> Visitor<'a> for Reads<'_, '_, '_, 'a> {
                 at: read,
                 target,
                 name: node.attr.as_str(),
-                source: self.places.source(&node.value),
+                sources: self.places.sources(&node.value),
             }),
             Receiver::Open => self.members.open.push(read),
         }

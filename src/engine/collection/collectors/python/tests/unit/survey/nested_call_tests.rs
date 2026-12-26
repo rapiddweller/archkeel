@@ -756,6 +756,8 @@ class Sub(One):
         targets(made),
         (Status::PartiallyResolved, "One.size".to_owned())
     );
+    let made = "def make(b: Two) -> One: ...\ndef f(a: One, b: Two): return (a or make(b)).size\n";
+    assert_eq!(targets(made).1, "One.size");
     // A type that is not resolved names no member, so the read stays open.
     let missing = "from absent import Missing\ndef f(s: One | Missing): return s.size\n";
     assert_eq!(targets(missing), (Status::PartiallyResolved, String::new()));

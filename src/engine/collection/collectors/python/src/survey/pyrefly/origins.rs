@@ -105,8 +105,20 @@ impl<'i> Places<'i> {
         }
     }
 
-    /// Where the type of `expr` comes from.
-    pub(super) fn source(&self, expr: &Expr) -> Source<'i> {
+    /// Where the type of `expr` comes from: one source for each branch.
+    pub(super) fn sources(&self, expr: &Expr) -> Vec<Source<'i>> {
+        let branches = match expr {
+            Expr::BoolOp(node) => node.values.iter().collect(),
+            Expr::If(node) => vec![&*node.body, &*node.orelse],
+            _ => return vec![self.source(expr)],
+        };
+        branches
+            .into_iter()
+            .flat_map(|branch| self.sources(branch))
+            .collect()
+    }
+
+    fn source(&self, expr: &Expr) -> Source<'i> {
         let mut names = Vec::new();
         any_over_expr(expr, |part| {
             names.extend(self.named(part));
@@ -244,8 +256,9 @@ impl<'i> Writes<'_, 'i> {
 
     fn source(&mut self, symbol: Option<Symbol<'i>>, value: &Expr) {
         if let Some(symbol) = symbol {
-            let source = self.places.source(value);
-            self.origins.entry(symbol).or_default().sources.push(source);
+            let sources = self.places.sources(value);
+            let origin = self.origins.entry(symbol).or_default();
+            origin.sources.extend(sources);
         }
     }
 
