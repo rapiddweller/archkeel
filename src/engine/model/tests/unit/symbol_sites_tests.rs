@@ -426,7 +426,8 @@ fn code_outside_each_definition_runs_in_its_module() {
             ("app", &Nullable::Absent, None),
         ] {
             let mut table = table_of(kind);
-            let written = (&ModuleName::new(module.to_owned()), "app.clock");
+            let module_name = ModuleName::new(module.to_owned());
+            let written = (Some(&module_name), "app.clock");
             let found = source(&mut table, "SITE", written, declared);
             assert_eq!(found.as_deref(), expected, "{module}");
             assert_eq!(table.broken.is_none(), expected.is_some(), "{module}");

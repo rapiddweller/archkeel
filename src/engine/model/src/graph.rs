@@ -326,6 +326,12 @@ impl Graph {
         usable(self.symbols.as_ref())
     }
 
+    #[cfg(test)]
+    /// The derived table, also when Model refused it.
+    pub(crate) fn raw_symbols(&self) -> Option<&crate::symbols::Symbols> {
+        self.symbols.as_ref()
+    }
+
     /// The language name of the collector that read the modules, as the collector states it
     /// (AD-494). The model compares no name and maps none.
     pub fn language(&self) -> &'static str {
