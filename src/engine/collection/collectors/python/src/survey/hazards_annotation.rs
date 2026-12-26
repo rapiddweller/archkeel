@@ -111,6 +111,8 @@ fn names_a_held(texts: &[ExprStringLiteral], held: &HashSet<&String>) -> bool {
 }
 
 /// The names of a text and of the strings in it, to the depth of a nest of strings.
+/// A parse failure cannot lead to another name. The hazard walk reports it if it reaches the
+/// text in a position that Python evaluates.
 struct Names {
     found: HashSet<String>,
     depth: usize,

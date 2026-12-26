@@ -35,7 +35,7 @@ fn target_is_selected_inside_the_collector() {
         .contains(&"_interpreters".to_owned()));
     settings.python = Some("3.10".to_owned());
     let error = select_target(&mut source_tree, &settings, PYPROJECT).unwrap_err();
-    assert!(error.contains("3.10") && error.contains("3.11–3.14"));
+    assert!(error.contains("Python target 3.10.0") && error.contains("from 3.11 to 3.14"));
 }
 
 #[test]
@@ -168,7 +168,8 @@ fn a_range_entirely_below_the_supported_versions_keeps_the_refusal() {
     for range in [">=3.9,<3.11", ">=3.8,<3.10", ">=3.10,<3.11"] {
         let error = selected(range).unwrap_err();
         assert!(
-            error.contains("unsupported") && error.contains("3.11–3.14"),
+            error.contains(&format!("requires-python {range:?} is unsupported"))
+                && error.contains("only if the project allows it"),
             "{range}: {error}"
         );
     }

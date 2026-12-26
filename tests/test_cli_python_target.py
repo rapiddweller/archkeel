@@ -46,7 +46,7 @@ def test_python_target_can_be_selected_and_an_unsupported_target_is_named(
     done = command(release_core, root, "--text")
     assert done.returncode == 2, done.stdout
     assert "3.10" in done.stdout and "3.11" in done.stdout and "3.14" in done.stdout
-    assert "python =" in done.stdout
+    assert "set python in [scan]" in done.stdout
 
 
 def test_ruff_grammar_is_independent_of_the_project_target(
@@ -122,4 +122,16 @@ def test_a_range_entirely_below_3_11_keeps_the_refusal(release_core: Path, tmp_p
     (root / "pyproject.toml").write_text('[project]\nrequires-python = ">=3.9,<3.11"\n')
     done = command(release_core, root, "--text")
     assert done.returncode == 2, done.stdout
-    assert "unsupported" in done.stdout and "3.11" in done.stdout and "python =" in done.stdout
+    assert 'requires-python ">=3.9,<3.11" is unsupported' in done.stdout
+
+
+@pytest.mark.parametrize("requirement", ["<3.11", "==3.9.*", "<3.13"])
+def test_unread_requirement_does_not_recommend_an_excluded_target(
+    release_core: Path, tmp_path: Path, requirement: str
+) -> None:
+    root = target_project(tmp_path)
+    (root / "pyproject.toml").write_text(f'[project]\nrequires-python = "{requirement}"\n')
+    done = command(release_core, root, "--text")
+    assert done.returncode == 2, done.stdout
+    assert f'Cannot read requires-python "{requirement}"' in done.stdout
+    assert "only if the project allows it" in done.stdout

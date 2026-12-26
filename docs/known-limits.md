@@ -1146,6 +1146,7 @@ Ruff reads Python 3.15 syntax. A file that Ruff cannot parse or that is not UTF-
 with its reason. Ruff can read some files that CPython refuses to compile. The collector reads
 their written dependencies. A scan does not prove the file compiles
 ([AD-4521](architecture/decisions/ad-4521-use-ruff-to-read-python-syntax.md)).
+A sufficiently long chain of Python unary operators can stop the scan without a file gap.
 
 ## Scope and nested contracts
 

@@ -10,7 +10,7 @@ import os
 from pathlib import Path
 
 import pytest
-from test_cli_native_python_imports import BASE, command, project, rows, verdict
+from test_cli_native_python_imports import BASE, command, edit_json, project, rows, verdict
 
 
 @pytest.mark.parametrize("member", ["version", "entry_points"])
@@ -25,6 +25,22 @@ def test_metadata_runtime_read_keeps_its_window(
     frame = result["frame"]
     sites = [frame["locations"][e] for gap in frame["collection_gaps"] for e in gap["evidence"]]
     assert any(site["path"] == "src/app/client/__init__.py" and site["line"] == 2 for site in sites)
+
+
+def test_unread_string_annotation_keeps_its_window(release_core: Path, tmp_path: Path) -> None:
+    expr = r"(__import__('app.service'), '\N{TANGUT IDEOGRAPH-17000}', int)[2]"
+    source = f'\nx: r"{"(" * 150}{expr}{")" * 150}"\n'
+    root = project(tmp_path, {**BASE, "src/app/client.py": source})
+    (root / "pyproject.toml").write_text('[project]\nrequires-python = ">=3.13"\n')
+    edit_json(root, "src/app/client/.archkeel.json", lambda node: node.pop("requires"))
+    result = verdict(release_core, root)
+    assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
+    frame = result["frame"]
+    [gap] = frame["collection_gaps"]
+    assert gap["kind"] == "source_resolution_gap"
+    assert gap["reason"] == "dynamic_import: annotation"
+    [site] = [frame["locations"][evidence] for evidence in gap["evidence"]]
+    assert (site["path"], site["line"]) == ("src/app/client/__init__.py", 2)
 
 
 GAPS = {

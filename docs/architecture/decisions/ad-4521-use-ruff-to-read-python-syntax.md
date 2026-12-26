@@ -5,6 +5,8 @@
 The Python collector uses the newest grammar in the pinned Ruff parser.
 The current pin, 0.0.21, reads Python 3.15 syntax. If Ruff rejects a newer form,
 or if the file is not UTF-8, the scan gives a gap with the file and reason.
+If Ruff cannot read a string in an evaluated annotation, the scan records an import gap
+at the annotation. Text values in `Literal` and text metadata in `Annotated` are data.
 
 The scan records written dependencies even if CPython would reject the
 file during compilation. The collector does not check whether the file

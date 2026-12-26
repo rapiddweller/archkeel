@@ -78,41 +78,36 @@ fn select_target(
     if let Some(interpreter) = &settings.interpreter {
         return Ok((interpreter.clone(), TargetSource::Legacy));
     }
+    let advice =
+        "set python in [scan] to a version from 3.11 to 3.14 only if the project allows it";
     let (required, state) = requirement(source_tree, manifest);
     let (selected, source) = if let Some(value) = &settings.python {
-        (
-            (value.split('.').count() == 2)
-                .then(|| version(value))
-                .flatten(),
-            TargetSource::Config,
-        )
+        let target = (value.split('.').count() == 2)
+            .then(|| version(value))
+            .flatten()
+            .ok_or_else(|| format!("Cannot read Python target {value:?}; {advice}"))?;
+        (target, TargetSource::Config)
     } else if let Some(required) = &required {
-        (
-            bounds(required).map(|range| if holds_first(range) { FIRST } else { range.0 }),
-            TargetSource::Requirement,
-        )
+        let range = bounds(required).ok_or_else(|| {
+            format!("Cannot read requires-python {required:?} for automatic selection; {advice}")
+        })?;
+        let target = if holds_first(range) { FIRST } else { range.0 };
+        (target, TargetSource::Requirement)
     } else if matches!(
         state,
         RequirementState::MetadataMissing | RequirementState::RequirementMissing
     ) {
-        (Some([3, 14, 0]), TargetSource::Default)
+        ([3, 14, 0], TargetSource::Default)
     } else {
-        return Err(
-            "cannot read the Python requirement; set python = \"3.13\" in [scan]".to_owned(),
-        );
+        return Err("Cannot read the Python requirement; correct the project metadata".to_owned());
     };
-    let Some([3, minor @ 11..=14, patch]) = selected else {
-        let wanted = selected.map_or_else(
-            || {
-                settings
-                    .python
-                    .as_deref()
-                    .unwrap_or("an unknown version")
-                    .to_owned()
-            },
-            |[major, minor, patch]| format!("{major}.{minor}.{patch}"),
-        );
-        return Err(format!("Python target {wanted} is unsupported or unread; the collector has standard library tables for Python 3.11–3.14; set python = \"3.13\" in [scan]"));
+    let [3, minor @ 11..=14, patch] = selected else {
+        let [major, minor, patch] = selected;
+        let requirement =
+            required.map_or_else(String::new, |text| format!(" for requires-python {text:?}"));
+        return Err(format!(
+            "Python target {major}.{minor}.{patch}{requirement} is unsupported; {advice}"
+        ));
     };
     let version = format!("3.{minor}.{patch}");
     let owner = versioned_owner("archkeel-python-analyzer", &version);

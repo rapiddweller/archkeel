@@ -173,8 +173,9 @@ impl Walk<'_> {
         // The text runs in the global names of its module: no fact of the real tree applies to it.
         let outer = (take(&mut self.proof), take(&mut self.locals));
         self.proof.shadowed_typing = outer.0.shadowed_typing;
-        if let Ok(code) = annotation::parsed(string) {
-            self.visit_expr(&code);
+        match annotation::parsed(string) {
+            Ok(code) => self.visit_expr(&code),
+            Err(_) => self.push_text(DYNAMIC, "annotation", string),
         }
         (self.proof, self.locals) = outer;
         for site in &mut self.found[first..] {

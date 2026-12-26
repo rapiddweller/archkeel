@@ -1,14 +1,16 @@
 # AD-636: Python scans select a target version
 
-**Status:** Accepted. Closes #1316.
+**Status:** Accepted. Closes #1316. [AD-4521](ad-4521-use-ruff-to-read-python-syntax.md)
+supersedes the original grammar and lower-bound selection clauses.
 
 ## Decision
 
 The Python collector reads a target version, not an interpreter.
-`[scan] python` selects the target. Otherwise, the lowest declared `>=` version selects it.
+`[scan] python` selects the target. Otherwise, the project requirement selects a supported target.
 If no project requirement exists, the collector selects its default.
 The supported targets are Python 3.11 through 3.14.
-The parser and the store use the standard-library table and grammar of the selected version.
+Import analysis uses the standard-library table of the selected version. Ruff reads syntax
+independently of that version.
 The request carries only the configured target. The collector reads the project requirement.
 The reply states the target and its source as facts. The run summary shows those facts.
 
