@@ -83,6 +83,8 @@ pub(super) enum Unresolved {
     TargetNotIndexed,
     /// The callee symbol has several indexed declarations.
     AmbiguousTarget,
+    /// The file runs the call outside every definition. A compiler link needs a calling definition.
+    NoCallingDefinition,
 }
 
 impl Unresolved {
@@ -98,6 +100,9 @@ impl Unresolved {
             Self::ConstructorMismatch => "the construct call selects no constructor of the class",
             Self::TargetNotIndexed => "the declaration is not in the index",
             Self::AmbiguousTarget => "the callee symbol has several indexed declarations",
+            Self::NoCallingDefinition => {
+                "the file runs the call outside every definition, so the call has no compiler link"
+            }
         }
     }
 }

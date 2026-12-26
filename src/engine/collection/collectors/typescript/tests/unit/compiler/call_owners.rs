@@ -406,3 +406,34 @@ fn a_call_in_a_body_without_a_definition_never_moves_to_an_outer_definition() {
     )]);
     assert_eq!(found, Vec::<String>::new());
 }
+
+#[test]
+fn a_call_that_the_file_runs_keeps_no_compiler_target() {
+    // Admission refuses a compiler link without a calling definition, so the file call stays open.
+    let (calls, _) = calls_of(&[(
+        "src/a.ts",
+        "export function f(x: number): number { return x }\n\
+         export const top = f(1)\n\
+         export function g(): number { return f(2) }\n",
+    )]);
+    let open: Vec<_> = calls
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|call| {
+            (
+                call["site"]["line"].as_u64().unwrap(),
+                call["caller"].is_null(),
+                call["target"].is_null(),
+                call["unresolved"].as_str().unwrap_or(""),
+            )
+        })
+        .collect();
+    assert_eq!(
+        open,
+        [
+            (2, true, true, "no_calling_definition"),
+            (3, false, false, "")
+        ]
+    );
+}

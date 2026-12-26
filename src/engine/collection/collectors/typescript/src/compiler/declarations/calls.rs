@@ -98,6 +98,8 @@ fn collect_site(
         Err(cause) => Err(cause),
     };
     let (target, unresolved) = match outcome {
+        // Admission accepts a compiler link only from a calling definition.
+        Ok(_) if caller.is_none() => (None, Some(Unresolved::NoCallingDefinition)),
         Ok(place) => (Some(place), None),
         Err(cause) => (None, Some(cause)),
     };
