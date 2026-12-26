@@ -138,7 +138,7 @@ pub(crate) fn collect_with(
     }
     let taken: BTreeSet<&str> = modules.values().copied().collect();
     builder_ref.declare_dependencies(&workspace, &request.scope.namespace, &taken, &mut source);
-    let selected = selected_sources(&files, &walked, &mut builder);
+    let (selected, excluded) = selected_sources(&files, &walked, &mut builder);
     // Free index maps and workspace before `finish` drops `walked` and materializes gaps (#1942).
     drop(modules_index);
     drop(taken);
@@ -151,6 +151,7 @@ pub(crate) fn collect_with(
     let mut collected = builder.finish(request, provenance, scope, selected, walked, source);
     collected.host_target = host_target.filter(|_| written_sites.complete);
     collected.written_sites = Some(written_sites);
+    collected.excluded_sources = excluded;
     collected
 }
 
@@ -219,11 +220,16 @@ fn walk_with_evidence(
     (walked, announced)
 }
 
-fn selected_sources(files: &[String], walked: &Walked, builder: &mut Builder) -> Vec<String> {
-    let mut selected = rust_sources(files, walked);
-    let listed_rust = !selected.is_empty();
-    selected.retain(|rel| !walked.is_excluded(rel));
-    if listed_rust && selected.is_empty() {
+/// The files that the scan checks, and the test sources that it leaves out.
+fn selected_sources(
+    files: &[String],
+    walked: &Walked,
+    builder: &mut Builder,
+) -> (Vec<String>, Vec<String>) {
+    let (excluded, mut selected): (Vec<_>, Vec<_>) = rust_sources(files, walked)
+        .into_iter()
+        .partition(|rel| walked.is_excluded(rel));
+    if selected.is_empty() && !excluded.is_empty() {
         builder.gap(NO_PRODUCTION_SOURCE, None, "");
     }
     for rel in selected.iter().filter(|rel| !walked.claimed.contains(*rel)) {
@@ -232,7 +238,7 @@ fn selected_sources(files: &[String], walked: &Walked, builder: &mut Builder) ->
     }
     selected.extend(builder.manifests.iter().cloned());
     selected.sort();
-    selected
+    (selected, excluded)
 }
 
 /// Keep module load problems unless the exact declaration is outside the verified host scope.
@@ -280,16 +286,9 @@ fn load_facts(
 
 /// The Rust files that the scan reads. A `path` attribute can load a file that the walk did not
 /// list (below its depth limit): it is still read, so the selection holds it.
-fn rust_sources(files: &[String], walked: &Walked) -> Vec<String> {
-    let mut selected: Vec<String> = files
-        .iter()
-        .chain(&walked.claimed)
-        .filter(|f| f.ends_with(".rs"))
-        .cloned()
-        .collect();
-    selected.sort();
-    selected.dedup();
-    selected
+fn rust_sources(files: &[String], walked: &Walked) -> BTreeSet<String> {
+    let listed = files.iter().chain(&walked.claimed);
+    listed.filter(|f| f.ends_with(".rs")).cloned().collect()
 }
 
 /// The scope labels and all the files below the roots.

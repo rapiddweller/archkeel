@@ -84,7 +84,7 @@
         },
         {
           "type": "Facts",
-          "members": ["capabilities", "direct_calls", "evidence", "files", "inputs", "profile_limits", "scope_premise", "sections", "source_call_candidates", "written_sites", "coverage"]
+          "members": ["capabilities", "direct_calls", "evidence", "files", "inputs", "profile_limits", "scope_premise", "sections", "source_call_candidates", "written_sites", "coverage", "excluded_sources"]
         },
         {
           "type": "Record",

@@ -6,8 +6,8 @@
 
 use archkeel_facts::envelope::validation::{InterfaceNeed, Registered};
 use archkeel_facts::envelope::{
-    Evidence, Input, LimitSupport, Profile, ProfileLimits, Provenance, Reply, ResolutionFeature,
-    Role, SectionName, Validation,
+    Evidence, ExcludedSource, Input, LimitSupport, Profile, ProfileLimits, Provenance, Reply,
+    ResolutionFeature, Role, SectionName, Validation,
 };
 use archkeel_facts::protocol::Version;
 use archkeel_facts::request::RustRequest;
@@ -58,6 +58,7 @@ pub(crate) struct Collected {
     pub symbols: Vec<Record<SymbolFact>>,
     pub gaps: Vec<Record<GapFact>>,
     pub selected_files: Vec<String>,
+    pub excluded_sources: Vec<String>,
     pub files_read: usize,
     pub evidence: Vec<Evidence>,
     /// The scan states `LOCK_PREMISE` with its verdict.
@@ -87,6 +88,7 @@ impl Collected {
         let premise = self.lock_premise;
         let host_target = self.host_target.take();
         let written_sites = self.written_sites.take();
+        let excluded = std::mem::take(&mut self.excluded_sources);
         let navigation = std::mem::take(&mut self.navigation);
         let limitations = std::mem::take(&mut self.navigation_limitations);
         let platform = host_target.map(|target| {
@@ -105,6 +107,10 @@ impl Collected {
         let features = &mut collection.capabilities.resolution_features;
         features.push(ROUTES_FEATURE.as_str().to_owned());
         collection.written_sites = written_sites;
+        collection.excluded_sources = excluded
+            .into_iter()
+            .map(|path| ExcludedSource { path, module: None })
+            .collect();
         collection.source_call_candidates = navigation;
         collection.coverage.source_call_limitations = limitations;
         collection.scope_premise = Some(format!(
@@ -127,6 +133,7 @@ impl Collected {
             symbols,
             gaps,
             selected_files,
+            excluded_sources: _,
             files_read,
             evidence,
             lock_premise: _,
@@ -233,6 +240,7 @@ impl Builder {
             symbols,
             gaps,
             selected_files: selected,
+            excluded_sources: Vec::new(),
             files_read,
             evidence: evidence.into_values().collect(),
             lock_premise,

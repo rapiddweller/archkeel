@@ -93,7 +93,7 @@ Verification checks Cargo's production artifacts in both profiles. A test featur
 enabled by a production dependency or a default feature invalidates the exclusion.
 Without compiler evidence the declaration cannot prove that the source is test-only.
 
-The result names the excluded paths for Python, TypeScript, Dart, Java and Kotlin.
+The result names the excluded paths for each language.
 The rules use test naming conventions, not proof that each file is a test. Check the named paths
 before relying on the verdict. The Explorer `verdict` answer gives `excluded_sources`,
 `excluded_paths` and a `scope` note.

@@ -1,8 +1,12 @@
 # AD-1119: The Explorer leaves test sources out unless the config states the scope, and the core holds the verdict
 
-Status: accepted. Part of #874. Amends AD-313.
+Status: replaced by [AD-4099](ad-4099-verify-production-sources-only.md) for the verification scope. Part of #874. Amends AD-313.
 
-**Current scope (supersedes the implicit exclusion below).** Explorer changes the view, not the
+Today a scan with a contract always leaves test sources out and names them in `excluded_sources`.
+It refuses `exclude_test_sources = false`. Discovery includes test sources.
+The rest of this record is history.
+
+**Earlier scope (superseded the implicit exclusion below, before AD-4099).** Explorer changes the view, not the
 verification scan. `Prepared::prepare` ignores the Explorer flag for source selection and does not
 apply an implicit test exclusion (`native/collect/src/lib.rs`). If `scan.exclude_test_sources` is
 absent or `false`, both `validate` and Explorer include test sources. If it is `true`, both exclude
