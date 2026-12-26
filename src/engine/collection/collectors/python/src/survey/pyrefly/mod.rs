@@ -1,0 +1,205 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! Bind Pyrefly occurrences to written Python calls and declarations.
+
+mod run;
+mod scip;
+
+use std::collections::{HashMap, HashSet};
+
+use archkeel_facts::envelope::SourceCallCandidate;
+use archkeel_facts::nested::{NavigationBinding, NavigationTrust};
+use archkeel_facts::{CallFact, FactData, Record, SymbolFact};
+use ruff_python_ast::visitor::{self, Visitor};
+use ruff_python_ast::Stmt;
+use ruff_text_size::Ranged;
+
+use super::declared::found::CallIndex;
+use crate::claims::WrittenBindings;
+use crate::module::definition::Def;
+use crate::module::Module;
+
+pub(super) use run::start;
+use run::Run;
+use scip::Occurrence;
+
+/// The pinned producer named in each Python analyzer candidate.
+pub(crate) const PRODUCER: &str = "pyrefly 1.5.3";
+
+type DeclarationIndex<'a> = HashMap<(&'a str, usize, usize), &'a Record<SymbolFact>>;
+
+pub(super) fn collect<'a>(
+    pending: Result<Run, String>,
+    modules: &'a [Module],
+    calls: &CallIndex<'_>,
+    symbols: impl Iterator<Item = &'a Record<SymbolFact>>,
+    written: &WrittenBindings<'_>,
+    limits: &mut Vec<String>,
+) -> Vec<SourceCallCandidate> {
+    let index = match pending.and_then(Run::finish) {
+        Ok(index) => index,
+        Err(why) => {
+            limits.push(format!("Python call navigation: {why}"));
+            return Vec::new();
+        }
+    };
+    let by_path: HashMap<_, _> = modules
+        .iter()
+        .map(|module| (module.rel.as_str(), module))
+        .collect();
+    let documents: Vec<_> = index
+        .documents()
+        .filter_map(|doc| Some((by_path.get(doc.path()).copied()?, doc)))
+        .collect();
+    let reported: HashSet<_> = documents
+        .iter()
+        .map(|(module, _)| module.rel.as_str())
+        .collect();
+    limits.extend(
+        modules
+            .iter()
+            .filter(|module| !reported.contains(module.rel.as_str()))
+            .map(|module| format!("{}: Pyrefly omitted the selected source file", module.rel)),
+    );
+
+    let declarations = declarations(modules, symbols);
+    let mut targets: HashMap<_, Vec<_>> = HashMap::new();
+    for (module, doc) in &documents {
+        for occurrence in doc.occurrences().filter(|occurrence| occurrence.definition) {
+            let Some(anchor) = anchor(module, &occurrence) else {
+                continue;
+            };
+            if let Some(declaration) = declarations.get(&anchor) {
+                targets
+                    .entry(occurrence.symbol)
+                    .or_default()
+                    .push(*declaration);
+            }
+        }
+    }
+
+    let mut candidates = Vec::new();
+    let references = documents.iter().flat_map(|(module, doc)| {
+        doc.occurrences()
+            .filter(|occurrence| !occurrence.definition)
+            .map(move |occurrence| (*module, occurrence))
+    });
+    for (module, occurrence) in references {
+        let Some(declarations) = targets.get(&occurrence.symbol) else {
+            continue;
+        };
+        let Some(site) = anchor(module, &occurrence).and_then(|key| calls.by_callee.get(&key))
+        else {
+            continue;
+        };
+        let CallFact::Calls(call) = site.payload() else {
+            continue;
+        };
+        for declaration in declarations {
+            let fields = declaration.payload().fields();
+            let (Some(target), Some(target_module), Some(at), Some(from)) = (
+                fields.qualified_name,
+                fields.module.flatten(),
+                declaration.evidence_ids.first(),
+                site.evidence_ids.first(),
+            ) else {
+                continue;
+            };
+            if !written.agrees(call, target) {
+                limits.push(format!(
+                    "{}:{}: Pyrefly and the written binding name different declarations",
+                    module.rel,
+                    occurrence.line + 1
+                ));
+                continue;
+            }
+            candidates.push(SourceCallCandidate {
+                source_module: call.source_module.as_str().to_owned(),
+                target_module: target_module.to_owned(),
+                target: target.to_owned(),
+                expression: call.expression.clone(),
+                call_evidence: from.clone(),
+                declaration_evidence: at.clone(),
+                call_id: site.fact_id().clone(),
+                declaration_id: declaration.fact_id().clone(),
+                binding: NavigationBinding::Analyzer {
+                    producer: PRODUCER.to_owned(),
+                },
+                trust: NavigationTrust::Linked,
+            });
+        }
+    }
+    candidates.sort_unstable_by(|a, b| {
+        (&a.call_id, &a.declaration_id).cmp(&(&b.call_id, &b.declaration_id))
+    });
+    candidates.dedup_by(|a, b| a.call_id == b.call_id && a.declaration_id == b.declaration_id);
+    limits.sort_unstable();
+    limits.dedup();
+    candidates
+}
+
+fn anchor<'a>(module: &'a Module, occurrence: &Occurrence<'_>) -> Option<(&'a str, usize, usize)> {
+    let (line, offset) = module.line(occurrence.line)?;
+    let bytes = occurrence.bytes(line)?;
+    Some((
+        module.rel.as_str(),
+        offset + bytes.start,
+        offset + bytes.end,
+    ))
+}
+
+fn declarations<'a>(
+    modules: &'a [Module],
+    symbols: impl Iterator<Item = &'a Record<SymbolFact>>,
+) -> DeclarationIndex<'a> {
+    let by_evidence: HashMap<_, _> = symbols
+        .filter_map(|row| match row.payload() {
+            SymbolFact::Method(_) | SymbolFact::Function(_) | SymbolFact::Class(_) => {
+                Some((row.evidence_ids.first()?.as_str(), row))
+            }
+            _ => None,
+        })
+        .collect();
+    let mut index = HashMap::new();
+    for module in modules {
+        let mut reader = Declarations {
+            module,
+            by_evidence: &by_evidence,
+            index: &mut index,
+        };
+        reader.visit_body(&module.tree.body);
+    }
+    index
+}
+
+struct Declarations<'a, 'b> {
+    module: &'a Module,
+    by_evidence: &'b HashMap<&'a str, &'a Record<SymbolFact>>,
+    index: &'b mut DeclarationIndex<'a>,
+}
+
+impl<'a> Visitor<'a> for Declarations<'a, '_> {
+    fn visit_stmt(&mut self, stmt: &'a Stmt) {
+        let named = match stmt {
+            Stmt::ClassDef(node) => Some((Def::Class(node), &node.name)),
+            Stmt::FunctionDef(node) => Some((Def::Function(node), &node.name)),
+            _ => None,
+        };
+        if let Some((def, name)) = named {
+            let evidence = self.module.evidence_id(&def.range(self.module.text()));
+            if let Some(symbol) = self.by_evidence.get(evidence.as_str()) {
+                self.index.insert(
+                    (
+                        self.module.rel.as_str(),
+                        name.start().to_usize(),
+                        name.end().to_usize(),
+                    ),
+                    *symbol,
+                );
+            }
+        }
+        visitor::walk_stmt(self, stmt);
+    }
+}

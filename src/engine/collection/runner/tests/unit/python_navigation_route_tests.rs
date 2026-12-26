@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Links whose written name is a re-export or a field, not the definition itself (#3047).
+//! Calls through re-exports and callable fields (#3047).
 
 use super::navigation::navigate;
 use super::*;
@@ -35,7 +35,7 @@ fn collected() -> Reply {
 }
 
 #[test]
-fn a_reexport_and_a_typed_field_link_to_the_definition_that_they_name() {
+fn a_reexport_links_to_its_definition_and_a_field_stays_a_written_call() {
     let reply = collected();
     assert_eq!(crate::run::check(&reply.facts), Ok(()));
     let links: Vec<_> = reply
@@ -45,13 +45,20 @@ fn a_reexport_and_a_typed_field_link_to_the_definition_that_they_name() {
         .map(|link| (link.expression.as_str(), link.target.as_str()))
         .collect();
     for link in [
-        ("self.match", "app.client.Match.__call__"),
         ("app.get", "app.api.get"),
         ("app.fetch", "app.api.get"),
         ("load", "app.api.get"),
     ] {
         assert!(links.contains(&link), "{link:?} is not in {links:?}");
     }
+    assert!(!links
+        .iter()
+        .any(|(expression, _)| *expression == "self.match"));
+    assert!(reply.facts.sections.iter().any(|section| {
+        matches!(section, Section::Calls(rows) if rows.iter().any(|row| matches!(
+            row.payload(), archkeel_facts::CallFact::Calls(call) if call.expression == "self.match"
+        )))
+    }));
 }
 
 /// `put` is a real definition of the same module, with its own evidence. Only the re-export route

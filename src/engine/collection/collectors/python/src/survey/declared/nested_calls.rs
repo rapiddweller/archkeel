@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Code-only call sites in nested Python bodies. Only ty supplies navigation targets.
+//! Written call sites in nested Python bodies. Pyrefly supplies the navigation targets.
 
 use archkeel_facts::data::{CallData, CallableData};
 use archkeel_facts::ids::{FactId, ModuleName};

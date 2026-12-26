@@ -63,12 +63,12 @@
     {
       "kind": "external_dependency_scope",
       "id": "EXTERNAL-TEMPFILE",
-      "rationale": "Only the runner creates private temporary directories for Cargo metadata. The Python standard module of the same name is another library.",
+      "rationale": "The runner and Python navigation stage private inputs for Cargo metadata and Pyrefly.",
       "provenance": ["docs/architecture/native.md"],
       "decided_by": "agent",
       "dependency": "tempfile",
       "ecosystem": "cargo",
-      "allowed_sources": ["native.archkeel_runner"]
+      "allowed_sources": ["native.archkeel_runner", "native.archkeel_python_collector.survey.pyrefly.run"]
     },
     {
       "kind": "external_dependency_scope",
@@ -446,6 +446,26 @@
       "decided_by": "agent",
       "dependency": "triomphe",
       "allowed_sources": ["native.archkeel_rust_collector.analyzer"]
+    },
+    {
+      "kind": "external_dependency_scope",
+      "id": "EXTERNAL-SCIP",
+      "rationale": "Only the Python SCIP reader decodes resolver indexes.",
+      "provenance": ["docs/architecture/decisions/ad-4407-evaluate-resolvers-for-code-navigation.md"],
+      "decided_by": "agent",
+      "dependency": "scip",
+      "ecosystem": "cargo",
+      "allowed_sources": ["native.archkeel_python_collector.survey.pyrefly.scip"]
+    },
+    {
+      "kind": "external_dependency_scope",
+      "id": "EXTERNAL-PROTOBUF",
+      "rationale": "Only the Python SCIP reader invokes the protobuf decoder for resolver indexes.",
+      "provenance": ["docs/architecture/decisions/ad-4407-evaluate-resolvers-for-code-navigation.md"],
+      "decided_by": "agent",
+      "dependency": "protobuf",
+      "ecosystem": "cargo",
+      "allowed_sources": ["native.archkeel_python_collector.survey.pyrefly.scip"]
     },
     {
       "kind": "external_dependency_scope",

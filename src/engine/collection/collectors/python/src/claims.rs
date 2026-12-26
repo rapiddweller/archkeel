@@ -94,28 +94,10 @@ fn navigation(facts: &Facts) -> Result<(), String> {
         .filter(|c| matches!(symbols.get(&c.declaration_id), Some(SymbolFact::Class(_))))
         .map(|c| (&c.call_id, &c.declaration_id))
         .collect();
-    let definitions = symbols
-        .values()
-        .filter(|symbol| {
-            matches!(
-                symbol,
-                SymbolFact::Class(_) | SymbolFact::Function(_) | SymbolFact::Method(_)
-            )
-        })
-        .filter_map(|symbol| symbol.fields().qualified_name)
-        .collect();
-    let mut routes: HashMap<_, Vec<_>> = HashMap::new();
-    for row in imports.values() {
-        let import = row.payload().data();
-        let end = import
-            .reexport_chain
-            .as_ref()
-            .and_then(|chain| chain.last());
-        if let (Some(name), Some(end), true) = (&import.binding, end, import.module_level_import) {
-            let bound = format!("{}.{name}", import.source_module.as_str());
-            routes.entry(bound).or_default().push(end.as_str());
-        }
-    }
+    let written = WrittenBindings::new(
+        symbols.values().copied(),
+        imports.values().map(|row| row.payload()),
+    );
     let index = Navigation {
         calls,
         symbols,
@@ -123,8 +105,7 @@ fn navigation(facts: &Facts) -> Result<(), String> {
         local,
         evidence,
         constructors,
-        definitions,
-        routes,
+        written,
     };
     match facts
         .source_call_candidates
@@ -143,9 +124,66 @@ struct Navigation<'a> {
     local: HashSet<&'a FactId>,
     evidence: HashMap<&'a EvidenceId, &'a Evidence>,
     constructors: HashMap<&'a FactId, &'a FactId>,
+    written: WrittenBindings<'a>,
+}
+
+pub(crate) struct WrittenBindings<'a> {
     definitions: HashSet<&'a str>,
     /// The ends of the re-export routes that the survey proved, by the name that the module binds.
     routes: HashMap<String, Vec<&'a str>>,
+}
+
+impl<'a> WrittenBindings<'a> {
+    pub(crate) fn new(
+        symbols: impl Iterator<Item = &'a SymbolFact>,
+        imports: impl Iterator<Item = &'a ImportFact>,
+    ) -> Self {
+        let definitions = symbols
+            .filter(|symbol| {
+                matches!(
+                    symbol,
+                    SymbolFact::Class(_) | SymbolFact::Function(_) | SymbolFact::Method(_)
+                )
+            })
+            .filter_map(|symbol| symbol.fields().qualified_name)
+            .collect();
+        let mut routes: HashMap<_, Vec<_>> = HashMap::new();
+        for import in imports.map(ImportFact::data) {
+            let end = import
+                .reexport_chain
+                .as_ref()
+                .and_then(|chain| chain.last());
+            if let (Some(name), Some(end), true) =
+                (&import.binding, end, import.module_level_import)
+            {
+                let bound = format!("{}.{name}", import.source_module.as_str());
+                routes.entry(bound).or_default().push(end.as_str());
+            }
+        }
+        Self {
+            definitions,
+            routes,
+        }
+    }
+
+    /// The definition that FACTS prove for the written name must be the target: the name itself or
+    /// the end of its re-export route. Without that proof, the analyzer states the definition.
+    pub(crate) fn agrees(&self, call: &CallData, target: &str) -> bool {
+        let mut proven = call
+            .targets
+            .iter()
+            .map(String::as_str)
+            .flat_map(|name| {
+                let route = self
+                    .routes
+                    .get(name)
+                    .filter(|_| !self.definitions.contains(name));
+                std::iter::once(name).chain(route.into_iter().flatten().copied())
+            })
+            .filter(|name| self.definitions.contains(name))
+            .peekable();
+        proven.peek().is_none() || proven.any(|name| name == target)
+    }
 }
 
 impl Navigation<'_> {
@@ -163,22 +201,6 @@ impl Navigation<'_> {
             && star.symbol.as_deref() == Some("*")
             && star.binding.as_deref() == Some("*"))
         .then(|| star.source_module.as_str())
-    }
-
-    /// The definition that FACTS prove for the written name must be the target: the name itself or
-    /// the end of its re-export route. Without that proof, the analyzer states the definition.
-    fn agrees(&self, call: &CallData, candidate: &SourceCallCandidate) -> bool {
-        let mut proven = call
-            .targets
-            .iter()
-            .map(String::as_str)
-            .flat_map(|name| match self.routes.get(name) {
-                Some(ends) if !self.definitions.contains(name) => ends.clone(),
-                _ => vec![name],
-            })
-            .filter(|name| self.definitions.contains(name))
-            .peekable();
-        proven.peek().is_none() || proven.any(|name| name == candidate.target)
     }
 
     /// The place and the names of a refused binding, so that a user can find the call.
@@ -255,14 +277,14 @@ impl Navigation<'_> {
                     })
                     && !matches!(target, SymbolFact::Method(_))
             }
-            // Another language writes these kinds. `ty` resolves each Python receiver.
+            // These bindings belong to other language collectors.
             NavigationBinding::Receiver { .. } | NavigationBinding::WrittenName { .. } => false,
             NavigationBinding::Analyzer { producer } => {
                 candidate.trust == NavigationTrust::Linked
-                    && producer == crate::survey::ty_navigation::PRODUCER
+                    && producer == crate::survey::pyrefly::PRODUCER
                     && self.evidence.contains_key(&candidate.call_evidence)
                     && self.evidence.contains_key(&candidate.declaration_evidence)
-                    && self.agrees(call, candidate)
+                    && self.written.agrees(call, &candidate.target)
                     && matches!(
                         target,
                         SymbolFact::Class(_) | SymbolFact::Function(_) | SymbolFact::Method(_)

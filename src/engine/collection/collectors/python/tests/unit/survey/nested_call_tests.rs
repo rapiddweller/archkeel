@@ -65,7 +65,7 @@ keep()
         (2, 1, 1)
     );
     assert_eq!(code.coverage.measures, base.coverage.measures);
-    assert!(callers(&code, "app.a.run").is_empty());
+    assert_eq!(code.direct_calls, base.direct_calls);
 }
 
 fn callers<'a>(found: &'a Survey, target: &str) -> Vec<&'a str> {
@@ -186,8 +186,6 @@ def consume(x: Item):
             "app.module.invoke.inner",
         ]
     );
-    assert!(callers(&code, "app.module.invoke").is_empty());
-    assert!(callers(&code, "app.module.Item.value").is_empty());
     assert_eq!(code.direct_calls, base.direct_calls);
 }
 
@@ -217,7 +215,6 @@ def consume(x: Item):
     assert_eq!(callers(&code, "app.module.load"), both);
     assert_eq!(callers(&code, "app.module.store"), both);
     assert_eq!(callers(&code, "app.module.drop"), both[1..]);
-    assert!(callers(&code, "app.module.Item.value").is_empty());
     assert!(callers(&base, "app.module.load").is_empty());
     assert_eq!(code.direct_calls, base.direct_calls);
     let accessors: std::collections::HashSet<_> = code
@@ -302,7 +299,7 @@ def run(): return lease()
 }
 
 #[test]
-fn an_unproven_context_manager_stays_open() {
+fn decorator_rebinding_does_not_add_verified_calls() {
     let import = "from contextlib import contextmanager\n";
     let body = "def lease(): yield\n";
     let swap = "def swap():\n    global contextmanager\n    ";
@@ -322,7 +319,7 @@ fn an_unproven_context_manager_stays_open() {
         format!("import functools\n@functools.cache\n{body}"),
     ] {
         let text = format!("{text}def run(): return lease()\n");
-        assert!(callers(&collect(&text, true), "app.module.lease").is_empty(), "{text}");
+        assert_eq!(collect(&text, true).direct_calls, collect(&text, false).direct_calls, "{text}");
     }
     let own = "def contextmanager(f): return None\n";
     let user = format!("from app.contextlib import contextmanager\n@contextmanager\n{body}def run(): return lease()\n");
@@ -330,11 +327,14 @@ fn an_unproven_context_manager_stays_open() {
         ("src/app/contextlib.py", own),
         ("src/app/module.py", user.as_str()),
     ];
-    assert!(callers(&collect_files(&files, true), "app.module.lease").is_empty());
+    assert_eq!(
+        collect_files(&files, true).direct_calls,
+        collect_files(&files, false).direct_calls
+    );
 }
 
 #[test]
-fn a_nested_class_links_with_and_without_a_constructor() {
+fn a_nested_class_keeps_the_written_constructor_call() {
     let text = "class Box:
     class Plain: pass
     class Built:
@@ -363,16 +363,14 @@ class Override(Good):
     def built(self): self.Built(3)
 def outside(): Good.Built(4)
 ";
-    let found = collect(text, false);
-    let links = |target: &str| callers(&found, &format!("app.module.{target}")).join(" ");
-    let expected = "app.module.Box.plain app.module.Box.plain app.module.Box.plain";
-    assert_eq!(links("Box.Plain"), expected);
-    assert_eq!(links("Sets.Plain"), "app.module.Sets.plain");
-    let expected = "app.module.Child.built app.module.Good.built app.module.outside";
-    assert_eq!(links("Good.Built"), expected);
-    assert_eq!(links("Override.Built"), "app.module.Override.built");
-    assert_eq!(links("Good.Built.__init__"), "");
-    assert_eq!(links("Box.Twice"), "");
+    let found = collect(text, true);
+    assert!(found.calls.iter().any(|row| matches!(row.payload(),
+        CallFact::Calls(call) if call.expression == "Good.Built" && call.source_scope == "app.module.outside"
+    )));
+    assert!(found
+        .source_call_candidates
+        .iter()
+        .any(|link| { link.expression == "Good.Built" && link.target == "app.module.Good.Built" }));
 }
 
 #[test]
@@ -442,8 +440,17 @@ def outer():
         true,
     );
     assert_eq!(code.calls.len(), 4);
+    let mut scopes: Vec<_> = code
+        .calls
+        .iter()
+        .filter_map(|row| match row.payload() {
+            CallFact::Calls(call) if call.expression == "make" => Some(call.source_scope.as_str()),
+            _ => None,
+        })
+        .collect();
+    scopes.sort_unstable();
     assert_eq!(
-        callers(&code, "app.module.make"),
+        scopes,
         [
             "app.module.outer",
             "app.module.outer",

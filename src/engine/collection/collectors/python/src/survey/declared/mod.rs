@@ -139,6 +139,7 @@ impl<'m> Writer<'m, '_> {
                     self.function(node);
                 }
                 Stmt::FunctionDef(node) if bound.repeated_callable(node.name.as_str()) => {
+                    self.decorated(node, None);
                     let name = node.name.as_str();
                     let mut header = self.header(name, &module.name, None);
                     header.unique = false;
@@ -399,6 +400,19 @@ impl<'m> Writer<'m, '_> {
     ) -> Vec<(Record<SymbolFact>, String)> {
         let mut found = Vec::new();
         for statement in &node.body {
+            if let Stmt::If(branch) = statement {
+                // Code can cite a conditional declaration without treating it as a bound method.
+                let bodies = std::iter::once(branch.body.as_slice()).chain(
+                    branch
+                        .elif_else_clauses
+                        .iter()
+                        .map(|clause| clause.body.as_slice()),
+                );
+                bodies
+                    .flatten()
+                    .filter_map(Stmt::as_function_def_stmt)
+                    .for_each(|function| self.decorated(function, Some((qualname, id))));
+            }
             let Stmt::FunctionDef(function) = statement else {
                 continue;
             };

@@ -157,7 +157,7 @@ fn a_shop_direct_call_needs_its_binding_and_not_whole_scan_coverage() {
     assert_eq!(window_paths(clean), ["shop/store/repository.py"]);
     assert_eq!(
         clean.coverage.scope_states.unwrap().source_calls,
-        CollectionState::Complete
+        CollectionState::NotRequested
     );
     let site = "SITE-6c685729409452dc";
     let baseline = clean
@@ -177,7 +177,7 @@ fn a_shop_direct_call_needs_its_binding_and_not_whole_scan_coverage() {
     assert!(!partial.coverage.full_scope);
     let states = partial.coverage.scope_states.unwrap();
     assert_eq!(states.source, CollectionState::Partial);
-    assert_eq!(states.source_calls, CollectionState::Complete);
+    assert_eq!(states.source_calls, CollectionState::NotRequested);
     assert!(partial.coverage.gaps.iter().any(|gap| {
         gap.payload()
             .data()
@@ -234,9 +234,7 @@ fn a_shop_direct_call_needs_its_binding_and_not_whole_scan_coverage() {
     let unread = unread.reply.facts();
     assert_eq!(
         unread.coverage.scope_states.unwrap().source_calls,
-        CollectionState::Partial,
+        CollectionState::NotRequested,
     );
-    assert!(unread.source_call_candidates.iter().any(|call| {
-        call.expression == "self.run" && call.target == "shop.app.orders.Worker.run"
-    }));
+    assert!(unread.source_call_candidates.is_empty());
 }

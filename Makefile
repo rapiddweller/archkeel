@@ -245,10 +245,10 @@ rustc-facts-clippy:
 # The core and the collector tests that run the compiler facts (AD-1047) need `rustc-dev` and
 # `ARCHKEEL_ALLOW_BUILD=1`: `native-test-compiler` runs them in their own CI job with its own timeout, so the
 # 15-minute budget of `native-check` stays. `native-test` runs the other packages.
-native-test:
+native-test: python-resolver-debug
 	cd src/engine && cargo test --locked --no-fail-fast --workspace --exclude archkeel-core --exclude archkeel-runner
 
-native-test-compiler:
+native-test-compiler: python-resolver-debug
 	cd src/engine && ARCHKEEL_ALLOW_BUILD=1 cargo test --locked --no-fail-fast -p archkeel-runner
 	cd src/engine && ARCHKEEL_ALLOW_BUILD=1 cargo test --locked --no-fail-fast -p archkeel-core
 
@@ -273,7 +273,7 @@ self-check: core
 core self-check:
 	@ARCHKEEL_HEAVY_LOCK= $(if $(findstring n,$(firstword -$(MAKEFLAGS))),,$(ARCHKEEL_HEAVY_LOCK)) $(MAKE) --no-print-directory -f $(firstword $(MAKEFILE_LIST)) $@-run
 
-core-run:
+core-run: python-resolver
 	@core=src/engine/target/release/archkeel-core$(if $(filter Windows_NT,$(OS)),.exe); \
 	stamp=src/engine/target/release/archkeel-core.tree; tree="$$ARCHKEEL_NATIVE_TREE"; \
 	build_core() { (cd src/engine && $(CORE_PROFILE_ENV) cargo build --locked --release -p archkeel-core); }; \
@@ -297,6 +297,22 @@ core-run:
 		fi; \
 		[ -z "$$tree" ] || echo "$$tree" > "$$stamp"; \
 	fi
+
+.PHONY: python-resolver python-resolver-debug
+python-resolver-debug:
+ifneq ($(OS),Windows_NT)
+	@test -x src/engine/target/debug/pyrefly || python3 src/engine/hatch_build.py src/engine/target/debug
+endif
+
+python-resolver:
+ifneq ($(OS),Windows_NT)
+	@if [ ! -x src/engine/target/release/pyrefly ]; then \
+		if [ -n "$$ARCHKEEL_REQUIRE_PREBUILT" ]; then \
+			echo "core: the packaged Pyrefly executable is missing from the prebuilt tools" >&2; exit 1; \
+		fi; \
+		python3 src/engine/hatch_build.py src/engine/target/release; \
+	fi
+endif
 
 # C1: build the archkeel-runner unit-test binary alongside the gate core so `area-checks`
 # runs `measure_scan_input_from_public_corpus_roots` without invoking `cargo test` inside pytest.
