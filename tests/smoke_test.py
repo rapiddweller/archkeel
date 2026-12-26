@@ -15,6 +15,7 @@ from importlib.metadata import distribution
 from importlib.resources import files
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Timer
 from urllib.request import urlopen
 
 from archkeel.exchange.core_schema import LIVE_SCHEMAS
@@ -157,6 +158,8 @@ def studio_answers(root: Path) -> None:
         text=True,
         encoding="utf-8",
     )
+    limit = Timer(120, server.kill)
+    limit.start()
     try:
         assert server.stdout is not None
         started = json.loads(server.stdout.readline())
@@ -164,8 +167,13 @@ def studio_answers(root: Path) -> None:
         with urlopen(started["url"], timeout=60) as page:
             assert page.status == 200 and b"<html" in page.read().lower()
     finally:
+        limit.cancel()
         server.terminate()
-        server.wait(timeout=30)
+        try:
+            server.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            server.kill()
+            server.wait()
 
 
 def commands() -> None:
