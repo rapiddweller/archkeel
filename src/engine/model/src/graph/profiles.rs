@@ -124,7 +124,7 @@ impl Graph {
     pub fn open_calls<'a>(
         &'a self,
         source: &str,
-        target: &str,
+        target: &'a str,
     ) -> impl Iterator<Item = &'a OpenCall> {
         let calls = self.evidence_of(source).map(|graph| &graph.open_calls);
         OpenCalls::matching(calls, source, target)

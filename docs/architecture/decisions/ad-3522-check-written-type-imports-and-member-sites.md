@@ -1,6 +1,6 @@
 # AD-3522: Check written type imports and member sites
 
-**Status.** Proposed for #2612 and #2613.
+**Status.** Superseded for receivers and member sites. The collector no longer resolves members itself. [AD-4522](ad-4522-hold-python-module-dependencies-for-open-call-names.md) replaces both with Pyrefly targets.
 
 **Cause.** The grant check discarded guarded names even when the collector proved their written binding.
 The member check treated construction results and inheritance as additional member accesses.

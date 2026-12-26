@@ -26,6 +26,8 @@ pub(crate) struct Prepared {
     pub interpreter: Interpreter,
     pub source: TargetSource,
     pub navigation: bool,
+    /// The rules of this run read the call targets.
+    pub verification: bool,
     /// Authoritative `scan.exclude` paths/globs forwarded from the contract node walk.
     pub excluded: Vec<String>,
     /// The paths that the collector reads.
@@ -53,6 +55,7 @@ impl Prepared {
             manifest: manifest.to_owned(),
             discovery: project.is_some(),
             navigation: false,
+            verification: false,
             excluded: Vec::new(),
             scope,
             interpreter,

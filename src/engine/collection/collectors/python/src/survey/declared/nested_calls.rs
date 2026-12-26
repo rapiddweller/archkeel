@@ -15,7 +15,7 @@ use ruff_python_ast::{Parameters, Stmt, StmtClassDef, StmtFunctionDef};
 use super::super::found::{written_name, CodeBodies, Source};
 use super::super::reader::{header, Reader};
 use super::super::scope::{Nested, Uses, DEAD_CALL};
-use super::member_scope::record;
+use super::site_record::record;
 use crate::module::definition::Def;
 
 impl CodeBodies {

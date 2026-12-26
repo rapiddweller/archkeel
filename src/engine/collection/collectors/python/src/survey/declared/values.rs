@@ -20,7 +20,7 @@ use ruff_text_size::Ranged;
 use super::found::{Alias, Found};
 use super::kind::{imported, Reading, ROUNDS};
 use super::reader::{header, Reader};
-use super::sites::{qualified_name, Context, TypeRef};
+use super::sites::{qualified_name, Context};
 use crate::module::Module;
 use crate::survey::bound::Bound;
 
@@ -216,14 +216,7 @@ impl AliasReader<'_> {
                 AliasGap::Opaque
             });
         }
-        match self
-            .context
-            .named_type(&name, &self.module.name, &HashSet::new(), true)?
-        {
-            TypeRef::Named(name) | TypeRef::External(name) => Ok(name),
-            TypeRef::Builtin(name) => Ok(format!("builtins.{name}")),
-            _ => Err(AliasGap::Opaque),
-        }
+        self.context.alias_operand(&name, &self.module.name)
     }
 
     fn record(&mut self, expr: &Expr, result: Result<String, AliasGap>) {

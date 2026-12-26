@@ -839,7 +839,8 @@
         {"name": "name", "type": "text"},
         {"name": "evidence", "type": "text"},
         {"name": "file", "type": "text"},
-        {"name": "line", "type": "integer"}
+        {"name": "line", "type": "integer"},
+        {"name": "reason", "type": {"optional": "text"}}
       ]
     },
     {

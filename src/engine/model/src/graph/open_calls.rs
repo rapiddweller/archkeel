@@ -20,6 +20,10 @@ pub struct OpenCall {
     pub file: String,
     /// The line of the call.
     pub line: i64,
+    /// The link of the resolver, or why it gives none.
+    pub reason: Option<String>,
+    /// The modules that hold the linked targets.
+    modules: Vec<String>,
 }
 
 #[derive(Debug, Default)]
@@ -31,80 +35,105 @@ pub(super) struct OpenCalls {
 impl OpenCalls {
     pub(super) fn of(facts: &Facts) -> Self {
         let mut found = Self::default();
-        let mut calls = facts
-            .sections
-            .iter()
-            .filter_map(|section| match section {
-                Section::Calls(records) => Some(records),
-                _ => None,
-            })
-            .flatten()
-            .filter_map(|row| {
-                let call = match row.payload() {
-                    CallFact::Calls(data)
-                    | CallFact::Call(data)
-                    | CallFact::ResolvedCall(data)
-                    | CallFact::PartiallyResolvedCall(data)
-                    | CallFact::UnresolvedCall(data) => data,
-                };
-                Some((call, call.open_name.as_ref()?, row.evidence_ids.first()?))
-            })
-            .peekable();
-        if calls.peek().is_some() {
-            let locations: HashMap<_, _> =
-                facts.evidence.iter().map(|site| (&site.id, site)).collect();
-            for (call, name, evidence) in calls {
-                if let Some(site) = locations.get(evidence) {
-                    found
-                        .sites
-                        .entry(call.source_module.as_str().to_owned())
-                        .or_default()
-                        .push(OpenCall {
-                            name: name.clone(),
-                            evidence: evidence.as_str().to_owned(),
-                            file: site.file.clone(),
-                            line: site.line,
-                        });
-                }
-            }
-        }
-        for section in &facts.sections {
-            if let Section::Symbols(records) = section {
-                for row in records {
-                    let (module, name) = match row.payload() {
-                        SymbolFact::Class(data) => (&data.module, &data.name),
-                        SymbolFact::Function(data) | SymbolFact::Method(data) => {
-                            (&data.module, &data.name)
-                        }
-                        SymbolFact::Macro(data) => (&data.module, &data.name),
-                        _ => continue,
-                    };
-                    found
-                        .declarations
-                        .entry(module.as_str().to_owned())
-                        .or_default()
-                        .insert(name.clone());
-                }
-            }
+        found.read_calls(facts);
+        let symbols = facts.sections.iter().filter_map(|section| match section {
+            Section::Symbols(records) => Some(records),
+            _ => None,
+        });
+        for row in symbols.flatten() {
+            let (module, name) = match row.payload() {
+                SymbolFact::Class(data) => (&data.module, &data.name),
+                SymbolFact::Function(data) | SymbolFact::Method(data) => (&data.module, &data.name),
+                SymbolFact::Macro(data) => (&data.module, &data.name),
+                _ => continue,
+            };
+            found
+                .declarations
+                .entry(module.as_str().to_owned())
+                .or_default()
+                .insert(name.clone());
         }
         found
     }
 
-    pub(super) fn extend(&mut self, calls: Self) {
-        self.declarations.extend(calls.declarations);
-        self.sites.extend(calls.sites);
+    fn read_calls(&mut self, facts: &Facts) {
+        let calls = facts.sections.iter().filter_map(|section| match section {
+            Section::Calls(records) => Some(records),
+            _ => None,
+        });
+        let calls = calls.flatten().filter_map(|row| {
+            let call = match row.payload() {
+                CallFact::Calls(data)
+                | CallFact::Call(data)
+                | CallFact::ResolvedCall(data)
+                | CallFact::PartiallyResolvedCall(data)
+                | CallFact::UnresolvedCall(data) => data,
+            };
+            Some((call, call.open_name.as_ref()?, row.evidence_ids.first()?))
+        });
+        let mut calls = calls.peekable();
+        if calls.peek().is_none() {
+            return;
+        }
+        let locations: HashMap<_, _> = facts.evidence.iter().map(|site| (&site.id, site)).collect();
+        let modules: HashSet<_> = facts
+            .files
+            .iter()
+            .map(|file| file.module.as_str())
+            .collect();
+        for (call, name, evidence) in calls {
+            let Some(site) = locations.get(evidence) else {
+                continue;
+            };
+            let holders = call
+                .targets
+                .iter()
+                .filter_map(|name| holder(name, &modules));
+            let source = call.source_module.as_str().to_owned();
+            self.sites.entry(source).or_default().push(OpenCall {
+                name: name.clone(),
+                evidence: evidence.as_str().to_owned(),
+                file: site.file.clone(),
+                line: site.line,
+                reason: call.reason.clone(),
+                modules: holders.map(str::to_owned).collect(),
+            });
+        }
+    }
+
+    pub(super) fn joined(parts: &mut [super::Graph]) -> Self {
+        let mut found = Self::default();
+        for part in parts {
+            let calls = std::mem::take(&mut part.open_calls);
+            found.declarations.extend(calls.declarations);
+            found.sites.extend(calls.sites);
+        }
+        found
     }
 
     pub(super) fn matching<'a>(
         calls: Option<&'a Self>,
         source: &str,
-        target: &str,
+        target: &'a str,
     ) -> impl Iterator<Item = &'a OpenCall> {
         let names = calls.and_then(|calls| calls.declarations.get(target));
         let sites = calls.and_then(|calls| calls.sites.get(source));
-        sites
-            .into_iter()
-            .flatten()
-            .filter(move |site| names.is_some_and(|names| names.contains(&site.name)))
+        sites.into_iter().flatten().filter(move |site| {
+            if site.modules.is_empty() {
+                names.is_some_and(|names| names.contains(&site.name))
+            } else {
+                site.modules.iter().any(|module| module == target)
+            }
+        })
+    }
+}
+
+/// The innermost scanned module that contains the qualified name.
+fn holder<'a>(mut name: &'a str, modules: &HashSet<&str>) -> Option<&'a str> {
+    loop {
+        (name, _) = name.rsplit_once('.')?;
+        if modules.contains(name) {
+            return Some(name);
+        }
     }
 }

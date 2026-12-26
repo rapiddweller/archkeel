@@ -249,9 +249,10 @@ Earlier contract versions reject the new fields; omitted defaults retain canonic
 bytes and digests. `target_symbol`, type-checking filters and allowances keep their
 existing meanings.
 
-For a Python module dependency, a written call with no direct target holds the rule
-at UNKNOWN if the forbidden module declares that name. The finding names the call
-site and the module. A proven forbidden import still gives FAIL.
+For a Python module dependency, a written call without a written import of its target
+can hold the rule at UNKNOWN. This occurs if Pyrefly finds the target in the forbidden module,
+or if Pyrefly finds no target and the forbidden module declares that name. The finding names
+the file, the line, the name and the module. A proven forbidden import still gives FAIL.
 See [AD-4522](architecture/decisions/ad-4522-hold-python-module-dependencies-for-open-call-names.md).
 
 A `forbidden_dependency` with `target_symbol` forbids the use of one item, for

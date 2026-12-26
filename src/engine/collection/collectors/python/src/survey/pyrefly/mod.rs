@@ -9,9 +9,13 @@ mod scip;
 
 use std::collections::{HashMap, HashSet};
 
-use archkeel_facts::envelope::{Coverage, SourceCallCandidate};
+use archkeel_facts::data::CallData;
+use archkeel_facts::envelope::{Coverage, DirectCall, SourceCallCandidate};
+use archkeel_facts::ids::FactId;
 use archkeel_facts::nested::{NavigationBinding, NavigationTrust};
-use archkeel_facts::{CallFact, FactData, Record, SymbolFact};
+use archkeel_facts::nullable::Nullable;
+use archkeel_facts::vocab::{Status, Use};
+use archkeel_facts::{CallFact, FactData, Record, ReferenceFact, SymbolFact};
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::Stmt;
 use ruff_text_size::Ranged;
@@ -27,45 +31,196 @@ use run::Run;
 
 type DeclarationIndex<'a> = HashMap<(&'a str, usize, usize), &'a Record<SymbolFact>>;
 
+/// What Pyrefly names at the site of a call or an attribute.
+#[derive(Default)]
+struct Target {
+    /// The targets in the scanned files. A site without one names code outside the project.
+    names: Vec<String>,
+    /// A scanned target has no symbol fact, such as a method of a nested class.
+    undeclared: bool,
+    /// A scanned target is in another module than the site.
+    foreign: bool,
+}
+
+#[derive(Default)]
+pub(super) struct Links {
+    pub(super) candidates: Vec<SourceCallCandidate>,
+    targets: HashMap<FactId, Target>,
+    covered: HashSet<String>,
+    failure: Option<String>,
+}
+
+impl Links {
+    /// Replace the written targets of calls and attributes by those of Pyrefly. Verification also
+    /// drops the target of a site that Pyrefly does not name. Navigation keeps what is written.
+    pub(super) fn apply(
+        &self,
+        verification: bool,
+        calls: &mut [Record<CallFact>],
+        direct: &mut Vec<DirectCall>,
+        references: &mut [Record<ReferenceFact>],
+    ) {
+        let decided = |id: &FactId| verification || self.targets.contains_key(id);
+        let mut refuted = HashSet::new();
+        for row in calls {
+            let CallFact::Calls(call) = &mut row.data else {
+                continue;
+            };
+            if decided(&row.id) && (call.open_name.is_none() || !self.decide(&row.id, call)) {
+                refuted.insert(row.id.clone());
+            }
+        }
+        direct.retain(|(site, _, _)| !refuted.contains(site));
+        for row in references {
+            let ReferenceFact::References(reference) = &mut row.data else {
+                continue;
+            };
+            if reference.use_ != Use::Attribute || !decided(&row.id) {
+                continue;
+            }
+            let target = self.targets.get(&row.id);
+            (reference.status, reference.reason) =
+                self.state(target, reference.source_file.as_deref());
+            reference.targets = target.map_or_else(Vec::new, |target| target.names.clone());
+            reference.candidate_count = i64::try_from(reference.targets.len()).ok();
+        }
+    }
+
+    /// True when Pyrefly confirms the written binding of the call. The name stays open unless the
+    /// target is that binding, in the same module or outside the project.
+    fn decide(&self, id: &FactId, call: &mut CallData) -> bool {
+        let written = std::mem::take(&mut call.targets);
+        let target = self.targets.get(id);
+        (call.status, call.reason) = self.state(target, call.source_file.as_deref());
+        let confirmed = target.is_some_and(|t| !written.is_empty() && t.names == written);
+        if let Some(target) = target {
+            if confirmed || !target.foreign {
+                call.open_name = None;
+            }
+            if target.names.is_empty() {
+                call.status = Status::Decided;
+            }
+            call.targets.clone_from(&target.names);
+        }
+        call.candidate_count = i64::try_from(call.targets.len()).unwrap_or(i64::MAX);
+        if !confirmed {
+            call.construction = Nullable::Absent;
+            call.result_bindings = None;
+        }
+        confirmed
+    }
+
+    fn state(&self, target: Option<&Target>, file: Option<&str>) -> (Status, Option<String>) {
+        if let Some(target) = target {
+            let status = Status::of_candidates(target.names.len(), !target.undeclared);
+            let names = target.names.join(" or ");
+            let reason = (!names.is_empty()).then(|| format!("Pyrefly links it to {names}"));
+            return (status, reason);
+        }
+        if file.is_some_and(|file| self.covered.contains(file)) {
+            return (Status::Unresolved, None);
+        }
+        let why = self.failure.as_deref();
+        let why = why.unwrap_or("Pyrefly did not cover this file");
+        (Status::PartiallyResolved, Some(why.to_owned()))
+    }
+
+    fn sort(&mut self) {
+        self.candidates.sort_unstable_by(|a, b| {
+            (&a.call_id, &a.declaration_id).cmp(&(&b.call_id, &b.declaration_id))
+        });
+        self.candidates
+            .dedup_by(|a, b| a.call_id == b.call_id && a.declaration_id == b.declaration_id);
+    }
+
+    /// Keep what `symbol` names for a call without a declaration in FACTS.
+    fn add_symbol(&mut self, site: &FactId, symbol: Symbol<'_>, module: &str, outside: bool) {
+        let name = symbol.qualified_name().filter(|_| !outside);
+        if outside || name.is_some() {
+            let foreign = !outside && symbol.module().as_deref() != Some(module);
+            let target = self.targets.entry(site.clone()).or_default();
+            target.undeclared |= !outside;
+            target.foreign |= foreign;
+            target.names.extend(name);
+        }
+    }
+
+    fn add(&mut self, site: &FactId, name: String, foreign: bool) {
+        let target = self.targets.entry(site.clone()).or_default();
+        target.foreign |= foreign;
+        if !target.names.contains(&name) {
+            target.names.push(name);
+        }
+    }
+}
+
 pub(super) fn collect<'a>(
     pending: Result<Run, String>,
     modules: &'a [Module],
     calls: &CallIndex<'_>,
-    symbols: impl Iterator<Item = &'a Record<SymbolFact>>,
+    symbols: impl Iterator<Item = &'a Record<SymbolFact>> + Clone,
     written: &WrittenBindings<'_>,
     coverage: &mut Coverage,
-) -> Vec<SourceCallCandidate> {
+) -> Links {
     let index = match pending.and_then(Run::finish) {
         Ok(index) => index,
         Err(why) => {
             coverage
                 .source_call_limitations
                 .push(format!("Python call navigation: {why}"));
-            return Vec::new();
+            return Links {
+                failure: Some(why),
+                ..Links::default()
+            };
         }
     };
     let documents = selected_documents(&index, modules, coverage);
     let limits = &mut coverage.source_call_limitations;
+    let members = member_names(symbols.clone());
     let declarations = declarations(modules, symbols);
     let targets = last_anchors(&documents, &declarations);
 
-    let mut candidates = Vec::new();
+    let external: HashSet<_> = index.external_symbols().collect();
+    let attributes = calls.sites.attributes();
+    let mut links = Links {
+        covered: documents
+            .iter()
+            .filter(|(_, doc)| !doc.is_empty())
+            .map(|(module, _)| module.rel.clone())
+            .collect(),
+        ..Links::default()
+    };
     let references = documents.iter().flat_map(|(module, doc)| {
         doc.occurrences()
             .map(move |occurrence| (*module, occurrence))
     });
     for (module, occurrence) in references {
-        let Some(declarations) = targets.get(&occurrence.symbol) else {
+        let Some(key) = anchor(module, &occurrence) else {
             continue;
         };
-        let Some(site) = anchor(module, &occurrence).and_then(|key| calls.by_callee.get(&key))
-        else {
+        if let Some(reference) = attributes.get(&key) {
+            let name = occurrence.symbol.qualified_name();
+            if external.contains(&occurrence.symbol) {
+                links
+                    .targets
+                    .entry(reference.fact_id().clone())
+                    .or_default();
+            } else if let Some(name) = name.filter(|name| members.contains(name)) {
+                links.add(reference.fact_id(), name, false);
+            }
+        }
+        let Some(site) = calls.by_callee.get(&key) else {
             continue;
         };
         let CallFact::Calls(call) = site.payload() else {
             continue;
         };
-        for declaration in declarations {
+        let declarations = targets.get(&occurrence.symbol);
+        if declarations.is_none() && occurrence.symbol.is_callable() {
+            let outside = external.contains(&occurrence.symbol);
+            links.add_symbol(site.fact_id(), occurrence.symbol, &module.name, outside);
+        }
+        for declaration in declarations.into_iter().flatten() {
             let fields = declaration.payload().fields();
             let (Some(target), Some(target_module), Some(at), Some(from)) = (
                 fields.qualified_name,
@@ -83,7 +238,12 @@ pub(super) fn collect<'a>(
                 ));
                 continue;
             }
-            candidates.push(SourceCallCandidate {
+            links.add(
+                site.fact_id(),
+                target.to_owned(),
+                target_module != module.name,
+            );
+            links.candidates.push(SourceCallCandidate {
                 source_module: call.source_module.as_str().to_owned(),
                 target_module: target_module.to_owned(),
                 target: target.to_owned(),
@@ -99,13 +259,28 @@ pub(super) fn collect<'a>(
             });
         }
     }
-    candidates.sort_unstable_by(|a, b| {
-        (&a.call_id, &a.declaration_id).cmp(&(&b.call_id, &b.declaration_id))
-    });
-    candidates.dedup_by(|a, b| a.call_id == b.call_id && a.declaration_id == b.declaration_id);
+    links.sort();
     limits.sort_unstable();
     limits.dedup();
-    candidates
+    links
+}
+
+fn member_names<'a>(symbols: impl Iterator<Item = &'a Record<SymbolFact>>) -> HashSet<String> {
+    let mut names = HashSet::new();
+    for row in symbols {
+        if let Some(name) = row.payload().fields().qualified_name {
+            names.insert(name.to_owned());
+        }
+        if let SymbolFact::Class(class) = row.payload() {
+            names.extend(
+                class
+                    .attribute_declarations
+                    .iter()
+                    .map(|attribute| format!("{}.{}", class.qualified_name, attribute.name)),
+            );
+        }
+    }
+    names
 }
 
 fn last_anchors<'index, 'source>(

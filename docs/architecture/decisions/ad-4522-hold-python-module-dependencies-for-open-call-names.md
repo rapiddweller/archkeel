@@ -3,20 +3,29 @@
 **Status.** Owner decision, 26 December 2026. Applies the written-call claim of
 [AD-4107](ad-4107-govern-structural-boundaries.md).
 
-Python records the name of a written call when the source gives no direct target.
-The name can be a plain name or the last name of a member access. A receiver type
-can suggest a member without proving a direct source binding. Keep nested, class
-and file scopes in the inventory. Keep dead sites out of the name check.
+**Decision.** Python records the name of each written call. The name is a plain name or the last
+name of a member access. In Verification, the packaged Pyrefly ([AD-4407](ad-4407-evaluate-resolvers-for-code-navigation.md))
+gives the targets. The collector clears the name if the target:
 
-Model relates these names to callable declarations in the selected module.
-Eval gives UNKNOWN for a match and cites the file, line, name and target module.
-A proven forbidden import still gives FAIL. The name match adds no dependency edge.
-Without an open name, the fact supplies no claim about coverage.
+- is outside the project,
+- is in the same module, or
+- is the item that a written import binds.
 
-Do not infer a target from the receiver or reconstruct inheritance for this check.
-Do not treat every unresolved expression as a named call. `factory()()` contributes
-the name of the inner call only. The staged Pyrefly resolver has a separate decision.
+All other calls keep the name. A call with a target in another module holds only the rules on that
+module. A call without a target holds the rules on each module that declares a callable with that name.
+Eval gives UNKNOWN and cites the file, line, name and target module. A proven forbidden import still
+gives FAIL. A call adds no dependency edge. A re-export keeps its written import as the edge.
+Use `"indirect": true` to reject the path through the facade.
 
-The Eval direction test checks absent names, a different name, method and macro
-declarations, and direct FAIL precedence. The Python CLI test checks file, class
-and nested scope.
+**Missing evidence.** If Pyrefly is missing, fails or gives no document for a file, the calls of that
+file stay open. The reason names the cause. A failed resolver never gives PASS to a call.
+
+**Rejected.** The collector had an own member resolver. It duplicated Python inheritance and type rules,
+and it is deleted. There is no fallback to an own resolution. Do not infer a target from the receiver.
+
+**Limits.** The target is the static declaration. It does not prove which function runs.
+Do not treat every unresolved expression as a named call. `factory()()` contributes the name of the
+inner call only. [Known limits](../../known-limits.md) lists the forms without a written name.
+
+**Checks.** `nested_call_tests.rs` checks each decided and open form. The Eval direction tests check
+absent names, linked calls and FAIL precedence. `tools/bench/rule_test.py` checks pinned projects.

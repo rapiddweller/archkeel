@@ -12,7 +12,8 @@ use std::collections::{HashMap, HashSet};
 
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{
-    Expr, ExprCall, ExprContext, ExprLambda, ExprName, Parameter, Stmt, StmtFunctionDef, TypeParam,
+    Expr, ExprAttribute, ExprCall, ExprContext, ExprLambda, ExprName, Parameter, Stmt,
+    StmtFunctionDef, TypeParam,
 };
 use ruff_text_size::{Ranged, TextSize};
 
@@ -28,19 +29,6 @@ pub(in crate::survey) fn parameters(node: &StmtFunctionDef) -> HashSet<String> {
     found.visit_parameters(&node.parameters);
     found.visit_body(&node.body);
     found.names
-}
-
-/// True when the direct, undecorated function definition is the only binder of `name` in `node`.
-pub(super) fn direct_local_function(node: &StmtFunctionDef, name: &str) -> bool {
-    let bound = Bound::of(&node.body);
-    node.body.iter().any(|statement| {
-        let Stmt::FunctionDef(function) = statement else {
-            return false;
-        };
-        function.name.as_str() == name
-            && function.decorator_list.is_empty()
-            && bound.sole(name, statement.range().start())
-    })
 }
 
 /// The names that the type parameters of a def bind (PEP 695): they hide in its annotations too.
@@ -88,8 +76,9 @@ pub(super) const DEAD_CALL: &str =
 pub(super) struct Uses<'a> {
     pub calls: Vec<(&'a ExprCall, bool)>,
     pub names: Vec<(&'a ExprName, bool)>,
+    pub attributes: Vec<&'a ExprAttribute>,
     pub(super) nested: Option<Vec<(Nested<'a>, bool)>>,
-    callees: HashSet<usize>,
+    callees: HashSet<TextSize>,
     all_scopes: bool,
     dead: bool,
 }
@@ -203,16 +192,23 @@ impl<'a> Visitor<'a> for Uses<'a> {
             }
             Expr::Call(call) => {
                 self.calls.push((call, self.dead));
-                if let (false, Expr::Name(callee)) = (self.all_scopes, &*call.func) {
-                    self.callees.insert(std::ptr::from_ref(callee).addr());
-                }
+                let callee = super::found::callee_range(call).filter(|_| !self.all_scopes);
+                self.callees.extend(callee.map(|range| range.start()));
             }
             Expr::Name(name)
                 if !self.all_scopes
                     && name.ctx == ExprContext::Load
-                    && !self.callees.contains(&std::ptr::from_ref(name).addr()) =>
+                    && !self.callees.contains(&name.start()) =>
             {
                 self.names.push((name, self.dead));
+            }
+            Expr::Attribute(attr)
+                if !self.all_scopes
+                    && !self.dead
+                    && attr.ctx == ExprContext::Load
+                    && !self.callees.contains(&attr.attr.start()) =>
+            {
+                self.attributes.push(attr);
             }
             _ => {}
         }

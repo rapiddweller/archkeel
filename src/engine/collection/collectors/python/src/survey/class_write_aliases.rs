@@ -9,8 +9,7 @@ use crate::survey::binders::Binders;
 use crate::survey::value::assignment_parts;
 use archkeel_facts::{ImportFact, Record};
 use ruff_python_ast::visitor::{self, Visitor};
-use ruff_python_ast::{Arguments, Expr, Stmt};
-use std::cell::OnceCell;
+use ruff_python_ast::{Expr, Stmt};
 use std::collections::{HashMap, HashSet};
 
 #[derive(Default)]
@@ -21,42 +20,9 @@ pub(super) struct Receivers {
     pub(super) returned: Inputs,
     sources: HashMap<String, Inputs>,
     pub(super) direct: HashSet<String>,
-    pub(super) projected: HashSet<String>,
-    named_writes: HashMap<String, Projection>,
-    computed_writes: Projection,
     runner_owners: HashSet<String>,
     pub(super) pending_keys: HashSet<String>,
     pub(super) applications: HashSet<String>,
-}
-
-#[derive(Default)]
-struct Projection {
-    aliases: HashSet<String>,
-    projected: HashSet<String>,
-    origins: OnceCell<HashSet<String>>,
-}
-
-impl Projection {
-    fn add(&mut self, inputs: &Inputs) {
-        self.aliases.extend(inputs.names.iter().cloned());
-        self.projected.extend(inputs.projected.iter().cloned());
-    }
-
-    // Most string arguments never name a member read. The survey finishes
-    // collecting aliases before the first member lookup.
-    fn contains(&self, class: &str, sources: &HashMap<String, Inputs>) -> bool {
-        self.origins
-            .get_or_init(|| {
-                let mut origins = self.projected.clone();
-                let mut aliases = self.aliases.clone();
-                follow_names(sources, &mut aliases, |inputs| {
-                    origins.extend(inputs.projected.iter().cloned());
-                });
-                expand(sources, &mut origins);
-                origins
-            })
-            .contains(class)
-    }
 }
 
 #[derive(Default)]
@@ -65,7 +31,6 @@ pub(super) struct Inputs {
     callees: HashSet<String>,
     receivers: HashSet<String>,
     exposed_classes: HashSet<String>,
-    projected: HashSet<String>,
 }
 
 // A returned call gives the caller its result, not its callee. A projection
@@ -75,8 +40,6 @@ impl<'a> Visitor<'a> for Inputs {
         match expr {
             Expr::Call(call) => {
                 Roots(&mut self.callees).visit_expr(&call.func);
-                // An escaping result can expose the class of any argument.
-                Roots(&mut self.projected).visit_arguments(&call.arguments);
                 self.visit_arguments(&call.arguments);
             }
             Expr::Attribute(attr) => {
@@ -160,7 +123,7 @@ impl Receivers {
                     // Pass the value, not the constructor that returned it.
                     self.returned.visit_expr(subject);
                 } else {
-                    self.call_arguments(&call.arguments);
+                    self.escaped.visit_arguments(&call.arguments);
                 }
             }
             // The annotation reader resolves type arguments. Runtime subscription
@@ -173,46 +136,6 @@ impl Receivers {
             Expr::Named(node) => self.assignment(&node.target, &node.value),
             _ => {}
         }
-    }
-
-    fn call_arguments(&mut self, args: &Arguments) {
-        if args.len() < 2 {
-            self.escaped.visit_arguments(args);
-            return;
-        }
-        let values = || args.iter_source_order().map(|arg| arg.value());
-        let variables = values().filter(|arg| arg.is_name_expr()).count();
-        // A variable cannot supply both the projected receiver and its member.
-        let receiver = |arg: &Expr| {
-            (arg.is_call_expr() && variables > 0) || (arg.is_name_expr() && variables > 1)
-        };
-        let mut inputs = Inputs::default();
-        for arg in values().filter(|arg| receiver(arg)) {
-            inputs.visit_expr(arg);
-        }
-        self.computed_writes.add(&inputs);
-        for arg in values().filter(|arg| !receiver(arg)) {
-            inputs.visit_expr(arg);
-        }
-        for name in values().filter_map(Expr::as_string_literal_expr) {
-            self.named_writes
-                .entry(name.value.to_str().to_owned())
-                .or_default()
-                .add(&inputs);
-        }
-        self.escaped.names.extend(inputs.names);
-        self.escaped.callees.extend(inputs.callees);
-        self.escaped.receivers.extend(inputs.receivers);
-        self.escaped.exposed_classes.extend(inputs.exposed_classes);
-        self.escaped.projected.extend(inputs.projected);
-    }
-
-    pub(super) fn projected_write(&self, class: &str, member: &str) -> bool {
-        self.computed_writes.contains(class, &self.sources)
-            || self
-                .named_writes
-                .get(member)
-                .is_some_and(|p| p.contains(class, &self.sources))
     }
 
     fn subscription_key(&mut self, expr: &Expr, binders: &Binders, application: Option<&str>) {
@@ -314,27 +237,21 @@ impl Receivers {
         // A returned value follows aliases. A projection or write follows
         // every input, including a constructor.
         let exposed = &mut self.escaped.exposed_classes;
-        let projected = &mut self.projected;
-        projected.extend(self.escaped.projected.drain());
-        projected.extend(self.returned.projected.drain());
         exposed.extend(self.returned.exposed_classes.drain());
         follow_names(&self.sources, &mut self.returned.names, |inputs| {
             self.escaped
                 .receivers
                 .extend(inputs.receivers.iter().cloned());
             exposed.extend(inputs.exposed_classes.iter().cloned());
-            projected.extend(inputs.projected.iter().cloned());
         });
         // A method value or a construction result is not the class itself.
         self.direct = self.escaped.names.clone();
         self.direct.extend(self.pending_keys.iter().cloned());
         follow_names(&self.sources, &mut self.direct, |inputs| {
             exposed.extend(inputs.exposed_classes.iter().cloned());
-            projected.extend(inputs.projected.iter().cloned());
         });
         self.direct.extend(self.returned.names.iter().cloned());
         expand(&self.sources, exposed);
-        expand(&self.sources, projected);
         self.direct.extend(exposed.drain());
         self.escaped.names.extend(self.returned.receivers.drain());
         self.escaped.names.extend(self.escaped.receivers.drain());

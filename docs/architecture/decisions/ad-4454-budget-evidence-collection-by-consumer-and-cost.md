@@ -39,7 +39,8 @@ store. Stage: 2, on request. Without such a view, rule or tool, the capability w
 
 ### C. Default
 
-Compiler and semantic analysis run only on an explicit request. The syntax inventory is the default.
+The syntax inventory is the default. Compiler and semantic analysis run on an explicit request.
+In Python Verification, Pyrefly always runs alongside the remaining collection after parsing (AD-4407).
 
 ### D. Proof asymmetry
 

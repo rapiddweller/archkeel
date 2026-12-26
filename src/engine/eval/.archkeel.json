@@ -1847,7 +1847,7 @@
         },
         {
           "type": "OpenCall",
-          "members": ["name", "evidence", "file", "line"]
+          "members": ["name", "evidence", "file", "line", "reason"]
         },
         {
           "type": "Model",

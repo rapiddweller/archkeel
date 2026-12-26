@@ -18,12 +18,15 @@ Keep ambiguity, incomplete collection and unsupported capability explicit.
 | Language | Authorized producer | Boundary |
 | --- | --- | --- |
 | Rust | Use rust-analyzer as the navigation producer through pinned `ra_ap_*` crates. | Keep rustc for verification. Respect the operator's build permission. |
-| Python | Run packaged Pyrefly 1.5.3 with `--report-scip` for call navigation in Code and Explorer. | Join callable definitions to written calls. Keep import edges and verdicts independent. |
+| Python | Run packaged Pyrefly 1.5.3 with `--report-scip` for call navigation in Code and Explorer, and in Verification. | Join callable definitions to written calls. In Verification, a target can decide an open call. It adds no import edge. |
 | TypeScript | Keep the embedded tsrs compiler. | Fix evidence loss first. Trace missing sites and targets before extending resolution. |
 | Dart | Use the analysis server when a compatible Dart SDK is installed. | Otherwise report an explicit capability gap. Do not fetch an SDK during a scan. |
 
 These are decisions, not claims that the integrations have shipped. Navigation
 evidence never becomes a binding proof without a separate architect decision.
+The owner approved this use of Python call evidence in Verification on 26 December 2026.
+An unresolved call keeps its written name. A callable outside the project is known.
+Missing or failed resolver evidence leaves the affected calls open.
 An unresolved observation alone is not a violation or an UNKNOWN verdict.
 Eval decides whether missing evidence affects a binding decision.
 

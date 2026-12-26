@@ -388,10 +388,7 @@ impl Graph {
             .iter()
             .flat_map(|part| part.module_parts.clone())
             .collect();
-        let mut open_calls = super::open_calls::OpenCalls::default();
-        for part in &mut parts {
-            open_calls.extend(std::mem::take(&mut part.open_calls));
-        }
+        let open_calls = super::open_calls::OpenCalls::joined(&mut parts);
         let (named, builtins, incomplete, gaps, windows, loads, unresolved, constructs, published) =
             merge_part_fields(parts);
         Ok(Graph {

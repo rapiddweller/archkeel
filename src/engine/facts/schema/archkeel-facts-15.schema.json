@@ -3235,7 +3235,7 @@
             "string",
             "null"
           ],
-          "description": "The written callee name when source evidence supplies no direct target. Its absence makes no coverage claim."
+          "description": "The written callee name, kept until a written import or a resolver target decides the call. Its absence makes no coverage claim."
         },
         "guarded_effect": {
           "type": [

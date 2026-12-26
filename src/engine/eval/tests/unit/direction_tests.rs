@@ -204,65 +204,69 @@ fn a_clean_run_passes_the_forbidden_and_the_sibling_rule() {
     }
 }
 
-#[test]
-fn an_open_call_holds_a_dependency_on_the_module_that_declares_the_method() {
-    let rule = "DOMAIN-NO-DATA";
-    let source = "shop.src.presentation.page_x2e_ts";
-    let target = "shop.src.domain.repository_x2e_ts";
-    let select = both(
-        set_rule(rule, "source", json!(source)),
-        set_rule(rule, "target", json!(target)),
-    );
-    let open = |expression, name| {
-        move |reply: &mut Value| {
-            let calls = reply["facts"]["sections"]
-                .as_array_mut()
-                .unwrap()
-                .iter_mut()
-                .find(|section| section["name"] == "calls")
-                .unwrap();
-            let call = calls["records"]
-                .as_array_mut()
-                .unwrap()
-                .iter_mut()
-                .find(|record| record["data"]["expression"] == expression)
-                .unwrap();
-            call["data"]["open_name"] = json!(name);
-        }
-    };
-    assert_eq!(seen(rule, select.clone(), unchanged, PLAIN), Some(pass()));
-    assert_eq!(
-        seen(
-            rule,
-            select.clone(),
-            open("(await repository.load()).map", "map"),
-            PLAIN
-        ),
-        Some(pass())
-    );
-    let open_load = open("repository.load", "load");
-    let (verdict, reason, violations) = seen(rule, select.clone(), &open_load, PLAIN).unwrap();
-    assert_eq!(verdict, "UNKNOWN");
-    assert!(violations.is_empty());
-    assert_eq!(
-        reason,
-        not_complete(Cause::InputHold(
-            archkeel_facts::reason::GapKind::ScopeProof,
-            format!(
-                "src/presentation/page.ts:7: written call load has no static target; \
-                 {target} declares that name (EVD-8747d4c5a1206a41)"
-            ),
-        ))
-    );
-    let macro_declaration = |reply: &mut Value| {
-        open("(await repository.load()).map", "map")(reply);
-        let symbols = reply["facts"]["sections"]
-            .as_array_mut()
-            .unwrap()
-            .iter_mut()
-            .find(|section| section["name"] == "symbols")
+const OPEN_RULE: &str = "DOMAIN-NO-DATA";
+const OPEN_SOURCE: &str = "shop.src.presentation.page_x2e_ts";
+const OPEN_TARGET: &str = "shop.src.domain.repository_x2e_ts";
+
+const LINKED: &str = "shop.src.domain.repository_x2e_ts.Repository.find";
+
+fn open_rule() -> impl FnOnce(&mut Vec<(&'static str, Value)>) + Clone {
+    both(
+        set_rule(OPEN_RULE, "source", json!(OPEN_SOURCE)),
+        set_rule(OPEN_RULE, "target", json!(OPEN_TARGET)),
+    )
+}
+
+fn rows<'a>(reply: &'a mut Value, name: &str) -> &'a mut Vec<Value> {
+    let sections = reply["facts"]["sections"].as_array_mut().unwrap();
+    let section = sections.iter_mut().find(|row| row["name"] == name).unwrap();
+    section["records"].as_array_mut().unwrap()
+}
+
+/// Leave the call `expression` open under `name`, with the link `targets` of a resolver.
+fn open_call(
+    expression: &'static str,
+    name: &'static str,
+    targets: &'static [&'static str],
+) -> impl Fn(&mut Value) + Clone {
+    move |reply: &mut Value| {
+        let mut calls = rows(reply, "calls").iter_mut();
+        let call = calls
+            .find(|row| row["data"]["expression"] == expression)
             .unwrap();
-        let declarations = symbols["records"].as_array_mut().unwrap();
+        call["data"]["open_name"] = json!(name);
+        call["data"]["targets"] = json!(targets);
+        call["data"]["candidate_count"] = json!(targets.len());
+        call["data"]["status"] = json!(["unresolved", "resolved"][targets.len()]);
+        call["data"]["reason"] = json!(targets.first().map(|name| format!("linked to {name}")));
+    }
+}
+
+fn open_hold(site: &str, why: &str) -> Seen {
+    let (place, name, evidence) = match site {
+        "load" => ("src/presentation/page.ts:7", "load", "EVD-8747d4c5a1206a41"),
+        _ => ("src/presentation/page.ts:7", "map", "EVD-6313ebf9c481031d"),
+    };
+    let text = format!(
+        "{place}: written call {name} can reach {OPEN_TARGET} without a written import: \
+         {why} ({evidence})"
+    );
+    let cause = Cause::InputHold(archkeel_facts::reason::GapKind::ScopeProof, text);
+    ("UNKNOWN".to_owned(), not_complete(cause), Vec::new())
+}
+
+#[test]
+fn an_open_call_holds_a_dependency_on_the_module_that_declares_the_name() {
+    let run = |reply: &dyn Fn(&mut Value)| seen(OPEN_RULE, open_rule(), reply, PLAIN);
+    let map = open_call("(await repository.load()).map", "map", &[]);
+    assert_eq!(run(&unchanged), Some(pass()));
+    assert_eq!(run(&map), Some(pass()));
+    let load = open_call("repository.load", "load", &[]);
+    assert_eq!(run(&load), Some(open_hold("load", "no static target")));
+
+    let macro_declaration = |reply: &mut Value| {
+        map(reply);
+        let declarations = rows(reply, "symbols");
         let mut declaration = declarations
             .iter()
             .find(|record| record["kind"] == "method" && record["data"]["name"] == "load")
@@ -272,44 +276,44 @@ fn an_open_call_holds_a_dependency_on_the_module_that_declares_the_method() {
         declaration["id"] = json!("TSDEF-0000000000000001");
         declaration["kind"] = json!("macro");
         declaration["data"] = json!({
-            "module": target,
+            "module": OPEN_TARGET,
             "name": "map",
             "parent": null,
-            "qualified_name": format!("{target}.map"),
+            "qualified_name": format!("{OPEN_TARGET}.map"),
             "source_binding_unique": true,
             "symbol_category": "macro",
             "visibility_detail": visibility,
         });
-        declaration["subjects"] = json!([format!("{target}.map")]);
+        declaration["subjects"] = json!([format!("{OPEN_TARGET}.map")]);
         declarations.push(declaration);
     };
-    assert_eq!(
-        seen(rule, select.clone(), macro_declaration, PLAIN),
-        Some((
-            "UNKNOWN".to_owned(),
-            not_complete(Cause::InputHold(
-                archkeel_facts::reason::GapKind::ScopeProof,
-                format!(
-                    "src/presentation/page.ts:7: written call map has no static target; \
-                     {target} declares that name (EVD-6313ebf9c481031d)"
-                ),
-            )),
-            Vec::new()
-        ))
-    );
+    let held = open_hold("map", "no static target");
+    assert_eq!(run(&macro_declaration), Some(held));
+}
 
-    let direct = point(PAGE_IMPORT, target, "src/domain/repository.ts", false);
-    let edit = |reply: &mut Value| {
-        direct(reply);
-        open_load(reply);
-    };
+#[test]
+fn a_linked_call_holds_only_the_rule_that_forbids_the_linked_module() {
+    let run = |reply: &dyn Fn(&mut Value)| seen(OPEN_RULE, open_rule(), reply, PLAIN);
+    // The link decides, not the name: `map` is no declaration of the module, `load` is one.
+    let linked = open_call("(await repository.load()).map", "map", &[LINKED]);
+    let held = open_hold("map", &format!("linked to {LINKED}"));
+    assert_eq!(run(&linked), Some(held));
+    let elsewhere = open_call(
+        "repository.load",
+        "load",
+        &["shop.src.domain.index_x2e_ts.load"],
+    );
+    assert_eq!(run(&elsewhere), Some(pass()));
+}
+
+#[test]
+fn a_forbidden_import_fails_also_with_an_open_call() {
+    let direct = point(PAGE_IMPORT, OPEN_TARGET, "src/domain/repository.ts", false);
+    let load = open_call("repository.load", "load", &[]);
+    let edge = vec![format!("{OPEN_SOURCE} -> {OPEN_TARGET}")];
     assert_eq!(
-        seen(rule, select, edit, PLAIN),
-        Some((
-            "FAIL".to_owned(),
-            None,
-            vec![format!("{source} -> {target}")]
-        ))
+        seen(OPEN_RULE, open_rule(), both(direct, load), PLAIN),
+        Some(("FAIL".to_owned(), None, edge))
     );
 }
 

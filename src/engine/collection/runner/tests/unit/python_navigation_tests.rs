@@ -15,9 +15,14 @@ pub(super) fn navigate(request: &Request, scope: ReadScope) -> (Reply, Collectio
     stage_helper();
     let mut python = request.clone().python().unwrap();
     python.resolver.code_index = true;
-    let (mut reply, state, limits) =
-        archkeel_python_collector::typed_reply_with_navigation(&python, true, &[], None, scope)
-            .unwrap();
+    let (mut reply, state, limits) = archkeel_python_collector::typed_reply_with_navigation(
+        &python,
+        (true, false),
+        &[],
+        None,
+        scope,
+    )
+    .unwrap();
     reply.facts.coverage.source_call_limitations = limits;
     (reply, state)
 }

@@ -30,28 +30,25 @@ use crate::survey::class_writes::ClassWrites;
 use crate::survey::value::{assignment_parts, inert_header};
 
 /// The attributes of a class and, for an enum, the names of its literals.
-pub(super) struct Attributes<'m> {
-    pub annotations: Vec<(&'m str, &'m Expr)>,
+pub(super) struct Attributes {
     pub declarations: Vec<AttributeDeclaration>,
     pub literals: Option<Vec<String>>,
 }
 
 /// The declared attributes of a class body. An enum lists a name only when the whole body is
 /// proven: constants for literals, methods, a docstring and `pass`; else it lists none.
-pub(super) fn attributes<'m>(
+pub(super) fn attributes(
     scan: &mut Reader<'_, '_>,
-    node: &'m StmtClassDef,
+    node: &StmtClassDef,
     bound: &Bound,
     kind: Kind,
     postponed: bool,
-) -> Result<Attributes<'m>, Unwritable> {
-    let mut annotations = Vec::new();
+) -> Result<Attributes, Unwritable> {
     let enumeration = kind == Kind::Enum;
     let mut found = Vec::new();
     let mut keys = HashSet::new();
     for statement in &node.body {
         let start = statement.range().start();
-        annotations.extend(field_annotation(statement, bound));
         let (names, annotation) = match statement {
             // A getter declares the attribute, not a method or the type of its result.
             Stmt::FunctionDef(getter) if !enumeration && property(scan, node, bound, getter) => {
@@ -117,18 +114,9 @@ pub(super) fn attributes<'m>(
     }
     let literals = enumeration.then(|| found.iter().map(|item| item.name.clone()).collect());
     Ok(Attributes {
-        annotations,
         declarations: found,
         literals,
     })
-}
-
-fn field_annotation<'a>(stmt: &'a Stmt, bound: &Bound) -> Option<(&'a str, &'a Expr)> {
-    let Stmt::AnnAssign(field) = stmt else {
-        return None;
-    };
-    let key = plain_name(&field.target)?;
-    (!mangled(key) && bound.sole(key, stmt.start())).then_some((key, &field.annotation))
 }
 
 fn property(
@@ -149,9 +137,8 @@ fn property(
 
 /// An enum whose body is not proven lists no member: a literal that the scan does not name is
 /// absent, never an attribute.
-pub(super) fn open<'m>() -> Attributes<'m> {
+pub(super) fn open() -> Attributes {
     Attributes {
-        annotations: Vec::new(),
         declarations: Vec::new(),
         literals: None,
     }
@@ -320,7 +307,7 @@ fn slot_names(value: &Expr) -> Option<Vec<String>> {
 /// Only a closed body with every declaration accounted for can prove absence.
 pub(super) fn closed(
     node: &StmtClassDef,
-    attributes: &Attributes<'_>,
+    attributes: &Attributes,
     methods: usize,
     postponed: bool,
 ) -> bool {
