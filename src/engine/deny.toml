@@ -25,14 +25,15 @@ yanked = "deny"
 # AD-4465: the owner approved these exceptions on 26 December 2026, for java-analyzer at 1e6a7de7aa08.
 # Check each one again when its commit changes and before each release. Remove it when it is not
 # necessary: java-analyzer then uses `zip` 9.0.5 and `salsa` 0.28.5, or newer versions.
+# The update is requested in https://github.com/l0ng-ai/java-analyzer/issues/998.
 ignore = [
-    { id = "RUSTSEC-2026-0367", reason = "zip 2.6.1: only `extract` keeps SUID bits; java-analyzer does not call it" },
-    { id = "RUSTSEC-2026-0368", reason = "zip 2.6.1: only `extract` creates symbolic links; java-analyzer does not call it" },
-    { id = "RUSTSEC-2026-0369", reason = "zip 2.6.1: only `extract` sets permissions; java-analyzer does not call it" },
-    { id = "RUSTSEC-2026-0429", reason = "zip 2.6.1: only `extract` reserves this memory; java-analyzer does not call it" },
-    { id = "RUSTSEC-2026-0545", reason = "zip 2.6.1: only AES entries; the feature `aes-crypto` is off" },
-    { id = "RUSTSEC-2026-0548", reason = "zip 2.6.1: only `ZipStreamReader`; java-analyzer does not use it" },
-    { id = "RUSTSEC-2026-0308", reason = "salsa 0.23.0: only a stale value of an older revision; `analyzer.rs` of the Java collector changes no input after the first query" },
+    { id = "RUSTSEC-2026-0367", reason = "zip 2.6.1: only `extract` keeps SUID bits; java-analyzer does not call it (java-analyzer#998)" },
+    { id = "RUSTSEC-2026-0368", reason = "zip 2.6.1: only `extract` creates symbolic links; java-analyzer does not call it (java-analyzer#998)" },
+    { id = "RUSTSEC-2026-0369", reason = "zip 2.6.1: only `extract` sets permissions; java-analyzer does not call it (java-analyzer#998)" },
+    { id = "RUSTSEC-2026-0429", reason = "zip 2.6.1: only `extract` reserves this memory; java-analyzer does not call it (java-analyzer#998)" },
+    { id = "RUSTSEC-2026-0545", reason = "zip 2.6.1: only AES entries; the feature `aes-crypto` is off (java-analyzer#998)" },
+    { id = "RUSTSEC-2026-0548", reason = "zip 2.6.1: only `ZipStreamReader`; java-analyzer does not use it (java-analyzer#998)" },
+    { id = "RUSTSEC-2026-0308", reason = "salsa 0.23.0: only a stale value of an older revision; `analyzer.rs` of the Java collector changes no input after the first query (java-analyzer#998)" },
 ]
 
 [licenses]
