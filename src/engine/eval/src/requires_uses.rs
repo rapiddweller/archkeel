@@ -12,7 +12,7 @@ use archkeel_contract::{
 };
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::reason::GapKind;
-use archkeel_model::{Cause, Model, Reason, SymbolEdge, SymbolEntity, Symbols};
+use archkeel_model::{Cause, MissingSymbols, Model, Reason, SymbolEdge, SymbolEntity, Symbols};
 
 #[path = "requires_uses_audit.rs"]
 pub(super) mod audit;
@@ -49,27 +49,37 @@ pub(super) fn check(
     }
 
     for graph in model.graph().evidence_all() {
-        let symbols = model.profile_symbols(graph);
         // Scope grant.uses evidence checks to components belonging to this profile so a grant.uses
         // in one language profile does not hold an unrelated profile lacking symbol_sites.
         let profile_uses = model.component_rows().any(|c| {
             crate::profiles::component_in_evidence(model, c, graph) && has_member_grants(c)
         });
-        if let Ok(symbols) = symbols {
-            check_symbol_edges(
-                rule_id,
-                model,
-                symbols,
-                &opaque_types,
-                violations,
-                holds,
-                &mut audit,
-            );
-        }
-        if !profile_uses && !evidence::restricts_members(model, graph) {
-            continue;
-        }
-        if let Some(why) = evidence::unread_members(model, graph) {
+        let unread = match model.profile_symbols(graph) {
+            Ok(symbols) => {
+                check_symbol_edges(
+                    rule_id,
+                    model,
+                    symbols,
+                    &opaque_types,
+                    violations,
+                    holds,
+                    &mut audit,
+                );
+                None
+            }
+            Err(missing) if profile_uses => evidence::unread(graph, missing),
+            Err(missing) if evidence::restricts_members(model, graph) => {
+                evidence::unread_restriction(graph, missing)
+            }
+            // The contract restricts no member here, so no verdict needs the reads.
+            Err(
+                MissingSymbols::NotCollected(_)
+                | MissingSymbols::NoMemberReads(_)
+                | MissingSymbols::NotRequested
+                | MissingSymbols::Refused(_),
+            ) => None,
+        };
+        if let Some(why) = unread {
             holds.push(Cause::InputHold(GapKind::Other, why).into());
             audit.hold_profile(model, graph, "the member reads were not checked");
         }

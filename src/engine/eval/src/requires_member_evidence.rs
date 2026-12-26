@@ -4,50 +4,36 @@
 
 //! Whether a profile can decide who reads the members of a type, and which contract needs it.
 
-use archkeel_contract::{Component, DeclaredTypeKind};
+use archkeel_contract::DeclaredTypeKind;
 use archkeel_facts::language::Language;
-use archkeel_model::{Graph, Model};
+use archkeel_model::{Graph, MissingSymbols, Model};
 
-/// Known wrong PASS (#3220): the TypeScript collector records no member read, so a read of a
-/// restricted member stays unchecked. Only a grant with `uses` gives UNKNOWN there.
-const RESTRICTED_READS_NOT_CHECKED: Language = Language::TypeScript;
-
-/// Why the member reads of a profile are unknown. Written doors decide them from compiler facts.
-pub(super) fn unread_members(model: &Model, graph: &Graph) -> Option<String> {
-    if graph.written_doors().is_some() {
-        return None;
-    }
-    let analysis = graph.observed().analysis();
-    let why = if analysis.symbol_sites {
-        model.profile_symbols(graph).err()?
-    } else {
-        "the collector does not record them".to_owned()
-    };
-    let language = analysis.language.display_name();
-    Some(format!(
-        "the member reads of the {language} code were not checked: {why}; review these reads by hand"
-    ))
+/// Why nobody checked the member reads of a profile. Written doors decide them from compiler facts.
+pub(super) fn unread(graph: &Graph, missing: MissingSymbols<'_>) -> Option<String> {
+    let language = graph.observed().analysis().language.display_name();
+    graph.written_doors().is_none().then(|| {
+        format!(
+            "the member reads of the {language} code were not checked: {missing}; \
+             review these reads by hand"
+        )
+    })
 }
 
-/// Why a use by `source` can exist without evidence. A re-export can hide the import of the owner.
-pub(crate) fn unread_use(model: &Model, source: &Component) -> Option<String> {
-    model
-        .graph()
-        .evidence_all()
-        .into_iter()
-        .filter(|graph| {
-            graph.observed().analysis().language != RESTRICTED_READS_NOT_CHECKED
-                && crate::profiles::component_in_evidence(model, source, graph)
-        })
-        .find_map(|graph| unread_members(model, graph))
+/// As `unread`, for a contract that asks for the reads without a grant with `uses`.
+pub(crate) fn unread_restriction(graph: &Graph, missing: MissingSymbols<'_>) -> Option<String> {
+    match missing {
+        // Known wrong PASS (#3220): a forbidden read in TypeScript code stays silent.
+        MissingSymbols::NoMemberReads(Language::TypeScript) => None,
+        MissingSymbols::NoMemberReads(_)
+        | MissingSymbols::NotCollected(_)
+        | MissingSymbols::NotRequested
+        | MissingSymbols::Refused(_) => unread(graph, missing),
+    }
 }
 
 /// True when a component of the profile can break a member restriction of another one. The reader
 /// needs no grant: a value can reach it through a third component.
 pub(super) fn restricts_members(model: &Model, graph: &Graph) -> bool {
-    if graph.observed().analysis().language == RESTRICTED_READS_NOT_CHECKED {
-        return false;
-    }
     let here: Vec<_> = model
         .component_rows()
         .filter(|c| crate::profiles::component_in_evidence(model, c, graph))

@@ -123,15 +123,19 @@ fn check_obligations(
             else {
                 continue;
             };
-            if target.lifecycle().is_some() || has_observed_usage(model, crossings, source, target)
-            {
+            if target.lifecycle().is_some() {
                 continue;
             }
+            let unread = match observed_usage(model, crossings, source, target) {
+                Usage::Observed => continue,
+                Usage::Unread(why) => Some(why),
+                Usage::Absent => None,
+            };
             let covered = complete.get_or_insert_with(|| {
                 let modules = owned_by_comp.get(&source_id).map_or(&[][..], Vec::as_slice);
                 consumer_coverage_complete(model, source_id, modules)
             });
-            if let Some(why) = requires_uses::evidence::unread_use(model, source) {
+            if let Some(why) = unread {
                 holds.push(Cause::InputHold(GapKind::Other, why).into());
             } else if *covered {
                 violations.push(obligation_violation(rule_id, source, target));
@@ -181,12 +185,20 @@ fn obligation_violation(rule_id: &str, source: &Component, target: &Component) -
     }
 }
 
-fn has_observed_usage(
+/// What the evidence says about a use of a required grant.
+enum Usage {
+    Observed,
+    Absent,
+    /// No use is seen, but a re-export can hide one and nobody checked the reads.
+    Unread(String),
+}
+
+fn observed_usage(
     model: &Model,
     crossings: &[Crossing<'_>],
     source: &Component,
     target: &Component,
-) -> bool {
+) -> Usage {
     if crossings
         .iter()
         .any(|c| c.source.id() == source.id() && c.target.id() == target.id())
@@ -194,13 +206,20 @@ fn has_observed_usage(
             .observed_crossings()
             .any(|o| o.source.id() == source.id() && o.target.id() == target.id())
     {
-        return true;
+        return Usage::Observed;
     }
-    model.graph().evidence_all().into_iter().any(|graph| {
-        let Ok(symbols) = model.profile_symbols(graph) else {
-            return false;
+    let mut unread = None;
+    for graph in model.graph().evidence_all() {
+        let symbols = match model.profile_symbols(graph) {
+            Ok(symbols) => symbols,
+            Err(missing) => {
+                if crate::profiles::component_in_evidence(model, source, graph) {
+                    unread = unread.or(requires_uses::evidence::unread_restriction(graph, missing));
+                }
+                continue;
+            }
         };
-        symbols.edges().iter().any(|edge| {
+        let used = symbols.edges().iter().any(|edge| {
             let Some(tid) = edge.target.as_deref() else {
                 return false;
             };
@@ -208,8 +227,12 @@ fn has_observed_usage(
                 .is_some_and(|c| c.id() == source.id())
                 && requires_uses::audit::entity_owner(model, symbols, tid)
                     .is_some_and(|c| c.id() == target.id())
-        })
-    })
+        });
+        if used {
+            return Usage::Observed;
+        }
+    }
+    unread.map_or(Usage::Absent, Usage::Unread)
 }
 
 fn consumer_coverage_complete(model: &Model, source_id: ComponentId, source_mods: &[&str]) -> bool {

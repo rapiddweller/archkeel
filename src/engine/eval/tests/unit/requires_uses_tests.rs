@@ -64,6 +64,23 @@ fn evaluate_provider(
     configure: impl FnOnce(&mut Value),
     build: impl FnOnce(&mut Reply),
 ) -> Vec<crate::Outcome> {
+    let needs = Needs::from_reasons([Need::SignatureConformity]);
+    evaluate_with(
+        &needs,
+        (profile, static_structure),
+        consumer_requires,
+        configure,
+        build,
+    )
+}
+
+fn evaluate_with(
+    needs: &Needs,
+    (profile, static_structure): (Profile, bool),
+    consumer_requires: Value,
+    configure: impl FnOnce(&mut Value),
+    build: impl FnOnce(&mut Reply),
+) -> Vec<crate::Outcome> {
     let mut root = node("sys");
     if static_structure {
         root["contract_mode"] = json!("static_structure");
@@ -126,13 +143,8 @@ fn evaluate_provider(
         .with_roots(vec!["app".to_owned()])
         .with_producer(Producer::Trusted)
         .with_contract_source(CONTRACT_PATH, &root_bytes);
-    let graph = Graph::derive_for(
-        &ingested,
-        settings,
-        &Needs::from_reasons([Need::SignatureConformity]),
-        TrojanHorses::default(),
-    )
-    .expect("graph");
+    let graph =
+        Graph::derive_for(&ingested, settings, needs, TrojanHorses::default()).expect("graph");
     let model = Model::of_directories(built.comparison(), graph, None)
         .map_err(|r| r.1)
         .expect("model");
@@ -433,6 +445,73 @@ fn typescript_structural_symbols_without_symbol_sites_holds_unknown_for_grant_us
                 }),
                 "{reason:?}"
             );
+        }
+    }
+}
+
+/// AD-4555: an `opaque` type without a grant with `uses`, and a required grant without a seen use.
+#[test]
+fn a_missing_table_holds_a_restriction_and_a_required_grant() {
+    let requested = Needs::from_reasons([Need::SignatureConformity]);
+    let nothing = Needs::from_reasons([]);
+    let refuse = |reply: &mut Reply| {
+        push_ref_edge(reply, "REF-refused", None, Status::Unresolved);
+        for section in &mut reply.facts.sections {
+            if let Section::References(list) = section {
+                for record in list.iter_mut() {
+                    if let ReferenceFact::Reference(data) = &mut record.data {
+                        data.source_definition_id = Nullable::Value(FactId::new("SYM-Order"));
+                    }
+                }
+            }
+        }
+    };
+    let grant = |required: bool| {
+        let mut grant = json!({
+            "component": "provider", "rationale": "Ping it.", "through": ["api"]
+        });
+        if required {
+            grant["obligation"] = json!("required");
+        }
+        json!([grant])
+    };
+    for required in [false, true] {
+        // A read of the opaque member is a violation. A required grant without a use is one too.
+        for (needs, refused, expected, cause) in [
+            (&requested, false, "FAIL", ""),
+            (
+                &requested,
+                true,
+                "UNKNOWN",
+                "the symbol facts are not consistent",
+            ),
+            (
+                &nothing,
+                false,
+                "UNKNOWN",
+                "did not request the symbol table",
+            ),
+        ] {
+            let out = evaluate_with(
+                needs,
+                (Profile::Python, false),
+                grant(required),
+                |_| {},
+                |reply| {
+                    push_python_provider_symbols(reply);
+                    if !required {
+                        let member = Some("app.provider.Token.raw");
+                        push_ref_edge(reply, "REF-raw", member, Status::Resolved);
+                    }
+                    if refused {
+                        refuse(reply);
+                    }
+                },
+            );
+            let (status, reason) = verdict(&out, "REQ");
+            assert_eq!(status, expected, "{required} {cause} {reason:?}");
+            let why = reason.map_or_else(String::new, |why| why.to_string());
+            assert!(why.contains(cause), "{required} {why}");
         }
     }
 }

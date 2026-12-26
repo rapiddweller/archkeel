@@ -314,7 +314,12 @@ pub(crate) fn binding_kind(relation: &SignatureRelation<'_>, expected: EntityKin
             complete_coverage: true,
             ..
         } if expected == EntityKind::Constant => Some(false),
-        _ => None,
+        SignatureRelation::NoSymbolTable(_)
+        | SignatureRelation::BindingMissing
+        | SignatureRelation::UnprovenBinding { .. }
+        | SignatureRelation::NoObserved { .. }
+        | SignatureRelation::Ambiguous(_)
+        | SignatureRelation::ObservedIncomplete(_) => None,
     }
 }
 

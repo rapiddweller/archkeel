@@ -17,6 +17,11 @@ use crate::imports::{Import, Published, Resolved};
 
 #[cfg(test)]
 impl super::Graph {
+    /// The derived table, also when Model refused it.
+    pub(crate) fn raw_symbols(&self) -> Option<&crate::symbols::Symbols> {
+        self.symbols.as_ref()
+    }
+
     pub(crate) fn with_written(mut self, sites: &WrittenSites) -> Self {
         self.written_doors = Some(DoorInventory::read(sites));
         self

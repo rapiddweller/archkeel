@@ -42,7 +42,9 @@ impl<'m> UmlFacts<'m> {
 
     /// The admitted symbol table of the run, or the reason that it is unavailable (AD-512).
     pub fn symbols(&self) -> Result<&'m Symbols, String> {
-        self.model.profile_symbols(self.model.graph())
+        self.graph()
+            .symbols()
+            .map_err(|missing| missing.to_string())
     }
 
     /// The observed definitions and references that a declared symbol can name.
