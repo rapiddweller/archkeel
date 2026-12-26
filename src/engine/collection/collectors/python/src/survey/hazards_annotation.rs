@@ -11,8 +11,7 @@ use std::collections::{HashMap, HashSet};
 
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Expr, ExprCall, ExprStringLiteral, Identifier, ModModule, Operator, Stmt};
-
-use crate::parse::Unread;
+use ruff_python_parser::ParseError;
 
 use crate::survey::annotation_forms as forms;
 
@@ -52,9 +51,8 @@ fn forward_ref(call: &ExprCall) -> Option<&ExprStringLiteral> {
     }
 }
 
-/// The expression that the text of `string` evaluates to. A text over the parser bound is a gap
-/// (`Unread::Bound`): CPython can evaluate it.
-pub(super) fn parsed(string: &ExprStringLiteral) -> Result<Expr, Unread> {
+/// The expression that Ruff reads from `string`.
+pub(super) fn parsed(string: &ExprStringLiteral) -> Result<Expr, ParseError> {
     crate::parse::expression(string.value.to_str())
 }
 
@@ -105,10 +103,8 @@ fn names_a_held(texts: &[ExprStringLiteral], held: &HashSet<&String>) -> bool {
         deep: false,
     };
     for text in texts {
-        match parsed(text) {
-            Ok(code) => names.visit_expr(&code),
-            Err(Unread::Bound) => names.deep = true,
-            Err(Unread::Syntax) => {}
+        if let Ok(code) = parsed(text) {
+            names.visit_expr(&code);
         }
     }
     names.deep || names.found.iter().any(|name| held.contains(name))
@@ -137,8 +133,8 @@ impl<'a> Visitor<'a> for Names {
                     self.visit_expr(&code);
                     self.depth -= 1;
                 }
-                Ok(_) | Err(Unread::Bound) => self.deep = true,
-                Err(Unread::Syntax) => {}
+                Ok(_) => self.deep = true,
+                Err(_) => {}
             },
             _ => visitor::walk_expr(self, expr),
         }

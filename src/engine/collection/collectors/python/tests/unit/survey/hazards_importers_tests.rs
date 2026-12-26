@@ -263,14 +263,18 @@ fn a_string_annotation_without_a_hazard_and_a_literal_value_are_no_site() {
 }
 
 #[test]
-fn a_text_over_the_parser_bound_a_run_time_write_and_a_string_variable_are_sites() {
+fn a_nested_annotation_keeps_the_written_loader() {
     let nest = format!(
         "x: \"{}__import__('a.b'){}\"\n",
         "[".repeat(150),
         "]".repeat(150)
     );
+    assert_eq!(details(&nest), ["__import__"]);
+}
+
+#[test]
+fn a_run_time_write_and_a_string_variable_are_sites() {
     for source in [
-        nest.as_str(),
         "class K: ...\nK.__annotations__ = {'x': 'int'}\n",
         "def f(): ...\nf.__annotations__['x'] = 'int'\n",
         "K.__annotations__.update(x='int')\n",

@@ -153,9 +153,8 @@ fn a_hidden_rebind_of_the_class_or_the_receiver_keeps_the_write_open() {
     }
 }
 
-// The collector already refuses a module whose annotation binds a name: the class stays unread.
 #[test]
-fn an_annotation_that_binds_a_class_attribute_is_not_analyzed() {
+fn an_annotation_that_binds_a_class_attribute_keeps_the_write_open() {
     for method in [
         "def m(self, v: (x := Store())): pass",
         "def m(self) -> (x := Store()): pass",
@@ -163,16 +162,6 @@ fn an_annotation_that_binds_a_class_attribute_is_not_analyzed() {
         let writer = format!(
             "from app.lib import Store\nclass Local:\n    {method}\ndef f():\n    box = Local()\n    box.x = 1\n"
         );
-        let found = surveyed(&[
-            ("src/app/lib.py", "class Store: pass\n"),
-            ("src/app/writer.py", &writer),
-        ]);
-        assert!(
-            found
-                .unknowns
-                .iter()
-                .any(|gap| gap.title.contains("could not be analyzed")),
-            "{writer}"
-        );
+        assert!(writer_window(&writer), "{writer}");
     }
 }

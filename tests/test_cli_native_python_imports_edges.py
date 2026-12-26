@@ -167,25 +167,12 @@ def test_a_stub_beside_its_source_passes(release_core: Path, tmp_path: Path) -> 
 
 
 def test_a_poetry_caret_requirement_is_read(release_core: Path, tmp_path: Path) -> None:
-    root = project(tmp_path, BASE)
+    root = project(tmp_path, BASE, contract_rules=rules()[1:])
     (root / "pyproject.toml").write_text('[tool.poetry.dependencies]\npython = "^3.9"\n')
-    subprocess.run(
-        ["git", "-C", str(root), "commit", "-qam", "poetry"],
-        check=True,
-        env={
-            **os.environ,
-            "GIT_AUTHOR_NAME": "t",
-            "GIT_AUTHOR_EMAIL": "t@t",
-            "GIT_COMMITTER_NAME": "t",
-            "GIT_COMMITTER_EMAIL": "t@t",
-        },
-    )
-    refused = command(release_core, root, "--text")
-    assert refused.returncode == 2 and "3.9" in refused.stdout, refused.stdout
-    config = root / "archkeel.toml"
-    config.write_text(config.read_text() + 'python = "3.11"\n')
-    result = verdict(release_core, root)
-    assert set(rows(result).values()) == {"PASS"}, result
+    commit_tree(root)
+    done = command(release_core, root, "--text")
+    assert done.returncode == 0, done.stdout
+    assert 'Python 3.11 standard library (from requires-python ">=3.9,<4.0"' in done.stdout
 
 
 @pytest.mark.parametrize(

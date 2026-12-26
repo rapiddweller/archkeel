@@ -110,7 +110,7 @@ fn parsed_module(
     })?;
     let decode_error = || early(ExceptionName::UnicodeDecodeError, "UnicodeDecodeError");
     let text = newlines(decode(raw).ok_or_else(decode_error)?);
-    let tree = parse(&text, minor)?;
+    let tree = parse(&text)?;
     let name = names::scoped(rel, namespace, roots, minor)
         .ok_or_else(|| early(ExceptionName::ValueError, "ValueError"))?;
     Ok(Module::new(rel.to_owned(), name, text.into_owned(), tree))

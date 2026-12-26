@@ -14,10 +14,5 @@ file name only in AD-402). No release step, workflow or `docs/` page reads it as
 `docs/known-limits.md` described an opt-in comparison of the CPython sources with the extractor
 (`ARCHKEEL_CPYTHON_SOURCES`); that test was the removed reader, so the sentence is removed too.
 
-**Current guarantee after the removal.**
-- Enforced: the 100 review sources are refused where CPython refuses them (`tests/python_compile_refusals.json`, read by
-  `tests/test_collector_native_python_review.py`), and the H1 to H5 scope and name families hold
-  (`tests/python_compile_review_families.json`, read by `tests/test_collector_native_python_review_families.py`).
-- Not enforced, and not claimed: the completeness of the raise-site inventory. Its 1,077 rows were `UNPROVED` and its 257
-  message witnesses were evidence of a match, not proof of every compiler path. Issue #1072 stays open and the limit stays
-  stated in `docs/known-limits.md`.
+**Later decision.** [AD-4521](ad-4521-use-ruff-to-read-python-syntax.md) removes the remaining
+compiler refusal checks and their fixtures. The collector no longer claims CPython parity.

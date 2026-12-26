@@ -68,9 +68,11 @@ selects `python`. TypeScript also uses `tsconfig`; roots may be files or directo
 Inputs must exist inside `--root`.
 
 For Python, set `python = "3.13"` in `[scan]` to select a target version. Without it,
-ArchKeel uses the lowest version in `requires-python`, or its default when no requirement exists.
-The collector supports Python 3.11 through 3.14. It does not run an interpreter or read `PATH`.
-The summary names the target. Unread requirement forms and unsupported targets are refused.
+ArchKeel uses the first supported standard-library version in `requires-python`.
+The tables cover Python 3.11 through 3.14. With no requirement, the default is 3.14.
+The collector does not run an interpreter or read `PATH`.
+The summary names the analysis target and the Ruff grammar separately.
+Unread requirement forms and unsupported analysis targets are refused.
 
 An explicit component `inside` mounts a child contract over the same scan. Its path is
 relative to `--root`, not to its parent contract. `validate` and `report` read all mounts

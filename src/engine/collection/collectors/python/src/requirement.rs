@@ -47,12 +47,7 @@ impl Prepared {
     ) -> Result<Self, String> {
         let mut source_tree = SourceTree::scoped(&request.source.root, scope.clone());
         let manifest = project.unwrap_or(PYPROJECT);
-        let (interpreter, source) = select_target(
-            &mut source_tree,
-            &request.resolver,
-            manifest,
-            project.is_some(),
-        )?;
+        let (interpreter, source) = select_target(&mut source_tree, &request.resolver, manifest)?;
         Ok(Self {
             request: request.clone(),
             manifest: manifest.to_owned(),
@@ -74,12 +69,11 @@ fn holds_first((lower, upper): ([u32; 3], Option<[u32; 3]>)) -> bool {
     lower < FIRST && upper.is_none_or(|end| FIRST < end)
 }
 
-/// Select the grammar and standard library from the source tree and the configured target.
+/// Select the standard library from the project requirement or the configured target.
 fn select_target(
     source_tree: &mut SourceTree,
     settings: &PythonSettings,
     manifest: &str,
-    discovery: bool,
 ) -> Result<(Interpreter, TargetSource), String> {
     if let Some(interpreter) = &settings.interpreter {
         return Ok((interpreter.clone(), TargetSource::Legacy));
@@ -94,13 +88,7 @@ fn select_target(
         )
     } else if let Some(required) = &required {
         (
-            bounds(required).map(|range| {
-                if discovery && holds_first(range) {
-                    FIRST
-                } else {
-                    range.0
-                }
-            }),
+            bounds(required).map(|range| if holds_first(range) { FIRST } else { range.0 }),
             TargetSource::Requirement,
         )
     } else if matches!(
@@ -124,13 +112,7 @@ fn select_target(
             },
             |[major, minor, patch]| format!("{major}.{minor}.{patch}"),
         );
-        let step = match &required {
-            Some(range) if settings.python.is_none() && bounds(range).is_some_and(holds_first) => {
-                format!("{range} allows 3.11: write archkeel.toml with language, namespace, roots and python = \"3.11\" in [scan]")
-            }
-            _ => "set python = \"3.13\" in [scan]".to_owned(),
-        };
-        return Err(format!("Python target {wanted} is unsupported or unread; the collector supports Python 3.11–3.14; {step}"));
+        return Err(format!("Python target {wanted} is unsupported or unread; the collector has standard library tables for Python 3.11–3.14; set python = \"3.13\" in [scan]"));
     };
     let version = format!("3.{minor}.{patch}");
     let owner = versioned_owner("archkeel-python-analyzer", &version);

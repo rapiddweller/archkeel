@@ -3,6 +3,9 @@
 **Status.** Accepted for #880. It extends AD-389. It does not close #1072.
 The store must still refuse the native Python reply.
 
+The compiler refusal checks in this historical decision are removed by
+[AD-4521](ad-4521-use-ruff-to-read-python-syntax.md).
+
 **Problem.** The review of PR #1091 finds 17 classes of compiler refusals with native trees.
 Passing generated probes does not prove that the compiler checks are complete.
 

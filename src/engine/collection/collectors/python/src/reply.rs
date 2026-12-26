@@ -301,7 +301,8 @@ fn provenance(
     let version = interpreter.version.as_str();
     let display_version = version.strip_suffix(".0").unwrap_or(version);
     let target_description = (source != TargetSource::Legacy).then(|| format!(
-        "ArchKeel reads this project as Python {display_version} (from {source_text}); the collector supports Python 3.11–3.14"
+        "ArchKeel uses the Python {display_version} standard library (from {source_text}); Ruff reads Python {} syntax",
+        ruff_python_ast::PythonVersion::latest()
     ));
     Ok(Provenance {
         profile: Profile::Python,

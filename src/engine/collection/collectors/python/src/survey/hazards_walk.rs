@@ -11,8 +11,6 @@ use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Expr, ExprContext, Stmt};
 use ruff_text_size::Ranged;
 
-use crate::parse::Unread;
-
 use super::super::annotation_forms::{arguments, type_alias, Arguments};
 use super::super::hazards_names::{
     above, attribute_trojan_horse, first_hazard, hazard, module_hazard, BUILTIN_TROJAN_HORSES,
@@ -175,11 +173,8 @@ impl Walk<'_> {
         // The text runs in the global names of its module: no fact of the real tree applies to it.
         let outer = (take(&mut self.proof), take(&mut self.locals));
         self.proof.shadowed_typing = outer.0.shadowed_typing;
-        match annotation::parsed(string) {
-            Ok(code) => self.visit_expr(&code),
-            // CPython can evaluate a text that the parser bound refuses: a gap, never nothing.
-            Err(Unread::Bound) => self.push_text(DYNAMIC, "annotation", string),
-            Err(Unread::Syntax) => {}
+        if let Ok(code) = annotation::parsed(string) {
+            self.visit_expr(&code);
         }
         (self.proof, self.locals) = outer;
         for site in &mut self.found[first..] {

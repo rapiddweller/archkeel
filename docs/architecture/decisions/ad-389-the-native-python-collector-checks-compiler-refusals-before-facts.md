@@ -3,6 +3,9 @@
 **Status.** Accepted for #880 and the Python structure part of #1083, with partial refusal checks.
 L-69 keeps #1072 open. This decision does not claim a complete compiler refusal check.
 
+The parse and compiler-refusal checks below are historical.
+[AD-4521](ad-4521-use-ruff-to-read-python-syntax.md) replaces them.
+
 **Problem.** Ruff can build a tree for a source that CPython refuses.
 The import survey then writes facts for a file that the interpreter cannot read.
 The symbol table also imported shared module data through the higher survey layer.

@@ -63,8 +63,7 @@ tree-sitter = "0.25"
 tree-sitter-dart = "=0.3.0"
 # The contract parser checks a Python identifier (`str.isidentifier`) with the XID tables.
 unicode-ident = "1.0"
-# AD-334: the parser of the native Python collector. A 0.0.x release can change the tree, so the
-# pin is exact and an update is its own change, checked with the parse parity tests.
+# AD-4521: a Ruff release can change the grammar and tree. Compare Facts when changing the pin.
 ruff_python_ast = "=0.0.21"
 ruff_python_parser = "=0.0.21"
 ruff_text_size = "=0.0.21"

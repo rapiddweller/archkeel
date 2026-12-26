@@ -27,15 +27,14 @@ fn target_is_selected_inside_the_collector() {
         python: None,
         interpreter: None,
     };
-    let (interpreter, source) =
-        select_target(&mut source_tree, &settings, PYPROJECT, false).unwrap();
+    let (interpreter, source) = select_target(&mut source_tree, &settings, PYPROJECT).unwrap();
     assert_eq!(interpreter.version.as_str(), "3.13.0");
     assert_eq!(source, TargetSource::Requirement);
     assert!(interpreter
         .stdlib_module_names
         .contains(&"_interpreters".to_owned()));
     settings.python = Some("3.10".to_owned());
-    let error = select_target(&mut source_tree, &settings, PYPROJECT, false).unwrap_err();
+    let error = select_target(&mut source_tree, &settings, PYPROJECT).unwrap_err();
     assert!(error.contains("3.10") && error.contains("3.11–3.14"));
 }
 
@@ -127,35 +126,26 @@ fn selected(requires: &str) -> Result<String, String> {
         python: None,
         interpreter: None,
     };
-    select_target(
-        &mut SourceTree::new(&tree.path()),
-        &settings,
-        PYPROJECT,
-        false,
-    )
-    .map(|(found, _)| found.version.as_str().to_owned())
+    select_target(&mut SourceTree::new(&tree.path()), &settings, PYPROJECT)
+        .map(|(found, _)| found.version.as_str().to_owned())
 }
 
 #[test]
-fn poetry_declared_unsupported_version_is_refused_unless_overridden() {
+fn poetry_range_uses_a_supported_standard_library() {
     let tree = Tree::new(&[(
         "pyproject.toml",
         "[tool.poetry.dependencies]\npython = '^3.9'\n",
     )]);
     let mut source_tree = SourceTree::new(&tree.path());
-    let mut settings = PythonSettings {
+    let settings = PythonSettings {
         phase: PythonPhase::Imports,
         code_index: false,
         import_roots_ambiguous: false,
         python: None,
         interpreter: None,
     };
-    assert!(select_target(&mut source_tree, &settings, PYPROJECT, false)
-        .unwrap_err()
-        .contains("3.9"));
-    settings.python = Some("3.11".to_owned());
     assert_eq!(
-        select_target(&mut source_tree, &settings, PYPROJECT, false)
+        select_target(&mut source_tree, &settings, PYPROJECT)
             .unwrap()
             .0
             .version
@@ -165,14 +155,9 @@ fn poetry_declared_unsupported_version_is_refused_unless_overridden() {
 }
 
 #[test]
-fn a_range_selects_the_lowest_declared_version() {
+fn a_range_selects_the_first_supported_version_it_includes() {
     for range in [">=3.10", ">=3.9,<4", ">=3.10,<3.13"] {
-        let error = selected(range).unwrap_err();
-        assert!(error.contains("unsupported"));
-        assert!(
-            error.contains(&format!("{range} allows 3.11")) && error.contains("archkeel.toml"),
-            "{error}"
-        );
+        assert_eq!(selected(range).unwrap(), "3.11.0", "{range}");
     }
     assert_eq!(selected(">=3.11").unwrap(), "3.11.0");
     assert_eq!(selected(">=3.12").unwrap(), "3.12.0");
@@ -183,9 +168,7 @@ fn a_range_entirely_below_the_supported_versions_keeps_the_refusal() {
     for range in [">=3.9,<3.11", ">=3.8,<3.10", ">=3.10,<3.11"] {
         let error = selected(range).unwrap_err();
         assert!(
-            error.contains("unsupported")
-                && error.contains("3.11–3.14")
-                && !error.contains("allows 3.11"),
+            error.contains("unsupported") && error.contains("3.11–3.14"),
             "{range}: {error}"
         );
     }

@@ -29,7 +29,6 @@ use archkeel_facts::data::{
 };
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{FactId, ModuleName};
-use archkeel_facts::pyminor::PyMinor;
 use archkeel_facts::vocab::ResolutionDimension;
 use archkeel_facts::{GapFact, Record};
 use archkeel_source::paths::{is_cache_tag, join, CACHE_TAG};
@@ -332,7 +331,7 @@ fn read(source_tree: &mut SourceTree, rel: &str, index: usize) -> Result<Module,
     let text = decode(&raw)
         .map(newlines)
         .ok_or_else(|| format!("Cannot decode outside Python source as UTF-8: {rel}"))?;
-    let tree = parse(&text, PyMinor::Py314).map_err(|failure| {
+    let tree = parse(&text).map_err(|failure| {
         format!(
             "Cannot parse outside Python source: {rel}:{}: {}",
             failure.line, failure.message
