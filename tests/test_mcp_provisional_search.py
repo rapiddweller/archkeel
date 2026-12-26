@@ -324,11 +324,13 @@ def test_killed_code_build_reports_recovery_and_keeps_retry(
         until(lambda: api.index_state()["state"] == "failed")
         error = api.index_state()["error"]
         assert error is not None
-        assert "operating system stopped the core (signal 9)" in error
+        assert "operating system stopped the ArchKeel analysis (signal 9)" in error
         assert "Too little free memory is a common cause" in error
         assert "Close other programs or use a machine with more memory" in error
-        assert "ask again" in error and "fewer folders with `roots`" in error
-        assert "Definitions already returned remain available" in error
+        assert "ask again" in error and "set `roots` in archkeel.toml" in error
+        assert (
+            "Definitions that you already received stay valid for that state of the files" in error
+        )
         assert api.code_search("calculate", scope="calls")["index_state"] == "complete"
         assert api.code_search("calculate")["index_state"] == "complete"
         assert attempts == [1]

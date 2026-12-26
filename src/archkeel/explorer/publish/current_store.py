@@ -123,10 +123,11 @@ def _cache_root(root: Path) -> Path:
 def _receipt(stdout: bytes, code: int, command: str) -> dict[str, object]:
     if os.name == "posix" and code == -signal.SIGKILL:
         raise CoreError(
-            "The operating system stopped the core (signal 9). "
+            "The operating system stopped the ArchKeel analysis (signal 9). "
             "Too little free memory is a common cause. Close other programs or use a machine "
-            "with more memory, then ask again. Or read fewer folders with `roots`. "
-            "Definitions already returned remain available in earlier answers."
+            "with more memory, then ask again. You can also read fewer folders: "
+            "set `roots` in archkeel.toml. Definitions that you already received stay valid "
+            "for that state of the files."
         )
     if code != 0:
         raise CoreError(f"archkeel-core {command} failed ({code})")
