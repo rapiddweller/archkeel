@@ -5,7 +5,7 @@
 //! Raw linked evidence before common coverage checks.
 
 use archkeel_facts::envelope::{CollectionState, CollectorFailure, Profile, Reply, ScopeStates};
-use archkeel_facts::{GapFact, Record};
+use archkeel_facts::{GapFact, Record, Section};
 
 // The comparison harness needs the raw reply before common coverage checks.
 pub(crate) struct Observations {
@@ -39,9 +39,17 @@ impl Observations {
             let reason = format!(
                 "Git may have missed source files. Fix the Git warning and scan again: {warning}"
             );
-            coverage
-                .gaps
-                .push(Record::unknown_gap(&reason, None, "", GapFact::collection(&reason, "")).1);
+            let (_, gap) = Record::unknown_gap(&reason, None, "", GapFact::collection(&reason, ""));
+            coverage.gaps.push(gap.clone());
+            // Admission checks that each coverage gap equals its source record.
+            if let Some(unknowns) = facts.sections.iter_mut().find_map(|section| match section {
+                Section::Unknowns(records) => Some(records),
+                _ => None,
+            }) {
+                unknowns.push(gap);
+            } else {
+                facts.sections.push(Section::Unknowns(vec![gap]));
+            }
             coverage.full_scope = false;
             if self.source_calls == CollectionState::Complete {
                 self.source_calls = CollectionState::Partial;
