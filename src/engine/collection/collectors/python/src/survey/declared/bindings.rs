@@ -239,6 +239,7 @@ impl<'a> Context<'a> {
     ) -> Result<String, AliasGap> {
         let external = |target: String| {
             let any = crate::names::packages(&target)
+                .chain([target.as_str()])
                 .any(|name| matches!(name, "typing.Any" | "typing_extensions.Any"));
             if any {
                 Err(AliasGap::Opaque)

@@ -13332,6 +13332,13 @@
           "type": "string",
           "description": "The expression as written."
         },
+        "open_name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The written callee name, kept until a written import or a resolver target decides the call. Its absence makes no coverage claim."
+        },
         "guarded_effect": {
           "type": [
             "array",
