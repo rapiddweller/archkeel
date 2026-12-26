@@ -339,12 +339,12 @@ def _rust_layout(repo: Path, root: Path) -> Layout | None:
                 for target in targets:
                     path = _value(target, "path")
                     if path and not (crate / path).resolve().is_relative_to(source):
-                        raise ValueError(
+                        raise _refuse(
                             f"the root Cargo target {path!r} is outside src; "
                             "write the contract by hand"
                         )
                 if not source.is_dir() or source != crate / "src":
-                    raise ValueError(
+                    raise _refuse(
                         "the root Cargo package has no regular src folder; "
                         "write the contract by hand"
                     )
