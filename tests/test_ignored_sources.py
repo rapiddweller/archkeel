@@ -237,12 +237,15 @@ def test_unreadable_ignore_file_cannot_hide_a_violation(
 
 
 @pytest.mark.skipif(os.name == "nt", reason="chmod does not revoke read access on Windows")
-def test_a_git_warning_changes_identity_even_when_the_listed_paths_do_not_change(
+def test_store_identity_binds_the_git_warning_state_without_its_text(
     release_core: Path, tmp_path: Path
 ) -> None:
-    root, cache = tmp_path / "repo", tmp_path / "cache"
+    root, cache, fresh_cache = (tmp_path / name for name in ("repo", "cache", "fresh"))
     root.mkdir()
     seed(root, "", {})
+    global_excludes = tmp_path / "global-excludes"
+    global_excludes.write_text("never-present.py\n")
+    git(root, "config", "core.excludesFile", str(global_excludes))
     ignore = root / ".git/info/exclude"
     before = scan(release_core, root, cache)
     assert verdict(before, RULE) == "PASS"
@@ -251,11 +254,23 @@ def test_a_git_warning_changes_identity_even_when_the_listed_paths_do_not_change
         if os.access(ignore, os.R_OK):
             pytest.skip("this user can read a file with mode 000")
         assert not identity_matches(release_core, root, cache, before.receipt)
-        found = scan(release_core, root, cache)
-        assert verdict(found, RULE) == "UNKNOWN"
-        assert any(".git/info/exclude" in gap for gap in found.gaps), found.gaps
+        local_warning = scan(release_core, root, cache)
+        assert verdict(local_warning, RULE) == "UNKNOWN"
+        assert any(".git/info/exclude" in gap for gap in local_warning.gaps), local_warning.gaps
     finally:
         ignore.chmod(0o644)
+
+    global_excludes.chmod(0)
+    try:
+        assert identity_matches(release_core, root, cache, local_warning.receipt)
+        global_warning = scan(release_core, root, fresh_cache)
+        assert verdict(global_warning, RULE) == "UNKNOWN"
+        assert any("global-excludes" in gap for gap in global_warning.gaps), global_warning.gaps
+    finally:
+        global_excludes.chmod(0o644)
+
+    assert local_warning.receipt["evidence_key"] == global_warning.receipt["evidence_key"]
+    assert before.receipt["evidence_key"] != global_warning.receipt["evidence_key"]
 
 
 def test_git_tracing_does_not_change_the_stored_verdict(

@@ -67,11 +67,12 @@ fn work_tree(root: &Path) -> Command {
         ("GIT_TRACE2_PERF", "0"),
         ("GIT_TRACE2_EVENT", "0"),
     ]);
-    // Keep normal user excludes and the system loader, but no Git redirection variable.
+    // Keep user excludes, the system loader and the Git launcher's temporary directory.
     for key in [
         "HOME",
         "USERPROFILE",
         "XDG_CONFIG_HOME",
+        "TMPDIR",
         "SystemRoot",
         "SYSTEMROOT",
     ] {
