@@ -37,7 +37,7 @@ type DeclarationIndex<'a> = HashMap<Anchor<'a>, Option<&'a Record<SymbolFact>>>;
 /// What Pyrefly names at the site of a call or an attribute.
 #[derive(Default)]
 struct Target {
-    /// The targets in the scanned files. A site without one names code outside the project.
+    /// The named targets. A call without one goes to code outside the project.
     names: Vec<String>,
     /// A scanned target has no symbol fact, such as a method of a nested class.
     undeclared: bool,
@@ -150,11 +150,9 @@ impl Links {
         outside: bool,
         members: &HashSet<String>,
     ) {
-        if outside {
-            self.targets.entry(site.clone()).or_default();
-        } else if let Some(name) = symbol
+        if let Some(name) = symbol
             .qualified_name()
-            .filter(|name| members.contains(name))
+            .filter(|name| outside || members.contains(name))
         {
             self.add(site, name, false);
         }
