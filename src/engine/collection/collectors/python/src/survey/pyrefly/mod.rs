@@ -4,6 +4,7 @@
 
 //! Bind Pyrefly occurrences to written Python calls and declarations.
 
+mod receivers;
 mod run;
 mod scip;
 
@@ -43,6 +44,8 @@ struct Target {
     undeclared: bool,
     /// A scanned target is in another module than the site.
     foreign: bool,
+    /// The receiver can hold a value of another type.
+    open: bool,
 }
 
 #[derive(Default)]
@@ -107,8 +110,12 @@ impl Links {
             if target.names.is_empty() {
                 return (Status::Decided, None);
             }
-            let status = Status::of_candidates(target.names.len(), !target.undeclared);
             let names = target.names.join(" or ");
+            if target.open {
+                let why = format!("the receiver of {names} can hold a value of another type");
+                return (Status::PartiallyResolved, Some(why));
+            }
+            let status = Status::of_candidates(target.names.len(), !target.undeclared);
             return (status, Some(format!("Pyrefly links it to {names}")));
         }
         if file.is_some_and(|file| self.covered.contains(file)) {
@@ -291,6 +298,15 @@ pub(super) fn collect<'a>(
                     module.rel,
                     occurrence.line + 1
                 ));
+            }
+        }
+    }
+    for key in receivers::open_members(&documents) {
+        let call = calls.by_callee.get(&key).copied().flatten();
+        let sites = call.map(Record::fact_id).into_iter();
+        for site in sites.chain(attributes.get(&key).map(|row| row.fact_id())) {
+            if let Some(target) = links.targets.get_mut(site) {
+                target.open = true;
             }
         }
     }

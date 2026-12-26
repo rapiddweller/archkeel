@@ -10,7 +10,7 @@ use std::ops::Range;
 use std::path::Path;
 
 use protobuf::{CodedInputStream, Message};
-use scip::types::{self, occurrence::Typed_range, PositionEncoding};
+use scip::types::{self, descriptor::Suffix, occurrence::Typed_range, PositionEncoding};
 
 use crate::claims::PYREFLY_PRODUCER;
 
@@ -80,11 +80,16 @@ impl Index {
 
 impl Symbol<'_> {
     pub(super) fn is_callable(self) -> bool {
-        use scip::types::descriptor::Suffix;
-        scip::symbol::parse_symbol(self.name)
-            .ok()
-            .and_then(|symbol| symbol.descriptors.last()?.suffix.enum_value().ok())
-            .is_some_and(|suffix| matches!(suffix, Suffix::Method | Suffix::Type))
+        matches!(self.suffix(), Some(Suffix::Method | Suffix::Type))
+    }
+
+    pub(super) fn is_class(self) -> bool {
+        self.suffix() == Some(Suffix::Type)
+    }
+
+    fn suffix(self) -> Option<Suffix> {
+        let symbol = scip::symbol::parse_symbol(self.name).ok()?;
+        symbol.descriptors.last()?.suffix.enum_value().ok()
     }
 
     /// The module that holds the symbol.
