@@ -68,6 +68,76 @@ def cargo_workspace(root: Path) -> Path:
     return commit(root)
 
 
+@pytest.mark.parametrize("folder", ["top", "repository"])
+@pytest.mark.parametrize("members", ['"one", "two"', '".", "one", "two"'])
+def test_init_drafts_the_root_package_of_a_workspace(
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    folder: str,
+    members: str,
+) -> None:
+    root = write(
+        tmp_path / folder,
+        {
+            "Cargo.toml": CRATE.format("top") + f"[workspace]\nmembers = [{members}]\n",
+            "src/lib.rs": "pub fn top() {}\n",
+            "one/Cargo.toml": CRATE.format("one"),
+            "one/src/lib.rs": "pub fn one() {}\n",
+            "two/Cargo.toml": CRATE.format("two"),
+            "two/src/lib.rs": "pub fn two() {}\n",
+        },
+    )
+    commit(root)
+    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
+    monkeypatch.setattr(init_discovery, "locate_core", lambda: release_core)
+    code, text = run(capsys, root, "init", "--json")
+    assert code == 0, text
+    files = json.loads(text)["files"]
+    assert sorted(files) == sorted(
+        [
+            "archkeel.toml",
+            ".archkeel.json",
+            "src/.archkeel.json",
+            "one/.archkeel.json",
+            "two/.archkeel.json",
+        ]
+    )
+    ids = [
+        json.loads((root / name).read_text())["id"]
+        for name in files
+        if name.endswith(".archkeel.json")
+    ]
+    assert len(set(ids)) == 4
+
+
+def test_init_refuses_a_root_package_with_a_custom_lib_outside_src(
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = write(
+        tmp_path / "workspace",
+        {
+            "Cargo.toml": CRATE.format("top")
+            + '[lib]\npath = "top.rs"\n[workspace]\nmembers = ["one"]\n',
+            "top.rs": "pub fn top() {}\n",
+            "src/unrelated.rs": "pub fn unrelated() {}\n",
+            "one/Cargo.toml": CRATE.format("one"),
+            "one/src/lib.rs": "pub fn one() {}\n",
+        },
+    )
+    commit(root)
+    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
+    monkeypatch.setattr(init_discovery, "locate_core", lambda: release_core)
+    code, text = run(capsys, root, "init", "--text")
+    assert code == 2, text
+    assert "top.rs" in text and "write the contract by hand" in text.lower()
+    assert not (root / ".archkeel.json").exists()
+
+
 def node_workspace(root: Path) -> Path:
     write(
         root,

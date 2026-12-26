@@ -330,11 +330,29 @@ def _rust_layout(repo: Path, root: Path) -> Layout | None:
         if crate_name:
             name = crate_name.replace("-", "_")
             crate_rel = crate.relative_to(repo).as_posix()
+            if crate_rel == ".":
+                source = (crate / "src").resolve()
+                targets = [_table(document, "lib")]
+                bins = document.get("bin")
+                if isinstance(bins, list):
+                    targets.extend(target for target in bins if isinstance(target, dict))
+                for target in targets:
+                    path = _value(target, "path")
+                    if path and not (crate / path).resolve().is_relative_to(source):
+                        raise ValueError(
+                            f"the root Cargo target {path!r} is outside src; "
+                            "write the contract by hand"
+                        )
+                if not source.is_dir() or source != crate / "src":
+                    raise ValueError(
+                        "the root Cargo package has no regular src folder; "
+                        "write the contract by hand"
+                    )
             parts.append(
                 Part(
                     _name(crate_name),
                     (f"{_name(root.name or repo.name)}.{name}",),
-                    directory=crate_rel,
+                    directory="src" if crate_rel == "." else crate_rel,
                 )
             )
             crates.append(crate_rel)
