@@ -38,8 +38,8 @@ pub struct SourceInventory {
     pub git_head: String,
     /// Live Git working-tree dirty state.
     pub dirty: bool,
-    /// SHA-256 over sorted `(path, state_or_digest)` excluding `.archkeel.json` nodes;
-    /// the selected producers finalize this digest with their toolchain inputs.
+    /// SHA-256 over sorted `(path, state_or_digest)` and a marker if Git warned.
+    /// The digest excludes `.archkeel.json` nodes.
     pub digest: String,
     /// Number of source entries hashed in `digest`.
     pub file_count: usize,
@@ -157,8 +157,13 @@ pub(crate) fn snapshot_digests(
             }
         }
         let file_count = entries.len();
-        let serialized = serde_json::to_vec(&entries)
-            .map_err(|why| refused("collector", format!("cannot encode inventory: {why}")))?;
+        // The Git launcher can write a temporary path that changes on every run.
+        let serialized = if listing.warning().is_some() {
+            serde_json::to_vec(&(&entries, "git-listing-warning"))
+        } else {
+            serde_json::to_vec(&entries)
+        }
+        .map_err(|why| refused("collector", format!("cannot encode inventory: {why}")))?;
         let digest = sha256_hex(&serialized);
         let dirty = status
             .join()

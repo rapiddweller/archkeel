@@ -43,6 +43,53 @@ fn a_project_outside_any_repository_refuses_at_its_git_head() {
     assert_eq!((listed.part, listed.reason), (head.part, head.reason));
 }
 
+#[cfg(unix)]
+#[test]
+fn a_git_warning_is_admitted_as_a_source_coverage_gap() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let root = scratch("git-coverage");
+    fs::create_dir_all(root.join("src/shop")).unwrap();
+    fs::write(root.join("src/shop/__init__.py"), "").unwrap();
+    fs::write(
+        root.join("pyproject.toml"),
+        "[project]\nname = 'shop'\nversion = '1'\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("archkeel.toml"),
+        "[scan]\nlanguage = 'python'\nroots = ['src']\nnamespace = 'shop'\n",
+    )
+    .unwrap();
+    commit(&root);
+    let ignore = root.join("src/shop/.gitignore");
+    fs::write(&ignore, "!extra.py\n").unwrap();
+    fs::set_permissions(&ignore, fs::Permissions::from_mode(0o000)).unwrap();
+    if fs::read(&ignore).is_ok() {
+        return;
+    }
+    let identity = Identity {
+        root: root.to_str().unwrap(),
+        config: "archkeel.toml",
+        discover_root: false,
+        git_head: None,
+        dirty: None,
+    };
+    let directories = crate::ContractFiles::directory(&identity, 1 << 26, None).unwrap();
+    let scanned = LanguagePrepared::prepare(&identity, &directories, None, None, true)
+        .unwrap()
+        .collect(None, true);
+    fs::set_permissions(&ignore, fs::Permissions::from_mode(0o644)).unwrap();
+
+    let scanned = scanned.unwrap();
+    let coverage = &scanned.reply.facts().coverage;
+    assert!(!coverage.full_scope);
+    assert!(coverage
+        .gaps
+        .iter()
+        .any(|gap| gap.title.contains("src/shop/.gitignore")));
+}
+
 #[test]
 fn explicit_roots_select_the_configured_profile_and_language() {
     use archkeel_facts::language::Language;

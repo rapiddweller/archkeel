@@ -18,6 +18,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 RULE = "DOMAIN-NO-HTTP"
 LIMIT = "SMALL-FILES"
 CLEAN = "VALUE = 1\n"
@@ -184,6 +186,122 @@ def test_a_tracked_file_in_an_ignored_directory_is_still_scanned(
     found = scan(release_core, root, tmp_path / "cache")
     assert verdict(found, RULE) == "FAIL"
     assert verdict(found, LIMIT) == "FAIL"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="chmod does not revoke read access on Windows")
+@pytest.mark.parametrize(
+    ("ignore_name", "tracked"),
+    [
+        ("src/shop/domain/.gitignore", False),
+        (".git/info/exclude", False),
+        (".gitignore", False),
+        ("src/shop/domain/.gitignore", True),
+    ],
+)
+def test_unreadable_ignore_file_cannot_hide_a_violation(
+    release_core: Path, tmp_path: Path, ignore_name: str, tracked: bool
+) -> None:
+    root, warm, cold = (tmp_path / name for name in ("repo", "warm", "cold"))
+    root.mkdir()
+    gen = "src/shop/domain/gen.py"
+    excludes = tmp_path / "global-excludes"
+    excludes.write_text(f"/{gen}\n")
+    seed(root, "", {})
+    git(root, "config", "core.excludesFile", str(excludes))
+    ignore = root / ignore_name
+    ignore.write_text(f"!/{gen}\n" if ignore.parent != root / "src/shop/domain" else "!gen.py\n")
+    (root / gen).write_text(BAD)
+    if tracked:
+        git(root, "add", "-f", gen)
+    before = scan(release_core, root, warm)
+    assert (verdict(before, RULE), verdict(before, LIMIT), before.gaps) == ("FAIL", "FAIL", [])
+
+    ignore.chmod(0)
+    try:
+        if os.access(ignore, os.R_OK):
+            pytest.skip("this user can read a file with mode 000")
+        after = scan(release_core, root, warm)
+        fresh = scan(release_core, root, cold)
+        assert (after.verdicts, after.gaps) == (fresh.verdicts, fresh.gaps)
+        expected = "FAIL" if tracked else "UNKNOWN"
+        assert verdict(fresh, RULE) == expected
+        assert verdict(fresh, LIMIT) == expected
+        assert any(ignore_name in gap for gap in fresh.gaps), fresh.gaps
+        assert not identity_matches(release_core, root, warm, before.receipt)
+        assert identity_matches(release_core, root, warm, after.receipt)
+    finally:
+        ignore.chmod(0o644)
+
+    assert not identity_matches(release_core, root, warm, after.receipt)
+    assert scan(release_core, root, warm).verdicts == before.verdicts
+
+
+@pytest.mark.skipif(os.name == "nt", reason="chmod does not revoke read access on Windows")
+def test_store_identity_binds_the_git_warning_state_without_its_text(
+    release_core: Path, tmp_path: Path
+) -> None:
+    root, cache, fresh_cache = (tmp_path / name for name in ("repo", "cache", "fresh"))
+    root.mkdir()
+    seed(root, "", {})
+    global_excludes = tmp_path / "global-excludes"
+    global_excludes.write_text("never-present.py\n")
+    git(root, "config", "core.excludesFile", str(global_excludes))
+    ignore = root / ".git/info/exclude"
+    before = scan(release_core, root, cache)
+    assert verdict(before, RULE) == "PASS"
+    ignore.chmod(0)
+    try:
+        if os.access(ignore, os.R_OK):
+            pytest.skip("this user can read a file with mode 000")
+        assert not identity_matches(release_core, root, cache, before.receipt)
+        local_warning = scan(release_core, root, cache)
+        assert verdict(local_warning, RULE) == "UNKNOWN"
+        assert any(".git/info/exclude" in gap for gap in local_warning.gaps), local_warning.gaps
+    finally:
+        ignore.chmod(0o644)
+
+    global_excludes.chmod(0)
+    try:
+        assert identity_matches(release_core, root, cache, local_warning.receipt)
+        global_warning = scan(release_core, root, fresh_cache)
+        assert verdict(global_warning, RULE) == "UNKNOWN"
+        assert any("global-excludes" in gap for gap in global_warning.gaps), global_warning.gaps
+    finally:
+        global_excludes.chmod(0o644)
+
+    assert local_warning.receipt["evidence_key"] == global_warning.receipt["evidence_key"]
+    assert before.receipt["evidence_key"] != global_warning.receipt["evidence_key"]
+
+
+def test_git_tracing_does_not_change_the_stored_verdict(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root, cache, home = (tmp_path / name for name in ("repo", "cache", "home"))
+    root.mkdir()
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(home))
+    seed(root, "", {})
+    before = scan(release_core, root, cache)
+    assert (verdict(before, RULE), before.gaps) == ("PASS", [])
+
+    (home / ".gitconfig").write_text(
+        "[trace2]\nnormalTarget = 1\nperfTarget = 1\neventTarget = 1\n"
+    )
+    for setting in (
+        "GIT_TRACE",
+        "GIT_TRACE2",
+        "GIT_TRACE2_PERF",
+        "GIT_TRACE2_EVENT",
+        "GIT_TRACE_PERFORMANCE",
+        "GIT_TRACE_SETUP",
+        "GIT_CURL_VERBOSE",
+    ):
+        monkeypatch.setenv(setting, "1")
+    assert identity_matches(release_core, root, cache, before.receipt)
+    after = scan(release_core, root, cache)
+    assert (verdict(after, RULE), verdict(after, LIMIT), after.gaps) == ("PASS", "PASS", [])
 
 
 def test_a_tracked_import_of_an_ignored_or_missing_module_is_unknown_and_never_external(

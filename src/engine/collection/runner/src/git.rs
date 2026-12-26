@@ -61,7 +61,12 @@ pub(crate) fn root(path: &Path) -> Result<PathBuf, String> {
 
 fn work_tree(root: &Path) -> Command {
     let mut command = Command::new(GIT);
-    command.env_clear();
+    // Trace2 reads Git configuration even when it inherits no environment.
+    command.env_clear().envs([
+        ("GIT_TRACE2", "0"),
+        ("GIT_TRACE2_PERF", "0"),
+        ("GIT_TRACE2_EVENT", "0"),
+    ]);
     // Keep normal user excludes and the system loader, but no Git redirection variable.
     for key in [
         "HOME",
@@ -149,8 +154,7 @@ const DRAFT_PATH: &str = ".archkeel.draft.json";
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GitListing {
     paths: Arc<BTreeSet<String>>,
-    /// Git wrote a warning, so an untracked file can be missing.
-    warned: bool,
+    warning: Option<Arc<str>>,
 }
 
 impl GitListing {
@@ -158,7 +162,7 @@ impl GitListing {
     pub(crate) fn from_paths(paths: BTreeSet<String>) -> Self {
         Self {
             paths: Arc::new(paths),
-            warned: false,
+            warning: None,
         }
     }
 
@@ -172,10 +176,15 @@ impl GitListing {
         &self.paths
     }
 
+    /// A bounded summary of Git's diagnostics when it lists files.
+    pub(crate) fn warning(&self) -> Option<&str> {
+        self.warning.as_deref()
+    }
+
     /// The listing for the search of projects. A project that Git did not list has no other sign,
     /// so each warning of Git refuses the search.
     pub(crate) fn for_projects(&self) -> Result<Self, Refusal> {
-        if self.warned {
+        if self.warning.is_some() {
             return Err(refused("config", "cannot list project files with Git"));
         }
         Ok(self.clone())
@@ -219,8 +228,28 @@ pub(crate) fn listing(root: &Path) -> Result<GitListing, Refusal> {
     }
     Ok(GitListing {
         paths: Arc::new(paths),
-        warned: !listing.stderr.is_empty(),
+        warning: listing_warning(&listing.stderr),
     })
+}
+
+/// Keep the same summary when Git writes the same warnings in a different order.
+fn listing_warning(stderr: &[u8]) -> Option<Arc<str>> {
+    const SHOWN_LINES: usize = 5;
+    if stderr.is_empty() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(stderr);
+    let mut lines: Vec<&str> = text.lines().collect();
+    let total = lines.len();
+    lines.sort_unstable();
+    lines.truncate(SHOWN_LINES);
+    let shown = lines.join("\n");
+    let warning = if total > SHOWN_LINES {
+        format!("{shown}\n{total} Git warning lines in total.")
+    } else {
+        shown
+    };
+    Some(warning.into())
 }
 
 /// Git skips a directory that it cannot open, writes this warning and still exits with 0. Another
