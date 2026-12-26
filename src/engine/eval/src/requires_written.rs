@@ -18,7 +18,7 @@ const MISSING_MEMBER: Permission<'static> =
     Permission::MissingMember("written site does not identify accessed member for grant.uses");
 
 pub(super) fn undecided_reason(model: &Model, c: &Crossing<'_>) -> &'static str {
-    if let Some(cause) = crate::requires::requires_aliases::alias_cause(model, c) {
+    if let Some(cause) = crate::requires::requires_aliases::alias_cause(model, c.import) {
         return cause;
     }
     match c.permission {
