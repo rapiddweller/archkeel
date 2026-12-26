@@ -56,7 +56,6 @@ pub(crate) struct Found<'m> {
 pub(in crate::survey) struct CodeBodies {
     pub symbols: Vec<Record<SymbolFact>>,
     pub sites: Sites,
-    pub unlinked: HashSet<archkeel_facts::ids::FactId>,
 }
 
 /// A class, function or value directly under its module.

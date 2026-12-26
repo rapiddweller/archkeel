@@ -9,8 +9,8 @@ use std::io::{BufRead, BufReader};
 use std::ops::Range;
 use std::path::Path;
 
-use protobuf::{CodedInputStream, Enum, Message};
-use scip::types::{self, occurrence::Typed_range, PositionEncoding, SymbolRole};
+use protobuf::{CodedInputStream, Message};
+use scip::types::{self, occurrence::Typed_range, PositionEncoding};
 
 use crate::claims::PYREFLY_PRODUCER;
 
@@ -31,8 +31,6 @@ pub(super) struct Symbol<'a> {
 pub(super) struct Occurrence<'a> {
     /// Symbol named by the occurrence.
     pub(super) symbol: Symbol<'a>,
-    /// Whether this occurrence declares the symbol.
-    pub(super) definition: bool,
     /// A zero-based line.
     pub(super) line: usize,
     columns: Range<usize>,
@@ -111,7 +109,6 @@ impl<'a> Document<'a> {
                     name: &site.symbol,
                     document: scip::symbol::is_local_symbol(&site.symbol).then_some(path),
                 },
-                definition: site.symbol_roles & SymbolRole::Definition.value() != 0,
                 line: usize::try_from(line).ok()?,
                 columns: usize::try_from(start).ok()?..usize::try_from(end).ok()?,
                 encoding,
@@ -177,7 +174,7 @@ mod tests {
     }
 
     #[test]
-    fn keeps_an_import_and_converts_unicode_columns() {
+    fn converts_unicode_columns() {
         let index = Index(types::Index {
             documents: vec![types::Document {
                 relative_path: "mod.py".to_owned(),
@@ -185,7 +182,6 @@ mod tests {
                 occurrences: vec![types::Occurrence {
                     symbol: "scip-python python pkg . mod/read().".to_owned(),
                     range: vec![0, 2, 6],
-                    symbol_roles: SymbolRole::Import.value(),
                     ..types::Occurrence::default()
                 }],
                 ..types::Document::default()
@@ -195,7 +191,6 @@ mod tests {
         let document = index.documents().next().unwrap();
         let occurrence = document.occurrences().next().unwrap();
         assert_eq!(document.path(), "mod.py");
-        assert!(!occurrence.definition);
         assert_eq!(occurrence.bytes("é read"), Some(3..7));
     }
 }

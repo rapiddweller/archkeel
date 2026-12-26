@@ -77,61 +77,66 @@ fn a_type_checking_method_can_be_a_navigation_target() {
 }
 
 #[test]
-fn navigation_does_not_redirect_a_replaced_or_unreachable_definition() {
+fn navigation_uses_the_last_written_anchor_and_keeps_inner_calls() {
     let tree = Tree::new(&[(
-        "src/app/example.py",
-        "def replaced(): return 1\n\
-         def replaced(): return 2\n\
-         class Example:\n    if False:\n        def pick(self): return 1\n\
-         \x20   def pick(self): return 2\n\
-         def use(value: Example): return replaced(), value.pick()\n",
-    )]);
-    let request: Request = serde_json::from_str(&request(&tree)).unwrap();
-    let (reply, _) = navigate(&request, tree.scope());
-    assert!(reply
-        .facts
-        .source_call_candidates
-        .iter()
-        .all(|link| { !matches!(link.expression.as_str(), "replaced" | "value.pick") }));
-    assert!(reply.facts.sections.iter().any(|section| {
-        let Section::Calls(rows) = section else {
-            return false;
-        };
-        rows.iter().filter(|row| matches!(row.payload(),
-            archkeel_facts::CallFact::Calls(call) if matches!(call.expression.as_str(), "replaced" | "value.pick"))).count() == 2
-    }));
-}
+        "src/app/probe.py",
+        "from typing import overload
 
-#[test]
-fn overloaded_methods_keep_the_implementation_as_a_caller() {
-    let tree = Tree::new(&[(
-        "src/app/example.py",
-        "from typing import overload\n\
-         def helper(): return 1\n\
-         class Example:\n    @classmethod\n    @overload\n    def get(cls, x: str) -> str: ...\n\
-         \x20   @classmethod\n    @overload\n    def get(cls, x: int) -> int: ...\n\
-         \x20   @classmethod\n    def get(cls, x):\n        helper()\n        return x\n\
-         def use(): return Example.get(1)\n",
+def replaced(): return 1
+def replaced(): return 2
+replaced()
+
+if False:
+    def branch(): return 1
+else:
+    def branch(): return 2
+branch()
+
+class Example:
+    @overload
+    def method(self, value: int) -> int: ...
+    @overload
+    def method(self, value: str) -> str: ...
+    def method(self, value): return replaced()
+Example().method(1)
+",
     )]);
     let request: Request = serde_json::from_str(&request(&tree)).unwrap();
     let (reply, _) = navigate(&request, tree.scope());
-    assert!(reply.facts.source_call_candidates.iter().any(|link| {
-        link.expression == "Example.get" && link.target == "app.example.Example.get"
-    }));
-    let helper = reply
-        .facts
-        .source_call_candidates
-        .iter()
-        .find(|link| link.expression == "helper" && link.target == "app.example.helper")
-        .unwrap();
+    for (name, lines) in [
+        ("app.probe.replaced", &[4, 4][..]),
+        ("app.probe.branch", &[10]),
+        ("app.probe.Example.method", &[18]),
+    ] {
+        let actual: Vec<_> = reply
+            .facts
+            .source_call_candidates
+            .iter()
+            .filter(|link| link.target == name)
+            .map(|link| {
+                reply
+                    .facts
+                    .evidence
+                    .iter()
+                    .find(|row| row.id == link.declaration_evidence)
+                    .unwrap()
+                    .line
+            })
+            .collect();
+        assert_eq!(actual, lines, "{name}");
+    }
     assert!(reply.facts.sections.iter().any(|section| {
         let Section::Calls(rows) = section else {
             return false;
         };
         rows.iter().any(|row| {
-            row.fact_id() == &helper.call_id
-                && matches!(row.payload(),
-            archkeel_facts::CallFact::Calls(call) if call.source_scope == "app.example.Example.get")
+            matches!(row.payload(), archkeel_facts::CallFact::Calls(call)
+                if call.source_scope == "app.probe.Example.method" && call.expression == "replaced")
+                && reply
+                    .facts
+                    .source_call_candidates
+                    .iter()
+                    .any(|link| &link.call_id == row.fact_id())
         })
     }));
     assert!(archkeel_admission::ingest_typed(reply).is_ok());

@@ -16,7 +16,7 @@ use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::Stmt;
 use ruff_text_size::Ranged;
 
-use self::scip::{Document, Index, Occurrence};
+use self::scip::{Document, Index, Occurrence, Symbol};
 use super::declared::found::CallIndex;
 use crate::claims::{WrittenBindings, PYREFLY_PRODUCER};
 use crate::module::definition::Def;
@@ -47,25 +47,11 @@ pub(super) fn collect<'a>(
     let documents = selected_documents(&index, modules, coverage);
     let limits = &mut coverage.source_call_limitations;
     let declarations = declarations(modules, symbols);
-    let mut targets: HashMap<_, Vec<_>> = HashMap::new();
-    for (module, doc) in &documents {
-        for occurrence in doc.occurrences().filter(|occurrence| occurrence.definition) {
-            let Some(anchor) = anchor(module, &occurrence) else {
-                continue;
-            };
-            if let Some(declaration) = declarations.get(&anchor) {
-                targets
-                    .entry(occurrence.symbol)
-                    .or_default()
-                    .push(*declaration);
-            }
-        }
-    }
+    let targets = last_anchors(&documents, &declarations);
 
     let mut candidates = Vec::new();
     let references = documents.iter().flat_map(|(module, doc)| {
         doc.occurrences()
-            .filter(|occurrence| !occurrence.definition)
             .map(move |occurrence| (*module, occurrence))
     });
     for (module, occurrence) in references {
@@ -120,6 +106,36 @@ pub(super) fn collect<'a>(
     limits.sort_unstable();
     limits.dedup();
     candidates
+}
+
+fn last_anchors<'index, 'source>(
+    documents: &[(&'source Module, Document<'index>)],
+    declarations: &DeclarationIndex<'source>,
+) -> HashMap<Symbol<'index>, Vec<&'source Record<SymbolFact>>> {
+    let mut targets: HashMap<_, Vec<_>> = HashMap::new();
+    let mut last = HashMap::new();
+    for (module, doc) in documents {
+        for occurrence in doc.occurrences() {
+            let Some(key @ (_, offset, _)) = anchor(module, &occurrence) else {
+                continue;
+            };
+            let Some(&declaration) = declarations.get(&key) else {
+                continue;
+            };
+            let name = declaration.payload().fields().qualified_name;
+            // Pyrefly marks later declarations of the same symbol as references.
+            let selected = last
+                .entry((occurrence.symbol, name))
+                .or_insert((offset, declaration));
+            if offset > selected.0 {
+                *selected = (offset, declaration);
+            }
+        }
+        for ((symbol, _), (_, declaration)) in last.drain() {
+            targets.entry(symbol).or_default().push(declaration);
+        }
+    }
+    targets
 }
 
 fn selected_documents<'index, 'source>(

@@ -227,27 +227,14 @@ def consume(x: Item):
 }
 
 #[test]
-fn a_replaced_body_supplies_no_caller() {
-    for class in [
-        "    def value(self): step()\n    def value(self): pass\n",
-        "    @property\n    def value(self): step()\n    def value(self): pass\n",
-        "    @property\n    def value(self): step()\n    @property\n    def value(self): pass\n",
-        "    @property\n    def value(self): step()\n    @value.getter\n    def value(self): pass\n",
-        "    @property\n    def value(self): pass\n    @value.setter\n    def value(self, new): step()\n    @value.setter\n    def value(self, new): pass\n",
-        "    @property\n    def value(self): step()\n    @other.setter\n    def value(self, new): pass\n",
-        "    @property\n    def value(self): step()\n    @value.setter\n    @wrap\n    def value(self, new): pass\n",
-        "    @property\n    def value(self): step()\n    @setter\n    def value(self, new): step()\n",
-        "    @property\n    def value(self): step()\n    @deleter\n    def value(self): step()\n",
-        "    @value.property\n    def value(self): step()\n    @value.setter\n    def value(self, new): step()\n",
-        "    @property\n    def value(self): step()\n    @value.setter\n    def value(self, new): pass\n    value = other\n",
-        "    property = other\n    @property\n    def value(self): step()\n    @value.setter\n    def value(self, new): pass\n",
-    ] {
-        let text = format!("def step(): pass\nclass Item:\n{class}");
-        assert!(
-            callers(&collect(&text, true), "app.module.step").is_empty(),
-            "{class}"
-        );
-    }
+fn a_replaced_body_keeps_its_written_caller_in_code() {
+    let text =
+        "def step(): pass\nclass Item:\n    def value(self): step()\n    def value(self): pass\n";
+    assert_eq!(
+        callers(&collect(text, true), "app.module.step"),
+        ["app.module.Item.value"]
+    );
+    assert!(callers(&collect(text, false), "app.module.step").is_empty());
 }
 
 #[test]

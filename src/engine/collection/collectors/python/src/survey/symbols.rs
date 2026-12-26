@@ -62,7 +62,6 @@ pub(super) fn declarations<'a>(
         if let Some(bodies) = item.code.take() {
             code.sites.extend(bodies.sites);
             code.symbols.extend(bodies.symbols);
-            code.unlinked.extend(bodies.unlinked);
         }
     }
     Symbols {
