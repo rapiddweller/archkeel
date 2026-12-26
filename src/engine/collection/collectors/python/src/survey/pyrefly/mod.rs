@@ -155,11 +155,16 @@ impl Links {
                     ..Target::default()
                 },
             };
-            if let Some(call) = calls.by_callee.get(&site.member).copied().flatten() {
+            let kept = |links: &Self, id| {
+                site.of_super && members.is_none() && links.targets.contains_key(id)
+            };
+            let call = calls.by_callee.get(&site.member).copied().flatten();
+            if let Some(call) = call.filter(|call| !kept(self, &call.id)) {
                 let module = Some(call.data.source_module.as_str());
                 self.targets.insert(call.id.clone(), target(module));
             }
-            if let Some(read) = attributes.get(&site.member) {
+            let read = attributes.get(&site.member);
+            if let Some(read) = read.filter(|read| !kept(self, &read.id)) {
                 self.targets.insert(read.id.clone(), target(None));
             }
         }

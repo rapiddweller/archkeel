@@ -206,6 +206,8 @@ pub(super) struct MemberSite<'a> {
     pub(super) member: Anchor<'a>,
     pub(super) value: Anchor<'a>,
     pub(super) name: String,
+    /// The value is `super()`. The type report gives no class for it, but the link is exact.
+    pub(super) of_super: bool,
 }
 
 /// The classes of the wanted values, and what each class of the project declares.
@@ -343,6 +345,13 @@ impl<'a> Types<'a> {
     }
 }
 
+fn is_super(value: &Expr) -> bool {
+    let Expr::Call(call) = value else {
+        return false;
+    };
+    matches!(&*call.func, Expr::Name(name) if name.id.as_str() == "super")
+}
+
 pub(super) fn member_sites(modules: &[Module]) -> Vec<MemberSite<'_>> {
     let mut found = Vec::new();
     for module in modules {
@@ -352,6 +361,7 @@ pub(super) fn member_sites(modules: &[Module]) -> Vec<MemberSite<'_>> {
                     member: anchor_of(&module.rel, node.attr.range()),
                     value: anchor_of(&module.rel, node.value.range()),
                     name: node.attr.to_string(),
+                    of_super: is_super(&node.value),
                 });
             }
             false

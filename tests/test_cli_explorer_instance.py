@@ -235,6 +235,9 @@ def test_an_explicit_port_studio_leaves_the_default_record_intact(
             path, served, _port, confirm, fingerprint, core, _assets, reasons, token = args
             self.state = _ExplorerState(path, served, confirm, fingerprint, core, token, reasons)
 
+        def answer_callers(self, _callers: object) -> None:
+            return None
+
         def __enter__(self) -> Forced:
             return self
 
