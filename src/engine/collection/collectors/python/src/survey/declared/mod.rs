@@ -2,11 +2,9 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Collect declarations for each class, function, method and class attribute bound once (AD-518).
-//! The reader writes nothing that it cannot prove. A name that another statement binds, a
-//! decorator that may replace the object, a base that may change the kind and a text that native
-//! cannot write give no record: the model then reads the name as absent, which decides nothing
-//! (AD-512).
+//! Collect written classes and the functions, methods and attributes that bind once (AD-518).
+//! A function or method without a record has no proven signature. Its omission alone does not
+//! prove that the name is absent (AD-512).
 
 use std::collections::{HashMap, HashSet};
 
@@ -28,7 +26,7 @@ use crate::module::{EvidenceMap, Module};
 #[cfg(test)]
 use kind::project;
 pub(crate) use kind::Project;
-use kind::{keep, nested, BaseSite, Frame, Kind, Local, Reading};
+use kind::{written_classes, BaseSite, Frame, Kind, Local, Reading};
 use members::inventory;
 use reader::{header, Reader, Unwritable};
 
@@ -132,8 +130,20 @@ impl<'m> Writer<'m, '_> {
         let mut pending = Vec::new();
         // The classes of the module body with a record, by name.
         let mut local: HashMap<String, Local> = HashMap::new();
+        let mut classes = written_classes(body).into_iter().peekable();
         for statement in body {
             let start = statement.range().start();
+            while let Some(node) = classes.next_if(|node| node.start() < statement.end()) {
+                let reading = Reading::top(
+                    (&module.name, body),
+                    bound,
+                    self.binders,
+                    (&local, self.project),
+                );
+                let (frame, kind) = self.class(node, &reading, None)?;
+                local.insert(node.name.as_str().to_owned(), kind);
+                pending.push(frame);
+            }
             match statement {
                 Stmt::FunctionDef(node) if bound.sole(node.name.as_str(), start) => {
                     self.function(node);
@@ -151,16 +161,6 @@ impl<'m> Writer<'m, '_> {
                     ));
                 }
                 Stmt::FunctionDef(node) => self.written_function(node, None),
-                Stmt::ClassDef(node) if bound.sole(node.name.as_str(), start) => {
-                    let reading = Reading::top(
-                        (&module.name, body),
-                        bound,
-                        self.binders,
-                        (&local, self.project),
-                    );
-                    let found = self.class(node, &reading, None)?;
-                    keep(found, node.name.as_str(), &mut local, &mut pending);
-                }
                 Stmt::Assign(_) | Stmt::AnnAssign(_) | Stmt::TypeAlias(_) => {
                     let reading = Reading::top(
                         (&module.name, body),
@@ -191,14 +191,8 @@ impl<'m> Writer<'m, '_> {
                 (&local, self.project),
             )
             .within(&frame.bound);
-            let inside = if frame.open {
-                Vec::new()
-            } else {
-                nested(&frame)
-            };
-            for node in inside {
-                let found = self.class(node, &reading, Some(&frame))?;
-                pending.extend(found.map(|(next, _)| next));
+            for node in written_classes(&frame.node.body) {
+                pending.push(self.class(node, &reading, Some(&frame))?.0);
             }
         }
         Ok(())
@@ -255,11 +249,8 @@ impl<'m> Writer<'m, '_> {
         node: &'m StmtClassDef,
         reading: &Reading<'_>,
         owner: Option<&Frame<'_>>,
-    ) -> Result<Option<(Frame<'m>, Local)>, Unwritable> {
+    ) -> Result<(Frame<'m>, Local), Unwritable> {
         let known = kind::of(node, reading);
-        if !node.keywords().is_empty() && known.is_none() {
-            return Ok(None);
-        }
         let kind_known = known.is_some();
         let found = known.unwrap_or(kind::Class {
             foreign: true,
@@ -302,7 +293,8 @@ impl<'m> Writer<'m, '_> {
             });
         }
         let parent = owner.map(|frame| (frame.qualname.as_str(), frame.id.as_str()));
-        let header = self.header(name, holder, parent);
+        let mut header = self.header(name, holder, parent);
+        header.unique = reading.enclosing.unwrap_or(self.bound).sole(name, node.start());
         let word = match class_kind {
             Kind::Plain => ClassKind::Class,
             Kind::Protocol => ClassKind::Protocol,
@@ -347,14 +339,13 @@ impl<'m> Writer<'m, '_> {
             qualname,
             id,
             bound,
-            open: false,
         };
         let local = Local {
             kind: class_kind,
             kind_known,
             foreign: found.foreign,
         };
-        Ok(Some((frame, local)))
+        Ok((frame, local))
     }
 
     /// `_base_declaration`: one resolved declaration for each base of a class. The list is the

@@ -9,6 +9,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use ruff_python_ast::statement_visitor::{self, StatementVisitor};
 use ruff_python_ast::{Expr, Stmt, StmtClassDef};
 use ruff_text_size::Ranged;
 
@@ -246,36 +247,27 @@ pub(super) fn no_annotation_hooks(members: &Bound) -> bool {
     HOOKS.iter().all(|name| members.unbound(name))
 }
 
-/// Remember a class of the module body with a record, and its body for the nested classes.
-pub(super) fn keep<'a>(
-    found: Option<(Frame<'a>, Local)>,
-    name: &str,
-    local: &mut HashMap<String, Local>,
-    pending: &mut Vec<Frame<'a>>,
-) {
-    if let Some((frame, kind)) = found {
-        local.insert(name.to_owned(), kind);
-        pending.push(frame);
-    }
+/// The last class statement for each name in this namespace, in source order.
+pub(super) fn written_classes(body: &[Stmt]) -> Vec<&StmtClassDef> {
+    let mut walk = WrittenClasses(HashMap::new());
+    walk.visit_body(body);
+    let mut classes: Vec<_> = walk.0.into_values().collect();
+    classes.sort_unstable_by_key(|node| node.start());
+    classes
 }
 
-/// The classes of a class body that bind their name once.
-pub(super) fn nested<'a>(frame: &Frame<'a>) -> Vec<&'a StmtClassDef> {
-    let found = frame
-        .node
-        .body
-        .iter()
-        .filter_map(|statement| match statement {
-            Stmt::ClassDef(node)
-                if frame
-                    .bound
-                    .sole(node.name.as_str(), statement.range().start()) =>
-            {
-                Some(node)
+struct WrittenClasses<'a>(HashMap<&'a str, &'a StmtClassDef>);
+
+impl<'a> StatementVisitor<'a> for WrittenClasses<'a> {
+    fn visit_stmt(&mut self, stmt: &'a Stmt) {
+        match stmt {
+            Stmt::ClassDef(node) => {
+                self.0.insert(node.name.as_str(), node);
             }
-            _ => None,
-        });
-    found.collect()
+            Stmt::FunctionDef(_) => {}
+            _ => statement_visitor::walk_stmt(self, stmt),
+        }
+    }
 }
 
 /// A class with a record whose body is not read yet.
@@ -284,8 +276,6 @@ pub(super) struct Frame<'a> {
     pub(super) qualname: String,
     pub(super) id: String,
     pub(super) bound: Bound,
-    /// The members of the class are withheld, and so are its nested classes.
-    pub(super) open: bool,
 }
 
 /// What a class statement reads to know its bases.

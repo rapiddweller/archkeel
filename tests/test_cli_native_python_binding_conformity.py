@@ -11,6 +11,7 @@ issue). The second group states the wanted behaviour as strict xfail: it flips w
 
 import json
 from pathlib import Path
+from textwrap import indent
 
 import pytest
 from contract_projects import project, rule
@@ -87,3 +88,68 @@ def test_a_wrong_binding_is_a_located_fail(tmp_path: Path, core_binary: Path) ->
 def test_a_matching_binding_is_pass(tmp_path: Path, core_binary: Path) -> None:
     code, frame = _verify(core_binary, tmp_path, CODE, "pathlib:Path")
     assert code == 0 and frame["rules"]["SIG"] == ["signature_conformity", "PASS"], frame
+
+
+COUNT = "class Counter:\n    def count(self) -> int:\n        return 1\n"
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        (
+            "from abc import ABCMeta\n" + COUNT.replace("Counter:", "Counter(metaclass=ABCMeta):"),
+            {"PASS", "UNKNOWN"},
+        ),
+        (
+            "class Meta(type): pass\n" + COUNT.replace("Counter:", "Counter(metaclass=Meta):"),
+            {"PASS", "UNKNOWN"},
+        ),
+        (
+            "from functools import total_ordering\n"
+            + COUNT
+            + "    def __lt__(self, other): return False\n\n"
+            + "Counter = total_ordering(Counter)\n",
+            {"PASS", "UNKNOWN"},
+        ),
+        ("import os\nif os.getenv('ENABLE'):\n" + indent(COUNT, "    "), {"PASS", "UNKNOWN"}),
+        (
+            "try:\n    class Counter:\n        def count(self) -> int: return 1\n"
+            "except ImportError:\n    pass\n",
+            {"PASS", "UNKNOWN"},
+        ),
+        (COUNT.replace("Counter", "Other"), {"FAIL"}),
+        (COUNT + "\nclass Counter:\n    pass\n", {"FAIL", "UNKNOWN"}),
+    ],
+    ids=["abcmeta", "metaclass", "rebound", "if", "try", "absent", "last-class-has-no-method"],
+)
+def test_class_conformity_reads_the_last_written_class(
+    tmp_path: Path, release_core: Path, source: str, expected: set[str]
+) -> None:
+    root = project(
+        tmp_path,
+        "python",
+        {"src/app/__init__.py": "", "src/app/lib/__init__.py": source},
+        rules=[rule("SIG", "signature_conformity")],
+        nodes={
+            "src/app/lib": node(
+                "lib",
+                types=[
+                    {
+                        "kind": "opaque",
+                        "name": "Counter",
+                        "binding": "app.lib:Counter",
+                        "methods": [
+                            {
+                                "name": "count",
+                                "binding": "app.lib.Counter:count",
+                                "signature": {"parameters": [], "returns": "integer"},
+                            },
+                        ],
+                    }
+                ],
+            ),
+        },
+    )
+    response = json.loads(command(release_core, root, "--no-init", "--json").stdout)
+    assert response["outcome"] == "verdict", response
+    assert response["frame"]["rules"]["SIG"][1] in expected, response

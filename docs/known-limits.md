@@ -252,11 +252,11 @@ See the [CLI reference](reference.md) for current commands and baselines.
   collector states no symbol sites" (H-uml stays UNKNOWN). A Dart class inventory is `partial` when
   a mixin application, a part of the library or a project extension can add a member that the class
   body does not show. A Dart site binds only a declaration of the snapshot: a member that only a
-  base outside it can declare stays unresolved. A Python declaration is written only for a class, function, method
-  or class attribute that one plain statement binds once; a second binder (`if`, `try`, `for`,
-  `with`, `del`, `global`, walrus, `match`, star import), a decorator other than the builtin
-  `staticmethod` or `classmethod`, a keyword or an unproven base, a hazard site or a write from
-  another module gives no record, so the name is absent (UNKNOWN). A class that a base which may be
+  base outside it can declare stays unresolved. Python keeps the last written class statement
+  for each name in its namespace, including statements in `if` and `try` blocks (#3207).
+  This does not prove which branch runs or which object the name binds at run time (AD-4107).
+  For functions, methods and class attributes, a second binder or an unproven decorator can
+  leave the declaration unread (UNKNOWN). A class that a base which may be
   a class writes to (`type.__setattr__`, `cls.x = v`, `self` of a metaclass), or whose name is
   passed, stored or returned, keeps no member. A bare annotation declares a UML attribute only
   when its type is an unshadowed builtin (AD-748). A value that is no literal and a mangled `__x`

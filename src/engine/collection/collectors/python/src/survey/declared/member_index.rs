@@ -163,6 +163,7 @@ impl<'a> Context<'a> {
                 return;
             };
             let (class, function, direct_function) = match record.payload() {
+                SymbolFact::Class(data) if !data.source_binding_unique => return,
                 SymbolFact::Class(_) => (true, false, None),
                 SymbolFact::Function(data) => (
                     false,
