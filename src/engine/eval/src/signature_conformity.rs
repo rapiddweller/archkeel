@@ -57,17 +57,14 @@ pub(crate) fn check(rule: &archkeel_contract::Rule, model: &Model) -> Check {
 
 fn of(model: &Model, related: &RelatedSignature<'_>, language: Option<Dialect<'_>>) -> Found {
     let mut found = Found::default();
-    if let SignatureRelation::Matched(bound) | SignatureRelation::ObservedIncomplete(bound) =
-        &related.relation
-    {
-        if let Err(reason) = check_method(model, related.declared, bound, &mut found) {
+    if let Some(entity) = type_conformity::check_relation_common(&related.relation, &mut found) {
+        if let Err(reason) = check_method(model, related.declared, entity, &mut found) {
             found.unmeasured.push(reason.to_owned());
-        }
-        if !found.differences.is_empty() || !found.unmeasured.is_empty() {
             return found;
         }
-    }
-    if let Some(entity) = type_conformity::check_relation_common(&related.relation, &mut found) {
+        if !found.differences.is_empty() {
+            return found;
+        }
         match (&entity.signature, language) {
             (Some(observed), Some(lang)) => {
                 compare_signature(lang, related.declared, entity, observed, &mut found)
@@ -97,10 +94,7 @@ fn check_method(
     else {
         return Ok(());
     };
-    if bound.kind != EntityKind::Method
-        || bound.conditional
-        || bound.member_binding_static != Some(true)
-    {
+    if !plain_method(bound) {
         return Err("the binding does not name a stable method");
     }
     let binding = spec.binding.as_deref();
@@ -121,23 +115,45 @@ fn check_method(
             .then_some(())
             .ok_or("the binding names another method on the declared type");
     }
-    if matches!(
-        (owner.kind, actual.kind),
-        (EntityKind::Class, EntityKind::Class)
-    ) && absent_from_bases(symbols, owner, actual)
-        && absent_from_bases(symbols, actual, owner)
+    if !model
+        .graph()
+        .evidence_all()
+        .iter()
+        .all(|graph| graph.linked() && graph.observed().inventory_complete())
     {
-        found.differ("method owner", owner.name.clone(), &actual.name);
-        found.additional_evidence.clone_from(&owner.evidence);
-        found.additional_evidence.extend(
-            symbols
-                .definitions(&expected)
-                .filter(|member| member.parent.as_ref() == Some(&owner.id))
-                .flat_map(|member| member.evidence.iter().cloned()),
-        );
-        return Ok(());
+        return Err("the scan did not cover all selected source");
     }
-    Err("the method owners are related or their bases are not proven")
+    let members: Vec<_> = symbols
+        .definitions(&expected)
+        .filter(|member| member.parent.as_deref() == Some(owner.id.as_str()))
+        .collect();
+    if members.iter().any(|member| !plain_method(member))
+        || symbols
+            .check_member_inventory(&owner.id, &[EntityKind::Method, EntityKind::Attribute])
+            .is_err()
+    {
+        return Err("the declared type can take the method from another definition");
+    }
+    if (owner.kind, actual.kind) != (EntityKind::Class, EntityKind::Class)
+        || !absent_from_bases(symbols, owner, actual)
+        || !absent_from_bases(symbols, actual, owner)
+    {
+        return Err("the method owners are related or their bases are not proven");
+    }
+    found.differ("method owner", owner.name.clone(), &actual.name);
+    found.additional_evidence.clone_from(&owner.evidence);
+    found.additional_evidence.extend(
+        members
+            .into_iter()
+            .flat_map(|member| member.evidence.iter().cloned()),
+    );
+    Ok(())
+}
+
+fn plain_method(entity: &SymbolEntity) -> bool {
+    entity.kind == EntityKind::Method
+        && !entity.conditional
+        && entity.member_binding_static == Some(true)
 }
 
 fn absent_from_bases(symbols: &Symbols, owner: &SymbolEntity, other: &SymbolEntity) -> bool {
@@ -147,28 +163,24 @@ fn absent_from_bases(symbols: &Symbols, owner: &SymbolEntity, other: &SymbolEnti
         if !seen.insert(id) {
             continue;
         }
-        if id == other.id || !symbols.bases_complete(id) {
-            return false;
-        }
-        let kinds = [
-            RelationshipKind::Inherits,
-            RelationshipKind::Realizes,
-            RelationshipKind::MixesIn,
-        ];
-        let mut bases = symbols
-            .edges()
-            .iter()
-            .filter(|edge| edge.source == id && kinds.contains(&edge.kind))
-            .peekable();
-        // Without base edges, a partial member inventory may indicate unreported heritage.
-        if bases.peek().is_none()
-            && symbols
+        // A producer can omit base edges when its class inventory is partial.
+        if id == other.id
+            || !symbols.bases_complete(id)
+            || symbols
                 .check_member_inventory(id, &[EntityKind::Method])
                 .is_err()
         {
             return false;
         }
-        for edge in bases {
+        for edge in symbols.edges().iter().filter(|edge| {
+            edge.source == id
+                && matches!(
+                    edge.kind,
+                    RelationshipKind::Inherits
+                        | RelationshipKind::Realizes
+                        | RelationshipKind::MixesIn
+                )
+        }) {
             match (edge.resolution, edge.target.as_deref()) {
                 (ResolutionKind::Resolved, Some(target)) => pending.push(target),
                 _ => return false,

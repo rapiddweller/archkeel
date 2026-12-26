@@ -4,6 +4,9 @@
 
 //! Compare declared methods against Python source in the native scan.
 
+use std::path::Path;
+
+use super::super::tests::Scratch;
 use super::*;
 
 #[test]
@@ -487,9 +490,8 @@ fn returning_a_type_does_not_activate_a_planned_method() {
 #[path = "scan_owner_tests.rs"]
 mod owner;
 
-#[test]
-fn signed_method_binding_must_name_the_declared_method() {
-    let root = fixture_repository("signed-method-binding", "P-rust-story");
+fn signed_method_fixture(name: &str) -> Scratch {
+    let root = fixture_repository(name, "P-rust-story");
     fs::write(
         root.join("archkeel.toml"),
         "[scan]\nroots = [\"demo\"]\nnamespace = \"demo\"\nlanguage = \"python\"\n",
@@ -497,7 +499,20 @@ fn signed_method_binding_must_name_the_declared_method() {
     .unwrap();
     fs::create_dir(root.join("demo")).unwrap();
     fs::write(root.join("demo/__init__.py"), "").unwrap();
-    let classes = "\
+    root
+}
+
+fn bind_counter_method(root: &Path, binding: &str) {
+    let mut contract = node("demo");
+    contract["types"] = json!([{
+        "name": "Counter", "kind": "opaque", "binding": "demo.source:Counter",
+        "methods": [{"name": "count", "binding": binding,
+            "signature": {"parameters": [], "returns": "integer"}}]
+    }]);
+    put(root, ".archkeel.json", &contract);
+}
+
+const UNRELATED_COUNTER_METHODS: &str = "\
 class Counter:
     def count(self) -> str:
         return \"one\"
@@ -506,6 +521,11 @@ class Other:
     def count(self) -> int:
         return 1
 ";
+
+#[test]
+fn signed_method_binding_must_name_the_declared_method() {
+    let root = signed_method_fixture("signed-method-binding");
+    let classes = UNRELATED_COUNTER_METHODS;
     let inherited = "\
 class Base:
     def count(self) -> int:
@@ -520,13 +540,7 @@ class Counter(Base):
         ("demo.source:free", function.as_str(), "UNKNOWN"),
         ("demo.source.Base:count", inherited, "UNKNOWN"),
     ] {
-        let mut contract = node("demo");
-        contract["types"] = json!([{
-            "name": "Counter", "kind": "opaque", "binding": "demo.source:Counter",
-            "methods": [{"name": "count", "binding": binding,
-                "signature": {"parameters": [], "returns": "integer"}}]
-        }]);
-        put(&root, ".archkeel.json", &contract);
+        bind_counter_method(&root, binding);
         fs::write(root.join("demo/source.py"), source).unwrap();
         let f = frame(&request(&root)).0;
         check_rule(&f, "S8-CONFORMITY", expected);
@@ -538,11 +552,44 @@ class Counter(Base):
     }
 }
 
+#[test]
+fn signed_method_owner_is_unproven_for_a_class_assignment() {
+    let root = signed_method_fixture("signed-method-assignment");
+    bind_counter_method(&root, "demo.source.Other:count");
+    fs::write(
+        root.join("demo/source.py"),
+        "class Other:\n    def count(self) -> int: return 3\nclass Base: pass\nclass Counter(Base): count = Other.count\n",
+    )
+    .unwrap();
+    let f = frame(&request(&root)).0;
+    check_rule(&f, "S8-CONFORMITY", "UNKNOWN");
+    assert!(findings_of(&f, "S8-CONFORMITY").is_empty());
+}
+
+#[test]
+fn signed_method_owner_is_unproven_with_incomplete_scan_coverage() {
+    let root = signed_method_fixture("signed-method-partial-coverage");
+    bind_counter_method(&root, "demo.source.Other:count");
+    fs::write(root.join("demo/source.py"), UNRELATED_COUNTER_METHODS).unwrap();
+    fs::write(root.join("demo/broken.py"), "# coding: latin-1\n").unwrap();
+    let f = frame(&request(&root)).0;
+    assert_eq!(
+        f["verification"]["coverage"][0]["states"]["source"],
+        "partial"
+    );
+    check_rule(&f, "S8-CONFORMITY", "UNKNOWN");
+    assert!(findings_of(&f, "S8-CONFORMITY").is_empty());
+}
+
 fn assert_method_owner_finding(f: &Value) {
     let findings = findings_of(f, "S8-CONFORMITY");
     assert_eq!(findings.len(), 1, "{findings:?}");
     let detail = &f["details"]["S8-CONFORMITY"][0];
-    assert!(detail["target"].as_str().unwrap().contains("method owner"));
+    let cause = detail["cause"].as_str().unwrap();
+    assert!(cause.contains("binding"), "{cause}");
+    assert!(!cause.contains("signature"), "{cause}");
+    assert!(cause.contains("demo.source.Counter"), "{cause}");
+    assert!(cause.contains("demo.source.Other"), "{cause}");
     let evidence = detail["evidence"].as_array().unwrap();
     for line in [2, 6] {
         assert!(evidence

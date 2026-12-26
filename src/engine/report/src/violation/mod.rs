@@ -282,25 +282,25 @@ impl ViolationDetail {
     }
 
     fn signature(row: &archkeel_eval::MismatchedSignature, model: Option<&Model>) -> Self {
+        const METHOD_OWNER: &str = "method owner";
         let owner = component_id(model, &row.component).unwrap_or_else(|| row.component.clone());
-        let cause = if row.place == "definition" && row.observed == "missing" {
-            "declared binding has no observed definition in the scanned module"
-        } else {
-            "signature text compared (errors are not compared): it differs from the declared signature"
+        let (place, declared, observed) =
+            (row.place.as_str(), &row.declared, row.observed.as_str());
+        let target = format!("{place}: declared {declared}, measured {observed}");
+        let cause = match (place, observed) {
+            (METHOD_OWNER, _) => format!("Correct the method binding ({target}).").into(),
+            ("definition", "missing") => "declared binding has no observed definition in the scanned module".into(),
+            _ => "signature text compared (errors are not compared): it differs from the declared signature".into(),
         };
         Self {
             source_component: Some(owner.clone()),
             target_component: Some(owner),
             evidence_origin: FindingOrigin::Observed,
-            ..detail(
-                format!("{}.{}", row.component, row.operation),
-                Some(format!(
-                    "{}: declared {}, measured {}",
-                    row.place, row.declared, row.observed
-                )),
-                cause,
-                &row.evidence,
-            )
+            source: format!("{}.{}", row.component, row.operation),
+            target: Some(target),
+            cause,
+            evidence: row.evidence.clone(),
+            ..Self::default()
         }
     }
 
