@@ -14,8 +14,9 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use archkeel_contract::{ForbiddenDependency, LayerOrder, SiblingIsolation};
+use archkeel_contract::{ForbiddenDependency, LayerOrder, SiblingIsolation, TargetKind};
 use archkeel_facts::identity::{stable_id, Part as IdPart};
+use archkeel_facts::reason::GapKind;
 use archkeel_model::{Cause, Import, Input, Model, Part, Reason};
 
 use crate::dependency_match::{
@@ -50,10 +51,11 @@ pub(crate) fn forbidden(
     };
     let mut open = open_sources(model, rule);
     let unused = unused_dependency_allowances(model, rule, &pairs, &chains, &open);
-    let allowed = |source: &str| rule.allowed_sources().iter().any(|a| a.as_text() == source);
+    let allowed = |source: &str| allowed_source(rule, source);
     pairs.retain(|(import, _)| !allowed(import.source_module()));
     open.retain(|source, _| !allowed(source));
     let mut holds = forbidden_holds(model, rule, &pairs);
+    holds.extend(open_call_holds(model, rule));
     let causes: BTreeSet<Open> = open.into_values().flatten().collect();
     holds.extend(causes.into_iter().map(Open::reason));
     let direct = pairs
@@ -88,6 +90,36 @@ pub(crate) fn forbidden(
         }
     }
     (sorted(direct), holds, unused)
+}
+
+fn allowed_source(rule: &ForbiddenDependency, source: &str) -> bool {
+    rule.allowed_sources().iter().any(|a| a.as_text() == source)
+}
+
+fn open_call_holds(model: &Model, rule: &ForbiddenDependency) -> Vec<Reason> {
+    if rule.target_symbol().is_some() || *rule.target_kind() == TargetKind::ImportNamespace {
+        return Vec::new();
+    }
+    let graph = model.graph();
+    let [sources, targets] = dependency_sides(rule);
+    let names = || graph.module_rows().map(|(_, module)| module.name());
+    let targets: Vec<_> = names().filter(|name| targets.matches(name)).collect();
+    let mut holds = Vec::new();
+    for source in names().filter(|name| sources.matches(name) && !allowed_source(rule, name)) {
+        for target in &targets {
+            holds.extend(graph.open_calls(source, target).map(|site| {
+                Cause::InputHold(
+                    GapKind::ScopeProof,
+                    format!(
+                        "{}:{}: written call {} has no static target; {} declares that name ({})",
+                        site.file, site.line, site.name, target, site.evidence,
+                    ),
+                )
+                .into()
+            }));
+        }
+    }
+    holds
 }
 
 fn push_once(holds: &mut Vec<Reason>, hold: Reason) {

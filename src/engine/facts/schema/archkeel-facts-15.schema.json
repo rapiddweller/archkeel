@@ -3230,6 +3230,13 @@
           "type": "string",
           "description": "The expression as written."
         },
+        "open_name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The written callee name when source evidence supplies no direct target. Its absence makes no coverage claim."
+        },
         "guarded_effect": {
           "type": [
             "array",

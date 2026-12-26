@@ -28,6 +28,8 @@ facts_data! {
         [read skip_nullable] construction: Nullable<Construction>,
         /// The expression as written.
         [read] expression: String,
+        /// The written callee name when source evidence supplies no direct target. Its absence makes no coverage claim.
+        [read skip] open_name: Option<String>,
         /// The effects that only run under a guard.
         [read skip] guarded_effect: Option<Vec<GuardedEffect>>,
         /// Why the collector does not prove it.
@@ -72,6 +74,7 @@ impl CallData {
             compiler_target: None,
             construction: Nullable::Absent,
             expression,
+            open_name: None,
             guarded_effect: None,
             reason: None,
             result_bindings: None,

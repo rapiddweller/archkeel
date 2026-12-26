@@ -90,10 +90,20 @@ pub(super) struct Uses<'a> {
     pub names: Vec<(&'a ExprName, bool)>,
     pub(super) nested: Option<Vec<(Nested<'a>, bool)>>,
     callees: HashSet<usize>,
+    all_scopes: bool,
     dead: bool,
 }
 
 impl<'a> Uses<'a> {
+    pub(super) fn all_calls(body: &'a [Stmt]) -> Vec<(&'a ExprCall, bool)> {
+        let mut found = Self {
+            all_scopes: true,
+            ..Self::default()
+        };
+        found.visit_body(body);
+        found.calls
+    }
+
     pub(super) fn in_body(body: &'a [Stmt]) -> Self {
         let mut found = Self::default();
         found.visit_body(body);
@@ -156,6 +166,9 @@ impl<'a> Visitor<'a> for Uses<'a> {
 
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
         match stmt {
+            Stmt::FunctionDef(_) | Stmt::ClassDef(_) if self.all_scopes => {
+                visitor::walk_stmt(self, stmt);
+            }
             Stmt::FunctionDef(node) => {
                 if let Some(children) = &mut self.nested {
                     children.push((Nested::Function(node), self.dead));
@@ -182,7 +195,7 @@ impl<'a> Visitor<'a> for Uses<'a> {
 
     fn visit_expr(&mut self, expr: &'a Expr) {
         match expr {
-            Expr::Lambda(node) => {
+            Expr::Lambda(node) if !self.all_scopes => {
                 if let Some(children) = &mut self.nested {
                     children.push((Nested::Lambda(node), self.dead));
                 }
@@ -190,12 +203,13 @@ impl<'a> Visitor<'a> for Uses<'a> {
             }
             Expr::Call(call) => {
                 self.calls.push((call, self.dead));
-                if let Expr::Name(callee) = &*call.func {
+                if let (false, Expr::Name(callee)) = (self.all_scopes, &*call.func) {
                     self.callees.insert(std::ptr::from_ref(callee).addr());
                 }
             }
             Expr::Name(name)
-                if name.ctx == ExprContext::Load
+                if !self.all_scopes
+                    && name.ctx == ExprContext::Load
                     && !self.callees.contains(&std::ptr::from_ref(name).addr()) =>
             {
                 self.names.push((name, self.dead));

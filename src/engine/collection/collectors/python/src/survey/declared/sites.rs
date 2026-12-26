@@ -36,10 +36,12 @@ mod member_scope;
 mod member_sites;
 #[path = "nested_calls.rs"]
 mod nested_calls;
+#[path = "open_calls.rs"]
+mod open_calls;
 #[path = "process_launch.rs"]
 mod process_launch;
 
-use super::found::{CodeBodies, Sites, Source};
+use super::found::{written_name, Callee, CodeBodies, Sites, Source};
 use super::reader::Reader;
 use super::scope::{self, Stored, Uses};
 use crate::module::{EvidenceMap, Module};
@@ -69,8 +71,7 @@ pub(crate) fn site_records(
     let mut sites = Sites::default();
     let stable = stable_namespace && !binders.accesses_namespace;
     let launches = context.process_runs.get(&module.name).filter(|_| stable);
-    // At module scope keep local members and uncertain accesses through module bindings. The inventory counts
-    // other top-level calls. A module has no enclosing function or hidden module imports.
+    let mut seen = HashSet::new();
     let writers = context.writes.writer_aliases.get(&module.name);
     let module_uses = AttributeUses::of(&module.tree.body, writers);
     for source in sources.iter().map(Some).chain([None]) {
@@ -107,6 +108,7 @@ pub(crate) fn site_records(
             .map(|s| scope::stored(s.node, &reader, &params))
             .unwrap_or_default();
         for (call, dead) in &uses.calls {
+            seen.extend(super::found::callee_range(call));
             if let Some(runs) = launches.filter(|_| !dead) {
                 sites.launches.extend(process_launch::observe(
                     &mut reader,
@@ -116,18 +118,15 @@ pub(crate) fn site_records(
                     &hidden,
                 ));
             }
-            let target = match reading.callee((call, *dead), binders, &bound, stable) {
-                Some(target) => target,
-                None if code.is_some() => Callee::NonLocal,
-                None => continue,
-            };
+            let target = reading.callee((call, *dead), binders, stable);
             // Only the Code index consumes non-local calls in function bodies.
             let sink = match (&target, code.as_deref_mut()) {
                 (Callee::NonLocal, Some(extra)) => &mut extra.sites,
                 (Callee::NonLocal, None) => continue,
                 _ => &mut sites,
             };
-            let direct = stable && !dead && matches!(target, Callee::Expression);
+            let direct =
+                source.is_some() && stable && !dead && matches!(target, Callee::Expression);
             let record = call_record(&mut reader, &reading, (call, *dead), &stored, target);
             if let (true, Expr::Name(name)) = (direct, call.func.as_ref()) {
                 sink.direct
@@ -157,6 +156,7 @@ pub(crate) fn site_records(
                 .extend(annotations(&mut reader, &reading, source));
         }
     }
+    open_calls::collect(&mut reader, &mut sites, code.as_deref(), seen);
     sites
 }
 
@@ -223,34 +223,27 @@ struct Reading<'a> {
 }
 
 impl Reading<'_> {
-    fn callee(
-        &self,
-        (call, dead): (&ExprCall, bool),
-        binders: &Binders,
-        bound: &Bound,
-        stable: bool,
-    ) -> Option<Callee> {
+    fn callee(&self, (call, dead): (&ExprCall, bool), binders: &Binders, stable: bool) -> Callee {
         match &*call.func {
             Expr::Attribute(attr) if !dead => match self.resolve_member(attr, stable, Access::Call)
             {
-                Ok(ResolvedAttr::Local(target)) => Some(Callee::Member(target)),
-                Ok(ResolvedAttr::NonLocal(_)) => self.source.map(|_| Callee::NonLocal),
-                Err(why) if self.keeps_unknown(attr, bound) => Some(Callee::Unknown(why)),
-                Err(_) => None,
+                Ok(ResolvedAttr::WrittenLocal(target)) => Callee::Member(target, true),
+                Ok(ResolvedAttr::Local(target)) => Callee::Member(target, false),
+                Ok(ResolvedAttr::NonLocal(_)) => Callee::NonLocal,
+                Err(why) => Callee::Unknown(why),
             },
-            _ if self.source.is_none() => None,
             Expr::Name(name) if !dead => {
                 let id = name.id.as_str();
                 if !self.hidden.contains(id)
                     && self.lookup(id, self.hidden).is_none()
                     && self.context.non_local_name(self.module, id, binders)
                 {
-                    Some(Callee::NonLocal)
+                    Callee::NonLocal
                 } else {
-                    Some(Callee::Expression)
+                    Callee::Expression
                 }
             }
-            _ => Some(Callee::Expression),
+            _ => Callee::Expression,
         }
     }
 
@@ -334,13 +327,6 @@ impl Reading<'_> {
     }
 }
 
-enum Callee {
-    Expression,
-    Member(String),
-    Unknown(&'static str),
-    NonLocal,
-}
-
 fn call_record(
     reader: &mut Reader<'_, '_>,
     reading: &Reading<'_>,
@@ -349,6 +335,8 @@ fn call_record(
     callee: Callee,
 ) -> Record<CallFact> {
     let expression = reader.call_expression(call);
+    let inferred_member = matches!(&callee, Callee::Member(_, false));
+    let non_local = matches!(&callee, Callee::NonLocal);
     let local_function = match (&callee, &*call.func) {
         (Callee::Expression, Expr::Name(name)) if !dead => {
             let unhidden = HashSet::new();
@@ -364,7 +352,7 @@ fn call_record(
     };
     // A call that Python never runs is no met edge (AD-520).
     let (targets, attr_target, callee_reason) = match (callee, &*call.func) {
-        (Callee::Member(target), _) => (
+        (Callee::Member(target, _), _) => (
             vec![target],
             false,
             Some("member call with a deterministic receiver type or binding"),
@@ -387,6 +375,9 @@ fn call_record(
         Status::of_candidates(targets.len(), true)
     };
     let mut data = CallData::new(expression.clone(), reading.scope(), status, targets.clone());
+    if !dead && !non_local && !local_function && (inferred_member || targets.is_empty()) {
+        data.open_name = written_name(call);
+    }
     data.source_definition_id = reading.definition();
     let reason = match (callee_reason, &*call.func) {
         (Some(reason), _) => reason,

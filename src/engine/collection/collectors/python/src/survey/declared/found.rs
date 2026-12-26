@@ -90,6 +90,29 @@ pub(in crate::survey) struct CallIndex<'a> {
     pub(in crate::survey) by_callee: HashMap<(&'a str, usize, usize), &'a Record<CallFact>>,
 }
 
+pub(super) fn written_name(call: &ExprCall) -> Option<String> {
+    match call.func.as_ref() {
+        Expr::Name(name) => Some(name.id.to_string()),
+        Expr::Attribute(attr) => Some(attr.attr.to_string()),
+        _ => None,
+    }
+}
+
+pub(super) fn callee_range(call: &ExprCall) -> Option<ruff_text_size::TextRange> {
+    match call.func.as_ref() {
+        Expr::Name(name) => Some(name.range()),
+        Expr::Attribute(attr) => Some(attr.attr.range()),
+        _ => None,
+    }
+}
+
+pub(super) enum Callee {
+    Expression,
+    Member(String, bool),
+    Unknown(&'static str),
+    NonLocal,
+}
+
 impl Sites {
     pub(in crate::survey) fn record_call(
         &mut self,
@@ -102,11 +125,7 @@ impl Sites {
             self.dead
                 .extend(record.evidence_ids.iter().map(|id| id.as_str().to_owned()));
         }
-        let callee = match call.func.as_ref() {
-            Expr::Name(name) if !dead => Some(name.range()),
-            Expr::Attribute(attr) if !dead => Some(attr.attr.range()),
-            _ => None,
-        };
+        let callee = (!dead).then(|| callee_range(call)).flatten();
         self.call_spans.push(CallSpan {
             file: rel.to_owned(),
             callee,
@@ -121,6 +140,10 @@ impl Sites {
         self.dead.extend(more.dead);
         self.direct.extend(more.direct);
         self.launches.extend(more.launches);
+    }
+
+    pub(super) fn callee_ranges(&self) -> impl Iterator<Item = ruff_text_size::TextRange> + '_ {
+        self.call_spans.iter().filter_map(|span| span.callee)
     }
 
     pub(in crate::survey) fn index<'a>(&'a self, code: &'a CodeBodies) -> CallIndex<'a> {

@@ -39,6 +39,7 @@ pub(super) enum Access {
 
 /// Target provenance of a deterministically resolved Python attribute access.
 pub(super) enum ResolvedAttr {
+    WrittenLocal(String),
     Local(String),
     NonLocal(String),
 }
@@ -46,7 +47,7 @@ pub(super) enum ResolvedAttr {
 impl ResolvedAttr {
     pub(super) fn into_target(self) -> String {
         match self {
-            Self::Local(target) | Self::NonLocal(target) => target,
+            Self::WrittenLocal(target) | Self::Local(target) | Self::NonLocal(target) => target,
         }
     }
 }
@@ -119,7 +120,7 @@ impl MemberResolver<'_> {
                     self.context
                         .symbols
                         .contains_key(&fqn)
-                        .then_some(ResolvedAttr::Local(fqn))
+                        .then_some(ResolvedAttr::WrittenLocal(fqn))
                         .ok_or("module member has no indexed symbol")
                 }
                 ResolvedModule::External(module_name) => {
@@ -454,7 +455,7 @@ impl MemberResolver<'_> {
             return Some(if self.context.writes.projected_class(&class_name) {
                 Err("a class projection prevents proof of a stable class binding")
             } else {
-                Ok(ResolvedAttr::Local(target))
+                Ok(ResolvedAttr::WrittenLocal(target))
             });
         }
         let ModuleBinding::ExternalSymbol(ext) =

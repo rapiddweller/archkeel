@@ -205,6 +205,115 @@ fn a_clean_run_passes_the_forbidden_and_the_sibling_rule() {
 }
 
 #[test]
+fn an_open_call_holds_a_dependency_on_the_module_that_declares_the_method() {
+    let rule = "DOMAIN-NO-DATA";
+    let source = "shop.src.presentation.page_x2e_ts";
+    let target = "shop.src.domain.repository_x2e_ts";
+    let select = both(
+        set_rule(rule, "source", json!(source)),
+        set_rule(rule, "target", json!(target)),
+    );
+    let open = |expression, name| {
+        move |reply: &mut Value| {
+            let calls = reply["facts"]["sections"]
+                .as_array_mut()
+                .unwrap()
+                .iter_mut()
+                .find(|section| section["name"] == "calls")
+                .unwrap();
+            let call = calls["records"]
+                .as_array_mut()
+                .unwrap()
+                .iter_mut()
+                .find(|record| record["data"]["expression"] == expression)
+                .unwrap();
+            call["data"]["open_name"] = json!(name);
+        }
+    };
+    assert_eq!(seen(rule, select.clone(), unchanged, PLAIN), Some(pass()));
+    assert_eq!(
+        seen(
+            rule,
+            select.clone(),
+            open("(await repository.load()).map", "map"),
+            PLAIN
+        ),
+        Some(pass())
+    );
+    let open_load = open("repository.load", "load");
+    let (verdict, reason, violations) = seen(rule, select.clone(), &open_load, PLAIN).unwrap();
+    assert_eq!(verdict, "UNKNOWN");
+    assert!(violations.is_empty());
+    assert_eq!(
+        reason,
+        not_complete(Cause::InputHold(
+            archkeel_facts::reason::GapKind::ScopeProof,
+            format!(
+                "src/presentation/page.ts:7: written call load has no static target; \
+                 {target} declares that name (EVD-8747d4c5a1206a41)"
+            ),
+        ))
+    );
+    let macro_declaration = |reply: &mut Value| {
+        open("(await repository.load()).map", "map")(reply);
+        let symbols = reply["facts"]["sections"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|section| section["name"] == "symbols")
+            .unwrap();
+        let declarations = symbols["records"].as_array_mut().unwrap();
+        let mut declaration = declarations
+            .iter()
+            .find(|record| record["kind"] == "method" && record["data"]["name"] == "load")
+            .unwrap()
+            .clone();
+        let visibility = declaration["data"]["visibility_detail"].clone();
+        declaration["id"] = json!("TSDEF-0000000000000001");
+        declaration["kind"] = json!("macro");
+        declaration["data"] = json!({
+            "module": target,
+            "name": "map",
+            "parent": null,
+            "qualified_name": format!("{target}.map"),
+            "source_binding_unique": true,
+            "symbol_category": "macro",
+            "visibility_detail": visibility,
+        });
+        declaration["subjects"] = json!([format!("{target}.map")]);
+        declarations.push(declaration);
+    };
+    assert_eq!(
+        seen(rule, select.clone(), macro_declaration, PLAIN),
+        Some((
+            "UNKNOWN".to_owned(),
+            not_complete(Cause::InputHold(
+                archkeel_facts::reason::GapKind::ScopeProof,
+                format!(
+                    "src/presentation/page.ts:7: written call map has no static target; \
+                     {target} declares that name (EVD-6313ebf9c481031d)"
+                ),
+            )),
+            Vec::new()
+        ))
+    );
+
+    let direct = point(PAGE_IMPORT, target, "src/domain/repository.ts", false);
+    let edit = |reply: &mut Value| {
+        direct(reply);
+        open_load(reply);
+    };
+    assert_eq!(
+        seen(rule, select, edit, PLAIN),
+        Some((
+            "FAIL".to_owned(),
+            None,
+            vec![format!("{source} -> {target}")]
+        ))
+    );
+}
+
+#[test]
 fn a_forbidden_import_fails_also_when_it_is_a_type_only_re_export() {
     // Import 3 is a type-only re-export of `domain.index`; import 2 is a value import.
     let reply = both(

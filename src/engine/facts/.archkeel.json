@@ -1170,6 +1170,7 @@
             "candidates_truncated",
             "construction",
             "expression",
+            "open_name",
             "reason",
             "result_bindings",
             "source_definition_id",
@@ -2097,6 +2098,10 @@
           "type": {
             "optional": "FactId"
           }
+        },
+        {
+          "name": "open_name",
+          "type": {"optional": "text"}
         }
       ]
     },
