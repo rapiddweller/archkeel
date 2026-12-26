@@ -362,7 +362,7 @@ def _rust_layout(repo: Path, root: Path) -> Layout | None:
     # Test, bench and example code stays out of the scan, as for one crate (#1612) and TypeScript:
     # a dev-dependency back to a sibling crate is no edge of the production graph (#1680).
     namespace = _name(root.name or repo.name)
-    return Layout("rust", namespace, (scan,), tuple(parts), _TESTS, crates=tuple(crates))
+    return Layout("rust", namespace, (scan,), tuple(parts), _RUST_TESTS, crates=tuple(crates))
 
 
 def _crates_below(root: Path) -> list[Path]:
@@ -424,13 +424,14 @@ def _rust_crate(repo: Path, root: Path, document: Mapping[str, object]) -> Layou
         manifest += "_"
     parts.append(Part("root", modules=(module, *script, f"{module}.{manifest}")))
     scan = root.relative_to(repo).as_posix()
-    return Layout("rust", namespace, (scan,), tuple(parts), _TESTS, crates=(scan,))
+    return Layout("rust", namespace, (scan,), tuple(parts), _RUST_TESTS, crates=(scan,))
 
 
 _DEPTH: Final = 3
 # The tsconfig of a project leaves its test files out; the scan then reports each as a gap that
 # leaves the whole scope unknown. A draft leaves them out of the scan too (the result says so).
 _TESTS: Final = "exclude_test_sources = true\n"
+_RUST_TESTS: Final = "# Rust examples and tests are excluded from the scan.\n" + _TESTS
 
 
 @dataclass(frozen=True)

@@ -119,6 +119,9 @@ def test_init_drafts_the_root_package_of_a_workspace(
         if name.endswith(".archkeel.json")
     ]
     assert len(set(ids)) == 4
+    config = (root / "archkeel.toml").read_text()
+    assert "# Rust examples and tests are excluded from the scan." in config
+    assert "exclude_test_sources = true" in config
 
 
 def test_init_refuses_a_root_package_with_a_custom_lib_outside_src(
