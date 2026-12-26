@@ -122,9 +122,9 @@ def test_a_definition_search_answers_early_while_the_index_builds(
         page = api.code_search("", cursor=first["next_cursor"], limit=1, answer="complete")
         assert page["index_state"] == "building" and "snapshot" not in page
         assert page["total_returned_by_scan"] is None
-        # A call resolution can still change with the code index, so a call search waits.
+        # A request for checked call targets waits for the code index.
         with ThreadPoolExecutor(max_workers=1) as client:
-            calls = client.submit(api.code_search, "calculate", scope="calls")
+            calls = client.submit(api.code_search, "calculate", scope="calls", answer="complete")
             assert not wait([calls], timeout=0.2).done
             release_build.set()
             full = calls.result(timeout=60)
@@ -184,7 +184,7 @@ def test_the_background_build_stays_the_last_store_selection(
         assert api.code_search("calculate")["index_state"] == "building"
         release_build.set()
         # The waiting query reads the published index and opens no selection of its own.
-        assert api.code_search("calculate", scope="calls")["snapshot"]
+        assert api.code_search("calculate", scope="calls", answer="complete")["snapshot"]
         last = scan_timings(root)["last"]
         assert last is not None and last["outcome"] == "finished"
         # The query checked the inputs before the build, so the build has no check of its own.
@@ -423,7 +423,8 @@ def test_a_calls_answer_has_its_index_state(
     root = open_project(tmp_path, monkeypatch)
     with ExitStack() as lease:
         api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
-        assert api.code_search("calculate", scope="calls")["index_state"] == "complete"
+        found = api.code_search("calculate", scope="calls", answer="complete")
+        assert found["index_state"] == "complete"
 
 
 def test_change_impact_waits_for_the_background_build(

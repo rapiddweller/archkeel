@@ -271,7 +271,7 @@ def test_compiler_binding_requires_current_configuration(
     with ExitStack() as lease:
         api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
         for text in ("x.run", "local", "make"):
-            lookup = api.code_search(text, scope="calls")
+            lookup = api.code_search(text, scope="calls", answer="complete")
             assert lookup["coverage"]["source_candidates"] == 3
             assert lookup["coverage"]["statically_resolved_calls"] == 3
             assert lookup["coverage"]["unlinked_calls"] == 0

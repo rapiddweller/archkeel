@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""Answer a definition search first while the code index of a connection builds (AD-4463)."""
+"""Answer searches from the project scan store while the code index builds."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from ..publish.current_store import CodeIdentity, InputCheck, StoreState, probe_
 from ..publish.store_timings import store_selection
 from ..records.locations import Row
 from ..snapshot.store import open_snapshot
-from ..source.call_evidence import DefinitionQuery, read_definitions
+from ..source.call_evidence import CallQuery, DefinitionQuery, read_calls, read_definitions
 from .impact_scope import prepare_scan_store
 
 
@@ -81,8 +81,8 @@ class _FirstAnswer:
         self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="archkeel-code")
         self._build: _Build | None = None
 
-    def answer(self, request: DefinitionQuery, check: InputCheck) -> Row | None:
-        """The definition rows of the project scan store, or None: the caller waits.
+    def answer(self, request: DefinitionQuery | CallQuery, check: InputCheck) -> Row | None:
+        """Hits from the project scan store, or None: the request waits.
 
         None for a fresh code index, after a finished build for these inputs, and without a hit.
         A finished build published the index, or it failed: then the waiting query builds again
@@ -104,14 +104,20 @@ class _FirstAnswer:
                 else:
                     path = self._prepare(check, lease)
             with open_snapshot(path) as db:
-                found = read_definitions(db, request)
+                if isinstance(request, CallQuery):
+                    calls = read_calls(db, request, code_layer=False)
+                    found: Row = {**calls, "note": "Calls in tests can be missing."}
+                    truncated = True if calls["truncated"] else None
+                else:
+                    found = {**read_definitions(db, request)}
+                    truncated = None
         if not found["items"]:
             return None
         return {
             "freshness_checked_at": check.checked_at,
             **found,
-            # Rows can be missing, so the answer does not claim a full list.
-            "truncated": None,
+            # An early answer can report a known limit, but cannot claim a full list.
+            "truncated": truncated,
             "index_state": IndexState.BUILDING,
             "gaps": ["code_index_building"],
         }
