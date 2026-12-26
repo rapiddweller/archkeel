@@ -67,7 +67,7 @@ fn evaluate_provider(
     let needs = Needs::from_reasons([Need::SignatureConformity]);
     evaluate_with(
         &needs,
-        (profile, static_structure),
+        (profile, Producer::Trusted, static_structure),
         consumer_requires,
         configure,
         build,
@@ -76,7 +76,7 @@ fn evaluate_provider(
 
 fn evaluate_with(
     needs: &Needs,
-    (profile, static_structure): (Profile, bool),
+    (profile, producer, static_structure): (Profile, Producer, bool),
     consumer_requires: Value,
     configure: impl FnOnce(&mut Value),
     build: impl FnOnce(&mut Reply),
@@ -141,7 +141,7 @@ fn evaluate_with(
     let ingested = archkeel_admission::ingest_typed(reply).expect("reply ingests");
     let settings = Settings::new("app".to_owned(), profile.as_str().to_owned(), Vec::new())
         .with_roots(vec!["app".to_owned()])
-        .with_producer(Producer::Trusted)
+        .with_producer(producer)
         .with_contract_source(CONTRACT_PATH, &root_bytes);
     let graph =
         Graph::derive_for(&ingested, settings, needs, TrojanHorses::default()).expect("graph");
@@ -499,12 +499,36 @@ fn a_missing_table_holds_a_restriction_and_a_required_grant() {
                 uses(reply);
                 change(reply);
             };
-            let profile = (Profile::Python, false);
+            let profile = (Profile::Python, Producer::Trusted, false);
             let out = evaluate_with(needs, profile, json!([grant]), |_| {}, build);
             let (status, reason) = verdict(&out, "REQ");
             let why = reason.map_or_else(String::new, |why| why.to_string());
             assert_eq!(&status, expected, "{grant} {why}");
             assert!(why.contains(cause), "{grant} {why}");
+        }
+    }
+}
+
+/// Rust without compiler facts: the collector has symbols, but nothing states who reads `Token`.
+#[test]
+fn rust_without_compiler_facts_holds_a_member_restriction() {
+    let grant = json!({"component": "provider", "rationale": "Ping it.", "through": ["api"]});
+    let mut required = grant.clone();
+    required["obligation"] = json!("required");
+    for producer in [Producer::External, Producer::Trusted] {
+        for grant in [&grant, &required] {
+            let needs = Needs::from_reasons([Need::SignatureConformity]);
+            let build = |reply: &mut Reply| reply.facts.written_sites = None;
+            let profile = (Profile::Rust, producer, false);
+            let out = evaluate_with(&needs, profile, json!([grant]), |_| {}, build);
+            assert_eq!(verdict(&out, "REQ").0, "UNKNOWN", "{producer:?} {grant}");
+            let mut holds = out.iter().flat_map(|outcome| outcome.result().holds());
+            assert!(
+                holds.any(|why| why
+                    .to_string()
+                    .contains("member reads of the Rust code were not checked")),
+                "{producer:?} {grant}"
+            );
         }
     }
 }

@@ -24,8 +24,9 @@ skipped without a word, so a forbidden read gave PASS. The lookup returned an `O
    target (AD-4112), so it keeps PASS.
 8. The text output states the number of undecided accesses and one place for each cause, in both modes.
    This is information. It changes no verdict. The JSON output has the same rows in `access_causes`.
-9. TypeScript is the one exception: one match arm for `NoMemberReads(TypeScript)`. Its collector records no
-   member read. The wrong results stay open in #3220 and in [known limits](../../known-limits.md).
+9. One case stays silent: a language with symbols, but without member reads and without required written sites.
+   Only TypeScript is such a language, and a test over all languages proves it. Rust without compiler facts
+   gives UNKNOWN. The wrong results stay open in #3220 and in [known limits](../../known-limits.md).
 
 A proven violation stays FAIL. A contract without a restricted member and without a required grant does not change.
 

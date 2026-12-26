@@ -7,7 +7,6 @@
 use std::collections::HashSet;
 
 use archkeel_contract::{Component, DeclaredTypeKind};
-use archkeel_facts::language::Language;
 use archkeel_model::{owner_of, Graph, MissingSymbols, Model};
 
 /// Why nobody checked the member reads of a profile. Written doors decide them from compiler facts.
@@ -24,8 +23,10 @@ pub(super) fn unread(graph: &Graph, missing: MissingSymbols<'_>) -> Option<Strin
 /// As `unread`, for a contract that asks for the reads without a grant with `uses`.
 pub(crate) fn unread_restriction(graph: &Graph, missing: MissingSymbols<'_>) -> Option<String> {
     match missing {
-        // Known wrong PASS (#3220): a forbidden read in TypeScript code stays silent.
-        MissingSymbols::NoMemberReads(Language::TypeScript) => None,
+        // Known wrong PASS (#3220): no collected fact states these reads, so they stay silent.
+        MissingSymbols::NoMemberReads(_) if !graph.observed().analysis().written_sites_required => {
+            None
+        }
         MissingSymbols::NoMemberReads(_)
         | MissingSymbols::NotCollected(_)
         | MissingSymbols::NotRequested
