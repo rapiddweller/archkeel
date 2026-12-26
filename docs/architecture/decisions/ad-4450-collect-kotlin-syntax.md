@@ -56,7 +56,26 @@ break between a lambda parameter and its `->`. ArchKeel reports a gap there. The
 both files stay complete.
 
 **Limit.** The grammar reads some valid declarations at the top level of a file as an expression, without
-a parse error. A Kotlin file holds no expression there, so the collector reports a gap for it and
-reads no call inside it. The collector does not rebuild the declaration.
+a parse error. It also accepts scripts, but the collector reads only `.kt` files, not `.kts`.
+A `.kt` file holds only the package, imports, annotations, comments and declarations at its top level. The grammar
+also puts the getter and the setter of a property there. So the collector reports a gap with the line
+range for each other node, and reads nothing inside it. It does not rebuild the declaration.
 The owner accepted this loss on 26 December 2026, because the gap has a file and a line.
-[Known limits](../../known-limits.md) gives the two forms, their upstream issues and the measured loss.
+[Known limits](../../known-limits.md) gives the forms, their upstream issues and the measured loss.
+
+**Limit without a gap.** The grammar reads the body of this class as a lambda. The tree has no parse error
+and no wrong node at the top level, so ArchKeel reports no gap for `companion` and `After`:
+
+```kotlin
+class X(b: B) : B by b {
+    private companion object {
+        fun mk() = 1
+    }
+}
+class After
+```
+
+None of 9,131 files in eleven public projects has this form, so the collector has no rule for it.
+
+The state `d6af96d` stays. The fwcd version 0.3.8 reads the first form, but in the measurement of the review
+404 files have a parse error with it, and 4 with `d6af96d`.

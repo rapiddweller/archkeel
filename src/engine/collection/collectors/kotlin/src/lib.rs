@@ -174,12 +174,31 @@ fn in_body(node: Node<'_>, owner: usize) -> bool {
         .is_some_and(|holder| holder.id() == owner)
 }
 
-// A Kotlin file holds no expression at its top level, so the grammar misread a declaration (AD-4450).
+// A Kotlin file holds only these at its top level. The grammar also accepts the statements of a script,
+// so any other node is a declaration that it misread (AD-4450).
 fn misread_declaration(node: Node<'_>) -> bool {
-    node.kind() == "infix_expression"
+    node.is_named()
+        && !node.is_extra()
+        && !node.is_error()
         && node
             .parent()
             .is_some_and(|file| file.kind() == "source_file")
+        && !matches!(
+            node.kind(),
+            "shebang_line"
+                | "file_annotation"
+                | "package_header"
+                | "import_list"
+                | "annotation"
+                | "class_declaration"
+                | "object_declaration"
+                | "function_declaration"
+                | "property_declaration"
+                | "destructuring_declaration"
+                | "getter"
+                | "setter"
+                | "type_alias"
+        )
 }
 
 // After an error, the next identifier is not proven to be the name.

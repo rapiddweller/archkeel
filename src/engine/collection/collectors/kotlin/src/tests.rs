@@ -271,7 +271,12 @@ fn a_type_after_annotations_keeps_its_members_and_a_block_lends_none_to_the_file
     let source = "@A\n@K\ninterface T {\n fun i(): K = r\n}\ninterface C {\n}\nif (x) {\n fun s() {}\n class L\n}\n";
     assert_eq!(
         reported(source),
-        ["protocol T", "method T.i", "protocol C", "gap s", "gap L"]
+        [
+            "protocol T",
+            "method T.i",
+            "protocol C",
+            "gap if (x) {\n fun s() {}\n class L\n}"
+        ]
     );
 }
 
@@ -335,6 +340,32 @@ fn a_declaration_that_the_grammar_reads_as_an_expression_gives_a_gap_and_no_call
             [&gap, "class Raw", "gap c", "method Raw.last", "function end"]
         );
         assert_eq!(calls(&source, &collect(&source)?), [("Ann", "Ann(1)"), ("c", "c()")]);
+    }
+    Ok(())
+}
+
+#[test]
+fn only_a_declaration_is_no_gap_at_the_top_level() -> Result<(), Failure> {
+    let allowed = "#!/usr/bin/env kotlin\n@file:A\npackage p\nimport q.R\n// c\n/* c */\n/** c */\n@B class C\n\
+        object O\nfun f() {}\ntypealias T = C\nval C.g: Int\n get() = 1\nvar C.h\n get() = 1\n set(v) {}\n";
+    let sites = collect(allowed)?;
+    assert!(
+        !sites.iter().any(|site| site.syntax == Syntax::Gap),
+        "{sites:?}"
+    );
+    for statement in [
+        "a",
+        "a b c",
+        "f(x())",
+        "-a",
+        "a < b",
+        "a = f()",
+        "for (i in f()) {}",
+    ] {
+        let source = format!("class C\n{statement}\nclass D\n");
+        let gap = format!("gap {statement}");
+        assert_eq!(reported(&source), ["class C", &gap, "class D"]);
+        assert_eq!(calls(&source, &collect(&source)?), []);
     }
     Ok(())
 }
