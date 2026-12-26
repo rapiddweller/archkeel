@@ -240,25 +240,33 @@ fn encode(request: Request) -> std::result::Result<Output, CollectorFailure> {
         Err(other) => CollectorFailure::Invalid(other.to_string()),
     })?;
     let mut size = OutputSize(0);
-    if let Err(error) = serde_json::to_writer(&mut size, &output) {
-        if size.0 > 64 << 20 {
-            return Err(CollectorFailure::Project(
-                "provider_output_limit: excessive TypeScript output".to_owned(),
-            ));
-        }
-        return Err(error.to_string().into());
-    }
+    serde_json::to_writer(&mut size, &output).map_err(|error| error.to_string())?;
+    size.check(&output.declarations.provider.tsconfig)?;
     Ok(output)
 }
 
+const OUTPUT_LIMIT: usize = 64 << 20;
+
 struct OutputSize(usize);
+
+impl OutputSize {
+    fn check(&self, project: &str) -> std::result::Result<(), CollectorFailure> {
+        if self.0 <= OUTPUT_LIMIT {
+            return Ok(());
+        }
+        Err(CollectorFailure::Project(format!(
+            "The TypeScript project in {project} has {} bytes of index data. \
+             The limit is {OUTPUT_LIMIT} bytes ({} MiB). \
+             Scan a smaller TypeScript project to see its callers.",
+            self.0,
+            OUTPUT_LIMIT >> 20,
+        )))
+    }
+}
 
 impl std::io::Write for OutputSize {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
         self.0 = self.0.saturating_add(bytes.len());
-        if self.0 > 64 << 20 {
-            return Err(std::io::Error::other("output limit"));
-        }
         Ok(bytes.len())
     }
 

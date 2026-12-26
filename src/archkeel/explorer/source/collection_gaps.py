@@ -42,12 +42,13 @@ class _Hit:
 
 
 def list_gaps(db: sqlite3.Connection) -> Row:
-    """Show the gaps that fit the byte limit, and count all."""
+    """Show project gaps before file gaps within the byte limit, and count all."""
     rows = db.execute(
         "SELECT json_extract(body,'$.id') AS id, part, kind, reason, "
         "json_group_array(evidence_id) FILTER (WHERE evidence_id IS NOT NULL) "
         "FROM code.code_file_gap "
-        "GROUP BY part, id, CASE WHEN id IS NULL THEN seq END ORDER BY min(seq)"
+        "GROUP BY part, id, CASE WHEN id IS NULL THEN seq END "
+        "ORDER BY min(kind <> 'project_gap'), min(seq)"
     ).fetchall()
     if not rows:
         return {}

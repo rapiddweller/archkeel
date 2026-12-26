@@ -9,9 +9,18 @@ use tsrs_core::{CompilerOptions, ModuleResolutionKind, ScriptTarget};
 #[test]
 fn output_size_accepts_the_limit_and_refuses_more() {
     use std::io::Write;
-    let mut size = OutputSize((64 << 20) - 1);
-    assert!(size.write_all(b"a").is_ok());
-    assert!(size.write_all(b"b").is_err());
+    let project = "web/tsconfig.json";
+    let mut size = OutputSize(OUTPUT_LIMIT - 1);
+    size.write_all(b"a").unwrap();
+    assert!(size.check(project).is_ok());
+    size.write_all(b"bc").unwrap();
+    let failure = size.check(project).unwrap_err();
+    assert!(matches!(failure, CollectorFailure::Project(_)));
+    assert_eq!(
+        failure.to_string(),
+        "The TypeScript project in web/tsconfig.json has 67108866 bytes of index data. \
+         The limit is 67108864 bytes (64 MiB). Scan a smaller TypeScript project to see its callers."
+    );
 }
 
 #[test]
