@@ -24,10 +24,8 @@ RECORD = {
     "binding": "app.store.vault:Vault",
     "fields": [{"name": "code", "type": "integer"}],
 }
-# One name for a module and a function, and a read outside a function: Model refuses the table.
+# One full name for a module and a function (`clock`), and a read outside a function.
 CLOCK = "def tick() -> int:\n    return 1\n\n\nNAME = tick.__name__\n"
-REFUSED = "the symbol facts are not consistent: an ambiguous source scope has no definition id"
-UNCHECKED = "the member reads of the Python code were not checked: "
 
 
 def grant(component: str, module: str, **fields: Any) -> dict[str, Any]:
@@ -41,11 +39,11 @@ def grant(component: str, module: str, **fields: Any) -> dict[str, Any]:
     }
 
 
-def tools(function: str, folder: str = "src/app/tools") -> dict[str, str]:
+def tools(function: str) -> dict[str, str]:
     """An unrelated package. The function name `clock` is also the name of its module."""
     return {
-        f"{folder}/__init__.py": f"def {function}() -> int:\n    return 1\n",
-        f"{folder}/clock.py": CLOCK,
+        "src/app/tools/__init__.py": f"def {function}() -> int:\n    return 1\n",
+        "src/app/tools/clock.py": CLOCK,
     }
 
 
@@ -55,12 +53,10 @@ def scan(
     files: dict[str, str],
     nodes: dict[str, dict[str, Any]],
     language: str = "python",
-    config: str | None = None,
-    *flags: str,
 ) -> tuple[str, str]:
     """The verdict of REQUIRES, and every reason that holds a rule."""
-    project(root, language, files, rules=RULES, nodes=nodes, scan=config)
-    frame = json.loads(command(core, root, "--json", *flags).stdout)["frame"]
+    project(root, language, files, rules=RULES, nodes=nodes)
+    frame = json.loads(command(core, root, "--json").stdout)["frame"]
     return frame["rules"]["REQUIRES"][1], json.dumps(frame["explained"])
 
 
@@ -154,38 +150,28 @@ RESTRICTED = {
 
 
 @pytest.mark.parametrize("case", RESTRICTED)
-@pytest.mark.parametrize(("function", "expected"), [("clock", "UNKNOWN"), ("watch", "FAIL")])
-def test_a_forbidden_member_read_is_never_a_pass(
-    release_core: Path, tmp_path: Path, case: str, function: str, expected: str
+@pytest.mark.parametrize("function", ["clock", "watch"])
+def test_a_shared_name_does_not_hide_a_forbidden_member_read(
+    release_core: Path, tmp_path: Path, case: str, function: str
 ) -> None:
     verdict, reasons = python(release_core, tmp_path, function, **RESTRICTED[case])
-    assert verdict == expected, reasons
-    assert (UNCHECKED in reasons and REFUSED in reasons) == (expected == "UNKNOWN"), reasons
+    assert verdict == "FAIL", reasons
 
 
-@pytest.mark.parametrize("function", ["clock", "watch"])
+@pytest.mark.parametrize("store", [{}, {"types": [RECORD]}], ids=["plain", "record"])
 def test_a_contract_without_a_restricted_member_stays_pass(
-    release_core: Path, tmp_path: Path, function: str
+    release_core: Path, tmp_path: Path, store: dict[str, Any]
 ) -> None:
-    for store in ({}, {"types": [RECORD]}):
-        root = tmp_path / str(len(store))
-        assert python(release_core, root, function, store=store)[0] == "PASS"
-
-
-def test_a_proven_violation_stays_fail_beside_a_refused_table(
-    release_core: Path, tmp_path: Path
-) -> None:
-    more = {"src/app/tools/use.py": "from app.store.vault import Vault as Vault\n"}
-    nodes = {"src/app/tools": node("tools")}
-    assert python(release_core, tmp_path, "clock", more=more, nodes=nodes)[0] == "FAIL"
+    assert python(release_core, tmp_path, "clock", store=store)[0] == "PASS"
 
 
 @pytest.mark.parametrize(
-    ("function", "read", "expected"),
-    [("clock", True, "UNKNOWN"), ("watch", True, "PASS"), ("watch", False, "FAIL")],
+    ("read", "expected"),
+    [(RESTRICTED["no-grant"]["read"], "PASS"), ("X = 1\n", "FAIL")],
+    ids=["read through a re-export", "no use"],
 )
-def test_a_required_use_is_missing_only_when_the_reads_were_checked(
-    release_core: Path, tmp_path: Path, function: str, read: bool, expected: str
+def test_a_required_use_can_go_through_a_re_export(
+    release_core: Path, tmp_path: Path, read: str, expected: str
 ) -> None:
     page = node(
         "page",
@@ -194,33 +180,9 @@ def test_a_required_use_is_missing_only_when_the_reads_were_checked(
             grant("middle", "app.middle.door"),
         ],
     )
-    case = RESTRICTED["no-grant"]
-    text = case["read"] if read else case["read"].replace("vault.code", "1")
-    nodes = {**case["nodes"], "src/app/page": page}
-    found = python(release_core, tmp_path, function, store={}, read=text, more=MIDDLE, nodes=nodes)
+    nodes = {**RESTRICTED["no-grant"]["nodes"], "src/app/page": page}
+    found = python(release_core, tmp_path, "clock", store={}, read=read, more=MIDDLE, nodes=nodes)
     assert found[0] == expected, found
-
-
-@pytest.mark.parametrize(("exclude", "expected"), [(False, "UNKNOWN"), (True, "FAIL")])
-def test_a_scanned_test_file_can_refuse_the_table(
-    release_core: Path, tmp_path: Path, exclude: bool, expected: str
-) -> None:
-    files = {
-        **{f"src/app/{name}__init__.py": "" for name in ("", "store/", "page/")},
-        "src/app/store/vault.py": VAULT,
-        "src/app/page/view.py": READ,
-        **{
-            name.replace("clock.py", "test_clock.py"): text
-            for name, text in tools("test_clock", "src/app/tests").items()
-        },
-    }
-    nodes = {
-        "src/app/store": node("store", modules=["app.store.vault"], **OPAQUE),
-        "src/app/page": node("page", requires=[grant("store", "app.store.vault")]),
-    }
-    config = 'language = "python"\nroots = ["src"]\nnamespace = "app"\n'
-    config += f"exclude_test_sources = {str(exclude).lower()}\n"
-    assert scan(release_core, tmp_path, files, nodes, config=config)[0] == expected
 
 
 def test_a_dart_call_of_a_planned_method_is_unknown(release_core: Path, tmp_path: Path) -> None:
@@ -258,38 +220,3 @@ def test_a_typescript_read_of_an_opaque_type_is_no_pass(release_core: Path, tmp_
         "src/page": node("page", requires=[grant("store", module)]),
     }
     assert scan(release_core, tmp_path, files, nodes, "typescript")[0] != "PASS"
-
-
-@pytest.mark.parametrize(
-    ("function", "restricted", "expected"),
-    [("clock", "python", "UNKNOWN"), ("watch", "python", "FAIL"), ("clock", "web", "PASS")],
-)
-def test_a_refused_python_table_holds_only_a_restriction_of_the_python_part(
-    release_core: Path, tmp_path: Path, function: str, restricted: str, expected: str
-) -> None:
-    door = "web.web.src.door.door_x2e_ts"
-    files = {
-        **{f"src/app/{name}__init__.py": "" for name in ("", "store/", "page/")},
-        "src/app/store/vault.py": VAULT,
-        "src/app/page/view.py": READ,
-        **tools(function),
-        "web/archkeel.toml": (
-            '[scan]\nlanguage = "typescript"\nroots = ["web/src"]\nnamespace = "web"\n'
-        ),
-        "web/package.json": '{"name": "web", "version": "1.0.0"}\n',
-        "web/tsconfig.json": '{"compilerOptions": {"module": "esnext"}, "include": ["src"]}\n',
-        "web/src/door/door.ts": "export class Door {\n  key: number = 1;\n}\n",
-        "web/src/room/room.ts": "export const size: number = 1;\n",
-    }
-    web = {"types": [{"kind": "opaque", "name": "Door", "binding": f"{door}:Door"}]}
-    nodes = {
-        "src/app/store": node(
-            "store", modules=["app.store.vault"], **(OPAQUE if restricted == "python" else {})
-        ),
-        "src/app/page": node("page", requires=[grant("store", "app.store.vault")]),
-        "web/src/door": node("door", modules=[door], **(web if restricted == "web" else {})),
-        "web/src/room": node("room"),
-    }
-    flags = ("--system", "--config", "archkeel.toml")
-    found = scan(release_core, tmp_path, files, nodes, "python", None, *flags)
-    assert found[0] == expected, found
