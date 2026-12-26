@@ -6,62 +6,74 @@
     [
      "src/click/__init__.py",
      "src/click/_compat.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/click/__init__.py",
      "src/click/globals.py",
-     40
+     40,
+     "import"
     ],
     [
      "src/click/_termui_impl.py",
      "src/click/__init__.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/click/_termui_impl.py",
      "src/click/parser.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/click/_winconsole.py",
      "src/click/_textwrap.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/click/core.py",
      "src/click/_termui_impl.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/click/decorators.py",
      "src/click/types.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/click/exceptions.py",
      "src/click/decorators.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/click/exceptions.py",
      "src/click/types.py",
-     176
+     176,
+     "call"
     ],
     [
      "src/click/formatting.py",
      "src/click/_compat.py",
-     5
+     5,
+     "import"
     ],
     [
      "src/click/shell_completion.py",
      "src/click/exceptions.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/click/termui.py",
      "src/click/decorators.py",
-     0
+     0,
+     "no edge"
     ]
    ]
   },
@@ -71,62 +83,74 @@
     [
      "django/conf/locale/bn/formats.py",
      "django/db/models/query_utils.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "django/conf/locale/el/__init__.py",
      "django/db/models/constraints.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "django/conf/locale/en_GB/__init__.py",
      "django/conf/locale/ro/__init__.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "django/contrib/admin/templatetags/admin_modify.py",
      "django/contrib/gis/db/backends/spatialite/introspection.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "django/contrib/admindocs/apps.py",
      "django/core/files/images.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "django/contrib/gis/utils/ogrinfo.py",
      "django/contrib/gis/gdal/__init__.py",
-     7
+     7,
+     "import"
     ],
     [
      "django/contrib/postgres/fields/hstore.py",
      "django/utils/functional.py",
-     16
+     16,
+     "call"
     ],
     [
      "django/contrib/postgres/functions.py",
      "django/conf/locale/is/formats.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "django/core/serializers/json.py",
      "django/core/checks/security/__init__.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "django/forms/renderers.py",
      "django/template/loader.py",
-     6
+     6,
+     "import"
     ],
     [
      "django/middleware/gzip.py",
      "django/contrib/admin/options.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "django/utils/decorators.py",
      "django/contrib/contenttypes/checks.py",
-     0
+     0,
+     "no edge"
     ]
    ]
   },
@@ -134,64 +158,76 @@
    "commit": "913c68062c8990ea2c00d856d81b7e2383485155",
    "pairs": [
     [
-     "fastapi/__init__.py",
-     "fastapi/middleware/cors.py",
-     0
-    ],
-    [
      "fastapi/_compat/__init__.py",
      "fastapi/_compat/shared.py",
-     1
-    ],
-    [
-     "fastapi/_compat/shared.py",
-     "fastapi/background.py",
-     0
+     1,
+     "import"
     ],
     [
      "fastapi/applications.py",
      "fastapi/utils.py",
-     35
+     35,
+     "import"
     ],
     [
-     "fastapi/middleware/asyncexitstack.py",
-     "fastapi/_compat/__init__.py",
-     0
+     "fastapi/dependencies/models.py",
+     "fastapi/_compat/v2.py",
+     8,
+     "chain"
     ],
     [
-     "fastapi/middleware/gzip.py",
-     "fastapi/staticfiles.py",
-     0
+     "fastapi/dependencies/utils.py",
+     "fastapi/_compat/shared.py",
+     39,
+     "chain"
     ],
     [
-     "fastapi/openapi/models.py",
-     "fastapi/security/api_key.py",
-     0
+     "fastapi/dependencies/utils.py",
+     "fastapi/_compat/v2.py",
+     33,
+     "chain"
+    ],
+    [
+     "fastapi/encoders.py",
+     "fastapi/_compat/shared.py",
+     31,
+     "chain"
+    ],
+    [
+     "fastapi/openapi/utils.py",
+     "fastapi/_compat/shared.py",
+     16,
+     "chain"
+    ],
+    [
+     "fastapi/openapi/utils.py",
+     "fastapi/_compat/v2.py",
+     11,
+     "chain"
     ],
     [
      "fastapi/openapi/utils.py",
      "fastapi/utils.py",
-     41
-    ],
-    [
-     "fastapi/security/__init__.py",
-     "fastapi/openapi/models.py",
-     0
-    ],
-    [
-     "fastapi/staticfiles.py",
-     "fastapi/background.py",
-     0
+     41,
+     "import"
     ],
     [
      "fastapi/staticfiles.py",
      "fastapi/routing.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "fastapi/testclient.py",
      "fastapi/requests.py",
-     0
+     0,
+     "no edge"
+    ],
+    [
+     "fastapi/utils.py",
+     "fastapi/_compat/shared.py",
+     14,
+     "chain"
     ]
    ]
   },
@@ -201,1202 +237,1442 @@
     [
      "src/cli.rs",
      "src/config.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/cli.rs",
      "src/dir_entry.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/cli.rs",
      "src/error.rs",
-     743
+     743,
+     "call"
     ],
     [
      "src/cli.rs",
      "src/exec/mod.rs",
-     14
+     14,
+     "import"
     ],
     [
      "src/cli.rs",
      "src/exit_codes.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/cli.rs",
      "src/filesystem.rs",
-     15
+     15,
+     "import"
     ],
     [
      "src/cli.rs",
      "src/filetypes.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/cli.rs",
      "src/filter/mod.rs",
-     17
+     17,
+     "import"
     ],
     [
      "src/cli.rs",
      "src/fmt/mod.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/cli.rs",
      "src/hyperlink.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/cli.rs",
      "src/output.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/cli.rs",
      "src/patterns.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/cli.rs",
      "src/regex_helper.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/cli.rs",
      "src/sanitize.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/cli.rs",
      "src/walk.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/config.rs",
      "src/cli.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/config.rs",
      "src/dir_entry.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/config.rs",
      "src/error.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/config.rs",
      "src/exec/mod.rs",
-     6
+     6,
+     "import"
     ],
     [
      "src/config.rs",
      "src/exit_codes.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/config.rs",
      "src/filesystem.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/config.rs",
      "src/filetypes.rs",
-     7
+     7,
+     "import"
     ],
     [
      "src/config.rs",
      "src/filter/mod.rs",
-     9
+     9,
+     "import"
     ],
     [
      "src/config.rs",
      "src/fmt/mod.rs",
-     11
+     11,
+     "import"
     ],
     [
      "src/config.rs",
      "src/hyperlink.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/config.rs",
      "src/output.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/config.rs",
      "src/patterns.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/config.rs",
      "src/regex_helper.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/config.rs",
      "src/sanitize.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/config.rs",
      "src/walk.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/dir_entry.rs",
      "src/cli.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/dir_entry.rs",
      "src/config.rs",
-     8
+     8,
+     "import"
     ],
     [
      "src/dir_entry.rs",
      "src/error.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/dir_entry.rs",
      "src/exec/mod.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/dir_entry.rs",
      "src/exit_codes.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/dir_entry.rs",
      "src/filesystem.rs",
-     9
+     9,
+     "import"
     ],
     [
      "src/dir_entry.rs",
      "src/filetypes.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/dir_entry.rs",
      "src/filter/mod.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/dir_entry.rs",
      "src/fmt/mod.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/dir_entry.rs",
      "src/hyperlink.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/dir_entry.rs",
      "src/output.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/dir_entry.rs",
      "src/patterns.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/dir_entry.rs",
      "src/regex_helper.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/dir_entry.rs",
      "src/sanitize.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/dir_entry.rs",
      "src/walk.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/error.rs",
      "src/cli.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/error.rs",
      "src/config.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/error.rs",
      "src/dir_entry.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/error.rs",
      "src/exec/mod.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/error.rs",
      "src/exit_codes.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/error.rs",
      "src/filesystem.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/error.rs",
      "src/filetypes.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/error.rs",
      "src/filter/mod.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/error.rs",
      "src/fmt/mod.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/error.rs",
      "src/hyperlink.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/error.rs",
      "src/output.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/error.rs",
      "src/patterns.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/error.rs",
      "src/regex_helper.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/error.rs",
      "src/sanitize.rs",
-     4
+     4,
+     "import"
     ],
     [
      "src/error.rs",
      "src/walk.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/exec/mod.rs",
      "src/cli.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/exec/mod.rs",
      "src/config.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/exec/mod.rs",
      "src/dir_entry.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/exec/mod.rs",
      "src/error.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/exec/mod.rs",
      "src/exit_codes.rs",
-     14
+     14,
+     "import"
     ],
     [
      "src/exec/mod.rs",
      "src/filesystem.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/exec/mod.rs",
      "src/filetypes.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/exec/mod.rs",
      "src/filter/mod.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/exec/mod.rs",
      "src/fmt/mod.rs",
-     15
+     15,
+     "import"
     ],
     [
      "src/exec/mod.rs",
      "src/hyperlink.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/exec/mod.rs",
      "src/output.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/exec/mod.rs",
      "src/patterns.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/exec/mod.rs",
      "src/regex_helper.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/exec/mod.rs",
      "src/sanitize.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/exec/mod.rs",
      "src/walk.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/exit_codes.rs",
      "src/cli.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/exit_codes.rs",
      "src/config.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/exit_codes.rs",
      "src/dir_entry.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/exit_codes.rs",
      "src/error.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/exit_codes.rs",
      "src/exec/mod.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/exit_codes.rs",
      "src/filesystem.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/exit_codes.rs",
      "src/filetypes.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/exit_codes.rs",
      "src/filter/mod.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/exit_codes.rs",
      "src/fmt/mod.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/exit_codes.rs",
      "src/hyperlink.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/exit_codes.rs",
      "src/output.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/exit_codes.rs",
      "src/patterns.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/exit_codes.rs",
      "src/regex_helper.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/exit_codes.rs",
      "src/sanitize.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/exit_codes.rs",
      "src/walk.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/filesystem.rs",
      "src/cli.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/filesystem.rs",
      "src/config.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/filesystem.rs",
      "src/dir_entry.rs",
-     10
+     10,
+     "import"
     ],
     [
      "src/filesystem.rs",
      "src/error.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/filesystem.rs",
      "src/exec/mod.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/filesystem.rs",
      "src/exit_codes.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/filesystem.rs",
      "src/filetypes.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/filesystem.rs",
      "src/filter/mod.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/filesystem.rs",
      "src/fmt/mod.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/filesystem.rs",
      "src/hyperlink.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/filesystem.rs",
      "src/output.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/filesystem.rs",
      "src/patterns.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/filesystem.rs",
      "src/regex_helper.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/filesystem.rs",
      "src/sanitize.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/filesystem.rs",
      "src/walk.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/filetypes.rs",
      "src/cli.rs",
-     1
+     1,
+     "import"
     ],
     [
      "src/filetypes.rs",
      "src/config.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/filetypes.rs",
      "src/dir_entry.rs",
-     2
+     2,
+     "import"
     ],
     [
      "src/filetypes.rs",
      "src/error.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/filetypes.rs",
      "src/exec/mod.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/filetypes.rs",
      "src/exit_codes.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/filetypes.rs",
      "src/filesystem.rs",
-     3
+     3,
+     "import"
     ],
     [
      "src/filetypes.rs",
      "src/filter/mod.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/filetypes.rs",
      "src/fmt/mod.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/filetypes.rs",
      "src/hyperlink.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/filetypes.rs",
      "src/output.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/filetypes.rs",
      "src/patterns.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/filetypes.rs",
      "src/regex_helper.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/filetypes.rs",
      "src/sanitize.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/filetypes.rs",
      "src/walk.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/filter/mod.rs",
      "src/cli.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/filter/mod.rs",
      "src/config.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/filter/mod.rs",
      "src/dir_entry.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/filter/mod.rs",
      "src/error.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/filter/mod.rs",
      "src/exec/mod.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/filter/mod.rs",
      "src/exit_codes.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/filter/mod.rs",
      "src/filesystem.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/filter/mod.rs",
      "src/filetypes.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/filter/mod.rs",
      "src/fmt/mod.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/filter/mod.rs",
      "src/hyperlink.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/filter/mod.rs",
      "src/output.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/filter/mod.rs",
      "src/patterns.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/filter/mod.rs",
      "src/regex_helper.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/filter/mod.rs",
      "src/sanitize.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/filter/mod.rs",
      "src/walk.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/fmt/mod.rs",
      "src/cli.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/fmt/mod.rs",
      "src/config.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/fmt/mod.rs",
      "src/dir_entry.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/fmt/mod.rs",
      "src/error.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/fmt/mod.rs",
      "src/exec/mod.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/fmt/mod.rs",
      "src/exit_codes.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/fmt/mod.rs",
      "src/filesystem.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/fmt/mod.rs",
      "src/filetypes.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/fmt/mod.rs",
      "src/filter/mod.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/fmt/mod.rs",
      "src/hyperlink.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/fmt/mod.rs",
      "src/output.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/fmt/mod.rs",
      "src/patterns.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/fmt/mod.rs",
      "src/regex_helper.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/fmt/mod.rs",
      "src/sanitize.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/fmt/mod.rs",
      "src/walk.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/hyperlink.rs",
      "src/cli.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/hyperlink.rs",
      "src/config.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/hyperlink.rs",
      "src/dir_entry.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/hyperlink.rs",
      "src/error.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/hyperlink.rs",
      "src/exec/mod.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/hyperlink.rs",
      "src/exit_codes.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/hyperlink.rs",
      "src/filesystem.rs",
-     1
+     1,
+     "import"
     ],
     [
      "src/hyperlink.rs",
      "src/filetypes.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/hyperlink.rs",
      "src/filter/mod.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/hyperlink.rs",
      "src/fmt/mod.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/hyperlink.rs",
      "src/output.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/hyperlink.rs",
      "src/patterns.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/hyperlink.rs",
      "src/regex_helper.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/hyperlink.rs",
      "src/sanitize.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/hyperlink.rs",
      "src/walk.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/output.rs",
      "src/cli.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/output.rs",
      "src/config.rs",
-     6
+     6,
+     "import"
     ],
     [
      "src/output.rs",
      "src/dir_entry.rs",
-     7
+     7,
+     "import"
     ],
     [
      "src/output.rs",
      "src/error.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/output.rs",
      "src/exec/mod.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/output.rs",
      "src/exit_codes.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/output.rs",
      "src/filesystem.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/output.rs",
      "src/filetypes.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/output.rs",
      "src/filter/mod.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/output.rs",
      "src/fmt/mod.rs",
-     8
+     8,
+     "import"
     ],
     [
      "src/output.rs",
      "src/hyperlink.rs",
-     9
+     9,
+     "import"
     ],
     [
      "src/output.rs",
      "src/patterns.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/output.rs",
      "src/regex_helper.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/output.rs",
      "src/sanitize.rs",
-     10
+     10,
+     "import"
     ],
     [
      "src/output.rs",
      "src/walk.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/patterns.rs",
      "src/cli.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/patterns.rs",
      "src/config.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/patterns.rs",
      "src/dir_entry.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/patterns.rs",
      "src/error.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/patterns.rs",
      "src/exec/mod.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/patterns.rs",
      "src/exit_codes.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/patterns.rs",
      "src/filesystem.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/patterns.rs",
      "src/filetypes.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/patterns.rs",
      "src/filter/mod.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/patterns.rs",
      "src/fmt/mod.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/patterns.rs",
      "src/hyperlink.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/patterns.rs",
      "src/output.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/patterns.rs",
      "src/regex_helper.rs",
-     8
+     8,
+     "import"
     ],
     [
      "src/patterns.rs",
      "src/sanitize.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/patterns.rs",
      "src/walk.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/regex_helper.rs",
      "src/cli.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/regex_helper.rs",
      "src/config.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/regex_helper.rs",
      "src/dir_entry.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/regex_helper.rs",
      "src/error.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/regex_helper.rs",
      "src/exec/mod.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/regex_helper.rs",
      "src/exit_codes.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/regex_helper.rs",
      "src/filesystem.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/regex_helper.rs",
      "src/filetypes.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/regex_helper.rs",
      "src/filter/mod.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/regex_helper.rs",
      "src/fmt/mod.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/regex_helper.rs",
      "src/hyperlink.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/regex_helper.rs",
      "src/output.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/regex_helper.rs",
      "src/patterns.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/regex_helper.rs",
      "src/sanitize.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/regex_helper.rs",
      "src/walk.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/sanitize.rs",
      "src/cli.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/sanitize.rs",
      "src/config.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/sanitize.rs",
      "src/dir_entry.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/sanitize.rs",
      "src/error.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/sanitize.rs",
      "src/exec/mod.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/sanitize.rs",
      "src/exit_codes.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/sanitize.rs",
      "src/filesystem.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/sanitize.rs",
      "src/filetypes.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/sanitize.rs",
      "src/filter/mod.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/sanitize.rs",
      "src/fmt/mod.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/sanitize.rs",
      "src/hyperlink.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/sanitize.rs",
      "src/output.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/sanitize.rs",
      "src/patterns.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/sanitize.rs",
      "src/regex_helper.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/sanitize.rs",
      "src/walk.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/walk.rs",
      "src/cli.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/walk.rs",
      "src/config.rs",
-     17
+     17,
+     "import"
     ],
     [
      "src/walk.rs",
      "src/dir_entry.rs",
-     18
+     18,
+     "import"
     ],
     [
      "src/walk.rs",
      "src/error.rs",
-     227
+     227,
+     "call"
     ],
     [
      "src/walk.rs",
      "src/exec/mod.rs",
-     19
+     19,
+     "import"
     ],
     [
      "src/walk.rs",
      "src/exit_codes.rs",
-     20
+     20,
+     "import"
     ],
     [
      "src/walk.rs",
      "src/filesystem.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/walk.rs",
      "src/filetypes.rs",
-     524
+     524,
+     "call"
     ],
     [
      "src/walk.rs",
      "src/filter/mod.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/walk.rs",
      "src/fmt/mod.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/walk.rs",
      "src/hyperlink.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/walk.rs",
      "src/output.rs",
-     21
+     21,
+     "import"
     ],
     [
      "src/walk.rs",
      "src/patterns.rs",
-     22
+     22,
+     "import"
     ],
     [
      "src/walk.rs",
      "src/regex_helper.rs",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/walk.rs",
      "src/sanitize.rs",
-     0
+     0,
+     "no edge"
     ]
    ]
   },
@@ -1406,62 +1682,74 @@
     [
      "src/flask/blueprints.py",
      "src/flask/app.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/flask/cli.py",
      "src/flask/sansio/scaffold.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/flask/ctx.py",
      "src/flask/cli.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/flask/globals.py",
      "src/flask/debughelpers.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/flask/helpers.py",
      "src/flask/testing.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/flask/json/provider.py",
      "src/flask/debughelpers.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/flask/logging.py",
      "src/flask/blueprints.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/flask/sansio/app.py",
      "src/flask/logging.py",
-     29
+     29,
+     "import"
     ],
     [
      "src/flask/sansio/blueprints.py",
      "src/flask/logging.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/flask/sansio/blueprints.py",
      "src/flask/sansio/app.py",
-     15
+     15,
+     "import"
     ],
     [
      "src/flask/sessions.py",
      "src/flask/app.py",
-     19
+     19,
+     "import"
     ],
     [
      "src/flask/wrappers.py",
      "src/flask/config.py",
-     0
+     0,
+     "no edge"
     ]
    ]
   },
@@ -1471,62 +1759,74 @@
     [
      "httpx/__version__.py",
      "httpx/_urlparse.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "httpx/_api.py",
      "httpx/_urlparse.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "httpx/_client.py",
      "httpx/_decoders.py",
-     22
+     22,
+     "import"
     ],
     [
      "httpx/_config.py",
      "httpx/_transports/default.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "httpx/_content.py",
      "httpx/_exceptions.py",
-     16
+     16,
+     "import"
     ],
     [
      "httpx/_decoders.py",
      "httpx/_transports/base.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "httpx/_models.py",
      "httpx/_content.py",
-     13
+     13,
+     "import"
     ],
     [
      "httpx/_models.py",
      "httpx/_transports/asgi.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "httpx/_transports/__init__.py",
      "httpx/_content.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "httpx/_transports/default.py",
      "httpx/_multipart.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "httpx/_transports/default.py",
      "httpx/_transports/__init__.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "httpx/_urls.py",
      "httpx/_transports/mock.py",
-     0
+     0,
+     "no edge"
     ]
    ]
   },
@@ -1536,912 +1836,1094 @@
     [
      "src/core/current.ts",
      "src/core/scope.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/core/current.ts",
      "src/internal.ts",
-     15
+     1,
+     "import"
     ],
     [
      "src/core/current.ts",
      "src/plugins/arrayMethods.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/core/current.ts",
      "src/plugins/patches.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/core/current.ts",
      "src/types/types-external.ts",
-     3
+     3,
+     "chain"
     ],
     [
      "src/core/current.ts",
      "src/types/types-internal.ts",
-     10
+     10,
+     "chain"
     ],
     [
      "src/core/current.ts",
      "src/utils/common.ts",
-     4
+     4,
+     "chain"
     ],
     [
      "src/core/current.ts",
      "src/utils/env.ts",
-     7
+     7,
+     "chain"
     ],
     [
      "src/core/current.ts",
      "src/utils/errors.ts",
-     2
+     2,
+     "chain"
     ],
     [
      "src/core/finalize.ts",
      "src/core/immerClass.ts",
-     0
+     353,
+     "call"
     ],
     [
      "src/core/finalize.ts",
      "src/core/proxy.ts",
-     21
+     21,
+     "chain"
     ],
     [
      "src/core/finalize.ts",
      "src/core/scope.ts",
-     2
+     2,
+     "chain"
     ],
     [
      "src/core/finalize.ts",
      "src/internal.ts",
-     28
+     1,
+     "import"
     ],
     [
      "src/core/finalize.ts",
      "src/types/types-external.ts",
-     19
+     19,
+     "chain"
     ],
     [
      "src/core/finalize.ts",
      "src/types/types-internal.ts",
-     9
+     9,
+     "chain"
     ],
     [
      "src/core/finalize.ts",
      "src/utils/common.ts",
-     4
+     4,
+     "chain"
     ],
     [
      "src/core/finalize.ts",
      "src/utils/env.ts",
-     3
+     3,
+     "chain"
     ],
     [
      "src/core/finalize.ts",
      "src/utils/errors.ts",
-     15
+     15,
+     "chain"
     ],
     [
      "src/core/finalize.ts",
      "src/utils/plugins.ts",
-     6
+     6,
+     "chain"
     ],
     [
      "src/core/immerClass.ts",
      "src/core/current.ts",
-     26
+     26,
+     "chain"
     ],
     [
      "src/core/immerClass.ts",
      "src/core/finalize.ts",
-     7
+     7,
+     "chain"
     ],
     [
      "src/core/immerClass.ts",
      "src/core/proxy.ts",
-     16
+     16,
+     "chain"
     ],
     [
      "src/core/immerClass.ts",
      "src/core/scope.ts",
-     19
+     19,
+     "chain"
     ],
     [
      "src/core/immerClass.ts",
      "src/immer.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/core/immerClass.ts",
      "src/internal.ts",
-     37
+     1,
+     "import"
     ],
     [
      "src/core/immerClass.ts",
      "src/plugins/arrayMethods.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/core/immerClass.ts",
      "src/plugins/mapset.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/core/immerClass.ts",
      "src/plugins/patches.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/core/immerClass.ts",
      "src/types/types-external.ts",
-     2
+     2,
+     "chain"
     ],
     [
      "src/core/immerClass.ts",
      "src/types/types-internal.ts",
-     4
+     4,
+     "chain"
     ],
     [
      "src/core/immerClass.ts",
      "src/utils/common.ts",
-     6
+     6,
+     "chain"
     ],
     [
      "src/core/immerClass.ts",
      "src/utils/env.ts",
-     10
+     10,
+     "chain"
     ],
     [
      "src/core/immerClass.ts",
      "src/utils/errors.ts",
-     18
+     18,
+     "chain"
     ],
     [
      "src/core/immerClass.ts",
      "src/utils/plugins.ts",
-     17
+     17,
+     "chain"
     ],
     [
      "src/core/proxy.ts",
      "src/core/finalize.ts",
-     19
+     19,
+     "chain"
     ],
     [
      "src/core/proxy.ts",
      "src/core/immerClass.ts",
-     17
+     17,
+     "chain"
     ],
     [
      "src/core/proxy.ts",
      "src/core/scope.ts",
-     13
+     13,
+     "chain"
     ],
     [
      "src/core/proxy.ts",
      "src/immer.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/core/proxy.ts",
      "src/internal.ts",
-     26
+     1,
+     "import"
     ],
     [
      "src/core/proxy.ts",
      "src/plugins/arrayMethods.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/core/proxy.ts",
      "src/types/types-external.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/core/proxy.ts",
      "src/types/types-internal.ts",
-     7
+     7,
+     "chain"
     ],
     [
      "src/core/proxy.ts",
      "src/utils/common.ts",
-     2
+     2,
+     "chain"
     ],
     [
      "src/core/proxy.ts",
      "src/utils/env.ts",
-     15
+     15,
+     "chain"
     ],
     [
      "src/core/proxy.ts",
      "src/utils/errors.ts",
-     16
+     16,
+     "chain"
     ],
     [
      "src/core/scope.ts",
      "src/core/current.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/core/scope.ts",
      "src/core/finalize.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/core/scope.ts",
      "src/core/immerClass.ts",
-     4
+     4,
+     "chain"
     ],
     [
      "src/core/scope.ts",
      "src/internal.ts",
-     15
+     1,
+     "import"
     ],
     [
      "src/core/scope.ts",
      "src/plugins/arrayMethods.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/core/scope.ts",
      "src/types/types-external.ts",
-     2
+     2,
+     "chain"
     ],
     [
      "src/core/scope.ts",
      "src/types/types-internal.ts",
-     5
+     5,
+     "chain"
     ],
     [
      "src/core/scope.ts",
      "src/utils/env.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/core/scope.ts",
      "src/utils/errors.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/core/scope.ts",
      "src/utils/plugins.ts",
-     7
+     7,
+     "chain"
     ],
     [
      "src/immer.ts",
      "src/core/current.ts",
-     18
+     18,
+     "chain"
     ],
     [
      "src/immer.ts",
      "src/core/finalize.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/immer.ts",
      "src/core/immerClass.ts",
-     4
+     4,
+     "chain"
     ],
     [
      "src/immer.ts",
      "src/core/proxy.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/immer.ts",
      "src/core/scope.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/immer.ts",
      "src/internal.ts",
-     7
+     1,
+     "import"
     ],
     [
      "src/immer.ts",
      "src/plugins/arrayMethods.ts",
-     125
+     125,
+     "import"
     ],
     [
      "src/immer.ts",
      "src/plugins/mapset.ts",
-     124
+     124,
+     "import"
     ],
     [
      "src/immer.ts",
      "src/plugins/patches.ts",
-     123
+     123,
+     "import"
     ],
     [
      "src/immer.ts",
      "src/types/types-external.ts",
-     2
+     2,
+     "chain"
     ],
     [
      "src/immer.ts",
      "src/types/types-internal.ts",
-     25
+     25,
+     "chain"
     ],
     [
      "src/immer.ts",
      "src/utils/common.ts",
-     17
+     17,
+     "chain"
     ],
     [
      "src/immer.ts",
      "src/utils/env.ts",
-     22
+     22,
+     "chain"
     ],
     [
      "src/immer.ts",
      "src/utils/plugins.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/internal.ts",
      "src/core/current.ts",
-     11
+     11,
+     "import"
     ],
     [
      "src/internal.ts",
      "src/core/finalize.ts",
-     8
+     8,
+     "import"
     ],
     [
      "src/internal.ts",
      "src/core/immerClass.ts",
-     10
+     10,
+     "import"
     ],
     [
      "src/internal.ts",
      "src/core/proxy.ts",
-     9
+     9,
+     "import"
     ],
     [
      "src/internal.ts",
      "src/core/scope.ts",
-     7
+     7,
+     "import"
     ],
     [
      "src/internal.ts",
      "src/plugins/mapset.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/internal.ts",
      "src/plugins/patches.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/internal.ts",
      "src/types/types-external.ts",
-     3
+     3,
+     "import"
     ],
     [
      "src/internal.ts",
      "src/types/types-internal.ts",
-     4
+     4,
+     "import"
     ],
     [
      "src/internal.ts",
      "src/utils/common.ts",
-     5
+     5,
+     "import"
     ],
     [
      "src/internal.ts",
      "src/utils/env.ts",
-     1
+     1,
+     "import"
     ],
     [
      "src/internal.ts",
      "src/utils/errors.ts",
-     2
+     2,
+     "import"
     ],
     [
      "src/internal.ts",
      "src/utils/plugins.ts",
-     6
+     6,
+     "import"
     ],
     [
      "src/plugins/arrayMethods.ts",
      "src/core/finalize.ts",
-     7
+     7,
+     "chain"
     ],
     [
      "src/plugins/arrayMethods.ts",
      "src/core/immerClass.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/plugins/arrayMethods.ts",
      "src/core/proxy.ts",
-     5
+     5,
+     "chain"
     ],
     [
      "src/plugins/arrayMethods.ts",
      "src/core/scope.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/plugins/arrayMethods.ts",
      "src/immer.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/plugins/arrayMethods.ts",
      "src/internal.ts",
-     9
+     1,
+     "import"
     ],
     [
      "src/plugins/arrayMethods.ts",
      "src/types/types-external.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/plugins/arrayMethods.ts",
      "src/utils/common.ts",
-     3
+     3,
+     "chain"
     ],
     [
      "src/plugins/arrayMethods.ts",
      "src/utils/plugins.ts",
-     2
+     2,
+     "chain"
     ],
     [
      "src/plugins/mapset.ts",
      "src/core/finalize.ts",
-     20
+     20,
+     "chain"
     ],
     [
      "src/plugins/mapset.ts",
      "src/core/immerClass.ts",
-     12
+     12,
+     "chain"
     ],
     [
      "src/plugins/mapset.ts",
      "src/core/proxy.ts",
-     14
+     14,
+     "chain"
     ],
     [
      "src/plugins/mapset.ts",
      "src/core/scope.ts",
-     9
+     9,
+     "chain"
     ],
     [
      "src/plugins/mapset.ts",
      "src/internal.ts",
-     21
+     2,
+     "import"
     ],
     [
      "src/plugins/mapset.ts",
      "src/plugins/arrayMethods.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/plugins/mapset.ts",
      "src/plugins/patches.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/plugins/mapset.ts",
      "src/types/types-internal.ts",
-     3
+     3,
+     "chain"
     ],
     [
      "src/plugins/mapset.ts",
      "src/utils/common.ts",
-     10
+     10,
+     "chain"
     ],
     [
      "src/plugins/mapset.ts",
      "src/utils/env.ts",
-     8
+     8,
+     "chain"
     ],
     [
      "src/plugins/mapset.ts",
      "src/utils/errors.ts",
-     15
+     15,
+     "chain"
     ],
     [
      "src/plugins/mapset.ts",
      "src/utils/plugins.ts",
-     6
+     6,
+     "chain"
     ],
     [
      "src/plugins/patches.ts",
      "src/core/current.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/plugins/patches.ts",
      "src/core/immerClass.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/plugins/patches.ts",
      "src/core/proxy.ts",
-     6
+     6,
+     "chain"
     ],
     [
      "src/plugins/patches.ts",
      "src/core/scope.ts",
-     26
+     26,
+     "chain"
     ],
     [
      "src/plugins/patches.ts",
      "src/immer.ts",
-     1
+     1,
+     "import"
     ],
     [
      "src/plugins/patches.ts",
      "src/internal.ts",
-     33
+     2,
+     "import"
     ],
     [
      "src/plugins/patches.ts",
      "src/plugins/mapset.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/plugins/patches.ts",
      "src/types/types-external.ts",
-     4
+     4,
+     "chain"
     ],
     [
      "src/plugins/patches.ts",
      "src/types/types-internal.ts",
-     3
+     3,
+     "chain"
     ],
     [
      "src/plugins/patches.ts",
      "src/utils/common.ts",
-     10
+     10,
+     "chain"
     ],
     [
      "src/plugins/patches.ts",
      "src/utils/env.ts",
-     1
+     1,
+     "chain"
     ],
     [
      "src/plugins/patches.ts",
      "src/utils/errors.ts",
-     19
+     19,
+     "chain"
     ],
     [
      "src/plugins/patches.ts",
      "src/utils/plugins.ts",
-     5
+     5,
+     "chain"
     ],
     [
      "src/types/types-external.ts",
      "src/core/current.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/types/types-external.ts",
      "src/core/finalize.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/types/types-external.ts",
      "src/core/scope.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/types/types-external.ts",
      "src/internal.ts",
-     1
+     1,
+     "import"
     ],
     [
      "src/types/types-external.ts",
      "src/plugins/arrayMethods.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/types/types-external.ts",
      "src/plugins/mapset.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/types/types-external.ts",
      "src/types/types-internal.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/types/types-external.ts",
      "src/utils/env.ts",
-     1
+     1,
+     "chain"
     ],
     [
      "src/types/types-internal.ts",
      "src/core/finalize.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/types/types-internal.ts",
      "src/core/immerClass.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/types/types-internal.ts",
      "src/core/proxy.ts",
-     4
+     4,
+     "chain"
     ],
     [
      "src/types/types-internal.ts",
      "src/core/scope.ts",
-     3
+     3,
+     "chain"
     ],
     [
      "src/types/types-internal.ts",
      "src/immer.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/types/types-internal.ts",
      "src/internal.ts",
-     10
+     1,
+     "import"
     ],
     [
      "src/types/types-internal.ts",
      "src/plugins/arrayMethods.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/types/types-internal.ts",
      "src/types/types-external.ts",
-     8
+     8,
+     "chain"
     ],
     [
      "src/types/types-internal.ts",
      "src/utils/common.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/types/types-internal.ts",
      "src/utils/env.ts",
-     7
+     7,
+     "chain"
     ],
     [
      "src/types/types-internal.ts",
      "src/utils/errors.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/types/types-internal.ts",
      "src/utils/plugins.ts",
-     2
+     2,
+     "chain"
     ],
     [
      "src/utils/common.ts",
      "src/core/finalize.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/utils/common.ts",
      "src/core/immerClass.ts",
-     12
+     12,
+     "chain"
     ],
     [
      "src/utils/common.ts",
      "src/core/proxy.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/utils/common.ts",
      "src/core/scope.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/utils/common.ts",
      "src/immer.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/utils/common.ts",
      "src/internal.ts",
-     13
+     1,
+     "import"
     ],
     [
      "src/utils/common.ts",
      "src/plugins/arrayMethods.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/utils/common.ts",
      "src/plugins/mapset.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/utils/common.ts",
      "src/plugins/patches.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/utils/common.ts",
      "src/types/types-external.ts",
-     5
+     5,
+     "chain"
     ],
     [
      "src/utils/common.ts",
      "src/types/types-internal.ts",
-     4
+     4,
+     "chain"
     ],
     [
      "src/utils/common.ts",
      "src/utils/env.ts",
-     2
+     2,
+     "chain"
     ],
     [
      "src/utils/common.ts",
      "src/utils/errors.ts",
-     11
+     11,
+     "chain"
     ],
     [
      "src/utils/common.ts",
      "src/utils/plugins.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/utils/env.ts",
      "src/core/proxy.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/utils/env.ts",
      "src/core/scope.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/utils/env.ts",
      "src/immer.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/utils/env.ts",
      "src/internal.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/utils/env.ts",
      "src/plugins/arrayMethods.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/utils/env.ts",
      "src/plugins/mapset.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/utils/env.ts",
      "src/plugins/patches.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/utils/env.ts",
      "src/types/types-external.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/utils/env.ts",
      "src/utils/plugins.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/utils/errors.ts",
      "src/core/current.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/utils/errors.ts",
      "src/core/immerClass.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/utils/errors.ts",
      "src/core/proxy.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/utils/errors.ts",
      "src/core/scope.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/utils/errors.ts",
      "src/immer.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/utils/errors.ts",
      "src/internal.ts",
-     1
+     1,
+     "import"
     ],
     [
      "src/utils/errors.ts",
      "src/plugins/arrayMethods.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/utils/errors.ts",
      "src/plugins/mapset.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/utils/errors.ts",
      "src/types/types-external.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/utils/errors.ts",
      "src/utils/common.ts",
-     1
+     1,
+     "chain"
     ],
     [
      "src/utils/errors.ts",
      "src/utils/env.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/utils/plugins.ts",
      "src/core/current.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/utils/plugins.ts",
      "src/core/immerClass.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/utils/plugins.ts",
      "src/core/proxy.ts",
-     11
+     11,
+     "chain"
     ],
     [
      "src/utils/plugins.ts",
      "src/core/scope.ts",
-     10
+     10,
+     "chain"
     ],
     [
      "src/utils/plugins.ts",
      "src/immer.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/utils/plugins.ts",
      "src/internal.ts",
-     12
+     1,
+     "import"
     ],
     [
      "src/utils/plugins.ts",
      "src/plugins/arrayMethods.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/utils/plugins.ts",
      "src/types/types-external.ts",
-     3
+     3,
+     "chain"
     ],
     [
      "src/utils/plugins.ts",
      "src/types/types-internal.ts",
-     2
+     2,
+     "chain"
     ],
     [
      "src/utils/plugins.ts",
      "src/utils/common.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/utils/plugins.ts",
      "src/utils/env.ts",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/utils/plugins.ts",
      "src/utils/errors.ts",
-     9
+     9,
+     "chain"
     ]
    ]
   },
@@ -2451,62 +2933,74 @@
     [
      "src/requests/_types.py",
      "src/requests/status_codes.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/requests/adapters.py",
      "src/requests/__version__.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/requests/adapters.py",
      "src/requests/auth.py",
-     36
+     36,
+     "import"
     ],
     [
      "src/requests/api.py",
      "src/requests/certs.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/requests/auth.py",
      "src/requests/structures.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/requests/cookies.py",
      "src/requests/__init__.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/requests/cookies.py",
      "src/requests/__version__.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/requests/cookies.py",
      "src/requests/api.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/requests/exceptions.py",
      "src/requests/cookies.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/requests/help.py",
      "src/requests/sessions.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "src/requests/models.py",
      "src/requests/_types.py",
-     38
+     38,
+     "import"
     ],
     [
      "src/requests/utils.py",
      "src/requests/models.py",
-     76
+     76,
+     "import"
     ]
    ]
   },
@@ -2516,75 +3010,89 @@
     [
      "lib/sqlalchemy/__init__.py",
      "lib/sqlalchemy/dialects/mssql/__init__.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "lib/sqlalchemy/connectors/__init__.py",
      "lib/sqlalchemy/engine/_util_cy.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "lib/sqlalchemy/dialects/mysql/cymysql.py",
      "lib/sqlalchemy/util/typing.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "lib/sqlalchemy/dialects/mysql/pymysql.py",
      "lib/sqlalchemy/util/langhelpers.py",
-     62
+     62,
+     "import"
     ],
     [
      "lib/sqlalchemy/dialects/oracle/__init__.py",
      "lib/sqlalchemy/dialects/mysql/dml.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "lib/sqlalchemy/dialects/postgresql/dml.py",
      "lib/sqlalchemy/engine/_result_cy.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "lib/sqlalchemy/ext/horizontal_shard.py",
      "lib/sqlalchemy/pool/events.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "lib/sqlalchemy/ext/hybrid.py",
      "lib/sqlalchemy/orm/decl_base.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "lib/sqlalchemy/ext/indexable.py",
      "lib/sqlalchemy/dialects/oracle/vector.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "lib/sqlalchemy/orm/collections.py",
      "lib/sqlalchemy/engine/processors.py",
-     0
+     0,
+     "no edge"
     ],
     [
      "lib/sqlalchemy/orm/strategy_options.py",
      "lib/sqlalchemy/sql/visitors.py",
-     56
+     56,
+     "import"
     ],
     [
      "lib/sqlalchemy/util/_has_cython.py",
      "lib/sqlalchemy/util/_immutabledict_cy.py",
-     17
+     17,
+     "import"
     ]
    ]
   }
  },
  "readers": {
   "Pyrefly": "pyrefly 1.5.3",
-  "Python": "3.13.3",
+  "Python": "3.13.15",
   "Rust targets": [
    "x86_64-unknown-linux-gnu",
    "x86_64-pc-windows-msvc"
   ],
   "TypeScript": "6.0.3",
   "rust-analyzer": "rust-analyzer 1.100.0 (0ef1bc386 2026-11-09)",
-  "scip": "scip version v0.10.0"
+  "scip": "scip version v0.10.0",
+  "tree-sitter": "0.25.2",
+  "tree-sitter-rust": "0.24.0"
  }
 }
