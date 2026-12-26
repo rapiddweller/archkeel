@@ -267,27 +267,107 @@ fn a_body_after_a_delegate_call_still_holds_members() {
 }
 
 #[test]
-fn a_type_that_the_grammar_reads_as_an_expression_lends_no_member_to_the_file() {
+fn a_type_after_annotations_keeps_its_members_and_a_block_lends_none_to_the_file() {
     let source = "@A\n@K\ninterface T {\n fun i(): K = r\n}\ninterface C {\n}\nif (x) {\n fun s() {}\n class L\n}\n";
-    assert_eq!(reported(source), ["gap i", "protocol C", "gap s", "gap L"]);
+    assert_eq!(
+        reported(source),
+        [
+            "protocol T",
+            "method T.i",
+            "protocol C",
+            "gap if (x) {\n fun s() {}\n class L\n}"
+        ]
+    );
+}
+
+#[test]
+fn a_function_with_context_parameters_keeps_its_owner() {
+    // Reduced from valid code that an earlier grammar refused.
+    let source = "internal object EmptyIntersectionTypeChecker {\n    context(c: TypeSystemInferenceExtensionContext)\n    fun computeEmptyIntersectionEmptiness(): EmptyIntersectionTypeInfo? {\n        for (i in types.indices) {\n            for (j in i + 1 until types.size) {\n                if (typeInfo.kind.isDefinitelyEmpty) {}\n            }\n        }\n    }\n    private fun computeByHavingCommonSubtype(): EmptyIntersectionTypeInfo? {\n            if (type.typeConstructor is IntersectionTypeConstructorMarker) {}\n    }\n}\n";
+    assert_eq!(
+        reported(source),
+        [
+            "class EmptyIntersectionTypeChecker",
+            "method EmptyIntersectionTypeChecker.computeEmptyIntersectionEmptiness",
+            "method EmptyIntersectionTypeChecker.computeByHavingCommonSubtype",
+        ]
+    );
 }
 
 #[test]
 fn an_identifier_after_a_parser_error_is_no_name() {
-    // Reduced from valid code. Another indentation can hide the case.
-    let source = "internal object EmptyIntersectionTypeChecker {\n    context(c: TypeSystemInferenceExtensionContext)\n    fun computeEmptyIntersectionEmptiness(): EmptyIntersectionTypeInfo? {\n        for (i in types.indices) {\n            for (j in i + 1 until types.size) {\n                if (typeInfo.kind.isDefinitelyEmpty) {}\n            }\n        }\n    }\n    private fun computeByHavingCommonSubtype(): EmptyIntersectionTypeInfo? {\n            if (type.typeConstructor is IntersectionTypeConstructorMarker) {}\n    }\n}\n";
-    // The functions lose their owner here: a known limit of the grammar (AD-4465).
+    let source = "class % A {\n fun m() {}\n}\nfun f() {}\n";
     assert_eq!(
         reported(source),
-        [
-            "gap internal object EmptyIntersectionTypeChecker {\n    context",
-            "gap EmptyIntersectionTypeChecker {",
-            "gap (c: TypeSystemInferenceExtensionContext)",
-            "function computeEmptyIntersectionEmptiness",
-            "function computeByHavingCommonSubtype",
-            "gap }\n",
-        ]
+        ["gap class % A {\n fun m() {}\n}", "gap %", "function f"]
     );
+}
+
+#[test]
+fn a_damaged_file_does_not_stop_the_scan() {
+    // An earlier grammar doubled its time with each repeated line.
+    let source = format!(
+        "\"\"{{e\nd{{}}\n\\f(\"a\")\n{}",
+        "val a = B<C>()\n".repeat(20)
+    );
+    assert!(reported(&source).iter().any(|item| item.starts_with("gap")));
+}
+
+#[test]
+fn a_line_break_before_a_lambda_arrow_gives_a_gap_and_no_lost_definition() {
+    // Valid Kotlin: a known limit of the grammar (AD-4450).
+    let source = "fun f() = m.map { k\n  ->\n  k.b()\n}\nfun g() {}\n";
+    assert_eq!(reported(source), ["function f", "gap k", "function g"]);
+}
+
+#[test]
+fn a_declaration_that_the_grammar_reads_as_an_expression_gives_a_gap_and_no_call(
+) -> Result<(), Failure> {
+    // Valid Kotlin: a known limit of the grammar (AD-4450).
+    let tail = "class Raw(val c: Int) : Response {\n fun last() = c()\n}\nfun end() {}\n";
+    for (misread, rest) in [
+        // https://github.com/fwcd/tree-sitter-kotlin/issues/342
+        ("public sealed interface Response {\n public companion object {\n  public fun of(): Response = Raw(1)\n }\n}", ""),
+        ("internal enum class E { A; public companion object { } }", ""),
+        // https://github.com/fwcd/tree-sitter-kotlin/issues/343
+        ("internal val B.p", "\n get() = 1"),
+    ] {
+        let annotation = "@Ann(1)\n";
+        let source = format!("{annotation}{misread}{rest}\n{tail}");
+        let gap = format!("gap {misread}");
+        assert_eq!(
+            reported(&source),
+            [&gap, "class Raw", "gap c", "method Raw.last", "function end"]
+        );
+        assert_eq!(calls(&source, &collect(&source)?), [("Ann", "Ann(1)"), ("c", "c()")]);
+    }
+    Ok(())
+}
+
+#[test]
+fn only_a_declaration_is_no_gap_at_the_top_level() -> Result<(), Failure> {
+    let allowed = "#!/usr/bin/env kotlin\n@file:A\npackage p\nimport q.R\n// c\n/* c */\n/** c */\n@B class C\n\
+        object O\nfun f() {}\ntypealias T = C\nval C.g: Int\n get() = 1\nvar C.h\n get() = 1\n set(v) {}\n";
+    let sites = collect(allowed)?;
+    assert!(
+        !sites.iter().any(|site| site.syntax == Syntax::Gap),
+        "{sites:?}"
+    );
+    for statement in [
+        "a",
+        "a b c",
+        "f(x())",
+        "-a",
+        "a < b",
+        "a = f()",
+        "for (i in f()) {}",
+    ] {
+        let source = format!("class C\n{statement}\nclass D\n");
+        let gap = format!("gap {statement}");
+        assert_eq!(reported(&source), ["class C", &gap, "class D"]);
+        assert_eq!(calls(&source, &collect(&source)?), []);
+    }
+    Ok(())
 }
 
 #[test]
