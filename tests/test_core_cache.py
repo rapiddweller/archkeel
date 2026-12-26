@@ -36,7 +36,7 @@ def _fake_cargo(tmp_path: Path, succeed: bool = True) -> dict[str, str]:
 
 
 def _packaged_resolver(tmp_path: Path) -> None:
-    """The Pyrefly executable that `make core` expects beside the core; these tests do not run it."""
+    """The Pyrefly executable that `make core` expects beside the core. No test here runs it."""
     resolver = tmp_path / "src/engine/target/release/pyrefly"
     resolver.parent.mkdir(parents=True, exist_ok=True)
     resolver.write_text("#!/bin/sh\nexit 1\n")
