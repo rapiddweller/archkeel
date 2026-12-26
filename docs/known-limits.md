@@ -1124,6 +1124,13 @@ That run produces no verdict. It must become a typed refusal instead of an abort
 These remain open in #1111. The target is a 300 MiB peak RSS line plus a stated RSS/input factor.
 The selected 300 MiB regression probes do not prove this target for every accepted input.
 
+On Linux arm64 with four CPUs, three cold first-caller sessions for ArchKeel commit
+`710deddb6` (5,055 tracked files) passed with a 4.0 GB cgroup memory limit and no swap.
+Three sessions at 3.5 GB failed, each with two cgroup OOM kills. Two reported core exit -9;
+one lost the MCP connection. The core was built from `f0e4ade1ee`. The cgroup peak includes
+the client, server, core and charged file cache. These limits are not a general minimum.
+An exit -9 alone does not establish that memory caused the stop ([#3040](https://github.com/rapiddweller/archkeel/issues/3040)).
+
 ## The native Python collector
 
 The native Python collector (not yet the default) cannot read the target of a dangling `*.py`
