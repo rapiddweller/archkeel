@@ -78,7 +78,7 @@ NO_CORE = (
     f"with {NOTICES} next to it. "
     f"Platform wheels exist for {SUPPORTED}."
 )
-
+NO_WINDOWS = "ArchKeel 5.0 has no Windows build. Use WSL, or install `archkeel==4.0.1`."
 
 ASSETS = Path("src/archkeel/cli/assets")
 # A file that only a finished `npm ci` leaves: an interrupted install leaves `node_modules` alone.
@@ -87,14 +87,6 @@ INSTALLED = {
     Path("src/studio"): Path("node_modules/json-schema-to-typescript/package.json"),
     Path("tools/browser-runtime"): Path("node_modules/typescript/lib/typescript.js"),
 }
-
-
-def refuse_windows() -> None:
-    """Stop a build on Windows: 5.0 has no Windows wheel. The code for it stays for 5.1."""
-    if sys.platform == "win32":
-        raise ValueError(
-            "ArchKeel 5.0 has no Windows build. Use WSL, or install `archkeel==4.0.1`."
-        )
 
 
 def _wheel_platform(platform: str) -> str | None:
@@ -484,7 +476,8 @@ def get_build_hook() -> type:
             if version != "editable":
                 request = os.environ.get(REQUEST, "")
                 try:
-                    refuse_windows()
+                    if sys.platform == "win32":  # The Windows code stays for 5.1.
+                        raise ValueError(NO_WINDOWS)
                     if request:
                         ensure_studio_assets(Path(self.root))
                     bundle(Path(self.root), self.metadata.version, request, build_data)
