@@ -388,6 +388,10 @@ fn class<'d>(entity: &mut Entity, data: &'d ClassData) -> Detail<'d> {
     if data.frozen_object == Some(true) {
         entity.modifiers.push(ModifierKind::Frozen);
     }
+    // A replaced class proves neither its kind nor its members.
+    entity.member_binding_static = data
+        .source_member_owner_static
+        .filter(|_| !data.source_binding_unique);
     (&data.visibility_detail, data.definition_contexts.as_ref())
 }
 

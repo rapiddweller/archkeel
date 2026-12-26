@@ -238,7 +238,7 @@ pub(super) fn check_relation_common<'a>(
             "the collector did not read the whole signature"
         }
         SignatureRelation::Matched(entity) if entity.member_binding_static == Some(false) => {
-            "the method binding can change"
+            "another binding can replace the definition"
         }
         SignatureRelation::Matched(entity) => return Some(entity),
     };

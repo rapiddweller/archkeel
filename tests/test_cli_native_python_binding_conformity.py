@@ -169,3 +169,33 @@ def test_a_written_class_without_a_proven_binding_is_unknown(
     response = json.loads(command(release_core, root, "--no-init", "--json").stdout)
     assert response["outcome"] == "verdict", response
     assert response["frame"]["rules"]["SIG"][1] == expected, response
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        (COUNT, "PASS"),
+        ("from enum import Enum\nclass Counter(Enum):\n    A = 1\n", "FAIL"),
+        (
+            "from enum import Enum, EnumMeta\nclass Meta(EnumMeta): pass\n"
+            "class Counter(Enum, metaclass=Meta):\n    A = 1\n",
+            "UNKNOWN",
+        ),
+        (IF + indent(COUNT, "    "), "UNKNOWN"),
+        (COUNT + "Counter = 0\n", "UNKNOWN"),
+    ],
+    ids=["plain", "enum", "enum-with-metaclass", "if", "rebound-to-value"],
+)
+def test_a_record_kind_needs_a_proven_class(
+    tmp_path: Path, release_core: Path, source: str, expected: str
+) -> None:
+    record = {"kind": "record", "name": "Counter", "binding": "app.lib:Counter", "projection": []}
+    root = project(
+        tmp_path,
+        "python",
+        {"src/app/__init__.py": "", "src/app/lib/__init__.py": source},
+        rules=[rule("SIG", "signature_conformity")],
+        nodes={"src/app/lib": node("lib", types=[record])},
+    )
+    response = json.loads(command(release_core, root, "--no-init", "--json").stdout)
+    assert response["frame"]["rules"]["SIG"][1] == expected, response

@@ -274,11 +274,12 @@ impl<'m> Writer<'m, '_> {
             members::attributes(&mut self.scan, node, &bound, class_kind, self.postponed)?;
         let test_class =
             self.tests.is_some() && owner.is_none() && pytest::test_class(node, &bound);
-        // Another statement that binds the name can replace the class and its members (#3207).
-        let unique = reading
-            .enclosing
-            .unwrap_or(self.bound)
-            .sole(name, node.start());
+        // A second binder or an unproven keyword can bind the name to another object (#3207).
+        let unique = (kind_known || node.keywords().is_empty())
+            && reading
+                .enclosing
+                .unwrap_or(self.bound)
+                .sole(name, node.start());
         let stores = self.stores.filter(|_| unique);
         let stable_owner = stores.is_some_and(|stores| {
             stores.stable_owner(name)

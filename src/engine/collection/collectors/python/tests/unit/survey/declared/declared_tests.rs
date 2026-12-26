@@ -62,7 +62,8 @@ fn a_class_with_type_parameters_keeps_its_written_members() {
 #[test]
 fn each_written_class_has_a_record_and_only_a_sole_binder_is_unique() {
     let cases = [
-        ("class A(metaclass=M): pass\n", vec![true]),
+        ("class A: pass\n", vec![true]),
+        ("class A(metaclass=M): pass\n", vec![false]),
         ("if x:\n    class A: pass\n", vec![false]),
         (
             "if x:\n    class A: pass\nelse:\n    class A: pass\n",
