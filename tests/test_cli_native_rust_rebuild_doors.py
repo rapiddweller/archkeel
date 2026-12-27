@@ -14,37 +14,37 @@ pytestmark = needs_rustc_dev
 
 
 @pytest.mark.parametrize(
-    ("source", "expected", "denied", "allow_build", "limit_members"),
+    ("source", "expected", "denied", "allow_build", "grant"),
     [
-        ("pub fn run() { let _ = base_crate::Choice::First; }", "PASS", None, True, True),
-        ("pub fn run() { let _ = base_crate::Choice::Second; }", "FAIL", "Second", True, True),
+        ("pub fn run() { let _ = base_crate::Choice::First; }", "PASS", None, True, "list"),
+        ("pub fn run() { let _ = base_crate::Choice::Second; }", "FAIL", "Second", True, "list"),
         (
             "use base_crate::Choice as Alias;\npub fn run() { let _ = Alias::Second; }",
             "FAIL",
             "Second",
             True,
-            True,
+            "list",
         ),
         (
             "type Alias = base_crate::Choice;\npub fn run() { let _ = Alias::Second; }",
             "FAIL",
             "Second",
             True,
-            True,
+            "list",
         ),
         (
             "use base_crate::Choice::*;\npub fn run() { let _ = Second; }",
             "FAIL",
             "Second",
             True,
-            True,
+            "list",
         ),
         (
             "use base_crate::Choice::*;\npub fn run() { let _ = First; }",
             "PASS",
             None,
             True,
-            True,
+            "list",
         ),
         (
             "use base_crate::Choice;\npub fn run(v: Choice) -> bool {\n"
@@ -52,10 +52,11 @@ pytestmark = needs_rustc_dev
             "FAIL",
             "Second",
             True,
-            True,
+            "list",
         ),
-        ("pub fn run() { let _ = base_crate::Choice::First; }", "UNKNOWN", None, False, True),
-        ("pub fn run() { let _ = base_crate::Choice::Second; }", "PASS", None, True, False),
+        ("pub fn run() { let _ = base_crate::Choice::First; }", "UNKNOWN", None, False, "list"),
+        ("pub fn run() { let _ = base_crate::Choice::Second; }", "PASS", None, True, "port"),
+        ("pub fn run() { let _ = base_crate::Choice::Second; }", "PASS", None, True, "transport"),
     ],
     ids=[
         "listed",
@@ -67,6 +68,7 @@ pytestmark = needs_rustc_dev
         "pattern",
         "no-facts",
         "no-list",
+        "transport",
     ],
 )
 def test_enum_variant_grants(
@@ -77,7 +79,7 @@ def test_enum_variant_grants(
     expected: str,
     denied: str | None,
     allow_build: bool,
-    limit_members: bool,
+    grant: str,
 ) -> None:
     use_worker_facts_cache(tmp_path, monkeypatch)
     base = component("base", "base_crate")
@@ -91,13 +93,24 @@ def test_enum_variant_grants(
         }
     ]
     app = component("app", "app", ("base",))
-    if limit_members:
+    if grant == "list":
         app["requires"][0]["uses"] = [{"type": "Choice", "members": ["First"]}]
+    if grant == "transport":
+        app["requires"][0]["types"] = ["Choice"]
     root = repository(
         tmp_path,
         release_core,
         {
-            "crates/base/src/lib.rs": "pub enum Choice { First, Second }\n",
+            "crates/base/src/lib.rs": (
+                "pub enum Choice { First, Second }\n"
+                "macro_rules! example { ($member:ident) => {\n"
+                "    impl Choice { pub fn sample() -> Self { Self::$member } }\n"
+                "} }\n"
+                "example!(Second);\n"
+                "mod sibling {\n"
+                "    pub fn use_value() { use crate::Choice as Local; let _ = Local::Second; }\n"
+                "}\n"
+            ),
             "crates/app/src/lib.rs": source + "\n",
         },
         components=(base, app),
