@@ -6,13 +6,17 @@
 from __future__ import annotations
 
 import os
+import sqlite3
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor, wait
 from pathlib import Path
+from threading import Event
 
 import pytest
 
+from archkeel.explorer.snapshot import store
 from archkeel.explorer.snapshot.store import _lease
 from tests.conftest import build_native_copy
 
@@ -199,3 +203,34 @@ def test_rust_unlocked_eviction_deletes_oldest_unleased_store(
     assert not store_a.exists(), "Unlocked eviction must delete oldest store first"
     assert store_b.exists(), "Newer unleased store must stay when oldest satisfies budget"
     assert store_c.exists()
+
+
+def test_a_reader_waits_until_a_publication_releases_the_lease(tmp_path: Path) -> None:
+    snapshot = tmp_path / "store.sqlite3"
+    started = Event()
+
+    def read() -> bool:
+        started.set()
+        with store.snapshot_lease(snapshot):
+            return True
+
+    with ThreadPoolExecutor(1) as pool:
+        with store._lock(_lease(snapshot), exclusive=True):
+            reader = pool.submit(read)
+            assert started.wait(10)
+            # Without a wait, the reader is refused in this time.
+            assert not wait([reader], timeout=0.3).done
+        assert reader.result(timeout=10)
+
+
+def test_a_reader_never_reads_without_a_lease(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(store, "_READER_TIMEOUT_SECONDS", 0.1)
+    snapshot = tmp_path / "store.sqlite3"
+    snapshot.write_bytes(b"a reader that opens this file reports another error")
+    with store._lock(_lease(snapshot), exclusive=True):
+        with pytest.raises(sqlite3.OperationalError) as busy:
+            with store.open_snapshot(snapshot):
+                pytest.fail("the reader opened the store without a lease")
+        assert busy.value.sqlite_errorcode == sqlite3.SQLITE_BUSY
