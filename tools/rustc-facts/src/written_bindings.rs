@@ -178,7 +178,7 @@ impl<'tcx> Written<'_, 'tcx> {
     }
 }
 
-impl Written<'_, '_> {
+impl<'tcx> Written<'_, 'tcx> {
     pub(super) fn reexport_origin(&mut self, provider: DefId, name: Symbol, def: DefId) -> String {
         if self.tcx.def_kind(def) == DefKind::Mod || !crate::body::inside(self.state, self.tcx, def)
         {
@@ -351,7 +351,7 @@ impl Written<'_, '_> {
             .find_map(|scope| self.enum_routes.get(&(scope, name, enumeration)).copied())
     }
 
-    fn enum_scopes(&self, at: HirId) -> impl Iterator<Item = HirId> + '_ {
+    fn enum_scopes(&self, at: HirId) -> impl Iterator<Item = HirId> + use<'tcx> {
         let module = module_of(self.tcx, at.owner.def_id.to_def_id()).expect_local();
         let module = self.tcx.local_def_id_to_hir_id(module);
         self.tcx
