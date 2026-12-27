@@ -195,6 +195,8 @@ const shape = {
   ],
 };
 const callable = { ...item, kind: "function", returns_shape: shape };
+const tuple = { shape: "collection", text: "tuple[int, int]", family: "tuple", name: "tuple",
+  args: [integer, integer], open_end: false };
 assert.deepEqual((await accepts(mapPage, {
   ...map, items: [{ ...classifier, parent: "system" }], total: 1,
 })).items, [{ ...classifier, parent: "system" }]);
@@ -221,6 +223,7 @@ assert.deepEqual((await accepts(searchPage, {
   ...search, items: [{ ...classifier, visibility_detail: { ...visibility, spelling: null } }],
 })).items[0].visibility_detail, { ...visibility, spelling: null });
 for (const returns_shape of [
+  tuple,
   { shape: "unannotated" },
   { shape: "dynamic", text: "Any", name: "Any" },
   { shape: "literal", text: "Literal[1]", plain: true },
@@ -242,6 +245,7 @@ for (const fields of [
   { class_kind: null },
   { enum_members: ["Ready", 1] },
   { returns_shape: null },
+  { returns_shape: { ...tuple, family: "unknown" } },
   { returns_shape: { shape: "unknown" } },
   { returns_shape: { ...shape, arms: [{ shape: "unknown" }] } },
   { returns_shape: { shape: "literal", text: "Literal[1]", plain: "true" } },
