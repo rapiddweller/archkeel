@@ -243,7 +243,7 @@
       "uses": [
         {
           "type": "AnalysisCapabilities",
-          "members": ["layout", "cycle_scope", "namespaces", "symbol_facts", "public_symbols", "signatures_need_public_types", "symbol_sites", "written_sites_required", "several_builtin_forms", "construct_defaults", "namespace_uses", "import_call_names_namespace", "explicit_item_route_end", "pair_gap_drop", "target_marks", "static_facade_reexports", "language_name", "display_name", "ecosystem"]
+          "members": ["layout", "cycle_scope", "namespaces", "symbol_facts", "public_symbols", "signatures_need_public_types", "symbol_sites", "written_sites_required", "several_builtin_forms", "construct_defaults", "namespace_uses", "import_call_names_namespace", "explicit_item_route_end", "pair_gap_drop", "target_marks", "static_facade_reexports", "same_profile", "library", "symbol_gap", "read_gap", "site_gap"]
         },
         {
           "type": "ConstructCapability",
@@ -357,8 +357,7 @@
         },
         {
           "type": "Runtime",
-          "projection": true,
-          "members": ["carries_scope_proof"]
+          "members": ["name", "required", "requirement_state", "version", "target_source", "target_description", "carries_scope_proof"]
         },
         {
           "type": "Validation",
@@ -481,7 +480,7 @@
       "uses": [
         {
           "type": "Ecosystem",
-          "members": ["Cargo", "PyPI", "Npm", "Pub", "Maven", "Standard", "of", "family"]
+          "members": ["Cargo", "PyPI", "Npm", "Pub", "Maven", "Standard", "of"]
         }
       ]
     },
@@ -1556,8 +1555,13 @@
       "methods": [
         {"name": "module_for_path"},
         {"name": "language_name"},
-        {"name": "display_name"},
-        {"name": "ecosystem"}
+        {"name": "same_profile"},
+        {"name": "library"},
+        {"name": "signature_gap"},
+        {"name": "member_gap"},
+        {"name": "symbol_gap"},
+        {"name": "read_gap"},
+        {"name": "site_gap"}
       ],
       "fields": [
         {"name": "layout", "type": "Layout"},
@@ -3552,7 +3556,7 @@
       "binding": "native.archkeel_facts.envelope:Facts",
       "methods": [
         {
-          "name": "profile_name"
+          "name": "own_adapter"
         },
         {
           "name": "analysis_capabilities"
@@ -4956,9 +4960,27 @@
           "name": "of"
         },
         {
-          "name": "family"
+          "name": "library"
         }
       ]
+    },
+    {
+      "kind": "opaque",
+      "name": "Library",
+      "binding": "native.archkeel_facts.language:Library",
+      "methods": [{"name": "standard"}, {"name": "registry"}, {"name": "ecosystem"}]
+    },
+    {
+      "kind": "opaque",
+      "name": "NameUse",
+      "binding": "native.archkeel_facts.language:NameUse",
+      "methods": [{"name": "new"}]
+    },
+    {
+      "kind": "opaque",
+      "name": "UnnamedEcosystem",
+      "binding": "native.archkeel_facts.language:UnnamedEcosystem",
+      "methods": [{"name": "new"}]
     },
     {
       "kind": "enumeration",
@@ -4966,6 +4988,7 @@
       "binding": "native.archkeel_facts.language:Language",
       "values": ["Python", "Dart", "TypeScript", "Rust", "Java", "Kotlin"],
       "methods": [
+        {"name": "parse"},
         {
           "name": "all"
         },
@@ -5391,6 +5414,8 @@
       "binding": "native.archkeel_facts.envelope:Profile",
       "values": ["Python", "Dart", "TypeScript", "Rust", "Java", "Kotlin"],
       "methods": [
+        {"name": "parse"},
+        {"name": "analysis_capabilities"},
         {
           "name": "as_str"
         },
@@ -6034,7 +6059,14 @@
       "kind": "record",
       "name": "Runtime",
       "binding": "native.archkeel_facts.envelope:Runtime",
-      "projection": ["RequirementState", "TargetSource"],
+      "fields": [
+        {"name": "name", "type": "text"},
+        {"name": "required", "type": {"optional": "text"}},
+        {"name": "requirement_state", "type": "RequirementState"},
+        {"name": "version", "type": "text"},
+        {"name": "target_source", "type": {"optional": "TargetSource"}},
+        {"name": "target_description", "type": {"optional": "text"}}
+      ],
       "methods": [
         {
           "name": "carries_scope_proof"

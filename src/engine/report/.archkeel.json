@@ -482,12 +482,12 @@
         "AliasOperand",
         "CommonData",
         "EntryPoints",
-        "Ecosystem",
         "GapKind",
         "OperationAnchor",
         "Part"
       ],
       "uses": [
+        {"type": "Library", "members": ["ecosystem"]},
         {"type": "Kind", "members": ["as_str"]},
         {
           "type": "ValueData",
