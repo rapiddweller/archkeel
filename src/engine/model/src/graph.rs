@@ -280,7 +280,16 @@ impl Graph {
         self.names
             .declared
             .iter()
-            .any(|(module, name)| name == symbol && target.matches(module))
+            .any(|(module, names)| names.contains_key(symbol) && target.matches(module))
+    }
+
+    /// The observed module-level visibility. Conflicting declarations give unknown visibility.
+    pub fn declaration_visibility(
+        &self,
+        module: &str,
+        name: &str,
+    ) -> Option<archkeel_contract::VisibilityKind> {
+        self.names.declared.get(module)?.get(name).copied()
     }
 
     /// The edges of one level, in the order of their (source, target) pairs.
@@ -321,7 +330,7 @@ impl Graph {
     pub(crate) fn symbols(&self) -> Result<&crate::symbols::Symbols, MissingSymbols<'_>> {
         let analysis = &self.observed.analysis;
         if !analysis.symbol_facts {
-            return Err(MissingSymbols::NotCollected(analysis.language));
+            return Err(MissingSymbols::NotCollected(self.language()));
         }
         usable(self.symbols.as_ref())
     }
@@ -335,7 +344,7 @@ impl Graph {
     /// The language name of the collector that read the modules, as the collector states it
     /// (AD-494). The model compares no name and maps none.
     pub fn language(&self) -> &'static str {
-        self.observed.analysis.language.as_str()
+        self.observed.analysis.language_name()
     }
 
     /// True only when Admission validated the output of a linked evidence producer.

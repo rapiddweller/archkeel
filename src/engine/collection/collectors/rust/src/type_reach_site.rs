@@ -179,6 +179,7 @@ pub(super) fn observe(
         sources: vec![archkeel_facts::ids::ModuleName::new(module)],
     });
     data.runtime_hazard = true;
+    data.dispatch = true;
     data.runtime_site_kind = Some(RuntimeSiteKind::RustDispatch);
     data.runtime_site = Some(site.clone());
     let (id, gap) =

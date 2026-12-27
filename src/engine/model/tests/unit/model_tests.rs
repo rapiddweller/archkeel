@@ -41,6 +41,7 @@ fn each_contract_reads_the_same_load_with_its_own_premise() -> Result<(), &'stat
             path: "boot.js".to_owned(),
             outside_writes: vec![PageWrite {
                 id: id.clone(),
+                window_kind: Some(archkeel_facts::data::RuntimeSiteKind::DynamicImport),
                 line: 2,
                 site: RuntimeSite::exact("boot.js", "", anchor, write),
             }],
@@ -84,6 +85,10 @@ fn each_contract_reads_the_same_load_with_its_own_premise() -> Result<(), &'stat
     let with = read(&contract, Some("P-PAGES"))?;
     assert!(with.page_load_gaps().is_empty());
     let window = with.window(&id).unwrap();
+    assert_eq!(
+        window.window_kind,
+        Some(archkeel_facts::data::RuntimeSiteKind::DynamicImport)
+    );
     assert_eq!(window.line, Some(2));
     assert_eq!(window.origin, crate::WindowOrigin::PageWrite { id });
     assert_eq!(
@@ -148,6 +153,7 @@ fn file(module: &str, package: &str, path: &str) -> FileFact {
         package: PackageName::new(package),
         all_exports: Vec::new(),
         all_literal: false,
+        publication: None,
         compatibility_logic_free: false,
         stable_bindings: Vec::new(),
         blank: false,

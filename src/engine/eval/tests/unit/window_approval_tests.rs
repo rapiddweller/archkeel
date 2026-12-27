@@ -307,6 +307,7 @@ fn a_review_applies_to_the_complete_class_or_to_none_of_it() -> Result<(), Strin
         let mut found = WindowApprovals::default();
         found.match_class(
             "io",
+            entry.window_kind,
             Group {
                 entries: vec![&entry],
                 members,
@@ -388,7 +389,7 @@ fn exclusions_stay_open_and_both_transitions_invalidate_the_review() {
             group.observe(b.clone(), id, copies > 1);
         }
         let mut found = WindowApprovals::default();
-        found.match_class("io", group, true, Some(reviews));
+        found.match_class("io", entry.window_kind, group, true, Some(reviews));
         found
     };
     let approved = run(&mixed, &second, 2);

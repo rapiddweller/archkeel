@@ -306,7 +306,7 @@ pub(crate) struct Names {
     /// record of the reply: a macro body and an unresolved import too (AD-668).
     renamed: HashSet<String>,
     /// The module and name of each module-level symbol (AD-1048).
-    pub(crate) declared: HashSet<(String, String)>,
+    pub(crate) declared: HashMap<String, HashMap<String, archkeel_contract::VisibilityKind>>,
 }
 
 impl Names {

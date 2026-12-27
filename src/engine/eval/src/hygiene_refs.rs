@@ -255,9 +255,8 @@ pub(crate) fn namespace(
         .collect()
 }
 
-/// The `public` and `planned` entries that another component owns or that name an underscore
-/// name (`reference.public_owner`, `reference.public_underscore`).
-pub(crate) fn public(components: &[Component]) -> Vec<Finding> {
+/// Public and planned entries that another component owns or the collector marks private.
+pub(crate) fn public(components: &[Component], model: Option<&Model>) -> Vec<Finding> {
     let mut found = Vec::new();
     for (index, component) in components.iter().enumerate() {
         let lists = [
@@ -267,7 +266,8 @@ pub(crate) fn public(components: &[Component]) -> Vec<Finding> {
         for (field, entries) in lists {
             for (item, entry) in entries.iter().flatten().enumerate() {
                 let pointer = format!("/components/{index}/{field}/{item}");
-                found.extend(entry_findings(components, index, pointer, entry.as_text()));
+                let entry = entry.as_text();
+                found.extend(entry_findings(components, index, pointer, entry, model));
             }
         }
     }
@@ -280,6 +280,7 @@ fn entry_findings(
     index: usize,
     pointer: String,
     entry: &str,
+    model: Option<&Model>,
 ) -> Vec<Finding> {
     let (module, name) = entry.split_once(':').unwrap_or((entry, ""));
     let mut owners = components
@@ -297,8 +298,11 @@ fn entry_findings(
             claim,
         ));
     }
-    if name.starts_with('_') {
-        let claim = "Underscore names are never public.".to_owned();
+    if model.is_some_and(|model| {
+        model.graph().declaration_visibility(module, name)
+            == Some(archkeel_contract::VisibilityKind::Private)
+    }) {
+        let claim = "The collector reports a private declaration for this public entry.".to_owned();
         found.push((
             GapKind::ReferencePublicUnderscore,
             pointer,

@@ -143,11 +143,6 @@ impl Observed {
     }
 }
 
-/// The resolution feature after which the reference engine reads symbol-level selectors of one
-/// profile (`evaluate_source`: `dependency_symbols=True`). The core does not know the profile,
-/// so a reply with it leaves such a selector undecided.
-const SYMBOL_FEATURE: ResolutionFeature = ResolutionFeature::ScriptGlobals;
-
 /// How the collector runtime holds against its declared requirement.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Runtime {
@@ -291,13 +286,11 @@ pub(crate) fn observed(
             .gaps
             .iter()
             .filter(|gap| {
-                matches!(
-                    data_of(gap.payload())
-                        .trojan_horse
-                        .as_ref()
-                        .and_then(|site| site.form),
-                    Some(TrojanHorseForm::Loader | TrojanHorseForm::DunderImport)
-                )
+                data_of(gap.payload())
+                    .trojan_horse
+                    .as_ref()
+                    .and_then(|site| site.form)
+                    .is_some_and(TrojanHorseForm::is_loader)
             })
             .map(|gap| gap.fact_id().as_str().to_owned())
             .collect(),
@@ -313,7 +306,8 @@ pub(crate) fn observed(
             .capabilities
             .resolution_features
             .iter()
-            .any(|feature| ResolutionFeature::parse(feature) == Some(SYMBOL_FEATURE)),
+            .filter_map(|feature| ResolutionFeature::parse(feature))
+            .any(ResolutionFeature::writes_import_symbols),
         inventory_complete: inventory_complete(facts),
         scope_states: facts.coverage.scope_states,
         analysis,

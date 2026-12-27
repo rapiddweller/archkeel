@@ -73,8 +73,8 @@ pub(crate) fn nature(gap: &Record<GapFact>, class: Class, observed: &HashSet<&st
         }
         (GapFact::CollectionGap(_), Class::Effect) => {
             data.runtime_hazard
-                && data.runtime_site_kind
-                    == Some(archkeel_facts::data::RuntimeSiteKind::RustDispatch)
+                && data.dispatch
+                && data.runtime_site_kind.is_some()
                 && data.runtime_site.is_some()
                 && gap.evidence_ids.len() == 1
                 && data.source_module.is_none()
@@ -138,9 +138,7 @@ fn class(gap: &GapFact, known_modules: &HashSet<&str>) -> Class {
             if !matches!(gap, GapFact::SourceResolutionGap(_))
                 || data.resolution_dimension != Some(ResolutionDimension::Imports)
                 || (data.runtime_hazard
-                    && (data.runtime_site.is_none()
-                        || data.runtime_site_kind
-                            != Some(archkeel_facts::data::RuntimeSiteKind::TypescriptRuntime)))
+                    && (data.runtime_site.is_none() || data.runtime_site_kind.is_none()))
                 || data.window_inventory_incomplete
             {
                 return Class::Whole;

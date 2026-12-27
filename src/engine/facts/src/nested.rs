@@ -365,6 +365,16 @@ pub struct VisibilityDetail {
     pub spelling: String,
 }
 
+impl VisibilityDetail {
+    /// Protocol 15 marks an unread name or visibility with this basis (AD-718).
+    pub const UNREAD_NAME: &str = "macro_call";
+
+    /// A placeholder identifies the site but cannot prove a declaration by name.
+    pub fn name_read(&self) -> bool {
+        self.basis != Self::UNREAD_NAME
+    }
+}
+
 /// The proof that supports a call binding.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]

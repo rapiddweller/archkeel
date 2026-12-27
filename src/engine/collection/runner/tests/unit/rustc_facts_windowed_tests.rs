@@ -47,6 +47,7 @@ fn window(file: &str, line: u64, col: u64) -> IndirectCall {
         kinds: BTreeSet::from([IndirectKind::FnPointer]),
         operations: BTreeSet::new(),
         witness: Some("verified".to_owned()),
+        window_kind: Some(archkeel_facts::data::RuntimeSiteKind::RustDispatch),
         runtime_site: RuntimeSite::exact(file, "app", anchor, "callback()"),
     }
 }

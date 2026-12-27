@@ -442,7 +442,7 @@ impl Builder {
             let qualified = item_name(&module.module, &def);
             let mut visibility = visibility_detail(&def.access, &def.name);
             if !named {
-                visibility.basis = "macro_call".to_owned();
+                visibility.basis = archkeel_facts::nested::VisibilityDetail::UNREAD_NAME.to_owned();
                 visibility.spelling = format!("{}!", call.name);
             }
             let header = Declared {

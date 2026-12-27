@@ -72,20 +72,13 @@ impl Scope {
             ) else {
                 continue;
             };
-            use archkeel_facts::data::RuntimeSiteKind;
-            match window.window_kind {
-                Some(RuntimeSiteKind::RustDispatch) => {
-                    self.callbacks
-                        .entry(module.clone())
-                        .or_default()
-                        .insert(site.clone());
-                }
-                Some(RuntimeSiteKind::TypescriptRuntime)
-                    if archkeel_model::owner_of(model, module).is_some() =>
-                {
-                    self.browser_reads.insert(gap.id.clone());
-                }
-                _ => {}
+            if gap.dispatch {
+                self.callbacks
+                    .entry(module.clone())
+                    .or_default()
+                    .insert(site.clone());
+            } else if gap.global_read && archkeel_model::owner_of(model, module).is_some() {
+                self.browser_reads.insert(gap.id.clone());
             }
         }
     }

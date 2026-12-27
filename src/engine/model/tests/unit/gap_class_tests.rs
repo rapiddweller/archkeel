@@ -118,6 +118,35 @@ fn a_global_read_needs_an_observed_module_and_cannot_cover_a_hazard() {
 }
 
 #[test]
+fn a_label_cannot_prove_dispatch_or_replace_the_site() {
+    use archkeel_facts::data::{OperationAnchor, RuntimeSite, RuntimeSiteKind};
+
+    let known = HashSet::from(["shop.a"]);
+    let mut data = gap(
+        None,
+        Some(GapEffect::Edges {
+            sources: names(&["shop.a"]),
+        }),
+    );
+    data.runtime_hazard = true;
+    data.runtime_site_kind = Some(RuntimeSiteKind::RustDispatch);
+    let anchor = OperationAnchor::of("apply", "f()").unwrap();
+    data.runtime_site = RuntimeSite::exact("a", "apply", anchor, "f()");
+    let classify = |data: &GapData| {
+        let fact = GapFact::CollectionGap(data.clone());
+        let class = class(&fact, &known);
+        let record = Record::unknown(FactId::new("G"), "call", Some("E1"), "shop.a", fact);
+        nature(&record, class, &known)
+    };
+    assert_eq!(classify(&data), Nature::MissingInput);
+    data.dispatch = true;
+    data.runtime_site_kind = Some(RuntimeSiteKind::TypescriptRuntime);
+    assert_eq!(classify(&data), Nature::Window);
+    data.runtime_site = None;
+    assert_eq!(classify(&data), Nature::MissingInput);
+}
+
+#[test]
 fn only_a_cited_runtime_effect_with_observed_endpoints_is_a_window() {
     let observed = HashSet::from(["shop.a", "shop.b"]);
     let mut written = gap(None, Some(GapEffect::EveryModule));
