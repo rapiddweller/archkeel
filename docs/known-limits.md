@@ -923,15 +923,16 @@ in an attribute, in a derive list and in a string of an attribute (`#[serde(with
 edge of the module that writes it. Each path in the body of a `macro_rules!` is an edge of the module that
 defines the macro. A call of a workspace macro keeps its name. A `forbidden_dependency` rule on the module
 that declares the macro stays UNKNOWN there. The expansion of an external macro, attribute or derive holds no rule.
-Without compiler facts, two marks keep a rule at UNKNOWN:
+Without compiler facts, three marks keep a rule at UNKNOWN:
 
 - A module calls a workspace macro of another module, and its body writes a path. The edges of the caller stay open.
   The same applies in each module if the call gives a segment of the path, as in `crate::$name::f()`.
 - A macro call at module level can add a `use` or a `mod`. A path through that module to an undeclared name has no known target.
+- A module names a procedural macro crate of the workspace. The edges of that module stay open.
 
 These forms are outside the claim, and a rule can give PASS:
 
-- A path or an item that an external macro, attribute or derive adds. This includes a procedural macro of the workspace.
+- A path or an item that an external macro, attribute or derive adds.
 
 `stringify!(crate::b::f())` drops the path, but the edge stays, so a rule can give a wrong FAIL.
 

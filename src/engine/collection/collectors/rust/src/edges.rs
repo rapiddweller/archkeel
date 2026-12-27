@@ -239,6 +239,13 @@ impl Builder {
                 Err(reason) => return self.import_gap(&reason, &evidence, from.module),
                 Ok(Some(root)) => {
                     other_crate = true;
+                    if self.facts_missing.is_some()
+                        && matches!(from.form, Form::Import)
+                        && workspace.is_proc_macro(krate, written)
+                    {
+                        let reason = format!("The procedural macro crate {package} of the workspace can write a path that the scan does not read");
+                        self.edges_gap((&reason, from.module), &[from.module], Some(&evidence));
+                    }
                     let found = local_target(index, root, reference, import_id);
                     // #1405: a path into the workspace that the index cannot read is UNKNOWN,
                     // as the same path inside one crate is (`module_edges::unreadable`).
