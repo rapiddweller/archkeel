@@ -49,6 +49,12 @@
         {
           "name": "order_id",
           "type": "text"
+        },
+        {
+          "name": "lines",
+          "type": {
+            "list": "Line"
+          }
         }
       ],
       "methods": [

@@ -49,6 +49,12 @@
       ],
       "uses": [
         {
+          "type": "Connection",
+          "members": [
+            "path"
+          ]
+        },
+        {
           "type": "OrderRepository",
           "members": [
             "save",
