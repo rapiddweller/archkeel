@@ -9,8 +9,9 @@ use std::collections::{HashMap, HashSet};
 use archkeel_contract::{Component, EntityKind, ResolutionKind};
 use archkeel_model::{Cause, Model, Reason, SymbolEdge, SymbolEntity, Symbols};
 
-use super::audit::{short_name_of, UsesAudit};
-use super::{check_member_permission, evidence, requirement_on, Permission};
+use super::audit::{entity_owner, short_name_of, UsesAudit};
+use super::evidence;
+use super::permission::{check_member_permission, requirement_on, Permission};
 use crate::requires::requires_aliases::ReexportAliases;
 
 /// What each access of one profile is checked against.
@@ -21,8 +22,11 @@ pub(super) struct Restrictions<'a> {
     pub(super) aliases: ReexportAliases,
     /// The members of each type, with the component that owns the type.
     members: Vec<(&'a SymbolEntity, &'a SymbolEntity, &'a Component)>,
-    /// The restricted member names for each reader that needed them.
-    names: HashMap<&'a str, HashSet<&'a str>>,
+    /// The classes without a list of their members, with the component that owns each.
+    unlisted: Vec<(&'a SymbolEntity, &'a Component)>,
+    /// The restricted member names for each reader that needed them. `None`: a restricted class has
+    /// no list of its members.
+    names: HashMap<&'a str, Option<HashSet<&'a str>>>,
     /// The holds of the rule. Each reader states a reason once.
     emitted: HashSet<(&'a str, &'static str)>,
 }
@@ -38,6 +42,7 @@ impl<'a> Restrictions<'a> {
             .iter()
             .any(|edge| edge.open_member.is_some());
         let recorded = symbols.entities().iter().filter(|_| open);
+        let unlisted = symbols.unlisted_classes().filter(|_| open);
         Self {
             model,
             symbols,
@@ -45,6 +50,9 @@ impl<'a> Restrictions<'a> {
             aliases: ReexportAliases::of(model),
             members: recorded
                 .filter_map(|row| evidence::resolve_member_target(model, symbols, &row.id))
+                .collect(),
+            unlisted: unlisted
+                .filter_map(|id| Some((symbols.get(id)?, entity_owner(model, symbols, id)?)))
                 .collect(),
             names: HashMap::new(),
             emitted: HashSet::new(),
@@ -71,7 +79,7 @@ impl<'a> Restrictions<'a> {
         holds: &mut Vec<Reason>,
         audit: &mut UsesAudit,
     ) {
-        if self.grants_each(source, edge) {
+        if self.grants_each(source, edge, true) {
             return self.record_each(audit, rule_id, source, edge);
         }
         let mut reason = evidence::undecided_access(source, edge, unrecorded.is_some());
@@ -82,11 +90,13 @@ impl<'a> Restrictions<'a> {
                     let names = self.names(source);
                     self.names.insert(reader, names);
                 }
-                let restricted = self.names[reader].contains(member.as_str());
-                if !restricted {
-                    reason = evidence::UNRELATED_NAME;
-                }
-                restricted
+                let names = self.names[reader].as_ref();
+                reason = match names.map(|names| names.contains(member.as_str())) {
+                    Some(true) => reason,
+                    Some(false) => evidence::UNRELATED_NAME,
+                    None => evidence::UNLISTED_CLASS,
+                };
+                reason != evidence::UNRELATED_NAME
             }
             None => edge.exhaustive || binding_access(self.model, edge),
         };
@@ -119,44 +129,64 @@ impl<'a> Restrictions<'a> {
         )
     }
 
+    fn allows(
+        &self,
+        source: &Component,
+        found: (&SymbolEntity, &SymbolEntity, &Component),
+    ) -> bool {
+        matches!(self.permission(source, found), Permission::Allowed)
+    }
+
+    /// True when a new member of `class` needs a grant, also if the grants name each member today.
+    fn closes(&self, source: &Component, class: &SymbolEntity, owner: &Component) -> bool {
+        let mut other = class.clone();
+        other.name = format!("{}.", class.name);
+        other.kind = EntityKind::Attribute;
+        !self.allows(source, (&other, class, owner))
+    }
+
     /// The member names of each type of another component whose members `source` needs a grant for.
-    fn names(&self, source: &Component) -> HashSet<&'a str> {
+    fn names(&self, source: &Component) -> Option<HashSet<&'a str>> {
         let foreign = || {
             let members = self.members.iter();
             members.filter(|(_, _, owner)| owner.id() != source.id())
         };
-        let kept = |found: (&SymbolEntity, _, _)| {
-            !matches!(self.permission(source, found), Permission::Allowed)
-        };
         let mut restricted = HashSet::new();
         for &(member, class, owner) in foreign() {
-            // A class is restricted too when the grants name each member that it has today.
-            let mut unlisted = member.clone();
-            unlisted.name = format!("{}.", class.name);
-            unlisted.kind = EntityKind::Attribute;
             if !restricted.contains(class.id.as_str())
-                && (kept((member, class, owner)) || kept((&unlisted, class, owner)))
+                && (!self.allows(source, (member, class, owner))
+                    || self.closes(source, class, owner))
             {
                 restricted.insert(class.id.as_str());
             }
         }
-        foreign()
+        let unlisted = self.unlisted.iter().any(|(class, owner)| {
+            owner.id() != source.id()
+                && (restricted.contains(class.id.as_str()) || self.closes(source, class, owner))
+        });
+        let names = foreign()
             .filter(|(_, class, _)| restricted.contains(class.id.as_str()))
-            .map(|(member, _, _)| short_name_of(&member.name))
-            .collect()
+            .map(|(member, _, _)| short_name_of(&member.name));
+        (!unlisted).then(|| names.collect())
     }
 
     /// AD-4112: the value can have several classes, and the list of them is complete. True when the
-    /// grants cover the member of each class.
-    fn grants_each(&self, source: &Component, edge: &SymbolEdge) -> bool {
+    /// grants cover the member of each class. A `recorded` candidate needs a declaration.
+    pub(super) fn grants_each(
+        &self,
+        source: &Component,
+        edge: &SymbolEdge,
+        recorded: bool,
+    ) -> bool {
         let (model, symbols) = (self.model, self.symbols);
         edge.exhaustive
             && !edge.candidates.is_empty()
             && edge.candidates.iter().all(|target| {
-                evidence::unrecorded_member(model, symbols, source, target).is_none()
+                symbols.get(target).is_some()
+                    && !(recorded
+                        && evidence::unrecorded_member(model, symbols, source, target).is_some())
                     && evidence::resolve_member_target(model, symbols, target).is_none_or(|found| {
-                        source.id() == found.2.id()
-                            || matches!(self.permission(source, found), Permission::Allowed)
+                        source.id() == found.2.id() || self.allows(source, found)
                     })
             })
     }

@@ -805,7 +805,7 @@
       "uses": [
         {
           "type": "ClassData",
-          "members": ["attribute_declarations", "base_declarations", "class_kind", "enum_members", "member_inventories", "module", "name", "qualified_name", "source_member_owner_static"]
+          "members": ["attribute_declarations", "base_declarations", "class_kind", "enum_members", "member_inventories", "module", "name", "qualified_name", "source_member_owner_static", "unrecorded_attributes", "unrecorded_methods"]
         },
         {
           "type": "AttributeDeclaration",
@@ -823,7 +823,7 @@
       "uses": [
         {
           "type": "ClassData",
-          "members": ["attribute_declarations", "class_kind", "enum_members", "member_inventories", "property_members", "unrecorded_attributes", "unrecorded_methods", "visibility_detail"]
+          "members": ["attribute_declarations", "class_kind", "enum_members", "member_inventories", "property_members", "visibility_detail"]
         },
         {
           "type": "AttributeDeclaration",
@@ -878,6 +878,8 @@
             "source_member_owner_static",
             "symbol_category",
             "typed_dict_header_static",
+            "unrecorded_attributes",
+            "unrecorded_methods",
             "visibility",
             "visibility_detail",
             "declared"
@@ -5483,6 +5485,9 @@
         },
         {
           "name": "callable_mut"
+        },
+        {
+          "name": "class_mut"
         },
         {
           "name": "gap_site_mut"

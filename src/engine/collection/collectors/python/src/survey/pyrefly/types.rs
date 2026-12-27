@@ -36,6 +36,7 @@ struct Report {
 
 #[derive(Deserialize)]
 struct ReportModule {
+    module_id: u32,
     source_path: SourcePath,
     info_filename: Option<PathBuf>,
 }
@@ -223,6 +224,8 @@ pub(super) struct MemberSite<'a> {
 pub(super) struct Types<'a> {
     values: HashMap<Anchor<'a>, Option<Vec<Class>>>,
     classes: HashMap<(u32, u32), Declared>,
+    /// The modules that the report places outside the project.
+    outside: HashSet<u32>,
 }
 
 impl<'a> Types<'a> {
@@ -247,6 +250,9 @@ impl<'a> Types<'a> {
         let mut types = Self::default();
         for row in report.modules.into_values() {
             let module = row.source_path.file.and_then(|file| by_path.get(&file));
+            if module.is_none() {
+                types.outside.insert(row.module_id);
+            }
             if let (Some(module), Some(file)) = (module, row.info_filename) {
                 types.define(json(&directory.join("definitions").join(&file))?);
                 let found = json(&directory.join("type_of_expressions").join(&file))?;
@@ -294,9 +300,8 @@ impl<'a> Types<'a> {
             let fields = class.fields.into_iter();
             let written = fields.filter(|(_, field)| field.declaration_kind.is_some());
             members.extend(written.map(|(name, _)| (name, MemberKind::Attribute)));
-            let mro = match class.mro {
-                Mro::Resolved(classes) => classes,
-                Mro::Cyclic => Vec::new(),
+            let Mro::Resolved(mro) = class.mro else {
+                continue;
             };
             let path = format!("{}.{path}", found.module_name);
             let declared = Declared { path, members, mro };
@@ -314,30 +319,28 @@ impl<'a> Types<'a> {
     /// completely known.
     pub(super) fn members(&self, value: &Anchor<'a>, name: &str) -> Option<Vec<Member>> {
         let classes = self.values.get(value)?.as_ref()?;
-        Some(
-            classes
-                .iter()
-                .map(|class| self.member(class, name))
-                .collect(),
-        )
+        let members = classes.iter().map(|class| self.member(class, name));
+        members.collect()
     }
 
     /// The member of the first class of the project that declares it, in method resolution order.
-    fn member(&self, class: &Class, name: &str) -> Member {
+    /// `None`: the report has no definition of a class of the project.
+    fn member(&self, class: &Class, name: &str) -> Option<Member> {
         let own = self.classes.get(&(class.module_id, class.class_id));
         let order = std::iter::once(class).chain(own.into_iter().flat_map(|own| &own.mro));
         let mut holder = class;
         for candidate in order {
             match self.classes.get(&(candidate.module_id, candidate.class_id)) {
                 Some(found) if found.members.contains_key(name) => {
-                    return self.of(candidate, name);
+                    return Some(self.of(candidate, name));
                 }
                 Some(_) => {}
                 // A base outside the project can declare the member, but a later base can also.
-                None => holder = candidate,
+                None if self.outside.contains(&candidate.module_id) => holder = candidate,
+                None => return None,
             }
         }
-        self.of(holder, name)
+        Some(self.of(holder, name))
     }
 
     fn of(&self, class: &Class, name: &str) -> Member {
@@ -391,7 +394,7 @@ impl ClassMembers {
             .filter_map(|row| row.payload().fields().qualified_name.map(str::to_owned))
             .collect();
         for record in records {
-            let SymbolFact::Class(class) = &mut record.data else {
+            let Some(class) = record.class_mut() else {
                 continue;
             };
             let Some(members) = self.0.get(&class.qualified_name) else {

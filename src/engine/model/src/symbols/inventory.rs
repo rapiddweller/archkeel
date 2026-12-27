@@ -88,6 +88,13 @@ impl Symbols {
         Ok(())
     }
 
+    /// The classes whose fields and methods no type checker listed.
+    pub fn unlisted_classes(&self) -> impl Iterator<Item = &str> {
+        let rows = self.inventories.iter();
+        rows.filter(|(_, kinds)| kinds.iter().any(|kind| !kind.listed))
+            .map(|(class, _)| class.as_str())
+    }
+
     /// Merge part symbol tables while rebinding cross-part `ref:<name>` edges to defined entities.
     pub(crate) fn join(parts: Vec<Self>) -> Self {
         if parts.len() <= 1 {
@@ -192,6 +199,16 @@ fn remap_edge(edge: &mut Edge, remapped: &HashMap<String, Option<String>>) {
             Some(Some(new_target)) => edge.target = Some(new_target.clone()),
             Some(None) => {
                 edge.target = None;
+                edge.resolution = ResolutionKind::Partial;
+            }
+            None => {}
+        }
+    }
+    for candidate in &mut edge.candidates {
+        match remapped.get(candidate) {
+            Some(Some(found)) => candidate.clone_from(found),
+            Some(None) => {
+                edge.exhaustive = false;
                 edge.resolution = ResolutionKind::Partial;
             }
             None => {}

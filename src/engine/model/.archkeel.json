@@ -326,7 +326,7 @@
         },
         {
           "type": "Symbols",
-          "members": ["get", "edges", "ancestors", "check_member_inventory", "definitions", "entities", "bases_complete"]
+          "members": ["get", "edges", "ancestors", "check_member_inventory", "definitions", "entities", "bases_complete", "unlisted_classes"]
         },
         {
           "type": "UmlFacts",
@@ -1090,6 +1090,9 @@
         },
         {
           "name": "declared"
+        },
+        {
+          "name": "has_open_calls"
         },
         {
           "name": "open_calls"
@@ -2659,6 +2662,9 @@
         },
         {
           "name": "bases_complete"
+        },
+        {
+          "name": "unlisted_classes"
         }
       ]
     },

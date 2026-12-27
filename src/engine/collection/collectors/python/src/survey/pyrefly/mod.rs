@@ -10,7 +10,7 @@ mod types;
 
 use std::collections::{HashMap, HashSet};
 
-use archkeel_facts::data::CallData;
+use archkeel_facts::data::{CallData, ReferenceData};
 use archkeel_facts::envelope::{Coverage, SourceCallCandidate};
 use archkeel_facts::ids::FactId;
 use archkeel_facts::nested::{NavigationBinding, NavigationTrust};
@@ -135,9 +135,9 @@ impl Links {
         report: TypeReport,
         modules: &'a [Module],
         calls: &'a CallIndex<'_>,
+        attributes: &HashMap<Anchor<'a>, &Site<ReferenceData>>,
         plain: &HashSet<Anchor<'a>>,
     ) {
-        let attributes = calls.sites.attributes();
         let mut sites = member_sites(modules);
         // Pyrefly names an item of a module or a class without the type of a value.
         sites.retain(|site| !plain.contains(&site.member));
@@ -325,7 +325,7 @@ pub(super) fn collect<'a>(
         }
     }
     if let Some(report) = report {
-        links.type_members(report, modules, calls, &plain);
+        links.type_members(report, modules, calls, &attributes, &plain);
     }
     links.sort();
     unrecorded.sort_unstable();

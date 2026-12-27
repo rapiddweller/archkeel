@@ -1802,6 +1802,7 @@
           "type": "Graph",
           "members": [
             "declared",
+            "has_open_calls",
             "open_calls",
             "imported_standard_types",
             "constructs",

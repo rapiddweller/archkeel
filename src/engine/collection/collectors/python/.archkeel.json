@@ -181,6 +181,7 @@
             "alias_mut",
             "area",
             "callable_mut",
+            "class_mut",
             "evidence_ids",
             "fact",
             "fact_id",

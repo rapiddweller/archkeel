@@ -9,9 +9,6 @@ use archkeel_contract::EntityKind;
 use archkeel_facts::data::ClassData;
 use archkeel_facts::nested::MemberInventory;
 use archkeel_facts::vocab::{InventoryStatus, MemberKind};
-use archkeel_facts::{Record, SymbolFact};
-
-use crate::symbols::{evidence, Entity};
 
 /// One member inventory of a class.
 #[derive(Clone, Debug)]
@@ -23,15 +20,30 @@ pub(crate) struct Inventory {
     pub(crate) reason: Option<String>,
     /// The ids of the members.
     pub(crate) members: Vec<String>,
+    /// A type checker listed the members of this kind. An empty list is also a list.
+    pub(crate) listed: bool,
 }
 
 impl Inventory {
+    pub(crate) fn all(data: &ClassData) -> Vec<Self> {
+        let rows = data.member_inventories.iter();
+        rows.map(|record| Self {
+            listed: match record.kind {
+                MemberKind::Attribute => data.unrecorded_attributes.is_some(),
+                MemberKind::Method => data.unrecorded_methods.is_some(),
+            },
+            ..Self::of(record)
+        })
+        .collect()
+    }
+
     pub(crate) fn of(record: &MemberInventory) -> Self {
         let kinds: &'static [EntityKind] = match record.kind {
             MemberKind::Attribute => &[EntityKind::Attribute, EntityKind::EnumLiteral],
             MemberKind::Method => &[EntityKind::Method],
         };
         Inventory {
+            listed: false,
             kinds,
             complete: record.status == InventoryStatus::Complete,
             reason: record.reason.clone(),
@@ -45,24 +57,16 @@ impl Inventory {
 }
 
 /// The members that only the type checker lists. They are no definitions, but rules can name them.
-pub(crate) fn unrecorded(
-    record: &Record<SymbolFact>,
-    data: &ClassData,
-    owner: &Entity,
-) -> Vec<Entity> {
+pub(crate) fn unrecorded(data: &ClassData) -> impl Iterator<Item = (EntityKind, &str)> {
     [
         (EntityKind::Attribute, &data.unrecorded_attributes),
         (EntityKind::Method, &data.unrecorded_methods),
     ]
     .into_iter()
-    .flat_map(|(kind, names)| names.iter().flatten().map(move |name| (kind, name)))
-    .map(|(kind, short)| {
-        let name = format!("{}.{short}", owner.name);
-        let id = format!("member:{}:{short}", owner.id);
-        let mut member = Entity::named(id, kind, &name, evidence(&record.evidence_ids));
-        member.defined = false;
-        member.parent = Some(owner.id.clone());
-        member
+    .flat_map(|(kind, names)| {
+        names
+            .iter()
+            .flatten()
+            .map(move |name| (kind, name.as_str()))
     })
-    .collect()
 }

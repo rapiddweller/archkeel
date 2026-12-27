@@ -551,6 +551,19 @@ fn set_classes(reply: &mut Reply, targets: &[&str], member: Option<&str>) {
     }
 }
 
+/// State that a type checker listed the members of each class and found no other member.
+fn list_members(reply: &mut Reply, listed: bool) {
+    let sections = reply.facts.sections.iter_mut();
+    let rows = sections.filter_map(|section| match section {
+        Section::Symbols(rows) => Some(rows),
+        _ => None,
+    });
+    for class in rows.flatten().filter_map(Record::class_mut) {
+        class.unrecorded_attributes = listed.then(Vec::new);
+        class.unrecorded_methods = listed.then(Vec::new);
+    }
+}
+
 /// AD-4112, amendment: the classes of the value decide in both modes.
 #[test]
 fn the_known_classes_or_the_member_name_decide_a_restricted_access() {
@@ -573,10 +586,13 @@ fn the_known_classes_or_the_member_name_decide_a_restricted_access() {
         (vec![], Some("total"), "UNKNOWN"),
         (vec![], Some("raw"), "UNKNOWN"),
         (vec![], Some("append"), "PASS"),
+        // Without the list of its members, a restricted class can declare each name.
+        (vec![], Some("unlisted"), "UNKNOWN"),
     ] {
         for mode in [false, true] {
             let out = eval_profile_requires(Profile::Python, json!([grant]), mode, |reply| {
                 push_python_provider_symbols(reply);
+                list_members(reply, member != Some("unlisted"));
                 let status = member.map_or(Status::Resolved, |_| Status::Unresolved);
                 push_ref_edge(reply, "REF-open", None, status);
                 set_classes(reply, &targets, member);

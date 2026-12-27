@@ -120,6 +120,12 @@ impl Graph {
         self.profile_graph(self.module_profiles.get(module)?)
     }
 
+    /// True when `source` has a written call with an open target.
+    pub fn has_open_calls(&self, source: &str) -> bool {
+        self.evidence_of(source)
+            .is_some_and(|graph| graph.open_calls.any_in(source))
+    }
+
     /// The open sites in `source` whose written name is declared in `target` in the same profile.
     pub fn open_calls<'a>(
         &'a self,

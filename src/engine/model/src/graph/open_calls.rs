@@ -107,6 +107,10 @@ impl OpenCalls {
         found
     }
 
+    pub(super) fn any_in(&self, source: &str) -> bool {
+        self.sites.contains_key(source)
+    }
+
     pub(super) fn matching<'a>(
         calls: Option<&'a Self>,
         source: &str,

@@ -77,6 +77,10 @@ const UNRECORDED_MEMBER: &str = "the scan has no record of the member that the c
 const OPEN_CLASSES: &str = "the classes of the value are not completely known, and a restricted \
      class declares this member; write the type of the value";
 
+/// AD-4112: without the list of its members, a restricted class can declare each name.
+pub(super) const UNLISTED_CLASS: &str = "the classes of the value are not completely known, and \
+     the type report does not list the members of each restricted class; write the type of the value";
+
 /// AD-4112: the name of the member belongs to no restricted class, so the access is only counted.
 pub(super) const UNRELATED_NAME: &str = "the classes of the value are not completely known; no \
      restricted class declares this member";
