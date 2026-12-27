@@ -152,8 +152,19 @@ def rows(result: dict[str, Any]) -> dict[str, str]:
     return {rule: row[1] for rule, row in result["frame"]["rules"].items()}
 
 
-@pytest.mark.parametrize(("member", "status"), [("FIRST", "PASS"), ("SECOND", "FAIL")])
-def test_enum_variant_grants(release_core: Path, tmp_path: Path, member: str, status: str) -> None:
+@pytest.mark.parametrize(
+    ("alias", "member", "limit_members", "status"),
+    [
+        ("Choice", "FIRST", True, "PASS"),
+        ("Choice", "SECOND", True, "FAIL"),
+        ("Alias", "SECOND", True, "FAIL"),
+        ("Choice", "SECOND", False, "PASS"),
+        ("Choice", "MISSING", True, "UNKNOWN"),
+    ],
+)
+def test_enum_variant_grants(
+    release_core: Path, tmp_path: Path, alias: str, member: str, limit_members: bool, status: str
+) -> None:
     root = project(
         tmp_path,
         {
@@ -161,7 +172,9 @@ def test_enum_variant_grants(release_core: Path, tmp_path: Path, member: str, st
             "src/app/service.py": (
                 "from enum import Enum\nclass Choice(Enum):\n    FIRST = 1\n    SECOND = 2\n"
             ),
-            "src/app/client.py": f"from app.service import Choice\nselected = Choice.{member}\n",
+            "src/app/client.py": (
+                f"from app.service import Choice as {alias}\nselected = {alias}.{member}\n"
+            ),
         },
         contract_rules=[{**RULE, "id": "REQUIRES", "kind": "complete_requires"}],
     )
@@ -179,11 +192,14 @@ def test_enum_variant_grants(release_core: Path, tmp_path: Path, member: str, st
             ]
         ),
     )
-    edit_json(
-        root,
-        "src/app/client/.archkeel.json",
-        lambda node: node["requires"][0].update(uses=[{"type": "Choice", "members": ["FIRST"]}]),
-    )
+    if limit_members:
+        edit_json(
+            root,
+            "src/app/client/.archkeel.json",
+            lambda node: node["requires"][0].update(
+                uses=[{"type": "Choice", "members": ["FIRST"]}]
+            ),
+        )
     frame = verdict(release_core, root)["frame"]
     assert frame["rules"]["REQUIRES"][1] == status
     if status == "FAIL":

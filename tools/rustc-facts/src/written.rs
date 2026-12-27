@@ -336,18 +336,19 @@ impl<'tcx> Written<'_, 'tcx> {
                     continue;
                 };
                 let module = kind == DefKind::Mod;
+                let root = matches!(name, kw::Crate | kw::SelfLower | kw::Super | kw::PathRoot);
+                let unproven =
+                    provider.is_some_and(|module| open && !root && !self.binds(module, name, def));
                 if kind == DefKind::Enum && !last {
-                    let route = provider
-                        .map(|module| (module, name))
-                        .or_else(|| self.enum_route(source, name, def))
-                        .or_else(|| {
-                            // A same-module enum (`use LocalEnum::{A, B}`) crosses no module boundary.
-                            let def_mod = module_of(self.tcx, def);
-                            (def_mod == module_of(self.tcx, source)).then_some((def_mod, name))
-                        });
+                    let route = match provider {
+                        Some(module) => (!unproven).then_some((module, name)),
+                        None => self.enum_route(source, name, def).or_else(|| {
+                            let module = module_of(self.tcx, def);
+                            (module == module_of(self.tcx, source)).then_some((module, name))
+                        }),
+                    };
                     enum_binding = Some((def, route));
                 }
-                let root = matches!(name, kw::Crate | kw::SelfLower | kw::Super | kw::PathRoot);
                 if let Some(source) = author {
                     // `$crate` in another crate's macro is no written path of the caller (AD-2550).
                     // A path to the toolchain in its body is no choice of the caller.
@@ -361,7 +362,7 @@ impl<'tcx> Written<'_, 'tcx> {
                         self.namespace(source, span, def);
                     }
                     if let Some(provider) = provider {
-                        if open && !root && !self.binds(provider, name, def) {
+                        if unproven {
                             self.unresolved(source, span, Cause::UnresolvedBinding);
                         } else if !root {
                             if module

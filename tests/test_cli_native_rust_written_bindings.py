@@ -168,6 +168,7 @@ def test_variant_and_lexical_macro_bindings(tmp_path: Path, release_core: Path) 
         and (names[site[2]], names[site[3]], names[site[4]]) in bindings
         for site in variants
     )
+    assert {names[site[7]] for site in variants if len(site) == 8} == {"Unit", "Tuple", "Record"}
     macro_line = SOURCE.splitlines().index("        let _ = lexical!();") + 1
     macros = [
         row["site"]
