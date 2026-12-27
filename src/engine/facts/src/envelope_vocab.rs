@@ -14,70 +14,23 @@ closed! {
     }
 }
 
-/// The source profile of a reply: the language analyzer that wrote it.
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    PartialOrd,
-    Ord,
-    Hash,
-    ::serde::Serialize,
-    ::serde::Deserialize,
-    ::schemars::JsonSchema,
-)]
-pub enum Profile {
-    /// The Python analyzer.
-    #[serde(rename = "archkeel-python-analyzer")]
-    Python,
-    /// The Dart analyzer.
-    #[serde(rename = "archkeel-dart-analyzer")]
-    Dart,
-    /// The TypeScript import reader.
-    #[serde(rename = "archkeel-typescript-imports")]
-    TypeScript,
-    /// The Rust import reader.
-    #[serde(rename = "archkeel-rust-imports")]
-    Rust,
-    /// Linked Java syntax evidence. Protocol 15 cannot replay this profile.
-    #[serde(rename = "archkeel-java-syntax", skip_deserializing)]
-    Java,
-    /// Linked Kotlin syntax evidence. Protocol 15 cannot replay this profile.
-    #[serde(rename = "archkeel-kotlin-syntax", skip_deserializing)]
-    Kotlin,
-}
-
-impl Profile {
-    /// Each value, in the order of the declaration.
-    pub const ALL: &'static [Self] = &[
-        Self::Python,
-        Self::Dart,
-        Self::TypeScript,
-        Self::Rust,
-        Self::Java,
-        Self::Kotlin,
-    ];
-
-    /// The JSON text of the value.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Python => "archkeel-python-analyzer",
-            Self::Dart => "archkeel-dart-analyzer",
-            Self::TypeScript => "archkeel-typescript-imports",
-            Self::Rust => "archkeel-rust-imports",
-            Self::Java => "archkeel-java-syntax",
-            Self::Kotlin => "archkeel-kotlin-syntax",
-        }
-    }
-
-    /// The value of a JSON text, or `None` when the vocabulary does not hold it.
-    pub fn parse(text: &str) -> Option<Self> {
-        Self::ALL
-            .iter()
-            .copied()
-            .find(|profile| profile.as_str() == text)
+closed! {
+    /// The source profile of a reply: the language analyzer that wrote it.
+    pub enum Profile {
+        /// The Python analyzer.
+        Python = "archkeel-python-analyzer",
+        /// The Dart analyzer.
+        Dart = "archkeel-dart-analyzer",
+        /// The TypeScript import reader.
+        TypeScript = "archkeel-typescript-imports",
+        /// The Rust import reader.
+        Rust = "archkeel-rust-imports",
+        /// Linked Java syntax evidence. Protocol 15 cannot replay this profile.
+        #[serde(skip_deserializing)]
+        Java = "archkeel-java-syntax",
+        /// Linked Kotlin syntax evidence. Protocol 15 cannot replay this profile.
+        #[serde(skip_deserializing)]
+        Kotlin = "archkeel-kotlin-syntax",
     }
 }
 
