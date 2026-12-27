@@ -1840,6 +1840,8 @@
           "members": [
             "declared",
             "declaration_visibility",
+            "has_open_calls",
+            "open_calls",
             "imported_standard_types",
             "constructs",
             "constructs_under",
@@ -1881,6 +1883,10 @@
             "registry_of",
             "excluded_modules"
           ]
+        },
+        {
+          "type": "OpenCall",
+          "members": ["name", "evidence", "file", "line"]
         },
         {
           "type": "Model",

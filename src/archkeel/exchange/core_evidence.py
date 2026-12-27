@@ -8,11 +8,11 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Self
 
-from .core_json import CoreError, as_count, as_object, as_text
+from .core_json import CoreError, JsonObject, as_count, as_object, as_text
 
 
 @dataclass(frozen=True, slots=True)
-class _PathStep:
+class PathStep:
     """One step of the closed path of a cycle: two members in import order, the number of imports
     and the evidence key of one of them (AD-786)."""
 
@@ -34,10 +34,10 @@ class ViolationDetail:
     cause: str
     evidence: tuple[str, ...]
     members: tuple[str, ...] | None = None
-    path: tuple[_PathStep, ...] | None = None
+    path: tuple[PathStep, ...] | None = None
     possible: bool = False
     value: int | None = None
-    published: Mapping[str, object] | None = None
+    published: JsonObject | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,7 +63,7 @@ class CollectionGap:
     part: str | None = None
 
 
-class _DecisionRole(StrEnum):
+class DecisionRole(StrEnum):
     """A contract decision role."""
 
     AGENT = "agent"
@@ -75,8 +75,8 @@ class WindowDecision:
     """The approval of one exact runtime site."""
 
     premise_id: str
-    decided_by: _DecisionRole
-    authored_by: _DecisionRole
+    decided_by: DecisionRole
+    authored_by: DecisionRole
     approved_by: str
     pattern_id: str | None = None
 
@@ -89,8 +89,8 @@ class WindowDecision:
         try:
             return cls(
                 as_text(fields["premise_id"], "approval.premise_id"),
-                _DecisionRole(as_text(fields["decided_by"], "approval.decided_by")),
-                _DecisionRole(as_text(fields["authored_by"], "approval.authored_by")),
+                DecisionRole(as_text(fields["decided_by"], "approval.decided_by")),
+                DecisionRole(as_text(fields["authored_by"], "approval.authored_by")),
                 as_text(fields["approved_by"], "approval.approved_by"),
                 (
                     as_text(fields["pattern_id"], "approval.pattern_id")
@@ -353,13 +353,13 @@ def read_details(value: object) -> dict[str, tuple[ViolationDetail, ...]]:
     return result
 
 
-def _path(value: object) -> tuple[_PathStep, ...]:
+def _path(value: object) -> tuple[PathStep, ...]:
     steps = []
     for row in _list(value, "detail.path"):
         step = as_object(row, "detail.path")
         evidence = step["evidence"]
         steps.append(
-            _PathStep(
+            PathStep(
                 as_text(step["from"], "detail.path.from"),
                 as_text(step["to"], "detail.path.to"),
                 as_count(step["imports"], "detail.path.imports"),

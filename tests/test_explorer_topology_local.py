@@ -20,7 +20,7 @@ from archkeel.exchange import scan as scan_request
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.exchange.core_json import CoreError
 from archkeel.exchange.core_topology import frame_topology
-from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.http.server import StudioServer
 from archkeel.explorer.mcp import server as explorer_mcp
 from archkeel.explorer.publish import prepare as publisher
 from archkeel.explorer.query.dispatch import query
@@ -100,7 +100,7 @@ def test_real_local_asset_import_survives_shared_queries(
 
         explorer_mcp._query_tools(Server(), path, root)
         assert registered["relations"](args["element"], "out") == answer
-        with _ExplorerServer(path, root, 0) as server, ThreadPoolExecutor() as pool:
+        with StudioServer(path, root, 0) as server, ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
             try:
                 client = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
@@ -296,7 +296,7 @@ def test_real_rust_compiler_site_survives_shared_relations(
             assert via_mcp["observed_accesses"] == expected["observed_accesses"]
             assert via_mcp["condition_counts"] == expected["condition_counts"]
         assert registered["relations"](args["element"], "out") == answer
-        with _ExplorerServer(snapshot, root, 0) as server, ThreadPoolExecutor() as pool:
+        with StudioServer(snapshot, root, 0) as server, ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
             try:
                 client = HTTPConnection("127.0.0.1", server.server_port, timeout=3)

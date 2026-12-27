@@ -59,10 +59,15 @@
       "rationale": "architect approved shell components, December 2026",
       "decided_by": "agent",
       "through": ["contract.edit_operations", "contract.identifier_formats"],
-      "types": ["CoreError", "CoreFrame"],
+      "types": ["CoreError"],
       "uses": [
         {"type": "GapAction", "members": ["NO_IMPORT_FOUND", "IMPORT_SEEN", "ROUTE_HELD"]},
-        {"type": "Status", "members": ["PASS", "CONDITIONAL_PASS", "FAIL", "UNKNOWN"]}
+        {"type": "Status", "members": ["PASS", "CONDITIONAL_PASS", "FAIL", "UNKNOWN", "word"]},
+        {"type": "CoreFrame", "members": ["premises", "rules", "status", "window_links", "window_open", "windows"]},
+        {"type": "Premises", "members": ["approvals", "approved", "assuming", "other_subjects", "rules"]},
+        {"type": "Window", "members": ["action", "id", "is_open"]},
+        {"type": "WindowDecision", "members": ["premise_id"]},
+        {"type": "RuleVerdict", "members": ["kind", "status"]}
       ]
     }
   ]

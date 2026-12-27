@@ -53,17 +53,31 @@ def _request(options: ScanOptions, project: ProjectRoot) -> dict[str, object]:
     return request
 
 
-def use_discovery(project: ProjectRoot, options: ScanOptions) -> bool:
+_REQUESTED = (
+    "Discovery was requested, so this session gives no verdict. "
+    "Start again without --discovery to verify the contract."
+)
+_NO_CONTRACT = (
+    "No contract exists, so there is no verdict. "
+    "Draft a contract or write .archkeel.json, then rescan."
+)
+
+
+def discovery_reason(project: ProjectRoot, options: ScanOptions) -> str | None:
     """Choose one live scan mode for Studio and MCP: a contract requests Verification (AD-3997).
+
+    The text states why the scan is a Discovery. `None` selects Verification.
 
     Explicit requests take priority."""
     configured = (project.path / project.config).is_file()
     if not configured and options.config_given:
         raise ValueError("choose an existing Explorer configuration with --config")
-    if options.discovery or options.system:
-        return options.discovery
+    if options.discovery:
+        return _REQUESTED
     contract = project.path / CONTRACT_FILE
-    return not contract.exists() and not contract.is_symlink()
+    if options.system or contract.exists() or contract.is_symlink():
+        return None
+    return _NO_CONTRACT
 
 
 def exchange_scan(

@@ -19,7 +19,7 @@ from test_explorer_verdict import SHOP_PART, _plants, _scan
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.exchange.native_scan import SCAN_PROTOCOL, exchange
 from archkeel.explorer.code.operations import open_code_tools
-from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.http.server import StudioServer
 from archkeel.explorer.mcp import server as explorer_mcp
 from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.stories.library import read_story, save_story
@@ -133,7 +133,7 @@ def test_real_call_candidate_count_and_original_fields_match_all_queries(
         explorer_mcp._query_tools(Server(), scan.snapshot, scan.root)
         assert registered["relations"](source, "out") == answer
         with (
-            _ExplorerServer(scan.snapshot, scan.root, 0) as server,
+            StudioServer(scan.snapshot, scan.root, 0) as server,
             ThreadPoolExecutor() as pool,
         ):
             running = pool.submit(server.serve_forever)
@@ -216,7 +216,7 @@ def test_real_saved_story_keeps_published_call_across_adapters(
         explorer_mcp._story_tools(Server(), scan.snapshot, scan.root)
         assert registered["story_read"]("call-proof") == checked
         with (
-            _ExplorerServer(scan.snapshot, scan.root, 0) as server,
+            StudioServer(scan.snapshot, scan.root, 0) as server,
             ThreadPoolExecutor() as pool,
         ):
             running = pool.submit(server.serve_forever)

@@ -160,6 +160,14 @@ impl Record<SymbolFact> {
         }
     }
 
+    /// Attach the members that a type checker lists to a class.
+    pub fn class_mut(&mut self) -> Option<&mut ClassData> {
+        match &mut self.data {
+            SymbolFact::Class(class) => Some(class),
+            _ => None,
+        }
+    }
+
     /// Attach signature evidence only to functions and methods.
     pub fn callable_mut(&mut self) -> Option<&mut CallableData> {
         match &mut self.data {

@@ -214,7 +214,7 @@ def test_studio_http_request_counts_and_verification_projection_cache(
             lease=lease,
         )
         probe = lambda: _probe_snapshot(path, root, binary)  # noqa: E731
-        server = core_explorer_http._ExplorerServer(path, root, 0, fingerprint=probe)
+        server = core_explorer_http.StudioServer(path, root, 0, fingerprint=probe)
         with server, ThreadPoolExecutor(1) as pool, browser(tmp_path / "profile") as page:
             running = pool.submit(server.serve_forever)
             try:

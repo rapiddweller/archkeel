@@ -39,9 +39,20 @@
       ]
     },
     {
-      "kind": "opaque",
+      "kind": "record",
       "name": "Connection",
-      "binding": "shop.store.sqlite:Connection"
+      "binding": "shop.store.sqlite:Connection",
+      "fields": [
+        {
+          "name": "path",
+          "type": "Path"
+        }
+      ]
+    },
+    {
+      "kind": "external",
+      "name": "Path",
+      "reference": "pathlib:Path"
     }
   ],
   "requires": [

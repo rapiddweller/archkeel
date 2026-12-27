@@ -18,7 +18,7 @@ from test_explorer_identity import _store
 from test_explorer_verdict import _plants, _scan
 
 from archkeel.exchange.core_binding import ProjectRoot
-from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.http.server import StudioServer
 from archkeel.explorer.mcp import server as explorer_mcp
 from archkeel.explorer.publish import prepare as publisher
 from archkeel.explorer.query.dispatch import query
@@ -275,7 +275,7 @@ def test_real_signature_unknowns_never_empty_and_fail_matches_component_filter(
 
     explorer_mcp._verdict_tools(Server(), unknown_snap, root)  # type: ignore[arg-type]
     assert registered["unknowns"]() == unknowns  # type: ignore[operator]
-    with _ExplorerServer(unknown_snap, root, 0) as server, ThreadPoolExecutor() as pool:
+    with StudioServer(unknown_snap, root, 0) as server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
         try:
             client = HTTPConnection("127.0.0.1", server.server_port, timeout=3)

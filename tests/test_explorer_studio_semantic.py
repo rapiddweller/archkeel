@@ -258,7 +258,7 @@ def test_contract_revision_endpoint_detects_external_edits_without_rescan(
     worktree.mkdir()
     _make_contract_tree(worktree)
     snapshot = _verify(worktree, core_binary)
-    server = core_explorer_http._ExplorerServer(snapshot, worktree, 0, core=lambda: core_binary)
+    server = core_explorer_http.StudioServer(snapshot, worktree, 0, core=lambda: core_binary)
     thread = Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
@@ -307,7 +307,7 @@ def test_browser_design_in_verification_visual_authoring_revision_sync_and_theme
         rescan_calls += 1
         return snapshot, []
 
-    server = core_explorer_http._ExplorerServer(snapshot, worktree, 0, core=lambda: core_binary)
+    server = core_explorer_http.StudioServer(snapshot, worktree, 0, core=lambda: core_binary)
     server.set_rescan(forbid_rescan, [])  # type: ignore[arg-type]
     with server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)

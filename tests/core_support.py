@@ -162,6 +162,10 @@ def built(tmp_path_factory: pytest.TempPathFactory) -> Path:
         binary = target / "debug" / f"archkeel-core{SUFFIX}"
         check_build_tree(binary)
         shutil.copy2(binary, copied)
+    # The core looks for its call resolver in its own directory.
+    helper = NATIVE / "target" / "release" / f"pyrefly{SUFFIX}"
+    if helper.is_file():
+        shutil.copy2(helper, copied)
     return copied
 
 

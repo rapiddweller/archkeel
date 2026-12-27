@@ -18,6 +18,7 @@ fn inventory(kind: MemberKind, complete: bool, members: &[&str]) -> Inventory {
         definition_ids: members.iter().map(|id| FactId::new(*id)).collect(),
         kind,
         reason: (!complete).then(|| "a member can be added elsewhere".to_owned()),
+        listed: None,
         schema_version: "1.0.0".to_owned(),
         status: if complete {
             InventoryStatus::Complete

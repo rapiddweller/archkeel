@@ -77,7 +77,7 @@ class _Served:
         document = _sidecar(self.identity.revision, self.identity.source)
         document["snapshot"]["contract"] = self.identity.contract
         (self.repo / SIDECAR).write_text(json.dumps(document), encoding="utf-8")
-        self.server = core_explorer_http._ExplorerServer(
+        self.server = core_explorer_http.StudioServer(
             store.base_path,
             self.repo,
             0,

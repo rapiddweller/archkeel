@@ -139,6 +139,7 @@ impl LanguagePrepared {
             } else {
                 dir.clone()
             };
+            prepared.producer.verification = false;
             if automatic {
                 prepared.producer.manifest = Some(manifest.clone());
             }

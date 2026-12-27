@@ -160,7 +160,6 @@ Unknown commands (such as `check`) and removed 4.0.1 options (such as `--baselin
 ArchKeel collects source evidence for Rust, TypeScript, Python and Dart.
 Rule coverage depends on the language and the available evidence.
 Python and Dart support import and interface boundary checks.
-Python also checks direct function calls for `call_owner`.
 Dart checks cycles when the package map is complete.
 Unsupported or unproved cases remain UNKNOWN.
 Do not report PASS for a supported subset of a project. Per-language limits are in

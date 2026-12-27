@@ -13,7 +13,7 @@ import pytest
 from explorer_support import browser
 from studio_dataset import READY, _new_studio_store
 
-from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.http.server import StudioServer
 from archkeel.explorer.records.locations import location_reference
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
@@ -68,7 +68,7 @@ def test_module_operation_data_type_and_source_are_reachable_from_a_component(
                 ),
             ],
         )
-    with _ExplorerServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
+    with StudioServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
         try:
             with browser(tmp_path / "profile") as page:

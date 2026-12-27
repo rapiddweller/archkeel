@@ -102,28 +102,23 @@ fn inventories(
     fields_partial: Option<&str>,
     methods: &[FactId],
 ) -> Vec<MemberInventory> {
-    let attr_receipt = MemberInventory {
-        definition_ids: attributes.to_vec(),
-        kind: MemberKind::Attribute,
-        reason: fields_partial.map(str::to_owned),
+    let receipt = |kind, ids: &[FactId], reason: Option<&str>| MemberInventory {
+        definition_ids: ids.to_vec(),
+        kind,
+        reason: reason.map(str::to_owned),
+        listed: None,
         schema_version: "1.0.0".to_owned(),
-        status: if fields_partial.is_none() {
+        status: if reason.is_none() {
             InventoryStatus::Complete
         } else {
             InventoryStatus::Partial
         },
     };
-    let method_receipt = MemberInventory {
-        definition_ids: methods.to_vec(),
-        kind: MemberKind::Method,
-        reason: Some(
-            "Members of an impl block in another module and members that a macro generates are not read"
-                .to_owned(),
-        ),
-        schema_version: "1.0.0".to_owned(),
-        status: InventoryStatus::Partial,
-    };
-    vec![attr_receipt, method_receipt]
+    let unread = "Members of an impl block in another module and members that a macro generates are not read";
+    vec![
+        receipt(MemberKind::Attribute, attributes, fields_partial),
+        receipt(MemberKind::Method, methods, Some(unread)),
+    ]
 }
 
 fn fact(

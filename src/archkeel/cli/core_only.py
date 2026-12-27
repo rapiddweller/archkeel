@@ -32,7 +32,7 @@ from ..exchange.core_frame import (
 )
 from ..exchange.core_json import CoreError, CoreRefused, RequestMismatch
 from ..exchange.gap_kind import GapKind
-from ..exchange.scan import ScanOptions, exchange_scan, use_discovery
+from ..exchange.scan import ScanOptions, discovery_reason, exchange_scan
 from ..exchange.timings import read_timings
 from .commands import Command
 from .contract import run as run_contract
@@ -306,7 +306,7 @@ def _explore(options: Options, mode: OutputMode) -> int:
     scan_options = ScanOptions(
         config_given=options.config_given, system=options.system, discovery=options.discovery
     )
-    use_discovery(project, scan_options)  # refuse a missing --config before the server starts
+    discovery_reason(project, scan_options)  # refuse a missing --config before the server starts
     return launch(options, mode, project, locate_core(), scan_options)
 
 

@@ -162,6 +162,7 @@ dependencies = [
  "ruff_python_parser",
  "ruff_text_size",
  "scip",
+ "serde",
  "serde_json",
  "tempfile",
  "toml",

@@ -12,7 +12,8 @@ use std::collections::{HashMap, HashSet};
 
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{
-    Expr, ExprCall, ExprContext, ExprLambda, ExprName, Parameter, Stmt, StmtFunctionDef, TypeParam,
+    Expr, ExprAttribute, ExprCall, ExprContext, ExprLambda, ExprName, Parameter, Stmt,
+    StmtFunctionDef, TypeParam,
 };
 use ruff_text_size::{Ranged, TextSize};
 
@@ -28,19 +29,6 @@ pub(in crate::survey) fn parameters(node: &StmtFunctionDef) -> HashSet<String> {
     found.visit_parameters(&node.parameters);
     found.visit_body(&node.body);
     found.names
-}
-
-/// True when the direct, undecorated function definition is the only binder of `name` in `node`.
-pub(super) fn direct_local_function(node: &StmtFunctionDef, name: &str) -> bool {
-    let bound = Bound::of(&node.body);
-    node.body.iter().any(|statement| {
-        let Stmt::FunctionDef(function) = statement else {
-            return false;
-        };
-        function.name.as_str() == name
-            && function.decorator_list.is_empty()
-            && bound.sole(name, statement.range().start())
-    })
 }
 
 /// The names that the type parameters of a def bind (PEP 695): they hide in its annotations too.
@@ -78,6 +66,9 @@ pub(super) enum Nested<'a> {
     Lambda(&'a ExprLambda),
 }
 
+/// The scope of the names in a function.
+const LOCALS: &str = "<locals>";
+
 pub(super) const DEAD_CALL: &str =
     "the call is under a constant-false test or after a statement that leaves";
 
@@ -88,12 +79,27 @@ pub(super) const DEAD_CALL: &str =
 pub(super) struct Uses<'a> {
     pub calls: Vec<(&'a ExprCall, bool)>,
     pub names: Vec<(&'a ExprName, bool)>,
+    pub attributes: Vec<&'a ExprAttribute>,
+    /// The functions of a module or a class body, each with the names of the scopes around it.
+    pub functions: Vec<String>,
+    scope: Vec<&'a str>,
     pub(super) nested: Option<Vec<(Nested<'a>, bool)>>,
-    callees: HashSet<usize>,
+    callees: HashSet<TextSize>,
+    all_scopes: bool,
     dead: bool,
 }
 
 impl<'a> Uses<'a> {
+    /// The calls and the attribute reads of `body` and of each scope in it.
+    pub(super) fn in_all_scopes(body: &'a [Stmt]) -> Self {
+        let mut found = Self {
+            all_scopes: true,
+            ..Self::default()
+        };
+        found.visit_body(body);
+        found
+    }
+
     pub(super) fn in_body(body: &'a [Stmt]) -> Self {
         let mut found = Self::default();
         found.visit_body(body);
@@ -156,6 +162,22 @@ impl<'a> Visitor<'a> for Uses<'a> {
 
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
         match stmt {
+            Stmt::FunctionDef(node) if self.all_scopes => {
+                self.scope.push(&node.name);
+                // Only the code around it can name a function in a function.
+                let hidden = self.scope.iter().rev().nth(1) == Some(&LOCALS);
+                if !self.dead && !hidden {
+                    self.functions.push(self.scope.join("."));
+                }
+                self.scope.push(LOCALS);
+                visitor::walk_stmt(self, stmt);
+                self.scope.truncate(self.scope.len() - 2);
+            }
+            Stmt::ClassDef(node) if self.all_scopes => {
+                self.scope.push(&node.name);
+                visitor::walk_stmt(self, stmt);
+                self.scope.pop();
+            }
             Stmt::FunctionDef(node) => {
                 if let Some(children) = &mut self.nested {
                     children.push((Nested::Function(node), self.dead));
@@ -182,7 +204,7 @@ impl<'a> Visitor<'a> for Uses<'a> {
 
     fn visit_expr(&mut self, expr: &'a Expr) {
         match expr {
-            Expr::Lambda(node) => {
+            Expr::Lambda(node) if !self.all_scopes => {
                 if let Some(children) = &mut self.nested {
                     children.push((Nested::Lambda(node), self.dead));
                 }
@@ -190,15 +212,22 @@ impl<'a> Visitor<'a> for Uses<'a> {
             }
             Expr::Call(call) => {
                 self.calls.push((call, self.dead));
-                if let Expr::Name(callee) = &*call.func {
-                    self.callees.insert(std::ptr::from_ref(callee).addr());
-                }
+                let callee = super::found::callee_range(call);
+                self.callees.extend(callee.map(|range| range.start()));
             }
             Expr::Name(name)
-                if name.ctx == ExprContext::Load
-                    && !self.callees.contains(&std::ptr::from_ref(name).addr()) =>
+                if !self.all_scopes
+                    && name.ctx == ExprContext::Load
+                    && !self.callees.contains(&name.start()) =>
             {
                 self.names.push((name, self.dead));
+            }
+            Expr::Attribute(attr)
+                if !self.dead
+                    && attr.ctx == ExprContext::Load
+                    && !self.callees.contains(&attr.attr.start()) =>
+            {
+                self.attributes.push(attr);
             }
             _ => {}
         }

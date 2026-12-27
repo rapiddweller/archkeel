@@ -50,6 +50,7 @@ fn file(module: &str, package: &str) -> FileFact {
         publication: None,
         compatibility_logic_free: false,
         stable_bindings: Vec::new(),
+        unrecorded_functions: Vec::new(),
         blank: false,
         physical_lines: None,
         class_inventory_empty: None,

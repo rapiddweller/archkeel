@@ -19,6 +19,7 @@ fn a_decided_call_without_targets_is_not_applicable() {
     edge(
         &mut table,
         Site {
+            open_member: None,
             reason: None,
             fact_id: None,
             kind: RelationshipKind::Calls,
@@ -43,6 +44,7 @@ fn a_decided_call_cannot_carry_targets() {
     edge(
         &mut table,
         Site {
+            open_member: None,
             reason: None,
             fact_id: None,
             kind: RelationshipKind::Calls,
@@ -68,6 +70,7 @@ fn a_decided_call_with_truncated_candidates_is_not_applicable() {
     edge(
         &mut table,
         Site {
+            open_member: None,
             reason: None,
             fact_id: None,
             kind: RelationshipKind::Calls,
@@ -98,6 +101,7 @@ fn resolved_call(table: &mut Symbols, names: &[String], count: i64, truncated: b
     let resolution = edge(
         table,
         Site {
+            open_member: None,
             reason: None,
             fact_id: Some("SITE-run".to_owned()),
             kind: RelationshipKind::Calls,
@@ -200,6 +204,7 @@ fn a_reference_without_a_candidate_count_is_not_an_exact_target() {
     let resolution = edge(
         &mut table,
         Site {
+            open_member: None,
             reason: None,
             fact_id: Some("SITE-run".to_owned()),
             kind: RelationshipKind::References,
@@ -257,6 +262,7 @@ fn a_reference_without_the_truncation_flag_is_not_an_exact_target() {
         edge(
             &mut table,
             Site {
+                open_member: None,
                 reason: None,
                 fact_id: Some("SITE-run".to_owned()),
                 kind: RelationshipKind::References,
@@ -451,6 +457,15 @@ fn a_call_target_is_the_function_and_not_the_module_with_its_name() {
     let name = "app.page.clock".to_owned();
     let mut table = Symbols::default();
     let module = known(&mut table, &name, EntityKind::Module);
+    // A function without a record: the target is the name, not the module.
+    let names = std::slice::from_ref(&name);
+    assert!(resolved_call(&mut table, names, 1, false));
+    assert_eq!(
+        table.edges.pop().unwrap().target.as_deref(),
+        Some("ref:app.page.clock")
+    );
+    let mut table = Symbols::default();
+    known(&mut table, &name, EntityKind::Module);
     let mut function = Entity::named("first".into(), EntityKind::Function, &name, Vec::new());
     function.defined = true;
     table.push(function);

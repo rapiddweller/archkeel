@@ -23,7 +23,7 @@ from archkeel.cli.core_arguments import Options, OutputMode
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.exchange.core_frame import CoreError
 from archkeel.exchange.scan import ScanOptions
-from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.http.server import StudioServer
 from archkeel.explorer.publish import current_store
 from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.snapshot.store import SnapshotIdentity
@@ -40,7 +40,7 @@ def test_studio_reports_published_paths(
     root, binary = _init_repo(tmp_path)
     paths: list[Path] = []
 
-    def serve(server: _ExplorerServer) -> None:
+    def serve(server: StudioServer) -> None:
         if server.state.startup is not None:
             assert server.state.startup.result(timeout=10) is None
         paths.append(server.snapshot)
@@ -48,7 +48,7 @@ def test_studio_reports_published_paths(
         server.state.run_rescan()
         paths.append(server.snapshot)
 
-    monkeypatch.setattr(_ExplorerServer, "serve_forever", serve)
+    monkeypatch.setattr(StudioServer, "serve_forever", serve)
     assert (
         core_explorer.launch(
             Options(port=0, port_given=True, no_open=True),
@@ -88,7 +88,7 @@ def test_shutdown_cancels_the_live_core(tmp_path: Path, monkeypatch, capsys) -> 
             time.sleep(0.01)
 
     monkeypatch.setattr(current_store, "confirm", lambda _: None)
-    monkeypatch.setattr(_ExplorerServer, "serve_forever", stop)
+    monkeypatch.setattr(StudioServer, "serve_forever", stop)
     code = core_explorer.launch(
         Options(port=0, no_open=True),
         OutputMode.TEXT,
@@ -107,9 +107,9 @@ def test_studio_shows_the_first_scan_before_publication(
 ) -> None:
     root, binary = _init_repo(tmp_path)
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    servers: Queue[_ExplorerServer] = Queue()
+    servers: Queue[StudioServer] = Queue()
     collect, publish = Event(), Event()
-    serve = _ExplorerServer.serve_forever
+    serve = StudioServer.serve_forever
     real_exchange = current_store.exchange
     snapshot_identity = current_store._snapshot_identity
 
@@ -132,7 +132,7 @@ def test_studio_shows_the_first_scan_before_publication(
         assert publish.wait(30)
         return snapshot_identity(path, code_path, lease)
 
-    monkeypatch.setattr(_ExplorerServer, "serve_forever", serving)
+    monkeypatch.setattr(StudioServer, "serve_forever", serving)
     monkeypatch.setattr(current_store, "exchange", gated_exchange)
     monkeypatch.setattr(current_store, "_snapshot_identity", gated_identity)
     with ThreadPoolExecutor() as pool:
