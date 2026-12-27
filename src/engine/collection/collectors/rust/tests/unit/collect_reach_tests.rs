@@ -151,7 +151,7 @@ pub fn find<F>(first: &a::Outcome, disputed: Outcome, f: F) -> Vec<a::Outcome> {
     }
     assert!(matches!(
         &call.returns_shape,
-        Some(TypeShape::Applied { args, .. }) if args.first().is_some_and(links)
+        Some(TypeShape::Collection { name, args, .. }) if name == "list" && args.first().is_some_and(links)
     ));
     if let Some(TypeShape::Named {
         binding: Binding::Defined { definition_id, .. },
@@ -453,8 +453,8 @@ fn an_unsupported_signature_form_links_nothing_and_passes_the_claim_check() {
     );
     assert!(matches!(
         &call.parameters[1].shape,
-        Some(TypeShape::Applied { head, args, .. })
-            if matches!(head.as_ref(), TypeShape::Named { binding: Binding::Imported { .. }, .. })
+        Some(TypeShape::Collection { name, args, .. })
+            if name == "list"
                 && cause(&args.first().cloned()) == Some(Unproven::UnsupportedForm)
     ));
     // A guessed link on the unsupported form is a claim that no definition backs: refused.

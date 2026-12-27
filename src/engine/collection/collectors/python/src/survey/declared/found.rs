@@ -21,9 +21,6 @@ pub(crate) struct Source<'m> {
     pub is_method: bool,
     /// Names hidden by the class body or by the callable's type parameters.
     pub annotation_hidden: HashSet<String>,
-    /// The `__slots__` entries of the class of a method; `None` when the body computes them, and
-    /// empty for a function (#1523).
-    pub slots: Option<HashSet<String>>,
 }
 
 /// Sole annotated fields retained until imports are resolved across modules.

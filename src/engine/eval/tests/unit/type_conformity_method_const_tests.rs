@@ -51,6 +51,7 @@ fn make_method_and_const_symbols(
     let mut open = CallableData::declared(method_header("open"), Some(MethodKind::Static));
     open.signature_complete = Some(true);
     open.returns = Some(assoc_ret.to_owned());
+    open.returns_shape = Some(super::shape(assoc_ret));
     syms.push(Record {
         id: FactId::new("DEF-open"),
         evidence_class: EvidenceClass::Fact,
@@ -84,10 +85,11 @@ fn make_method_and_const_symbols(
             position_evidence_id: None,
             default: None,
             default_known: true,
-            shape: None,
+            shape: Some(super::shape("bool")),
         },
     ];
     verify.returns = Some("()".to_owned());
+    verify.returns_shape = Some(super::shape("()"));
     syms.push(Record {
         id: FactId::new("DEF-verify"),
         evidence_class: EvidenceClass::Fact,
@@ -106,6 +108,7 @@ fn make_method_and_const_symbols(
     );
     if let Some(ty) = const_ann {
         cdata.annotation = Nullable::Value(ty.to_owned());
+        cdata.annotation_shape = Some(super::shape(ty));
     }
     syms.push(Record {
         id: FactId::new("DEF-LIMIT"),
@@ -180,6 +183,7 @@ fn constants_only_contract_is_selected_by_scope_receipt() {
             None,
         );
         cdata.annotation = Nullable::Value(ann.to_owned());
+        cdata.annotation_shape = Some(super::shape(ann));
         Record {
             id: FactId::new("DEF-LIMIT"),
             evidence_class: EvidenceClass::Fact,
@@ -295,6 +299,7 @@ fn py_const(ann: Option<&str>) -> Record<SymbolFact> {
         Some(SymbolCategory::Constant),
         None,
     );
+    c.annotation_shape = ann.map(super::shape);
     c.annotation = ann
         .map(|s| Nullable::Value(s.to_owned()))
         .unwrap_or(Nullable::Absent);

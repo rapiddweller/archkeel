@@ -6,8 +6,14 @@
 //!
 //! The tree names no language. A collector reads its own annotation syntax and writes the same
 //! few forms: a scalar, a type that holds anything, a collection, a union, a name with the binding
-//! that the collector proved, and the forms that it cannot read. The model decides a boundary rule
-//! from the tree and never parses a text.
+//! that the collector proved, and the forms that it cannot read. Eval compares the tree with
+//! the contract. The original annotation remains available for diagnostics.
+//!
+//! For comparison, collectors normalize scalar names to `text`, `bool`, `integer`, `number`,
+//! `bytes` or `unit`. A `byte` is an integer. A `numeric` type covers both integer and number.
+//! Collection names are `list`, `slice`, `set`, `map` and `tuple`. A tuple with `open_end`
+//! has no fixed length. Named variant fields use `record` with each name in `Annotated.text`.
+//! Proven builtin heads of `Applied` include `optional`, `result` and `future`.
 //!
 //! A tree states what is *written*. A name that the collector proves (a builtin that no statement
 //! hides, a name that one plain statement of the module binds) carries its qualified `target`;

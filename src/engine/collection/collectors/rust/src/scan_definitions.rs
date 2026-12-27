@@ -5,7 +5,7 @@
 //! What the scan reads of the items that a file defines (AD-351, slice 5b-4a): the free items of
 //! a module, the members of an inherent `impl` and the members of a `trait`.
 //!
-//! The scan reads names and visibility as written. It does not read types, and it does not expand
+//! The scan reads names, types and visibility as written. It does not expand
 //! macros: an item that a macro generates is no definition, and nothing is invented for it. An item
 //! under a `cfg` is a definition, as in the module edges: the scan reads the union of the `cfg`
 //! cases. A gap would make the whole scan incomplete, so the limit is in the member receipts of
@@ -122,7 +122,7 @@ fn struct_fields(
                 .filter(|field| !walker.scope.excludes(&field.attrs))
                 .filter_map(|field| {
                     let ident = field.ident.as_ref()?;
-                    let ty = crate::site::Site::exact(field.ty.span()).map(|s| s.excerpt);
+                    let ty = crate::site::Site::exact(field.ty.span());
                     Some(StructField {
                         name: plain(ident),
                         access: access(&field.vis),
@@ -143,11 +143,11 @@ fn struct_fields(
     }
 }
 
-fn const_type(attrs: &[syn::Attribute], ty: &syn::Type) -> Option<String> {
+fn const_type(attrs: &[syn::Attribute], ty: &syn::Type) -> Option<crate::site::Site> {
     if !inert(attrs) {
         return None;
     }
-    crate::site::Site::exact(ty.span()).map(|s| s.excerpt)
+    crate::site::Site::exact(ty.span())
 }
 
 fn enum_variants(

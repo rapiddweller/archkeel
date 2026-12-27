@@ -87,6 +87,13 @@ pub struct AnalysisCapabilities {
     pub static_facade_reexports: bool,
 }
 
+impl AnalysisCapabilities {
+    /// The spelling for messages about the observed code.
+    pub fn display_name(&self) -> &'static str {
+        self.language.display_name()
+    }
+}
+
 impl crate::envelope::Facts {
     /// Only a linked inventory with both sections can establish empty direct import evidence.
     pub fn analysis_capabilities(&self) -> AnalysisCapabilities {

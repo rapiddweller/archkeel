@@ -25,7 +25,11 @@ fn brief(shape: &TypeShape) -> String {
         } => format!(
             "{name}[{}{}]",
             list(args),
-            if *open_end { ", ..." } else { "" }
+            match (*open_end, args.is_empty()) {
+                (true, true) => "...",
+                (true, false) => ", ...",
+                _ => "",
+            }
         ),
         TypeShape::Union { arms, .. } => format!("union({})", list(arms)),
         TypeShape::Literal { plain, .. } => format!("literal:{plain}"),
@@ -75,6 +79,37 @@ fn positions_with(source: &str, name: &str, more: &[(&str, &str)]) -> Vec<String
 }
 
 #[test]
+fn constants_fields_and_fieldless_variants_supply_shapes() {
+    let source = "from enum import Enum\nCOUNT: int = 1\nTITLE = 'title'\nclass Row:\n    id: int\nclass State(Enum):\n    ON = 1\n";
+    let found = surveyed(&[("src/app/__init__.py", ""), ("src/app/m.py", source)]);
+    let mut shapes = Vec::new();
+    for record in &found.symbols {
+        match record.payload() {
+            SymbolFact::StaticConstant(data) => shapes.push((
+                data.name.as_str(),
+                brief(data.annotation_shape.as_ref().unwrap()),
+            )),
+            SymbolFact::Class(data) => {
+                for field in &data.attribute_declarations {
+                    shapes.push((field.name.as_str(), brief(field.shape.as_ref().unwrap())));
+                }
+            }
+            _ => {}
+        }
+    }
+    shapes.sort();
+    assert_eq!(
+        shapes,
+        [
+            ("COUNT", "prim:integer".into()),
+            ("ON", "none".into()),
+            ("TITLE", "prim:text".into()),
+            ("id", "prim:integer".into())
+        ]
+    );
+}
+
+#[test]
 fn a_builtin_that_no_statement_hides_is_a_primitive() {
     let found = positions(
         "def f(a: int, b: str, c: bytes, d: bool, e: float) -> None: ...\n",
@@ -83,11 +118,11 @@ fn a_builtin_that_no_statement_hides_is_a_primitive() {
     assert_eq!(
         found,
         [
-            "prim:int",
-            "prim:str",
+            "prim:integer",
+            "prim:text",
             "prim:bytes",
             "prim:bool",
-            "prim:float",
+            "prim:number",
             "none"
         ]
     );
@@ -114,7 +149,7 @@ fn an_unannotated_position_is_written_as_missing_and_the_variadics_are_positions
         ["missing", "missing", "missing", "missing", "missing"]
     );
     let typed = positions("def g(*args: int, **kwargs: str) -> int: ...\n", "g");
-    assert_eq!(typed, ["prim:int", "prim:str", "prim:int"]);
+    assert_eq!(typed, ["prim:integer", "prim:text", "prim:integer"]);
 }
 
 #[test]
@@ -139,7 +174,7 @@ fn only_a_trailing_ellipsis_on_a_two_argument_tuple_is_open() {
     assert_eq!(
         found,
         [
-            "tuple[prim:int, ...]",
+            "tuple[prim:integer, ...]",
             "unreadable:not_a_type_form",
             "unreadable:not_a_type_form",
             "missing"
@@ -149,18 +184,19 @@ fn only_a_trailing_ellipsis_on_a_two_argument_tuple_is_open() {
 
 #[test]
 fn collections_carry_their_arguments_and_a_bare_name_has_none() {
+    assert_eq!(positions("def f() -> tuple: ...\n", "f"), ["tuple[...]"]);
     let source = "from typing import Sequence, Mapping, List\n\n\ndef f(a: list[int], b: dict[str, int], c: tuple[int, ...], d: tuple[int, str], e: dict, g: Sequence[str], h: Mapping[str, int], i: List[int]): ...\n";
     assert_eq!(
         positions(source, "f"),
         [
-            "list[prim:int]",
-            "dict[prim:str, prim:int]",
-            "tuple[prim:int, ...]",
-            "tuple[prim:int, prim:str]",
-            "dict[]",
-            "Sequence[prim:str]",
-            "Mapping[prim:str, prim:int]",
-            "List[prim:int]",
+            "list[prim:integer]",
+            "map[prim:text, prim:integer]",
+            "tuple[prim:integer, ...]",
+            "tuple[prim:integer, prim:text]",
+            "map[]",
+            "Sequence[prim:text]",
+            "Mapping[prim:text, prim:integer]",
+            "list[prim:integer]",
             "missing"
         ]
     );
@@ -172,10 +208,10 @@ fn a_union_is_flat_and_optional_adds_nothing() {
     assert_eq!(
         positions(source, "f"),
         [
-            "union(prim:int, prim:str, none)",
-            "union(prim:int, none)",
-            "union(prim:int, prim:str)",
-            "union(prim:int, none)",
+            "union(prim:integer, prim:text, none)",
+            "union(prim:integer, none)",
+            "union(prim:integer, prim:text)",
+            "union(prim:integer, none)",
             "missing"
         ]
     );
@@ -185,14 +221,14 @@ fn a_union_is_flat_and_optional_adds_nothing() {
 fn a_special_form_is_read_by_its_binding_not_its_spelling() {
     let source = "from app.other import Optional\n\n\ndef f(a: Optional[int]): ...\n";
     let found = positions_with(source, "f", &[("src/app/other.py", "Optional = list\n")]);
-    assert_eq!(found[0], "apply(imported:app.other.Optional)[prim:int]");
+    assert_eq!(found[0], "apply(imported:app.other.Optional)[prim:integer]");
 }
 
 #[test]
 fn annotated_keeps_the_inner_type_and_literal_says_whether_it_is_plain() {
     let source = "from typing import Annotated, Literal\n\n\ndef f(a: Annotated[int, 'm'], b: Literal['x', 1, None], c: Literal[Color.RED]): ...\n";
     let found = positions(source, "f");
-    assert_eq!(found[0], "annotated(prim:int)");
+    assert_eq!(found[0], "annotated(prim:integer)");
     assert_eq!(found[1], "literal:true");
     assert_eq!(found[2], "literal:false");
 }
@@ -202,7 +238,7 @@ fn a_string_annotation_is_forward_unless_it_is_a_builtin_that_nothing_hides() {
     let found = positions("def f(a: 'str', b: 'Later', c: 'object'): ...\n", "f");
     assert_eq!(
         found,
-        ["prim:str", "forward:'Later'", "dyn:object", "missing"]
+        ["prim:text", "forward:'Later'", "dyn:object", "missing"]
     );
     let rebound = positions("str = int\n\n\ndef f(a: 'str'): ...\n", "f");
     assert_eq!(rebound[0], "forward:'str'");
@@ -263,10 +299,10 @@ fn a_dotted_name_is_proven_only_through_one_plain_module_import() {
 fn a_user_generic_and_a_callable_type_are_not_modeled() {
     let source = "from typing import Callable\n\n\nclass Box: ...\n\n\ndef f(a: Box[int], b: Callable[[int], str]): ...\n";
     let found = positions(source, "f");
-    assert_eq!(found[0], "apply(defined:app.m.Box)[prim:int]");
+    assert_eq!(found[0], "apply(defined:app.m.Box)[prim:integer]");
     assert_eq!(
         found[1],
-        "apply(imported:typing.Callable)[unreadable:not_a_type_form, prim:str]"
+        "apply(imported:typing.Callable)[unreadable:not_a_type_form, prim:text]"
     );
 }
 
@@ -279,7 +315,7 @@ fn a_type_parameter_hides_a_module_name_in_the_annotation() {
 #[test]
 fn a_class_attribute_with_a_subscript_does_not_withhold_the_module() {
     let source = "class C:\n    items: list[int] = []\n\n    def m(self, a: list[int]) -> int: ...\n\n\ndef f(a: dict[str, int]): ...\n";
-    assert_eq!(positions(source, "f")[0], "dict[prim:str, prim:int]");
+    assert_eq!(positions(source, "f")[0], "map[prim:text, prim:integer]");
 }
 
 #[test]
@@ -395,7 +431,10 @@ fn a_lazy_method_annotation_is_unproven_when_the_class_namespace_can_hold_the_na
     let computed = ("src/app/w.py", "def put(o, n, v):\n    setattr(o, n, v)\n");
     assert_eq!(method("", &[computed])[1], lazy);
     // `int` is no stored name and no slot: still proven.
-    assert_eq!(method("    __slots__ = ('object',)\n", &[])[2], "prim:int");
+    assert_eq!(
+        method("    __slots__ = ('object',)\n", &[])[2],
+        "prim:integer"
+    );
 }
 
 #[test]

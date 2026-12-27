@@ -9,7 +9,6 @@ use archkeel_contract::{
     DeclaredConstant, DeclaredTypeKind, DeclaredTypeSpec, EntityKind, VisibilityKind,
 };
 use archkeel_facts::identity::{stable_id, Part};
-use archkeel_facts::language::Language as SourceLanguage;
 use archkeel_facts::reason::GapKind;
 use archkeel_model::{
     Cause, Graph, Hygiene, Model, Reason, SignatureRelation, SymbolEntity, Symbols,
@@ -20,9 +19,7 @@ mod record_conformity;
 #[path = "variant_conformity.rs"]
 mod variant_conformity;
 
-use crate::signature_annotation::{
-    annotation_of, short_name, Dialect, Found, Language, MismatchedSignature, Written,
-};
+use crate::signature_annotation::{annotation_of, short_name, Found, MismatchedSignature};
 use crate::type_names::Names;
 use crate::violation::{Check, Violation};
 
@@ -115,28 +112,13 @@ fn binding_analysis<'a>(
             let all = model.graph().evidence_all();
             let first = all.first()?.observed().analysis();
             all.iter()
-                .all(|graph| graph.observed().analysis().language == first.language)
+                .all(|graph| graph.observed().analysis().display_name() == first.display_name())
                 .then_some(first)
         })
 }
 
-pub(super) fn binding_language<'a>(
-    model: &Model,
-    binding: Option<&str>,
-    names: &'a Names<'a>,
-) -> Option<Dialect<'a>> {
-    let language = match binding_analysis(model, binding)?.language {
-        SourceLanguage::Python => Language::Python,
-        SourceLanguage::Rust => Language::Rust,
-        SourceLanguage::TypeScript => Language::TypeScript,
-        // New inventory-only languages cannot opt into signature comparison by default.
-        _ => return None,
-    };
-    Some(Dialect { language, names })
-}
-
-pub(super) fn unmeasured_prefix(model: &Model, binding: Option<&str>) -> String {
-    match binding_analysis(model, binding).map(|analysis| analysis.language.display_name()) {
+fn unmeasured_prefix(model: &Model, binding: Option<&str>) -> String {
+    match binding_analysis(model, binding).map(|analysis| analysis.display_name()) {
         Some(name) => format!("{name} signature text not compared"),
         None => "Signature text not compared".to_owned(),
     }
@@ -197,7 +179,7 @@ pub(super) fn constants(id: &str, model: &Model, names: &Names<'_>, check: &mut 
                 relation: &relation,
                 suffix: "",
             },
-            check_constant(model, names, constant, &relation),
+            check_constant(names, constant, &relation),
             check,
         );
     }
@@ -290,12 +272,6 @@ fn check_type(
     let Some(entity) = check_relation_common(relation, &mut found) else {
         return found;
     };
-    let Some(language) = binding_language(model, spec.binding.as_deref(), names) else {
-        found
-            .unmeasured
-            .push("declaration comparison not supported for this language".to_owned());
-        return found;
-    };
     let binding = spec.binding.as_deref();
     let symbols = match binding.and_then(|name| model.declaration_symbols(name)) {
         Some(Ok(symbols)) => symbols,
@@ -335,11 +311,11 @@ fn check_type(
             record_conformity::record_kind_holds(entity, &mut found);
         }
         DeclaredTypeKind::Record => {
-            record_conformity::check_record(language, spec, entity, symbols, &mut found)
+            record_conformity::check_record(names, spec, entity, symbols, &mut found)
         }
         DeclaredTypeKind::Enumeration => {
             let outcome =
-                variant_conformity::check_enum_variants(language, &spec.variants, entity, symbols);
+                variant_conformity::check_enum_variants(names, &spec.variants, entity, symbols);
             found.differences.extend(outcome.differences);
             found.unmeasured.extend(outcome.unmeasured);
         }
@@ -378,19 +354,12 @@ fn check_opaque(entity: &SymbolEntity, symbols: &Symbols, found: &mut Found) {
 }
 
 fn check_constant(
-    model: &Model,
     names: &Names<'_>,
     constant: &DeclaredConstant,
     relation: &SignatureRelation<'_>,
 ) -> Found {
     let mut found = Found::default();
     let Some(entity) = check_relation_common(relation, &mut found) else {
-        return found;
-    };
-    let Some(language) = binding_language(model, constant.binding.as_deref(), names) else {
-        found
-            .unmeasured
-            .push("declaration comparison not supported for this language".to_owned());
         return found;
     };
     if crate::crossing::binding_kind(relation, EntityKind::Constant).is_none() {
@@ -407,20 +376,17 @@ fn check_constant(
         );
         return found;
     }
-    let written = match (entity.annotation.as_deref(), entity.literal_type.as_deref()) {
-        (Some(text), _) => Some(Written {
-            text,
-            shape: entity.annotation_shape.as_ref(),
-        }),
-        (None, Some(text)) => Some(Written::text(text)),
-        (None, None) => None,
-    };
-    match written {
-        None => found
-            .unmeasured
-            .push("annotation missing: constant".to_owned()),
-        Some(written) => annotation_of(language, "type", &constant.ty, written, &mut found),
-    }
+    annotation_of(
+        names,
+        "type",
+        &constant.ty,
+        entity
+            .annotation
+            .as_deref()
+            .or(entity.literal_type.as_deref()),
+        entity.annotation_shape.as_ref(),
+        &mut found,
+    );
     found
 }
 

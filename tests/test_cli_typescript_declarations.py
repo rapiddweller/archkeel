@@ -97,7 +97,8 @@ def test_the_declarations_reach_the_shared_query_with_every_control(
     assert [p["name"] for p in fetch["parameters"]] == ["parent", "cursor"]
     assert fetch["parameters"][1]["shape"]["shape"] == "union" and fetch["signature_complete"]
     page = next(i for i in items("Page") if i["kind"] == "class")
-    target = fetch["returns_shape"]["args"][0]["binding"]
+    assert fetch["returns"] == "Promise<Page>"
+    target = fetch["returns_shape"]["binding"]
     assert target["binding"] == "defined" and target["definition_element"] == page["id"]
     fields = {a["name"]: a for a in page["attributes"]}
     assert fields["next"]["annotation"] == "string | null"  # nullable: never optional

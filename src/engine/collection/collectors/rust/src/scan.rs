@@ -51,6 +51,8 @@ pub(crate) fn scan_sources(
 ) -> Result<Scan, String> {
     let file = parse(text)?;
     let mut visitor = Visitor {
+        types: Default::default(),
+        variants: Default::default(),
         walker: Walker {
             lines: text.split('\n').collect(),
             features,
@@ -88,6 +90,12 @@ pub(crate) fn scan_sources(
     visitor.walker.out.placed_macros = safety.placed_macros;
     visitor.visit_file(&file);
     attributes::finish(&mut visitor.walker);
+    signature::finish(
+        &mut visitor.walker.out,
+        &safety.generics,
+        &visitor.types,
+        &visitor.variants,
+    );
     Ok(visitor.walker.out)
 }
 
@@ -124,17 +132,19 @@ mod path_safety;
 mod plain_places;
 
 /// The walk of a file: the state that the files below fill, and the visit of the syntax tree.
-struct Visitor<'a> {
+struct Visitor<'a, 'ast> {
     walker: Walker<'a>,
+    types: std::collections::BTreeMap<(i64, i64), &'ast syn::Type>,
+    variants: std::collections::BTreeMap<(i64, i64), &'ast syn::Fields>,
 }
 
-impl Visitor<'_> {
+impl<'ast> Visitor<'_, 'ast> {
     fn excludes(&self, attributes: &[Attribute]) -> bool {
         self.walker.scope.excludes(attributes)
     }
 
     /// An attribute holds paths in its name, its tokens and its strings.
-    pub(super) fn attribute(&mut self, attr: &Attribute) {
+    pub(super) fn attribute(&mut self, attr: &'ast Attribute) {
         expansion(&mut self.walker, &attr.meta, 0);
         let path = attr.path();
         // The text of a doc comment is no code. A `doc` with an expression is read below.
@@ -187,7 +197,7 @@ impl Visitor<'_> {
 
     /// The value of `key = value`. A string is read as under any key of a list; another
     /// expression (`doc = crate_a::readme!()`) is walked like code.
-    fn name_value(&mut self, key: &[String], value: &Expr) {
+    fn name_value(&mut self, key: &[String], value: &'ast Expr) {
         let Expr::Lit(ExprLit { lit, .. }) = value else {
             self.visit_expr(value);
             return;
@@ -208,8 +218,26 @@ impl Visitor<'_> {
     }
 }
 
-impl<'ast> Visit<'ast> for Visitor<'_> {
+impl<'ast> Visit<'ast> for Visitor<'_, 'ast> {
     scoped_nodes!(excludes);
+
+    fn visit_type(&mut self, ty: &'ast syn::Type) {
+        if self.walker.blocks() == 0 {
+            if let Some(at) = crate::site::coordinates(ty.span().start()) {
+                self.types.entry(at).or_insert(ty);
+            }
+        }
+        visit::visit_type(self, ty);
+    }
+
+    fn visit_item_enum(&mut self, item: &'ast syn::ItemEnum) {
+        for variant in &item.variants {
+            if let Some(at) = crate::site::coordinates(variant.ident.span().start()) {
+                self.variants.insert(at, &variant.fields);
+            }
+        }
+        visit::visit_item_enum(self, item);
+    }
 
     fn visit_item(&mut self, item: &'ast Item) {
         if self.excludes(item_attributes(item)) {
@@ -443,7 +471,7 @@ pub(crate) use extracted::Tally;
 mod define;
 
 #[path = "scan_signature.rs"]
-mod signature;
+pub(crate) mod signature;
 
 /// Which attributes keep an item as written, and which inline modules a `cfg` may remove.
 #[path = "scan_gates.rs"]

@@ -467,7 +467,7 @@ fn written_types_are_published_as_checked_shapes() {
         export interface Box { items: ReadonlyArray<string>; by: Record<string, number> }\n\
         export const limit: number = 1;\n\
         export function f(a: string[], b: readonly string[], c: [string, number], \
-        d: Map<string, number>, e: void, g: never): Promise<string | null> { return null as never }";
+        d: Map<string, number>, e: void, g: never, h: Set<number>): Promise<string | null> { return null as never }";
     let tree = Tree::new(&[("tsconfig.json", "{}"), ("a.ts", source)]);
     let mut request = Request::new(tree.path());
     request.mode = Mode::Exports;
@@ -487,6 +487,7 @@ fn written_types_are_published_as_checked_shapes() {
     collection(1, "Array", 1);
     collection(2, "Tuple", 2);
     collection(3, "Map", 2);
+    collection(6, "Set", 1);
     assert_eq!(params[4]["shape"]["shape"], "primitive");
     assert_eq!(params[4]["shape"]["name"], "void");
     assert_eq!(params[5]["shape"]["binding"]["cause"], "unsupported_form");

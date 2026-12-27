@@ -416,6 +416,9 @@ fn callable<'d>(entity: &mut Entity, data: &'d CallableData) -> Detail<'d> {
 /// The receiver that the collector measured: from the entity kind and the method kind it states. Nothing is
 /// inferred from a parameter name.
 fn receiver(kind: EntityKind, data: &CallableData) -> Receiver {
+    if let Nullable::Value(name) = &data.receiver_parameter {
+        return Receiver::Parameter(name.clone());
+    }
     match (kind, data.method_kind) {
         (EntityKind::Function, _) | (EntityKind::Method, Some(MethodKind::Static)) => {
             Receiver::None
@@ -423,10 +426,7 @@ fn receiver(kind: EntityKind, data: &CallableData) -> Receiver {
         (
             EntityKind::Method,
             Some(MethodKind::Instance | MethodKind::Class | MethodKind::Constructor),
-        ) => match &data.receiver_parameter {
-            Nullable::Value(name) => Receiver::Parameter(name.clone()),
-            Nullable::Absent | Nullable::Null => Receiver::NotMeasured,
-        },
+        ) if data.receiver_parameter == Nullable::Null => Receiver::None,
         _ => Receiver::NotMeasured,
     }
 }

@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 use archkeel_facts::nullable::Nullable;
+use archkeel_facts::type_shape::{Binding, Family, TypeShape};
 use archkeel_facts::vocab::{InventoryStatus, MemberKind};
 use archkeel_facts::SymbolFact;
 
@@ -14,6 +15,83 @@ fn collect_lib(source: &str) -> crate::reply::Collected {
         ("crates/src/lib.rs", source),
     ];
     run(&files, true)
+}
+
+#[test]
+fn complete_signatures_publish_the_written_structure_and_omitted_unit() {
+    let facts = collect_lib(
+        "use std::collections::{HashMap, BTreeSet};\n\
+         pub fn f(a: Vec<u8>, b: &[u8], c: Option<&str>, d: HashMap<String, BTreeSet<u32>>) {}\n\
+         pub fn g() -> Result<(bool, f64), ()> { todo!() }\n",
+    );
+    let function = |name| {
+        facts
+            .symbols
+            .iter()
+            .find_map(|r| match r.payload() {
+                SymbolFact::Function(call) if call.name == name => Some(call),
+                _ => None,
+            })
+            .unwrap()
+    };
+    let f = function("f");
+    check_byte_sequences(&f.parameters[..2]);
+    check_generics(&f.parameters[2..]);
+    assert!(matches!(&f.returns_shape, Some(TypeShape::Primitive { name, .. }) if name == "unit"));
+    assert!(
+        matches!(&function("g").returns_shape, Some(TypeShape::Applied { args, .. })
+        if matches!(&args[0], TypeShape::Collection { family: Family::Tuple, .. }))
+    );
+}
+
+fn check_byte_sequences(parameters: &[archkeel_facts::nested::Parameter]) {
+    for (parameter, expected) in parameters.iter().zip(["list", "slice"]) {
+        assert!(
+            matches!(&parameter.shape,
+                Some(TypeShape::Collection { family: Family::Sequence, name, args, .. })
+                if name == expected && matches!(args.as_slice(), [TypeShape::Primitive { name, .. }] if name == "byte")
+            ),
+            "{:?}",
+            parameter.shape
+        );
+    }
+}
+
+fn check_generics(parameters: &[archkeel_facts::nested::Parameter]) {
+    assert!(
+        matches!(&parameters[0].shape, Some(TypeShape::Applied { args, .. })
+        if matches!(args.as_slice(), [TypeShape::Primitive { name, .. }] if name == "text"))
+    );
+    assert!(
+        matches!(&parameters[1].shape, Some(TypeShape::Collection { family: Family::Mapping, args, .. })
+        if matches!(&args[1], TypeShape::Collection { name, .. } if name == "set"))
+    );
+}
+
+#[test]
+fn fields_and_constants_have_scalar_shapes() {
+    let facts = collect_lib("pub struct Row { pub label: String }\npub const SIZE: usize = 1;\n");
+    assert!(facts.symbols.iter().any(|r| matches!(r.payload(), SymbolFact::Class(row)
+        if matches!(&row.attribute_declarations[0].shape, Some(TypeShape::Primitive { name, .. }) if name == "text"))));
+    assert!(facts.symbols.iter().any(|r| matches!(r.payload(), SymbolFact::Constant(size)
+        if matches!(&size.annotation_shape, Some(TypeShape::Primitive { name, .. }) if name == "integer"))));
+}
+
+#[test]
+fn local_and_generic_names_cannot_prove_standard_types() {
+    for source in [
+        "pub fn f() -> Option<bool> { todo!() }\npub struct Option<T>(T);",
+        "pub fn f() -> String { todo!() }\npub struct String;",
+        "pub fn f<String>() -> String { todo!() }",
+        "use custom::String;\npub fn f() -> String { todo!() }",
+        "use custom::*;\npub fn f() -> String { todo!() }",
+        "pub fn f() -> other::Option<bool> { todo!() }",
+        "pub fn f() -> std::other::HashSet<bool> { todo!() }",
+    ] {
+        let facts = collect_lib(source);
+        assert!(facts.symbols.iter().any(|r| matches!(r.payload(), SymbolFact::Function(call)
+            if matches!(call.returns_shape, Some(TypeShape::Named { binding: Binding::Unproven { .. }, .. })))), "{source}");
+    }
 }
 
 #[test]
@@ -34,6 +112,18 @@ fn enum_variants_and_carrying_fields_are_measured_with_complete_inventory() {
             _ => None,
         })
         .expect("Event class");
+    assert_eq!(
+        class.attribute_declarations[0].shape,
+        Some(TypeShape::Nothing {})
+    );
+    assert!(
+        matches!(&class.attribute_declarations[1].shape, Some(TypeShape::Collection { name, args, .. })
+        if name == "tuple" && args.len() == 2)
+    );
+    assert!(
+        matches!(&class.attribute_declarations[2].shape, Some(TypeShape::Collection { name, args, .. })
+        if name == "record" && matches!(&args[0], TypeShape::Annotated { text, .. } if text == "x"))
+    );
     assert_eq!(
         class.enum_members.as_deref(),
         Some(&["Idle".to_owned(), "Tick".to_owned(), "Move".to_owned()][..])
