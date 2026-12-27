@@ -1644,7 +1644,7 @@
       "uses": [
         {
           "type": "ContractMode",
-          "members": ["Structural"]
+          "members": ["Structural", "StaticStructure"]
         },
         {
           "type": "DeclaredConstant",
@@ -1708,19 +1708,19 @@
         },
         {
           "type": "EntityKind",
-          "members": ["word"]
+          "members": ["word", "Attribute", "Binding", "Class", "Component", "Constant", "Enum", "EnumLiteral", "Function", "Interface", "Method", "Mixin", "Module", "Package", "Symbol", "TypeAlias"]
         },
         {
           "type": "ConstructKind",
-          "members": ["word"]
+          "members": ["word", "AnyAnnotation"]
         },
         {
           "type": "PublicItemKind",
-          "members": ["word"]
+          "members": ["word", "Alias", "Binding", "Class", "DynamicBinding", "Macro", "TypeAlias"]
         },
         {
           "type": "RelationshipKind",
-          "members": ["word"]
+          "members": ["word", "Calls", "Creates", "Imports", "Inherits", "MixesIn", "Realizes", "References", "Requires"]
         },
         {
           "type": "ScanScope",

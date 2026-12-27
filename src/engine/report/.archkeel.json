@@ -436,7 +436,7 @@
         },
         {
           "type": "RulePremise",
-          "members": ["ExactSource"]
+          "members": ["ExactSource", "Approved", "ExternalUser"]
         },
         {
           "type": "RunRows",
@@ -598,7 +598,7 @@
         },
         {
           "type": "Level",
-          "members": ["name"]
+          "members": ["name", "Module", "Package"]
         },
         {
           "type": "PairOrigin",

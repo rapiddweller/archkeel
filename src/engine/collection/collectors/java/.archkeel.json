@@ -26,7 +26,7 @@
       "decided_by": "agent",
       "through": ["public.collect_parts"],
       "uses": [
-        {"type": "Declaration", "members": ["Class", "Method", "Constructor", "Gap", "SymbolGap", "ModuleName", "Import", "ImportGap", "IncompleteNames", "ImplicitName", "HiddenName", "StaticImportOnDemand", "StaticImport", "Call"]},
+        {"type": "Declaration", "members": ["Class", "Method", "Constructor", "Gap", "SymbolGap", "ModuleName", "Import", "ImportGap", "IncompleteNames", "ImplicitName", "HiddenName", "StaticImportOnDemand", "StaticImport", "Call", "ImportOnDemand", "QualifiedType", "TypeImport"]},
         {"type": "CallForm", "members": ["Bare", "This", "ThisConstructor", "Type", "Variable", "New", "Unread", "Other"]},
         {"type": "Parameters", "members": ["count", "variable"]},
         {"type": "Modifiers", "members": ["access", "is_static"]},

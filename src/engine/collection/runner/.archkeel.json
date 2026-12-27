@@ -672,7 +672,7 @@
         },
         {
           "type": "Resolver",
-          "members": ["Syntax", "language", "syntax"]
+          "members": ["Syntax", "language", "syntax", "Dart", "Python", "Rust", "TypeScript"]
         },
         {
           "type": "RuntimeSiteKind",
@@ -684,7 +684,7 @@
         },
         {
           "type": "Profile",
-          "members": ["as_str", "language", "language_name", "Java", "Kotlin"]
+          "members": ["as_str", "language", "language_name", "Java", "Kotlin", "Dart", "Python", "Rust", "TypeScript"]
         },
         {
           "type": "SyntaxSettings",
@@ -697,7 +697,8 @@
         {
           "type": "KotlinSettings",
           "projection": true
-        }
+        },
+        {"type": "Kind", "members": ["as_str", "construct"]}
       ],
       "constants": ["MAX_FEATURES"]
     },

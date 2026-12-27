@@ -332,7 +332,7 @@
         },
         {
           "type": "GapFact",
-          "members": ["collector_message"]
+          "members": ["collector_message", "DynamicImportLimit"]
         },
         {
           "type": "Profile",
@@ -340,7 +340,7 @@
         },
         {
           "type": "Section",
-          "members": ["is_empty", "len"]
+          "members": ["is_empty", "len", "Bindings", "Calls", "Constructs", "Imports", "References", "Symbols", "TypingSignals", "Unknowns"]
         },
         {
           "type": "Request",

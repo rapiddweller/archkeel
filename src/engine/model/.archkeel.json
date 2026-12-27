@@ -3148,7 +3148,8 @@
             {
               "name": "exposed",
               "type": "bool"
-            }
+            },
+            {"name": "member", "type": {"optional": {"result": ["text", "native-facts.UnresolvedCause"]}}}
           ]
         },
         {
@@ -3377,7 +3378,7 @@
         },
         {
           "type": "EntityKind",
-          "members": ["word"]
+          "members": ["word", "Attribute", "Binding", "Class", "Component", "Constant", "Enum", "EnumLiteral", "Function", "Interface", "Macro", "Method", "Mixin", "Module", "Package", "Symbol", "TypeAlias"]
         }
       ]
     },

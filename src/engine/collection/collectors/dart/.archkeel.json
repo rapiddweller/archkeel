@@ -34,12 +34,10 @@
         "source-identity",
         "source-input",
         "source-files",
-        "import-evidence",
         "declarations",
         "scope-evidence",
         "runtime-evidence",
         "file-ownership",
-        "exception-names",
         "class-header",
         "source-record",
         "module-path",
@@ -52,11 +50,11 @@
         {"type": "RuntimeSiteKind", "members": ["DartMirror", "DartIsolate"]},
         {
           "type": "ClassKind",
-          "members": ["Mixin"]
+          "members": ["Mixin", "Class", "Enum"]
         },
         {
           "type": "SymbolFact",
-          "members": ["TypeAlias"]
+          "members": ["TypeAlias", "Class", "Function", "Method"]
         },
         {
           "type": "SymbolCategory",
@@ -97,7 +95,9 @@
         {
           "type": "ImportData",
           "members": ["module_level", "binding", "bound_module", "published_as", "reexport", "reexport_chain", "route_complete", "source_module", "specifier", "symbol", "symbols_known", "target_module", "type_only"]
-        }
+        },
+        {"type": "ExceptionName", "members": ["ContainmentError", "DartModuleCollision", "DartModuleError", "DartSourceLink", "DartSyntaxError", "DirectiveError", "ExcludedTreeError", "InvalidEncoding", "PartError", "PartOwnershipConflict", "PubspecMissing", "SelectedRootError", "SnapshotError", "SyntaxError", "UnsupportedDeclaration", "as_str"]},
+        {"type": "RouteWithheld", "members": ["as_str"]}
       ]
     },
     {
