@@ -379,16 +379,20 @@ fn an_outside_module_write_keeps_the_written_binder_and_the_runtime_window() {
             "import app.api as api\n\napi.f = lambda a: a\n",
         ),
     ]);
-    let unique = |module: &str| {
+    let written = |module: &str| {
         found
             .imports
             .iter()
-            .filter(|record| record.payload().data().source_module.as_str() == module)
-            .map(|record| record.payload().data().source_binding_unique)
+            .map(|record| record.payload().data())
+            .filter(|data| data.source_module.as_str() == module)
+            .map(|data| (data.symbol.as_deref(), data.source_binding_unique))
             .collect::<Vec<_>>()
     };
-    assert_eq!(unique("app.api"), [Some(true)]);
-    assert_eq!(unique("app.other"), [Some(true)]);
+    assert_eq!(written("app.api"), [(Some("f"), Some(true))]);
+    assert_eq!(
+        written("app.other"),
+        [(None, Some(true)), (Some("f"), None)]
+    );
     assert!(found.unknowns.iter().any(|record| {
         matches!(record.payload(), archkeel_facts::GapFact::SourceResolutionGap(gap)
             if gap.runtime_hazard)

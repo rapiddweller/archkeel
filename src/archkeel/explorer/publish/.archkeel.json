@@ -117,8 +117,10 @@
       "rationale": "Report snapshot publication phase; architect approved shell components, December 2026.",
       "decided_by": "agent",
       "through": [],
-      "uses": [{"type": "ScanPhase", "members": ["PUBLISH", "SCAN"]}],
-      "types": ["SnapshotSession"]
+      "uses": [
+        {"type": "ScanPhase", "members": ["PUBLISH", "SCAN"]},
+        {"type": "SnapshotSession", "members": ["phase"]}
+      ]
     },
     {
       "component": "shell-snapshot",
