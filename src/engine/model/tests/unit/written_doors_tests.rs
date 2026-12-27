@@ -7,11 +7,36 @@
 use archkeel_facts::door::{Binding, Configuration, Site, UnresolvedCause, Use, WrittenSites};
 use archkeel_facts::ids::{ModuleName, PackageName};
 
-use super::WrittenRoute;
+use super::{route, WrittenRoute};
 use crate::{Graph, Model, Producer, Settings};
 
 const APP: &str = "shop.app.orders";
 const STORE: &str = "shop.store.sqlite";
+
+#[test]
+fn field_without_an_owner_binding_is_unresolved() {
+    let field = Use::Operation {
+        module: Some(STORE.to_owned()),
+        facade: None,
+        name: "Account".to_owned(),
+        owner: Some("account-type".to_owned()),
+        callable: "balance-field".to_owned(),
+        member: Some("balance".to_owned()),
+        field: true,
+        field_public: Some(true),
+        nominal: false,
+        implementation: None,
+    };
+
+    assert!(matches!(
+        route(&field, STORE, &[], crate::ids::id_of(0), |_| None, &|_| {
+            true
+        }),
+        Some(WrittenRoute::Unresolved(
+            UnresolvedCause::UnresolvedOperation
+        ))
+    ));
+}
 
 fn facts() -> Result<archkeel_facts::envelope::Facts, String> {
     crate::edges::tests::golden()
