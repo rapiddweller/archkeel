@@ -26,20 +26,50 @@ fn a_seventh_collector_supplies_shapes_without_any_profile_selection() {
         &names,
         "return",
         &declared,
+        Some("unfamiliar spelling"),
         Some(&primitive("integer")),
         &mut found,
     );
     assert!(found.differences.is_empty() && found.unmeasured.is_empty());
-    annotation_of(&names, "return", &declared, None, &mut found);
+    annotation_of(
+        &names,
+        "return",
+        &declared,
+        Some("unfamiliar spelling"),
+        None,
+        &mut found,
+    );
     assert_eq!(found.unmeasured, ["annotation shape missing: return"]);
     annotation_of(
         &names,
         "return",
         &declared,
+        Some("unfamiliar spelling"),
         Some(&primitive("text")),
         &mut found,
     );
     assert_eq!(found.differences[0].2, "unfamiliar spelling");
+}
+
+#[test]
+fn findings_quote_the_written_annotation() {
+    for (written, shape) in [
+        ("null", TypeShape::Nothing {}),
+        ("undefined", TypeShape::Nothing {}),
+        ("None", TypeShape::Nothing {}),
+        ("(bool)", primitive("bool")),
+    ] {
+        let mut found = Found::default();
+        annotation_of(
+            &Names::default(),
+            "return",
+            &name("integer"),
+            Some(written),
+            Some(&shape),
+            &mut found,
+        );
+        assert_eq!(found.differences[0].2, written);
+    }
 }
 
 #[test]

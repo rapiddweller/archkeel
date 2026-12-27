@@ -229,6 +229,7 @@ fn compare_parts(
         names,
         "return",
         &declared.returns,
+        observed.returns.as_deref(),
         observed.returns_shape.as_ref(),
         found,
     );
@@ -260,7 +261,14 @@ fn parameter_of(
         Some(false) if declared.omittable => found.differ(&place, "optional".into(), "required"),
         Some(_) => {}
     }
-    annotation_of(names, &place, &declared.ty, observed.shape.as_ref(), found);
+    annotation_of(
+        names,
+        &place,
+        &declared.ty,
+        observed.annotation.as_deref(),
+        observed.shape.as_ref(),
+        found,
+    );
 }
 
 /// How many leading parameters are the receiver, from the measured evidence only. `None`: not measured.

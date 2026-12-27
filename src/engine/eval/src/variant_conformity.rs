@@ -61,10 +61,7 @@ pub(super) fn check_enum_variants(
             out.differ(
                 &format!("variant {name}"),
                 "absent".to_owned(),
-                variant
-                    .annotation_shape
-                    .as_ref()
-                    .map_or("present", TypeShape::text),
+                variant.annotation.as_deref().unwrap_or("present"),
             );
         }
     }
@@ -118,7 +115,7 @@ fn compare_variant_fields(
             Some(position)
         };
         match shape {
-            Some(ty) => annotation_of(names, &fplace, &field.ty, Some(ty), out),
+            Some(ty) => annotation_of(names, &fplace, &field.ty, Some(ty.text()), Some(ty), out),
             None => out.differ(&fplace, text(&field.ty), "missing"),
         }
     }
