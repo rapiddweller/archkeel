@@ -27,7 +27,6 @@ use define::{
     define_impl_item, define_item, define_trait_item, enter_impl, enter_trait, foreign_name,
 };
 use gates::{item_name, Gates};
-pub(crate) use macros::macros_that;
 use macros::{macro_call, macro_rules};
 use use_items::{bind, extern_crate, use_item};
 
@@ -133,6 +132,7 @@ impl Visitor<'_> {
                     .map_or(Span::call_site(), |s| s.ident.span()),
             );
         }
+        self.walker.applied(attr);
         // A lint attribute holds lint names and a `reason` text, not paths of the file.
         let lint = LINTS.iter().any(|lint| path.is_ident(lint));
         if let (Meta::List(list), false) = (&attr.meta, lint) {
@@ -185,6 +185,7 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
             bind(&mut self.walker, name);
         }
         define_item(&mut self.walker, item);
+        self.walker.procedural_macro(item);
         let outer = match item {
             Item::Impl(item) if self.walker.blocks() == 0 => {
                 Some(enter_impl(&mut self.walker, item))
@@ -348,7 +349,7 @@ mod calls;
 #[path = "scan_state.rs"]
 mod state;
 use state::{to_i64, Walker};
-pub(crate) use state::{Child, MacroCall, Reference, Scan, Via};
+pub(crate) use state::{Child, MacroCall, MacroDef, Reference, Scan, Via};
 
 /// The read of an attribute: its path, its tokens, its strings and the value of `key = value`.
 #[path = "scan_attributes.rs"]

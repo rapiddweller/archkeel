@@ -277,12 +277,6 @@ impl Workspace {
         }
     }
 
-    /// Whether the dependency that `krate` writes as `written` is a procedural macro of the workspace.
-    pub(crate) fn is_proc_macro(&self, krate: &Crate, written: &str) -> bool {
-        let found = self.dependency(krate, written);
-        matches!(found, Ok(Some(index)) if self.crates[index].manifest.proc_macro)
-    }
-
     /// The module and file of the scanned member that `written` reaches, when it reaches one.
     pub(crate) fn member_of(&self, krate: &Crate, written: &str) -> Result<Option<&Root>, String> {
         Ok(self

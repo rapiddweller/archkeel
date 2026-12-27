@@ -8,8 +8,9 @@ use super::alias::Aliases;
 use super::climb::inside;
 use super::outcome::Outcome;
 use crate::definitions::{Form, Owner};
+use crate::macro_marks::macros_that;
 use crate::resolve::{classify, Found, Named};
-use crate::scan::{macros_that, Reference, Via};
+use crate::scan::{Reference, Via};
 use crate::tree::Module;
 use crate::workspace::{Crate, Workspace};
 use std::collections::{BTreeMap, BTreeSet};
@@ -249,8 +250,8 @@ impl<'a> Index<'a> {
     pub(crate) fn hold_macro_names(&mut self, modules: &[Module]) {
         const BINDS: [&str; 3] = ["use", "mod", "extern"];
         let binds = |words: &BTreeSet<String>| BINDS.iter().any(|word| words.contains(*word));
-        let binding = macros_that(modules, |def| binds(&def.words));
-        let known = macros_that(modules, |_| true);
+        let binding = macros_that(modules, |words, _| binds(words));
+        let known = macros_that(modules, |_, _| true);
         for module in modules {
             let calls = module.scan.module_calls.iter();
             let calls = calls.filter(|call| {

@@ -19,8 +19,8 @@ use archkeel_facts::{Record, SymbolFact};
 
 use crate::builder::{Builder, SignatureTypes};
 use crate::definitions::{Access, Definition, Field, FieldKind, Form, Owner};
+use crate::macro_marks::macros_that;
 use crate::modules::Index;
-use crate::scan::macros_that;
 use crate::tree::Module;
 use crate::type_reach_written::Definitions;
 
@@ -378,7 +378,7 @@ impl Builder {
     pub(crate) fn macro_publications(&mut self, modules: &[Module]) {
         let defs = || modules.iter().flat_map(|module| &module.scan.macro_defs);
         let names: BTreeSet<&str> = defs().map(|def| def.name.as_str()).collect();
-        let public = macros_that(modules, |def| def.words.contains("pub"));
+        let public = macros_that(modules, |words, _| words.contains("pub"));
         for module in modules {
             let publishes = |call: &&crate::scan::MacroCall| {
                 let name = call.name.as_str();

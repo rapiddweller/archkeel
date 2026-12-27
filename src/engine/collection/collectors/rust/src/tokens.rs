@@ -65,6 +65,22 @@ pub(crate) fn words(stream: TokenStream, depth: usize, found: &mut BTreeSet<Stri
     }
 }
 
+/// Each identifier in the attributes that the tokens of a macro write.
+pub(crate) fn attribute_words(stream: TokenStream, depth: usize, found: &mut BTreeSet<String>) {
+    if depth > MAX_DEPTH {
+        return;
+    }
+    let mut hash = false;
+    for token in stream {
+        let attribute = std::mem::replace(&mut hash, is_punct(&token, '#'));
+        match token {
+            TokenTree::Group(group) if attribute => words(group.stream(), depth + 1, found),
+            TokenTree::Group(group) => attribute_words(group.stream(), depth + 1, found),
+            _ => {}
+        }
+    }
+}
+
 pub(crate) fn is_punct(token: &TokenTree, ch: char) -> bool {
     matches!(token, TokenTree::Punct(punct) if punct.as_char() == ch)
 }

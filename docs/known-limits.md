@@ -928,7 +928,7 @@ Without compiler facts, three marks keep a rule at UNKNOWN:
 - A module calls a workspace macro of another module, and its body writes a path. The edges of the caller stay open.
   The same applies in each module if the call gives a segment of the path, as in `crate::$name::f()`.
 - A macro call at module level can add a `use` or a `mod`. A path through that module to an undeclared name has no known target.
-- A module names a procedural macro crate of the workspace. The edges of that module stay open.
+- A module uses a procedural macro, a derive or an attribute that a crate of the workspace declares. The edges of that module stay open.
 
 These forms are outside the claim, and a rule can give PASS:
 

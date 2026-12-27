@@ -103,6 +103,10 @@ pub(crate) struct Scan {
     pub macro_defs: Vec<MacroDef>,
     pub macro_calls: usize,
     pub module_calls: Vec<MacroCall>,
+    /// The macros that the functions of a procedural macro crate declare.
+    pub procedural_macros: Vec<String>,
+    /// The last name of each attribute, and each name of a `derive` or a `cfg_attr`.
+    pub applied: Vec<(String, Site)>,
     /// The items, the members of the inherent `impl` blocks and the members of the traits.
     pub definitions: Vec<Definition>,
     /// The crate of each `extern crate name;` other than `self`, and its place.

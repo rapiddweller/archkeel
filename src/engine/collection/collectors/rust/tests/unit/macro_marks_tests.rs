@@ -49,6 +49,7 @@ fn a_caller_of_a_macro_that_writes_a_path_has_open_edges() {
         (direct, "fn t() { crate::go!(); }\n"),
         (direct, "fn t() { println!(\"{}\", go!()); }\n"),
         (direct, "go!();\n"),
+        (direct, "use crate::go as run;\nfn t() { run!(); }\n"),
         (nested, "fn t() { go!(); }\n"),
         (text, "go!();\n"),
     ] {
@@ -110,4 +111,53 @@ fn a_name_that_a_macro_call_can_import_has_no_known_target() {
     let plain = "macro_rules! make { ($n:ident) => { pub struct $n; }; }\nmake!(Made);\n";
     let a = "fn t() { crate::y::Made::new(); }\n";
     assert_eq!(marks("", plain, a), (vec![], vec![]));
+}
+
+#[test]
+fn the_user_of_a_procedural_macro_of_the_workspace_has_open_edges() {
+    const MAC: &str = "extern crate proc_macro;\nuse proc_macro::TokenStream;\n\
+        #[proc_macro_derive(Send, attributes(to))]\npub fn a(i: TokenStream) -> TokenStream { i }\n\
+        #[proc_macro_attribute]\npub fn hide(_: TokenStream, i: TokenStream) -> TokenStream { i }\n\
+        #[proc_macro]\npub fn call(i: TokenStream) -> TokenStream { i }\n";
+    for (root, a) in [
+        ("", "#[mac::hide]\nfn t() {}\n"),
+        ("", "#[derive(Clone, mac::Send)]\nstruct S;\n"),
+        (
+            "#[macro_use]\nextern crate mac;\n",
+            "#[derive(Send)]\nstruct S;\n",
+        ),
+        (
+            "pub use mac::Send as Other;\n",
+            "#[cfg_attr(unix, derive(crate::Other))]\nstruct S;\n",
+        ),
+        ("pub use mac::call;\n", "fn t() { crate::call!(); }\n"),
+        ("", "wrap::items! { #[derive(mac::Send)] struct S; }\n"),
+        ("", "fn t() { wrap::items! { #[mac::hide] fn u() {} } }\n"),
+        (
+            "",
+            "macro_rules! own { () => { #[derive(mac::Send)] struct S; }; }\nown!();\n",
+        ),
+    ] {
+        let files = [
+            ("crates/Cargo.toml", "[workspace]\nmembers = [\"app\", \"mac\"]\n"),
+            (
+                "crates/mac/Cargo.toml",
+                "[package]\nname = \"mac\"\nedition = \"2021\"\n[lib]\nproc-macro = true\n",
+            ),
+            ("crates/mac/src/lib.rs", MAC),
+            (
+                "crates/app/Cargo.toml",
+                "[package]\nname = \"app\"\nedition = \"2021\"\n[dependencies]\nmac = { path = \"../mac\" }\n",
+            ),
+            ("crates/app/src/lib.rs", &format!("{root}mod a;\n")),
+            ("crates/app/src/a.rs", a),
+        ];
+        let gaps = run(&files, false).gaps;
+        let open = gaps.iter().any(|gap| {
+            matches!(gap.payload(), GapFact::CollectionGap(data)
+                if matches!(&data.effect, Some(GapEffect::Edges { sources })
+                    if sources.iter().any(|name| name.as_str() == "ns.app.a")))
+        });
+        assert!(open, "{root}{a}{gaps:?}");
+    }
 }
