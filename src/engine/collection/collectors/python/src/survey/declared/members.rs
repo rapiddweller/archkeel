@@ -411,6 +411,7 @@ pub(super) fn inventory(
         definition_ids,
         kind,
         reason: (!closed).then(|| PARTIAL.to_owned()),
+        listed: None,
         schema_version: "1.0.0".to_owned(),
         status: if closed {
             InventoryStatus::Complete

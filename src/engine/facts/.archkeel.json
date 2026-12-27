@@ -805,7 +805,7 @@
       "uses": [
         {
           "type": "ClassData",
-          "members": ["attribute_declarations", "base_declarations", "class_kind", "enum_members", "member_inventories", "module", "name", "qualified_name", "source_member_owner_static", "unrecorded_attributes"]
+          "members": ["attribute_declarations", "base_declarations", "class_kind", "enum_members", "member_inventories", "module", "name", "qualified_name", "source_member_owner_static"]
         },
         {
           "type": "AttributeDeclaration",
@@ -878,7 +878,6 @@
             "source_member_owner_static",
             "symbol_category",
             "typed_dict_header_static",
-            "unrecorded_attributes",
             "visibility",
             "visibility_detail",
             "declared"
@@ -2744,10 +2743,6 @@
           "type": {
             "optional": "bool"
           }
-        },
-        {
-          "name": "unrecorded_attributes",
-          "type": {"optional": {"list": "text"}}
         },
         {
           "name": "visibility",

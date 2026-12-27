@@ -141,6 +141,7 @@ pub(super) fn class_record(
             kind: archkeel_facts::vocab::MemberKind::Attribute,
             reason: (attr_status == InventoryStatus::Partial)
                 .then(|| "Macro attribute prevents full field scan".to_owned()),
+            listed: None,
             schema_version: "1.0.0".to_owned(),
             status: attr_status,
         },
@@ -148,6 +149,7 @@ pub(super) fn class_record(
             definition_ids: Vec::new(),
             kind: archkeel_facts::vocab::MemberKind::Method,
             reason: Some("Cross-module impls are not read".to_owned()),
+            listed: None,
             schema_version: "1.0.0".to_owned(),
             status: InventoryStatus::Partial,
         },

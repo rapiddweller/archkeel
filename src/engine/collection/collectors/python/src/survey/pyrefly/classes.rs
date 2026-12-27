@@ -4,11 +4,12 @@
 
 //! The classes and the methods that the definitions of the type report list.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 
 use serde::de::IgnoredAny;
 use serde::Deserialize;
 
+use archkeel_facts::vocab::MemberKind;
 use archkeel_facts::{FactData, Record, SymbolFact};
 
 /// One member that a read or a write can reach.
@@ -92,10 +93,19 @@ enum Mro {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Kind {
+pub(in crate::survey) enum Kind {
     Field,
     Property,
     Method,
+}
+
+impl Kind {
+    fn member(self) -> MemberKind {
+        match self {
+            Self::Field | Self::Property => MemberKind::Attribute,
+            Self::Method => MemberKind::Method,
+        }
+    }
 }
 
 struct Declared {
@@ -205,42 +215,40 @@ impl Classes {
     }
 
     pub(super) fn into_members(self) -> ClassMembers {
-        let attributes = |class: Declared| {
-            let rows = class.members.into_iter();
-            let rows = rows.filter(|(_, kind)| *kind != Kind::Method);
-            (class.path, rows.map(|(name, _)| name).collect())
-        };
-        ClassMembers(self.declared.into_values().map(attributes).collect())
+        let classes = self.declared.into_values();
+        ClassMembers(classes.map(|class| (class.path, class.members)).collect())
     }
 }
 
-/// The written fields and properties of each class, by the name of the class.
+/// The written members of each class, by the name of the class.
 #[derive(Default)]
-pub(in crate::survey) struct ClassMembers(HashMap<String, BTreeSet<String>>);
+pub(in crate::survey) struct ClassMembers(HashMap<String, HashMap<String, Kind>>);
 
 impl ClassMembers {
-    /// Add to each class the attributes of the type report that have no record.
+    /// List in each class the members of the type report that have no record.
     pub(in crate::survey) fn complete(&self, records: &mut [Record<SymbolFact>]) {
         let known: HashSet<_> = records
             .iter()
             .filter_map(|row| row.payload().fields().qualified_name.map(str::to_owned))
             .collect();
-        for record in records {
-            let Some(class) = record.class_mut() else {
+        for class in records.iter_mut().filter_map(Record::class_mut) {
+            let Some(members) = self.0.get(&class.qualified_name) else {
                 continue;
             };
-            let Some(attributes) = self.0.get(&class.qualified_name) else {
-                continue;
+            let recorded = |name: &str| {
+                let mut fields = class.attribute_declarations.iter();
+                fields.any(|row| row.name == name)
+                    || known.contains(&format!("{}.{name}", class.qualified_name))
             };
-            let declared = |name: &str| {
-                known.contains(&format!("{}.{name}", class.qualified_name))
-                    || class
-                        .attribute_declarations
-                        .iter()
-                        .any(|row| row.name == name)
-            };
-            let missing = attributes.iter().filter(|name| !declared(name)).cloned();
-            class.unrecorded_attributes = Some(missing.collect());
+            let missing: Vec<_> = members.iter().filter(|(name, _)| !recorded(name)).collect();
+            for inventory in &mut class.member_inventories {
+                let rows = missing
+                    .iter()
+                    .filter(|(_, kind)| kind.member() == inventory.kind);
+                let mut names: Vec<_> = rows.map(|(name, _)| (*name).clone()).collect();
+                names.sort_unstable();
+                inventory.listed = Some(names);
+            }
         }
     }
 }

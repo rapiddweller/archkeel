@@ -80,6 +80,7 @@ fn inventories(
         definition_ids: attributes.to_vec(),
         kind: MemberKind::Attribute,
         reason: fields_partial.map(str::to_owned),
+        listed: None,
         schema_version: "1.0.0".to_owned(),
         status: if fields_partial.is_none() {
             InventoryStatus::Complete
@@ -94,6 +95,7 @@ fn inventories(
             "Members of an impl block in another module and members that a macro generates are not read"
                 .to_owned(),
         ),
+        listed: None,
         schema_version: "1.0.0".to_owned(),
         status: InventoryStatus::Partial,
     };

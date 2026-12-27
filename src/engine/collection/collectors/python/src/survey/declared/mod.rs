@@ -138,14 +138,10 @@ impl<'m> Writer<'m, '_> {
                 Stmt::FunctionDef(node) if bound.repeated_callable(node.name.as_str()) => {
                     let name = node.name.as_str();
                     self.written_function(node, None);
-                    let mut header = self.header(name, &module.name, None);
-                    header.unique = false;
-                    let data = archkeel_facts::data::ValueData::declared(header, None, None);
-                    self.out.push(self.scan.record(
-                        Def::Function(node),
-                        (&module.name, name),
-                        SymbolFact::Binding(data),
-                    ));
+                    // The name has one binding, also when overloads declare it several times.
+                    if bound.binds_last(name, start) {
+                        self.repeated_function(node);
+                    }
                 }
                 Stmt::FunctionDef(node) => self.written_function(node, None),
                 Stmt::ClassDef(node) if bound.sole(node.name.as_str(), start) => {
@@ -199,6 +195,18 @@ impl<'m> Writer<'m, '_> {
             }
         }
         Ok(())
+    }
+
+    fn repeated_function(&mut self, node: &StmtFunctionDef) {
+        let holder = &self.scan.module.name;
+        let mut header = self.header(node.name.as_str(), holder, None);
+        header.unique = false;
+        let data = archkeel_facts::data::ValueData::declared(header, None, None);
+        self.out.push(self.scan.record(
+            Def::Function(node),
+            (holder, node.name.as_str()),
+            SymbolFact::Binding(data),
+        ));
     }
 
     fn written_function(&mut self, node: &StmtFunctionDef, owner: Option<(&str, &str)>) {

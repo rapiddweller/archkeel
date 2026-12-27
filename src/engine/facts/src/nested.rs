@@ -237,6 +237,11 @@ pub struct MemberInventory {
     pub definition_ids: Vec<FactId>,
     /// The kind of the members.
     pub kind: MemberKind,
+    /// Present when an analyzer lists each written member of this kind. The names are the members
+    /// of that list without a record, so an empty list is also a statement. Absent: nobody states
+    /// the list, and a rule that needs it must hold.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub listed: Option<Vec<String>>,
     /// Why the collector does not prove it.
     #[serde(deserialize_with = "crate::nullable::required")]
     #[schemars(required, with = "Nullable<String>")]

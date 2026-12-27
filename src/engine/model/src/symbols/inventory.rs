@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use archkeel_contract::{EntityKind, ResolutionKind};
 
 use super::{Edge, Entity, Symbols};
+use crate::symbol_inventory::Inventory;
 
 /// The collector's base evidence for one class.
 #[derive(Debug)]
@@ -88,10 +89,15 @@ impl Symbols {
         Ok(())
     }
 
-    /// The classes whose fields and methods no type checker listed.
+    /// The classes without a stated list of their attributes or of their methods.
     pub fn unlisted_classes(&self) -> impl Iterator<Item = &str> {
         let rows = self.inventories.iter();
-        rows.filter(|(_, kinds)| kinds.iter().any(|kind| !kind.listed))
+        let stated = |found: &[Inventory], kind| {
+            let mut rows = found.iter().filter(|row| row.kinds.contains(&kind));
+            rows.any(|row| row.listed.is_some())
+        };
+        let both = [EntityKind::Attribute, EntityKind::Method];
+        rows.filter(move |(_, found)| !both.into_iter().all(|kind| stated(found, kind)))
             .map(|(class, _)| class.as_str())
     }
 

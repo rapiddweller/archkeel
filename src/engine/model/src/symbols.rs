@@ -211,9 +211,13 @@ impl Symbols {
             };
             let members = match record.payload() {
                 SymbolFact::Class(data) => {
-                    let inventories = crate::symbol_inventory::Inventory::all(data);
+                    let found = data.member_inventories.iter();
+                    let inventories: Vec<_> =
+                        found.map(crate::symbol_inventory::Inventory::of).collect();
+                    let mut members = attributes(record, data, &entity);
+                    members.extend(inventories.iter().flat_map(|row| entity.listed(row)));
                     self.inventories.insert(entity.id.clone(), inventories);
-                    attributes(record, data, &entity)
+                    members
                 }
                 _ => Vec::new(),
             };

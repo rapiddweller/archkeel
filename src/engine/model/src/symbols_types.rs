@@ -11,6 +11,8 @@ use archkeel_contract::{ResolutionKind, VisibilityBasis, VisibilityKind};
 use archkeel_facts::ids::FactId;
 use archkeel_facts::type_shape::TypeShape;
 
+use crate::symbol_inventory::Inventory;
+
 /// The visibility of an entity, as the record states it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Visibility {
@@ -105,6 +107,20 @@ pub struct Entity {
 }
 
 impl Entity {
+    /// The members that only an analyzer lists for this class. They have no definition.
+    pub(crate) fn listed(&self, inventory: &Inventory) -> Vec<Self> {
+        let names = inventory.listed.iter().flatten();
+        let members = names.map(|short| {
+            let id = format!("member:{}:{short}", self.id);
+            let name = format!("{}.{short}", self.name);
+            let mut member = Self::named(id, inventory.kinds[0], &name, self.evidence.clone());
+            member.defined = false;
+            member.parent = Some(self.id.clone());
+            member
+        });
+        members.collect()
+    }
+
     /// Whether this entity is the defined symbol with the given fact id.
     pub fn has_fact_id(&self, id: &FactId) -> bool {
         self.defined && !id.as_str().is_empty() && self.id == id.as_str()
@@ -138,16 +154,6 @@ pub struct Edge {
 
 impl Entity {
     /// A defined entity without metadata.
-    /// A member that only the type checker lists for this class. It has no definition.
-    pub(crate) fn listed(&self, (kind, short): (EntityKind, &str)) -> Self {
-        let name = format!("{}.{short}", self.name);
-        let id = format!("member:{}:{short}", self.id);
-        let mut member = Self::named(id, kind, &name, self.evidence.clone());
-        member.defined = false;
-        member.parent = Some(self.id.clone());
-        member
-    }
-
     pub(crate) fn named(id: String, kind: EntityKind, name: &str, evidence: Vec<String>) -> Self {
         Entity {
             id,
