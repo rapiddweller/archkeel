@@ -276,7 +276,9 @@ fn written_entry(
     if let Some(name) = name {
         match declaration_public(model, module, name)? {
             Some(false) => return Ok(false),
-            None if import.symbol_public().is_none() => return Err(InterfaceGap::PublicationSurface),
+            None if import.symbol_public().is_none() => {
+                return Err(InterfaceGap::PublicationSurface)
+            }
             _ => {}
         }
     }

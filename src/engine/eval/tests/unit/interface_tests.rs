@@ -70,10 +70,22 @@ fn a_named_port_uses_collector_visibility_in_every_profile() {
         (Profile::Kotlin, "public", "syntax", Ok(true)),
         (Profile::TypeScript, "private", "declared", Ok(false)),
         (Profile::TypeScript, "unknown", "declared", unknown),
-        (Profile::Rust, "public", VisibilityDetail::UNREAD_NAME, unknown),
+        (
+            Profile::Rust,
+            "public",
+            VisibilityDetail::UNREAD_NAME,
+            unknown,
+        ),
     ] {
         let mut reply = base_reply(profile, "src", &[("FILE-api", "src/api", "app.api", "app")]);
-        let symbol = rust_fn("SYM-1", "app.api", "_make", visibility, basis, "EVD-FILE-api");
+        let symbol = rust_fn(
+            "SYM-1",
+            "app.api",
+            "_make",
+            visibility,
+            basis,
+            "EVD-FILE-api",
+        );
         reply
             .facts
             .sections

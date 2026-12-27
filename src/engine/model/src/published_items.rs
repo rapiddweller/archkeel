@@ -132,7 +132,11 @@ pub(crate) fn declared(facts: &Facts) -> HashMap<String, HashMap<String, Visibil
         if !top {
             continue;
         }
-        let visibility = if named { visibility } else { VisibilityKind::Unknown };
+        let visibility = if named {
+            visibility
+        } else {
+            VisibilityKind::Unknown
+        };
         names
             .entry(module.to_owned())
             .or_insert_with(HashMap::new)

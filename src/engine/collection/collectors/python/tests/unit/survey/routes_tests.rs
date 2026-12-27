@@ -76,7 +76,10 @@ fn a_private_alias_keeps_its_visibility_at_the_written_entry() {
         .find(|data| data.source_module.as_str() == "app.user")
         .unwrap();
     assert_eq!(entry.written_binding, Some(true));
-    assert_eq!(entry.symbol_visibility, Nullable::Value(Visibility::Private));
+    assert_eq!(
+        entry.symbol_visibility,
+        Nullable::Value(Visibility::Private)
+    );
 }
 
 #[test]

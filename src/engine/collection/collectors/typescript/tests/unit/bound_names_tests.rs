@@ -205,8 +205,14 @@ fn a_cycle_of_re_exports_ends() {
 #[test]
 fn only_a_named_type_import_can_supply_a_type_publication() {
     let reply = reply_of(&[
-        ("src/a.ts", "import type D from './m'; import type { X } from './m';"),
-        ("src/m.ts", "export default class D {} export interface X {}"),
+        (
+            "src/a.ts",
+            "import type D from './m'; import type { X } from './m';",
+        ),
+        (
+            "src/m.ts",
+            "export default class D {} export interface X {}",
+        ),
     ]);
     let mut names: Vec<_> = reply
         .facts
