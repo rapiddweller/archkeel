@@ -223,7 +223,7 @@ observations. The code index sees only Git inputs and the compiler libraries.
 The Rust core is the only decision path (AD-432). There is no Python fallback.
 Saved results do not carry host verification; dependency scope proofs replay as UNKNOWN with `dependency_scope_runtime_unverified`.
 MCP is not available with a Python for Intel on macOS: `cryptography` 49 and newer have no wheel for it, and 48.0.1 has known vulnerabilities. The CLI and Studio work.
-Windows ARM64, musllinux aarch64, Linux ppc64le/s390x/armv7 and BSD have no shipped binary.
+Windows x86_64 and ARM64, musllinux aarch64, Linux ppc64le/s390x/armv7 and BSD have no shipped binary.
 The colocated digest detects file changes. It does not protect against an attacker with install-write access.
 Sections about the Python engine and its `check` command describe release 4.0.1.
 See the [CLI reference](reference.md) for current commands and baselines.
@@ -236,9 +236,9 @@ See the [CLI reference](reference.md) for current commands and baselines.
 - No release carries the core binary. A platform wheel of `main` carries it (`make native-wheel`),
   and a build without the core refuses. Install the prebuilt wheel with `uv tool install --no-build-package archkeel --find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build 'archkeel>=5.0.0.dev0'`.
   In a source checkout of ArchKeel, run `make core` instead.
-- The core decides on Windows since AD-442, and the installed Windows wheel must equal the core of
-  the checkout. A release from `main` is open (AD-476): it publishes the sdist and the six platform
-  wheels that Full builds and runs. The Windows wheel writes no report file (see `report --output`).
+- A release from `main` is open (AD-476): it publishes the sdist and the five platform wheels that
+  Full builds and runs. 5.0 has no Windows wheel, and a build on Windows refuses. Use WSL or
+  `archkeel==4.0.1`.
 - `init`, `contract_draft` in MCP and **Draft a contract** in Studio write a root and one component
   for each crate, package or measured folder. Each decision is a `TODO`. Nothing is authorized.
   A folder is a proposal: it does not prove a responsibility.

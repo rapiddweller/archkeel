@@ -37,7 +37,7 @@ archkeel --version
 
 Without uv, run `python -m pip install --only-binary=archkeel --find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build 'archkeel>=5.0.0.dev0'`.
 Do not build the core to get the CLI. The wheel exists for macOS x86_64 and arm64, manylinux
-x86_64 and aarch64, musllinux x86_64 and win_amd64.
+x86_64 and aarch64, and musllinux x86_64. On Windows, use WSL. A native Windows wheel is planned for 5.1.
 
 ## 30-second example
 
