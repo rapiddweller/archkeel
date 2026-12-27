@@ -147,7 +147,7 @@ impl Shaper<'_> {
                         family,
                         name,
                         args: Vec::new(),
-                        open_end: false,
+                        open_end: family == Family::Tuple,
                     },
                     None => TypeShape::Named { text, binding },
                 }

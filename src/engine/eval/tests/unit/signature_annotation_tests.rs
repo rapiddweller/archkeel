@@ -76,6 +76,30 @@ fn byte_sequences_keep_their_element_and_sets_are_distinct() {
 }
 
 #[test]
+fn incomplete_element_evidence_cannot_prove_a_mismatch_or_an_empty_tuple() {
+    let names = Names::default();
+    let list = TypeShape::Collection {
+        family: Family::Sequence,
+        name: "list".into(),
+        text: "Vec<T>".into(),
+        args: vec![TypeShape::Unannotated {}],
+        open_end: false,
+    };
+    assert_eq!(compare(&name("bytes"), &list, &names), Compared::Unmapped);
+    let tuple = TypeShape::Collection {
+        family: Family::Tuple,
+        name: "tuple".into(),
+        text: "tuple".into(),
+        args: vec![],
+        open_end: true,
+    };
+    assert_eq!(
+        compare(&T::Tuple(vec![]), &tuple, &names),
+        Compared::Unmapped
+    );
+}
+
+#[test]
 fn a_proven_result_checks_both_channels() {
     let result = TypeShape::Applied {
         text: "outcome".into(),

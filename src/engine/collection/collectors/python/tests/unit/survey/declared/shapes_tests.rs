@@ -25,7 +25,11 @@ fn brief(shape: &TypeShape) -> String {
         } => format!(
             "{name}[{}{}]",
             list(args),
-            if *open_end { ", ..." } else { "" }
+            match (*open_end, args.is_empty()) {
+                (true, true) => "...",
+                (true, false) => ", ...",
+                _ => "",
+            }
         ),
         TypeShape::Union { arms, .. } => format!("union({})", list(arms)),
         TypeShape::Literal { plain, .. } => format!("literal:{plain}"),
@@ -180,6 +184,7 @@ fn only_a_trailing_ellipsis_on_a_two_argument_tuple_is_open() {
 
 #[test]
 fn collections_carry_their_arguments_and_a_bare_name_has_none() {
+    assert_eq!(positions("def f() -> tuple: ...\n", "f"), ["tuple[...]"]);
     let source = "from typing import Sequence, Mapping, List\n\n\ndef f(a: list[int], b: dict[str, int], c: tuple[int, ...], d: tuple[int, str], e: dict, g: Sequence[str], h: Mapping[str, int], i: List[int]): ...\n";
     assert_eq!(
         positions(source, "f"),

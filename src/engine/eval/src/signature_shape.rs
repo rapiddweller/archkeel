@@ -21,6 +21,7 @@ pub(super) fn compare(declared: &DeclaredType, found: &TypeShape, names: &Names<
             open_end: false,
             ..
         } => return collection(declared, *family, name, args, names),
+        TypeShape::Collection { open_end: true, .. } => return Compared::Unmapped,
         TypeShape::Applied { head, args, .. } => {
             let TypeShape::Named {
                 binding: Binding::Builtin { target },
@@ -87,6 +88,11 @@ fn collection(
             [TypeShape::Primitive { name, .. }],
             DeclaredType::Name(want),
         ) if name == "byte" && want == "bytes" => Compared::Same,
+        (Family::Sequence, "list" | "slice", [item], DeclaredType::Name(want))
+            if want == "bytes" =>
+        {
+            other(item)
+        }
         (Family::Mapping, "map", [key, value], DeclaredType::Map(k, v)) => {
             all([compare(k, key, names), compare(v, value, names)])
         }

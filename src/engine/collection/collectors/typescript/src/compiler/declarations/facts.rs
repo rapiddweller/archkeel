@@ -166,11 +166,12 @@ fn shape_of(shape: &Shape, ids: &Shapes) -> TypeShape {
             family,
             args,
             open_end,
-            ..
+            name,
         } => TypeShape::Collection {
             text: text.clone(),
             family: *family,
             name: match family {
+                Family::Sequence if matches!(*name, "Set" | "ReadonlySet") => "set",
                 Family::Sequence => "list",
                 Family::Mapping => "map",
                 Family::Tuple => "tuple",
