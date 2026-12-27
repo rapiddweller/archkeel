@@ -193,6 +193,11 @@ impl Import {
         self.symbols_known
     }
 
+    /// True when the collector saw an explicit type name with a resolved symbol.
+    pub fn named_type_import(&self) -> bool {
+        self.published.named_type_import && self.symbols_known && self.symbol.is_some()
+    }
+
     /// The publication names whose route the collector records.
     pub fn reexport_chain(&self) -> &[String] {
         &self.published.chain

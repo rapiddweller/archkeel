@@ -205,9 +205,7 @@ pub(crate) fn import_publication(
         return written_entry(model, target, import, resolved, module_object);
     }
     if import.under_type_checking()
-        && (!import.symbols_known()
-            || import.symbol().is_none_or(|n| n == "*" || n == "default")
-            || !(1..=2).contains(&import.reexport_chain().len()))
+        && (!import.named_type_import() || !(1..=2).contains(&import.reexport_chain().len()))
     {
         return Err(InterfaceGap::TypePublication);
     }
