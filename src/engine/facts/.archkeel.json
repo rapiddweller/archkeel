@@ -7045,6 +7045,9 @@
       "values": ["Eval", "Exec", "Compile", "Unpickle", "Loader", "DunderImport", "ComputedKey"],
       "methods": [
         {
+          "name": "is_loader"
+        },
+        {
           "name": "word"
         }
       ]
@@ -7739,6 +7742,7 @@
       "kind": "record",
       "name": "VisibilityDetail",
       "binding": "native.archkeel_facts.nested:VisibilityDetail",
+      "methods": [{"name": "name_read"}],
       "projection": []
     },
     {

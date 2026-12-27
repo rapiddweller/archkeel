@@ -3361,7 +3361,7 @@
       "component": "native-contract",
       "rationale": "model reads and writes the architecture through the typed interface of the contract: bare_reference, merge_targets, premise_word.",
       "decided_by": "agent",
-      "through": ["public.bare_reference", "public.merge_targets", "public.premise_word", "component-definition", "uml-target", "provenance", "contract-queries", "signature-metadata"],
+      "through": ["public.bare_reference", "public.merge_targets", "public.premise_word", "component-definition", "uml-target", "contract-queries", "signature-metadata"],
       "types": [
         "ModifierKind",
         "ParameterKind",
@@ -3387,10 +3387,13 @@
         "RuleKind",
         "Selector",
         "SelectorRole",
-        "TypeIgnore",
-        "WindowPattern"
+        "TypeIgnore"
       ],
       "uses": [
+        {
+          "type": "TrojanHorseReach",
+          "members": ["changes", "id", "loads", "module", "rationale", "scope", "site_name", "statement", "trojan_horse", "user_code", "line"]
+        },
         {
           "type": "Rule",
           "members": ["construct_defaults"]
@@ -3436,7 +3439,6 @@
         "call-inventory",
         "syntax",
         "file-ownership",
-        "visibility",
         "reachability",
         "call-measures",
         "construct-references",
@@ -3536,8 +3538,13 @@
           "projection": true
         },
         {
+          "type": "VisibilityDetail",
+          "projection": true,
+          "members": ["name_read"]
+        },
+        {
           "type": "TrojanHorseForm",
-          "members": ["word"]
+          "members": ["word", "is_loader"]
         }
       ]
     },
