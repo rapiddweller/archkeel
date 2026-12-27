@@ -33,6 +33,8 @@ pub(crate) struct Reference {
     pub via: Via,
     /// The path goes through one of two or more imports of its first name.
     pub alternative: bool,
+    /// These imports give more than one target, and no compiler says which one the path names.
+    pub unclear: bool,
 }
 
 /// How a reference comes into the file.
@@ -229,6 +231,7 @@ impl Walker<'_> {
                 blocks: self.block_ends.clone(),
                 via: via.clone(),
                 alternative: false,
+                unclear: false,
             });
         }
     }

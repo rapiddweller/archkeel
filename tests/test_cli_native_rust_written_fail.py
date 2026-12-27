@@ -297,3 +297,45 @@ def test_a_group_of_imports_in_macro_tokens_is_not_read(tmp_path: Path, core_bin
         "cold>net": "UNKNOWN UNKNOWN",
         "mac>net": "UNKNOWN UNKNOWN",
     }
+
+
+@needs_rustc_dev
+@pytest.mark.parametrize(
+    ("body_a", "body_b"),
+    [
+        ("pub fn a() { io::tcp::send(); }", "pub fn b() { io::udp::flush(); }"),
+        ("pub fn a(_: io::tcp::In) {}", "pub fn b(_: io::udp::Out) {}"),
+    ],
+)
+def test_a_path_through_two_imports_of_one_name_is_not_clear(
+    tmp_path: Path, core_binary: Path, body_a: str, body_b: str
+) -> None:
+    files = {
+        "lib": "pub mod cli; pub mod left; pub mod right;",
+        "cli": "#[cfg(unix)] use crate::left as io;\n#[cfg(not(unix))] use crate::right as io;\n"
+        f"#[cfg(unix)] {body_a}\n#[cfg(not(unix))] {body_b}",
+    }
+    for side in ("left", "right"):
+        files[side] = "pub mod tcp; pub mod udp;"
+        files[f"{side}/tcp"] = "pub struct In; pub fn send() {}"
+        files[f"{side}/udp"] = "pub struct Out; pub fn flush() {}"
+    pairs = ("cli>left.tcp", "cli>right.udp", "cli>left.udp", "cli>right.tcp")
+    found = _direct_rules(tmp_path, core_binary, files, "cli>left", "cli>right", *pairs)
+    without = {pair: verdicts.split()[0] for pair, verdicts in found.items()}
+    assert without == {"cli>left": "FAIL", "cli>right": "FAIL"} | dict.fromkeys(pairs, "UNKNOWN")
+    # The build reads only the code of this platform (#3263).
+    assert [found[pair].split()[1] for pair in pairs] == ["FAIL", "PASS", "PASS", "PASS"]
+
+
+def test_two_imports_of_one_target_stay_one_edge(tmp_path: Path, core_binary: Path) -> None:
+    files = {
+        "lib": "pub mod cli; pub mod left; pub mod hub;",
+        "hub": "pub use crate::left;",
+        "left": "pub mod tcp;",
+        "left/tcp": "pub fn send() {}",
+        "cli": "#[cfg(unix)] use crate::left as io;\n"
+        "#[cfg(not(unix))] use crate::hub::left as io;\n"
+        "pub fn a() { io::tcp::send(); }",
+    }
+    found = _direct_rules(tmp_path, core_binary, files, "cli>left.tcp")
+    assert found["cli>left.tcp"].split()[0] == "FAIL"

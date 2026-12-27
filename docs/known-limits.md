@@ -961,7 +961,8 @@ the path. A call that the build does not cover, as a call under `#[cfg(windows)]
 `stringify!(crate::b::f())` drops the path, but the edge stays, so a rule can give a wrong FAIL.
 
 **Conditions** (`cfg`). A `use` or a `mod` behind a `cfg` is an edge, as without it. Two imports of one
-name give two edges. Two `mod` lines that give one module name two files keep a gap on both files.
+name give two edges. A longer path through this name, as `io::tcp`, can name a module below each of them. Without a
+build it is no edge, and a rule on such a module is UNKNOWN. Two `mod` lines that give one module name two files keep a gap on both files.
 
 A file with invalid UTF-8 has a named read gap.
 Not seen, and the verdict can be PASS:

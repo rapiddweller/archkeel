@@ -114,6 +114,16 @@ impl Builder {
         self.import_gap(reason, &evidence, &module.module);
     }
 
+    /// The `use` items stay edges. A path through them is no edge: it can name each `target`.
+    pub(crate) fn unclear(&mut self, (module, rel): (&str, &str), path: &Reference, target: &str) {
+        let name = &path.path;
+        let reason =
+            format!("More than one import gives the first name of {name}: it can name {target}");
+        let evidence = self.cite(rel, &path.site);
+        self.pair_gap(&reason, &evidence, module, target);
+        self.ended += 1;
+    }
+
     fn module_import(
         &mut self,
         index: &Index<'_>,
@@ -128,6 +138,9 @@ impl Builder {
         if edge.module == module.module {
             self.ended += 1;
             return;
+        }
+        if reference.unclear {
+            return self.unclear((&module.module, &module.rel), reference, &edge.module);
         }
         let form = "module";
         let key = (

@@ -71,14 +71,20 @@ impl Builder {
                 continue;
             }
             let ended = self.ended;
-            let written = index
-                .frame(&module.module)
-                .map_or_else(Vec::new, |frame| frame.alternatives(reference));
+            let frame = index.frame(&module.module);
+            let mut written = frame.map_or_else(Vec::new, |frame| frame.alternatives(reference));
             if written.is_empty() {
                 self.edge((workspace, krate), index, module, reference, _at);
                 continue;
             }
-            for one in &written {
+            let end = |one: &Reference| match index.resolve(frame?, one) {
+                Outcome::Edge(edge) => Some((edge.module, edge.symbol)),
+                _ => None,
+            };
+            let first = written.first().and_then(end);
+            let same = first.is_some() && written.iter().all(|one| end(one) == first);
+            for one in &mut written {
+                one.unclear = self.facts_missing.is_some() && !same;
                 self.edge((workspace, krate), index, module, one, _at);
             }
             // The leaves give more than one edge for one written path.
@@ -119,13 +125,7 @@ impl Builder {
                 if std::env::var("ARCHKEEL_PLANT_ARM")
                     .is_ok_and(|value| value == format!("{}:{_at}", module.rel)) => {}
             Some(Found::Edge(named)) => {
-                self.import(
-                    (workspace, krate),
-                    Some(index),
-                    Origin::of(module),
-                    reference,
-                    &named,
-                );
+                self.crate_edge((workspace, krate), index, module, reference, &named);
             }
             Some(Found::Shadowed) => {
                 let reason = format!("A local name equals a crate name: {}", reference.root);
@@ -148,13 +148,25 @@ impl Builder {
                     .map(|named| (reference.clone(), named))
             });
         if let Some((full, named)) = crate_edge {
-            self.import(
-                (workspace, krate),
-                Some(index),
-                Origin::of(module),
-                &full,
-                &named,
-            );
+            self.crate_edge((workspace, krate), index, module, &full, &named);
+        }
+    }
+
+    /// The edge of a written path to another crate, unless it can name two modules of the workspace.
+    fn crate_edge(
+        &mut self,
+        scope: (&Workspace, &Crate),
+        index: &Index<'_>,
+        module: &Module,
+        path: &Reference,
+        named: &Named,
+    ) {
+        let open = path
+            .unclear
+            .then(|| member_module(scope, index, path, named));
+        match open.flatten() {
+            Some(target) => self.unclear((&module.module, &module.rel), path, &target),
+            None => self.import(scope, Some(index), Origin::of(module), path, named),
         }
     }
 
@@ -309,6 +321,21 @@ impl Builder {
         self.imports.push(record);
         self.ended += 1;
     }
+}
+
+/// The module of another crate of the workspace that the path names. An outside crate has none.
+fn member_module(
+    (workspace, krate): (&Workspace, &Crate),
+    index: &Index<'_>,
+    reference: &Reference,
+    named: &Named,
+) -> Option<String> {
+    let Named::Package { written, .. } = named else {
+        return None;
+    };
+    let root = workspace.member_of(krate, written).ok()??;
+    let found = local_target(Some(index), root, reference, FactId::new(""));
+    found.ok().map(|(_, module, _)| module)
 }
 
 /// A path that names another crate of the workspace through a `use` leaf of its file

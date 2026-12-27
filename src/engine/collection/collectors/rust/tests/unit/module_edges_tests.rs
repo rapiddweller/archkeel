@@ -489,14 +489,44 @@ fn each_written_path_is_a_written_edge_to_the_module_that_it_names() {
 }
 
 #[test]
-fn two_imports_of_one_name_give_an_edge_to_each_target() {
+fn two_imports_of_one_name_are_edges_and_a_path_through_them_is_open() {
     const LIB: &str = "mod a;\nmod b;\nmod c;\n";
-    let both = ["ns.app.b", "ns.app.b", "ns.app.c", "ns.app.c"];
+    // Only the two `use` items. The path `sys::own` can name each module.
+    let both = ["ns.app.b", "ns.app.c"];
     for path in [
         "#[cfg(x)]\nuse crate::b as sys;\n#[cfg(not(x))]\nuse crate::c as sys;\nfn f() { sys::own(); }\n",
         "mod i {\n#[cfg(x)]\nuse crate::b as sys;\n#[cfg(not(x))]\nuse crate::c as sys;\nfn f() { sys::own(); }\n}\n",
     ] {
         assert_eq!(written(LIB, path), both, "{path}");
+    }
+}
+
+#[test]
+fn a_path_through_two_modules_of_another_crate_is_open_for_each_of_them() {
+    let source = "#[cfg(x)] use base::one as io;\n#[cfg(not(x))] use base::two as io;\nfn t() { io::deep::f(); }";
+    let facts = run(
+        &[
+            ("crates/Cargo.toml", WORKSPACE),
+            ("crates/base/Cargo.toml", BASE),
+            ("crates/base/src/lib.rs", "pub mod one; pub mod two;"),
+            ("crates/base/src/one.rs", "pub mod deep;"),
+            ("crates/base/src/two.rs", "pub mod deep;"),
+            ("crates/base/src/one/deep.rs", "pub fn f() {}"),
+            ("crates/base/src/two/deep.rs", "pub fn f() {}"),
+            ("crates/app/Cargo.toml", APP),
+            ("crates/app/src/lib.rs", source),
+        ],
+        false,
+    );
+    let imports = facts.imports.iter().filter(|record| !is_declared(record));
+    let targets: BTreeSet<_> = imports
+        .map(|record| record.payload().data().target_module.as_str())
+        .collect();
+    let uses = BTreeSet::from(["ns.base_crate.one", "ns.base_crate.two"]);
+    assert_eq!(targets, uses);
+    for side in uses {
+        let target = format!("it can name {side}.deep");
+        assert!(facts.gaps.iter().any(|gap| gap.title.ends_with(&target)));
     }
 }
 
