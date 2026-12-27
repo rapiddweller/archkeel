@@ -5,13 +5,83 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import TYPE_CHECKING
+from typing import Protocol
 
-if TYPE_CHECKING:
-    from antlr4 import ParserRuleContext  # type: ignore[import-untyped]
-    from antlr4_cypher import CypherParser  # type: ignore[import-untyped]
+
+class _Text(Protocol):
+    def getText(self) -> str: ...
+
+
+class _Token(Protocol):
+    type: int
+
+
+class _Rule(_Text, Protocol):
+    start: _Token
+
+    def getChildren(self) -> Iterable[_Rule]: ...
+
+    def getRuleIndex(self) -> int: ...
+
+
+class _Names(Protocol):
+    def name(self) -> list[_Text]: ...
+
+
+class _Named(Protocol):
+    def symbol(self) -> _Text | None: ...
+
+
+class _NodePattern(_Named, Protocol):
+    def properties(self) -> _Text | None: ...
+
+    def nodeLabels(self) -> _Names | None: ...
+
+
+class _Range(Protocol):
+    def Integer(self) -> list[_Text]: ...
+
+    def RANGE(self) -> _Text | None: ...
+
+
+class _Detail(_Named, Protocol):
+    def properties(self) -> _Text | None: ...
+
+    def relationshipTypes(self) -> _Names | None: ...
+
+    def rangeLit(self) -> _Range | None: ...
+
+
+class _Relationship(Protocol):
+    def relationDetail(self) -> _Detail | None: ...
+
+    def LT(self) -> _Text | None: ...
+
+    def GT(self) -> _Text | None: ...
+
+
+class _Step(Protocol):
+    def relationshipPattern(self) -> _Relationship: ...
+
+    def nodePattern(self) -> _NodePattern: ...
+
+
+class _Chain(Protocol):
+    def nodePattern(self) -> _NodePattern | None: ...
+
+    def patternElemChain(self) -> list[_Step]: ...
+
+
+class _Part(_Named, Protocol):
+    def patternElem(self) -> _Chain: ...
+
+
+class _Item(_Named, Protocol):
+    def expression(self) -> _Rule: ...
+
 
 MAX_HOPS = 10
 MAX_CHARACTERS = 4096
@@ -80,14 +150,16 @@ class Term:
     text: str
 
 
-def _term(ctx: ParserRuleContext) -> Term:
-    from antlr4 import TerminalNode
-    from antlr4_cypher import CypherParser as Grammar
+def _term(ctx: _Rule) -> Term:
+    from antlr4 import TerminalNode  # type: ignore[import-untyped]
+    from antlr4_cypher import CypherParser as Grammar  # type: ignore[import-untyped]
 
     text = str(ctx.getText())
     if isinstance(ctx, TerminalNode):
         marker = Rule.DISTINCT if ctx.getSymbol().type == Grammar.DISTINCT else Rule.TOKEN
         return Term(marker, (), text)
+    # A generated class has no known type, so read the token before the class check.
+    start = ctx.start
     if isinstance(ctx, Grammar.NullExpressionContext):
         return Term(Rule.NOT_NULL if ctx.NOT() else Rule.NULL, (), text)
     if isinstance(ctx, Grammar.StringExpPrefixContext):
@@ -96,7 +168,7 @@ def _term(ctx: ParserRuleContext) -> Term:
             Grammar.STARTS: Rule.STARTS,
             Grammar.ENDS: Rule.ENDS,
         }
-        return Term(prefix[ctx.start.type], (), text)
+        return Term(prefix[start.type], (), text)
     if isinstance(ctx, Grammar.LiteralContext):
         literal = Rule.JSON_LITERAL if ctx.boolLit() or ctx.NULL_W() else Rule.LITERAL
         return Term(literal, (), text)
@@ -109,7 +181,7 @@ def _term(ctx: ParserRuleContext) -> Term:
             Grammar.LE: "<=",
             Grammar.GE: ">=",
         }
-        return Term(Rule.SIGN, (), operators[ctx.start.type])
+        return Term(Rule.SIGN, (), operators[start.type])
     if isinstance(ctx, Grammar.SymbolContext):
         return Term(Rule.SYMBOL, (), text)
     children = tuple(_term(c) for c in ctx.getChildren() if c.getText().strip())
@@ -158,26 +230,30 @@ class Read:
     limit: int | None
 
 
-def _node(node: CypherParser.NodePatternContext) -> Node:
+def _node(node: _NodePattern) -> Node:
     if node.properties():
         raise ValueError("use WHERE rather than inline properties")
-    labels = node.nodeLabels().name() if node.nodeLabels() else []
+    found = node.nodeLabels()
+    labels = found.name() if found else []
     if len(labels) > 1:
         raise ValueError("only one label per node is supported")
+    name = node.symbol()
     return Node(
-        node.symbol().getText() if node.symbol() else "",
+        name.getText() if name else "",
         Label(labels[0].getText()) if labels else Label.ELEMENT,
     )
 
 
-def _edge(rel: CypherParser.RelationshipPatternContext) -> Edge:
+def _edge(rel: _Relationship) -> Edge:
     detail = rel.relationDetail()
     if detail and detail.properties() or rel.LT() and rel.GT():
         raise ValueError("invalid relationship pattern")
-    kinds = detail.relationshipTypes().name() if detail and detail.relationshipTypes() else []
+    types = detail.relationshipTypes() if detail else None
+    kinds = types.name() if types else []
     if len(kinds) > 1:
         raise ValueError("only one relationship type is supported")
-    name = detail.symbol().getText() if detail and detail.symbol() else ""
+    symbol = detail.symbol() if detail else None
+    name = symbol.getText() if symbol else ""
     lower = upper = 1
     if detail and (bounds := detail.rangeLit()):
         values = [int(x.getText()) for x in bounds.Integer()]
@@ -243,6 +319,8 @@ def parse(query: str) -> Read:
     stmt = regular.singleQuery().singlePartQ()
     if not stmt or stmt.updatingStatement() or not stmt.returnSt() or not stmt.readingStatement():
         raise ValueError("expected read-only MATCH and RETURN")
+    part: _Part
+    item: _Item
     patterns: list[Pattern] = []
     filters: list[Term] = []
     for read in stmt.readingStatement():
@@ -254,13 +332,14 @@ def parse(query: str) -> Read:
             filters.append(_term(clause.where().expression()))
         for part in clause.pattern().patternPart():
             chain = part.patternElem()
-            if part.symbol() or not chain.nodePattern():
+            first = chain.nodePattern()
+            if part.symbol() or not first:
                 raise ValueError("expected a node at the start of the pattern")
             steps = [
                 (_edge(step.relationshipPattern()), _node(step.nodePattern()))
                 for step in chain.patternElemChain()
             ]
-            patterns.append(Pattern(_node(chain.nodePattern()), steps))
+            patterns.append(Pattern(_node(first), steps))
     if sum(1 + len(p.steps) for p in patterns) > 16:
         raise GraphBudgetExceeded("pattern exceeds graph query budget")
 
@@ -270,7 +349,8 @@ def parse(query: str) -> Read:
     columns: dict[str, Term] = {}
     for item in body.projectionItems().projectionItem():
         term = _term(item.expression())
-        name = item.symbol().getText() if item.symbol() else term.text
+        symbol = item.symbol()
+        name = symbol.getText() if symbol else term.text
         if name in columns:
             raise ValueError("duplicate RETURN column, use AS")
         columns[name] = term
