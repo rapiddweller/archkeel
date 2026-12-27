@@ -28,7 +28,8 @@ from archkeel.explorer.http.instance import (
     running_url,
     stop_running,
 )
-from archkeel.explorer.http.server import StudioServer, _ExplorerState
+from archkeel.explorer.http.server import StudioServer
+from archkeel.explorer.http.state import StudioState
 from archkeel.explorer.snapshot.store import SnapshotIdentity
 
 SHAPE = "default:archkeel.toml"
@@ -233,7 +234,7 @@ def test_an_explicit_port_studio_leaves_the_default_record_intact(
         def __init__(self, *args: object) -> None:
             seen.append(args[-1] if isinstance(args[-1], str) else None)  # the token argument
             path, served, _port, confirm, fingerprint, core, _assets, reasons, token = args
-            self.state = _ExplorerState(path, served, confirm, fingerprint, core, token, reasons)
+            self.state = StudioState(path, served, confirm, fingerprint, core, token, reasons)
 
         def answer_callers(self, _callers: object) -> None:
             return None
