@@ -295,6 +295,10 @@ impl<'tcx> Written<'_, 'tcx> {
         let mut computed = false;
         let mut enum_binding = None;
         let segments = path.segments;
+        let variant = end.iter().find_map(|res| {
+            let def = self.nominal(res.opt_def_id()?);
+            (self.tcx.def_kind(def) == DefKind::Variant).then_some(def)
+        });
         let sites = self.lines.len();
         let head = usize::from(
             segments
@@ -334,7 +338,8 @@ impl<'tcx> Written<'_, 'tcx> {
                 let root = matches!(name, kw::Crate | kw::SelfLower | kw::Super | kw::PathRoot);
                 let unproven =
                     provider.is_some_and(|module| open && !root && !self.binds(module, name, def));
-                if kind == DefKind::Enum && !last {
+                let selected = variant.filter(|v| !last && self.tcx.parent(*v) == def);
+                if let Some(variant) = selected {
                     let route = match provider {
                         Some(module) => (!unproven).then_some((module, name)),
                         None => self.enum_route(segment.hir_id, name, def).or_else(|| {
@@ -342,7 +347,7 @@ impl<'tcx> Written<'_, 'tcx> {
                             (module == module_of(self.tcx, source)).then_some((module, name))
                         }),
                     };
-                    enum_binding = Some((def, route));
+                    enum_binding = Some((variant, route));
                 }
                 if let Some(source) = author {
                     // `$crate` in another crate's macro is no written path of the caller (AD-2550).
@@ -359,7 +364,7 @@ impl<'tcx> Written<'_, 'tcx> {
                     if let Some(provider) = provider {
                         if unproven {
                             self.unresolved(source, span, Cause::UnresolvedBinding);
-                        } else if !root {
+                        } else if !root && (selected.is_none() || path.span.from_expansion()) {
                             if module
                                 && self.tcx.opt_parent(def) == Some(provider)
                                 && self.tcx.item_name(def) == name
@@ -373,13 +378,8 @@ impl<'tcx> Written<'_, 'tcx> {
                             }
                         }
                     }
-                    if let Some((enumeration, route)) = enum_binding.filter(|_| last) {
-                        let variant = self.nominal(def);
-                        if self.tcx.def_kind(variant) == DefKind::Variant
-                            && self.tcx.parent(variant) == enumeration
-                        {
-                            self.variant_entry(source, span, variant, route, import);
-                        }
+                    if let Some((variant, route)) = enum_binding.filter(|_| last) {
+                        self.variant_entry(source, span, variant, route, import);
                     } else if (provider.is_none() || open) && last && import && !root {
                         if module {
                             self.namespace(source, span, def);
