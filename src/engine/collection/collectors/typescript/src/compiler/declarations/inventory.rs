@@ -53,14 +53,31 @@ impl FileDeclarations<'_, '_> {
     fn operation(&mut self, node: P<Node>, name: &str) -> Result<Operation> {
         let signature = self.checker.get_signature_from_declaration_exported(node);
         let offset = usize::from(signature.this_parameter().is_some());
+        let minimum = signature.min_argument_count();
+        let overloaded = node.symbol().is_some_and(|s| s.declarations().len() > 1);
+        let typed_binding = inline_function(Some(node)).is_some()
+            && node.parent().is_some_and(|p| {
+                matches!(
+                    p.kind(),
+                    Kind::VariableDeclaration | Kind::PropertyDeclaration
+                ) && p.type_node().is_some()
+            });
+        let invalid = node
+            .parameters()
+            .iter()
+            .skip(offset)
+            .take(minimum)
+            .any(|p| p.question_token().is_some());
+        let known = !overloaded && !typed_binding && !invalid;
         let parameters = node
             .parameters()
             .iter()
             .enumerate()
             .map(|(i, &param)| {
-                let omittable = i.checked_sub(offset).map(|n| {
-                    param.question_token().is_some() || n >= signature.min_argument_count()
-                });
+                let omittable = i
+                    .checked_sub(offset)
+                    .filter(|_| known)
+                    .map(|n| n >= minimum);
                 self.parameter(param, omittable)
             })
             .collect::<Result<Vec<_>>>()?;
@@ -86,11 +103,12 @@ impl FileDeclarations<'_, '_> {
         }
         Ok(Operation {
             is_async: get_combined_modifier_flags(node).contains(ModifierFlags::Async),
-            signature_complete: if self.project.mode == Mode::Exports {
-                type_node.is_some() && parameters.iter().all(|p| p.written.is_some())
-            } else {
-                signature.declaration() == Some(node)
-            },
+            signature_complete: known
+                && if self.project.mode == Mode::Exports {
+                    type_node.is_some() && parameters.iter().all(|p| p.written.is_some())
+                } else {
+                    signature.declaration() == Some(node)
+                },
             parameters,
             returns,
         })
@@ -112,7 +130,7 @@ impl FileDeclarations<'_, '_> {
             name,
             written: type_node.map(text).transpose()?,
             rest,
-            omittable: if rest {
+            omittable: if rest && omittable.is_some() {
                 type_node.and_then(|n| self.empty_rest(n))
             } else {
                 omittable
