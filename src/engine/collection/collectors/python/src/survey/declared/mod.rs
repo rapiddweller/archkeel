@@ -8,7 +8,7 @@
 //! cannot write give no record: the model then reads the name as absent, which decides nothing
 //! (AD-512).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use archkeel_facts::data::{ClassData, Declared};
 use archkeel_facts::identity::{stable_id, Part};
@@ -50,7 +50,6 @@ mod sites;
 pub(super) mod standard;
 mod values;
 pub(crate) use found::{Found, Source};
-pub(super) use shapes::attach as attach_shapes;
 pub(crate) use sites::{site_records, Context};
 pub(super) use values::classify_aliases;
 
@@ -61,11 +60,17 @@ pub(crate) fn records<'m>(
     bound: &Bound,
     writes: Option<(&'m ClassWrites, bool)>,
     (evidence, project, pytest): (&mut EvidenceMap, &Project, Option<&pytest::Imports<'_>>),
+    names: &shape_names::Names<'_>,
 ) -> Found<'m> {
     let mut scratch = EvidenceMap::new();
     // A project that permits 3.14 can still evaluate annotations eagerly on earlier versions.
     let postponed = future_annotations(&module.tree);
     let mut writer = Writer {
+        shaper: shapes::Shaper::of(
+            names,
+            writes.and_then(|(stores, lazy)| lazy.then_some(stores)),
+            module,
+        ),
         scan: Reader {
             module,
             evidence_map: &mut scratch,
@@ -110,6 +115,7 @@ pub(crate) fn records<'m>(
 }
 
 struct Writer<'m, 'b> {
+    shaper: shapes::Shaper<'b>,
     scan: Reader<'m, 'b>,
     postponed: bool,
     stores: Option<&'m ClassWrites>,
@@ -170,6 +176,7 @@ impl<'m> Writer<'m, '_> {
                     );
                     let found = values::records(
                         &mut self.scan,
+                        &self.shaper,
                         statement,
                         &reading,
                         &self.out,
@@ -228,7 +235,11 @@ impl<'m> Writer<'m, '_> {
         }
         let holder = &self.scan.module.name;
         let header = self.header(node.name.as_str(), holder, None);
-        let fact = self.scan.callable(node, header, None, is_test);
+        let hidden = shape_names::Hidden {
+            names: scope::type_names(node),
+            lazy: None,
+        };
+        let fact = self.callable(node, header, None, is_test, &hidden);
         let qualname = format!("{holder}.{}", node.name.as_str());
         let record = self
             .scan
@@ -238,8 +249,7 @@ impl<'m> Writer<'m, '_> {
             qualname,
             id: record.fact_id().as_str().to_owned(),
             is_method: false,
-            annotation_hidden: scope::type_names(node),
-            slots: Some(HashSet::new()),
+            annotation_hidden: hidden.names,
         });
         self.out.push(record);
     }
@@ -273,8 +283,7 @@ impl<'m> Writer<'m, '_> {
         let qualname = format!("{holder}.{name}");
         let id = definition_id(module, Def::Class(node), &qualname);
         let bound = Bound::of(&node.body);
-        let attributes =
-            members::attributes(&mut self.scan, node, &bound, class_kind, self.postponed)?;
+        let attributes = members::attributes(self, node, &bound, class_kind)?;
         let test_class =
             self.tests.is_some() && owner.is_none() && pytest::test_class(node, &bound);
         let stable_owner = self.stores.is_some_and(|stores| {
@@ -409,6 +418,7 @@ impl<'m> Writer<'m, '_> {
         stable_owner: bool,
     ) -> Vec<(Record<SymbolFact>, String)> {
         let mut found = Vec::new();
+        let slots = members::slots(&node.body);
         for statement in &node.body {
             let Stmt::FunctionDef(function) = statement else {
                 self.compound_functions(statement, Some((qualname, id)));
@@ -436,7 +446,9 @@ impl<'m> Writer<'m, '_> {
             };
             let header = self.header(name, qualname, Some((qualname, id)));
             let is_test = test_class && name.starts_with("test_");
-            let mut fact = self.scan.callable(function, header, Some(method), is_test);
+            let mut hidden = self.shaper.class_scope(bound, slots.as_ref());
+            hidden.names.extend(scope::type_names(function));
+            let mut fact = self.callable(function, header, Some(method), is_test, &hidden);
             // Keep the written method and its call sites even when the binding can change.
             if let SymbolFact::Method(data) = &mut fact {
                 data.source_member_binding_static = Some(
@@ -455,12 +467,7 @@ impl<'m> Writer<'m, '_> {
                 qualname: format!("{qualname}.{name}"),
                 id: own.clone(),
                 is_method: true,
-                annotation_hidden: bound
-                    .names()
-                    .into_iter()
-                    .chain(scope::type_names(function))
-                    .collect(),
-                slots: members::slots(&node.body),
+                annotation_hidden: hidden.names,
             });
             found.push((record, own));
         }

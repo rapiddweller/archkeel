@@ -11,14 +11,13 @@
 //! both as a named gap and never as a plain type.
 
 use crate::module::builtin_roles::{self, Role};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use archkeel_facts::ids::ModuleName;
 use archkeel_facts::type_shape::{Binding, Family, TypeShape, Unreadable};
 use archkeel_facts::{ImportFact, Record};
 use ruff_python_ast::{Expr, Number, Operator, UnaryOp};
 
-use super::found::{Found, Source};
 use super::operands::COLLECTIONS;
 use super::shape_names::{Hidden, Lazy, Names};
 use crate::module::Module;
@@ -64,41 +63,15 @@ pub(super) struct Shaper<'a> {
 }
 
 impl Shaper<'_> {
-    /// The shapes of the positions of `source`: one for each parameter in the order of the
-    /// signature, and the return.
-    pub(super) fn signature(&self, source: &Source<'_>) -> (Vec<TypeShape>, TypeShape) {
-        let names = source.annotation_hidden.clone();
-        // A method annotation reads the namespace of its class when it is evaluated (PEP 649).
-        let lazy = (self.lazy).filter(|_| source.is_method).map(|writes| Lazy {
-            slots: source.slots.as_ref(),
-            writes,
-        });
-        let hidden = Hidden { names, lazy };
-        let params = &source.node.parameters;
-        let positional = params.posonlyargs.iter().chain(&params.args);
-        let mut found: Vec<TypeShape> = positional
-            .map(|item| self.position(item.parameter.annotation.as_deref(), &hidden))
-            .collect();
-        found.extend(
-            params
-                .vararg
-                .iter()
-                .map(|item| self.position(item.annotation.as_deref(), &hidden)),
-        );
-        found.extend(
-            params
-                .kwonlyargs
-                .iter()
-                .map(|item| self.position(item.parameter.annotation.as_deref(), &hidden)),
-        );
-        found.extend(
-            params
-                .kwarg
-                .iter()
-                .map(|item| self.position(item.annotation.as_deref(), &hidden)),
-        );
-        let returns = self.position(source.node.returns.as_deref(), &hidden);
-        (found, returns)
+    pub(super) fn class_scope<'a>(
+        &'a self,
+        bound: &crate::survey::bound::Bound,
+        slots: Option<&'a HashSet<String>>,
+    ) -> Hidden<'a> {
+        Hidden {
+            names: bound.names(),
+            lazy: self.lazy.map(|writes| Lazy { slots, writes }),
+        }
     }
 
     pub(super) fn position(&self, annotation: Option<&Expr>, hidden: &Hidden<'_>) -> TypeShape {
@@ -143,7 +116,7 @@ impl Shaper<'_> {
     /// release 4.0.1; any other string is a forward reference that nothing here resolves.
     fn quoted(&self, value: &str, text: String, hidden: &Hidden<'_>) -> TypeShape {
         let word = value.trim();
-        if (word == "str" || word == "object")
+        if (builtin_roles::has(word, Role::PRIMITIVE) || word == "object")
             && matches!(self.names.name(word, hidden), Binding::Builtin { .. })
         {
             return builtin(word, text);
@@ -155,10 +128,7 @@ impl Shaper<'_> {
         let binding = self.names.binding(expr, hidden);
         match &binding {
             Binding::Builtin { target } if builtin_roles::has(target.as_str(), Role::PRIMITIVE) => {
-                TypeShape::Primitive {
-                    name: target.clone(),
-                    text,
-                }
+                builtin(target, text)
             }
             Binding::Builtin { target } if target == "object" => TypeShape::Dynamic {
                 name: target.clone(),
@@ -238,9 +208,8 @@ impl Shaper<'_> {
             }
         }
         if let Some((family, name)) = target.and_then(|target| collection(target)) {
-            let open_end = family == Family::Sequence
-                && name.eq_ignore_ascii_case("tuple")
-                && matches!(args.as_slice(), [_, Expr::EllipsisLiteral(_)]);
+            let open_end =
+                family == Family::Tuple && matches!(args.as_slice(), [_, Expr::EllipsisLiteral(_)]);
             let counted = if open_end { &args[..1] } else { &args };
             if counted.is_empty()
                 || counted
@@ -269,7 +238,13 @@ impl Shaper<'_> {
 
 pub(in crate::survey) fn collection(target: &str) -> Option<(Family, String)> {
     let (_, family) = COLLECTIONS.iter().find(|(name, _)| *name == target)?;
-    let name = target.rsplit('.').next().unwrap_or(target);
+    let name = match target {
+        "list" | "typing.List" | "typing_extensions.List" => "list",
+        "set" | "typing.Set" => "set",
+        "dict" | "typing.Dict" | "typing_extensions.Dict" => "map",
+        "tuple" | "typing.Tuple" => "tuple",
+        _ => target.rsplit('.').next()?,
+    };
     Some((*family, name.to_owned()))
 }
 
@@ -288,13 +263,19 @@ fn plain_constant(expr: &Expr) -> bool {
     }
 }
 
-fn builtin(name: &str, text: String) -> TypeShape {
+pub(super) fn builtin(name: &str, text: String) -> TypeShape {
     if name == "object" {
         TypeShape::Dynamic {
             text,
             name: name.to_owned(),
         }
     } else {
+        let name = match name {
+            "str" => "text",
+            "int" => "integer",
+            "float" => "number",
+            other => other,
+        };
         TypeShape::Primitive {
             text,
             name: name.to_owned(),
@@ -344,53 +325,6 @@ impl<'a> Shaper<'a> {
             names,
             module,
             lazy,
-        }
-    }
-}
-
-/// Write the shapes of the signature of each source of each module into its record. A record
-/// whose parameters do not match the signature of its source gets none: the model then reads the
-/// shapes as not written.
-pub(in crate::survey) fn attach(
-    found: &mut [Found<'_>],
-    (modules, binders, bounds): (&[Module], &[Binders], &[crate::survey::bound::Bound]),
-    imports: &Collected,
-    lazy: Option<&ClassWrites>,
-) {
-    let by_module = imports_by_module(&imports.records);
-    for item in found {
-        let module = &modules[item.index];
-        let names = module_names(
-            module,
-            &binders[item.index],
-            &bounds[item.index],
-            &by_module,
-            imports,
-        );
-        let shaper = Shaper::of(&names, lazy, module);
-        let at: HashMap<&str, usize> = item
-            .records
-            .iter()
-            .enumerate()
-            .map(|(index, record)| (record.fact_id().as_str(), index))
-            .collect();
-        let mut written = Vec::new();
-        for source in &item.sources {
-            if let Some(&index) = at.get(source.id.as_str()) {
-                written.push((index, shaper.signature(source)));
-            }
-        }
-        for (index, (shapes, returns)) in written {
-            let Some(data) = item.records[index].callable_mut() else {
-                continue;
-            };
-            if shapes.len() != data.parameters.len() {
-                continue;
-            }
-            for (parameter, shape) in data.parameters.iter_mut().zip(shapes) {
-                parameter.shape = Some(shape);
-            }
-            data.returns_shape = Some(returns);
         }
     }
 }
