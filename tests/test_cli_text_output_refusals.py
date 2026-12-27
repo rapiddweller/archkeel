@@ -57,6 +57,29 @@ def _refusal(lines: list[str]) -> tuple[str, str]:
     return lines[1], lines[2]
 
 
+def test_validate_refuses_ownership_outside_the_contract_folder(
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = contract_project(
+        tmp_path,
+        "python",
+        {"src/app/a/service.py": "x = 1", "src/app/b/service.py": "y = 1"},
+        nodes={"src/app/a": node("a", owns=["src/app/b/service.py"])},
+    )
+    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
+    assert core_only.run(["validate", "--root", str(root), "--text"]) == 2
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0].startswith("validate: REFUSED -> exit 2")
+    assert lines[1] == (
+        'Problem: contract: directory contract: "src/app/a/.archkeel.json": '
+        'SM22 ownership path "src/app/b/service.py" lies outside the contract folder "src/app/a". '
+        'Place the contract in "src/app/b/service.py" for a directory or in "src/app/b" for a file.'
+    )
+
+
 def test_a_broken_root_names_its_file_the_place_and_the_fix(
     tmp_path: Path,
     release_core: Path,

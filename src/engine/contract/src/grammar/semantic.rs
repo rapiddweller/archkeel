@@ -6,6 +6,7 @@
 //! projection checks selectors against the provider surface. These checks give no verdict.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 use crate::grammar::node::{DataType, EnumValue, Operation, Signature};
 use crate::grammar::parse::NodeDocument;
@@ -285,7 +286,7 @@ fn grant_targets(parts: &Parts<'_>, declared: &BTreeSet<&str>) -> Result<(), Str
     Ok(())
 }
 
-/// SM20 and SM21: one node per directory, with disjoint explicit ownership.
+/// SM20 to SM22: one node per directory, with disjoint ownership beside the code.
 fn ownership(entries: &[Entry<'_>]) -> Result<(), Finding> {
     let mut seen = BTreeMap::new();
     let mut explicit = BTreeMap::new();
@@ -310,6 +311,11 @@ fn ownership(entries: &[Entry<'_>]) -> Result<(), Finding> {
         };
         for path in paths {
             let path = path.as_str();
+            if matches!(entry.node, NodeDocument::Child(_))
+                && !Path::new(path).starts_with(directory)
+            {
+                return Err(misplaced_ownership(entry.file, directory, path));
+            }
             if let Some(first) = explicit.insert(path, entry.file) {
                 return Err(overlap(entry.file, path, first, path));
             }
@@ -338,6 +344,18 @@ fn overlap(file: &str, path: &str, first: &str, prefix: &str) -> Finding {
     Finding {
         file: file.to_owned(),
         message: format!("SM21 ownership of {path:?} overlaps {prefix:?} in {first:?}"),
+    }
+}
+
+fn misplaced_ownership(file: &str, directory: &str, path: &str) -> Finding {
+    let parent = path.rsplit_once('/').map_or(".", |(parent, _)| parent);
+    Finding {
+        file: file.to_owned(),
+        // A claim can name a path that does not exist yet.
+        message: format!(
+            "SM22 ownership path {path:?} lies outside the contract folder {directory:?}. \
+             Place the contract in {path:?} for a directory or in {parent:?} for a file."
+        ),
     }
 }
 
@@ -413,7 +431,7 @@ fn planned_ports(parts: &Parts<'_>) -> Result<(), String> {
     Ok(())
 }
 
-/// Check the semantic rules SM1, SM2, SM6, SM8, SM15, SM17, SM20 and SM21 on the whole tree.
+/// Check the semantic rules SM1, SM2, SM6, SM8, SM15, SM17 and SM20 to SM22 on the whole tree.
 pub(crate) fn check(entries: &[Entry<'_>]) -> Result<(), Finding> {
     ownership(entries)?;
     child_scan_scope(entries)?;
