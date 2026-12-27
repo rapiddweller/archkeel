@@ -54,14 +54,16 @@ fn check_parameters(parameters: &[archkeel_facts::nested::Parameter]) {
         let shape = param.shape.as_ref().unwrap();
         assert_eq!(param.omittable, Some(false));
         assert_eq!(shape.text(), text);
-        if text == "&[u8]" {
-            assert!(
-                matches!(shape, TypeShape::Collection { family: Family::Sequence, name, args, .. }
-                if name == "slice" && unproven(&args[0]))
-            );
-        } else {
-            assert!(matches!(shape, TypeShape::Applied { head, args, .. }
-                if unproven(head) && unproven(&args[0])));
+        match shape {
+            TypeShape::Annotated { inner, .. } => assert!(matches!(&**inner,
+                TypeShape::Collection { name, args, .. } if name == "slice" && matches!(&args[0],
+                TypeShape::Primitive { name, .. } if name == "byte"))),
+            TypeShape::Collection { name, .. } => assert_eq!(name, "list"),
+            TypeShape::Applied { head, .. } if text == "Option<&str>" => assert!(matches!(
+                &**head, TypeShape::Named { binding: Binding::Builtin {target}, .. } if target == "optional"
+            )),
+            TypeShape::Applied { head, .. } => assert!(unproven(head)),
+            _ => panic!("{shape:?}"),
         }
     }
 }
@@ -79,15 +81,15 @@ fn unproven(shape: &TypeShape) -> bool {
 }
 
 #[test]
-fn fields_and_constants_keep_their_unproven_names() {
+fn fields_and_constants_keep_their_written_builtin_types() {
     let facts = collect_lib("pub struct Row { pub label: String }\npub const SIZE: usize = 1;\n");
     assert!(facts.symbols.iter().any(|r| matches!(r.payload(), SymbolFact::Class(row)
-        if row.attribute_declarations[0].shape.as_ref().is_some_and(|ty| unproven(ty) && ty.text() == "String"))));
+        if matches!(&row.attribute_declarations[0].shape, Some(TypeShape::Primitive { text, name }) if text == "String" && name == "text"))));
     assert!(facts
         .symbols
         .iter()
         .any(|r| matches!(r.payload(), SymbolFact::Constant(size)
-        if size.annotation_shape.as_ref().is_some_and(|ty| unproven(ty) && ty.text() == "usize"))));
+        if matches!(&size.annotation_shape, Some(TypeShape::Primitive { text, name }) if text == "usize" && name == "integer"))));
 }
 
 #[test]

@@ -252,7 +252,7 @@ def test_variant_fields_use_compiler_bindings(core_binary: Path, tmp_path: Path)
     source = "pub enum Event { Tick(u64), Move { x: String } }\npub fn make() {}\n"
     parts = (base, component("app", "app", ("base",)))
     repository(tmp_path, core_binary, {path: source}, parts, (rule("SIG", "signature_conformity"),))
-    assert validate(tmp_path, allow_build=False)["frame"]["rules"]["SIG"][1] == "UNKNOWN"
+    assert validate(tmp_path, allow_build=False)["frame"]["rules"]["SIG"][1] == "PASS"
     assert validate(tmp_path)["frame"]["rules"]["SIG"][1] == "PASS"
     (tmp_path / path).write_text(source.replace("String", "bool"))
     frame = validate(tmp_path)["frame"]
