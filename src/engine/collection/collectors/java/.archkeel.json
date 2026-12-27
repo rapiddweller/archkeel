@@ -13,12 +13,14 @@
   "requires": [
     {
       "component": "native-facts",
-      "rationale": "Pass the Java request and return the typed reply or failure (AD-4453). State the kind of each written type.",
+      "rationale": "Pass the Java request and return the typed reply or failure (AD-4453). State the kind of each written type. Read the project root to refuse a JDK inside the project.",
       "decided_by": "agent",
       "through": [],
       "types": ["JavaRequest", "Reply", "CollectorFailure"],
       "uses": [
-        {"type": "ClassKind", "members": ["Class", "Enum", "Protocol"]}
+        {"type": "ClassKind", "members": ["Class", "Enum", "Protocol"]},
+        {"type": "Request", "members": ["source"]},
+        {"type": "SourceInput", "projection": true}
       ]
     },
     {
