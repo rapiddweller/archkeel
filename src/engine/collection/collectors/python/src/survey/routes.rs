@@ -85,13 +85,13 @@ pub(super) fn written(
             } else {
                 Visibility::PublicName
             });
-            data.written_exposure = (!binders.all_unread).then(|| {
-                if binders.all_literal {
-                    binders.all_exports.contains(name)
-                } else {
-                    !private
-                }
-            });
+            data.written_exposure = if binders.all_unread {
+                None
+            } else if binders.all_literal {
+                Some(binders.all_exports.contains(name))
+            } else {
+                Some(!private)
+            };
         }
     }
 }
