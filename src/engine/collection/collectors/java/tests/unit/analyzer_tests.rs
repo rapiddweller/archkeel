@@ -4,6 +4,12 @@
 
 // Consumer: the code index. The worker function runs here in this process.
 use super::*;
+use archkeel_facts::envelope::Dirty;
+use archkeel_facts::ids::EvidenceId;
+use archkeel_facts::protocol::Version;
+use archkeel_facts::request::{JavaRequest, JavaSettings, Scope, SourceInput};
+use archkeel_facts::Section;
+use archkeel_syntax_inventory::Declaration;
 use std::io::Write;
 
 fn plan(files: &[(&str, &str)], jdk: Option<Jdk>) -> Plan {
@@ -84,6 +90,49 @@ fn each_written_form_names_its_declaration() {
     );
 }
 
+/// The number of published calls of one file, and the lines of each published link: call, declaration.
+fn published(
+    source: &str,
+    parse: impl Fn(&str) -> Result<Vec<Declaration>, String>,
+) -> (usize, Vec<(i64, i64)>) {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::create_dir(root.path().join("src")).unwrap();
+    std::fs::write(root.path().join("src/A.java"), source).unwrap();
+    let request = JavaRequest {
+        protocol_version: Version::V17,
+        source: SourceInput {
+            root: root.path().to_str().unwrap().to_owned(),
+            git_head: "a".repeat(40),
+            dirty: Dirty::Known(false),
+        },
+        scope: Scope {
+            roots: vec!["src".to_owned()],
+            namespace: "src".to_owned(),
+            exclude_test_sources: None,
+        },
+        resolver: JavaSettings { code_index: true },
+    };
+    let files = vec!["src/A.java".to_owned()];
+    let resolve = |sources: BTreeMap<String, String>| {
+        let sources = sources.into_iter().collect();
+        Some(asked(&Plan { sources, jdk: None }))
+    };
+    let requests = vec![(request, &[][..])];
+    let replies = archkeel_syntax_inventory::collect_parts(requests, files, parse, resolve);
+    let facts = replies.unwrap().pop().unwrap().facts;
+    let calls = facts.sections.iter().map(|section| match section {
+        Section::Calls(rows) => rows.len(),
+        _ => 0,
+    });
+    let line = |id: &EvidenceId| facts.evidence.iter().find(|at| at.id == *id).unwrap().line;
+    let links = facts.source_call_candidates.iter();
+    let mut links: Vec<_> = links
+        .map(|link| (line(&link.call_evidence), line(&link.declaration_evidence)))
+        .collect();
+    links.sort_unstable();
+    (calls.sum(), links)
+}
+
 #[test]
 fn a_record_component_declares_a_method_that_no_source_shows() {
     let source = "package shop;\n\
@@ -100,12 +149,33 @@ fn a_record_component_declares_a_method_that_no_source_shows() {
           }\n\
           int c() { return a(); }\n\
         }\n";
-    let outside = "the target is outside the scanned files";
-    let mut expected: Vec<_> = [5, 6, 10, 11]
-        .map(|line| format!("{line} a -> {outside}"))
-        .into();
-    expected.push("13 a -> A.java 3".to_owned());
-    assert_eq!(links(&[("A.java", source)], None), expected);
+    // The library names the component for the calls in `R` and `P`. No link may name another `a`.
+    assert_eq!(published(source, crate::declarations), (5, vec![(13, 3)]));
+
+    // The check sees a link to a component: it is there if the parser publishes the components.
+    let with_components = |text: &str| -> Result<Vec<Declaration>, String> {
+        let mut found = Vec::new();
+        for item in crate::declarations(text)? {
+            let record = match &item {
+                Declaration::Class { name, .. } if text[name.end..].starts_with("(int a)") => {
+                    Some(name.clone())
+                }
+                _ => None,
+            };
+            found.push(item);
+            found.extend(record.map(|owner| {
+                let at = owner.end + "(int ".len();
+                Declaration::Method {
+                    name: at..at + 1,
+                    owner,
+                    end: at + 1,
+                }
+            }));
+        }
+        Ok(found)
+    };
+    let linked = vec![(5, 4), (6, 4), (10, 8), (11, 8), (13, 3)];
+    assert_eq!(published(source, with_components), (5, linked));
 }
 
 #[test]
