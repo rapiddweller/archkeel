@@ -158,7 +158,9 @@ def test_enum_variant_grants(release_core: Path, tmp_path: Path, member: str, st
         tmp_path,
         {
             **BASE,
-            "src/app/service.py": "from enum import Enum\nclass Choice(Enum):\n    FIRST = 1\n    SECOND = 2\n",
+            "src/app/service.py": (
+                "from enum import Enum\nclass Choice(Enum):\n    FIRST = 1\n    SECOND = 2\n"
+            ),
             "src/app/client.py": f"from app.service import Choice\nselected = Choice.{member}\n",
         },
         contract_rules=[{**RULE, "id": "REQUIRES", "kind": "complete_requires"}],

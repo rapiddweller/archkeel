@@ -53,34 +53,6 @@ pub(super) fn bound_names(tcx: TyCtxt<'_>) -> HashSet<Symbol> {
 }
 
 impl<'tcx> Written<'_, 'tcx> {
-    pub(super) fn entry(
-        &mut self,
-        source: DefId,
-        span: Span,
-        (provider, name): (DefId, Symbol),
-        def: DefId,
-        prefix: bool,
-        member: Option<Symbol>,
-    ) {
-        if !crate::body::inside(self.state, self.tcx, provider)
-            || module_of(self.tcx, source) == provider
-        {
-            return;
-        }
-        let key = self.identity(self.nominal(def));
-        let (module, file) = self.module_ref(provider);
-        let origin = self.reexport_origin(provider, name, def);
-        let name = self.state.names.text(name.as_str());
-        let member = member.map_or_else(String::new, |member| {
-            format!(",{}", self.state.names.text(member.as_str()))
-        });
-        self.site(
-            source,
-            span,
-            &format!("[0,{module},{file},{name},{key},{prefix},{origin}{member}]"),
-        );
-    }
-
     pub(super) fn variant_entry(
         &mut self,
         source: DefId,

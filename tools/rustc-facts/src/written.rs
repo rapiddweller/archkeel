@@ -241,6 +241,33 @@ impl<'tcx> Written<'_, 'tcx> {
             r#"{{"k":"door_unlocated","from":{from},"owner":{owner},"ordinal":{ordinal},"cause":"unlocated_span"}}"#
         ));
     }
+    fn entry(
+        &mut self,
+        source: DefId,
+        span: Span,
+        (provider, name): (DefId, Symbol),
+        def: DefId,
+        prefix: bool,
+        member: Option<Symbol>,
+    ) {
+        if !crate::body::inside(self.state, self.tcx, provider)
+            || module_of(self.tcx, source) == provider
+        {
+            return;
+        }
+        let key = self.identity(self.nominal(def));
+        let (module, file) = self.module_ref(provider);
+        let origin = self.reexport_origin(provider, name, def);
+        let name = self.state.names.text(name.as_str());
+        let member = member.map_or_else(String::new, |member| {
+            format!(",{}", self.state.names.text(member.as_str()))
+        });
+        self.site(
+            source,
+            span,
+            &format!("[0,{module},{file},{name},{key},{prefix},{origin}{member}]"),
+        );
+    }
     fn namespace(&mut self, source: DefId, span: Span, module: DefId) {
         if crate::body::inside(self.state, self.tcx, module)
             && module_of(self.tcx, source) != module
@@ -271,8 +298,7 @@ impl<'tcx> Written<'_, 'tcx> {
         let mut provider = None;
         // Rustc leaves each `super` open. Its module is computed, so the next name must confirm it.
         let mut computed = false;
-        let mut enum_route = None;
-        let mut enum_prefix = None;
+        let mut enum_binding = None;
         let segments = path.segments;
         let sites = self.lines.len();
         let head = usize::from(
@@ -311,10 +337,7 @@ impl<'tcx> Written<'_, 'tcx> {
                 };
                 let module = kind == DefKind::Mod;
                 if kind == DefKind::Enum && !last {
-                    if crate::body::inside(self.state, self.tcx, def) {
-                        enum_prefix = Some(def);
-                    }
-                    enum_route = provider
+                    let route = provider
                         .map(|module| (module, name))
                         .or_else(|| self.enum_route(source, name, def))
                         .or_else(|| {
@@ -322,6 +345,7 @@ impl<'tcx> Written<'_, 'tcx> {
                             let def_mod = module_of(self.tcx, def);
                             (def_mod == module_of(self.tcx, source)).then_some((def_mod, name))
                         });
+                    enum_binding = Some((def, route));
                 }
                 let root = matches!(name, kw::Crate | kw::SelfLower | kw::Super | kw::PathRoot);
                 if let Some(source) = author {
@@ -359,12 +383,12 @@ impl<'tcx> Written<'_, 'tcx> {
                             }
                         }
                     }
-                    if last && enum_prefix.is_some() {
+                    if let Some((enumeration, route)) = enum_binding.filter(|_| last) {
                         let variant = self.nominal(def);
                         if self.tcx.def_kind(variant) == DefKind::Variant
-                            && Some(self.tcx.parent(variant)) == enum_prefix
+                            && self.tcx.parent(variant) == enumeration
                         {
-                            self.variant_entry(source, span, variant, enum_route);
+                            self.variant_entry(source, span, variant, route);
                         }
                     } else if (provider.is_none() || open) && last && import && !root {
                         if module {
