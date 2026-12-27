@@ -43,10 +43,7 @@ fn member_permission<'m>(
     let Permission::Granted(provider, port, grant) = permission else {
         return permission;
     };
-    if grant.type_bindings().is_empty() {
-        return permission;
-    }
-    let (binding, member) = match *route {
+    let (binding, member, selected_entry) = match *route {
         WrittenRoute::Operation {
             member, bindings, ..
         } => {
@@ -88,7 +85,7 @@ fn member_permission<'m>(
             {
                 return Permission::Granted(provider, name, grant);
             }
-            (binding, Some(member))
+            (binding, Some(member), false)
         }
         WrittenRoute::Entry {
             module,
@@ -102,28 +99,20 @@ fn member_permission<'m>(
             }) else {
                 return permission;
             };
-            (binding, member.map_or(Some(name), Result::ok))
+            (
+                binding,
+                member.map_or(Some(name), Result::ok),
+                member.is_some(),
+            )
         }
         _ => return permission,
     };
-    let used = grant
-        .uses()
-        .iter()
-        .find(|u| u.type_binding.as_ref() == Some(binding));
-    if matches!(
-        route,
-        WrittenRoute::Entry {
-            member: Some(_),
-            ..
-        }
-    ) && used.is_none_or(|u| u.members.is_empty())
-    {
-        return permission;
-    }
-    let Some(member) = member else {
-        return MISSING_MEMBER;
-    };
-    if let Some(used) = used {
+    if let Some(used) = grant.uses().iter().find(|u| {
+        u.type_binding.as_ref() == Some(binding) && (!selected_entry || !u.members.is_empty())
+    }) {
+        let Some(member) = member else {
+            return MISSING_MEMBER;
+        };
         // Reading a field does not authorize an operation with the same spelling.
         if crate::selection::static_structure(model.contract())
             && matches!(route, WrittenRoute::Operation { field: false, .. })
@@ -141,6 +130,9 @@ fn member_permission<'m>(
             Permission::DeniedMember(provider, &used.type_name, member)
         };
     }
+    let Some(member) = member.filter(|_| !selected_entry) else {
+        return permission;
+    };
     // A signature permits transport. It does not grant the fields of the nested type.
     let mut declarations = model.declared_types().iter().filter(|ty| {
         ty.component == provider.label().as_text()
