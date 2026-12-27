@@ -70,6 +70,17 @@ CASES = [
     ("omitted unit", "pub fn load() {}", "unit", "PASS"),
     ("different unit", "pub fn load() {}", "integer", "FAIL"),
 ]
+for item, annotation, declared in [
+    ("pub struct Vec<T>(T);", "Vec::<u8>", "bytes"),
+    ("pub struct Vec<'a,T>(&'a T);", "Vec<'static,u8>", "bytes"),
+    ("pub struct Option<'a,T>(&'a T);", "Option<'static,String>", {"optional": "text"}),
+    ("pub struct String<'a>(&'a bool);", "String<'static>", "text"),
+]:
+    source = (
+        f"macro_rules! gen_type {{ () => {{ {item} }} }}\ngen_type!();\n"
+        f"pub fn load() -> {annotation} {{ todo!() }}"
+    )
+    CASES.append((annotation, source, declared, "UNKNOWN"))
 
 
 @pytest.mark.parametrize(

@@ -153,11 +153,13 @@ pub(super) fn shape(ty: &Type, text: String, depth: usize) -> TypeShape {
             let PathArguments::AngleBracketed(list) = &last.arguments else {
                 return unknown(text, Unproven::MissingCompilerEvidence);
             };
+            if list.colon2_token.is_some() {
+                return unknown(text, Unproven::UnsupportedForm);
+            }
             let mut args = Vec::new();
             for arg in &list.args {
                 match arg {
                     GenericArgument::Type(ty) => args.push(child(ty)),
-                    GenericArgument::Lifetime(_) => {}
                     _ => return unknown(text, Unproven::UnsupportedForm),
                 }
             }
