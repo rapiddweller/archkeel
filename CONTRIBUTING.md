@@ -143,6 +143,7 @@ Each aggregate uses `${{ !cancelled() }}`. It must report failed checks and stop
 | Full: verify / Tests: `<area>` | same as above | `make full-test AREA="<area>"` |
 | Full: verify / Linux: shell and package on Python 3.12 | same as above | `make shell-compat`, then `make sdist smoke` |
 | Full: wheels / Native wheel: `<target>` (five targets) | same as above | `make native-wheel NATIVE_TAG=<tag>` on the target |
+| Full: Rule test on pinned projects | dispatch only (Release does not run it) | `python3.13 -I tools/bench/rule_test.py <core of the manylinux wheel>` |
 | Full: All Full checks passed | same as above | none: it needs every Full job; a job without a step had no runner, not a failed check |
 | Release: Full, build and draft | nightly (Full only), each version tag | `make sdist plugin-release VERSION=<version>`, then `python3 -m tools.publish_release draft` |
 | Release: publish | the owner publishes the draft release | `python3 -m tools.publish_release fetch`, then `uv publish` of `dist/` |
