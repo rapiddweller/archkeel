@@ -72,7 +72,7 @@ const LOCALS: &str = "<locals>";
 pub(super) const DEAD_CALL: &str =
     "the call is under a constant-false test or after a statement that leaves";
 
-/// The calls and the names that a function body reads, outside the defs, classes and lambdas
+/// The calls and names that a function body uses, outside the defs, classes and lambdas
 /// inside it, in source order. A site is `dead` under a constant-false test or after a statement
 /// that leaves the block: Python never runs it, so the survey never states it as met (AD-520).
 #[derive(Default)]
@@ -90,7 +90,7 @@ pub(super) struct Uses<'a> {
 }
 
 impl<'a> Uses<'a> {
-    /// The calls and the attribute reads of `body` and of each scope in it.
+    /// The calls and attribute uses of `body` and of each scope in it.
     pub(super) fn in_all_scopes(body: &'a [Stmt]) -> Self {
         let mut found = Self {
             all_scopes: true,
@@ -161,6 +161,12 @@ impl<'a> Visitor<'a> for Uses<'a> {
     }
 
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
+        if let Some((receiver, annotation)) = super::super::attribute_writer::bare_annotation(stmt)
+        {
+            self.visit_expr(receiver);
+            self.visit_annotation(annotation);
+            return;
+        }
         match stmt {
             Stmt::FunctionDef(node) if self.all_scopes => {
                 self.scope.push(&node.name);
@@ -222,11 +228,7 @@ impl<'a> Visitor<'a> for Uses<'a> {
             {
                 self.names.push((name, self.dead));
             }
-            Expr::Attribute(attr)
-                if !self.dead
-                    && attr.ctx == ExprContext::Load
-                    && !self.callees.contains(&attr.attr.start()) =>
-            {
+            Expr::Attribute(attr) if !self.dead && !self.callees.contains(&attr.attr.start()) => {
                 self.attributes.push(attr);
             }
             _ => {}

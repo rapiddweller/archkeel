@@ -173,7 +173,6 @@ fn relation_of<'a>(
         Ok(table) => table,
         Err(missing) => return SignatureRelation::NoSymbolTable(missing),
     };
-    // `module:Name` names the entity `module.Name`; a binding with no module part names it as written.
     let qualified = binding.replacen(':', ".", 1);
     let mut found: Vec<&Entity> = symbols.definitions(&qualified).collect();
     if let Some(doors) = evidence.and_then(Graph::written_doors) {

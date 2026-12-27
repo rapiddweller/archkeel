@@ -38,12 +38,30 @@ MEMBERS = {
     "a planned property": (PLAN, READ.format("Plan"), "FAIL"),
     "a planned property beside a method": (PLAN, READ.format("Own | Plan"), "FAIL"),
 }
+WRITES = {
+    f"opaque field: {statement}": (
+        "class Vault:\n    code: int = 0\n",
+        f"def use(vault: Vault):\n    {statement}\n",
+        "FAIL",
+    )
+    for statement in ("vault.code = 9", "vault.code += 1", "del vault.code")
+}
+REEXPORTS = {
+    f"facade field: {name}": (
+        "class Vault:\n    count: int = 0\n    price: int = 0\n",
+        f"def use(vault: Vault):\n    return vault.{name}\n",
+        verdict,
+    )
+    for name, verdict in (("count", "PASS"), ("price", "FAIL"))
+}
+MODULE_WRITE = "direct module write"
 
 
 def check_members(core, counts, environment, run):
     """Scan each case of MEMBERS. The component `page` has no grant for a member of `Vault`."""
     wrong = 0
-    for name, (vault, view, expected) in MEMBERS.items():
+    cases = {**MEMBERS, **WRITES, **REEXPORTS, MODULE_WRITE: ("", "", "FAIL")}
+    for name, (vault, view, expected) in cases.items():
         with tempfile.TemporaryDirectory(prefix="rule-test-member-") as directory:
             root = Path(directory).resolve() / "project"
             opaque = {"kind": "opaque", "name": "Vault", "binding": "app.store.vault:Vault"}
@@ -58,8 +76,52 @@ def check_members(core, counts, environment, run):
                 "app/page": {"id": "page", "requires": [requires]},
             }
             nodes["app/store"]["provides"] = [{"id": "plan", "operations": [plan]}]
-            view = f"from app.store.vault import Vault\n{view}"
-            files = {"app/store/vault.py": vault, "app/page/view.py": view, "reference.md": ""}
+            entry = "app.store.vault"
+            files = {"app/store/vault.py": vault, "reference.md": ""}
+            checked = "REQUIRES"
+            if name in REEXPORTS:
+                record = {
+                    **opaque,
+                    "kind": "record",
+                    "fields": [{"name": field, "type": "integer"} for field in ("count", "price")],
+                }
+                nodes["app/store"]["types"] = [record]
+                entry = "app.facade"
+                files["app/facade/__init__.py"] = "from app.store.vault import Vault\n"
+                nodes["app/facade"] = {
+                    "id": "facade",
+                    "types": [{**record, "binding": "app.facade:Vault"}],
+                    "requires": [{**requires, "types": ["Vault"]}],
+                }
+                nodes["app/page"]["requires"] = [
+                    {
+                        "component": "facade",
+                        "through": [],
+                        "decided_by": "architect",
+                        "rationale": "Read the public field.",
+                        "uses": [{"type": "Vault", "members": ["count"]}],
+                    }
+                ]
+            files["app/page/view.py"] = f"from {entry} import Vault\n{view}"
+            if name == MODULE_WRITE:
+                checked = "INTERFACE"
+                nodes["."]["rules"].append({**rule, "id": checked, "kind": "interface_boundary"})
+                nodes["app/store"] = {"id": "store"}
+                operation = {"name": "ok", "binding": "app.facade:ok"}
+                nodes["app/facade"] = {
+                    "id": "facade",
+                    "provides": [{"id": "api", "operations": [operation]}],
+                }
+                nodes["app/page"]["requires"] = [
+                    {
+                        "component": "facade",
+                        "through": ["api.ok"],
+                        "decided_by": "architect",
+                        "rationale": "Use the published operation.",
+                    }
+                ]
+                files["app/facade/__init__.py"] = "def run(): pass\ndef ok(): pass\n"
+                files["app/page/view.py"] = "import app.facade as facade\nfacade.run = print\n"
             files |= dict.fromkeys(("app/__init__.py", "app/store/__init__.py"), "")
             files["app/page/__init__.py"] = ""
             files["archkeel.toml"] = '[scan]\nlanguage = "python"\nroots = ["app"]\n'
@@ -77,9 +139,9 @@ def check_members(core, counts, environment, run):
             run(["git", *author, "commit", "-q", "-m", "Case"], root, env)
             request = dict(protocol="archkeel-core-scan-2", mode="verification", root=str(root))
             reply = run([core, "scan"], root, env, exits=(0, 3), input=json.dumps(request))
-        _, status = json.loads(reply)["frame"]["rules"]["REQUIRES"]
+        _, status = json.loads(reply)["frame"]["rules"][checked]
         counts["direct", "member", status] += 1
-        if status not in (expected, "UNKNOWN"):
+        if status != expected and (name not in MEMBERS or status != "UNKNOWN"):
             print(f"Wrong {status} (direct, member): {name} (expected {expected})")
             wrong += 1
     return wrong

@@ -2,19 +2,36 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
+use archkeel_facts::data::ReferenceData;
 use archkeel_facts::identity::{stable_id, Part};
-use archkeel_facts::ids::{EvidenceId, FactId};
+use archkeel_facts::ids::{EvidenceId, FactId, ModuleName};
 use archkeel_facts::nested::ResultBinding;
-use ruff_python_ast::ExprAttribute;
+use archkeel_facts::nullable::Nullable;
+use archkeel_facts::vocab::{ReferenceContext, Status, Use};
+use ruff_python_ast::{ExprAttribute, ExprContext};
 use ruff_text_size::Ranged;
 
 use super::super::found::Site;
 use super::super::reader::Reader;
 use super::super::scope::Stored;
 
-pub(super) fn attribute_text(reader: &Reader<'_, '_>, attr: &ExprAttribute) -> String {
+pub(super) fn attribute_reference(
+    reader: &mut Reader<'_, '_>,
+    identity: (&str, &str),
+    definition: Nullable<FactId>,
+    attr: &ExprAttribute,
+) -> Site<ReferenceData> {
     let written = reader.module.source_of(attr).map(str::to_owned);
-    written.unwrap_or_else(|| format!("<attr>.{}", attr.attr.as_str()))
+    let text = written.unwrap_or_else(|| format!("<attr>.{}", attr.attr.as_str()));
+    let scope = (ModuleName::new(&reader.module.name), identity.1.to_owned());
+    let usage = match attr.ctx {
+        ExprContext::Store | ExprContext::Del => Use::Write,
+        _ => Use::Attribute,
+    };
+    let mut data = ReferenceData::new(text.clone(), scope, (Status::Unresolved, usage), Vec::new());
+    data.source_definition_id = definition;
+    data.reference_context = Some(ReferenceContext::Value);
+    written_site(reader, identity, attr, (text, data))
 }
 
 /// The binding that `name = A()` stores.
