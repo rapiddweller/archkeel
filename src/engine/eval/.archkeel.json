@@ -10,6 +10,7 @@
     "Assess the declarations of the contract (hygiene), the construct selectors, the public items and the written doors that rules read, and the UML target."
   ],
   "forbidden_responsibilities": [
+    "Parsing source syntax or deciding how a source language works. Read collector results only.",
     "Reading source files, snapshots or the repository, and linking a collector.",
     "Deriving ownership, edges, cycles or ranks from facts.",
     "Parsing, checking the grammar of or writing contract files.",
@@ -1724,12 +1725,20 @@
       "component": "native-facts",
       "rationale": "Identify records, bind external user reviews and compare module names. Use the canonical reason for an unproven binding (AD-4030). The architect confirmed this grant in the review of #2867. For #2893, Owner Decision #4 of 18 December 2026 approved Binding_type_shape.Unproven to report missing compiler proof. Select supported signature dialects and identify unsupported comparisons (owner approval for #2943). Name a library by its ecosystem and its name, never by its name alone (#3055).",
       "decided_by": "architect",
-      "through": ["evidence-identity.stable_id", "digests.sha256_hex", "analysis-profile", "runtime-evidence", "construct-evidence", "structural-evidence", "alias-gap", "ecosystem-identity"],
+      "through": ["evidence-identity.stable_id", "digests.sha256_hex", "analysis-result", "construct-evidence", "structural-evidence", "alias-gap"],
       "types": ["Facts", "GapKind", "Declared", "Fields", "Kind", "OperationAnchor", "Part"],
       "uses": [
         {
-          "type": "Language",
-          "members": ["Python", "Rust", "TypeScript", "display_name"]
+          "type": "Ecosystem",
+          "members": ["family"]
+        },
+        {
+          "type": "Publication",
+          "members": ["PublicItems", "PackageExports", "ModuleExports", "ImportsOnly"]
+        },
+        {
+          "type": "RuntimeWitness",
+          "members": ["anchor"]
         },
         {
           "type": "ModuleName",
@@ -1802,6 +1811,7 @@
           "type": "Graph",
           "members": [
             "declared",
+            "declaration_visibility",
             "imported_standard_types",
             "constructs",
             "constructs_under",

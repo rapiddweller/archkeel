@@ -225,7 +225,7 @@
       "uses": [
         {
           "type": "AnalysisCapabilities",
-          "projection": true
+          "members": ["layout", "cycle_scope", "language", "namespaces", "symbol_facts", "public_symbols", "signatures_need_public_types", "symbol_sites", "live_call_facts", "written_sites_required", "several_builtin_forms", "construct_defaults", "namespace_uses", "import_call_names_namespace", "signature_call_candidates", "explicit_item_route_end", "pair_gap_drop", "target_marks", "static_facade_reexports"]
         },
         {
           "type": "ConstructCapability",
@@ -233,6 +233,28 @@
         },
         {
           "type": "ProfileLimits",
+          "projection": true
+        }
+      ]
+    },
+    {
+      "id": "analysis-result",
+      "operations": [],
+      "uses": [
+        {
+          "type": "AnalysisCapabilities",
+          "members": ["layout", "cycle_scope", "namespaces", "symbol_facts", "public_symbols", "signatures_need_public_types", "symbol_sites", "written_sites_required", "several_builtin_forms", "construct_defaults", "namespace_uses", "import_call_names_namespace", "explicit_item_route_end", "pair_gap_drop", "target_marks", "static_facade_reexports", "language_name", "display_name", "ecosystem"]
+        },
+        {
+          "type": "ConstructCapability",
+          "projection": true
+        },
+        {
+          "type": "ProfileLimits",
+          "projection": true
+        },
+        {
+          "type": "RuntimeSite",
           "projection": true
         }
       ]
@@ -331,7 +353,7 @@
       "uses": [
         {
           "type": "Source",
-          "members": ["dirty", "git_head", "scope", "source_digest", "of"]
+          "members": ["dirty", "git_head", "scope", "source_digest", "of", "matches_labels"]
         },
         {
           "type": "Runtime",
@@ -983,7 +1005,7 @@
       "uses": [
         {
           "type": "FileFact",
-          "members": ["module", "package", "of", "rel_path"]
+          "members": ["module", "package", "of", "rel_path", "publication"]
         }
       ]
     },
@@ -1008,6 +1030,7 @@
             "rel_path",
             "module",
             "package",
+            "publication",
             "all_exports",
             "all_literal",
             "compatibility_logic_free",
@@ -1439,7 +1462,7 @@
       "uses": [
         {
           "type": "GapData",
-          "members": ["at", "effect", "runtime_hazard", "runtime_site", "runtime_site_kind", "source_module", "message", "trojan_horse", "window_inventory_incomplete"]
+          "members": ["at", "effect", "dispatch", "runtime_hazard", "runtime_site", "runtime_site_kind", "source_module", "message", "trojan_horse", "window_inventory_incomplete"]
         }
       ]
     },
@@ -1520,7 +1543,32 @@
       "kind": "record",
       "name": "AnalysisCapabilities",
       "binding": "native.archkeel_facts.profile_traits:AnalysisCapabilities",
-      "projection": ["Language", "Layout", "PairGapDrop", "TargetMarks"]
+      "methods": [
+        {"name": "language_name"},
+        {"name": "display_name"},
+        {"name": "ecosystem"}
+      ],
+      "fields": [
+        {"name": "layout", "type": "Layout"},
+        {"name": "cycle_scope", "type": "bool"},
+        {"name": "language", "type": "Language"},
+        {"name": "namespaces", "type": "bool"},
+        {"name": "symbol_facts", "type": "bool"},
+        {"name": "public_symbols", "type": "bool"},
+        {"name": "signatures_need_public_types", "type": "bool"},
+        {"name": "symbol_sites", "type": "bool"},
+        {"name": "live_call_facts", "type": "bool"},
+        {"name": "written_sites_required", "type": "bool"},
+        {"name": "several_builtin_forms", "type": "bool"},
+        {"name": "construct_defaults", "type": "bool"},
+        {"name": "namespace_uses", "type": "bool"},
+        {"name": "import_call_names_namespace", "type": "bool"},
+        {"name": "signature_call_candidates", "type": "bool"},
+        {"name": "explicit_item_route_end", "type": "bool"},
+        {"name": "pair_gap_drop", "type": "PairGapDrop"},
+        {"name": "target_marks", "type": "TargetMarks"},
+        {"name": "static_facade_reexports", "type": "bool"}
+      ]
     },
     {
       "kind": "record",
@@ -3491,6 +3539,9 @@
       "binding": "native.archkeel_facts.envelope:Facts",
       "methods": [
         {
+          "name": "profile_name"
+        },
+        {
           "name": "analysis_capabilities"
         }
       ],
@@ -3935,6 +3986,12 @@
         {
           "name": "package",
           "type": "PackageName"
+        },
+        {
+          "name": "publication",
+          "type": {
+            "optional": "Publication"
+          }
         },
         {
           "name": "all_exports",
@@ -4696,7 +4753,7 @@
       "kind": "record",
       "name": "IndirectCall",
       "binding": "native.archkeel_facts.indirect_calls:IndirectCall",
-      "projection": ["CompilerOperation", "IndirectKind", "IndirectSite", "RuntimeSite"]
+      "projection": ["CompilerOperation", "IndirectKind", "IndirectSite", "RuntimeSite", "RuntimeSiteKind"]
     },
     {
       "kind": "record",
@@ -5220,7 +5277,13 @@
       "kind": "record",
       "name": "PageWrite",
       "binding": "native.archkeel_facts.page_load:PageWrite",
-      "projection": ["RuntimeSite"]
+      "projection": ["RuntimeSite", "RuntimeSiteKind"]
+    },
+    {
+      "kind": "enumeration",
+      "name": "Publication",
+      "binding": "native.archkeel_facts.envelope:Publication",
+      "values": ["PublicItems", "PackageExports", "ModuleExports", "ImportsOnly"]
     },
     {
       "kind": "enumeration",
@@ -5990,6 +6053,11 @@
       "kind": "enumeration",
       "name": "RuntimeWitness",
       "binding": "native.archkeel_facts.data:RuntimeWitness",
+      "methods": [
+        {
+          "name": "anchor"
+        }
+      ],
       "values": [
         {
           "name": "ExactOperation",
@@ -6516,6 +6584,9 @@
       "name": "Source",
       "binding": "native.archkeel_facts.envelope:Source",
       "methods": [
+        {
+          "name": "matches_labels"
+        },
         {
           "name": "of"
         }

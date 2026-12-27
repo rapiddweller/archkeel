@@ -14,6 +14,7 @@
     "For each graph import retain its explicit collector part, and retain the original typed import target keyed by that part and import ID. Return a target only when both identities bind one target in that part. A missing part, missing target, or collision within the part is unknown. Compiler-written sites retain their existing compiler resolution and need no collector target. Do not infer the part from a module name or path."
   ],
   "forbidden_responsibilities": [
+    "Parsing source syntax or deciding how a source language works. Read collector results only.",
     "Giving a verdict, a hold of a rule or a judgement that a finding conforms.",
     "Selecting the subjects of a rule, applying its exceptions or its approvals.",
     "Reading source files, snapshots or the repository, and linking a collector.",
@@ -132,7 +133,7 @@
         },
         {
           "type": "CoverageGap",
-          "members": ["unresolved_imports", "id", "kind", "title", "source", "module", "whole", "window_inventory_incomplete", "evidence"]
+          "members": ["unresolved_imports", "id", "kind", "title", "source", "module", "whole", "dispatch", "global_read", "window_inventory_incomplete", "evidence"]
         },
         {
           "type": "HeldImport",
@@ -248,7 +249,7 @@
         },
         {
           "type": "Module",
-          "members": ["evidence", "exports", "fact_id", "file", "name", "blank", "exports_literal"]
+          "members": ["evidence", "exports", "fact_id", "file", "name", "blank", "exports_literal", "publication"]
         },
         {
           "type": "OwnedImport",
@@ -820,6 +821,14 @@
           "type": "bool"
         },
         {
+          "name": "dispatch",
+          "type": "bool"
+        },
+        {
+          "name": "global_read",
+          "type": "bool"
+        },
+        {
           "name": "window_inventory_incomplete",
           "type": "bool"
         },
@@ -1068,6 +1077,9 @@
         },
         {
           "name": "declared"
+        },
+        {
+          "name": "declaration_visibility"
         },
         {
           "name": "edges"
@@ -1584,7 +1596,7 @@
           "fields": [
             {
               "name": "value",
-              "type": "native-facts.Language"
+              "type": "text"
             }
           ]
         },
@@ -1593,7 +1605,7 @@
           "fields": [
             {
               "name": "value",
-              "type": "native-facts.Language"
+              "type": "text"
             }
           ]
         },
@@ -1764,6 +1776,9 @@
         },
         {
           "name": "exports_literal"
+        },
+        {
+          "name": "publication"
         },
         {
           "name": "compatibility_logic_free"
@@ -3414,20 +3429,14 @@
         "declarations",
         "calls",
         "fact-fields",
-        "analysis-profile",
-        "producer-profile",
-        "scope-evidence",
-        "runtime-evidence",
+        "analysis-result",
         "construct-evidence",
         "structural-evidence",
         "publication",
-        "compiler-receipts",
         "call-inventory",
-        "language-identity",
         "syntax",
         "file-ownership",
         "visibility",
-        "page-sources",
         "reachability",
         "call-measures",
         "construct-references",
@@ -3439,8 +3448,7 @@
         "call-resolution",
         "value-model",
         "signature-model",
-        "gap-effects",
-        "ecosystem-identity"
+        "gap-effects"
       ],
       "types": ["AliasGap", "CommonData", "FactsRefusal", "FileSizeInventory", "GapKind", "IntoSection", "Reply", "Declared", "OperationAnchor", "Part", "Limitation"],
       "uses": [
@@ -3472,7 +3480,7 @@
             "namespace_packages",
             "owned_files",
             "page_loads",
-            "profile",
+            "profile_name",
             "profile_limits",
             "runtime",
             "limitations",
@@ -3488,8 +3496,44 @@
           "members": ["fact_id", "kind", "payload", "evidence_ids", "title"]
         },
         {
-          "type": "Profile",
-          "members": ["as_str"]
+          "type": "Capabilities",
+          "members": ["constructs", "resolution_features"]
+        },
+        {
+          "type": "ResolutionFeature",
+          "members": ["parse", "writes_import_symbols"]
+        },
+        {
+          "type": "GapFact",
+          "members": ["CollectionGap", "SourceResolutionGap", "DynamicImportLimit", "PrivateAttributeAccessLimit", "ExceptionGap", "data"]
+        },
+        {
+          "type": "Kind",
+          "members": ["as_str", "construct"]
+        },
+        {
+          "type": "Ecosystem",
+          "members": ["Standard"]
+        },
+        {
+          "type": "WrittenSites",
+          "projection": true
+        },
+        {
+          "type": "Configuration",
+          "projection": true
+        },
+        {
+          "type": "Site",
+          "projection": true
+        },
+        {
+          "type": "PageLoad",
+          "projection": true
+        },
+        {
+          "type": "PageWrite",
+          "projection": true
         },
         {
           "type": "TrojanHorseForm",
