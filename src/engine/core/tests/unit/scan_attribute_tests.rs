@@ -35,7 +35,13 @@ fn shadowed_attribute(name: &str, source: &str, root_import: &str) {
         );
     }
     let (found, _) = frame(&request(&root));
-    assert_eq!(found["rules"]["NO-HIDDEN"][1], "UNKNOWN", "{found}");
+    // The code that a procedural macro writes holds no rule (AD-4107). Compiler facts still show it.
+    let written = if checked.status.success() {
+        "UNKNOWN"
+    } else {
+        "PASS"
+    };
+    assert_eq!(found["rules"]["NO-HIDDEN"][1], written, "{found}");
     assert_eq!(found["status"], "UNKNOWN", "{found}");
 }
 

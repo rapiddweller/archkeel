@@ -1257,6 +1257,7 @@
             "construction",
             "expression",
             "guarded_effect",
+            "open_name",
             "reason",
             "result_bindings",
             "source_definition_id",

@@ -59,10 +59,6 @@
       "types": ["CommonData", "FactsRefusal", "IntoSection", "RustRequest", "AnalysisCapabilities", "DartRequest", "Kind", "Part", "PythonRequest", "TypeScriptRequest"],
       "uses": [
         {
-          "type": "CallData",
-          "members": ["open_name"]
-        },
-        {
           "type": "CollectionState",
           "members": ["Complete", "Partial"]
         },

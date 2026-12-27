@@ -108,9 +108,7 @@ impl Capability {
                     RuleSupport::DirectModuleImportsOnly
                 }
                 ImportEvidence::None | ImportEvidence::DirectModules => Refused,
-                _ if language.written_sites_required()
-                    && !decides_from_written_imports(kind) =>
-                {
+                _ if language.written_sites_required() && !decides_from_written_imports(kind) => {
                     CompilerFactsRequired
                 }
                 ImportEvidence::Modules if kind == RuleKind::ForbiddenDependency => {
