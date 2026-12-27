@@ -11,6 +11,8 @@ use std::collections::BTreeSet;
 
 use proc_macro2::{Delimiter, Spacing, Span, TokenStream, TokenTree};
 
+use crate::definitions::CallSyntax;
+
 /// The name of an identifier as the compiler compares it: a raw identifier `r#name` is `name`.
 pub(crate) fn plain(ident: &impl std::fmt::Display) -> String {
     let text = ident.to_string();
@@ -128,20 +130,11 @@ fn collect(stream: TokenStream, depth: usize, attribute: bool, found: &mut Vec<C
     true
 }
 
-pub(crate) enum TokenCallForm {
-    /// `a::b(..)`.
-    Path,
-    /// `x.name(..)` or `x.name::<T>(..)`.
-    Method,
-    /// `name!(..)`.
-    Macro,
-}
-
-/// A call that macro tokens write: its names and its form.
+/// A call that macro tokens write: its names and its syntax.
 pub(crate) struct TokenCall {
     pub names: Vec<String>,
     pub span: Span,
-    pub form: TokenCallForm,
+    pub syntax: CallSyntax,
 }
 
 /// Each written call in `stream`, in any group that the scan follows.
@@ -161,14 +154,20 @@ pub(crate) fn written_calls(stream: TokenStream, depth: usize, found: &mut Vec<T
                 while let Some(name) = separator_then_name(&mut tokens) {
                     names.push(name);
                 }
-                let form = match (method == 1, called(&tokens)) {
-                    (true, Some(Called::Function)) => TokenCallForm::Method,
-                    (_, Some(Called::Macro)) if names.len() == 1 => TokenCallForm::Macro,
-                    (false, Some(Called::Function)) if names.len() > 1 => TokenCallForm::Path,
+                let syntax = match (method == 1, called(&tokens)) {
+                    (true, Some(Called::Function)) => CallSyntax::Method(None),
+                    (_, Some(Called::Macro)) if names.len() == 1 => {
+                        CallSyntax::Macro(names.last().cloned())
+                    }
+                    (false, Some(Called::Function)) if names.len() > 1 => CallSyntax::Function,
                     _ => continue,
                 };
                 let span = first.span();
-                found.push(TokenCall { names, span, form });
+                found.push(TokenCall {
+                    names,
+                    span,
+                    syntax,
+                });
             }
             _ => {}
         }

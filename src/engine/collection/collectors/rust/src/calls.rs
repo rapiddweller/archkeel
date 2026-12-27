@@ -39,6 +39,8 @@ impl Builder {
             })
             .map(String::as_str)
             .collect();
+        // Compiler facts decide each call that they hold: a written name stays open only without them.
+        let written = self.facts_missing.is_some();
         for module in modules {
             let names = paths.of(module);
             let open_name = |call: &'_ Call| match &call.syntax {
@@ -48,7 +50,9 @@ impl Builder {
             };
             for call in module.scan.call_sites() {
                 let found = names.resolve(call);
-                let open = found.target.is_err().then(|| open_name(call)).flatten();
+                let open = (written && found.target.is_err())
+                    .then(|| open_name(call))
+                    .flatten();
                 self.call(&names, call, &found, open);
             }
             // A macro can drop these tokens: only a name of the workspace is evidence.
@@ -57,7 +61,7 @@ impl Builder {
                     .iter()
                     .any(|all| all.contains(name.as_str()))
             };
-            let given = module.scan.calls.in_macros.iter();
+            let given = module.scan.calls.in_macros.iter().filter(|_| written);
             for (call, open) in
                 given.filter_map(|call| Some((call, open_name(call).filter(&known)?)))
             {

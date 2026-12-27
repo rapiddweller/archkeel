@@ -15,6 +15,10 @@ use crate::definitions::Holder;
 use crate::plant;
 use crate::tokens::{chains, is_punct, plain, unfinished_path, words};
 
+const ITEMS: [&str; 8] = [
+    "const", "enum", "fn", "mod", "static", "struct", "trait", "type",
+];
+
 /// The transcriber of each arm: the group after `=>`.
 fn bodies(tokens: &[TokenTree]) -> impl Iterator<Item = &Group> {
     tokens.windows(3).filter_map(|window| match window {
@@ -66,10 +70,15 @@ pub(super) fn macro_call(walker: &mut Walker<'_>, node: &Macro) {
         let reason = "The macro include! adds code that the scan does not read".to_owned();
         concern(walker, reason, span);
     }
+    let mut names = BTreeSet::new();
+    words(node.tokens.clone(), 0, &mut names);
+    // The name search of the code index shows where an item that it does not list is written.
+    if walker.scope.code_index && ITEMS.iter().any(|word| names.contains(*word)) {
+        let reason = "A macro call writes an item that the scan does not list".to_owned();
+        concern(walker, reason, span);
+    }
     let module_level = walker.blocks() == 0 && matches!(walker.holder, Holder::Module);
     if let (true, Some(last)) = (module_level, node.path.segments.last()) {
-        let mut names = BTreeSet::new();
-        words(node.tokens.clone(), 0, &mut names);
         walker.out.module_calls.push(MacroCall {
             name: plain(&last.ident),
             site,

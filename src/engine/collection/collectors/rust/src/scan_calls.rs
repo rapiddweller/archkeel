@@ -11,11 +11,13 @@ use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
 use syn::{Expr, ImplItem, Item, PathArguments};
 
-use super::gates::{exact_path, inert, kind_of, module_inert, test_call_inert};
+use super::gates::{
+    exact_path, method_kind, module_inert, plain_self, same_receiver, test_call_inert,
+};
 use crate::attrs::{item_attributes, scoped_nodes, statement_attributes, Scope};
 use crate::definitions::{Call, CallSyntax, Calls, Closure, SelfKind, SelfMethod};
 use crate::site::{Site, MAX_CALL_LINE_BYTES};
-use crate::tokens::{plain, written_calls, TokenCallForm};
+use crate::tokens::{plain, written_calls};
 
 pub(super) fn read(lines: &[&str], filter: Scope<'_>, file: &syn::File) -> Calls {
     let mut reader = Reader {
@@ -139,7 +141,9 @@ impl Reader<'_, '_> {
             .then_some("The call is in a nested callable or item");
         for site in &body.sites {
             let self_method = inherent.and_then(|(ty, source, kind, item)| {
-                let arity = site.self_arity()?;
+                let CallSyntax::Method(Some(arity)) = site.syntax else {
+                    return None;
+                };
                 let target = same_receiver(item, &site.expression, kind, arity)?;
                 Some(SelfMethod {
                     type_name: ty.to_owned(),
@@ -188,39 +192,6 @@ impl Reader<'_, '_> {
     }
 }
 
-fn method_kind(method: &syn::ImplItemFn) -> Option<SelfKind> {
-    if !inert(&method.attrs)
-        || !method.sig.generics.params.is_empty()
-        || method.sig.generics.where_clause.is_some()
-    {
-        return None;
-    }
-    kind_of(&method.sig)
-}
-
-fn same_receiver<'a>(
-    item: &'a syn::ItemImpl,
-    name: &str,
-    kind: SelfKind,
-    arity: usize,
-) -> Option<&'a syn::ImplItemFn> {
-    let mut candidates = item.items.iter().filter_map(|member| match member {
-        ImplItem::Fn(method) if method.sig.ident == name => Some(method),
-        _ => None,
-    });
-    let method = candidates.next()?;
-    // A match at the exact receiver step wins before further borrowing or dereferencing.
-    (candidates.next().is_none()
-        && method_kind(method) == Some(kind)
-        && method.sig.inputs.len().saturating_sub(1) == arity)
-        .then_some(method)
-}
-
-fn plain_self(expr: &Expr) -> bool {
-    matches!(expr, Expr::Path(path) if path.attrs.is_empty()
-        && path.qself.is_none() && path.path.is_ident("self"))
-}
-
 #[derive(Clone)]
 enum Caller {
     Named(syn::Ident),
@@ -251,13 +222,6 @@ struct Written {
 }
 
 impl Written {
-    /// The number of arguments of a method call on `self`.
-    fn self_arity(&self) -> Option<usize> {
-        match self.syntax {
-            CallSyntax::Method(arity) => arity,
-            CallSyntax::Function | CallSyntax::Macro(_) => None,
-        }
-    }
     fn locations(&self, lines: &[&str]) -> (Site, Option<Site>) {
         let mut anchor = Site::preview(lines, self.span);
         let callee = self
@@ -338,9 +302,7 @@ impl Body<'_, '_> {
             in_macro: false,
         });
     }
-}
 
-impl Body<'_, '_> {
     /// Navigation reads expanded calls from the analyzer. A check reads the calls as written.
     fn token_calls(&mut self, tokens: TokenStream) {
         if self.filter.code_index {
@@ -354,11 +316,7 @@ impl Body<'_, '_> {
             callee: None,
             expression: call.names.join("::"),
             reason: Some("A macro receives the tokens of the call"),
-            syntax: match call.form {
-                TokenCallForm::Path => CallSyntax::Function,
-                TokenCallForm::Method => CallSyntax::Method(None),
-                TokenCallForm::Macro => CallSyntax::Macro(call.names.last().cloned()),
-            },
+            syntax: call.syntax,
             path: call.names,
             in_macro: true,
         }));

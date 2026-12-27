@@ -155,10 +155,10 @@ fn macro_tokens_give_each_call_that_they_write() {
     let read: Vec<_> = found
         .iter()
         .map(|call| {
-            let form = match call.form {
-                TokenCallForm::Path => "path",
-                TokenCallForm::Method => "method",
-                TokenCallForm::Macro => "macro",
+            let form = match call.syntax {
+                CallSyntax::Function => "path",
+                CallSyntax::Method(_) => "method",
+                CallSyntax::Macro(_) => "macro",
             };
             (form, call.names.join("::"))
         })

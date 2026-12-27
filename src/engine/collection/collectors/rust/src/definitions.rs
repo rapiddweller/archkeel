@@ -149,7 +149,9 @@ pub(crate) struct Call {
 #[derive(Clone, Debug)]
 pub(crate) enum CallSyntax {
     Function,
+    /// The number of arguments when the receiver is `self`.
     Method(Option<usize>),
+    /// The last name of the macro path.
     Macro(Option<String>),
 }
 
