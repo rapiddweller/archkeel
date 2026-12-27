@@ -27,7 +27,7 @@ from archkeel.cli import core_only
 PAGE = "docs/arch.md"
 FILES = {
     "src/app/__init__.py": "",
-    "src/app/a/__init__.py": "x = 1\n",
+    "src/app/a/__init__.py": "x = 1\ndef _x():\n    return x\n",
     "src/app/b/__init__.py": "y = 1\n",
     PAGE: "# Architecture\n",
 }

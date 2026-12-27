@@ -280,7 +280,16 @@ impl Graph {
         self.names
             .declared
             .iter()
-            .any(|(module, name)| name == symbol && target.matches(module))
+            .any(|(module, names)| names.contains_key(symbol) && target.matches(module))
+    }
+
+    /// The observed module-level visibility. Conflicting declarations give unknown visibility.
+    pub fn declaration_visibility(
+        &self,
+        module: &str,
+        name: &str,
+    ) -> Option<archkeel_contract::VisibilityKind> {
+        self.names.declared.get(module)?.get(name).copied()
     }
 
     /// The edges of one level, in the order of their (source, target) pairs.
