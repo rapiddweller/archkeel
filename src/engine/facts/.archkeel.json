@@ -1125,6 +1125,7 @@
             "symbols_known",
             "specifier",
             "type_only",
+            "named_type_import",
             "fixed_runtime_load",
             "relative_level",
             "under_type_checking",
@@ -4491,6 +4492,10 @@
           "type": {
             "optional": "bool"
           }
+        },
+        {
+          "name": "named_type_import",
+          "type": "bool"
         },
         {
           "name": "fixed_runtime_load",

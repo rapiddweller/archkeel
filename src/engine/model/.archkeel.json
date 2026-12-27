@@ -167,6 +167,7 @@
             "published_as",
             "reexport_chain",
             "resolved",
+            "named_type_import",
             "route_complete",
             "route_withheld",
             "source_module",
@@ -1328,6 +1329,9 @@
         },
         {
           "name": "resolved"
+        },
+        {
+          "name": "named_type_import"
         },
         {
           "name": "route_complete"
