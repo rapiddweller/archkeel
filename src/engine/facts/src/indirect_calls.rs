@@ -115,6 +115,9 @@ pub struct IndirectCall {
     pub operations: BTreeSet<CompilerOperation>,
     /// The fingerprint of the operation text, enclosing item and compiler call facts.
     pub witness: Option<String>,
+    /// The approval label. Older receipts have no label.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window_kind: Option<crate::data::RuntimeSiteKind>,
     /// The observed expression that an approval can bind to, if the compiler located it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub runtime_site: Option<crate::data::RuntimeSite>,

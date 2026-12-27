@@ -6,7 +6,6 @@
 
 use std::collections::BTreeMap;
 
-use archkeel_facts::data::RuntimeSiteKind;
 use archkeel_facts::identity::sha256_hex;
 use archkeel_facts::page_load::{PageLoad, PageLoadTarget, PageWrite};
 
@@ -52,7 +51,7 @@ impl PageBoundary {
 
     fn add_windows(&mut self, load: &PageLoad, path: &str, writes: &[PageWrite]) {
         for write in writes {
-            let Some(site) = &write.site else {
+            let (Some(site), Some(kind)) = (&write.site, write.window_kind) else {
                 self.gaps.push(load_gap(
                     load,
                     &format!(
@@ -75,7 +74,7 @@ impl PageBoundary {
                     evidence: Vec::new(),
                     file: Some(path.to_owned()),
                     line: Some(write.line),
-                    window_kind: Some(RuntimeSiteKind::TypescriptOutsideScript),
+                    window_kind: Some(kind),
                     own_state_write: false,
                     runtime_site: Some(site.clone()),
                     origin: WindowOrigin::PageWrite {

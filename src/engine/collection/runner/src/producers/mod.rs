@@ -30,7 +30,7 @@ use crate::config::Config;
 use crate::observations::{ClaimFailure, Production};
 use crate::refusal::{refused, Refusal};
 use crate::repository::Root;
-use archkeel_facts::data::{RuntimeSite, RuntimeSiteKind};
+use archkeel_facts::data::RuntimeSite;
 use archkeel_facts::envelope::{CollectorFailure, Facts, Profile, Reply};
 use archkeel_facts::page_load::PageLoadTarget;
 use archkeel_facts::protocol::Version;
@@ -396,16 +396,16 @@ fn mark_ambiguity(facts: &mut Facts) -> bool {
                 &mut []
             }
         };
-        incomplete |= writes.iter().any(|write| write.site.is_none());
+        incomplete |= writes
+            .iter()
+            .any(|write| write.site.is_none() || write.window_kind.is_none());
         writes
     });
-    RuntimeSite::mark_copies(page_writes.filter_map(|write| {
-        Some((
-            write.id.as_str(),
-            RuntimeSiteKind::TypescriptOutsideScript,
-            write.site.as_mut()?,
-        ))
-    }));
+    RuntimeSite::mark_copies(
+        page_writes.filter_map(|write| {
+            Some((write.id.as_str(), write.window_kind?, write.site.as_mut()?))
+        }),
+    );
     incomplete
 }
 
