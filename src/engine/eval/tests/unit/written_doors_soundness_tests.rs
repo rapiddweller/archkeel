@@ -504,7 +504,9 @@ fn eval_permits_auto_granted_type_bindings_and_rejects_ungranted_operations() {
 /// needs the inventory, and a build that read only a part of the code keeps every hold.
 #[test]
 fn a_direct_rule_over_modules_needs_no_compiler_build() {
-    let direct = json!({"source": "native.crate_a", "target": "native.crate_b"});
+    let direct = json!({
+        "source": "native.crate_a", "target": "native.crate_b", "include_type_checking": true
+    });
     let with = |key: &str, value: Value| {
         let mut fields = direct.clone();
         fields[key] = value;

@@ -150,16 +150,14 @@ fn text_catalog_states_the_dependency_conditions() {
     let mut text = Vec::new();
     write(true, &mut text).unwrap();
     let text = String::from_utf8(text).unwrap();
-    let row = text
-        .lines()
-        .find(|line| line.contains("forbidden_dependency"))
-        .unwrap();
-    for condition in [
-        "typescript without target_symbol",
-        "dart without target_symbol",
-        "rust PASS only with compiler facts",
-        "java direct module imports only",
+    for (kind, condition) in [
+        ("forbidden_dependency", "typescript without target_symbol"),
+        ("forbidden_dependency", "dart without target_symbol"),
+        ("forbidden_dependency", "java direct module imports only"),
+        ("complete_requires", "rust PASS only with compiler facts"),
     ] {
+        let mut rows = text.lines().filter(|line| line.contains(kind));
+        let row = rows.next().unwrap();
         assert!(row.contains(condition), "{row}");
     }
 }
