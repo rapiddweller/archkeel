@@ -229,7 +229,7 @@
         },
         {
           "type": "Unit",
-          "members": ["File"]
+          "members": ["File", "Selection"]
         },
         {
           "type": "RuleEffect",
@@ -1057,7 +1057,7 @@
       "kind": "enumeration",
       "name": "Unit",
       "binding": "native.archkeel_contract:Unit",
-      "values": ["File"]
+      "values": ["File", "Selection"]
     },
     {
       "kind": "enumeration",

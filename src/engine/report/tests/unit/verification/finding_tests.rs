@@ -234,6 +234,7 @@ fn finding_publishes_boundary_and_limit_binding_and_declaration() {
                 max: 500,
                 limit_scope: "global".to_owned(),
                 cause: "file exceeds its line limit",
+                largest_files: Vec::new(),
             })),
             (Value::Null, Value::Null),
             Value::Null,

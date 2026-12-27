@@ -122,7 +122,9 @@ def _engineering(frame: CoreFrame, show_all: bool) -> list[str]:
         for site in read_details({key: group["sites"]})[key]:
             places = [frame.locations[e] for e in site.evidence if e in frame.locations]
             where = ", ".join(f"{p.path}:{p.line}" for p in places)
-            lines.append(f"    {site.source} {file_limit(site.published or {}) or where}")
+            published = site.published or {}
+            subject = key if published.get("unit") == "selection" else site.source
+            lines.append(f"    {subject} {file_limit(published) or where}")
             if not show_all:
                 lines.append("    Use --all for all sites.")
                 break

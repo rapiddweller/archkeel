@@ -89,6 +89,8 @@ struct LimitRow {
     max: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     limit_scope: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    largest_files: Vec<(String, u64)>,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]

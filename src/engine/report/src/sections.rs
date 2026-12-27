@@ -100,7 +100,7 @@ fn row(violation: &Violation) -> Value {
             &[],
             ["source", "limit"],
             &[&found.path],
-            json!({"path": found.path, "metric": found.metric, "unit": found.unit, "value": found.value, "max": found.max, "limit_scope": found.limit_scope}),
+            json!({"path": found.path, "metric": found.metric, "unit": found.unit, "value": found.value, "max": found.max, "limit_scope": found.limit_scope, "largest_files": found.largest_files}),
         ),
         Violation::Unassigned {
             id,

@@ -44,7 +44,11 @@ with its evidence. The grammar digest is the sha256 of the canonical JSON of `$d
 the generated schema. The test `node6_tests::the_generated_schema_is_the_frozen_grammar` enforces both
 hashes:
 
-- Current frozen schema (`schema/archkeel-contract-6.schema.json`, including SM22 in [AD-3927](ad-3927-marker-6-owns-files-and-directory-trees.md)):
+- Current frozen schema (`schema/archkeel-contract-6.schema.json`, including `selection` in
+  [AD-4557](ad-4557-limit-the-sum-over-a-file-selection.md)):
+  - `FROZEN_GRAMMAR_DIGEST`: `5ed638aa8704f14ea49080e0a0d9bda9d0c629f4c352139224daab2e63eee608`
+  - `FROZEN_FILE_SHA256`: `595764c3d53e02d3ec971bf2f00480ca56d1c63f42f3a45035140c3f7911fac3`
+- Earlier schema including SM22 in [AD-3927](ad-3927-marker-6-owns-files-and-directory-trees.md):
   - `FROZEN_GRAMMAR_DIGEST`: `bc2c9d3b4caea2a8aef79e72fbc70189be177b36d665467d5f496e14dc83b9af`
   - `FROZEN_FILE_SHA256`: `7cc2f5ba7d8c05bc1041e6a829b0b54879037fcb547efd1f14580bc6da686e1b`
 - Earlier schema (`schema/archkeel-contract-6.schema.json`, including AD-3423/AD-3426 removals,

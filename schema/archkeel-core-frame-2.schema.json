@@ -678,6 +678,24 @@
         "limit_scope": {
           "type": "string"
         },
+        "largest_files": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0
+              }
+            ],
+            "minItems": 2,
+            "maxItems": 2
+          }
+        },
         "possible": {
           "type": "boolean",
           "description": "True for a possible dependency supplied by a declaration."
@@ -750,6 +768,11 @@
           "type": "string",
           "const": "file",
           "description": "One repository file."
+        },
+        {
+          "type": "string",
+          "const": "selection",
+          "description": "All files selected by the rule."
         }
       ],
       "description": "The thing that a metric counts one value for."
@@ -4961,6 +4984,9 @@
           "format": "uint64",
           "minimum": 0
         },
+        "unit": {
+          "$ref": "#/$defs/Unit"
+        },
         "lines": {
           "type": "object",
           "additionalProperties": {
@@ -4987,6 +5013,7 @@
       },
       "required": [
         "max_lines",
+        "unit",
         "lines",
         "unreadable"
       ],
@@ -8589,6 +8616,24 @@
             "string",
             "null"
           ]
+        },
+        "largest_files": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0
+              }
+            ],
+            "minItems": 2,
+            "maxItems": 2
+          }
         }
       },
       "required": [
@@ -18593,6 +18638,24 @@
         },
         "limit_scope": {
           "type": "string"
+        },
+        "largest_files": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0
+              }
+            ],
+            "minItems": 2,
+            "maxItems": 2
+          }
         },
         "id": {
           "type": [
