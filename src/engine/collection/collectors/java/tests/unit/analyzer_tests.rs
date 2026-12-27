@@ -85,6 +85,30 @@ fn each_written_form_names_its_declaration() {
 }
 
 #[test]
+fn a_record_component_declares_a_method_that_no_source_shows() {
+    let source = "package shop;\n\
+        class A {\n\
+          int a() { return 0; }\n\
+          record R(int a) {\n\
+            int f() { return a(); }\n\
+            int g() { return this.a(); }\n\
+          }\n\
+          record P(int a) {\n\
+            int a(int... x) { return 0; }\n\
+            int f() { return a(); }\n\
+            int g() { return this.a(); }\n\
+          }\n\
+          int c() { return a(); }\n\
+        }\n";
+    let outside = "the target is outside the scanned files";
+    let mut expected: Vec<_> = [5, 6, 10, 11]
+        .map(|line| format!("{line} a -> {outside}"))
+        .into();
+    expected.push("13 a -> A.java 3".to_owned());
+    assert_eq!(links(&[("A.java", source)], None), expected);
+}
+
+#[test]
 fn main_code_never_links_to_test_code() {
     // javac compiles `src/main` without `src/test`, so `Stock` is `o.Stock` there.
     let files = [

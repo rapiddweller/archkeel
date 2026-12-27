@@ -96,9 +96,9 @@ pub(super) enum CodeTool {
 }
 
 impl CodeTool {
-    pub(super) fn identity(self) -> Result<String, Refusal> {
+    pub(super) fn identity(self, root: &str) -> Result<String, Refusal> {
         match self {
-            Self::Jdk => archkeel_java_collector::code_tool(),
+            Self::Jdk => archkeel_java_collector::code_tool(root),
         }
         .map_err(|why| refused("collector", why))
     }

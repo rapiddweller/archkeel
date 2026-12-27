@@ -159,6 +159,58 @@ def test_an_unreadable_jdk_keeps_the_definitions_and_marks_the_links(
         assert f"Cannot read the JDK image {home / 'lib'}" in str(found)
 
 
+@pytest.mark.parametrize("named", [False, True], ids=["unset", "JAVA_HOME"])
+def test_the_project_never_supplies_the_jdk(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, named: bool
+) -> None:
+    root = tmp_path / "calls"
+    planted = root / "C:/Program Files/Java/probe"
+    (planted / "lib").mkdir(parents=True)
+    (planted / "release").write_text('JAVA_VERSION="9999"\n')
+    (planted / "lib/modules").write_bytes(b"planted")
+    (root / ".gitignore").write_text("C:/\n")
+    if named:
+        monkeypatch.setenv("JAVA_HOME", str(planted))
+    else:
+        monkeypatch.delenv("JAVA_HOME", raising=False)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.chdir(root)
+    project(root, "java", SOURCES["java"])
+    with ExitStack() as lease:
+        api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
+        found = api.code_search("", scope="calls", answer="complete")
+        assert len(found["items"]) == 2
+        # A selected planted image cannot be read, and the coverage names it.
+        assert "Program Files" not in str(found)
+
+
+def test_a_repaired_jdk_of_the_same_size_gives_a_new_index(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    image = tmp_path / "jdk/lib/rt.jar"
+    image.parent.mkdir(parents=True)
+    with zipfile.ZipFile(image, "w") as jar:
+        for name, parent in (("Object", ""), ("String", "java/lang/Object")):
+            jar.writestr(f"java/lang/{name}.class", class_file(f"java/lang/{name}", parent))
+    good = image.read_bytes()
+    image.write_bytes(bytes(len(good)))
+    monkeypatch.setenv("JAVA_HOME", str(tmp_path / "jdk"))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    root = tmp_path / "calls"
+    text = 'class A {\nvoid m(Object o) {}\nvoid m(String s) {}\nvoid n() { m("s"); }\n}'
+    project(root, "java", text)
+
+    def reason() -> str:
+        with ExitStack() as lease:
+            api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
+            (row,) = api.code_search("", scope="calls", answer="complete")["items"]
+            return str(row["reason"])
+
+    assert reason().startswith("candidate: no JDK found")
+    image.write_bytes(good)
+    assert reason() == "java-analyzer names this target; navigation only"
+
+
 def class_file(name: str, parent: str) -> bytes:
     """Return a public class without members. An empty parent is the root class."""
     pool = b"".join(

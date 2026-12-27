@@ -28,8 +28,12 @@ pub fn typed_replies(
     candidates: Vec<String>,
     worker: &[String],
 ) -> Result<Vec<Reply>, CollectorFailure> {
+    let root = requests
+        .first()
+        .map(|(request, _)| request.source.root.clone())
+        .unwrap_or_default();
     archkeel_syntax_inventory::collect_parts(requests, candidates, declarations, |sources| {
-        Some(analyzer::answers(sources, worker, jdk::find()))
+        Some(analyzer::answers(sources, worker, jdk::find(&root)))
     })
 }
 

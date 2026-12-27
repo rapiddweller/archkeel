@@ -18,18 +18,23 @@ pub(crate) struct Jdk {
 
 /// The class image below the home of a JDK: Java 9 or later, a JDK 8 and a JRE 8.
 const IMAGES: [&str; 3] = ["lib/modules", "jre/lib/rt.jar", "lib/rt.jar"];
-/// The folders that installers put a JDK in, for macOS, Linux and Windows.
-const FOLDERS: [&str; 9] = [
-    "/Library/Java/JavaVirtualMachines",
-    "/opt/homebrew/opt/openjdk/libexec",
-    "/usr/local/opt/openjdk/libexec",
-    "/usr/lib/jvm",
-    "/usr/java",
-    "/opt/java",
-    "C:/Program Files/Java",
-    "C:/Program Files/Eclipse Adoptium",
-    "C:/Program Files/Microsoft",
-];
+/// The folders that installers put a JDK in on this platform. On another platform, a Windows path is
+/// relative: it can name a folder of the project.
+const FOLDERS: &[&str] = if cfg!(windows) {
+    &[
+        "C:/Program Files/Java",
+        "C:/Program Files/Eclipse Adoptium",
+        "C:/Program Files/Microsoft",
+    ]
+} else if cfg!(target_os = "macos") {
+    &[
+        "/Library/Java/JavaVirtualMachines",
+        "/opt/homebrew/opt/openjdk/libexec",
+        "/usr/local/opt/openjdk/libexec",
+    ]
+} else {
+    &["/usr/lib/jvm", "/usr/java", "/opt/java"]
+};
 /// The same below the home directory of the user.
 const USER_FOLDERS: [&str; 3] = [
     "Library/Java/JavaVirtualMachines",
@@ -37,32 +42,41 @@ const USER_FOLDERS: [&str; 3] = [
     ".jdks",
 ];
 
-/// The JDK of `JAVA_HOME`, or else the newest JDK of the known folders.
-pub(crate) fn find() -> Option<Jdk> {
+/// The JDK of `JAVA_HOME`, or else the newest JDK of the known folders. The project at `root` cannot
+/// supply it: a JDK decides the target of a call.
+pub(crate) fn find(root: &str) -> Option<Jdk> {
     let mut folders: Vec<_> = FOLDERS.iter().map(PathBuf::from).collect();
     if let Some(user) = std::env::home_dir() {
         folders.extend(USER_FOLDERS.iter().map(|folder| user.join(folder)));
     }
     let home = std::env::var_os("JAVA_HOME").filter(|home| !home.is_empty());
-    find_in(home.map(PathBuf::from).as_deref(), &folders)
+    let root = std::fs::canonicalize(root).ok()?;
+    find_in(&root, home.map(PathBuf::from).as_deref(), &folders)
 }
 
-fn find_in(home: Option<&Path>, folders: &[PathBuf]) -> Option<Jdk> {
-    home.and_then(read).or_else(|| {
+fn find_in(root: &Path, home: Option<&Path>, folders: &[PathBuf]) -> Option<Jdk> {
+    home.and_then(|home| read(root, home)).or_else(|| {
         folders
             .iter()
             .filter_map(|folder| std::fs::read_dir(folder).ok())
             .flatten()
             .filter_map(|entry| Some(entry.ok()?.path()))
-            .filter_map(|home| read(&home).or_else(|| read(&home.join("Contents/Home"))))
+            .filter_map(|home| {
+                read(root, &home).or_else(|| read(root, &home.join("Contents/Home")))
+            })
             .max_by_key(|jdk| (numbers(&jdk.version), jdk.image.clone()))
     })
 }
 
-/// The JDK at `home`, with the version that its `release` file states.
-fn read(home: &Path) -> Option<Jdk> {
+/// The JDK at `home`, with the version that its `release` file states. A relative path and a path into
+/// the project at `root` name no JDK.
+fn read(root: &Path, home: &Path) -> Option<Jdk> {
     let mut images = IMAGES.iter().map(|image| home.join(image));
     let image = images.find(|image| image.is_file())?;
+    let outside = |path: &Path| std::fs::canonicalize(path).is_ok_and(|at| !at.starts_with(root));
+    if !home.is_absolute() || !outside(home) || !outside(&image) {
+        return None;
+    }
     let release = std::fs::read_to_string(home.join("release")).unwrap_or_default();
     let version = release
         .lines()
@@ -84,14 +98,16 @@ fn numbers(version: &str) -> Vec<u32> {
         .collect()
 }
 
-/// The JDK that a code index of this machine uses, so that no index of another JDK is used.
-pub fn code_tool() -> Result<String, String> {
-    let jdk = find();
-    let size = jdk
+/// The JDK that a code index of the project at `root` uses, so that no index of another JDK is used.
+/// A repaired image can keep its size, so its modification time counts too. Every check asks for this
+/// value, and a hash of a real image needs about 0.3 s.
+pub fn code_tool(root: &str) -> Result<String, String> {
+    let jdk = find(root);
+    let state = jdk
         .as_ref()
         .and_then(|jdk| std::fs::metadata(&jdk.image).ok())
-        .map(|image| image.len());
-    serde_json::to_string(&(jdk, size)).map_err(|why| format!("cannot encode the JDK: {why}"))
+        .map(|image| (image.len(), image.modified().ok()));
+    serde_json::to_string(&(jdk, state)).map_err(|why| format!("cannot encode the JDK: {why}"))
 }
 
 #[cfg(test)]

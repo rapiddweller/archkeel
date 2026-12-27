@@ -30,7 +30,8 @@ from typing import Any
 from urllib.parse import quote
 from urllib.request import urlopen
 
-Checksums = dict[tuple[str, str], str]
+# The checksum of a crate by its name, version and source.
+Checksums = dict[tuple[str, str, str], str]
 
 REQUEST = "ARCHKEEL_BUNDLE_NATIVE"
 BINARY = "archkeel-core"
@@ -372,7 +373,7 @@ def _write_sbom(native: Path, binary: Path, version: str) -> Path:
     )
     lock = tomllib.loads((native / "Cargo.lock").read_text(encoding="utf-8"))
     checksums = {
-        (crate["name"], crate["version"]): crate["checksum"]
+        (crate["name"], crate["version"], crate["source"]): crate["checksum"]
         for crate in lock["package"]
         if "checksum" in crate
     }
@@ -415,15 +416,18 @@ def cyclonedx(
             if dependency not in linked:
                 linked.add(dependency)
                 pending.append(dependency)
-    refs = {key: _component(packages[key], checksums, version)["bom-ref"] for key in linked}
+    crates = {key: _component(packages[key], checksums, version) for key in linked}
+    crates[root]["type"] = "application"
+    refs = {key: crate["bom-ref"] for key, crate in crates.items()}
+    if len(set(refs.values())) != len(refs):
+        raise ValueError("Two crates of the SBOM have the same reference.")
     return {
         "bomFormat": "CycloneDX",
         "specVersion": "1.6",
         "version": 1,
-        "metadata": {"component": _component(packages[root], checksums, version, "application")},
+        "metadata": {"component": crates[root]},
         "components": sorted(
-            (_component(packages[key], checksums, version) for key in linked - {root}),
-            key=lambda component: component["bom-ref"],
+            (crates[key] for key in linked - {root}), key=lambda component: component["bom-ref"]
         ),
         "dependencies": sorted(
             (
@@ -435,30 +439,27 @@ def cyclonedx(
     }
 
 
-def _component(
-    package: dict[str, Any], checksums: Checksums, version: str, kind: str = "library"
-) -> dict[str, Any]:
+def _component(package: dict[str, Any], checksums: Checksums, version: str) -> dict[str, Any]:
     name, crate_version, license = package["name"], package["version"], package["license"]
     if not license:
         raise ValueError(f"The crate {name} {crate_version} has no license.")
     # cargo still accepts the old form `MIT/Apache-2.0`; SPDX writes it with OR.
     licenses = [{"expression": re.sub(r"\s*/\s*", " OR ", license)}]
     component: dict[str, Any] = {
-        "type": kind,
+        "type": "library",
         "bom-ref": name,
         "name": name,
         "version": version,
         "licenses": licenses,
     }
-    source = package["source"]
-    if source is None:
+    if (source := package["source"]) is None:
         return component
     purl = f"pkg:cargo/{name}@{crate_version}"
     # Cargo.lock has no checksum for a Git crate: the full commit pins its source.
     if git := GIT_SOURCE.fullmatch(source):
         purl += "?vcs_url=" + quote(f"{git[1]}@{git[2]}", safe="")
-    elif (name, crate_version) in checksums:
-        component["hashes"] = [{"alg": "SHA-256", "content": checksums[name, crate_version]}]
+    elif checksum := checksums.get((name, crate_version, source)):
+        component["hashes"] = [{"alg": "SHA-256", "content": checksum}]
     else:
         raise ValueError(f"The crate {name} {crate_version} has no checksum in Cargo.lock.")
     return {**component, "bom-ref": purl, "version": crate_version, "purl": purl}

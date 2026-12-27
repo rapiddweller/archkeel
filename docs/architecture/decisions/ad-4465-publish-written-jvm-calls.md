@@ -145,8 +145,9 @@ each call open that needs the type of an expression. An existing tool answers th
 - It gets only the sources that the scan selected. Main code sees no test code. It reads no build
   file, no library archive and no user cache, and it starts no JVM.
 - A JDK gives the types of library calls. `JAVA_HOME` selects it, else the newest JDK of the known
-  folders. The version, the image path and its size are part of the code key, so the index of
-  another JDK is never used.
+  folders of the running platform. The path must be absolute, and the project cannot supply the JDK.
+  The version, the image path, its size and its modification time are part of the code key, so the
+  index of another JDK is never used. A hash of the image needs about 0.3 s in each check.
 - A class without a written constructor stands for its implicit one: `new X()` links to `X`.
 - An image with a class that the library cannot read, for example of a newer JDK, counts as no JDK.
 - Without a JDK, a call of a method with other methods of the same name in its class is a
