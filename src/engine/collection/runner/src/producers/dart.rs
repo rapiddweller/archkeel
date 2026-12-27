@@ -4,7 +4,7 @@
 
 //! Dart uses a package manifest and binds the live source listing.
 use super::declared::DeclaredLanguage;
-use super::interface::{DetectedProject, DetectionInput};
+use super::interface::{DetectedProject, Detection, DetectionInput};
 use super::interface::{Producer, Registration, Scan};
 use super::project_files::{dir_or_dot, join_rel, sanitize_identifier, ProjectTree};
 use crate::config::Config;
@@ -42,7 +42,7 @@ impl Producer for Dart {
 
     fn detect(
         fs: &mut ProjectTree<'_>,
-        _: &mut super::Detection,
+        _: &mut Detection,
         DetectionInput {
             base_dir,
             manifest: pubspec,

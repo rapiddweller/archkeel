@@ -3,7 +3,9 @@
 // SPDX-License-Identifier: MIT
 
 //! Java detects the standard Maven and Gradle layout and binds the live source listing.
-use super::interface::{DetectedProject, DetectionInput, Files, Producer, Registration, Scan};
+use super::interface::{
+    DetectedProject, Detection, DetectionInput, Files, Producer, Registration, Scan,
+};
 use super::jvm_layout;
 use super::project_files::ProjectTree;
 use crate::config::Config;
@@ -46,7 +48,7 @@ impl Producer for Java {
 
     fn detect(
         fs: &mut ProjectTree<'_>,
-        _: &mut super::Detection,
+        _: &mut Detection,
         input: DetectionInput<'_>,
     ) -> Result<Option<DetectedProject>, Refusal> {
         jvm_layout::detect::<JavaSettings>(fs, input)

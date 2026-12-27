@@ -4,7 +4,6 @@
 
 //! Operations on a concrete producer. Detection and collection state stay local to it.
 use super::project_files::ProjectTree;
-use super::Detection;
 use crate::config::Config;
 use crate::config_scope::DeclaredScan;
 use crate::observations::{ClaimFailure, Production};
@@ -16,6 +15,11 @@ use archkeel_facts::envelope::{Facts, Reply};
 use archkeel_facts::protocol::Version;
 use archkeel_facts::request::{Request, Resolver};
 use archkeel_source::ReadScope;
+
+#[derive(Default)]
+pub(crate) struct Detection {
+    pub(super) cargo_names: std::collections::BTreeMap<std::path::PathBuf, String>,
+}
 
 /// Preferences for a requested Code index. Each producer applies its own default.
 #[derive(Clone, Copy)]

@@ -4,7 +4,7 @@
 
 //! TypeScript selects the collection mode from the manifest and requested inventory.
 use super::declared::DeclaredLanguage;
-use super::interface::{DetectedProject, DetectionInput, TestSources};
+use super::interface::{DetectedProject, Detection, DetectionInput, TestSources};
 use super::interface::{Producer, Registration, Scan, ScannedFile};
 use super::project_files::{
     dir_or_dot, fallback_namespace, join_rel, sanitize_identifier, ProjectTree,
@@ -80,7 +80,7 @@ impl Producer for TypeScript {
     }
     fn detect(
         fs: &mut ProjectTree<'_>,
-        _: &mut super::Detection,
+        _: &mut Detection,
         DetectionInput {
             base_dir,
             manifest: tsconfig,

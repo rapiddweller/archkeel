@@ -17,17 +17,11 @@ fn pinned_names_distinguishes_versions_from_absent_owners() {
 }
 
 #[test]
-fn syntax_profiles_have_distinct_identities_without_wire_replay_or_closure_proofs() {
-    use crate::envelope::{cycle::proves_cycle_scope, Dirty, Profile};
+fn linked_syntax_profiles_do_not_replay_or_prove_closure() {
+    use crate::envelope::{cycle::proves_cycle_scope, Profile};
     use crate::profile_traits::{Layout, PairGapDrop};
-    use crate::protocol::Version;
-    use crate::request::{JavaSettings, KotlinSettings, Request, Resolver, Scope, SourceInput};
 
-    for (profile, resolver) in [
-        (Profile::Java, Resolver::syntax::<JavaSettings>()),
-        (Profile::Kotlin, Resolver::syntax::<KotlinSettings>()),
-    ] {
-        assert_eq!(profile.language_name(), resolver.language().as_str());
+    for profile in [Profile::Java, Profile::Kotlin] {
         assert_eq!(Profile::parse(profile.as_str()), Some(profile));
         let id = serde_json::to_value(profile).unwrap();
         assert_eq!(id, profile.as_str());
@@ -36,7 +30,20 @@ fn syntax_profiles_have_distinct_identities_without_wire_replay_or_closure_proof
         assert_eq!(profile.language().layout(), Layout::Other);
         assert_eq!(profile.pair_gap_drop(), PairGapDrop::Never);
         assert!(!profile.language().public_symbols());
+    }
+}
 
+#[test]
+fn discovery_preserves_linked_syntax_request_identity() -> Result<(), &'static str> {
+    use crate::envelope::{Dirty, Profile};
+    use crate::protocol::Version;
+    use crate::request::{JavaSettings, KotlinSettings, Request, Resolver, Scope, SourceInput};
+
+    for (profile, resolver) in [
+        (Profile::Java, Resolver::syntax::<JavaSettings>()),
+        (Profile::Kotlin, Resolver::syntax::<KotlinSettings>()),
+    ] {
+        assert_eq!(profile.language_name(), resolver.language().as_str());
         let mut request = Request {
             protocol_version: Version::V18,
             source: SourceInput {
@@ -59,7 +66,7 @@ fn syntax_profiles_have_distinct_identities_without_wire_replay_or_closure_proof
         );
         assert!(serde_json::from_value::<Request>(identity.clone()).is_err());
         let Resolver::Syntax(settings) = &mut request.resolver else {
-            panic!("this case requires a linked syntax resolver");
+            return Err("this case requires a linked syntax resolver");
         };
         settings.code_index = true;
         assert_eq!(serde_json::to_value(&request).unwrap(), identity);
@@ -82,6 +89,7 @@ fn syntax_profiles_have_distinct_identities_without_wire_replay_or_closure_proof
         request.protocol_version = Version::V19;
         assert!(request.validate().is_err());
     }
+    Ok(())
 }
 
 #[test]
