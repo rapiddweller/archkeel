@@ -268,7 +268,7 @@ fn signature_shape(
 }
 
 /// The compiler supplies bindings. Its receipt omits tuple structure and collapses slices.
-fn measured(shape: TypeShape, syntax: Option<&TypeShape>) -> TypeShape {
+fn measured(mut shape: TypeShape, syntax: Option<&TypeShape>) -> TypeShape {
     use crate::scan::signature::normalized;
     if let Some(TypeShape::Collection {
         family,
@@ -278,12 +278,15 @@ fn measured(shape: TypeShape, syntax: Option<&TypeShape>) -> TypeShape {
         ..
     }) = syntax
     {
-        if name == "slice" {
+        if let ("slice", [element]) = (name.as_str(), args.as_slice()) {
+            if let TypeShape::Named { text, .. } | TypeShape::Applied { text, .. } = &mut shape {
+                element.text().clone_into(text);
+            }
             return TypeShape::Collection {
                 text: text.clone(),
                 family: *family,
                 name: name.clone(),
-                args: vec![measured(shape, args.first())],
+                args: vec![measured(shape, Some(element))],
                 open_end: false,
             };
         }

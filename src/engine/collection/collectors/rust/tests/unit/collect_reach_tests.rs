@@ -166,6 +166,58 @@ pub fn find<F>(first: &a::Outcome, disputed: Outcome, f: F) -> Vec<a::Outcome> {
 }
 
 #[test]
+fn result_keeps_the_compiler_error_index_and_written_slice() {
+    use archkeel_facts::type_shape::{Binding, TypeShape};
+    use archkeel_facts::{Section, SymbolFact};
+    use serde_json::json;
+
+    let source = "pub fn f() -> Result<&'static [u8], bool> { todo!() }\n";
+    let receipt = json!({
+        "k":"signature_type", "module":"app", "at":[APP_FILE,1,14], "error_index":1,
+        "type":{
+            "text":"Result<&'static [u8], bool>",
+            "head":{"text":"Result","binding":{"binding":"imported","target":"core::result::Result"}},
+            "args":[
+                {"text":"&'static [u8]","binding":{"binding":"builtin","target":"u8"}},
+                {"text":"bool","binding":{"binding":"builtin","target":"bool"}}
+            ]
+        }
+    });
+    let reply = typed_source(
+        reach("app", APP_FILE, &format!("{BINDING}\n{receipt}")),
+        source,
+    );
+    crate::claims::check(&reply.facts, None).unwrap();
+    let (head, args) = reply
+        .facts
+        .sections
+        .iter()
+        .find_map(|section| {
+            let Section::Symbols(rows) = section else {
+                return None;
+            };
+            rows.iter().find_map(|row| match row.payload() {
+                SymbolFact::Function(call) if call.returns_error_index == Some(1) => {
+                    match &call.returns_shape {
+                        Some(TypeShape::Applied { head, args, .. }) => Some((head, args)),
+                        _ => None,
+                    }
+                }
+                _ => None,
+            })
+        })
+        .expect("compiler identified the error channel");
+    assert!(
+        matches!(&**head, TypeShape::Named { binding: Binding::Builtin { target }, .. } if target == "result")
+    );
+    assert!(
+        matches!(&args[0], TypeShape::Collection { name, args, .. } if name == "slice"
+        && matches!(&args[0], TypeShape::Primitive { name, text } if name == "byte" && text == "u8"))
+    );
+    assert!(matches!(&args[1], TypeShape::Primitive { name, .. } if name == "bool"));
+}
+
+#[test]
 fn self_links_its_impl_type_and_impl_trait_keeps_its_children() {
     use archkeel_facts::type_shape::{Binding, TypeShape};
     use archkeel_facts::{Section, SymbolFact};
