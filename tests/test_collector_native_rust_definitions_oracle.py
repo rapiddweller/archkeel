@@ -64,7 +64,7 @@ def _collector_rows(binary: Path, root: Path) -> set[Row]:
             if not data["module"].startswith(CRATE):
                 continue
             holder = data["parent"].rsplit(".", 1)[-1] if data["parent"] else None
-            # `_Docs.rows` leaves out the methods of trait impls. The collector gives them no holder.
+            # `_Docs.rows` leaves out the methods of trait impls. They have no holder here.
             if record["kind"] == "method" and holder is None:
                 continue
             rows.add(

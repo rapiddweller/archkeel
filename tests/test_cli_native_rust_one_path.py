@@ -30,7 +30,6 @@ RULE = "RESERVATION-NO-STOCK"
 SITE = ("src/reservation.rs", 5)
 USES = "use crate::stock::available as check_stock;"
 CLEAN = "use crate::has_stock as check_stock;"
-NOT_ALLOWED = "operator_not_allowed"
 
 Result = tuple[int, dict[str, Any]]
 Check = Callable[[Result], None]
