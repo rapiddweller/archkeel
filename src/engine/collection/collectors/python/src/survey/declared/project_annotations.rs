@@ -32,18 +32,26 @@ pub(in crate::survey) fn annotations(
     imports: &Collected,
     ((modules, binders, bounds), written): Files<'_>,
 ) -> (kind::Project, Proof) {
-    if !complete || !(10..=13).contains(&minor.number()) {
-        let seed = kind::Project::default();
+    let runtime = (10..=13).contains(&minor.number()).then_some(minor);
+    let verify = |writes: &ClassWrites| {
+        let by_module = shapes::imports_by_module(&imports.records);
+        let (seed, proof) =
+            standard::verify(runtime, targets, shadows, writes, modules, &by_module);
+        (seed, proof, by_module)
+    };
+    if !complete || runtime.is_none() {
+        let seed = if complete {
+            verify(writes).0
+        } else {
+            kind::Project::default()
+        };
         return (
             kind::project(modules, binders, bounds, seed, writes, |_, _| true),
             Proof::default(),
         );
     }
     let read = |writes: &ClassWrites| {
-        let by_module = shapes::imports_by_module(&imports.records);
-        let (bases, proof) = standard::verify(minor, targets, shadows, writes, modules, &by_module);
-        let mut seed = kind::Project::default();
-        seed.plain_classes = bases;
+        let (seed, proof, by_module) = verify(writes);
         compose(
             seed,
             proof,

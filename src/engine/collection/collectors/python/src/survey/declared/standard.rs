@@ -144,32 +144,33 @@ fn verified_modules(
 }
 
 pub(super) fn verify(
-    minor: PyMinor,
+    runtime: Option<PyMinor>,
     targets: &[Target],
     shadows: &RootShadows,
     writes: &ClassWrites,
     modules: &[Module],
     by_module: &HashMap<&str, Vec<&Record<ImportFact>>>,
-) -> (HashSet<String>, Proof) {
-    let mut bases = HashSet::new();
+) -> (kind::Project, Proof) {
+    let mut seed = kind::Project::default();
     let mut proof = Proof::default();
     let roots: HashSet<_> = modules.iter().map(|m| first_part(&m.name)).collect();
     let stable = |name: &str| {
         !writes.can_replace_binding(name) && !shadows.shadows(name) && !roots.contains(name)
     };
-    let verified = verified_modules(by_module, targets);
     let intact_module = |module: &str| {
         writes.intact(module) && crate::names::packages(module).all(|parent| writes.intact(parent))
+    };
+    seed.standard_modules = verified_modules(by_module, targets);
+    seed.standard_modules
+        .retain(|module| stable(first_part(module)) && intact_module(module));
+    let Some(minor) = runtime else {
+        return (seed, proof);
     };
     for (target, kind) in operands::collections() {
         let Some((module, name)) = target.rsplit_once('.') else {
             continue;
         };
-        if verified.contains(module)
-            && stable(first_part(module))
-            && intact_module(module)
-            && writes.intact(name)
-        {
+        if seed.standard_modules.contains(module) && writes.intact(name) {
             proof.values.insert(target.to_owned(), kind);
         }
     }
@@ -183,18 +184,17 @@ pub(super) fn verify(
             continue;
         }
         if minor.number() < since
-            || !stable(first_part(module))
             || !dependencies.iter().all(|dep| stable(first_part(dep)))
-            || !verified.contains(module)
+            || !seed.standard_modules.contains(module)
         {
             continue;
         }
         if matches!(form, Form::Base | Form::Protocol) {
-            bases.insert(target.clone());
+            seed.plain_classes.insert(target.clone());
         }
         proof.forms.insert(target, form);
     }
-    (bases, proof)
+    (seed, proof)
 }
 
 pub(super) struct Reader<'a> {

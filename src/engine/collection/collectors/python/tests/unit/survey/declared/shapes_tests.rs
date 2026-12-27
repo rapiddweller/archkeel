@@ -7,7 +7,8 @@
 use archkeel_facts::type_shape::{Binding, TypeShape};
 use archkeel_facts::{FactData, SymbolFact};
 
-use crate::survey::targets::tests::surveyed;
+use crate::survey::targets::tests::{survey_version, surveyed};
+use archkeel_source::test_tree::Tree;
 
 /// One line for a shape: the form, the binding of a name, the arms and the arguments.
 fn brief(shape: &TypeShape) -> String {
@@ -54,7 +55,12 @@ fn positions(source: &str, name: &str) -> Vec<String> {
 fn positions_with(source: &str, name: &str, more: &[(&str, &str)]) -> Vec<String> {
     let mut files = vec![("src/app/__init__.py", ""), ("src/app/m.py", source)];
     files.extend_from_slice(more);
-    let found = surveyed(&files);
+    let found = survey_version(
+        &Tree::new(&files),
+        (&["src"], "app"),
+        false,
+        ("3.14.0", &["typing"]),
+    );
     let want = format!("app.m.{name}");
     for record in &found.symbols {
         let (SymbolFact::Function(data) | SymbolFact::Method(data)) = record.payload() else {

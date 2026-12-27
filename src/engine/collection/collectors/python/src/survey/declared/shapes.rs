@@ -57,12 +57,26 @@ fn form(target: &str) -> Option<Form> {
 pub(super) struct Shaper<'a> {
     pub(super) names: &'a Names<'a>,
     module: &'a Module,
+    standard_modules: &'a HashSet<String>,
+    writes: Option<&'a ClassWrites>,
     /// On Python 3.14 without `from __future__ import annotations`: the stores that can give a
     /// class namespace a name after its statement (#1523).
     pub(super) lazy: Option<&'a ClassWrites>,
 }
 
 impl Shaper<'_> {
+    fn standard<'a>(&self, binding: &'a Binding) -> Option<&'a str> {
+        match binding {
+            Binding::Builtin { target } => Some(target),
+            Binding::Imported { target } => {
+                let (module, name) = target.rsplit_once('.')?;
+                (self.standard_modules.contains(module) && self.writes?.intact(name))
+                    .then_some(target)
+            }
+            _ => None,
+        }
+    }
+
     pub(super) fn class_scope<'a>(
         &'a self,
         bound: &crate::survey::bound::Bound,
@@ -126,15 +140,10 @@ impl Shaper<'_> {
 
     fn named(&self, expr: &Expr, text: String, hidden: &Hidden<'_>) -> TypeShape {
         let binding = self.names.binding(expr, hidden);
-        match &binding {
-            Binding::Builtin { target } if builtin_roles::has(target.as_str(), Role::PRIMITIVE) => {
-                builtin(target, text)
-            }
-            Binding::Builtin { target } if target == "object" => TypeShape::Dynamic {
-                name: target.clone(),
-                text,
-            },
-            Binding::Builtin { target } | Binding::Imported { target } => {
+        match self.standard(&binding) {
+            Some(target) if builtin_roles::has(target, Role::PRIMITIVE) => builtin(target, text),
+            Some("object") => builtin("object", text),
+            Some(target) => {
                 if form(target) == Some(Form::Any) {
                     return TypeShape::Dynamic {
                         name: "Any".to_owned(),
@@ -172,17 +181,14 @@ impl Shaper<'_> {
             Expr::Name(_) | Expr::Attribute(_) => Some(self.names.binding(head, hidden)),
             _ => None,
         };
-        let target = match &binding {
-            Some(Binding::Builtin { target } | Binding::Imported { target }) => Some(target),
-            _ => None,
-        };
+        let target = binding.as_ref().and_then(|b| self.standard(b));
         let shapes = |items: &[&Expr]| -> Vec<TypeShape> {
             items
                 .iter()
                 .map(|item| self.shape(item, hidden, depth + 1))
                 .collect()
         };
-        if let Some(found) = target.and_then(|target| form(target)) {
+        if let Some(found) = target.and_then(form) {
             match (found, args.as_slice()) {
                 (Form::Optional, [one]) => {
                     let arms = vec![self.shape(one, hidden, depth + 1), TypeShape::Nothing {}];
@@ -207,7 +213,7 @@ impl Shaper<'_> {
                 _ => {}
             }
         }
-        if let Some((family, name)) = target.and_then(|target| collection(target)) {
+        if let Some((family, name)) = target.and_then(collection) {
             let open_end =
                 family == Family::Tuple && matches!(args.as_slice(), [_, Expr::EllipsisLiteral(_)]);
             let counted = if open_end { &args[..1] } else { &args };
@@ -317,13 +323,18 @@ impl<'a> Shaper<'a> {
     /// the class namespace, unless the module makes its annotations strings (#1523).
     pub(super) fn of(
         names: &'a Names<'a>,
-        lazy: Option<&'a ClassWrites>,
+        writes: Option<(&'a ClassWrites, bool)>,
+        standard_modules: &'a HashSet<String>,
         module: &'a Module,
     ) -> Self {
-        let lazy = lazy.filter(|_| !future_annotations(&module.tree));
+        let lazy = writes.and_then(|(stores, lazy)| {
+            (lazy && !future_annotations(&module.tree)).then_some(stores)
+        });
         Shaper {
             names,
             module,
+            standard_modules,
+            writes: writes.map(|(stores, _)| stores),
             lazy,
         }
     }

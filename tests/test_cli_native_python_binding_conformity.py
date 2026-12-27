@@ -22,6 +22,50 @@ SAME_SPELLING = "from app.other import Path\n\ndef use(path: Path) -> Path:\n   
 UNANNOTATED = "def use(path):\n    return path\n"
 
 
+@pytest.mark.parametrize("module", ["typing", "typing_extensions"])
+@pytest.mark.parametrize(("head", "kind"), [("List", "list"), ("Optional", "optional")])
+@pytest.mark.parametrize(
+    "definition",
+    ["{head} = set", "class {head}:\n    def __class_getitem__(cls, t): return str"],
+)
+def test_local_module_cannot_prove_a_standard_type(
+    tmp_path: Path, core_binary: Path, module: str, head: str, kind: str, definition: str
+) -> None:
+    source = f"from {module} import {head} as Alias\ndef load() -> Alias[int]: ...\n"
+    files = {f"src/{module}.py": definition.format(head=head) + "\n"}
+    _check_alias(tmp_path, core_binary, source, kind, files, "UNKNOWN")
+
+
+@pytest.mark.parametrize(("change", "expected"), [("", "PASS"), ("t.List = set\n", "UNKNOWN")])
+def test_standard_type_requires_an_intact_binding(
+    tmp_path: Path, core_binary: Path, change: str, expected: str
+) -> None:
+    source = f"import typing as t\n{change}from typing import List as Alias\ndef load() -> Alias[int]: ...\n"
+    _check_alias(tmp_path, core_binary, source, "list", {}, expected)
+
+
+def _check_alias(
+    tmp_path: Path, core_binary: Path, source: str, kind: str, files: dict[str, str], expected: str
+) -> None:
+    operation = {
+        "name": "load",
+        "binding": "app.lib:load",
+        "signature": {"parameters": [], "returns": {kind: "integer"}},
+    }
+    root = project(
+        tmp_path,
+        "python",
+        {"src/app/__init__.py": "", "src/app/lib/__init__.py": source, **files},
+        scan='language = "python"\nroots = ["src"]\nnamespace = ""\n',
+        rules=[rule("SIG", "signature_conformity")],
+        nodes={"src/app/lib": node("lib", provides=[{"id": "api", "operations": [operation]}])},
+    )
+    frame = json.loads(command(core_binary, root, "--no-init", "--json").stdout)["frame"]
+    assert frame["rules"]["SIG"][1] == expected, frame["rules"]
+    if expected == "UNKNOWN":
+        assert any("return `Alias[int]`" in row["reason"] for row in frame["rule_holds"]["SIG"])
+
+
 def _verify(core_binary: Path, tmp_path: Path, code: str, binding: str) -> tuple[int, dict]:
     root = project(
         tmp_path,
