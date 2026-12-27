@@ -159,7 +159,8 @@ def test_only_the_local_compiler_post_uses_the_compiler_publisher(
         host = f"127.0.0.1:{server.server_port}"
 
         def post(action: str, origin: str) -> int:
-            conn = HTTPConnection(host, timeout=5)
+            # The request waits for a real compiler run, and other tests share the machine.
+            conn = HTTPConnection(host, timeout=120)
             try:
                 conn.request(
                     "POST", f"/api/v1/contract/{action}", body=b"", headers={"Origin": origin}
