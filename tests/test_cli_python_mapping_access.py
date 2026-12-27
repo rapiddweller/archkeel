@@ -94,8 +94,12 @@ def test_second_view_keeps_the_unwritten_grant(release_core: Path, tmp_path: Pat
         "    return [s.create_tables for _, s in m.items()]\n"
     )
     result = verdict(release_core, session_project(tmp_path, source))
-    assert rows(result)["REQUIRES"] == "PASS"
+    assert rows(result)["REQUIRES"] == "FAIL"
     assert "app.io.session:Session.create_tables" in covered_bindings(result)
+    frame = result["frame"]
+    [denied] = frame["details"]["REQUIRES"]
+    assert denied["target"] == "app.io.session:uses:Session.internal_reset"
+    assert frame["locations"][denied["evidence"][0]]["line"] == 3
 
 
 @pytest.mark.parametrize(
@@ -108,8 +112,8 @@ def test_second_view_keeps_the_unwritten_grant(release_core: Path, tmp_path: Pat
         ("for v in m.values(): v.create_tables = other", "PASS"),
         ("for _, v in m.items(): v.create_tables = other", "PASS"),
         ("for v in m.values(): del v.create_tables", "PASS"),
-        ("for v in m.values(): v.__class__ = other", "PASS"),
-        ("for _, v in m.items(): v.__dict__ = other", "PASS"),
+        ("for v in m.values(): v.__class__ = other", "UNKNOWN"),
+        ("for _, v in m.items(): v.__dict__ = other", "UNKNOWN"),
         ("m[0] = other", "PASS"),
         ("for m[0] in [other]: pass", "PASS"),
         ("m[0].__dict__['create_tables'] = other", "UNKNOWN"),
@@ -131,7 +135,7 @@ def test_mapped_instance_write_keeps_the_next_lookup(
         "    return m[0].create_tables\n"
     )
     result = verdict(release_core, session_project(tmp_path, source))
-    # UNKNOWN: only the call of the unknown code, or the read of `__dict__`, is open.
+    # An open call or member access does not hold the final lookup.
     assert rows(result)["REQUIRES"] == expected
     assert "app.io.session:Session.create_tables" in covered_bindings(result)
 
@@ -181,9 +185,11 @@ def test_replaced_value_method_keeps_its_written_target(
     result = verdict(release_core, property_project(tmp_path, source, provider))
     assert rows(result)["REQUIRES"] == "FAIL"
     frame = result["frame"]
-    [denied] = frame["details"]["REQUIRES"]
-    assert denied["target"] == "app.io.session:uses:Session.run"
-    assert frame["locations"][denied["evidence"][0]]["line"] == 5
+    target = "app.io.session:uses:Session.run"
+    assert sorted(
+        (frame["locations"][denied["evidence"][0]]["line"], denied["target"])
+        for denied in frame["details"]["REQUIRES"]
+    ) == [(4, target), (5, target)]
 
 
 def test_mapping_comprehensions_use_the_value(release_core: Path, tmp_path: Path) -> None:

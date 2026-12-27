@@ -43,7 +43,7 @@ def last_call_undecided(result: dict[str, Any], source: str) -> bool:
             "PASS",
         ),
         ("Session.create_tables = other\n    return session.create_tables()", "PASS"),
-        ("session.__class__ = other\n    return session.create_tables()", "PASS"),
+        ("session.__class__ = other\n    return session.create_tables()", "UNKNOWN"),
         (
             "alias = session\n    alias.create_tables = other\n    return session.create_tables()",
             "PASS",
@@ -72,7 +72,7 @@ def last_call_undecided(result: dict[str, Any], source: str) -> bool:
             "    return session.create_tables()",
             "PASS",
         ),
-        ("session.other = other\n    return session.create_tables()", "PASS"),
+        ("session.other = other\n    return session.create_tables()", "UNKNOWN"),
         ("setattr(session, 'create_tables', other)\n    return session.create_tables()", "PASS"),
         ("session.create_tables = other\n    return session.create_tables()", "PASS"),
         ("delattr(session, 'create_tables')\n    return session.create_tables()", "PASS"),
@@ -109,7 +109,7 @@ def test_member_access_uses_the_declared_receiver(
         f"def use(session: Session, other):\n    {body}\n"
     )
     result = verdict(release_core, session_project(tmp_path, source))
-    # UNKNOWN: only the call of `other` is open, not the last call.
+    # An open call or member write does not hold the final call.
     assert rows(result)["REQUIRES"] == expected
     assert not last_call_undecided(result, source)
 
