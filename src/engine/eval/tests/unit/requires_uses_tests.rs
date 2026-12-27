@@ -630,12 +630,9 @@ fn a_missing_list_of_members_holds_an_open_access() {
         let out = eval_profile_requires(Profile::Python, json!([grant]), true, |reply| {
             push_python_provider_symbols(reply);
             list_members(reply, true);
-            for class in classes(reply) {
-                for row in &mut class.member_inventories {
-                    if !stated.contains(&row.kind) {
-                        row.listed = None;
-                    }
-                }
+            let rows = classes(reply).flat_map(|class| &mut class.member_inventories);
+            for row in rows.filter(|row| !stated.contains(&row.kind)) {
+                row.listed = None;
             }
             push_ref_edge(reply, "REF-open", None, Status::Unresolved);
             set_classes(reply, &[], Some("append"));
