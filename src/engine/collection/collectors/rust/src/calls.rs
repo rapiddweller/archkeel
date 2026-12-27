@@ -57,10 +57,10 @@ impl Builder {
                     .iter()
                     .any(|all| all.contains(name.as_str()))
             };
-            for call in &module.scan.calls.in_macros {
-                let Some(open) = open_name(call).filter(known) else {
-                    continue;
-                };
+            let given = module.scan.calls.in_macros.iter();
+            for (call, open) in
+                given.filter_map(|call| Some((call, open_name(call).filter(&known)?)))
+            {
                 self.call(&names, call, &names.resolve(call), Some(open));
             }
         }

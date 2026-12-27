@@ -49,8 +49,8 @@ impl Builder {
             self.gap(&concern.reason, Some(&evidence), &module.module);
         }
         // Compiler facts hold the finished path of each call.
-        let unfinished = module.scan.unfinished_paths.iter();
-        for (name, site) in unfinished.filter(|_| self.facts_missing.is_some()) {
+        let open = self.facts_missing.is_some();
+        for (name, site) in module.scan.unfinished_paths.iter().filter(|_| open) {
             let evidence = self.cite(&module.rel, site);
             let reason = format!("The body of the macro {name} writes a path that a call finishes");
             let at = (reason.as_str(), module.module.as_str());
