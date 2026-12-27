@@ -71,6 +71,16 @@ impl Evidence {
 }
 
 impl Source {
+    /// Whether the collector's scope labels cover the ordered scan roots exactly.
+    pub fn matches_labels(roots: &[String], labels: &[String]) -> bool {
+        roots.len() == labels.len()
+            && roots.iter().zip(labels).all(|(root, label)| {
+                !root.is_empty()
+                    && !root.contains(['\0', '*'])
+                    && (label == root || label.strip_suffix("/**") == Some(root.as_str()))
+            })
+    }
+
     /// The source of a request. `dirty` is the Boolean or the text `unknown` of the request.
     pub fn of(
         (git_head, dirty): (&str, &Value),

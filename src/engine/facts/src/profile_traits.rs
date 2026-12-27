@@ -6,7 +6,7 @@
 //! way it drops a pair gap, the marks of an import target, and the facts of its language.
 
 use crate::envelope::Profile;
-use crate::language::{ImportEvidence, Language};
+use crate::language::{Ecosystem, ImportEvidence, Language};
 
 /// How the modules of a profile lie in the scan roots (`ir/profiles.py`
 /// `project_import_closure` and `source_suffix`, `ir/coverage.py` `_package_paths`).
@@ -87,7 +87,33 @@ pub struct AnalysisCapabilities {
     pub static_facade_reexports: bool,
 }
 
+impl AnalysisCapabilities {
+    /// The spelling for messages about the observed code.
+    pub fn display_name(&self) -> &'static str {
+        self.language.display_name()
+    }
+
+    /// The stable identity used in UML references and diagnostics.
+    pub fn language_name(&self) -> &'static str {
+        self.language.as_str()
+    }
+
+    /// The registry or standard library that names a dependency of this profile.
+    pub fn ecosystem(&self, standard: bool) -> Ecosystem {
+        if standard {
+            Ecosystem::Standard(self.language)
+        } else {
+            Ecosystem::of(self.language)
+        }
+    }
+}
+
 impl crate::envelope::Facts {
+    /// The canonical profile identity for the check against the requested scan.
+    pub fn profile_name(&self) -> &'static str {
+        self.profile.as_str()
+    }
+
     /// Only a linked inventory with both sections can establish empty direct import evidence.
     pub fn analysis_capabilities(&self) -> AnalysisCapabilities {
         let mut analysis = self.profile.analysis_capabilities();

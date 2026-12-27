@@ -330,7 +330,7 @@ impl Graph {
     pub(crate) fn symbols(&self) -> Result<&crate::symbols::Symbols, MissingSymbols<'_>> {
         let analysis = &self.observed.analysis;
         if !analysis.symbol_facts {
-            return Err(MissingSymbols::NotCollected(analysis.language));
+            return Err(MissingSymbols::NotCollected(self.language()));
         }
         usable(self.symbols.as_ref())
     }
@@ -344,7 +344,7 @@ impl Graph {
     /// The language name of the collector that read the modules, as the collector states it
     /// (AD-494). The model compares no name and maps none.
     pub fn language(&self) -> &'static str {
-        self.observed.analysis.language.as_str()
+        self.observed.analysis.language_name()
     }
 
     /// True only when Admission validated the output of a linked evidence producer.

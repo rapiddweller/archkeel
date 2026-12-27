@@ -132,14 +132,9 @@ impl Graph {
     /// language. `None` for a module of no profile.
     pub fn library(&self, module: &str, name: &str, resolved: &Resolved) -> Option<Library> {
         let part = self.evidence_of(module)?;
-        let language = part.observed.analysis().language;
         // A compiler site names a sysroot crate as an external crate, so only a builtin is a proof of its kind.
         let standard = matches!(resolved, Resolved::Builtin) || part.settings.standard(name);
-        let ecosystem = if standard {
-            Ecosystem::Standard(language)
-        } else {
-            Ecosystem::of(language)
-        };
+        let ecosystem = part.observed.analysis().ecosystem(standard);
         Some(Library::new(ecosystem, name))
     }
 
@@ -158,7 +153,7 @@ impl Graph {
     /// The package ecosystem of the language of `module`; `None` for a module of no profile.
     pub fn ecosystem_of(&self, module: &str) -> Option<Ecosystem> {
         self.analysis_of(module)
-            .map(|analysis| Ecosystem::of(analysis.language))
+            .map(|analysis| analysis.ecosystem(false))
     }
 
     /// The graph of each profile: this graph when it has one profile.
@@ -279,7 +274,7 @@ pub(super) fn admitted<'a>(reply: &'a Ingested, settings: &Settings) -> Result<&
     let facts = reply.facts();
     let pinned = archkeel_admission::standard_library(&facts.validation.standard_library);
     settings
-        .check(facts.profile.as_str(), &pinned)
+        .check(facts.profile_name(), &pinned)
         .map_err(Reason::Refused)?;
     settings
         .bind_roots(&facts.source.scope)

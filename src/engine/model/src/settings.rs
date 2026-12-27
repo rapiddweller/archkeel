@@ -137,7 +137,7 @@ impl Settings {
         let Some(roots) = &self.roots else {
             return Ok(());
         };
-        if !archkeel_facts::request::Scope::matches_labels(roots, scope) {
+        if !archkeel_facts::envelope::Source::matches_labels(roots, scope) {
             return Err(Refusal::ScanRoots);
         }
         Ok(())
