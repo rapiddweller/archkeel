@@ -84,6 +84,7 @@ def copy_cited(root: Path, source: Path, contract: str) -> None:
         path
         for item in [*document.get("components", []), *document.get("rules", [])]
         for path in item.get("provenance", [])
+        if not path.startswith("https://")  # An issue is no document of the tree.
     }
     for path in cited:
         (root / path).parent.mkdir(parents=True, exist_ok=True)
