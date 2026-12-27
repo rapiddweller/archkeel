@@ -202,7 +202,7 @@ fn collections_carry_their_arguments_and_a_bare_name_has_none() {
             "map[]",
             "Sequence[prim:text]",
             "Mapping[prim:text, prim:integer]",
-            "list[prim:integer]",
+            "List[prim:integer]",
             "missing"
         ]
     );
