@@ -2118,6 +2118,7 @@
         }
       ],
       "methods": [
+        {"name": "of"},
         {
           "name": "importers"
         },

@@ -1731,11 +1731,17 @@
     },
     {
       "component": "native-facts",
-      "rationale": "Identify records, bind reviews by anchor and compare measured shapes and publication evidence. Use the canonical reason for an unproven binding (AD-4030). The architect confirmed the original grant in #2867 and approved Binding_type_shape.Unproven in #2893. Use the ecosystem family to identify a library (#3055).",
+      "rationale": "Identify records, bind reviews by anchor and compare measured shapes and publication evidence. Require repository-relative module identities to exclude unscanned directories. Use the canonical reason for an unproven binding (AD-4030). The architect confirmed the original grant in #2867 and approved Binding_type_shape.Unproven in #2893. Use the ecosystem family to identify a library (#3055).",
       "decided_by": "architect",
-      "through": ["evidence-identity.stable_id", "digests.sha256_hex", "analysis-result", "construct-evidence", "structural-evidence", "alias-gap"],
-      "types": ["Facts", "GapKind", "Declared", "Fields", "Kind", "OperationAnchor", "Part"],
+      "through": ["evidence-identity.stable_id", "digests.sha256_hex", "construct-evidence", "structural-evidence", "alias-gap"],
+      "types": ["ConstructSupport", "GapKind", "Declared", "Fields", "Kind", "OperationAnchor", "Part"],
       "uses": [
+        {
+          "type": "AnalysisCapabilities",
+          "members": ["cycle_scope", "display_name", "layout", "module_for_path", "namespace_uses", "pair_gap_drop", "public_symbols", "signatures_need_public_types", "written_sites_required"]
+        },
+        {"type": "ProfileLimits", "projection": true},
+        {"type": "RuntimeSite", "projection": true},
         {
           "type": "Ecosystem",
           "members": ["family"]
@@ -1928,7 +1934,7 @@
         },
         {
           "type": "Settings",
-          "members": ["in_namespace", "standard", "contract_evidence", "producer", "profile_name", "roots"]
+          "members": ["in_namespace", "standard", "contract_evidence", "producer", "profile_name", "roots", "namespaces"]
         },
         {
           "type": "Authority",

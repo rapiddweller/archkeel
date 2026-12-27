@@ -1554,6 +1554,7 @@
       "name": "AnalysisCapabilities",
       "binding": "native.archkeel_facts.profile_traits:AnalysisCapabilities",
       "methods": [
+        {"name": "module_for_path"},
         {"name": "language_name"},
         {"name": "display_name"},
         {"name": "ecosystem"}

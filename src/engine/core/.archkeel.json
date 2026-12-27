@@ -366,7 +366,7 @@
     },
     {
       "component": "native-model",
-      "rationale": "core reads module scope, fact measures, and gap classification from model.",
+      "rationale": "Core reads module scope, fact measures and gap classification from Model. It builds reach evidence only for declared sites.",
       "decided_by": "agent",
       "through": ["ownership.in_scope", "topology.measure_facts", "evidence.gap_kind"],
       "types": [
@@ -404,6 +404,7 @@
         "WrittenCrossing"
       ],
       "uses": [
+        {"type": "ReachEvidence", "members": ["of"]},
         {
           "type": "Graph",
           "members": ["with_part", "derive_for", "join", "module_rows"]
