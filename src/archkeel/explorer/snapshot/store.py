@@ -19,6 +19,9 @@ from ...exchange.store_schema import CURRENT_STORE_FORMAT
 
 _SUFFIX = ".sqlite3"
 _KEY = re.compile(r"[0-9a-f]{64}")
+# A publication holds the lease of its store while it replaces the file. The Rust readers wait as
+# long: READER_TIMEOUT_MS in src/engine/store/src/locks.rs.
+_READER_TIMEOUT_SECONDS = 5.0
 _SNAPSHOT = re.compile(r"([0-9a-f]{64})(?:-[0-9a-f]{32})?")
 _CODE_SNAPSHOT = re.compile(rf"({_KEY.pattern})--code-({_KEY.pattern})")
 
@@ -75,7 +78,7 @@ def _lock(path: Path, *, exclusive: bool, timeout: float = 0) -> Iterator[None]:
 @contextmanager
 def snapshot_lease(path: Path) -> Iterator[None]:
     """Keep a snapshot from eviction while a connection or session holds it open."""
-    with _lock(_lease(path), exclusive=False):
+    with _lock(_lease(path), exclusive=False, timeout=_READER_TIMEOUT_SECONDS):
         yield
 
 
