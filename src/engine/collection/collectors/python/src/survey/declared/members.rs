@@ -40,13 +40,13 @@ pub(super) struct Attributes<'m> {
 /// The declared attributes of a class body. An enum lists a name only when the whole body is
 /// proven: constants for literals, methods, a docstring and `pass`; else it lists none.
 pub(super) fn attributes<'m>(
-    writer: &mut super::Writer<'_, '_>,
+    scan: &mut Reader<'_, '_>,
+    shaper: &super::shapes::Shaper<'_>,
     node: &'m StmtClassDef,
     bound: &Bound,
     kind: Kind,
+    postponed: bool,
 ) -> Result<Attributes<'m>, Unwritable> {
-    let scan = &mut writer.scan;
-    let shaper = &writer.shaper;
     let mut annotations = Vec::new();
     let enumeration = kind == Kind::Enum;
     let slots = slots(&node.body);
@@ -98,7 +98,7 @@ pub(super) fn attributes<'m>(
             other => {
                 if enumeration
                     && (matches!(other, Stmt::FunctionDef(f) if f.name.starts_with('_'))
-                        || !inert(other, writer.postponed))
+                        || !inert(other, postponed))
                 {
                     return Ok(open());
                 }
