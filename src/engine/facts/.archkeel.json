@@ -5414,8 +5414,6 @@
       "binding": "native.archkeel_facts.envelope:Profile",
       "values": ["Python", "Dart", "TypeScript", "Rust", "Java", "Kotlin"],
       "methods": [
-        {"name": "parse"},
-        {"name": "analysis_capabilities"},
         {
           "name": "as_str"
         },

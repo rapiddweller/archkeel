@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use archkeel_admission::Ingested;
 use archkeel_facts::data::file_sizes::FileSizeInventory;
-use archkeel_facts::envelope::{validation::library_family, Profile};
+use archkeel_facts::envelope::validation::library_family;
 use archkeel_model::{Producer, Settings};
 
 use super::frame_parts::CODE_DIGEST;
@@ -47,9 +47,16 @@ fn no_reply(namespace: String) -> Trust {
     }
 }
 
+pub(super) fn requested_profile(
+    reply: &Ingested,
+    collector: &str,
+) -> Option<archkeel_facts::profile_traits::AnalysisCapabilities> {
+    (reply.facts().profile.as_str() == collector).then(|| reply.analysis_capabilities())
+}
+
 fn collector_trust(namespace: String, reply: &Ingested, collector: &str) -> Trust {
     let facts = reply.facts();
-    let profile = Profile::parse(collector).map(Profile::analysis_capabilities);
+    let profile = requested_profile(reply, collector);
     let key = &facts.validation.standard_library;
     let Some(standard_library) = archkeel_admission::standard_library_at(key) else {
         let names = archkeel_admission::standard_library_everywhere(key)
@@ -64,7 +71,7 @@ fn collector_trust(namespace: String, reply: &Ingested, collector: &str) -> Trus
     let standard_library = standard_library.into_iter().map(str::to_owned).collect();
     let settings = Settings::new(namespace, profile, standard_library);
     let adapter = &facts.adapter;
-    if facts.profile.as_str() == collector
+    if profile.is_some()
         && adapter.name == collector
         && library_family(key) == adapter.name
         && adapter.code_digest == CODE_DIGEST
