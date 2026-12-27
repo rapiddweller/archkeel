@@ -166,21 +166,19 @@ impl<'a> Restrictions<'a> {
                 continue;
             };
             let facade = row.target;
-            if facade != owner {
-                let binding = format!("{}:{name}", import.target_module());
-                let Some(grant) = requirement_on(source, facade)
-                    .filter(|grant| grant.type_bindings().contains(&binding))
-                else {
-                    continue;
-                };
-                let other = grant
-                    .type_bindings()
-                    .iter()
-                    .filter(|port| port.as_str() != binding);
-                let other = other.map(|port| port.replacen(':', ".", 1));
-                if self.aliases.any_equivalent(other, &class.name) == Some(true) {
-                    return (owner, Permission::Ambiguous);
-                }
+            let binding = format!("{}:{name}", import.target_module());
+            let grant = requirement_on(source, facade)
+                .filter(|grant| facade != owner && grant.type_bindings().contains(&binding));
+            if facade != owner && grant.is_none() {
+                continue;
+            }
+            let other = grant
+                .into_iter()
+                .flat_map(|grant| grant.type_bindings())
+                .filter(|port| port.as_str() != binding)
+                .map(|port| port.replacen(':', ".", 1));
+            if self.aliases.any_equivalent(other, &class.name) == Some(true) {
+                return (owner, Permission::Ambiguous);
             }
             let route = (facade, chain.first());
             if selected.is_some_and(|earlier| earlier != route) {

@@ -205,6 +205,9 @@ impl<'m> Walk<'_, 'm> {
                 self.escaped.insert(binding);
                 return true;
             }
+            if written {
+                self.escaped.insert(binding);
+            }
             self.uses.push(Use {
                 range: node.range(),
                 module: module.clone(),
