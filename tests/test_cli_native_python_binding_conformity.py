@@ -108,6 +108,23 @@ def test_bare_container(
     _check_return(tmp_path, core_binary, "", annotation, declared, expected, [], {})
 
 
+@pytest.mark.parametrize(
+    ("imports", "annotation", "declared", "expected"),
+    [
+        ("import builtins", "builtins.int", "integer", "PASS"),
+        ("import builtins", "builtins.str", "text", "PASS"),
+        ("import builtins as b", "b.str", "integer", "FAIL"),
+        ("from builtins import int as I", "I", "integer", "PASS"),
+        ("import builtins\nbuiltins = object()", "builtins.int", "integer", "UNKNOWN"),
+        ("import builtins\nbuiltins.int = str", "builtins.int", "integer", "UNKNOWN"),
+    ],
+)
+def test_qualified_builtin(
+    tmp_path: Path, core_binary: Path, imports: str, annotation: str, declared: str, expected: str
+) -> None:
+    _check_return(tmp_path, core_binary, imports, annotation, declared, expected, [], {})
+
+
 def _check_return(
     tmp_path: Path,
     core_binary: Path,

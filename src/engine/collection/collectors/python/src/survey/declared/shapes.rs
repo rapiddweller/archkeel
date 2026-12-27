@@ -71,7 +71,7 @@ impl Shaper<'_> {
             Binding::Imported { target } => {
                 let (module, name) = target.rsplit_once('.')?;
                 (self.standard_modules.contains(module) && self.writes?.intact(name))
-                    .then_some(target)
+                    .then_some(target.strip_prefix("builtins.").unwrap_or(target))
             }
             _ => None,
         }
