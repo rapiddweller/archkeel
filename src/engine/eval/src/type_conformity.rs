@@ -112,13 +112,13 @@ fn binding_analysis<'a>(
             let all = model.graph().evidence_all();
             let first = all.first()?.observed().analysis();
             all.iter()
-                .all(|graph| graph.observed().analysis().display_name == first.display_name)
+                .all(|graph| graph.observed().analysis().display_name() == first.display_name())
                 .then_some(first)
         })
 }
 
 fn unmeasured_prefix(model: &Model, binding: Option<&str>) -> String {
-    match binding_analysis(model, binding).map(|analysis| analysis.display_name) {
+    match binding_analysis(model, binding).map(|analysis| analysis.display_name()) {
         Some(name) => format!("{name} signature text not compared"),
         None => "Signature text not compared".to_owned(),
     }

@@ -45,8 +45,6 @@ pub enum TargetMarks {
 /// Analysis capabilities of a validated reply.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AnalysisCapabilities {
-    /// The source label for diagnostics.
-    pub display_name: &'static str,
     /// The layout of modules under the scan roots.
     pub layout: Layout,
     /// Whether the collector supplies a closed local package map.
@@ -89,6 +87,13 @@ pub struct AnalysisCapabilities {
     pub static_facade_reexports: bool,
 }
 
+impl AnalysisCapabilities {
+    /// The spelling for messages about the observed code.
+    pub fn display_name(&self) -> &'static str {
+        self.language.display_name()
+    }
+}
+
 impl crate::envelope::Facts {
     /// Only a linked inventory with both sections can establish empty direct import evidence.
     pub fn analysis_capabilities(&self) -> AnalysisCapabilities {
@@ -115,7 +120,6 @@ impl Profile {
         let language = self.language();
         let public_symbols = language.public_symbols();
         AnalysisCapabilities {
-            display_name: self.display_name(),
             layout: language.layout(),
             cycle_scope: crate::envelope::cycle::proves_cycle_scope(self),
             language,
