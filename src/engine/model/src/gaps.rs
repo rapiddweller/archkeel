@@ -69,6 +69,7 @@ pub(crate) fn coverage_gaps(
                 whole: *class == Class::Whole,
                 dispatch: matches!(gap.payload(), GapFact::CollectionGap(_)) && data.dispatch,
                 global_read: *class == Class::Effect
+                    && data.runtime_hazard
                     && matches!(data.effect, Some(GapEffect::GlobalRead)),
                 window_inventory_incomplete: data.window_inventory_incomplete,
                 evidence: gap
