@@ -2,20 +2,20 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Preserve the written calls and attribute reads outside the regular site inventory.
+//! Preserve the written calls and attribute uses outside the regular site inventory.
 
 use std::collections::HashSet;
 
-use archkeel_facts::data::{CallData, ReferenceData};
+use archkeel_facts::data::CallData;
 use archkeel_facts::ids::ModuleName;
 use archkeel_facts::nullable::Nullable;
-use archkeel_facts::vocab::{ReferenceContext, Status, Use};
+use archkeel_facts::vocab::Status;
 use ruff_text_size::{Ranged, TextRange};
 
 use super::super::found::{callee_range, written_name, CodeBodies, Sites};
 use super::super::reader::Reader;
 use super::super::scope::Uses;
-use super::site_record::{attribute_text, written_site};
+use super::site_record::{attribute_reference, written_site};
 
 pub(super) fn collect(
     reader: &mut Reader<'_, '_>,
@@ -48,12 +48,7 @@ pub(super) fn collect(
         if read.contains(&attr.attr.range()) {
             continue;
         }
-        let expression = attribute_text(reader, attr);
-        let unresolved = (Status::Unresolved, Use::Attribute);
-        let mut data = ReferenceData::new(expression.clone(), scope(), unresolved, Vec::new());
-        data.source_definition_id = Nullable::Null;
-        data.reference_context = Some(ReferenceContext::Value);
-        let row = written_site(reader, identity, attr, (expression, data));
+        let row = attribute_reference(reader, identity, Nullable::Null, attr);
         sites.record_attribute(&module.rel, &attr.attr, row);
     }
 }

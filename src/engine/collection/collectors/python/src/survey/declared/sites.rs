@@ -14,7 +14,7 @@ use archkeel_facts::{
     nullable::Nullable,
     vocab::{ReferenceContext, Status, Use},
 };
-use ruff_python_ast::{Expr, ExprAttribute, ExprCall, ExprName};
+use ruff_python_ast::{Expr, ExprCall, ExprName};
 use ruff_text_size::Ranged;
 
 #[path = "bindings.rs"]
@@ -36,7 +36,7 @@ use crate::survey::binders::Binders;
 use crate::survey::bound::Bound;
 pub(super) use bindings::qualified_name;
 pub(crate) use bindings::{Context, Sym};
-use site_record::{attribute_text, result_binding, written_site};
+use site_record::{attribute_reference, result_binding, written_site};
 
 /// The sites of the sources of one module.
 pub(crate) fn site_records(
@@ -110,7 +110,8 @@ pub(crate) fn site_records(
             }
         }
         for attr in uses.attributes {
-            let record = attribute_reference(&mut reader, &reading, attr);
+            let record =
+                attribute_reference(&mut reader, reading.identity(), reading.definition(), attr);
             sites.record_attribute(&module.rel, &attr.attr, record);
         }
         if let Some(source) = source {
@@ -121,23 +122,6 @@ pub(crate) fn site_records(
     }
     open_calls::collect(&mut reader, &mut sites, code.as_deref(), seen);
     sites
-}
-
-fn attribute_reference(
-    reader: &mut Reader<'_, '_>,
-    reading: &Reading<'_>,
-    attr: &ExprAttribute,
-) -> Site<ReferenceData> {
-    let expression = attribute_text(reader, attr);
-    let mut data = ReferenceData::new(
-        expression.clone(),
-        reading.scope(),
-        (Status::Unresolved, Use::Attribute),
-        Vec::new(),
-    );
-    data.source_definition_id = reading.definition();
-    data.reference_context = Some(ReferenceContext::Value);
-    written_site(reader, reading.identity(), attr, (expression, data))
 }
 
 /// What the sites of one source read.

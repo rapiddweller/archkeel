@@ -75,7 +75,7 @@
       "uses": [
         {"type": "Connection", "members": ["applied", "lease"]},
         {"type": "Generation", "members": ["cache", "maps", "path"]},
-        {"type": "SnapshotSession", "members": ["__init__", "can_rescan", "current", "start", "started"]}
+        {"type": "SnapshotSession", "members": ["__init__", "can_rescan", "current", "snapshot", "start", "started"]}
       ]
     },
     {

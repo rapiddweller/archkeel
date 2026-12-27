@@ -379,7 +379,14 @@ fn grant_uses_and_opaque_member_checks_pass_fail_and_unknown() {
     assert_ne!(rows[0].0, rows[1].0);
     assert_ne!(rows[0].1, rows[1].1);
 
-    // FAIL: accesses Token.raw on an opaque type without member grant
+    // Rejected facade fallback (#3195):
+    // | Defining grant | No facade | Facade allows | Facade denies | Facade ambiguous |
+    // | None           | Main      | PASS          | FAIL          | UNKNOWN          |
+    // | Without type   | Main      | PASS          | FAIL          | UNKNOWN          |
+    // | Allows         | PASS      | PASS          | PASS          | PASS             |
+    // | Denies         | FAIL      | FAIL          | FAIL          | FAIL             |
+    // A grant without the type can still leave an opaque member denied on main.
+    // A facade grant must not turn that denial into PASS.
     let uses_token_op = json!([{
         "component": "provider",
         "rationale": "Use Token opaquely via ping.",
