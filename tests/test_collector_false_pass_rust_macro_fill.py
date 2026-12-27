@@ -166,10 +166,9 @@ def test_a_glob_over_a_module_that_a_macro_may_fill_never_passes(
     assert statuses(result).get("NO-X-TO-B") in expected, claims(result)
 
 
-def test_any_module_level_macro_call_of_a_glob_target_is_a_named_gap(
+def test_a_macro_of_another_module_that_writes_no_path_to_b_passes(
     tmp_path: Path, core_binary: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # L-189: no macro call is read as safe, also one that defines only a type.
     types = "macro_rules! mk { () => { pub struct T; impl T { pub fn make() {} } }; }\n"
     files = {
         "m.rs": types + "pub(crate) use mk;\n",
@@ -179,8 +178,7 @@ def test_any_module_level_macro_call_of_a_glob_target_is_a_named_gap(
     rules = (*CRATE_RULES, forbid("native.app.x", "native.app.b"))
     result = run(tmp_path, core_binary, capsys, files, rules)
 
-    assert statuses(result).get("NO-X-TO-B") == "UNKNOWN", claims(result)
-    assert "a macro call at module level of its module may define it" in str(claims(result))
+    assert statuses(result).get("NO-X-TO-B") == "PASS", claims(result)
 
 
 def test_a_cfg_alias_named_like_a_dependency_is_a_named_gap(

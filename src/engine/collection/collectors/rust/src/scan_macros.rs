@@ -19,6 +19,8 @@ const ITEMS: [&str; 8] = [
     "const", "enum", "fn", "mod", "static", "struct", "trait", "type",
 ];
 
+const UNREAD_INCLUDE: &str = "The macro include! adds code that the scan does not read";
+
 /// The transcriber of each arm: the group after `=>`.
 fn bodies(tokens: &[TokenTree]) -> impl Iterator<Item = &Group> {
     tokens.windows(3).filter_map(|window| match window {
@@ -34,6 +36,7 @@ pub(super) fn macro_rules(walker: &mut Walker<'_>, node: &ItemMacro) {
     let body: TokenStream = bodies(&tokens).cloned().map(TokenTree::Group).collect();
     let mut names = BTreeSet::new();
     words(body.clone(), 0, &mut names);
+    written_include(walker, &names, ident.span());
     walker.out.macro_defs.push(MacroDef {
         name: plain(ident),
         words: names,
@@ -44,6 +47,13 @@ pub(super) fn macro_rules(walker: &mut Walker<'_>, node: &ItemMacro) {
     }
     attribute_strings(walker, body.clone(), ident.span());
     written_paths(walker, body, ident.span());
+}
+
+/// `include!` in macro tokens opens a file that the scan does not read.
+fn written_include(walker: &mut Walker<'_>, names: &BTreeSet<String>, span: Span) {
+    if names.contains("include") {
+        concern(walker, UNREAD_INCLUDE.to_owned(), span);
+    }
 }
 
 /// The paths as written in macro tokens. A path that a metavariable starts has no written start;
@@ -67,11 +77,11 @@ pub(super) fn macro_call(walker: &mut Walker<'_>, node: &Macro) {
         let path = node.parse_body::<syn::LitStr>().ok();
         let file = (path.map(|path| path.value()), site.clone());
         walker.out.includes.push(file);
-        let reason = "The macro include! adds code that the scan does not read".to_owned();
-        concern(walker, reason, span);
+        concern(walker, UNREAD_INCLUDE.to_owned(), span);
     }
     let mut names = BTreeSet::new();
     words(node.tokens.clone(), 0, &mut names);
+    written_include(walker, &names, span);
     // The name search of the code index shows where an item that it does not list is written.
     if walker.scope.code_index && ITEMS.iter().any(|word| names.contains(*word)) {
         let reason = "A macro call writes an item that the scan does not list".to_owned();

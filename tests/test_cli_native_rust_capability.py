@@ -181,7 +181,9 @@ def test_each_door_without_the_permission_is_unknown_with_its_cause(
         rules=DOORS,
     )
     code, result = outcome(root, allow_build=False)
-    assert code == 3, result
+    # The direct rule reads the written `use`: FAIL. The other doors need the compiler.
+    assert code == 1, result
+    assert result["frame"]["rules"]["FORBIDDEN"][1] == "FAIL", result["frame"]["rules"]
     assert result["frame"]["rules"][name][1] == "UNKNOWN", result["frame"]["rules"]
     reasons = [hold["reason"] for hold in result["frame"]["rule_holds"][name]]
     assert any("operator_not_allowed" in why for why in reasons), (kind, reasons)
@@ -348,7 +350,8 @@ def test_an_unbound_external_path_holds_external_scope(tmp_path: Path, release_c
     assert check.returncode != 0 and "missing_external" in check.stderr, check.stderr
     frame = validate(root)["frame"]
     assert frame["rules"]["EXTERNALS-DECLARED"][1] == "UNKNOWN", frame["explained"]
-    assert "cargo_check_failed" in frame["explained"]["EXTERNALS-DECLARED"]
+    reasons = [gap["reason"] for gap in frame["collection_gaps"]]
+    assert any("No crate or item gives the name missing_external" in why for why in reasons)
 
 
 @needs_rustc_dev

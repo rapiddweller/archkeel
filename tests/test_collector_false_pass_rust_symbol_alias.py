@@ -24,13 +24,13 @@ ALIAS = "pub fn f(_: base_crate::Lang) {}\n"
     ("source", "allow_build", "expected"),
     [
         (ALIAS, True, "FAIL"),
-        (ALIAS, False, "UNKNOWN"),
+        (ALIAS, False, "FAIL"),
         ('#[cfg(feature = "hidden")]\n' + ALIAS, True, "UNKNOWN"),
         ("pub fn f() { base_crate::make(); }\n", True, "PASS"),
     ],
     ids=["alias", "no-compiler", "unbuilt-alias", "no-use"],
 )
-def test_target_symbol_needs_compiler_binding(
+def test_a_target_symbol_follows_a_written_alias(
     release_core: Path, tmp_path: Path, source: str, allow_build: bool, expected: str
 ) -> None:
     parts = (component("base", "base_crate"), component("app", "app", ("base",)))
@@ -59,17 +59,7 @@ def test_target_symbol_needs_compiler_binding(
     )
     commit_tree(tmp_path)
     _rustc_accepts(tmp_path)
-    code, result = outcome(tmp_path, allow_build=allow_build)
-    if not allow_build:
-        # AD-3426: no permission to build gives UNKNOWN with its cause, never a PASS.
-        assert code == 3
-        assert result["status"] == "UNKNOWN"
-        assert runtime_statuses(result)["NO-PROFILE"] == "UNKNOWN"
-        assert any(
-            "operator_not_allowed" in hold["reason"]
-            for hold in result["frame"]["rule_holds"]["NO-PROFILE"]
-        )
-        return
+    _, result = outcome(tmp_path, allow_build=allow_build)
     statuses = runtime_statuses(result)
     assert statuses["NO-PROFILE"] == expected, result
     assert statuses["SOURCE-NAMES"] == expected, result

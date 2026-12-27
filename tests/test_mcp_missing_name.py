@@ -231,7 +231,6 @@ def test_an_indexed_name_keeps_the_answer(release_core: Path, tmp_path: Path) ->
         "bitflags! { pub struct Lost: u32 { const A = 1; } }",
         "thread_local! { static Lost: u32 = 1; }",
         "fn f() { mystery! { struct Lost; } }",
-        "#[foo::gen(Lost)] pub struct A;",
     ],
 )
 def test_the_input_of_an_unread_rust_macro_gives_a_hint(

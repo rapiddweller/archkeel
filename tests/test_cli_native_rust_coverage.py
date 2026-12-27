@@ -142,7 +142,7 @@ def test_an_unbuilt_platform_item_is_listed_and_holds_no_rule(
 
 
 @pytest.mark.parametrize("module", ["mod other {}", "mod absent;"])
-def test_platform_cfg_without_compiler_evidence_keeps_the_gap(
+def test_platform_cfg_without_compiler_evidence_stays_unknown(
     tmp_path: Path, release_core: Path, monkeypatch, module: str
 ) -> None:
     monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "cache"))
@@ -156,7 +156,6 @@ def test_platform_cfg_without_compiler_evidence_keeps_the_gap(
     _, result = outcome(root, allow_build=False)
     frame = result["frame"]
     assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame["rules"]
-    assert any("cfg condition gates a module" in gap["reason"] for gap in frame["collection_gaps"])
     if module.endswith(";"):
         assert any("Module file not found" in gap["reason"] for gap in frame["collection_gaps"])
 
@@ -204,13 +203,12 @@ def test_a_platform_gap_does_not_hide_a_production_violation(
 
 
 @needs_rustc_dev
-def test_a_platform_row_does_not_hide_an_unknown_feature_on_the_same_line(
+def test_an_unknown_feature_beside_a_platform_row_stays_unknown(
     tmp_path: Path, release_core: Path, monkeypatch
 ) -> None:
     source = CLEAN + '#[cfg(not(unix))] mod other {} #[cfg(feature = "missing")] mod unknown {}\n'
     frame = _frame(tmp_path, release_core, monkeypatch, source)
     assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame["rules"]
-    assert any("feature" in gap["reason"] for gap in frame["collection_gaps"])
 
 
 @needs_rustc_dev

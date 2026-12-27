@@ -213,9 +213,9 @@ def test_a_derived_formatter_over_a_concrete_field_has_no_window(
 @pytest.mark.parametrize("extra", ["", LITERAL], ids=["derived", "literal-custom"])
 def test_a_concrete_formatter_has_no_window(tmp_path, release_core, monkeypatch, extra):
     root = _fixture(tmp_path, release_core, monkeypatch, extra)
-    # AD-3426: without the permission to build the compiler facts are absent: UNKNOWN.
-    held = validate(root, allow_build=False)["frame"]
-    assert statuses({"frame": held})[RULE["id"]] == "UNKNOWN"
+    # Without a build, the direct rule decides from the written code: the caller writes no path.
+    written = validate(root, allow_build=False)["frame"]
+    assert statuses({"frame": written})[RULE["id"]] == "PASS"
     frame = validate(root)["frame"]
     assert statuses({"frame": frame})[RULE["id"]] == "PASS", frame["explained"]
     assert _windows(frame) == []

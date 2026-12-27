@@ -171,18 +171,24 @@ UNPLACED = {
     "a call inside another macro": "pub fn run() { other::wrap! { m!(); } }\n",
     "a call by a module path": "pub fn run() { macros::m!(); }\n",
 }
-# The body names `b` by a path from the crate name: it needs `extern crate self as app`.
-ABSOLUTE_BODY = "extern crate self as app;\nmacro_rules! m { () => { ::app::b::make() }; }\n"
+# The body names `b` by a path from the crate name: the root needs `extern crate self as app`.
+ABSOLUTE_BODY = "macro_rules! m { () => { ::app::b::make() }; }\n"
 
 
 def _expansion(
-    tmp_path: Path, binary: Path, capsys: pytest.CaptureFixture[str], files: dict[str, str], *rules
+    tmp_path: Path,
+    binary: Path,
+    capsys: pytest.CaptureFixture[str],
+    files: dict[str, str],
+    *rules,
+    allow_build: bool = True,
 ) -> dict[str, object]:
     sources = {"crates/app/src/lib.rs": EXPANSION_LIB, "crates/app/src/macros.rs": EXPANDS}
     sources.update({f"crates/app/src/{name}": text for name, text in files.items()})
     sources.setdefault("crates/app/src/b.rs", "pub fn make() {}\n")
     sources.setdefault("crates/app/src/c.rs", "")
-    return validate(repository(tmp_path, binary, sources, rules=(*CRATE_RULES, *rules)), capsys)
+    root = repository(tmp_path, binary, sources, rules=(*CRATE_RULES, *rules))
+    return validate(root, capsys, allow_build=allow_build)
 
 
 def test_a_module_that_calls_a_macro_uses_the_module_that_its_body_names(
@@ -244,10 +250,14 @@ CALLERS = {**dict.fromkeys(UNPLACED, EXPANDS), "a body with the crate name": ABS
 def test_the_path_of_a_macro_body_belongs_to_the_module_of_the_macro(
     tmp_path: Path, core_binary: Path, capsys: pytest.CaptureFixture[str], body: str, call: str
 ) -> None:
-    """The caller writes no path to `b`: a known limit of AD-4107. The macro module holds it."""
-    files = {"macros.rs": body, "a.rs": call}
+    """Without a build, the caller writes no path to `b`. The macro module holds it (AD-4107)."""
+    files = {
+        "lib.rs": "extern crate self as app;\n" + EXPANSION_LIB,
+        "macros.rs": body,
+        "a.rs": call,
+    }
     rules = (_no_use_of_b("a"), _no_use_of_b("macros"))
-    found = statuses(_expansion(tmp_path, core_binary, capsys, files, *rules))
+    found = statuses(_expansion(tmp_path, core_binary, capsys, files, *rules, allow_build=False))
 
     assert (found["NO-A-TO-B"], found["NO-MACROS-TO-B"]) == ("PASS", "FAIL")
 

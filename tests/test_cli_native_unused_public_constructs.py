@@ -48,8 +48,8 @@ PLANTS = {
     "a macro call that writes an unused item with a literal name": (
         USED + MACRO + "mk!(pub(crate), kept);\nfn call() {\n    kept();\n}\n",
         APP,
-        "FAIL",
-        ["native.base_crate:made"],
+        "UNKNOWN",
+        [],
     ),
     "a macro call that gives the name of a public item": (
         USED + NAMED + "mk!(made);\n",
@@ -60,7 +60,7 @@ PLANTS = {
     "a macro call that gives the visibility pub(crate)": (
         USED + VIS + "mk!(pub(crate));\nfn call() {\n    hidden();\n}\n",
         APP,
-        "PASS",
+        "UNKNOWN",
         [],
     ),
 }
