@@ -12,7 +12,7 @@ from threading import Event
 import pytest
 
 from archkeel.exchange.store_schema import CURRENT_STORE_FORMAT
-from archkeel.explorer.http import server as http
+from archkeel.explorer.http import state as http
 from archkeel.explorer.mcp.session import _ActiveSession, _rescan_call
 from archkeel.explorer.query import startup as explorer_startup
 from archkeel.explorer.snapshot.runs import Run
@@ -23,7 +23,7 @@ def test_rescan_replaces_both_caches_and_refuses_a_stale_page(
     tmp_path: Path, transport: str
 ) -> None:
     old, new = tmp_path / "old.sqlite", tmp_path / "new.sqlite"
-    state = http._ExplorerState(old, tmp_path) if transport == "studio" else _ActiveSession(old)
+    state = http.StudioState(old, tmp_path) if transport == "studio" else _ActiveSession(old)
     first, second = Run(old, 1), Run(new, 2)
     state.set_rescan(lambda: (new, (first, second)), (first,))
     before = state.current(old.stem)
@@ -41,7 +41,7 @@ def test_rescan_swaps_snapshot_and_layer_cache_together(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, native_schema: str
 ) -> None:
     old, new = tmp_path / "old.sqlite", tmp_path / "new.sqlite"
-    state = http._ExplorerState(old, tmp_path)
+    state = http.StudioState(old, tmp_path)
     state.set_rescan(lambda: (new, ()), ())
     old_db = sqlite3.connect(":memory:")
     new_db = sqlite3.connect(":memory:")
@@ -94,7 +94,7 @@ def test_rescan_swaps_snapshot_and_layer_cache_together(
 
 def test_failed_rescan_releases_locks_and_keeps_snapshot(tmp_path: Path) -> None:
     old, new = tmp_path / "old.sqlite", tmp_path / "new.sqlite"
-    state = http._ExplorerState(old, tmp_path)
+    state = http.StudioState(old, tmp_path)
 
     def fail():
         raise OSError("publication failed")
@@ -118,7 +118,7 @@ def test_one_of_two_parallel_rescans_runs_and_the_turn_is_free_afterwards(
 ) -> None:
     old, new = tmp_path / "old.sqlite", tmp_path / "new.sqlite"
     studio = transport == "studio"
-    state = http._ExplorerState(old, tmp_path) if studio else _ActiveSession(old)
+    state = http.StudioState(old, tmp_path) if studio else _ActiveSession(old)
     started, proceed, scans = Event(), Event(), []
 
     def publish():

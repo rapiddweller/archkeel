@@ -20,7 +20,7 @@
       "decided_by": "agent",
       "through": ["process.cancel_on_shutdown"],
       "uses": [
-        {"type": "ProjectRoot", "members": ["of", "path"]}
+        {"type": "ProjectRoot", "members": ["config", "of", "path"]}
       ]
     },
     {
@@ -78,9 +78,9 @@
       ],
       "types": ["CallQuery", "ChangedLines", "DefinitionQuery", "GraphQuery"],
       "uses": [{"type": "ImpactMode", "members": ["BRANCH", "DEPENDENCY", "LOCAL", "MR", "VERSION"]},
-        {"type": "DependencyImpact", "members": ["after_provenance", "before_provenance"]},
+        {"type": "DependencyImpact", "members": ["after_provenance", "before_provenance", "config", "consumer_id", "distribution", "version"]},
         {"type": "FileChange", "members": ["after_path", "after_ranges", "before_path", "before_ranges", "status"]},
-        {"type": "ImpactSnapshot", "members": ["after_root", "before_root", "changes"]},
+        {"type": "ImpactSnapshot", "members": ["after_id", "after_root", "before_id", "before_root", "changes"]},
         {"type": "SourcePath", "members": ["path", "repository"]}
       ]
     }

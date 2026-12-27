@@ -51,7 +51,7 @@
       "types": ["CoreError", "CoreRefused", "EditInput", "ScanOptions"],
       "constants": ["AUTHORIZATION", "INITIAL_REVISION", "INSTALL_COMMAND", "OUTCOME_TABLE"],
       "uses": [
-        {"type": "EditResult", "members": ["as_json"]},
+        {"type": "EditResult", "members": ["applied", "as_json", "revision"]},
         {"type": "ProjectRoot", "members": ["config", "of", "path"]},
         {"type": "RevisionUnavailable", "members": ["issues"]}
       ]
@@ -62,7 +62,7 @@
       "decided_by": "agent",
       "through": ["prepare.check_store_identity", "prepare.prepare_live", "prepare.prepare_target", "prepare.scan_timings"],
       "uses": [
-        {"type": "CurrentStore", "members": ["identity"]},
+        {"type": "CurrentStore", "members": ["checked_at", "identity"]},
         {"type": "TargetRefused", "members": ["issues"]}
       ]
     },

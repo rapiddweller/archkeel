@@ -126,7 +126,7 @@
       "rationale": "Prepare the requested snapshot with the shared publisher; architect approved shell components, December 2026.",
       "decided_by": "agent",
       "through": ["prepare.check_store_identity", "prepare.prepare_live", "prepare.prepare_target"],
-      "uses": [{"type": "CurrentStore", "members": ["identity", "changed_inputs"]},
+      "uses": [{"type": "CurrentStore", "members": ["changed_inputs", "checked_at", "identity"]},
         {"type": "ChangedInputs", "members": ["first_path", "count"]},
         {"type": "TargetRefused", "members": ["issues"]}
       ]

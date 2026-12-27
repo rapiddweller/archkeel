@@ -122,8 +122,9 @@ class _ActiveSession(SnapshotSession):
         config: str | None = None,
         binary: Path | None = None,
         verifies: bool | None = None,
+        reasons: dict[Path, str] | None = None,
     ) -> None:
-        super().__init__(path)
+        super().__init__(path, reasons)
         self.mode = mode
         # A session that opens in Discovery can verify later, after a contract is written.
         live = mode in (_Mode.LIVE_PART, _Mode.LIVE_SYSTEM)
@@ -435,8 +436,10 @@ def _live_session(
     binary = locate_core()
     options = ScanOptions(config_given=config is not None, system=system, discovery=discovery)
     verified = _Mode.LIVE_SYSTEM if system else _Mode.LIVE_PART
+    reasons: dict[Path, str] = {}
     active = _ActiveSession(
         None,
+        reasons=reasons,
         mode=_Mode.DISCOVERY if discovery_reason(project, options) else verified,
         config=project.config,
         binary=binary,
@@ -450,12 +453,12 @@ def _live_session(
             project,
             binary,
             options,
-            active.reasons,
+            reasons,
             lease=later,
             startup=startup,
             collect_compiler_facts=collect,
         )
-        active.mode = _Mode.DISCOVERY if path in active.reasons else verified
+        active.mode = _Mode.DISCOVERY if path in reasons else verified
         return path, identity
 
     def initialize(snapshots: ExitStack) -> None:
