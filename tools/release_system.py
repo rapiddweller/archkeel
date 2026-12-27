@@ -74,6 +74,7 @@ def root_rules(node: Object) -> dict[str, str]:
         row = obj(raw)
         name = text(row["id"])
         require(name not in rules, f"duplicate or reserved rule ID: {name}")
+        require(row.get("effect", "enforce") == "enforce", f"rule {name} does not bind the release")
         rules[name] = text(row["kind"])
     return rules
 
