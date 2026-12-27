@@ -22,10 +22,8 @@
 use std::collections::{BTreeSet, HashSet};
 
 use archkeel_contract::{ExternalDependencyScope, Rule, SourceRule};
-use archkeel_facts::language::Ecosystem;
-use archkeel_model::{
-    in_scope, Cause, Import, Library, Model, NameUse, Reason, Resolved, UnnamedEcosystem,
-};
+use archkeel_facts::language::{Library, NameUse, UnnamedEcosystem};
+use archkeel_model::{in_scope, Cause, Import, Model, Reason, Resolved};
 
 use crate::observable::{Open, Relation, Target};
 use crate::selection::{unused_by_module, UnusedAllowance};
@@ -36,9 +34,9 @@ use crate::violation::{Check, Violation};
 struct Named<'a> {
     dependency: &'a str,
     /// The ecosystem that the rule names. Only a library of exactly this ecosystem matches.
-    named: Option<Ecosystem>,
+    named: Option<Library>,
     /// Empty when no source module has a language: then any ecosystem can be meant.
-    sources: Vec<Ecosystem>,
+    sources: Vec<Library>,
     /// One use in each ecosystem that uses this name: an import, or an unresolved import of it.
     seen: Vec<Seen<'a>>,
     /// The imports that name the dependency, in any ecosystem: read once for the rule.
@@ -50,12 +48,12 @@ struct Named<'a> {
 /// The first use of a name in one package ecosystem: the ecosystem of its library (a standard
 /// library shows as such), the importing module and the evidence of the import.
 struct Seen<'a> {
-    ecosystem: Ecosystem,
+    ecosystem: Library,
     module: &'a str,
     evidence: Option<&'a str>,
 }
 
-fn add(ecosystems: &mut Vec<Ecosystem>, found: Option<Ecosystem>) {
+fn add(ecosystems: &mut Vec<Library>, found: Option<Library>) {
     if let Some(ecosystem) = found.filter(|found| !ecosystems.contains(found)) {
         ecosystems.push(ecosystem);
     }
@@ -63,13 +61,13 @@ fn add(ecosystems: &mut Vec<Ecosystem>, found: Option<Ecosystem>) {
 
 fn add_seen<'a>(
     seen: &mut Vec<Seen<'a>>,
-    found: Option<Ecosystem>,
+    found: Option<Library>,
     module: &'a str,
     evidence: Option<&'a str>,
 ) {
     if let Some(ecosystem) = found.filter(|found| {
         seen.iter()
-            .all(|one| one.ecosystem.family() != found.family())
+            .all(|one| one.ecosystem.registry() != found.registry())
     }) {
         seen.push(Seen {
             ecosystem,
@@ -94,7 +92,7 @@ impl<'a> Named<'a> {
         let dependency = rule.dependency().as_text();
         let mut sources = Vec::new();
         for (_, module) in graph.module_rows().filter(|(_, m)| source(m.name())) {
-            add(&mut sources, graph.ecosystem_of(module.name()));
+            add(&mut sources, graph.registry_of(module.name()));
         }
         let mut seen = Vec::new();
         let (mut candidates, mut possible) = (Vec::new(), Vec::new());
@@ -117,7 +115,7 @@ impl<'a> Named<'a> {
                 || family_of(model, import).is_none_or(|family| !typed.contains(&family))
         });
         for import in &candidates {
-            let ecosystem = library_of(model, import).map(|library| library.ecosystem());
+            let ecosystem = library_of(model, import);
             let evidence = import.evidence().first().map(String::as_str);
             add_seen(&mut seen, ecosystem, import.source_module(), evidence);
         }
@@ -125,13 +123,13 @@ impl<'a> Named<'a> {
         for unresolved in graph.unresolved_imports() {
             if root_of(&unresolved.target) == dependency {
                 let evidence = unresolved.evidence.first().map(String::as_str);
-                let family = graph.ecosystem_of(&unresolved.source);
+                let family = graph.registry_of(&unresolved.source);
                 add_seen(&mut seen, family, &unresolved.source, evidence);
             }
         }
         Self {
             dependency,
-            named: *rule.ecosystem(),
+            named: rule.library(),
             sources,
             seen,
             candidates,
@@ -145,27 +143,28 @@ impl<'a> Named<'a> {
     /// no ecosystem, so only the uses can make the name ambiguous. An ambiguous rule (owner
     /// condition (b)): never PASS; FAIL when one reading has a violation; UNKNOWN when none has.
     fn definite(&self) -> bool {
-        let sourced = |family: Ecosystem| self.sources.iter().any(|s| s.family() == family);
         self.named.is_some()
             || match self.seen.as_slice() {
                 [] => self.sources.len() <= 1,
-                [one] => self.sources.len() <= 1 || sourced(one.ecosystem.family()),
+                [one] => {
+                    self.sources.len() <= 1 || self.sources.contains(&one.ecosystem.registry())
+                }
                 _ => false,
             }
     }
 
     /// True when the rule can read a library of the package ecosystem `family`.
-    fn reads(&self, family: Ecosystem) -> bool {
+    fn reads(&self, family: Library) -> bool {
         match self.named {
-            Some(named) => named.family() == family,
+            Some(named) => named.registry() == family,
             None => self.sources.is_empty() || self.sources.contains(&family),
         }
     }
 
     fn admits(&self, library: &Library) -> bool {
         match self.named {
-            Some(named) => library.ecosystem() == named,
-            None => self.reads(library.ecosystem().family()),
+            Some(named) => *library == named,
+            None => self.reads(library.registry()),
         }
     }
 
@@ -199,14 +198,17 @@ impl<'a> Named<'a> {
     fn may_name(&self, model: &Model, import: &Import) -> bool {
         relation(import, self.dependency) == Relation::Inside
             && library_of(model, import).is_some_and(|library| {
-                let family = library.ecosystem().family();
+                let family = library.registry();
                 self.admits(&library)
-                    || self.seen.iter().any(|one| one.ecosystem.family() == family)
+                    || self
+                        .seen
+                        .iter()
+                        .any(|one| one.ecosystem.registry() == family)
             })
     }
 
     /// The ecosystems of the uses of an open name: a finding of this rule is in one of them.
-    fn readings(&self) -> Vec<Ecosystem> {
+    fn readings(&self) -> Vec<Library> {
         if self.definite() {
             return Vec::new();
         }
@@ -276,8 +278,8 @@ fn library_of(model: &Model, import: &Import) -> Option<Library> {
 }
 
 /// The package ecosystem of the library that the import names.
-fn family_of(model: &Model, import: &Import) -> Option<Ecosystem> {
-    library_of(model, import).map(|library| library.ecosystem().family())
+fn family_of(model: &Model, import: &Import) -> Option<Library> {
+    library_of(model, import).map(Library::registry)
 }
 
 fn named_by<'m>(model: &Model, named: &Named<'m>) -> Vec<&'m Import> {
@@ -295,10 +297,10 @@ pub(crate) fn dependency_named(
     let graph = model.graph();
     // A named ecosystem that no module can import is no typo of the name: the rule has no subject.
     if let Some(ecosystem) = named.named {
-        let family = Some(ecosystem.family());
+        let family = Some(ecosystem.registry());
         if !graph
             .module_rows()
-            .any(|(_, m)| graph.ecosystem_of(m.name()) == family)
+            .any(|(_, m)| graph.registry_of(m.name()) == family)
         {
             return Err(
                 Cause::Receipt("no module can import a library of the named ecosystem").into(),
@@ -307,7 +309,7 @@ pub(crate) fn dependency_named(
     }
     if !(named.candidates.iter()).any(|import| named.names(model, import)) {
         // Only another ecosystem uses the name: the hold names the field that makes the rule exact.
-        let elsewhere = (named.seen.iter()).any(|one| !named.reads(one.ecosystem.family()));
+        let elsewhere = (named.seen.iter()).any(|one| !named.reads(one.ecosystem.registry()));
         if named.named.is_none() && elsewhere {
             return Err(named.unnamed(model));
         }

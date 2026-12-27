@@ -46,11 +46,11 @@ fn public_rows(
     owners: Owners,
 ) {
     match (owners, model) {
-        (Owners::Declared, _) => rows.add(hygiene_refs::public(contract.components())),
+        (Owners::Declared, _) => rows.add(hygiene_refs::public(contract.components(), model)),
         (Owners::Model, Some(model)) => {
             let modeled: Vec<archkeel_contract::Component> =
                 model.component_rows().cloned().collect();
-            rows.add(hygiene_refs::public(&modeled));
+            rows.add(hygiene_refs::public(&modeled, Some(model)));
         }
         (Owners::Model, _) => rows.unread.push((
             "reference",

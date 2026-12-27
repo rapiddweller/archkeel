@@ -7,7 +7,7 @@ server. It holds the method only. Every number, date and measured commit is in t
 
 ## What a session measures
 
-A session starts `archkeel-mcp --root <project>` (the default start) over stdio. It asks two
+A session starts `archkeel mcp --root <project>` (the default start) over stdio. It asks two
 questions, then reads the stage times once from `session_info` `scan_timings` (issues #3039 and
 #3043). The times of the questions are end to end: seconds from the start of the server process
 to the answer. The bench takes no other time of its own.
@@ -22,7 +22,7 @@ written calls, target not checked, while the Code index builds (AD-4479). A miss
 ```mermaid
 sequenceDiagram
     participant B as make bench
-    participant S as archkeel-mcp
+    participant S as archkeel mcp
     B->>S: initialize
     Note right of B: Initialize
     loop while the answer is "Snapshot pending" (every 0.2 s)
@@ -65,7 +65,7 @@ parameter starts a new history.
 
 | Parameter | Value |
 |---|---|
-| Wheel | the release wheel of one commit, installed alone with `archkeel[mcp]` and Python 3.13 |
+| Wheel | the release wheel of one commit, installed alone with `archkeel` and Python 3.13 |
 | Projects | ArchKeel, httpx, fd and immer, each at a pinned commit (`PROJECTS` in `tools/bench/run.py`) |
 | Names | `locate_core`, `primitive_value_to_str`, `merge_exitcodes`, `getPlugin` |
 | Modes | cold (empty cache), then warm (the cache of the cold session) |

@@ -66,19 +66,19 @@ PYREFLY_WHEELS = {
 # The minimum macOS of a binary is the default deployment target of Rust for its architecture.
 MACOS = {"x86_64": "10.12", "arm64": "11.0"}
 LINUX = re.compile(r"(manylinux_\d+_\d+_(?:x86_64|aarch64)|musllinux_\d+_\d+_x86_64)")
-SUPPORTED = "macOS x86_64 and arm64, manylinux x86_64 and aarch64, musllinux x86_64, win_amd64"
+SUPPORTED = "macOS x86_64 and arm64, manylinux x86_64 and aarch64, and musllinux x86_64"
 NO_CORE = (
     f"A wheel of archkeel must carry the core binary {BINARY}, and this build has none. "
     "Install the prebuilt wheel instead: "
     "`uv tool install --no-build-package archkeel "
     "--find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build "
-    "'archkeel[mcp]>=5.0.0.dev0'`. "
+    "'archkeel>=5.0.0.dev0'`. "
     "To build a wheel in a source checkout, run `make build` there. "
     f"On a supported host, set {REQUEST} to the absolute path of a prebuilt core "
     f"with {NOTICES} next to it. "
     f"Platform wheels exist for {SUPPORTED}."
 )
-
+NO_WINDOWS = "ArchKeel 5.0 has no Windows build. Use WSL, or install `archkeel==4.0.1`."
 
 ASSETS = Path("src/archkeel/cli/assets")
 # A file that only a finished `npm ci` leaves: an interrupted install leaves `node_modules` alone.
@@ -476,6 +476,8 @@ def get_build_hook() -> type:
             if version != "editable":
                 request = os.environ.get(REQUEST, "")
                 try:
+                    if sys.platform == "win32":  # The Windows code stays for 5.1.
+                        raise ValueError(NO_WINDOWS)
                     if request:
                         ensure_studio_assets(Path(self.root))
                     bundle(Path(self.root), self.metadata.version, request, build_data)

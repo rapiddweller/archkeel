@@ -8,7 +8,8 @@
 
 use std::collections::BTreeMap;
 
-use archkeel_facts::data::{GapEffect, RuntimeSiteKind};
+use archkeel_contract::window_patterns::WindowKind;
+use archkeel_facts::data::GapEffect;
 use archkeel_facts::envelope::{Coverage, Facts};
 use archkeel_facts::ids::ModuleName;
 use archkeel_facts::indirect_calls::{IndirectCalls, IndirectSite};
@@ -36,6 +37,10 @@ pub struct CoverageGap {
     /// The gap leaves the whole scope unknown, so it holds each rule: no contract can drop it,
     /// and it states no effect (AD-564).
     pub whole: bool,
+    /// A collector observed a call whose target is chosen at run time.
+    pub dispatch: bool,
+    /// The effect is limited to a read of a global name.
+    pub global_read: bool,
     /// The gap can hide a runtime window.
     pub window_inventory_incomplete: bool,
     /// Evidence IDs of the recorded sites, in collector order.
@@ -62,6 +67,10 @@ pub(crate) fn coverage_gaps(
                 source: data.source_module.as_ref().map(|m| m.as_str().to_owned()),
                 module: data.module.as_ref().map(|m| m.as_str().to_owned()),
                 whole: *class == Class::Whole,
+                dispatch: matches!(gap.payload(), GapFact::CollectionGap(_)) && data.dispatch,
+                global_read: *class == Class::Effect
+                    && data.runtime_hazard
+                    && matches!(data.effect, Some(GapEffect::GlobalRead)),
                 window_inventory_incomplete: data.window_inventory_incomplete,
                 evidence: gap
                     .evidence_ids
@@ -90,7 +99,7 @@ pub struct Window {
     pub line: Option<i64>,
     /// The contract window kind stated by the collector.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub window_kind: Option<RuntimeSiteKind>,
+    pub window_kind: Option<WindowKind>,
     /// The linked collector identified an unproved receiver write.
     #[serde(skip)]
     pub own_state_write: bool,
@@ -202,7 +211,7 @@ pub(crate) fn windows(
                 id: window.id.clone(),
             };
             if let Some((kind, site)) = data.runtime_site_kind.zip(data.runtime_site.as_ref()) {
-                window.window_kind = Some(kind);
+                window.window_kind = Some(kind.into());
                 window.runtime_site = Some(site.clone());
             }
         }
@@ -216,8 +225,7 @@ pub(crate) fn windows(
 /// One typed window for each workspace indirect call site of the build receipt. The key is the caller
 /// module and the full span for reporting.
 fn indirect_windows(inventory: &IndirectCalls) -> impl Iterator<Item = (String, Window)> + '_ {
-    let kind = RuntimeSiteKind::RustDispatch;
-    inventory.sites.iter().filter_map(move |call| {
+    inventory.sites.iter().filter_map(|call| {
         let site = &call.site;
         let id = indirect_window_id(site)?;
         let kinds: Vec<_> = call.kinds.iter().map(|kind| format!("{kind:?}")).collect();
@@ -225,9 +233,9 @@ fn indirect_windows(inventory: &IndirectCalls) -> impl Iterator<Item = (String, 
             .kinds
             .contains(&archkeel_facts::indirect_calls::IndirectKind::CallbackHandover)
         {
-            "Rust hands over a callback whose target is unknown"
+            "The caller hands over a callback whose target is unknown"
         } else {
-            "A Rust call chooses its callee at run time"
+            "A call chooses its callee at run time"
         };
         let cause = format!("{effect} ({}) in {}", kinds.join(", "), site.caller);
         let window = Window {
@@ -238,7 +246,7 @@ fn indirect_windows(inventory: &IndirectCalls) -> impl Iterator<Item = (String, 
             evidence: Vec::new(),
             file: Some(site.file.clone()),
             line: i64::try_from(site.line).ok(),
-            window_kind: Some(kind),
+            window_kind: call.window_kind.map(WindowKind::from),
             own_state_write: false,
             runtime_site: call.runtime_site.clone(),
             origin: WindowOrigin::IndirectCall { site: site.clone() },
@@ -249,7 +257,7 @@ fn indirect_windows(inventory: &IndirectCalls) -> impl Iterator<Item = (String, 
     })
 }
 
-/// Include the outgoing edge effects of verified Rust calls in the runtime window read set.
+/// Include the outgoing edge effects of verified calls in the runtime window read set.
 pub(super) fn effects(facts: &Facts, classes: &[Class]) -> Vec<EffectGap> {
     let mut effects = crate::gap_class::effect_gaps(&facts.coverage, classes);
     if let Some(inventory) = &facts.indirect_calls {
@@ -288,7 +296,7 @@ fn window(gap: &Record<GapFact>, origin: WindowOrigin) -> (String, Window) {
             .collect(),
         file: data.file.clone(),
         line: data.line,
-        window_kind: data.runtime_site_kind,
+        window_kind: data.runtime_site_kind.map(WindowKind::from),
         own_state_write: data.own_state_write,
         runtime_site: data.runtime_site.clone(),
         origin,
@@ -330,9 +338,7 @@ impl WindowDiagnosis {
 
     fn of(gap: &GapFact) -> Self {
         match gap {
-            GapFact::CollectionGap(data)
-                if data.runtime_site_kind == Some(RuntimeSiteKind::RustDispatch) =>
-            {
+            GapFact::CollectionGap(data) if data.dispatch && data.runtime_hazard => {
                 Self::RuntimeSelection
             }
             GapFact::SourceResolutionGap(_)

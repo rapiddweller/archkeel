@@ -95,7 +95,37 @@ pub(crate) fn reply_or_refusal(
     let mut reply = ingested.reply().clone();
     let names = crate::evidence_scope_tests::node_names;
     crate::evidence_scope_tests::state_all_names(&mut reply, Some(names));
+    // The four named type imports in H-typescript lose their live evidence on the wire.
+    for section in &mut reply.facts.sections {
+        if let archkeel_facts::Section::Imports(records) = section {
+            for record in records {
+                let import = record.import_mut();
+                import.named_type_import = import.under_type_checking
+                    && matches!(import.symbol.as_deref(), Some("Order" | "OrderRepository"));
+            }
+        }
+    }
     archkeel_admission::ingest_typed(reply)
+}
+
+#[test]
+fn a_resolved_route_without_a_written_type_name_does_not_prove_publication() {
+    let contract = contract(|_| {}).unwrap();
+    let mut reply = reply(|_| {}).unwrap().reply().clone();
+    for section in &mut reply.facts.sections {
+        if let archkeel_facts::Section::Imports(records) = section {
+            for record in records {
+                record.import_mut().named_type_import = false;
+            }
+        }
+    }
+    let admitted = archkeel_admission::ingest_typed(reply).unwrap();
+    let model = derive_model(&contract, &admitted, shop_settings()).unwrap();
+    let outcomes = evaluate(&model, None);
+    assert_eq!(
+        crate::tree_tests::verdict(&outcomes, "REQUIRES"),
+        ("UNKNOWN".to_owned(), Some(Cause::Undecided(3).into()))
+    );
 }
 
 /// Derive a graph with default needs and no trojan horse reach for unit tests.
@@ -457,6 +487,6 @@ pub(crate) fn unrooted_settings() -> Settings {
 }
 
 /// The profile of the frozen reply, read from the reply (the sources name no language).
-pub(crate) fn shop_profile() -> String {
-    reply(|_| {}).map_or_else(String::new, |r| r.reply().facts.profile.as_str().to_owned())
+pub(crate) fn shop_profile() -> Option<archkeel_facts::profile_traits::AnalysisCapabilities> {
+    reply(|_| {}).map(|r| r.analysis_capabilities())
 }

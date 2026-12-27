@@ -17,7 +17,7 @@ This is evidence acquisition ([AD-4406](ad-4406-measure-deeply-govern-structural
 - The shared inventory builds each call record once. A new syntax profile adds no record code.
 - A call is unresolved and has no target. It changes no rule verdict.
 - A call names a published function or method. Any other call belongs to its module.
-- The Kotlin collector removes a prefix operator from the callee (issue #3015).
+- A Kotlin callee holds no prefix operator (issue #3015).
 - Only the code index holds the calls. The calls stream exists only when `code_index` is set. The pass that builds it already sets `code_index` in the
   resolver settings of Python and Rust. Java and Kotlin now take the same value.
   A check and the Discovery Base have no call consumer and do not pay
@@ -116,11 +116,8 @@ definition changes no verdict. `tests/test_cli_java_definitions.py` holds the co
 - A definition without an owner is published only when it stands directly in the file. The grammar can
   read a type as an expression; its members are gaps then. An identifier after a parser error is no name.
 - After a parser error the grammar can lose the header of a class. The members then stand directly in the
-  file and are published without their owner. In `kotlin-compiler-embeddable` 2.5.0 this is 613 of 39,439
-  published definitions, in 227 files with a syntax error. Before this change the number was the same.
-- Some valid Kotlin files give a parser error over most of a class. Its definitions there are not published.
-  kotlinpoet `794a139e` has five such files. They hold 240 of the 1,009 definitions that the parser
-  of the Kotlin compiler finds.
+  file and are published without their owner. [AD-4450](ad-4450-collect-kotlin-syntax.md) gives the number
+  of files with a parser error.
 
 No rule for Kotlin reads a symbol or an import: Admission accepts only file limits.
 `tests/test_cli_kotlin_definitions.py` holds the checks.

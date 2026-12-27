@@ -160,6 +160,7 @@ impl Inventory {
             (path, module),
             text.trim().is_empty(),
             file_id.as_str().to_owned(),
+            archkeel_facts::envelope::Publication::ImportsOnly,
         ));
     }
 

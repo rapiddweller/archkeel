@@ -64,13 +64,15 @@ counter-examples where the change can enable a PASS. Record unrelated findings i
 register. Once a bounded work package is reviewed and integrated, reopen it only for new evidence.
 
 The PR text follows [.github/pull_request_template.md](.github/pull_request_template.md). It starts with "## Explained simply"; a PR without it is not merged.
+Complete the [Language boundary section](.github/pull_request_template.md#language-boundary) for every PR.
+After a correction to the PR text, rerun the failed `PR gate` job ([AD-4556](docs/architecture/decisions/ad-4556-check-the-language-boundary-before-merge.md)).
 
 Integrate an authorized change without waiting for hosted CI. Respect enforced branch protection.
 Integration, architecture acceptance and final release acceptance are separate decisions. The release
 condition below remains unchanged. A PR that deletes a whole feature states the owner's approval.
 
 - Do not update the branch unless the merge-tree shows a real conflict.
-- Full runs on `main` nightly, and by dispatch when useful. A failure on `main` becomes a backlog issue with a priority, except when `main` no longer builds locally: then fix it at once, because no agent can work.
+- Full runs on `main` nightly, and by dispatch when useful. A failure on `main` follows the [issue rule](AGENTS.md#what-to-work-on), except when `main` no longer builds locally: then fix it at once, because no agent can work.
 - Run `python3 tools/ci_daily.py` for the daily line. Targets: CI at most 10 min, queue wait at most 3 min.
 - Revisit these rules when the Rust corpus is complete, or after a second red `main` of more than 1 hour.
 
@@ -118,7 +120,7 @@ includes the UML TypeScript compiler check. It also runs `make self-check`. It r
 and the package check on Linux/Python 3.12.
 Full and Release call the same reusable jobs (`_tests.yml`, `_wheels.yml`) with the same time
 limits (#3024). A release tag runs them before package build and publication. Use `make ci BASE=origin/main` locally for the complete gate.
-Jobs run on pinned images (`ubuntu-24.04`, `ubuntu-24.04-arm`, `windows-2025`, `macos-15`,
+Jobs run on pinned images (`ubuntu-24.04`, `ubuntu-24.04-arm`, `macos-15`,
 `macos-15-intel`). The Linux wheel jobs use manylinux and musllinux images pinned by digest. A move
 to a new image is a deliberate change. The PR needs the local gate; CI and the nightly Release run on `main` check the image after the merge.
 
@@ -143,6 +145,7 @@ Each aggregate uses `${{ !cancelled() }}`. It must report failed checks and stop
 | Full: verify / Tests: `<area>` | same as above | `make full-test AREA="<area>"` |
 | Full: verify / Linux: shell and package on Python 3.12 | same as above | `make shell-compat`, then `make sdist smoke` |
 | Full: wheels / Native wheel: `<target>` (five targets) | same as above | `make native-wheel NATIVE_TAG=<tag>` on the target |
+| Full: Rule test on pinned projects | dispatch only (Release does not run it) | `python3.13 -I tools/bench/rule_test.py <core of the manylinux wheel>` |
 | Full: All Full checks passed | same as above | none: it needs every Full job; a job without a step had no runner, not a failed check |
 | Release: Full, build and draft | nightly (Full only), each version tag | `make sdist plugin-release VERSION=<version>`, then `python3 -m tools.publish_release draft` |
 | Release: publish | the owner publishes the draft release | `python3 -m tools.publish_release fetch`, then `uv publish` of `dist/` |
@@ -180,8 +183,7 @@ after the merge. Name a new test file so that an area pattern matches it.
 `fixtures/matrix.json` states the intent of each run (PASS, FAIL or UNKNOWN) and the issue that blocks it when the core
 differs; it holds no observed count. A test fails when the core gives another status than the intent without a named
 blocker (AD-1261). Studio is the one interactive view of a result; the standalone HTML report and its gallery are gone.
-The Windows wheel job builds and checks the wheel. It also runs the disk-root Rust tests and
-`tests/test_cli_windows_root.py` through the release core. It does not run the full shell suite.
+No workflow runs on Windows in 5.0. Windows comes back with 5.1 (#2923).
 
 ## Rust documentation and helpers
 

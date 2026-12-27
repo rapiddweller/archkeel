@@ -4,7 +4,7 @@ For a gate that moves from 4.0.1 to 5.0, see [the migration guide](migration-4-t
 
 ## State of `main`
 
-This page describes the development checkout. Studio and its optional MCP server are
+This page describes the development checkout. Studio and the MCP server are
 available from this checkout. The build on `main` does not expose them.
 
 The Rust core `archkeel-core` is the only decision path (AD-432, issue #880).
@@ -16,7 +16,7 @@ The Python engine is deleted. The shell reads the arguments, starts the core and
 | `skill install claude\|codex` | Served by the shell. It writes the skill file. |
 | `init` | Drafts a configuration and Contract from the folder layout without running Verification or replacing files. See [onboarding](onboarding.md). |
 | `studio` | Opens the [local Explorer](explorer.md). `explore` is an alias. Without a Contract, Studio opens Discovery. With a Contract, it verifies; if the core finds no single project, it opens Discovery and shows the reason. A rescan chooses the mode again. The core uses the scan configuration or detects one unambiguous project from its manifests. Use `--discovery` to inspect source without a verdict even when a Contract exists. |
-| `archkeel-mcp` | Start the [MCP stdio server](explorer.md) on a pinned snapshot. Requires the `mcp` extra. |
+| `mcp` | Starts the [MCP stdio server](explorer.md#connect-an-agent) for `--root PATH`. |
 
 The core supports Rust, TypeScript, Python and Dart. See [known limits](known-limits.md)
 for the evidence each collector can provide.
@@ -288,7 +288,7 @@ else `src/engine/target/release/archkeel-core` of the checkout that holds the pa
 An installed package has no checkout and uses only `archkeel/_native`.
 The digest finds a damaged or wrong file. It does not stop a party that can write both files,
 and the binary can change between the check and its start.
-It never reads the scanned project, the current directory or `PATH`. Install the prebuilt wheel with `uv tool install --no-build-package archkeel --find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build 'archkeel[mcp]>=5.0.0.dev0'`. In a source checkout, build the core with `make core`.
+It never reads the scanned project, the current directory or `PATH`. Install the prebuilt wheel with `uv tool install --no-build-package archkeel --find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build 'archkeel>=5.0.0.dev0'`. In a source checkout, build the core with `make core`.
 A platform wheel carries the core and its digest in `archkeel/_native` (AD-436). No release carries it yet.
 A package without the core refuses with `core_binary_not_found`.
 The scan reads Git through the fixed system executable, not PATH. Missing Git is a named refusal.

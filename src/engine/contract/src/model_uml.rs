@@ -344,6 +344,19 @@ record!(
     }
 );
 
+impl Entity {
+    /// Opaque part of the key for definitions in different source domains.
+    pub fn domain(&self) -> impl Ord + '_ {
+        self.language.as_str()
+    }
+
+    /// An unknown domain never matches a registered producer.
+    pub fn in_domain(&self, observed: &impl PartialEq<archkeel_facts::language::Language>) -> bool {
+        archkeel_facts::language::Language::parse(&self.language)
+            .is_some_and(|language| observed == &language)
+    }
+}
+
 record!(
     pub(crate),
     /// One relationship of the Target.

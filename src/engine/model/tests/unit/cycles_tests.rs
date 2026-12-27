@@ -200,5 +200,5 @@ fn a_module_cycle_backs_only_a_package_cycle_of_its_own_packages() {
 
 /// The settings of the namespace `shop`.
 fn shop() -> crate::settings::Settings {
-    crate::settings::Settings::new("shop".to_owned(), String::new(), Vec::new())
+    crate::settings::Settings::new("shop".to_owned(), None, Vec::new())
 }

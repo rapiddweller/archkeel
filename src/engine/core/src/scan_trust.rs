@@ -42,13 +42,21 @@ pub(crate) fn stage_one_shell_trust(namespace: String, reply: Option<&Ingested>)
 
 fn no_reply(namespace: String) -> Trust {
     Trust {
-        settings: Settings::new(namespace, String::new(), Vec::new()),
+        settings: Settings::new(namespace, None, Vec::new()),
         gap: None,
     }
 }
 
+pub(super) fn requested_profile(
+    reply: &Ingested,
+    collector: &str,
+) -> Option<archkeel_facts::profile_traits::AnalysisCapabilities> {
+    (reply.facts().profile.as_str() == collector).then(|| reply.analysis_capabilities())
+}
+
 fn collector_trust(namespace: String, reply: &Ingested, collector: &str) -> Trust {
     let facts = reply.facts();
+    let profile = requested_profile(reply, collector);
     let key = &facts.validation.standard_library;
     let Some(standard_library) = archkeel_admission::standard_library_at(key) else {
         let names = archkeel_admission::standard_library_everywhere(key)
@@ -56,14 +64,14 @@ fn collector_trust(namespace: String, reply: &Ingested, collector: &str) -> Trus
             .map(str::to_owned)
             .collect();
         return Trust {
-            settings: Settings::new(namespace, collector.to_owned(), names),
+            settings: Settings::new(namespace, profile, names),
             gap: Some("the target has no standard library table".to_owned()),
         };
     };
     let standard_library = standard_library.into_iter().map(str::to_owned).collect();
-    let settings = Settings::new(namespace, collector.to_owned(), standard_library);
+    let settings = Settings::new(namespace, profile, standard_library);
     let adapter = &facts.adapter;
-    if facts.profile.as_str() == collector
+    if profile.is_some()
         && adapter.name == collector
         && library_family(key) == adapter.name
         && adapter.code_digest == CODE_DIGEST

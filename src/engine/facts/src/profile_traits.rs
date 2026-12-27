@@ -6,51 +6,18 @@
 //! way it drops a pair gap, the marks of an import target, and the facts of its language.
 
 use crate::envelope::Profile;
-use crate::language::{ImportEvidence, Language};
-
-/// How the modules of a profile lie in the scan roots (`ir/profiles.py`
-/// `project_import_closure` and `source_suffix`, `ir/coverage.py` `_package_paths`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Layout {
-    /// The collector proves the import closure of the project, and the directory of a package
-    /// is the parent directory of a file of a direct module (the parent rule).
-    ProjectFiles,
-    /// The linked scan inventoried direct imports under its file roots, without closure.
-    DirectImports,
-    /// The reference engine maps the files of the profile by another rule, or proves no closure.
-    Other,
-}
-
-/// What the host does with a gap between two modules that the contract allows
-/// (`check/pair_gaps.py:66` `drop_allowed_pair_gaps`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PairGapDrop {
-    /// The host drops such a gap before the evaluation.
-    Allowed,
-    /// The host keeps every pair gap.
-    Never,
-}
-
-/// How the rules read the target of an import (`evaluate.py` `evaluate_source`, AD-372, AD-450).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TargetMarks {
-    /// An external package target matches a dependency by its package, and a builtin target is
-    /// no dependency.
-    Typed,
-    /// Each resolved target matches a dependency by the scope of its target module, as the
-    /// reference engine reads a Python import.
-    ByModule,
-}
+use crate::language::{Ecosystem, ImportEvidence, Language, Library};
+pub use crate::language::{Layout, PairGapDrop, TargetMarks};
 
 /// Analysis capabilities of a validated reply.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct AnalysisCapabilities {
     /// The layout of modules under the scan roots.
     pub layout: Layout,
     /// Whether the collector supplies a closed local package map.
     pub cycle_scope: bool,
     /// The language of the measured declarations.
-    pub language: Language,
+    language: Language,
     /// Whether types and values have separate namespaces.
     pub namespaces: bool,
     /// Whether symbol evidence supports comparison of declared entities (AD-512).
@@ -87,7 +54,87 @@ pub struct AnalysisCapabilities {
     pub static_facade_reexports: bool,
 }
 
+impl PartialEq<Language> for AnalysisCapabilities {
+    fn eq(&self, domain: &Language) -> bool {
+        self.language == *domain
+    }
+}
+
+impl std::fmt::Debug for AnalysisCapabilities {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.debug_struct("AnalysisCapabilities")
+            .finish_non_exhaustive()
+    }
+}
+
+impl AnalysisCapabilities {
+    /// Inventory and coverage can differ between scans of the same profile.
+    pub fn same_profile(&self, other: &Self) -> bool {
+        self.language == other.language
+    }
+
+    /// Only a repository-relative identity can exclude a directory outside the scan roots.
+    pub fn module_for_path(&self, namespace: &str, path: &str) -> Option<String> {
+        if self.language.repository_paths() {
+            crate::identity::module_identity(namespace, path).ok()
+        } else {
+            None
+        }
+    }
+
+    /// The reason for an unmeasured signature.
+    pub fn signature_gap(&self) -> String {
+        format!(
+            "{} signature text not compared",
+            self.language.display_name()
+        )
+    }
+
+    /// The reason for an unchecked member read.
+    pub fn member_gap(&self, missing: &str) -> String {
+        format!("the member reads of the {} code were not checked: {missing}; review these reads by hand", self.language.display_name())
+    }
+
+    /// The reason that no symbol table exists.
+    pub fn symbol_gap(&self) -> &'static str {
+        self.language.symbol_gap()
+    }
+
+    /// The reason that the symbol table has no member reads.
+    pub fn read_gap(&self) -> &'static str {
+        self.language.read_gap()
+    }
+
+    /// The reason that no symbol sites exist.
+    pub fn site_gap(&self) -> String {
+        format!(
+            "the {} collector states no symbol sites",
+            self.language.as_str()
+        )
+    }
+
+    /// The stable identity used in UML references and diagnostics.
+    pub fn language_name(&self) -> &'static str {
+        self.language.as_str()
+    }
+
+    /// The registry or standard library that names a dependency of this profile.
+    pub fn library(&self, standard: bool) -> Library {
+        if standard {
+            Ecosystem::Standard(self.language)
+        } else {
+            Ecosystem::of(self.language)
+        }
+        .library()
+    }
+}
+
 impl crate::envelope::Facts {
+    /// Only the registered adapter can claim the trust of its profile.
+    pub fn own_adapter(&self) -> bool {
+        self.adapter.name == self.profile.as_str()
+    }
+
     /// Only a linked inventory with both sections can establish empty direct import evidence.
     pub fn analysis_capabilities(&self) -> AnalysisCapabilities {
         let mut analysis = self.profile.analysis_capabilities();
@@ -109,7 +156,8 @@ impl crate::envelope::Facts {
 }
 
 impl Profile {
-    fn analysis_capabilities(self) -> AnalysisCapabilities {
+    /// The registered capabilities before accounting for scan coverage.
+    pub fn analysis_capabilities(self) -> AnalysisCapabilities {
         let language = self.language();
         let public_symbols = language.public_symbols();
         AnalysisCapabilities {
@@ -132,28 +180,6 @@ impl Profile {
             pair_gap_drop: self.pair_gap_drop(),
             target_marks: self.target_marks(),
             static_facade_reexports: self == Self::Rust,
-        }
-    }
-
-    /// How the rules read the import targets of this profile.
-    pub fn target_marks(self) -> TargetMarks {
-        match self {
-            Profile::TypeScript | Profile::Rust => TargetMarks::Typed,
-            Profile::Python | Profile::Dart | Profile::Java | Profile::Kotlin => {
-                TargetMarks::ByModule
-            }
-        }
-    }
-
-    /// What the host does with an allowed pair gap of this profile.
-    pub fn pair_gap_drop(self) -> PairGapDrop {
-        match self {
-            Profile::Rust => PairGapDrop::Allowed,
-            Profile::TypeScript
-            | Profile::Python
-            | Profile::Dart
-            | Profile::Java
-            | Profile::Kotlin => PairGapDrop::Never,
         }
     }
 
@@ -201,13 +227,6 @@ impl Profile {
     }
 }
 
-impl Language {
-    /// The layout available for structural proof. Python reports a gap when the
-    /// path differs from the module (AD-450). Dart adds the namespace (AD-468).
-    pub fn layout(self) -> Layout {
-        match self {
-            Self::TypeScript | Self::Rust | Self::Python | Self::Dart => Layout::ProjectFiles,
-            Self::Java | Self::Kotlin => Layout::Other,
-        }
-    }
-}
+#[cfg(test)]
+#[path = "../tests/unit/profile_traits_tests.rs"]
+mod tests;

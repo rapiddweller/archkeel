@@ -1,6 +1,6 @@
 {
   "schema_version": "1.2.0",
-  "title": "archkeel-mcp — Answer a client’s map request",
+  "title": "archkeel mcp — Answer a client’s map request",
   "snapshot": {
     "source_digest": "3e0128bf8fa92b4306d87e144737ed1f5fa64c35bb6be3bee881eee03d57f883",
     "contract_digest": "fcfcf956f613dbd4c6a0957d30b6bb6f060a32679e0370de2a6be56a6acc9598"
@@ -13,7 +13,7 @@
   ],
   "story": {
     "id": "query-studio-over-mcp",
-    "title": "archkeel-mcp — Answer a client’s map request",
+    "title": "archkeel mcp — Answer a client’s map request",
     "chapters": [
       {
         "id": "bind",
@@ -32,8 +32,8 @@
   "steps": [
     {
       "node": "archkeel.explorer.mcp.server.main",
-      "title": "Start archkeel-mcp",
-      "note": "The client launches archkeel-mcp with the repository root and snapshot path printed by Studio.",
+      "title": "Start archkeel mcp",
+      "note": "The client launches archkeel mcp with the repository root and snapshot path printed by Studio.",
       "chapter": "bind"
     },
     {

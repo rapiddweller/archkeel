@@ -22,7 +22,8 @@ pub enum Need {
     InterfaceBoundary,
     /// The contract has a `signature_conformity` rule: the core reads the signatures of the symbols.
     SignatureConformity,
-    /// The contract has a `complete_requires` rule using `grant.uses` or `opaque` types.
+    /// The contract has a `complete_requires` rule and restricts a member (`grant.uses`, a type of a
+    /// granted signature, an `opaque` type, a projection, a planned item) or requires a use.
     GrantUses,
     /// The contract has a `complete_requires` rule using named constant grants.
     GrantConstants,

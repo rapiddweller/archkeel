@@ -12,7 +12,7 @@ from threading import Barrier
 import pytest
 from corpus_support import commit_tree
 
-from archkeel.cli import core_only
+from archkeel.cli import core_only, main
 from archkeel.cli.commands import Command as CoreCommand
 from archkeel.cli.core_arguments import parse
 from archkeel.exchange.core_binding import ProjectRoot
@@ -324,12 +324,10 @@ def test_studio_and_explore_target_json_report_invoked_command_name(
 def test_mcp_main_passes_archkeel_version_to_fastmcp(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, release_core: Path
 ) -> None:
-    import sys
 
     from mcp_recording import record_server
 
     from archkeel.exchange import core_binary
-    from archkeel.explorer.mcp import server as explorer_mcp
     from archkeel.explorer.publish import prepare
 
     root = tmp_path / "empty"
@@ -342,9 +340,8 @@ def test_mcp_main_passes_archkeel_version_to_fastmcp(
 
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     record_server(monkeypatch, seen=seen)
-    monkeypatch.setattr(sys, "argv", ["archkeel-mcp", "--target", "--root", str(root)])
     monkeypatch.setattr(prepare, "locate_core", lambda: release_core)
-    explorer_mcp.main()
+    main(["mcp", "--target", "--root", str(root)])
     assert seen == {
         "name": "ArchKeel Explorer",
         "version": core_binary.installed_version(),

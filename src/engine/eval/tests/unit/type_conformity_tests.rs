@@ -9,6 +9,7 @@ use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
 use archkeel_facts::nested::{AttributeDeclaration, MemberInventory, VisibilityDetail};
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::sections::Section;
+use archkeel_facts::type_shape::{Family, TypeShape};
 use archkeel_facts::vocab::{Area, ClassKind, EvidenceClass, InventoryStatus};
 use archkeel_facts::{Record, SymbolFact};
 use archkeel_model::{Graph, Model, Need, Needs, Producer, Settings, TrojanHorses};
@@ -52,7 +53,7 @@ pub(super) fn rust_eval(
     let ingested = archkeel_admission::ingest_typed(reply).expect("rust reply ingests");
     let settings = Settings::new(
         "native".to_owned(),
-        Profile::Rust.as_str().to_owned(),
+        Some(Profile::Rust.analysis_capabilities()),
         Vec::new(),
     )
     .with_roots(vec!["crates".to_owned()])
@@ -102,6 +103,30 @@ pub(super) fn header(name: &str, qualified: &str) -> Declared {
     }
 }
 
+fn shape(text: &str) -> TypeShape {
+    let name = match text {
+        "i64" | "i32" | "u64" | "usize" | "int" => "integer",
+        "String" | "str" => "text",
+        "bool" => "bool",
+        "()" => "unit",
+        _ => return TypeShape::Unannotated {},
+    };
+    TypeShape::Primitive {
+        text: text.into(),
+        name: name.into(),
+    }
+}
+
+fn payload(text: &str, name: &str, args: Vec<TypeShape>) -> TypeShape {
+    TypeShape::Collection {
+        text: text.into(),
+        family: Family::Tuple,
+        name: name.into(),
+        args,
+        open_end: false,
+    }
+}
+
 pub(super) fn attr(
     id: &str,
     name: &str,
@@ -110,7 +135,22 @@ pub(super) fn attr(
 ) -> AttributeDeclaration {
     AttributeDeclaration {
         annotation: annotation.map(str::to_owned),
-        shape: None,
+        shape: annotation.and_then(|text| match text {
+            "(u64)" => Some(payload(text, "tuple", vec![shape("u64")])),
+            "(String)" => Some(payload(text, "tuple", vec![shape("String")])),
+            "{ x: i32, y: i32 }" => Some(payload(
+                text,
+                "record",
+                ["x", "y"]
+                    .map(|name| TypeShape::Annotated {
+                        text: name.into(),
+                        inner: Box::new(shape("i32")),
+                    })
+                    .into(),
+            )),
+            "Vec<u8>" => None,
+            _ => Some(shape(text)),
+        }),
         constant: Nullable::Absent,
         decorator_evidence_ids: None,
         decorators: None,
@@ -153,6 +193,13 @@ pub(super) fn class_record(
         },
     ];
     data.attribute_declarations = attrs;
+    if enum_members.is_some() {
+        for field in &mut data.attribute_declarations {
+            if field.annotation.is_none() {
+                field.shape = Some(TypeShape::Nothing {});
+            }
+        }
+    }
     data.enum_members = enum_members;
     Record {
         id: FactId::new(id),

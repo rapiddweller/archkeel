@@ -167,17 +167,20 @@ fn configured_order_controls_overload_precedence() {
             ("z.d.ts", r#"interface Select { (key: string): "z"; }"#),
             (
                 "entry.ts",
-                r#"declare const pick: Select; export function run(){return pick("k");}"#,
+                "declare const pick: Select; export function run(){return pick('k');}\n\
+                 const a: 'a' = run();\nconst z: 'z' = run();",
             ),
         ]);
         let out = observe(Request::new(project.path()));
-        let run = out["declarations"]["symbols"]
+        let errors = out["declarations"]["provider"]["diagnostics"]
             .as_array()
             .unwrap()
             .iter()
-            .find(|r| r["name"] == "run")
-            .unwrap();
-        assert_eq!(run["returns"]["inferred"], format!(r#""{last}""#));
+            .filter(|d| d["code"] == "TS2322")
+            .map(|d| d["at"]["line"].as_u64().unwrap())
+            .collect::<Vec<_>>();
+        // Only the assignment to the other literal must fail.
+        assert_eq!(errors, [if last == "a" { 3 } else { 2 }]);
     }
 }
 
@@ -459,6 +462,30 @@ fn a_nested_function_in_an_unpublished_scope_never_becomes_a_module_declaration(
     }
 }
 
+#[test]
+fn omission_uses_call_positions_and_the_rest_type() {
+    let source = "export function read(this: void, first: number = 1, next: number, last: number = 2, opt?: number, ...more: number[]) {}
+        export function required(...pair: [number, number]) {}";
+    let tree = Tree::new(&[("tsconfig.json", "{}"), ("a.ts", source)]);
+    let out = observe(Request::new(tree.path()));
+    let rows = out["declarations"]["symbols"].as_array().unwrap();
+    let params = |name| &rows.iter().find(|r| r["name"] == name).unwrap()["parameters"];
+    let read = params("read").as_array().unwrap();
+    let omissions: Vec<_> = read.iter().map(|p| p["omittable"].as_bool()).collect();
+    assert_eq!(
+        omissions,
+        [
+            None,
+            Some(false),
+            Some(false),
+            Some(true),
+            Some(true),
+            Some(true)
+        ]
+    );
+    assert_eq!(params("required")[0]["omittable"], false);
+}
+
 /// The collector publishes the written forms that Eval compares as trees, and a form that it
 /// does not represent as a name without a proven binding.
 #[test]
@@ -467,7 +494,7 @@ fn written_types_are_published_as_checked_shapes() {
         export interface Box { items: ReadonlyArray<string>; by: Record<string, number> }\n\
         export const limit: number = 1;\n\
         export function f(a: string[], b: readonly string[], c: [string, number], \
-        d: Map<string, number>, e: void, g: never): Promise<string | null> { return null as never }";
+        d: Map<string, number>, e: void, g: never, h: Set<number>): Promise<string | null> { return null as never }";
     let tree = Tree::new(&[("tsconfig.json", "{}"), ("a.ts", source)]);
     let mut request = Request::new(tree.path());
     request.mode = Mode::Exports;
@@ -483,16 +510,19 @@ fn written_types_are_published_as_checked_shapes() {
         assert_eq!(found["name"], name, "{index}");
         assert_eq!(found["args"].as_array().unwrap().len(), count, "{index}");
     };
-    collection(0, "Array", 1);
-    collection(1, "Array", 1);
-    collection(2, "Tuple", 2);
-    collection(3, "Map", 2);
+    collection(0, "list", 1);
+    collection(1, "list", 1);
+    collection(2, "tuple", 2);
+    collection(3, "map", 2);
+    collection(6, "set", 1);
     assert_eq!(params[4]["shape"]["shape"], "primitive");
-    assert_eq!(params[4]["shape"]["name"], "void");
+    assert_eq!(params[4]["shape"]["name"], "unit");
+    assert_eq!(params[4]["written"], "void");
     assert_eq!(params[5]["shape"]["binding"]["cause"], "unsupported_form");
     let returns = &f["returns"]["shape"];
     assert_eq!(shape(returns), "applied");
     assert_eq!(returns["head"]["binding"]["binding"], "builtin");
-    assert_eq!(returns["head"]["binding"]["target"], "Promise");
-    assert_eq!(row("limit")["shape"]["name"], "number");
+    assert_eq!(returns["head"]["binding"]["target"], "future");
+    assert_eq!(returns["head"]["text"], "Promise");
+    assert_eq!(row("limit")["shape"]["name"], "numeric");
 }

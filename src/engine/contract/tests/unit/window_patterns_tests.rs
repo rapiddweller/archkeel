@@ -2,6 +2,34 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
+#[test]
+fn runtime_labels_preserve_approval_words_and_keep_the_wire_alias_out() {
+    use super::{RuntimeSiteKind, WindowKind};
+    use serde_json::{from_value, json, to_value};
+
+    for word in [
+        "dynamic_import",
+        "python_runtime",
+        "typescript_runtime",
+        "dart_mirror",
+        "dart_isolate",
+        "rust_dispatch",
+        "python_import_system",
+        "python_writer",
+        "typescript_outside_script",
+    ] {
+        let measured = from_value::<RuntimeSiteKind>(json!(word)).unwrap();
+        assert_eq!(to_value(WindowKind::from(measured)).unwrap(), word);
+    }
+    let legacy = json!("type_script_outside_script");
+    let measured = from_value::<RuntimeSiteKind>(legacy.clone()).unwrap();
+    assert_eq!(
+        WindowKind::from(measured),
+        WindowKind::TypescriptOutsideScript
+    );
+    assert!(from_value::<WindowKind>(legacy).is_err());
+}
+
 mod refused_patterns {
     #[test]
     fn legacy_file_approval_is_refused() {

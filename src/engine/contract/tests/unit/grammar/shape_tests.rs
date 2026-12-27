@@ -156,8 +156,43 @@ fn structural_mode_is_an_explicit_root_choice() {
 
 #[test]
 fn ownership_refuses_unsafe_or_repeated_paths() {
-    for paths in [json!(["../errors"]), json!(["/errors"]), json!(["a", "a"])] {
+    for paths in [
+        json!(["src/app/a/../b/service.py"]),
+        json!(["/src/app/a/service.py"]),
+        json!(["src/app/a/./service.py"]),
+        json!(["src/app/a//service.py"]),
+        json!(["./io/clients"]),
+        json!(["io/clients/"]),
+        json!(["a", "a"]),
+    ] {
         refused_child(|v| v["owns"] = paths);
+    }
+}
+
+#[test]
+fn a_child_cannot_own_paths_outside_its_directory() {
+    use crate::policy::TreeError;
+    use crate::testing::{node, tree};
+
+    for path in [
+        "io/service.py",
+        "other/service.py",
+        "io/clients-old",
+        "entry.py",
+    ] {
+        let mut child = node("clients");
+        child["owns"] = json!([path]);
+        let problem = tree(&[("", node("root")), ("io/clients", child)]).expect_err(path);
+        assert_eq!(
+            problem,
+            TreeError::Node {
+                path: "io/clients/.archkeel.json".to_owned(),
+                error: crate::error::invalid(format!(
+                    "SM22 path {path:?} is outside the contract folder \"io/clients\". \
+                     Put the contract into the folder of that code."
+                )),
+            }
+        );
     }
 }
 
@@ -165,16 +200,16 @@ fn ownership_refuses_unsafe_or_repeated_paths() {
 fn ownership_conflicts_fail_before_the_scan() {
     use crate::testing::{node, tree};
     for (a, b) in [
-        ("errors/base.py", "errors/base.py"),
-        ("clients", "clients"),
-        ("clients", "clients/api.py"),
-        ("clients/nested", "clients"),
+        ("clients/nested/api.py", "clients/nested/api.py"),
+        ("clients/nested", "clients/nested"),
+        ("clients", "clients/nested/api.py"),
+        ("clients/nested/api.py", "clients/nested"),
     ] {
         let mut left = node("left");
         left["owns"] = json!([a]);
         let mut right = node("right");
         right["owns"] = json!([b]);
-        let error = tree(&[("", left), ("right", right)])
+        let error = tree(&[("", left), ("clients/nested", right)])
             .expect_err("overlap")
             .to_string();
         assert!(
@@ -200,11 +235,17 @@ fn ownership_respects_segments_and_can_narrow_an_implicit_directory() {
     client["owns"] = json!(["io/client"]);
     let mut clients = node("clients");
     clients["owns"] = json!(["io/clients"]);
-    tree(&[("", client), ("contracts/clients", clients.clone())]).expect("distinct segments");
+    tree(&[("", client), ("io/clients", clients)]).expect("distinct segments and own directory");
+
+    let mut clients = node("clients");
+    clients["owns"] = json!(["io/clients/api.py"]);
+    let mut nested = node("db");
+    nested["owns"] = json!(["io/clients/db/sql.py"]);
     tree(&[
         ("", node("root")),
         ("io", node("io")),
-        ("contracts/clients", clients),
+        ("io/clients", clients),
+        ("io/clients/db", nested),
     ])
     .expect("an explicit claim narrows the implicit io directory");
 }

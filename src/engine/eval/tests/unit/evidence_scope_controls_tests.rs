@@ -163,7 +163,7 @@ fn rust_graph_with_needs(opts: &RustOpts, canonical: &[u8], needs: &Needs) -> Gr
     let rs_ingested = archkeel_admission::ingest_typed(rs_reply).expect("rust reply");
     let rs_settings = Settings::new(
         "native".to_owned(),
-        Profile::Rust.as_str().to_owned(),
+        Some(Profile::Rust.analysis_capabilities()),
         vec![],
     )
     .with_roots(vec!["rs".to_owned()])
@@ -246,7 +246,7 @@ pub(super) fn unused_public_model(
     let py_ingested = archkeel_admission::ingest_typed(py_reply).expect("python reply");
     let py_settings = Settings::new(
         "pyapp".to_owned(),
-        Profile::Python.as_str().to_owned(),
+        Some(Profile::Python.analysis_capabilities()),
         vec![],
     )
     .with_roots(vec!["py".to_owned()])
@@ -366,7 +366,7 @@ fn signature_conformity_scoped_to_python_bindings_ignores_unrelated_rust_gaps() 
     let py_ingested = archkeel_admission::ingest_typed(py_reply).expect("python reply");
     let py_settings = Settings::new(
         "pyapp".to_owned(),
-        Profile::Python.as_str().to_owned(),
+        Some(Profile::Python.analysis_capabilities()),
         vec![],
     )
     .with_roots(vec!["py".to_owned()])
@@ -428,7 +428,7 @@ fn evaluate_mixed_ts_rust_symbol_ports(ts_has_symbol_port: bool) -> Vec<crate::O
     .clone();
     let derive = |reply, ns: &str, profile: Profile, dir: &str| {
         let ingested = archkeel_admission::ingest_typed(reply).expect("reply");
-        let settings = Settings::new(ns.to_owned(), profile.as_str().to_owned(), vec![])
+        let settings = Settings::new(ns.to_owned(), Some(profile.analysis_capabilities()), vec![])
             .with_roots(vec![dir.to_owned()])
             .with_producer(Producer::Trusted)
             .with_contract_source(CONTRACT_PATH, &root_bytes);

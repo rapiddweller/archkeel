@@ -110,7 +110,7 @@ fn a_private_import_names_its_source_target_symbol_and_evidence() {
 /// that use. A definite FAIL keeps its text.
 #[test]
 fn a_finding_of_an_open_rule_names_its_uses_and_the_ecosystem_field() {
-    use archkeel_facts::language::Ecosystem;
+    use archkeel_facts::language::{Ecosystem, Library};
     let cited = || {
         archkeel_eval::cited_testing::cited(
             Some("IMP-1"),
@@ -119,14 +119,14 @@ fn a_finding_of_an_open_rule_names_its_uses_and_the_ecosystem_field() {
             &["EVD-1"],
         )
     };
-    let outside = |readings: Vec<Ecosystem>| Violation::OutsideScope {
+    let outside = |readings: Vec<Library>| Violation::OutsideScope {
         id: "VIO-1".to_owned(),
         rule: "SCOPE".to_owned(),
         dependency: "toml".to_owned(),
         cited: cited(),
         readings,
     };
-    let undeclared = |readings: Vec<Ecosystem>| Violation::Undeclared {
+    let undeclared = |readings: Vec<Library>| Violation::Undeclared {
         id: "VIO-2".to_owned(),
         rule: "R".to_owned(),
         source: "native".to_owned(),
@@ -138,7 +138,7 @@ fn a_finding_of_an_open_rule_names_its_uses_and_the_ecosystem_field() {
     assert_eq!(cause(outside(vec![])), "dependency outside scope");
     assert_eq!(cause(undeclared(vec![])), "undeclared external dependency");
     let way_out = "set the rule field `ecosystem` to make the rule exact";
-    let two = vec![Ecosystem::Cargo, Ecosystem::PyPI];
+    let two = vec![Ecosystem::Cargo.library(), Ecosystem::PyPI.library()];
     assert_eq!(
         cause(outside(two.clone())),
         format!(
@@ -155,12 +155,14 @@ fn a_finding_of_an_open_rule_names_its_uses_and_the_ecosystem_field() {
     );
     // One use outside the ecosystems of two source languages: the text is true and names the use.
     assert_eq!(
-        cause(outside(vec![Ecosystem::Cargo])),
+        cause(outside(vec![Ecosystem::Cargo.library()])),
         format!(
             "dependency outside scope; the rule does not say which library it means \
              (used here: \"cargo\"); {way_out}"
         )
     );
     let python = Ecosystem::Standard(archkeel_facts::language::Language::Python);
-    assert!(cause(undeclared(vec![python])).contains(r#"(used here: {"standard":"python"})"#));
+    assert!(
+        cause(undeclared(vec![python.library()])).contains(r#"(used here: {"standard":"python"})"#)
+    );
 }

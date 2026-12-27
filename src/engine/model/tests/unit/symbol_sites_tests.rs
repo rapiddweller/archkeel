@@ -2,13 +2,14 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-use super::{bases, edge, Site};
+use super::{bases, edge, source, Site};
 use crate::symbol_values::construction;
 use crate::symbols::{Entity, Symbols};
 use archkeel_contract::{EntityKind, RelationshipKind, ResolutionKind};
 use archkeel_facts::data::{CallData, ClassData, Declared};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
 use archkeel_facts::nested::{BaseDeclaration, Construction, VisibilityDetail};
+use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::{Area, ClassKind, InheritanceKind, Status};
 use archkeel_facts::{Record, SymbolFact};
 
@@ -400,4 +401,70 @@ fn a_partial_base_of_a_nested_class_takes_the_base_receipt_of_its_owner() {
         assert!(!table.bases_complete("pkg.Shop.Inner", true));
         assert!(!table.bases_complete("pkg.Shop", true));
     }
+}
+
+/// Python: `def clock()` in `app/tools/__init__.py` has the full name of the file `clock.py`.
+#[test]
+fn code_outside_each_definition_runs_in_its_module() {
+    let table_of = |kind| {
+        let mut table = Symbols::default();
+        table.push(Entity::named(
+            "module:app.clock".to_owned(),
+            EntityKind::Module,
+            "app.clock",
+            Vec::new(),
+        ));
+        known(&mut table, "app.clock", kind);
+        table
+    };
+    let own = Nullable::Value(FactId::new("SYM-app.clock"));
+    for kind in [EntityKind::Function, EntityKind::Class] {
+        for (module, declared, expected) in [
+            ("app.clock", &Nullable::Absent, Some("module:app.clock")),
+            ("app", &own, Some("SYM-app.clock")),
+            // The record names another module, so the scope can be the definition: no guess.
+            ("app", &Nullable::Absent, None),
+        ] {
+            let mut table = table_of(kind);
+            let module_name = ModuleName::new(module.to_owned());
+            let written = (Some(&module_name), "app.clock");
+            let found = source(&mut table, "SITE", written, declared);
+            assert_eq!(found.as_deref(), expected, "{module}");
+            assert_eq!(table.broken.is_none(), expected.is_some(), "{module}");
+        }
+    }
+}
+
+#[test]
+fn two_definitions_with_one_id_in_one_file_are_refused() {
+    let mut table = Symbols::default();
+    known(&mut table, "app.clock", EntityKind::Function);
+    known(&mut table, "app.clock", EntityKind::Function);
+    assert_eq!(
+        table.broken.as_deref(),
+        Some("duplicate symbol id: SYM-app.clock")
+    );
+}
+
+#[test]
+fn a_call_target_is_the_function_and_not_the_module_with_its_name() {
+    let name = "app.page.clock".to_owned();
+    let mut table = Symbols::default();
+    let module = known(&mut table, &name, EntityKind::Module);
+    let mut function = Entity::named("first".into(), EntityKind::Function, &name, Vec::new());
+    function.defined = true;
+    table.push(function);
+    assert!(resolved_call(
+        &mut table,
+        std::slice::from_ref(&name),
+        1,
+        false
+    ));
+    assert_eq!(table.edges[0].target.as_deref(), Some("first"));
+    assert_ne!(table.edges[0].target, Some(module));
+
+    let second = Entity::named("second".into(), EntityKind::Function, &name, Vec::new());
+    table.push(second);
+    assert!(!resolved_call(&mut table, &[name], 1, false));
+    assert!(table.edges[1].target.is_none());
 }

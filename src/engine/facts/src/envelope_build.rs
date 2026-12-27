@@ -31,12 +31,18 @@ impl Target {
 
 impl FileFact {
     /// The file fact of a module: the id and the package come from the module identity.
-    pub fn of((rel_path, module): (&str, &str), blank: bool, evidence_id: String) -> Self {
+    pub fn of(
+        (rel_path, module): (&str, &str),
+        blank: bool,
+        evidence_id: String,
+        publication: super::Publication,
+    ) -> Self {
         Self {
             id: FactId::new(stable_id("FILE", &[Part::Text(module)])),
             rel_path: rel_path.to_owned(),
             module: ModuleName::new(module),
             package: PackageName::new(package_of(module)),
+            publication: Some(publication),
             all_exports: Vec::new(),
             all_literal: false,
             compatibility_logic_free: false,
@@ -65,6 +71,16 @@ impl Evidence {
 }
 
 impl Source {
+    /// Whether the collector's scope labels cover the ordered scan roots exactly.
+    pub fn matches_labels(roots: &[String], labels: &[String]) -> bool {
+        roots.len() == labels.len()
+            && roots.iter().zip(labels).all(|(root, label)| {
+                !root.is_empty()
+                    && !root.contains(['\0', '*'])
+                    && (label == root || label.strip_suffix("/**") == Some(root.as_str()))
+            })
+    }
+
     /// The source of a request. `dirty` is the Boolean or the text `unknown` of the request.
     pub fn of(
         (git_head, dirty): (&str, &Value),
@@ -89,6 +105,14 @@ impl Dirty {
 }
 
 impl Capabilities {
+    /// True when a declared feature supplies the names of imported symbols.
+    pub fn writes_import_symbols(&self) -> bool {
+        self.resolution_features
+            .iter()
+            .filter_map(|feature| super::ResolutionFeature::parse(feature))
+            .any(super::ResolutionFeature::writes_import_symbols)
+    }
+
     /// The capabilities of a collector that names its sections and constructs by their texts.
     pub fn of(
         sections: &[&str],

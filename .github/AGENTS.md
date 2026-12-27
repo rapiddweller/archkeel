@@ -23,6 +23,8 @@ One pipeline runs on each push to `main`: `ci.yml`. `main-build.yml` publishes i
 Release is the nightly run. Full verification runs only by dispatch (#3024).
 
 Every PR text follows [pull_request_template.md](pull_request_template.md). It is the merge baseline: the first section is "## Explained simply".
+The required `PR gate` checks the [language boundary](pull_request_template.md#language-boundary),
+including for docs-only PRs. See [AD-4556](../docs/architecture/decisions/ad-4556-check-the-language-boundary-before-merge.md).
 
 ## Concurrency: one run of each type for each ref
 

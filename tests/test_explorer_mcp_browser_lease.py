@@ -4,7 +4,6 @@
 """Keep a live MCP snapshot while another Explorer serves the same repository."""
 
 import asyncio
-import os
 import sqlite3
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -29,13 +28,8 @@ from archkeel.explorer.snapshot.store import _lease, _lock
 def test_real_mcp_and_second_explorer_keep_pinned_snapshot_under_pressure(
     release_core: Path, tmp_path: Path, monkeypatch
 ) -> None:
-    try:
-        from fastmcp import Client  # noqa: PLC0415 - optional MCP extra
-        from fastmcp.client.transports import StdioTransport  # noqa: PLC0415
-    except ModuleNotFoundError:
-        if os.environ.get("CI"):
-            pytest.fail("fastmcp is missing: install the pinned mcp extra in CI")
-        pytest.skip("fastmcp is not installed (the mcp extra)")
+    from fastmcp import Client
+    from fastmcp.client.transports import StdioTransport
 
     launch = core_explorer.launch
     with _scan(release_core, tmp_path / "cache", _plants()) as first:
@@ -56,7 +50,8 @@ def test_real_mcp_and_second_explorer_keep_pinned_snapshot_under_pressure(
                 sys.executable,
                 [
                     "-m",
-                    "archkeel.explorer.mcp",
+                    "archkeel.cli",
+                    "mcp",
                     "--snapshot",
                     str(first.snapshot),
                     "--root",

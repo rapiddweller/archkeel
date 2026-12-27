@@ -42,7 +42,7 @@ impl CollectRequest<Scope> for Request {
     }
 
     fn scope_matches(requested: &Scope, scope: &[String]) -> bool {
-        Scope::matches_labels(&requested.roots, scope)
+        Source::matches_labels(&requested.roots, scope)
     }
 }
 

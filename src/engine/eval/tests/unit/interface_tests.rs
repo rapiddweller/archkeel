@@ -53,6 +53,78 @@ fn rust_fn(
     }
 }
 
+#[test]
+fn a_named_port_uses_collector_visibility_in_every_profile() {
+    let mut provider = node("provider");
+    provider["provides"] = json!([{
+        "id":"api", "operations":[{"name":"make","binding":"app.api:_make"}]
+    }]);
+    let built = tree(&[("", node("sys")), ("src", provider)]).unwrap();
+    let unknown = Err(archkeel_model::InterfaceGap::PublicationSurface);
+    for (profile, visibility, basis, allowed) in [
+        (Profile::Python, "private", "convention", Ok(false)),
+        (Profile::Dart, "private", "language", Ok(false)),
+        (Profile::TypeScript, "public", "declared", Ok(true)),
+        (Profile::Rust, "public", "declared", Ok(true)),
+        (Profile::Java, "public", "syntax", Ok(true)),
+        (Profile::Kotlin, "public", "syntax", Ok(true)),
+        (Profile::TypeScript, "private", "declared", Ok(false)),
+        (Profile::TypeScript, "unknown", "declared", unknown),
+        (
+            Profile::Rust,
+            "public",
+            VisibilityDetail::UNREAD_NAME,
+            unknown,
+        ),
+    ] {
+        let mut reply = base_reply(profile, "src", &[("FILE-api", "src/api", "app.api", "app")]);
+        let symbol = rust_fn(
+            "SYM-1",
+            "app.api",
+            "_make",
+            visibility,
+            basis,
+            "EVD-FILE-api",
+        );
+        reply
+            .facts
+            .sections
+            .retain(|section| !matches!(section, Section::Symbols(_)));
+        reply.facts.sections.push(Section::Symbols(vec![symbol]));
+        let ingested = archkeel_admission::ingest_typed(reply).unwrap();
+        let settings = Settings::new(
+            "app".to_owned(),
+            Some(profile.analysis_capabilities()),
+            Vec::new(),
+        )
+        .with_roots(vec!["src".to_owned()])
+        .with_producer(Producer::Trusted);
+        let graph =
+            Graph::derive_for(&ingested, settings, &Needs::default(), Default::default()).unwrap();
+        let model = Model::of_directories(built.comparison(), graph, None)
+            .map_err(|r| r.1)
+            .unwrap();
+        let components: Vec<_> = model.component_rows().cloned().collect();
+        let provider = components
+            .iter()
+            .find(|c| c.label().as_text() == "provider")
+            .unwrap();
+        assert_eq!(
+            crate::crossing::covers_port(&model, provider, "app.api", "_make"),
+            allowed,
+            "{profile:?}"
+        );
+        let findings = crate::hygiene_refs::public(&components, Some(&model));
+        assert_eq!(
+            findings
+                .iter()
+                .any(|f| f.0 == archkeel_facts::reason::GapKind::ReferencePublicUnderscore),
+            visibility == "private",
+            "{profile:?}"
+        );
+    }
+}
+
 fn eval_rust_boundary(symbols: Vec<Record<SymbolFact>>) -> Vec<crate::Outcome> {
     let mut root = node("sys");
     root["rules"] = json!([rule("BOUNDARY", "interface_boundary", json!({}))]);
@@ -81,6 +153,8 @@ fn eval_rust_boundary(symbols: Vec<Record<SymbolFact>>) -> Vec<crate::Outcome> {
             ),
         ],
     );
+    reply.facts.files[0].publication = Some(archkeel_facts::envelope::Publication::PublicItems);
+    reply.facts.files[1].publication = Some(archkeel_facts::envelope::Publication::ImportsOnly);
     reply
         .facts
         .evidence
@@ -97,7 +171,7 @@ fn eval_rust_boundary(symbols: Vec<Record<SymbolFact>>) -> Vec<crate::Outcome> {
     let ingested = archkeel_admission::ingest_typed(reply).expect("rust reply ingests");
     let settings = Settings::new(
         "native".to_owned(),
-        Profile::Rust.as_str().to_owned(),
+        Some(Profile::Rust.analysis_capabilities()),
         Vec::new(),
     )
     .with_roots(vec!["crates".to_owned()])

@@ -248,7 +248,8 @@ pub(crate) fn golden_profile() -> String {
 fn ingest(engine: &mut Engine) -> Answer {
     engine.answer(Request::Settings(Settings::new(
         "shop".to_owned(),
-        golden_profile(),
+        archkeel_facts::envelope::Profile::parse(&golden_profile())
+            .map(archkeel_facts::envelope::Profile::analysis_capabilities),
         Vec::new(),
     )));
     engine.answer(Request::Ingest {
@@ -446,7 +447,8 @@ fn a_module_outside_the_namespace_refuses_the_four_sections_of_slice_s3() {
     let _ = ingest(&mut engine);
     let _ = engine.answer(Request::Settings(Settings::new(
         "elsewhere".to_owned(),
-        golden_profile(),
+        archkeel_facts::envelope::Profile::parse(&golden_profile())
+            .map(archkeel_facts::envelope::Profile::analysis_capabilities),
         Vec::new(),
     )));
     let owned = vec![
@@ -482,7 +484,8 @@ fn new_settings_or_a_new_reply_drop_the_cached_model() {
     assert_eq!(engine.derivations(), 1);
     let _ = engine.answer(Request::Settings(Settings::new(
         "shop".to_owned(),
-        golden_profile(),
+        archkeel_facts::envelope::Profile::parse(&golden_profile())
+            .map(archkeel_facts::envelope::Profile::analysis_capabilities),
         Vec::new(),
     )));
     let _ = run_sections(&mut engine, &[]);

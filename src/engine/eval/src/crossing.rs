@@ -132,7 +132,7 @@ pub(super) fn covers_port(
     module: &str,
     name: &str,
 ) -> Result<bool, InterfaceGap> {
-    if name.starts_with('_') {
+    if declaration_public(model, module, name)? == Some(false) {
         return Ok(false);
     }
     if published_path(target, module, Some(name), false, false) {
@@ -150,6 +150,22 @@ pub(super) fn covers_port(
         m.exports().is_empty() && !m.exports_literal() || m.exports().iter().any(|n| n == name)
     })
     .ok_or(InterfaceGap::PublicationSurface)
+}
+
+pub(super) fn declaration_public(
+    model: &Model,
+    module: &str,
+    name: &str,
+) -> Result<Option<bool>, InterfaceGap> {
+    use archkeel_contract::VisibilityKind;
+    match model.graph().declaration_visibility(module, name) {
+        Some(VisibilityKind::Public) => Ok(Some(true)),
+        Some(VisibilityKind::Private | VisibilityKind::Protected | VisibilityKind::Package) => {
+            Ok(Some(false))
+        }
+        Some(VisibilityKind::Unknown) => Err(InterfaceGap::PublicationSurface),
+        None => Ok(None),
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -314,7 +330,12 @@ pub(crate) fn binding_kind(relation: &SignatureRelation<'_>, expected: EntityKin
             complete_coverage: true,
             ..
         } if expected == EntityKind::Constant => Some(false),
-        _ => None,
+        SignatureRelation::NoSymbolTable(_)
+        | SignatureRelation::BindingMissing
+        | SignatureRelation::UnprovenBinding { .. }
+        | SignatureRelation::NoObserved { .. }
+        | SignatureRelation::Ambiguous(_)
+        | SignatureRelation::ObservedIncomplete(_) => None,
     }
 }
 

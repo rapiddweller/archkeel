@@ -71,6 +71,7 @@ mod ownership;
 mod reason;
 mod reason_key;
 pub use reason_key::gap_kind;
+mod missing_symbols;
 mod scope;
 mod settings;
 mod signature_relation;
@@ -94,7 +95,7 @@ pub use ids::{ComponentId, ModuleId};
 pub use imports::{
     FixedRuntimeLoad, Import, ObservedName, OwnedImport, Resolved, UnresolvedImport,
 };
-pub use library::{Library, NameUse, UnnamedEcosystem};
+pub use missing_symbols::MissingSymbols;
 pub use model::{owner_of, ComponentRelationship, Model};
 pub use modules::Module;
 pub use ownership::{claims, in_scope, ModuleSelection};

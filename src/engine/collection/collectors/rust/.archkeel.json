@@ -79,6 +79,10 @@
           "members": ["of"]
         },
         {
+          "type": "Publication",
+          "members": ["ImportsOnly", "PublicItems"]
+        },
+        {
           "type": "RuntimeSiteKind",
           "members": ["RustDispatch"]
         },

@@ -12,9 +12,13 @@ fn uml_facts_for(profile: Profile) -> (Result<bool, String>, Result<(), String>)
     reply.facts.profile = profile;
     reply.facts.adapter.name = profile.as_str().to_owned();
     let ingested = archkeel_admission::ingest_typed(reply).expect("fixture ingests");
-    let settings = Settings::new("shop".to_owned(), profile.as_str().to_owned(), vec![])
-        .with_roots(vec!["src".to_owned()])
-        .with_producer(Producer::Trusted);
+    let settings = Settings::new(
+        "shop".to_owned(),
+        Some(profile.analysis_capabilities()),
+        vec![],
+    )
+    .with_roots(vec!["src".to_owned()])
+    .with_producer(Producer::Trusted);
     let graph = Graph::derive_for(
         &ingested,
         settings,
@@ -171,14 +175,14 @@ fn cross_part_duplicate_attribute_id_is_refused_before_eval() {
     let needs = Needs::from_reasons([Need::UmlTarget, Need::SignatureConformity]);
     let settings_one = Settings::new(
         "shop".to_owned(),
-        Profile::TypeScript.as_str().to_owned(),
+        Some(Profile::TypeScript.analysis_capabilities()),
         vec![],
     )
     .with_roots(vec!["src".to_owned()])
     .with_producer(Producer::Trusted);
     let settings_two = Settings::new(
         "shop".to_owned(),
-        Profile::TypeScript.as_str().to_owned(),
+        Some(Profile::TypeScript.analysis_capabilities()),
         vec![],
     )
     .with_roots(vec!["src".to_owned()])
@@ -197,10 +201,11 @@ fn cross_part_duplicate_attribute_id_is_refused_before_eval() {
             .clone();
     let model = Model::of_directories(&contract, joined, None).expect("model");
 
-    assert!(model.profile_symbols(model.graph()).is_none());
-    assert!(model
-        .declaration_symbols("shop.src.part_one.order_x2e_ts:Order")
-        .is_none());
+    assert!(model.profile_symbols(model.graph()).is_err());
+    assert!(matches!(
+        model.declaration_symbols("shop.src.part_one.order_x2e_ts:Order"),
+        Some(Err(crate::MissingSymbols::Refused(_)))
+    ));
     let err = UmlFacts::of(&model)
         .symbols()
         .expect_err("broken joined symbol table must not reach eval");
@@ -211,7 +216,7 @@ fn cross_part_duplicate_attribute_id_is_refused_before_eval() {
     assert_eq!(
         model
             .graph()
-            .symbols()
+            .raw_symbols()
             .expect("joined table")
             .entities()
             .iter()

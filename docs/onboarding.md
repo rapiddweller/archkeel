@@ -1,7 +1,7 @@
 # Onboard a project
 
-Follow this page in a new project that has no `archkeel.toml`. It takes five minutes and ends in
-a verdict. You need the native-core development build installed (`archkeel --version`) and a Git repository with a commit.
+Follow this page in a new project that has no `archkeel.toml`. Use the [prebuilt main wheel](../README.md#install) and a Git repository with a commit.
+Check the installed version with `archkeel --version`.
 
 ## 0. Inspect before drafting (optional)
 
@@ -32,7 +32,7 @@ tsconfig = "tsconfig.json"
 
 Run `archkeel studio --discovery` from that root. For verification, write and review a
 contract separately. See the [TypeScript example](../fixtures/H-typescript/.archkeel.json).
-The draft command cannot create a TypeScript contract yet.
+With a single detected TypeScript project, `archkeel init` can draft components from the measured folders. Review those components and add the boundaries you want to check.
 
 For a configuration in another directory, use its path.
 
@@ -147,7 +147,7 @@ See [doors and windows](../README.md#doors-and-windows) for the two ways to clos
 
 ## 3. Decide (MCP-first for coding agents)
 
-For coding agents, **MCP (`archkeel-mcp`) is the default interactive authoring workflow** once
+For coding agents, **MCP (`archkeel mcp`) is the default interactive authoring workflow** once
 `archkeel init` has drafted `.archkeel.json`. Use `session_info`, `contract_read`,
 `contract_revision`, `contract_edit`, and `rescan` over MCP instead of hand-editing `.archkeel.json`
 files or falling back silently to CLI contract commands. See the
@@ -224,9 +224,8 @@ That amendment takes effect when the new release gate lands; it is not the curre
 
 ## When the layout cannot be drafted
 
-The draft refuses (exit 2, nothing written) a project with no Python package, a
-TypeScript project, a single Cargo crate, a Dart project, or a repository with several un-selected
-areas (pass `--area FOLDER`). Run `archkeel init --root <folder>` or write the files by hand:
+If project detection is ambiguous, select a project with `archkeel init --root <folder>`.
+For a Python or Rust area, use `--area FOLDER`. You can also write the files by hand:
 
 ```toml
 # archkeel.toml

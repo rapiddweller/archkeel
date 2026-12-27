@@ -31,8 +31,10 @@ Use a subprocess for the gate. Do not import a Python module of ArchKeel. Sectio
 
 ### MCP server entry point
 
-Replace `python -m archkeel.explorer_mcp` with `archkeel-mcp` in your MCP client.
-If the client starts Python directly, use `python -m archkeel.explorer.mcp`.
+Replace `python -m archkeel.explorer_mcp` with `archkeel mcp` in your MCP client.
+If the client starts Python directly, use `python -m archkeel.cli mcp`.
+The package has no `mcp` extra: `pip install archkeel` includes the server,
+except with a Python for Intel on macOS ([known limits](known-limits.md)).
 Keep the same arguments, including `--root`. The MCP tool names stay the same.
 
 ### Old JSON keys of the CE gate
@@ -113,6 +115,14 @@ by hand:
 
 Without step 3 and 4, a run says `the core cannot read the contract .archkeel.json`: the root
 node does not exist yet.
+
+### Move a child contract beside its code
+
+1. Move the child `.archkeel.json` into the folder that contains its code.
+2. Keep the same component ID and paths relative to the repository root.
+3. If two contracts need the same folder, put their code in separate folders or combine the contracts.
+4. Check that the component has the intended parent in the new location.
+5. Run `archkeel validate --text`.
 
 ### Write the root node by hand
 

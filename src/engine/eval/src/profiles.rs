@@ -11,7 +11,10 @@ use archkeel_model::{Cause, ComponentId, Graph, Model, Reason};
 /// True when `module` belongs to the profile of `evidence`. A graph of one profile holds every module.
 pub(crate) fn in_profile(model: &Model, evidence: &Graph, module: &str) -> bool {
     !model.graph().is_mixed()
-        || model.graph().profile_of(module) == Some(evidence.settings().profile_name())
+        || model
+            .graph()
+            .evidence_of(module)
+            .is_some_and(|part| std::ptr::eq(part, evidence))
 }
 
 fn push_graph<'g>(found: &mut Vec<&'g Graph>, evidence: &'g Graph) {
@@ -90,10 +93,9 @@ pub(crate) fn target_in_profile_scope(
     if !component_evidence(model, id, target, &mut target_graphs) || target_graphs.is_empty() {
         return true;
     }
-    let source_profile = evidence.settings().profile_name();
     target_graphs
         .iter()
-        .any(|graph| graph.settings().profile_name() == source_profile)
+        .any(|graph| std::ptr::eq(*graph, evidence))
         || model.observed_crossings().any(|c| {
             c.source == source
                 && c.target == target
@@ -132,16 +134,10 @@ pub(crate) fn crosses_profiles(
     rule: &archkeel_contract::ForbiddenDependency,
 ) -> bool {
     let graph = model.graph();
-    let profiles = |side: &str| -> Vec<&str> {
-        graph
-            .evidence_under(side)
+    let source = graph.evidence_under(rule.source().as_text());
+    let target = graph.evidence_under(rule.target().as_text());
+    graph.is_mixed()
+        && source
             .iter()
-            .map(|evidence| evidence.settings().profile_name())
-            .collect()
-    };
-    let (source, target) = (
-        profiles(rule.source().as_text()),
-        profiles(rule.target().as_text()),
-    );
-    graph.is_mixed() && source.iter().any(|from| target.iter().any(|to| from != to))
+            .any(|from| target.iter().any(|to| !std::ptr::eq(*from, *to)))
 }

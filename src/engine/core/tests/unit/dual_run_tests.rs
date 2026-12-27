@@ -450,7 +450,12 @@ fn an_untrusted_part_holds_the_system_and_names_its_id() {
         namespace: "shop".to_owned(),
         reply,
         trust: Trust {
-            settings: Settings::new("shop".to_owned(), golden_profile(), Vec::new()),
+            settings: Settings::new(
+                "shop".to_owned(),
+                archkeel_facts::envelope::Profile::parse(&golden_profile())
+                    .map(archkeel_facts::envelope::Profile::analysis_capabilities),
+                Vec::new(),
+            ),
             gap: Some("the reply names another adapter".to_owned()),
         },
         roots: vec!["src".to_owned()],

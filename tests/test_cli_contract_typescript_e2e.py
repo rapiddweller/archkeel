@@ -203,6 +203,130 @@ def test_public_operations_and_visibility_boundary(
     ), bad["frame"]["details"]["INTERFACE-BOUNDARY"]
 
 
+@pytest.mark.parametrize(
+    ("params", "omittable", "expected"),
+    [
+        ("this: Date, x?: number", False, "FAIL"),
+        ("this: Date, x?: number", True, "PASS"),
+        ("x?: number", False, "FAIL"),
+        ("x?: number", True, "PASS"),
+        ("x: number = 1", True, "PASS"),
+        ("x: number = 1", False, "FAIL"),
+        ("...x: number[]", True, "UNKNOWN"),
+    ],
+)
+def test_argument_omission(
+    release_core: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    params: str,
+    omittable: bool,
+    expected: str,
+) -> None:
+    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
+    op = _op("load", f"{PROVIDER_TS}:load", [("x", "number")], "text")
+    op["signature"]["parameters"][0]["omittable"] = omittable
+    provider = node("provider", provides=[{"id": "api", "operations": [op]}])
+    _, _, result = _validate_ts(
+        tmp_path,
+        "optional",
+        {"src/provider/api.ts": f'export function load({params}): string {{ return ""; }}\n'},
+        rules=[rule("SIG", "signature_conformity")],
+        nodes={"src/provider": provider},
+    )
+    frame = result["frame"]
+    assert frame["rules"]["SIG"][1] == expected
+    if expected == "FAIL":
+        assert "declared required, measured optional" in frame["details"]["SIG"][0]["target"]
+    if expected == "UNKNOWN":
+        assert "variadic" in frame["rule_holds"]["SIG"][0]["reason"]
+
+
+@pytest.mark.parametrize("method", [False, True])
+@pytest.mark.parametrize("signatures", [["x: number"], ["", "x: number"]])
+@pytest.mark.parametrize("omittable", [True, False])
+def test_only_public_overloads_describe_the_call(
+    release_core: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    method: bool,
+    signatures: list[str],
+    omittable: bool,
+) -> None:
+    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
+    owner = f"{PROVIDER_TS}.Service" if method else PROVIDER_TS
+    op = _op("load", f"{owner}:load", [("x", "number")], "text")
+    op["signature"]["parameters"][0]["omittable"] = omittable
+    prefix = "" if method else "export function "
+    code = "".join(f"{prefix}load({params}): string;\n" for params in signatures)
+    code += f'{prefix}load(x?: number): string {{ return ""; }}\n'
+    if method:
+        code = f"export class Service {{\n{code}}}\n"
+    provider = node("provider", provides=[{"id": "api", "operations": [op]}])
+    _, _, result = _validate_ts(
+        tmp_path,
+        "overload",
+        {"src/provider/api.ts": code},
+        rules=[rule("SIG", "signature_conformity")],
+        nodes={"src/provider": provider},
+    )
+    frame = result["frame"]
+    assert frame["rules"]["SIG"][1] == "UNKNOWN", (frame["rule_holds"], frame["details"])
+
+
+@pytest.mark.parametrize(
+    ("source", "params"),
+    [
+        (
+            'export const load: (x: number) => string = (x?: number): string => "";',
+            [("x", "number")],
+        ),
+        (
+            'export function load(x?: number, y: number): string { return ""; }',
+            [("x", "number"), ("y", "number")],
+        ),
+    ],
+)
+def test_omission_needs_a_valid_public_signature(
+    release_core: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    source: str,
+    params: list[tuple[str, str]],
+) -> None:
+    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
+    op = _op("load", f"{PROVIDER_TS}:load", params, "text")
+    op["signature"]["parameters"][0]["omittable"] = True
+    _, _, result = _validate_ts(
+        tmp_path,
+        "binding",
+        {"src/provider/api.ts": source},
+        rules=[rule("SIG", "signature_conformity")],
+        nodes={"src/provider": node("provider", provides=[{"id": "api", "operations": [op]}])},
+    )
+    assert result["frame"]["rules"]["SIG"][1] == "UNKNOWN"
+
+
+@pytest.mark.parametrize("annotation", ["null", "undefined"])
+def test_finding_quotes_the_annotation(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, annotation: str
+) -> None:
+    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
+    op = _op("read", f"{PROVIDER_TS}:read", [], "text")
+    provider = node("provider", provides=[{"id": "api", "operations": [op]}])
+    source = f"export function read(): {annotation} {{ return {annotation}; }}\n"
+    _, _, result = _validate_ts(
+        tmp_path,
+        annotation,
+        {"src/provider/api.ts": source},
+        rules=[rule("SIG", "signature_conformity")],
+        nodes={"src/provider": provider},
+    )
+    frame = result["frame"]
+    assert frame["rules"]["SIG"][1] == "FAIL"
+    assert f"measured {annotation}" in str(frame["details"]["SIG"])
+
+
 def test_typescript_signatures_pass_fail_and_unannotated_unknown(
     release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -262,7 +386,9 @@ def test_typescript_signatures_pass_fail_and_unannotated_unknown(
     )
     assert code == 3, unknown_ret
     assert unknown_ret["frame"]["rules"]["SIG"] == ["signature_conformity", "UNKNOWN"]
-    assert "annotation missing: return" in json.dumps(unknown_ret["frame"]["rule_holds"]["SIG"])
+    assert "annotation shape missing: return" in json.dumps(
+        unknown_ret["frame"]["rule_holds"]["SIG"]
+    )
 
     # A name that the compiler cannot bind (no React types here) is never matched by its text.
     unbound = RICH_TSX.replace("Props): Element =>", "Props): JSX.Element =>")
@@ -271,7 +397,7 @@ def test_typescript_signatures_pass_fail_and_unannotated_unknown(
     )
     assert code == 3, unbound_name
     assert unbound_name["frame"]["rules"]["SIG"] == ["signature_conformity", "UNKNOWN"]
-    assert "annotation form not mapped: return `JSX.Element`" in json.dumps(
+    assert "type identity not proven: return `JSX.Element`" in json.dumps(
         unbound_name["frame"]["rule_holds"]["SIG"]
     )
 

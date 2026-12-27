@@ -125,6 +125,13 @@ def test_complete_evidence(evidence):
     assert check(evidence) == []
 
 
+def test_a_target_rule_that_only_warns_blocks_the_release():
+    rule = {"id": "TARGET", "kind": "forbidden_dependency"}
+    assert "TARGET" in release_system.root_rules({"rules": [rule | {"effect": "enforce"}]})
+    with pytest.raises(ValueError, match="rule TARGET does not bind the release"):
+        release_system.root_rules({"rules": [rule | {"effect": "warn"}]})
+
+
 @pytest.mark.parametrize(
     ("command", "outcome", "status", "code"),
     [

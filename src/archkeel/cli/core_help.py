@@ -187,6 +187,7 @@ commands:
   report     Print the same result as a report; with --output, write JSON or Markdown.
   rules      List the supported rule forms, built-in rules and declarations.
   studio     Open ArchKeel Studio (one command: Explore, Design, Scenarios, Atlas).
+  mcp        Serve MCP over standard input and output: archkeel mcp --root PATH
   init       Draft archkeel.toml and a first contract from the folder layout.
   contract   Edit the marker-6 contract through the Core: revision, edit (writes draft intent).
   skill      Install the agent skill: archkeel skill install {{claude,codex}}

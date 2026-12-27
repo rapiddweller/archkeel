@@ -8,6 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use archkeel_contract::{Component, InterfaceBoundary, PublicItemKind, Rule};
+use archkeel_facts::envelope::Publication;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::reason::GapKind;
 use archkeel_model::{owner_of, Hygiene, Import, Model, Module, ModuleId, PublicItem, Reason};
@@ -157,8 +158,19 @@ fn check_direct_item(
     let Some(&(_, module)) = modules.get(item.module.as_str()) else {
         return;
     };
-    if !is_externally_public(component, module, item) {
-        return;
+    match is_externally_public(component, module, item) {
+        Some(false) => return,
+        None => {
+            holds.push(Reason::Hygiene(Hygiene::new(
+                GapKind::InterfaceUndeclared,
+                format!(
+                    "The collector did not state the publication surface of {}.",
+                    item.module
+                ),
+            )));
+            return;
+        }
+        Some(true) => {}
     }
     if !item.named {
         holds.push(Reason::Hygiene(Hygiene::new(
@@ -207,28 +219,20 @@ fn reexports_published_item(
         })
 }
 
-/// True when a top-level `visibility == "public"` symbol sits on an explicit external publication
-/// boundary: in Rust, a `pub` item defined at a library crate root (`lib.rs`, closing AD-608); in
-/// Python, an item explicitly listed in `__all__` on the component's root package or a declared
-/// public module (internal subpackages and modules without `__all__` remain governed by
-/// cross-component import checks under AD-504).
-fn is_externally_public(component: &Component, module: &Module, item: &PublicItem) -> bool {
-    let file = module.file();
-    if file.ends_with(".rs") {
-        return file == "lib.rs" || file.ends_with("/lib.rs");
-    }
-    if file.ends_with(".py") {
-        let root_init = component.path().as_deref().is_some_and(|dir| {
-            if dir.is_empty() {
-                file == "__init__.py"
-            } else {
-                file.strip_prefix(dir) == Some("/__init__.py")
-            }
-        });
-        let on_boundary = root_init || published_names(component, &item.module).next().is_some();
-        return on_boundary && module.exports().iter().any(|name| name == &item.name);
-    }
-    false
+fn is_externally_public(component: &Component, module: &Module, item: &PublicItem) -> Option<bool> {
+    let at_root = match module.publication()? {
+        Publication::PublicItems => return Some(true),
+        Publication::ImportsOnly => return Some(false),
+        Publication::ModuleExports => false,
+        Publication::PackageExports => {
+            let directory = module.file().rsplit_once('/').map_or("", |(dir, _)| dir);
+            component.path().as_deref() == Some(directory)
+        }
+    };
+    Some(
+        (at_root || published_names(component, &item.module).next().is_some())
+            && module.exports().iter().any(|name| name == &item.name),
+    )
 }
 
 fn direct_publication_violation(rule: &str, component: &str, item: &PublicItem) -> Violation {

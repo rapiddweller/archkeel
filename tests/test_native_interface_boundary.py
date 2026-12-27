@@ -69,7 +69,9 @@ def scan(
         "typescript",
         {
             "src/client/client.ts": source.replace('"./', '"../service/'),
-            "src/service/api.ts": "export const Published = 1; export const _private = 2;\n",
+            "src/service/api.ts": (
+                "export const Published = 1; export function _make() { return 2; }\n"
+            ),
             "src/service/impl.ts": "export const Secret = 1;\n",
             "tsconfig.json": (
                 Path(__file__).parents[1] / "fixtures/H-typescript/tsconfig.json"
@@ -117,7 +119,8 @@ def run_core(built: Path, root: Path) -> dict[str, Any]:
         ('import { Published } from "./api";', "app.api", None, "PASS"),
         ('import "./api";', "app.api", None, "PASS"),
         ('import "./impl";', "app.api", "app.client", "PASS"),
-        ('import { _private } from "./api";', "app.api", None, "FAIL"),
+        ('import { _make } from "./api";', "app.api", None, "PASS"),
+        ('import { _make } from "./api";', "app.impl", None, "FAIL"),
         ('import { Published } from "./api";', "app.impl", None, "FAIL"),
         ('import "./impl";', "app.api", None, "FAIL"),
         ('import "./impl";', "app.api", "app.other", "FAIL"),
@@ -131,8 +134,19 @@ def test_direct_imports_and_exact_module_object_grants(
     assert frame["rules"]["INTERFACE"][1] == expected, frame
 
 
-# An empty `modules` list is refused by the v6 grammar (at least one entry), so "empty" and "absent"
-# are one state: a provider without a publication.
+def test_typescript_published_operation_with_underscore(built: Path, tmp_path: Path) -> None:
+    scan(built, tmp_path, 'import { _make } from "./api";')
+
+    def publish(value: dict[str, Any]) -> None:
+        value.pop("modules")
+        operation = {"name": "_make", "binding": f"{MODULES['app.api']}:_make"}
+        value["provides"] = [{"id": "api", "operations": [operation]}]
+
+    edit(tmp_path, SERVICE, publish)
+    assert run_core(built, tmp_path)["rules"]["INTERFACE"][1] == "PASS"
+
+
+# The v6 grammar refuses an empty `modules` list. A provider with no publication omits the list.
 def test_typescript_unpublished_provider_fails(built: Path, tmp_path: Path) -> None:
     scan(built, tmp_path, 'import { Published } from "./api";')
     edit(tmp_path, SERVICE, lambda value: value.pop("modules"))
@@ -193,7 +207,10 @@ def test_an_export_star_does_not_invent_a_missing_publication(built: Path, tmp_p
 
 def test_fail_retains_import_evidence_beside_a_gap(built: Path, tmp_path: Path) -> None:
     frame = scan(
-        built, tmp_path, 'import { _private } from "./api"; import * as hidden from "./impl";'
+        built,
+        tmp_path,
+        'import { _make } from "./api"; import * as hidden from "./impl";',
+        public="app.impl",
     )
     assert frame["rules"]["INTERFACE"][1] == "FAIL", frame
     assert frame["violations"], frame

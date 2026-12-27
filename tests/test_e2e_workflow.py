@@ -12,7 +12,7 @@ the refactor makes it call the published `decide`). No mock stands in for eviden
 
 Two installs run the same steps. `source` starts the tools from this checkout. `wheel` starts them
 from a clean virtual environment that holds only the platform wheel (`archkeel`, `archkeel studio`,
-`archkeel-mcp`, the bundled Core and the packaged Studio assets): set `ARCHKEEL_E2E_WHEEL` to the
+`archkeel mcp`, the bundled Core and the packaged Studio assets): set `ARCHKEEL_E2E_WHEEL` to the
 wheel file. Acceptance uses `wheel`.
 
 Step 8, the protected Git authorization, is MANUAL: no local process authorizes a revision (see
@@ -22,7 +22,6 @@ Step 8, the protected Git authorization, is MANUAL: no local process authorizes 
 from __future__ import annotations
 
 import asyncio
-import importlib.util
 import json
 import os
 import shutil
@@ -103,7 +102,7 @@ def _wheel_install(wheel: Path, venv: Path) -> Install:
             "install",
             "--python",
             str(venv / "bin" / "python"),
-            f"archkeel[mcp] @ {wheel.resolve().as_uri()}",
+            f"archkeel @ {wheel.resolve().as_uri()}",
         ],
     ):
         done = subprocess.run(argv, capture_output=True, text=True, check=False, env=kept)
@@ -124,7 +123,7 @@ def _wheel_install(wheel: Path, venv: Path) -> Install:
     )
     core = Path(probe.stdout.strip()).parent / "_native" / "archkeel-core"
     assert core.is_file(), "the wheel carries no core"
-    return Install([str(bin_dir / "archkeel")], [str(bin_dir / "archkeel-mcp")], env)
+    return Install([str(bin_dir / "archkeel")], [str(bin_dir / "archkeel"), "mcp"], env)
 
 
 @pytest.fixture(scope="module", params=["wheel", "source"])
@@ -149,7 +148,7 @@ def install(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFac
     check_build_tree(locate_core())
     env = {**os.environ, "NO_COLOR": "1"}
     python = [sys.executable, "-I", "-m"]
-    return Install([*python, "archkeel.cli"], [*python, "archkeel.explorer.mcp"], env)
+    return Install([*python, "archkeel.cli"], [*python, "archkeel.cli", "mcp"], env)
 
 
 def run_tool(install: Install, root: Path, *argv: str, mcp: bool = False) -> tuple[int, str, str]:
@@ -425,10 +424,7 @@ def test_the_workflow_from_discovery_to_a_proven_violation(repository: Shop) -> 
 
     # Step 7: the command line and MCP read the revision that Studio persisted.
     assert shop.revision() == third["revision"]
-    if importlib.util.find_spec("fastmcp") is None:
-        assert not os.environ.get("CI"), "the mcp extra is missing on CI"
-    else:
-        assert shop.mcp_revision() == third["revision"]
+    assert shop.mcp_revision() == third["revision"]
 
     # Step 9: the grant opens `api.decide` only: the access to the internal still fails, with
     # evidence. The fix changes the implementation, never the contract.
