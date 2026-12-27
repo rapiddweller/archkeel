@@ -24,7 +24,6 @@ pub(crate) struct Dart;
 const PUBSPEC: &str = "pubspec.yaml";
 
 impl Producer for Dart {
-    type Detection = ();
     type Prepared = ReadScope;
     const REGISTRATION: Registration = Registration {
         manifests: &[PUBSPEC],
@@ -43,7 +42,7 @@ impl Producer for Dart {
 
     fn detect(
         fs: &mut ProjectTree<'_>,
-        _: &mut Self::Detection,
+        _: &mut super::Detection,
         DetectionInput {
             base_dir,
             manifest: pubspec,
