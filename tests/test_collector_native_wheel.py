@@ -353,6 +353,43 @@ def test_an_sbom_without_license_or_checksum_is_a_clear_error(change: str, messa
         hook.cyclonedx(metadata, lock, VERSION)
 
 
+GIT = "git+https://github.com/rapiddweller/java-analyzer?rev=1e6a7de7aa"
+
+
+def _git_sbom(source: str) -> dict[str, Any]:
+    metadata = _metadata(
+        _crate(hook.BINARY, "0.0.0", "MIT", None),
+        _crate("hir", "0.3.36", "MIT", source),
+        edges={hook.BINARY: [("hir", None)]},
+    )
+    sbom: dict[str, Any] = hook.cyclonedx(metadata, {}, VERSION)
+    return sbom
+
+
+def test_the_sbom_names_the_commit_of_a_git_crate() -> None:
+    commit = "1e6a7de7aa087ae8e89820b1643b658b4299187f"
+    purl = (
+        "pkg:cargo/hir@0.3.36?vcs_url="
+        f"git%2Bhttps%3A%2F%2Fgithub.com%2Frapiddweller%2Fjava-analyzer%40{commit}"
+    )
+    assert _git_sbom(f"{GIT}#{commit}")["components"] == [
+        {
+            "type": "library",
+            "bom-ref": purl,
+            "name": "hir",
+            "version": "0.3.36",
+            "purl": purl,
+            "licenses": [{"expression": "MIT"}],
+        }
+    ]
+
+
+@pytest.mark.parametrize("source", [GIT, f"{GIT}#1e6a7de7aa", f"{GIT}#main"])
+def test_a_git_crate_without_a_full_commit_refuses_the_sbom(source: str) -> None:
+    with pytest.raises(ValueError, match="hir 0.3.36 has no checksum in Cargo.lock"):
+        _git_sbom(source)
+
+
 def _tool(name: str) -> str:
     found = shutil.which(name)
     # A Rust toolchain is required only for changes in native/; CI always has one.

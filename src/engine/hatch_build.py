@@ -27,6 +27,7 @@ import zipfile
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 from urllib.request import urlopen
 
 Checksums = dict[tuple[str, str], str]
@@ -66,6 +67,7 @@ PYREFLY_WHEELS = {
 # The minimum macOS of a binary is the default deployment target of Rust for its architecture.
 MACOS = {"x86_64": "10.12", "arm64": "11.0"}
 LINUX = re.compile(r"(manylinux_\d+_\d+_(?:x86_64|aarch64)|musllinux_\d+_\d+_x86_64)")
+GIT_SOURCE = re.compile(r"(git\+https://[^?#]+)(?:\?[^#]*)?#([0-9a-f]{40})")
 SUPPORTED = "macOS x86_64 and arm64, manylinux x86_64 and aarch64, and musllinux x86_64"
 NO_CORE = (
     f"A wheel of archkeel must carry the core binary {BINARY}, and this build has none. "
@@ -396,8 +398,8 @@ def cyclonedx(
 
     The SBOM follows the normal dependencies from the binary: build and test crates are not in it.
     A workspace crate has the version of the wheel, as the binary reports. A crates.io crate has
-    its package URL and the SHA-256 from Cargo.lock. The SBOM has no time and no local path, so the
-    same sources give the same bytes.
+    its package URL and the SHA-256 from Cargo.lock. The package URL of a Git crate names its
+    commit. The SBOM has no time and no local path, so the same sources give the same bytes.
     """
     packages = {package["id"]: package for package in metadata["packages"]}
     edges = {
@@ -441,28 +443,25 @@ def _component(
         raise ValueError(f"The crate {name} {crate_version} has no license.")
     # cargo still accepts the old form `MIT/Apache-2.0`; SPDX writes it with OR.
     licenses = [{"expression": re.sub(r"\s*/\s*", " OR ", license)}]
+    component: dict[str, Any] = {
+        "type": kind,
+        "bom-ref": name,
+        "name": name,
+        "version": version,
+        "licenses": licenses,
+    }
     source = package["source"]
     if source is None:
-        return {
-            "type": kind,
-            "bom-ref": name,
-            "name": name,
-            "version": version,
-            "licenses": licenses,
-        }
-    checksum = checksums.get((name, crate_version))
-    if checksum is None:
-        raise ValueError(f"The crate {name} {crate_version} has no checksum in Cargo.lock.")
+        return component
     purl = f"pkg:cargo/{name}@{crate_version}"
-    return {
-        "type": kind,
-        "bom-ref": purl,
-        "name": name,
-        "version": crate_version,
-        "purl": purl,
-        "licenses": licenses,
-        "hashes": [{"alg": "SHA-256", "content": checksum}],
-    }
+    # Cargo.lock has no checksum for a Git crate: the full commit pins its source.
+    if git := GIT_SOURCE.fullmatch(source):
+        purl += "?vcs_url=" + quote(f"{git[1]}@{git[2]}", safe="")
+    elif (name, crate_version) in checksums:
+        component["hashes"] = [{"alg": "SHA-256", "content": checksums[name, crate_version]}]
+    else:
+        raise ValueError(f"The crate {name} {crate_version} has no checksum in Cargo.lock.")
+    return {**component, "bom-ref": purl, "version": crate_version, "purl": purl}
 
 
 def get_build_hook() -> type:
