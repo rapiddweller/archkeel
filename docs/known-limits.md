@@ -21,6 +21,7 @@ Every false-PASS fix PR updates its row in this file in the same PR.
 | **Open wrong PASS.** Python: `complete_requires` does not check a write to a field of an `opaque` type (`vault.code = 9`, `vault.code += 1`, `del vault.code`). The collector records no member for a write. | [#3225](https://github.com/rapiddweller/archkeel/issues/3225), `tests/test_cli_unread_members.py::test_a_write_to_an_opaque_field_is_no_pass` (strict xfail) | Python collector |
 | Python: the type report of Pyrefly does not list a name that is only in `__slots__`, or a member that code outside the class adds (`Vault.extra = 1`). A read of that name from a value without a known type gives PASS for `complete_requires`. The access stays in the audit. A value with a known class gives UNKNOWN. | [AD-4112](architecture/decisions/ad-4112-static-component-contract.md) | Python collector |
 | Python, decided limit: the written type wins (the owner, 27 December 2026). After an assignment that breaks it (`s: Session`, then `s = Hidden()`), a member read uses `Session`, so `complete_requires` can give PASS for a forbidden member of `Hidden`. Pyrefly reports a type error at the assignment. ArchKeel does not follow assignments. After `s = other`, where `other` has no type, the written type is valid too: the grant of `Session` gives PASS or FAIL. | `tests/test_cli_python_property_access.py::test_written_type_without_a_grant_never_passes` (strict xfail), [AD-4112](architecture/decisions/ad-4112-static-component-contract.md) | Python collector |
+| Python: the scan reads a branch under a name `TYPE_CHECKING` or an attribute `.TYPE_CHECKING` as code that does not run, also when the name is a parameter or a local value. A member read or an open call in that branch has no site, so the rule can give PASS. | [AD-4112](architecture/decisions/ad-4112-static-component-contract.md) | Collector |
 | Python: a value that comes through a third component is not checked for `complete_requires` when its class is not known and no grant of the reader leads to a restricted member. | [AD-4555](architecture/decisions/ad-4555-hold-member-checks-without-a-symbol-table.md) | Eval |
 | Python: the call facts do not tell a call of a plain name (`callback()`) from a call of a member (`vault.open()`). In the default mode, a call of a parameter holds `complete_requires` with UNKNOWN, when a grant of the component leads to a restricted member. A type does not remove this hold: review the call by hand. | `tests/test_cli_unread_members.py::test_a_call_holds_the_rule_only_without_a_known_target`, [AD-4555](architecture/decisions/ad-4555-hold-member-checks-without-a-symbol-table.md) | Python collector |
 | Python: a function used as a value (`return clock`) gives UNKNOWN for `complete_requires` when a submodule has the same full name. An import of the submodule replaces the name in the package, so the value can be the module. A call (`clock()`) has the function as its target, because nobody can call a module. | [AD-4555](architecture/decisions/ad-4555-hold-member-checks-without-a-symbol-table.md) | Model |
@@ -56,7 +57,6 @@ What each language decides on main. The README quotes this block, and `tests/tes
 ArchKeel collects source evidence for Rust, TypeScript, Python and Dart.
 Rule coverage depends on the language and the available evidence.
 Python and Dart support import and interface boundary checks.
-Python also checks direct function calls for `call_owner`.
 Dart checks cycles when the package map is complete.
 Unsupported or unproved cases remain UNKNOWN.
 Python and Dart can check named imports against a declared `interface_boundary`.
@@ -128,7 +128,6 @@ the last two were fixed after it and are checked on main at `157dc8851`:
   `tests/test_collector_false_pass_ts_lookup.py`; a value that is only tested keeps its PASS.
 
 Main supports Rust and TypeScript projects, and the import rules of Python (AD-450) and Dart (AD-468) projects.
-The linked Python collector also proves direct function calls for `call_owner` (AD-1002).
 An open import route keeps call identity unproved. An unrelated open call does not hide a proven violation.
 A dynamic import, an import-system change and the other gaps of AD-450 can hold rules that read them.
 A contract can declare the reach of an `eval`, `exec`, `compile`, unpickler, loader or `__import__`
@@ -425,22 +424,8 @@ receipts keep their rows and aggregate verdict UNKNOWN. Only Python initializers
 with no AST statements may be unowned without breaking this proof; docstrings and
 imports are statements. An empty violation list is insufficient.
 
-Python `call_owner` supports stable plain top-level functions, plain parameter
-annotations, one typed parameter copied to a stable `self` field, proven default
-construction, and uniquely inherited method origins for an otherwise admitted
-receiver. Inheriting a default constructor alone remains UNKNOWN. Its native witnesses are
-limited to import-bound `random.random`, `random.Random` methods,
-`datetime.datetime.now`, and `secrets.token_hex`. Other external targets,
-constructors, dynamic attributes, custom allocation, descriptors, ambiguous
-inheritance, decorated functions/methods, and mutated or revoked bindings remain
-UNKNOWN. Dynamic `setattr` or `delattr` with an unresolved member name revokes
-native identities under the affected provider. It proves the declared static
-boundary, not runtime conformance. See
-[AD-252](architecture/decisions/ad-252-bounded-call-identity.md).
-This rule requires a source/contract/inventory/call-bound receipt for its exact
-claim and observation version; legacy saved observations cannot certify it.
-Re-observe pre-release artifacts with inventory-only proofs. These consistency
-bindings do not authenticate artifacts. Other language profiles do not support it.
+ArchKeel 5.0 removed the `call_owner` rule. Use `requires` and `public` to restrict written dependencies
+across components.
 
 `bounded_numeric_operand` is Python syntax evidence for `%` and `%=` only. It
 selects written Name/Attribute terminal identifiers and proves bounded exact

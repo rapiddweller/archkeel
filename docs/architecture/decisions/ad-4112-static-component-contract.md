@@ -33,7 +33,10 @@ an access in both modes:
 The type report also lists the members that a class has without a declaration, for example a field that only
 `__init__` sets, or a `cached_property`. They count like declared members, also when a base class of the
 project has them. A member that neither the source records nor the report has gives UNKNOWN for a known class.
-When Pyrefly gives no type report, no access has an entry. The collector delivers the classes and does not
+Several classes that inherit one and the same member are one access: the grant of that member decides, PASS
+or FAIL. When Pyrefly gives no type report, no access has an entry. A missing list of members is not an empty
+list: when a restricted class has none, each access without a complete list of classes gives UNKNOWN. A class
+of the project without a definition in the report is not a class outside the project. The collector delivers the classes and does not
 infer them. Eval decides. The second Pyrefly process starts only when a `complete_requires` rule and a
 restricted member are in the contract.
 Limits: the report does not list a name that is only in `__slots__`, or a member that code outside the class
