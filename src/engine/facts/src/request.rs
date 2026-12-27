@@ -105,7 +105,7 @@ impl Request<SourceKind, SourceScope> {
 }
 
 /// The settings of one language. The tag is the language that the collector reads.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
 #[serde(tag = "language", deny_unknown_fields)]
 pub enum Resolver {
     /// The settings of the TypeScript resolver.
@@ -121,9 +121,30 @@ pub enum Resolver {
     #[serde(rename = "dart")]
     Dart(DartSettings),
     /// A linked syntax resolver. Serialize its language tag for identity only.
-    #[serde(untagged, skip_deserializing)]
+    #[serde(untagged)]
     #[schemars(skip, !untagged)]
     Syntax(SyntaxResolver),
+}
+
+/// The resolvers that a request can carry. An untagged variant hides the field that serde refuses.
+#[derive(Deserialize)]
+#[serde(tag = "language", rename_all = "lowercase", deny_unknown_fields)]
+enum WireResolver {
+    TypeScript(TypeScriptSettings),
+    Rust(RustSettings),
+    Python(PythonSettings),
+    Dart(DartSettings),
+}
+
+impl<'de> Deserialize<'de> for Resolver {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(match WireResolver::deserialize(deserializer)? {
+            WireResolver::TypeScript(settings) => Self::TypeScript(settings),
+            WireResolver::Rust(settings) => Self::Rust(settings),
+            WireResolver::Python(settings) => Self::Python(settings),
+            WireResolver::Dart(settings) => Self::Dart(settings),
+        })
+    }
 }
 
 /// The request identity of a linked syntax collector.

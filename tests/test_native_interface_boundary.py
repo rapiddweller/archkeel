@@ -69,7 +69,9 @@ def scan(
         "typescript",
         {
             "src/client/client.ts": source.replace('"./', '"../service/'),
-            "src/service/api.ts": "export const Published = 1; export function _make() { return 2; }\n",
+            "src/service/api.ts": (
+                "export const Published = 1; export function _make() { return 2; }\n"
+            ),
             "src/service/impl.ts": "export const Secret = 1;\n",
             "tsconfig.json": (
                 Path(__file__).parents[1] / "fixtures/H-typescript/tsconfig.json"
