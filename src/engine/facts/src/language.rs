@@ -55,7 +55,7 @@ macro_rules! language_profiles {
         targets: $targets:ident, pair_gaps: $pair_gaps:ident, builtin_aliases: $builtin_aliases:literal,
         cycle_scope: $cycle_scope:literal, open_namespace: $open_namespace:literal,
         written_sites: $written_sites:literal, public_symbols: $public_symbols:literal,
-        constructs: $constructs:literal, windows: $windows:literal;
+        constructs: $constructs:literal, windows: $windows:literal, repository_paths: $repository_paths:literal;
     )*) => {
         closed! {
             /// The language of a scan, independent of the collector that produced its facts.
@@ -98,6 +98,11 @@ macro_rules! language_profiles {
             /// The layout available for structural proof.
             pub fn layout(self) -> Layout {
                 match self { $(Self::$name => Layout::$layout,)* }
+            }
+
+            /// The collector uses `module_identity` on paths relative to the repository.
+            pub(crate) fn repository_paths(self) -> bool {
+                match self { $(Self::$name => $repository_paths,)* }
             }
 
             /// A built-in module has more than one written form, such as `events` and `node:events`.
@@ -153,7 +158,7 @@ language_profiles! {
     ecosystem: PyPI, imports: Symbols, layout: ProjectFiles,
     targets: ByModule, pair_gaps: Never, builtin_aliases: false,
     cycle_scope: true, open_namespace: true, written_sites: false, public_symbols: true,
-    constructs: true, windows: true;
+    constructs: true, windows: true, repository_paths: false;
 
     /// Dart.
     Dart = "dart",
@@ -162,7 +167,7 @@ language_profiles! {
     ecosystem: Pub, imports: Modules, layout: ProjectFiles,
     targets: ByModule, pair_gaps: Never, builtin_aliases: false,
     cycle_scope: true, open_namespace: false, written_sites: false, public_symbols: false,
-    constructs: false, windows: true;
+    constructs: false, windows: true, repository_paths: false;
 
     /// TypeScript.
     TypeScript = "typescript",
@@ -171,7 +176,7 @@ language_profiles! {
     ecosystem: Npm, imports: Modules, layout: ProjectFiles,
     targets: Typed, pair_gaps: Never, builtin_aliases: true,
     cycle_scope: true, open_namespace: false, written_sites: false, public_symbols: true,
-    constructs: false, windows: true;
+    constructs: false, windows: true, repository_paths: true;
 
     /// Rust.
     Rust = "rust",
@@ -180,7 +185,7 @@ language_profiles! {
     ecosystem: Cargo, imports: Symbols, layout: ProjectFiles,
     targets: Typed, pair_gaps: Allowed, builtin_aliases: false,
     cycle_scope: true, open_namespace: false, written_sites: true, public_symbols: true,
-    constructs: false, windows: true;
+    constructs: false, windows: true, repository_paths: false;
 
     /// Java.
     Java = "java",
@@ -190,7 +195,7 @@ language_profiles! {
     ecosystem: Maven, imports: DirectModules, layout: Other,
     targets: ByModule, pair_gaps: Never, builtin_aliases: false,
     cycle_scope: false, open_namespace: true, written_sites: false, public_symbols: false,
-    constructs: false, windows: false;
+    constructs: false, windows: false, repository_paths: false;
 
     /// Kotlin.
     Kotlin = "kotlin",
@@ -200,7 +205,7 @@ language_profiles! {
     ecosystem: Maven, imports: None, layout: Other,
     targets: ByModule, pair_gaps: Never, builtin_aliases: false,
     cycle_scope: false, open_namespace: true, written_sites: false, public_symbols: false,
-    constructs: false, windows: false;
+    constructs: false, windows: false, repository_paths: false;
 }
 
 /// The ecosystem that names an external library: a package registry, or the standard library of a language. A name

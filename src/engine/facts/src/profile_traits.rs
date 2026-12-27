@@ -55,6 +55,15 @@ pub struct AnalysisCapabilities {
 }
 
 impl AnalysisCapabilities {
+    /// Only a repository-relative identity can exclude a directory outside the scan roots.
+    pub fn module_for_path(&self, namespace: &str, path: &str) -> Option<String> {
+        if self.language.repository_paths() {
+            crate::identity::module_identity(namespace, path).ok()
+        } else {
+            None
+        }
+    }
+
     /// The spelling for messages about the observed code.
     pub fn display_name(&self) -> &'static str {
         self.language.display_name()

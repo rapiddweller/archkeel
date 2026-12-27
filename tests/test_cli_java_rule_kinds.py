@@ -27,6 +27,33 @@ GRANT = {
 }
 
 
+@pytest.mark.parametrize(("roots", "expected"), [(["src"], "UNKNOWN"), (["src", "other"], "FAIL")])
+def test_another_root_can_contain_the_same_package(
+    release_core: Path, tmp_path: Path, roots: list[str], expected: str
+) -> None:
+    files = {
+        "src/orders/Order.java": "package shop.src.orders; public class Order {}",
+        "src/stock/Stock.java": "package shop.src.stock; public class Stock {}",
+        "other/orders/X.java": (
+            "package shop.src.orders;\nimport shop.src.stock.Stock;\npublic class X { Stock s; }"
+        ),
+    }
+    nodes = {"src/orders": node("orders"), "src/stock": node("stock"), "other": node("other")}
+    ban = rule(
+        "BAN",
+        "forbidden_dependency",
+        source="shop.src.orders",
+        target="shop.src.stock",
+        include_type_checking=True,
+    )
+    scan = f'language = "java"\nroots = {json.dumps(roots)}\nnamespace = "shop.src"\n'
+    project(tmp_path, "java", files, rules=[ban], nodes=nodes, scan=scan)
+    frame = json.loads(command(release_core, tmp_path, "--json").stdout)["frame"]
+    assert frame["rules"]["BAN"][1] == expected
+    if expected == "UNKNOWN":
+        assert "outside the scan roots" in frame["explained"]["BAN"]
+
+
 def verdicts(core: Path, root: Path, order: str, *, back: str = "", **a: object) -> dict[str, str]:
     files = {
         "src/a/A.java": f"package shop.a;\n{order}\n",
