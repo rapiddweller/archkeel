@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""#3118: without compiler facts, a written import can show a violation and never gives a PASS."""
+"""Without compiler facts, a direct rule decides from the written code (#3118, AD-4107)."""
 
 from __future__ import annotations
 
@@ -32,24 +32,24 @@ RULES = (
         include_type_checking=True,
     ),
 )
-# (name, source of the module `a`, whether the written import of `b` is proven)
+# (name, source of the module `a`, whether it writes a path to `b`)
 PLANTS = [
     ("import", "use crate::b::make;\npub fn f() { make() }\n", True),
     ("path", "pub fn f() { crate::b::make() }\n", True),
     ("path through the parent", "pub fn f() { super::b::make() }\n", True),
     ("no use", "pub fn f() {}\n", False),
-    ("re-export", "pub use crate::b::make;\n", False),
-    ("conditional import", "#[cfg(windows)]\nuse crate::b::make;\n", False),
-    ("conditional file", "#![cfg(windows)]\nuse crate::b::make;\n", False),
-    ("macro body", "macro_rules! m { () => { crate::b::make() } }\npub fn f() { m!() }\n", False),
-    ("macro argument", "pub fn f() { stringify!(crate::b::make()); }\n", False),
+    ("re-export", "pub use crate::b::make;\n", True),
+    ("conditional import", "#[cfg(windows)]\nuse crate::b::make;\n", True),
+    ("conditional file", "#![cfg(windows)]\nuse crate::b::make;\n", True),
+    ("macro body", "macro_rules! m { () => { crate::b::make() } }\npub fn f() { m!() }\n", True),
+    ("macro argument", "pub fn f() { stringify!(crate::b::make()); }\n", True),
 ]
 
 
-@pytest.mark.parametrize(("source", "proven"), [p[1:] for p in PLANTS], ids=[p[0] for p in PLANTS])
+@pytest.mark.parametrize(("source", "written"), [p[1:] for p in PLANTS], ids=[p[0] for p in PLANTS])
 @pytest.mark.parametrize("granted", [False, True])
-def test_a_written_import_can_only_fail_without_compiler_facts(
-    tmp_path: Path, core_binary: Path, source: str, proven: bool, granted: bool
+def test_a_direct_rule_decides_from_written_code_without_compiler_facts(
+    tmp_path: Path, core_binary: Path, source: str, written: bool, granted: bool
 ) -> None:
     files = {
         "crates/app/src/lib.rs": "pub mod a;\npub mod b;\n",
@@ -61,52 +61,51 @@ def test_a_written_import_can_only_fail_without_compiler_facts(
         component("a", "app.a", ("b",) if granted else ()),
     )
     root = repository(tmp_path, core_binary, files, parts, RULES)
-    verdict = "FAIL" if proven else "UNKNOWN"
+    # Only a direct rule decides PASS from the written code. The other two need the compiler.
+    no_use, others = ("FAIL", "FAIL") if written else ("PASS", "UNKNOWN")
     # A grant names an operation, and only the compiler binds the used item: no verdict.
-    requires = "UNKNOWN" if granted else verdict
+    requires = "UNKNOWN" if granted else others
     found = statuses(validate(root, allow_build=False))
     assert [found[name] for name in ("NO-USE", "REQUIRES", "SIBLINGS")] == [
-        verdict,
+        no_use,
         requires,
-        verdict,
+        others,
     ]
 
 
 X = "pub mod x { pub fn make() {} pub mod y { pub fn make() {} } }\n"
 GATE = '#[cfg(feature = "x")]\n'
 USE = '#[cfg(not(feature = "x"))]\npub use crate::c::x;\n'
-# (name, source of the module `a`, source of the module `b`, the verdict of the ban of `b`)
+# (name, source of the module `a`, source of the module `b`)
 INLINE = [
-    ("plain", "pub fn f() { crate::b::x::make() }\n", X, "FAIL"),
-    ("plain nested", "pub fn f() { crate::b::x::y::make() }\n", X, "FAIL"),
-    ("cfg", "pub fn f() { crate::b::x::make() }\n", GATE + X + USE, "UNKNOWN"),
-    ("cfg, use of the module", "use crate::b::x;\n", GATE + X + USE, "UNKNOWN"),
-    ("cfg, use of the item", "use crate::b::x::make;\n", GATE + X + USE, "UNKNOWN"),
-    ("cfg, glob", "use crate::b::x::*;\n", GATE + X + USE, "UNKNOWN"),
-    ("cfg, super", "pub fn f() { super::b::x::make() }\n", GATE + X + USE, "UNKNOWN"),
-    ("cfg without another x", "pub fn f() { crate::b::x::make() }\n", GATE + X, "UNKNOWN"),
-    ("outer cfg", "pub fn f() { crate::b::x::y::make() }\n", GATE + X + USE, "UNKNOWN"),
+    ("plain", "pub fn f() { crate::b::x::make() }\n", X),
+    ("plain nested", "pub fn f() { crate::b::x::y::make() }\n", X),
+    ("cfg", "pub fn f() { crate::b::x::make() }\n", GATE + X + USE),
+    ("cfg, use of the module", "use crate::b::x;\n", GATE + X + USE),
+    ("cfg, use of the item", "use crate::b::x::make;\n", GATE + X + USE),
+    ("cfg, glob", "use crate::b::x::*;\n", GATE + X + USE),
+    ("cfg, super", "pub fn f() { super::b::x::make() }\n", GATE + X + USE),
+    ("cfg without another x", "pub fn f() { crate::b::x::make() }\n", GATE + X),
+    ("outer cfg", "pub fn f() { crate::b::x::y::make() }\n", GATE + X + USE),
     (
         "inner cfg",
         "pub fn f() { crate::b::x::y::make() }\n",
         X.replace("pub mod y", '#[cfg(feature = "x")] pub mod y'),
-        "UNKNOWN",
     ),
     (
         "cfg_attr",
         "pub fn f() { crate::b::x::make() }\n",
         '#[cfg_attr(windows, cfg(feature = "x"))]\n' + X,
-        "UNKNOWN",
     ),
-    ("source in cfg", GATE + "mod s { pub fn f() { crate::b::make() } }\n", X, "UNKNOWN"),
+    ("source in cfg", GATE + "mod s { pub fn f() { crate::b::make() } }\n", X),
 ]
 
 
-@pytest.mark.parametrize(("a", "b", "verdict"), [p[1:] for p in INLINE], ids=[p[0] for p in INLINE])
-def test_a_conditional_inline_module_proves_no_path(
-    tmp_path: Path, core_binary: Path, a: str, b: str, verdict: str
+@pytest.mark.parametrize(("a", "b"), [p[1:] for p in INLINE], ids=[p[0] for p in INLINE])
+def test_a_written_path_into_a_conditional_inline_module_fails(
+    tmp_path: Path, core_binary: Path, a: str, b: str
 ) -> None:
-    """In another build, a `use` can bind the name of the removed module (review of #3143)."""
+    """A `cfg` does not hide a written path: one build of the source has the use."""
     files = {
         "crates/app/Cargo.toml": '[package]\nname = "app"\nversion = "0.0.0"\nedition = "2021"\n'
         "[features]\nx = []\n",
@@ -117,7 +116,7 @@ def test_a_conditional_inline_module_proves_no_path(
     }
     parts = (component("b", "app.b"), component("a", "app.a"))
     root = repository(tmp_path, core_binary, files, parts, RULES)
-    assert statuses(validate(root, allow_build=False))["NO-USE"] == verdict
+    assert statuses(validate(root, allow_build=False))["NO-USE"] == "FAIL"
 
 
 # (name, the `mod` line in `lib.rs`, other files, the path in `a`)
@@ -144,10 +143,10 @@ NO_FRAME = [
 @pytest.mark.parametrize(
     ("line", "extra", "path"), [p[1:] for p in NO_FRAME], ids=[p[0] for p in NO_FRAME]
 )
-def test_a_module_that_the_scan_does_not_know_proves_no_path(
+def test_a_written_path_to_a_module_of_another_component_fails(
     tmp_path: Path, core_binary: Path, line: str, extra: dict[str, str], path: str
 ) -> None:
-    """The edge stops at the crate root, which the path does not name (review of #3143)."""
+    """`app` declares the module, and `a` has no right to `app`."""
     files = {
         "crates/shared.rs": "pub fn make() {}\n",
         "crates/app/src/lib.rs": "pub mod a;\npub mod b;\n" + line,
@@ -164,13 +163,11 @@ def test_a_module_that_the_scan_does_not_know_proves_no_path(
     if "NOT UTF-8" in extra.values():
         (root / "crates/app/src/d.rs").write_bytes(b"pub fn make() {} // \xff\n")
         commit_tree(root)
-    assert statuses(validate(root, allow_build=False))["REQUIRES"] == "UNKNOWN"
+    assert statuses(validate(root, allow_build=False))["REQUIRES"] == "FAIL"
 
 
-def test_a_written_import_from_another_crate_gives_no_verdict(
-    tmp_path: Path, core_binary: Path
-) -> None:
-    """The first name can mean another crate, for example through `[lib] name` (review of #3143)."""
+def test_a_written_import_from_another_crate_fails(tmp_path: Path, core_binary: Path) -> None:
+    """The first name is a dependency of Cargo.toml."""
     rules = (
         rule(
             "NO-USE",
@@ -186,7 +183,7 @@ def test_a_written_import_from_another_crate_gives_no_verdict(
     parts = (component("base", "base_crate"), component("app", "app"))
     root = repository(tmp_path, core_binary, components=parts, rules=rules)
     found = statuses(validate(root, allow_build=False))
-    assert (found["NO-USE"], found["REQUIRES"]) == ("UNKNOWN", "UNKNOWN")
+    assert (found["NO-USE"], found["REQUIRES"]) == ("FAIL", "FAIL")
 
 
 @pytest.mark.parametrize(("back", "verdict"), [("super::a::f()", "FAIL"), ("", "UNKNOWN")])
