@@ -163,11 +163,6 @@ def test_a_replaced_getter_keeps_its_grant(
         ),
         # A replaced member or getter.
         (
-            "def read(s: Session, other):\n    s.internal_reset = other\n"
-            "    return s.internal_reset",
-            PROVIDER,
-        ),
-        (
             "def read(s: Session): return s.internal_reset",
             "def property(fn): return 0\n" + PROVIDER,
         ),
@@ -200,6 +195,22 @@ def test_a_member_without_a_grant_fails(
     assert rows(result)["REQUIRES"] == "FAIL"
     [denied] = result["frame"]["details"]["REQUIRES"]
     assert denied["target"] == "app.io.session:uses:Session.internal_reset"
+
+
+def test_a_denied_write_and_read_keep_both_sites(release_core: Path, tmp_path: Path) -> None:
+    source = (
+        "def read(s: Session, other):\n    s.internal_reset = other\n    return s.internal_reset"
+    )
+    result = verdict(release_core, property_project(tmp_path, source))
+    assert rows(result)["REQUIRES"] == "FAIL"
+    frame = result["frame"]
+    denied = sorted(
+        (row["target"], frame["locations"][site]["line"])
+        for row in frame["details"]["REQUIRES"]
+        for site in row["evidence"]
+    )
+    target = "app.io.session:uses:Session.internal_reset"
+    assert denied == [(target, 3), (target, 4)]
 
 
 def select_static_structure(root: Path) -> None:
