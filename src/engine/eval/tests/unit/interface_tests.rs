@@ -60,29 +60,20 @@ fn a_named_port_uses_collector_visibility_in_every_profile() {
         "id":"api", "operations":[{"name":"make","binding":"app.api:_make"}]
     }]);
     let built = tree(&[("", node("sys")), ("src", provider)]).unwrap();
-    for (profile, visibility, allowed) in [
-        (Profile::Python, "private", Ok(false)),
-        (Profile::Dart, "private", Ok(false)),
-        (Profile::TypeScript, "public", Ok(true)),
-        (Profile::Rust, "public", Ok(true)),
-        (Profile::Java, "public", Ok(true)),
-        (Profile::Kotlin, "public", Ok(true)),
-        (Profile::TypeScript, "private", Ok(false)),
-        (
-            Profile::TypeScript,
-            "unknown",
-            Err(archkeel_model::InterfaceGap::PublicationSurface),
-        ),
+    let unknown = Err(archkeel_model::InterfaceGap::PublicationSurface);
+    for (profile, visibility, basis, allowed) in [
+        (Profile::Python, "private", "convention", Ok(false)),
+        (Profile::Dart, "private", "language", Ok(false)),
+        (Profile::TypeScript, "public", "declared", Ok(true)),
+        (Profile::Rust, "public", "declared", Ok(true)),
+        (Profile::Java, "public", "syntax", Ok(true)),
+        (Profile::Kotlin, "public", "syntax", Ok(true)),
+        (Profile::TypeScript, "private", "declared", Ok(false)),
+        (Profile::TypeScript, "unknown", "declared", unknown),
+        (Profile::Rust, "public", VisibilityDetail::UNREAD_NAME, unknown),
     ] {
         let mut reply = base_reply(profile, "src", &[("FILE-api", "src/api", "app.api", "app")]);
-        let symbol = rust_fn(
-            "SYM-1",
-            "app.api",
-            "_make",
-            visibility,
-            "declared",
-            "EVD-FILE-api",
-        );
+        let symbol = rust_fn("SYM-1", "app.api", "_make", visibility, basis, "EVD-FILE-api");
         reply
             .facts
             .sections

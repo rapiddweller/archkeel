@@ -99,7 +99,7 @@ fn fields(fact: &SymbolFact) -> (&str, &str, bool, VisibilityKind, bool) {
             &d.visibility_detail,
         ),
     };
-    let named = visibility.basis != "macro_call";
+    let named = visibility.name_read();
     let top = parent.is_none()
         && (!named
             || qualified_name
@@ -128,10 +128,11 @@ pub(crate) fn declared(facts: &Facts) -> HashMap<String, HashMap<String, Visibil
         })
         .flatten()
     {
-        let (module, name, top, visibility, _) = fields(record.payload());
+        let (module, name, top, visibility, named) = fields(record.payload());
         if !top {
             continue;
         }
+        let visibility = if named { visibility } else { VisibilityKind::Unknown };
         names
             .entry(module.to_owned())
             .or_insert_with(HashMap::new)

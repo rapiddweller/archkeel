@@ -286,13 +286,11 @@ pub(crate) fn observed(
             .gaps
             .iter()
             .filter(|gap| {
-                matches!(
-                    data_of(gap.payload())
-                        .trojan_horse
-                        .as_ref()
-                        .and_then(|site| site.form),
-                    Some(TrojanHorseForm::Loader | TrojanHorseForm::DunderImport)
-                )
+                data_of(gap.payload())
+                    .trojan_horse
+                    .as_ref()
+                    .and_then(|site| site.form)
+                    .is_some_and(TrojanHorseForm::is_loader)
             })
             .map(|gap| gap.fact_id().as_str().to_owned())
             .collect(),

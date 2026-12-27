@@ -110,7 +110,7 @@ impl Symbols {
             for (owner, items) in part.inventories {
                 joined.inventories.entry(owner).or_default().extend(items);
             }
-            joined.macro_call_modules.extend(part.macro_call_modules);
+            joined.unread_names.extend(part.unread_names);
             raw_edges.extend(part.edges);
             let resolvable: Vec<bool> = part
                 .entities
