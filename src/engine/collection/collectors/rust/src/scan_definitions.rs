@@ -16,7 +16,7 @@ use syn::{Ident, Item, ItemImpl, ItemTrait, Signature, Type};
 
 use super::gates::{inert, type_inert};
 use super::state::Walker;
-use crate::definitions::{Access, Definition, EnumVariant, Form, Holder, Owner, StructField};
+use crate::definitions::{Access, Definition, Field, FieldKind, Form, Holder, Owner};
 use crate::tokens::plain;
 
 fn access(vis: &syn::Visibility) -> Access {
@@ -83,17 +83,9 @@ pub(super) fn define_item(walker: &mut Walker<'_>, item: &Item) {
     };
     let mut found = definition(walker, form, ident, access(vis));
     match item {
-        Item::Struct(s) => {
-            let (fields, partial) = struct_fields(walker, s);
-            found.fields = fields;
-            found.fields_partial = partial;
-        }
+        Item::Struct(s) => (found.fields, found.fields_partial) = struct_fields(walker, s),
         Item::Union(_) => found.fields_partial = Some("Union fields are not read"),
-        Item::Enum(e) => {
-            let (variants, partial) = enum_variants(walker, e);
-            found.variants = variants;
-            found.fields_partial = partial;
-        }
+        Item::Enum(e) => (found.fields, found.fields_partial) = enum_variants(walker, e),
         Item::Trait(_) => found.fields_partial = Some("Trait associated types are not read"),
         Item::Const(c) => found.annotation = const_type(&c.attrs, &c.ty),
         Item::Static(s) => found.annotation = const_type(&s.attrs, &s.ty),
@@ -113,7 +105,7 @@ pub(super) fn define_item(walker: &mut Walker<'_>, item: &Item) {
 fn struct_fields(
     walker: &Walker<'_>,
     item: &syn::ItemStruct,
-) -> (Vec<StructField>, Option<&'static str>) {
+) -> (Vec<Field>, Option<&'static str>) {
     match &item.fields {
         syn::Fields::Named(named) => {
             let fields = named
@@ -122,12 +114,13 @@ fn struct_fields(
                 .filter(|field| !walker.scope.excludes(&field.attrs))
                 .filter_map(|field| {
                     let ident = field.ident.as_ref()?;
-                    let ty = crate::site::Site::exact(field.ty.span());
-                    Some(StructField {
+                    Some(Field {
                         name: plain(ident),
-                        access: access(&field.vis),
                         site: walker.site(ident.span()),
-                        ty,
+                        kind: FieldKind::Struct {
+                            access: access(&field.vis),
+                            ty: crate::site::Site::exact(field.ty.span()),
+                        },
                     })
                 })
                 .collect();
@@ -150,10 +143,7 @@ fn const_type(attrs: &[syn::Attribute], ty: &syn::Type) -> Option<crate::site::S
     crate::site::Site::exact(ty.span())
 }
 
-fn enum_variants(
-    walker: &Walker<'_>,
-    item: &syn::ItemEnum,
-) -> (Vec<EnumVariant>, Option<&'static str>) {
+fn enum_variants(walker: &Walker<'_>, item: &syn::ItemEnum) -> (Vec<Field>, Option<&'static str>) {
     let mut partial = None;
     let mut variants = Vec::with_capacity(item.variants.len());
     for variant in &item.variants {
@@ -163,50 +153,34 @@ fn enum_variants(
         if partial.is_none() && !inert(&variant.attrs) {
             partial = Some("A variant attribute may gate or rewrite variants");
         }
-        let (payload, field_partial) = enum_variant_payload(&variant.fields);
-        if partial.is_none() {
-            partial = field_partial;
+        let payload = enum_variant_payload(&variant.fields);
+        if payload.is_none() && !matches!(variant.fields, syn::Fields::Unit) {
+            partial.get_or_insert("A variant field attribute or macro type cannot be read");
         }
-        variants.push(EnumVariant {
+        variants.push(Field {
             name: plain(&variant.ident),
             site: walker.site(variant.ident.span()),
-            payload,
+            kind: FieldKind::Variant { payload },
         });
     }
     (variants, partial)
 }
 
-fn enum_variant_payload(fields: &syn::Fields) -> (Option<String>, Option<&'static str>) {
-    let partial = "A variant field attribute or macro type cannot be read";
+fn enum_variant_payload(fields: &syn::Fields) -> Option<String> {
+    let named = matches!(fields, syn::Fields::Named(_));
+    let mut parts = Vec::with_capacity(fields.len());
+    for field in fields {
+        let text = const_type(&field.attrs, &field.ty)?.excerpt;
+        parts.push(if named {
+            format!("{}: {text}", plain(field.ident.as_ref()?))
+        } else {
+            text
+        });
+    }
     match fields {
-        syn::Fields::Unit => (None, None),
-        syn::Fields::Unnamed(unnamed) => {
-            let mut parts = Vec::with_capacity(unnamed.unnamed.len());
-            for field in &unnamed.unnamed {
-                let Some(site) = inert(&field.attrs)
-                    .then(|| crate::site::Site::exact(field.ty.span()))
-                    .flatten()
-                else {
-                    return (None, Some(partial));
-                };
-                parts.push(site.excerpt);
-            }
-            (Some(format!("({})", parts.join(", "))), None)
-        }
-        syn::Fields::Named(named) => {
-            let mut parts = Vec::with_capacity(named.named.len());
-            for field in &named.named {
-                let (true, Some(ident), Some(site)) = (
-                    inert(&field.attrs),
-                    field.ident.as_ref(),
-                    crate::site::Site::exact(field.ty.span()),
-                ) else {
-                    return (None, Some(partial));
-                };
-                parts.push(format!("{}: {}", plain(ident), site.excerpt));
-            }
-            (Some(format!("{{ {} }}", parts.join(", "))), None)
-        }
+        syn::Fields::Unit => None,
+        syn::Fields::Unnamed(_) => Some(format!("({})", parts.join(", "))),
+        syn::Fields::Named(_) => Some(format!("{{ {} }}", parts.join(", "))),
     }
 }
 
@@ -223,7 +197,6 @@ pub(super) fn definition(
         access,
         owner: Owner::Module,
         site: walker.site(ident.span()),
-        variants: Vec::new(),
         fields: Vec::new(),
         fields_partial: Some("Fields are not read"),
         annotation: None,

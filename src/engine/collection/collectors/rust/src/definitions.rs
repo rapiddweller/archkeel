@@ -41,21 +41,18 @@ pub(crate) enum Owner {
     Trait(String),
 }
 
-/// One named field of a struct declaration.
+/// A member of the attribute inventory of a struct or enum.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct StructField {
+pub(crate) struct Field {
     pub name: String,
-    pub access: Access,
     pub site: Site,
-    pub ty: Option<Site>,
+    pub kind: FieldKind,
 }
 
-/// One variant of an enum declaration.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct EnumVariant {
-    pub name: String,
-    pub site: Site,
-    pub payload: Option<String>,
+pub(crate) enum FieldKind {
+    Struct { access: Access, ty: Option<Site> },
+    Variant { payload: Option<String> },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -67,10 +64,7 @@ pub(crate) struct Definition {
     pub access: Access,
     pub owner: Owner,
     pub site: Site,
-    /// The variants of an enum.
-    pub variants: Vec<EnumVariant>,
-    /// The named fields of a struct.
-    pub fields: Vec<StructField>,
+    pub fields: Vec<Field>,
     /// Why the attribute inventory of a class-like definition is partial; `None` when complete.
     pub fields_partial: Option<&'static str>,
     /// The declared type annotation of a constant or static when read without non-inert attributes.

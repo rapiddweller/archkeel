@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use archkeel_facts::data::{CallableData, ClassData, Declared, ValueData};
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
-use archkeel_facts::nested::{AttributeDeclaration, MemberInventory, VisibilityDetail};
+use archkeel_facts::nested::{AttributeDeclaration, MemberInventory};
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::{
     Area, ClassKind, EvidenceClass, InventoryStatus, MemberKind, MethodKind, SymbolCategory,
@@ -17,7 +17,7 @@ use archkeel_facts::vocab::{
 use archkeel_facts::{Record, SymbolFact};
 
 use crate::builder::Builder;
-use crate::definitions::{Access, Definition, Form, Owner};
+use crate::definitions::{Access, Definition, Field, FieldKind, Form, Owner};
 use crate::tree::Module;
 
 mod declarations;
@@ -152,7 +152,7 @@ fn fact(
             data.member_inventories = inventories(&field_ids, fields_partial, methods);
             data.attribute_declarations = attributes;
             if def.form == Form::Enum {
-                data.enum_members = Some(def.variants.iter().map(|v| v.name.clone()).collect());
+                data.enum_members = Some(def.fields.iter().map(|v| v.name.clone()).collect());
             }
             SymbolFact::Class(data)
         }
@@ -227,7 +227,11 @@ impl Builder {
                 .as_ref()
                 .filter(|_| header.unique && !module.gated);
             let evidence = self.cite(&module.rel, &def.site);
-            let attributes = self.struct_attributes(module, &at.qualified, def);
+            let attributes = def
+                .fields
+                .iter()
+                .map(|field| self.attribute_declaration(module, &at.qualified, def, field))
+                .collect();
             let mut data = fact(
                 module,
                 def,
@@ -247,59 +251,23 @@ impl Builder {
         }
     }
 
-    fn struct_attributes(
-        &mut self,
-        module: &Module,
-        owner_qualified: &str,
-        def: &Definition,
-    ) -> Vec<AttributeDeclaration> {
-        if def.form == Form::Enum {
-            let vis = visibility_detail(&def.access, &def.name);
-            return def
-                .variants
-                .iter()
-                .map(|variant| {
-                    self.attribute_declaration(
-                        module,
-                        owner_qualified,
-                        &variant.name,
-                        &variant.site,
-                        (variant.payload.clone(), module.scan.shape(&variant.site)),
-                        vis.clone(),
-                    )
-                })
-                .collect();
-        }
-        def.fields
-            .iter()
-            .map(|field| {
-                self.attribute_declaration(
-                    module,
-                    owner_qualified,
-                    &field.name,
-                    &field.site,
-                    (
-                        field.ty.as_ref().map(|s| s.excerpt.clone()),
-                        field.ty.as_ref().and_then(|s| module.scan.shape(s)),
-                    ),
-                    visibility_detail(&field.access, &field.name),
-                )
-            })
-            .collect()
-    }
-
     fn attribute_declaration(
         &mut self,
         module: &Module,
         owner_qualified: &str,
-        name: &str,
-        site: &crate::site::Site,
-        (annotation, shape): (
-            Option<String>,
-            Option<archkeel_facts::type_shape::TypeShape>,
-        ),
-        visibility: VisibilityDetail,
+        def: &Definition,
+        field: &Field,
     ) -> AttributeDeclaration {
+        let Field { name, site, kind } = field;
+        let (annotation, visibility) = match kind {
+            FieldKind::Struct { access, ty } => (
+                ty.as_ref().map(|s| s.excerpt.clone()),
+                visibility_detail(access, name),
+            ),
+            FieldKind::Variant { payload } => {
+                (payload.clone(), visibility_detail(&def.access, &def.name))
+            }
+        };
         let qualified = format!("{owner_qualified}.{name}");
         let field_id = stable_id(
             "RSFLD",
@@ -312,7 +280,7 @@ impl Builder {
         );
         let evd = self.cite(&module.rel, site);
         AttributeDeclaration {
-            shape,
+            shape: module.scan.shape(site),
             annotation,
             constant: Nullable::Absent,
             decorator_evidence_ids: None,
@@ -428,7 +396,6 @@ impl Builder {
                 access: Access::Public,
                 owner: Owner::Module,
                 site: call.site.clone(),
-                variants: Vec::new(),
                 fields: Vec::new(),
                 fields_partial: Some("Macro-generated fields are not read"),
                 annotation: None,
