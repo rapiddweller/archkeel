@@ -18,7 +18,7 @@ use archkeel_facts::type_shape::{Binding, Family, TypeShape, Unreadable};
 use archkeel_facts::{ImportFact, Record};
 use ruff_python_ast::{Expr, Number, Operator, UnaryOp};
 
-use super::operands::COLLECTIONS;
+use super::operands::{Form, COLLECTIONS};
 use super::shape_names::{Hidden, Lazy, Names};
 use crate::module::Module;
 use crate::survey::binders::Binders;
@@ -27,31 +27,6 @@ use crate::survey::imports::Collected;
 
 /// The deepest type expression that the reader follows.
 const MAX_DEPTH: u32 = 24;
-
-/// The special forms of `typing` that the shape normalizes.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Form {
-    Optional,
-    Union,
-    Annotated,
-    Literal,
-    Any,
-}
-
-fn form(target: &str) -> Option<Form> {
-    let (module, name) = target.rsplit_once('.')?;
-    if module != "typing" && module != "typing_extensions" {
-        return None;
-    }
-    Some(match name {
-        "Optional" => Form::Optional,
-        "Union" => Form::Union,
-        "Annotated" => Form::Annotated,
-        "Literal" => Form::Literal,
-        "Any" => Form::Any,
-        _ => return None,
-    })
-}
 
 /// The reader of the written types of one module.
 pub(super) struct Shaper<'a> {
@@ -71,7 +46,7 @@ impl Shaper<'_> {
             Binding::Imported { target } => {
                 let (module, name) = target.rsplit_once('.')?;
                 (self.standard_modules.contains(module) && self.writes?.intact(name))
-                    .then_some(target.strip_prefix("builtins.").unwrap_or(target))
+                    .then_some(if module == "builtins" { name } else { target })
             }
             _ => None,
         }
@@ -143,25 +118,20 @@ impl Shaper<'_> {
         match self.standard(&binding) {
             Some(target) if builtin_roles::has(target, Role::PRIMITIVE) => builtin(target, text),
             Some("object") => builtin("object", text),
-            Some(target) => {
-                if form(target) == Some(Form::Any) {
-                    return TypeShape::Dynamic {
-                        name: "Any".to_owned(),
-                        text,
-                    };
-                }
-                match collection(target) {
-                    Some((family, name)) => TypeShape::Collection {
-                        text,
-                        family,
-                        name,
-                        args: Vec::new(),
-                        open_end: family == Family::Tuple,
-                    },
-                    None => TypeShape::Named { text, binding },
-                }
-            }
-            _ => TypeShape::Named { text, binding },
+            Some("typing.Any") => TypeShape::Dynamic {
+                name: "Any".to_owned(),
+                text,
+            },
+            target => match target.and_then(collection) {
+                Some((family, name)) => TypeShape::Collection {
+                    text,
+                    family,
+                    name,
+                    args: Vec::new(),
+                    open_end: family == Family::Tuple,
+                },
+                None => TypeShape::Named { text, binding },
+            },
         }
     }
 
@@ -177,41 +147,39 @@ impl Shaper<'_> {
             Expr::Tuple(node) => node.elts.iter().collect(),
             other => vec![other],
         };
-        let binding = match head {
-            Expr::Name(_) | Expr::Attribute(_) => Some(self.names.binding(head, hidden)),
-            _ => None,
-        };
-        let target = binding.as_ref().and_then(|b| self.standard(b));
+        let binding = self.names.binding(head, hidden);
+        let target = self.standard(&binding);
         let shapes = |items: &[&Expr]| -> Vec<TypeShape> {
             items
                 .iter()
                 .map(|item| self.shape(item, hidden, depth + 1))
                 .collect()
         };
-        if let Some(found) = target.and_then(form) {
-            match (found, args.as_slice()) {
-                (Form::Optional, [one]) => {
-                    let arms = vec![self.shape(one, hidden, depth + 1), TypeShape::Nothing {}];
-                    return TypeShape::Union { text, arms };
-                }
-                (Form::Union, items) if !items.is_empty() => {
-                    return TypeShape::Union {
-                        text,
-                        arms: shapes(items),
-                    };
-                }
-                (Form::Annotated, [first, _, ..]) => {
-                    return TypeShape::Annotated {
-                        text,
-                        inner: Box::new(self.shape(first, hidden, depth + 1)),
-                    };
-                }
-                (Form::Literal, items) if !items.is_empty() => {
-                    let plain = items.iter().all(|item| plain_constant(item));
-                    return TypeShape::Literal { text, plain };
-                }
-                _ => {}
+        match (
+            target.and_then(super::standard::typing_form),
+            args.as_slice(),
+        ) {
+            (Some(Form::Optional), [one]) => {
+                let arms = vec![self.shape(one, hidden, depth + 1), TypeShape::Nothing {}];
+                return TypeShape::Union { text, arms };
             }
+            (Some(Form::Union), items) if !items.is_empty() => {
+                return TypeShape::Union {
+                    text,
+                    arms: shapes(items),
+                };
+            }
+            (Some(Form::Annotated), [first, _, ..]) => {
+                return TypeShape::Annotated {
+                    text,
+                    inner: Box::new(self.shape(first, hidden, depth + 1)),
+                };
+            }
+            (Some(Form::Literal), items) if !items.is_empty() => {
+                let plain = items.iter().all(|item| plain_constant(item));
+                return TypeShape::Literal { text, plain };
+            }
+            _ => {}
         }
         if let Some((family, name)) = target.and_then(collection) {
             let open_end =

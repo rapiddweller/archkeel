@@ -53,9 +53,9 @@ const VERIFIED: &[(&str, &str, u8, Form, &[&str])] = &[
     ("typing", "ParamSpec", 10, Form::ParamSpec, &[]),
     ("typing", "TypeVarTuple", 11, Form::TypeParameter, &[]),
     ("typing", "NewType", 10, Form::NewType, &[]),
-    ("typing", "Optional", 10, Form::TypeArgument, &[]),
+    ("typing", "Optional", 10, Form::Optional, &[]),
     ("typing", "Union", 10, Form::Union, &[]),
-    ("typing", "Unpack", 11, Form::TypeArgument, &[]),
+    ("typing", "Unpack", 11, Form::Unpack, &[]),
     ("typing", "Literal", 10, Form::Literal, &[]),
     ("typing", "Annotated", 10, Form::Annotated, &[]),
     (
@@ -86,6 +86,13 @@ const VERIFIED: &[(&str, &str, u8, Form, &[&str])] = &[
     ("logging", "Logger", 10, Form::Leaf, &[]),
     ("logging", "LogRecord", 10, Form::Leaf, &[]),
 ];
+
+pub(super) fn typing_form(target: &str) -> Option<Form> {
+    let name = target.strip_prefix("typing.")?;
+    VERIFIED.iter().find_map(|&(module, item, _, form, _)| {
+        (module == "typing" && item == name).then_some(form)
+    })
+}
 
 #[derive(Default)]
 pub(in crate::survey) struct Proof {

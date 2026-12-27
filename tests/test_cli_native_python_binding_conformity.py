@@ -36,12 +36,16 @@ def test_local_module_cannot_prove_a_standard_type(
     _check_alias(tmp_path, core_binary, source, kind, files, "UNKNOWN")
 
 
-@pytest.mark.parametrize(("change", "expected"), [("", "PASS"), ("t.List = set\n", "UNKNOWN")])
+@pytest.mark.parametrize(("head", "kind"), [("List", "list"), ("Optional", "optional")])
+@pytest.mark.parametrize(("change", "expected"), [("", "PASS"), ("t.{head} = set\n", "UNKNOWN")])
 def test_standard_type_requires_an_intact_binding(
-    tmp_path: Path, core_binary: Path, change: str, expected: str
+    tmp_path: Path, core_binary: Path, head: str, kind: str, change: str, expected: str
 ) -> None:
-    source = f"import typing as t\n{change}from typing import List as Alias\ndef load() -> Alias[int]: ...\n"
-    _check_alias(tmp_path, core_binary, source, "list", {}, expected)
+    source = (
+        f"import typing as t\n{change.format(head=head)}from typing import {head} as Alias\n"
+        "def load() -> Alias[int]: ...\n"
+    )
+    _check_alias(tmp_path, core_binary, source, kind, {}, expected)
 
 
 def _check_alias(
@@ -140,6 +144,7 @@ def _check_return(
         "binding": "app.lib:read",
         "signature": {"parameters": [], "returns": declared},
     }
+    shop = node("shop", types=types, provides=[{"id": "api", "operations": [operation]}])
     root = project(
         tmp_path,
         "python",
@@ -149,7 +154,7 @@ def _check_return(
             **files,
         },
         rules=[rule("SIG", "signature_conformity")],
-        nodes={"src/app/lib": node("shop", types=types, provides=[{"id": "api", "operations": [operation]}])},
+        nodes={"src/app/lib": shop},
     )
     frame = json.loads(command(core_binary, root, "--no-init", "--json").stdout)["frame"]
     assert frame["rules"]["SIG"][1] == expected, frame["rules"]
