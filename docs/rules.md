@@ -85,7 +85,7 @@ Limits on contract declarations:
 
 | Rule kind | Need | python | dart | typescript | rust | java | kotlin | Decides doors | Windows | Other required fields | Optional fields |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `limit` | Limit a metric per file or across a selection. | decided | decided | decided | decided | decided | decided | yes | — | `metric`, `unit`, `max`, `source` | `applications`, `effect` |
+| `limit` | Limit one measured value of each selected file. | decided | decided | decided | decided | decided | decided | yes | — | `metric`, `unit`, `max`, `source` | `applications`, `effect` |
 | `forbidden_dependency` | Reject an import or an import chain across a selected boundary. | decided | without target symbol | without target symbol | compiler facts required | direct module imports only | refused | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source`, `target`, `include_type_checking` | `target_symbol`, `source_symbol_only`, `allowed_sources`, `source_match`, `target_match`, `target_kind`, `indirect`, `effect` |
 | `forbidden_construct` | Reject selected source constructs. | decided | refused | refused | refused | refused | refused | yes | `pair_dispatch`, `edges`, `symbols`, `modules`, `every_module` | `source`, `constructs` | `allowed_sources`, `exact_sources`, `allowed_type_ignores`, `selector`, `effect` |
 | `external_dependency_scope` | Restrict where an external dependency can be imported. | decided | decided | decided | compiler facts required | refused | refused | yes | `pair_dispatch`, `dynamic_import`, `edges`, `modules`, `every_module` | `dependency` | `allowed_sources`, `exact_sources`, `ecosystem`, `effect` |
