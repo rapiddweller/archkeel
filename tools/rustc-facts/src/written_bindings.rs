@@ -53,6 +53,59 @@ pub(super) fn bound_names(tcx: TyCtxt<'_>) -> HashSet<Symbol> {
 }
 
 impl<'tcx> Written<'_, 'tcx> {
+    pub(super) fn entry(
+        &mut self,
+        source: DefId,
+        span: Span,
+        (provider, name): (DefId, Symbol),
+        def: DefId,
+        prefix: bool,
+        member: Option<Symbol>,
+    ) {
+        if !crate::body::inside(self.state, self.tcx, provider)
+            || module_of(self.tcx, source) == provider
+        {
+            return;
+        }
+        let key = self.identity(self.nominal(def));
+        let (module, file) = self.module_ref(provider);
+        let origin = self.reexport_origin(provider, name, def);
+        let name = self.state.names.text(name.as_str());
+        let member = member.map_or_else(String::new, |member| {
+            format!(",{}", self.state.names.text(member.as_str()))
+        });
+        self.site(
+            source,
+            span,
+            &format!("[0,{module},{file},{name},{key},{prefix},{origin}{member}]"),
+        );
+    }
+
+    pub(super) fn variant_entry(
+        &mut self,
+        source: DefId,
+        span: Span,
+        variant: DefId,
+        route: Option<(DefId, Symbol)>,
+    ) {
+        let owner = self.tcx.parent(variant);
+        if !crate::body::inside(self.state, self.tcx, owner) {
+            return;
+        }
+        let Some(route) = route else {
+            self.unresolved(source, span, Cause::UnresolvedBinding);
+            return;
+        };
+        self.entry(
+            source,
+            span,
+            route,
+            owner,
+            false,
+            Some(self.tcx.item_name(variant)),
+        );
+    }
+
     pub(super) fn external_head(&mut self, source: DefId, span: Span, name: Symbol, def: DefId) {
         // An imported module can bind to a different crate root. Its import owns that route.
         if self.extern_binding(name) == Some(def.krate) {
@@ -63,12 +116,21 @@ impl<'tcx> Written<'_, 'tcx> {
     pub(super) fn glob(
         &mut self,
         source: DefId,
-        declaration: DefId,
+        declaration: LocalDefId,
         span: Span,
+        path: &rustc_hir::UsePath<'_>,
         resolutions: &[Res],
     ) {
-        if matches!(resolutions, [Res::Def(DefKind::Enum, _)]) {
-            return; // The written enum path checks the owner of all of its variants.
+        if let [Res::Def(DefKind::Enum, enumeration)] = resolutions {
+            if let Some(names) = self.tcx.resolutions(()).glob_map.get(&declaration) {
+                let route = self.enum_path_route(source, path, *enumeration);
+                for variant in self.tcx.adt_def(*enumeration).variants().iter() {
+                    if names.contains(&variant.name) {
+                        self.variant_entry(source, span, variant.def_id, route);
+                    }
+                }
+            }
+            return;
         }
         let [Res::Def(DefKind::Mod, module)] = resolutions else {
             self.unresolved(source, span, Cause::UnresolvedBinding);
@@ -84,7 +146,7 @@ impl<'tcx> Written<'_, 'tcx> {
         }
         let parent = parent.expect_local();
         let imported = |child: &rustc_middle::middle::resolve::ModChild| {
-            child.reexport_chain.first().and_then(|hop| hop.id()) == Some(declaration)
+            child.reexport_chain.first().and_then(|hop| hop.id()) == Some(declaration.to_def_id())
         };
         let ambiguous = self
             .tcx
@@ -106,7 +168,7 @@ impl<'tcx> Written<'_, 'tcx> {
             .filter(|child| imported(child))
         {
             if let Res::Def(_, def) = child.res {
-                self.entry(source, span, *module, child.ident.name, def, false);
+                self.entry(source, span, (*module, child.ident.name), def, false, None);
             }
         }
     }
@@ -201,7 +263,7 @@ impl Written<'_, '_> {
         if self.tcx.def_kind(provider) != DefKind::Mod {
             return;
         }
-        self.entry(source, span, provider, route_name, def, false);
+        self.entry(source, span, (provider, route_name), def, false, None);
     }
 
     /// Deterministically trace the consumer's written re-export route through local `type` aliases
@@ -245,10 +307,10 @@ impl Written<'_, '_> {
         }
     }
 
-    fn enum_path_route(
+    fn enum_path_route<R>(
         &self,
         cur_scope: DefId,
-        path: &Path<'_>,
+        path: &Path<'_, R>,
         def: DefId,
     ) -> Option<(DefId, Symbol)> {
         let (last, prefix) = path.segments.split_last()?;

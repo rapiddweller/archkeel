@@ -11,6 +11,7 @@ fn missing_origin_module_does_not_become_a_bound_entry() {
         module: "provider".into(),
         name: Some("Lang".into()),
         identity: "profile".into(),
+        member: None,
         prefix: false,
         origin: Some(("missing".into(), "Profile".into())),
     };
@@ -315,15 +316,16 @@ fn indexed_fields_keep_their_meaning_and_refuse_invalid_indices() {
     .map(str::to_owned);
     let cases: [(Value, Use, &[&str]); 4] = [
         (
-            json!([0, null, 2, 0, 1, false, [2, 0]]),
+            json!([0, null, 2, 0, 1, false, [2, 0], 5]),
             Use::Entry {
                 module: "provider".into(),
                 name: Some("written".into()),
                 identity: "compiler-id".into(),
+                member: Some("owner".into()),
                 prefix: false,
                 origin: Some(("provider".into(), "written".into())),
             },
-            &["/2", "/3", "/4", "/6/0", "/6/1"],
+            &["/2", "/3", "/4", "/6/0", "/6/1", "/7"],
         ),
         (
             json!([1, null, 2, 0, 5, 1, false, true, [3], [2, 4], 0, false]),

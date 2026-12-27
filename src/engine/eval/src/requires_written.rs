@@ -91,6 +91,20 @@ fn member_permission<'m>(
             (binding, member)
         }
         WrittenRoute::Entry {
+            member: Some(member),
+            module,
+            name,
+            ..
+        } => {
+            let Some(binding) = grant.type_bindings().iter().find(|b| {
+                b.split_once(':')
+                    .is_some_and(|(m, n)| m == module && Some(n) == name)
+            }) else {
+                return permission;
+            };
+            (binding, member)
+        }
+        WrittenRoute::Entry {
             module,
             name: Some(member),
             ..
@@ -180,6 +194,7 @@ fn crossing<'m>(model: &'m Model, site: &WrittenCrossing<'m>) -> Option<Crossing
             prefix,
             resolved,
             exposed,
+            ..
         } => (
             if resolved || publishes_nothing(target) {
                 let permission =

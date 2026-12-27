@@ -57,8 +57,12 @@ pub(super) fn read_use(value: &Value, cause: Option<&Value>, names: &[String]) -
                 prefix: prefix.as_bool()?,
                 origin: match origin {
                     [] => None,
-                    [value] => read_optional_pair(value, names)?,
+                    [value] | [value, _] => read_optional_pair(value, names)?,
                     _ => return None,
+                },
+                member: match origin {
+                    [_, value] => Some(indexed_name(value, names).filter(|name| !name.is_empty())?),
+                    _ => None,
                 },
             })
         }

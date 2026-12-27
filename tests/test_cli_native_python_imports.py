@@ -152,6 +152,43 @@ def rows(result: dict[str, Any]) -> dict[str, str]:
     return {rule: row[1] for rule, row in result["frame"]["rules"].items()}
 
 
+@pytest.mark.parametrize(("member", "status"), [("FIRST", "PASS"), ("SECOND", "FAIL")])
+def test_enum_variant_grants(release_core: Path, tmp_path: Path, member: str, status: str) -> None:
+    root = project(
+        tmp_path,
+        {
+            **BASE,
+            "src/app/service.py": "from enum import Enum\nclass Choice(Enum):\n    FIRST = 1\n    SECOND = 2\n",
+            "src/app/client.py": f"from app.service import Choice\nselected = Choice.{member}\n",
+        },
+        contract_rules=[{**RULE, "id": "REQUIRES", "kind": "complete_requires"}],
+    )
+    edit_json(
+        root,
+        "src/app/service/.archkeel.json",
+        lambda node: node.update(
+            types=[
+                {
+                    "kind": "enumeration",
+                    "name": "Choice",
+                    "binding": "app.service:Choice",
+                    "values": ["FIRST", "SECOND"],
+                }
+            ]
+        ),
+    )
+    edit_json(
+        root,
+        "src/app/client/.archkeel.json",
+        lambda node: node["requires"][0].update(uses=[{"type": "Choice", "members": ["FIRST"]}]),
+    )
+    frame = verdict(release_core, root)["frame"]
+    assert frame["rules"]["REQUIRES"][1] == status
+    if status == "FAIL":
+        [denied] = frame["details"]["REQUIRES"]
+        assert denied["target"] == "app.service:uses:Choice.SECOND"
+
+
 @pytest.mark.parametrize("statement", ["return", "break", "nonlocal missing"])
 def test_a_compiler_refusal_does_not_hide_a_written_import(
     release_core: Path, tmp_path: Path, statement: str

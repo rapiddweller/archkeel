@@ -241,32 +241,6 @@ impl<'tcx> Written<'_, 'tcx> {
             r#"{{"k":"door_unlocated","from":{from},"owner":{owner},"ordinal":{ordinal},"cause":"unlocated_span"}}"#
         ));
     }
-    fn entry(
-        &mut self,
-        source: DefId,
-        span: Span,
-        provider: DefId,
-        name: rustc_span::Symbol,
-        def: DefId,
-        prefix: bool,
-    ) {
-        if !crate::body::inside(self.state, self.tcx, provider) {
-            return;
-        }
-        if module_of(self.tcx, source) == provider {
-            return;
-        }
-        let definition = self.nominal(def);
-        let key = self.identity(definition);
-        let (module, file) = self.module_ref(provider);
-        let origin = self.reexport_origin(provider, name, def);
-        let name = self.state.names.text(name.as_str());
-        self.site(
-            source,
-            span,
-            &format!("[0,{module},{file},{name},{key},{prefix},{origin}]"),
-        );
-    }
     fn namespace(&mut self, source: DefId, span: Span, module: DefId) {
         if crate::body::inside(self.state, self.tcx, module)
             && module_of(self.tcx, source) != module
@@ -341,12 +315,12 @@ impl<'tcx> Written<'_, 'tcx> {
                         enum_prefix = Some(def);
                     }
                     enum_route = provider
-                        .map(|module| (module, name, def))
-                        .or_else(|| self.enum_route(source, name, def).map(|(m, n)| (m, n, def)))
+                        .map(|module| (module, name))
+                        .or_else(|| self.enum_route(source, name, def))
                         .or_else(|| {
                             // A same-module enum (`use LocalEnum::{A, B}`) crosses no module boundary.
                             let def_mod = module_of(self.tcx, def);
-                            (def_mod == module_of(self.tcx, source)).then_some((def_mod, name, def))
+                            (def_mod == module_of(self.tcx, source)).then_some((def_mod, name))
                         });
                 }
                 let root = matches!(name, kw::Crate | kw::SelfLower | kw::Super | kw::PathRoot);
@@ -374,32 +348,32 @@ impl<'tcx> Written<'_, 'tcx> {
                                     self.namespace(source, span, def);
                                 }
                             } else {
-                                self.entry(source, span, provider, name, def, !last && module);
+                                self.entry(
+                                    source,
+                                    span,
+                                    (provider, name),
+                                    def,
+                                    !last && module,
+                                    None,
+                                );
                             }
                         }
                     }
-                    // An import through `super` also keeps the module of the definition.
-                    if (provider.is_none() || open) && last && import && !root {
+                    if last && enum_prefix.is_some() {
+                        let variant = self.nominal(def);
+                        if self.tcx.def_kind(variant) == DefKind::Variant
+                            && Some(self.tcx.parent(variant)) == enum_prefix
+                        {
+                            self.variant_entry(source, span, variant, enum_route);
+                        }
+                    } else if (provider.is_none() || open) && last && import && !root {
                         if module {
                             self.namespace(source, span, def);
-                        } else if let Some((module, enum_name, enumeration)) = enum_route {
-                            let variant = self.nominal(def);
-                            if self.tcx.def_kind(variant) == DefKind::Variant
-                                && self.tcx.parent(variant) == enumeration
-                            {
-                                self.entry(source, span, module, enum_name, enumeration, false);
-                            } else {
-                                self.unresolved(source, span, Cause::UnresolvedBinding);
-                            }
-                        } else if enum_prefix.is_some_and(|enumeration| {
-                            let variant = self.nominal(def);
-                            self.tcx.def_kind(variant) == DefKind::Variant
-                                && self.tcx.parent(variant) == enumeration
-                        }) {
-                            self.unresolved(source, span, Cause::UnresolvedBinding);
                         } else {
                             let parent = module_of(self.tcx, def);
-                            self.entry(source, span, parent, name, def, false);
+                            let route =
+                                self.enum_route(source, name, def).unwrap_or((parent, name));
+                            self.entry(source, span, route, def, false, None);
                         }
                     }
                 }

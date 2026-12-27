@@ -20,25 +20,46 @@ pytestmark = needs_rustc_dev
         ("pub fn run() { let _ = base_crate::Choice::Second; }", "FAIL", "Second", True, True),
         (
             "use base_crate::Choice as Alias;\npub fn run() { let _ = Alias::Second; }",
-            "FAIL", "Second", True, True,
+            "FAIL",
+            "Second",
+            True,
+            True,
         ),
         (
             "use base_crate::Choice::*;\npub fn run() { let _ = Second; }",
-            "FAIL", "Second", True, True,
+            "FAIL",
+            "Second",
+            True,
+            True,
         ),
         (
             "use base_crate::Choice::*;\npub fn run() { let _ = First; }",
-            "PASS", None, True, True,
+            "PASS",
+            None,
+            True,
+            True,
         ),
         (
             "use base_crate::Choice;\npub fn run(v: Choice) -> bool {\n"
             "    matches!(v, Choice::Second)\n}",
-            "FAIL", "Second", True, True,
+            "FAIL",
+            "Second",
+            True,
+            True,
         ),
         ("pub fn run() { let _ = base_crate::Choice::First; }", "UNKNOWN", None, False, True),
         ("pub fn run() { let _ = base_crate::Choice::Second; }", "PASS", None, True, False),
     ],
-    ids=["listed", "unlisted", "alias", "glob-unlisted", "glob-listed", "pattern", "no-facts", "no-list"],
+    ids=[
+        "listed",
+        "unlisted",
+        "alias",
+        "glob-unlisted",
+        "glob-listed",
+        "pattern",
+        "no-facts",
+        "no-list",
+    ],
 )
 def test_enum_variant_grants(
     tmp_path: Path,
@@ -75,11 +96,11 @@ def test_enum_variant_grants(
         rules=(rule("REQUIRES", "complete_requires"),),
     )
     frame = validate(root, allow_build=allow_build)["frame"]
-    assert frame["rules"]["REQUIRES"][1] == expected, frame["rule_holds"]
+    assert frame["rules"]["REQUIRES"][1] == expected, frame.get("rule_holds")
     if denied:
         rows = frame["details"]["REQUIRES"]
         assert any(
-            f"Choice.{denied}" in row["cause"]
+            row["target"].endswith(f":uses:Choice.{denied}")
             and any(
                 frame["locations"][site]["path"] == "crates/app/src/lib.rs"
                 for site in row["evidence"]

@@ -434,11 +434,13 @@ fn bind(used: &Use, modules: &BTreeMap<&str, String>) -> Option<Use> {
             identity,
             prefix,
             origin,
+            member,
         } => Use::Entry {
             module: lookup(module)?,
             name: name.clone(),
             identity: identity.clone(),
             prefix: *prefix,
+            member: member.clone(),
             origin: match origin {
                 Some((module, name)) => Some((lookup(module)?, name.clone())),
                 None => None,

@@ -334,6 +334,7 @@ fn fixture_doors(facts: &archkeel_facts::envelope::Facts) -> archkeel_facts::doo
                     module: module.as_str().to_owned(),
                     name: None,
                     identity: module.as_str().to_owned(),
+                    member: None,
                     prefix: false,
                     origin: None,
                 },

@@ -138,7 +138,7 @@ impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
                                     .any(|kind| *kind != CrateType::Executable);
                             match kind {
                                 UseKind::Glob => {
-                                    self.glob(author, id.to_def_id(), span, &resolutions);
+                                    self.glob(author, id, span, path, &resolutions);
                                     if public {
                                         let module = module_of(self.tcx, source).expect_local();
                                         for child in self.tcx.module_children_local(module) {
@@ -224,9 +224,12 @@ impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
                                 self.type_item(source, span, base, types);
                             }
                         }
-                        Res::Def(DefKind::Variant | DefKind::Ctor(CtorOf::Variant, _), _) => {
+                        Res::Def(DefKind::Variant | DefKind::Ctor(CtorOf::Variant, _), def) => {
                             if let Some(base) = base {
-                                self.type_item(source, span, base, types);
+                                let variant = self.nominal(def);
+                                let route =
+                                    self.written_type_route(source, base, self.tcx.parent(variant));
+                                self.variant_entry(source, span, variant, route);
                             }
                         }
                         Res::Err => self.unresolved(source, span, Cause::UnresolvedBinding),

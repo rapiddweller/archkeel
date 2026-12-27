@@ -52,6 +52,7 @@ fn interface_crossing<'m>(model: &Model, site: WrittenCrossing<'m>) -> Option<Cr
             prefix,
             resolved,
             exposed,
+            ..
         } => (
             (resolved || publishes_nothing(target))
                 .then(|| published_path(target, module, name, prefix, exposed)),

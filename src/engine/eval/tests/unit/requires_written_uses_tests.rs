@@ -18,6 +18,7 @@ fn order_entry(entry_evidence: &str, resolved: bool) -> Site {
             module: "native.provider".into(),
             name: Some("Order".into()),
             identity: if resolved { "ID-Order" } else { "ID-other" }.into(),
+            member: None,
             prefix: false,
             origin: None,
         },
