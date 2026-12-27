@@ -619,31 +619,33 @@ fn a_missing_list_of_members_holds_an_open_access() {
         "through": [],
         "uses": [{"type": "Order", "members": ["total"]}]
     });
-    for (unstated, expected) in [
-        (vec![], "PASS"),
-        (vec![MemberKind::Attribute], "UNKNOWN"),
-        (vec![MemberKind::Method], "UNKNOWN"),
-        (vec![MemberKind::Attribute, MemberKind::Method], "UNKNOWN"),
+    let (fields, methods) = (MemberKind::Attribute, MemberKind::Method);
+    // `None`: the class has no inventory. The admission refuses a class with only one.
+    for (stated, expected) in [
+        (Some(vec![fields, methods]), "PASS"),
+        (Some(vec![methods]), "UNKNOWN"),
+        (Some(vec![fields]), "UNKNOWN"),
+        (Some(vec![]), "UNKNOWN"),
+        (None, "UNKNOWN"),
     ] {
-        for without_row in [false, true] {
-            let out = eval_profile_requires(Profile::Python, json!([grant]), true, |reply| {
-                push_python_provider_symbols(reply);
-                list_members(reply, true);
-                for class in classes(reply) {
-                    let rows = &mut class.member_inventories;
-                    if without_row {
-                        rows.retain(|row| !unstated.contains(&row.kind));
-                    }
-                    for row in rows.iter_mut().filter(|row| unstated.contains(&row.kind)) {
-                        row.listed = None;
-                    }
+        let out = eval_profile_requires(Profile::Python, json!([grant]), true, |reply| {
+            push_python_provider_symbols(reply);
+            list_members(reply, true);
+            for class in classes(reply) {
+                match &stated {
+                    Some(stated) => class
+                        .member_inventories
+                        .iter_mut()
+                        .filter(|row| !stated.contains(&row.kind))
+                        .for_each(|row| row.listed = None),
+                    None => class.member_inventories.clear(),
                 }
-                push_ref_edge(reply, "REF-open", None, Status::Unresolved);
-                set_classes(reply, &[], Some("append"));
-            });
-            let (status, reason) = verdict(&out, "REQ");
-            assert_eq!(status, expected, "{unstated:?} {without_row} {reason:?}");
-        }
+            }
+            push_ref_edge(reply, "REF-open", None, Status::Unresolved);
+            set_classes(reply, &[], Some("append"));
+        });
+        let (status, reason) = verdict(&out, "REQ");
+        assert_eq!(status, expected, "{stated:?} {reason:?}");
     }
 }
 
