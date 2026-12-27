@@ -10,7 +10,7 @@ use archkeel_facts::type_shape::{Binding, Family, TypeShape, Unproven};
 use syn::spanned::Spanned;
 use syn::{FnArg, GenericArgument, Pat, PathArguments, ReceiverKind, ReturnType, Type};
 
-use crate::definitions::Signature;
+use crate::definitions::{FieldKind, Signature};
 use crate::site::{
     coordinates, offset, parameter_list_follows, parameter_name, signature_tail, signature_text,
     type_tokens, Site, MAX_SIGNATURE_BYTES,
@@ -160,7 +160,7 @@ pub(super) fn finish(
             {
                 return None;
             }
-            return Some(import.names.join("::"));
+            return Some(import.path.clone());
         }
         if scan.shadows.contains(&first) || path.leading_colon.is_some() && path.segments.len() == 1
         {
@@ -177,31 +177,31 @@ pub(super) fn finish(
     let mut shapes = BTreeMap::new();
     for def in &scan.definitions {
         let standard = |path: &syn::Path| standard(&def.scope, path);
-        let mut add = |site: &Site| {
-            let key = (site.line, site.column);
-            if let Some(ty) = types.get(&key) {
-                shapes.insert(key, shape(ty, site.excerpt.clone(), &standard, 0));
-            }
+        let at = |site: &Site| {
+            let ty = types.get(&(site.line, site.column))?;
+            Some(shape(ty, site.excerpt.clone(), &standard, 0))
         };
-        if let Some(sig) = &def.signature {
+        let signature = def.signature.iter().flat_map(|sig| {
             sig.parameters
                 .iter()
                 .filter_map(|(_, _, site)| site.as_ref())
                 .chain(&sig.return_type)
-                .for_each(&mut add);
+        });
+        for site in signature.chain(&def.annotation) {
+            if let Some(ty) = at(site) {
+                shapes.insert((site.line, site.column), ty);
+            }
         }
-        def.fields
-            .iter()
-            .filter_map(|field| field.ty.as_ref())
-            .chain(&def.annotation)
-            .for_each(add);
-        for v in &def.variants {
-            let key = (v.site.line, v.site.column);
-            let Some(fields) = variants.get(&key) else {
-                continue;
+        for field in &def.fields {
+            let key = (field.site.line, field.site.column);
+            let ty = match &field.kind {
+                FieldKind::Struct { ty, .. } => ty.as_ref().and_then(at),
+                FieldKind::Variant { payload: text } => variants
+                    .get(&key)
+                    .and_then(|f| payload(f, text.as_deref(), &standard)),
             };
-            if let Some(payload) = payload(fields, v.payload.as_deref(), &standard) {
-                shapes.insert(key, payload);
+            if let Some(ty) = ty {
+                shapes.insert(key, ty);
             }
         }
     }
@@ -229,16 +229,11 @@ fn payload(
             inner
         });
     }
-    Some(TypeShape::Collection {
-        family: Family::Tuple,
-        text: text?.into(),
-        open_end: false,
-        name: if named { "record" } else { "tuple" }.into(),
-        args,
-    })
+    let name = if named { "record" } else { "tuple" };
+    Some(collection(text?.into(), name, args))
 }
 
-fn unknown(text: String, cause: Unproven) -> TypeShape {
+pub(crate) fn unknown(text: String, cause: Unproven) -> TypeShape {
     TypeShape::Named {
         text,
         binding: Binding::Unproven { cause },
@@ -305,10 +300,10 @@ fn arguments(path: &syn::Path, child: impl Fn(&Type) -> TypeShape) -> Option<Vec
     }
 }
 
-fn collection(text: String, name: &str, args: Vec<TypeShape>) -> TypeShape {
+pub(crate) fn collection(text: String, name: &str, args: Vec<TypeShape>) -> TypeShape {
     let family = match name {
         "map" => Family::Mapping,
-        "tuple" => Family::Tuple,
+        "tuple" | "record" => Family::Tuple,
         _ => Family::Sequence,
     };
     TypeShape::Collection {

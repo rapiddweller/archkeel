@@ -71,13 +71,17 @@ pub(crate) fn declaration<'a>(
 pub(crate) enum CompilerShape {
     Applied {
         text: String,
-        head: Box<Self>,
+        head: CompilerName,
         args: Vec<Self>,
     },
-    Named {
-        text: String,
-        binding: CompilerBinding,
-    },
+    Named(CompilerName),
+}
+
+#[derive(Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct CompilerName {
+    pub(crate) text: String,
+    pub(crate) binding: CompilerBinding,
 }
 
 #[derive(Deserialize, PartialEq, Eq)]

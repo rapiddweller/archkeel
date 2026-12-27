@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 
 use super::model::{
-    Access, Binding, Citation, Declaration, Field, Members, Operation, Record as Kind, Shape,
+    Access, Citation, Declaration, Field, Members, Operation, Record as Kind, Shape,
 };
 use crate::records::Place;
 use archkeel_facts::data::{CallableData, ClassData, Declared, ValueData};
@@ -16,7 +16,7 @@ use archkeel_facts::identity::{Part, stable_id};
 use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::nested::{AttributeDeclaration, MemberInventory, Parameter, VisibilityDetail};
 use archkeel_facts::nullable::Nullable;
-use archkeel_facts::type_shape::{Binding as FactBinding, Family, TypeShape, Unproven};
+use archkeel_facts::type_shape::{Binding, TypeShape, Unproven};
 use archkeel_facts::vocab::{
     Area, ClassKind, EvidenceClass, InventoryStatus, MemberKind, SymbolCategory,
 };
@@ -71,7 +71,7 @@ impl Declaration {
             &[]
         } else {
             match &self.record {
-                Kind::Class(m) | Kind::Enum(m) | Kind::Interface { members: m, .. } => {
+                Kind::Class(m) | Kind::Enum(m) | Kind::Interface(m) => {
                     m.fields.as_deref().unwrap_or_default()
                 }
                 _ => &[],
@@ -106,57 +106,34 @@ fn field_identity(module: &str, qualified: &str, field: &Field) -> FactId {
 /// place that no declaration of the scan holds stays unproven.
 pub(super) type Shapes = HashMap<(String, i64, String), Option<FactId>>;
 
-fn linked(binding: &Binding, ids: &Shapes) -> FactBinding {
-    match binding {
-        Binding::Defined { target, definition } => {
-            let key = (
-                definition.file().to_owned(),
-                definition.line(),
-                target.rsplit('#').next().unwrap_or(target).to_owned(),
-            );
-            match ids.get(&key) {
-                Some(Some(id)) => FactBinding::Defined {
-                    target: target.clone(),
-                    definition_id: Some(id.clone()),
-                },
-                _ => FactBinding::Unproven {
-                    cause: Unproven::MissingDefinition,
-                },
-            }
-        }
-        Binding::Builtin { target } => FactBinding::Builtin {
-            target: (*target).to_owned(),
-        },
-        Binding::Imported { target } => FactBinding::Imported {
-            target: target.clone(),
-        },
-        Binding::Unproven { cause } => FactBinding::Unproven { cause: *cause },
-    }
-}
-
 fn shape_of(shape: &Shape, ids: &Shapes) -> TypeShape {
     let child = |s| shape_of(s, ids);
     match shape {
-        Shape::Nothing => TypeShape::Nothing {},
-        Shape::Primitive { text, name } => TypeShape::Primitive {
-            text: text.clone(),
-            name: match *name {
-                "boolean" => "bool",
-                "string" => "text",
-                "number" => "numeric",
-                "void" => "unit",
-                other => other,
+        Shape::Known(ty) => ty.clone(),
+        Shape::Defined {
+            text,
+            name,
+            definition,
+        } => {
+            let key = (
+                definition.file().to_owned(),
+                definition.line(),
+                name.clone(),
+            );
+            let binding = match ids.get(&key) {
+                Some(Some(id)) => Binding::Defined {
+                    target: format!("{}#{name}", definition.file()),
+                    definition_id: Some(id.clone()),
+                },
+                _ => Binding::Unproven {
+                    cause: Unproven::MissingDefinition,
+                },
+            };
+            TypeShape::Named {
+                text: text.clone(),
+                binding,
             }
-            .to_owned(),
-        },
-        Shape::Dynamic { text, name } => TypeShape::Dynamic {
-            text: text.clone(),
-            name: (*name).to_owned(),
-        },
-        Shape::Literal { text, plain } => TypeShape::Literal {
-            text: text.clone(),
-            plain: *plain,
-        },
+        }
         Shape::Union { text, arms } => TypeShape::Union {
             text: text.clone(),
             arms: arms.iter().map(child).collect(),
@@ -165,70 +142,37 @@ fn shape_of(shape: &Shape, ids: &Shapes) -> TypeShape {
             text,
             family,
             args,
-            open_end,
             name,
         } => TypeShape::Collection {
             text: text.clone(),
             family: *family,
-            name: match family {
-                Family::Sequence if matches!(*name, "Set" | "ReadonlySet") => "set",
-                Family::Sequence => "list",
-                Family::Mapping => "map",
-                Family::Tuple => "tuple",
-            }
-            .to_owned(),
+            name: (*name).to_owned(),
             args: args.iter().map(child).collect(),
-            open_end: *open_end,
-        },
-        Shape::Named {
-            text,
-            binding: Binding::Builtin {
-                target: "Uint8Array",
-            },
-        } => TypeShape::Primitive {
-            text: text.clone(),
-            name: "bytes".to_owned(),
-        },
-        Shape::Named { text, binding } => TypeShape::Named {
-            text: text.clone(),
-            binding: linked(binding, ids),
+            open_end: false,
         },
         Shape::Applied { text, head, args } => TypeShape::Applied {
             text: text.clone(),
-            head: Box::new(if let Some((text, _)) = promise(shape) {
-                TypeShape::Named {
-                    text: text.to_owned(),
-                    binding: FactBinding::Builtin {
-                        target: "future".to_owned(),
-                    },
-                }
-            } else {
-                child(head)
-            }),
+            head: Box::new(child(head)),
             args: args.iter().map(child).collect(),
         },
-    }
-}
-
-fn promise(shape: &Shape) -> Option<(&str, &Shape)> {
-    let Shape::Applied { head, args, .. } = shape else {
-        return None;
-    };
-    match (&**head, args.as_slice()) {
-        (
-            Shape::Named {
-                text,
-                binding: Binding::Builtin { target: "Promise" },
-            },
-            [inner],
-        ) => Some((text, inner)),
-        _ => None,
     }
 }
 
 fn return_shape(shape: &Shape, is_async: bool, ids: &Shapes) -> Option<TypeShape> {
-    let result = if is_async { promise(shape)?.1 } else { shape };
-    Some(shape_of(result, ids))
+    if !is_async {
+        return Some(shape_of(shape, ids));
+    }
+    if let Shape::Applied { head, args, .. } = shape
+        && let Shape::Known(TypeShape::Named {
+            binding: Binding::Builtin { target },
+            ..
+        }) = &**head
+        && target == "future"
+        && let [inner] = args.as_slice()
+    {
+        return Some(shape_of(inner, ids));
+    }
+    None
 }
 
 pub(super) fn fact(
@@ -249,7 +193,7 @@ pub(super) fn fact(
     }
     match &declaration.record {
         Kind::Function(op) | Kind::Method(op) => callable(declaration, op, header, ids),
-        Kind::Interface { members, .. } => {
+        Kind::Interface(members) => {
             class_like(members, ClassKind::Protocol, header, evidence, methods, ids)
         }
         Kind::Class(members) => {
