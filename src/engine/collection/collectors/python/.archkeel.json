@@ -137,7 +137,7 @@
         "candidate-links",
         "source-record",
         "declaration-location",
-        "module-path",
+        "written-functions",
         "import-route",
         "call-resolution",
         "value-definition",

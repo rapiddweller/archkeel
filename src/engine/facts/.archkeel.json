@@ -1009,6 +1009,16 @@
       ]
     },
     {
+      "id": "written-functions",
+      "operations": [],
+      "uses": [
+        {
+          "type": "FileFact",
+          "members": ["module", "package", "of", "rel_path", "publication", "unrecorded_functions"]
+        }
+      ]
+    },
+    {
       "id": "file-evidence",
       "operations": [],
       "uses": [

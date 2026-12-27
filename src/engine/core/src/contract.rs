@@ -157,7 +157,7 @@ impl Usable {
     /// True when a rule of this contract checks who reads a restricted member (AD-4112).
     pub(crate) fn needs_member_types(&self) -> bool {
         let mut rules = self.root.rules().iter();
-        rules.any(|rule| archkeel_contract::kind_of(rule) == RuleKind::CompleteRequires)
+        rules.any(|rule| matches!(archkeel_contract::kind_of(rule), RuleKind::CompleteRequires))
             && self.restricts_members()
     }
 
