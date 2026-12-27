@@ -12,6 +12,7 @@ pub(crate) mod inventory;
 mod java;
 mod jvm_layout;
 mod kotlin;
+mod navigation_worker;
 pub(crate) mod project_files;
 mod python;
 mod rust;
@@ -43,9 +44,10 @@ use interface::{Files, Producer, Registration};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub use interface::{CodeIndex, ToolchainIdentity};
-pub use rust::run_collection_command;
+pub use navigation_worker::run_collection_command;
 
-/// The selected producers bind their extra inputs into Base; only Rust reads external tools.
+/// The selected producers bind their extra inputs into Base. Rust and Java also read tools outside
+/// the repository.
 pub fn scope_toolchain_identity<'a>(
     parts: impl Iterator<Item = &'a settings::PartPolicy>,
     inventory: &mut crate::source_inventory::SourceInventory,
@@ -66,10 +68,15 @@ pub fn scope_toolchain_identity<'a>(
     } else {
         ToolchainIdentity::default()
     };
+    let mut code_tools = Vec::new();
+    for code_tool in profiles.iter().filter_map(|&p| registered(p).code_tool) {
+        code_tools.push(code_tool.identity(&inventory.canonical_root)?);
+    }
+    if !code_tools.is_empty() {
+        tools.code = Some(ToolchainIdentity::digest(&(&tools.code, code_tools))?);
+    }
     if !extras.is_empty() {
-        let bytes = serde_json::to_vec(&extras)
-            .map_err(|why| refused("collector", format!("cannot encode extra inputs: {why}")))?;
-        tools.base = Some(archkeel_facts::identity::sha256_hex(&bytes));
+        tools.base = Some(ToolchainIdentity::digest(&extras)?);
     }
     Ok(tools)
 }

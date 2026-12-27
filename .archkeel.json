@@ -165,7 +165,7 @@
         "native.archkeel_core",
         "native.archkeel_dart_collector",
         "native.archkeel_eval",
-        "native.archkeel_facts",
+        "native.archkeel_facts", "native.archkeel_java_collector",
         "native.archkeel_model",
         "native.archkeel_python_collector",
         "native.archkeel_report",
@@ -187,7 +187,7 @@
         "native.archkeel_contract",
         "native.archkeel_core",
         "native.archkeel_dart_collector",
-        "native.archkeel_facts",
+        "native.archkeel_facts", "native.archkeel_java_collector",
         "native.archkeel_python_collector",
         "native.archkeel_report",
         "native.archkeel_rust_collector",
@@ -450,6 +450,66 @@
     },
     {
       "kind": "external_dependency_scope",
+      "id": "EXTERNAL-JAVA-IDE-DB",
+      "rationale": "Only the analyzer module of the Java collector holds the java-analyzer database and gives it the sources (AD-4465). Its results leave the collector only as FACTS.",
+      "provenance": ["docs/architecture/decisions/ad-4465-publish-written-jvm-calls.md"],
+      "decided_by": "agent",
+      "dependency": "ide_db",
+      "ecosystem": "cargo",
+      "allowed_sources": ["native.archkeel_java_collector.analyzer"]
+    },
+    {
+      "kind": "external_dependency_scope",
+      "id": "EXTERNAL-JAVA-CLASSFILE",
+      "rationale": "Only the analyzer module of the Java collector reads the class image of a JDK (AD-4465). Its results leave the collector only as FACTS.",
+      "provenance": ["docs/architecture/decisions/ad-4465-publish-written-jvm-calls.md"],
+      "decided_by": "agent",
+      "dependency": "classfile",
+      "ecosystem": "cargo",
+      "allowed_sources": ["native.archkeel_java_collector.analyzer"]
+    },
+    {
+      "kind": "external_dependency_scope",
+      "id": "EXTERNAL-JAVA-HIR",
+      "rationale": "Only the analyzer module of the Java collector asks java-analyzer for call targets (AD-4465). Its results leave the collector only as FACTS.",
+      "provenance": ["docs/architecture/decisions/ad-4465-publish-written-jvm-calls.md"],
+      "decided_by": "agent",
+      "dependency": "hir",
+      "ecosystem": "cargo",
+      "allowed_sources": ["native.archkeel_java_collector.analyzer"]
+    },
+    {
+      "kind": "external_dependency_scope",
+      "id": "EXTERNAL-JAVA-SALSA",
+      "rationale": "Only the analyzer module of the Java collector sets the inputs of the java-analyzer database (AD-4465). Its results leave the collector only as FACTS.",
+      "provenance": ["docs/architecture/decisions/ad-4465-publish-written-jvm-calls.md"],
+      "decided_by": "agent",
+      "dependency": "salsa",
+      "ecosystem": "cargo",
+      "allowed_sources": ["native.archkeel_java_collector.analyzer"]
+    },
+    {
+      "kind": "external_dependency_scope",
+      "id": "EXTERNAL-JAVA-SYNTAX",
+      "rationale": "Only the analyzer module of the Java collector reads the java-analyzer syntax tree (AD-4465). Its results leave the collector only as FACTS.",
+      "provenance": ["docs/architecture/decisions/ad-4465-publish-written-jvm-calls.md"],
+      "decided_by": "agent",
+      "dependency": "syntax",
+      "ecosystem": "cargo",
+      "allowed_sources": ["native.archkeel_java_collector.analyzer"]
+    },
+    {
+      "kind": "external_dependency_scope",
+      "id": "EXTERNAL-JAVA-RAYON",
+      "rationale": "Only the analyzer module of the Java collector asks java-analyzer on several threads (AD-4465). Its results leave the collector only as FACTS.",
+      "provenance": ["docs/architecture/decisions/ad-4465-publish-written-jvm-calls.md"],
+      "decided_by": "agent",
+      "dependency": "rayon",
+      "ecosystem": "cargo",
+      "allowed_sources": ["native.archkeel_java_collector.analyzer"]
+    },
+    {
+      "kind": "external_dependency_scope",
       "id": "EXTERNAL-SCIP",
       "rationale": "Only the Python SCIP reader decodes resolver indexes.",
       "provenance": ["docs/architecture/decisions/ad-4407-evaluate-resolvers-for-code-navigation.md"],
@@ -563,7 +623,7 @@
       "decided_by": "architect",
       "metric": "physical_lines",
       "unit": "selection",
-      "max": 1200,
+      "max": 1100,
       "source": {"include": ["src/engine/collection/collectors/java/**/*.rs"], "exclude": ["src/engine/collection/collectors/java/**/tests/**"]},
       "effect": "enforce"
     },
@@ -587,7 +647,7 @@
       "decided_by": "architect",
       "metric": "physical_lines",
       "unit": "selection",
-      "max": 17600,
+      "max": 17100,
       "source": {"include": ["src/engine/collection/**/*.rs"], "exclude": ["src/engine/collection/**/tests/**", "src/engine/collection/collectors/**"]},
       "effect": "enforce"
     },

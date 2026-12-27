@@ -290,7 +290,7 @@ def test_the_sbom_lists_each_crate_that_the_binary_links() -> None:
             "flate2": [("version_check", None)],
         },
     )
-    lock = {("flate2", "1.1.9"): "a" * 64, ("version_check", "0.9.5"): "b" * 64}
+    lock = {("flate2", "1.1.9", REGISTRY): "a" * 64, ("version_check", "0.9.5", REGISTRY): "b" * 64}
 
     sbom = hook.cyclonedx(metadata, lock, "5.0.0")
 
@@ -348,9 +348,71 @@ def test_an_sbom_without_license_or_checksum_is_a_clear_error(change: str, messa
     metadata = _metadata(
         _crate(hook.BINARY, "0.0.0", "MIT", None), flate2, edges={hook.BINARY: [("flate2", None)]}
     )
-    lock = {} if change == "checksum" else {("flate2", "1.1.9"): "a" * 64}
+    lock = {} if change == "checksum" else {("flate2", "1.1.9", REGISTRY): "a" * 64}
     with pytest.raises(ValueError, match=f"flate2 1.1.9 {message}"):
         hook.cyclonedx(metadata, lock, VERSION)
+
+
+GIT = "git+https://github.com/rapiddweller/java-analyzer?rev=1e6a7de7aa"
+
+
+def _git_sbom(source: str, lock: dict[tuple[str, str, str], str]) -> dict[str, Any]:
+    metadata = _metadata(
+        _crate(hook.BINARY, "0.0.0", "MIT", None),
+        _crate("hir", "0.3.36", "MIT", source),
+        edges={hook.BINARY: [("hir", None)]},
+    )
+    sbom: dict[str, Any] = hook.cyclonedx(metadata, lock, VERSION)
+    return sbom
+
+
+def test_the_sbom_names_the_commit_of_a_git_crate() -> None:
+    commit = "1e6a7de7aa087ae8e89820b1643b658b4299187f"
+    purl = (
+        "pkg:cargo/hir@0.3.36?vcs_url="
+        f"git%2Bhttps%3A%2F%2Fgithub.com%2Frapiddweller%2Fjava-analyzer%40{commit}"
+    )
+    assert _git_sbom(f"{GIT}#{commit}", {})["components"] == [
+        {
+            "type": "library",
+            "bom-ref": purl,
+            "name": "hir",
+            "version": "0.3.36",
+            "purl": purl,
+            "licenses": [{"expression": "MIT"}],
+        }
+    ]
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        GIT,
+        f"{GIT}#1e6a7de7aa",
+        f"{GIT}#main",
+        "git+ssh://git@github.com/rapiddweller/java-analyzer#1e6a7de7aa087ae8e89820b1643b658b4299187f",
+        "registry+https://crates.example/index",
+    ],
+)
+def test_a_source_without_a_pin_refuses_the_sbom(source: str) -> None:
+    # The checksum of a crates.io crate with the same name and version proves nothing here.
+    lock = {("hir", "0.3.36", REGISTRY): "a" * 64}
+    with pytest.raises(ValueError, match="hir 0.3.36 has no checksum in Cargo.lock"):
+        _git_sbom(source, lock)
+
+
+def test_two_crates_with_the_same_reference_refuse_the_sbom() -> None:
+    twin = _crate("hir", "0.3.36", "MIT", REGISTRY)
+    metadata = _metadata(
+        _crate(hook.BINARY, "0.0.0", "MIT", None), twin, edges={hook.BINARY: [("hir", None)]}
+    )
+    metadata["packages"].append({**twin, "id": "twin"})
+    metadata["resolve"]["nodes"].append({"id": "twin", "deps": []})
+    metadata["resolve"]["nodes"][0]["deps"].append(
+        {"pkg": "twin", "dep_kinds": [{"kind": None, "target": None}]}
+    )
+    with pytest.raises(ValueError, match="Two crates of the SBOM have the same reference"):
+        hook.cyclonedx(metadata, {("hir", "0.3.36", REGISTRY): "a" * 64}, VERSION)
 
 
 def _tool(name: str) -> str:

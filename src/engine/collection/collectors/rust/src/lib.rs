@@ -55,7 +55,7 @@ use archkeel_facts::protocol::Version;
 use archkeel_facts::request::RustRequest;
 use archkeel_facts::type_reach::{CompilerReceipts, FactsRefusal};
 
-pub use crate::analyzer::{navigation_worker, NAVIGATION_MEMORY_BYTES};
+pub use crate::analyzer::navigation_worker;
 pub use crate::claims::{check, LiveScan};
 pub use crate::workspace::WorkspaceMembers;
 

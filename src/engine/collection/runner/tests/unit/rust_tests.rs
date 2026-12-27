@@ -475,10 +475,12 @@ fn collection_commands_leave_other_arguments_to_core() {
 
 #[test]
 fn a_refused_worker_limit_is_a_handled_error_before_input() {
-    let result = crate::run_collection_command(&["rust-navigation".to_owned()], |bytes| {
-        assert_eq!(bytes, archkeel_rust_collector::NAVIGATION_MEMORY_BYTES);
-        Err(std::io::ErrorKind::PermissionDenied.into())
-    });
-    let error = result.expect("worker command").expect_err("limit refused");
-    assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
+    for worker in ["rust-navigation", "java-navigation"] {
+        let result = crate::run_collection_command(&[worker.to_owned()], |bytes| {
+            assert_eq!(bytes, 4 << 30);
+            Err(std::io::ErrorKind::PermissionDenied.into())
+        });
+        let error = result.expect("worker command").expect_err("limit refused");
+        assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
+    }
 }

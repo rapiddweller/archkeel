@@ -2,26 +2,16 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Run rust-analyzer in its own process (AD-4412). A crash, a panic, the time limit or the memory
-//! limit ends only the worker. The collector keeps its scan and names the cause.
+//! Run a language analyzer in its own process (AD-4412). A crash, a panic, the time limit or the
+//! memory limit ends only the worker. The collector keeps its scan and names the cause.
 
 use std::io::{Read, Write};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
-use serde::{Deserialize, Serialize};
-
-use super::graph::Plan;
-use super::query::Answer;
-
-/// The reply of the analyzer for one plan: the message from the worker process.
-#[derive(Debug, PartialEq, Serialize, Deserialize)]
-pub(super) struct Worked {
-    /// `core`, `alloc` and `std` were loaded.
-    pub(super) library: bool,
-    pub(super) answers: Vec<Answer>,
-}
+use serde::de::DeserializeOwned;
+use serde::Serialize;
 
 /// The time budget of the worker. The ArchKeel engine needs about 20 s in a release build.
 const TIME_LIMIT: Duration = Duration::from_secs(600);
@@ -31,16 +21,17 @@ const GRACE: Duration = Duration::from_secs(1);
 /// The end of the standard error of a failed worker that the cause quotes.
 const STDERR_TAIL: usize = 1024;
 
-/// The answers of the worker that `command` starts, or the cause of its failure.
-pub(super) fn run(command: &[String], plan: &Plan) -> Result<Worked, String> {
+/// Give `plan` as JSON to the worker that `command` starts. Return its answers, or the cause of
+/// its failure.
+pub fn run<P: Serialize, A: DeserializeOwned>(command: &[String], plan: &P) -> Result<A, String> {
     run_within(command, plan, TIME_LIMIT)
 }
 
-pub(super) fn run_within(
+fn run_within<P: Serialize, A: DeserializeOwned>(
     command: &[String],
-    plan: &Plan,
+    plan: &P,
     limit: Duration,
-) -> Result<Worked, String> {
+) -> Result<A, String> {
     let (program, arguments) = command
         .split_first()
         .ok_or_else(|| "no worker command".to_owned())?;
@@ -75,7 +66,7 @@ pub(super) fn run_within(
             .saturating_duration_since(Instant::now())
             .max(GRACE),
     )?;
-    serde_json::from_slice::<Result<Worked, String>>(&output)
+    serde_json::from_slice::<Result<A, String>>(&output)
         .map_err(|why| format!("cannot read the worker reply: {why}"))?
 }
 
@@ -145,5 +136,5 @@ fn tail(errors: &[u8]) -> String {
 }
 
 #[cfg(test)]
-#[path = "../../tests/unit/analyzer_worker_tests.rs"]
+#[path = "../tests/unit/worker_tests.rs"]
 mod tests;
