@@ -34,6 +34,9 @@ fn compiler_reads_signature_paths_and_the_standard_result() {
 pub struct Outcome;
 pub struct Item { pub value: i64 }
 pub const LIMIT: usize = 0;
+impl Item { pub const MAX: u32 = 1; }
+pub trait Bounds { const MIN: i32; }
+pub enum Event { Tick(u64), Move { x: i16 } }
 pub async fn pair() -> (bool, &'static [u8]) { (true, &[]) }
 pub fn collect<F>(_: &Outcome, _: F) -> Vec<Outcome> { Vec::new() }
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -76,6 +79,9 @@ pub fn custom() -> Result<Outcome, String> { Result::Ok(Outcome) }
     assert!(row("\"text\":\"F\"").contains("\"cause\":\"generic_parameter\""));
     assert!(row("\"text\":\"i64\"").contains("\"target\":\"i64\""));
     assert!(row("\"text\":\"usize\"").contains("\"target\":\"usize\""));
+    for kind in ["u32", "i32", "u64", "i16"] {
+        assert!(row(&format!(r#""text":"{kind}""#)).contains(&format!(r#""target":"{kind}""#)));
+    }
     let pair = row("\"text\":\"(bool, &'static [u8])\"");
     for kind in ["tuple", "bool", "slice", "u8"] {
         assert!(pair.contains(&format!(r#""target":"{kind}""#)), "{pair}");

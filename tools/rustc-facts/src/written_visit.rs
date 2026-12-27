@@ -58,16 +58,22 @@ impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
     }
 
     fn visit_trait_item(&mut self, item: &'tcx TraitItem<'tcx>) {
+        let owner = item.owner_id.def_id.to_def_id();
         if let TraitItemKind::Fn(sig, _) = item.kind {
-            self.signature_types(item.owner_id.def_id.to_def_id(), sig.decl);
+            self.signature_types(owner, sig.decl);
+        } else if let TraitItemKind::Const(ty, _) = item.kind {
+            self.signature_type(&self.signature_module(owner), item.ident.span, ty, false);
         }
         intravisit::walk_trait_item(self, item);
         self.visited_items.insert(item.owner_id.def_id);
     }
 
     fn visit_impl_item(&mut self, item: &'tcx ImplItem<'tcx>) {
+        let owner = item.owner_id.def_id.to_def_id();
         if let ImplItemKind::Fn(sig, _) = item.kind {
-            self.signature_types(item.owner_id.def_id.to_def_id(), sig.decl);
+            self.signature_types(owner, sig.decl);
+        } else if let ImplItemKind::Const(ty, _) = item.kind {
+            self.signature_type(&self.signature_module(owner), item.ident.span, ty, false);
         }
         intravisit::walk_impl_item(self, item);
         self.visited_items.insert(item.owner_id.def_id);
@@ -98,6 +104,12 @@ impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
                 let module = self.signature_module(source);
                 for field in fields {
                     self.signature_type(&module, field.ident.span, field.ty, false);
+                }
+            }
+            ItemKind::Enum(_, _, variants) => {
+                let module = self.signature_module(source);
+                for field in variants.variants.iter().flat_map(|v| v.data.fields()) {
+                    self.signature_type(&module, field.ty.span, field.ty, false);
                 }
             }
             ItemKind::Const(ident, _, ty, _) | ItemKind::Static(_, ident, ty, _) => {
