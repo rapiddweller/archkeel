@@ -22,7 +22,7 @@
     }
   ],
   "types": [
-    {"kind": "opaque", "name": "EngineeringPages", "binding": "archkeel.explorer.review.engineering:EngineeringPages"},
+    {"kind": "opaque", "name": "EngineeringPages", "binding": "archkeel.explorer.review.engineering:EngineeringPages", "methods": [{"name": "atlas"}]},
     {
       "kind": "enumeration",
       "name": "EngineeringView",

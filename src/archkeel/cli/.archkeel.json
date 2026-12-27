@@ -41,15 +41,10 @@
       ],
       "types": [
         "CoreBinaryNotFound",
-        "CoreError",
-        "CoreFrame",
         "CoreRefused",
         "EditTooLarge",
-        "Gap",
-        "ProjectRoot",
         "RequestMismatch",
-        "ScanOptions",
-        "Topology"
+        "ScanOptions"
       ],
       "uses": [
         {
@@ -105,7 +100,7 @@
         "draft.valid_id",
         "draft.write_draft"
       ],
-      "types": ["Draft", "NothingToDraft"],
+      "types": ["NothingToDraft"],
       "uses": [
         {"type": "Draft", "members": ["as_json", "left_out"]}
       ]
@@ -131,7 +126,6 @@
       "rationale": "Prepare the requested snapshot with the shared publisher; architect approved shell components, December 2026.",
       "decided_by": "agent",
       "through": ["prepare.check_store_identity", "prepare.prepare_live", "prepare.prepare_target"],
-      "types": ["TargetRefused"],
       "uses": [{"type": "CurrentStore", "members": ["identity", "changed_inputs"]},
         {"type": "ChangedInputs", "members": ["first_path", "count"]},
         {"type": "TargetRefused", "members": ["issues"]}

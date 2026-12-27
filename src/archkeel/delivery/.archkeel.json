@@ -59,7 +59,7 @@
       "rationale": "architect approved shell components, December 2026",
       "decided_by": "agent",
       "through": ["contract.edit_operations", "contract.identifier_formats"],
-      "types": ["CoreError", "CoreFrame"],
+      "types": ["CoreError"],
       "uses": [
         {"type": "GapAction", "members": ["NO_IMPORT_FOUND", "IMPORT_SEEN", "ROUTE_HELD"]},
         {"type": "Status", "members": ["PASS", "CONDITIONAL_PASS", "FAIL", "UNKNOWN"]},

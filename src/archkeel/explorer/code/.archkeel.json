@@ -19,7 +19,6 @@
       "rationale": "Use the checked project root identity; architect approved shell components, December 2026. Stop the core process of a background code index build when the connection closes (AD-4463).",
       "decided_by": "agent",
       "through": ["process.cancel_on_shutdown"],
-      "types": ["ProjectRoot"],
       "uses": [
         {"type": "ProjectRoot", "members": ["of", "path"]}
       ]
@@ -29,7 +28,6 @@
       "rationale": "Match both the Base inputs and the Code profile before reuse. The architect approved both identity fields. Read StoreState.FRESH from probe_identity for the first definition answer. Pass one InputCheck from the start of a query to each step (AD-4463).",
       "decided_by": "architect",
       "through": ["prepare.current_store", "prepare.probe_identity", "prepare.store_selection"],
-      "types": ["CurrentStore", "InputCheck"],
       "uses": [{"type": "CodeIdentity", "members": ["base", "code_key"]}, {"type": "StoreState", "members": ["FRESH"]},
         {"type": "CurrentStore", "members": ["base_path", "code_key", "code_path", "identity"]},
         {"type": "InputCheck", "members": ["checked_at", "code_state", "identity"]}
@@ -78,7 +76,7 @@
         "inspection.read_definitions",
         "inspection.search_code"
       ],
-      "types": ["CallQuery", "ChangedLines", "DefinitionQuery", "DependencyImpact", "FileChange", "GraphQuery", "ImpactSnapshot", "SourcePath"],
+      "types": ["CallQuery", "ChangedLines", "DefinitionQuery", "GraphQuery"],
       "uses": [{"type": "ImpactMode", "members": ["BRANCH", "DEPENDENCY", "LOCAL", "MR", "VERSION"]},
         {"type": "DependencyImpact", "members": ["after_provenance", "before_provenance"]},
         {"type": "FileChange", "members": ["after_path", "after_ranges", "before_path", "before_ranges", "status"]},

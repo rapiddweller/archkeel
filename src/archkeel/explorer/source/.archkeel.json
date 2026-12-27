@@ -36,8 +36,33 @@
     {"kind": "opaque", "name": "CallQuery", "binding": "archkeel.explorer.source.call_evidence:CallQuery"},
     {"kind": "opaque", "name": "ChangedLines", "binding": "archkeel.explorer.source.call_paths:ChangedLines"},
     {"kind": "opaque", "name": "DefinitionQuery", "binding": "archkeel.explorer.source.call_evidence:DefinitionQuery"},
-    {"kind": "opaque", "name": "DependencyImpact", "binding": "archkeel.explorer.source.impact_dependency:DependencyImpact"},
-    {"kind": "opaque", "name": "FileChange", "binding": "archkeel.explorer.source.impact_git:FileChange"},
+    {
+      "kind": "record",
+      "name": "DependencyImpact",
+      "binding": "archkeel.explorer.source.impact_dependency:DependencyImpact",
+      "fields": [
+        {"name": "before_provenance", "type": {"map": ["text", "SourcePath"]}},
+        {"name": "after_provenance", "type": {"map": ["text", "SourcePath"]}},
+        {"name": "consumer_id", "type": "text"},
+        {"name": "distribution", "type": "text"},
+        {"name": "version", "type": "text"},
+        {"name": "config", "type": "text"}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "FileChange",
+      "binding": "archkeel.explorer.source.impact_git:FileChange",
+      "fields": [
+        {"name": "before_path", "type": {"optional": "text"}},
+        {"name": "after_path", "type": {"optional": "text"}},
+        {"name": "before_ranges", "type": {"list": {"tuple": ["integer", "integer"]}}},
+        {"name": "after_ranges", "type": {"list": {"tuple": ["integer", "integer"]}}},
+        {"name": "status", "type": "text"},
+        {"name": "before_empty", "type": {"list": "EmptyHunk"}},
+        {"name": "after_empty", "type": {"list": "EmptyHunk"}}
+      ]
+    },
     {"kind": "opaque", "name": "GraphQuery", "binding": "archkeel.explorer.source.graph:GraphQuery"},
     {
       "kind": "enumeration",
@@ -45,8 +70,29 @@
       "binding": "archkeel.explorer.source.impact_git:ImpactMode",
       "values": ["LOCAL", "VERSION", "BRANCH", "MR", "DEPENDENCY"]
     },
-    {"kind": "opaque", "name": "ImpactSnapshot", "binding": "archkeel.explorer.source.impact_git:ImpactSnapshot"},
-    {"kind": "opaque", "name": "SourcePath", "binding": "archkeel.explorer.source.impact_dependency:SourcePath"}
+    {
+      "kind": "record",
+      "name": "ImpactSnapshot",
+      "binding": "archkeel.explorer.source.impact_git:ImpactSnapshot",
+      "fields": [
+        {"name": "before_root", "type": "Path"},
+        {"name": "after_root", "type": "Path"},
+        {"name": "before_id", "type": "text"},
+        {"name": "after_id", "type": "text"},
+        {"name": "changes", "type": {"list": "FileChange"}}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "SourcePath",
+      "binding": "archkeel.explorer.source.impact_dependency:SourcePath",
+      "fields": [
+        {"name": "repository", "type": "Path"},
+        {"name": "path", "type": "text"}
+      ]
+    },
+    {"kind": "opaque", "name": "EmptyHunk", "binding": "archkeel.explorer.source.impact_git:EmptyHunk"},
+    {"kind": "external", "name": "Path", "reference": "pathlib:Path"}
   ],
   "requires": [
     {

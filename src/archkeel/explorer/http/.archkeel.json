@@ -25,7 +25,7 @@
     }
   ],
   "types": [
-    {"kind": "opaque", "name": "StudioServer", "binding": "archkeel.explorer.http.server:StudioServer"}
+    {"kind": "opaque", "name": "StudioServer", "binding": "archkeel.explorer.http.server:StudioServer", "methods": [{"name": "answer_callers"}, {"name": "publish"}, {"name": "snapshot"}, {"name": "start"}, {"name": "unavailable"}]}
   ],
   "requires": [
     {
@@ -53,8 +53,7 @@
       "uses": [{"type": "ScanState", "members": ["PENDING"]},
         {"type": "Generation", "members": ["cache", "maps", "path"]},
         {"type": "SnapshotSession", "members": ["__init__", "can_rescan", "comparison", "current", "explain", "previous", "progress", "rescan_turn", "retry_failed", "run_rescan", "set_rescan", "snapshot", "unavailable"]}
-      ],
-      "types": ["SnapshotSession"]
+      ]
     },
     {
       "component": "shell-snapshot",
