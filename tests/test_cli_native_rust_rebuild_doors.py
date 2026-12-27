@@ -14,6 +14,81 @@ pytestmark = needs_rustc_dev
 
 
 @pytest.mark.parametrize(
+    ("source", "expected", "denied", "allow_build", "declare_type"),
+    [
+        ("pub fn run() { let _ = base_crate::Choice::First; }", "PASS", None, True, True),
+        ("pub fn run() { let _ = base_crate::Choice::Second; }", "FAIL", "Second", True, True),
+        (
+            "use base_crate::Choice as Alias;\npub fn run() { let _ = Alias::Second; }",
+            "FAIL", "Second", True, True,
+        ),
+        (
+            "use base_crate::Choice::*;\npub fn run() { let _ = Second; }",
+            "FAIL", "Second", True, True,
+        ),
+        (
+            "use base_crate::Choice::*;\npub fn run() { let _ = First; }",
+            "PASS", None, True, True,
+        ),
+        (
+            "use base_crate::Choice;\npub fn run(v: Choice) -> bool {\n"
+            "    matches!(v, Choice::Second)\n}",
+            "FAIL", "Second", True, True,
+        ),
+        ("pub fn run() { let _ = base_crate::Choice::First; }", "UNKNOWN", None, False, True),
+        ("pub fn run() { let _ = base_crate::Choice::Second; }", "PASS", None, True, False),
+    ],
+    ids=["listed", "unlisted", "alias", "glob-unlisted", "glob-listed", "pattern", "no-facts", "no-list"],
+)
+def test_enum_variant_grants(
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    source: str,
+    expected: str,
+    denied: str | None,
+    allow_build: bool,
+    declare_type: bool,
+) -> None:
+    use_worker_facts_cache(tmp_path, monkeypatch)
+    base = component("base", "base_crate")
+    base["public"] = ["native.base_crate:Choice"]
+    app = component("app", "app", ("base",))
+    if declare_type:
+        base["types"] = [
+            {
+                "kind": "enumeration",
+                "name": "Choice",
+                "binding": "native.base_crate:Choice",
+                "values": ["First", "Second"],
+            }
+        ]
+        app["requires"][0]["uses"] = [{"type": "Choice", "members": ["First"]}]
+    root = repository(
+        tmp_path,
+        release_core,
+        {
+            "crates/base/src/lib.rs": "pub enum Choice { First, Second }\n",
+            "crates/app/src/lib.rs": source + "\n",
+        },
+        components=(base, app),
+        rules=(rule("REQUIRES", "complete_requires"),),
+    )
+    frame = validate(root, allow_build=allow_build)["frame"]
+    assert frame["rules"]["REQUIRES"][1] == expected, frame["rule_holds"]
+    if denied:
+        rows = frame["details"]["REQUIRES"]
+        assert any(
+            f"Choice.{denied}" in row["cause"]
+            and any(
+                frame["locations"][site]["path"] == "crates/app/src/lib.rs"
+                for site in row["evidence"]
+            )
+            for row in rows
+        ), rows
+
+
+@pytest.mark.parametrize(
     ("body", "a_needs", "c_needs", "denied", "line"),
     [
         ("drop(crate::c::make());", ("c",), (), ("c", "b"), 1),
