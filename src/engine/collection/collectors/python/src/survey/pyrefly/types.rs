@@ -7,7 +7,7 @@
 //! The report has one index and, for each module, the types, the called methods and the definitions.
 //! Only the files of the project are read. A class without a definition here is outside the project.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::File;
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
@@ -31,20 +31,15 @@ const LIMIT: u64 = 256 * 1024 * 1024;
 #[derive(Deserialize)]
 struct Report {
     format_version: u32,
-    modules: HashMap<String, ReportModule>,
+    modules: BTreeMap<String, ReportModule>,
 }
 
 #[derive(Deserialize)]
 struct ReportModule {
     module_id: u32,
-    source_path: SourcePath,
+    /// The path by its kind. The path of a library file is not a path of the project.
+    source_path: BTreeMap<String, PathBuf>,
     info_filename: Option<PathBuf>,
-}
-
-#[derive(Deserialize)]
-struct SourcePath {
-    #[serde(rename = "FileSystem")]
-    file: Option<PathBuf>,
 }
 
 #[derive(Deserialize)]
@@ -222,7 +217,9 @@ impl<'a> Types<'a> {
         let accesses = accesses.flatten().collect();
         let mut types = Self::default();
         for row in report.modules.into_values() {
-            let module = row.source_path.file.and_then(|file| by_path.get(&file));
+            let path = row.source_path.into_values().next();
+            let path = path.ok_or("Pyrefly type report: a module has no path")?;
+            let module = by_path.get(&path);
             if module.is_none() {
                 types.classes.outside.insert(row.module_id);
             }
@@ -278,16 +275,27 @@ impl<'a> Types<'a> {
             .collect();
         if site.of_super {
             for (_, class) in named {
-                self.classes.declared(class.as_ref()?, &site.name, true)?;
+                let search = (class.as_ref()?, site.name.as_str(), true);
+                self.classes.declared(search, &found)?;
             }
             return Some(found).filter(|found| !found.is_empty());
         }
         let no_method = found.is_empty();
-        for class in self.values.get(&site.value)?.as_ref()? {
+        let classes = self.values.get(&site.value)?.as_ref()?;
+        // The call graph does not tell which one of several classes has the method that it names.
+        let named = if classes.len() == 1 {
+            found.clone()
+        } else {
+            Vec::new()
+        };
+        for class in classes {
             // A call graph does not name a field, also when another class has a method.
-            let (member, field) = self.classes.declared(class, &site.name, false)?;
-            if field || no_method {
+            let search = (class, site.name.as_str(), false);
+            let (member, declared) = self.classes.declared(search, &named)?;
+            if declared || no_method {
                 found.push(member);
+            } else if member.project && classes.len() > 1 {
+                return None;
             }
         }
         Some(found)

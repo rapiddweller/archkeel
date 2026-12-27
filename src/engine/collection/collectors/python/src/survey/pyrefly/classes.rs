@@ -4,7 +4,7 @@
 
 //! The classes and the methods that the definitions of the type report list.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde::de::IgnoredAny;
 use serde::Deserialize;
@@ -54,7 +54,7 @@ struct Function {
     parent: Parent,
     #[serde(default)]
     is_property_getter: bool,
-    /// False for a method that no source line writes. Pyrefly omits the field for a written one.
+    /// False when no `def` writes it. Pyrefly omits the field for a written one.
     #[serde(default = "written")]
     is_def_statement: bool,
 }
@@ -98,18 +98,21 @@ enum Mro {
     Cyclic,
 }
 
-#[derive(Clone, Copy, PartialEq)]
+/// The kinds in a fixed order. The last one wins when a class defines a name more than once.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(in crate::survey) enum Kind {
-    Field,
-    Property,
+    /// A generated method, or a field that holds a function. The report does not tell which.
+    Unwritten,
     Method,
+    Property,
+    Field,
 }
 
 impl Kind {
     fn member(self) -> MemberKind {
         match self {
             Self::Field | Self::Property => MemberKind::Attribute,
-            Self::Method => MemberKind::Method,
+            Self::Method | Self::Unwritten => MemberKind::Method,
         }
     }
 }
@@ -124,7 +127,7 @@ struct Declared {
 /// What the modules of the project define.
 #[derive(Default)]
 pub(super) struct Classes {
-    declared: HashMap<(u32, u32), Declared>,
+    declared: BTreeMap<(u32, u32), Declared>,
     /// The class of each written method.
     methods: HashMap<(u32, String), u32>,
     /// The classes with a written base that the report does not list.
@@ -141,17 +144,19 @@ impl Classes {
             let Parent::Class { class_id } = function.parent else {
                 continue;
             };
-            if !function.is_def_statement {
-                continue;
-            }
-            let kind = if function.is_property_getter {
+            let kind = if !function.is_def_statement {
+                Kind::Unwritten
+            } else if function.is_property_getter {
                 Kind::Property
             } else {
                 Kind::Method
             };
             let row = members.entry(class_id).or_default();
-            row.insert(function.name, kind);
-            self.methods.insert((found.module_id, id), class_id);
+            let known = row.entry(function.name).or_insert(kind);
+            *known = kind.max(*known);
+            if kind != Kind::Unwritten {
+                self.methods.insert((found.module_id, id), class_id);
+            }
         }
         let paths: HashMap<_, _> = found
             .class_definitions
@@ -196,24 +201,38 @@ impl Classes {
         })
     }
 
-    /// The first class of the project that declares `name`, in the order of the report, and true
-    /// for a field. `None`: the report has no definition of a class of the project, or a class
-    /// before that one has a base that the report does not list. `up`: the read of `super()`.
-    pub(super) fn declared(&self, class: &Class, name: &str, up: bool) -> Option<(Member, bool)> {
+    /// The first class of the project that declares `name`, in the order of the report, and true.
+    /// False: no class declares it, or the call graph names it. `None`: the report has no
+    /// definition of a class of the project, a class before that one has a base that the report does
+    /// not list, or a class outside the project comes first and can have the member.
+    /// `named`: what the call graph names for this class. `up`: the read of `super()`.
+    pub(super) fn declared(
+        &self,
+        (class, name, up): (&Class, &str, bool),
+        named: &[Member],
+    ) -> Option<(Member, bool)> {
         let own = self.declared.get(&(class.module_id, class.class_id));
-        let (mut holder, mut known) = (class, true);
+        let (mut holder, mut known, mut outside) = (class, true, false);
         let order = std::iter::once(class).chain(own.into_iter().flat_map(|own| &own.mro));
         for (index, candidate) in order.enumerate() {
             let key = (candidate.module_id, candidate.class_id);
             let row = self.declared.get(&key);
             let member = row.and_then(|row| row.members.get(name));
             if let Some(kind) = member.filter(|_| index > 0 || !up) {
-                return known.then(|| (self.of(candidate, name), *kind == Kind::Field));
+                let member = self.of(candidate, name);
+                let reached = named.iter().any(|row| row.name == member.name);
+                let generated = *kind == Kind::Unwritten && !named.is_empty();
+                return (known && (!outside || reached)).then_some((member, !generated));
             }
             known &= !self.partial.contains(&key);
             if row.is_none() {
                 // The base outside can have the member. A later base can also have it.
                 holder = Some(candidate).filter(|row| self.outside.contains(&row.module_id))?;
+                outside = true;
+            }
+            let library = |row: &Member| !row.project && row.module == candidate.module_name;
+            if row.is_none() && named.iter().any(library) {
+                break;
             }
         }
         Some((self.of(if known { holder } else { class }, name), false))
@@ -233,8 +252,13 @@ impl Classes {
     }
 
     pub(super) fn into_members(self) -> ClassMembers {
-        let classes = self.declared.into_values();
-        ClassMembers(classes.map(|class| (class.path, class.members)).collect())
+        let mut found = HashMap::<_, HashMap<_, _>>::new();
+        for mut class in self.declared.into_values() {
+            class.members.retain(|_, kind| *kind != Kind::Unwritten);
+            // Two branches of a module can write a class with the same name.
+            found.entry(class.path).or_default().extend(class.members);
+        }
+        ClassMembers(found)
     }
 }
 
