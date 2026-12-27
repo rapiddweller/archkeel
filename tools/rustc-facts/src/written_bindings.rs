@@ -8,11 +8,19 @@ use rustc_hir::def::{DefKind, Res};
 use rustc_hir::def_id::{CrateNum, DefId, LocalDefId};
 use rustc_hir::{HirId, Item, ItemKind, Node, PathSegment, QPath, TyKind, UseKind};
 use rustc_metadata::creader::CStore;
+use rustc_middle::middle::resolve::ModChild;
 use rustc_middle::ty::{self, TyCtxt};
 use rustc_span::{Span, Symbol};
 use std::collections::HashSet;
 
 use super::{module_of, Cause, Written};
+
+fn module_children(tcx: TyCtxt<'_>, module: DefId) -> &[ModChild] {
+    match module.as_local() {
+        Some(local) => tcx.module_children_local(local),
+        None => tcx.module_children(module),
+    }
+}
 
 /// Each name that the crate binds in some scope. A path head that is not in the set comes from the extern
 /// prelude: no item can shadow it.
@@ -80,10 +88,8 @@ impl<'tcx> Written<'_, 'tcx> {
                 return;
             };
             let route = self.enum_path_route(path.segments, *enumeration);
-            for variant in self.tcx.adt_def(*enumeration).variants().iter() {
-                if names.contains(&variant.name) {
-                    self.entry(source, span, route, *enumeration, false, Some(variant.name));
-                }
+            for &name in names {
+                self.entry(source, span, route, *enumeration, false, Some(name));
             }
             return;
         }
@@ -100,7 +106,7 @@ impl<'tcx> Written<'_, 'tcx> {
             return;
         }
         let parent = parent.expect_local();
-        let imported = |child: &rustc_middle::middle::resolve::ModChild| {
+        let imported = |child: &ModChild| {
             child.reexport_chain.first().and_then(|hop| hop.id()) == Some(declaration.to_def_id())
         };
         let ambiguous = self
@@ -323,7 +329,7 @@ impl<'tcx> Written<'_, 'tcx> {
             let Some(names) = self.tcx.resolutions(()).glob_map.get(&id) else {
                 return;
             };
-            for child in self.tcx.module_children(module) {
+            for child in module_children(self.tcx, module) {
                 let name = child.ident.name;
                 if let Res::Def(DefKind::Enum, def) = child.res {
                     if names.contains(&name) {

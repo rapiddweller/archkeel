@@ -15,6 +15,84 @@ pytestmark = needs_rustc_dev
 
 
 @pytest.mark.parametrize(
+    ("source", "separate_bridge", "expected", "known_limit"),
+    [
+        pytest.param(
+            "mod prelude { pub use base_crate::Choice; }\n"
+            "use base_crate::*;\nuse prelude::*;\n"
+            "pub fn run() { let _ = Choice::First; }",
+            False,
+            "PASS",
+            None,
+            id="two-globs-select-a-granted-member",
+        ),
+        pytest.param(
+            "mod bridge { pub use base_crate::Choice; }\nuse bridge::*;\n"
+            "pub fn run() { let _ = Choice::Second; }",
+            False,
+            "FAIL",
+            "The local bridge glob loses the member restriction of the base grant.",
+            id="bridge-glob-selects-an-ungranted-member",
+        ),
+        pytest.param(
+            "use base_crate::Choice;\nmod child { use super::*;\n"
+            "pub fn run() { let _ = Choice::Second; } }",
+            False,
+            "FAIL",
+            "The parent glob loses the member restriction of the base grant.",
+            id="parent-glob-selects-an-ungranted-member",
+        ),
+        pytest.param(
+            "mod bridge;\nuse crate::bridge::*;\npub fn run() { let _ = self::Choice::First; }",
+            True,
+            "PASS",
+            None,
+            id="separate-bridge-grants-the-selected-member",
+        ),
+    ],
+)
+def test_local_module_globs_keep_compiler_facts(
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    source: str,
+    separate_bridge: bool,
+    expected: str,
+    known_limit: str | None,
+) -> None:
+    use_worker_facts_cache(tmp_path, monkeypatch)
+    base = component("base", "base_crate")
+    base["public"] = ["native.base_crate:Choice"]
+    enumeration = {"kind": "enumeration", "name": "Choice", "values": ["First", "Second"]}
+    base["types"] = [{**enumeration, "binding": "native.base_crate:Choice"}]
+    consumer = "bridge" if separate_bridge else "base"
+    app = component("app", "app", (consumer,))
+    app["requires"][0]["uses"] = [{"type": "Choice", "members": ["First"]}]
+    components = (base, app)
+    files = {
+        "crates/base/src/lib.rs": "mod inner;\npub use inner::Choice;\n",
+        "crates/base/src/inner.rs": "pub enum Choice { First, Second }\n",
+        "crates/app/src/lib.rs": source + "\n",
+    }
+    if separate_bridge:
+        bridge = component("bridge", "app.bridge", ("base",))
+        bridge["public"] = ["native.app.bridge:Choice"]
+        bridge["types"] = [{**enumeration, "binding": "native.app.bridge:Choice"}]
+        components += (bridge,)
+        files["crates/app/src/bridge.rs"] = "pub use base_crate::Choice;\n"
+    root = repository(
+        tmp_path, release_core, files, components, rules=(rule("REQUIRES", "complete_requires"),)
+    )
+    frame = validate(root)["frame"]
+    assert not frame["collection_gaps"], frame["collection_gaps"]
+    verdict = frame["rules"]["REQUIRES"][1]
+    if known_limit and verdict == "PASS":
+        pytest.xfail(known_limit)
+    assert verdict == expected, frame.get("verification")
+    assert known_limit is None, "Remove the resolved known limit from this test and the docs."
+
+
+@pytest.mark.parametrize(
     ("source", "expected", "denied", "allow_build", "grant"),
     [
         ("pub fn run() { let _ = base_crate::Choice::First; }", "PASS", None, True, "list"),
