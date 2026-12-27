@@ -615,6 +615,45 @@ fn the_known_classes_or_the_member_name_decide_a_restricted_access() {
     }
 }
 
+/// The verdict of a read of `Order.member` beside the targets `others`.
+fn planned_read(member: &str, planned: bool, others: &[&str]) -> String {
+    let grant = json!({
+        "component": "provider",
+        "rationale": "Use the module.",
+        "through": [],
+        "modules": ["app.provider"]
+    });
+    let configure = |provider: &mut Value| {
+        let name = if planned { member } else { "other" };
+        let binding = format!("app.provider.Order:{name}");
+        let operation = json!({"name": name, "binding": binding, "lifecycle": "planned"});
+        provider["provides"] = json!([{"id": "plan", "operations": [operation]}]);
+    };
+    let out = evaluate_provider(Profile::Python, json!([grant]), false, configure, |reply| {
+        push_python_provider_symbols(reply);
+        list_members(reply, true);
+        let rows = classes(reply).flat_map(|class| &mut class.member_inventories);
+        rows.filter(|row| row.kind == MemberKind::Attribute)
+            .for_each(|row| row.listed = Some(vec!["late".to_owned()]));
+        push_ref_edge(reply, "REF-planned", None, Status::Resolved);
+        let read = format!("app.provider.Order.{member}");
+        set_classes(reply, &[&[read.as_str()], others].concat(), None);
+    });
+    verdict(&out, "REQ").0
+}
+
+/// The use of a planned member is a violation, whatever its kind.
+#[test]
+fn a_planned_field_or_property_is_denied() {
+    // The source records the field `total`. Only the type report lists the property `late`.
+    for member in ["total", "late"] {
+        assert_eq!(planned_read(member, false, &[]), "PASS", "{member}");
+        assert_eq!(planned_read(member, true, &[]), "FAIL", "{member}");
+        let library = ["pathlib.PurePath.name"];
+        assert_eq!(planned_read(member, true, &library), "UNKNOWN", "{member}");
+    }
+}
+
 /// A class with no statement about one kind of its members can declare each name.
 #[test]
 fn a_missing_list_of_members_holds_an_open_access() {

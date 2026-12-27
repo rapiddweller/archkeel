@@ -117,6 +117,10 @@ FAULTS = {
     "no provider": (
         f'{EDIT}[m.pop(k) for k in list(m) if m[k]["module_name"]=="app.store.vault"]{SAVE}'
     ),
+    "no path": (
+        f'{EDIT}[v["source_path"].clear() for v in m.values()'
+        f' if v["module_name"]=="app.store.vault"]{SAVE}'
+    ),
     "no definitions": (
         f'{EDIT}[v.pop("info_filename") for v in m.values() if v["module_name"]=="app.store.vault"]'
         f"{SAVE}"

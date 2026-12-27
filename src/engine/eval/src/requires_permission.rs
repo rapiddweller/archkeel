@@ -49,23 +49,18 @@ pub(super) fn check_member_permission(
     };
     let member_short = short_name_of(&member.name);
     let owner_short = short_name_of(&owner_entity.name);
-    if member.kind == EntityKind::Method {
-        match method_matches(
-            target.planned().iter().flatten(),
-            member,
-            member_short,
-            owner_entity,
-            aliases,
-        ) {
-            Some(true) => {
-                return Permission::Denied(
-                    format!("planned:{owner_short}.{member_short}"),
-                    unlisted,
-                )
-            }
-            None => return Permission::Ambiguous,
-            Some(false) => {}
+    match method_matches(
+        target.planned().iter().flatten(),
+        member,
+        member_short,
+        owner_entity,
+        aliases,
+    ) {
+        Some(true) => {
+            return Permission::Denied(format!("planned:{owner_short}.{member_short}"), unlisted)
         }
+        None => return Permission::Ambiguous,
+        Some(false) => {}
     }
     if let Some(permission) = requirement.and_then(|grant| {
         declared_member_permission(grant, member, owner_entity, aliases, target, evidence)

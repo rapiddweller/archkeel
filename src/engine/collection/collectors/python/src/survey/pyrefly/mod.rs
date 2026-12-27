@@ -247,8 +247,8 @@ impl Links {
     fn add(&mut self, site: &FactId, name: String, foreign: bool) {
         let target = self.targets.entry(site.clone()).or_default();
         target.foreign |= foreign;
-        if !target.names.contains(&name) {
-            target.names.push(name);
+        if let Err(place) = target.names.binary_search(&name) {
+            target.names.insert(place, name);
         }
     }
 }
