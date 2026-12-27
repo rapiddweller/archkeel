@@ -26,6 +26,7 @@ mod gap_record;
 mod written;
 #[cfg(test)]
 pub(crate) use written::unopened;
+pub(crate) use written::SignatureTypes;
 
 use gap_record::CompactPairGap;
 

@@ -11,20 +11,25 @@ use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
 use archkeel_facts::nested::{AttributeDeclaration, MemberInventory};
 use archkeel_facts::nullable::Nullable;
+use archkeel_facts::type_shape::TypeShape;
 use archkeel_facts::vocab::{
     Area, ClassKind, EvidenceClass, InventoryStatus, MemberKind, MethodKind, SymbolCategory,
 };
 use archkeel_facts::{Record, SymbolFact};
 
-use crate::builder::Builder;
+use crate::builder::{Builder, SignatureTypes};
 use crate::definitions::{Access, Definition, Field, FieldKind, Form, Owner};
+use crate::modules::Index;
 use crate::tree::Module;
+use crate::type_reach_written::Definitions;
+use crate::workspace::Workspace;
 
 mod declarations;
 use declarations::{site_id, visibility_detail};
 
 /// Where a definition stands: its qualified name and the definition that holds it.
 struct Place {
+    id: FactId,
     qualified: String,
     parent: Option<usize>,
 }
@@ -37,7 +42,9 @@ pub(crate) fn item_name(module: &str, def: &Definition) -> String {
 
 /// The place of each definition. A member has a place only when its holder is a definition of the
 /// same module and scope: an `impl` of a type that is not found there is not read (AD-351).
-fn place(module: &str, defs: &[Definition]) -> Vec<Option<Place>> {
+fn place(source: &Module, definitions: &mut Definitions) -> Vec<Option<Place>> {
+    let module = &source.module;
+    let defs = &source.scan.definitions;
     let held = |def: &Definition, forms: &[Form], name: &str| {
         defs.iter().position(|other| {
             other.owner == Owner::Module
@@ -48,21 +55,40 @@ fn place(module: &str, defs: &[Definition]) -> Vec<Option<Place>> {
     };
     defs.iter()
         .map(|def| {
-            let holder = match &def.owner {
-                Owner::Module => {
-                    return Some(Place {
-                        qualified: item_name(module, def),
-                        parent: None,
-                    })
-                }
-                Owner::Trait(name) => held(def, &[Form::Trait], name),
-                Owner::Impl(ty) => ty
-                    .as_deref()
-                    .and_then(|name| held(def, &[Form::Struct, Form::Enum, Form::Alias], name)),
-            }?;
+            let parent = match &def.owner {
+                Owner::Module => None,
+                Owner::Trait(name) => Some(held(def, &[Form::Trait], name)?),
+                Owner::Impl(ty) => Some(held(
+                    def,
+                    &[Form::Struct, Form::Enum, Form::Alias],
+                    ty.as_deref()?,
+                )?),
+            };
+            let qualified = match parent {
+                Some(holder) => format!("{}.{}", item_name(module, defs.get(holder)?), def.name),
+                None => item_name(module, def),
+            };
+            let id = FactId::new(id(module, &qualified, def));
+            if def.form != Form::Macro && !(parent.is_some() && def.form == Form::Function) {
+                let at = (source.rel.clone(), def.site.line, def.site.column);
+                let is_type = matches!(
+                    def.form,
+                    Form::Struct | Form::Enum | Form::Trait | Form::Alias
+                );
+                definitions
+                    .entry((module.clone(), at))
+                    .and_modify(|v| *v = None)
+                    .or_insert_with(|| {
+                        Some(crate::type_reach_written::Declaration {
+                            id: id.clone(),
+                            type_name: is_type.then(|| qualified.clone()),
+                        })
+                    });
+            }
             Some(Place {
-                qualified: format!("{}.{}", item_name(module, defs.get(holder)?), def.name),
-                parent: Some(holder),
+                id,
+                qualified,
+                parent,
             })
         })
         .collect()
@@ -101,21 +127,13 @@ fn inventories(
 }
 
 fn fact(
-    module: &Module,
     def: &Definition,
     fields_partial: Option<&str>,
     header: Declared,
     attributes: Vec<AttributeDeclaration>,
     methods: &[FactId],
 ) -> SymbolFact {
-    let value = |category| {
-        let mut data = ValueData::declared(header.clone(), category, None);
-        if let Some(annotation) = &def.annotation {
-            data.annotation = Nullable::Value(annotation.excerpt.clone());
-            data.annotation_shape = module.scan.shape(annotation);
-        }
-        data
-    };
+    let value = |category| ValueData::declared(header.clone(), category, None);
     match def.form {
         Form::Function if def.owner == Owner::Module => {
             let mut data = CallableData::declared(header, None);
@@ -168,57 +186,67 @@ pub(crate) fn id(module: &str, qualified: &str, def: &Definition) -> String {
 }
 
 impl Builder {
-    /// The symbol records of one module. A definition that the scan cannot read gives no record
-    /// and no gap (AD-351).
     pub(crate) fn symbols(
         &mut self,
+        workspace: &Workspace,
+        index: &Index<'_>,
+        modules: &[Module],
+    ) -> Definitions {
+        let mut definitions = Definitions::new();
+        let placed: Vec<_> = modules
+            .iter()
+            .map(|module| place(module, &mut definitions))
+            .collect();
+        let types = self.signature_types(index, &definitions);
+        for (module, places) in modules.iter().zip(placed) {
+            self.module_symbols(
+                module,
+                &places,
+                &types,
+                &module.proven_helper_types(workspace, index, modules),
+            );
+        }
+        definitions
+    }
+
+    /// The symbol records of one module. A definition that the scan cannot read gives no record
+    /// and no gap (AD-351).
+    fn module_symbols(
+        &mut self,
         module: &Module,
+        places: &[Option<Place>],
+        types: &SignatureTypes<'_>,
         proven_helpers: &std::collections::BTreeSet<usize>,
     ) {
         let defs = &module.scan.definitions;
-        let places = place(&module.module, defs);
-        let ids: Vec<Option<String>> = (defs.iter().zip(&places))
-            .map(|(def, found)| {
-                found
-                    .as_ref()
-                    .map(|at| id(&module.module, &at.qualified, def))
-            })
-            .collect();
-        let parents = defs
-            .iter()
-            .zip(&places)
-            .zip(&ids)
-            .filter_map(|((def, place), id)| {
-                Some((def, place.as_ref()?.qualified.as_str(), id.as_deref()?))
-            });
+        let parents = defs.iter().zip(places).filter_map(|(def, place)| {
+            let place = place.as_ref()?;
+            Some((def, place.qualified.as_str(), place.id.as_str()))
+        });
         self.callable_bodies(module, parents);
         let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
         for found in places.iter().flatten() {
             *counts.entry(found.qualified.as_str()).or_default() += 1;
         }
         let mut methods: BTreeMap<usize, Vec<FactId>> = BTreeMap::new();
-        for ((def, found), identity) in defs.iter().zip(&places).zip(&ids) {
-            let held = found.as_ref().and_then(|at| at.parent);
-            if let (Some(held), Some(identity), Form::Function) = (held, identity, def.form) {
-                methods
-                    .entry(held)
-                    .or_default()
-                    .push(FactId::new(identity.as_str()));
+        for (def, found) in defs.iter().zip(places) {
+            let Some(at) = found else { continue };
+            if let (Some(held), Form::Function) = (at.parent, def.form) {
+                methods.entry(held).or_default().push(at.id.clone());
             }
         }
-        for (index, (def, found)) in defs.iter().zip(&places).enumerate() {
-            let (Some(at), Some(Some(identity))) = (found, ids.get(index)) else {
+        for (index, (def, found)) in defs.iter().zip(places).enumerate() {
+            let Some(at) = found else {
                 continue;
             };
             let holder = at.parent.and_then(|held| places.get(held)?.as_ref());
-            let lexical = at.parent.and_then(|held| ids.get(held)?.clone());
             let header = Declared {
                 module: ModuleName::new(&module.module),
                 package: PackageName::new(module.package()),
                 name: def.name.clone(),
                 qualified_name: at.qualified.clone(),
                 parent: holder.map(|held| held.qualified.clone()),
-                lexical_parent_id: lexical.map(FactId::new),
+                lexical_parent_id: holder.map(|held| held.id.clone()),
                 unique: counts.get(at.qualified.as_str()) == Some(&1),
                 visibility: visibility_detail(&def.access, &def.name),
             };
@@ -230,10 +258,9 @@ impl Builder {
             let attributes = def
                 .fields
                 .iter()
-                .map(|field| self.attribute_declaration(module, &at.qualified, def, field))
+                .map(|field| self.attribute_declaration(module, &at.qualified, def, field, types))
                 .collect();
             let mut data = fact(
-                module,
                 def,
                 def.fields_partial
                     .filter(|_| !proven_helpers.contains(&index)),
@@ -244,10 +271,15 @@ impl Builder {
             if let (Some(signature), SymbolFact::Function(call) | SymbolFact::Method(call)) =
                 (signature, &mut data)
             {
-                self.write_signature(module, signature, call);
+                self.write_signature(module, signature, call, types);
             }
-            let id = FactId::new(identity.as_str());
-            self.declaration(id, &at.qualified, evidence, data);
+            if let (Some(ty), SymbolFact::Constant(value) | SymbolFact::StaticConstant(value)) =
+                (&def.annotation, &mut data)
+            {
+                value.annotation = Nullable::Value(ty.text().to_owned());
+                value.annotation_shape = Some(types.at(module, &def.site, ty).0);
+            }
+            self.declaration(at.id.clone(), &at.qualified, evidence, data);
         }
     }
 
@@ -257,15 +289,20 @@ impl Builder {
         owner_qualified: &str,
         def: &Definition,
         field: &Field,
+        types: &SignatureTypes<'_>,
     ) -> AttributeDeclaration {
         let Field { name, site, kind } = field;
-        let (annotation, visibility) = match kind {
+        let evidence_ids = vec![EvidenceId::new(self.cite(&module.rel, site))];
+        let (shape, visibility) = match kind {
             FieldKind::Struct { access, ty } => (
-                ty.as_ref().map(|s| s.excerpt.clone()),
+                ty.as_ref().map(|t| types.at(module, site, t).0),
                 visibility_detail(access, name),
             ),
             FieldKind::Variant { payload } => {
-                (payload.clone(), visibility_detail(&def.access, &def.name))
+                let shape = payload
+                    .as_ref()
+                    .map(|(shape, sites)| types.variant(module, shape, sites));
+                (shape, visibility_detail(&def.access, &def.name))
             }
         };
         let qualified = format!("{owner_qualified}.{name}");
@@ -278,15 +315,17 @@ impl Builder {
                 Part::Number(site.column),
             ],
         );
-        let evd = self.cite(&module.rel, site);
         AttributeDeclaration {
-            shape: module.scan.shape(site),
-            annotation,
+            annotation: shape
+                .as_ref()
+                .filter(|ty| !matches!(ty, TypeShape::Nothing {}))
+                .map(|ty| ty.text().to_owned()),
+            shape,
             constant: Nullable::Absent,
             decorator_evidence_ids: None,
             decorators: None,
             definition_id: FactId::new(field_id),
-            evidence_ids: vec![EvidenceId::new(evd)],
+            evidence_ids,
             inferred_builtin_type: None,
             literal_value: None,
             name: name.to_owned(),
@@ -300,6 +339,7 @@ impl Builder {
         module: &Module,
         signature: &crate::definitions::Signature,
         call: &mut CallableData,
+        types: &SignatureTypes<'_>,
     ) {
         let rel = &module.rel;
         call.signature_complete = Some(true);
@@ -311,20 +351,24 @@ impl Builder {
             .map(|(name, position, ty)| archkeel_facts::nested::Parameter {
                 name: name.clone(),
                 kind: "positional".to_owned(),
-                annotation: ty.as_ref().map(|site| site.excerpt.clone()),
-                annotation_evidence_id: ty.as_ref().map(|site| self.cite_span(rel, site)),
+                annotation: ty.as_ref().map(|ty| ty.site.excerpt.clone()),
+                annotation_evidence_id: ty.as_ref().map(|ty| self.cite_span(rel, &ty.site)),
                 position_evidence_id: Some(self.cite_span(rel, position)),
                 default: None,
                 default_known: true,
-                shape: ty.as_ref().and_then(|site| module.scan.shape(site)),
+                shape: ty
+                    .as_ref()
+                    .map(|ty| types.at(module, &ty.site, &ty.shape).0),
             })
             .collect();
         if let Some(ty) = &signature.return_type {
-            call.returns = Some(ty.excerpt.clone());
-            call.returns_evidence_id = Some(self.cite_span(rel, ty));
-            call.returns_shape = module.scan.shape(ty);
+            call.returns = Some(ty.site.excerpt.clone());
+            call.returns_evidence_id = Some(self.cite_span(rel, &ty.site));
+            let (shape, error) = types.at(module, &ty.site, &ty.shape);
+            call.returns_shape = Some(shape);
+            call.returns_error_index = error;
         } else {
-            call.returns_shape = Some(archkeel_facts::type_shape::TypeShape::Primitive {
+            call.returns_shape = Some(TypeShape::Primitive {
                 text: "()".into(),
                 name: "unit".into(),
             });
@@ -424,7 +468,7 @@ impl Builder {
             };
             let identity = id(&module.module, &format!("{qualified}!{kind}"), &def);
             let data = match form {
-                Some(_) => fact(module, &def, def.fields_partial, header, Vec::new(), &[]),
+                Some(_) => fact(&def, def.fields_partial, header, Vec::new(), &[]),
                 None => SymbolFact::DynamicBinding(ValueData::declared(header, None, None)),
             };
             let evidence = self.cite(&module.rel, &call.site);

@@ -4,14 +4,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use archkeel_facts::door::{SourceTarget, Unavailability, UnresolvedCause, Use, WrittenSites};
-use archkeel_facts::envelope::Evidence;
-use archkeel_facts::type_shape::{Binding, Family, TypeShape, Unproven};
-use archkeel_facts::{FactData, SymbolFact};
+use archkeel_facts::door::{SourceTarget, UnresolvedCause, Use, WrittenSites};
+use archkeel_facts::type_shape::{Binding, TypeShape, Unproven};
 
 use crate::builder::{Builder, PlatformSites};
 use crate::modules::Index;
-use crate::scan::signature::{collection, normalized, unknown};
+use crate::scan::signature::{normalized, unknown};
 use crate::site::Site;
 use crate::tree::{Declared, Module};
 use crate::type_reach_macros::MacroCalls;
@@ -33,6 +31,7 @@ impl Builder {
         modules: &[Module],
         orphans: &[String],
         test_features: &BTreeMap<String, BTreeSet<String>>,
+        definitions: &Definitions,
     ) -> (WrittenSites, PlatformSites) {
         let selected = modules.iter().map(|module| module.rel.as_str()).collect();
         let mut facts = std::mem::take(&mut self.type_reach);
@@ -43,7 +42,6 @@ impl Builder {
             platform_coverage: Vec::new(),
         };
         let mut parsed = Vec::new();
-        let definitions = self.declarations();
         for facts in &mut facts {
             let checked = std::mem::take(&mut facts.written);
             let analysis = facts.analysis_written.take();
@@ -59,7 +57,7 @@ impl Builder {
                     index,
                     &mut self.evidence,
                     &mut self.gaps,
-                    &definitions,
+                    definitions,
                 );
                 mark_target_uses(index, &mut configuration.sites);
                 result.complete &= complete;
@@ -119,7 +117,6 @@ impl Builder {
         self.examined_macros =
             complete.then(|| MacroCalls::examine(parsed.iter().map(|one| &one.macro_calls)));
         self.orphan_sites(modules, orphans, &mut result);
-        self.attach_signature_types(index, &parsed, &definitions);
         (result, sites)
     }
 
@@ -154,109 +151,77 @@ impl Builder {
             first.sites.sort_unstable();
         }
     }
+}
 
-    fn attach_signature_types(
+type Observation = (CompilerShape, Option<u8>);
+
+pub(crate) struct SignatureTypes<'a> {
+    positions: BTreeMap<(String, TypeLocation), Option<Observation>>,
+    index: &'a Index<'a>,
+    definitions: &'a Definitions,
+}
+
+impl Builder {
+    pub(crate) fn signature_types<'a>(
         &mut self,
-        index: &Index<'_>,
-        written: &[Written],
-        definitions: &Definitions,
-    ) {
-        if self.facts_missing == Some(Unavailability::NotConfigured) {
-            return;
-        }
-        let mut positions: BTreeMap<_, Option<(&CompilerShape, Option<u8>)>> = BTreeMap::new();
-        for receipt in written.iter().flat_map(|facts| &facts.signature_types) {
+        index: &'a Index<'a>,
+        definitions: &'a Definitions,
+    ) -> SignatureTypes<'a> {
+        let mut positions: BTreeMap<_, Option<Observation>> = BTreeMap::new();
+        let configurations = self.type_reach.iter_mut().flat_map(|facts| {
+            std::iter::once(&mut facts.written).chain(&mut facts.analysis_written)
+        });
+        for receipt in configurations.flat_map(|facts| std::mem::take(&mut facts.signature_types)) {
             let Some(module) = index.compiler_owner(&receipt.module, &receipt.at.0) else {
                 continue;
             };
-            let observation = (&receipt.shape, receipt.error_index);
+            let observation = (receipt.shape, receipt.error_index);
             positions
-                .entry((module, receipt.at.clone()))
-                .and_modify(|previous| *previous = previous.filter(|known| *known == observation))
+                .entry((module, receipt.at))
+                .and_modify(|old| *old = old.take().filter(|known| known == &observation))
                 .or_insert(Some(observation));
         }
-        for row in &mut self.symbols {
-            let Some(call) = row.callable_mut() else {
-                continue;
-            };
-            let at = |id: &archkeel_facts::ids::EvidenceId, syntax: Option<&TypeShape>| {
-                let site = self.evidence.get(id.as_str())?;
-                let observed = positions.get(&(call.module.as_str().to_owned(), start(site)));
-                Some(signature_shape(site, observed, index, definitions, syntax))
-            };
-            for parameter in &mut call.parameters {
-                parameter.shape = parameter
-                    .annotation_evidence_id
-                    .as_ref()
-                    .and_then(|id| at(id, parameter.shape.as_ref()))
-                    .map(|(shape, _)| shape);
-            }
-            if let Some((shape, error)) = call
-                .returns_evidence_id
-                .as_ref()
-                .and_then(|id| at(id, call.returns_shape.as_ref()))
-            {
-                call.returns_shape = Some(shape);
-                call.returns_error_index = error;
-            }
+        SignatureTypes {
+            positions,
+            index,
+            definitions,
         }
-    }
-    fn declarations(&self) -> Definitions {
-        let mut definitions = BTreeMap::new();
-        for row in &self.symbols {
-            let is_type = match row.payload() {
-                SymbolFact::Class(_) | SymbolFact::TypeAlias(_) => true,
-                SymbolFact::Function(_)
-                | SymbolFact::Constant(_)
-                | SymbolFact::StaticConstant(_) => false,
-                _ => continue,
-            };
-            let fields = row.payload().fields();
-            let (Some(Some(module)), Some(target), Some(site)) = (
-                fields.module,
-                fields.qualified_name,
-                row.evidence_ids
-                    .first()
-                    .and_then(|id| self.evidence.get(id.as_str())),
-            ) else {
-                continue;
-            };
-            definitions
-                .entry((module.to_owned(), start(site)))
-                .and_modify(|value| *value = None)
-                .or_insert_with(|| {
-                    Some(Declaration {
-                        id: row.fact_id().clone(),
-                        type_name: is_type.then(|| target.to_owned()),
-                    })
-                });
-        }
-        definitions
     }
 }
 
-fn start(site: &Evidence) -> TypeLocation {
-    (site.file.clone(), site.line, site.column)
-}
-
-fn signature_shape(
-    site: &Evidence,
-    observed: Option<&Option<(&CompilerShape, Option<u8>)>>,
-    index: &Index<'_>,
-    definitions: &Definitions,
-    syntax: Option<&TypeShape>,
-) -> (TypeShape, Option<u8>) {
-    let cause = match observed {
-        Some(Some((shape, error))) if shape.text() == site.excerpt => {
-            return (
-                fact_shape(shape, &site.excerpt, syntax, index, definitions),
-                *error,
-            );
+impl SignatureTypes<'_> {
+    pub(crate) fn variant(&self, module: &Module, syntax: &TypeShape, sites: &[Site]) -> TypeShape {
+        let mut payload = syntax.clone();
+        if let TypeShape::Collection { args, .. } = &mut payload {
+            for (field, site) in args.iter_mut().zip(sites) {
+                let ty = match field {
+                    TypeShape::Annotated { inner, .. } => inner.as_mut(),
+                    ty => ty,
+                };
+                *ty = self.at(module, site, ty).0;
+            }
         }
-        Some(None) => Unproven::NotSole,
-        _ => Unproven::MissingCompilerEvidence,
-    };
-    (unknown(site.excerpt.clone(), cause), None)
+        payload
+    }
+
+    pub(crate) fn at(
+        &self,
+        module: &Module,
+        site: &Site,
+        syntax: &TypeShape,
+    ) -> (TypeShape, Option<u8>) {
+        let key = (
+            module.module.clone(),
+            (module.rel.clone(), site.line, site.column),
+        );
+        match self.positions.get(&key) {
+            Some(Some((shape, error))) if shape.text() == syntax.text() => {
+                (fact_shape(shape, self.index, self.definitions), *error)
+            }
+            Some(None) => (unknown(syntax.text().into(), Unproven::NotSole), None),
+            _ => (syntax.clone(), None),
+        }
+    }
 }
 
 impl CompilerShape {
@@ -268,64 +233,31 @@ impl CompilerShape {
     }
 }
 
-/// The compiler supplies bindings. Its receipt omits tuple structure and collapses slices.
-fn fact_shape(
-    shape: &CompilerShape,
-    text: &str,
-    syntax: Option<&TypeShape>,
-    index: &Index<'_>,
-    definitions: &Definitions,
-) -> TypeShape {
-    if let Some(TypeShape::Collection { name, args, .. }) = syntax {
-        if let ("slice", [element]) = (name.as_str(), args.as_slice()) {
-            let inner = fact_shape(shape, element.text(), Some(element), index, definitions);
-            return collection(text.into(), "slice", vec![inner]);
-        }
-    }
+fn fact_shape(shape: &CompilerShape, index: &Index<'_>, definitions: &Definitions) -> TypeShape {
     let named = |text: &str, binding| TypeShape::Named {
         text: text.into(),
         binding: fact_binding(binding, index, definitions),
     };
     match shape {
         CompilerShape::Named(name) => match &name.binding {
-            CompilerBinding::Builtin { target } | CompilerBinding::Imported { target } => {
-                normalized(text, target, Vec::new()).unwrap_or_else(|_| named(text, &name.binding))
-            }
-            CompilerBinding::Unproven {
-                cause: Unproven::UnsupportedForm,
-            } => match syntax {
-                Some(
-                    ty @ TypeShape::Collection {
-                        family: Family::Tuple,
-                        ..
-                    },
-                ) => ty.clone(),
-                Some(ty @ TypeShape::Primitive { name, .. }) if name == "unit" => ty.clone(),
-                _ => named(text, &name.binding),
-            },
-            _ => named(text, &name.binding),
+            CompilerBinding::Builtin { target } => normalized(&name.text, target, Vec::new())
+                .unwrap_or_else(|_| named(&name.text, &name.binding)),
+            _ => named(&name.text, &name.binding),
         },
-        CompilerShape::Applied { head, args, .. } => {
-            let children = match syntax {
-                Some(TypeShape::Applied { args, .. } | TypeShape::Collection { args, .. }) => {
-                    args.as_slice()
-                }
-                _ => &[],
-            };
+        CompilerShape::Applied { text, head, args } => {
             let args = args
                 .iter()
-                .enumerate()
-                .map(|(i, arg)| fact_shape(arg, arg.text(), children.get(i), index, definitions))
+                .map(|arg| fact_shape(arg, index, definitions))
                 .collect();
             let args = match &head.binding {
-                CompilerBinding::Imported { target } => match normalized(text, target, args) {
+                CompilerBinding::Builtin { target } => match normalized(text, target, args) {
                     Ok(ty) => return ty,
                     Err(args) => args,
                 },
                 _ => args,
             };
             TypeShape::Applied {
-                text: text.into(),
+                text: text.clone(),
                 head: Box::new(named(&head.text, &head.binding)),
                 args,
             }
