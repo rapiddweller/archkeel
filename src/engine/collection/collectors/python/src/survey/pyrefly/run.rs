@@ -10,6 +10,7 @@ use std::path::{Component, Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
+use super::bases::WrittenBases;
 use super::scip::Index;
 use super::types::{MemberSite, Types};
 use archkeel_facts::pyminor::PyMinor;
@@ -191,10 +192,12 @@ impl TypeReport {
         self,
         modules: &'a [Module],
         sites: &[MemberSite<'a>],
+        bases: &WrittenBases<'a>,
     ) -> Result<Types<'a>, String> {
         self.finished?;
         let root = &self.workspace.path;
-        Types::read(&root.join("types"), &root.join("sources"), modules, sites)
+        let places = (&*root.join("types"), &*root.join("sources"));
+        Types::read(places, modules, sites, bases)
     }
 }
 

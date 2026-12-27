@@ -6,12 +6,13 @@ use std::path::Path;
 
 use archkeel_source::test_tree::Tree;
 
-use super::Types;
+use super::{Types, WrittenBases};
 
 fn failure(files: &[(&str, &str)]) -> Option<String> {
     let tree = Tree::new(files);
     let root = tree.path();
-    Types::read(Path::new(&root), Path::new("/sources"), &[], &[]).err()
+    let bases = WrittenBases::default();
+    Types::read((Path::new(&root), Path::new("/sources")), &[], &[], &bases).err()
 }
 
 #[test]

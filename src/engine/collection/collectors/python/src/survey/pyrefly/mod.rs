@@ -4,6 +4,7 @@
 
 //! Bind Pyrefly occurrences to written Python calls and declarations.
 
+mod bases;
 mod classes;
 mod run;
 mod scip;
@@ -23,6 +24,7 @@ use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Expr, Stmt};
 use ruff_text_size::Ranged;
 
+use self::bases::WrittenBases;
 use self::classes::ClassMembers;
 use self::scip::{anchor, Anchor, Document, Index, Symbol};
 use super::declared::found::{callee_range, place, CallIndex, Sites};
@@ -135,11 +137,11 @@ impl Links {
     fn type_members<'a>(
         &mut self,
         report: TypeReport,
-        (modules, sites): (&'a [Module], &[MemberSite<'a>]),
+        (modules, sites, bases): (&'a [Module], &[MemberSite<'a>], &WrittenBases<'a>),
         calls: &'a CallIndex<'_>,
         attributes: &HashMap<Anchor<'a>, &Site<ReferenceData>>,
     ) {
-        let types = report.read(modules, sites).unwrap_or_else(|why| {
+        let types = report.read(modules, sites, bases).unwrap_or_else(|why| {
             self.untyped = Some(why);
             Types::default()
         });
@@ -260,6 +262,7 @@ pub(super) fn collect<'a>(
     let mut plain = HashSet::new();
     let mut libraries = HashMap::new();
     let external: HashSet<_> = index.external_symbols().collect();
+    let mut bases = WrittenBases::default();
     let attributes = calls.sites.attributes();
     let mut links = Links {
         covered: documents
@@ -283,6 +286,7 @@ pub(super) fn collect<'a>(
         }
         if outside {
             libraries.extend(occurrence.symbol.as_module().map(|name| (key, name)));
+            bases.resolve(&occurrence.symbol.qualified_name().unwrap_or_default(), key);
         }
         if let Some(reference) = attributes.get(&key) {
             if let Some(name) = occurrence.symbol.qualified_name() {
@@ -326,14 +330,21 @@ pub(super) fn collect<'a>(
         // Pyrefly writes no link for an item in a condition that it decides for its platform, for
         // example `os.name`. The item is outside the project, because its module is.
         for site in sites.iter().filter(|site| !plain.contains(&site.member)) {
-            let read = attributes.get(&site.member);
-            if let Some((read, module)) = read.zip(libraries.get(&site.value)) {
-                links.add(&read.id, format!("{module}.{}", site.name), false);
+            if let Some(module) = libraries.get(&site.value) {
+                let name = format!("{module}.{}", site.name);
+                bases.resolve(&name, site.read);
+                if let Some(read) = attributes.get(&site.member) {
+                    links.add(&read.id, name, false);
+                }
             }
+        }
+        for module in modules {
+            bases.file = &module.rel;
+            bases.visit_body(&module.tree.body);
         }
         // An item of a module or a class needs no type of a value.
         sites.retain(|site| !plain.contains(&site.member) && !libraries.contains_key(&site.value));
-        links.type_members(report, (modules, &sites), calls, &attributes);
+        links.type_members(report, (modules, &sites, &bases), calls, &attributes);
     }
     links.sort();
     unrecorded.sort_unstable();

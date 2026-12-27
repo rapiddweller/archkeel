@@ -19,6 +19,7 @@ use ruff_python_ast::helpers::any_over_body;
 use ruff_python_ast::Expr;
 use ruff_text_size::Ranged;
 
+use super::bases::WrittenBases;
 use super::classes::{Class, ClassMembers, Classes, FunctionName, Member};
 use super::scip::Anchor;
 use crate::module::Module;
@@ -118,6 +119,8 @@ struct Attribute {
 #[derive(Deserialize)]
 struct CallTarget {
     target: Callee,
+    /// The class that starts the search of the method. For `super()`, the class around the code.
+    receiver_class: Option<Class>,
 }
 
 #[derive(Deserialize)]
@@ -129,7 +132,7 @@ enum Callee {
 }
 
 impl Access {
-    fn functions(self) -> impl Iterator<Item = FunctionName> {
+    fn functions(self) -> impl Iterator<Item = (FunctionName, Option<Class>)> {
         let read = self.attribute.into_iter().flat_map(|read| {
             let properties = read.property_getters.into_iter();
             let properties = properties.chain(read.property_setters);
@@ -137,7 +140,7 @@ impl Access {
         });
         let called = self.call.into_iter().flat_map(|call| call.call_targets);
         called.chain(read).filter_map(|row| match row.target {
-            Callee::Function(name) | Callee::Overrides(name) => Some(name),
+            Callee::Function(name) | Callee::Overrides(name) => Some((name, row.receiver_class)),
             Callee::FormatString => None,
         })
     }
@@ -178,7 +181,7 @@ pub(super) struct MemberSite<'a> {
     pub(super) member: Anchor<'a>,
     pub(super) value: Anchor<'a>,
     /// The value and the member name.
-    read: Anchor<'a>,
+    pub(super) read: Anchor<'a>,
     /// The call of the member with its arguments.
     call: Option<Anchor<'a>>,
     pub(super) name: String,
@@ -191,17 +194,17 @@ pub(super) struct MemberSite<'a> {
 pub(super) struct Types<'a> {
     values: HashMap<Anchor<'a>, Option<Vec<Class>>>,
     /// The methods that Pyrefly names at each access.
-    methods: HashMap<Anchor<'a>, Vec<FunctionName>>,
+    methods: HashMap<Anchor<'a>, Vec<(FunctionName, Option<Class>)>>,
     classes: Classes,
 }
 
 impl<'a> Types<'a> {
     /// Read the report in `directory`. A value without a readable entry has no type.
     pub(super) fn read(
-        directory: &Path,
-        sources: &Path,
+        (directory, sources): (&Path, &Path),
         modules: &'a [Module],
         sites: &[MemberSite<'a>],
+        bases: &WrittenBases<'a>,
     ) -> Result<Self, String> {
         let report: Report = json(&directory.join("pyrefly.pysa.json"))?;
         if report.format_version != FORMAT {
@@ -225,7 +228,8 @@ impl<'a> Types<'a> {
             }
             if let (Some(module), Some(file)) = (module, row.info_filename) {
                 let part = |name: &str| directory.join(name).join(&file);
-                types.classes.define(json(&part("definitions"))?);
+                let written = |at: &str| bases.counts.get(&place(module, at)?).copied();
+                types.classes.define(json(&part("definitions"))?, written);
                 types.add_values(module, json(&part("type_of_expressions"))?, &values);
                 types.add_methods(module, json(&part("call_graphs"))?, &accesses);
             }
@@ -267,17 +271,21 @@ impl<'a> Types<'a> {
             None => None,
         };
         let named = read.into_iter().chain(call).flatten();
+        let named = named.filter(|(function, _)| function.function_name == site.name);
         let mut found: Vec<_> = named
-            .filter(|function| function.function_name == site.name)
-            .filter_map(|function| self.classes.method(function))
+            .clone()
+            .filter_map(|(function, _)| self.classes.method(function))
             .collect();
         if site.of_super {
+            for (_, class) in named {
+                self.classes.declared(class.as_ref()?, &site.name, true)?;
+            }
             return Some(found).filter(|found| !found.is_empty());
         }
         let no_method = found.is_empty();
         for class in self.values.get(&site.value)?.as_ref()? {
             // A call graph does not name a field, also when another class has a method.
-            let (member, field) = self.classes.declared(class, &site.name)?;
+            let (member, field) = self.classes.declared(class, &site.name, false)?;
             if field || no_method {
                 found.push(member);
             }

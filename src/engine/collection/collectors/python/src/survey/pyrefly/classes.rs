@@ -74,8 +74,14 @@ enum Parent {
 struct ClassDefinition {
     class_id: u32,
     name: String,
+    name_location: String,
     parent: Parent,
+    #[serde(default)]
+    bases: Vec<IgnoredAny>,
     mro: Mro,
+    /// No class statement writes it, for example the class of `namedtuple(...)`.
+    #[serde(default)]
+    is_synthesized: bool,
     #[serde(default)]
     fields: HashMap<String, Field>,
 }
@@ -121,12 +127,15 @@ pub(super) struct Classes {
     declared: HashMap<(u32, u32), Declared>,
     /// The class of each written method.
     methods: HashMap<(u32, String), u32>,
+    /// The classes with a written base that the report does not list.
+    partial: HashSet<(u32, u32)>,
     /// The modules that the report places outside the project.
     pub(super) outside: HashSet<u32>,
 }
 
 impl Classes {
-    pub(super) fn define(&mut self, found: Definitions) {
+    /// `written` gives the number of the bases in the class statement with this location.
+    pub(super) fn define(&mut self, found: Definitions, written: impl Fn(&str) -> Option<usize>) {
         let mut members: HashMap<u32, HashMap<_, _>> = HashMap::new();
         for (id, function) in found.function_definitions {
             let Parent::Class { class_id } = function.parent else {
@@ -153,10 +162,15 @@ impl Classes {
             let (Mro::Resolved(mro), Some(path)) = (class.mro, paths.get(&id)) else {
                 continue;
             };
+            let listed = class.bases.len();
+            let synthesized = class.is_synthesized && listed > 0;
+            if !written(&class.name_location).map_or(synthesized, |count| count == listed) {
+                self.partial.insert((found.module_id, id));
+            }
             let mut members = members.remove(&id).unwrap_or_default();
             let fields = class.fields.into_iter();
-            let written = fields.filter(|(_, field)| field.declaration_kind.is_some());
-            members.extend(written.map(|(name, _)| (name, Kind::Field)));
+            let fields = fields.filter(|(_, field)| field.declaration_kind.is_some());
+            members.extend(fields.map(|(name, _)| (name, Kind::Field)));
             let path = format!("{}.{path}", found.module_name);
             let declared = Declared { path, members, mro };
             self.declared.insert((found.module_id, id), declared);
@@ -182,23 +196,26 @@ impl Classes {
     }
 
     /// The first class of the project that declares `name`, in the order of the report, and true
-    /// for a field. `None`: the report has no definition of a class of the project.
-    pub(super) fn declared(&self, class: &Class, name: &str) -> Option<(Member, bool)> {
+    /// for a field. `None`: the report has no definition of a class of the project, or a class
+    /// before that one has a base that the report does not list. `up`: the read of `super()`.
+    pub(super) fn declared(&self, class: &Class, name: &str, up: bool) -> Option<(Member, bool)> {
         let own = self.declared.get(&(class.module_id, class.class_id));
-        let mut holder = class;
-        for candidate in std::iter::once(class).chain(own.into_iter().flat_map(|own| &own.mro)) {
-            let row = self
-                .declared
-                .get(&(candidate.module_id, candidate.class_id));
-            if let Some(kind) = row.and_then(|row| row.members.get(name)) {
-                return Some((self.of(candidate, name), *kind == Kind::Field));
+        let (mut holder, mut known) = (class, true);
+        let order = std::iter::once(class).chain(own.into_iter().flat_map(|own| &own.mro));
+        for (index, candidate) in order.enumerate() {
+            let key = (candidate.module_id, candidate.class_id);
+            let row = self.declared.get(&key);
+            let member = row.and_then(|row| row.members.get(name));
+            if let Some(kind) = member.filter(|_| index > 0 || !up) {
+                return known.then(|| (self.of(candidate, name), *kind == Kind::Field));
             }
+            known &= !self.partial.contains(&key);
             if row.is_none() {
                 // The base outside can have the member. A later base can also have it.
                 holder = Some(candidate).filter(|row| self.outside.contains(&row.module_id))?;
             }
         }
-        Some((self.of(holder, name), false))
+        Some((self.of(if known { holder } else { class }, name), false))
     }
 
     fn of(&self, class: &Class, name: &str) -> Member {

@@ -229,10 +229,21 @@ def test_classes_with_one_and_the_same_member_are_one_access(
 
 MIXED = """\
 import plugin
+import typing
+from abc import ABCMeta
+from collections import namedtuple
 from collections.abc import Mapping
-from typing import Generic, TypeVar
+from enum import Enum
+from typing import Generic, Generic as Again, NewType, TypeVar
+try:
+    import optional
+except ImportError:
+    optional = None
 
 T = TypeVar("T")
+Renamed = plugin.Thing
+New = NewType("New", plugin.Thing)
+class Protocol: pass
 class Vault:
     def get(self, key, default=None): return default
 class Mixed({}): pass
@@ -263,13 +274,25 @@ GET = {
         # The report shows that these classes have no `get`.
         ("Exception, Vault", "FAIL"),
         ("Generic[T], Vault", "FAIL"),
+        ("Again[T], Vault", "FAIL"),
+        ("typing.Generic[T], Vault", "FAIL"),
+        ("Vault, metaclass=ABCMeta", "FAIL"),
+        ("namedtuple('Pair', 'a b'), Vault", "FAIL"),
+        ("str, Enum, Vault", "FAIL"),
         # The package is not installed, so nobody knows if its class has `get`.
-        pytest.param(
-            "plugin.Thing, Vault",
-            "UNKNOWN",
-            marks=pytest.mark.xfail(strict=True, reason="Pyrefly leaves out this base class"),
-        ),
-        ("Vault, plugin.Thing", "FAIL"),
+        ("plugin.Thing, Vault", "UNKNOWN"),
+        ("plugin.Box[int], Vault", "UNKNOWN"),
+        ("Renamed, Vault", "UNKNOWN"),
+        ("optional.Thing, Vault", "UNKNOWN"),
+        ("New, Vault", "UNKNOWN"),
+        ("plugin.with_metaclass(ABCMeta), Vault", "UNKNOWN"),
+        # The place of the missing base does not count.
+        ("Vault, plugin.Thing", "UNKNOWN"),
+        ("Vault, *[dict]", "UNKNOWN"),
+        # A form name of an unknown package is a missing base.
+        ("plugin.Generic[T], Vault", "UNKNOWN"),
+        # Classes of the project with a form name are listed bases.
+        ("Protocol, Vault", "FAIL"),
     ],
 )
 def test_the_first_class_in_the_base_order_owns_the_member(
@@ -281,6 +304,79 @@ def test_the_first_class_in_the_base_order_owns_the_member(
     assert verdict == expected, held
     member = ("app.store.vault:planned:Vault.get", f"{VIEW}:3")
     assert denied == ([member] if expected == "FAIL" else [])
+    assert [row.split()[0] for row in held] == ([f"{VIEW}:3"] if expected == "UNKNOWN" else [])
+
+
+OWN = """\
+import plugin
+class Vault:
+    def get(self): return 1
+class Mixed({}):
+    def get(self): return 2
+"""
+
+
+@MODES
+@pytest.mark.parametrize("bases", ["plugin.Thing, Vault", "plugin.Thing"])
+def test_a_member_of_the_class_itself_needs_no_complete_base_list(
+    release_core: Path, tmp_path: Path, bases: str, static: bool
+) -> None:
+    read = "from app.store.vault import Mixed\ndef show(v: Mixed):\n    return v.get()\n"
+    store = {
+        "provides": [
+            {
+                "id": "api",
+                "operations": [
+                    {"name": "get", "binding": "app.store.vault.Mixed:get", "lifecycle": "planned"}
+                ],
+            }
+        ]
+    }
+    more = {"src/app/store/vault.py": OWN.format(bases)}
+    found = requires(release_core, tmp_path, static, read, store=store, more=more)
+    assert found == ("FAIL", [("app.store.vault:planned:Mixed.get", f"{VIEW}:3")], [])
+
+
+@MODES
+@pytest.mark.parametrize(
+    ("bases", "expected"),
+    [
+        ("Vault", "FAIL"),
+        ("Shape, Vault", "FAIL"),
+        ("plugin.Thing, Vault", "UNKNOWN"),
+    ],
+)
+def test_super_needs_the_complete_base_list(
+    release_core: Path, tmp_path: Path, bases: str, expected: str, static: bool
+) -> None:
+    read = (
+        "import plugin\nfrom typing import Protocol as Shape\n"
+        "from app.store.vault import Vault\n"
+        f"class View({bases}):\n    def get(self): return super().get()\n"
+    )
+    more = {"src/app/store/vault.py": OWN.format("Vault")}
+    verdict, denied, held = requires(release_core, tmp_path, static, read, store=GET, more=more)
+    assert verdict == expected, held
+    member = ("app.store.vault:planned:Vault.get", f"{VIEW}:5")
+    assert denied == ([member] if expected == "FAIL" else [])
+    assert [row.split()[0] for row in held] == ([f"{VIEW}:5"] if expected == "UNKNOWN" else [])
+
+
+@MODES
+@pytest.mark.parametrize(
+    ("bases", "expected"), [("Vault", "FAIL"), ("plugin.Thing, Vault", "UNKNOWN")]
+)
+def test_a_child_in_another_file_has_the_gap_of_its_base(
+    release_core: Path, tmp_path: Path, bases: str, expected: str, static: bool
+) -> None:
+    child = "from app.store.vault import Mixed\nclass Child(Mixed): pass\n"
+    more = {"src/app/store/vault.py": MIXED.format(bases), "src/app/store/child.py": child}
+    read = "from app.store.child import Child\ndef show(v: Child):\n    return v.get('k')\n"
+    verdict, denied, held = requires(release_core, tmp_path, static, read, store=GET, more=more)
+    assert verdict == expected, held
+    assert denied == (
+        [("app.store.vault:planned:Vault.get", f"{VIEW}:3")] if expected == "FAIL" else []
+    )
     assert [row.split()[0] for row in held] == ([f"{VIEW}:3"] if expected == "UNKNOWN" else [])
 
 
