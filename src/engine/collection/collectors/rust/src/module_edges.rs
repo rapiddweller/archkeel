@@ -15,7 +15,7 @@ use archkeel_facts::{ImportFact, Record};
 use crate::builder::{import_record, Builder};
 use crate::modules::{Edge, Index, Outcome};
 use crate::names::{self, published, with_name};
-use crate::resolve::Named;
+use crate::resolve::{Named, RELATIVE};
 use crate::scan::{Reference, Via};
 use crate::tree::Module;
 
@@ -29,15 +29,10 @@ impl Builder {
         let frame = index.frame(&module.module)?;
         // A glob names a module, also by one name (`use child::*;`): an empty last name lets the
         // path end at that module, as `through_glob` does (AD-608).
-        let mut glob = None;
-        if matches!(reference.via, Via::Glob { .. }) {
-            let mut names = reference.names.clone();
-            names.push(String::new());
-            glob = Some(Reference {
-                names,
-                ..reference.clone()
-            });
-        }
+        let glob = matches!(reference.via, Via::Glob { .. }).then(|| Reference {
+            names: [reference.names.as_slice(), &[String::new()]].concat(),
+            ..reference.clone()
+        });
         let written = glob.as_ref().unwrap_or(reference);
         let found = index.resolve(frame, written);
         let end = match &found {
@@ -49,6 +44,17 @@ impl Builder {
             self.written_module(index, module, reference, index.written(frame, written), end);
         }
         match found {
+            // Without compiler facts, nothing says what an unknown first name of a `use` is.
+            Outcome::None
+                if self.facts_missing.is_some()
+                    && !matches!(reference.via, Via::Path)
+                    && !RELATIVE.contains(&reference.root.as_str())
+                    && !module.scan.shadows.contains(&reference.root) =>
+            {
+                let reason = format!("No crate or item gives the name {}", reference.root);
+                self.unreadable(module, reference, &reason);
+                None
+            }
             // A path inside one crate that no module edge names: a local outcome.
             Outcome::None => {
                 self.ended += 1;
@@ -56,7 +62,7 @@ impl Builder {
             }
             Outcome::Crate(named) => Some(named),
             Outcome::Unknown(reason) => {
-                self.unreadable(module, reference, reason);
+                self.unreadable(module, reference, &reason);
                 None
             }
             Outcome::Edge(edge) => {
@@ -98,10 +104,9 @@ impl Builder {
         self.ended = ended;
     }
 
-    fn unreadable(&mut self, module: &Module, reference: &Reference, reason: String) {
+    pub(crate) fn unreadable(&mut self, module: &Module, reference: &Reference, reason: &str) {
         let evidence = self.cite(&module.rel, &reference.site);
-        self.gap(&reason, Some(&evidence), &module.module);
-        self.ended += 1;
+        self.import_gap(reason, &evidence, &module.module);
     }
 
     fn module_import(
@@ -119,7 +124,6 @@ impl Builder {
             self.ended += 1;
             return;
         }
-        let form = "module";
         let key = (
             module.module.clone(),
             format!("module:{}", edge.module),
@@ -136,7 +140,7 @@ impl Builder {
                 Part::Text(&module.module),
                 Part::Number(site.line),
                 Part::Number(site.column),
-                Part::Text(form),
+                Part::Text("module"),
                 Part::Text(&edge.module),
                 Part::Text(&reference.path),
             ],

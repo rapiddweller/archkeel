@@ -137,8 +137,7 @@ impl Builder {
             }
             Some(Found::Shadowed) => {
                 let reason = format!("A local name equals a crate name: {}", reference.root);
-                let evidence = self.cite(&module.rel, &reference.site);
-                self.import_gap(&reason, &evidence, &module.module);
+                self.unreadable(module, reference, &reason);
             }
             None => self.edge_fallback((workspace, krate), index, module, reference),
         }
@@ -167,7 +166,7 @@ impl Builder {
         }
     }
 
-    fn import_gap(&mut self, reason: &str, evidence: &str, module: &str) {
+    pub(crate) fn import_gap(&mut self, reason: &str, evidence: &str, module: &str) {
         self.gap(reason, Some(evidence), module);
         self.ended += 1;
     }

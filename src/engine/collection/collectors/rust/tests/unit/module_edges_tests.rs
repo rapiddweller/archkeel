@@ -158,6 +158,27 @@ fn a_macro_body_is_an_edge_of_its_own_module_and_a_call_names_the_macro() {
 }
 
 #[test]
+fn a_use_with_an_unknown_first_name_stays_open() {
+    for (source, open) in [
+        ("use missing::item;", true),
+        ("use ::missing::item;", true),
+        ("use std::fmt;", false),
+        ("use crate::b::f;", false),
+        ("enum Kind { One }\nuse Kind::One;", false),
+        ("mod inner { pub fn g() {} }\nuse inner::g;", false),
+    ] {
+        let files = [
+            APP_MANIFEST,
+            ("crates/app/src/lib.rs", "mod a;\nmod b;\n"),
+            ("crates/app/src/a.rs", source),
+            ("crates/app/src/b.rs", "pub fn f() {}\n"),
+        ];
+        let gaps = run(&files, false).gaps;
+        assert_eq!(gaps.len(), usize::from(open), "{source}");
+    }
+}
+
+#[test]
 fn an_unfinished_path_leaves_the_module_of_the_macro_open() {
     for (body, open) in [
         ("crate::$n::f()", true),
