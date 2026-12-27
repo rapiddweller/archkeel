@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 from rust_repository import APP, CRATE_RULES, repository, validate
 from rustc_dev_support import use_worker_facts_cache
+from schema_oracle import FRAME, validator
 from test_cli_native_rust_generic_doors import _generic
 from test_cli_native_rust_selected_eq_edge import _facade_parts
 from test_cli_native_rust_selected_eq_edge import pytestmark as pytestmark
@@ -46,6 +47,7 @@ def test_a_release_window_keeps_the_check_profile_gap(
     The check profile has no matching window receipt.
     """
     frame = _generic(tmp_path, release_core, monkeypatch, source, [])
+    validator(FRAME).validate(frame)
     assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame["rules"]
     assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame["explained"]
     [window] = frame["windows"]["WINDOWS-ACCEPTED"]
