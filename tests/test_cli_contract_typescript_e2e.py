@@ -203,6 +203,40 @@ def test_public_operations_and_visibility_boundary(
     ), bad["frame"]["details"]["INTERFACE-BOUNDARY"]
 
 
+@pytest.mark.parametrize(
+    ("params", "omittable", "expected"),
+    [
+        ("this: Date, x?: number", False, "FAIL"),
+        ("this: Date, x?: number", True, "PASS"),
+        ("x?: number", False, "FAIL"),
+        ("x?: number", True, "PASS"),
+        ("x: number = 1", True, "PASS"),
+        ("x: number = 1", False, "FAIL"),
+        ("...x: number[]", True, "UNKNOWN"),
+    ],
+)
+def test_argument_omission(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    params: str, omittable: bool, expected: str,
+) -> None:
+    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
+    op = _op("load", f"{PROVIDER_TS}:load", [("x", "number")], "text")
+    op["signature"]["parameters"][0]["omittable"] = omittable
+    provider = node("provider", provides=[{"id": "api", "operations": [op]}])
+    _, _, result = _validate_ts(
+        tmp_path, "optional",
+        {"src/provider/api.ts": f'export function load({params}): string {{ return ""; }}\n'},
+        rules=[rule("SIG", "signature_conformity")],
+        nodes={"src/provider": provider},
+    )
+    frame = result["frame"]
+    assert frame["rules"]["SIG"][1] == expected
+    if expected == "FAIL":
+        assert "declared required, measured optional" in frame["details"]["SIG"][0]["target"]
+    if expected == "UNKNOWN":
+        assert "variadic" in frame["rule_holds"]["SIG"][0]["reason"]
+
+
 def test_typescript_signatures_pass_fail_and_unannotated_unknown(
     release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

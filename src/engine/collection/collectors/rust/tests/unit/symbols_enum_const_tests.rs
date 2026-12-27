@@ -52,6 +52,7 @@ fn check_parameters(parameters: &[archkeel_facts::nested::Parameter]) {
         "HashMap<String, BTreeSet<u32>>",
     ]) {
         let shape = param.shape.as_ref().unwrap();
+        assert_eq!(param.omittable, Some(false));
         assert_eq!(shape.text(), text);
         if text == "&[u8]" {
             assert!(

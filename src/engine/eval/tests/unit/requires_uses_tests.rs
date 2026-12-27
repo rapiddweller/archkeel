@@ -237,6 +237,7 @@ pub(super) fn push_python_provider_symbols(reply: &mut Reply) {
         position_evidence_id: None,
         default: None,
         default_known: true,
+        omittable: Some(false),
         shape: None,
     }];
     let caller_rec = Record {

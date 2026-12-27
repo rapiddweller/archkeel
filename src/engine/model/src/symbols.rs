@@ -444,6 +444,7 @@ fn param(item: &Parameter) -> Param {
         kind,
         default: item.default.clone(),
         default_known: item.default_known,
+        omittable: item.omittable,
     }
 }
 

@@ -356,6 +356,7 @@ impl Builder {
                 position_evidence_id: Some(self.cite_span(rel, position)),
                 default: None,
                 default_known: true,
+                omittable: Some(false),
                 shape: ty
                     .as_ref()
                     .map(|ty| types.at(module, &ty.site, &ty.shape).0),

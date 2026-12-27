@@ -261,6 +261,7 @@ fn callable(
             position_evidence_id: None,
             default: parameter.default.clone(),
             default_known: true,
+            omittable: parameter.omittable,
             shape: parameter.shape.as_ref().map(|s| shape_of(s, ids)),
         })
         .collect();

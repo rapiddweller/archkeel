@@ -175,6 +175,7 @@ pub(super) struct Parameter {
     pub(super) name: String,
     pub(super) written: Option<String>,
     pub(super) rest: bool,
+    pub(super) omittable: Option<bool>,
     pub(super) default: Option<String>,
     pub(super) shape: Option<Shape>,
 }

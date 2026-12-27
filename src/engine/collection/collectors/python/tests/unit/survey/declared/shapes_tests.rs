@@ -500,15 +500,15 @@ fn signature_text_keeps_an_unevaluated_default_and_other_positions() {
     assert_eq!(
         params
             .iter()
-            .map(|p| (p.name.as_str(), p.kind.as_str()))
+            .map(|p| (p.name.as_str(), p.kind.as_str(), p.omittable))
             .collect::<Vec<_>>(),
         [
-            ("self", "positional_only"),
-            ("a", "positional"),
-            ("*args", "varargs"),
-            ("b", "keyword_only"),
-            ("c", "keyword_only"),
-            ("**kw", "kwargs")
+            ("self", "positional_only", Some(false)),
+            ("a", "positional", Some(true)),
+            ("*args", "varargs", Some(true)),
+            ("b", "keyword_only", Some(true)),
+            ("c", "keyword_only", Some(true)),
+            ("**kw", "kwargs", Some(true))
         ]
     );
     assert!(params[3].default_known);

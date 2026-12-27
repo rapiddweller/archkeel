@@ -52,10 +52,17 @@ impl FileDeclarations<'_, '_> {
 
     fn operation(&mut self, node: P<Node>, name: &str) -> Result<Operation> {
         let signature = self.checker.get_signature_from_declaration_exported(node);
+        let offset = usize::from(signature.this_parameter().is_some());
         let parameters = node
             .parameters()
             .iter()
-            .map(|&param| self.parameter(param))
+            .enumerate()
+            .map(|(i, &param)| {
+                let omittable = i.checked_sub(offset).map(|n| {
+                    param.question_token().is_some() || n >= signature.min_argument_count()
+                });
+                self.parameter(param, omittable)
+            })
             .collect::<Result<Vec<_>>>()?;
         let type_node = node.type_node();
         let returns = Returns {
@@ -89,7 +96,7 @@ impl FileDeclarations<'_, '_> {
         })
     }
 
-    fn parameter(&mut self, node: P<Node>) -> Result<Parameter> {
+    fn parameter(&mut self, node: P<Node>, omittable: Option<bool>) -> Result<Parameter> {
         let param = node.as_parameter_declaration();
         let name = text(param.name())?;
         let type_node = node.type_node();
@@ -100,13 +107,28 @@ impl FileDeclarations<'_, '_> {
                 Some(self.citation(node)?),
             );
         }
+        let rest = param.dot_dot_dot_token().is_some();
         Ok(Parameter {
             name,
             written: type_node.map(text).transpose()?,
-            rest: param.dot_dot_dot_token().is_some(),
+            rest,
+            omittable: if rest {
+                type_node.and_then(|n| self.empty_rest(n))
+            } else {
+                omittable
+            },
             default: node.initializer().map(text).transpose()?,
             shape: type_node.map(|n| self.shape(n, 0)).transpose()?,
         })
+    }
+
+    fn empty_rest(&mut self, node: P<Node>) -> Option<bool> {
+        let ty = self.checker.get_type_from_type_node_exported(node);
+        if ty.is_tuple_type() {
+            Some(ty.target()?.as_tuple_type().min_length() == 0)
+        } else {
+            self.checker.is_array_type_exported(ty).then_some(true)
+        }
     }
 
     fn inventory(&mut self, node: P<Node>) -> Result<Members> {
