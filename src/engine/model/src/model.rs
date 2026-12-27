@@ -249,7 +249,7 @@ impl Model {
     ) -> Result<&'a crate::symbols::Symbols, MissingSymbols<'a>> {
         let analysis = graph.observed().analysis;
         if analysis.symbol_facts && !analysis.symbol_sites {
-            return Err(MissingSymbols::NoMemberReads(graph.language()));
+            return Err(MissingSymbols::NoMemberReads(analysis.read_gap()));
         }
         graph.symbols()
     }

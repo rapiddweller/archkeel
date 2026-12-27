@@ -85,6 +85,14 @@ macro_rules! language_profiles {
         }
 
         impl Language {
+            pub(crate) fn symbol_gap(self) -> &'static str {
+                match self { $(Self::$name => concat!("the ", $language, " collector states no symbol facts"),)* }
+            }
+
+            pub(crate) fn read_gap(self) -> &'static str {
+                match self { $(Self::$name => concat!("the ", $language, " collector records no member read"),)* }
+            }
+
             /// The language name for a person.
             pub fn display_name(self) -> &'static str {
                 match self { $(Self::$name => stringify!($name),)* }

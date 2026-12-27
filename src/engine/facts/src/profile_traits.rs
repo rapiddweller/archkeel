@@ -10,7 +10,7 @@ use crate::language::{Ecosystem, ImportEvidence, Language, Library};
 pub use crate::language::{Layout, PairGapDrop, TargetMarks};
 
 /// Analysis capabilities of a validated reply.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct AnalysisCapabilities {
     /// The layout of modules under the scan roots.
     pub layout: Layout,
@@ -54,7 +54,25 @@ pub struct AnalysisCapabilities {
     pub static_facade_reexports: bool,
 }
 
+impl PartialEq<Language> for AnalysisCapabilities {
+    fn eq(&self, domain: &Language) -> bool {
+        self.language == *domain
+    }
+}
+
+impl std::fmt::Debug for AnalysisCapabilities {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.debug_struct("AnalysisCapabilities")
+            .finish_non_exhaustive()
+    }
+}
+
 impl AnalysisCapabilities {
+    /// Inventory and coverage can differ between scans of the same profile.
+    pub fn same_profile(&self, other: &Self) -> bool {
+        self.language == other.language
+    }
+
     /// Only a repository-relative identity can exclude a directory outside the scan roots.
     pub fn module_for_path(&self, namespace: &str, path: &str) -> Option<String> {
         if self.language.repository_paths() {
@@ -75,6 +93,24 @@ impl AnalysisCapabilities {
     /// The reason for an unchecked member read.
     pub fn member_gap(&self, missing: &str) -> String {
         format!("the member reads of the {} code were not checked: {missing}; review these reads by hand", self.language.display_name())
+    }
+
+    /// The reason that no symbol table exists.
+    pub fn symbol_gap(&self) -> &'static str {
+        self.language.symbol_gap()
+    }
+
+    /// The reason that the symbol table has no member reads.
+    pub fn read_gap(&self) -> &'static str {
+        self.language.read_gap()
+    }
+
+    /// The reason that no symbol sites exist.
+    pub fn site_gap(&self) -> String {
+        format!(
+            "the {} collector states no symbol sites",
+            self.language.as_str()
+        )
     }
 
     /// The stable identity used in UML references and diagnostics.
