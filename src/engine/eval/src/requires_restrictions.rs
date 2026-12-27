@@ -6,12 +6,12 @@
 
 use std::collections::{HashMap, HashSet};
 
-use archkeel_contract::{Component, EntityKind, ResolutionKind};
+use archkeel_contract::{Component, ResolutionKind};
 use archkeel_model::{Cause, Model, Reason, SymbolEdge, SymbolEntity, Symbols};
 
 use super::audit::{entity_owner, short_name_of, UsesAudit};
 use super::evidence;
-use super::permission::{check_member_permission, requirement_on, Permission};
+use super::permission::{check_member_permission, needs_field_grant, requirement_on, Permission};
 use crate::requires::requires_aliases::ReexportAliases;
 
 /// What each access of one profile is checked against.
@@ -137,12 +137,15 @@ impl<'a> Restrictions<'a> {
         matches!(self.permission(source, found), Permission::Allowed)
     }
 
-    /// True when a new member of `class` needs a grant, also if the grants name each member today.
     fn closes(&self, source: &Component, class: &SymbolEntity, owner: &Component) -> bool {
-        let mut other = class.clone();
-        other.name = format!("{}.", class.name);
-        other.kind = EntityKind::Attribute;
-        !self.allows(source, (&other, class, owner))
+        needs_field_grant(
+            requirement_on(source, owner),
+            class,
+            owner,
+            self.opaque_types,
+            &self.aliases,
+            self.model,
+        )
     }
 
     /// The member names of each type of another component whose members `source` needs a grant for.

@@ -190,6 +190,7 @@ fn make_py_class(id: &str, name: &str, attrs: Vec<(&str, &str)>) -> Record<Symbo
             definition_ids: ids,
             kind: MemberKind::Attribute,
             reason: None,
+            listed: None,
             schema_version: "1.0.0".to_owned(),
             status: InventoryStatus::Complete,
         },
@@ -197,6 +198,7 @@ fn make_py_class(id: &str, name: &str, attrs: Vec<(&str, &str)>) -> Record<Symbo
             definition_ids: Vec::new(),
             kind: MemberKind::Method,
             reason: None,
+            listed: None,
             schema_version: "1.0.0".to_owned(),
             status: InventoryStatus::Complete,
         },
@@ -551,15 +553,21 @@ fn set_classes(reply: &mut Reply, targets: &[&str], member: Option<&str>) {
     }
 }
 
-/// State that a type checker listed the members of each class and found no other member.
-fn list_members(reply: &mut Reply, listed: bool) {
+fn classes(reply: &mut Reply) -> impl Iterator<Item = &mut ClassData> {
     let sections = reply.facts.sections.iter_mut();
     let rows = sections.filter_map(|section| match section {
         Section::Symbols(rows) => Some(rows),
         _ => None,
     });
-    for class in rows.flatten().filter_map(Record::class_mut) {
-        class.unrecorded_attributes = listed.then(Vec::new);
+    rows.flatten().filter_map(Record::class_mut)
+}
+
+/// State that a type checker listed the members of each class and found no other member.
+fn list_members(reply: &mut Reply, listed: bool) {
+    for class in classes(reply) {
+        for inventory in &mut class.member_inventories {
+            inventory.listed = listed.then(Vec::new);
+        }
     }
 }
 
@@ -598,6 +606,43 @@ fn the_known_classes_or_the_member_name_decide_a_restricted_access() {
             });
             let (status, reason) = verdict(&out, "REQ");
             assert_eq!(status, expected, "{targets:?} {member:?} {mode} {reason:?}");
+        }
+    }
+}
+
+/// A class with no statement about one kind of its members can declare each name.
+#[test]
+fn a_missing_list_of_members_holds_an_open_access() {
+    let grant = json!({
+        "component": "provider",
+        "rationale": "Read Order.total only.",
+        "through": [],
+        "uses": [{"type": "Order", "members": ["total"]}]
+    });
+    for (unstated, expected) in [
+        (vec![], "PASS"),
+        (vec![MemberKind::Attribute], "UNKNOWN"),
+        (vec![MemberKind::Method], "UNKNOWN"),
+        (vec![MemberKind::Attribute, MemberKind::Method], "UNKNOWN"),
+    ] {
+        for without_row in [false, true] {
+            let out = eval_profile_requires(Profile::Python, json!([grant]), true, |reply| {
+                push_python_provider_symbols(reply);
+                list_members(reply, true);
+                for class in classes(reply) {
+                    let rows = &mut class.member_inventories;
+                    if without_row {
+                        rows.retain(|row| !unstated.contains(&row.kind));
+                    }
+                    for row in rows.iter_mut().filter(|row| unstated.contains(&row.kind)) {
+                        row.listed = None;
+                    }
+                }
+                push_ref_edge(reply, "REF-open", None, Status::Unresolved);
+                set_classes(reply, &[], Some("append"));
+            });
+            let (status, reason) = verdict(&out, "REQ");
+            assert_eq!(status, expected, "{unstated:?} {without_row} {reason:?}");
         }
     }
 }

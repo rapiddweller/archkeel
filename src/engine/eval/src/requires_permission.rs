@@ -81,11 +81,7 @@ pub(super) fn check_member_permission(
         Some(false) => {}
     }
     if member.kind == EntityKind::Attribute {
-        let opaque_bindings = opaque_types
-            .get(target.label().as_text())
-            .into_iter()
-            .flatten();
-        return match aliases.any_equivalent(opaque_bindings, &owner_entity.name) {
+        return match is_opaque(target, owner_entity, opaque_types, aliases) {
             Some(true) => {
                 Permission::Denied(format!("opaque:{owner_short}.{member_short}"), unlisted)
             }
@@ -96,6 +92,44 @@ pub(super) fn check_member_permission(
     Permission::Allowed
 }
 
+/// True when `requirement` must name each field of the type, also a field that nobody recorded.
+pub(super) fn needs_field_grant(
+    requirement: Option<&Requirement>,
+    owner: &SymbolEntity,
+    target: &Component,
+    opaque_types: &HashMap<&str, Vec<String>>,
+    aliases: &ReexportAliases,
+    model: &Model,
+) -> bool {
+    requirement.is_some_and(|grant| lists_members(grant, owner, aliases) != Some(false))
+        || projection::owner(model, target, owner, aliases) != Some(false)
+        || is_opaque(target, owner, opaque_types, aliases) != Some(false)
+}
+
+fn is_opaque(
+    target: &Component,
+    owner: &SymbolEntity,
+    opaque_types: &HashMap<&str, Vec<String>>,
+    aliases: &ReexportAliases,
+) -> Option<bool> {
+    let bindings = opaque_types.get(target.label().as_text());
+    aliases.any_equivalent(bindings.into_iter().flatten(), &owner.name)
+}
+
+/// True when the grant permits only the members of the type that it names.
+fn lists_members(
+    grant: &Requirement,
+    owner: &SymbolEntity,
+    aliases: &ReexportAliases,
+) -> Option<bool> {
+    if !grant.uses().is_empty() {
+        return Some(true);
+    }
+    let bindings = grant.type_bindings().iter();
+    let names = bindings.map(|binding| binding.replacen(':', ".", 1));
+    aliases.any_equivalent(names, &owner.name)
+}
+
 fn declared_member_permission(
     grant: &Requirement,
     member: &SymbolEntity,
@@ -104,17 +138,7 @@ fn declared_member_permission(
     target: &Component,
     (model, symbols): (&Model, &Symbols),
 ) -> Option<Permission> {
-    let restricted = if grant.uses().is_empty() {
-        aliases.any_equivalent(
-            grant
-                .type_bindings()
-                .iter()
-                .map(|binding| binding.replacen(':', ".", 1)),
-            &owner.name,
-        )
-    } else {
-        Some(true)
-    };
+    let restricted = lists_members(grant, owner, aliases);
     let member_name = short_name_of(&member.name);
     let mut ambiguous = restricted.is_none();
     for used in grant.uses() {
