@@ -176,6 +176,7 @@
             "target_module",
             "unbound_type",
             "under_type_checking",
+            "symbol_public",
             "written_binding",
             "written_exposure",
             "call_by_name",
@@ -1356,6 +1357,9 @@
         },
         {
           "name": "under_type_checking"
+        },
+        {
+          "name": "symbol_public"
         },
         {
           "name": "written_binding"

@@ -20,7 +20,8 @@
 //!
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use archkeel_facts::vocab::RouteWithheld;
+use archkeel_facts::nullable::Nullable;
+use archkeel_facts::vocab::{RouteWithheld, Visibility};
 use archkeel_facts::{ImportFact, Record};
 
 use super::binders::Binders;
@@ -76,17 +77,22 @@ pub(super) fn written(
                         .unwrap_or_else(|| bound.kind(name).is_some())
                 }),
         );
-        data.written_exposure =
-            data.symbol
-                .as_deref()
-                .filter(|_| !binders.all_unread)
-                .map(|name| {
-                    if binders.all_literal {
-                        binders.all_exports.contains(name)
-                    } else {
-                        !name.starts_with('_')
-                    }
-                });
+        if let Some(name) = data.symbol.as_deref().filter(|name| *name != "*") {
+            // An alias can bind a private entry without a declaration at the facade (AD-2210).
+            let private = name.starts_with('_');
+            data.symbol_visibility = Nullable::Value(if private {
+                Visibility::Private
+            } else {
+                Visibility::PublicName
+            });
+            data.written_exposure = (!binders.all_unread).then(|| {
+                if binders.all_literal {
+                    binders.all_exports.contains(name)
+                } else {
+                    !private
+                }
+            });
+        }
     }
 }
 

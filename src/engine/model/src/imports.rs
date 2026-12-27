@@ -86,6 +86,11 @@ impl Import {
         self.published.written_binding
     }
 
+    /// Visibility of the imported name at the written entry, independent of the export list.
+    pub fn symbol_public(&self) -> Option<bool> {
+        self.published.symbol_public
+    }
+
     /// Whether the written binding is exposed, when the producer reports it.
     pub fn written_exposure(&self) -> Option<bool> {
         self.published.written_exposure

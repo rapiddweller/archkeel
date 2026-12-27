@@ -1050,6 +1050,10 @@
       "operations": [],
       "uses": [
         {
+          "type": "Visibility",
+          "members": ["Private", "PublicName"]
+        },
+        {
           "type": "ImportData",
           "members": [
             "binding",
@@ -1068,6 +1072,7 @@
             "source_package",
             "specifier",
             "symbol",
+            "symbol_visibility",
             "symbols_known",
             "target_module",
             "target_package",
@@ -1113,6 +1118,10 @@
       "id": "import-resolution",
       "operations": [],
       "uses": [
+        {
+          "type": "Visibility",
+          "members": ["Private", "PublicName"]
+        },
         {
           "type": "ImportData",
           "members": [
@@ -7739,9 +7748,10 @@
       ]
     },
     {
-      "kind": "opaque",
+      "kind": "enumeration",
       "name": "Visibility",
-      "binding": "native.archkeel_facts.vocab:Visibility"
+      "binding": "native.archkeel_facts.vocab:Visibility",
+      "values": ["Private", "PublicName"]
     },
     {
       "kind": "record",
