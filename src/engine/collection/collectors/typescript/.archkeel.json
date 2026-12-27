@@ -103,6 +103,8 @@
         "RustRequest"
       ],
       "uses": [
+        {"type": "Publication", "members": ["ImportsOnly"]},
+        {"type": "RuntimeSiteKind", "members": ["DynamicImport", "TypescriptRuntime", "TypescriptOutsideScript"]},
         {
           "type": "Limitation",
           "members": ["producer_version", "cause", "reason", "code", "file", "line", "column", "evidence_ids"]

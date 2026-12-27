@@ -3050,7 +3050,7 @@
         {
           "name": "window_kind",
           "type": {
-            "optional": "native-facts.RuntimeSiteKind"
+            "optional": "native-contract.WindowKind"
           }
         },
         {
@@ -3367,7 +3367,7 @@
   "requires": [
     {
       "component": "native-contract",
-      "rationale": "model reads and writes the architecture through the typed interface of the contract: bare_reference, merge_targets, premise_word.",
+      "rationale": "Read the declared architecture and retain the exact approval label on each observed window. Eval compares the label with the review.",
       "decided_by": "agent",
       "through": ["public.bare_reference", "public.merge_targets", "public.premise_word", "component-definition", "uml-target", "contract-queries", "signature-metadata"],
       "types": [
@@ -3395,7 +3395,8 @@
         "RuleKind",
         "Selector",
         "SelectorRole",
-        "TypeIgnore"
+        "TypeIgnore",
+        "WindowKind"
       ],
       "uses": [
         {
@@ -3426,7 +3427,7 @@
     },
     {
       "component": "native-facts",
-      "rationale": "Build typed evidence with shared identities and library exports. Relate compiler bindings to declarations and retain missing evidence across builds (AD-4030). Carry call and reference reasons to the symbol edge for diagnosis only (AD-4054). Keep console evidence on the linked public item (AD-4061). The architect confirmed this grant in the review of #2867. The architect confirmed this in the review of #2871, 17 December 2026. Name a library by its ecosystem and its name, never by its name alone (#3055).",
+      "rationale": "Read analysis results, import capabilities and observed effects from Facts. Relate compiler bindings to declarations and retain missing evidence across builds (AD-4030). Carry call and reference reasons to the symbol edge for diagnosis only (AD-4054). Keep console evidence on the linked public item (AD-4061). The architect confirmed the original grant in #2867 and #2871. Name a library by its ecosystem and its name (#3055).",
       "decided_by": "architect",
       "through": [
         "identifiers",
@@ -3507,11 +3508,7 @@
         },
         {
           "type": "Capabilities",
-          "members": ["constructs", "resolution_features"]
-        },
-        {
-          "type": "ResolutionFeature",
-          "members": ["parse", "writes_import_symbols"]
+          "members": ["constructs", "writes_import_symbols"]
         },
         {
           "type": "GapFact",

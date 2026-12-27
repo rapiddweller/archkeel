@@ -225,7 +225,7 @@
       "uses": [
         {
           "type": "AnalysisCapabilities",
-          "members": ["layout", "cycle_scope", "language", "namespaces", "symbol_facts", "public_symbols", "signatures_need_public_types", "symbol_sites", "live_call_facts", "written_sites_required", "several_builtin_forms", "construct_defaults", "namespace_uses", "import_call_names_namespace", "signature_call_candidates", "explicit_item_route_end", "pair_gap_drop", "target_marks", "static_facade_reexports"]
+          "members": ["language_name", "signature_call_candidates", "written_sites_required"]
         },
         {
           "type": "ConstructCapability",
@@ -265,11 +265,11 @@
       "uses": [
         {
           "type": "Capabilities",
-          "members": ["constructs", "resolution_features", "sections", "of"]
+          "members": ["constructs", "resolution_features", "sections", "of", "writes_import_symbols"]
         },
         {
           "type": "ResolutionFeature",
-          "members": ["BundlerMode", "ImportRoutes", "LiteralImports", "LocalRuntimeClosure", "NodeBuiltins", "RelativeSpecifiers", "RustCrateEdges", "RustItemRoutes", "RustItemRoutesV1", "ScriptGlobals", "as_str", "parse", "writes_import_symbols"]
+          "members": ["BundlerMode", "ImportRoutes", "LiteralImports", "LocalRuntimeClosure", "NodeBuiltins", "RelativeSpecifiers", "RustCrateEdges", "RustItemRoutes", "RustItemRoutesV1", "ScriptGlobals", "as_str", "parse"]
         },
         {
           "type": "Registered",
@@ -1284,7 +1284,7 @@
         },
         {
           "type": "ValueData",
-          "members": ["alias", "alias_gap", "alias_operands", "annotation", "constant", "declared", "literal_type", "module", "name", "parent", "source_binding_unique", "symbol_category"]
+          "members": ["alias", "alias_gap", "alias_operands", "annotation", "annotation_shape", "constant", "declared", "literal_type", "module", "name", "parent", "source_binding_unique", "symbol_category"]
         }
       ]
     },
@@ -1561,7 +1561,6 @@
       "fields": [
         {"name": "layout", "type": "Layout"},
         {"name": "cycle_scope", "type": "bool"},
-        {"name": "language", "type": "Language"},
         {"name": "namespaces", "type": "bool"},
         {"name": "symbol_facts", "type": "bool"},
         {"name": "public_symbols", "type": "bool"},
@@ -2509,6 +2508,9 @@
       "name": "Capabilities",
       "binding": "native.archkeel_facts.envelope:Capabilities",
       "methods": [
+        {
+          "name": "writes_import_symbols"
+        },
         {
           "name": "of"
         }
@@ -5892,10 +5894,7 @@
           "name": "python"
         },
         {
-          "name": "java"
-        },
-        {
-          "name": "kotlin"
+          "name": "syntax"
         },
         {
           "name": "dart"
@@ -5940,6 +5939,7 @@
       "kind": "enumeration",
       "name": "Resolver",
       "binding": "native.archkeel_facts.request:Resolver",
+      "methods": [{"name": "language"}, {"name": "syntax"}],
       "values": [
         {
           "name": "TypeScript",
@@ -5978,24 +5978,21 @@
           ]
         },
         {
-          "name": "Java",
+          "name": "Syntax",
           "fields": [
             {
               "name": "value",
-              "type": "JavaSettings"
-            }
-          ]
-        },
-        {
-          "name": "Kotlin",
-          "fields": [
-            {
-              "name": "value",
-              "type": "KotlinSettings"
+              "type": "SyntaxResolver"
             }
           ]
         }
       ]
+    },
+    {
+      "kind": "record",
+      "name": "SyntaxResolver",
+      "binding": "native.archkeel_facts.request:SyntaxResolver",
+      "fields": [{"name": "code_index", "type": "bool"}]
     },
     {
       "kind": "record",

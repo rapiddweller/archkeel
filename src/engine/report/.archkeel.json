@@ -464,7 +464,6 @@
         "source-files",
         "file-ownership",
         "candidate-links",
-        "language-identity",
         "import-evidence",
         "declarations",
         "calls",
@@ -477,18 +476,19 @@
         "file-evidence",
         "import-summary",
         "call-result",
-        "signature-view",
-        "ecosystem-identity"
+        "signature-view"
       ],
       "types": [
         "AliasOperand",
         "CommonData",
         "EntryPoints",
+        "Ecosystem",
         "GapKind",
         "OperationAnchor",
         "Part"
       ],
       "uses": [
+        {"type": "Kind", "members": ["as_str"]},
         {
           "type": "ValueData",
           "members": ["alias", "alias_operands", "visibility_detail"]

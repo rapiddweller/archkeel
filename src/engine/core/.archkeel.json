@@ -296,13 +296,9 @@
         "Reply",
         "SourceFileFact",
         "AnalysisCapabilities",
-        "DartRequest",
         "Fields",
         "OperationAnchor",
-        "Part",
-        "PythonRequest",
-        "RustRequest",
-        "TypeScriptRequest"
+        "Part"
       ],
       "uses": [
         {
