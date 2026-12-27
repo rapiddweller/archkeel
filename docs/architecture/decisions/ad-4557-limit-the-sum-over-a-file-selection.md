@@ -15,6 +15,7 @@ Owner and module lookups cannot add evidence to a total over paths.
 
 **Limit.** The Git inventory defines file identity by path. Two selected paths to the same
 readable file each count. A link that the inventory cannot resolve keeps the result UNKNOWN.
+The [Git pathspec limit](../../rules.md) applies to both units.
 
 **Checks.** `tests/test_scoped_file_limits.py` checks the maximum, a violation, a missing read,
 an empty selection, overlapping globs, test exclusions, an unlisted link and `applications`.

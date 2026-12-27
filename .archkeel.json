@@ -516,7 +516,7 @@
       "metric": "physical_lines",
       "unit": "selection",
       "max": 26230,
-      "source": {"include": ["src/engine/collection/collectors/python/**/*.rs"], "exclude": ["src/engine/**/tests/**", "tools/rustc-facts/tests/**"]},
+      "source": {"include": ["src/engine/collection/collectors/python/**/*.rs"], "exclude": ["src/engine/collection/collectors/python/**/tests/**"]},
       "effect": "enforce"
     },
     {
@@ -528,7 +528,7 @@
       "metric": "physical_lines",
       "unit": "selection",
       "max": 17030,
-      "source": {"include": ["src/engine/collection/collectors/rust/**/*.rs"], "exclude": ["src/engine/**/tests/**", "tools/rustc-facts/tests/**"]},
+      "source": {"include": ["src/engine/collection/collectors/rust/**/*.rs"], "exclude": ["src/engine/collection/collectors/rust/**/tests/**"]},
       "effect": "enforce"
     },
     {
@@ -540,7 +540,7 @@
       "metric": "physical_lines",
       "unit": "selection",
       "max": 9662,
-      "source": {"include": ["src/engine/collection/collectors/typescript/**/*.rs"], "exclude": ["src/engine/**/tests/**", "tools/rustc-facts/tests/**"]},
+      "source": {"include": ["src/engine/collection/collectors/typescript/**/*.rs"], "exclude": ["src/engine/collection/collectors/typescript/**/tests/**"]},
       "effect": "enforce"
     },
     {
@@ -552,7 +552,7 @@
       "metric": "physical_lines",
       "unit": "selection",
       "max": 5225,
-      "source": {"include": ["src/engine/collection/collectors/dart/**/*.rs"], "exclude": ["src/engine/**/tests/**", "tools/rustc-facts/tests/**"]},
+      "source": {"include": ["src/engine/collection/collectors/dart/**/*.rs"], "exclude": ["src/engine/collection/collectors/dart/**/tests/**"]},
       "effect": "enforce"
     },
     {
@@ -564,7 +564,7 @@
       "metric": "physical_lines",
       "unit": "selection",
       "max": 1157,
-      "source": {"include": ["src/engine/collection/collectors/java/**/*.rs"], "exclude": ["src/engine/**/tests/**", "tools/rustc-facts/tests/**"]},
+      "source": {"include": ["src/engine/collection/collectors/java/**/*.rs"], "exclude": ["src/engine/collection/collectors/java/**/tests/**"]},
       "effect": "enforce"
     },
     {
@@ -576,7 +576,7 @@
       "metric": "physical_lines",
       "unit": "selection",
       "max": 398,
-      "source": {"include": ["src/engine/collection/collectors/kotlin/**/*.rs"], "exclude": ["src/engine/**/tests/**", "tools/rustc-facts/tests/**"]},
+      "source": {"include": ["src/engine/collection/collectors/kotlin/**/*.rs"], "exclude": ["src/engine/collection/collectors/kotlin/**/tests/**"]},
       "effect": "enforce"
     },
     {
@@ -588,7 +588,7 @@
       "metric": "physical_lines",
       "unit": "selection",
       "max": 17541,
-      "source": {"include": ["src/engine/collection/**/*.rs"], "exclude": ["src/engine/**/tests/**", "tools/rustc-facts/tests/**", "src/engine/collection/collectors/**"]},
+      "source": {"include": ["src/engine/collection/**/*.rs"], "exclude": ["src/engine/collection/**/tests/**", "src/engine/collection/collectors/**"]},
       "effect": "enforce"
     },
     {
@@ -600,7 +600,7 @@
       "metric": "physical_lines",
       "unit": "selection",
       "max": 18000,
-      "source": {"include": ["src/engine/eval/**/*.rs"], "exclude": ["src/engine/**/tests/**", "tools/rustc-facts/tests/**"]},
+      "source": {"include": ["src/engine/eval/**/*.rs"], "exclude": ["src/engine/eval/**/tests/**"]},
       "effect": "enforce"
     },
     {
@@ -612,7 +612,7 @@
       "metric": "physical_lines",
       "unit": "selection",
       "max": 12900,
-      "source": {"include": ["src/engine/model/**/*.rs"], "exclude": ["src/engine/**/tests/**", "tools/rustc-facts/tests/**"]},
+      "source": {"include": ["src/engine/model/**/*.rs"], "exclude": ["src/engine/model/**/tests/**"]},
       "effect": "enforce"
     },
     {

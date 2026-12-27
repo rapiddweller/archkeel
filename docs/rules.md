@@ -141,6 +141,11 @@ Set `unit` to `selection` to limit the sum across all selected files. The loader
 refuses `applications` with `selection`. An unreadable file or an empty selection
 gives UNKNOWN. A sum above `max` gives FAIL and names the largest files.
 
+Git builds without the [negative pathspec fix](https://github.com/git/git/commit/16abad3360)
+can misapply a broad exclusion to a narrower include. Both units can count too few or too many
+files and give a wrong PASS or FAIL. Start the test exclusion at the same directory as the
+include, as in the example. Upstream Git 2.56.0 includes the fix.
+
 For example, limit the production code that agents write in `src/jobs`:
 
 ```json
@@ -150,7 +155,7 @@ For example, limit the production code that agents write in `src/jobs`:
   "metric": "physical_lines",
   "unit": "selection",
   "max": 2000,
-  "source": {"include": ["src/jobs/**/*.py"], "exclude": ["**/tests/**"]},
+  "source": {"include": ["src/jobs/**/*.py"], "exclude": ["src/jobs/**/tests/**"]},
   "rationale": "Limit the production code in jobs written by agents.",
   "provenance": ["AGENTS.md"],
   "decided_by": "architect",
