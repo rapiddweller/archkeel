@@ -16,7 +16,7 @@ use archkeel_facts::identity::{Part, stable_id};
 use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::nested::{AttributeDeclaration, MemberInventory, Parameter, VisibilityDetail};
 use archkeel_facts::nullable::Nullable;
-use archkeel_facts::type_shape::{Binding as FactBinding, TypeShape, Unproven};
+use archkeel_facts::type_shape::{Binding as FactBinding, Family, TypeShape, Unproven};
 use archkeel_facts::vocab::{
     Area, ClassKind, EvidenceClass, InventoryStatus, MemberKind, SymbolCategory,
 };
@@ -140,7 +140,14 @@ fn shape_of(shape: &Shape, ids: &Shapes) -> TypeShape {
         Shape::Nothing => TypeShape::Nothing {},
         Shape::Primitive { text, name } => TypeShape::Primitive {
             text: text.clone(),
-            name: (*name).to_owned(),
+            name: match *name {
+                "boolean" => "bool",
+                "string" => "text",
+                "number" => "numeric",
+                "void" => "unit",
+                other => other,
+            }
+            .to_owned(),
         },
         Shape::Dynamic { text, name } => TypeShape::Dynamic {
             text: text.clone(),
@@ -157,15 +164,29 @@ fn shape_of(shape: &Shape, ids: &Shapes) -> TypeShape {
         Shape::Collection {
             text,
             family,
-            name,
             args,
             open_end,
+            ..
         } => TypeShape::Collection {
             text: text.clone(),
             family: *family,
-            name: (*name).to_owned(),
+            name: match family {
+                Family::Sequence => "list",
+                Family::Mapping => "map",
+                Family::Tuple => "tuple",
+            }
+            .to_owned(),
             args: args.iter().map(child).collect(),
             open_end: *open_end,
+        },
+        Shape::Named {
+            text,
+            binding: Binding::Builtin {
+                target: "Uint8Array",
+            },
+        } => TypeShape::Primitive {
+            text: text.clone(),
+            name: "bytes".to_owned(),
         },
         Shape::Named { text, binding } => TypeShape::Named {
             text: text.clone(),
@@ -173,10 +194,40 @@ fn shape_of(shape: &Shape, ids: &Shapes) -> TypeShape {
         },
         Shape::Applied { text, head, args } => TypeShape::Applied {
             text: text.clone(),
-            head: Box::new(child(head)),
+            head: Box::new(if let Some((text, _)) = promise(shape) {
+                TypeShape::Named {
+                    text: text.to_owned(),
+                    binding: FactBinding::Builtin {
+                        target: "future".to_owned(),
+                    },
+                }
+            } else {
+                child(head)
+            }),
             args: args.iter().map(child).collect(),
         },
     }
+}
+
+fn promise(shape: &Shape) -> Option<(&str, &Shape)> {
+    let Shape::Applied { head, args, .. } = shape else {
+        return None;
+    };
+    match (&**head, args.as_slice()) {
+        (
+            Shape::Named {
+                text,
+                binding: Binding::Builtin { target: "Promise" },
+            },
+            [inner],
+        ) => Some((text, inner)),
+        _ => None,
+    }
+}
+
+fn return_shape(shape: &Shape, is_async: bool, ids: &Shapes) -> Option<TypeShape> {
+    let result = if is_async { promise(shape)?.1 } else { shape };
+    Some(shape_of(result, ids))
 }
 
 pub(super) fn fact(
@@ -236,8 +287,14 @@ fn callable(
         }
     });
     let mut call = CallableData::declared(header, method);
-    if matches!(method, Some(MethodKind::Instance | MethodKind::Constructor)) {
+    if operation
+        .parameters
+        .first()
+        .is_some_and(|p| p.name == "this")
+    {
         call.receiver_parameter = Nullable::Value("this".to_owned());
+    } else if matches!(method, Some(MethodKind::Instance | MethodKind::Constructor)) {
+        call.receiver_parameter = Nullable::Null;
     }
     call.is_test = declaration.is_test;
     call.body_end_line = declaration.declaration.span().map(|p| p.end_line);
@@ -263,7 +320,11 @@ fn callable(
         })
         .collect();
     call.returns = operation.returns.written.clone();
-    call.returns_shape = operation.returns.shape.as_ref().map(|s| shape_of(s, ids));
+    call.returns_shape = operation
+        .returns
+        .shape
+        .as_ref()
+        .and_then(|s| return_shape(s, operation.is_async, ids));
     if method.is_some() {
         SymbolFact::Method(call)
     } else {
