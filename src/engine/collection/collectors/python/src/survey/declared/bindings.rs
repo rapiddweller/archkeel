@@ -217,6 +217,7 @@ impl<'a> Context<'a> {
 
     /// The item outside the project that `path` names through its sole import. The import does not
     /// name the class of a value in that module, so it says nothing about a longer path.
+    /// Upstream: <https://github.com/rapiddweller/archkeel/issues/3253>.
     pub(super) fn outside(&self, path: &str, module: &str) -> Option<String> {
         let (head, tail) = path
             .split_once('.')

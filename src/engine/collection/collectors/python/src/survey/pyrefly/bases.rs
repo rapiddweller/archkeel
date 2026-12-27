@@ -5,6 +5,7 @@
 //! Tell if the class list of Pyrefly is complete. Its type report leaves out a base class that it
 //! cannot find, and does not state it. So this file counts the written bases. Remove the file when
 //! the report states an unresolved base.
+//! Upstream: <https://github.com/rapiddweller/archkeel/issues/3252>.
 
 use std::collections::{HashMap, HashSet};
 
