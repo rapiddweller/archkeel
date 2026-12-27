@@ -315,7 +315,7 @@ def test_a_form_of_the_proof_review_keeps_its_gap(
 
     to_b, to_d = REVIEW_VERDICTS.get(request.node.callspec.id, ("UNKNOWN", "UNKNOWN"))
     assert _verdict(result, "NO-A-TO-B") == to_b, claims(result)
-    if "impl" in files.get("d.rs", ""):
+    if to_d == "FAIL" or "impl" in files.get("d.rs", ""):
         assert _verdict(result, "NO-A-TO-D") == to_d, claims(result)
 
 
