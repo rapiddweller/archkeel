@@ -30,6 +30,7 @@ use crate::config::Config;
 use crate::observations::{ClaimFailure, Production};
 use crate::refusal::{refused, Refusal};
 use crate::repository::Root;
+use archkeel_facts::data::entry_points::EntryPoints;
 use archkeel_facts::data::RuntimeSite;
 use archkeel_facts::envelope::{CollectorFailure, Facts, Profile, Reply};
 use archkeel_facts::page_load::PageLoadTarget;
@@ -37,8 +38,8 @@ use archkeel_facts::protocol::Version;
 use archkeel_facts::request::{Request, Resolver};
 use archkeel_facts::{CallFact, CommonData, IntoSection, Section};
 use interface::{DetectedProject, DetectionInput};
+pub(crate) use interface::{Detection, Scan, ScannedFile};
 use interface::{Files, Producer, Registration};
-pub(crate) use interface::{Scan, ScannedFile};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub use interface::{CodeIndex, ToolchainIdentity};
@@ -73,46 +74,58 @@ pub fn scope_toolchain_identity<'a>(
     Ok(tools)
 }
 
-#[derive(Default)]
-pub(crate) struct Detection {
-    rust: BTreeMap<std::path::PathBuf, String>,
+trait Operation {
+    type Output;
+    fn apply<P: Producer>(self) -> Self::Output;
 }
 
-// Keep concrete call targets visible to the self-check.
-macro_rules! dispatch {
-    ($profile:expr, $producer:ident => $operation:expr) => {
-        match $profile {
-            Profile::Python => {
-                type $producer = Python;
-                $operation
-            }
-            Profile::Dart => {
-                type $producer = Dart;
-                $operation
-            }
-            Profile::Rust => {
-                type $producer = Rust;
-                $operation
-            }
-            Profile::TypeScript => {
-                type $producer = TypeScript;
-                $operation
-            }
-            Profile::Java => {
-                type $producer = Java;
-                $operation
-            }
-            Profile::Kotlin => {
-                type $producer = Kotlin;
-                $operation
-            }
-        }
-    };
+fn select<O: Operation>(profile: Profile, operation: O) -> O::Output {
+    match profile {
+        Profile::Python => operation.apply::<Python>(),
+        Profile::Dart => operation.apply::<Dart>(),
+        Profile::Rust => operation.apply::<Rust>(),
+        Profile::TypeScript => operation.apply::<TypeScript>(),
+        Profile::Java => operation.apply::<Java>(),
+        Profile::Kotlin => operation.apply::<Kotlin>(),
+    }
+}
+
+struct ReadRegistration;
+
+impl Operation for ReadRegistration {
+    type Output = Registration;
+
+    fn apply<P: Producer>(self) -> Registration {
+        P::REGISTRATION
+    }
 }
 
 pub(crate) fn registered(profile: Profile) -> Registration {
-    dispatch!(profile, Linked => Linked::REGISTRATION)
+    select(profile, ReadRegistration)
 }
+
+struct ReadEntryPoints<'a> {
+    root: &'a Root,
+    manifest: Option<&'a str>,
+    files: &'a [ScannedFile<'a>],
+    resolver: Option<&'a Resolver>,
+    scope: &'a archkeel_source::ReadScope,
+}
+
+impl Operation for ReadEntryPoints<'_> {
+    type Output = Option<EntryPoints>;
+
+    fn apply<P: Producer>(self) -> Self::Output {
+        P::entry_points(
+            self.root,
+            self.manifest,
+            self.files,
+            self.resolver,
+            self.scope,
+        )
+    }
+}
+
 pub(crate) fn entry_points(
     profile: Profile,
     root: &Root,
@@ -120,27 +133,77 @@ pub(crate) fn entry_points(
     files: &[ScannedFile<'_>],
     resolver: Option<&Resolver>,
     scope: &archkeel_source::ReadScope,
-) -> Option<archkeel_facts::data::entry_points::EntryPoints> {
-    dispatch!(profile, Linked => Linked::entry_points(root, manifest, files, resolver, scope))
+) -> Option<EntryPoints> {
+    select(
+        profile,
+        ReadEntryPoints {
+            root,
+            manifest,
+            files,
+            resolver,
+            scope,
+        },
+    )
 }
+
+struct DetectProject<'a, 'root> {
+    root: &'a mut project_files::ProjectTree<'root>,
+    state: &'a mut Detection,
+    input: DetectionInput<'a>,
+}
+
+impl Operation for DetectProject<'_, '_> {
+    type Output = Result<Option<DetectedProject>, Refusal>;
+
+    fn apply<P: Producer>(self) -> Self::Output {
+        P::detect(self.root, self.state, self.input)
+    }
+}
+
 pub(crate) fn detect(
     profile: Profile,
     root: &mut project_files::ProjectTree<'_>,
     state: &mut Detection,
     input: DetectionInput<'_>,
 ) -> Result<Option<DetectedProject>, Refusal> {
-    dispatch!(profile, Linked => Linked::detect(root, state, input))
+    select(profile, DetectProject { root, state, input })
 }
+
+struct Configure<'a>(&'a Config);
+
+impl Operation for Configure<'_> {
+    type Output = (Version, Resolver);
+
+    fn apply<P: Producer>(self) -> Self::Output {
+        (P::version(self.0), P::configure(self.0))
+    }
+}
+
 pub(crate) fn configure(config: &Config) -> (Version, Resolver) {
-    dispatch!(config.profile, Linked => (Linked::version(config), Linked::configure(config)))
+    select(config.profile, Configure(config))
 }
+
+struct BindInputs<'a> {
+    root: &'a Root,
+    scope: &'a archkeel_source::ReadScope,
+    reply: &'a Reply,
+}
+
+impl Operation for BindInputs<'_> {
+    type Output = Result<(), Refusal>;
+
+    fn apply<P: Producer>(self) -> Self::Output {
+        P::bind(self.root, self.scope, self.reply)
+    }
+}
+
 pub(crate) fn bind(
     profile: Profile,
     root: &Root,
     scope: &archkeel_source::ReadScope,
     reply: &Reply,
 ) -> Result<(), Refusal> {
-    dispatch!(profile, Linked => Linked::bind(root, scope, reply))
+    select(profile, BindInputs { root, scope, reply })
 }
 pub(crate) fn test_features() -> &'static [&'static str] {
     Profile::ALL
@@ -342,24 +405,38 @@ pub fn check(facts: &Facts) -> Result<(), String> {
 }
 
 pub(crate) fn check_at(facts: &Facts, scanned: Option<Scan<'_>>) -> Result<(), ClaimFailure> {
-    let permissions = registered(facts.profile);
-    if (!permissions.http_get_routes && !facts.http_get_routes.is_empty())
-        || (!permissions.process_launches && !facts.process_launches.is_empty())
-        || (!permissions.http_gets && !facts.http_gets.is_empty())
-    {
-        return Err(ClaimFailure::UnregisteredConnector);
+    select(facts.profile, CheckClaims { facts, scanned })
+}
+
+struct CheckClaims<'a> {
+    facts: &'a Facts,
+    scanned: Option<Scan<'a>>,
+}
+
+impl Operation for CheckClaims<'_> {
+    type Output = Result<(), ClaimFailure>;
+
+    fn apply<P: Producer>(self) -> Self::Output {
+        let facts = self.facts;
+        let permissions = P::REGISTRATION;
+        if (!permissions.http_get_routes && !facts.http_get_routes.is_empty())
+            || (!permissions.process_launches && !facts.process_launches.is_empty())
+            || (!permissions.http_gets && !facts.http_gets.is_empty())
+        {
+            return Err(ClaimFailure::UnregisteredConnector);
+        }
+        if !permissions.written_targets
+            && facts
+                .sections
+                .iter()
+                .filter_map(CallFact::records)
+                .flatten()
+                .any(|row| row.payload().data().written_target.is_some())
+        {
+            return Err(ClaimFailure::UnregisteredWrittenTarget);
+        }
+        P::check(facts, self.scanned)
     }
-    if !permissions.written_targets
-        && facts
-            .sections
-            .iter()
-            .filter_map(CallFact::records)
-            .flatten()
-            .any(|row| row.payload().data().written_target.is_some())
-    {
-        return Err(ClaimFailure::UnregisteredWrittenTarget);
-    }
-    dispatch!(facts.profile, Linked => Linked::check(facts, scanned))
 }
 fn mark_ambiguity(facts: &mut Facts) -> bool {
     let gaps = facts

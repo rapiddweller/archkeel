@@ -4,7 +4,7 @@
 
 //! Rust prepares Cargo inputs and checks claims against scan settings.
 use super::declared::DeclaredLanguage;
-use super::interface::{CodeIndex, DetectedProject, DetectionInput};
+use super::interface::{CodeIndex, DetectedProject, Detection, DetectionInput};
 use super::interface::{Producer, Registration, Scan, ScannedFile};
 use super::project_files::{dir_or_dot, fallback_namespace, sanitize_identifier, ProjectTree};
 use crate::cargo_metadata::CargoMetadata;
@@ -113,12 +113,12 @@ impl Producer for Rust {
     }
     fn detect(
         fs: &mut ProjectTree<'_>,
-        state: &mut super::Detection,
+        state: &mut Detection,
         DetectionInput {
             base_dir, manifest, ..
         }: DetectionInput<'_>,
     ) -> Result<Option<DetectedProject>, Refusal> {
-        let names = &mut state.rust;
+        let names = &mut state.cargo_names;
         let root_path = fs.root().path();
         let manifest_abs = root_path.join(manifest);
         let canon_manifest = manifest_abs
