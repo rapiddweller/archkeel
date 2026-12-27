@@ -11798,16 +11798,6 @@
           ],
           "description": "True when the header of the typed dict is read in full."
         },
-        "unrecorded_attributes": {
-          "type": [
-            "array",
-            "null"
-          ],
-          "items": {
-            "type": "string"
-          },
-          "description": "The attributes and properties that a type checker lists for the class, without a record here."
-        },
         "visibility": {
           "anyOf": [
             {
@@ -12132,6 +12122,16 @@
         "kind": {
           "$ref": "#/$defs/MemberKind",
           "description": "The kind of the members."
+        },
+        "listed": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "Present when an analyzer lists each written member of this kind. The names are the members\nof that list without a record, so an empty list is also a statement. Absent: nobody states\nthe list, and a rule that needs it must hold."
         },
         "reason": {
           "type": [

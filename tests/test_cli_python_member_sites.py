@@ -359,7 +359,8 @@ def test_super_needs_the_complete_base_list(
     assert verdict == expected, held
     member = ("app.store.vault:planned:Vault.get", f"{VIEW}:5")
     assert denied == ([member] if expected == "FAIL" else [])
-    assert [row.split()[0] for row in held] == ([f"{VIEW}:5"] if expected == "UNKNOWN" else [])
+    # `plugin.Thing` in the class line is an access too, but its name is not restricted.
+    assert (f"{VIEW}:5" in [row.split()[0] for row in held]) == (expected == "UNKNOWN")
 
 
 @MODES
@@ -370,8 +371,8 @@ def test_a_child_in_another_file_has_the_gap_of_its_base(
     release_core: Path, tmp_path: Path, bases: str, expected: str, static: bool
 ) -> None:
     child = "from app.store.vault import Mixed\nclass Child(Mixed): pass\n"
-    more = {"src/app/store/vault.py": MIXED.format(bases), "src/app/store/child.py": child}
-    read = "from app.store.child import Child\ndef show(v: Child):\n    return v.get('k')\n"
+    more = {"src/app/store/vault.py": MIXED.format(bases), "src/app/page/child.py": child}
+    read = "from app.page.child import Child\ndef show(v: Child):\n    return v.get('k')\n"
     verdict, denied, held = requires(release_core, tmp_path, static, read, store=GET, more=more)
     assert verdict == expected, held
     assert denied == (
