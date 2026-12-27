@@ -20,7 +20,7 @@ written entry and a missing field still need proof. Evidence about an inferred
 call with no identified target remains in the access audit. Such a call cannot
 establish an obligation. Partial target evidence still holds the rule.
 
-**Amendment, December 2026 (waits for the owner).** Pyrefly reports which classes a Python value can
+**Amendment, December 2026 (approved by the owner, 27 December 2026).** Pyrefly reports which classes a Python value can
 have. A type member is restricted when a contract keeps it from the reader. The list of classes decides
 an access in both modes:
 

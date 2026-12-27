@@ -40,6 +40,7 @@ from .core_json import CoreError as CoreError
 from .core_json import (
     CoreExecutionError,
     CoreExit,
+    JsonObject,
     as_count,
     as_object,
     as_text,
@@ -96,7 +97,7 @@ class RefusalKind(StrEnum):
     PARSE_WORK_LIMIT = "parse_work_limit"
 
 
-class _UnknownKind(StrEnum):
+class UnknownKind(StrEnum):
     """The closed set of causes of an UNKNOWN rule."""
 
     SCOPE_INCOMPLETE = "scope_incomplete"
@@ -140,7 +141,7 @@ def _measures_state(frame: Mapping[str, object]) -> str | None:
 class CoreFrame:
     """The validated document and its typed verdict and evidence."""
 
-    document: Mapping[str, object] = field(repr=False, compare=False)
+    document: JsonObject = field(repr=False, compare=False)
     engine: str
     status: Status
     scope: str
@@ -155,7 +156,7 @@ class CoreFrame:
     derived: str | None = None
     details: Mapping[str, tuple[ViolationDetail, ...]] = field(default_factory=dict)
     locations: Mapping[str, Location] = field(default_factory=dict)
-    unknown_kinds: Mapping[str, _UnknownKind] = field(default_factory=dict)
+    unknown_kinds: Mapping[str, UnknownKind] = field(default_factory=dict)
     collection_gaps: tuple[CollectionGap, ...] = ()
     topology: Topology | None = None
     explain: Explain | None = None
@@ -339,7 +340,7 @@ def read_frame(
     locations = read_locations(frame.get("locations", {}))
     check_access_locations(frame.get("verification"), locations)
     unknown_kinds = {
-        rule: _word(_UnknownKind, kind, "unknown_kinds")
+        rule: _word(UnknownKind, kind, "unknown_kinds")
         for rule, kind in as_object(frame.get("unknown_kinds", {}), "unknown_kinds").items()
     }
     check_rows(require_protocol, unknown_kinds, explained, violations, details)

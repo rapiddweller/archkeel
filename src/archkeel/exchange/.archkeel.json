@@ -137,7 +137,7 @@
       "name": "CoreFrame",
       "binding": "archkeel.exchange.core_frame:CoreFrame",
       "fields": [
-        {"name": "document", "type": {"map": ["text", "object"]}},
+        {"name": "document", "type": "JsonObject"},
         {"name": "engine", "type": "text"},
         {"name": "status", "type": "Status"},
         {"name": "scope", "type": "text"},
@@ -150,7 +150,7 @@
         {"name": "derived", "type": {"optional": "text"}},
         {"name": "details", "type": {"map": ["text", {"list": "ViolationDetail"}]}},
         {"name": "locations", "type": {"map": ["text", "Location"]}},
-        {"name": "unknown_kinds", "type": {"map": ["text", "_UnknownKind"]}},
+        {"name": "unknown_kinds", "type": {"map": ["text", "UnknownKind"]}},
         {"name": "collection_gaps", "type": {"list": "CollectionGap"}},
         {"name": "topology", "type": {"optional": "Topology"}},
         {"name": "explain", "type": {"optional": "Explain"}},
@@ -411,9 +411,9 @@
         {"name": "gaps", "type": {"list": "text"}},
         {"name": "total", "type": {"map": ["text", "integer"]}},
         {"name": "components", "type": {"list": "Component"}},
-        {"name": "modules", "type": {"list": "_Module"}},
-        {"name": "edges", "type": {"list": "_Edge"}},
-        {"name": "component_edges", "type": {"list": "_Edge"}},
+        {"name": "modules", "type": {"list": "Module"}},
+        {"name": "edges", "type": {"list": "Edge"}},
+        {"name": "component_edges", "type": {"list": "Edge"}},
         {"name": "requires", "type": {"list": "Require"}},
         {"name": "layers", "type": {"list": "LayerOrder"}},
         {"name": "target_holds", "type": {"optional": "TargetHolds"}}
@@ -429,10 +429,10 @@
         {"name": "cause", "type": "text"},
         {"name": "evidence", "type": {"list": "text"}},
         {"name": "members", "type": {"optional": {"list": "text"}}},
-        {"name": "path", "type": {"optional": {"list": "_PathStep"}}},
+        {"name": "path", "type": {"optional": {"list": "PathStep"}}},
         {"name": "possible", "type": "bool"},
         {"name": "value", "type": {"optional": "integer"}},
-        {"name": "published", "type": {"optional": {"map": ["text", "object"]}}}
+        {"name": "published", "type": {"optional": "JsonObject"}}
       ]
     },
     {
@@ -458,8 +458,8 @@
       "binding": "archkeel.exchange.core_evidence:WindowDecision",
       "fields": [
         {"name": "premise_id", "type": "text"},
-        {"name": "decided_by", "type": "_DecisionRole"},
-        {"name": "authored_by", "type": "_DecisionRole"},
+        {"name": "decided_by", "type": "DecisionRole"},
+        {"name": "authored_by", "type": "DecisionRole"},
         {"name": "approved_by", "type": "text"},
         {"name": "pattern_id", "type": {"optional": "text"}}
       ]
@@ -484,12 +484,12 @@
     {"kind": "opaque", "name": "Outcome", "binding": "archkeel.exchange.core_contract:Outcome"},
     {"kind": "external", "name": "Path", "reference": "pathlib:Path"},
     {"kind": "opaque", "name": "TrojanHorseRow", "binding": "archkeel.exchange.core_trojan_horses:TrojanHorseRow"},
-    {"kind": "opaque", "name": "_DecisionRole", "binding": "archkeel.exchange.core_evidence:_DecisionRole"},
-    {"kind": "opaque", "name": "_Edge", "binding": "archkeel.exchange.core_topology:_Edge"},
-    {"kind": "opaque", "name": "_Module", "binding": "archkeel.exchange.core_topology:_Module"},
-    {"kind": "opaque", "name": "_PathStep", "binding": "archkeel.exchange.core_evidence:_PathStep"},
-    {"kind": "opaque", "name": "_UnknownKind", "binding": "archkeel.exchange.core_frame:_UnknownKind"},
-    {"kind": "external", "name": "object", "reference": "builtins:object"}
+    {"kind": "opaque", "name": "DecisionRole", "binding": "archkeel.exchange.core_evidence:DecisionRole"},
+    {"kind": "opaque", "name": "Edge", "binding": "archkeel.exchange.core_topology:Edge"},
+    {"kind": "opaque", "name": "Module", "binding": "archkeel.exchange.core_topology:Module"},
+    {"kind": "opaque", "name": "PathStep", "binding": "archkeel.exchange.core_evidence:PathStep"},
+    {"kind": "opaque", "name": "UnknownKind", "binding": "archkeel.exchange.core_frame:UnknownKind"},
+    {"kind": "alias", "name": "JsonObject", "binding": "archkeel.exchange.core_json:JsonObject"}
   ],
   "constants": [
     {"name": "AUTHORIZATION", "type": "text", "binding": "archkeel.exchange.core_contract:AUTHORIZATION"},

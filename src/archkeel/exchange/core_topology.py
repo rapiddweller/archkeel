@@ -58,7 +58,7 @@ class Component:
 
 
 @dataclass(frozen=True, slots=True)
-class _Module:
+class Module:
     """A scanned module, its path and its owning component."""
 
     name: str
@@ -72,7 +72,7 @@ class _Module:
 
 
 @dataclass(frozen=True, slots=True)
-class _Edge:
+class Edge:
     """An import edge between two modules or two components, with its evidence and rules."""
 
     id: str
@@ -146,9 +146,9 @@ class Topology:
     gaps: tuple[str, ...]
     total: Mapping[str, int]
     components: tuple[Component, ...]
-    modules: tuple[_Module, ...]
-    edges: tuple[_Edge, ...]
-    component_edges: tuple[_Edge, ...]
+    modules: tuple[Module, ...]
+    edges: tuple[Edge, ...]
+    component_edges: tuple[Edge, ...]
     requires: tuple[Require, ...]
     layers: tuple[LayerOrder, ...]
     target_holds: TargetHolds | None = None
@@ -191,7 +191,7 @@ def _component(value: object) -> Component:
     )
 
 
-def _module(value: object) -> _Module:
+def _module(value: object) -> Module:
     row = as_object(value, "topology.module")
     try:
         ownership = _Ownership(as_text(row["ownership"], "ownership"))
@@ -200,7 +200,7 @@ def _module(value: object) -> _Module:
     component = _optional(row["component"])
     if (ownership is _Ownership.OWNED) != (component is not None):
         raise CoreError("topology: ownership and component differ")
-    return _Module(
+    return Module(
         as_text(row["name"], "name"),
         as_text(row["path"], "path"),
         component,
@@ -212,7 +212,7 @@ def _module(value: object) -> _Module:
     )
 
 
-def _edge(value: object, rules: Mapping[str, object]) -> _Edge:
+def _edge(value: object, rules: Mapping[str, object]) -> Edge:
     row = as_object(value, "topology.edge")
     try:
         resolution = _Resolution(as_text(row["resolution"], "resolution"))
@@ -237,7 +237,7 @@ def _edge(value: object, rules: Mapping[str, object]) -> _Edge:
         or not set(linked) <= rules.keys()
     ):
         raise CoreError("topology: inconsistent edge counts or rule links")
-    return _Edge(
+    return Edge(
         as_text(row["id"], "id"),
         as_text(row["source"], "source"),
         as_text(row["target"], "target"),
