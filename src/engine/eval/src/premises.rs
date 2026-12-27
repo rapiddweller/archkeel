@@ -8,7 +8,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_contract::{declared_premise_id, Contract, PremiseName, Rule, TrojanHorseReach};
 use archkeel_facts::data::TrojanHorseForm;
-use archkeel_facts::envelope::Facts;
 use archkeel_facts::vocab::SiteNamespace;
 use archkeel_model::{
     in_scope, nearby_reach_sites, reach_sites, Applied, Model, PremiseKind, ReachEvidence,
@@ -73,21 +72,16 @@ fn declared_imports(violation: &Violation) -> Vec<&String> {
 }
 
 /// Decide which declared reaches apply to this collected scope.
-pub fn decide_reach(contract: &Contract, facts: &Facts, settings: &Settings) -> TrojanHorses {
-    let Some(declarations) = contract.declarations().as_ref() else {
-        return TrojanHorses::default();
-    };
-    let entries = declarations.trojan_horse_reach();
-    if entries.is_empty() {
-        return TrojanHorses::default();
-    }
-
-    let evidence = ReachEvidence::of(facts);
+pub fn decide_reach(
+    entries: &[TrojanHorseReach],
+    evidence: &ReachEvidence<'_>,
+    settings: &Settings,
+) -> TrojanHorses {
     let mut by_gap: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
     let mut matches = Vec::new();
     let mut problems = Vec::new();
     for (index, declaration) in entries.iter().enumerate() {
-        match selected_reach(declaration, &evidence) {
+        match selected_reach(declaration, evidence) {
             Ok(site) => {
                 by_gap.entry(site.gap).or_default().push(index);
                 matches.push((index, declaration, site));
@@ -100,7 +94,7 @@ pub fn decide_reach(contract: &Contract, facts: &Facts, settings: &Settings) -> 
     for (index, declaration, site) in matches {
         let shared = by_gap.get(site.gap).map_or(&[][..], Vec::as_slice);
         let assignment = if shared.len() == 1 {
-            decide_bound(declaration, site, &evidence)
+            decide_bound(declaration, site, evidence)
                 .and_then(|covered| evidence.assign(declaration, site, settings, covered))
         } else {
             let conflicts = shared
