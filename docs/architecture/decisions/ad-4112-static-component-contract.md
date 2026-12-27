@@ -37,8 +37,12 @@ When Pyrefly gives no type report, no access has an entry. The collector deliver
 infer them. Eval decides. The second Pyrefly process starts only when a `complete_requires` rule and a
 restricted member are in the contract.
 Limits: the report does not list a name that is only in `__slots__`, or a member that code outside the class
-adds. After an assignment that breaks the written type (`s: Session`, then `s = Hidden()`), Pyrefly keeps
-the written type, so the list names only `Session` (AD-3990).
+adds.
+
+The written type wins (decided by the owner, 27 December 2026). After an assignment that breaks it
+(`s: Session`, then `s = Hidden()`), Pyrefly reports a type error and keeps `Session`. A forbidden member
+of `Hidden` can then give PASS. The collector does not follow assignments. Strict xfail cases keep this
+limit visible.
 
 The contract selects the signature comparison with an explicit
 `signature_conformity` rule. The static check alone promises no annotation or

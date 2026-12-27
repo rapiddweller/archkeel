@@ -325,7 +325,7 @@ ASSIGNED = [
     "    return alias.create_tables",
 ]
 BROKEN = pytest.mark.xfail(
-    strict=True, reason="AD-3990: the written type decides, also after an assignment that breaks it"
+    strict=True, reason="AD-4112: the written type wins, also after an assignment that breaks it"
 )
 
 
