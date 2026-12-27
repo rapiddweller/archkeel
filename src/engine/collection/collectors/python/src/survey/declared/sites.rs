@@ -51,7 +51,6 @@ pub(crate) fn site_records(
         module,
         evidence_map: evidence,
         shadowed: Reader::shadowed(binders),
-        writes: None,
     };
     let mut sites = Sites::default();
     let stable = stable_namespace && !binders.accesses_namespace;

@@ -15,7 +15,6 @@ use ruff_text_size::Ranged;
 use crate::module::Module;
 use crate::survey::binders::Binders;
 use crate::survey::bound::Bound;
-use crate::survey::class_writes::ClassWrites;
 
 /// The kind of a class with a record.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,7 +74,6 @@ pub(crate) struct Project {
     pub(super) routes: HashMap<(String, String), (String, String)>,
     pub(super) plain_classes: HashSet<String>,
     pub(super) standard_modules: HashSet<String>,
-    pub(super) written_owners: HashSet<String>,
     pub(super) abc_meta: HashSet<(String, ruff_text_size::TextSize)>,
     pub(super) enum_owners: HashSet<String>,
 }
@@ -86,10 +84,8 @@ const HOPS: usize = 8;
 pub(super) const ROUNDS: usize = 16;
 
 impl Project {
-    pub(super) fn plain_class(&self, target: &str, writes: &ClassWrites) -> bool {
+    pub(super) fn plain_class(&self, target: &str) -> bool {
         self.plain_classes.contains(target)
-            && !writes.can_write("__bases__")
-            && HOOKS.iter().all(|hook| !writes.can_write(hook))
     }
 
     /// The module that defines `name` of `module`, and the kind of the class, when each hop is a
@@ -113,7 +109,6 @@ pub(crate) fn project(
     binders: &[Binders],
     bounds: &[Bound],
     mut table: Project,
-    writes: &ClassWrites,
     admitted: impl Fn(usize, &Module) -> bool,
 ) -> Project {
     let names: HashSet<&str> = modules
@@ -136,7 +131,7 @@ pub(crate) fn project(
         for ((module, binders), bound) in
             each.filter(|((module, _), _)| names.contains(module.name.as_str()))
         {
-            grew |= add_classes(&mut table, (module, binders), bound, writes);
+            grew |= add_classes(&mut table, (module, binders), bound);
         }
         if !grew {
             break;
@@ -176,12 +171,7 @@ fn plain_imports(
 }
 
 /// The classes of one module body with a kind, given the table so far. True when one is new.
-fn add_classes(
-    table: &mut Project,
-    (module, binders): (&Module, &Binders),
-    bound: &Bound,
-    writes: &ClassWrites,
-) -> bool {
+fn add_classes(table: &mut Project, (module, binders): (&Module, &Binders), bound: &Bound) -> bool {
     let body = &module.tree.body;
     let mut local: HashMap<String, Local> = HashMap::new();
     let mut grew = false;
@@ -210,7 +200,7 @@ fn add_classes(
             .classes
             .insert((module.name.clone(), name.to_owned()), kind)
             .is_none();
-        if new && !writes.mutates(name) && plain_annotation(node, &class, binders, table) {
+        if new && plain_annotation(node, &class, binders, table) {
             let target = format!("{}.{name}", module.name);
             table.plain_classes.insert(target);
         }

@@ -37,15 +37,11 @@ def test_local_module_cannot_prove_a_standard_type(
 
 
 @pytest.mark.parametrize(("head", "kind"), [("List", "list"), ("Optional", "optional")])
-@pytest.mark.parametrize(("change", "expected"), [("", "PASS"), ("t.{head} = set\n", "UNKNOWN")])
-def test_standard_type_requires_an_intact_binding(
-    tmp_path: Path, core_binary: Path, head: str, kind: str, change: str, expected: str
+def test_standard_type_alias_matches_the_contract(
+    tmp_path: Path, core_binary: Path, head: str, kind: str
 ) -> None:
-    source = (
-        f"import typing as t\n{change.format(head=head)}from typing import {head} as Alias\n"
-        "def load() -> Alias[int]: ...\n"
-    )
-    _check_alias(tmp_path, core_binary, source, kind, {}, expected)
+    source = f"from typing import {head} as Alias\ndef load() -> Alias[int]: ...\n"
+    _check_alias(tmp_path, core_binary, source, kind, {}, "PASS")
 
 
 def _check_alias(

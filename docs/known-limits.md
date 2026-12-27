@@ -6,6 +6,8 @@ Every false-PASS fix PR updates its row in this file in the same PR.
 |---|---|---|
 | Python trusts written annotations as type contracts. It does not check the values that callers supply or code stores in annotated names or containers. | [AD-3990](architecture/decisions/ad-3990-python-trust-model.md) | Python collector |
 | Python assumes scanned code leaves standard and third-party library objects unchanged. Indirect writes through containers, `__class__` chains, `__code__` replacement, `globals()`, reflection, call results or implicit operators can invalidate a verdict. Project objects need separate approval. | [AD-3990](architecture/decisions/ad-3990-python-trust-model.md) | Python collector |
+| Python `signature_conformity` checks written methods. `exec('del Page.read')` can remove a method at run time while its written signature still passes. The window rule still checks `exec`. | [AD-4107](architecture/decisions/ad-4107-govern-structural-boundaries.md) | Python collector |
+| Python `signature_conformity` uses the written `typing.List` binding after `typing.List = set` or `take(typing_module)`. Changes to a library object at run time are outside the signature claim. A source file that shadows `typing` still holds the check. | [AD-3990](architecture/decisions/ad-3990-python-trust-model.md) | Python collector |
 | Python fixed-load detection leaves non-empty `fromlist` and nonzero `level` calls as windows. These forms can load more modules or need package context. | `tests/test_collector_false_pass_python_literal_loader.py` | Python collector |
 | A tracked link without an extension to a missing or ignored file, for example `LICENSE`, can give UNKNOWN in Python and Dart, because a directory with sources can be behind it. A link that is named as a data file, for example `x.d` or `data.json`, gives no gap, also when its target is a directory with sources. | [AD-564](architecture/decisions/ad-564-a-gap-states-its-effect-and-holds-only-the-rules-that-read-it.md) | Source tree |
 | Git lists a submodule as one path. A source file that appears in a submodule does not change the evidence key, also when it is ignored, untracked, staged or committed there. A stored PASS stays although a fresh scan gives UNKNOWN. | [#3122](https://github.com/rapiddweller/archkeel/issues/3122) | Runner source inventory #3122 |
@@ -89,14 +91,9 @@ the last two were fixed after it and are checked on main at `157dc8851`:
   `tests/python_interface_module_plants.py` (AD-708, #1415).
 - A scanned writer that uses `marker.__globals__["f"] = secret` gives UNKNOWN with
   `dynamic_import: __globals__`. A dictionary returned by an outside library remains #1521.
-- For Python lazy annotations, direct `setattr`, a class decorator, a module `globals()` write,
-  a method's `global` write and metaclass `__prepare__` each give a named UNKNOWN. When the
-  `requires-python` range allows 3.14, a `__slots__` entry and an attribute store of the same name
-  in a file of the scan or a non-test file of the repository give `lazy_class_namespace`; a
-  `setattr` with a computed name gives it for each name (AD-802, #1523). The fixtures are in
-  `tests/test_collector_false_pass_python_lazy_annotations.py`. A bare class annotation that declares a UML attribute
-  (AD-748) follows the same rule, and a `__slots__` entry of its name holds it on every version
-  (#1714).
+- When `requires-python` allows 3.14, a slot with the same name as a method annotation gives
+  `lazy_class_namespace` (AD-802, #1523). A slot also holds a bare class annotation that
+  declares a UML attribute on every version (AD-748, #1714).
 - A Rust `macro_rules!` call that adds an unanchored `Display` impl gives UNKNOWN with a pair
   gap. The fixture is `PLANTS["an impl that a macro of b generates"]` in
   `tests/test_collector_false_pass_rust_orphan_impl.py` (AD-662).
@@ -586,12 +583,9 @@ body ([#775](https://github.com/rapiddweller/archkeel/issues/775)):
 - On 3.14: `__slots__`, `setattr`, a class decorator, a write from another module, a module-level
   `globals()['object'] = Hidden`, and `global object; object = Hidden` in a method.
   The native collector reads a method annotation as lazy when the `requires-python` range allows
-  3.14 and the module has no `from __future__ import annotations` (AD-802). A `__slots__` entry, an
-  attribute store of the name anywhere in the scan or in a non-test file of the repository, and a
-  `setattr` with a computed name give the gap `lazy_class_namespace`. The text output names the
-  remedies: narrow `requires-python` below 3.14, add `from __future__ import annotations`, or
-  remove the namespace write. The JSON and the report say them in words that name no language. A store in test code or outside the repository is the stated premise
-  of the run (AD-770).
+  3.14 and the module has no `from __future__ import annotations` (AD-802). A `__slots__` entry
+  can give the gap `lazy_class_namespace`. A change at run time, such as `Box.object = int`
+  or a `setattr` with a computed name, can change the annotation without this gap.
 - On every version: a metaclass `__prepare__` that puts the name in the class namespace.
 
 A name of the standard library is an identity that the scan cannot prove: code outside the

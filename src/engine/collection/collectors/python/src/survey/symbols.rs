@@ -7,11 +7,12 @@
 use std::collections::HashSet;
 
 use archkeel_facts::envelope::Target;
+use archkeel_facts::vocab::Use;
 use archkeel_facts::{Record, SymbolFact};
 
 use super::binders::Binders;
 use super::bound::Bound;
-use super::{class_writes, declared, imports};
+use super::{declared, imports};
 use crate::module::{EvidenceMap, Module};
 
 pub(super) struct Symbols<'a> {
@@ -21,13 +22,29 @@ pub(super) struct Symbols<'a> {
     pub(super) code: declared::found::CodeBodies,
 }
 
+impl Symbols<'_> {
+    pub(super) fn note_method_writes(&mut self) {
+        let references = &self.sites.references;
+        let written: HashSet<_> = references
+            .iter()
+            .filter(|site| site.data.use_ == Use::Write)
+            .flat_map(|site| &site.data.targets)
+            .collect();
+        for method in self.records.iter_mut().filter_map(Record::callable_mut) {
+            if method.method_kind.is_some() && written.contains(&method.qualified_name) {
+                method.source_member_binding_static = Some(false);
+            }
+        }
+    }
+}
+
 /// Build declarations and sites only for admitted modules (AD-518, AD-520).
 pub(super) fn declarations<'a>(
     (modules, binders, bounds): (&'a [Module], &'a [Binders], &[Bound]),
     kinds: declared::Project,
     imports: &imports::Collected,
     (targets, written): (&[Target], &HashSet<String>),
-    (writes, lazy_314, code_index): (&'a class_writes::ClassWrites, bool, bool),
+    (lazy_314, code_index): (bool, bool),
     evidence: &mut EvidenceMap,
 ) -> Symbols<'a> {
     let pytest = code_index.then(|| declared::pytest::Imports::of(&imports.records, targets));
@@ -36,14 +53,7 @@ pub(super) fn declarations<'a>(
     for (index, ((module, binders), bound)) in modules.iter().zip(binders).zip(bounds).enumerate() {
         let scan = (&mut *evidence, &kinds, pytest.as_ref());
         let names = declared::shapes::module_names(module, binders, bound, &by_module, imports);
-        let mut item = declared::records(
-            module,
-            binders,
-            bound,
-            Some((writes, lazy_314)),
-            scan,
-            &names,
-        );
+        let mut item = declared::records(module, binders, bound, lazy_314, scan, &names);
         item.index = index;
         found.push(item);
     }
@@ -52,7 +62,6 @@ pub(super) fn declarations<'a>(
         (&found, &kinds),
         imports,
         (targets, written),
-        writes,
     );
     declared::classify_aliases(&mut found, &context, modules, bounds);
     let mut sites = declared::found::Sites::default();

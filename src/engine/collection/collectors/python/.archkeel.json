@@ -148,6 +148,7 @@
       "types": ["IntoSection", "PythonRequest", "CollectorFailure", "Literal", "AnalysisCapabilities", "DartRequest", "Kind", "OperationAnchor", "Part", "RustRequest", "TypeScriptRequest"],
       "uses": [
         {"type": "Publication", "members": ["PackageExports", "ModuleExports"]},
+        {"type": "ReferenceData", "members": ["use_"]},
         {"type": "Nullable", "members": ["Absent", "Value"]},
         {"type": "RuntimeSiteKind", "members": ["DynamicImport", "PythonImportSystem", "PythonRuntime", "PythonWriter"]},
         {"type": "RuntimeWitness", "members": ["ExactOperation"]},
