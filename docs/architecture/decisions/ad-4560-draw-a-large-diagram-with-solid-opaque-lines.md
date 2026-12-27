@@ -12,6 +12,8 @@ The legend states the deviation: "Dependency (drawn solid on a large diagram)".
 A diagram at or below the limit keeps the UML dash.
 
 A muted line has a mixed color, not opacity. The browser composites each translucent line on its own.
+A proven violation never fades: its line and arrow head keep the full fail color.
+On hover and focus, a muted line and its arrow head take their full color.
 The selected line of a UML board stays about 2.5 px wide on screen at every zoom.
 
 Rejected: a dash that depends on the zoom. The number of dashes, not the zoom, is the cost.

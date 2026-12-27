@@ -17,6 +17,11 @@ pytestmark = pytest.mark.usefixtures("studio_assets")
 
 COMPONENTS = 180
 GRANTS = 8
+VIOLATION = ("part002", "part003")
+FULL = (
+    "[...document.querySelectorAll('.ak-connection-toolbar button')]"
+    ".find(button => button.textContent.startsWith('Full diagram'))"
+)
 LINES = COMPONENTS * GRANTS - GRANTS * (GRANTS + 1) // 2
 
 
@@ -43,8 +48,8 @@ def _component(folder: Path, module: str, name: str, requires: list[str]) -> Non
 
 
 def _write_flat_project(root: Path) -> None:
-    """180 sibling components with 1,404 grants. The first sibling holds a small diagram."""
-    source = root / "src"
+    """180 sibling components with 1,404 grants. One use breaks its grant."""
+    source = root / "src" / "flat"
     source.mkdir(parents=True)
     (source / "__init__.py").write_text("", encoding="utf-8")
     (root / ".archkeel.json").write_text(
@@ -53,6 +58,15 @@ def _write_flat_project(root: Path) -> None:
                 "schema": "archkeel-contract-6",
                 "id": "flat-app",
                 "responsibilities": ["Own the flat system."],
+                "rules": [
+                    {
+                        "kind": "complete_requires",
+                        "id": "REQUIRES",
+                        "rationale": "A part uses only what it declares.",
+                        "provenance": ["README.md"],
+                        "decided_by": "architect",
+                    }
+                ],
             }
         ),
         encoding="utf-8",
@@ -60,13 +74,32 @@ def _write_flat_project(root: Path) -> None:
     (root / "archkeel.toml").write_text(
         '[scan]\nlanguage = "python"\nroots = ["src"]\nnamespace = "flat"\n', encoding="utf-8"
     )
+    (root / "README.md").write_text("# Flat\n", encoding="utf-8")
     names = [f"part{index:03}" for index in range(COMPONENTS)]
     for index, name in enumerate(names):
         _component(source / name, f"flat.{name}", name, names[index + 1 : index + 1 + GRANTS])
+    # The one proven violation: a declared consumer uses an operation that its grant does not name.
+    (source / VIOLATION[1] / "__init__.py").write_text(
+        "def serve() -> None: ...\n\n\ndef hidden() -> None: ...\n", encoding="utf-8"
+    )
+    (source / VIOLATION[0] / "__init__.py").write_text(
+        f"from flat.{VIOLATION[1]} import hidden\n\n\ndef serve() -> None:\n    hidden()\n",
+        encoding="utf-8",
+    )
     _component(
         source / names[0] / "reader", f"flat.{names[0]}.reader", "reader", ["writer", names[1]]
     )
     _component(source / names[0] / "writer", f"flat.{names[0]}.writer", "writer", [])
+
+
+def _open_components(page: Browser) -> None:
+    """Explore starts at the one system card. Open it to see its 180 components."""
+    page.wait("document.querySelectorAll('.react-flow__node').length === 1")
+    page.evaluate(
+        "document.querySelector('.react-flow__node')"
+        ".dispatchEvent(new MouseEvent('dblclick', {bubbles: true}))"
+    )
+    page.wait(f"{READY} && !!{FULL}")
 
 
 def _lines(page: Browser, count: int) -> dict[str, list[str]]:
@@ -93,15 +126,11 @@ def test_a_large_diagram_draws_solid_opaque_lines(tmp_path: Path, release_core: 
         with browser(tmp_path / "chrome", width=1440, height=900) as page:
             page.send("Page.navigate", url=url)
             page.wait(READY)
-            full = (
-                "[...document.querySelectorAll('.ak-connection-toolbar button')]"
-                ".find(button => button.textContent.startsWith('Full diagram'))"
-            )
-            page.wait(f"!!{full}")
+            _open_components(page)
             count = page.wait("document.querySelectorAll('.react-flow__edge-path').length")
             assert count <= 32
             assert "none" not in _lines(page, count)["dash"]
-            page.evaluate(f"{full}.click()")
+            page.evaluate(f"{FULL}.click()")
             assert _lines(page, LINES) == solid
 
             page.evaluate("document.getElementById('mode-design').click()")
@@ -136,6 +165,68 @@ def test_a_large_diagram_draws_solid_opaque_lines(tmp_path: Path, release_core: 
         process.wait(timeout=10)
 
 
+def _paint(page: Browser, edge: str) -> dict[str, str]:
+    """The own color of a line, its computed stroke and width, and the stroke of its arrow head."""
+    return page.evaluate(
+        f"""(() => {{
+          const path = {edge}.querySelector('.react-flow__edge-path');
+          const line = getComputedStyle(path);
+          const head = line.markerEnd.match(/#(.*?)["')]+$/)[1];
+          return {{own: line.color, line: line.stroke, width: line.strokeWidth,
+            head: getComputedStyle(document.getElementById(head).firstElementChild).stroke}};
+        }})()"""
+    )
+
+
+def test_a_proven_violation_never_fades(tmp_path: Path, release_core: Path) -> None:
+    root = tmp_path / "project"
+    _write_flat_project(root)
+    commit_tree(root)
+    process, url = _start_studio(root, tmp_path / "cache")
+    color = """(name => {
+      const probe = document.querySelector('.ak-wb').appendChild(document.createElement('i'));
+      probe.style.color = `var(${name})`;
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    })"""
+    try:
+        with browser(tmp_path / "chrome", width=1440, height=900) as page:
+            page.send("Page.navigate", url=url)
+            page.wait(READY)
+            _open_components(page)
+            page.evaluate(f"{FULL}.click()")
+            page.wait("document.querySelectorAll('.ak-wb-edge-muted').length > 1000")
+            violation = (
+                "document.querySelector('.react-flow__edge[aria-label*=\"proven violation\"]')"
+            )
+            page.wait(f"!!{violation}", timeout=20)
+            muted = "document.querySelector('.ak-wb-edge-muted')"
+            fails = set()
+            for _ in ("first theme", "other theme"):
+                fail = page.evaluate(f"{color}('--fail')")
+                fails.add(fail)
+                assert _paint(page, violation) == {
+                    "own": fail,
+                    "line": fail,
+                    "width": "3px",
+                    "head": fail,
+                }
+
+                # A muted line and its arrow head share one mixed color. The focus restores both.
+                quiet = _paint(page, muted)
+                assert quiet["line"] == quiet["head"] != quiet["own"]
+                page.evaluate(f"{muted}.focus()")
+                focused = _paint(page, muted)
+                assert focused["line"] == focused["head"] == focused["own"] == quiet["own"]
+                page.evaluate(f"{muted}.blur()")
+                page.evaluate("document.getElementById('theme').click()")
+            assert len(fails) == 2, "each theme has its own fail color"
+    finally:
+        process.terminate()
+        process.wait(timeout=10)
+
+
 def _arranged(page: Browser, action: str, cards: list[str]) -> list[list[str]]:
     """Run the action, wait until exactly these cards show, and return the cards of each layout."""
     page.evaluate(f"window.arranged = []; {action}")
@@ -161,15 +252,20 @@ def test_design_arranges_only_the_scope_that_it_opens(tmp_path: Path, release_co
         with browser(tmp_path / "chrome", width=1440, height=900) as page:
             page.send("Page.navigate", url=url)
             page.wait(READY)
+            page.evaluate("performance.clearResourceTimings()")
             mount_with(
                 page,
                 "real => { window.arranged = []; return graph => { window.arranged.push("
                 "graph.children.map(card => card.id.split(':').at(-1)).sort()); "
                 "return real(graph); }; }",
             )
+            page.wait("window.arranged?.length > 0")
+            # Design needs the contract tree. A click before it arrives arranges once more.
             page.wait(
-                "window.arranged?.length > 0 && !!document.querySelector('.react-flow__edge')"
+                "performance.getEntriesByType('resource')"
+                ".some(entry => new URL(entry.name).pathname === '/api/v1/contract')"
             )
+            _open_components(page)
             assert _arranged(page, design, system) == [system]
 
             # From a component that Explore shows, Design opens that component at once.
