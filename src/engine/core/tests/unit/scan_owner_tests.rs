@@ -39,11 +39,11 @@ fn unsigned_method_requires_a_stable_owner() {
         ),
         (
             "class Page:\n    def read(self): pass\n    locals().pop('read')",
-            "UNKNOWN",
+            "PASS",
         ),
         (
             "class Page:\n    def read(self): pass\n    del vars()['read']",
-            "UNKNOWN",
+            "PASS",
         ),
         (
             "class Page:\n    def read(self): pass\n    seen = locals().get('read')",

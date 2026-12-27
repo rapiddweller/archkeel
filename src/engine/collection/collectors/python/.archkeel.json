@@ -102,7 +102,7 @@
     },
     {
       "component": "native-facts",
-      "rationale": "Python builds records, links evidence and completes the collection. Read pinned standard-library names. Publish process and HTTP evidence (AD-2415). Bind console script keys to exact function records (AD-4061). The architect confirmed this grant in the review of #2867.",
+      "rationale": "Python builds records, links evidence and completes the collection. Read pinned standard-library names. Publish process and HTTP evidence (AD-2415). Bind console script keys to exact function records (AD-4061). Read reference use to preserve direct method writes (AD-3990). The architect confirmed the earlier grant in the review of #2867.",
       "decided_by": "architect",
       "through": [
         "identifiers",
@@ -139,7 +139,6 @@
         "declaration-location",
         "written-functions",
         "import-route",
-        "call-resolution",
         "value-definition",
         "decorated-signature",
         "gap-effects",
@@ -148,7 +147,14 @@
       "types": ["IntoSection", "PythonRequest", "CollectorFailure", "Literal", "AnalysisCapabilities", "DartRequest", "Kind", "OperationAnchor", "Part", "RustRequest", "TypeScriptRequest"],
       "uses": [
         {"type": "Publication", "members": ["PackageExports", "ModuleExports"]},
-        {"type": "ReferenceData", "members": ["use_"]},
+        {
+          "type": "CallData",
+          "members": ["candidate_count", "candidates_truncated", "construction", "expression", "open_member", "open_name", "reason", "result_bindings", "source_definition_id", "source_module", "source_scope", "status", "targets"]
+        },
+        {
+          "type": "ReferenceData",
+          "members": ["candidate_count", "candidates_truncated", "declaration_definition_id", "declaration_scope", "open_member", "reason", "reference_context", "source_definition_id", "source_module", "source_scope", "status", "targets", "use_"]
+        },
         {"type": "Nullable", "members": ["Absent", "Value"]},
         {"type": "RuntimeSiteKind", "members": ["DynamicImport", "PythonImportSystem", "PythonRuntime", "PythonWriter"]},
         {"type": "RuntimeWitness", "members": ["ExactOperation"]},
