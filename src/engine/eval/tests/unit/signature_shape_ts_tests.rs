@@ -5,17 +5,11 @@
 use archkeel_contract::DeclaredType as T;
 use archkeel_facts::type_shape::{Binding, Family, TypeShape, Unproven};
 
-use crate::signature_annotation::{
-    compare_for, Compared as C, Dialect, Language::TypeScript, Written,
-};
+use crate::annotation_core::Compared as C;
 use crate::type_names::{Identity, Names};
 
 fn compare(declared: &T, found: &TypeShape) -> C {
     super::compare(declared, found, &Names::default())
-}
-
-fn compare_async_return(declared: &T, found: &TypeShape) -> C {
-    super::compare_async_return(declared, found, &Names::default())
 }
 
 // The builders write the shapes that the TypeScript collector publishes for the written forms.
@@ -23,7 +17,14 @@ fn compare_async_return(declared: &T, found: &TypeShape) -> C {
 pub(super) fn prim(name: &str) -> TypeShape {
     TypeShape::Primitive {
         text: name.to_owned(),
-        name: name.to_owned(),
+        name: match name {
+            "number" => "numeric",
+            "string" => "text",
+            "boolean" => "bool",
+            "void" => "unit",
+            other => other,
+        }
+        .to_owned(),
     }
 }
 
@@ -82,18 +83,18 @@ fn sequence(family: Family, name: &str, args: Vec<TypeShape>) -> TypeShape {
 }
 
 pub(super) fn array(element: TypeShape) -> TypeShape {
-    sequence(Family::Sequence, "Array", vec![element])
+    sequence(Family::Sequence, "list", vec![element])
 }
 
 pub(super) fn tuple(items: Vec<TypeShape>) -> TypeShape {
-    sequence(Family::Tuple, "Tuple", items)
+    sequence(Family::Tuple, "tuple", items)
 }
 
 pub(super) fn record(key: TypeShape, value: TypeShape) -> TypeShape {
     TypeShape::Collection {
         text: "Record".to_owned(),
         family: Family::Mapping,
-        name: "Record".to_owned(),
+        name: "map".to_owned(),
         args: vec![key, value],
         open_end: false,
     }
@@ -109,7 +110,7 @@ pub(super) fn union(arms: Vec<TypeShape>) -> TypeShape {
 pub(super) fn promise(inner: TypeShape) -> TypeShape {
     TypeShape::Applied {
         text: "Promise".to_owned(),
-        head: Box::new(library("Promise")),
+        head: Box::new(library("future")),
         args: vec![inner],
     }
 }
@@ -125,7 +126,7 @@ fn builtins_and_named_types_map() {
         ("integer", prim("number")),
         ("number", prim("number")),
         ("text", prim("string")),
-        ("bytes", library("Uint8Array")),
+        ("bytes", prim("bytes")),
         ("unit", prim("void")),
         ("unit", nothing()),
         ("unit", union(vec![prim("void"), nothing()])),
@@ -142,21 +143,6 @@ fn builtins_and_named_types_map() {
             C::Same,
             "{declared} vs {found:?}"
         );
-        let written = Written {
-            text: "",
-            shape: Some(&found),
-        };
-        assert_eq!(
-            compare_for(
-                Dialect {
-                    language: TypeScript,
-                    names: &Names::default()
-                },
-                &name(declared),
-                written
-            ),
-            C::Same
-        );
     }
 }
 
@@ -172,7 +158,7 @@ fn a_qualified_order_needs_the_exact_package_or_definition() {
     let names = Names::default().with("shop.Order", Identity::Package("sales#Order".into()));
     assert_eq!(super::compare(&order, &imported("sales"), &names), C::Same);
     assert_eq!(
-        super::compare_async_return(&order, &promise(imported("billing")), &names),
+        super::compare(&order, &imported("billing"), &names),
         C::Differ
     );
     let order_entity = archkeel_model::testing::symbol_entity("SYM-sales", "sales.Order", true);
@@ -216,24 +202,11 @@ fn a_name_is_the_symbol_that_the_compiler_bound_never_the_written_text() {
         C::Unmapped
     );
     // A type parameter or an unbound name that is spelled `Order` is no `Order`.
-    assert_eq!(compare(&name("Order"), &unproven("Order")), C::Unmapped);
+    assert!(matches!(
+        compare(&name("Order"), &unproven("Order")),
+        C::Unproven(_)
+    ));
     assert_eq!(compare(&name("Order"), &user("Invoice")), C::Unmapped);
-}
-
-#[test]
-fn a_written_type_without_a_tree_is_not_mapped() {
-    let declared = name("text");
-    assert_eq!(
-        compare_for(
-            Dialect {
-                language: TypeScript,
-                names: &Names::default()
-            },
-            &declared,
-            Written::text("string")
-        ),
-        C::Unmapped
-    );
 }
 
 #[test]
@@ -367,56 +340,6 @@ fn conflicting_builtins_differ() {
             &tuple(vec![dynamic("unknown"), prim("string")])
         ),
         C::Differ
-    );
-}
-
-#[test]
-fn async_promise_returns_unwrap_and_check() {
-    let text = name("text");
-    assert_eq!(
-        compare_async_return(&text, &promise(prim("string"))),
-        C::Same
-    );
-    assert_eq!(
-        compare_async_return(&text, &promise(prim("number"))),
-        C::Differ
-    );
-    assert_eq!(
-        compare_async_return(
-            &text,
-            &union(vec![promise(prim("string")), promise(prim("number"))])
-        ),
-        C::Differ
-    );
-    assert_eq!(
-        compare_async_return(&name("unit"), &promise(prim("void"))),
-        C::Same
-    );
-    assert_eq!(
-        compare_async_return(
-            &T::List(Box::new(text.clone())),
-            &promise(array(prim("string")))
-        ),
-        C::Same
-    );
-    assert_eq!(
-        compare_async_return(
-            &T::Optional(Box::new(name("Order"))),
-            &promise(union(vec![user("Order"), nothing()]))
-        ),
-        C::Same
-    );
-    assert_eq!(compare_async_return(&text, &prim("string")), C::Differ);
-    // A `Promise` that the compiler does not bind to the library type is no promise.
-    let custom = TypeShape::Applied {
-        text: "CustomPromise<string>".to_owned(),
-        head: Box::new(user("CustomPromise")),
-        args: vec![prim("string")],
-    };
-    assert_eq!(compare_async_return(&text, &custom), C::Unmapped);
-    assert_eq!(
-        compare_async_return(&text, &promise(dynamic("unknown"))),
-        C::Unmapped
     );
 }
 

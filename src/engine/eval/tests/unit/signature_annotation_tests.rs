@@ -1,126 +1,106 @@
-use archkeel_contract::DeclaredType as T;
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
 
-use super::{compare, parse, Compared};
+use super::{annotation_of, shape::compare, Compared, Found, Names, TypeShape};
+use archkeel_contract::DeclaredType as T;
+use archkeel_facts::type_shape::{Binding, Family};
 
 fn name(text: &str) -> T {
-    T::Name(text.to_owned())
+    T::Name(text.into())
 }
 
-#[test]
-fn every_builtin_maps_to_its_python_name() {
-    for (declared, python) in [
-        ("bool", "bool"),
-        ("integer", "int"),
-        ("number", "float"),
-        ("text", "str"),
-        ("bytes", "bytes"),
-        ("unit", "None"),
-    ] {
-        assert_eq!(
-            compare(&name(declared), python),
-            Compared::Same,
-            "{declared}"
-        );
+fn primitive(name: &str) -> TypeShape {
+    TypeShape::Primitive {
+        text: "unfamiliar spelling".into(),
+        name: name.into(),
     }
-    assert_eq!(compare(&name("text"), "int"), Compared::Differ);
-    assert_eq!(compare(&name("integer"), "str"), Compared::Differ);
 }
 
 #[test]
-fn the_forms_of_the_table_map() {
-    let list = T::List(Box::new(name("text")));
-    assert_eq!(compare(&list, "list[str]"), Compared::Same);
-    assert_eq!(compare(&list, "typing.List[str]"), Compared::Same);
-    assert_eq!(compare(&list, "list[int]"), Compared::Differ);
-    assert_eq!(compare(&list, "dict[str, int]"), Compared::Differ);
-    let optional = T::Optional(Box::new(name("text")));
-    for form in [
-        "str | None",
-        "None | str",
-        "Optional[str]",
-        "Union[str, None]",
-    ] {
-        assert_eq!(compare(&optional, form), Compared::Same, "{form}");
-    }
-    assert_eq!(compare(&optional, "str"), Compared::Differ);
-}
-
-#[test]
-fn the_map_and_tuple_forms_map() {
-    let map = T::Map(Box::new(name("text")), Box::new(name("integer")));
-    assert_eq!(compare(&map, "dict[str, int]"), Compared::Same);
-    assert_eq!(
-        compare(&map, "dict [\n    str ,\n    int,\n]"),
-        Compared::Same
+fn a_seventh_collector_supplies_shapes_without_any_profile_selection() {
+    let names = Names::default();
+    let mut found = Found::default();
+    let declared = name("integer");
+    annotation_of(
+        &names,
+        "return",
+        &declared,
+        Some("Count"),
+        Some(&primitive("integer")),
+        &mut found,
     );
-    assert_eq!(compare(&map, "dict[str, str,]"), Compared::Differ);
-    assert_eq!(compare(&map, "Dict[str, str]"), Compared::Differ);
-    let tuple = T::Tuple(vec![name("text"), name("integer")]);
-    assert_eq!(compare(&tuple, "tuple[str, int]"), Compared::Same);
-    assert_eq!(compare(&tuple, "tuple[str]"), Compared::Differ);
-    // A declared named type has no mapping: never matched by name or by suffix.
-    for form in ["Order", "models.Order", "Other", "str"] {
-        assert_eq!(
-            compare(&name("shop.Order"), form),
-            Compared::Unmapped,
-            "{form}"
-        );
-    }
+    assert!(found.differences.is_empty() && found.unmeasured.is_empty());
+    annotation_of(
+        &names,
+        "return",
+        &declared,
+        Some("integer"),
+        None,
+        &mut found,
+    );
+    assert_eq!(found.unmeasured.len(), 1);
+    annotation_of(
+        &names,
+        "return",
+        &declared,
+        Some("integer"),
+        Some(&primitive("text")),
+        &mut found,
+    );
+    assert_eq!(found.differences.len(), 1);
+}
+
+#[test]
+fn byte_sequences_keep_their_element_and_sets_are_distinct() {
+    let names = Names::default();
+    let sequence = |name: &str| TypeShape::Collection {
+        family: Family::Sequence,
+        text: "Vec<u8>".into(),
+        name: name.into(),
+        args: vec![primitive("integer")],
+        open_end: false,
+    };
+    let bytes = sequence("bytes");
+    assert_eq!(compare(&name("bytes"), &bytes, &names), Compared::Same);
+    let list = T::List(Box::new(name("integer")));
+    assert_eq!(compare(&list, &bytes, &names), Compared::Same);
+    assert_eq!(compare(&list, &sequence("set"), &names), Compared::Differ);
+    let set = T::Set(Box::new(name("integer")));
+    assert_eq!(compare(&set, &sequence("set"), &names), Compared::Same);
+    assert_eq!(compare(&set, &sequence("list"), &names), Compared::Differ);
     assert_eq!(
-        compare(&T::List(Box::new(name("Order"))), "list[Order]"),
+        compare(&set, &sequence("unknown"), &names),
         Compared::Unmapped
     );
-    // A proven difference elsewhere still wins over a named type.
-    let pair = T::Tuple(vec![name("Order"), name("integer")]);
-    assert_eq!(compare(&pair, "tuple[Order, str]"), Compared::Differ);
 }
 
 #[test]
-fn spacing_does_not_join_names_or_read_comments_and_string_contents() {
-    assert!(parse("A.B").is_some());
-    assert!(parse("A B").is_none());
-    let map = T::Map(Box::new(name("text")), Box::new(name("integer")));
-    for form in [
-        "dict[str, # int\n bytes,]",
-        "dict[str, 'int, bytes',]",
-        "dict[str, '''int''',]",
-        "dict[str, i nt,]",
-        "dict[str, int,,]",
-    ] {
-        assert_eq!(compare(&map, form), Compared::Unmapped, "{form}");
+fn a_proven_result_checks_both_channels() {
+    let result = TypeShape::Applied {
+        text: "outcome".into(),
+        head: Box::new(TypeShape::Named {
+            text: "outcome".into(),
+            binding: Binding::Builtin {
+                target: "result".into(),
+            },
+        }),
+        args: vec![primitive("bool"), primitive("text")],
+    };
+    for (error, expected) in [("text", Compared::Same), ("integer", Compared::Differ)] {
+        let declared = T::Result(Box::new(name("bool")), Box::new(name(error)));
+        assert_eq!(compare(&declared, &result, &Names::default()), expected);
     }
 }
 
 #[test]
-fn a_dotted_name_is_never_reduced_to_its_last_segment() {
-    let list = T::List(Box::new(name("text")));
-    assert_eq!(compare(&list, "typing.List[str]"), Compared::Same);
-    assert_eq!(compare(&list, "builtins.list[str]"), Compared::Same);
-    assert_eq!(compare(&list, "mymod.list[str]"), Compared::Unmapped);
-    assert_eq!(compare(&name("text"), "mymod.str"), Compared::Unmapped);
-}
-
-#[test]
-fn a_form_outside_the_table_is_never_a_guessed_difference() {
-    for form in [
-        "Any",
-        "Callable[[int], str]",
-        "Literal['a']",
-        "Alias",
-        "int | str | None",
-        "list[",
-        "x y",
-    ] {
-        assert_eq!(compare(&name("text"), form), Compared::Unmapped, "{form}");
-    }
+fn a_nullable_text_differs_from_required_text() {
+    let found = TypeShape::Union {
+        text: "str | None".into(),
+        arms: vec![primitive("text"), TypeShape::Nothing {}],
+    };
     assert_eq!(
-        compare(
-            &T::Result(Box::new(name("text")), Box::new(name("text"))),
-            "str"
-        ),
-        Compared::Unmapped
+        compare(&name("text"), &found, &Names::default()),
+        Compared::Differ
     );
-    // A proven difference in one argument wins over an unmapped argument.
-    let tuple = T::Tuple(vec![name("text"), name("integer")]);
-    assert_eq!(compare(&tuple, "tuple[Any, str]"), Compared::Differ);
 }
