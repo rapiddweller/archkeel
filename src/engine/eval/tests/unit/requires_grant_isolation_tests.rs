@@ -272,7 +272,6 @@ fn a_types_only_grant_permits_its_types_and_nothing_else_of_the_provider() {
                 module: "native.provider".into(),
                 name: name.into(),
                 identity: format!("ID-{name}"),
-                member: None,
                 exposed: true,
             })
             .to_vec();
@@ -287,6 +286,7 @@ fn a_types_only_grant_permits_its_types_and_nothing_else_of_the_provider() {
                 module: "native.provider".into(),
                 name: Some(name.into()),
                 identity: format!("ID-{name}"),
+                member: None,
                 prefix: false,
                 origin: None,
             },
