@@ -75,18 +75,43 @@ pub fn scope_toolchain_identity<'a>(
 
 #[derive(Default)]
 pub(crate) struct Detection {
-    rust: <Rust as Producer>::Detection,
+    rust: BTreeMap<std::path::PathBuf, String>,
+}
+
+// Keep concrete call targets visible to the self-check.
+macro_rules! dispatch {
+    ($profile:expr, $producer:ident => $operation:expr) => {
+        match $profile {
+            Profile::Python => {
+                type $producer = Python;
+                $operation
+            }
+            Profile::Dart => {
+                type $producer = Dart;
+                $operation
+            }
+            Profile::Rust => {
+                type $producer = Rust;
+                $operation
+            }
+            Profile::TypeScript => {
+                type $producer = TypeScript;
+                $operation
+            }
+            Profile::Java => {
+                type $producer = Java;
+                $operation
+            }
+            Profile::Kotlin => {
+                type $producer = Kotlin;
+                $operation
+            }
+        }
+    };
 }
 
 pub(crate) fn registered(profile: Profile) -> Registration {
-    match profile {
-        Profile::Python => Python::REGISTRATION,
-        Profile::Dart => Dart::REGISTRATION,
-        Profile::Rust => Rust::REGISTRATION,
-        Profile::TypeScript => TypeScript::REGISTRATION,
-        Profile::Java => Java::REGISTRATION,
-        Profile::Kotlin => Kotlin::REGISTRATION,
-    }
+    dispatch!(profile, Linked => Linked::REGISTRATION)
 }
 pub(crate) fn entry_points(
     profile: Profile,
@@ -96,14 +121,7 @@ pub(crate) fn entry_points(
     resolver: Option<&Resolver>,
     scope: &archkeel_source::ReadScope,
 ) -> Option<archkeel_facts::data::entry_points::EntryPoints> {
-    match profile {
-        Profile::Python => Python::entry_points(root, manifest, files, resolver, scope),
-        Profile::Dart => Dart::entry_points(root, manifest, files, resolver, scope),
-        Profile::Rust => Rust::entry_points(root, manifest, files, resolver, scope),
-        Profile::TypeScript => TypeScript::entry_points(root, manifest, files, resolver, scope),
-        Profile::Java => Java::entry_points(root, manifest, files, resolver, scope),
-        Profile::Kotlin => Kotlin::entry_points(root, manifest, files, resolver, scope),
-    }
+    dispatch!(profile, Linked => Linked::entry_points(root, manifest, files, resolver, scope))
 }
 pub(crate) fn detect(
     profile: Profile,
@@ -111,24 +129,10 @@ pub(crate) fn detect(
     state: &mut Detection,
     input: DetectionInput<'_>,
 ) -> Result<Option<DetectedProject>, Refusal> {
-    match profile {
-        Profile::Python => Python::detect(root, &mut (), input),
-        Profile::Dart => Dart::detect(root, &mut (), input),
-        Profile::Rust => Rust::detect(root, &mut state.rust, input),
-        Profile::TypeScript => TypeScript::detect(root, &mut (), input),
-        Profile::Java => Java::detect(root, &mut (), input),
-        Profile::Kotlin => Kotlin::detect(root, &mut (), input),
-    }
+    dispatch!(profile, Linked => Linked::detect(root, state, input))
 }
 pub(crate) fn configure(config: &Config) -> (Version, Resolver) {
-    match config.profile {
-        Profile::Python => (Python::version(config), Python::configure(config)),
-        Profile::Dart => (Dart::version(config), Dart::configure(config)),
-        Profile::Rust => (Rust::version(config), Rust::configure(config)),
-        Profile::TypeScript => (TypeScript::version(config), TypeScript::configure(config)),
-        Profile::Java => (Java::version(config), Java::configure(config)),
-        Profile::Kotlin => (Kotlin::version(config), Kotlin::configure(config)),
-    }
+    dispatch!(config.profile, Linked => (Linked::version(config), Linked::configure(config)))
 }
 pub(crate) fn bind(
     profile: Profile,
@@ -136,14 +140,7 @@ pub(crate) fn bind(
     scope: &archkeel_source::ReadScope,
     reply: &Reply,
 ) -> Result<(), Refusal> {
-    match profile {
-        Profile::Python => Python::bind(root, scope, reply),
-        Profile::Dart => Dart::bind(root, scope, reply),
-        Profile::Rust => Rust::bind(root, scope, reply),
-        Profile::TypeScript => TypeScript::bind(root, scope, reply),
-        Profile::Java => Java::bind(root, scope, reply),
-        Profile::Kotlin => Kotlin::bind(root, scope, reply),
-    }
+    dispatch!(profile, Linked => Linked::bind(root, scope, reply))
 }
 pub(crate) fn test_features() -> &'static [&'static str] {
     Profile::ALL
@@ -183,7 +180,7 @@ impl Plan {
         }
     }
     pub(crate) fn shares_declarations(request: &Request) -> bool {
-        matches!(request.resolver, Resolver::Java(_))
+        request.resolver.language() == Profile::Java.language()
     }
 
     pub(crate) fn prepare_shared_inputs(parts: Vec<(&Request, &mut Self)>) -> Result<(), String> {
@@ -217,8 +214,7 @@ impl Plan {
             Resolver::Python(settings) => settings.code_index = true,
             Resolver::Rust(settings) => rust::code_index(settings, index),
             Resolver::TypeScript(settings) => settings.test_sources = Some(sources),
-            Resolver::Java(settings) => settings.code_index = true,
-            Resolver::Kotlin(settings) => settings.code_index = true,
+            Resolver::Syntax(settings) => settings.code_index = true,
             Resolver::Dart(_) => {}
         }
         if let Some(plan) = &mut self.compiler {
@@ -363,14 +359,7 @@ pub(crate) fn check_at(facts: &Facts, scanned: Option<Scan<'_>>) -> Result<(), C
     {
         return Err(ClaimFailure::UnregisteredWrittenTarget);
     }
-    match facts.profile {
-        Profile::Python => Python::check(facts, scanned),
-        Profile::Dart => Dart::check(facts, scanned),
-        Profile::Rust => Rust::check(facts, scanned),
-        Profile::TypeScript => TypeScript::check(facts, scanned),
-        Profile::Java => Java::check(facts, scanned),
-        Profile::Kotlin => Kotlin::check(facts, scanned),
-    }
+    dispatch!(facts.profile, Linked => Linked::check(facts, scanned))
 }
 fn mark_ambiguity(facts: &mut Facts) -> bool {
     let gaps = facts

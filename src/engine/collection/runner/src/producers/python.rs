@@ -28,7 +28,6 @@ use toml::{Table, Value};
 pub(crate) struct Python;
 
 impl Producer for Python {
-    type Detection = ();
     type Prepared = Files;
     const REGISTRATION: Registration = Registration {
         manifests: &["pyproject.toml", "setup.py"],
@@ -72,7 +71,7 @@ impl Producer for Python {
     }
     fn detect(
         fs: &mut ProjectTree<'_>,
-        _: &mut Self::Detection,
+        _: &mut super::Detection,
         DetectionInput {
             base_dir,
             manifest,

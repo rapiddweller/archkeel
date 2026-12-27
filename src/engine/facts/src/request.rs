@@ -21,6 +21,7 @@ pub use crate::cargo::{
 use crate::envelope::source::Dirty;
 pub use crate::envelope::source::SourceKind;
 use crate::identity::is_identifier;
+use crate::language::Language;
 use crate::protocol::Version;
 use crate::pyminor::PythonVersion;
 use paths::{check_roots, is_absolute, relative, text};
@@ -119,14 +120,19 @@ pub enum Resolver {
     /// The settings of the Dart resolver.
     #[serde(rename = "dart")]
     Dart(DartSettings),
-    /// The linked Java resolver. Serialize for identity only.
-    #[serde(rename = "java", skip_deserializing)]
-    #[schemars(skip)]
-    Java(JavaSettings),
-    /// The linked Kotlin resolver. Serialize for identity only.
-    #[serde(rename = "kotlin", skip_deserializing)]
-    #[schemars(skip)]
-    Kotlin(KotlinSettings),
+    /// A linked syntax resolver. Serialize its language tag for identity only.
+    #[serde(untagged, skip_deserializing)]
+    #[schemars(skip, !untagged)]
+    Syntax(SyntaxResolver),
+}
+
+/// The request identity of a linked syntax collector.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct SyntaxResolver {
+    language: Language,
+    /// Whether Discovery requests the written call inventory.
+    #[serde(skip)]
+    pub code_index: bool,
 }
 
 /// The settings of the TypeScript collector.
@@ -330,19 +336,17 @@ impl Request {
         })
     }
 
-    /// Select a linked Java request.
-    pub fn java(self) -> Result<JavaRequest, String> {
+    /// Select the typed request for a linked syntax collector.
+    pub fn syntax<S: SyntaxSettings>(self) -> Result<Request<S>, String> {
+        let language = S::profile().language();
         self.try_map(|resolver| match resolver {
-            Resolver::Java(settings) => Ok(settings),
-            _ => Err("Java collector requires the Java resolver".into()),
-        })
-    }
-
-    /// Select a linked Kotlin request.
-    pub fn kotlin(self) -> Result<KotlinRequest, String> {
-        self.try_map(|resolver| match resolver {
-            Resolver::Kotlin(settings) => Ok(settings),
-            _ => Err("Kotlin collector requires the Kotlin resolver".into()),
+            Resolver::Syntax(settings) if settings.language == language => {
+                Ok(S::with_code_index(settings.code_index))
+            }
+            _ => {
+                let name = language.display_name();
+                Err(format!("{name} collector requires the {name} resolver"))
+            }
         })
     }
 
@@ -350,6 +354,12 @@ impl Request {
     pub fn validate(&self) -> Result<(), String> {
         self.check()?;
         let language = self.resolver.language();
+        if language.source_extensions().next().is_none() {
+            return Err(format!(
+                "{} has no registered source extension",
+                language.display_name()
+            ));
+        }
         // The one rule for an empty namespace: Python import roots and JVM source sets (AD-4469).
         if self.scope.namespace.is_empty() && !language.open_namespace() {
             return Err(format!(
@@ -402,16 +412,22 @@ impl Scope {
 }
 
 impl Resolver {
+    /// Configure a linked syntax request for the profile of its typed settings.
+    pub fn syntax<S: SyntaxSettings>() -> Self {
+        Self::Syntax(SyntaxResolver {
+            language: S::profile().language(),
+            code_index: false,
+        })
+    }
+
     /// The language named by the resolver configuration.
-    pub fn language(&self) -> crate::language::Language {
-        use crate::language::Language;
+    pub fn language(&self) -> Language {
         match self {
             Self::TypeScript(_) => Language::TypeScript,
             Self::Rust(_) => Language::Rust,
             Self::Python(_) => Language::Python,
             Self::Dart(_) => Language::Dart,
-            Self::Java(_) => Language::Java,
-            Self::Kotlin(_) => Language::Kotlin,
+            Self::Syntax(settings) => settings.language,
         }
     }
 
@@ -425,9 +441,7 @@ impl Resolver {
                 }
                 Ok(())
             }
-            Resolver::Rust(_) | Resolver::Dart(_) | Resolver::Java(_) | Resolver::Kotlin(_) => {
-                Ok(())
-            }
+            Resolver::Rust(_) | Resolver::Dart(_) | Resolver::Syntax(_) => Ok(()),
             Resolver::Python(settings)
                 if settings.python.is_some() && settings.interpreter.is_some() =>
             {

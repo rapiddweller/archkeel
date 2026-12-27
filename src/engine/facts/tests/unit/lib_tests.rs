@@ -24,14 +24,8 @@ fn syntax_profiles_have_distinct_identities_without_wire_replay_or_closure_proof
     use crate::request::{JavaSettings, KotlinSettings, Request, Resolver, Scope, SourceInput};
 
     for (profile, resolver) in [
-        (
-            Profile::Java,
-            Resolver::Java(JavaSettings { code_index: false }),
-        ),
-        (
-            Profile::Kotlin,
-            Resolver::Kotlin(KotlinSettings { code_index: false }),
-        ),
+        (Profile::Java, Resolver::syntax::<JavaSettings>()),
+        (Profile::Kotlin, Resolver::syntax::<KotlinSettings>()),
     ] {
         assert_eq!(profile.language_name(), resolver.language().as_str());
         assert_eq!(Profile::parse(profile.as_str()), Some(profile));
@@ -59,10 +53,32 @@ fn syntax_profiles_have_distinct_identities_without_wire_replay_or_closure_proof
         };
         request.validate().unwrap();
         let identity = serde_json::to_value(&request).unwrap();
-        assert_eq!(identity["resolver"]["language"], profile.language_name());
-        assert!(serde_json::from_value::<Request>(identity).is_err());
-        assert_eq!(request.clone().java().is_ok(), profile == Profile::Java);
-        assert_eq!(request.clone().kotlin().is_ok(), profile == Profile::Kotlin);
+        assert_eq!(
+            identity["resolver"],
+            serde_json::json!({"language": profile.language_name()})
+        );
+        assert!(serde_json::from_value::<Request>(identity.clone()).is_err());
+        let Resolver::Syntax(settings) = &mut request.resolver else {
+            panic!("this case requires a linked syntax resolver");
+        };
+        settings.code_index = true;
+        assert_eq!(serde_json::to_value(&request).unwrap(), identity);
+        assert_eq!(
+            request
+                .clone()
+                .syntax::<JavaSettings>()
+                .ok()
+                .map(|typed| typed.resolver.code_index),
+            (profile == Profile::Java).then_some(true)
+        );
+        assert_eq!(
+            request
+                .clone()
+                .syntax::<KotlinSettings>()
+                .ok()
+                .map(|typed| typed.resolver.code_index),
+            (profile == Profile::Kotlin).then_some(true)
+        );
         request.protocol_version = Version::V19;
         assert!(request.validate().is_err());
     }
@@ -78,8 +94,8 @@ fn jvm_requests_accept_an_empty_namespace_and_dart_requests_do_not() {
 
     // JVM source set roots can hold several top packages (AD-4469).
     for (resolver, accepted) in [
-        (Resolver::Java(JavaSettings { code_index: false }), true),
-        (Resolver::Kotlin(KotlinSettings { code_index: false }), true),
+        (Resolver::syntax::<JavaSettings>(), true),
+        (Resolver::syntax::<KotlinSettings>(), true),
         (Resolver::Dart(DartSettings {}), false),
     ] {
         let request = Request {

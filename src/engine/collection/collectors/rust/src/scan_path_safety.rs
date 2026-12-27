@@ -14,6 +14,7 @@ use crate::std_macros;
 use crate::tokens::plain;
 
 pub(super) struct Safety {
+    pub generics: BTreeSet<String>,
     pub generic_paths: BTreeSet<(i64, i64)>,
     pub conditional_use: bool,
     pub conditional_bindings: BTreeSet<String>,
@@ -43,6 +44,7 @@ pub(super) fn read(file: &syn::File, scope: crate::attrs::Scope<'_>) -> Safety {
         .map(|(site, _)| site)
         .collect();
     Safety {
+        generics: found.generics,
         generic_paths: paths,
         conditional_use: found.conditional_use,
         conditional_bindings: found.conditional_bindings,

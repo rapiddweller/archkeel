@@ -178,19 +178,23 @@ impl Builder {
             let Some(call) = row.callable_mut() else {
                 continue;
             };
-            let at = |id: &archkeel_facts::ids::EvidenceId| {
+            let at = |id: &archkeel_facts::ids::EvidenceId, syntax: Option<&TypeShape>| {
                 let site = self.evidence.get(id.as_str())?;
                 let observed = positions.get(&(call.module.as_str().to_owned(), start(site)));
-                Some(signature_shape(site, observed, index, definitions))
+                Some(signature_shape(site, observed, index, definitions, syntax))
             };
             for parameter in &mut call.parameters {
                 parameter.shape = parameter
                     .annotation_evidence_id
                     .as_ref()
-                    .and_then(at)
+                    .and_then(|id| at(id, parameter.shape.as_ref()))
                     .map(|(shape, _)| shape);
             }
-            if let Some((shape, error)) = call.returns_evidence_id.as_ref().and_then(at) {
+            if let Some((shape, error)) = call
+                .returns_evidence_id
+                .as_ref()
+                .and_then(|id| at(id, call.returns_shape.as_ref()))
+            {
                 call.returns_shape = Some(shape);
                 call.returns_error_index = error;
             }
@@ -239,6 +243,7 @@ fn signature_shape(
     observed: Option<&Option<(&CompilerShape, Option<u8>)>>,
     index: &Index<'_>,
     definitions: &Definitions,
+    syntax: Option<&TypeShape>,
 ) -> (TypeShape, Option<u8>) {
     let unknown = |cause| {
         (
@@ -259,7 +264,78 @@ fn signature_shape(
     if shape.text() != site.excerpt {
         return unknown(Unproven::MissingCompilerEvidence);
     }
-    (shape, *error)
+    (measured(shape, syntax), *error)
+}
+
+/// The compiler supplies bindings. Its receipt omits tuple structure and collapses slices.
+fn measured(shape: TypeShape, syntax: Option<&TypeShape>) -> TypeShape {
+    use crate::scan::signature::normalized;
+    if let Some(TypeShape::Collection {
+        family,
+        name,
+        args,
+        text,
+        ..
+    }) = syntax
+    {
+        if name == "slice" {
+            return TypeShape::Collection {
+                text: text.clone(),
+                family: *family,
+                name: name.clone(),
+                args: vec![measured(shape, args.first())],
+                open_end: false,
+            };
+        }
+    }
+    match shape {
+        TypeShape::Named {
+            ref binding,
+            ref text,
+        } => match binding {
+            Binding::Unproven {
+                cause: Unproven::UnsupportedForm,
+            } => match syntax {
+                Some(
+                    ty @ TypeShape::Collection {
+                        family: archkeel_facts::type_shape::Family::Tuple,
+                        ..
+                    },
+                ) => ty.clone(),
+                Some(ty @ TypeShape::Primitive { name, .. }) if name == "unit" => ty.clone(),
+                _ => shape,
+            },
+            Binding::Builtin { target } | Binding::Imported { target } => {
+                normalized(text, target, Vec::new()).unwrap_or(shape)
+            }
+            _ => shape,
+        },
+        TypeShape::Applied { text, head, args } => {
+            let children = match syntax {
+                Some(TypeShape::Applied { args, .. } | TypeShape::Collection { args, .. }) => {
+                    args.as_slice()
+                }
+                _ => &[],
+            };
+            let args = args
+                .into_iter()
+                .enumerate()
+                .map(|(i, arg)| measured(arg, children.get(i)))
+                .collect();
+            let args = match head.as_ref() {
+                TypeShape::Named {
+                    binding: Binding::Imported { target },
+                    ..
+                } => match normalized(&text, target, args) {
+                    Ok(ty) => return ty,
+                    Err(args) => args,
+                },
+                _ => args,
+            };
+            TypeShape::Applied { text, head, args }
+        }
+        other => other,
+    }
 }
 
 fn fact_shape(shape: &CompilerShape, index: &Index<'_>, definitions: &Definitions) -> TypeShape {

@@ -101,6 +101,7 @@ fn inventories(
 }
 
 fn fact(
+    module: &Module,
     def: &Definition,
     fields_partial: Option<&str>,
     header: Declared,
@@ -110,7 +111,8 @@ fn fact(
     let value = |category| {
         let mut data = ValueData::declared(header.clone(), category, None);
         if let Some(annotation) = &def.annotation {
-            data.annotation = Nullable::Value(annotation.clone());
+            data.annotation = Nullable::Value(annotation.excerpt.clone());
+            data.annotation_shape = module.scan.shape(annotation);
         }
         data
     };
@@ -227,6 +229,7 @@ impl Builder {
             let evidence = self.cite(&module.rel, &def.site);
             let attributes = self.struct_attributes(module, &at.qualified, def);
             let mut data = fact(
+                module,
                 def,
                 def.fields_partial
                     .filter(|_| !proven_helpers.contains(&index)),
@@ -237,7 +240,7 @@ impl Builder {
             if let (Some(signature), SymbolFact::Function(call) | SymbolFact::Method(call)) =
                 (signature, &mut data)
             {
-                self.write_signature(&module.rel, signature, call);
+                self.write_signature(module, signature, call);
             }
             let id = FactId::new(identity.as_str());
             self.declaration(id, &at.qualified, evidence, data);
@@ -261,7 +264,7 @@ impl Builder {
                         owner_qualified,
                         &variant.name,
                         &variant.site,
-                        variant.payload.clone(),
+                        (variant.payload.clone(), module.scan.shape(&variant.site)),
                         vis.clone(),
                     )
                 })
@@ -275,7 +278,10 @@ impl Builder {
                     owner_qualified,
                     &field.name,
                     &field.site,
-                    field.ty.clone(),
+                    (
+                        field.ty.as_ref().map(|s| s.excerpt.clone()),
+                        field.ty.as_ref().and_then(|s| module.scan.shape(s)),
+                    ),
                     visibility_detail(&field.access, &field.name),
                 )
             })
@@ -288,7 +294,10 @@ impl Builder {
         owner_qualified: &str,
         name: &str,
         site: &crate::site::Site,
-        annotation: Option<String>,
+        (annotation, shape): (
+            Option<String>,
+            Option<archkeel_facts::type_shape::TypeShape>,
+        ),
         visibility: VisibilityDetail,
     ) -> AttributeDeclaration {
         let qualified = format!("{owner_qualified}.{name}");
@@ -303,7 +312,7 @@ impl Builder {
         );
         let evd = self.cite(&module.rel, site);
         AttributeDeclaration {
-            shape: None,
+            shape,
             annotation,
             constant: Nullable::Absent,
             decorator_evidence_ids: None,
@@ -320,10 +329,11 @@ impl Builder {
 
     fn write_signature(
         &mut self,
-        rel: &str,
+        module: &Module,
         signature: &crate::definitions::Signature,
         call: &mut CallableData,
     ) {
+        let rel = &module.rel;
         call.signature_complete = Some(true);
         call.signature_evidence_id = Some(self.cite_span(rel, &signature.site));
         call.parameter_list_evidence_id = Some(self.cite_span(rel, &signature.list));
@@ -338,12 +348,18 @@ impl Builder {
                 position_evidence_id: Some(self.cite_span(rel, position)),
                 default: None,
                 default_known: true,
-                shape: None,
+                shape: ty.as_ref().and_then(|site| module.scan.shape(site)),
             })
             .collect();
         if let Some(ty) = &signature.return_type {
             call.returns = Some(ty.excerpt.clone());
             call.returns_evidence_id = Some(self.cite_span(rel, ty));
+            call.returns_shape = module.scan.shape(ty);
+        } else {
+            call.returns_shape = Some(archkeel_facts::type_shape::TypeShape::Primitive {
+                text: "()".into(),
+                name: "unit".into(),
+            });
         }
     }
 }
@@ -441,7 +457,7 @@ impl Builder {
             };
             let identity = id(&module.module, &format!("{qualified}!{kind}"), &def);
             let data = match form {
-                Some(_) => fact(&def, def.fields_partial, header, Vec::new(), &[]),
+                Some(_) => fact(module, &def, def.fields_partial, header, Vec::new(), &[]),
                 None => SymbolFact::DynamicBinding(ValueData::declared(header, None, None)),
             };
             let evidence = self.cite(&module.rel, &call.site);

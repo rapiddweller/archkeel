@@ -161,6 +161,7 @@ fn collection(binding: &Binding, arguments: usize) -> Option<(Family, &'static s
     match (*target, arguments) {
         ("Array", 1) => Some((Family::Sequence, "Array")),
         ("ReadonlyArray", 1) => Some((Family::Sequence, "ReadonlyArray")),
+        ("Set" | "ReadonlySet", 1) => Some((Family::Sequence, target)),
         ("Record", 2) => Some((Family::Mapping, "Record")),
         ("Map", 2) => Some((Family::Mapping, "Map")),
         ("ReadonlyMap", 2) => Some((Family::Mapping, "ReadonlyMap")),

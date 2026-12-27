@@ -184,7 +184,11 @@ impl FileDeclarations<'_, '_> {
             name,
             written: type_node.map(text).transpose()?,
             optional: node.question_token().is_some(),
-            shape: type_node.map(|n| self.shape(n, 0)).transpose()?,
+            shape: if node.kind() == Kind::EnumMember {
+                Some(Shape::Nothing)
+            } else {
+                type_node.map(|n| self.shape(n, 0)).transpose()?
+            },
             declaration: self.citation(node)?,
             visibility: selected.then(|| visibility(node)),
             is_static: selected

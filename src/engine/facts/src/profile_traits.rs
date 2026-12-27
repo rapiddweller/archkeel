@@ -161,28 +161,6 @@ impl Profile {
         }
     }
 
-    /// How the rules read the import targets of this profile.
-    pub fn target_marks(self) -> TargetMarks {
-        match self {
-            Profile::TypeScript | Profile::Rust => TargetMarks::Typed,
-            Profile::Python | Profile::Dart | Profile::Java | Profile::Kotlin => {
-                TargetMarks::ByModule
-            }
-        }
-    }
-
-    /// What the host does with an allowed pair gap of this profile.
-    pub fn pair_gap_drop(self) -> PairGapDrop {
-        match self {
-            Profile::Rust => PairGapDrop::Allowed,
-            Profile::TypeScript
-            | Profile::Python
-            | Profile::Dart
-            | Profile::Java
-            | Profile::Kotlin => PairGapDrop::Never,
-        }
-    }
-
     /// The language name that a UML target entity gives for a fact of this profile (AD-494).
     pub fn language_name(self) -> &'static str {
         self.language().as_str()
@@ -224,17 +202,6 @@ impl Profile {
     /// the flag is false because the import of the module object stays a row of its own.
     pub fn namespace_uses_recorded(self) -> bool {
         self == Self::Rust
-    }
-}
-
-impl Language {
-    /// The layout available for structural proof. Python reports a gap when the
-    /// path differs from the module (AD-450). Dart adds the namespace (AD-468).
-    pub fn layout(self) -> Layout {
-        match self {
-            Self::TypeScript | Self::Rust | Self::Python | Self::Dart => Layout::ProjectFiles,
-            Self::Java | Self::Kotlin => Layout::Other,
-        }
     }
 }
 

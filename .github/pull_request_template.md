@@ -37,6 +37,24 @@ Example: `Warm scan of project X: 12.4 s -> 8.1 s (median of 3). Verdicts of all
 - Does the architecture become simpler or more complex?
 - Do the owner decisions and the seven guarantees stay true?
 
+## Language boundary
+
+<!-- Keep the answer labels and separators. Replace each placeholder. Either yes blocks the PR gate. -->
+
+**Does a collector rebuild work of a compiler, type checker or interpreter?**
+- Q1: <yes/no> | <evidence>
+  <!-- Check names, scopes, inheritance, overloads, types and data flow.
+       For each new resolution rule, name the tool and the output or API you checked.
+       Explain why it does not give the answer. If no collector source changed, say so. -->
+
+**Does Eval, Model, Facts, Contract, Report, Core, Store or a user interface decide something for one language?**
+- Q2: <yes/no> | <evidence>
+  <!-- For each new field and function in changed source in these areas,
+       explain what it means for the other languages.
+       Cite each line listed by the gate as `path:line` and explain why it belongs in that area. -->
+
+- Reviewer: <independent reviewer> | <full PR head SHA> | Q1: <yes/no> | Q2: <yes/no>
+
 ## Counter-examples for a PASS
 
 Needed when the change can move a rule result to PASS, or removes a gap, an edge or a scanned file

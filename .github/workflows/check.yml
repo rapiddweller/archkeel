@@ -285,7 +285,7 @@ jobs:
           done
 
   gate:
-    name: PR gate
+    name: ${{ github.event_name == 'workflow_dispatch' && 'Manual check' || 'PR gate' }}
     needs: [plan, build, static, tests, wheels]
     if: ${{ !cancelled() && needs.plan.outputs.run_draft_gate != 'true' }}
     runs-on: ubuntu-24.04
@@ -293,10 +293,12 @@ jobs:
     permissions:
       actions: read
       contents: read
+      pull-requests: read
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 2
           persist-credentials: false
 
       - name: Report job durations
@@ -312,6 +314,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 tools/ci_failure_collection.py >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check the language boundary
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: python3 tools/language_boundary.py
 
       # Fail closed on failure, cancel, missing plan flags, or any job skipped when the plan expected it to run.
       - name: Require all planned checks

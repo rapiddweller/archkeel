@@ -22,7 +22,7 @@ use archkeel_facts::data::entry_points::{
 use archkeel_facts::envelope::{Facts, Reply};
 use archkeel_facts::language::Language;
 use archkeel_facts::request::{Request, Resolver, RustSettings};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 pub(super) type Planning = RustPlan;
 
@@ -51,7 +51,6 @@ pub fn run_collection_command(
 pub(crate) struct Rust;
 
 impl Producer for Rust {
-    type Detection = BTreeMap<PathBuf, String>;
     type Prepared = RustInputs;
     const REGISTRATION: Registration = Registration {
         manifests: &["Cargo.toml"],
@@ -114,11 +113,12 @@ impl Producer for Rust {
     }
     fn detect(
         fs: &mut ProjectTree<'_>,
-        names: &mut Self::Detection,
+        state: &mut super::Detection,
         DetectionInput {
             base_dir, manifest, ..
         }: DetectionInput<'_>,
     ) -> Result<Option<DetectedProject>, Refusal> {
+        let names = &mut state.rust;
         let root_path = fs.root().path();
         let manifest_abs = root_path.join(manifest);
         let canon_manifest = manifest_abs
