@@ -85,7 +85,7 @@ Limits on contract declarations:
 
 | Rule kind | Need | python | dart | typescript | rust | java | kotlin | Decides doors | Windows | Other required fields | Optional fields |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `limit` | Limit one measured value of each selected file. | decided | decided | decided | decided | decided | decided | yes | — | `metric`, `unit`, `max`, `source` | `applications`, `effect` |
+| `limit` | Limit a metric per file or across a selection. | decided | decided | decided | decided | decided | decided | yes | — | `metric`, `unit`, `max`, `source` | `applications`, `effect` |
 | `forbidden_dependency` | Reject an import or an import chain across a selected boundary. | decided | without target symbol | without target symbol | compiler facts required | direct module imports only | refused | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source`, `target`, `include_type_checking` | `target_symbol`, `source_symbol_only`, `allowed_sources`, `source_match`, `target_match`, `target_kind`, `indirect`, `effect` |
 | `forbidden_construct` | Reject selected source constructs. | decided | refused | refused | refused | refused | refused | yes | `pair_dispatch`, `edges`, `symbols`, `modules`, `every_module` | `source`, `constructs` | `allowed_sources`, `exact_sources`, `allowed_type_ignores`, `selector`, `effect` |
 | `external_dependency_scope` | Restrict where an external dependency can be imported. | decided | decided | decided | compiler facts required | refused | refused | yes | `pair_dispatch`, `dynamic_import`, `edges`, `modules`, `every_module` | `dependency` | `allowed_sources`, `exact_sources`, `ecosystem`, `effect` |
@@ -136,6 +136,27 @@ generated paths in the selector. The core has no built-in exemptions.
 
 Any file over the budget fails the rule. A missing input or an empty selection gives UNKNOWN when
 the scan finds no violation. See [AD-1870](architecture/decisions/ad-1870-file-size-is-a-contract-rule.md).
+
+Set `unit` to `selection` to limit the sum across all selected files. The loader
+refuses `applications` with `selection`. An unreadable file or an empty selection
+gives UNKNOWN. A sum above `max` gives FAIL and names the largest files.
+
+For example, limit the production code that agents write in `src/jobs`:
+
+```json
+{
+  "id": "AGENT-JOB-SIZE",
+  "kind": "limit",
+  "metric": "physical_lines",
+  "unit": "selection",
+  "max": 2000,
+  "source": {"include": ["src/jobs/**/*.py"], "exclude": ["**/tests/**"]},
+  "rationale": "Limit the production code in jobs written by agents.",
+  "provenance": ["AGENTS.md"],
+  "decided_by": "architect",
+  "effect": "enforce"
+}
+```
 
 [AD-4](architecture/decisions/ad-04-module-length-alone-does-not-justify-a-split.md) governs the
 fix. Split source only at a real responsibility seam. Never split by line number or publish an

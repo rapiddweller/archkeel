@@ -6,6 +6,7 @@
 import json
 from pathlib import Path
 
+import pytest
 from core_support import HONEST, case_root
 from test_cli_core_only_scan import command
 
@@ -118,3 +119,79 @@ def test_complete_warning_without_hits_cannot_prove_conformity(release_core: Pat
         assert "SIZE-WARN" not in frame["rules"]
         warning = frame["engineering"]["SIZE-WARN"]
         assert warning["complete"] and warning["holds"] == [] and warning["sites"] == []
+
+
+@pytest.mark.parametrize(
+    ("case", "verdict"),
+    [
+        ("at_max", "PASS"),
+        ("above_max", "FAIL"),
+        ("unreadable", "UNKNOWN"),
+        ("partial_over_max", "UNKNOWN"),
+        ("unlisted_link", "UNKNOWN"),
+        ("listed_link", "FAIL"),
+        ("empty", "UNKNOWN"),
+        ("warn", None),
+        ("applications", None),
+    ],
+)
+def test_selection_limit(release_core: Path, case: str, verdict: str | None) -> None:
+    with case_root(HONEST) as root:
+        path = root / ".archkeel.json"
+        contract = json.loads(path.read_text())
+        rule = {
+            "id": "TOTAL",
+            "kind": "limit",
+            "metric": "physical_lines",
+            "unit": "selection",
+            "effect": "warn" if case == "warn" else "enforce",
+            "source": {"include": ["extra/**/*.css", "extra/a.css"], "exclude": ["**/tests/**"]},
+            "max": 3,
+            "rationale": "Limit the total physical lines.",
+            "provenance": ["README.md"],
+            "decided_by": "architect",
+        }
+        contract["rules"].append(rule)
+        (root / "extra/tests").mkdir(parents=True)
+        (root / "extra/tests/ignored.css").write_bytes(b"x\n" * 20)
+        path.write_text(json.dumps(contract))
+        if case != "empty":
+            (root / "extra/a.css").write_bytes(b"a\n")
+            above_max = {"above_max", "warn", "partial_over_max"}
+            (root / "extra/b.css").write_bytes(b"b\n" * (3 if case in above_max else 2))
+        if case in {"unreadable", "partial_over_max"}:
+            (root / "extra/bad.css").write_bytes(b"\xff")
+        if case == "unlisted_link":
+            (root / "extra/bad.css").symlink_to("missing.css")
+        if case == "listed_link":
+            (root / "extra/link.css").symlink_to("a.css")
+
+        if case == "applications":
+            for applications in ([{"scope": {"component": "a"}, "max": 2}], None):
+                rule["applications"] = applications
+                path.write_text(json.dumps(contract))
+                done = command(release_core, root, "--json")
+                document = json.loads(done.stdout)
+                assert document["outcome"] == "command_refused"
+                assert "applications requires unit file" in document["refusal"]["message"]
+            return
+        done = command(release_core, root, "--json")
+        document = json.loads(done.stdout)
+        assert document["outcome"] == "verdict", document.get("refusal")
+        frame = document["frame"]
+        if case == "warn":
+            assert "TOTAL" not in frame["rules"]
+            reading = frame["engineering"]["TOTAL"]["sites"][0]
+            assert reading["value"] == 4 and reading["max"] == 3
+            return
+        assert frame["rules"]["TOTAL"] == ["limit", verdict]
+        if verdict == "UNKNOWN":
+            cause = "extra/bad.css" if case != "empty" else "no files"
+            assert cause in str(frame["rule_holds"]["TOTAL"]).lower()
+        if case == "above_max":
+            [finding] = [row for row in frame["verification"]["findings"] if row["rule"] == "TOTAL"]
+            assert (finding["value"], finding["max"]) == (4, 3)
+            assert finding["largest_files"] == [["extra/b.css", 3], ["extra/a.css", 1]]
+            text = command(release_core, root, "--text").stdout
+            assert "4 physical lines · limit 3" in text
+            assert "extra/b.css" in text

@@ -41,17 +41,10 @@ closed_enum!(
     Unit {
         /// One repository file.
         File,
+        /// All files selected by the rule.
+        Selection,
     }
 );
-
-impl Metric {
-    /// Whether the metric has a reading for the unit. No wildcard arm: a new metric must decide.
-    fn allows(self, unit: Unit) -> bool {
-        match self {
-            Metric::PhysicalLines => matches!(unit, Unit::File),
-        }
-    }
-}
 
 /// An exact identity from the component contract or the measured module graph.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, JsonSchema)]
@@ -90,7 +83,7 @@ record!(
         max: u64,
         /// The paths to measure.
         source: FileSource,
-        /// Tighten the base ceiling for selected owners or modules.
+        /// Tighten the file ceiling for selected owners or modules. Forbidden for a selection.
         #[serde(skip_serializing_if = "Vec::is_empty")]
         #[schemars(length(min = 1))]
         applications: Vec<LocalLimit>,
@@ -154,14 +147,7 @@ fn word<T: serde::de::DeserializeOwned>(
 pub(crate) fn parse(raw: &Json, label: &str) -> Parsed<Limit> {
     let (item, head) = rule_record(raw, RuleKind::Limit, label)?;
     let metric: Metric = word(item, "metric", label, "physical_lines")?;
-    let unit: Unit = word(item, "unit", label, "file")?;
-    if !metric.allows(unit) {
-        return Err(invalid(format!(
-            "{label}.metric {} cannot count the unit {}",
-            crate::words::spelling(&metric),
-            crate::words::spelling(&unit)
-        )));
-    }
+    let unit: Unit = word(item, "unit", label, "file or selection")?;
     let max = positive(present(item, "max", label)?, &format!("{label}.max"))?;
     let name = format!("{label}.source");
     let source = fields(
@@ -184,6 +170,9 @@ pub(crate) fn parse(raw: &Json, label: &str) -> Parsed<Limit> {
                 "{name}: invalid repository path pattern {pattern:?}"
             )));
         }
+    }
+    if unit == Unit::Selection && crate::json::has(item, "applications") {
+        return Err(invalid(format!("{label}.applications requires unit file")));
     }
     Ok(Limit {
         applications: applications(crate::read::given(item, "applications"), label, max)?,
