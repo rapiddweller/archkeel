@@ -49,6 +49,7 @@ pub(super) mod shapes;
 mod sites;
 pub(super) mod standard;
 mod values;
+pub(in crate::survey) use found::Site;
 pub(crate) use found::{Found, Source};
 pub(crate) use sites::{site_records, Context};
 pub(super) use values::classify_aliases;
@@ -82,7 +83,6 @@ pub(crate) fn records<'m>(
         tests: pytest::ModuleTests::of(module, bound, pytest),
         code: pytest.map(|_| found::CodeBodies::default()),
         out: Vec::new(),
-        fields: Vec::new(),
         aliases: Vec::new(),
         sources: Vec::new(),
     };
@@ -91,7 +91,6 @@ pub(crate) fn records<'m>(
         mut out,
         code,
         sources,
-        fields,
         aliases,
         ..
     } = writer;
@@ -105,7 +104,6 @@ pub(crate) fn records<'m>(
         records: out,
         code,
         sources,
-        fields,
         aliases,
     }
 }
@@ -122,7 +120,6 @@ struct Writer<'m, 'b> {
     code: Option<found::CodeBodies>,
     out: Vec<Record<SymbolFact>>,
     sources: Vec<Source<'m>>,
-    fields: Vec<found::ClassFields<'m>>,
     aliases: Vec<found::Alias<'m>>,
 }
 
@@ -141,16 +138,8 @@ impl<'m> Writer<'m, '_> {
                     self.function(node);
                 }
                 Stmt::FunctionDef(node) if bound.repeated_callable(node.name.as_str()) => {
-                    let name = node.name.as_str();
                     self.written_function(node, None);
-                    let mut header = self.header(name, &module.name, None);
-                    header.unique = false;
-                    let data = archkeel_facts::data::ValueData::declared(header, None, None);
-                    self.out.push(self.scan.record(
-                        Def::Function(node),
-                        (&module.name, name),
-                        SymbolFact::Binding(data),
-                    ));
+                    self.repeated_function(node);
                 }
                 Stmt::FunctionDef(node) => self.written_function(node, None),
                 Stmt::ClassDef(node) if bound.sole(node.name.as_str(), start) => {
@@ -205,6 +194,25 @@ impl<'m> Writer<'m, '_> {
             }
         }
         Ok(())
+    }
+
+    /// The name has one binding, also when overloads declare it several times.
+    fn repeated_function(&mut self, node: &StmtFunctionDef) {
+        if !self
+            .bound
+            .binds_last(node.name.as_str(), node.range().start())
+        {
+            return;
+        }
+        let holder = &self.scan.module.name;
+        let mut header = self.header(node.name.as_str(), holder, None);
+        header.unique = false;
+        let data = archkeel_facts::data::ValueData::declared(header, None, None);
+        self.out.push(self.scan.record(
+            Def::Function(node),
+            (holder, node.name.as_str()),
+            SymbolFact::Binding(data),
+        ));
     }
 
     fn written_function(&mut self, node: &StmtFunctionDef, owner: Option<(&str, &str)>) {
@@ -308,13 +316,6 @@ impl<'m> Writer<'m, '_> {
                 .stores
                 .is_some_and(|stores| stores.closed_inventory(name))
             && members::closed(node, &attributes, methods.len(), self.postponed);
-        if !attributes.annotations.is_empty() {
-            self.fields.push(found::ClassFields {
-                owner: qualname.clone(),
-                hidden: bound.names(),
-                annotations: attributes.annotations,
-            });
-        }
         let parent = owner.map(|frame| (frame.qualname.as_str(), frame.id.as_str()));
         let header = self.header(name, holder, parent);
         let word = match class_kind {

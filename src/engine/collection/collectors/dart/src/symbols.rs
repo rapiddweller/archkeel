@@ -239,6 +239,7 @@ fn symbol(
                     },
                     kind,
                     reason: Some("Dart member inventory is incomplete".into()),
+                    listed: None,
                     schema_version: "1.0.0".into(),
                     status: InventoryStatus::Partial,
                 })

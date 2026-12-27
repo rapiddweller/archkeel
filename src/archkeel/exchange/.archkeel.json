@@ -20,7 +20,7 @@
       "id": "scan",
       "operations": [
         {"name": "exchange_scan", "binding": "archkeel.exchange.scan:exchange_scan"},
-        {"name": "use_discovery", "binding": "archkeel.exchange.scan:use_discovery"}
+        {"name": "discovery_reason", "binding": "archkeel.exchange.scan:discovery_reason"}
       ]
     },
     {
@@ -113,12 +113,99 @@
       ]
     },
     {"kind": "opaque", "name": "CoreBinaryNotFound", "binding": "archkeel.exchange.core_binary:CoreBinaryNotFound"},
-    {"kind": "opaque", "name": "CoreError", "binding": "archkeel.exchange.core_json:CoreError"},
-    {"kind": "opaque", "name": "CoreFrame", "binding": "archkeel.exchange.core_frame:CoreFrame"},
+    {
+      "kind": "record",
+      "name": "Component",
+      "binding": "archkeel.exchange.core_topology:Component",
+      "fields": [
+        {"name": "id", "type": "text"},
+        {"name": "name", "type": "text"},
+        {"name": "parent", "type": {"optional": "text"}},
+        {"name": "exact_modules", "type": {"list": "text"}},
+        {"name": "planned", "type": "bool"},
+        {"name": "layer", "type": {"optional": "text"}},
+        {"name": "public", "type": {"list": "text"}},
+        {"name": "responsibilities", "type": {"list": "text"}},
+        {"name": "forbidden_responsibilities", "type": {"list": "text"}},
+        {"name": "planned_public", "type": {"list": "text"}},
+        {"name": "part", "type": {"optional": "text"}}
+      ]
+    },
+    {"kind": "opaque", "name": "CoreError", "binding": "archkeel.exchange.core_json:CoreError", "methods": [{"name": "gap"}]},
+    {
+      "kind": "record",
+      "name": "CoreFrame",
+      "binding": "archkeel.exchange.core_frame:CoreFrame",
+      "fields": [
+        {"name": "document", "type": "JsonObject"},
+        {"name": "engine", "type": "text"},
+        {"name": "status", "type": "Status"},
+        {"name": "scope", "type": "text"},
+        {"name": "rules", "type": {"map": ["text", "RuleVerdict"]}},
+        {"name": "violations", "type": {"map": ["text", "integer"]}},
+        {"name": "explained", "type": {"map": ["text", "text"]}},
+        {"name": "beyond", "type": {"map": ["text", "text"]}},
+        {"name": "gaps", "type": {"list": "Gap"}},
+        {"name": "missing", "type": {"list": "text"}},
+        {"name": "derived", "type": {"optional": "text"}},
+        {"name": "details", "type": {"map": ["text", {"list": "ViolationDetail"}]}},
+        {"name": "locations", "type": {"map": ["text", "Location"]}},
+        {"name": "unknown_kinds", "type": {"map": ["text", "UnknownKind"]}},
+        {"name": "collection_gaps", "type": {"list": "CollectionGap"}},
+        {"name": "topology", "type": {"optional": "Topology"}},
+        {"name": "explain", "type": {"optional": "Explain"}},
+        {"name": "measures", "type": {"optional": {"map": ["text", "integer"]}}},
+        {"name": "measures_state", "type": {"optional": "text"}},
+        {"name": "premise", "type": {"optional": "text"}},
+        {"name": "excluded_sources", "type": {"list": "text"}},
+        {"name": "trojan_horses", "type": {"list": "TrojanHorseRow"}},
+        {"name": "premises", "type": "Premises"},
+        {"name": "windows", "type": {"map": ["text", {"list": "Window"}]}},
+        {"name": "window_findings", "type": {"map": ["text", {"list": "Window"}]}},
+        {"name": "window_links", "type": {"map": ["text", {"list": "text"}]}},
+        {"name": "window_open", "type": {"map": ["text", "integer"]}},
+        {"name": "pattern_counts", "type": {"map": ["text", {"map": ["text", {"tuple": ["integer", "integer"]}]}]}}
+      ],
+      "methods": [{"name": "code_digest"}]
+    },
     {"kind": "opaque", "name": "CoreRefused", "binding": "archkeel.exchange.core_json:CoreRefused"},
     {"kind": "opaque", "name": "EditInput", "binding": "archkeel.exchange.core_edit_schema:EditInput"},
+    {
+      "kind": "record",
+      "name": "EditResult",
+      "binding": "archkeel.exchange.core_contract:EditResult",
+      "fields": [
+        {"name": "outcome", "type": "Outcome"},
+        {"name": "cause", "type": {"optional": "Cause"}},
+        {"name": "revision", "type": {"optional": "text"}},
+        {"name": "files", "type": {"list": "text"}},
+        {"name": "message", "type": {"optional": "text"}}
+      ],
+      "methods": [{"name": "as_json"}, {"name": "exit_code"}, {"name": "applied"}]
+    },
     {"kind": "opaque", "name": "EditTooLarge", "binding": "archkeel.exchange.core_contract:EditTooLarge"},
-    {"kind": "opaque", "name": "Gap", "binding": "archkeel.exchange.core_json:Gap"},
+    {
+      "kind": "record",
+      "name": "Gap",
+      "binding": "archkeel.exchange.core_json:Gap",
+      "fields": [
+        {"name": "kind", "type": "GapKind"},
+        {"name": "subject", "type": "text"},
+        {"name": "reason", "type": "text"},
+        {"name": "action", "type": {"optional": "GapAction"}},
+        {"name": "part", "type": {"optional": "text"}}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "LayerOrder",
+      "binding": "archkeel.exchange.core_topology:LayerOrder",
+      "fields": [
+        {"name": "rule", "type": "text"},
+        {"name": "layers", "type": {"list": "text"}},
+        {"name": "part", "type": {"optional": "text"}}
+      ]
+    },
     {
       "kind": "enumeration",
       "name": "GapAction",
@@ -191,7 +278,31 @@
       "fields": [{"name": "path", "type": "text"}, {"name": "line", "type": "integer"}]
     },
     {"kind": "opaque", "name": "NoSingleProject", "binding": "archkeel.exchange.core_json:NoSingleProject"},
-    {"kind": "opaque", "name": "ProjectRoot", "binding": "archkeel.exchange.core_binding:ProjectRoot"},
+    {
+      "kind": "record",
+      "name": "Premises",
+      "binding": "archkeel.exchange.core_trojan_horses:Premises",
+      "fields": [
+        {"name": "rules", "type": {"map": ["text", {"list": {"tuple": ["text", "text"]}}]}},
+        {"name": "assuming", "type": {"optional": "text"}},
+        {"name": "fails", "type": {"map": ["text", {"list": "text"}]}},
+        {"name": "notes", "type": {"list": {"tuple": ["text", "text"]}}},
+        {"name": "approvals", "type": {"map": ["text", {"list": "WindowDecision"}]}}
+      ],
+      "methods": [{"name": "approved"}, {"name": "other_subjects"}]
+    },
+    {
+      "kind": "record",
+      "name": "ProjectRoot",
+      "binding": "archkeel.exchange.core_binding:ProjectRoot",
+      "fields": [
+        {"name": "path", "type": "Path"},
+        {"name": "mode", "type": "RootMode"},
+        {"name": "config", "type": "text"},
+        {"name": "given_root", "type": {"optional": "Path"}}
+      ],
+      "methods": [{"name": "as_json"}, {"name": "of"}, {"name": "scanned_header"}, {"name": "top"}, {"name": "discover"}]
+    },
     {
       "kind": "enumeration",
       "name": "RefusalKind",
@@ -209,19 +320,53 @@
       ]
     },
     {"kind": "opaque", "name": "RequestMismatch", "binding": "archkeel.exchange.core_json:RequestMismatch"},
-    {"kind": "opaque", "name": "RevisionUnavailable", "binding": "archkeel.exchange.core_contract:RevisionUnavailable"},
+    {
+      "kind": "record",
+      "name": "Require",
+      "binding": "archkeel.exchange.core_topology:Require",
+      "fields": [
+        {"name": "source", "type": "text"},
+        {"name": "target", "type": "text"},
+        {"name": "imports", "type": "integer"},
+        {"name": "rationale", "type": "text"},
+        {"name": "through", "type": {"list": "text"}}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "RuleVerdict",
+      "binding": "archkeel.exchange.core_frame:RuleVerdict",
+      "fields": [
+        {"name": "kind", "type": "text"},
+        {"name": "status", "type": "Status"}
+      ]
+    },
+    {"kind": "opaque", "name": "RevisionUnavailable", "binding": "archkeel.exchange.core_contract:RevisionUnavailable", "methods": [{"name": "issues"}]},
     {
       "kind": "enumeration",
       "name": "RootMode",
       "binding": "archkeel.exchange.core_binding:RootMode",
       "values": ["EXPLICIT", "CONFIG", "WORK_TREE", "CURRENT"]
     },
-    {"kind": "opaque", "name": "ScanOptions", "binding": "archkeel.exchange.scan:ScanOptions"},
+    {
+      "kind": "record",
+      "name": "ScanOptions",
+      "binding": "archkeel.exchange.scan:ScanOptions",
+      "fields": [
+        {"name": "config_given", "type": "bool"},
+        {"name": "topology", "type": "bool"},
+        {"name": "explorer", "type": "bool"},
+        {"name": "timings", "type": "bool"},
+        {"name": "system", "type": "bool"},
+        {"name": "discovery", "type": "bool"}
+      ]
+    },
     {
       "kind": "enumeration",
       "name": "Status",
       "binding": "archkeel.exchange.core_frame:Status",
-      "values": ["PASS", "CONDITIONAL_PASS", "FAIL", "UNKNOWN"]
+      "values": ["PASS", "CONDITIONAL_PASS", "FAIL", "UNKNOWN"],
+      "methods": [{"name": "word"}]
     },
     {
       "kind": "record",
@@ -256,7 +401,69 @@
         {"name": "truncated", "type": "bool"}
       ]
     },
-    {"kind": "opaque", "name": "Topology", "binding": "archkeel.exchange.core_topology:Topology"},
+    {
+      "kind": "record",
+      "name": "Topology",
+      "binding": "archkeel.exchange.core_topology:Topology",
+      "fields": [
+        {"name": "complete", "type": "bool"},
+        {"name": "truncated", "type": "bool"},
+        {"name": "gaps", "type": {"list": "text"}},
+        {"name": "total", "type": {"map": ["text", "integer"]}},
+        {"name": "components", "type": {"list": "Component"}},
+        {"name": "modules", "type": {"list": "Module"}},
+        {"name": "edges", "type": {"list": "Edge"}},
+        {"name": "component_edges", "type": {"list": "Edge"}},
+        {"name": "requires", "type": {"list": "Require"}},
+        {"name": "layers", "type": {"list": "LayerOrder"}},
+        {"name": "target_holds", "type": {"optional": "TargetHolds"}}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "ViolationDetail",
+      "binding": "archkeel.exchange.core_evidence:ViolationDetail",
+      "fields": [
+        {"name": "source", "type": "text"},
+        {"name": "target", "type": {"optional": "text"}},
+        {"name": "cause", "type": "text"},
+        {"name": "evidence", "type": {"list": "text"}},
+        {"name": "members", "type": {"optional": {"list": "text"}}},
+        {"name": "path", "type": {"optional": {"list": "PathStep"}}},
+        {"name": "possible", "type": "bool"},
+        {"name": "value", "type": {"optional": "integer"}},
+        {"name": "published", "type": {"optional": "JsonObject"}}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "Window",
+      "binding": "archkeel.exchange.core_evidence:Window",
+      "fields": [
+        {"name": "id", "type": "text"},
+        {"name": "cause", "type": "text"},
+        {"name": "action", "type": "text"},
+        {"name": "evidence", "type": {"list": "text"}},
+        {"name": "file", "type": {"optional": "text"}},
+        {"name": "line", "type": {"optional": "integer"}},
+        {"name": "approval", "type": {"optional": "WindowDecision"}},
+        {"name": "read_path", "type": {"optional": "text"}},
+        {"name": "diagnosis", "type": {"optional": "text"}}
+      ],
+      "methods": [{"name": "is_open"}]
+    },
+    {
+      "kind": "record",
+      "name": "WindowDecision",
+      "binding": "archkeel.exchange.core_evidence:WindowDecision",
+      "fields": [
+        {"name": "premise_id", "type": "text"},
+        {"name": "decided_by", "type": "DecisionRole"},
+        {"name": "authored_by", "type": "DecisionRole"},
+        {"name": "approved_by", "type": "text"},
+        {"name": "pattern_id", "type": {"optional": "text"}}
+      ]
+    },
     {
       "kind": "enumeration",
       "name": "StoreLayer",
@@ -272,7 +479,17 @@
         {"name": "phase", "type": "text"},
         {"name": "seconds", "type": "number"}
       ]
-    }
+    },
+    {"kind": "opaque", "name": "Explain", "binding": "archkeel.exchange.core_explain:Explain"},
+    {"kind": "opaque", "name": "Outcome", "binding": "archkeel.exchange.core_contract:Outcome"},
+    {"kind": "external", "name": "Path", "reference": "pathlib:Path"},
+    {"kind": "opaque", "name": "TrojanHorseRow", "binding": "archkeel.exchange.core_trojan_horses:TrojanHorseRow"},
+    {"kind": "opaque", "name": "DecisionRole", "binding": "archkeel.exchange.core_evidence:DecisionRole"},
+    {"kind": "opaque", "name": "Edge", "binding": "archkeel.exchange.core_topology:Edge"},
+    {"kind": "opaque", "name": "Module", "binding": "archkeel.exchange.core_topology:Module"},
+    {"kind": "opaque", "name": "PathStep", "binding": "archkeel.exchange.core_evidence:PathStep"},
+    {"kind": "opaque", "name": "UnknownKind", "binding": "archkeel.exchange.core_frame:UnknownKind"},
+    {"kind": "alias", "name": "JsonObject", "binding": "archkeel.exchange.core_json:JsonObject"}
   ],
   "constants": [
     {"name": "AUTHORIZATION", "type": "text", "binding": "archkeel.exchange.core_contract:AUTHORIZATION"},

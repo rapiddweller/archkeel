@@ -45,14 +45,16 @@ def test_every_plant_has_a_pinned_row() -> None:
         ("int", "str", "FAIL"),
         ("'int'", "int", "UNKNOWN"),
         ("UnknownType", "UnknownType", "UNKNOWN"),
+        ("UnknownType", None, "PASS"),
+        ("ClassVar[UnknownType]", None, "UNKNOWN"),
         ("ClassVar[int]", "int", "UNKNOWN"),
     ],
 )
 def test_annotation_only_attributes_keep_unproved_types_unknown(
-    release_core: Path, tmp_path: Path, annotation: str, target: str, expected: str
+    release_core: Path, tmp_path: Path, annotation: str, target: str | None, expected: str
 ) -> None:
     source = f"from __future__ import annotations\nclass A:\n    x: {annotation}\n"
-    want = Want("attribute", "A.x", {"annotation": target})
+    want = Want("attribute", "A.x", {"annotation": target} if target else {})
     done = command(release_core, project(tmp_path / "p", pl(source, [C, want], "DIFF")), "--json")
     result = json.loads(done.stdout)
     assert result["frame"]["rules"][uml_row(result["frame"])] == ["uml_target", expected], result

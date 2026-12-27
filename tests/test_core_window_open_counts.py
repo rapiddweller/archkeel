@@ -6,7 +6,7 @@ import pytest
 
 from archkeel.delivery.core_exit import rule_views
 from archkeel.exchange.core_evidence import CoreError, Window, read_open_counts
-from archkeel.exchange.core_frame import CoreFrame, Status, _RuleVerdict
+from archkeel.exchange.core_frame import CoreFrame, RuleVerdict, Status
 
 
 def _window(key: str) -> Window:
@@ -29,7 +29,7 @@ def test_a_rule_with_links_and_owned_windows_shows_the_published_count() -> None
         "core",
         Status.UNKNOWN,
         "complete",
-        {"R": _RuleVerdict("windows_accepted", Status.UNKNOWN)},
+        {"R": RuleVerdict("windows_accepted", Status.UNKNOWN)},
         {},
         {"R": "open"},
         {},

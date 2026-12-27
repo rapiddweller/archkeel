@@ -8,7 +8,7 @@ from __future__ import annotations
 import asyncio
 import json
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import ExitStack
 from functools import partial
 from pathlib import Path
@@ -47,6 +47,10 @@ if TYPE_CHECKING:
     class _NamedTool(Protocol):
         @property
         def name(self) -> str: ...
+
+    class _ToolCall(Protocol):
+        @property
+        def message(self) -> _NamedTool: ...
 
     Request = TypeVar("Request", bound=_NamedTool)
 
@@ -433,7 +437,8 @@ def main(
 
         async def session_info(expected_root: str = "") -> Row:
             """Check the worktree and capabilities. Wait for scan_state=ready for snapshot tools."""
-            names = [tool.name for tool in await server.list_tools()]
+            tools: Sequence[_NamedTool] = await server.list_tools()
+            names = [tool.name for tool in tools]
             return await asyncio.to_thread(
                 session_diagnostics,
                 active,
@@ -458,15 +463,18 @@ def main(
                 params = ctx.session.client_params if ctx is not None else None
                 nonlocal connection
                 if connection is None and params is not None:
-                    client = " ".join(params.client_info.name.split())[:64] or "MCP client"
+                    peer: _NamedTool = params.client_info
+                    client = " ".join(peer.name.split())[:64] or "MCP client"
                     connection = lease.enter_context(Connection(root, client).lease())
                 return await call_next(context)
 
             async def on_call_tool(
                 self, context: MiddlewareContext[Request], call_next: CallNext[Request, Result]
             ) -> Result:
-                if active is not None and context.message.name != session_info.__name__:
-                    if reason := await asyncio.to_thread(blocked, active, context.message.name):
+                call: _ToolCall = context
+                tool = call.message.name
+                if active is not None and tool != session_info.__name__:
+                    if reason := await asyncio.to_thread(blocked, active, tool):
                         from fastmcp.exceptions import ToolError
 
                         raise ToolError(reason)

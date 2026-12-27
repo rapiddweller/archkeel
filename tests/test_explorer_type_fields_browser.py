@@ -12,7 +12,7 @@ import pytest
 from explorer_support import browser
 from studio_dataset import READY, _new_studio_store
 
-from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.http.server import StudioServer
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
 
@@ -46,7 +46,7 @@ def _type_page(tmp_path: Path, native_schema: str, name: str, **shape: object) -
                 ),
             ),
         )
-    with _ExplorerServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
+    with StudioServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
         try:
             with browser(tmp_path / "profile") as page:

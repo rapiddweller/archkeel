@@ -47,6 +47,8 @@ Status: approved by the owner on 25 December 2026. It applies to all contract mo
 - Each other counter-example is a known limit. Document it once in [known limits](../../known-limits.md).
   Do not build a check for it.
 - Loader forms that the collectors already recognize keep their verdicts.
+- A written Python call that can reach the forbidden module without a written import gives UNKNOWN,
+  never FAIL ([AD-4522](ad-4522-hold-python-module-dependencies-for-open-call-names.md)).
 - `WINDOWS-ACCEPTED` covers the runtime forms that a collector recognizes. It does not state that no
   other form exists.
 

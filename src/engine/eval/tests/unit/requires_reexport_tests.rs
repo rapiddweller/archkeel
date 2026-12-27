@@ -104,6 +104,7 @@ fn class_with_methods(
         definition_ids,
         kind,
         reason: None,
+        listed: None,
         schema_version: "1.0.0".to_owned(),
         status: InventoryStatus::Complete,
     };

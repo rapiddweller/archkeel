@@ -18,7 +18,7 @@ from explorer_support import browser
 from studio_dataset import READY
 from test_explorer_verification_view_browser import _clean_project, _explore_scan
 
-from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.http.server import StudioServer
 from archkeel.explorer.snapshot.runs import KEPT, attach_rescan
 
 
@@ -58,7 +58,7 @@ def test_studio_marks_an_older_snapshot_as_identity_unknown_and_never_current(
 ) -> None:
     with _explore_scan(release_core, tmp_path / "cache", _clean_project(tmp_path / "p")) as scan:
         _without_identity(scan.snapshot, old_name)
-        server = _ExplorerServer(scan.snapshot, scan.root, 0, fingerprint=scan.fingerprint)
+        server = StudioServer(scan.snapshot, scan.root, 0, fingerprint=scan.fingerprint)
         with server, ThreadPoolExecutor() as pool, browser(tmp_path / "profile") as page:
             running = pool.submit(server.serve_forever)
             try:

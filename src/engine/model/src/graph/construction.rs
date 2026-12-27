@@ -175,6 +175,7 @@ impl Graph {
             builtins,
             constructs,
             symbols: None,
+            open_calls: super::open_calls::OpenCalls::of(facts),
             written_doors,
             joined_platform_coverage: Vec::new(),
             configuration_imports,

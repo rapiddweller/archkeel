@@ -46,24 +46,37 @@
         "process.installed_version",
         "process.locate_core",
         "process.pip_install_command",
-        "scan.use_discovery"
+        "scan.discovery_reason"
       ],
-      "types": ["CoreError", "CoreRefused", "EditInput", "ProjectRoot", "RevisionUnavailable", "ScanOptions"],
-      "constants": ["AUTHORIZATION", "INITIAL_REVISION", "INSTALL_COMMAND", "OUTCOME_TABLE"]
+      "types": ["CoreError", "CoreRefused", "EditInput", "ScanOptions"],
+      "constants": ["AUTHORIZATION", "INITIAL_REVISION", "INSTALL_COMMAND", "OUTCOME_TABLE"],
+      "uses": [
+        {"type": "EditResult", "members": ["applied", "as_json", "revision"]},
+        {"type": "ProjectRoot", "members": ["config", "of", "path"]},
+        {"type": "RevisionUnavailable", "members": ["issues"]}
+      ]
     },
     {
       "component": "shell-publish",
       "rationale": "Prepare the requested snapshot with the shared publisher; architect approved shell components, December 2026. Show the store timings of the bound root in session_info (AD-4467).",
       "decided_by": "agent",
       "through": ["prepare.check_store_identity", "prepare.prepare_live", "prepare.prepare_target", "prepare.scan_timings"],
-      "types": ["CurrentStore", "TargetRefused"]
+      "uses": [
+        {"type": "CurrentStore", "members": ["checked_at", "identity"]},
+        {"type": "TargetRefused", "members": ["issues"]}
+      ]
     },
     {
       "component": "shell-query",
       "rationale": "Serve pages from the selected session and track connection activity; architect approved shell components, December 2026.",
       "decided_by": "agent",
       "through": ["pages.query"],
-      "types": ["Connection", "Generation", "ProjectionCache", "SnapshotSession"]
+      "types": ["ProjectionCache"],
+      "uses": [
+        {"type": "Connection", "members": ["applied", "lease"]},
+        {"type": "Generation", "members": ["cache", "maps", "path"]},
+        {"type": "SnapshotSession", "members": ["__init__", "can_rescan", "current", "start", "started"]}
+      ]
     },
     {
       "component": "shell-records",

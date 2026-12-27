@@ -273,13 +273,13 @@ def test_startup_checks_identity_once_and_preserves_rust_file_digests(
     captured_confirm: list[Callable[[], None] | None] = []
     captured_snapshot: list[Path] = []
 
-    def stop_immediately(server: core_explorer_http._ExplorerServer) -> None:
+    def stop_immediately(server: core_explorer_http.StudioServer) -> None:
         captured_confirm.append(server.state.confirm)
         captured_snapshot.append(server.snapshot)
 
     monkeypatch.setattr(current_store, "_call_check_identity", spy_check)
     monkeypatch.setattr(locations, "source_path", spy_source_path)
-    monkeypatch.setattr(core_explorer_http._ExplorerServer, "serve_forever", stop_immediately)
+    monkeypatch.setattr(core_explorer_http.StudioServer, "serve_forever", stop_immediately)
 
     code = core_explorer.launch(
         Options(port=0, no_open=True),
@@ -348,7 +348,7 @@ def test_query_freshness_reuses_fingerprint_digests_without_same_input_disk_read
         assert same_input_calls == 0
 
         with (
-            core_explorer_http._ExplorerServer(path, root, 0, fingerprint=probe) as server,
+            core_explorer_http.StudioServer(path, root, 0, fingerprint=probe) as server,
             ThreadPoolExecutor(1) as pool,
         ):
             running = pool.submit(server.serve_forever)

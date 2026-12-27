@@ -213,7 +213,7 @@ def test_concurrent_set_layout_and_rescan_serialize_without_race(
         target = assets / filename
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text("", encoding="utf-8")
-    server = core_explorer_http._ExplorerServer(
+    server = core_explorer_http.StudioServer(
         snap, root, 0, fingerprint=fp, core=lambda: release_core, assets_dir=assets
     )
     rescan_calls = 0

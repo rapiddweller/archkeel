@@ -1,6 +1,6 @@
 # AD-4141 A held site keeps its diagnosis
 
-**Status.** Accepted. Part of #2612.
+**Status.** Accepted. Part of #2612. [AD-4522](ad-4522-hold-python-module-dependencies-for-open-call-names.md) removes the class projection hold for Python.
 
 **Reason.** One written site can hold two access rows. An example is
 `ImportResolution.EXTERNAL`: the collector resolves the class reference, but it

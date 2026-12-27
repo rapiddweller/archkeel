@@ -64,7 +64,7 @@ def test_story_routes_require_local_origin_for_creation(tmp_path: Path, monkeypa
     monkeypatch.setattr(core_explorer_http, "list_stories", lambda root, db: [result])
     monkeypatch.setattr(core_explorer_http, "read_story", lambda root, db, key: result)
     with (
-        core_explorer_http._ExplorerServer(tmp_path / "db", tmp_path, 0, confirm) as server,
+        core_explorer_http.StudioServer(tmp_path / "db", tmp_path, 0, confirm) as server,
         ThreadPoolExecutor() as pool,
     ):
         running = pool.submit(server.serve_forever)

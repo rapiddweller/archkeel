@@ -20,11 +20,11 @@ from archkeel.exchange import scan as scan_request
 from archkeel.cli.commands import Command
 from archkeel.cli.core_arguments import Options, OutputMode
 from archkeel.exchange.core_binding import ProjectRoot
-from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.http.server import StudioServer
 root, binary, mode = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
 project = ProjectRoot.of(root, None)
 original = core_explorer._launch_snapshot
-_ExplorerServer.serve_forever = lambda self: None
+StudioServer.serve_forever = lambda self: None
 def pause(options, output, project, binary, identity, path, rescan, reasons):
     print('READY ' + str(path), flush=True)
     assert sys.stdin.readline().strip() == 'continue'

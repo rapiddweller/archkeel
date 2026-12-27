@@ -6,10 +6,9 @@
 It cannot establish which objects a caller supplies or how Python changes
 them at runtime. A verdict must state the assumptions behind that evidence.
 
-**Decision.** Treat written annotations as type contracts. For example,
-`src/native/python/src/survey/declared/member_scope.rs:397` records the
-parameter annotation. `src/native/python/src/survey/declared/member_sites.rs:253`
-reads it to identify a receiver without checking every caller. ArchKeel
+**Decision.** Treat written annotations as type contracts. A call
+through an annotated parameter reaches the declared type, and no check reads
+every caller. ArchKeel
 does not verify the flow of values into annotated names or containers.
 The collector still needs evidence for the annotation's meaning.
 
@@ -30,6 +29,11 @@ A possible alias can invalidate evidence but cannot prove identity.
 results or implicit operator dispatch. Some checks catch specific forms.
 An undetected modification can invalidate a verdict. Do not infer runtime
 integrity from the absence of a hold.
+
+**Amendment, December 2026 (AD-4112).** The member check of `complete_requires` does not use this
+withholding. The type checker names the class of the value, and the grant decides. A write such as
+`Mapping.get = other` therefore does not change the result of a member read. The other checks
+withhold the proof as before.
 
 For project objects, apply the integrity assumption only within the scope
 of an approved group or premise (#2718). Otherwise, the project rules

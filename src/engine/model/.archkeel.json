@@ -265,7 +265,18 @@
       "uses": [
         {
           "type": "SymbolEdge",
-          "members": ["reason", "kind", "source", "target", "resolution", "evidence", "fact_id"]
+          "members": [
+            "reason",
+            "kind",
+            "source",
+            "target",
+            "candidates",
+            "exhaustive",
+            "open_member",
+            "resolution",
+            "evidence",
+            "fact_id"
+          ]
         },
         {
           "type": "SymbolEntity",
@@ -306,7 +317,7 @@
         },
         {
           "type": "Symbols",
-          "members": ["get", "edges", "ancestors", "check_member_inventory", "definitions", "entities", "bases_complete"]
+          "members": ["get", "edges", "ancestors", "check_member_inventory", "definitions", "entities", "bases_complete", "unlisted_classes"]
         },
         {
           "type": "UmlFacts",
@@ -831,6 +842,17 @@
       ]
     },
     {
+      "kind": "record",
+      "name": "OpenCall",
+      "binding": "native.archkeel_model:OpenCall",
+      "fields": [
+        {"name": "name", "type": "text"},
+        {"name": "evidence", "type": "text"},
+        {"name": "file", "type": "text"},
+        {"name": "line", "type": "integer"}
+      ]
+    },
+    {
       "kind": "opaque",
       "name": "Cycle",
       "binding": "native.archkeel_model:Cycle",
@@ -1070,6 +1092,12 @@
         },
         {
           "name": "declaration_visibility"
+        },
+        {
+          "name": "has_open_calls"
+        },
+        {
+          "name": "open_calls"
         },
         {
           "name": "edges"
@@ -2626,6 +2654,9 @@
         },
         {
           "name": "bases_complete"
+        },
+        {
+          "name": "unlisted_classes"
         }
       ]
     },
@@ -3256,6 +3287,20 @@
           "type": {
             "optional": "text"
           }
+        },
+        {
+          "name": "candidates",
+          "type": {
+            "list": "text"
+          }
+        },
+        {
+          "name": "exhaustive",
+          "type": "bool"
+        },
+        {
+          "name": "open_member",
+          "type": {"optional": "text"}
         },
         {
           "name": "resolution",

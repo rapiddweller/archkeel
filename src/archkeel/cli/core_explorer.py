@@ -142,7 +142,7 @@ def _launch_snapshot(
     ):
         if not options.target:
             code_index = open_code_tools(project, binary, options.system, None, later)
-            server.state.callers = code_index.callers
+            server.answer_callers(code_index.callers)
         if path is not None and prepared is not None:
             with open_snapshot(path, snapshot):
                 attach_rescan(
@@ -157,10 +157,10 @@ def _launch_snapshot(
         _announce(options, mode, project, url, path, code, reused=False)
         if path is None:
 
-            def initialize(initial: ExitStack) -> None:
-                current, identity = prepare(initial, server.state, False)
+            def initialize(initial: ExitStack, startup: SnapshotSession) -> None:
+                current, identity = prepare(initial, startup, False)
                 with open_snapshot(current, identity):
-                    server.state.snapshot = current
+                    server.publish(current)
                     attach_rescan(
                         server,
                         lambda stack: prepare(stack, None, False),
@@ -170,7 +170,7 @@ def _launch_snapshot(
                     )
                 published(current, identity)
 
-            server.state.start(later, initialize, lambda message: print(message, file=sys.stderr))
+            server.start(later, initialize, lambda message: print(message, file=sys.stderr))
         # The default action ends this process at once and leaves a running scan behind.
         with suppress(ValueError):  # A test can serve outside the main thread.
             signal.signal(signal.SIGTERM, _interrupt)
@@ -181,7 +181,7 @@ def _launch_snapshot(
         finally:
             if marker is not None:
                 forget(marker)
-    if path is None and server.state.unavailable():
+    if path is None and server.unavailable():
         return exit_for(Outcome.COMMAND_REFUSED, None)
     return code
 

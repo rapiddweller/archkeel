@@ -11,7 +11,7 @@ from explorer_support import browser
 from studio_dataset import READY
 from test_explorer_review_query import make_repo, provider_ops, req, resolve_core_bin, scan_repo
 
-from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.http.server import StudioServer
 from archkeel.explorer.query.dispatch import query
 
 
@@ -29,7 +29,7 @@ def test_interface_operation_opens_evidenced_source(tmp_path: Path, monkeypatch,
     snap, fingerprint = scan_repo(root, tmp_path / "cache", core, monkeypatch)
     assets = Path(__file__).resolve().parents[1] / "src/archkeel/cli/assets"
     with (
-        _ExplorerServer(
+        StudioServer(
             snap, root, 0, fingerprint=fingerprint, core=lambda: core, assets_dir=assets
         ) as server,
         ThreadPoolExecutor() as pool,

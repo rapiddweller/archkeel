@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use archkeel_contract::{EntityKind, ResolutionKind};
 
 use super::{Edge, Entity, Symbols};
+use crate::symbol_inventory::Inventory;
 
 /// The collector's base evidence for one class.
 #[derive(Debug)]
@@ -88,6 +89,18 @@ impl Symbols {
         Ok(())
     }
 
+    /// The classes without a stated list of their attributes or of their methods.
+    pub fn unlisted_classes(&self) -> impl Iterator<Item = &str> {
+        let rows = self.inventories.iter();
+        let stated = |found: &[Inventory], kind| {
+            let mut rows = found.iter().filter(|row| row.kinds.contains(&kind));
+            rows.any(|row| row.listed.is_some())
+        };
+        let both = [EntityKind::Attribute, EntityKind::Method];
+        rows.filter(move |(_, found)| !both.into_iter().all(|kind| stated(found, kind)))
+            .map(|(class, _)| class.as_str())
+    }
+
     /// Merge part symbol tables while rebinding cross-part `ref:<name>` edges to defined entities.
     pub(crate) fn join(parts: Vec<Self>) -> Self {
         if parts.len() <= 1 {
@@ -156,7 +169,8 @@ fn rebind_cross_part_refs(
 ) -> HashMap<String, Option<String>> {
     let mut defined_by_name: HashMap<String, Vec<String>> = HashMap::new();
     for entity in &joined.entities {
-        if entity.defined {
+        // A member that only the type checker lists has an owner, but no definition.
+        if entity.defined || entity.parent.is_some() {
             defined_by_name
                 .entry(entity.name.clone())
                 .or_default()
@@ -191,6 +205,16 @@ fn remap_edge(edge: &mut Edge, remapped: &HashMap<String, Option<String>>) {
             Some(Some(new_target)) => edge.target = Some(new_target.clone()),
             Some(None) => {
                 edge.target = None;
+                edge.resolution = ResolutionKind::Partial;
+            }
+            None => {}
+        }
+    }
+    for candidate in &mut edge.candidates {
+        match remapped.get(candidate) {
+            Some(Some(found)) => candidate.clone_from(found),
+            Some(None) => {
+                edge.exhaustive = false;
                 edge.resolution = ResolutionKind::Partial;
             }
             None => {}

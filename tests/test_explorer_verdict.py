@@ -24,7 +24,7 @@ from test_explorer_identity import _store
 
 from archkeel.cli import core_explorer, core_only, main
 from archkeel.cli.core_arguments import OutputMode, parse
-from archkeel.exchange.scan import use_discovery
+from archkeel.exchange.scan import discovery_reason
 from archkeel.explorer.http import server as core_explorer_http
 from archkeel.explorer.publish import prepare as publisher
 from archkeel.explorer.publish.current_store import check_store_identity
@@ -93,7 +93,7 @@ def _scan(core: Path, cache: Path, files: dict[str, str]) -> Iterator[Scan]:
         core_only._explore(options, OutputMode.TEXT)
         _, _, project, binary, scan = launched[0]
         path, _ = publisher._prepare_snapshot(
-            project, binary, observed=use_discovery(project, scan)
+            project, binary, observed=discovery_reason(project, scan) is not None
         )
 
         def probe() -> SnapshotIdentity | None:
@@ -352,7 +352,7 @@ def test_repository_text_is_marked_untrusted_and_cut(
     assert registered["findings"]()["rationales"] == findings["rationales"]
     assert registered["unknowns"](kind="scope")["items"] == unknowns["items"]
 
-    with core_explorer_http._ExplorerServer(scan.snapshot, tmp_path, 0) as server:
+    with core_explorer_http.StudioServer(scan.snapshot, tmp_path, 0) as server:
         with ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
             try:
@@ -473,7 +473,7 @@ def _view(core: Path, cache: Path, root: Path) -> Scan:
         core_only._explore(options, OutputMode.TEXT)
         _, _, project, binary, scan = launched[0]
         path, _ = publisher._prepare_snapshot(
-            project, binary, observed=use_discovery(project, scan)
+            project, binary, observed=discovery_reason(project, scan) is not None
         )
     return Scan(root.resolve(), path)
 

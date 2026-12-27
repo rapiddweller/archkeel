@@ -194,6 +194,7 @@ fn make_py_class(id: &str, name: &str, attrs: Vec<(&str, &str)>) -> Record<Symbo
             definition_ids: ids,
             kind: MemberKind::Attribute,
             reason: None,
+            listed: None,
             schema_version: "1.0.0".to_owned(),
             status: InventoryStatus::Complete,
         },
@@ -201,6 +202,7 @@ fn make_py_class(id: &str, name: &str, attrs: Vec<(&str, &str)>) -> Record<Symbo
             definition_ids: Vec::new(),
             kind: MemberKind::Method,
             reason: None,
+            listed: None,
             schema_version: "1.0.0".to_owned(),
             status: InventoryStatus::Complete,
         },
@@ -511,6 +513,176 @@ fn a_missing_table_holds_a_restriction_and_a_required_grant() {
             assert_eq!(&status, expected, "{grant} {why}");
             assert!(why.contains(cause), "{grant} {why}");
         }
+    }
+}
+
+/// AD-4522: the import rules check an item of a module, also when it has no record.
+#[test]
+fn a_named_target_without_a_record_holds_only_as_a_member() {
+    let grant = json!({
+        "component": "provider",
+        "rationale": "Read Order.total only.",
+        "through": [],
+        "uses": [{"type": "Order", "members": ["total"]}]
+    });
+    for (target, expected) in [
+        ("app.provider.wrapped", "PASS"),
+        ("app.provider.Order.late", "UNKNOWN"),
+        ("app.provider.Order.Inner.late", "UNKNOWN"),
+        ("app.consumer.Own.late", "PASS"),
+    ] {
+        for mode in [false, true] {
+            let out = eval_profile_requires(Profile::Python, json!([grant]), mode, |reply| {
+                push_python_provider_symbols(reply);
+                push_ref_edge(reply, "REF-late", Some(target), Status::Resolved);
+            });
+            let (status, reason) = verdict(&out, "REQ");
+            assert_eq!(status, expected, "{target} {reason:?}");
+        }
+    }
+}
+
+/// Give the last reference these targets, or the written member of an unknown class.
+fn set_classes(reply: &mut Reply, targets: &[&str], member: Option<&str>) {
+    let sections = reply.facts.sections.iter_mut();
+    let rows = sections.filter_map(|section| match section {
+        Section::References(rows) => rows.last_mut(),
+        _ => None,
+    });
+    for row in rows {
+        if let ReferenceFact::Reference(read) = &mut row.data {
+            read.targets = targets.iter().map(|name| (*name).to_owned()).collect();
+            read.candidate_count = i64::try_from(targets.len()).ok();
+            read.open_member = member.map(str::to_owned);
+        }
+    }
+}
+
+fn classes(reply: &mut Reply) -> impl Iterator<Item = &mut ClassData> {
+    let sections = reply.facts.sections.iter_mut();
+    let rows = sections.filter_map(|section| match section {
+        Section::Symbols(rows) => Some(rows),
+        _ => None,
+    });
+    rows.flatten().filter_map(Record::class_mut)
+}
+
+/// State that a type checker listed the members of each class and found no other member.
+fn list_members(reply: &mut Reply, listed: bool) {
+    for class in classes(reply) {
+        for inventory in &mut class.member_inventories {
+            inventory.listed = listed.then(Vec::new);
+        }
+    }
+}
+
+/// AD-4112, amendment: the classes of the value decide in both modes.
+#[test]
+fn the_known_classes_or_the_member_name_decide_a_restricted_access() {
+    let grant = json!({
+        "component": "provider",
+        "rationale": "Read Order.total only.",
+        "through": [],
+        "uses": [{"type": "Order", "members": ["total"]}]
+    });
+    let total = "app.provider.Order.total";
+    let outside = "pathlib.PurePath.name";
+    for (targets, member, expected) in [
+        // The list of classes is complete.
+        (vec![total], None, "PASS"),
+        (vec!["app.provider.Order.secret"], None, "FAIL"),
+        (vec![total, outside], None, "PASS"),
+        (vec![total, "app.provider.Token.raw"], None, "UNKNOWN"),
+        (vec![total, "app.provider.Order.late"], None, "UNKNOWN"),
+        // The list is not complete. The name decides, also when one class grants the member.
+        (vec![], Some("total"), "UNKNOWN"),
+        (vec![], Some("raw"), "UNKNOWN"),
+        (vec![], Some("append"), "PASS"),
+        // Without the list of its members, a restricted class can declare each name.
+        (vec![], Some("unlisted"), "UNKNOWN"),
+    ] {
+        for mode in [false, true] {
+            let out = eval_profile_requires(Profile::Python, json!([grant]), mode, |reply| {
+                push_python_provider_symbols(reply);
+                list_members(reply, member != Some("unlisted"));
+                let status = member.map_or(Status::Resolved, |_| Status::Unresolved);
+                push_ref_edge(reply, "REF-open", None, status);
+                set_classes(reply, &targets, member);
+            });
+            let (status, reason) = verdict(&out, "REQ");
+            assert_eq!(status, expected, "{targets:?} {member:?} {mode} {reason:?}");
+        }
+    }
+}
+
+/// The verdict of a read of `Order.member` beside the targets `others`.
+fn planned_read(member: &str, planned: bool, others: &[&str]) -> String {
+    let grant = json!({
+        "component": "provider",
+        "rationale": "Use the module.",
+        "through": [],
+        "modules": ["app.provider"]
+    });
+    let configure = |provider: &mut Value| {
+        let name = if planned { member } else { "other" };
+        let binding = format!("app.provider.Order:{name}");
+        let operation = json!({"name": name, "binding": binding, "lifecycle": "planned"});
+        provider["provides"] = json!([{"id": "plan", "operations": [operation]}]);
+    };
+    let out = evaluate_provider(Profile::Python, json!([grant]), false, configure, |reply| {
+        push_python_provider_symbols(reply);
+        list_members(reply, true);
+        let rows = classes(reply).flat_map(|class| &mut class.member_inventories);
+        rows.filter(|row| row.kind == MemberKind::Attribute)
+            .for_each(|row| row.listed = Some(vec!["late".to_owned()]));
+        push_ref_edge(reply, "REF-planned", None, Status::Resolved);
+        let read = format!("app.provider.Order.{member}");
+        set_classes(reply, &[&[read.as_str()], others].concat(), None);
+    });
+    verdict(&out, "REQ").0
+}
+
+/// The use of a planned member is a violation, whatever its kind.
+#[test]
+fn a_planned_field_or_property_is_denied() {
+    // The source records the field `total`. Only the type report lists the property `late`.
+    for member in ["total", "late"] {
+        assert_eq!(planned_read(member, false, &[]), "PASS", "{member}");
+        assert_eq!(planned_read(member, true, &[]), "FAIL", "{member}");
+        let library = ["pathlib.PurePath.name"];
+        assert_eq!(planned_read(member, true, &library), "UNKNOWN", "{member}");
+    }
+}
+
+/// A class with no statement about one kind of its members can declare each name.
+#[test]
+fn a_missing_list_of_members_holds_an_open_access() {
+    let grant = json!({
+        "component": "provider",
+        "rationale": "Read Order.total only.",
+        "through": [],
+        "uses": [{"type": "Order", "members": ["total"]}]
+    });
+    let (fields, methods) = (MemberKind::Attribute, MemberKind::Method);
+    // The admission refuses a class without a row for each kind, so only `listed` can be absent.
+    for (stated, expected) in [
+        (vec![fields, methods], "PASS"),
+        (vec![methods], "UNKNOWN"),
+        (vec![fields], "UNKNOWN"),
+        (vec![], "UNKNOWN"),
+    ] {
+        let out = eval_profile_requires(Profile::Python, json!([grant]), true, |reply| {
+            push_python_provider_symbols(reply);
+            list_members(reply, true);
+            let rows = classes(reply).flat_map(|class| &mut class.member_inventories);
+            for row in rows.filter(|row| !stated.contains(&row.kind)) {
+                row.listed = None;
+            }
+            push_ref_edge(reply, "REF-open", None, Status::Unresolved);
+            set_classes(reply, &[], Some("append"));
+        });
+        let (status, reason) = verdict(&out, "REQ");
+        assert_eq!(status, expected, "{stated:?} {reason:?}");
     }
 }
 

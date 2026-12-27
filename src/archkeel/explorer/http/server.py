@@ -13,7 +13,7 @@ from enum import Enum
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from threading import Lock, Thread
+from threading import Thread
 from urllib.parse import parse_qs, parse_qsl, urlsplit
 
 from ...exchange.core_contract import (
@@ -33,6 +33,7 @@ from ..stories.agent import create_story
 from ..stories.library import list_stories, read_story
 from .callers import ReadCallers, callers_response
 from .instance import IDENTITY_PATH, SHUTDOWN_PATH, TOKEN_HEADER, identity, token_ok
+from .state import StudioState, run_rescan
 
 _COMPARISON = "comparison"
 _ASSETS = Path(__file__).parents[2] / "cli" / "assets"
@@ -67,42 +68,9 @@ class _Post(Enum):
     CHAT = "/api/v1/story-chat"
 
 
-class _ExplorerState(SnapshotSession):
-    """Mutable server state owned separately from ThreadingHTTPServer inheritance (Q01/SoC)."""
+class StudioServer(ThreadingHTTPServer):
+    """The local Studio server. Its session stays private to the transport."""
 
-    def __init__(
-        self,
-        path: Path | None,
-        root: Path,
-        confirm: Callable[[], None] | None = None,
-        fingerprint: Callable[[], FingerprintResult] | None = None,
-        core: Callable[[], Path] | None = None,
-        token: str | None = None,
-        reasons: dict[Path, str] | None = None,
-    ) -> None:
-        self.callers: ReadCallers | None = None  # set by a live launch
-        self.token = token  # the secret of `--restart`; None when the Studio is not recorded
-        super().__init__(path, reasons)
-        self.root = root
-        self.confirm = confirm
-        self.fingerprint = fingerprint
-        self.core = core
-        self.write_lock = Lock()
-        self.chat_lock = Lock()
-
-
-def run_rescan(state: _ExplorerState, *, collect_compiler_facts: bool = False) -> str | None:
-    """Return the published snapshot ID, or None if a scan is already running."""
-    if not state.rescan_lock.acquire(blocking=False):
-        return None
-    try:
-        with state.write_lock:
-            return state.run_rescan(collect_compiler_facts=collect_compiler_facts).stem
-    finally:
-        state.rescan_lock.release()
-
-
-class _ExplorerServer(ThreadingHTTPServer):
     # A browser loads the Studio module graph in parallel.
     request_queue_size = 64
 
@@ -119,7 +87,7 @@ class _ExplorerServer(ThreadingHTTPServer):
         token: str | None = None,
     ) -> None:
         # Isolate mutable server state from ThreadingHTTPServer inheritance.
-        self._state = _ExplorerState(path, root, confirm, fingerprint, core, token, reasons)
+        self._state = StudioState(path, root, confirm, fingerprint, core, token, reasons)
         # A running server must serve the client that matches its query protocol.
         root_assets = assets_dir or _ASSETS
         self.assets: dict[str, tuple[bytes, str]] = {
@@ -132,12 +100,35 @@ class _ExplorerServer(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", port), _Browse)
 
     @property
-    def state(self) -> _ExplorerState:
+    def state(self) -> StudioState:
+        """The state that each request reads."""
         return self._state
 
     @property
     def snapshot(self) -> Path:
+        """The snapshot that the server shows."""
         return self._state.snapshot
+
+    def publish(self, snapshot: Path) -> None:
+        """Serve the first snapshot."""
+        self._state.snapshot = snapshot
+
+    def answer_callers(self, callers: ReadCallers) -> None:
+        """Answer caller queries from this code index."""
+        self._state.callers = callers
+
+    def start(
+        self,
+        lease: ExitStack,
+        initialize: Callable[[ExitStack, SnapshotSession], None],
+        report: Callable[[str], None],
+    ) -> None:
+        """Prepare the first snapshot while the server already answers."""
+        self._state.start(lease, lambda attempt: initialize(attempt, self._state), report)
+
+    def unavailable(self) -> bool:
+        """True when no snapshot can be served."""
+        return self._state.unavailable() is not None
 
     def set_rescan(
         self,
@@ -145,6 +136,7 @@ class _ExplorerServer(ThreadingHTTPServer):
         runs: Sequence[Run],
         collect: Callable[[], tuple[Path, Sequence[Run]]] | None = None,
     ) -> None:
+        """Set how a rescan publishes a snapshot and collects the code."""
         self._state.set_rescan(publish, runs, collect)
 
 
@@ -158,13 +150,13 @@ def open_server(
     assets_dir: Path | None = None,
     reasons: dict[Path, str] | None = None,
     token: str | None = None,
-) -> _ExplorerServer:
-    """Create the local loopback HTTP server without exposing the private server class."""
-    return _ExplorerServer(path, root, port, confirm, fingerprint, core, assets_dir, reasons, token)
+) -> StudioServer:
+    """Create the local loopback HTTP server."""
+    return StudioServer(path, root, port, confirm, fingerprint, core, assets_dir, reasons, token)
 
 
 class _Browse(BaseHTTPRequestHandler):
-    server: _ExplorerServer
+    server: StudioServer
 
     def setup(self) -> None:
         self.request.settimeout(5)
@@ -416,9 +408,7 @@ class _Browse(BaseHTTPRequestHandler):
             self._json(200, result)
 
 
-def edit_response(
-    state: _ExplorerState, revision: str, edit: dict[str, object]
-) -> dict[str, object]:
+def edit_response(state: StudioState, revision: str, edit: dict[str, object]) -> dict[str, object]:
     """Serialize a Studio edit with the rescan and return the Writer response."""
     if state.core is None:
         result = could_not_run("this Studio has no Contract Writer")
@@ -428,7 +418,7 @@ def edit_response(
     return result.as_json()
 
 
-def draft_response(state: _ExplorerState, confirmed: str) -> dict[str, object]:
+def draft_response(state: StudioState, confirmed: str) -> dict[str, object]:
     """Serialize a draft with the rescan. The plan comes from the snapshot on the page."""
     if state.core is None:
         return could_not_run("this Studio has no Contract Writer").as_json()
@@ -436,7 +426,7 @@ def draft_response(state: _ExplorerState, confirmed: str) -> dict[str, object]:
         return draft_contract(state.root, state.core(), state.snapshot, confirmed)
 
 
-def contract_response(state: _ExplorerState, revision_only: bool) -> dict[str, object]:
+def contract_response(state: StudioState, revision_only: bool) -> dict[str, object]:
     """Return Studio's contract or the revision token and connection activity."""
     try:
         if state.core is None:
@@ -455,7 +445,7 @@ def contract_response(state: _ExplorerState, revision_only: bool) -> dict[str, o
 
 
 def query_response(
-    state: _ExplorerState, operation: str, arguments: dict[str, object]
+    state: StudioState, operation: str, arguments: dict[str, object]
 ) -> dict[str, object] | None:
     """Select the requested run and attach its HTTP history fields to the shared page."""
     if operation == "callers":
@@ -481,18 +471,12 @@ def query_response(
         selected = state.previous(reader) if previous else state.current()
         if selected is None:
             return None
-        runs = selected.runs
-        run = runs[-2] if previous else runs[-1] if runs else None
         result = query(
-            run.path if run else selected.path,
+            selected.path,
             state.root,
             operation,
             arguments,
             fingerprint=None if previous else state.fingerprint,
             verification_cache=selected.cache,
         )
-    result = state.explain(run.path if run else selected.path, operation, result)
-    result = result | {"run_at": run.at if run else None, "has_previous": len(runs) >= 2}
-    if not previous and len(runs) >= 2:
-        result["previous_snapshot"] = runs[-2].path.stem
-    return result
+    return state.explain(selected.path, operation, result) | state.history(selected)

@@ -3375,7 +3375,7 @@
             "shape",
             "text"
           ],
-          "description": "A type written as a string: the collector does not resolve it."
+          "description": "A type that the collector does not resolve, for example one that is written as a string."
         },
         {
           "type": "object",
@@ -12073,6 +12073,16 @@
           "$ref": "#/$defs/MemberKind",
           "description": "The kind of the members."
         },
+        "listed": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "The listed members without a record. Absent: no analyzer lists the written members."
+        },
         "reason": {
           "type": [
             "string",
@@ -13282,6 +13292,20 @@
           "type": "string",
           "description": "The expression as written."
         },
+        "open_name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The written callee name, kept until a written import or a resolver target decides the call. Its absence makes no coverage claim."
+        },
+        "open_member": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The written member when the collector has no complete list of the classes that the value can have."
+        },
         "guarded_effect": {
           "type": [
             "array",
@@ -14169,6 +14193,13 @@
         "expression": {
           "type": "string",
           "description": "The expression as written."
+        },
+        "open_member": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The written member when the collector has no complete list of the classes that the value can have."
         },
         "local_source_binding": {
           "type": [
