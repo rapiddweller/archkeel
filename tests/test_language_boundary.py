@@ -59,6 +59,25 @@ def test_new_language_decision_in_eval_blocks_the_pr(line):
         gate.check(BODY, HEAD, patch_for(EVAL, f"+{line}"))
 
 
+@pytest.mark.parametrize(
+    "patch",
+    [
+        patch_for(EVAL, '+let native = analysis.display_name().eq("Rust");'),
+        patch_for(
+            "src/engine/model/src/library.rs",
+            "+enum Dialect { Native, Other }",
+            "+let dialect = match self.ecosystem() {",
+            "+    Ecosystem::Cargo => Dialect::Native,",
+            "+    _ => Dialect::Other,",
+            "+};",
+        ),
+    ],
+)
+def test_reading_a_language_identity_before_the_decision_blocks_the_pr(patch):
+    with pytest.raises(ValueError, match="Move new language decisions out of Eval and Model"):
+        gate.check(BODY, HEAD, patch)
+
+
 def test_moved_line_does_not_count_but_a_copy_does():
     moved = (
         patch_for(EVAL, f"-{DECISION}")
