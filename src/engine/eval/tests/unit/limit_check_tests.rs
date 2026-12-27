@@ -49,6 +49,47 @@ fn one_inventory_is_assessed_against_the_current_contract_limit() {
 }
 
 #[test]
+fn a_selection_cannot_pass_without_a_complete_representable_sum() {
+    let mut nodes = crate::directory_tree_tests::authorized();
+    nodes[0].1["rules"] = serde_json::json!([crate::rule_kind_tests::rule(
+        "TOTAL",
+        "limit",
+        serde_json::json!({"metric": "physical_lines", "unit": "selection", "source": {"include": ["src/**"]}, "max": 10})
+    )]);
+    let model = crate::directory_tree_tests::model_set(&nodes, "src", |_| {}, |s| s);
+    let spec = model
+        .contract()
+        .rules()
+        .iter()
+        .find_map(|rule| match rule {
+            Rule::Limit(spec) => Some(spec),
+            _ => None,
+        })
+        .expect("the contract has a selection limit");
+    let incomplete = FileSizes {
+        lines: lines(&["src/a"]),
+        listing_error: Some("Git could not list every source file".to_owned()),
+        ..FileSizes::default()
+    };
+    let overflow = FileSizes {
+        lines: BTreeMap::from([("src/a".to_owned(), u64::MAX), ("src/b".to_owned(), 1)]),
+        ..FileSizes::default()
+    };
+    for (sizes, cause) in [
+        (None, "no file size inventory"),
+        (Some(&incomplete), "Git could not list every source file"),
+        (Some(&overflow), "selection total is out of range"),
+    ] {
+        let assessment = assess(spec, sizes, None);
+        assert!(assessment.files.is_empty());
+        assert_eq!(
+            assessment.holds,
+            vec![Reason::MissingSource(cause.to_owned())]
+        );
+    }
+}
+
+#[test]
 fn a_file_without_one_owner_is_unattributed_and_never_dropped() {
     let selected = lines(&["own", "mixed", "split", "none", "plain"]);
     let rows = [

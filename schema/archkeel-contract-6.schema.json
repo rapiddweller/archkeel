@@ -3045,7 +3045,7 @@
                     "$ref": "#/$defs/NodeDocumentFileSource"
                   },
                   "applications": {
-                    "description": "Tighten the base ceiling for selected owners or modules.",
+                    "description": "Tighten the file ceiling for selected owners or modules. Forbidden for a selection.",
                     "type": "array",
                     "items": {
                       "$ref": "#/$defs/NodeDocumentLocalLimit"
@@ -4086,6 +4086,11 @@
           "description": "One repository file.",
           "type": "string",
           "const": "file"
+        },
+        {
+          "description": "All files selected by the rule.",
+          "type": "string",
+          "const": "selection"
         }
       ]
     },

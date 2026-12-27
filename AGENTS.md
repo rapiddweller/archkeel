@@ -62,25 +62,36 @@ End with a plain recap, key points first.
 ## Who decides
 
 The lead agent decides everything that can be undone, after an independent review.
-It writes one line in the next report. This includes: wording that follows an
-approved decision; priorities; closing an issue with proof; known limits outside
-the claim of a PASS; the order of work; contract entries with
-`decided_by: "agent"` and the least right that is needed; a changed test
-expectation that follows from an approved decision and makes no verdict more
-positive; the store format.
+Record each decision in the next report. The lead can decide an architect entry
+that only removes a right or follows a decision the owner approved.
 
 Only the owner decides:
 1. The goal, the claim of a PASS, or a language that we drop.
-2. Contract entries with `decided_by: "architect"`.
-3. A verdict that becomes more positive without an approved rule.
-4. What cannot be undone: deletion of branches or data, a release, repository
-   settings, a new dependency or service, legal questions.
-5. A step back: more than 10 % slower, or fewer correct links in total in a measured project.
+2. A new right or a more positive verdict without an approved decision.
+3. A higher line maximum, deletion of branches or data, a release, repository
+   settings, a new dependency or service, or a legal question.
+4. A decrease in correct links in a measured project, or a scan that is more
+   than 10 % slower (SQLAlchemy: more than 40 % and more than 15 s).
 
-Before a decision, ask: Can a general rule or a deletion replace this special
-case? Does it keep the domain type, or does it only avoid a contract entry? Is it
-one problem in one pull request? Is it the second new case of the same problem?
-Then record a limit and stop. If the owner does not answer, take other work.
+Report at 13:00 and 19:00. Between reports, ask only about items 1 to 3.
+If the owner does not answer, take other work.
+
+Round the measured line count up to the next 100 to set the selection maximum.
+Use the same rule to lower the maximum when a PR deletes code. The lead decides
+the new maximum. Only the owner raises a maximum, in a separate PR that changes
+only that line. Do not move code, join lines or shorten names to meet a maximum.
+Never delete a useful comment or a check to get below a maximum. Delete code or
+record a known limit.
+
+Before adding code for a language case:
+
+Check whether a general rule or a deletion solves the case. Keep the domain
+type and one problem per PR.
+
+1. Search real projects first. Cite a file and line. An invented example is not enough.
+2. Without a real example, keep UNKNOWN if it needs no new logic. Otherwise, record one line in [known-limits.md](docs/known-limits.md).
+3. A review example without a real location blocks merge only if the change makes a correct PASS or FAIL on `main` wrong.
+4. If a second commit needs another form of the same case, stop and record the limit.
 
 ## Protect the architecture
 
@@ -188,20 +199,16 @@ For Q20, distinguish truncated results (`delivered < total` or `truncated: true`
   language, and no own HTML parser. Use the parser and the resolver that others maintain.
   If the tool does not know something, report a gap or a known limit. Parity with a
   deleted program is no reason to keep code.
-  At the start of each task, read the five questions here.
+  At the start of each task, read these four questions.
   For each PR that touches `src/engine/collection`, the independent reviewer answers them first,
-  with one proof for each answer. A "yes" to Q1–Q4 or a "no" to Q5 stops the merge.
+  with one proof for each answer. A "yes" to Q1–Q3 or a "no" to Q4 stops the merge.
 
-  - Q1. Does the code grow without replacing any of ArchKeel's own code?
-  - Q2. Does ArchKeel implement its own logic for names, types, inheritance, overloads, macros,
+  - Q1. Does ArchKeel implement its own logic for names, types, inheritance, overloads, macros,
     language text or run-time effects when an existing tool gives the answer?
-  - Q3. Is this the third form of the same problem?
-  - Q4. Does the change handle a case outside the PASS claim of AD-4107?
-  - Q5. Does the user gain something measurable: a correct verdict, a found definition or caller,
+  - Q2. Is this a second commit for another form of the same case?
+  - Q3. Does the change handle a case outside the PASS claim of AD-4107?
+  - Q4. Does the user gain something measurable: a correct verdict, a found definition or caller,
     less time or memory? Pure deletion counts as "yes".
-
-  If the third review round finds another form of the same problem, the lead must stop and use an
-  existing tool, make the PR smaller, or record a known limit; no fourth round of special cases.
 - Measure first, guess never. A guess is an UNKNOWN, never a PASS. The core decides a verdict, not the agent.
 - Written dependencies, runtime choices and missing evidence are different facts. Retain all sites. Do not infer independence from a missing target.
   Replace a proven input with an opaque one: the result must not get stronger.

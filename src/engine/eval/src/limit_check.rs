@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Resolve exact module and owner ceilings against the original measured file set.
+//! Apply file and selection ceilings to the measured file set.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -11,14 +11,14 @@ use archkeel_facts::data::file_sizes::FileSizes;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_model::{Model, Reason};
 
-/// A measured file and the effective ceiling, shared by findings and observations.
+/// A file or selection measurement and its effective ceiling.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FileReading {
     /// Stable rule and path identity.
     pub id: String,
     /// ID of the declaring rule.
     pub rule: String,
-    /// Repository-relative file.
+    /// Repository-relative file, or the largest contributor to the selection.
     pub path: String,
     /// What the rule measures.
     pub metric: Metric,
@@ -32,6 +32,8 @@ pub struct FileReading {
     pub limit_scope: String,
     /// Whether this row is a measurement, warning or violation.
     pub cause: &'static str,
+    /// Largest contributors to a selection total, in descending size and then path order.
+    pub largest_files: Vec<(String, u64)>,
 }
 
 /// The files that one rule selected, counted before any warning filter (Q20).
@@ -238,10 +240,13 @@ pub(crate) fn assess(spec: &Limit, sizes: Option<&FileSizes>, model: Option<&Mod
             .map(|path| Reason::MissingSource(format!("read {path} as UTF-8"))),
     );
     if result.holds.is_empty() && sizes.lines.is_empty() {
-        result.holds.push(Reason::NoSubjects);
+        result.holds.push(match spec.unit() {
+            Unit::File => Reason::NoSubjects,
+            Unit::Selection => Reason::MissingSource("no files match the selection".to_owned()),
+        });
     }
     // Without a model, only the global ceiling is proven. Decide retains the model hold.
-    let mut local = match model {
+    let mut local = match model.filter(|_| *spec.unit() == Unit::File) {
         Some(model) => {
             let rows = placed(model, &sizes.lines);
             result.coverage = Some(coverage(&rows, &sizes.lines, sizes.unreadable.len()));
@@ -253,6 +258,9 @@ pub(crate) fn assess(spec: &Limit, sizes: Option<&FileSizes>, model: Option<&Mod
     let values = match spec.metric() {
         Metric::PhysicalLines => &sizes.lines,
     };
+    if *spec.unit() == Unit::Selection {
+        return selection(spec, values, result);
+    }
     for (path, &value) in values {
         let limit = local.remove(path.as_str());
         let max = limit.as_ref().map_or(*spec.max(), |(n, _)| *n);
@@ -272,9 +280,52 @@ pub(crate) fn assess(spec: &Limit, sizes: Option<&FileSizes>, model: Option<&Mod
             max,
             limit_scope: limit.map_or_else(|| "global".to_owned(), |(_, source)| source),
             cause,
+            largest_files: Vec::new(),
         });
     }
     result.files.sort_by(|a, b| a.id.cmp(&b.id));
+    result
+}
+
+fn selection(spec: &Limit, values: &BTreeMap<String, u64>, mut result: Assessment) -> Assessment {
+    if !result.holds.is_empty() {
+        return result;
+    }
+    let Some(value) = values.values().copied().try_fold(0, u64::checked_add) else {
+        result.holds.push(Reason::MissingSource(
+            "selection total is out of range".into(),
+        ));
+        return result;
+    };
+    let max = *spec.max();
+    let cause = match spec.head().effect() {
+        Some(RuleEffect::Measure) => "selection line measurement",
+        _ if value <= max => return result,
+        Some(RuleEffect::Warn) => "selection line limit warning",
+        _ => "selection exceeds its line limit",
+    };
+    let mut ranked: Vec<_> = values.iter().collect();
+    ranked.sort_unstable_by_key(|&(path, lines)| (std::cmp::Reverse(*lines), path));
+    let largest_files: Vec<_> = ranked
+        .into_iter()
+        .take(5)
+        .map(|(path, &lines)| (path.clone(), lines))
+        .collect();
+    let rule = spec.head().id().as_text();
+    if let Some((path, _)) = largest_files.first() {
+        result.files.push(FileReading {
+            id: stable_id("VIO", &[Part::Text(rule)]),
+            rule: rule.to_owned(),
+            path: path.clone(),
+            metric: *spec.metric(),
+            unit: *spec.unit(),
+            value,
+            max,
+            limit_scope: "global".to_owned(),
+            cause,
+            largest_files,
+        });
+    }
     result
 }
 

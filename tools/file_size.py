@@ -3,13 +3,14 @@
 # SPDX-License-Identifier: MIT
 """Summarize file sizes from the self-check frame (AD-1870)."""
 
-from typing import NotRequired, TypedDict
+from typing import Literal, NotRequired, TypedDict
 
 AT_LIMIT_LISTED = 30
 
 
 class FileSizes(TypedDict):
     max_lines: int
+    unit: NotRequired[Literal["file", "selection"]]
     lines: dict[str, int]
     unreadable: list[str]
     listing_error: NotRequired[str]
@@ -21,6 +22,8 @@ def sizes(
     violations: dict[str, int],
 ) -> list[str]:
     """Show the counts from the self-contracts, which use the same limit."""
+    # Older frames omit the unit and contain only file limits.
+    inventory = {rule: row for rule, row in inventory.items() if row.get("unit", "file") == "file"}
     limits = {row["max_lines"] for row in inventory.values()}
     if len(limits) != 1:
         return ["size (measured): unavailable", "  next: read the file size rules in the frame."]

@@ -13,7 +13,7 @@ use crate::grammar::schema::grammar_schema;
 
 /// The sha256 of the canonical JSON of `$defs` and `x-semantic` of the frozen schema.
 const FROZEN_GRAMMAR_DIGEST: &str =
-    "bc2c9d3b4caea2a8aef79e72fbc70189be177b36d665467d5f496e14dc83b9af";
+    "5ed638aa8704f14ea49080e0a0d9bda9d0c629f4c352139224daab2e63eee608";
 
 pub(super) fn canonical(value: &Value) -> String {
     match value {
@@ -44,9 +44,10 @@ pub(super) fn canonical(value: &Value) -> String {
 /// (AD-3423/AD-3426 removals, AD-3431 budget removals, `signature_conformity`, `scan.exclude`, and
 /// OD-4 `ChildScan` on `ChildNode`) and explicit ownership (AD-3927) and class reviews (AD-2695), and the optional
 /// `ecosystem` of `external_dependency_scope` (#3055). SM22 limits child ownership to its own folder.
+/// AD-4557 adds the `selection` unit of `limit`.
 pub(super) const FROZEN_FILE: &str =
     include_str!("../../../../../../schema/archkeel-contract-6.schema.json");
-const FROZEN_FILE_SHA256: &str = "7cc2f5ba7d8c05bc1041e6a829b0b54879037fcb547efd1f14580bc6da686e1b";
+const FROZEN_FILE_SHA256: &str = "595764c3d53e02d3ec971bf2f00480ca56d1c63f42f3a45035140c3f7911fac3";
 
 #[test]
 fn the_generated_schema_is_the_frozen_grammar() {
