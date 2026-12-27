@@ -6,7 +6,7 @@
 
 use rustc_hir::def::{DefKind, Res};
 use rustc_hir::def_id::{DefId, LocalDefId, CRATE_DEF_ID};
-use rustc_hir::{ItemKind, Path, PathSegment, UseKind, UsePath, UseTree};
+use rustc_hir::{HirId, ItemKind, Path, PathSegment, UseKind, UsePath, UseTree};
 use rustc_middle::ty::{self, TyCtxt};
 use rustc_span::{kw, FileName, Span, Symbol};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -55,7 +55,7 @@ struct Written<'a, 'tcx> {
     macro_bindings: HashMap<DefId, Vec<DefId>>,
     visited_items: HashSet<LocalDefId>,
     visited_bodies: HashSet<LocalDefId>,
-    enum_routes: HashMap<(DefId, Symbol, DefId), Option<(DefId, Symbol)>>,
+    enum_routes: HashMap<(HirId, Symbol, DefId), (DefId, Symbol)>,
     unlocated: HashMap<DefId, u32>,
     analysis_pass: bool,
     handovers: Vec<Handover>,
@@ -125,12 +125,7 @@ pub(crate) fn write(
                     if let rustc_hir::UseKind::Single(ident) = kind {
                         if !path.span.is_dummy() && !path.span.from_expansion() {
                             let resolutions: Vec<_> = path.res.iter().flatten().copied().collect();
-                            walk.record_enum_route_direct(
-                                id.owner_id.def_id.to_def_id(),
-                                path,
-                                ident.name,
-                                &resolutions,
-                            );
+                            walk.record_enum_route_direct(path, ident.name, &resolutions);
                         }
                     }
                 },
@@ -342,7 +337,7 @@ impl<'tcx> Written<'_, 'tcx> {
                 if kind == DefKind::Enum && !last {
                     let route = match provider {
                         Some(module) => (!unproven).then_some((module, name)),
-                        None => self.enum_route(source, name, def).or_else(|| {
+                        None => self.enum_route(segment.hir_id, name, def).or_else(|| {
                             let module = module_of(self.tcx, def);
                             (module == module_of(self.tcx, source)).then_some((module, name))
                         }),
@@ -373,14 +368,8 @@ impl<'tcx> Written<'_, 'tcx> {
                                     self.namespace(source, span, def);
                                 }
                             } else {
-                                self.entry(
-                                    source,
-                                    span,
-                                    (provider, name),
-                                    def,
-                                    !last && module,
-                                    None,
-                                );
+                                let prefix = !last && module;
+                                self.entry(source, span, (provider, name), def, prefix, None);
                             }
                         }
                     }
@@ -396,9 +385,7 @@ impl<'tcx> Written<'_, 'tcx> {
                             self.namespace(source, span, def);
                         } else {
                             let parent = module_of(self.tcx, def);
-                            let route =
-                                self.enum_route(source, name, def).unwrap_or((parent, name));
-                            self.entry(source, span, route, def, false, None);
+                            self.entry(source, span, (parent, name), def, false, None);
                         }
                     }
                 }

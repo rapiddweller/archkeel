@@ -477,10 +477,9 @@ impl<'tcx> Written<'_, 'tcx> {
             let Res::Def(_, ctor) = path.res else {
                 return None;
             };
-            let source = self.tcx.hir_enclosing_body_owner(at).to_def_id();
             let owner = self.tcx.parent(ctor);
             return self
-                .enum_route(source, name.ident.name, owner)
+                .enum_route(name.hir_id, name.ident.name, owner)
                 .map(|(module, _)| module);
         }
         // The resolved prefix of this written call proves the route. An alias elsewhere does not.

@@ -6,7 +6,7 @@
 
 use rustc_hir::def::{DefKind, Res};
 use rustc_hir::def_id::{CrateNum, DefId, LocalDefId};
-use rustc_hir::{Item, ItemKind, Node, Path, QPath, TyKind, UseKind};
+use rustc_hir::{HirId, Item, ItemKind, Node, Path, QPath, TyKind, UseKind};
 use rustc_metadata::creader::CStore;
 use rustc_middle::ty::{self, TyCtxt};
 use rustc_span::{Span, Symbol};
@@ -70,14 +70,8 @@ impl<'tcx> Written<'_, 'tcx> {
             None if import => return self.unresolved(source, span, Cause::UnresolvedBinding),
             None => (module_of(self.tcx, owner), self.tcx.item_name(owner)),
         };
-        self.entry(
-            source,
-            span,
-            route,
-            owner,
-            false,
-            Some(self.tcx.item_name(variant)),
-        );
+        let member = self.tcx.item_name(variant);
+        self.entry(source, span, route, owner, false, Some(member));
     }
 
     pub(super) fn external_head(&mut self, source: DefId, span: Span, name: Symbol, def: DefId) {
@@ -294,7 +288,7 @@ impl Written<'_, '_> {
         }) {
             return Some((module, last.ident.name));
         }
-        if let Some(route) = self.enum_route(cur_scope, last.ident.name, def) {
+        if let Some(route) = self.enum_route(last.hir_id, last.ident.name, def) {
             return Some(route);
         }
         let def_mod = module_of(self.tcx, def);
@@ -314,12 +308,11 @@ impl Written<'_, '_> {
         if self.origin(source, last.ident.span).is_none() {
             return;
         }
-        self.record_enum_route_direct(source, path, alias, resolutions);
+        self.record_enum_route_direct(path, alias, resolutions);
     }
 
     pub(super) fn record_enum_route_direct<R>(
         &mut self,
-        source: DefId,
         path: &Path<'_, R>,
         alias: Symbol,
         resolutions: &[Res],
@@ -341,28 +334,31 @@ impl Written<'_, '_> {
         }) else {
             return;
         };
-        let scope = self.tcx.parent(source);
-        let route = (self.tcx.def_kind(scope) == DefKind::Mod).then_some((module, last.ident.name));
-        self.enum_routes.insert((scope, alias, *enumeration), route);
+        let scope = self.enum_scopes(last.hir_id).next();
+        if let Some(scope) = scope {
+            self.enum_routes
+                .insert((scope, alias, *enumeration), (module, last.ident.name));
+        }
     }
 
     pub(super) fn enum_route(
         &self,
-        source: DefId,
+        at: HirId,
         name: Symbol,
         enumeration: DefId,
     ) -> Option<(DefId, Symbol)> {
-        let mut scope = source;
-        loop {
-            if let Some(route) = self.enum_routes.get(&(scope, name, enumeration)) {
-                return *route;
-            }
-            // A child module does not inherit the parent's imports, even for the same DefId.
-            if self.tcx.def_kind(scope) == DefKind::Mod {
-                return None;
-            }
-            scope = self.tcx.opt_parent(scope)?;
-        }
+        self.enum_scopes(at)
+            .find_map(|scope| self.enum_routes.get(&(scope, name, enumeration)).copied())
+    }
+
+    fn enum_scopes(&self, at: HirId) -> impl Iterator<Item = HirId> + '_ {
+        let module = module_of(self.tcx, at.owner.def_id.to_def_id()).expect_local();
+        let module = self.tcx.local_def_id_to_hir_id(module);
+        self.tcx
+            .hir_parent_iter(at)
+            .take_while(move |(id, _)| *id != module)
+            .filter_map(|(id, node)| matches!(node, Node::Block(_)).then_some(id))
+            .chain(std::iter::once(module))
     }
 
     pub(super) fn bindings(&mut self, module: DefId, span: Span) {

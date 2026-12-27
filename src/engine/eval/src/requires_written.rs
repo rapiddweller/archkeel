@@ -99,11 +99,8 @@ fn member_permission<'m>(
             }) else {
                 return permission;
             };
-            (
-                binding,
-                member.map_or(Some(name), Result::ok),
-                member.is_some(),
-            )
+            let selected_name = member.map_or(Some(name), Result::ok);
+            (binding, selected_name, member.is_some())
         }
         _ => return permission,
     };

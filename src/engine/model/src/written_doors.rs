@@ -168,11 +168,10 @@ fn route<'m>(
                 module,
                 name: name.as_deref(),
                 prefix: *prefix,
-                resolved: if member.is_some() {
-                    matching.clone().any(unique)
-                } else {
-                    name.is_none() || matching.clone().next().is_some()
-                },
+                resolved: name.is_none() && member.is_none()
+                    || matching
+                        .clone()
+                        .any(|entry| member.is_none() || unique(entry)),
                 exposed: matching.into_iter().any(|entry| entry.exposed),
                 member: member.as_ref().map(Result::as_deref),
             })

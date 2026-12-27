@@ -19,6 +19,20 @@ pytestmark = needs_rustc_dev
         ("pub fn run() { let _ = base_crate::Choice::First; }", "PASS", None, True, "list"),
         ("pub fn run() { let _ = base_crate::Choice::Second; }", "FAIL", "Second", True, "list"),
         (
+            "pub fn run() { use base_crate::Choice; let _ = Choice::First; }",
+            "PASS",
+            None,
+            True,
+            "list",
+        ),
+        (
+            "pub fn run() { use base_crate::Choice; let _ = Choice::Second; }",
+            "FAIL",
+            "Second",
+            True,
+            "list",
+        ),
+        (
             "use base_crate::Choice as Alias;\npub fn run() { let _ = Alias::Second; }",
             "FAIL",
             "Second",
@@ -61,6 +75,8 @@ pytestmark = needs_rustc_dev
     ids=[
         "listed",
         "unlisted",
+        "block-listed",
+        "block-unlisted",
         "import-alias",
         "type-alias",
         "glob-unlisted",
@@ -103,7 +119,7 @@ def test_enum_variant_grants(
         release_core,
         {
             "crates/base/src/lib.rs": (
-                "pub enum Choice { First, Second }\n"
+                "mod inner;\npub use inner::Choice;\n"
                 "macro_rules! example { ($member:ident) => {\n"
                 "    impl Choice { pub fn sample() -> Self { Self::$member } }\n"
                 "} }\n"
@@ -112,6 +128,7 @@ def test_enum_variant_grants(
                 "    pub fn use_value() { use crate::Choice as Local; let _ = Local::Second; }\n"
                 "}\n"
             ),
+            "crates/base/src/inner.rs": "pub enum Choice { First, Second }\n",
             "crates/app/src/lib.rs": source + "\n",
         },
         components=(base, app),
