@@ -96,6 +96,7 @@
         {"type": "CollectorFailure", "members": ["Project"]},
         {"type": "Part", "members": ["Text", "Number"]},
         {"type": "FileFact", "members": ["of"]},
+        {"type": "Publication", "members": ["ImportsOnly"]},
         {"type": "ExcludedSource", "projection": true},
         {"type": "Input", "members": ["digest", "path", "role"]},
         {"type": "Role", "members": ["of_read"]},

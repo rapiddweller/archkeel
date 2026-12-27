@@ -428,7 +428,7 @@ fn project(
     let analysis = facts.analysis_capabilities();
     let mut part = ExplorerPart {
         part: None,
-        language: analysis.language.as_str(),
+        language: analysis.language_name(),
         files: facts.files.iter().map(ObservedFile::from).collect(),
         measures: measures.map(<[_]>::to_vec),
         symbols: None,

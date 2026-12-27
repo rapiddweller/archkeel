@@ -201,13 +201,14 @@ pub(crate) fn import_publication(
     if publishes_nothing(target) {
         return Ok(false);
     }
-    if let Some(resolved) = import.written_binding() {
-        return written_entry(model, target, import, resolved, module_object);
+    match import.written_binding() {
+        Some(false) => return Err(InterfaceGap::UnreadBinding),
+        _ if import.symbol_public() == Some(false) => return Ok(false),
+        Some(true) => return written_entry(model, target, import, module_object),
+        None => {}
     }
     if import.under_type_checking()
-        && (!import.symbols_known()
-            || import.symbol().is_none_or(|n| n == "*" || n == "default")
-            || !(1..=2).contains(&import.reexport_chain().len()))
+        && (!import.named_type_import() || !(1..=2).contains(&import.reexport_chain().len()))
     {
         return Err(InterfaceGap::TypePublication);
     }
@@ -268,17 +269,15 @@ fn written_entry(
     model: &Model,
     provider: &Component,
     import: &Import,
-    resolved: bool,
     module_object: bool,
 ) -> Result<bool, InterfaceGap> {
-    if !resolved {
-        return Err(InterfaceGap::UnreadBinding);
-    }
     let module = import.target_module();
     let name = import.symbol();
     if let Some(name) = name {
-        if declaration_public(model, module, name)? == Some(false) {
-            return Ok(false);
+        match declaration_public(model, module, name)? {
+            Some(false) => return Ok(false),
+            None if import.symbol_public().is_none() => return Err(InterfaceGap::PublicationSurface),
+            _ => {}
         }
     }
     let exposure = import.written_exposure();

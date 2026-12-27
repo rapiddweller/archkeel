@@ -87,7 +87,7 @@ fn each_contract_reads_the_same_load_with_its_own_premise() -> Result<(), &'stat
     let window = with.window(&id).unwrap();
     assert_eq!(
         window.window_kind,
-        Some(archkeel_facts::data::RuntimeSiteKind::DynamicImport)
+        Some(archkeel_contract::window_patterns::WindowKind::DynamicImport)
     );
     assert_eq!(window.line, Some(2));
     assert_eq!(window.origin, crate::WindowOrigin::PageWrite { id });

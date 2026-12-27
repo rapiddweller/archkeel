@@ -7,11 +7,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_contract::window_patterns::{
-    OperationWitness, ReviewScope, ReviewedSite, WindowCause, WindowClass, WindowKind,
-    WindowPattern,
+    ReviewScope, ReviewedSite, WindowCause, WindowClass, WindowKind, WindowPattern,
 };
 use archkeel_contract::DecidedBy;
-use archkeel_facts::data::{RuntimeSite, RuntimeSiteKind, RuntimeWitness};
+use archkeel_facts::data::RuntimeSite;
 use archkeel_model::{Model, Window, WindowComponent};
 use serde::Serialize;
 
@@ -250,11 +249,7 @@ fn own_state_component<'a>(model: &'a Model, window: &Window) -> Option<&'a str>
 fn observation(window: &Window) -> Option<(&Window, Key<'_>, &RuntimeSite)> {
     let (kind, site) = window.window_kind.zip(window.runtime_site.as_ref())?;
     let anchor = site.witness.anchor();
-    Some((
-        window,
-        (kind_of(kind), &site.path, &site.caller, anchor),
-        site,
-    ))
+    Some((window, (kind, &site.path, &site.caller, anchor), site))
 }
 
 #[derive(Default)]
@@ -345,39 +340,10 @@ fn authorize(
 }
 
 fn reviewed(site: &RuntimeSite) -> ReviewedSite {
-    let witness = match &site.witness {
-        RuntimeWitness::ExactOperation { anchor, digest } => OperationWitness::ExactOperation {
-            anchor: anchor.clone(),
-            digest: digest.clone(),
-        },
-        RuntimeWitness::PythonWriter {
-            anchor,
-            statement,
-            modules,
-        } => OperationWitness::PythonWriter {
-            anchor: anchor.clone(),
-            statement: statement.clone(),
-            modules: modules.clone(),
-        },
-    };
     ReviewedSite {
         path: site.path.clone(),
         caller: site.caller.clone(),
-        witness,
-    }
-}
-
-fn kind_of(kind: RuntimeSiteKind) -> WindowKind {
-    match kind {
-        RuntimeSiteKind::DynamicImport => WindowKind::DynamicImport,
-        RuntimeSiteKind::PythonRuntime => WindowKind::PythonRuntime,
-        RuntimeSiteKind::TypescriptRuntime => WindowKind::TypescriptRuntime,
-        RuntimeSiteKind::DartMirror => WindowKind::DartMirror,
-        RuntimeSiteKind::DartIsolate => WindowKind::DartIsolate,
-        RuntimeSiteKind::RustDispatch => WindowKind::RustDispatch,
-        RuntimeSiteKind::PythonImportSystem => WindowKind::PythonImportSystem,
-        RuntimeSiteKind::PythonWriter => WindowKind::PythonWriter,
-        RuntimeSiteKind::TypescriptOutsideScript => WindowKind::TypescriptOutsideScript,
+        witness: (&site.witness).into(),
     }
 }
 

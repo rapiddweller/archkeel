@@ -83,6 +83,52 @@ fn add_export_session_id_attr_and_ref(reply: &mut archkeel_facts::envelope::Repl
 }
 
 #[test]
+fn a_written_alias_without_a_declaration_needs_visibility_even_with_an_exact_grant() {
+    use archkeel_facts::vocab::Visibility;
+
+    for (visibility, expected) in [
+        (Nullable::Value(Visibility::PublicName), "PASS"),
+        (Nullable::Value(Visibility::Private), "FAIL"),
+        (Nullable::Absent, "UNKNOWN"),
+    ] {
+        let outcomes = eval_reexport_scenario(
+            Profile::Python,
+            "app",
+            None,
+            json!(["api.buffered_exporter_names"]),
+            json!([]),
+            |reply| {
+                add_local_import(
+                    reply,
+                    "IMP-alias",
+                    ("app/runtime/runner.py", "app.runtime.runner"),
+                    ("app/io/api.py", "app.io.api"),
+                    "buffered_exporter_names",
+                    vec!["app.io.api.buffered_exporter_names"],
+                    (false, true),
+                );
+                let entry = reply
+                    .facts
+                    .sections
+                    .iter_mut()
+                    .find_map(|section| match section {
+                        Section::Imports(records) => records.last_mut(),
+                        _ => None,
+                    })
+                    .unwrap()
+                    .import_mut();
+                entry.written_binding = Some(true);
+                entry.symbol_visibility = visibility;
+            },
+        );
+        for rule in ["INTERFACE", "REQUIRES"] {
+            let (actual, reason) = verdict(&outcomes, rule);
+            assert_eq!(actual, expected, "{rule}: {reason:?}");
+        }
+    }
+}
+
+#[test]
 fn ambiguous_defining_entity_holds_member_use_match_unknown() {
     // Only the defining entity (`app.io.exporters.session.ExportSession`) has an incomplete import,
     // while `Grant.uses` has `binding: "app.io.api:ExportSession"` (not itself marked ambiguous).

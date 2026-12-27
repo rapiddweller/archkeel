@@ -24,8 +24,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_facts::data::TrojanHorseForm;
 use archkeel_facts::envelope::{
-    ConstructSupport, Dirty, ExcludedSource, Facts, ProfileLimits, RequirementState,
-    ResolutionFeature, Role, Runtime as RuntimeFact, ScopeStates, TargetSource,
+    ConstructSupport, Dirty, ExcludedSource, Facts, ProfileLimits, RequirementState, Role,
+    Runtime as RuntimeFact, ScopeStates, TargetSource,
 };
 use archkeel_facts::profile_traits::{AnalysisCapabilities, Layout};
 use archkeel_facts::vocab::{Kind, ResolutionDimension};
@@ -302,12 +302,7 @@ pub(crate) fn observed(
             .map(|entry| entry.name.clone())
             .collect(),
         construct_selectors: construct_selectors(facts),
-        symbol_feature: facts
-            .capabilities
-            .resolution_features
-            .iter()
-            .filter_map(|feature| ResolutionFeature::parse(feature))
-            .any(ResolutionFeature::writes_import_symbols),
+        symbol_feature: facts.capabilities.writes_import_symbols(),
         inventory_complete: inventory_complete(facts),
         scope_states: facts.coverage.scope_states,
         analysis,

@@ -1625,7 +1625,7 @@
       "component": "native-contract",
       "rationale": "eval reads and writes the architecture through the typed interface of the contract: declared_premise_id, head_of, kind_of. Eval compares a written access with the corresponding Requirement. Eval compares declared types, constants and signatures with observations. It checks member grants and matches reviewed sites to window evidence.",
       "decided_by": "agent",
-      "through": ["public.declared_premise_id", "public.head_of", "public.is_binding", "public.requests_observations", "public.kind_of", "component-definition", "rule-metadata", "review", "windows", "rule-inputs", "uml-target", "provenance", "contract-queries"],
+      "through": ["public.declared_premise_id", "public.head_of", "public.is_binding", "public.requests_observations", "public.kind_of", "component-definition", "rule-metadata", "review", "windows", "rule-inputs", "uml-target", "contract-queries"],
       "types": [
         "CompletenessMode",
         "CycleLevel",
@@ -1673,6 +1673,14 @@
         {
           "type": "MemberUse",
           "members": ["members", "projection", "type_binding", "type_name"]
+        },
+        {
+          "type": "OperationWitness",
+          "members": ["anchor"]
+        },
+        {
+          "type": "TrojanHorseReach",
+          "members": ["covers", "id", "scope", "site_count", "statement", "trojan_horse", "user_code"]
         },
         {
           "type": "ReviewedSite",
@@ -1723,7 +1731,7 @@
     },
     {
       "component": "native-facts",
-      "rationale": "Identify records, bind external user reviews and compare module names. Use the canonical reason for an unproven binding (AD-4030). The architect confirmed this grant in the review of #2867. For #2893, Owner Decision #4 of 18 December 2026 approved Binding_type_shape.Unproven to report missing compiler proof. Select supported signature dialects and identify unsupported comparisons (owner approval for #2943). Name a library by its ecosystem and its name, never by its name alone (#3055).",
+      "rationale": "Identify records, bind reviews by anchor and compare measured shapes and publication evidence. Use the canonical reason for an unproven binding (AD-4030). The architect confirmed the original grant in #2867 and approved Binding_type_shape.Unproven in #2893. Use the ecosystem family to identify a library (#3055).",
       "decided_by": "architect",
       "through": ["evidence-identity.stable_id", "digests.sha256_hex", "analysis-result", "construct-evidence", "structural-evidence", "alias-gap"],
       "types": ["Facts", "GapKind", "Declared", "Fields", "Kind", "OperationAnchor", "Part"],
@@ -1746,7 +1754,7 @@
         },
         {
           "type": "TypeShape",
-          "members": ["Applied", "Collection", "Dynamic", "Named", "Nothing", "Primitive", "Union"]
+          "members": ["Annotated", "Applied", "Collection", "Dynamic", "Named", "Nothing", "Primitive", "Unannotated", "Union", "Unreadable", "text"]
         },
         {
           "type": "Binding_type_shape",

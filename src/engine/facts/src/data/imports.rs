@@ -33,6 +33,8 @@ facts_data! {
         [wire skip] specifier: Option<String>,
         /// True for an import that only types use.
         [wire skip] type_only: Option<bool>,
+        /// The source explicitly names the imported type (AD-434).
+        [live never] named_type_import: bool,
         /// The linked collector proves a runtime loader and one fixed target.
         [live never] fixed_runtime_load: bool,
         /// The number of leading dots of a relative import.
@@ -137,6 +139,7 @@ impl ImportData {
             symbols_known: false,
             specifier: Some(String::new()),
             type_only: Some(false),
+            named_type_import: false,
             fixed_runtime_load: false,
             relative_level: 0,
             under_type_checking: false,
