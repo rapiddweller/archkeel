@@ -620,25 +620,21 @@ fn a_missing_list_of_members_holds_an_open_access() {
         "uses": [{"type": "Order", "members": ["total"]}]
     });
     let (fields, methods) = (MemberKind::Attribute, MemberKind::Method);
-    // `None`: the class has no inventory. The admission refuses a class with only one.
+    // The admission refuses a class without a row for each kind, so only `listed` can be absent.
     for (stated, expected) in [
-        (Some(vec![fields, methods]), "PASS"),
-        (Some(vec![methods]), "UNKNOWN"),
-        (Some(vec![fields]), "UNKNOWN"),
-        (Some(vec![]), "UNKNOWN"),
-        (None, "UNKNOWN"),
+        (vec![fields, methods], "PASS"),
+        (vec![methods], "UNKNOWN"),
+        (vec![fields], "UNKNOWN"),
+        (vec![], "UNKNOWN"),
     ] {
         let out = eval_profile_requires(Profile::Python, json!([grant]), true, |reply| {
             push_python_provider_symbols(reply);
             list_members(reply, true);
             for class in classes(reply) {
-                match &stated {
-                    Some(stated) => class
-                        .member_inventories
-                        .iter_mut()
-                        .filter(|row| !stated.contains(&row.kind))
-                        .for_each(|row| row.listed = None),
-                    None => class.member_inventories.clear(),
+                for row in &mut class.member_inventories {
+                    if !stated.contains(&row.kind) {
+                        row.listed = None;
+                    }
                 }
             }
             push_ref_edge(reply, "REF-open", None, Status::Unresolved);

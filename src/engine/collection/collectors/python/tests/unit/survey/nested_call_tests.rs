@@ -774,9 +774,9 @@ def same[T](value: T) -> T: return value
         let both = (Status::Resolved, "One.size Two.size".to_owned());
         assert_eq!(targets(body), both, "{body}");
     }
-    let base = "class P(Sub):\n    def f(self): return super().size";
-    assert_eq!(targets(base), (Status::Resolved, "One.size".into()));
     for body in [
+        // Pyrefly names the calling class of `super()` for a call only, not for a field.
+        "class P(Sub):\n    def f(self): return super().size",
         "class P(Missing):\n    def f(self): return super().size",
         "def f(s: Any): return s.size",
         "def f(s): return s.size",
