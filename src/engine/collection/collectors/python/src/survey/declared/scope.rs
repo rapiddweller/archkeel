@@ -84,13 +84,14 @@ pub(super) struct Uses<'a> {
 }
 
 impl<'a> Uses<'a> {
-    pub(super) fn all_calls(body: &'a [Stmt]) -> Vec<(&'a ExprCall, bool)> {
+    /// The calls and the attribute reads of `body` and of each scope in it.
+    pub(super) fn in_all_scopes(body: &'a [Stmt]) -> Self {
         let mut found = Self {
             all_scopes: true,
             ..Self::default()
         };
         found.visit_body(body);
-        found.calls
+        found
     }
 
     pub(super) fn in_body(body: &'a [Stmt]) -> Self {
@@ -192,7 +193,7 @@ impl<'a> Visitor<'a> for Uses<'a> {
             }
             Expr::Call(call) => {
                 self.calls.push((call, self.dead));
-                let callee = super::found::callee_range(call).filter(|_| !self.all_scopes);
+                let callee = super::found::callee_range(call);
                 self.callees.extend(callee.map(|range| range.start()));
             }
             Expr::Name(name)
@@ -203,8 +204,7 @@ impl<'a> Visitor<'a> for Uses<'a> {
                 self.names.push((name, self.dead));
             }
             Expr::Attribute(attr)
-                if !self.all_scopes
-                    && !self.dead
+                if !self.dead
                     && attr.ctx == ExprContext::Load
                     && !self.callees.contains(&attr.attr.start()) =>
             {

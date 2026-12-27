@@ -123,16 +123,17 @@ pub(crate) fn site_records(
     sites
 }
 
+fn attribute_text(reader: &Reader<'_, '_>, attr: &ExprAttribute) -> String {
+    let written = reader.module.source_of(attr).map(str::to_owned);
+    written.unwrap_or_else(|| format!("<attr>.{}", attr.attr.as_str()))
+}
+
 fn attribute_reference(
     reader: &mut Reader<'_, '_>,
     reading: &Reading<'_>,
     attr: &ExprAttribute,
 ) -> Site<ReferenceData> {
-    let expression = reader
-        .module
-        .source_of(attr)
-        .map(str::to_owned)
-        .unwrap_or_else(|| format!("<attr>.{}", attr.attr.as_str()));
+    let expression = attribute_text(reader, attr);
     let mut data = ReferenceData::new(
         expression.clone(),
         reading.scope(),

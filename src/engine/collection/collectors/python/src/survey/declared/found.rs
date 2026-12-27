@@ -197,6 +197,10 @@ impl Sites {
         self.call_spans.iter().filter_map(|span| span.callee)
     }
 
+    pub(super) fn attribute_ranges(&self) -> impl Iterator<Item = TextRange> + '_ {
+        self.attribute_spans.iter().map(|(_, _, span)| *span)
+    }
+
     /// The written attribute reads by the file and the byte range of the member name.
     pub(in crate::survey) fn attributes(&self) -> SpanIndex<'_, ReferenceData> {
         self.attribute_spans
