@@ -70,7 +70,7 @@ pub fn scope_toolchain_identity<'a>(
     };
     let mut code_tools = Vec::new();
     for code_tool in profiles.iter().filter_map(|&p| registered(p).code_tool) {
-        code_tools.push(code_tool().map_err(|why| refused("collector", why))?);
+        code_tools.push(code_tool.identity()?);
     }
     if !code_tools.is_empty() {
         tools.code = Some(ToolchainIdentity::digest(&(&tools.code, code_tools))?);

@@ -90,6 +90,20 @@ impl TestSources {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum CodeTool {
+    Jdk,
+}
+
+impl CodeTool {
+    pub(super) fn identity(self) -> Result<String, Refusal> {
+        match self {
+            Self::Jdk => archkeel_java_collector::code_tool(),
+        }
+        .map_err(|why| refused("collector", why))
+    }
+}
+
 /// Discovery settings and accepted claims. These grant no architecture rule.
 pub(crate) struct Registration {
     pub(crate) manifests: &'static [&'static str],
@@ -97,8 +111,8 @@ pub(crate) struct Registration {
     pub(crate) tests: Option<TestSources>,
     /// The extra input that the producer reads beside a listed file, for example its lock.
     pub(crate) extra_input: Option<ExtraInput>,
-    /// Names the tool outside the repository that a code index of this producer reads.
-    pub(super) code_tool: Option<fn() -> Result<String, String>>,
+    /// The tool outside the repository that a code index of this producer reads.
+    pub(super) code_tool: Option<CodeTool>,
     /// The collector reads only the Git inventory of the run (#3013). A collector without it still
     /// reads the whole tree until it moves.
     // A migration switch with a fixed end: the PR that moves the last collector removes this field.

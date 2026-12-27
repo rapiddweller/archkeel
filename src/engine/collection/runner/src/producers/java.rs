@@ -4,7 +4,7 @@
 
 //! Java detects the standard Maven and Gradle layout and binds the live source listing.
 use super::interface::{
-    DetectedProject, Detection, DetectionInput, Files, Producer, Registration, Scan,
+    CodeTool, DetectedProject, Detection, DetectionInput, Files, Producer, Registration, Scan,
 };
 use super::jvm_layout;
 use super::navigation_worker::{self, JAVA_NAVIGATION_WORKER};
@@ -45,7 +45,7 @@ impl Producer for Java {
     const REGISTRATION: Registration = Registration {
         manifests: jvm_layout::MANIFESTS,
         priority: 4,
-        code_tool: Some(archkeel_java_collector::code_tool),
+        code_tool: Some(CodeTool::Jdk),
         ..Registration::EXPLICIT_ROOTS
     };
 
