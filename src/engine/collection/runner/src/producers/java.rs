@@ -11,7 +11,7 @@ use super::navigation_worker::{self, JAVA_NAVIGATION_WORKER};
 use super::project_files::ProjectTree;
 use crate::config::Config;
 use crate::observations::{no_navigation, ClaimFailure, Observations, Production};
-use crate::refusal::Refusal;
+use crate::refusal::{refused, Refusal};
 use archkeel_facts::envelope::{CollectionState, CollectorFailure, Facts, Reply};
 use archkeel_facts::request::{JavaSettings, Request, Resolver};
 
@@ -38,12 +38,7 @@ pub(super) fn collect_parts(
         .ok_or_else(|| "missing Java request".to_owned())?;
     let candidates = jvm_layout::candidates(&first.0.source.root).map_err(|why| why.to_string())?;
     let worker = navigation_worker::command(JAVA_NAVIGATION_WORKER);
-    let jdk = requests
-        .iter()
-        .any(|(request, _)| request.resolver.code_index)
-        .then(super::jdk::find)
-        .flatten();
-    archkeel_java_collector::typed_replies(requests, candidates, &worker, jdk)
+    archkeel_java_collector::typed_replies(requests, candidates, &worker)
 }
 
 impl Producer for Java {
@@ -84,6 +79,12 @@ impl Producer for Java {
                 no_navigation(explorer)
             },
         ))
+    }
+
+    fn code_tool() -> Result<Option<String>, Refusal> {
+        archkeel_java_collector::code_tool()
+            .map(Some)
+            .map_err(|why| refused("collector", why))
     }
 
     fn check(_: &Facts, _: Option<Scan<'_>>) -> Result<(), ClaimFailure> {

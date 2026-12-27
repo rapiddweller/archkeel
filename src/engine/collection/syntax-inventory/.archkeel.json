@@ -97,7 +97,7 @@
         {"type": "Role", "members": ["of_read"]},
         {"type": "Evidence", "projection": true, "members": ["at"]},
         {"type": "EvidenceId", "members": ["as_str"]},
-        {"type": "Record", "members": ["fact", "linked_gap", "unknown_gap", "gap_site_mut"]},
+        {"type": "Record", "members": ["fact", "fact_id", "linked_gap", "unknown_gap", "gap_site_mut"]},
         {"type": "CallFact", "members": ["Calls"]},
         {"type": "CallData", "members": ["new", "source_file", "source_definition_id", "reason"]},
         {"type": "Nullable", "members": ["Absent", "Value"]},

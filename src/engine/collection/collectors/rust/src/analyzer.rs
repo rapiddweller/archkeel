@@ -30,9 +30,6 @@ use self::query::Answer;
 /// The analyzer and its exact pin in `Cargo.toml`: a test keeps both equal.
 pub(crate) const PRODUCER: &str = "rust-analyzer 0.0.372";
 
-/// The memory budget of the worker process. The ArchKeel engine needs about 1.1 GB.
-pub const NAVIGATION_MEMORY_BYTES: usize = 4 << 30;
-
 const NO_LIBRARY: &str =
     "rust-analyzer has no standard library sources: calls on its types stay unresolved";
 

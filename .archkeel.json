@@ -449,11 +449,11 @@
     },
     {
       "kind": "external_dependency_scope",
-      "id": "EXTERNAL-JAVA-BASE-DB",
-      "rationale": "Only the analyzer module of the Java collector gives java-analyzer the sources (AD-4465). Its results leave the collector only as FACTS.",
+      "id": "EXTERNAL-JAVA-IDE-DB",
+      "rationale": "Only the analyzer module of the Java collector holds the java-analyzer database and gives it the sources (AD-4465). Its results leave the collector only as FACTS.",
       "provenance": ["docs/architecture/decisions/ad-4465-publish-written-jvm-calls.md"],
       "decided_by": "agent",
-      "dependency": "base_db",
+      "dependency": "ide_db",
       "ecosystem": "cargo",
       "allowed_sources": ["native.archkeel_java_collector.analyzer"]
     },
@@ -480,7 +480,7 @@
     {
       "kind": "external_dependency_scope",
       "id": "EXTERNAL-JAVA-SALSA",
-      "rationale": "Only the analyzer module of the Java collector holds the java-analyzer database (AD-4465). Its results leave the collector only as FACTS.",
+      "rationale": "Only the analyzer module of the Java collector sets the inputs of the java-analyzer database (AD-4465). Its results leave the collector only as FACTS.",
       "provenance": ["docs/architecture/decisions/ad-4465-publish-written-jvm-calls.md"],
       "decided_by": "agent",
       "dependency": "salsa",

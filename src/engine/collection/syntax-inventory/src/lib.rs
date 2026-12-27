@@ -12,7 +12,7 @@ mod layout;
 mod symbols;
 mod written;
 
-pub use calls::{CallAnswer, CallAnswers, Place};
+pub use calls::{CallAnswer, CallAnswers};
 pub use declaration::Declaration;
 pub use layout::{is_release_source, is_test_source};
 

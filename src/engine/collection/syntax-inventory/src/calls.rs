@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 
 /// A file and a byte offset in it.
-pub type Place = (String, usize);
+pub(crate) type Place = (String, usize);
 
 /// What a call resolver found in the sources of one collection.
 pub struct CallAnswers {

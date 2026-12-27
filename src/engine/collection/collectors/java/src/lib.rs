@@ -16,8 +16,10 @@ use tree_sitter::{Node, Parser, Tree};
 mod analyzer;
 mod escapes;
 mod forms;
+mod jdk;
 
-pub use analyzer::{navigation_worker, Jdk, NAVIGATION_MEMORY_BYTES};
+pub use analyzer::navigation_worker;
+pub use jdk::code_tool;
 
 /// Keep each part's evidence separate while checking names across its source inventory. For a
 /// code index, the process that `worker` starts names the target of each written call.
@@ -25,10 +27,9 @@ pub fn typed_replies(
     requests: Vec<(JavaRequest, &[String])>,
     candidates: Vec<String>,
     worker: &[String],
-    jdk: Option<Jdk>,
 ) -> Result<Vec<Reply>, CollectorFailure> {
     archkeel_syntax_inventory::collect_parts(requests, candidates, declarations, |sources| {
-        Some(analyzer::answers(sources, worker, jdk))
+        Some(analyzer::answers(sources, worker, jdk::find()))
     })
 }
 

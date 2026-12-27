@@ -240,11 +240,6 @@
       "type": {
         "list": "text"
       }
-    },
-    {
-      "name": "NAVIGATION_MEMORY_BYTES",
-      "binding": "native.archkeel_rust_collector:NAVIGATION_MEMORY_BYTES",
-      "type": "integer"
     }
   ]
 }

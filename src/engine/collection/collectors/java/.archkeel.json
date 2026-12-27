@@ -4,7 +4,7 @@
   "responsibilities": [
     "Parse one supplied Java source with the pinned Java grammar. Return the written names and byte ranges of declarations, imports and calls. Report syntax recovery.",
     "Map Java syntax to declaration spans and gaps for a typed reply (AD-4453).",
-    "Ask the embedded java-analyzer library, in a worker process, for the target of each written call. Give it the supplied sources and the class image of one JDK. Return its answers for navigation only (AD-4465)."
+    "Ask the embedded java-analyzer library, in a worker process, for the target of each written call. Give it the supplied sources and the class image of one JDK of this machine. Return its answers for navigation only (AD-4465)."
   ],
   "forbidden_responsibilities": [
     "Reading project files, starting a JVM or executing project builds.",
@@ -53,12 +53,6 @@
       ]
     },
     {
-      "kind": "record",
-      "name": "Jdk",
-      "binding": "native.archkeel_java_collector:Jdk",
-      "fields": [{"name": "version", "type": "text"}, {"name": "image", "type": "text"}]
-    },
-    {
       "kind": "enumeration",
       "name": "Kind",
       "binding": "native.archkeel_java_collector:Kind",
@@ -90,13 +84,6 @@
       "projection": []
     }
   ],
-  "constants": [
-    {
-      "name": "NAVIGATION_MEMORY_BYTES",
-      "binding": "native.archkeel_java_collector:NAVIGATION_MEMORY_BYTES",
-      "type": "integer"
-    }
-  ],
   "provides": [
     {
       "id": "public",
@@ -112,6 +99,10 @@
         {
           "name": "navigation_worker",
           "binding": "native.archkeel_java_collector:navigation_worker"
+        },
+        {
+          "name": "code_tool",
+          "binding": "native.archkeel_java_collector:code_tool"
         }
       ]
     }

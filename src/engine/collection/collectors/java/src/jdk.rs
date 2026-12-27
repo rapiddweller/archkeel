@@ -4,10 +4,17 @@
 
 //! Find a JDK for the call targets of Java. No process starts.
 
-use crate::refusal::{refused, Refusal};
-use archkeel_facts::identity::sha256_hex;
-use archkeel_java_collector::Jdk;
+use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+
+/// A JDK of this machine. Its class image gives the types of library calls.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Jdk {
+    /// The version that its `release` file states.
+    pub(crate) version: String,
+    /// `lib/modules` of Java 9 or later, or `rt.jar` of Java 8.
+    pub(crate) image: PathBuf,
+}
 
 /// The class image below the home of a JDK: Java 9 or later, a JDK 8 and a JRE 8.
 const IMAGES: [&str; 3] = ["lib/modules", "jre/lib/rt.jar", "lib/rt.jar"];
@@ -31,7 +38,7 @@ const USER_FOLDERS: [&str; 3] = [
 ];
 
 /// The JDK of `JAVA_HOME`, or else the newest JDK of the known folders.
-pub(super) fn find() -> Option<Jdk> {
+pub(crate) fn find() -> Option<Jdk> {
     let mut folders: Vec<_> = FOLDERS.iter().map(PathBuf::from).collect();
     if let Some(user) = std::env::home_dir() {
         folders.extend(USER_FOLDERS.iter().map(|folder| user.join(folder)));
@@ -77,23 +84,16 @@ fn numbers(version: &str) -> Vec<u32> {
         .collect()
 }
 
-/// The code identity of the other languages with the JDK, so that no index of another JDK is used.
-pub(super) fn code_identity(others: Option<&str>) -> Result<String, Refusal> {
+/// The JDK that a code index of this machine uses, so that no index of another JDK is used.
+pub fn code_tool() -> Result<String, String> {
     let jdk = find();
     let size = jdk
         .as_ref()
         .and_then(|jdk| std::fs::metadata(&jdk.image).ok())
         .map(|image| image.len());
-    serde_json::to_vec(&(others, jdk, size))
-        .map(|bytes| sha256_hex(&bytes))
-        .map_err(|why| {
-            refused(
-                "collector",
-                format!("cannot encode the JDK identity: {why}"),
-            )
-        })
+    serde_json::to_string(&(jdk, size)).map_err(|why| format!("cannot encode the JDK: {why}"))
 }
 
 #[cfg(test)]
-#[path = "../../tests/unit/jdk_tests.rs"]
+#[path = "../tests/unit/jdk_tests.rs"]
 mod tests;

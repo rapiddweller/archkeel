@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 // Consumer: the Java collector. The join reads places only, so this parser reports fixed ranges.
+use super::calls::Place;
 use super::*;
 use archkeel_facts::envelope::Dirty;
 use archkeel_facts::protocol::Version;

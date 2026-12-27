@@ -10,7 +10,6 @@ pub(crate) mod interface;
 #[path = "rust/inventory.rs"]
 pub(crate) mod inventory;
 mod java;
-mod jdk;
 mod jvm_layout;
 mod kotlin;
 mod navigation_worker;
@@ -69,13 +68,15 @@ pub fn scope_toolchain_identity<'a>(
     } else {
         ToolchainIdentity::default()
     };
-    if profiles.contains(&Profile::Java) {
-        tools.code = Some(jdk::code_identity(tools.code.as_deref())?);
+    let mut code_tools = Vec::new();
+    for &profile in &profiles {
+        code_tools.extend(select(profile, ReadCodeTool)?);
+    }
+    if !code_tools.is_empty() {
+        tools.code = Some(ToolchainIdentity::digest(&(&tools.code, code_tools))?);
     }
     if !extras.is_empty() {
-        let bytes = serde_json::to_vec(&extras)
-            .map_err(|why| refused("collector", format!("cannot encode extra inputs: {why}")))?;
-        tools.base = Some(archkeel_facts::identity::sha256_hex(&bytes));
+        tools.base = Some(ToolchainIdentity::digest(&extras)?);
     }
     Ok(tools)
 }
@@ -108,6 +109,16 @@ impl Operation for ReadRegistration {
 
 pub(crate) fn registered(profile: Profile) -> Registration {
     select(profile, ReadRegistration)
+}
+
+struct ReadCodeTool;
+
+impl Operation for ReadCodeTool {
+    type Output = Result<Option<String>, Refusal>;
+
+    fn apply<P: Producer>(self) -> Self::Output {
+        P::code_tool()
+    }
 }
 
 struct ReadEntryPoints<'a> {

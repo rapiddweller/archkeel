@@ -11,37 +11,29 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use archkeel_syntax_inventory::{is_test_source, CallAnswer, CallAnswers};
-use base_db::{
-    ClassPaths, Db, FileEntry, FileId, FileKind, Interner, ModuleData, ModuleId, ParseCache,
-    PlatformPlan, ProjectGraph, SourceFile, SourceRootKind,
-};
 use classfile::{ClassContainer, ClassPath, JImageContainer, JarContainer};
 use hir::{Definition, Semantics};
-use rayon::prelude::*;
+use ide_db::base_db::{
+    self, ClassPaths, Db, FileEntry, FileId, FileKind, ModuleData, ModuleId, PlatformPlan,
+    ProjectGraph, SourceFile, SourceRootKind,
+};
+use ide_db::RootDatabase;
+// No glob import: it can replace a macro of the standard library, so ArchKeel trusts none then.
+use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
 use salsa::Setter;
 use serde::{Deserialize, Serialize};
 use syntax::{ast, AstNode, SyntaxKind, SyntaxNode};
 
+use crate::jdk::Jdk;
+
 /// The analyzer and the start of its exact revision in `Cargo.toml`: a test keeps both equal.
 const PRODUCER: &str = "java-analyzer 1e6a7de7aa08";
-
-/// The memory budget of the worker process.
-pub const NAVIGATION_MEMORY_BYTES: usize = 4 << 30;
 
 /// The stack of each worker thread: the library descends into nested expressions.
 const STACK_BYTES: usize = 64 << 20;
 
 const NO_JDK: &str = "No JDK found. Targets of overloaded methods are candidates. \
                       Install a JDK or set JAVA_HOME for exact targets.";
-
-/// A JDK of this machine. Its class image gives the types of library calls.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Jdk {
-    /// The version that its `release` file states.
-    pub version: String,
-    /// `lib/modules` of Java 9 or later, or `rt.jar` of Java 8.
-    pub image: PathBuf,
-}
 
 /// The sources by path, and the JDK if there is one.
 #[derive(Serialize, Deserialize)]
@@ -150,37 +142,10 @@ pub fn navigation_worker(input: &[u8]) -> Vec<u8> {
     serde_json::to_vec(&worked).unwrap_or_default()
 }
 
-#[salsa::db]
-#[derive(Clone, Default)]
-struct Database {
-    storage: salsa::Storage<Self>,
-    interner: Arc<Interner>,
-    parse_cache: Arc<ParseCache>,
-}
-
-#[salsa::db]
-impl salsa::Database for Database {}
-
-#[salsa::db]
-impl Db for Database {
-    fn interner(&self) -> &Interner {
-        &self.interner
-    }
-
-    fn parse_cache(&self) -> &ParseCache {
-        &self.parse_cache
-    }
-
-    fn fork_for_thread(&self) -> Option<Box<dyn Db + Send>> {
-        Some(Box::new(self.clone()))
-    }
-}
-
 fn analyze(plan: Plan) -> Result<Worked, String> {
     // The exception for RUSTSEC-2026-0308 in `deny.toml` depends on this order: one database for each
     // run of the worker process, all inputs before the first query, and no input change after it.
-    let mut db = Database::default();
-    base_db::init_workspace(&db);
+    let mut db = RootDatabase::new();
     let workspace = base_db::workspace(&db);
     let classes = plan.jdk.as_ref().and_then(|jdk| class_path(&jdk.image));
     let jdk_read = classes.is_some();

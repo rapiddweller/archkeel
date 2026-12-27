@@ -16,9 +16,9 @@ archkeel-facts.workspace = true
 archkeel-syntax-inventory = { path = "../../syntax-inventory" }
 archkeel-wire.workspace = true
 # AD-4465: java-analyzer names the target of each written call. The fork holds the reviewed revision.
-base-db = { git = "https://github.com/rapiddweller/java-analyzer", rev = "1e6a7de7aa087ae8e89820b1643b658b4299187f" }
 classfile = { git = "https://github.com/rapiddweller/java-analyzer", rev = "1e6a7de7aa087ae8e89820b1643b658b4299187f" }
 hir = { git = "https://github.com/rapiddweller/java-analyzer", rev = "1e6a7de7aa087ae8e89820b1643b658b4299187f" }
+ide-db = { git = "https://github.com/rapiddweller/java-analyzer", rev = "1e6a7de7aa087ae8e89820b1643b658b4299187f" }
 syntax = { git = "https://github.com/rapiddweller/java-analyzer", rev = "1e6a7de7aa087ae8e89820b1643b658b4299187f" }
 rayon = "1.12"
 salsa = "0.23"

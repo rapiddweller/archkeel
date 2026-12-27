@@ -39,6 +39,14 @@ pub struct ToolchainIdentity {
     pub compiler: Option<String>,
 }
 
+impl ToolchainIdentity {
+    pub(super) fn digest(inputs: &impl serde::Serialize) -> Result<String, Refusal> {
+        serde_json::to_vec(inputs)
+            .map(|bytes| archkeel_facts::identity::sha256_hex(&bytes))
+            .map_err(|why| refused("collector", format!("cannot encode extra inputs: {why}")))
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct Scan<'a> {
     pub(crate) root: &'a str,
@@ -146,6 +154,10 @@ pub(crate) trait Producer {
         } else {
             Version::V17
         }
+    }
+    /// The tool outside the repository that a code index of this producer reads.
+    fn code_tool() -> Result<Option<String>, Refusal> {
+        Ok(None)
     }
     fn collect(inputs: Self::Prepared, request: Request, explorer: bool) -> Production;
     fn check(facts: &Facts, scanned: Option<Scan<'_>>) -> Result<(), ClaimFailure>;
