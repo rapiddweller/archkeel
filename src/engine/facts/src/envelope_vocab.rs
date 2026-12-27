@@ -15,26 +15,6 @@ closed! {
 }
 
 closed! {
-    /// The source profile of a reply: the language analyzer that wrote it.
-    pub enum Profile {
-        /// The Python analyzer.
-        Python = "archkeel-python-analyzer",
-        /// The Dart analyzer.
-        Dart = "archkeel-dart-analyzer",
-        /// The TypeScript import reader.
-        TypeScript = "archkeel-typescript-imports",
-        /// The Rust import reader.
-        Rust = "archkeel-rust-imports",
-        /// Linked Java syntax evidence. Protocol 15 cannot replay this profile.
-        #[serde(skip_deserializing)]
-        Java = "archkeel-java-syntax",
-        /// Linked Kotlin syntax evidence. Protocol 15 cannot replay this profile.
-        #[serde(skip_deserializing)]
-        Kotlin = "archkeel-kotlin-syntax",
-    }
-}
-
-closed! {
     /// The name of a source section.
     pub enum SectionName {
         /// The symbols section.

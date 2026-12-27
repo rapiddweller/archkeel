@@ -6,7 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::envelope_vocab::Profile;
+use crate::profile_traits::{Layout, PairGapDrop, TargetMarks};
 
 /// Import evidence a linked producer can supply. Each run must still prove its scope.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -21,22 +21,159 @@ pub enum ImportEvidence {
     Symbols,
 }
 
-/// The language of a scan, independent of the collector that produced its facts.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ::schemars::JsonSchema)]
-#[serde(rename_all = "lowercase")]
-pub enum Language {
+macro_rules! language_profiles {
+    ($($(#[$lang_doc:meta])* $name:ident = $language:literal,
+        $(#[$profile_doc:meta])* $profile:literal,
+        ecosystem: $ecosystem:ident, imports: $imports:ident, layout: $layout:ident,
+        targets: $targets:ident, pair_gaps: $pair_gaps:ident, builtin_aliases: $builtin_aliases:literal,
+        cycle_scope: $cycle_scope:literal, open_namespace: $open_namespace:literal,
+        written_sites: $written_sites:literal, public_symbols: $public_symbols:literal,
+        constructs: $constructs:literal, windows: $windows:literal;
+    )*) => {
+        closed! {
+            /// The language of a scan, independent of the collector that produced its facts.
+            pub enum Language { $($(#[$lang_doc])* $name = $language,)* }
+        }
+
+        closed! {
+            /// The source profile of a reply: the language analyzer that wrote it.
+            pub enum Profile { $($(#[$profile_doc])* $name = $profile,)* }
+        }
+
+        impl Profile {
+            /// The source language of the registered collector.
+            pub fn language(self) -> Language {
+                match self { $(Self::$name => Language::$name,)* }
+            }
+
+            /// How the rules read the import targets of this profile.
+            pub fn target_marks(self) -> TargetMarks {
+                match self { $(Self::$name => TargetMarks::$targets,)* }
+            }
+
+            /// What the host does with an allowed pair gap of this profile.
+            pub fn pair_gap_drop(self) -> PairGapDrop {
+                match self { $(Self::$name => PairGapDrop::$pair_gaps,)* }
+            }
+        }
+
+        impl Language {
+            /// The language name for a person.
+            pub fn display_name(self) -> &'static str {
+                match self { $(Self::$name => stringify!($name),)* }
+            }
+
+            /// The kind of import inventory the producer can supply.
+            pub fn imports(self) -> ImportEvidence {
+                match self { $(Self::$name => ImportEvidence::$imports,)* }
+            }
+
+            /// The layout available for structural proof.
+            pub fn layout(self) -> Layout {
+                match self { $(Self::$name => Layout::$layout,)* }
+            }
+
+            /// A built-in module has more than one written form, such as `events` and `node:events`.
+            pub fn several_builtin_forms(self) -> bool {
+                match self { $(Self::$name => $builtin_aliases,)* }
+            }
+
+            /// Whether a scan root can hold more than one top-level package.
+            pub(crate) fn open_namespace(self) -> bool {
+                match self { $(Self::$name => $open_namespace,)* }
+            }
+
+            /// Boundary proofs need compiler bindings in addition to the source inventory.
+            pub fn written_sites_required(self) -> bool {
+                match self { $(Self::$name => $written_sites,)* }
+            }
+
+            /// The producer can inventory public declarations and report missing names.
+            pub fn public_symbols(self) -> bool {
+                match self { $(Self::$name => $public_symbols,)* }
+            }
+
+            /// The producer covers the default set of written constructs.
+            pub fn construct_defaults(self) -> bool {
+                match self { $(Self::$name => $constructs,)* }
+            }
+
+            /// The producer can report runtime windows, including gaps in that inventory.
+            pub fn runtime_windows(self) -> bool {
+                match self { $(Self::$name => $windows,)* }
+            }
+        }
+
+        impl Ecosystem {
+            /// The package ecosystem of `language`. Java and Kotlin share Maven.
+            pub fn of(language: Language) -> Self {
+                match language { $(Language::$name => Self::$ecosystem,)* }
+            }
+        }
+
+        /// A producer must prove it reads each local package, or state a gap (AD-500).
+        pub(crate) fn proves_cycle_scope(profile: Profile) -> bool {
+            match profile { $(Profile::$name => $cycle_scope,)* }
+        }
+    };
+}
+
+language_profiles! {
     /// Python.
-    Python,
+    Python = "python",
+    /// The Python analyzer.
+    "archkeel-python-analyzer",
+    ecosystem: PyPI, imports: Symbols, layout: ProjectFiles,
+    targets: ByModule, pair_gaps: Never, builtin_aliases: false,
+    cycle_scope: true, open_namespace: true, written_sites: false, public_symbols: true,
+    constructs: true, windows: true;
+
     /// Dart.
-    Dart,
+    Dart = "dart",
+    /// The Dart analyzer.
+    "archkeel-dart-analyzer",
+    ecosystem: Pub, imports: Modules, layout: ProjectFiles,
+    targets: ByModule, pair_gaps: Never, builtin_aliases: false,
+    cycle_scope: true, open_namespace: false, written_sites: false, public_symbols: false,
+    constructs: false, windows: true;
+
     /// TypeScript.
-    TypeScript,
+    TypeScript = "typescript",
+    /// The TypeScript import reader.
+    "archkeel-typescript-imports",
+    ecosystem: Npm, imports: Modules, layout: ProjectFiles,
+    targets: Typed, pair_gaps: Never, builtin_aliases: true,
+    cycle_scope: true, open_namespace: false, written_sites: false, public_symbols: true,
+    constructs: false, windows: true;
+
     /// Rust.
-    Rust,
+    Rust = "rust",
+    /// The Rust import reader.
+    "archkeel-rust-imports",
+    ecosystem: Cargo, imports: Symbols, layout: ProjectFiles,
+    targets: Typed, pair_gaps: Allowed, builtin_aliases: false,
+    cycle_scope: true, open_namespace: false, written_sites: true, public_symbols: true,
+    constructs: false, windows: true;
+
     /// Java.
-    Java,
+    Java = "java",
+    /// Linked Java syntax evidence. Protocol 15 cannot replay this profile.
+    #[serde(skip_deserializing)]
+    "archkeel-java-syntax",
+    ecosystem: Maven, imports: DirectModules, layout: Other,
+    targets: ByModule, pair_gaps: Never, builtin_aliases: false,
+    cycle_scope: false, open_namespace: true, written_sites: false, public_symbols: false,
+    constructs: false, windows: false;
+
     /// Kotlin.
-    Kotlin,
+    Kotlin = "kotlin",
+    /// Linked Kotlin syntax evidence. Protocol 15 cannot replay this profile.
+    #[serde(skip_deserializing)]
+    "archkeel-kotlin-syntax",
+    ecosystem: Maven, imports: None, layout: Other,
+    targets: ByModule, pair_gaps: Never, builtin_aliases: false,
+    cycle_scope: false, open_namespace: true, written_sites: false, public_symbols: false,
+    constructs: false, windows: false;
 }
 
 /// The ecosystem that names an external library: a package registry, or the standard library of a language. A name
@@ -59,17 +196,6 @@ pub enum Ecosystem {
 }
 
 impl Ecosystem {
-    /// The package ecosystem of `language`. Java and Kotlin share Maven.
-    pub fn of(language: Language) -> Self {
-        match language {
-            Language::Python => Self::PyPI,
-            Language::Dart => Self::Pub,
-            Language::TypeScript => Self::Npm,
-            Language::Rust => Self::Cargo,
-            Language::Java | Language::Kotlin => Self::Maven,
-        }
-    }
-
     /// The package ecosystem of this library's language: a contract rule names a package of that ecosystem.
     pub fn family(self) -> Self {
         match self {
@@ -88,27 +214,7 @@ impl std::fmt::Display for Ecosystem {
     }
 }
 
-impl Profile {
-    /// The source language of the registered collector.
-    pub fn language(self) -> Language {
-        match self {
-            Self::Python => Language::Python,
-            Self::Dart => Language::Dart,
-            Self::TypeScript => Language::TypeScript,
-            Self::Rust => Language::Rust,
-            Self::Java => Language::Java,
-            Self::Kotlin => Language::Kotlin,
-        }
-    }
-}
-
 impl Language {
-    /// Whether the scan roots can hold several top packages, so that the namespace can be empty:
-    /// Python import roots and JVM source set roots (AD-4469).
-    pub(crate) fn open_namespace(self) -> bool {
-        matches!(self, Self::Python | Self::Java | Self::Kotlin)
-    }
-
     /// The linked languages, in profile registration order.
     pub fn all() -> impl Iterator<Item = Self> {
         Profile::ALL.iter().map(|profile| profile.language())
@@ -122,72 +228,5 @@ impl Language {
             .filter_map(move |(language, extension)| {
                 (language == self.as_str()).then_some(extension)
             })
-    }
-
-    /// The kind of import inventory the producer can supply.
-    pub fn imports(self) -> ImportEvidence {
-        match self {
-            Self::Python | Self::Rust => ImportEvidence::Symbols,
-            Self::Dart | Self::TypeScript => ImportEvidence::Modules,
-            Self::Java => ImportEvidence::DirectModules,
-            Self::Kotlin => ImportEvidence::None,
-        }
-    }
-
-    /// Boundary proofs need compiler bindings in addition to the source inventory.
-    pub fn written_sites_required(self) -> bool {
-        self == Self::Rust
-    }
-
-    /// The producer can inventory public declarations and report missing names.
-    pub fn public_symbols(self) -> bool {
-        matches!(self, Self::Python | Self::TypeScript | Self::Rust)
-    }
-
-    /// The producer covers the default set of written constructs.
-    pub fn construct_defaults(self) -> bool {
-        self == Self::Python
-    }
-
-    /// The producer can report runtime windows, including gaps in that inventory.
-    pub fn runtime_windows(self) -> bool {
-        matches!(
-            self,
-            Self::Python | Self::Dart | Self::TypeScript | Self::Rust
-        )
-    }
-
-    /// A built-in module of the language has more than one written form, for example `events`
-    /// and `node:events` or `fs` and `fs/promises`: one name cannot prove that the module is
-    /// not used in another form (#3085).
-    pub fn several_builtin_forms(self) -> bool {
-        match self {
-            Self::TypeScript => true,
-            Self::Python | Self::Dart | Self::Rust | Self::Java | Self::Kotlin => false,
-        }
-    }
-
-    /// The language name for the catalogue.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Python => "python",
-            Self::Dart => "dart",
-            Self::TypeScript => "typescript",
-            Self::Rust => "rust",
-            Self::Java => "java",
-            Self::Kotlin => "kotlin",
-        }
-    }
-
-    /// The language name for a person.
-    pub fn display_name(self) -> &'static str {
-        match self {
-            Self::Python => "Python",
-            Self::Dart => "Dart",
-            Self::TypeScript => "TypeScript",
-            Self::Rust => "Rust",
-            Self::Java => "Java",
-            Self::Kotlin => "Kotlin",
-        }
     }
 }
