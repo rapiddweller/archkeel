@@ -57,14 +57,27 @@ fn syntax_profiles_have_distinct_identities_without_wire_replay_or_closure_proof
             identity["resolver"],
             serde_json::json!({"language": profile.language_name()})
         );
-        assert!(serde_json::from_value::<Request>(identity).is_err());
+        assert!(serde_json::from_value::<Request>(identity.clone()).is_err());
+        let Resolver::Syntax(settings) = &mut request.resolver else {
+            panic!("this case requires a linked syntax resolver");
+        };
+        settings.code_index = true;
+        assert_eq!(serde_json::to_value(&request).unwrap(), identity);
         assert_eq!(
-            request.clone().syntax::<JavaSettings>().is_ok(),
-            profile == Profile::Java
+            request
+                .clone()
+                .syntax::<JavaSettings>()
+                .ok()
+                .map(|typed| typed.resolver.code_index),
+            (profile == Profile::Java).then_some(true)
         );
         assert_eq!(
-            request.clone().syntax::<KotlinSettings>().is_ok(),
-            profile == Profile::Kotlin
+            request
+                .clone()
+                .syntax::<KotlinSettings>()
+                .ok()
+                .map(|typed| typed.resolver.code_index),
+            (profile == Profile::Kotlin).then_some(true)
         );
         request.protocol_version = Version::V19;
         assert!(request.validate().is_err());
