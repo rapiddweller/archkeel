@@ -165,7 +165,7 @@
       "uses": [
         {
           "type": "DeclaredTypeKind",
-          "members": ["Opaque"]
+          "members": ["Opaque", "Projection"]
         },
         {
           "type": "DeclaredTypeSpec",
@@ -480,7 +480,7 @@
         },
         {
           "type": "RuleReasons",
-          "members": ["is_empty"]
+          "members": ["is_empty", "All", "Each"]
         }
       ]
     },

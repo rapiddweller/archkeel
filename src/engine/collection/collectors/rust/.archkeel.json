@@ -33,7 +33,6 @@
         "source-identity",
         "source-input",
         "source-files",
-        "import-evidence",
         "declarations",
         "calls",
         "fact-fields",
@@ -100,8 +99,9 @@
         },
         {
           "type": "Profile",
-          "members": ["as_str"]
-        }
+          "members": ["as_str", "Rust"]
+        },
+        {"type": "RouteWithheld", "members": ["UncertainHop", "as_str"]}
       ]
     },
     {

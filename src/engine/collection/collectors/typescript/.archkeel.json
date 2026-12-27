@@ -74,7 +74,6 @@
         "source-identity",
         "source-input",
         "source-files",
-        "import-evidence",
         "declarations",
         "calls",
         "producer-profile",
@@ -147,12 +146,14 @@
         },
         {
           "type": "Profile",
-          "members": ["as_str"]
+          "members": ["as_str", "TypeScript"]
         },
         {
           "type": "SectionName",
-          "members": ["as_str"]
-        }
+          "members": ["as_str", "Calls", "Imports", "Symbols", "Unknowns"]
+        },
+        {"type": "Kind", "members": ["DynamicImport", "Import", "ImportEquals", "ImportType", "Reexport", "Require", "as_str", "construct"]},
+        {"type": "RouteWithheld", "members": ["as_str"]}
       ]
     },
     {

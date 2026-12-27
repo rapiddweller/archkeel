@@ -466,9 +466,10 @@
       ]
     },
     {
-      "kind": "opaque",
+      "kind": "enumeration",
       "name": "ConstructKind",
       "binding": "native.archkeel_contract:ConstructKind",
+      "values": ["AnyAnnotation"],
       "methods": [
         {
           "name": "word"
@@ -976,9 +977,10 @@
       ]
     },
     {
-      "kind": "opaque",
+      "kind": "enumeration",
       "name": "EntityKind",
       "binding": "native.archkeel_contract:EntityKind",
+      "values": ["Attribute", "Binding", "Class", "Component", "Constant", "Enum", "EnumLiteral", "Function", "Interface", "Macro", "Method", "Mixin", "Module", "Package", "Symbol", "TypeAlias"],
       "methods": [
         {
           "name": "word"
@@ -1417,9 +1419,10 @@
       "binding": "native.archkeel_contract:PresenceKind"
     },
     {
-      "kind": "opaque",
+      "kind": "enumeration",
       "name": "PublicItemKind",
       "binding": "native.archkeel_contract:PublicItemKind",
+      "values": ["Alias", "Binding", "Class", "DynamicBinding", "Macro", "TypeAlias"],
       "methods": [
         {
           "name": "word"
@@ -1472,9 +1475,10 @@
       ]
     },
     {
-      "kind": "opaque",
+      "kind": "enumeration",
       "name": "RelationshipKind",
       "binding": "native.archkeel_contract:RelationshipKind",
+      "values": ["Calls", "Creates", "Imports", "Inherits", "MixesIn", "Realizes", "References", "Requires"],
       "methods": [
         {
           "name": "word"

@@ -3394,7 +3394,6 @@
         "standard-library.pinned_types",
         "source-identity",
         "source-files",
-        "import-evidence",
         "declarations",
         "calls",
         "fact-fields",
@@ -3472,7 +3471,7 @@
         },
         {
           "type": "Kind",
-          "members": ["as_str", "construct"]
+          "members": ["as_str", "construct", "Class", "CollectionGap", "ConstructSelector", "Function", "Method"]
         },
         {
           "type": "WrittenSites",
@@ -3502,7 +3501,10 @@
         {
           "type": "TrojanHorseForm",
           "members": ["word", "is_loader"]
-        }
+        },
+        {"type": "RouteWithheld", "members": ["AmbiguousReexport", "TypeCheckingReexport", "UncertainHop", "as_str"]},
+        {"type": "Signal", "members": ["as_str", "construct"]},
+        {"type": "SymbolCategory", "members": ["Attribute", "Class", "Constant", "DynamicBinding", "Function", "Macro", "Method", "TypeAlias", "as_str"]}
       ]
     },
     {

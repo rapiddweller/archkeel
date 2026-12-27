@@ -168,16 +168,6 @@
       ]
     },
     {
-      "id": "import-evidence",
-      "operations": [],
-      "uses": [
-        {
-          "type": "RouteWithheld",
-          "members": ["as_str"]
-        }
-      ]
-    },
-    {
       "id": "declarations",
       "operations": [],
       "uses": [
@@ -318,10 +308,6 @@
         {
           "type": "SelectorData",
           "projection": true
-        },
-        {
-          "type": "Signal",
-          "members": ["construct", "as_str"]
         },
         {
           "type": "SignalData",
@@ -491,10 +477,6 @@
         {
           "type": "Language",
           "members": ["Python", "Dart", "TypeScript", "Rust", "as_str", "display_name"]
-        },
-        {
-          "type": "Kind",
-          "members": ["as_str", "construct"]
         }
       ]
     },
@@ -599,10 +581,6 @@
         {
           "type": "NumericOperandData",
           "projection": true
-        },
-        {
-          "type": "SymbolCategory",
-          "members": ["TypeAlias", "as_str"]
         }
       ]
     },
@@ -662,7 +640,7 @@
         },
         {
           "type": "CallOperation",
-          "members": ["as_str"]
+          "members": ["as_str", "FunctionPath", "SelfReceiver"]
         }
       ]
     },
@@ -694,17 +672,7 @@
         },
         {
           "type": "Version",
-          "members": ["compressed", "as_str", "has_test_scope", "is_python"]
-        }
-      ]
-    },
-    {
-      "id": "exception-names",
-      "operations": [],
-      "uses": [
-        {
-          "type": "ExceptionName",
-          "members": ["as_str"]
+          "members": ["compressed", "as_str", "has_test_scope", "is_python", "V17", "V18", "V19"]
         }
       ]
     },
@@ -2221,9 +2189,10 @@
       ]
     },
     {
-      "kind": "opaque",
+      "kind": "enumeration",
       "name": "CallOperation",
       "binding": "native.archkeel_facts.nested:CallOperation",
+      "values": ["FunctionPath", "SelfReceiver"],
       "methods": [
         {
           "name": "as_str"
@@ -3504,9 +3473,10 @@
       ]
     },
     {
-      "kind": "opaque",
+      "kind": "enumeration",
       "name": "ExceptionName",
       "binding": "native.archkeel_facts.vocab:ExceptionName",
+      "values": ["ContainmentError", "DartModuleCollision", "DartModuleError", "DartSourceLink", "DartSyntaxError", "DirectiveError", "ExcludedTreeError", "FileNotFoundError", "IndentationError", "InvalidEncoding", "IsADirectoryError", "OsError", "PartError", "PartOwnershipConflict", "PubspecMissing", "SelectedRootError", "ShadowedModule", "SnapshotError", "SyntaxError", "UnicodeDecodeError", "UnsupportedDeclaration", "ValueError"],
       "methods": [
         {
           "name": "as_str"
@@ -4923,9 +4893,10 @@
       "projection": []
     },
     {
-      "kind": "opaque",
+      "kind": "enumeration",
       "name": "Kind",
       "binding": "native.archkeel_facts.vocab:Kind",
+      "values": ["Class", "CollectionGap", "ConstructSelector", "DynamicImport", "Function", "Import", "ImportEquals", "ImportType", "Method", "Reexport", "Require"],
       "methods": [
         {
           "name": "as_str"
@@ -6044,9 +6015,10 @@
       "methods": [{"name": "of_read"}]
     },
     {
-      "kind": "opaque",
+      "kind": "enumeration",
       "name": "RouteWithheld",
       "binding": "native.archkeel_facts.vocab:RouteWithheld",
+      "values": ["AmbiguousReexport", "EscapedChildModule", "EscapedName", "EscapedNamespace", "EscapedValue", "EscapedWrite", "TypeCheckingReexport", "UncertainHop", "UnreadAll"],
       "methods": [
         {
           "name": "as_str"
@@ -6427,9 +6399,10 @@
       ]
     },
     {
-      "kind": "opaque",
+      "kind": "enumeration",
       "name": "SectionName",
       "binding": "native.archkeel_facts.envelope:SectionName",
+      "values": ["Calls", "Imports", "Symbols", "Unknowns"],
       "methods": [
         {
           "name": "as_str"
@@ -6466,9 +6439,10 @@
       ]
     },
     {
-      "kind": "opaque",
+      "kind": "enumeration",
       "name": "Signal",
       "binding": "native.archkeel_facts.vocab:Signal",
+      "values": ["AnyAnnotation", "CastCall", "DynamicImport", "EvalCall", "ExecCall", "GetattrCall", "HasattrCall", "TypeIgnore"],
       "methods": [
         {
           "name": "construct"
@@ -6863,7 +6837,7 @@
       "kind": "enumeration",
       "name": "SymbolCategory",
       "binding": "native.archkeel_facts.vocab:SymbolCategory",
-      "values": ["Method", "TypeAlias"],
+      "values": ["Method", "TypeAlias", "Attribute", "Class", "Constant", "DynamicBinding", "Function", "Macro"],
       "methods": [
         {
           "name": "as_str"
@@ -7487,7 +7461,8 @@
                   "tuple": ["text", "text"]
                 }
               }
-            }
+            },
+            {"name": "member", "type": {"optional": {"result": ["text", "UnresolvedCause"]}}}
           ]
         },
         {
@@ -7757,9 +7732,10 @@
       ]
     },
     {
-      "kind": "opaque",
+      "kind": "enumeration",
       "name": "Version",
       "binding": "native.archkeel_facts.protocol:Version",
+      "values": ["V17", "V18", "V19"],
       "methods": [
         {
           "name": "compressed"

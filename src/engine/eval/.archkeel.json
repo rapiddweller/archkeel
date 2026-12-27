@@ -1791,7 +1791,8 @@
         {
           "type": "SelectorRole",
           "members": ["as_str"]
-        }
+        },
+        {"type": "Signal", "members": ["as_str", "construct"]}
       ]
     },
     {
@@ -1944,7 +1945,7 @@
         },
         {
           "type": "SignatureRelation",
-          "members": ["UnprovenBinding"]
+          "members": ["UnprovenBinding", "Ambiguous", "BindingMissing", "Matched", "NoObserved", "NoSymbolTable", "ObservedIncomplete"]
         },
         {
           "type": "Settings",
@@ -1952,7 +1953,7 @@
         },
         {
           "type": "Authority",
-          "members": ["hold"]
+          "members": ["hold", "ConstructEvidence", "ProfileLimits", "PublicItems", "TrojanHorseReach", "WrittenDoors"]
         },
         {
           "type": "ComponentCycle",
@@ -1990,7 +1991,7 @@
         },
         {
           "type": "TrojanHorseProblem",
-          "members": ["code", "text"]
+          "members": ["code", "text", "Ambiguous", "Exported", "Form", "LegacyCount", "Repeated", "ScopeWithoutStatement", "Unmatched", "Unresolved", "UserCodeImportState", "UserCodeNamespace"]
         },
         {
           "type": "TrojanHorses",

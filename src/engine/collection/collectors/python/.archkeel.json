@@ -118,7 +118,6 @@
         "source-identity",
         "source-input",
         "source-files",
-        "import-evidence",
         "declarations",
         "calls",
         "fact-fields",
@@ -131,7 +130,6 @@
         "python-settings",
         "syntax",
         "source-layout",
-        "exception-names",
         "python-values",
         "class-declaration",
         "candidate-links",
@@ -203,8 +201,12 @@
         },
         {
           "type": "Profile",
-          "members": ["as_str"]
-        }
+          "members": ["as_str", "Python"]
+        },
+        {"type": "ExceptionName", "members": ["FileNotFoundError", "IndentationError", "IsADirectoryError", "OsError", "ShadowedModule", "SyntaxError", "UnicodeDecodeError", "ValueError", "as_str"]},
+        {"type": "RouteWithheld", "members": ["AmbiguousReexport", "EscapedChildModule", "EscapedName", "EscapedNamespace", "EscapedValue", "EscapedWrite", "TypeCheckingReexport", "UncertainHop", "UnreadAll", "as_str"]},
+        {"type": "Signal", "members": ["AnyAnnotation", "CastCall", "DynamicImport", "EvalCall", "ExecCall", "GetattrCall", "HasattrCall", "TypeIgnore", "as_str", "construct"]},
+        {"type": "SymbolCategory", "members": ["TypeAlias", "as_str"]}
       ]
     },
     {

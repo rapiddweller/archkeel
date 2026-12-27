@@ -464,7 +464,6 @@
         "source-files",
         "file-ownership",
         "candidate-links",
-        "import-evidence",
         "declarations",
         "calls",
         "fact-fields",
@@ -508,7 +507,8 @@
         {
           "type": "ImportFact",
           "members": ["data"]
-        }
+        },
+        {"type": "RouteWithheld", "members": ["as_str"]}
       ]
     },
     {
@@ -733,11 +733,11 @@
         },
         {
           "type": "RelationKind",
-          "members": ["as_str"]
+          "members": ["as_str", "Call", "Import", "ImportSite", "InferredReceiver", "Interface", "Requires", "SourceCall"]
         },
         {
           "type": "RelationResolution",
-          "members": ["as_str"]
+          "members": ["as_str", "Declared", "Local", "Resolved", "SourceCandidate", "Unknown", "Unresolved"]
         },
         {
           "type": "RelationRow",

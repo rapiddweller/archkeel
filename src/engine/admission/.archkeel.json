@@ -84,7 +84,6 @@
         "source-identity",
         "source-input",
         "source-files",
-        "import-evidence",
         "declarations",
         "calls",
         "fact-fields",
@@ -128,7 +127,7 @@
         },
         {
           "type": "Section",
-          "members": ["invariants", "name", "is_empty", "len"]
+          "members": ["invariants", "name", "is_empty", "len", "Bindings", "Calls", "Constructs", "Imports", "References", "Symbols", "TypingSignals", "Unknowns"]
         },
         {
           "type": "SourceFileFact",
@@ -173,7 +172,11 @@
         {
           "type": "SectionName",
           "members": ["as_str"]
-        }
+        },
+        {"type": "Kind", "members": ["as_str", "construct"]},
+        {"type": "RouteWithheld", "members": ["as_str"]},
+        {"type": "Signal", "members": ["as_str", "construct"]},
+        {"type": "SymbolCategory", "members": ["TypeAlias", "as_str"]}
       ]
     }
   ]
