@@ -19,6 +19,7 @@ fn signature(names: &[&str]) -> SymbolSignature {
                 kind: ParameterKind::Positional,
                 default: None,
                 default_known: true,
+                omittable: None,
             })
             .collect(),
         returns: None,
@@ -41,6 +42,26 @@ fn the_receiver_comes_from_the_measured_evidence_and_never_from_a_name() {
         receiver_skip(&SymbolReceiver::Parameter("this".to_owned()), &named),
         None
     );
+}
+
+#[test]
+fn a_default_cannot_supply_missing_omission_evidence() {
+    let declared = DeclaredParameter {
+        name: "amount".into(),
+        ty: DeclaredType::Name("integer".into()),
+        omittable: true,
+    };
+    let mut observed = signature(&["amount"]);
+    let param = &mut observed.parameters[0];
+    param.default = Some("1".into());
+    param.shape = Some(archkeel_facts::type_shape::TypeShape::Primitive {
+        text: "integer".into(),
+        name: "integer".into(),
+    });
+    let mut found = Found::default();
+    super::parameter_of(&Default::default(), &declared, param, &mut found);
+    assert!(found.differences.is_empty());
+    assert_eq!(found.unmeasured, ["argument omission not measured: amount"]);
 }
 
 #[test]

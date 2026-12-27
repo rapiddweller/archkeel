@@ -306,7 +306,7 @@
         },
         {
           "type": "SymbolParam",
-          "members": ["name", "annotation", "shape", "kind", "default", "default_known"]
+          "members": ["name", "annotation", "shape", "kind", "default", "default_known", "omittable"]
         },
         {
           "type": "SymbolSignature",
@@ -2587,6 +2587,12 @@
         {
           "name": "default_known",
           "type": "bool"
+        },
+        {
+          "name": "omittable",
+          "type": {
+            "optional": "bool"
+          }
         }
       ]
     },

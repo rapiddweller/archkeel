@@ -22,6 +22,148 @@ SAME_SPELLING = "from app.other import Path\n\ndef use(path: Path) -> Path:\n   
 UNANNOTATED = "def use(path):\n    return path\n"
 
 
+@pytest.mark.parametrize("module", ["typing", "typing_extensions"])
+@pytest.mark.parametrize(("head", "kind"), [("List", "list"), ("Optional", "optional")])
+@pytest.mark.parametrize(
+    "definition",
+    ["{head} = set", "class {head}:\n    def __class_getitem__(cls, t): return str"],
+)
+def test_local_module_cannot_prove_a_standard_type(
+    tmp_path: Path, core_binary: Path, module: str, head: str, kind: str, definition: str
+) -> None:
+    source = f"from {module} import {head} as Alias\ndef load() -> Alias[int]: ...\n"
+    files = {f"src/{module}.py": definition.format(head=head) + "\n"}
+    _check_alias(tmp_path, core_binary, source, kind, files, "UNKNOWN")
+
+
+@pytest.mark.parametrize(("head", "kind"), [("List", "list"), ("Optional", "optional")])
+@pytest.mark.parametrize(("change", "expected"), [("", "PASS"), ("t.{head} = set\n", "UNKNOWN")])
+def test_standard_type_requires_an_intact_binding(
+    tmp_path: Path, core_binary: Path, head: str, kind: str, change: str, expected: str
+) -> None:
+    source = (
+        f"import typing as t\n{change.format(head=head)}from typing import {head} as Alias\n"
+        "def load() -> Alias[int]: ...\n"
+    )
+    _check_alias(tmp_path, core_binary, source, kind, {}, expected)
+
+
+def _check_alias(
+    tmp_path: Path, core_binary: Path, source: str, kind: str, files: dict[str, str], expected: str
+) -> None:
+    operation = {
+        "name": "load",
+        "binding": "app.lib:load",
+        "signature": {"parameters": [], "returns": {kind: "integer"}},
+    }
+    root = project(
+        tmp_path,
+        "python",
+        {"src/app/__init__.py": "", "src/app/lib/__init__.py": source, **files},
+        scan='language = "python"\nroots = ["src"]\nnamespace = ""\n',
+        rules=[rule("SIG", "signature_conformity")],
+        nodes={"src/app/lib": node("lib", provides=[{"id": "api", "operations": [operation]}])},
+    )
+    frame = json.loads(command(core_binary, root, "--no-init", "--json").stdout)["frame"]
+    assert frame["rules"]["SIG"][1] == expected, frame["rules"]
+    if expected == "UNKNOWN":
+        assert any("return `Alias[int]`" in row["reason"] for row in frame["rule_holds"]["SIG"])
+
+
+@pytest.mark.parametrize(
+    ("imports", "annotation", "declared"),
+    [
+        ("from .model import Order as O", "O", "shop.Order"),
+        ("from .proxy import Order", "Order", "shop.Order"),
+        ("from .model import Order", "list[Order]", {"list": "shop.Order"}),
+        ("from .model import Wrong", "Wrong", "shop.Order"),
+        ("from typing import Self", "Self", "shop.Order"),
+        ("from pathlib import Path", "Path", "shop.Path"),
+        ("from sales import Order", "Order", "shop.ExternalOrder"),
+    ],
+)
+def test_import_path_alone_cannot_decide_identity(
+    tmp_path: Path, core_binary: Path, imports: str, annotation: str, declared: str | dict
+) -> None:
+    types = [
+        {"kind": "opaque", "name": "Order", "binding": "app.lib.model:Order"},
+        {"kind": "external", "name": "Path", "reference": "pathlib:Path"},
+        {"kind": "external", "name": "ExternalOrder", "reference": "sales:Order"},
+    ]
+    files = {
+        "src/app/lib/model.py": "class Order: pass\nclass Wrong: pass\n",
+        "src/app/lib/proxy.py": "from .model import Order\n",
+    }
+    _check_return(tmp_path, core_binary, imports, annotation, declared, "UNKNOWN", types, files)
+
+
+@pytest.mark.parametrize(
+    ("annotation", "declared", "expected"),
+    [
+        ("list", "text", "FAIL"),
+        ("dict", "text", "FAIL"),
+        ("list", {"list": "text"}, "UNKNOWN"),
+        ("dict", {"map": ["text", "integer"]}, "UNKNOWN"),
+    ],
+)
+def test_bare_container(
+    tmp_path: Path, core_binary: Path, annotation: str, declared: str | dict, expected: str
+) -> None:
+    _check_return(tmp_path, core_binary, "", annotation, declared, expected, [], {})
+
+
+@pytest.mark.parametrize(
+    ("imports", "annotation", "declared", "expected"),
+    [
+        ("import builtins", "builtins.int", "integer", "PASS"),
+        ("import builtins", "builtins.str", "text", "PASS"),
+        ("import builtins as b", "b.str", "integer", "FAIL"),
+        ("from builtins import int as I", "I", "integer", "PASS"),
+        ("import builtins\nbuiltins = object()", "builtins.int", "integer", "UNKNOWN"),
+        ("import builtins\nbuiltins.int = str", "builtins.int", "integer", "UNKNOWN"),
+    ],
+)
+def test_qualified_builtin(
+    tmp_path: Path, core_binary: Path, imports: str, annotation: str, declared: str, expected: str
+) -> None:
+    _check_return(tmp_path, core_binary, imports, annotation, declared, expected, [], {})
+
+
+def _check_return(
+    tmp_path: Path,
+    core_binary: Path,
+    imports: str,
+    annotation: str,
+    declared: str | dict,
+    expected: str,
+    types: list[dict],
+    files: dict[str, str],
+) -> None:
+    operation = {
+        "name": "read",
+        "binding": "app.lib:read",
+        "signature": {"parameters": [], "returns": declared},
+    }
+    shop = node("shop", types=types, provides=[{"id": "api", "operations": [operation]}])
+    root = project(
+        tmp_path,
+        "python",
+        {
+            "src/app/__init__.py": "",
+            "src/app/lib/__init__.py": f"{imports}\n\ndef read() -> {annotation}: ...\n",
+            **files,
+        },
+        rules=[rule("SIG", "signature_conformity")],
+        nodes={"src/app/lib": shop},
+    )
+    frame = json.loads(command(core_binary, root, "--no-init", "--json").stdout)["frame"]
+    assert frame["rules"]["SIG"][1] == expected, frame["rules"]
+    if expected == "UNKNOWN":
+        assert any(f"return `{annotation}`" in row["reason"] for row in frame["rule_holds"]["SIG"])
+    if expected == "FAIL":
+        assert f"measured {annotation}" in str(frame["details"]["SIG"])
+
+
 def _verify(core_binary: Path, tmp_path: Path, code: str, binding: str) -> tuple[int, dict]:
     root = project(
         tmp_path,

@@ -70,6 +70,7 @@ pub(super) fn annotation_of(
     names: &Names<'_>,
     place: &str,
     declared: &DeclaredType,
+    written: Option<&str>,
     shape: Option<&TypeShape>,
     found: &mut Found,
 ) {
@@ -86,7 +87,7 @@ pub(super) fn annotation_of(
             .push(format!("annotation missing: {label}"));
         return;
     }
-    let annotation = shape.text();
+    let annotation = written.unwrap_or_else(|| shape.text());
     match shape::compare(declared, shape, names) {
         Compared::Same => {}
         Compared::Differ => found.differ(place, text(declared), annotation),

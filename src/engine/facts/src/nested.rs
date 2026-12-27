@@ -256,19 +256,13 @@ pub struct Parameter {
     #[schemars(required, with = "Nullable<String>")]
     pub annotation: Option<String>,
     /// Evidence of the written type tokens.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "crate::nullable::present"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(deserialize_with = "crate::nullable::present")]
     #[schemars(with = "EvidenceId")]
     pub annotation_evidence_id: Option<EvidenceId>,
     /// Evidence of the whole parameter.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "crate::nullable::present"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(deserialize_with = "crate::nullable::present")]
     #[schemars(with = "EvidenceId")]
     pub position_evidence_id: Option<EvidenceId>,
     /// The default value as written.
@@ -277,6 +271,9 @@ pub struct Parameter {
     pub default: Option<String>,
     /// True when the collector reads the default.
     pub default_known: bool,
+    /// Whether a caller can omit this argument. Protocol 15 carries no such evidence.
+    #[serde(skip)]
+    pub omittable: Option<bool>,
     /// The kind of the value, as a closed word.
     pub kind: String,
     /// The name as written.

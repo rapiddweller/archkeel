@@ -210,12 +210,10 @@ pub enum TypeShape {
 }
 
 impl TypeShape {
-    /// The text of the node: what an exact exception of a rule matches. A missing annotation and
-    /// the nothing value have the text that Python writes for them.
+    /// The node text, or an empty string for a shape without its own spelling.
     pub fn text(&self) -> &str {
         match self {
-            TypeShape::Unannotated {} => "",
-            TypeShape::Nothing {} => "None",
+            TypeShape::Unannotated {} | TypeShape::Nothing {} => "",
             TypeShape::Primitive { text, .. }
             | TypeShape::Dynamic { text, .. }
             | TypeShape::Collection { text, .. }

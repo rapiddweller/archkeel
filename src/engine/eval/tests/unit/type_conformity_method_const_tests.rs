@@ -75,6 +75,7 @@ fn make_method_and_const_symbols(
             position_evidence_id: None,
             default: None,
             default_known: true,
+            omittable: Some(false),
             shape: None,
         },
         Parameter {
@@ -85,6 +86,7 @@ fn make_method_and_const_symbols(
             position_evidence_id: None,
             default: None,
             default_known: true,
+            omittable: Some(false),
             shape: Some(super::shape("bool")),
         },
     ];

@@ -52,17 +52,28 @@ fn check_parameters(parameters: &[archkeel_facts::nested::Parameter]) {
         "HashMap<String, BTreeSet<u32>>",
     ]) {
         let shape = param.shape.as_ref().unwrap();
+        assert_eq!(param.omittable, Some(false));
         assert_eq!(shape.text(), text);
-        if text == "&[u8]" {
-            assert!(
-                matches!(shape, TypeShape::Collection { family: Family::Sequence, name, args, .. }
-                if name == "slice" && unproven(&args[0]))
-            );
-        } else {
-            assert!(matches!(shape, TypeShape::Applied { head, args, .. }
-                if unproven(head) && unproven(&args[0])));
-        }
     }
+    let shape = |i: usize| parameters[i].shape.as_ref().unwrap();
+    assert!(matches!(shape(0), TypeShape::Collection { name, .. } if name == "list"));
+    check_byte_slice(shape(1));
+    let head = |i| match shape(i) {
+        TypeShape::Applied { head, .. } => Some(head.as_ref()),
+        _ => None,
+    };
+    assert!(
+        matches!(head(2), Some(TypeShape::Named { binding: Binding::Builtin {target}, .. }) if target == "optional")
+    );
+    assert!(head(3).is_some_and(unproven));
+}
+
+fn check_byte_slice(shape: &TypeShape) {
+    assert!(
+        matches!(shape, TypeShape::Annotated { inner, .. } if matches!(&**inner,
+        TypeShape::Collection { name, args, .. } if name == "slice" && matches!(args.as_slice(),
+        [TypeShape::Primitive { name, .. }] if name == "byte")))
+    );
 }
 
 fn unproven(shape: &TypeShape) -> bool {
@@ -78,15 +89,15 @@ fn unproven(shape: &TypeShape) -> bool {
 }
 
 #[test]
-fn fields_and_constants_keep_their_unproven_names() {
+fn fields_and_constants_keep_their_written_builtin_types() {
     let facts = collect_lib("pub struct Row { pub label: String }\npub const SIZE: usize = 1;\n");
     assert!(facts.symbols.iter().any(|r| matches!(r.payload(), SymbolFact::Class(row)
-        if row.attribute_declarations[0].shape.as_ref().is_some_and(|ty| unproven(ty) && ty.text() == "String"))));
+        if matches!(&row.attribute_declarations[0].shape, Some(TypeShape::Primitive { text, name }) if text == "String" && name == "text"))));
     assert!(facts
         .symbols
         .iter()
         .any(|r| matches!(r.payload(), SymbolFact::Constant(size)
-        if size.annotation_shape.as_ref().is_some_and(|ty| unproven(ty) && ty.text() == "usize"))));
+        if matches!(&size.annotation_shape, Some(TypeShape::Primitive { text, name }) if text == "usize" && name == "integer"))));
 }
 
 #[test]

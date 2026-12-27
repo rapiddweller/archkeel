@@ -218,8 +218,12 @@ impl SignatureTypes<'_> {
             Some(Some((shape, error))) if shape.text() == syntax.text() => {
                 (fact_shape(shape, self.index, self.definitions), *error)
             }
-            Some(None) => (unknown(syntax.text().into(), Unproven::NotSole), None),
-            _ => (syntax.clone(), None),
+            Some(_) => (unknown(syntax.text().into(), Unproven::NotSole), None),
+            None => {
+                let mut shape = syntax.clone();
+                crate::scan::signature::written(&mut shape, &module.scan);
+                (shape, None)
+            }
         }
     }
 }

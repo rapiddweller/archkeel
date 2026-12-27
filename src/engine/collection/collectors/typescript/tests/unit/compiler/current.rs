@@ -462,6 +462,30 @@ fn a_nested_function_in_an_unpublished_scope_never_becomes_a_module_declaration(
     }
 }
 
+#[test]
+fn omission_uses_call_positions_and_the_rest_type() {
+    let source = "export function read(this: void, first: number = 1, next: number, last: number = 2, opt?: number, ...more: number[]) {}
+        export function required(...pair: [number, number]) {}";
+    let tree = Tree::new(&[("tsconfig.json", "{}"), ("a.ts", source)]);
+    let out = observe(Request::new(tree.path()));
+    let rows = out["declarations"]["symbols"].as_array().unwrap();
+    let params = |name| &rows.iter().find(|r| r["name"] == name).unwrap()["parameters"];
+    let read = params("read").as_array().unwrap();
+    let omissions: Vec<_> = read.iter().map(|p| p["omittable"].as_bool()).collect();
+    assert_eq!(
+        omissions,
+        [
+            None,
+            Some(false),
+            Some(false),
+            Some(true),
+            Some(true),
+            Some(true)
+        ]
+    );
+    assert_eq!(params("required")[0]["omittable"], false);
+}
+
 /// The collector publishes the written forms that Eval compares as trees, and a form that it
 /// does not represent as a name without a proven binding.
 #[test]

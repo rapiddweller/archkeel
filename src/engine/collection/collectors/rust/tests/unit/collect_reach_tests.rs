@@ -166,6 +166,12 @@ pub fn find<F>(first: &a::Outcome, disputed: Outcome, f: F) -> Vec<a::Outcome> {
 }
 
 #[test]
+fn a_written_reference_keeps_its_checked_inner_shape() {
+    let reply = typed_source(None, "pub fn bytes() -> &'static [u8] { &[] }\n");
+    crate::claims::check(&reply.facts, None).unwrap();
+}
+
+#[test]
 fn field_and_constant_bindings_require_the_same_position_and_type() {
     use archkeel_facts::type_shape::{Binding, TypeShape};
     use archkeel_facts::{Section, SymbolFact};

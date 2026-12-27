@@ -135,8 +135,11 @@ pub(super) fn shape(ty: &Type, text: String, depth: usize) -> TypeShape {
     }
     let child = |ty: &Type| shape(ty, ty.span().source_text().unwrap_or_default(), depth + 1);
     match ty {
-        Type::Reference(r) => shape(&r.elem, text, depth + 1),
-        Type::Paren(p) => shape(&p.elem, text, depth + 1),
+        Type::Reference(syn::TypeReference { elem, .. })
+        | Type::Paren(syn::TypeParen { elem, .. }) => TypeShape::Annotated {
+            text,
+            inner: Box::new(child(elem)),
+        },
         Type::Slice(s) => collection(text, "slice", vec![child(&s.elem)]),
         Type::Tuple(t) if t.elems.is_empty() => TypeShape::Primitive {
             text,
@@ -158,12 +161,11 @@ pub(super) fn shape(ty: &Type, text: String, depth: usize) -> TypeShape {
                     _ => return unknown(text, Unproven::UnsupportedForm),
                 }
             }
+            let path = p.path.segments.iter().map(|s| s.ident.to_string());
+            let head = path.collect::<Vec<_>>().join("::");
             TypeShape::Applied {
                 text,
-                head: Box::new(unknown(
-                    last.ident.to_string(),
-                    Unproven::MissingCompilerEvidence,
-                )),
+                head: Box::new(unknown(head, Unproven::MissingCompilerEvidence)),
                 args,
             }
         }
@@ -186,7 +188,34 @@ pub(super) fn collection(text: String, name: &str, args: Vec<TypeShape>) -> Type
     }
 }
 
-/// Only rustc proves the identity of a builtin. Keep unsupported arguments for definition links.
+/// A glob has no inventory of imported names. An explicit compiler receipt takes precedence.
+pub(crate) fn written(ty: &mut TypeShape, scan: &super::Scan) {
+    let children = |args: &mut [_]| args.iter_mut().for_each(|a| written(a, scan));
+    let (text, name, args) = match ty {
+        TypeShape::Annotated { inner, .. } => return written(inner, scan),
+        TypeShape::Collection { args, .. } => return children(args),
+        TypeShape::Named { text, .. } => (text.as_str(), text.as_str(), &mut Vec::new()),
+        TypeShape::Applied { text, head, args } => {
+            children(args);
+            (text.as_str(), head.text(), args)
+        }
+        _ => return,
+    };
+    let (root, builtin) = match name.strip_prefix("std::collections::") {
+        Some(n @ ("HashMap" | "BTreeMap" | "HashSet" | "BTreeSet")) => ("std", n),
+        None if args.is_empty() && name != "tuple" => (name, name),
+        None if matches!(name, "Vec" | "Option" | "Result") => (name, name),
+        _ => return,
+    };
+    if scan.glob || scan.names.contains(root) || scan.generics.contains(root) {
+        return;
+    }
+    match normalized(text, builtin, std::mem::take(args)) {
+        Ok(shape) => *ty = shape,
+        Err(original) => *args = original,
+    }
+}
+
 pub(crate) fn normalized(
     text: &str,
     builtin: &str,

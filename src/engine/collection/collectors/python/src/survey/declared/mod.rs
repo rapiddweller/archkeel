@@ -66,11 +66,7 @@ pub(crate) fn records<'m>(
     // A project that permits 3.14 can still evaluate annotations eagerly on earlier versions.
     let postponed = future_annotations(&module.tree);
     let mut writer = Writer {
-        shaper: shapes::Shaper::of(
-            names,
-            writes.and_then(|(stores, lazy)| lazy.then_some(stores)),
-            module,
-        ),
+        shaper: shapes::Shaper::of(names, writes, &project.standard_modules, module),
         scan: Reader {
             module,
             evidence_map: &mut scratch,

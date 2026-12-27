@@ -122,6 +122,7 @@ pub(super) fn params_of(items: &[(&str, Option<&str>)]) -> Vec<Parameter> {
             position_evidence_id: None,
             default: None,
             default_known: true,
+            omittable: Some(false),
             shape: annotation.map(shape_of),
         })
         .collect()

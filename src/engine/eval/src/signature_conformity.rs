@@ -229,21 +229,12 @@ fn compare_parts(
         names,
         "return",
         &declared.returns,
+        observed.returns.as_deref(),
         observed.returns_shape.as_ref(),
         found,
     );
 }
 
-/// The default of a parameter, as a word for a finding.
-fn default_word(has: bool) -> &'static str {
-    if has {
-        "has a default"
-    } else {
-        "has no default"
-    }
-}
-
-/// One parameter: the default and the annotation.
 fn parameter_of(
     names: &Names<'_>,
     declared: &archkeel_contract::DeclaredParameter,
@@ -262,19 +253,22 @@ fn parameter_of(
             .unmeasured
             .push(format!("{place}: {kind} is not expressible in marker 6"));
     }
-    let has_default = observed.default.is_some();
-    if !observed.default_known {
-        found
+    match observed.omittable {
+        None => found
             .unmeasured
-            .push(format!("default not read: {}", declared.name));
-    } else if declared.omittable != has_default {
-        found.differ(
-            &place,
-            default_word(declared.omittable).to_owned(),
-            default_word(has_default),
-        );
+            .push(format!("argument omission not measured: {}", declared.name)),
+        Some(true) if !declared.omittable => found.differ(&place, "required".into(), "optional"),
+        Some(false) if declared.omittable => found.differ(&place, "optional".into(), "required"),
+        Some(_) => {}
     }
-    annotation_of(names, &place, &declared.ty, observed.shape.as_ref(), found);
+    annotation_of(
+        names,
+        &place,
+        &declared.ty,
+        observed.annotation.as_deref(),
+        observed.shape.as_ref(),
+        found,
+    );
 }
 
 /// How many leading parameters are the receiver, from the measured evidence only. `None`: not measured.

@@ -21,7 +21,8 @@ pub(super) enum Form {
     TypeParameter,
     ParamSpec,
     NewType,
-    TypeArgument,
+    Optional,
+    Unpack,
     Union,
     Literal,
     Annotated,
@@ -163,7 +164,7 @@ impl Form {
                 };
                 valid && check(ret, Need::Leaf)
             }
-            Form::TypeArgument => !slice.is_tuple_expr() && check(slice, Need::Leaf),
+            Form::Optional | Form::Unpack => !slice.is_tuple_expr() && check(slice, Need::Leaf),
             Form::Union if args.is_empty() => false,
             Form::Union | Form::Generic => args.iter().all(|arg| check(arg, Need::Leaf)),
             _ => false,

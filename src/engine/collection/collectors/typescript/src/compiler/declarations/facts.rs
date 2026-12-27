@@ -261,15 +261,20 @@ fn callable(
             position_evidence_id: None,
             default: parameter.default.clone(),
             default_known: true,
-            shape: parameter.shape.as_ref().map(|s| shape_of(s, ids)),
+            omittable: parameter.omittable,
+            shape: Some(
+                parameter
+                    .shape
+                    .as_ref()
+                    .map_or(TypeShape::Unannotated {}, |s| shape_of(s, ids)),
+            ),
         })
         .collect();
     call.returns = operation.returns.written.clone();
-    call.returns_shape = operation
-        .returns
-        .shape
-        .as_ref()
-        .and_then(|s| return_shape(s, operation.is_async, ids));
+    call.returns_shape = match &operation.returns.shape {
+        Some(shape) => return_shape(shape, operation.is_async, ids),
+        None => Some(TypeShape::Unannotated {}),
+    };
     if method.is_some() {
         SymbolFact::Method(call)
     } else {

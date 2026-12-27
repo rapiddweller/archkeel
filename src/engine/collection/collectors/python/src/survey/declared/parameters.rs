@@ -9,7 +9,8 @@ use archkeel_facts::nested::Parameter;
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::MethodKind;
 use archkeel_facts::SymbolFact;
-use ruff_python_ast::{Expr, StmtFunctionDef};
+use ruff_python_ast::AnyParameterRef::{NonVariadic, Variadic};
+use ruff_python_ast::{AnyParameterRef, Expr, StmtFunctionDef};
 
 use super::reader::Reader;
 use super::shape_names::Hidden;
@@ -28,43 +29,36 @@ impl Reader<'_, '_> {
         let params = &node.parameters;
         let mut complete = true;
         let mut parameters = Vec::with_capacity(params.len());
-        let mut add = |param: &ruff_python_ast::Parameter,
-                       kind: &str,
-                       prefix: &str,
-                       default: Option<&Expr>| {
-            let annotation = self.written_text(param.annotation.as_deref());
-            let default = self.written_text(default);
+        let mut add = |param: AnyParameterRef<'_>, kind: &str, prefix: &str| {
+            let annotation = self.written_text(param.annotation());
+            let default = self.written_text(param.default());
             complete &= annotation.is_ok() && default.is_ok();
             parameters.push(Parameter {
-                name: format!("{prefix}{}", param.name.as_str()),
+                name: format!("{prefix}{}", param.name()),
                 annotation: annotation.ok().flatten(),
                 annotation_evidence_id: None,
                 position_evidence_id: None,
                 kind: kind.to_owned(),
                 default_known: default.is_ok(),
+                omittable: Some(param.is_variadic() || param.default().is_some()),
                 default: default.ok().flatten(),
-                shape: Some(shaper.position(param.annotation.as_deref(), hidden)),
+                shape: Some(shaper.position(param.annotation(), hidden)),
             });
         };
         for item in &params.posonlyargs {
-            add(
-                &item.parameter,
-                "positional_only",
-                "",
-                item.default.as_deref(),
-            );
+            add(NonVariadic(item), "positional_only", "");
         }
         for item in &params.args {
-            add(&item.parameter, "positional", "", item.default.as_deref());
+            add(NonVariadic(item), "positional", "");
         }
         if let Some(arg) = &params.vararg {
-            add(arg, "varargs", "*", None);
+            add(Variadic(arg), "varargs", "*");
         }
         for item in &params.kwonlyargs {
-            add(&item.parameter, "keyword_only", "", item.default.as_deref());
+            add(NonVariadic(item), "keyword_only", "");
         }
         if let Some(arg) = &params.kwarg {
-            add(arg, "kwargs", "**", None);
+            add(Variadic(arg), "kwargs", "**");
         }
         let mut data = CallableData::declared(header, method);
         if matches!(
