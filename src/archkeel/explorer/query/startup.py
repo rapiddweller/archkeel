@@ -164,6 +164,10 @@ class SnapshotSession:
                 self._generation = Generation(path, tuple(kept_runs))
         return path
 
+    def started(self) -> bool:
+        """True when this session prepares its first snapshot itself."""
+        return self.startup is not None
+
     def start(
         self,
         lease: ExitStack,

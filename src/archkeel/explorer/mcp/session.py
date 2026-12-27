@@ -132,7 +132,7 @@ class _ActiveSession(SnapshotSession):
         self.binary = binary
 
     def has_rescan_recipe(self) -> bool:
-        return self.startup is not None or self.can_rescan()
+        return self.started() or self.can_rescan()
 
 
 def _session_of(source: Path | _Session) -> _Session:

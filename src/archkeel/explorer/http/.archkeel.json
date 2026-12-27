@@ -52,7 +52,7 @@
       "through": ["pages.query", "presence.activity"],
       "uses": [{"type": "ScanState", "members": ["PENDING"]},
         {"type": "Generation", "members": ["cache", "maps", "path"]},
-        {"type": "SnapshotSession", "members": ["__init__", "can_rescan", "comparison", "current", "explain", "previous", "progress", "rescan_turn", "retry_failed", "run_rescan", "set_rescan", "snapshot", "unavailable"]}
+        {"type": "SnapshotSession", "members": ["__init__", "can_rescan", "comparison", "current", "explain", "previous", "progress", "rescan_turn", "retry_failed", "run_rescan", "set_rescan", "snapshot", "unavailable", "history", "start"]}
       ]
     },
     {

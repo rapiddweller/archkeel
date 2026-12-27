@@ -107,7 +107,7 @@
         {"type": "CollectionGap", "members": ["kind", "subjects", "reason", "evidence", "id", "detail", "part"]},
         {"type": "Location", "members": ["path", "line"]},
         {"type": "Status", "members": ["FAIL", "UNKNOWN"]},
-        {"type": "ProjectRoot", "members": ["config", "of", "path"]},
+        {"type": "ProjectRoot", "members": ["config", "of", "path", "discover"]},
         {"type": "ScanOptions", "members": ["system"]}
       ],
       "constants": ["SCAN_PROTOCOL", "STORE_TIMINGS_PROTOCOL"]

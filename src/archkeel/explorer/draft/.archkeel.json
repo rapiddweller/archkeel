@@ -52,7 +52,7 @@
       "through": ["contract.run_edit", "project.python_requirement"],
       "types": ["CoreError"],
       "uses": [{"type": "Cause", "members": ["EXISTS", "STALE"]},
-        {"type": "EditResult", "members": ["files", "message", "revision"]}
+        {"type": "EditResult", "members": ["files", "message", "revision", "applied"]}
       ],
       "constants": ["CONTRACT_FILE", "INITIAL_REVISION", "SCAN_CONFIG"]
     },

@@ -67,10 +67,10 @@
           ]
         },
         {"type": "RootMode", "members": ["CONFIG", "CURRENT", "EXPLICIT", "WORK_TREE"]},
-        {"type": "Status", "members": ["PASS"]},
+        {"type": "Status", "members": ["PASS", "word"]},
         {"type": "Component", "members": ["exact_modules", "forbidden_responsibilities", "id", "layer", "name", "parent", "planned", "planned_public", "public", "responsibilities"]},
         {"type": "CoreError", "members": ["gap"]},
-        {"type": "CoreFrame", "members": ["document", "engine", "gaps", "locations", "measures", "measures_state", "status", "topology"]},
+        {"type": "CoreFrame", "members": ["document", "engine", "gaps", "locations", "measures", "measures_state", "status", "topology", "code_digest"]},
         {"type": "EditResult", "members": ["as_json", "exit_code"]},
         {"type": "Gap", "members": ["kind", "part", "reason", "subject"]},
         {"type": "LayerOrder", "members": ["layers", "rule"]},
