@@ -37,7 +37,8 @@ impl Producer for Kotlin {
 
     fn collect(inputs: Self::Prepared, request: Request, explorer: bool) -> Production {
         let request = request.kotlin()?;
-        let candidates = super::project_files::syntax_candidates(&request)?;
+        let candidates =
+            jvm_layout::candidates(&request.source.root).map_err(|why| why.to_string())?;
         let reply = archkeel_kotlin_collector::typed_reply(request, candidates, &inputs.excluded)?;
         Ok(Observations::new(
             reply,

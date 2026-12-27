@@ -350,6 +350,12 @@ impl Request {
     pub fn validate(&self) -> Result<(), String> {
         self.check()?;
         let language = self.resolver.language();
+        if language.source_extensions().next().is_none() {
+            return Err(format!(
+                "{} has no registered source extension",
+                language.display_name()
+            ));
+        }
         // The one rule for an empty namespace: Python import roots and JVM source sets (AD-4469).
         if self.scope.namespace.is_empty() && !language.open_namespace() {
             return Err(format!(

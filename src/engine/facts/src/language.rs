@@ -114,6 +114,16 @@ impl Language {
         Profile::ALL.iter().map(|profile| profile.language())
     }
 
+    /// File extensions from the same table that the draft uses to account for unread files.
+    pub fn source_extensions(self) -> impl Iterator<Item = &'static str> {
+        include_str!("../../../../data/archkeel-source-suffixes.txt")
+            .lines()
+            .filter_map(|row| row.split_once(" ."))
+            .filter_map(move |(language, extension)| {
+                (language == self.as_str()).then_some(extension)
+            })
+    }
+
     /// The kind of import inventory the producer can supply.
     pub fn imports(self) -> ImportEvidence {
         match self {

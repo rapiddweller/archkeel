@@ -29,7 +29,7 @@ pub(super) fn collect_parts(
     let first = requests
         .first()
         .ok_or_else(|| "missing Java request".to_owned())?;
-    let candidates = super::project_files::syntax_candidates(&first.0)?;
+    let candidates = jvm_layout::candidates(&first.0.source.root).map_err(|why| why.to_string())?;
     archkeel_java_collector::typed_replies(requests, candidates)
 }
 
