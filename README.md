@@ -252,6 +252,16 @@ The Python call to `exchange` resolves. The snapshot also contains the definitio
 That does not prove that the Python process started it. Studio marks the transition **Unknown**
 and shows the author's explanation separately.
 
+## Engineering stories
+
+We use ArchKeel to review changes by coding agents in DATAMIMIC, another project we develop.
+These first-hand reports describe earlier ArchKeel versions and what still needed human review.
+
+- [What ArchKeel caught in our DATAMIMIC EE refactoring](https://dev.to/ake2l/what-archkeel-caught-in-our-datamimic-ee-refactoring-3i7h) — Three interface violations survived passing tests.
+- [Three weeks of agentic refactoring](https://dev.to/ake2l/three-weeks-of-agentic-refactoring-could-we-trust-the-result-586j) — Four imports bypassed a public API. We also had to discard invalid replay results.
+- [A 121-file refactoring experiment](https://dev.to/ake2l/archkeel-after-a-121-file-refactoring-experiment-5bb9) — The violation count reached zero, but review still found a public API regression.
+- [Tests green, architecture worse](https://dev.to/ake2l/tests-green-architecture-worse-a-deterministic-gate-for-coding-agents-4jhi) — A small dispatch change made two previously resolved calls harder to trace.
+
 ## Develop ArchKeel
 
 Use a Git checkout of `main`, Python 3.11+,
