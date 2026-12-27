@@ -42,7 +42,7 @@ pub enum Cause {
     /// edge is declared and not measured (AD-3432). The rule id.
     CrossProfileEdge(String),
     /// A dependency that a rule names without an ecosystem, whose sources or uses span more than one (#3055).
-    EcosystemUnnamed(Box<crate::library::UnnamedEcosystem>),
+    EcosystemUnnamed(Box<archkeel_facts::language::UnnamedEcosystem>),
     /// A dynamic import that the collector could not resolve reaches the rule.
     DynamicImport,
     /// Imports that the rule names whose used names the reply does not prove (their number).

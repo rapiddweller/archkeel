@@ -6,7 +6,7 @@
 use crate::cited::Cited;
 use crate::requires_cause::RequiresCause;
 use archkeel_facts::identity::{stable_id, Part};
-use archkeel_facts::language::Ecosystem;
+use archkeel_facts::language::Library;
 use archkeel_model::{Import, Module, ModuleId, Reason};
 
 #[derive(Default)]
@@ -92,7 +92,7 @@ pub enum Violation {
         cited: Cited,
         /// The ecosystems that use the name when the rule names none and two use it (#3055): the
         /// finding is in one reading. Empty for a rule that names one library.
-        readings: Vec<Ecosystem>,
+        readings: Vec<Library>,
     },
     /// `complete_external_scope`: an import below `source` of an external `dependency` that no
     /// rule declares.
@@ -109,7 +109,7 @@ pub enum Violation {
         cited: Cited,
         /// The ecosystems that use the name of an open scope rule that declares the import in one
         /// reading only (#3055). Empty when no rule declares it.
-        readings: Vec<Ecosystem>,
+        readings: Vec<Library>,
     },
     /// `forbidden_dependency`: an import that the rule rejects.
     Forbidden {
@@ -380,7 +380,7 @@ impl Violation {
         rule: &str,
         dependency: &str,
         import: &Import,
-        readings: Vec<Ecosystem>,
+        readings: Vec<Library>,
     ) -> Self {
         let (id, rule, cited) = Cited::of(rule, import);
         let dependency = dependency.to_owned();
@@ -398,7 +398,7 @@ impl Violation {
         source: &str,
         dependency: &str,
         import: &Import,
-        readings: Vec<Ecosystem>,
+        readings: Vec<Library>,
     ) -> Self {
         let (id, rule, cited) = Cited::of(rule, import);
         let (source, dependency) = (source.to_owned(), dependency.to_owned());

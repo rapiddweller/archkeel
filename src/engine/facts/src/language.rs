@@ -228,12 +228,125 @@ pub enum Ecosystem {
 }
 
 impl Ecosystem {
-    /// The package ecosystem of this library's language: a contract rule names a package of that ecosystem.
-    pub fn family(self) -> Self {
+    /// Compare standard libraries exactly, even when two producers share a registry.
+    pub fn library(self) -> Library {
         match self {
-            Self::Standard(language) => Self::of(language),
-            package => package,
+            Self::Standard(language) => Library {
+                registry: Self::of(language),
+                standard: Some(language),
+            },
+            registry => Library {
+                registry,
+                standard: None,
+            },
         }
+    }
+}
+
+/// The source of a library. Only Report reads its contract spelling.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Library {
+    registry: Ecosystem,
+    standard: Option<Language>,
+}
+
+impl Library {
+    /// True for a standard library.
+    pub fn standard(self) -> bool {
+        self.standard.is_some()
+    }
+
+    /// The registry that also supplies packages for this source.
+    pub fn registry(self) -> Self {
+        Self {
+            registry: self.registry,
+            standard: None,
+        }
+    }
+
+    /// The spelling of the source in a dependency rule.
+    pub fn ecosystem(self) -> Ecosystem {
+        self.standard.map_or(self.registry, Ecosystem::Standard)
+    }
+}
+
+impl std::fmt::Debug for Library {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.debug_struct("Library")
+            .field("standard", &self.standard())
+            .finish_non_exhaustive()
+    }
+}
+
+/// Where the project uses a name in one ecosystem: the file of the importing module and the evidence of one import.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NameUse {
+    library: Library,
+    file: String,
+    evidence: String,
+}
+
+impl NameUse {
+    /// One use of a name.
+    pub fn new(library: Library, file: &str, evidence: &str) -> Self {
+        Self {
+            library,
+            file: file.to_owned(),
+            evidence: evidence.to_owned(),
+        }
+    }
+}
+
+/// A dependency that a rule names without an ecosystem, while its sources or its uses span more than one (#3055).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnnamedEcosystem {
+    name: String,
+    sources: Vec<Library>,
+    uses: Vec<NameUse>,
+}
+
+impl UnnamedEcosystem {
+    /// The name, the ecosystems of the rule's sources and one use in each ecosystem that uses the name.
+    pub fn new(name: &str, sources: Vec<Library>, uses: Vec<NameUse>) -> Self {
+        Self {
+            name: name.to_owned(),
+            sources,
+            uses,
+        }
+    }
+}
+
+impl std::fmt::Display for UnnamedEcosystem {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // Each ecosystem in the words of the field `ecosystem`, so the reason and the way out agree.
+        write!(
+            formatter,
+            "the rule names {} without an ecosystem; its sources are [",
+            self.name
+        )?;
+        for (index, source) in self.sources.iter().enumerate() {
+            let separator = if index == 0 { "" } else { ", " };
+            write!(formatter, "{separator}{}", source.ecosystem())?;
+        }
+        formatter.write_str("]")?;
+        for used in &self.uses {
+            write!(
+                formatter,
+                "; {} uses it in {} ({})",
+                used.library.ecosystem(),
+                used.file,
+                used.evidence
+            )?;
+        }
+        // The way out in the words of the contract: the value of `ecosystem` for each use.
+        formatter.write_str(
+            "; next: set the rule field `ecosystem` to the library that the rule means:",
+        )?;
+        for (index, used) in self.uses.iter().enumerate() {
+            let separator = if index == 0 { " " } else { " or " };
+            write!(formatter, "{separator}{}", used.library.ecosystem())?;
+        }
+        formatter.write_str(" (#3055)")
     }
 }
 

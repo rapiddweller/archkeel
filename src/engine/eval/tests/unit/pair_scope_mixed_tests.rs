@@ -9,7 +9,7 @@ use archkeel_facts::data::GapData;
 use archkeel_facts::door::{Site, Use};
 use archkeel_facts::envelope::Profile;
 use archkeel_facts::ids::ModuleName;
-use archkeel_facts::language::Ecosystem;
+use archkeel_facts::language::{Ecosystem, Library};
 use archkeel_facts::sections::{GapFact, Section};
 use archkeel_facts::Record;
 use archkeel_model::{Graph, Model, Producer, Settings};
@@ -837,7 +837,7 @@ fn an_allowed_second_use_makes_the_name_open_and_the_other_reading_fail() {
 }
 
 /// The readings of each finding of rule `id`: empty for a definite rule (#3055).
-fn readings_of(rules: Vec<serde_json::Value>, id: &str, parts: &[StdPart]) -> Vec<Vec<Ecosystem>> {
+fn readings_of(rules: Vec<serde_json::Value>, id: &str, parts: &[StdPart]) -> Vec<Vec<Library>> {
     let mut root = node("sys");
     root["rules"] = json!(rules);
     let bytes = root.to_string().into_bytes();
@@ -848,7 +848,7 @@ fn readings_of(rules: Vec<serde_json::Value>, id: &str, parts: &[StdPart]) -> Ve
         .unwrap();
     let outcomes = crate::evaluate(&model, None);
     let outcome = crate::tree_tests::find(&outcomes, id).expect("the rule has an outcome");
-    let readings: Vec<Vec<Ecosystem>> = outcome
+    let readings: Vec<Vec<Library>> = outcome
         .violations()
         .iter()
         .filter_map(|violation| match violation {
@@ -872,7 +872,7 @@ fn readings_of(rules: Vec<serde_json::Value>, id: &str, parts: &[StdPart]) -> Ve
 /// rule kinds; a finding of a definite rule has none, so its text stays.
 #[test]
 fn a_finding_carries_the_readings_only_when_its_rule_is_open() {
-    let open = vec![Ecosystem::Cargo, Ecosystem::PyPI];
+    let open = vec![Ecosystem::Cargo.library(), Ecosystem::PyPI.library()];
     let rust_ext = || StdPart {
         imports: "ext_pkg",
         ..RUST_TEMPFILE
@@ -893,20 +893,20 @@ fn a_finding_carries_the_readings_only_when_its_rule_is_open() {
     exact["ecosystem"] = json!("pypi");
     assert_eq!(
         readings_of(vec![complete.clone(), exact], "R", &both),
-        vec![Vec::<Ecosystem>::new()]
+        vec![Vec::<Library>::new()]
     );
     let mut cargo = scope_rule("ext_pkg", &["native.b"]);
     cargo["ecosystem"] = json!("cargo");
     assert_eq!(
         readings_of(vec![cargo], "SCOPE", &both),
-        vec![Vec::<Ecosystem>::new()]
+        vec![Vec::<Library>::new()]
     );
     // Sources of two languages, and only Cargo uses the name: definite.
     let joined = [RUST_TOML, python_importing("tempfile")];
     let scope = scope_rule("toml", &["pyapp", "native.b"]);
     assert_eq!(
         readings_of(vec![scope], "SCOPE", &joined),
-        vec![Vec::<Ecosystem>::new()]
+        vec![Vec::<Library>::new()]
     );
 }
 

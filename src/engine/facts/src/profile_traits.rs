@@ -6,7 +6,7 @@
 //! way it drops a pair gap, the marks of an import target, and the facts of its language.
 
 use crate::envelope::Profile;
-use crate::language::{Ecosystem, ImportEvidence, Language};
+use crate::language::{Ecosystem, ImportEvidence, Language, Library};
 pub use crate::language::{Layout, PairGapDrop, TargetMarks};
 
 /// Analysis capabilities of a validated reply.
@@ -83,12 +83,13 @@ impl AnalysisCapabilities {
     }
 
     /// The registry or standard library that names a dependency of this profile.
-    pub fn ecosystem(&self, standard: bool) -> Ecosystem {
+    pub fn library(&self, standard: bool) -> Library {
         if standard {
             Ecosystem::Standard(self.language)
         } else {
             Ecosystem::of(self.language)
         }
+        .library()
     }
 }
 
