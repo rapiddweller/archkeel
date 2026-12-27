@@ -8,7 +8,7 @@
 use std::collections::BTreeSet;
 
 use archkeel_facts::data::ImportData;
-use archkeel_facts::envelope::{Evidence, Target};
+use archkeel_facts::envelope::{Evidence, Publication, Target};
 use archkeel_facts::identity::{package_of, stable_id, Part};
 use archkeel_facts::ids::{FactId, ModuleName, PackageName};
 use archkeel_facts::{ImportFact, Record};
@@ -35,10 +35,21 @@ impl Builder {
         let first = module.first_line.as_str();
         let (line, column) = if first.is_empty() { (0, 0) } else { (1, 0) };
         let cited = Evidence::at(&module.rel, line, line, column, first);
+        let krate = &workspace.crates[module.crate_index];
+        let library_root = krate.library
+            && krate
+                .primary
+                .as_ref()
+                .is_some_and(|root| root.module == module.module && root.rel == module.rel);
         self.file(
             (&module.rel, &module.module, module.package()),
             module.blank,
             cited,
+            if library_root {
+                Publication::PublicItems
+            } else {
+                Publication::ImportsOnly
+            },
         );
         self.edges(workspace, index, module);
         self.symbols(

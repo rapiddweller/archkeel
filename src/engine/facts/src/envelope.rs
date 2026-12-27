@@ -284,6 +284,9 @@ pub struct FileFact {
     pub module: ModuleName,
     /// The package that holds the file.
     pub package: PackageName,
+    /// Where this file can publish a declaration directly.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub publication: Option<Publication>,
     /// The names that `__all__` lists, in order.
     pub all_exports: Vec<String>,
     /// True when `__all__` is a plain list that the collector reads in full.
@@ -305,6 +308,20 @@ pub struct FileFact {
     pub class_inventory_site: Option<String>,
     /// The evidence record of the file.
     pub evidence_id: EvidenceId,
+}
+
+/// The publication surface that the collector measured for a file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Publication {
+    /// All public declarations are external.
+    PublicItems,
+    /// The package entry lists the exports of its directory.
+    PackageExports,
+    /// The file lists exports for callers that publish this module.
+    ModuleExports,
+    /// Only a route through another file or an import can expose these items.
+    ImportsOnly,
 }
 
 /// The typed resolution of one import. `import_id` is the id of its import record.

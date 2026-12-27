@@ -21,6 +21,7 @@ pub(crate) fn file(module: &str, package: &str) -> FileFact {
         package: PackageName::new(package),
         all_exports: Vec::new(),
         all_literal: false,
+        publication: None,
         compatibility_logic_free: false,
         stable_bindings: Vec::new(),
         blank: false,

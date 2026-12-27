@@ -17,8 +17,14 @@ fn physical_lines_use_the_captured_utf8_input_only() {
         source_tree.read(path).unwrap();
     }
     fs::write(tree.root.join("a"), "changed").unwrap();
-    let mut files = ["a", "empty", "binary", "missing"]
-        .map(|path| FileFact::of((path, path), false, "evidence".to_owned()));
+    let mut files = ["a", "empty", "binary", "missing"].map(|path| {
+        FileFact::of(
+            (path, path),
+            false,
+            "evidence".to_owned(),
+            archkeel_facts::envelope::Publication::ImportsOnly,
+        )
+    });
     source_tree.measure_files(&mut files);
     assert_eq!(
         files.map(|file| file.physical_lines),

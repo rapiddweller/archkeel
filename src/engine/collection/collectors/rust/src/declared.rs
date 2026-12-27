@@ -38,6 +38,7 @@ impl Builder {
                 (&rel, &module, archkeel_facts::identity::package_of(&module)),
                 text.trim().is_empty(),
                 cited,
+                archkeel_facts::envelope::Publication::ImportsOnly,
             );
             self.manifests.push(rel.clone());
             self.declared_edges(workspace, krate, &module);

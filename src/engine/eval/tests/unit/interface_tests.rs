@@ -81,6 +81,8 @@ fn eval_rust_boundary(symbols: Vec<Record<SymbolFact>>) -> Vec<crate::Outcome> {
             ),
         ],
     );
+    reply.facts.files[0].publication = Some(archkeel_facts::envelope::Publication::PublicItems);
+    reply.facts.files[1].publication = Some(archkeel_facts::envelope::Publication::ImportsOnly);
     reply
         .facts
         .evidence

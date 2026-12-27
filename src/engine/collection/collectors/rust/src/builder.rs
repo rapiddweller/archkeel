@@ -263,10 +263,11 @@ impl Builder {
         (rel, module, package): (&str, &str, &str),
         blank: bool,
         cited: Evidence,
+        publication: archkeel_facts::envelope::Publication,
     ) {
         let evidence_id = cited.id.as_str().to_owned();
         self.evidence.insert(evidence_id.clone(), cited);
-        let mut file = FileFact::of((rel, module), blank, evidence_id);
+        let mut file = FileFact::of((rel, module), blank, evidence_id, publication);
         file.package = PackageName::new(package);
         self.files.push(file);
     }

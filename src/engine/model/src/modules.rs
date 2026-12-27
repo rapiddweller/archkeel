@@ -29,6 +29,7 @@ pub struct Module {
     fact_id: String,
     exports: Vec<String>,
     exports_literal: bool,
+    publication: Option<archkeel_facts::envelope::Publication>,
     compatibility_logic_free: bool,
 }
 
@@ -80,6 +81,11 @@ impl Module {
     /// True when the export list of the module is a literal.
     pub fn exports_literal(&self) -> bool {
         self.exports_literal
+    }
+
+    /// The direct publication surface that the collector reports for this file.
+    pub fn publication(&self) -> Option<archkeel_facts::envelope::Publication> {
+        self.publication
     }
 
     /// True when the collector proves that the module holds no compatibility logic.
@@ -226,6 +232,7 @@ pub(crate) fn tables(files: &[FileFact]) -> Result<Tables, Reason> {
                 fact_id: file.id.as_str().to_owned(),
                 exports: sorted(&file.all_exports),
                 exports_literal: file.all_literal,
+                publication: file.publication,
                 compatibility_logic_free: file.compatibility_logic_free,
             })
             .collect(),

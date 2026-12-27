@@ -19,6 +19,7 @@ use crate::tree_tests::verdict;
 #[derive(Clone, Copy)]
 enum EmptyCase {
     CompleteZero,
+    MissingSurface,
     UnparsedFile,
     UnreadMacroPublic,
     LeakedPubItem,
@@ -40,6 +41,7 @@ fn eval_empty_interface(case: EmptyCase) -> Vec<crate::Outcome> {
             "native",
         )],
     );
+    reply.facts.files[0].publication = Some(archkeel_facts::envelope::Publication::PublicItems);
     match case {
         EmptyCase::CompleteZero => {}
         EmptyCase::UnparsedFile => {
@@ -52,7 +54,10 @@ fn eval_empty_interface(case: EmptyCase) -> Vec<crate::Outcome> {
                 "native.internal",
             );
         }
-        EmptyCase::UnreadMacroPublic | EmptyCase::LeakedPubItem => {
+        EmptyCase::MissingSurface | EmptyCase::UnreadMacroPublic | EmptyCase::LeakedPubItem => {
+            if matches!(case, EmptyCase::MissingSurface) {
+                reply.facts.files[0].publication = None;
+            }
             let is_macro = matches!(case, EmptyCase::UnreadMacroPublic);
             let name = if is_macro { "$fn" } else { "leaked_op" };
             let mut fn_data = CallableData::declared(
@@ -124,6 +129,9 @@ fn empty_public_interface_passes_with_complete_zero_symbols_and_unknown_when_mis
 
     let unparsed = eval_empty_interface(EmptyCase::UnparsedFile);
     assert_eq!(verdict(&unparsed, "BOUNDARY").0, "UNKNOWN");
+
+    let unstated = eval_empty_interface(EmptyCase::MissingSurface);
+    assert_eq!(verdict(&unstated, "BOUNDARY").0, "UNKNOWN");
 
     let unread_macro = eval_empty_interface(EmptyCase::UnreadMacroPublic);
     assert_eq!(verdict(&unread_macro, "BOUNDARY").0, "UNKNOWN");

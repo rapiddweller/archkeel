@@ -31,12 +31,18 @@ impl Target {
 
 impl FileFact {
     /// The file fact of a module: the id and the package come from the module identity.
-    pub fn of((rel_path, module): (&str, &str), blank: bool, evidence_id: String) -> Self {
+    pub fn of(
+        (rel_path, module): (&str, &str),
+        blank: bool,
+        evidence_id: String,
+        publication: super::Publication,
+    ) -> Self {
         Self {
             id: FactId::new(stable_id("FILE", &[Part::Text(module)])),
             rel_path: rel_path.to_owned(),
             module: ModuleName::new(module),
             package: PackageName::new(package_of(module)),
+            publication: Some(publication),
             all_exports: Vec::new(),
             all_literal: false,
             compatibility_logic_free: false,
