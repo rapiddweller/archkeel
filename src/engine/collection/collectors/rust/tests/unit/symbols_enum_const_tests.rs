@@ -54,18 +54,26 @@ fn check_parameters(parameters: &[archkeel_facts::nested::Parameter]) {
         let shape = param.shape.as_ref().unwrap();
         assert_eq!(param.omittable, Some(false));
         assert_eq!(shape.text(), text);
-        match shape {
-            TypeShape::Annotated { inner, .. } => assert!(matches!(&**inner,
-                TypeShape::Collection { name, args, .. } if name == "slice" && matches!(&args[0],
-                TypeShape::Primitive { name, .. } if name == "byte"))),
-            TypeShape::Collection { name, .. } => assert_eq!(name, "list"),
-            TypeShape::Applied { head, .. } if text == "Option<&str>" => assert!(matches!(
-                &**head, TypeShape::Named { binding: Binding::Builtin {target}, .. } if target == "optional"
-            )),
-            TypeShape::Applied { head, .. } => assert!(unproven(head)),
-            _ => panic!("{shape:?}"),
-        }
     }
+    let shape = |i: usize| parameters[i].shape.as_ref().unwrap();
+    assert!(matches!(shape(0), TypeShape::Collection { name, .. } if name == "list"));
+    check_byte_slice(shape(1));
+    let head = |i| match shape(i) {
+        TypeShape::Applied { head, .. } => Some(head.as_ref()),
+        _ => None,
+    };
+    assert!(
+        matches!(head(2), Some(TypeShape::Named { binding: Binding::Builtin {target}, .. }) if target == "optional")
+    );
+    assert!(head(3).is_some_and(unproven));
+}
+
+fn check_byte_slice(shape: &TypeShape) {
+    assert!(
+        matches!(shape, TypeShape::Annotated { inner, .. } if matches!(&**inner,
+        TypeShape::Collection { name, args, .. } if name == "slice" && matches!(args.as_slice(),
+        [TypeShape::Primitive { name, .. }] if name == "byte")))
+    );
 }
 
 fn unproven(shape: &TypeShape) -> bool {

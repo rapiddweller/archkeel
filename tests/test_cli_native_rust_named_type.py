@@ -56,6 +56,12 @@ CASES = [
     ("other builtin", "pub fn load() -> String { todo!() }", "integer", "FAIL"),
     ("hidden", "pub struct String;\npub fn load() -> String { String }", "text", "UNKNOWN"),
     (
+        "glob hides String",
+        "mod other { pub struct String; }\nuse other::*;\npub fn load() -> String { String }",
+        "text",
+        "UNKNOWN",
+    ),
+    (
         "renamed",
         "use crate::other::Order as String;\npub fn load() -> String { String }",
         "text",

@@ -63,8 +63,8 @@ fn shape_links(shape: &TypeShape, symbols: &Symbols<'_>) -> bool {
                 ) && row.payload().fields().qualified_name == Some(target.as_str())
                     && !row.evidence_ids.is_empty()
             }),
-        TypeShape::Named { .. } => true,
-        TypeShape::Primitive { .. } => true,
+        TypeShape::Named { .. } | TypeShape::Primitive { .. } => true,
+        TypeShape::Annotated { inner, .. } => shape_links(inner, symbols),
         TypeShape::Collection { args, .. } => args.iter().all(|arg| shape_links(arg, symbols)),
         TypeShape::Applied { head, args, .. } => {
             matches!(head.as_ref(), TypeShape::Named { .. })
