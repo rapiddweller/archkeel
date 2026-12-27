@@ -91,32 +91,18 @@ fn member_permission<'m>(
             (binding, member)
         }
         WrittenRoute::Entry {
-            member: Some(member),
             module,
-            name,
+            name: Some(name),
+            member,
             ..
         } => {
-            let Some(binding) = grant.type_bindings().iter().find(|b| {
-                b.split_once(':')
-                    .is_some_and(|(m, n)| m == module && Some(n) == name)
+            let Some(binding) = grant.type_bindings().iter().find(|b| match member {
+                Some(_) => b.split_once(':') == Some((module, name)),
+                None => b.replacen(':', ".", 1) == module,
             }) else {
                 return permission;
             };
-            (binding, member)
-        }
-        WrittenRoute::Entry {
-            module,
-            name: Some(member),
-            ..
-        } => {
-            let Some(binding) = grant
-                .type_bindings()
-                .iter()
-                .find(|b| b.replacen(':', ".", 1) == module)
-            else {
-                return permission;
-            };
-            (binding, member)
+            (binding, member.unwrap_or(name))
         }
         _ => return permission,
     };
