@@ -947,10 +947,10 @@ These forms are outside the claim, and a rule can give PASS:
   under the same condition gives `io`. With a build on Linux or macOS the rule can give PASS. #3263 closes this form.
 - A rule on the local name of a renamed crate, as `jiff_02` for `jiff_02 = { package = "jiff" }`. A rule must name the
   package `jiff`. The local name matches nothing and gives PASS.
-- A module that a workspace macro re-exports, used without a call. Example: the body of `fill` writes
-  `pub use crate::$name;`, and `y` calls `fill!(http)`. In `cli`, the type `crate::y::http::Client`, a `use` of it or a
-  constant is an edge to `y` at most. Without a build, a rule that forbids `cli -> http` can give PASS. With a build it
-  gives FAIL. A call, as `crate::y::http::send()`, stays UNKNOWN without a build.
+- A module that a workspace macro re-exports, used as a type or in a `use`. Example: the body of `fill` writes
+  `pub use crate::$name;`, and `y` calls `fill!(http)`. In `cli`, the type `crate::y::http::Client` or a `use` of it
+  is an edge to `y` at most. Without a build, a rule that forbids `cli -> http` can give PASS. With a build it gives
+  FAIL. A call or a constant, as `crate::y::http::send()`, stays UNKNOWN without a build.
 
 The scan cannot read a path with a parameter in the body of a workspace macro, as `crate::$name::f()` or `$name::Error`.
 The same applies to a group of imports in macro tokens, as `item!(use crate::{net as api};)`.
