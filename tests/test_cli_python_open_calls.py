@@ -125,3 +125,24 @@ def test_a_call_in_a_skipped_branch_takes_the_name_of_its_import(
     source = f"import sys\n{head}\n{body}"
     root = project(tmp_path, {**RUNNER, "src/app/client.py": source})
     assert _forbid(release_core, root)[0] == expected
+
+
+@pytest.mark.parametrize(
+    ("call", "expected"),
+    [
+        ("p.current.join()", "UNKNOWN"),
+        ("p.join()", "PASS"),
+        ("os.path.join('a')", "PASS"),
+        ("(lambda p: p.join())(1)", "UNKNOWN"),
+    ],
+)
+def test_an_import_names_only_the_item_of_its_module(
+    release_core: Path, tmp_path: Path, call: str, expected: str
+) -> None:
+    """The import of `plugin` does not name the class of `plugin.current`."""
+    service = "class Service:\n    def join(self): pass\n"
+    client = f"import os\nimport plugin as p\n\n\ndef run():\n    return {call}\n"
+    files = {**BASE, "src/app/service.py": service, "src/app/client.py": client}
+    status, why = _forbid(release_core, project(tmp_path, files))
+    assert status == expected, why
+    assert ("client/__init__.py:6: written call join" in why) == (expected == "UNKNOWN")
