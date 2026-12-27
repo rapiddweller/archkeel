@@ -212,6 +212,49 @@ pub(super) fn order_reply(entry_evidence: &str, resolved: bool) -> Reply {
 }
 
 #[test]
+fn selected_entry_members_only_check_member_lists() {
+    use archkeel_facts::door::UnresolvedCause;
+
+    let mut root = node("sys");
+    root["rules"] = json!([rule("REQ", "complete_requires", json!({}))]);
+    let mut provider = node("provider");
+    provider["types"] = json!([{
+        "kind": "enumeration",
+        "name": "Order",
+        "binding": "native.provider:Order",
+        "values": ["First", "Second"]
+    }]);
+    provider["provides"] = json!([{
+        "id": "choices",
+        "operations": [],
+        "uses": [{"type": "Order", "members": ["First"]}]
+    }]);
+    for (through, selected, status) in [
+        (true, Ok("First"), "PASS"),
+        (true, Ok("Second"), "FAIL"),
+        (true, Err(UnresolvedCause::UnresolvedBinding), "UNKNOWN"),
+        (false, Ok("Second"), "PASS"),
+        (false, Err(UnresolvedCause::UnresolvedBinding), "PASS"),
+    ] {
+        let mut consumer = node("consumer");
+        let grant = if through {
+            json!({"component": "provider", "rationale": "Read one choice.", "through": ["choices"]})
+        } else {
+            json!({"component": "provider", "rationale": "Carry the type.", "through": [], "types": ["Order"]})
+        };
+        consumer["requires"] = json!([grant]);
+        let mut reply = order_reply("EVD-entry", true);
+        let mut entry = order_entry("EVD-entry", true);
+        if let Use::Entry { member, .. } = &mut entry.used {
+            *member = Some(selected.map(str::to_owned));
+        }
+        reply.facts.written_sites.as_mut().unwrap().configurations[0].sites = vec![entry];
+        let outcomes = evaluate_reply(root.clone(), provider.clone(), consumer, reply);
+        assert_eq!(verdict(&outcomes, "REQ").0, status);
+    }
+}
+
+#[test]
 fn rust_written_doors_only_hold_the_unproven_member_and_shared_evidence() {
     use crate::AccessVerdict::{Covered, Undecided};
     for (entry, resolved, grant_type, expected) in [

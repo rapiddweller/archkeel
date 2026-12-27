@@ -97,6 +97,7 @@ def test_enum_variant_grants(
         app["requires"][0]["uses"] = [{"type": "Choice", "members": ["First"]}]
     if grant == "transport":
         app["requires"][0]["types"] = ["Choice"]
+        app["requires"][0]["through"] = []
     root = repository(
         tmp_path,
         release_core,

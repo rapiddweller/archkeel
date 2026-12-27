@@ -8,9 +8,10 @@ enum binding. The written site then passed as a type reference.
 
 The compiler collector keeps the selected member and the type binding in one
 written entry. For a glob, the compiler states which names the import supplied.
-Model joins the type binding. Eval uses the same member grant check as for
-operations. A missing route gives UNKNOWN. A type reference alone selects no
-member.
+Model joins the type binding. Eval checks a member against the grant's list,
+including an inherited list. A selection without a proven name gives UNKNOWN
+if the grant lists members. Transport and indirect type rights keep their
+existing result. A type reference alone selects no member.
 
 This adds compiler evidence on request, as in [AD-2190](ad-2190-rust-doors-read-written-compiler-sites.md).
 The collector uses the compiler's existing resolutions. Eval does not resolve

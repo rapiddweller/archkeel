@@ -229,7 +229,7 @@ impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
                                 let variant = self.nominal(def);
                                 let route =
                                     self.written_type_route(source, base, self.tcx.parent(variant));
-                                self.variant_entry(source, span, variant, route);
+                                self.variant_entry(source, span, variant, route, false);
                             }
                         }
                         Res::Err => self.unresolved(source, span, Cause::UnresolvedBinding),

@@ -88,7 +88,7 @@ fn member_permission<'m>(
             {
                 return Permission::Granted(provider, name, grant);
             }
-            (binding, member)
+            (binding, Some(member))
         }
         WrittenRoute::Entry {
             module,
@@ -102,15 +102,28 @@ fn member_permission<'m>(
             }) else {
                 return permission;
             };
-            (binding, member.unwrap_or(name))
+            (binding, member.map_or(Some(name), Result::ok))
         }
         _ => return permission,
     };
-    if let Some(used) = grant
+    let used = grant
         .uses()
         .iter()
-        .find(|u| u.type_binding.as_ref() == Some(binding))
+        .find(|u| u.type_binding.as_ref() == Some(binding));
+    if matches!(
+        route,
+        WrittenRoute::Entry {
+            member: Some(_),
+            ..
+        }
+    ) && used.is_none_or(|u| u.members.is_empty())
     {
+        return permission;
+    }
+    let Some(member) = member else {
+        return MISSING_MEMBER;
+    };
+    if let Some(used) = used {
         // Reading a field does not authorize an operation with the same spelling.
         if crate::selection::static_structure(model.contract())
             && matches!(route, WrittenRoute::Operation { field: false, .. })

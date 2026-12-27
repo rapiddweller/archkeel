@@ -37,7 +37,7 @@ pub enum WrittenRoute<'m> {
         /// The compiler exposes the binding.
         exposed: bool,
         /// The selected member, independent of the written binding name.
-        member: Option<&'m str>,
+        member: Option<Result<&'m str, &'m UnresolvedCause>>,
     },
     /// An implementation edge separate from the operation's written module.
     Implementation(&'m [Binding]),
@@ -169,13 +169,12 @@ fn route<'m>(
                 name: name.as_deref(),
                 prefix: *prefix,
                 resolved: if member.is_some() {
-                    member.as_ref().is_some_and(|name| !name.is_empty())
-                        && matching.clone().any(unique)
+                    matching.clone().any(unique)
                 } else {
                     name.is_none() || matching.clone().next().is_some()
                 },
                 exposed: matching.into_iter().any(|entry| entry.exposed),
-                member: member.as_deref(),
+                member: member.as_ref().map(Result::as_deref),
             })
         }
         Use::Operation {

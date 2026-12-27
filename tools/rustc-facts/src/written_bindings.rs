@@ -59,14 +59,16 @@ impl<'tcx> Written<'_, 'tcx> {
         span: Span,
         variant: DefId,
         route: Option<(DefId, Symbol)>,
+        import: bool,
     ) {
         let owner = self.tcx.parent(variant);
         if !crate::body::inside(self.state, self.tcx, owner) {
             return;
         }
-        let Some(route) = route else {
-            self.unresolved(source, span, Cause::UnresolvedBinding);
-            return;
+        let route = match route {
+            Some(route) => route,
+            None if import => return self.unresolved(source, span, Cause::UnresolvedBinding),
+            None => (module_of(self.tcx, owner), self.tcx.item_name(owner)),
         };
         self.entry(
             source,
@@ -98,7 +100,7 @@ impl<'tcx> Written<'_, 'tcx> {
                 let route = self.enum_path_route(source, path, *enumeration);
                 for variant in self.tcx.adt_def(*enumeration).variants().iter() {
                     if names.contains(&variant.name) {
-                        self.variant_entry(source, span, variant.def_id, route);
+                        self.variant_entry(source, span, variant.def_id, route, false);
                     }
                 }
             }

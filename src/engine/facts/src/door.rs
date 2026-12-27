@@ -89,9 +89,9 @@ pub enum Use {
         /// Definition module and name when this binding re-exports a workspace item.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         origin: Option<(String, String)>,
-        /// Compiler-proven member selected through this binding.
+        /// A member selection through this binding, with its name or missing evidence.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        member: Option<String>,
+        member: Option<Result<String, UnresolvedCause>>,
     },
     /// An operation that uses a resolved item.
     Operation {

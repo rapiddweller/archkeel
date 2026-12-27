@@ -389,7 +389,7 @@ impl<'tcx> Written<'_, 'tcx> {
                         if self.tcx.def_kind(variant) == DefKind::Variant
                             && self.tcx.parent(variant) == enumeration
                         {
-                            self.variant_entry(source, span, variant, route);
+                            self.variant_entry(source, span, variant, route, import);
                         }
                     } else if (provider.is_none() || open) && last && import && !root {
                         if module {

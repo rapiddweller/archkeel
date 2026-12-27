@@ -321,7 +321,7 @@ fn indexed_fields_keep_their_meaning_and_refuse_invalid_indices() {
                 module: "provider".into(),
                 name: Some("written".into()),
                 identity: "compiler-id".into(),
-                member: Some("owner".into()),
+                member: Some(Ok("owner".into())),
                 prefix: false,
                 origin: Some(("provider".into(), "written".into())),
             },

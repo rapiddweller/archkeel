@@ -61,7 +61,11 @@ pub(super) fn read_use(value: &Value, cause: Option<&Value>, names: &[String]) -
                     _ => return None,
                 },
                 member: match origin {
-                    [_, value] => Some(indexed_name(value, names).filter(|name| !name.is_empty())?),
+                    [_, value] => Some(
+                        read_optional(value, names)?
+                            .filter(|name| !name.is_empty())
+                            .ok_or(UnresolvedCause::UnresolvedBinding),
+                    ),
                     _ => None,
                 },
             })
