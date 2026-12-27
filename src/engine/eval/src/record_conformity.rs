@@ -71,7 +71,6 @@ pub(super) fn check_record(
                 names,
                 &place,
                 &field.ty,
-                observed.annotation.as_deref(),
                 observed.annotation_shape.as_ref(),
                 found,
             ),
@@ -90,7 +89,9 @@ pub(super) fn check_record(
             VisibilityKind::Public => found.differ(
                 &format!("field {name}"),
                 "absent".to_owned(),
-                attr.annotation.as_deref().unwrap_or("public"),
+                attr.annotation_shape
+                    .as_ref()
+                    .map_or("public", |shape| shape.text()),
             ),
             VisibilityKind::Unknown => found
                 .unmeasured

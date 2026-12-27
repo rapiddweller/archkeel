@@ -11,12 +11,14 @@ use archkeel_facts::vocab::MethodKind;
 use archkeel_facts::SymbolFact;
 use ruff_python_ast::{Expr, StmtFunctionDef};
 
+use super::reader::Reader;
 use super::shape_names::Hidden;
-use super::Writer;
+use super::shapes::Shaper;
 
-impl Writer<'_, '_> {
+impl Reader<'_, '_> {
     pub(super) fn callable(
         &self,
+        shaper: &Shaper<'_>,
         node: &StmtFunctionDef,
         header: Declared,
         method: Option<MethodKind>,
@@ -30,8 +32,8 @@ impl Writer<'_, '_> {
                        kind: &str,
                        prefix: &str,
                        default: Option<&Expr>| {
-            let annotation = self.scan.written_text(param.annotation.as_deref());
-            let default = self.scan.written_text(default);
+            let annotation = self.written_text(param.annotation.as_deref());
+            let default = self.written_text(default);
             complete &= annotation.is_ok() && default.is_ok();
             parameters.push(Parameter {
                 name: format!("{prefix}{}", param.name.as_str()),
@@ -41,7 +43,7 @@ impl Writer<'_, '_> {
                 kind: kind.to_owned(),
                 default_known: default.is_ok(),
                 default: default.ok().flatten(),
-                shape: Some(self.shaper.position(param.annotation.as_deref(), hidden)),
+                shape: Some(shaper.position(param.annotation.as_deref(), hidden)),
             });
         };
         for item in &params.posonlyargs {
@@ -73,8 +75,8 @@ impl Writer<'_, '_> {
                 data.receiver_parameter = Nullable::Value(first.parameter.name.to_string());
             }
         }
-        let returns = self.scan.written_text(node.returns.as_deref());
-        data.returns_shape = Some(self.shaper.position(node.returns.as_deref(), hidden));
+        let returns = self.written_text(node.returns.as_deref());
+        data.returns_shape = Some(shaper.position(node.returns.as_deref(), hidden));
         data.signature_complete = Some(complete && returns.is_ok());
         data.parameters = parameters;
         data.returns = returns.ok().flatten();

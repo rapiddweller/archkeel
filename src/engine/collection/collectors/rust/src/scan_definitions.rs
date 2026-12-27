@@ -11,12 +11,14 @@
 //! cases. A gap would make the whole scan incomplete, so the limit is in the member receipts of
 //! each class (`symbols.rs`) and in AD-351.
 
+use archkeel_facts::type_shape::TypeShape;
 use syn::spanned::Spanned;
 use syn::{Ident, Item, ItemImpl, ItemTrait, Signature, Type};
 
 use super::gates::{inert, type_inert};
 use super::state::Walker;
 use crate::definitions::{Access, Definition, Field, FieldKind, Form, Holder, Owner};
+use crate::site::Site;
 use crate::tokens::plain;
 
 fn access(vis: &syn::Visibility) -> Access {
@@ -119,7 +121,7 @@ fn struct_fields(
                         site: walker.site(ident.span()),
                         kind: FieldKind::Struct {
                             access: access(&field.vis),
-                            ty: crate::site::Site::exact(field.ty.span()),
+                            ty: super::signature::field(&field.ty),
                         },
                     })
                 })
@@ -136,11 +138,11 @@ fn struct_fields(
     }
 }
 
-fn const_type(attrs: &[syn::Attribute], ty: &syn::Type) -> Option<crate::site::Site> {
+fn const_type(attrs: &[syn::Attribute], ty: &syn::Type) -> Option<TypeShape> {
     if !inert(attrs) {
         return None;
     }
-    crate::site::Site::exact(ty.span())
+    super::signature::field(ty)
 }
 
 fn enum_variants(walker: &Walker<'_>, item: &syn::ItemEnum) -> (Vec<Field>, Option<&'static str>) {
@@ -154,7 +156,7 @@ fn enum_variants(walker: &Walker<'_>, item: &syn::ItemEnum) -> (Vec<Field>, Opti
             partial = Some("A variant attribute may gate or rewrite variants");
         }
         let payload = enum_variant_payload(&variant.fields);
-        if payload.is_none() && !matches!(variant.fields, syn::Fields::Unit) {
+        if payload.is_none() {
             partial.get_or_insert("A variant field attribute or macro type cannot be read");
         }
         variants.push(Field {
@@ -166,22 +168,40 @@ fn enum_variants(walker: &Walker<'_>, item: &syn::ItemEnum) -> (Vec<Field>, Opti
     (variants, partial)
 }
 
-fn enum_variant_payload(fields: &syn::Fields) -> Option<String> {
+fn enum_variant_payload(fields: &syn::Fields) -> Option<(TypeShape, Vec<Site>)> {
+    if matches!(fields, syn::Fields::Unit) {
+        return Some((TypeShape::Nothing {}, Vec::new()));
+    }
     let named = matches!(fields, syn::Fields::Named(_));
     let mut parts = Vec::with_capacity(fields.len());
+    let mut args = Vec::with_capacity(fields.len());
+    let mut sites = Vec::with_capacity(fields.len());
     for field in fields {
-        let text = const_type(&field.attrs, &field.ty)?.excerpt;
-        parts.push(if named {
-            format!("{}: {text}", plain(field.ident.as_ref()?))
+        if !inert(&field.attrs) {
+            return None;
+        }
+        let site = Site::exact(field.ty.span())?;
+        let inner = super::signature::shape(&field.ty, site.excerpt.clone(), 0);
+        sites.push(site);
+        if named {
+            let text = plain(field.ident.as_ref()?);
+            parts.push(format!("{text}: {}", inner.text()));
+            args.push(TypeShape::Annotated {
+                text,
+                inner: Box::new(inner),
+            });
         } else {
-            text
-        });
+            parts.push(inner.text().to_owned());
+            args.push(inner);
+        }
     }
-    match fields {
-        syn::Fields::Unit => None,
-        syn::Fields::Unnamed(_) => Some(format!("({})", parts.join(", "))),
-        syn::Fields::Named(_) => Some(format!("{{ {} }}", parts.join(", "))),
-    }
+    let parts = parts.join(", ");
+    let (text, name) = if named {
+        (format!("{{ {parts} }}"), "record")
+    } else {
+        (format!("({parts})"), "tuple")
+    };
+    Some((super::signature::collection(text, name, args), sites))
 }
 
 pub(super) fn definition(

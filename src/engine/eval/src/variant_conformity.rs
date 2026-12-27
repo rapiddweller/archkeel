@@ -61,7 +61,10 @@ pub(super) fn check_enum_variants(
             out.differ(
                 &format!("variant {name}"),
                 "absent".to_owned(),
-                variant.annotation.as_deref().unwrap_or("present"),
+                variant
+                    .annotation_shape
+                    .as_ref()
+                    .map_or("present", TypeShape::text),
             );
         }
     }
@@ -76,26 +79,22 @@ fn compare_variant_fields(
 ) {
     let place = format!("variant {}", variant.name);
     let missing = || format!("variant fields not measured: {}", variant.name);
-    let (named, fields): (bool, &[_]) = match &observed.annotation_shape {
-        Some(TypeShape::Nothing {}) => (false, &[]),
+    let (named, fields, display): (bool, &[_], &str) = match &observed.annotation_shape {
+        Some(TypeShape::Nothing {}) => (false, &[], "unit"),
         Some(TypeShape::Collection {
             family: Family::Tuple,
             name,
             args,
+            text,
             open_end: false,
-            ..
-        }) if matches!(name.as_str(), "tuple" | "record") => (name == "record", args),
+        }) if matches!(name.as_str(), "tuple" | "record") => (name == "record", args, text),
         _ => {
             out.unmeasured.push(missing());
             return;
         }
     };
     if fields.len() != variant.fields.len() {
-        out.differ(
-            &place,
-            variant_summary(variant),
-            observed.annotation.as_deref().unwrap_or("unit"),
-        );
+        out.differ(&place, variant_summary(variant), display);
         return;
     }
     let mut labels = HashMap::new();
@@ -119,7 +118,7 @@ fn compare_variant_fields(
             Some(position)
         };
         match shape {
-            Some(ty) => annotation_of(names, &fplace, &field.ty, None, Some(ty), out),
+            Some(ty) => annotation_of(names, &fplace, &field.ty, Some(ty), out),
             None => out.differ(&fplace, text(&field.ty), "missing"),
         }
     }

@@ -239,7 +239,9 @@ impl<'m> Writer<'m, '_> {
             names: scope::type_names(node),
             lazy: None,
         };
-        let fact = self.callable(node, header, None, is_test, &hidden);
+        let fact = self
+            .scan
+            .callable(&self.shaper, node, header, None, is_test, &hidden);
         let qualname = format!("{holder}.{}", node.name.as_str());
         let record = self
             .scan
@@ -283,7 +285,14 @@ impl<'m> Writer<'m, '_> {
         let qualname = format!("{holder}.{name}");
         let id = definition_id(module, Def::Class(node), &qualname);
         let bound = Bound::of(&node.body);
-        let attributes = members::attributes(self, node, &bound, class_kind)?;
+        let attributes = members::attributes(
+            &mut self.scan,
+            &self.shaper,
+            node,
+            &bound,
+            class_kind,
+            self.postponed,
+        )?;
         let test_class =
             self.tests.is_some() && owner.is_none() && pytest::test_class(node, &bound);
         let stable_owner = self.stores.is_some_and(|stores| {
@@ -335,10 +344,7 @@ impl<'m> Writer<'m, '_> {
             ),
             inventory(
                 MemberKind::Method,
-                methods
-                    .iter()
-                    .map(|(_, id)| FactId::new(id.as_str()))
-                    .collect(),
+                methods.iter().map(|m| m.fact_id().clone()).collect(),
                 closed,
             ),
         ];
@@ -348,9 +354,7 @@ impl<'m> Writer<'m, '_> {
             self.scan
                 .record(Def::Class(node), (holder, name), SymbolFact::Class(data)),
         );
-        for (record, _) in methods {
-            self.out.push(record);
-        }
+        self.out.extend(methods);
         let frame = Frame {
             node,
             qualname,
@@ -416,7 +420,7 @@ impl<'m> Writer<'m, '_> {
         (qualname, id): (&str, &str),
         test_class: bool,
         stable_owner: bool,
-    ) -> Vec<(Record<SymbolFact>, String)> {
+    ) -> Vec<Record<SymbolFact>> {
         let mut found = Vec::new();
         let slots = members::slots(&node.body);
         for statement in &node.body {
@@ -448,7 +452,14 @@ impl<'m> Writer<'m, '_> {
             let is_test = test_class && name.starts_with("test_");
             let mut hidden = self.shaper.class_scope(bound, slots.as_ref());
             hidden.names.extend(scope::type_names(function));
-            let mut fact = self.callable(function, header, Some(method), is_test, &hidden);
+            let mut fact = self.scan.callable(
+                &self.shaper,
+                function,
+                header,
+                Some(method),
+                is_test,
+                &hidden,
+            );
             // Keep the written method and its call sites even when the binding can change.
             if let SymbolFact::Method(data) = &mut fact {
                 data.source_member_binding_static = Some(
@@ -461,15 +472,14 @@ impl<'m> Writer<'m, '_> {
             let record = self
                 .scan
                 .record(Def::Function(function), (qualname, name), fact);
-            let own = record.fact_id().as_str().to_owned();
             self.sources.push(Source {
                 node: function,
                 qualname: format!("{qualname}.{name}"),
-                id: own.clone(),
+                id: record.fact_id().as_str().to_owned(),
                 is_method: true,
                 annotation_hidden: hidden.names,
             });
-            found.push((record, own));
+            found.push(record);
         }
         found
     }

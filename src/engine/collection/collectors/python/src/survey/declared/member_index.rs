@@ -24,7 +24,7 @@ use ruff_python_ast::{Expr, Stmt};
 
 use super::super::{
     found::{top_level, Found},
-    Project,
+    kind::Project,
 };
 
 /// What a name of the module body is, for a site.

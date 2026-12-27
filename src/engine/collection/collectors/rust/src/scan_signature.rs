@@ -4,13 +4,13 @@
 
 //! Cite the written signature from the spans of the existing syntax walk.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use archkeel_facts::type_shape::{Binding, Family, TypeShape, Unproven};
 use syn::spanned::Spanned;
 use syn::{FnArg, GenericArgument, Pat, PathArguments, ReceiverKind, ReturnType, Type};
 
-use crate::definitions::{FieldKind, Signature};
+use crate::definitions::{Annotation, Signature};
 use crate::site::{
     coordinates, offset, parameter_list_follows, parameter_name, signature_tail, signature_text,
     type_tokens, Site, MAX_SIGNATURE_BYTES,
@@ -56,15 +56,15 @@ pub(super) fn read(
         ReturnType::Default if signature_tail(site.excerpt.get(start..)?) => None,
         ReturnType::Default => return None,
         ReturnType::Type(_, ty) => {
-            let ty = Site::exact(ty.span())?;
+            let annotation = annotation(ty)?;
+            let ty = &annotation.site;
             let return_start = offset(&site.excerpt, anchor, (ty.line, ty.column))?;
             if site.excerpt.get(start..return_start)?.trim() != "->"
-                || !type_tokens(&ty.excerpt)
                 || !signature_tail(site.excerpt.get(return_start + ty.excerpt.len()..)?)
             {
                 return None;
             }
-            Some(ty)
+            Some(annotation)
         }
     };
     let parameters = syntax
@@ -84,7 +84,18 @@ pub(super) fn read(
     })
 }
 
-fn parameter(arg: &FnArg) -> Option<(String, Site, Option<Site>)> {
+fn annotation(ty: &Type) -> Option<Annotation> {
+    let site = Site::exact(ty.span())?;
+    if !type_tokens(&site.excerpt) {
+        return None;
+    }
+    Some(Annotation {
+        shape: shape(ty, site.excerpt.clone(), 0),
+        site,
+    })
+}
+
+fn parameter(arg: &FnArg) -> Option<(String, Site, Option<Annotation>)> {
     let position = Site::exact(arg.span())?;
     match arg {
         FnArg::Typed(arg) if arg.attrs.is_empty() => {
@@ -93,144 +104,22 @@ fn parameter(arg: &FnArg) -> Option<(String, Site, Option<Site>)> {
             };
             let name = pattern.ident.to_string();
             let prefix = arg.pat.span().source_text()?;
-            let ty = Site::exact(arg.ty.span())?;
-            (parameter_name(&prefix, &name) && type_tokens(&ty.excerpt)).then_some((
-                name,
-                position,
-                Some(ty),
-            ))
+            parameter_name(&prefix, &name).then_some((name, position, Some(annotation(&arg.ty)?)))
         }
         FnArg::Receiver(arg) if arg.attrs.is_empty() => {
             let ty = match &arg.kind {
-                ReceiverKind::Typed(_, ty) => {
-                    let ty = Site::exact(ty.span())?;
-                    Some(ty).filter(|site| type_tokens(&site.excerpt))
-                }
+                ReceiverKind::Typed(_, ty) => Some(annotation(ty)?),
                 ReceiverKind::Value | ReceiverKind::Reference(..) => None,
                 _ => return None,
             };
-            if matches!(arg.kind, ReceiverKind::Typed(..)) && ty.is_none() {
-                return None;
-            }
             Some(("self".to_owned(), position, ty))
         }
         _ => None,
     }
 }
 
-/// A later item can hide a prelude name. Use the complete scan while the syntax is still alive.
-pub(super) fn finish(
-    scan: &mut super::Scan,
-    generics: &BTreeSet<String>,
-    types: &BTreeMap<(i64, i64), &Type>,
-    variants: &BTreeMap<(i64, i64), &syn::Fields>,
-) {
-    let mut imports = BTreeMap::new();
-    let mut globs = BTreeSet::new();
-    for r in &scan.references {
-        match &r.via {
-            super::Via::Use {
-                binding: Some(name),
-                block: false,
-                ..
-            } => {
-                imports.insert((r.scope.as_slice(), name.as_str()), r);
-            }
-            super::Via::Glob { block: false, .. } => {
-                globs.insert(r.scope.as_slice());
-            }
-            _ => {}
-        }
-    }
-    let standard = |scope: &[String], path: &syn::Path| {
-        let first = crate::tokens::plain(&path.segments.first()?.ident);
-        if scan.module_macros
-            || scan.gated_file
-            || globs.contains(scope)
-            || generics.contains(&first)
-        {
-            return None;
-        }
-        if path.segments.len() == 1 && scan.names.contains(&first) {
-            let import = imports.get(&(scope, first.as_str()))?;
-            if scan.counts.get(&first) != Some(&1)
-                || scan.conditional_bindings.contains(&first)
-                || scan.shadows.contains(&import.root)
-                || generics.contains(&import.root)
-            {
-                return None;
-            }
-            return Some(import.path.clone());
-        }
-        if scan.shadows.contains(&first) || path.leading_colon.is_some() && path.segments.len() == 1
-        {
-            return None;
-        }
-        Some(
-            path.segments
-                .iter()
-                .map(|s| crate::tokens::plain(&s.ident))
-                .collect::<Vec<_>>()
-                .join("::"),
-        )
-    };
-    let mut shapes = BTreeMap::new();
-    for def in &scan.definitions {
-        let standard = |path: &syn::Path| standard(&def.scope, path);
-        let at = |site: &Site| {
-            let ty = types.get(&(site.line, site.column))?;
-            Some(shape(ty, site.excerpt.clone(), &standard, 0))
-        };
-        let signature = def.signature.iter().flat_map(|sig| {
-            sig.parameters
-                .iter()
-                .filter_map(|(_, _, site)| site.as_ref())
-                .chain(&sig.return_type)
-        });
-        for site in signature.chain(&def.annotation) {
-            if let Some(ty) = at(site) {
-                shapes.insert((site.line, site.column), ty);
-            }
-        }
-        for field in &def.fields {
-            let key = (field.site.line, field.site.column);
-            let ty = match &field.kind {
-                FieldKind::Struct { ty, .. } => ty.as_ref().and_then(at),
-                FieldKind::Variant { payload: text } => variants
-                    .get(&key)
-                    .and_then(|f| payload(f, text.as_deref(), &standard)),
-            };
-            if let Some(ty) = ty {
-                shapes.insert(key, ty);
-            }
-        }
-    }
-    scan.shapes = shapes;
-}
-
-fn payload(
-    fields: &syn::Fields,
-    text: Option<&str>,
-    standard: &impl Fn(&syn::Path) -> Option<String>,
-) -> Option<TypeShape> {
-    if fields.is_empty() {
-        return Some(TypeShape::Nothing {});
-    }
-    let named = matches!(fields, syn::Fields::Named(_));
-    let mut args = Vec::new();
-    for field in fields {
-        let inner = shape(&field.ty, field.ty.span().source_text()?, standard, 0);
-        args.push(if named {
-            TypeShape::Annotated {
-                text: crate::tokens::plain(field.ident.as_ref()?),
-                inner: Box::new(inner),
-            }
-        } else {
-            inner
-        });
-    }
-    let name = if named { "record" } else { "tuple" };
-    Some(collection(text?.into(), name, args))
+pub(super) fn field(ty: &Type) -> Option<TypeShape> {
+    Some(shape(ty, Site::exact(ty.span())?.excerpt, 0))
 }
 
 pub(crate) fn unknown(text: String, cause: Unproven) -> TypeShape {
@@ -240,26 +129,14 @@ pub(crate) fn unknown(text: String, cause: Unproven) -> TypeShape {
     }
 }
 
-fn shape(
-    ty: &Type,
-    text: String,
-    standard: &impl Fn(&syn::Path) -> Option<String>,
-    depth: usize,
-) -> TypeShape {
+pub(super) fn shape(ty: &Type, text: String, depth: usize) -> TypeShape {
     if depth >= 24 {
         return unknown(text, Unproven::UnsupportedForm);
     }
-    let child = |ty: &Type| {
-        shape(
-            ty,
-            ty.span().source_text().unwrap_or_default(),
-            standard,
-            depth + 1,
-        )
-    };
+    let child = |ty: &Type| shape(ty, ty.span().source_text().unwrap_or_default(), depth + 1);
     match ty {
-        Type::Reference(r) => shape(&r.elem, text, standard, depth + 1),
-        Type::Paren(p) => shape(&p.elem, text, standard, depth + 1),
+        Type::Reference(r) => shape(&r.elem, text, depth + 1),
+        Type::Paren(p) => shape(&p.elem, text, depth + 1),
         Type::Slice(s) => collection(text, "slice", vec![child(&s.elem)]),
         Type::Tuple(t) if t.elems.is_empty() => TypeShape::Primitive {
             text,
@@ -267,40 +144,34 @@ fn shape(
         },
         Type::Tuple(t) => collection(text, "tuple", t.elems.iter().map(child).collect()),
         Type::Path(p) if p.qself.is_none() => {
-            let Some(name) = standard(&p.path) else {
-                return unknown(text, Unproven::Hidden);
-            };
-            let Some(args) = arguments(&p.path, child) else {
+            let Some(last) = p.path.segments.last() else {
                 return unknown(text, Unproven::UnsupportedForm);
             };
-            normalized(&text, &name, args)
-                .unwrap_or_else(|_| unknown(text, Unproven::MissingCompilerEvidence))
+            let PathArguments::AngleBracketed(list) = &last.arguments else {
+                return unknown(text, Unproven::MissingCompilerEvidence);
+            };
+            let mut args = Vec::new();
+            for arg in &list.args {
+                match arg {
+                    GenericArgument::Type(ty) => args.push(child(ty)),
+                    GenericArgument::Lifetime(_) => {}
+                    _ => return unknown(text, Unproven::UnsupportedForm),
+                }
+            }
+            TypeShape::Applied {
+                text,
+                head: Box::new(unknown(
+                    last.ident.to_string(),
+                    Unproven::MissingCompilerEvidence,
+                )),
+                args,
+            }
         }
         _ => unknown(text, Unproven::UnsupportedForm),
     }
 }
 
-fn arguments(path: &syn::Path, child: impl Fn(&Type) -> TypeShape) -> Option<Vec<TypeShape>> {
-    let mut segments = path.segments.iter().rev();
-    let last = segments.next()?;
-    if segments.any(|s| !s.arguments.is_none()) {
-        return None;
-    }
-    match &last.arguments {
-        PathArguments::None => Some(Vec::new()),
-        PathArguments::AngleBracketed(list) => list
-            .args
-            .iter()
-            .map(|arg| match arg {
-                GenericArgument::Type(ty) => Some(child(ty)),
-                _ => None,
-            })
-            .collect(),
-        _ => None,
-    }
-}
-
-pub(crate) fn collection(text: String, name: &str, args: Vec<TypeShape>) -> TypeShape {
+pub(super) fn collection(text: String, name: &str, args: Vec<TypeShape>) -> TypeShape {
     let family = match name {
         "map" => Family::Mapping,
         "tuple" | "record" => Family::Tuple,
@@ -315,13 +186,16 @@ pub(crate) fn collection(text: String, name: &str, args: Vec<TypeShape>) -> Type
     }
 }
 
-/// Keep the arguments of a nonstandard generic for the compiler's definition links.
+/// Only rustc proves the identity of a builtin. Keep unsupported arguments for definition links.
 pub(crate) fn normalized(
     text: &str,
-    path: &str,
+    builtin: &str,
     args: Vec<TypeShape>,
 ) -> Result<TypeShape, Vec<TypeShape>> {
-    let name = match (path, args.len()) {
+    let name = match (builtin, args.len()) {
+        ("tuple", 0) => "unit",
+        ("tuple", _) => return Ok(collection(text.into(), "tuple", args)),
+        ("slice", 1) => return Ok(collection(text.into(), "slice", args)),
         ("bool", 0) => "bool",
         ("u8", 0) => "byte",
         (
@@ -330,29 +204,13 @@ pub(crate) fn normalized(
             0,
         ) => "integer",
         ("f32" | "f64", 0) => "number",
-        ("String" | "str" | "std::string::String" | "alloc::string::String", 0) => "text",
+        ("String" | "str", 0) => "text",
         ("char", 0) => "char",
-        ("Vec" | "std::vec::Vec" | "alloc::vec::Vec", 1) => {
-            return Ok(collection(text.into(), "list", args))
-        }
-        (
-            "std::collections::HashMap"
-            | "std::collections::BTreeMap"
-            | "alloc::collections::BTreeMap"
-            | "std::collections::hash::map::HashMap"
-            | "alloc::collections::btree::map::BTreeMap",
-            2,
-        ) => return Ok(collection(text.into(), "map", args)),
-        (
-            "std::collections::HashSet"
-            | "std::collections::BTreeSet"
-            | "alloc::collections::BTreeSet"
-            | "std::collections::hash::set::HashSet"
-            | "alloc::collections::btree::set::BTreeSet",
-            1,
-        ) => return Ok(collection(text.into(), "set", args)),
-        ("Option" | "std::option::Option" | "core::option::Option", 1) => "optional",
-        ("Result" | "std::result::Result" | "core::result::Result", 2) => "result",
+        ("Vec", 1) => return Ok(collection(text.into(), "list", args)),
+        ("HashMap" | "BTreeMap", 2) => return Ok(collection(text.into(), "map", args)),
+        ("HashSet" | "BTreeSet", 1) => return Ok(collection(text.into(), "set", args)),
+        ("Option", 1) => "optional",
+        ("Result", 2) => "result",
         _ => return Err(args),
     };
     if args.is_empty() {
@@ -362,7 +220,7 @@ pub(crate) fn normalized(
         });
     }
     let head = TypeShape::Named {
-        text: path.into(),
+        text: builtin.into(),
         binding: Binding::Builtin {
             target: name.into(),
         },

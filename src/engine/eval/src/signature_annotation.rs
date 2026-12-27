@@ -70,19 +70,23 @@ pub(super) fn annotation_of(
     names: &Names<'_>,
     place: &str,
     declared: &DeclaredType,
-    annotation: Option<&str>,
     shape: Option<&TypeShape>,
     found: &mut Found,
 ) {
-    let Some(shape) = shape.filter(|s| !matches!(s, TypeShape::Unannotated {})) else {
-        let label = place.strip_prefix("parameter ").unwrap_or(place);
-        found.unmeasured.push(match annotation {
-            Some(value) => format!("annotation shape missing: {place} `{value}`"),
-            None => format!("annotation missing: {label}"),
-        });
+    let Some(shape) = shape else {
+        found
+            .unmeasured
+            .push(format!("annotation shape missing: {place}"));
         return;
     };
-    let annotation = annotation.unwrap_or_else(|| shape.text());
+    if matches!(shape, TypeShape::Unannotated {}) {
+        let label = place.strip_prefix("parameter ").unwrap_or(place);
+        found
+            .unmeasured
+            .push(format!("annotation missing: {label}"));
+        return;
+    }
+    let annotation = shape.text();
     match shape::compare(declared, shape, names) {
         Compared::Same => {}
         Compared::Differ => found.differ(place, text(declared), annotation),

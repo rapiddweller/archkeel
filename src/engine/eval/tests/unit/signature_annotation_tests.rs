@@ -26,29 +26,20 @@ fn a_seventh_collector_supplies_shapes_without_any_profile_selection() {
         &names,
         "return",
         &declared,
-        Some("Count"),
         Some(&primitive("integer")),
         &mut found,
     );
     assert!(found.differences.is_empty() && found.unmeasured.is_empty());
+    annotation_of(&names, "return", &declared, None, &mut found);
+    assert_eq!(found.unmeasured, ["annotation shape missing: return"]);
     annotation_of(
         &names,
         "return",
         &declared,
-        Some("integer"),
-        None,
-        &mut found,
-    );
-    assert_eq!(found.unmeasured.len(), 1);
-    annotation_of(
-        &names,
-        "return",
-        &declared,
-        Some("integer"),
         Some(&primitive("text")),
         &mut found,
     );
-    assert_eq!(found.differences.len(), 1);
+    assert_eq!(found.differences[0].2, "unfamiliar spelling");
 }
 
 #[test]

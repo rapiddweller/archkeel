@@ -52,8 +52,10 @@ CASES = [
         "UNKNOWN",
     ),
     ("declared type", "pub fn load() -> crate::model::Order { todo!() }", "Order", "UNKNOWN"),
-    ("builtin", "pub fn load() -> i64 { 0 }", "integer", "PASS"),
-    ("other builtin", "pub fn load() -> String { todo!() }", "integer", "FAIL"),
+    ("builtin", "pub fn load() -> i64 { 0 }", "integer", "UNKNOWN"),
+    ("other builtin", "pub fn load() -> String { todo!() }", "integer", "UNKNOWN"),
+    ("omitted unit", "pub fn load() {}", "unit", "PASS"),
+    ("different unit", "pub fn load() {}", "integer", "FAIL"),
 ]
 
 

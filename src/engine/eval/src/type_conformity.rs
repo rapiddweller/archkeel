@@ -380,10 +380,6 @@ fn check_constant(
         names,
         "type",
         &constant.ty,
-        entity
-            .annotation
-            .as_deref()
-            .or(entity.literal_type.as_deref()),
         entity.annotation_shape.as_ref(),
         &mut found,
     );

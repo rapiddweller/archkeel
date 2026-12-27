@@ -9,12 +9,12 @@ use rustc_hir::def_id::DefId;
 
 use rustc_hir::{
     AssocItemConstraintKind, FnDecl, FnRetTy, GenericArg, GenericArgs, GenericArgsParentheses,
-    GenericBound, Path, PredicateOrigin, QPath, Term, TraitBoundModifiers, Ty, TyKind,
-    WherePredicateKind,
+    GenericBound, OpaqueTyOrigin, Path, PredicateOrigin, QPath, Term, TraitBoundModifiers, Ty,
+    TyKind, WherePredicateKind,
 };
 
 use rustc_middle::ty;
-use rustc_span::{sym, FileName, Span};
+use rustc_span::{sym, FileName, Span, Symbol};
 
 use super::{module_of, Written};
 use crate::{body, items, json, names};
@@ -26,10 +26,30 @@ impl Written<'_, '_> {
         }
         let module = self.signature_module(owner);
         for ty in sig.inputs {
-            self.signature_type(&module, ty, false);
+            self.signature_type(&module, ty.span, ty, false);
         }
         if let FnRetTy::Return(ty) = sig.output {
-            self.signature_type(&module, ty, true);
+            let ty = match ty.kind {
+                TyKind::OpaqueDef(opaque)
+                    if matches!(opaque.origin, OpaqueTyOrigin::AsyncFn { .. }) =>
+                {
+                    let [GenericBound::Trait(bound)] = opaque.bounds else {
+                        return;
+                    };
+                    let Some(args) = bound.trait_ref.path.segments.last().and_then(|s| s.args)
+                    else {
+                        return;
+                    };
+                    let [output] = args.constraints else { return };
+                    let AssocItemConstraintKind::Equality { term: Term::Ty(ty) } = output.kind
+                    else {
+                        return;
+                    };
+                    ty
+                }
+                _ => ty,
+            };
+            self.signature_type(&module, ty.span, ty, true);
         }
     }
 
@@ -38,8 +58,14 @@ impl Written<'_, '_> {
         json::text(&self.state.names.scoped_path(self.tcx, module))
     }
 
-    fn signature_type(&mut self, module: &str, ty: &Ty<'_>, returns: bool) {
-        let Some(site) = self.type_location(ty.span) else {
+    pub(super) fn signature_type(
+        &mut self,
+        module: &str,
+        anchor: Span,
+        ty: &Ty<'_>,
+        returns: bool,
+    ) {
+        let Some(site) = self.type_location(anchor) else {
             return;
         };
         let Some(shape) = self.signature_shape(ty, ty.span, 0) else {
@@ -75,7 +101,17 @@ impl Written<'_, '_> {
         }
         match ty.kind {
             TyKind::Ref(_, inner) => self.signature_shape(inner.ty, written, depth + 1),
-            TyKind::Slice(inner) => self.signature_shape(inner, written, depth + 1),
+            TyKind::Slice(inner) => {
+                let arg = self.signature_shape(inner, inner.span, depth + 1)?;
+                Some(applied(&text, "slice", &arg))
+            }
+            TyKind::Tup(items) => {
+                let args = items
+                    .iter()
+                    .map(|item| self.signature_shape(item, item.span, depth + 1))
+                    .collect::<Option<Vec<_>>>()?;
+                Some(applied(&text, "tuple", &args.join(",")))
+            }
             TyKind::Path(QPath::Resolved(None, path)) => {
                 // `impl Trait` in an argument position is an anonymous type parameter.
                 if let Res::Def(DefKind::TyParam, param) = path.res {
@@ -261,6 +297,25 @@ impl Written<'_, '_> {
                 def,
             ) => {
                 if !body::inside(self.state, self.tcx, def) {
+                    let builtin = if self.tcx.lang_items().string() == Some(def) {
+                        Some(sym::String)
+                    } else {
+                        self.tcx.get_diagnostic_name(def).filter(|name| {
+                            matches!(
+                                *name,
+                                sym::Vec
+                                    | sym::Option
+                                    | sym::Result
+                                    | sym::HashMap
+                                    | sym::HashSet
+                                    | sym::BTreeMap
+                            ) || *name == Symbol::intern("BTreeSet")
+                        })
+                    };
+                    if let Some(name) = builtin {
+                        let target = json::text(name.as_str());
+                        return format!(r#"{{"binding":"builtin","target":{target}}}"#);
+                    }
                     let target = json::text(&names::path(self.tcx, def));
                     return format!(r#"{{"binding":"imported","target":{target}}}"#);
                 }
@@ -330,6 +385,14 @@ fn plain_arguments(args: &GenericArgs<'_>) -> bool {
 
 fn named(text: &str, binding: &str) -> String {
     format!(r#"{{"text":{text},"binding":{binding}}}"#)
+}
+
+fn applied(text: &str, kind: &str, args: &str) -> String {
+    let head = named(
+        text,
+        &format!(r#"{{"binding":"builtin","target":"{kind}"}}"#),
+    );
+    format!(r#"{{"text":{text},"head":{head},"args":[{args}]}}"#)
 }
 
 fn unproven(text: &str, cause: &str) -> String {

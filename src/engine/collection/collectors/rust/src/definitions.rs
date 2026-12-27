@@ -7,6 +7,8 @@
 
 use std::collections::BTreeSet;
 
+use archkeel_facts::type_shape::TypeShape;
+
 use crate::site::Site;
 
 /// The form of a definition. A `mod` is a file fact, and `impl Trait for T` has no definition.
@@ -51,8 +53,13 @@ pub(crate) struct Field {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum FieldKind {
-    Struct { access: Access, ty: Option<Site> },
-    Variant { payload: Option<String> },
+    Struct {
+        access: Access,
+        ty: Option<TypeShape>,
+    },
+    Variant {
+        payload: Option<(TypeShape, Vec<Site>)>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -68,7 +75,7 @@ pub(crate) struct Definition {
     /// Why the attribute inventory of a class-like definition is partial; `None` when complete.
     pub fields_partial: Option<&'static str>,
     /// The declared type annotation of a constant or static when read without non-inert attributes.
-    pub annotation: Option<Site>,
+    pub annotation: Option<TypeShape>,
     /// A function with a `self` parameter.
     pub receiver: bool,
     pub is_async: bool,
@@ -83,8 +90,14 @@ pub(crate) struct Definition {
 pub(crate) struct Signature {
     pub site: Site,
     pub list: Site,
-    pub parameters: Vec<(String, Site, Option<Site>)>,
-    pub return_type: Option<Site>,
+    pub parameters: Vec<(String, Site, Option<Annotation>)>,
+    pub return_type: Option<Annotation>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Annotation {
+    pub site: Site,
+    pub shape: TypeShape,
 }
 
 /// What the walk is inside: it decides which members are definitions.

@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 use archkeel_facts::nullable::Nullable;
-use archkeel_facts::type_shape::{Binding, Family, TypeShape};
+use archkeel_facts::type_shape::{Binding, Family, TypeShape, Unproven};
 use archkeel_facts::vocab::{InventoryStatus, MemberKind};
 use archkeel_facts::SymbolFact;
 
@@ -35,8 +35,7 @@ fn complete_signatures_publish_the_written_structure_and_omitted_unit() {
             .unwrap()
     };
     let f = function("f");
-    check_byte_sequences(&f.parameters[..2]);
-    check_generics(&f.parameters[2..]);
+    check_parameters(&f.parameters);
     assert!(matches!(&f.returns_shape, Some(TypeShape::Primitive { name, .. }) if name == "unit"));
     assert!(
         matches!(&function("g").returns_shape, Some(TypeShape::Applied { args, .. })
@@ -44,37 +43,50 @@ fn complete_signatures_publish_the_written_structure_and_omitted_unit() {
     );
 }
 
-fn check_byte_sequences(parameters: &[archkeel_facts::nested::Parameter]) {
-    for (parameter, expected) in parameters.iter().zip(["list", "slice"]) {
-        assert!(
-            matches!(&parameter.shape,
-                Some(TypeShape::Collection { family: Family::Sequence, name, args, .. })
-                if name == expected && matches!(args.as_slice(), [TypeShape::Primitive { name, .. }] if name == "byte")
-            ),
-            "{:?}",
-            parameter.shape
-        );
+fn check_parameters(parameters: &[archkeel_facts::nested::Parameter]) {
+    assert_eq!(parameters.len(), 4);
+    for (param, text) in parameters.iter().zip([
+        "Vec<u8>",
+        "&[u8]",
+        "Option<&str>",
+        "HashMap<String, BTreeSet<u32>>",
+    ]) {
+        let shape = param.shape.as_ref().unwrap();
+        assert_eq!(shape.text(), text);
+        if text == "&[u8]" {
+            assert!(
+                matches!(shape, TypeShape::Collection { family: Family::Sequence, name, args, .. }
+                if name == "slice" && unproven(&args[0]))
+            );
+        } else {
+            assert!(matches!(shape, TypeShape::Applied { head, args, .. }
+                if unproven(head) && unproven(&args[0])));
+        }
     }
 }
 
-fn check_generics(parameters: &[archkeel_facts::nested::Parameter]) {
-    assert!(
-        matches!(&parameters[0].shape, Some(TypeShape::Applied { args, .. })
-        if matches!(args.as_slice(), [TypeShape::Primitive { name, .. }] if name == "text"))
-    );
-    assert!(
-        matches!(&parameters[1].shape, Some(TypeShape::Collection { family: Family::Mapping, args, .. })
-        if matches!(&args[1], TypeShape::Collection { name, .. } if name == "set"))
-    );
+fn unproven(shape: &TypeShape) -> bool {
+    matches!(
+        shape,
+        TypeShape::Named {
+            binding: Binding::Unproven {
+                cause: Unproven::MissingCompilerEvidence
+            },
+            ..
+        }
+    )
 }
 
 #[test]
-fn fields_and_constants_have_scalar_shapes() {
+fn fields_and_constants_keep_their_unproven_names() {
     let facts = collect_lib("pub struct Row { pub label: String }\npub const SIZE: usize = 1;\n");
     assert!(facts.symbols.iter().any(|r| matches!(r.payload(), SymbolFact::Class(row)
-        if matches!(&row.attribute_declarations[0].shape, Some(TypeShape::Primitive { name, .. }) if name == "text"))));
-    assert!(facts.symbols.iter().any(|r| matches!(r.payload(), SymbolFact::Constant(size)
-        if matches!(&size.annotation_shape, Some(TypeShape::Primitive { name, .. }) if name == "integer"))));
+        if row.attribute_declarations[0].shape.as_ref().is_some_and(|ty| unproven(ty) && ty.text() == "String"))));
+    assert!(facts
+        .symbols
+        .iter()
+        .any(|r| matches!(r.payload(), SymbolFact::Constant(size)
+        if size.annotation_shape.as_ref().is_some_and(|ty| unproven(ty) && ty.text() == "usize"))));
 }
 
 #[test]
@@ -89,8 +101,17 @@ fn local_and_generic_names_cannot_prove_standard_types() {
         "pub fn f() -> std::other::HashSet<bool> { todo!() }",
     ] {
         let facts = collect_lib(source);
-        assert!(facts.symbols.iter().any(|r| matches!(r.payload(), SymbolFact::Function(call)
-            if matches!(call.returns_shape, Some(TypeShape::Named { binding: Binding::Unproven { .. }, .. })))), "{source}");
+        assert!(
+            facts
+                .symbols
+                .iter()
+                .any(|r| matches!(r.payload(), SymbolFact::Function(call)
+                if call.returns_shape.as_ref().is_some_and(|ty| match ty {
+                    TypeShape::Applied { head, .. } => unproven(head),
+                    _ => unproven(ty),
+                }))),
+            "{source}"
+        );
     }
 }
 
