@@ -32,7 +32,8 @@ an access in both modes:
 
 The type report also lists the members that a class has without a declaration, for example a field that only
 `__init__` sets, or a `cached_property`. They count like declared members, also when a base class of the
-project has them. A member that neither the source records nor the report has gives UNKNOWN for a known class.
+project has them. A member that neither the source records nor the report has gives UNKNOWN for a known class. Known limit: when the class has a base outside the project, that base can
+have the member, so the read gives PASS (see `docs/known-limits.md`).
 Several classes that inherit one and the same member are one access: the grant of that member decides, PASS
 or FAIL. When Pyrefly gives no type report, no access has an entry. A missing list of members is not an empty
 list: when a restricted class has none, each access without a complete list of classes gives UNKNOWN. A class
