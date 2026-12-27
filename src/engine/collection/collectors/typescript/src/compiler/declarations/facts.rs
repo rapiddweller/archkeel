@@ -271,10 +271,11 @@ fn callable(
         })
         .collect();
     call.returns = operation.returns.written.clone();
-    call.returns_shape = match &operation.returns.shape {
-        Some(shape) => return_shape(shape, operation.is_async, ids),
-        None => Some(TypeShape::Unannotated {}),
-    };
+    call.returns_shape = operation
+        .returns
+        .shape
+        .as_ref()
+        .and_then(|s| return_shape(s, operation.is_async, ids));
     if method.is_some() {
         SymbolFact::Method(call)
     } else {

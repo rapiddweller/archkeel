@@ -321,7 +321,9 @@ def test_typescript_signatures_pass_fail_and_unannotated_unknown(
     )
     assert code == 3, unknown_ret
     assert unknown_ret["frame"]["rules"]["SIG"] == ["signature_conformity", "UNKNOWN"]
-    assert "annotation missing: return" in json.dumps(unknown_ret["frame"]["rule_holds"]["SIG"])
+    assert "annotation shape missing: return" in json.dumps(
+        unknown_ret["frame"]["rule_holds"]["SIG"]
+    )
 
     # A name that the compiler cannot bind (no React types here) is never matched by its text.
     unbound = RICH_TSX.replace("Props): Element =>", "Props): JSX.Element =>")
