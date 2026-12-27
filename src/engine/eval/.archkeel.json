@@ -68,6 +68,10 @@
         {
           "name": "reads_direct_module_imports",
           "binding": "native.archkeel_eval:reads_direct_module_imports"
+        },
+        {
+          "name": "decides_from_written_imports",
+          "binding": "native.archkeel_eval:decides_from_written_imports"
         }
       ]
     },

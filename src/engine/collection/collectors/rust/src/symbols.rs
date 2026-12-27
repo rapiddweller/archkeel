@@ -19,7 +19,6 @@ use archkeel_facts::{Record, SymbolFact};
 
 use crate::builder::{Builder, SignatureTypes};
 use crate::definitions::{Access, Definition, Field, FieldKind, Form, Owner};
-use crate::macro_marks::macros_that;
 use crate::modules::Index;
 use crate::tree::Module;
 use crate::type_reach_written::Definitions;
@@ -378,11 +377,20 @@ impl Builder {
     pub(crate) fn macro_publications(&mut self, modules: &[Module]) {
         let defs = || modules.iter().flat_map(|module| &module.scan.macro_defs);
         let names: BTreeSet<&str> = defs().map(|def| def.name.as_str()).collect();
-        let public = macros_that(modules, |words, _| words.contains("pub"));
+        let mut public = BTreeSet::from(["pub"]);
+        // A macro that names a publishing macro publishes too.
+        loop {
+            let before = public.len();
+            let more = defs().filter(|def| def.words.iter().any(|w| public.contains(w.as_str())));
+            public.extend(more.map(|def| def.name.as_str()).collect::<Vec<_>>());
+            if public.len() == before {
+                break;
+            }
+        }
         for module in modules {
             let publishes = |call: &&crate::scan::MacroCall| {
                 let name = call.name.as_str();
-                public.contains(name) || (call.words.contains("pub") && names.contains(name))
+                public.contains(name) || (call.writes_pub && names.contains(name))
             };
             for call in module.scan.module_calls.iter().filter(publishes) {
                 self.macro_publication(module, call);

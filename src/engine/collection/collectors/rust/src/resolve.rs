@@ -16,7 +16,7 @@ use crate::workspace::Crate;
 
 /// The crates that every Rust program can name without a dependency.
 /// One string, so that no literal of this file is itself the name of a crate (the safety net).
-pub(crate) const SYSROOT: &str = "std core alloc";
+const SYSROOT: &str = "std core alloc";
 /// The crates of the sysroot that only `extern crate` brings in.
 const EXTERN_SYSROOT: &str = "proc_macro test";
 /// First segments that never name a crate.

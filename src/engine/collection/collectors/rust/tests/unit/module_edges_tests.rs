@@ -158,6 +158,30 @@ fn a_macro_body_is_an_edge_of_its_own_module_and_a_call_names_the_macro() {
 }
 
 #[test]
+fn an_unfinished_path_leaves_the_module_of_the_macro_open() {
+    for (body, open) in [
+        ("crate::$n::f()", true),
+        ("{ $crate::b::$n() }", true),
+        ("crate $(::$n)*", true),
+        ("crate::b::f($n)", false),
+        ("Vec::<$n>::new()", false),
+    ] {
+        let source = format!("macro_rules! go {{ ($n:ident) => {{ {body} }}; }}");
+        let files = [
+            ("crates/app/src/lib.rs", "mod a;\nmod b;\nmod user;\n"),
+            ("crates/app/src/a.rs", source.as_str()),
+            ("crates/app/src/b.rs", "pub fn f() {}\n"),
+            ("crates/app/src/user.rs", "fn t() { go!(b); }\n"),
+        ];
+        let mut all = vec![APP_MANIFEST];
+        all.extend_from_slice(&files);
+        let gaps = run(&all, false).gaps;
+        let modules: Vec<_> = gaps.iter().flat_map(|gap| &gap.subjects).collect();
+        assert_eq!(modules, vec!["ns.app.a"; usize::from(open)], "{body}");
+    }
+}
+
+#[test]
 fn a_path_in_a_serde_string_of_a_macro_body_is_an_edge_of_its_module() {
     let files = [
         (

@@ -13,8 +13,7 @@ use super::attributes::{attribute_strings, concern};
 use super::state::{MacroCall, MacroDef, Walker};
 use crate::definitions::Holder;
 use crate::plant;
-use crate::resolve::SYSROOT;
-use crate::tokens::{attribute_words, chains, is_punct, plain, rooted, words};
+use crate::tokens::{chains, is_punct, plain, unfinished_path, words};
 
 /// The transcriber of each arm: the group after `=>`.
 fn bodies(tokens: &[TokenTree]) -> impl Iterator<Item = &Group> {
@@ -31,33 +30,27 @@ pub(super) fn macro_rules(walker: &mut Walker<'_>, node: &ItemMacro) {
     let body: TokenStream = bodies(&tokens).cloned().map(TokenTree::Group).collect();
     let mut names = BTreeSet::new();
     words(body.clone(), 0, &mut names);
-    let before = walker.out.references.len();
-    attribute_strings(walker, body.clone(), ident.span());
-    let open_path = written_paths(walker, body, ident.span());
-    let mut paths = walker.out.references[before..].iter();
-    let writes_path =
-        paths.any(|path| SYSROOT.split(' ').all(|name| name != path.root)) || open_path;
     walker.out.macro_defs.push(MacroDef {
         name: plain(ident),
         words: names,
-        writes_path,
-        open_path,
     });
+    if unfinished_path(body.clone(), 0) {
+        let site = walker.site(ident.span());
+        walker.out.unfinished_paths.push((plain(ident), site));
+    }
+    attribute_strings(walker, body.clone(), ident.span());
+    written_paths(walker, body, ident.span());
 }
 
 /// The paths as written in macro tokens. A path that a metavariable starts has no written start;
-/// `$crate` names the crate of the definition. The result is true when a call gives the rest of a path.
-fn written_paths(walker: &mut Walker<'_>, tokens: TokenStream, span: Span) -> bool {
+/// `$crate` names the crate of the definition.
+fn written_paths(walker: &mut Walker<'_>, tokens: TokenStream, span: Span) {
     let Some(mut found) = chains(tokens) else {
         let reason = "A macro has tokens nested too deep to read".to_owned();
-        concern(walker, reason, span);
-        return true;
+        return concern(walker, reason, span);
     };
     found.retain(|chain| !chain.metavariable || chain.names.first().is_some_and(|n| n == "crate"));
-    let open = (found.iter()).any(|chain| chain.open && rooted(&chain.names));
-    found.retain(|chain| chain.names.len() > 1);
     walker.refer_written(found);
-    open
 }
 
 pub(super) fn macro_call(walker: &mut Walker<'_>, node: &Macro) {
@@ -81,14 +74,9 @@ pub(super) fn macro_call(walker: &mut Walker<'_>, node: &Macro) {
             name: plain(&last.ident),
             site,
             scope: walker.inline.clone(),
-            words: names,
+            writes_pub: names.contains("pub"),
         });
     }
-    let mut applied = BTreeSet::new();
-    attribute_words(node.tokens.clone(), 0, &mut applied);
-    let applied = applied.into_iter().map(|name| (name, walker.site(span)));
-    let applied: Vec<_> = applied.collect();
-    walker.out.applied.extend(applied);
     if !plant::lose("call") {
         walker.out.macro_calls += 1;
     }

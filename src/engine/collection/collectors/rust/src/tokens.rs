@@ -27,8 +27,6 @@ pub(crate) struct Chain {
     pub absolute: bool,
     /// The first name follows `$` and needs a macro substitution.
     pub metavariable: bool,
-    /// A macro substitution gives the next name of the path (`crate::$name`).
-    pub open: bool,
 }
 
 /// The nesting of groups that the scan follows. A deeper stream is cut off: its inner paths are
@@ -65,20 +63,15 @@ pub(crate) fn words(stream: TokenStream, depth: usize, found: &mut BTreeSet<Stri
     }
 }
 
-/// Each identifier in the attributes that the tokens of a macro write.
-pub(crate) fn attribute_words(stream: TokenStream, depth: usize, found: &mut BTreeSet<String>) {
-    if depth > MAX_DEPTH {
-        return;
-    }
-    let mut hash = false;
-    for token in stream {
-        let attribute = std::mem::replace(&mut hash, is_punct(&token, '#'));
-        match token {
-            TokenTree::Group(group) if attribute => words(group.stream(), depth + 1, found),
-            TokenTree::Group(group) => attribute_words(group.stream(), depth + 1, found),
-            _ => {}
-        }
-    }
+/// Whether a macro body leaves a part of a path to its caller, as in `crate::$name::f()`.
+pub(crate) fn unfinished_path(stream: TokenStream, depth: usize) -> bool {
+    let tokens: Vec<_> = stream.into_iter().collect();
+    tokens.windows(3).any(|part| {
+        matches!(part, [a, b, c] if is_punct(a, ':') && is_punct(b, ':') && is_punct(c, '$'))
+    }) || (depth <= MAX_DEPTH
+        && tokens.into_iter().any(|token| {
+            matches!(token, TokenTree::Group(group) if unfinished_path(group.stream(), depth + 1))
+        }))
 }
 
 pub(crate) fn is_punct(token: &TokenTree, ch: char) -> bool {
@@ -120,14 +113,12 @@ fn collect(stream: TokenStream, depth: usize, attribute: bool, found: &mut Vec<C
                 while let Some(name) = separator_then_name(&mut tokens) {
                     names.push(name);
                 }
-                let open = goes_on_in_metavariable(&tokens);
-                if names.len() > 1 || (open && rooted(&names)) {
+                if names.len() > 1 {
                     found.push(Chain {
                         names,
                         span: first.span(),
                         absolute: before >= 2,
                         metavariable,
-                        open,
                     });
                 }
             }
@@ -135,18 +126,6 @@ fn collect(stream: TokenStream, depth: usize, attribute: bool, found: &mut Vec<C
         }
     }
     true
-}
-
-/// Whether the path starts at a module and not at a name of its scope.
-pub(crate) fn rooted(names: &[String]) -> bool {
-    (names.first()).is_some_and(|name| ["crate", "self", "super"].contains(&name.as_str()))
-}
-
-fn goes_on_in_metavariable(rest: &Rest) -> bool {
-    let mut ahead = rest.clone();
-    [':', ':', '$']
-        .into_iter()
-        .all(|ch| ahead.next().is_some_and(|token| is_punct(&token, ch)))
 }
 
 pub(crate) enum TokenCallForm {
@@ -332,7 +311,6 @@ pub(crate) fn read_value(value: &str, span: Span, found: &mut Vec<Chain>) -> Opt
             span,
             absolute: false,
             metavariable: false,
-            open: false,
         });
     }
     Some(())

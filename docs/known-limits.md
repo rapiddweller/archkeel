@@ -103,8 +103,8 @@ the last two were fixed after it and are checked on main at `157dc8851`:
 - A Rust path through a re-exported name of a module gives FAIL: `crate::c::other::b::g()` where
   `c` re-exports a module, the crate root, an alias of `extern crate self`, another crate of the
   workspace, or brings the name in by a glob (also `use base::*; hidden::g()`), and an `extern crate
-  base as other;` in a module, at the crate root, or through the extern prelude (#1711). A route over the hop limit gives UNKNOWN. A module
-  that a macro call re-exports gives UNKNOWN. The 22 compiling fixtures are in
+  base as other;` in a module, at the crate root, or through the extern prelude (#1711). A route over the hop limit gives UNKNOWN. A name that a macro gives leaves the
+  edge to the module that the path names. The 22 compiling fixtures are in
   `tests/test_collector_false_pass_rust_root_reexports.py` (AD-772, #1517).
 - A patch of a platform prototype (`Object.defineProperty(EventTarget.prototype, …)`, a prototype
   that is passed on, `ev.target.__proto__ = …`) gives UNKNOWN with a source-resolution gap
@@ -923,16 +923,14 @@ in an attribute, in a derive list and in a string of an attribute (`#[serde(with
 edge of the module that writes it. Each path in the body of a `macro_rules!` is an edge of the module that
 defines the macro. A call of a workspace macro keeps its name. A `forbidden_dependency` rule on the module
 that declares the macro stays UNKNOWN there. The expansion of an external macro, attribute or derive holds no rule.
-Without compiler facts, three marks keep a rule at UNKNOWN:
-
-- A module calls a workspace macro of another module, and its body writes a path. The edges of the caller stay open.
-  The same applies in each module if the call gives a segment of the path, as in `crate::$name::f()`.
-- A macro call at module level can add a `use` or a `mod`. A path through that module to an undeclared name has no known target.
-- A module uses a procedural macro, a derive or an attribute that a crate of the workspace declares. The edges of that module stay open.
-
 These forms are outside the claim, and a rule can give PASS:
 
-- A path or an item that an external macro, attribute or derive adds.
+- A caller of a workspace macro whose body names the forbidden module. The edge starts at the module of the macro.
+  Example: `cli` calls `go!()`, and the body of `go` in `util` writes `crate::http::send()`. A rule that forbids
+  `util -> http` gives FAIL. A rule that forbids `cli -> http` can give PASS.
+- The code that an external macro, attribute or derive writes, or a procedural macro of the workspace.
+
+A path that a macro body does not finish, as `crate::$name::f()`, keeps the module of the macro at UNKNOWN.
 
 `stringify!(crate::b::f())` drops the path, but the edge stays, so a rule can give a wrong FAIL.
 

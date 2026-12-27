@@ -42,8 +42,8 @@ impl Builder {
         let found = index.resolve(frame, written);
         let end = match &found {
             Outcome::Edge(edge) => Some(Some(edge.module.as_str())),
-            Outcome::Crate(_) | Outcome::Unknown(_) => Some(None),
-            Outcome::None => None,
+            Outcome::Crate(_) => Some(None),
+            Outcome::None | Outcome::Unknown(_) => None,
         };
         if let Some(end) = end {
             self.written_module(index, module, reference, index.written(frame, written), end);

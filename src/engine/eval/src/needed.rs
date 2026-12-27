@@ -14,6 +14,26 @@ pub fn reads_direct_module_imports(rule: &Rule) -> bool {
             && spec.target_symbol().is_none())
 }
 
+/// True when a rule of this kind can decide from the written imports, without compiler facts (AD-4107).
+pub fn decides_from_written_imports(kind: RuleKind) -> bool {
+    match kind {
+        RuleKind::CompleteExternalScope
+        | RuleKind::ExternalDependencyScope
+        | RuleKind::ForbiddenDependency => true,
+        RuleKind::CompleteAssignment
+        | RuleKind::CompleteRequires
+        | RuleKind::ForbiddenConstruct
+        | RuleKind::InterfaceBoundary
+        | RuleKind::LayerOrder
+        | RuleKind::Limit
+        | RuleKind::NoComponentCycles
+        | RuleKind::RootLayout
+        | RuleKind::SiblingIsolation
+        | RuleKind::SignatureConformity
+        | RuleKind::UnusedPublic => false,
+    }
+}
+
 /// Contract types enter grants, signatures and the provider's public surface (AD-3930).
 /// Only rules select their evidence. `Subject::Run` always keeps both module and type binding holds.
 pub(crate) fn reads_type_bindings(kind: RuleKind) -> bool {

@@ -5,7 +5,7 @@
 //! Decide which missing written sites a rule reads, even with an incomplete inventory.
 
 use crate::selection::dependency_sides;
-use archkeel_contract::Rule;
+use archkeel_contract::{kind_of, Rule};
 use archkeel_facts::door::{Unavailability, UnresolvedCause};
 use archkeel_model::{
     in_scope, owner_of, Cause, Graph, Import, InterfaceGap, Model, Producer, Reason,
@@ -243,21 +243,9 @@ fn profile_holds(
 /// imports, so it keeps its hold.
 fn decides_as_written(rule: &Rule, doors: &archkeel_model::DoorInventory) -> bool {
     doors.unavailable().is_some()
-        && match rule {
-            Rule::ExternalDependencyScope(_) | Rule::CompleteExternalScope(_) => true,
-            Rule::ForbiddenDependency(rule) => !*rule.indirect() && rule.target_symbol().is_none(),
-            Rule::Limit(_)
-            | Rule::ForbiddenConstruct(_)
-            | Rule::CompleteAssignment(_)
-            | Rule::RootLayout(_)
-            | Rule::CompleteRequires(_)
-            | Rule::LayerOrder(_)
-            | Rule::InterfaceBoundary(_)
-            | Rule::NoComponentCycles(_)
-            | Rule::SiblingIsolation(_)
-            | Rule::UnusedPublic(_)
-            | Rule::SignatureConformity(_) => false,
-        }
+        && crate::needed::decides_from_written_imports(kind_of(rule))
+        && !matches!(rule, Rule::ForbiddenDependency(rule)
+            if *rule.indirect() || rule.target_symbol().is_some())
 }
 
 /// Whether the rule reads only written edges, so a closure call hides nothing from it.

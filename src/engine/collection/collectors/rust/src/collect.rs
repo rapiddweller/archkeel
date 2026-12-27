@@ -93,11 +93,8 @@ pub(crate) fn collect_with(
     for problem in &workspace.problems {
         builder.problem(problem, &modules);
     }
-    let mut modules_index = index(&workspace, &walked.modules);
+    let modules_index = index(&workspace, &walked.modules);
     let builder_ref: &mut Builder = &mut builder;
-    if builder_ref.facts_missing.is_some() {
-        modules_index.hold_macro_names(&walked.modules);
-    }
     // A source file in no module tree was not examined: no door rule over this scan can PASS.
     let orphans: Vec<String> = rust_sources(&files, &walked)
         .into_iter()
@@ -133,7 +130,6 @@ pub(crate) fn collect_with(
     }
     record_walk_problems(&walked, &platform.excluded, &modules, builder_ref);
     builder_ref.macro_publications(&walked.modules);
-    builder_ref.macro_marks(&walked.modules);
     builder_ref.check_extracted(&walked.modules);
     if !request.resolver.code_index {
         builder_ref.calls(&workspace, &walked.modules);

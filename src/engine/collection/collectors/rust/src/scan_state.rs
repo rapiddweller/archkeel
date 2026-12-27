@@ -101,12 +101,10 @@ pub(crate) struct Scan {
     /// The inline modules of the file, each as the names from the file down.
     pub inlines: Vec<Vec<String>>,
     pub macro_defs: Vec<MacroDef>,
+    /// Each `macro_rules!` whose body leaves a part of a path to its caller.
+    pub unfinished_paths: Vec<(String, Site)>,
     pub macro_calls: usize,
     pub module_calls: Vec<MacroCall>,
-    /// The macros that the functions of a procedural macro crate declare.
-    pub procedural_macros: Vec<String>,
-    /// The last name of each attribute, and each name of a `derive` or a `cfg_attr`.
-    pub applied: Vec<(String, Site)>,
     /// The items, the members of the inherent `impl` blocks and the members of the traits.
     pub definitions: Vec<Definition>,
     /// The crate of each `extern crate name;` other than `self`, and its place.
@@ -165,10 +163,6 @@ impl Scan {
 pub(crate) struct MacroDef {
     pub name: String,
     pub words: BTreeSet<String>,
-    /// The body writes a path that does not start at the sysroot.
-    pub writes_path: bool,
-    /// The call gives a name of a path that the body starts at a module.
-    pub open_path: bool,
 }
 
 /// A macro call at module level, by the last name of its path.
@@ -177,8 +171,8 @@ pub(crate) struct MacroCall {
     pub name: String,
     pub site: Site,
     pub scope: Vec<String>,
-    /// Each identifier of the call tokens.
-    pub words: BTreeSet<String>,
+    /// The call tokens hold `pub`.
+    pub writes_pub: bool,
 }
 
 pub(super) struct Walker<'a> {
