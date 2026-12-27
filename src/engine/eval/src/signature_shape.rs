@@ -151,7 +151,11 @@ fn compare_name(name: &str, binding: &Binding, names: &Names<'_>) -> Compared {
         (Identity::Package(expected), Binding::Imported { target }) if *target == expected => {
             Compared::Same
         }
-        _ => Compared::Differ,
+        (Identity::Definition(_), Binding::Defined { .. }) => Compared::Differ,
+        (Identity::Package(_), Binding::Imported { target }) if matches!(target.split_once('#'), Some((p, n)) if !p.is_empty() && !n.is_empty() && !n.contains('#')) => {
+            Compared::Differ
+        }
+        _ => Compared::Unmapped,
     }
 }
 

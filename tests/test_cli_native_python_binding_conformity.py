@@ -66,6 +66,67 @@ def _check_alias(
         assert any("return `Alias[int]`" in row["reason"] for row in frame["rule_holds"]["SIG"])
 
 
+@pytest.mark.parametrize(
+    ("imports", "annotation", "declared"),
+    [
+        ("from .model import Order as O", "O", "shop.Order"),
+        ("from .proxy import Order", "Order", "shop.Order"),
+        ("from .model import Order", "list[Order]", {"list": "shop.Order"}),
+        ("from .model import Wrong", "Wrong", "shop.Order"),
+        ("from typing import Self", "Self", "shop.Order"),
+        ("from pathlib import Path", "Path", "shop.Path"),
+        ("from sales import Order", "Order", "shop.ExternalOrder"),
+    ],
+)
+def test_import_path_alone_cannot_decide_identity(
+    tmp_path: Path, core_binary: Path, imports: str, annotation: str, declared: str | dict
+) -> None:
+    types = [
+        {"kind": "opaque", "name": "Order", "binding": "app.lib.model:Order"},
+        {"kind": "external", "name": "Path", "reference": "pathlib:Path"},
+        {"kind": "external", "name": "ExternalOrder", "reference": "sales:Order"},
+    ]
+    files = {
+        "src/app/lib/model.py": "class Order: pass\nclass Wrong: pass\n",
+        "src/app/lib/proxy.py": "from .model import Order\n",
+    }
+    _check_return(tmp_path, core_binary, imports, annotation, declared, "UNKNOWN", types, files)
+
+
+def _check_return(
+    tmp_path: Path,
+    core_binary: Path,
+    imports: str,
+    annotation: str,
+    declared: str | dict,
+    expected: str,
+    types: list[dict],
+    files: dict[str, str],
+) -> None:
+    operation = {
+        "name": "read",
+        "binding": "app.lib:read",
+        "signature": {"parameters": [], "returns": declared},
+    }
+    root = project(
+        tmp_path,
+        "python",
+        {
+            "src/app/__init__.py": "",
+            "src/app/lib/__init__.py": f"{imports}\n\ndef read() -> {annotation}: ...\n",
+            **files,
+        },
+        rules=[rule("SIG", "signature_conformity")],
+        nodes={"src/app/lib": node("shop", types=types, provides=[{"id": "api", "operations": [operation]}])},
+    )
+    frame = json.loads(command(core_binary, root, "--no-init", "--json").stdout)["frame"]
+    assert frame["rules"]["SIG"][1] == expected, frame["rules"]
+    if expected == "UNKNOWN":
+        assert any(f"return `{annotation}`" in row["reason"] for row in frame["rule_holds"]["SIG"])
+    if expected == "FAIL":
+        assert f"measured {annotation}" in str(frame["details"]["SIG"])
+
+
 def _verify(core_binary: Path, tmp_path: Path, code: str, binding: str) -> tuple[int, dict]:
     root = project(
         tmp_path,

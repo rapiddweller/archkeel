@@ -156,6 +156,15 @@ fn a_qualified_order_needs_the_exact_package_or_definition() {
         },
     };
     let names = Names::default().with("shop.Order", Identity::Package("sales#Order".into()));
+    for path in ["sales.Order", "sales::Order", "sales#Order#Other", "#Order"] {
+        let path_only = TypeShape::Named {
+            text: "Order".into(),
+            binding: Binding::Imported {
+                target: path.into(),
+            },
+        };
+        assert_eq!(super::compare(&order, &path_only, &names), C::Unmapped);
+    }
     assert_eq!(super::compare(&order, &imported("sales"), &names), C::Same);
     assert_eq!(
         super::compare(&order, &imported("billing"), &names),
@@ -163,6 +172,10 @@ fn a_qualified_order_needs_the_exact_package_or_definition() {
     );
     let order_entity = archkeel_model::testing::symbol_entity("SYM-sales", "sales.Order", true);
     let names = Names::default().with("shop.Order", Identity::Definition(&order_entity));
+    assert_eq!(
+        super::compare(&order, &imported("sales"), &names),
+        C::Unmapped
+    );
     assert!(matches!(
         super::compare(&order, &bound("Models.Order", "Order"), &names),
         C::Unproven(_)
