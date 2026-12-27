@@ -13,7 +13,7 @@ use super::attributes::{attribute_strings, concern};
 use super::state::{MacroCall, MacroDef, Walker};
 use crate::definitions::Holder;
 use crate::plant;
-use crate::tokens::{chains, is_punct, plain, unfinished_path, words};
+use crate::tokens::{chains, is_punct, plain, unfinished_path, words, Chain};
 
 const ITEMS: [&str; 8] = [
     "const", "enum", "fn", "mod", "static", "struct", "trait", "type",
@@ -39,6 +39,7 @@ pub(super) fn macro_rules(walker: &mut Walker<'_>, node: &ItemMacro) {
     written_include(walker, &names, ident.span());
     walker.out.macro_defs.push(MacroDef {
         name: plain(ident),
+        opens_path: chains(body.clone()).is_some_and(|found| found.iter().any(starts_open)),
         words: names,
     });
     if unfinished_path(body.clone(), 0) {
@@ -56,6 +57,11 @@ fn written_include(walker: &mut Walker<'_>, names: &BTreeSet<String>, span: Span
     }
 }
 
+/// A parameter of the macro starts the path. `$crate` is no parameter.
+fn starts_open(chain: &Chain) -> bool {
+    chain.metavariable && chain.names.first().is_some_and(|name| name != "crate")
+}
+
 /// The paths as written in macro tokens. A path that a metavariable starts has no written start;
 /// `$crate` names the crate of the definition.
 fn written_paths(walker: &mut Walker<'_>, tokens: TokenStream, span: Span) {
@@ -63,7 +69,7 @@ fn written_paths(walker: &mut Walker<'_>, tokens: TokenStream, span: Span) {
         let reason = "A macro has tokens nested too deep to read".to_owned();
         return concern(walker, reason, span);
     };
-    found.retain(|chain| !chain.metavariable || chain.names.first().is_some_and(|n| n == "crate"));
+    found.retain(|chain| !starts_open(chain));
     walker.refer_written(found);
 }
 
@@ -93,7 +99,7 @@ pub(super) fn macro_call(walker: &mut Walker<'_>, node: &Macro) {
             name: plain(&last.ident),
             site,
             scope: walker.inline.clone(),
-            writes_pub: names.contains("pub"),
+            words: names,
         });
     }
     if !plant::lose("call") {

@@ -202,6 +202,35 @@ fn an_unfinished_path_leaves_the_module_of_the_macro_open() {
     }
 }
 
+/// zip 9.10.1 `src/datetime.rs:154` and rkyv 0.8.18 `src/impls/ext/hashbrown.rs:447`.
+#[test]
+fn a_crate_name_that_starts_a_path_in_a_macro_leaves_the_caller_open() {
+    let manifest = "[package]\nname = \"app\"\nedition = \"2021\"\n[dependencies]\njiff = \"1\"\n";
+    for (body, call, open) in [
+        ("impl From<$n::Error> for S {}", "go!(jiff);", true),
+        ("use $n::Error;", "mod inner { go!(jiff); }", true),
+        ("use $n::Error;", "go!(other);", false),
+        ("const N: u8 = $n;", "go!(jiff);", false),
+        ("use $crate::b::f;", "go!(jiff);", false),
+    ] {
+        let source = format!("macro_rules! go {{ ($n:ident) => {{ {body} }}; }}");
+        let files = [
+            ("crates/app/Cargo.toml", manifest),
+            ("crates/app/src/lib.rs", "mod a;\nmod b;\nmod user;\n"),
+            ("crates/app/src/a.rs", source.as_str()),
+            ("crates/app/src/b.rs", "pub fn f() {}\n"),
+            ("crates/app/src/user.rs", call),
+        ];
+        let gaps = run(&files, false).gaps;
+        let modules: Vec<_> = gaps.iter().flat_map(|gap| &gap.subjects).collect();
+        assert_eq!(
+            modules,
+            vec!["ns.app.user"; usize::from(open)],
+            "{body} {call}"
+        );
+    }
+}
+
 #[test]
 fn a_path_in_a_serde_string_of_a_macro_body_is_an_edge_of_its_module() {
     let files = [

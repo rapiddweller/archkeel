@@ -41,7 +41,20 @@ impl Builder {
             .collect();
         // Compiler facts decide each call that they hold: a written name stays open only without them.
         let written = self.facts_missing.is_some();
+        let defs = modules.iter().flat_map(|module| &module.scan.macro_defs);
+        let opens = defs.filter(|definition| definition.opens_path);
+        let opens: BTreeSet<_> = opens.map(|definition| &definition.name).collect();
         for module in modules {
+            let crates = &workspace.crates[module.crate_index].manifest.dependencies;
+            for call in module.scan.module_calls.iter().filter(|_| written) {
+                let passed = call.words.iter().find(|word| crates.contains_key(*word));
+                if let (Some(krate), true) = (passed, opens.contains(&call.name)) {
+                    let reason = format!("A macro call starts a path with the crate {krate}");
+                    let evidence = self.cite(&module.rel, &call.site);
+                    let at = (reason.as_str(), module.module.as_str());
+                    self.edges_gap(at, &[&module.module], Some(&evidence));
+                }
+            }
             let names = paths.of(module);
             let open_name = |call: &'_ Call| match &call.syntax {
                 CallSyntax::Function => names.alias_call_name(call).map(str::to_owned),

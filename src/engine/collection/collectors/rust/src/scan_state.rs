@@ -160,6 +160,8 @@ impl Scan {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct MacroDef {
     pub name: String,
+    /// The body starts a path with a parameter, as in `$name::Error`.
+    pub opens_path: bool,
     pub words: BTreeSet<String>,
 }
 
@@ -169,8 +171,8 @@ pub(crate) struct MacroCall {
     pub name: String,
     pub site: Site,
     pub scope: Vec<String>,
-    /// The call tokens hold `pub`.
-    pub writes_pub: bool,
+    /// Each identifier of the call tokens.
+    pub words: BTreeSet<String>,
 }
 
 pub(super) struct Walker<'a> {
