@@ -11,7 +11,13 @@ use serde::Deserialize;
 
 use archkeel_facts::{FactData, Record, SymbolFact};
 
-use super::types::Member;
+/// One member that a read or a write can reach.
+pub(super) struct Member {
+    pub(super) name: String,
+    pub(super) module: String,
+    /// A class of the project has the member.
+    pub(super) project: bool,
+}
 
 /// The number of a module and of a class in it.
 type Id = (u32, u32);

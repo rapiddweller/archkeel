@@ -335,3 +335,29 @@ def test_an_overloaded_function_is_one_target(
     )
     assert (verdict, held) == ("PASS" if granted else "FAIL", [])
     assert denied == ([] if granted else [("app.store.vault:take", f"{VIEW}:1")])
+
+
+@MODES
+@pytest.mark.parametrize(
+    ("read", "expected"),
+    [
+        # Pyrefly decides this condition for its platform and writes no link for `name`.
+        ("import os\ndef show():\n    if os.name != 'posix':\n        raise OSError\n", "PASS"),
+        ("import os\ndef show():\n    return os.name\n", "PASS"),
+        # The package is not installed, so Pyrefly does not know that it is a module.
+        ("import plugin\ndef show():\n    return plugin.name\n", "UNKNOWN"),
+        ("import plugin\ndef show():\n    return plugin.box.name\n", "UNKNOWN"),
+        ("from app.page.box import box\ndef show():\n    return box.name\n", "FAIL"),
+        ("import os\ndef show(os):\n    return os.name\n", "UNKNOWN"),
+    ],
+)
+def test_an_item_of_a_library_module_is_no_member_of_a_class(
+    release_core: Path, tmp_path: Path, read: str, expected: str, static: bool
+) -> None:
+    more = {
+        "src/app/store/vault.py": "class Vault:\n    name: str = ''\n",
+        "src/app/page/box.py": "from app.store.vault import Vault\nbox = Vault()\n",
+    }
+    found = requires(release_core, tmp_path, static, read, more=more)
+    denied = [("app.store.vault:opaque:Vault.name", f"{VIEW}:3")]
+    assert found[:2] == (expected, denied if expected == "FAIL" else [])

@@ -20,7 +20,7 @@ use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Expr, Stmt};
 use ruff_text_size::Ranged;
 
-use super::classes::{Class, ClassMembers, Classes};
+use super::classes::{Class, ClassMembers, Classes, Member};
 use super::scip::Anchor;
 use crate::module::Module;
 use crate::survey::declared::found::place as anchor_of;
@@ -86,14 +86,6 @@ struct ClassName {
     /// Not empty when the value is the class, not an instance.
     #[serde(default)]
     modifiers: Vec<IgnoredAny>,
-}
-
-/// One member that a read or a write can reach.
-pub(super) struct Member {
-    pub(super) name: String,
-    pub(super) module: String,
-    /// A class of the project has the member.
-    pub(super) project: bool,
 }
 
 /// What Pyrefly names at the site of a call or an attribute.

@@ -5,11 +5,17 @@
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::nested::ResultBinding;
+use ruff_python_ast::ExprAttribute;
 use ruff_text_size::Ranged;
 
 use super::super::found::Site;
 use super::super::reader::Reader;
 use super::super::scope::Stored;
+
+pub(super) fn attribute_text(reader: &Reader<'_, '_>, attr: &ExprAttribute) -> String {
+    let written = reader.module.source_of(attr).map(str::to_owned);
+    written.unwrap_or_else(|| format!("<attr>.{}", attr.attr.as_str()))
+}
 
 /// The binding that `name = A()` stores.
 pub(super) fn result_binding(

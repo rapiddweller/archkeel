@@ -15,8 +15,7 @@ use ruff_text_size::{Ranged, TextRange};
 use super::super::found::{callee_range, written_name, CodeBodies, Sites};
 use super::super::reader::Reader;
 use super::super::scope::Uses;
-use super::attribute_text;
-use super::site_record::written_site;
+use super::site_record::{attribute_text, written_site};
 
 pub(super) fn collect(
     reader: &mut Reader<'_, '_>,

@@ -36,7 +36,7 @@ use crate::survey::binders::Binders;
 use crate::survey::bound::Bound;
 pub(super) use bindings::qualified_name;
 pub(crate) use bindings::{Context, Sym};
-use site_record::{result_binding, written_site};
+use site_record::{attribute_text, result_binding, written_site};
 
 /// The sites of the sources of one module.
 pub(crate) fn site_records(
@@ -121,11 +121,6 @@ pub(crate) fn site_records(
     }
     open_calls::collect(&mut reader, &mut sites, code.as_deref(), seen);
     sites
-}
-
-fn attribute_text(reader: &Reader<'_, '_>, attr: &ExprAttribute) -> String {
-    let written = reader.module.source_of(attr).map(str::to_owned);
-    written.unwrap_or_else(|| format!("<attr>.{}", attr.attr.as_str()))
 }
 
 fn attribute_reference(

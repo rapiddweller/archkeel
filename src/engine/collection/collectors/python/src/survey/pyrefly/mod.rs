@@ -35,7 +35,7 @@ pub(super) use run::start;
 #[cfg(test)]
 pub(crate) use run::STARTS;
 use run::{Run, TypeReport};
-use types::{member_sites, Target, Types};
+use types::{member_sites, MemberSite, Target, Types};
 
 /// `None` marks a written definition without a record in this scan.
 type DeclarationIndex<'a> = HashMap<Anchor<'a>, Option<&'a Record<SymbolFact>>>;
@@ -135,14 +135,11 @@ impl Links {
     fn type_members<'a>(
         &mut self,
         report: TypeReport,
-        modules: &'a [Module],
+        (modules, sites): (&'a [Module], &[MemberSite<'a>]),
         calls: &'a CallIndex<'_>,
         attributes: &HashMap<Anchor<'a>, &Site<ReferenceData>>,
         plain: &HashSet<Anchor<'a>>,
     ) {
-        let mut sites = member_sites(modules);
-        // Pyrefly names an item of a module or a class without the type of a value.
-        sites.retain(|site| !plain.contains(&site.member));
         let wanted = sites.iter().map(|site| site.value).collect();
         let types = report
             .read(modules, (&wanted, plain))
@@ -150,7 +147,7 @@ impl Links {
                 self.untyped = Some(why);
                 Types::default()
             });
-        for site in &sites {
+        for site in sites {
             let members = types.members(&site.value, &site.name);
             let target = |module| match &members {
                 Some(members) => Target::of(members, module),
@@ -269,6 +266,7 @@ pub(super) fn collect<'a>(
     let targets = last_anchors(&documents, &declarations);
     let mut unrecorded = Vec::new();
     let mut plain = HashSet::new();
+    let mut libraries = HashMap::new();
     let external: HashSet<_> = index.external_symbols().collect();
     let attributes = calls.sites.attributes();
     let mut links = Links {
@@ -290,6 +288,9 @@ pub(super) fn collect<'a>(
         let outside = external.contains(&occurrence.symbol);
         if !occurrence.symbol.is_member() {
             plain.insert(key);
+        }
+        if outside {
+            libraries.extend(occurrence.symbol.as_module().map(|name| (key, name)));
         }
         if let Some(reference) = attributes.get(&key) {
             if let Some(name) = occurrence.symbol.qualified_name() {
@@ -329,7 +330,18 @@ pub(super) fn collect<'a>(
         }
     }
     if let Some(report) = report {
-        links.type_members(report, modules, calls, &attributes, &plain);
+        let mut sites = member_sites(modules);
+        // Pyrefly writes no link for an item in a condition that it decides for its platform, for
+        // example `os.name`. The item is outside the project, because its module is.
+        for site in sites.iter().filter(|site| !plain.contains(&site.member)) {
+            let read = attributes.get(&site.member);
+            if let Some((read, module)) = read.zip(libraries.get(&site.value)) {
+                links.add(&read.id, format!("{module}.{}", site.name), false);
+            }
+        }
+        // An item of a module or a class needs no type of a value.
+        sites.retain(|site| !plain.contains(&site.member) && !libraries.contains_key(&site.value));
+        links.type_members(report, (modules, &sites), calls, &attributes, &plain);
     }
     links.sort();
     unrecorded.sort_unstable();

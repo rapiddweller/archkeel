@@ -104,6 +104,12 @@ impl<'a> Symbol<'a> {
             .is_some_and(|end| end + 1 < self.name.len())
     }
 
+    /// The name of the module when the symbol is a module.
+    pub(super) fn as_module(self) -> Option<String> {
+        let module = self.module();
+        module.filter(|_| matches!(self.suffix(), Some(Suffix::Meta)))
+    }
+
     fn suffix(self) -> Option<Suffix> {
         let symbol = scip::symbol::parse_symbol(self.name).ok()?;
         symbol.descriptors.last()?.suffix.enum_value().ok()
