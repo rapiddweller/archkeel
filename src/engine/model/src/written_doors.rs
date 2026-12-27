@@ -199,16 +199,11 @@ fn route<'m>(
                             .as_ref()
                             .is_none_or(|id| id.is_empty() || id == callable)
                 })
-            {
-                return Some(WrittenRoute::Unresolved(
-                    UnresolvedCause::UnresolvedOperation,
-                ));
-            }
-            if *field
-                && (implementation.is_some()
-                    || facade.is_some()
-                    || !entries.iter().any(|b| b.module == at && b.name == *name)
-                    || entries.iter().any(|entry| !unique(entry)))
+                || (*field
+                    && (implementation.is_some()
+                        || facade.is_some()
+                        || !entries.iter().any(|b| b.module == at && b.name == *name)
+                        || entries.iter().any(|entry| !unique(entry))))
             {
                 return Some(WrittenRoute::Unresolved(
                     UnresolvedCause::UnresolvedOperation,
