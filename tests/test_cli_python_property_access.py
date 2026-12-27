@@ -220,6 +220,46 @@ def publish(root: Path, name: str) -> None:
         contract.write_text(document.replace(key, f'"modules": ["app.io.api"], {key}'))
 
 
+GENERATED = """
+from typing import NamedTuple, TypedDict
+class Row(TypedDict):
+    value: int
+class Point(NamedTuple):
+    value: int
+class Written:
+    def get(self, name): return 1
+"""
+
+
+@pytest.mark.parametrize(
+    ("read", "denied"),
+    [
+        ("def read(r: Row): return r.get('value')", None),
+        ("def read(r: Row): return r.update({})", None),
+        ("def read(p: Point): return p._replace(value=2)", None),
+        ("def read(p: Point): return p.value", "app.io.session:uses:Point.value"),
+        ("def read(w: Written): return w.get('value')", "app.io.session:uses:Written.get"),
+    ],
+)
+@pytest.mark.parametrize("static", [False, True])
+def test_a_method_that_no_source_line_writes_needs_no_grant(
+    release_core: Path, tmp_path: Path, read: str, denied: str | None, static: bool
+) -> None:
+    """Pyrefly lists the methods that a `TypedDict` or a `NamedTuple` gets from Python."""
+    name = read.split(": ")[1].split(")")[0]
+    root = property_project(
+        tmp_path, f"from app.io.api import {name}\n{read}", PROVIDER + GENERATED
+    )
+    publish(root, name)
+    if static:
+        select_static_structure(root)
+    commit_tree(root)
+    result = verdict(release_core, root)
+    assert rows(result)["REQUIRES"] == ("FAIL" if denied else "PASS")
+    found = result["frame"]["details"].get("REQUIRES", [])
+    assert [row["target"] for row in found] == ([denied] if denied else [])
+
+
 SUBCLASS = "class Sub(Session):\n    @property\n    def create_tables(self): return 4\n"
 
 

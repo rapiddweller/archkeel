@@ -114,6 +114,14 @@ struct Function {
     parent: Parent,
     #[serde(default)]
     is_property_getter: bool,
+    /// False for a method that no source line writes, for example `get` of a `TypedDict`.
+    #[serde(default = "written")]
+    is_def_statement: bool,
+}
+
+/// Pyrefly omits the field for a written function.
+fn written() -> bool {
+    true
 }
 
 impl Function {
@@ -261,7 +269,8 @@ impl<'a> Types<'a> {
 
     fn define(&mut self, found: Definitions) {
         let mut methods: HashMap<u32, Vec<_>> = HashMap::new();
-        for function in found.function_definitions.into_values() {
+        let functions = found.function_definitions.into_values();
+        for function in functions.filter(|function| function.is_def_statement) {
             if let Parent::Class { class_id } = function.parent {
                 let row = methods.entry(class_id).or_default();
                 row.push(function.member());
