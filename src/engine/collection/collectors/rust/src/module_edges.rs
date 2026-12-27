@@ -29,10 +29,15 @@ impl Builder {
         let frame = index.frame(&module.module)?;
         // A glob names a module, also by one name (`use child::*;`): an empty last name lets the
         // path end at that module, as `through_glob` does (AD-608).
-        let glob = matches!(reference.via, Via::Glob { .. }).then(|| Reference {
-            names: [reference.names.as_slice(), &[String::new()]].concat(),
-            ..reference.clone()
-        });
+        let mut glob = None;
+        if matches!(reference.via, Via::Glob { .. }) {
+            let mut names = reference.names.clone();
+            names.push(String::new());
+            glob = Some(Reference {
+                names,
+                ..reference.clone()
+            });
+        }
         let written = glob.as_ref().unwrap_or(reference);
         let found = index.resolve(frame, written);
         let end = match &found {
@@ -124,6 +129,7 @@ impl Builder {
             self.ended += 1;
             return;
         }
+        let form = "module";
         let key = (
             module.module.clone(),
             format!("module:{}", edge.module),
@@ -140,7 +146,7 @@ impl Builder {
                 Part::Text(&module.module),
                 Part::Number(site.line),
                 Part::Number(site.column),
-                Part::Text("module"),
+                Part::Text(form),
                 Part::Text(&edge.module),
                 Part::Text(&reference.path),
             ],

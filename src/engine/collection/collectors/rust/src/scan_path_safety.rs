@@ -2,20 +2,18 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Generic parameters that can hide the first name of an expression path, and the names of
-//! imports that are not public.
+//! The generic parameters of a file, and the names of its imports that are not public.
 
 use std::collections::BTreeSet;
 
 use syn::visit::{self, Visit};
-use syn::{ExprPath, GenericParam};
+use syn::GenericParam;
 
 use crate::attrs::scoped_nodes;
 use crate::tokens::plain;
 
 pub(super) struct Safety {
     pub generics: BTreeSet<String>,
-    pub generic_paths: BTreeSet<(i64, i64)>,
     pub restricted_bindings: BTreeSet<String>,
 }
 
@@ -25,18 +23,8 @@ pub(super) fn read(file: &syn::File, scope: crate::attrs::Scope<'_>) -> Safety {
         ..Names::default()
     };
     found.visit_file(file);
-    let paths = found
-        .paths
-        .into_iter()
-        .filter(|(_, name)| {
-            name.as_ref()
-                .is_none_or(|name| found.generics.contains(name))
-        })
-        .map(|(site, _)| site)
-        .collect();
     Safety {
         generics: found.generics,
-        generic_paths: paths,
         restricted_bindings: found.restricted_bindings,
     }
 }
@@ -44,9 +32,6 @@ pub(super) fn read(file: &syn::File, scope: crate::attrs::Scope<'_>) -> Safety {
 #[derive(Default)]
 struct Names<'a> {
     generics: BTreeSet<String>,
-    /// The place of each expression path and its first name; no name when a name before the last
-    /// has generic arguments (`G::<u8>::m`): the arguments choose the `impl` block.
-    paths: Vec<((i64, i64), Option<String>)>,
     restricted_bindings: BTreeSet<String>,
     scope: crate::attrs::Scope<'a>,
 }
@@ -139,23 +124,6 @@ impl<'ast> Visit<'ast> for Names<'_> {
             self.generics.insert(plain(name));
         }
         visit::visit_generic_param(self, node);
-    }
-
-    fn visit_expr_path(&mut self, node: &'ast ExprPath) {
-        if node.qself.is_none() && node.path.leading_colon.is_none() && node.path.segments.len() > 1
-        {
-            if let Some(first) = node.path.segments.first() {
-                let start = first.ident.span().start();
-                let line = i64::try_from(start.line).unwrap_or(i64::MAX);
-                let column = i64::try_from(start.column).unwrap_or(i64::MAX);
-                let before = node.path.segments.len() - 1;
-                let mut types = node.path.segments.iter().take(before);
-                let chosen = types.any(|segment| !segment.arguments.is_none());
-                let name = (!chosen).then(|| plain(&first.ident));
-                self.paths.push(((line, column), name));
-            }
-        }
-        visit::visit_expr_path(self, node);
     }
 }
 

@@ -97,7 +97,6 @@ pub(crate) struct Scan {
     /// The same count for each inline module of the file (its names from the file down), with the
     /// function bodies in it: a declaration in a child module is no name of its parent (AD-614).
     pub scoped_counts: BTreeMap<(Vec<String>, String), usize>,
-    pub module_counts: BTreeMap<(Vec<String>, String), usize>,
     /// The inline modules of the file, each as the names from the file down.
     pub inlines: Vec<Vec<String>>,
     pub macro_defs: Vec<MacroDef>,
@@ -119,8 +118,6 @@ pub(crate) struct Scan {
     pub exact_items: BTreeSet<(Vec<String>, String)>,
     /// An inner attribute of the file may remove the module in some configuration.
     pub gated_file: bool,
-    /// Expression paths whose first name can be hidden by a generic parameter in this file.
-    pub generic_paths: BTreeSet<(i64, i64)>,
     /// Names bound by a use that is not public outside the crate.
     pub restricted_bindings: BTreeSet<String>,
     /// The second count of the tree, for the invariant of the extraction.
