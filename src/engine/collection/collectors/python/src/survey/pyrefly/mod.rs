@@ -42,12 +42,8 @@ use types::{member_sites, Target, Types};
 /// `None` marks a written definition without a record in this scan.
 type DeclarationIndex<'a> = HashMap<Anchor<'a>, Option<&'a Record<SymbolFact>>>;
 
-/// The items of modules and classes, the names of library modules, and the bases without a list entry.
-type Named<'b, 'a> = (
-    &'b HashSet<Anchor<'a>>,
-    &'b HashMap<Anchor<'a>, String>,
-    WrittenBases<'a>,
-);
+/// The places of the items of modules and classes, and the names of the library modules.
+type Named<'b, 'a> = (&'b HashSet<Anchor<'a>>, &'b HashMap<Anchor<'a>, String>);
 
 #[derive(Default)]
 pub(super) struct Links {
@@ -145,7 +141,8 @@ impl Links {
         &mut self,
         report: TypeReport,
         modules: &'a [Module],
-        (plain, libraries, mut bases): Named<'_, 'a>,
+        (plain, libraries): Named<'_, 'a>,
+        mut bases: WrittenBases<'a>,
         calls: &'a CallIndex<'_>,
         attributes: &HashMap<Anchor<'a>, &Site<ReferenceData>>,
     ) {
@@ -349,8 +346,8 @@ pub(super) fn collect<'a>(
         }
     }
     if let Some(report) = report {
-        let named = (&plain, &libraries, bases);
-        links.type_members(report, modules, named, calls, &attributes);
+        let named = (&plain, &libraries);
+        links.type_members(report, modules, named, bases, calls, &attributes);
     }
     links.sort();
     unrecorded.sort_unstable();
