@@ -16,7 +16,7 @@ import pytest
 from studio_dataset import _new_studio_store
 
 from archkeel.exchange.store_schema import CURRENT_STORE_FORMAT
-from archkeel.explorer.http.server import _ROUTES, _ExplorerServer
+from archkeel.explorer.http.server import _ROUTES, StudioServer
 from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.records.locations import location_reference
 
@@ -99,7 +99,7 @@ def test_field_source_uses_the_recorded_evidence(
         path = assets / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.touch()
-    with _ExplorerServer(snapshot, tmp_path, 0, assets_dir=assets) as server:
+    with StudioServer(snapshot, tmp_path, 0, assets_dir=assets) as server:
         with ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
             try:

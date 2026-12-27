@@ -18,7 +18,7 @@ from test_explorer_review_query import node
 from test_explorer_verdict import Scan, _rows, _synthetic
 
 from archkeel.exchange.core_contract import read_tree
-from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.http.server import StudioServer
 from archkeel.explorer.mcp import server as explorer_mcp
 from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.snapshot.store import SnapshotIdentity
@@ -106,7 +106,7 @@ def test_changed_contract_identity_makes_the_verdict_stale(
     assert answer["historical"] is True
     assert Scan(tmp_path, scan.snapshot).ask("verify")["exit_code"] != 0
     assert scan.ask("verify")["exit_code"] != 0
-    with _ExplorerServer(scan.snapshot, tmp_path, 0, fingerprint=scan.fingerprint) as server:
+    with StudioServer(scan.snapshot, tmp_path, 0, fingerprint=scan.fingerprint) as server:
         with ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
             try:
@@ -222,7 +222,7 @@ def test_studio_verification_panel_marks_a_changed_snapshot_as_history(
     )
     scan = _synthetic(tmp_path, rows, native_schema=native_schema)
     _with_verification_rows(scan, _verification_payload(status="PASS"))
-    with _ExplorerServer(scan.snapshot, tmp_path, 0, fingerprint=scan.fingerprint) as server:
+    with StudioServer(scan.snapshot, tmp_path, 0, fingerprint=scan.fingerprint) as server:
         with ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
             try:
@@ -293,7 +293,7 @@ def _violations_text(tmp_path: Path, locations: list[dict[str, object]], native_
             ],
         ),
     )
-    with _ExplorerServer(scan.snapshot, tmp_path, 0, fingerprint=scan.fingerprint) as server:
+    with StudioServer(scan.snapshot, tmp_path, 0, fingerprint=scan.fingerprint) as server:
         with ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
             try:
@@ -391,7 +391,7 @@ def test_prominent_summary_bar_shows_authoritative_counts_filters_panel_and_pers
     )
     scan = _synthetic(tmp_path, rows, native_schema=native_schema)
     _with_verification_rows(scan, payload)
-    with _ExplorerServer(
+    with StudioServer(
         scan.snapshot, tmp_path, 0, fingerprint=scan.fingerprint, core=lambda: release_core
     ) as server:
         with ThreadPoolExecutor() as pool:

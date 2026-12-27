@@ -346,6 +346,7 @@ fn symbol(
                 },
                 kind,
                 reason: Some("Only selected written declarations are collected".into()),
+                listed: None,
                 schema_version: "1.0.0".into(),
                 status: InventoryStatus::Partial,
             })

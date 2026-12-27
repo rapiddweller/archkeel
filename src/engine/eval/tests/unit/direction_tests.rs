@@ -204,6 +204,118 @@ fn a_clean_run_passes_the_forbidden_and_the_sibling_rule() {
     }
 }
 
+const OPEN_RULE: &str = "DOMAIN-NO-DATA";
+const OPEN_SOURCE: &str = "shop.src.presentation.page_x2e_ts";
+const OPEN_TARGET: &str = "shop.src.domain.repository_x2e_ts";
+
+const LINKED: &str = "shop.src.domain.repository_x2e_ts.Repository.find";
+
+fn open_rule() -> impl FnOnce(&mut Vec<(&'static str, Value)>) + Clone {
+    both(
+        set_rule(OPEN_RULE, "source", json!(OPEN_SOURCE)),
+        set_rule(OPEN_RULE, "target", json!(OPEN_TARGET)),
+    )
+}
+
+fn rows<'a>(reply: &'a mut Value, name: &str) -> &'a mut Vec<Value> {
+    let sections = reply["facts"]["sections"].as_array_mut().unwrap();
+    let section = sections.iter_mut().find(|row| row["name"] == name).unwrap();
+    section["records"].as_array_mut().unwrap()
+}
+
+/// Leave the call `expression` open under `name`, with the link `targets` of a resolver.
+fn open_call(
+    expression: &'static str,
+    name: &'static str,
+    targets: &'static [&'static str],
+) -> impl Fn(&mut Value) + Clone {
+    move |reply: &mut Value| {
+        let mut calls = rows(reply, "calls").iter_mut();
+        let call = calls
+            .find(|row| row["data"]["expression"] == expression)
+            .unwrap();
+        call["data"]["open_name"] = json!(name);
+        call["data"]["targets"] = json!(targets);
+        call["data"]["candidate_count"] = json!(targets.len());
+        call["data"]["status"] = json!(["unresolved", "resolved"][targets.len()]);
+    }
+}
+
+fn open_hold(site: &str) -> Seen {
+    let (place, name, evidence) = match site {
+        "load" => ("src/presentation/page.ts:7", "load", "EVD-8747d4c5a1206a41"),
+        _ => ("src/presentation/page.ts:7", "map", "EVD-6313ebf9c481031d"),
+    };
+    let text = format!(
+        "{place}: written call {name} can reach {OPEN_TARGET} without a written import \
+         ({evidence})"
+    );
+    let cause = Cause::InputHold(archkeel_facts::reason::GapKind::ScopeProof, text);
+    ("UNKNOWN".to_owned(), not_complete(cause), Vec::new())
+}
+
+#[test]
+fn an_open_call_holds_a_dependency_on_the_module_that_declares_the_name() {
+    let run = |reply: &dyn Fn(&mut Value)| seen(OPEN_RULE, open_rule(), reply, PLAIN);
+    let map = open_call("(await repository.load()).map", "map", &[]);
+    assert_eq!(run(&unchanged), Some(pass()));
+    assert_eq!(run(&map), Some(pass()));
+    let load = open_call("repository.load", "load", &[]);
+    assert_eq!(run(&load), Some(open_hold("load")));
+
+    let macro_declaration = |reply: &mut Value| {
+        map(reply);
+        let declarations = rows(reply, "symbols");
+        let mut declaration = declarations
+            .iter()
+            .find(|record| record["kind"] == "method" && record["data"]["name"] == "load")
+            .unwrap()
+            .clone();
+        let visibility = declaration["data"]["visibility_detail"].clone();
+        declaration["id"] = json!("TSDEF-0000000000000001");
+        declaration["kind"] = json!("macro");
+        declaration["data"] = json!({
+            "module": OPEN_TARGET,
+            "name": "map",
+            "parent": null,
+            "qualified_name": format!("{OPEN_TARGET}.map"),
+            "source_binding_unique": true,
+            "symbol_category": "macro",
+            "visibility_detail": visibility,
+        });
+        declaration["subjects"] = json!([format!("{OPEN_TARGET}.map")]);
+        declarations.push(declaration);
+    };
+    let held = open_hold("map");
+    assert_eq!(run(&macro_declaration), Some(held));
+}
+
+#[test]
+fn a_linked_call_holds_only_the_rule_that_forbids_the_linked_module() {
+    let run = |reply: &dyn Fn(&mut Value)| seen(OPEN_RULE, open_rule(), reply, PLAIN);
+    // The link decides, not the name: `map` is no declaration of the module, `load` is one.
+    let linked = open_call("(await repository.load()).map", "map", &[LINKED]);
+    let held = open_hold("map");
+    assert_eq!(run(&linked), Some(held));
+    let elsewhere = open_call(
+        "repository.load",
+        "load",
+        &["shop.src.domain.index_x2e_ts.load"],
+    );
+    assert_eq!(run(&elsewhere), Some(pass()));
+}
+
+#[test]
+fn a_forbidden_import_fails_also_with_an_open_call() {
+    let direct = point(PAGE_IMPORT, OPEN_TARGET, "src/domain/repository.ts", false);
+    let load = open_call("repository.load", "load", &[]);
+    let edge = vec![format!("{OPEN_SOURCE} -> {OPEN_TARGET}")];
+    assert_eq!(
+        seen(OPEN_RULE, open_rule(), both(direct, load), PLAIN),
+        Some(("FAIL".to_owned(), None, edge))
+    );
+}
+
 #[test]
 fn a_forbidden_import_fails_also_when_it_is_a_type_only_re_export() {
     // Import 3 is a type-only re-export of `domain.index`; import 2 is a value import.

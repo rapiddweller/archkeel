@@ -30,8 +30,8 @@ exact name from the graph. Use the same names that ArchKeel publishes.
 }
 ```
 
-`metric` and `unit` are closed enums. Today `physical_lines` counts one `file`. The contract
-crate checks each pair with an exhaustive match, so a new metric must state its units.
+`metric` and `unit` are closed enums. `physical_lines` counts one file in this rule.
+[AD-4557](ad-4557-limit-the-sum-over-a-file-selection.md) defines the `selection` unit.
 The reader refuses the retired kind `file_size` and names `limit`.
 Omit applications to use the rule `max` alone. Local limits must be
 positive, unique by scope and lower than the rule `max`. The reader rejects

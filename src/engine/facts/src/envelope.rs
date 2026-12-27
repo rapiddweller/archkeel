@@ -18,9 +18,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 mod no_entries;
-pub use no_entries::NoEntries;
-
 pub use crate::nested::{DirectCall, SourceCallCandidate};
+pub use no_entries::NoEntries;
 
 /// A request measured by the linked TypeScript collector.
 #[derive(Clone, Debug, PartialEq)]
@@ -241,9 +240,8 @@ pub use validation::Validation;
 const SCOPE_PROOF_RUNTIME: &str = "python";
 
 impl Runtime {
-    /// True when the host can accept a dependency scope proof of `complete_requires` from a
-    /// reply of this runtime (`_native_scope_runtime_valid`, AD-418). The host checks more; a
-    /// `false` here is enough to say that it accepts none.
+    /// True when the host can accept a dependency scope proof of `complete_requires` from a reply
+    /// of this runtime (AD-418). The host checks more; `false` means that it accepts none.
     pub fn carries_scope_proof(&self) -> bool {
         self.name == SCOPE_PROOF_RUNTIME
     }
@@ -295,6 +293,9 @@ pub struct FileFact {
     pub compatibility_logic_free: bool,
     /// The names that one plain statement binds and nothing rebinds.
     pub stable_bindings: Vec<String>,
+    /// The written functions and methods without a record, after the names of their classes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unrecorded_functions: Vec<String>,
     /// True when the file has no code.
     pub blank: bool,
     /// Physical lines in the captured UTF-8 input, independent of any file size rule.

@@ -14,7 +14,7 @@ from studio_dataset import flat_snapshot
 from test_explorer_atlas import atlas_snapshot
 from test_studio_token_contrast import TEXT_COLORS, _ratio
 
-from archkeel.explorer.http.server import _Browse, _ExplorerServer
+from archkeel.explorer.http.server import StudioServer, _Browse
 from archkeel.explorer.query.dispatch import query
 
 playwright = pytest.importorskip("playwright.sync_api")
@@ -23,7 +23,7 @@ playwright = pytest.importorskip("playwright.sync_api")
 @pytest.mark.usefixtures("studio_assets")
 def test_studio_atlas(tmp_path: Path, native_schema: str) -> None:
     snapshot = atlas_snapshot(tmp_path, native_schema, 12)
-    with _ExplorerServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
+    with StudioServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
         try:
             with playwright.sync_playwright() as driver:
@@ -326,7 +326,7 @@ def test_discovery_wheel_and_module_focus_share_selection(
     )
     overview = query(snapshot, tmp_path, "map", {"view": "hierarchy"})
     ids = {card["path"]: card["id"] for card in overview["items"]}
-    with _ExplorerServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
+    with StudioServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
         try:
             with playwright.sync_playwright() as driver:
@@ -416,7 +416,7 @@ def test_hide_last_consumer_keeps_the_center_and_zero_count(
         [("a", "tests/a.py"), ("b", "app.py"), ("c", "aaa.py")],
         [("a", "b")],
     )
-    with _ExplorerServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
+    with StudioServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
         try:
             with playwright.sync_playwright() as driver:
@@ -461,7 +461,7 @@ def test_cancelled_read_does_not_send_a_second_reply(
         end_headers(handler)
 
     monkeypatch.setattr(_Browse, "end_headers", disconnect)
-    with _ExplorerServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
+    with StudioServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
         try:
             with playwright.sync_playwright() as driver:

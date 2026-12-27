@@ -300,7 +300,7 @@ def test_granted_import_and_unresolved_member_keep_their_own_sites(
     assert (requires["kind"], requires["status"]) == ("complete_requires", "UNKNOWN")
     unknown = next(row for row in verification["unknown"] if row["rule"] == requires["id"])
     assert unknown["why"] == "no_receipt"
-    assert "unresolved call target cannot verify grant.uses" in unknown["missing"]
+    assert "a restricted class declares this member" in unknown["missing"]
 
     review = query(
         snap,

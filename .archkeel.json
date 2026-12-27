@@ -63,7 +63,7 @@
     {
       "kind": "external_dependency_scope",
       "id": "EXTERNAL-TEMPFILE",
-      "rationale": "The runner and Python navigation stage private inputs for Cargo metadata and Pyrefly.",
+      "rationale": "The runner and Python collector stage private inputs for Cargo metadata and Pyrefly.",
       "provenance": ["docs/architecture/native.md"],
       "decided_by": "agent",
       "dependency": "tempfile",
@@ -167,6 +167,7 @@
         "native.archkeel_eval",
         "native.archkeel_facts", "native.archkeel_java_collector",
         "native.archkeel_model",
+        "native.archkeel_python_collector",
         "native.archkeel_report",
         "native.archkeel_rust_collector",
         "native.archkeel_typescript_collector",
@@ -564,6 +565,114 @@
           "tools/rustc-facts/tests/**"
         ]
       },
+      "effect": "enforce"
+    },
+    {
+      "kind": "limit",
+      "id": "NATIVE-PYTHON-COLLECTOR-SIZE",
+      "rationale": "Limit growth of the Python collector after D1.",
+      "provenance": ["docs/architecture/decisions/ad-4557-limit-the-sum-over-a-file-selection.md"],
+      "decided_by": "architect",
+      "metric": "physical_lines",
+      "unit": "selection",
+      "max": 26100,
+      "source": {"include": ["src/engine/collection/collectors/python/**/*.rs"], "exclude": ["src/engine/collection/collectors/python/**/tests/**"]},
+      "effect": "enforce"
+    },
+    {
+      "kind": "limit",
+      "id": "NATIVE-RUST-COLLECTOR-SIZE",
+      "rationale": "Limit growth of the Rust collector before redundant code is removed.",
+      "provenance": ["docs/architecture/decisions/ad-4557-limit-the-sum-over-a-file-selection.md"],
+      "decided_by": "architect",
+      "metric": "physical_lines",
+      "unit": "selection",
+      "max": 16900,
+      "source": {"include": ["src/engine/collection/collectors/rust/**/*.rs"], "exclude": ["src/engine/collection/collectors/rust/**/tests/**"]},
+      "effect": "enforce"
+    },
+    {
+      "kind": "limit",
+      "id": "NATIVE-TYPESCRIPT-COLLECTOR-SIZE",
+      "rationale": "Keep the TypeScript collector within its size after D1.",
+      "provenance": ["docs/architecture/decisions/ad-4557-limit-the-sum-over-a-file-selection.md"],
+      "decided_by": "architect",
+      "metric": "physical_lines",
+      "unit": "selection",
+      "max": 9700,
+      "source": {"include": ["src/engine/collection/collectors/typescript/**/*.rs"], "exclude": ["src/engine/collection/collectors/typescript/**/tests/**"]},
+      "effect": "enforce"
+    },
+    {
+      "kind": "limit",
+      "id": "NATIVE-DART-COLLECTOR-SIZE",
+      "rationale": "Keep the Dart collector within its size after D1.",
+      "provenance": ["docs/architecture/decisions/ad-4557-limit-the-sum-over-a-file-selection.md"],
+      "decided_by": "architect",
+      "metric": "physical_lines",
+      "unit": "selection",
+      "max": 5300,
+      "source": {"include": ["src/engine/collection/collectors/dart/**/*.rs"], "exclude": ["src/engine/collection/collectors/dart/**/tests/**"]},
+      "effect": "enforce"
+    },
+    {
+      "kind": "limit",
+      "id": "NATIVE-JAVA-COLLECTOR-SIZE",
+      "rationale": "Keep the Java collector within its size after D1.",
+      "provenance": ["docs/architecture/decisions/ad-4557-limit-the-sum-over-a-file-selection.md"],
+      "decided_by": "architect",
+      "metric": "physical_lines",
+      "unit": "selection",
+      "max": 1100,
+      "source": {"include": ["src/engine/collection/collectors/java/**/*.rs"], "exclude": ["src/engine/collection/collectors/java/**/tests/**"]},
+      "effect": "enforce"
+    },
+    {
+      "kind": "limit",
+      "id": "NATIVE-KOTLIN-COLLECTOR-SIZE",
+      "rationale": "Keep the Kotlin collector within its size after D1.",
+      "provenance": ["docs/architecture/decisions/ad-4557-limit-the-sum-over-a-file-selection.md"],
+      "decided_by": "architect",
+      "metric": "physical_lines",
+      "unit": "selection",
+      "max": 400,
+      "source": {"include": ["src/engine/collection/collectors/kotlin/**/*.rs"], "exclude": ["src/engine/collection/collectors/kotlin/**/tests/**"]},
+      "effect": "enforce"
+    },
+    {
+      "kind": "limit",
+      "id": "NATIVE-COLLECTION-SIZE",
+      "rationale": "Keep collection code outside the collectors within its size after D1.",
+      "provenance": ["docs/architecture/decisions/ad-4557-limit-the-sum-over-a-file-selection.md"],
+      "decided_by": "architect",
+      "metric": "physical_lines",
+      "unit": "selection",
+      "max": 17100,
+      "source": {"include": ["src/engine/collection/**/*.rs"], "exclude": ["src/engine/collection/**/tests/**", "src/engine/collection/collectors/**"]},
+      "effect": "enforce"
+    },
+    {
+      "kind": "limit",
+      "id": "NATIVE-EVAL-SIZE",
+      "rationale": "Limit growth of the code that decides rule verdicts.",
+      "provenance": ["docs/architecture/decisions/ad-4557-limit-the-sum-over-a-file-selection.md"],
+      "decided_by": "architect",
+      "metric": "physical_lines",
+      "unit": "selection",
+      "max": 18100,
+      "source": {"include": ["src/engine/eval/**/*.rs"], "exclude": ["src/engine/eval/**/tests/**"]},
+      "effect": "enforce"
+    },
+    {
+      "kind": "limit",
+      "id": "NATIVE-MODEL-SIZE",
+      "rationale": "Limit growth of the code that derives relationships from facts.",
+      "provenance": ["docs/architecture/decisions/ad-4557-limit-the-sum-over-a-file-selection.md"],
+      "decided_by": "architect",
+      "metric": "physical_lines",
+      "unit": "selection",
+      "max": 13000,
+      "source": {"include": ["src/engine/model/**/*.rs"], "exclude": ["src/engine/model/**/tests/**"]},
       "effect": "enforce"
     },
     {

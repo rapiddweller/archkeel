@@ -13,6 +13,7 @@ import time
 from collections import Counter
 from fnmatch import fnmatchcase
 from pathlib import Path, PureWindowsPath
+from typing import Protocol
 
 from ..records.filters import number_arg, text_arg
 from ..records.locations import Row, source_path
@@ -24,6 +25,12 @@ _SEARCH_BYTES = 4 << 20
 _MAX_HITS = 10_000
 _MISSING = "missing"
 _UNSAFE_CHARS = frozenset("\0\\")
+
+
+class _Hit(Protocol):
+    def start(self) -> int: ...
+
+    def end(self) -> int: ...
 
 
 def _paths(names: list[str]) -> set[str]:
@@ -193,6 +200,7 @@ def search_code(
 
     searched = 0
     truncated = False
+    hit: _Hit
     deadline = time.monotonic() + 10
     for path, digest, status in db.execute(
         "SELECT path, digest, CASE WHEN min(status)=max(status) THEN min(status) ELSE 'mixed' END "

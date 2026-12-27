@@ -311,7 +311,7 @@ pub(crate) trait Bind<'a>: Visitor<'a> {
 /// Count the name of an except handler and walk the handler.
 pub(crate) fn bind_handler<'a, V: Bind<'a>>(visitor: &mut V, handler: &'a ExceptHandler) {
     if let Some(name) = handler_name(handler) {
-        visitor.bind_name(name);
+        visitor.bind_name(name.as_str());
     }
     visitor::walk_except_handler(visitor, handler);
 }
@@ -319,7 +319,7 @@ pub(crate) fn bind_handler<'a, V: Bind<'a>>(visitor: &mut V, handler: &'a Except
 /// Count the name of a pattern and walk the pattern.
 pub(crate) fn bind_pattern<'a, V: Bind<'a>>(visitor: &mut V, pattern: &'a Pattern) {
     if let Some(name) = pattern_name(pattern) {
-        visitor.bind_name(name);
+        visitor.bind_name(name.as_str());
     }
     visitor::walk_pattern(visitor, pattern);
 }
@@ -334,20 +334,19 @@ pub(crate) fn declared(stmt: &Stmt) -> &[Identifier] {
 }
 
 /// The name that `except ... as name` binds.
-pub(super) fn handler_name(handler: &ExceptHandler) -> Option<&str> {
+pub(super) fn handler_name(handler: &ExceptHandler) -> Option<&Identifier> {
     let ExceptHandler::ExceptHandler(node) = handler;
-    node.name.as_ref().map(Identifier::as_str)
+    node.name.as_ref()
 }
 
 /// The name that a capture, a star or a mapping rest pattern binds.
-pub(super) fn pattern_name(pattern: &Pattern) -> Option<&str> {
-    let name = match pattern {
+pub(super) fn pattern_name(pattern: &Pattern) -> Option<&Identifier> {
+    match pattern {
         Pattern::MatchAs(node) => node.name.as_ref(),
         Pattern::MatchStar(node) => node.name.as_ref(),
         Pattern::MatchMapping(node) => node.rest.as_ref(),
         _ => None,
-    };
-    name.map(Identifier::as_str)
+    }
 }
 
 /// How many names of `from typing import ...` bind `Any` as `Any`.

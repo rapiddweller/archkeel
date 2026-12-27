@@ -6,8 +6,9 @@
 // `tests/test_cli_python_symbols.py`; these tests pin the forms that need Python 3.12 and the
 // facts that the model reads.
 
+use archkeel_facts::data::CallData;
 use archkeel_facts::vocab::{ClassKind, InventoryStatus, MethodKind, Status};
-use archkeel_facts::{CallFact, FactData, SymbolFact};
+use archkeel_facts::{FactData, SymbolFact};
 
 use super::*;
 use crate::survey::binders::Binders;
@@ -273,14 +274,9 @@ fn sites_of(text: &str) -> found::Sites {
     )
 }
 
-fn resolved(calls: &[Record<CallFact>]) -> usize {
-    calls
-        .iter()
-        .filter(|record| match record.payload() {
-            CallFact::Calls(data) => data.status == Status::Resolved,
-            _ => false,
-        })
-        .count()
+fn resolved(calls: &[Site<CallData>]) -> usize {
+    let resolved = |site: &&Site<CallData>| site.data.status == Status::Resolved;
+    calls.iter().filter(resolved).count()
 }
 
 #[test]
@@ -300,126 +296,20 @@ fn a_type_parameter_hides_the_module_symbol_in_its_body_and_its_annotations() {
 fn a_nested_function_without_a_module_target_stays_unresolved() {
     let source = "def run():\n    def helper():\n        pass\n    helper()\n";
     let calls = sites_of(source).calls;
-    assert!(
-        matches!(calls[0].payload(), CallFact::Calls(data) if data.status == Status::Unresolved)
-    );
+    assert!(calls[0].data.status == Status::Unresolved);
 }
 
 #[test]
 fn a_decorated_nested_function_stays_unresolved() {
     let source = "def helper():\n    pass\n\n\ndef replace(_):\n    return helper\n\n\ndef run():\n    @replace\n    def helper():\n        pass\n    helper()\n";
     let calls = sites_of(source).calls;
-    assert!(
-        matches!(calls[0].payload(), CallFact::Calls(data) if data.status == Status::Unresolved)
-    );
+    assert!(calls[0].data.status == Status::Unresolved);
 }
 
 #[test]
 fn a_replaced_owner_keeps_the_calls_in_its_written_methods() {
     let source = "def helper(): pass\ndef replace(cls): return int\n@replace\nclass A:\n    def run(self): helper()\n";
     assert_eq!(resolved(&sites_of(source).calls), 1);
-}
-
-type SiteRows = Vec<(String, Status, Vec<String>)>;
-
-fn collect_module_sites(source: &str) -> (SiteRows, SiteRows) {
-    let sites = sites_of(source);
-    let calls = sites
-        .calls
-        .iter()
-        .filter_map(|record| match record.payload() {
-            CallFact::Calls(data) => {
-                Some((data.expression.clone(), data.status, data.targets.clone()))
-            }
-            _ => None,
-        })
-        .collect();
-    let attrs = sites
-        .references
-        .iter()
-        .filter_map(|record| match record.payload() {
-            archkeel_facts::ReferenceFact::References(data)
-                if data.use_ == archkeel_facts::vocab::Use::Attribute =>
-            {
-                Some((data.expression.clone(), data.status, data.targets.clone()))
-            }
-            _ => None,
-        })
-        .collect();
-    (calls, attrs)
-}
-
-#[test]
-fn member_calls_and_attributes_resolve_deterministically_and_keep_unproven_unresolved() {
-    let source = "\
-class Money:
-    cents: int
-
-class Order:
-    order_id: str
-    def total(self) -> Money:
-        return Money()
-    @classmethod
-    def from_dict(cls, raw: dict) -> Order:
-        return cls()
-
-def use_members(order: Order, untyped) -> int:
-    built = Order.from_dict({})
-    val = built.total().cents
-    oid = order.order_id
-    bad = untyped.missing
-    return val
-";
-    let (calls, attrs) = collect_module_sites(source);
-    assert!(calls.contains(&(
-        "Order.from_dict".to_owned(),
-        Status::Resolved,
-        vec!["app.probe.Order.from_dict".to_owned()]
-    )));
-    assert!(calls.contains(&(
-        "built.total".to_owned(),
-        Status::Resolved,
-        vec!["app.probe.Order.total".to_owned()]
-    )));
-    assert!(attrs.contains(&(
-        "built.total().cents".to_owned(),
-        Status::Resolved,
-        vec!["app.probe.Money.cents".to_owned()]
-    )));
-    assert!(attrs.contains(&(
-        "order.order_id".to_owned(),
-        Status::Resolved,
-        vec!["app.probe.Order.order_id".to_owned()]
-    )));
-    assert!(attrs.contains(&("untyped.missing".to_owned(), Status::Unresolved, Vec::new())));
-}
-
-#[test]
-fn staticmethod_and_undeclared_attributes_preserve_soundness() {
-    let source = "\
-class Order:
-    order_id: str
-    def total(self) -> int:
-        return 1
-    @staticmethod
-    def check(order: Order) -> int:
-        return order.total()
-    @staticmethod
-    def unannotated(x):
-        return x.total()
-    def peek(self, order: Order):
-        return (self._secret, order._secret, Order._secret)
-";
-    let (calls, attrs) = collect_module_sites(source);
-    assert!(calls.contains(&(
-        "order.total".to_owned(),
-        Status::Resolved,
-        vec!["app.probe.Order.total".to_owned()]
-    )));
-    assert!(calls.contains(&("x.total".to_owned(), Status::Unresolved, Vec::new())));
-    for expr in ["self._secret", "order._secret", "Order._secret"] {
-        assert!(attrs.contains(&(expr.to_owned(), Status::Unresolved, Vec::new())));
-    }
 }
 
 #[test]
@@ -473,21 +363,42 @@ fn an_enum_that_can_change_before_construction_is_not_constant_evidence() {
 }
 
 #[test]
-fn module_members_use_typed_returns_and_sole_bindings() {
-    use Status::{Resolved, Unresolved};
-    let (calls, attrs) = collect_module_sites(
-        "class Page:\n    label: str\n    def read(self): pass\ndef acquire() -> Page: ...\n\
-         p.read()\np = acquire()\np.read()\nacquire().read()\nlabel = p.label\n\
-         if False:\n    p.read()\nq = acquire()\nq = other\nq.read()\n",
+fn an_annotated_field_with_an_open_type_states_only_that_it_exists() {
+    let found = declared(
+        "class A:
+    size: int
+    path: Path
+    made: Path = Path()
+    quoted: 'Path'
+    shared: ClassVar[Path]
+    text: 'ClassVar[Path]'
+    metadata: Annotated[InitVar[Path], 1]
+    twice: Path
+    twice = 1
+    if size:
+        sometimes: Path
+",
+        12,
     );
-    let read = vec!["app.probe.Page.read".to_owned()];
+    let data = class(&found);
+    let fields: Vec<_> = data
+        .attribute_declarations
+        .iter()
+        .map(|field| {
+            (
+                &*field.name,
+                field.annotation.as_deref(),
+                field.shape.is_some(),
+            )
+        })
+        .collect();
+    let open = |name| (name, None, true);
     let expected = [
-        ("p.read".into(), Unresolved, vec![]),
-        ("p.read".into(), Resolved, read.clone()),
-        ("acquire().read".into(), Resolved, read),
-        ("q.read".into(), Unresolved, vec![]),
+        ("size", Some("int"), true),
+        open("path"),
+        open("made"),
+        open("quoted"),
     ];
-    assert_eq!(calls, expected);
-    let label = vec!["app.probe.Page.label".into()];
-    assert_eq!(attrs, [("p.label".into(), Resolved, label)]);
+    assert_eq!(fields, expected);
+    assert_eq!(data.member_inventories[0].status, InventoryStatus::Partial);
 }

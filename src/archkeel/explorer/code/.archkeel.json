@@ -19,15 +19,19 @@
       "rationale": "Use the checked project root identity; architect approved shell components, December 2026. Stop the core process of a background code index build when the connection closes (AD-4463).",
       "decided_by": "agent",
       "through": ["process.cancel_on_shutdown"],
-      "types": ["ProjectRoot"]
+      "uses": [
+        {"type": "ProjectRoot", "members": ["config", "of", "path"]}
+      ]
     },
     {
       "component": "shell-publish",
       "rationale": "Match both the Base inputs and the Code profile before reuse. The architect approved both identity fields. Read StoreState.FRESH from probe_identity for the first definition answer. Pass one InputCheck from the start of a query to each step (AD-4463).",
       "decided_by": "architect",
       "through": ["prepare.current_store", "prepare.probe_identity", "prepare.store_selection"],
-      "types": ["CurrentStore", "InputCheck"],
-      "uses": [{"type": "CodeIdentity", "members": ["base", "code_key"]}, {"type": "StoreState", "members": ["FRESH"]}]
+      "uses": [{"type": "CodeIdentity", "members": ["base", "code_key"]}, {"type": "StoreState", "members": ["FRESH"]},
+        {"type": "CurrentStore", "members": ["base_path", "code_key", "code_path", "identity"]},
+        {"type": "InputCheck", "members": ["checked_at", "code_state", "identity"]}
+      ]
     },
     {
       "component": "shell-query",
@@ -72,8 +76,13 @@
         "inspection.read_definitions",
         "inspection.search_code"
       ],
-      "types": ["CallQuery", "ChangedLines", "DefinitionQuery", "DependencyImpact", "FileChange", "GraphQuery", "ImpactSnapshot", "SourcePath"],
-      "uses": [{"type": "ImpactMode", "members": ["BRANCH", "DEPENDENCY", "LOCAL", "MR", "VERSION"]}]
+      "types": ["CallQuery", "ChangedLines", "DefinitionQuery", "GraphQuery"],
+      "uses": [{"type": "ImpactMode", "members": ["BRANCH", "DEPENDENCY", "LOCAL", "MR", "VERSION"]},
+        {"type": "DependencyImpact", "members": ["after_provenance", "before_provenance", "config", "consumer_id", "distribution", "version"]},
+        {"type": "FileChange", "members": ["after_path", "after_ranges", "before_path", "before_ranges", "status"]},
+        {"type": "ImpactSnapshot", "members": ["after_id", "after_root", "before_id", "before_root", "changes"]},
+        {"type": "SourcePath", "members": ["path", "repository"]}
+      ]
     }
   ]
 }

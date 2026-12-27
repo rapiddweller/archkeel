@@ -14,6 +14,7 @@ use std::collections::HashSet;
 
 use archkeel_facts::envelope::{CollectionState, ScopeStates};
 
+use super::open_calls::OpenCalls;
 use super::Graph;
 use crate::constructs::Constructs;
 use crate::cycles;
@@ -307,6 +308,7 @@ impl Graph {
                     .collect(),
             ),
             symbols: None,
+            open_calls: Default::default(),
             written_doors: None,
             joined_platform_coverage: Self::joined_platform_coverage(&groups),
             configuration_imports: None,
@@ -390,6 +392,7 @@ impl Graph {
             .iter()
             .flat_map(|part| part.module_parts.clone())
             .collect();
+        let open_calls = OpenCalls::joined(parts.iter_mut().map(|part| &mut part.open_calls));
         let (named, builtins, incomplete, gaps, windows, loads, unresolved, constructs, published) =
             merge_part_fields(parts);
         Ok(Graph {
@@ -415,6 +418,7 @@ impl Graph {
             builtins,
             constructs,
             symbols,
+            open_calls,
             written_doors: None,
             joined_platform_coverage,
             configuration_imports: None,

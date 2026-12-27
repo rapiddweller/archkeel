@@ -135,7 +135,7 @@
         },
         {
           "type": "FileReading",
-          "members": ["id", "rule", "path", "metric", "unit", "value", "max", "limit_scope", "cause"]
+          "members": ["id", "rule", "path", "metric", "unit", "value", "max", "limit_scope", "cause", "largest_files"]
         },
         {
           "type": "FileCoverage",
@@ -738,7 +738,8 @@
         },
         {"name": "max", "type": "integer"},
         {"name": "limit_scope", "type": "text"},
-        {"name": "cause", "type": "text"}
+        {"name": "cause", "type": "text"},
+        {"name": "largest_files", "type": {"list": {"tuple": ["text", "integer"]}}}
       ]
     },
     {
@@ -1840,6 +1841,8 @@
           "members": [
             "declared",
             "declaration_visibility",
+            "has_open_calls",
+            "open_calls",
             "imported_standard_types",
             "constructs",
             "constructs_under",
@@ -1881,6 +1884,10 @@
             "registry_of",
             "excluded_modules"
           ]
+        },
+        {
+          "type": "OpenCall",
+          "members": ["name", "evidence", "file", "line"]
         },
         {
           "type": "Model",

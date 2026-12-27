@@ -228,6 +228,7 @@ pub(super) fn class_rec(
             kind: MemberKind::Attribute,
             reason: (attr_status == InventoryStatus::Partial)
                 .then(|| "Index signatures declare dynamic keys".to_owned()),
+            listed: None,
             schema_version: "1.0.0".to_owned(),
             status: attr_status,
         },
@@ -235,6 +236,7 @@ pub(super) fn class_rec(
             definition_ids: Vec::new(),
             kind: MemberKind::Method,
             reason: None,
+            listed: None,
             schema_version: "1.0.0".to_owned(),
             status: InventoryStatus::Complete,
         },

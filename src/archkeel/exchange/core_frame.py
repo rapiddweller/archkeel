@@ -40,6 +40,7 @@ from .core_json import CoreError as CoreError
 from .core_json import (
     CoreExecutionError,
     CoreExit,
+    JsonObject,
     as_count,
     as_object,
     as_text,
@@ -96,7 +97,7 @@ class RefusalKind(StrEnum):
     PARSE_WORK_LIMIT = "parse_work_limit"
 
 
-class _UnknownKind(StrEnum):
+class UnknownKind(StrEnum):
     """The closed set of causes of an UNKNOWN rule."""
 
     SCOPE_INCOMPLETE = "scope_incomplete"
@@ -119,7 +120,7 @@ _WINDOWS_ACCEPTED: Final = "windows_accepted"
 
 
 @dataclass(frozen=True, slots=True)
-class _RuleVerdict:
+class RuleVerdict:
     """The kind and the status of one rule row."""
 
     kind: str
@@ -140,11 +141,11 @@ def _measures_state(frame: Mapping[str, object]) -> str | None:
 class CoreFrame:
     """The validated document and its typed verdict and evidence."""
 
-    document: Mapping[str, object] = field(repr=False, compare=False)
+    document: JsonObject = field(repr=False, compare=False)
     engine: str
     status: Status
     scope: str
-    rules: Mapping[str, _RuleVerdict]
+    rules: Mapping[str, RuleVerdict]
     violations: Mapping[str, int]
     explained: Mapping[str, str]
     beyond: Mapping[str, str]
@@ -155,7 +156,7 @@ class CoreFrame:
     derived: str | None = None
     details: Mapping[str, tuple[ViolationDetail, ...]] = field(default_factory=dict)
     locations: Mapping[str, Location] = field(default_factory=dict)
-    unknown_kinds: Mapping[str, _UnknownKind] = field(default_factory=dict)
+    unknown_kinds: Mapping[str, UnknownKind] = field(default_factory=dict)
     collection_gaps: tuple[CollectionGap, ...] = ()
     topology: Topology | None = None
     explain: Explain | None = None
@@ -192,7 +193,7 @@ class _Origin(StrEnum):
 def _check_verification(
     frame: Mapping[str, object],
     status: Status,
-    rules: Mapping[str, _RuleVerdict],
+    rules: Mapping[str, RuleVerdict],
     explain: Explain | None,
 ) -> None:
     """Check both wire projections of the same native publication."""
@@ -227,7 +228,7 @@ def _check_verification(
     rows = published.get("rules")
     if not isinstance(rows, list):
         raise CoreError("the verification result has no rule rows")
-    projected: dict[str, _RuleVerdict] = {}
+    projected: dict[str, RuleVerdict] = {}
     for value in rows:
         row = as_object(value, "verification.rules")
         rule = as_text(row.get("id"), "verification.rules.id")
@@ -236,7 +237,7 @@ def _check_verification(
         origin = _word(_Origin, row.get("origin"), "verification.rules.origin")
         if (origin is _Origin.BUILT_IN) != (rule in builtins):
             raise CoreError(f"the verification rule origin differs for {rule}")
-        projected[rule] = _RuleVerdict(
+        projected[rule] = RuleVerdict(
             as_text(row.get("kind"), "verification.rules.kind"),
             _word(Status, row.get("status"), "verification.rules.status"),
         )
@@ -272,18 +273,18 @@ def _check_verification(
         raise CoreError("the verification result has UNKNOWN evidence for a passing verdict")
 
 
-def _rules(frame: Mapping[str, object]) -> dict[str, _RuleVerdict]:
-    rules: dict[str, _RuleVerdict] = {}
+def _rules(frame: Mapping[str, object]) -> dict[str, RuleVerdict]:
+    rules: dict[str, RuleVerdict] = {}
     for rule, pair in as_object(frame["rules"], "rules").items():
         if not isinstance(pair, list) or len(pair) != 2:
             raise CoreError(f"the core frame rule {rule} is not a kind and a status")
         kind = as_text(pair[0], f"rules.{rule}")
-        rules[rule] = _RuleVerdict(kind, _word(RuleStatus, pair[1], f"rules.{rule}"))
+        rules[rule] = RuleVerdict(kind, _word(RuleStatus, pair[1], f"rules.{rule}"))
     return rules
 
 
 def _explained(
-    rules: Mapping[str, _RuleVerdict], violations: Mapping[str, int], explained: Mapping[str, str]
+    rules: Mapping[str, RuleVerdict], violations: Mapping[str, int], explained: Mapping[str, str]
 ) -> None:
     """Each status has its explaining row and each row its rule (AD-361 point 5)."""
     for rule in (*violations, *explained):
@@ -339,7 +340,7 @@ def read_frame(
     locations = read_locations(frame.get("locations", {}))
     check_access_locations(frame.get("verification"), locations)
     unknown_kinds = {
-        rule: _word(_UnknownKind, kind, "unknown_kinds")
+        rule: _word(UnknownKind, kind, "unknown_kinds")
         for rule, kind in as_object(frame.get("unknown_kinds", {}), "unknown_kinds").items()
     }
     check_rows(require_protocol, unknown_kinds, explained, violations, details)

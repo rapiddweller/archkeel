@@ -70,6 +70,12 @@ impl Bound {
         })
     }
 
+    /// True for the last of the statements that bind the name.
+    pub(super) fn binds_last(&self, name: &str, start: TextSize) -> bool {
+        let last = self.sites.get(name).and_then(|sites| sites.last());
+        last.is_some_and(|site| site.start == start)
+    }
+
     /// The end of a sole direct binding to a callable that is not a loader.
     pub(super) fn local_callable_end(&self, body: &[Stmt], name: &str) -> Option<TextSize> {
         body.iter().find_map(|stmt| {

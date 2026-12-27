@@ -314,6 +314,7 @@ fn class_like(
             definition_ids: ids,
             kind,
             reason: (!exact).then(|| "TypeScript member inventory is partial".to_owned()),
+            listed: None,
             schema_version: "1.0.0".to_owned(),
             status: if exact {
                 InventoryStatus::Complete

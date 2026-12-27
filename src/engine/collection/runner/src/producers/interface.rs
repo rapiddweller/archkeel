@@ -58,6 +58,8 @@ pub(crate) struct Files {
     pub(super) scope: archkeel_source::ReadScope,
     pub(super) excluded: Vec<String>,
     pub(super) manifest: Option<String>,
+    pub(super) verification: bool,
+    pub(super) member_types: bool,
 }
 
 #[cfg(test)]
@@ -67,6 +69,8 @@ impl Files {
             scope: archkeel_source::ReadScope::Whole,
             excluded: Vec::new(),
             manifest: None,
+            verification: false,
+            member_types: false,
         }
     }
 }

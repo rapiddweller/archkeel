@@ -1,6 +1,6 @@
 # AD-3942 Resolve Python property reads from the declaring class
 
-**Status.** Accepted. Part of #2612.
+**Status.** Superseded for the read site. The collector no longer resolves members itself. [AD-4522](ad-4522-hold-python-module-dependencies-for-open-call-names.md) replaces the receiver index with Pyrefly targets.
 
 **Reason.** A property is a descriptor. The method reader correctly excludes it.
 The attribute reader also excluded it. A typed receiver then lost its member even

@@ -19,6 +19,8 @@ pub(crate) struct Inventory {
     pub(crate) reason: Option<String>,
     /// The ids of the members.
     pub(crate) members: Vec<String>,
+    /// The names of the members that an analyzer lists and that have no record.
+    pub(crate) listed: Option<Vec<String>>,
 }
 
 impl Inventory {
@@ -28,6 +30,7 @@ impl Inventory {
             MemberKind::Method => &[EntityKind::Method],
         };
         Inventory {
+            listed: record.listed.clone(),
             kinds,
             complete: record.status == InventoryStatus::Complete,
             reason: record.reason.clone(),

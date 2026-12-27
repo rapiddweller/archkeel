@@ -7,21 +7,21 @@
 use std::collections::{HashMap, HashSet};
 
 use archkeel_facts::envelope::Target;
-use archkeel_facts::identity::evidence_id;
 use archkeel_facts::measures::FileMeasures;
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::Status;
-use archkeel_facts::{CallFact, FactData, ImportFact, Record, SymbolFact};
+use archkeel_facts::{FactData, ImportFact, Record, SymbolFact};
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Decorator, Expr};
 
 use super::binders::Binders;
+use super::declared::found::{callee_range, place, CallIndex};
 use crate::module::Module;
 
 pub(super) struct Context<'a> {
     imports: HashMap<String, HashMap<String, (String, bool, bool)>>,
     symbols: HashSet<String>,
-    index: &'a super::declared::found::CallIndex<'a>,
+    index: &'a CallIndex<'a>,
 }
 
 impl<'a> Context<'a> {
@@ -31,7 +31,7 @@ impl<'a> Context<'a> {
         sole: &HashSet<String>,
         ambiguous: &HashSet<String>,
         symbols: &[Record<SymbolFact>],
-        index: &'a super::declared::found::CallIndex<'a>,
+        index: &'a CallIndex<'a>,
     ) -> Self {
         let symbols = symbols
             .iter()
@@ -126,27 +126,19 @@ impl<'a> Visitor<'a> for Calls<'_> {
     fn visit_expr(&mut self, expr: &'a Expr) {
         if let Expr::Call(call) = expr {
             self.row.calls_total += 1;
-            let location = self.module.location(call);
-            let id = evidence_id(
-                &self.module.rel,
-                location.line,
-                location.end_line,
-                location.column,
-            );
-            let proof = self
-                .context
-                .index
-                .by_evidence
-                .get(id.as_str())
-                .and_then(|site| match site.payload() {
-                    CallFact::Calls(data)
-                        if data.status == Status::Resolved && !data.targets.is_empty() =>
-                    {
-                        Some(data)
-                    }
-                    _ => None,
-                });
-            let withheld = self.context.index.sites.dead.contains(id.as_str());
+            // An evidence id is no key here: `a().b()` holds two calls at one start.
+            let site = callee_range(call).and_then(|callee| {
+                self.context
+                    .index
+                    .by_callee
+                    .get(&place(&self.module.rel, callee))
+            });
+            let proof = site
+                .copied()
+                .flatten()
+                .map(|site| &site.data)
+                .filter(|data| data.status == Status::Resolved && !data.targets.is_empty());
+            let withheld = matches!(site, Some(None));
             let imported = match &*call.func {
                 Expr::Name(name) => self.import(name.id.as_str(), None),
                 Expr::Attribute(attr) => match &*attr.value {

@@ -14,7 +14,7 @@ import pytest
 from corpus_support import commit_tree
 
 from archkeel.exchange.core_binding import ProjectRoot
-from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.http.server import StudioServer
 from archkeel.explorer.publish.current_store import current_store
 
 
@@ -86,7 +86,7 @@ def test_studio_links_method_to_checked_input(
     store = current_store(
         ProjectRoot.of(root, None), release_core, discovery=False, cache=tmp_path / "cache"
     )
-    with _ExplorerServer(store.base_path, root, 0) as server, ThreadPoolExecutor() as pool:
+    with StudioServer(store.base_path, root, 0) as server, ThreadPoolExecutor() as pool:
         base = f"http://127.0.0.1:{server.server_port}/api/v1"
 
         def get(operation: str, **args: str) -> dict:

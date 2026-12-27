@@ -30,24 +30,27 @@ use crate::survey::bound::Bound;
 use crate::survey::class_writes::ClassWrites;
 use crate::survey::value::{assignment_parts, inert_header};
 
+/// The forms of `typing` and `dataclasses` that annotate a name without an instance field.
+const NO_FIELD: [&str; 3] = ["ClassVar", "InitVar", "KW_ONLY"];
+
 /// The attributes of a class and, for an enum, the names of its literals.
-pub(super) struct Attributes<'m> {
-    pub annotations: Vec<(&'m str, &'m Expr)>,
+pub(super) struct Attributes {
     pub declarations: Vec<AttributeDeclaration>,
     pub literals: Option<Vec<String>>,
+    /// The type of an annotated field is not resolved.
+    pub unresolved: bool,
 }
 
 /// The declared attributes of a class body. An enum lists a name only when the whole body is
 /// proven: constants for literals, methods, a docstring and `pass`; else it lists none.
-pub(super) fn attributes<'m>(
+pub(super) fn attributes(
     scan: &mut Reader<'_, '_>,
     shaper: &super::shapes::Shaper<'_>,
-    node: &'m StmtClassDef,
+    node: &StmtClassDef,
     bound: &Bound,
     kind: Kind,
     postponed: bool,
-) -> Result<Attributes<'m>, Unwritable> {
-    let mut annotations = Vec::new();
+) -> Result<Attributes, Unwritable> {
     let enumeration = kind == Kind::Enum;
     let slots = slots(&node.body);
     let hidden = shaper.class_scope(bound, slots.as_ref());
@@ -55,7 +58,6 @@ pub(super) fn attributes<'m>(
     let mut keys = HashSet::new();
     for statement in &node.body {
         let start = statement.range().start();
-        annotations.extend(field_annotation(statement, bound));
         let (names, annotation) = match statement {
             // A getter declares the attribute, not a method or the type of its result.
             Stmt::FunctionDef(getter) if !enumeration && property(scan, node, bound, getter) => {
@@ -127,11 +129,56 @@ pub(super) fn attributes<'m>(
         }
     }
     let literals = enumeration.then(|| found.iter().map(|item| item.name.clone()).collect());
+    let open = unresolved_fields(scan, (shaper, &hidden), node, bound, &found);
+    let unresolved = !open.is_empty();
+    found.extend(open);
     Ok(Attributes {
-        annotations,
         declarations: found,
         literals,
+        unresolved,
     })
+}
+
+/// False for `ClassVar`, `InitVar` and `KW_ONLY`: they state no field of an instance (AD-748).
+fn instance_field(annotation: &Expr) -> bool {
+    match annotation {
+        Expr::Name(name) => !NO_FIELD.contains(&name.id.as_str()),
+        Expr::Attribute(node) => !NO_FIELD.contains(&node.attr.as_str()),
+        Expr::Subscript(node) => instance_field(&node.value) && instance_field(&node.slice),
+        Expr::Tuple(node) => node.elts.iter().all(instance_field),
+        Expr::StringLiteral(text) => ruff_python_parser::parse_expression(text.value.to_str())
+            .is_ok_and(|parsed| instance_field(parsed.expr())),
+        _ => true,
+    }
+}
+
+/// The annotated fields without a resolved type. Each record states only that the field exists.
+fn unresolved_fields(
+    scan: &mut Reader<'_, '_>,
+    (shaper, hidden): (&super::shapes::Shaper<'_>, &super::shape_names::Hidden<'_>),
+    node: &StmtClassDef,
+    bound: &Bound,
+    resolved: &[AttributeDeclaration],
+) -> Vec<AttributeDeclaration> {
+    let mut found = Vec::new();
+    for statement in &node.body {
+        let Stmt::AnnAssign(field) = statement else {
+            continue;
+        };
+        let Some(name) = plain_name(&field.target) else {
+            continue;
+        };
+        if mangled(name)
+            || !bound.sole(name, statement.start())
+            || !instance_field(&field.annotation)
+            || resolved.iter().any(|item| item.name == name)
+        {
+            continue;
+        }
+        let shape = shaper.shape(&field.annotation, hidden, 0);
+        found.push(declaration(scan, statement, name, None, Some(shape)));
+    }
+    found
 }
 
 fn field_shape(
@@ -145,14 +192,6 @@ fn field_shape(
         Stmt::AnnAssign(field) => Some(shaper.shape(&field.annotation, hidden, 0)),
         _ => None,
     }
-}
-
-fn field_annotation<'a>(stmt: &'a Stmt, bound: &Bound) -> Option<(&'a str, &'a Expr)> {
-    let Stmt::AnnAssign(field) = stmt else {
-        return None;
-    };
-    let key = plain_name(&field.target)?;
-    (!mangled(key) && bound.sole(key, stmt.start())).then_some((key, &field.annotation))
 }
 
 fn property(
@@ -173,11 +212,11 @@ fn property(
 
 /// An enum whose body is not proven lists no member: a literal that the scan does not name is
 /// absent, never an attribute.
-pub(super) fn open<'m>() -> Attributes<'m> {
+pub(super) fn open() -> Attributes {
     Attributes {
-        annotations: Vec::new(),
         declarations: Vec::new(),
         literals: None,
+        unresolved: false,
     }
 }
 
@@ -345,11 +384,12 @@ fn slot_names(value: &Expr) -> Option<Vec<String>> {
 /// Only a closed body with every declaration accounted for can prove absence.
 pub(super) fn closed(
     node: &StmtClassDef,
-    attributes: &Attributes<'_>,
+    attributes: &Attributes,
     methods: usize,
     postponed: bool,
 ) -> bool {
-    if !slots(&node.body).is_some_and(|names| names.is_empty())
+    if attributes.unresolved
+        || !slots(&node.body).is_some_and(|names| names.is_empty())
         || !node.keywords().is_empty()
         || !node.decorator_list.is_empty()
         || node.type_params.is_some()
@@ -388,6 +428,7 @@ pub(super) fn inventory(
         definition_ids,
         kind,
         reason: (!closed).then(|| PARTIAL.to_owned()),
+        listed: None,
         schema_version: "1.0.0".to_owned(),
         status: if closed {
             InventoryStatus::Complete

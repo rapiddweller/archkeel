@@ -11,7 +11,7 @@
 //! its value is a class, so each attribute store counts. A store with a computed name, and a use
 //! of `setattr` or `__setattr__` as a value, can write any name.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use super::attribute_writer::writer;
 use super::binders::Binders;
@@ -35,11 +35,6 @@ pub(crate) struct ClassWrites {
     library_complete: bool,
     pub(super) writer_aliases: aliases::Aliases,
     runner_aliases: aliases::Aliases,
-    // A second read may expose a class to opaque code. Counts only veto a
-    // resolved construction. Matching names never establish identity.
-    reads: HashMap<Name, usize>,
-    // Extracting a value can expose a class even when the mapping is unchanged.
-    indirect_read: bool,
     any: bool,
     /// An exposed namespace or a store through a computed key (AD-1640).
     mapping: bool,
@@ -53,18 +48,6 @@ const RUNNERS: [&str; 3] = ["exec", "eval", "compile"];
 impl ClassWrites {
     pub(super) fn written_owner(&self, name: &str) -> bool {
         !self.opens_namespace() && !self.can_write(name) && !self.receivers.direct.contains(name)
-    }
-
-    pub(super) fn projected_class(&self, target: &str) -> bool {
-        target
-            .rsplit_once('.')
-            .is_some_and(|(_, name)| self.receivers.projected.contains(name))
-    }
-
-    pub(super) fn projected_write(&self, target: &str, member: &str) -> bool {
-        target
-            .rsplit_once('.')
-            .is_some_and(|(_, name)| self.receivers.projected_write(name, member))
     }
 
     pub(super) fn stable_owner(&self, name: &str) -> bool {
@@ -105,42 +88,6 @@ impl ClassWrites {
         }
         // `from sys import modules` gives `sys.modules` a name that the walk does not follow.
         self.mapping |= imports_from(tree, "sys", "modules");
-    }
-
-    /// A local construction is usable only if the class has no executable
-    /// hooks and a write through another name cannot change the result.
-    pub(super) fn preserves_instance(&self, node: &ruff_python_ast::StmtClassDef) -> bool {
-        !self.opens_namespace()
-            && !self.indirect_read
-            && self.reads.get(&node.name.id) == Some(&1)
-            && ![
-                "__new__",
-                "__class__",
-                "__getattribute__",
-                "__bases__",
-                "__init__",
-            ]
-            .iter()
-            .any(|name| self.can_write(name))
-            && node.arguments.is_none()
-            && node.decorator_list.is_empty()
-            && node.body.iter().all(|stmt| match stmt {
-                Stmt::FunctionDef(f) => {
-                    f.decorator_list.is_empty()
-                        && !f.name.as_str().starts_with("__")
-                        && !self.can_write(f.name.as_str())
-                        // An earlier invocation could expose the class through self.
-                        && f.body.iter().all(|stmt| match stmt {
-                            Stmt::Pass(_) => true,
-                            Stmt::Return(ret) => ret.value.as_deref().is_none_or(Expr::is_literal_expr),
-                            Stmt::Expr(e) => matches!(&*e.value, Expr::StringLiteral(_)),
-                            _ => false,
-                        })
-                }
-                Stmt::Pass(_) => true,
-                Stmt::Expr(e) => matches!(&*e.value, Expr::StringLiteral(_)),
-                _ => false,
-            })
     }
 
     /// True when code runs from a text or changes a module namespace (`globals()[k] = v`): any
@@ -212,11 +159,6 @@ impl<'a> Visitor<'a> for Walk<'_> {
                 return;
             }
         }
-        if let Stmt::ImportFrom(import) = stmt {
-            for alias in &import.names {
-                self.record_read(&alias.name.id);
-            }
-        }
         visitor::walk_stmt(self, stmt);
     }
 
@@ -228,15 +170,6 @@ impl<'a> Visitor<'a> for Walk<'_> {
     }
 
     fn visit_expr(&mut self, expr: &'a Expr) {
-        // This walk includes parameters, decorators, annotations and nested bodies.
-        let read = match expr {
-            Expr::Name(name) if name.ctx == ExprContext::Load => Some(&name.id),
-            Expr::Attribute(attr) if attr.ctx == ExprContext::Load => Some(&attr.attr.id),
-            _ => None,
-        };
-        if let Some(name) = read {
-            self.record_read(name);
-        }
         if let Some((_, binders)) = self.module {
             let application = self
                 .application
@@ -385,19 +318,8 @@ impl Walk<'_> {
 }
 
 impl Walk<'_> {
-    fn record_read(&mut self, name: &Name) {
-        let id = name.as_str();
-        self.writes.indirect_read |= super::hazards_names::BUILTIN_TROJAN_HORSES.contains(&id)
-            || (id.starts_with("__") && id.ends_with("__"))
-            || matches!(id, "vars" | "getattr" | "f_globals" | "f_locals");
-        if !self.writes.indirect_read {
-            *self.writes.reads.entry(name.clone()).or_default() += 1;
-        }
-    }
-
     /// A namespace that a statement reads: its receiver and arguments can still hold a store.
     fn read(&mut self, expr: &Expr) {
-        self.writes.indirect_read = true;
         match expr {
             Expr::Attribute(node) if namespace(expr) => self.read(&node.value),
             Expr::Subscript(node) if namespace(expr) => {

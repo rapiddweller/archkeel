@@ -264,6 +264,11 @@ impl LanguagePrepared {
         self.producer.set_excluded(excluded);
     }
 
+    /// Ask the producer for the type of each value whose member the code reads.
+    pub fn read_member_types(&mut self, needed: bool) {
+        self.producer.member_types = needed;
+    }
+
     /// Read the language of validated collector facts.
     pub fn language_of(reply: &Ingested) -> archkeel_facts::language::Language {
         reply.facts().profile.language()

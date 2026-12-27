@@ -237,6 +237,9 @@ pub struct MemberInventory {
     pub definition_ids: Vec<FactId>,
     /// The kind of the members.
     pub kind: MemberKind,
+    /// The listed members without a record. Absent: no analyzer lists the written members.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub listed: Option<Vec<String>>,
     /// Why the collector does not prove it.
     #[serde(deserialize_with = "crate::nullable::required")]
     #[schemars(required, with = "Nullable<String>")]

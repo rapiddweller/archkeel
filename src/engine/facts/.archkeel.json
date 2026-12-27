@@ -1009,6 +1009,16 @@
       ]
     },
     {
+      "id": "written-functions",
+      "operations": [],
+      "uses": [
+        {
+          "type": "FileFact",
+          "members": ["module", "package", "of", "rel_path", "publication", "unrecorded_functions"]
+        }
+      ]
+    },
+    {
       "id": "file-evidence",
       "operations": [],
       "uses": [
@@ -1034,6 +1044,7 @@
             "all_literal",
             "compatibility_logic_free",
             "stable_bindings",
+            "unrecorded_functions",
             "blank",
             "physical_lines",
             "class_inventory_empty",
@@ -1202,6 +1213,8 @@
             "candidates_truncated",
             "construction",
             "expression",
+            "open_member",
+            "open_name",
             "reason",
             "result_bindings",
             "source_definition_id",
@@ -1218,6 +1231,7 @@
             "candidates_truncated",
             "declaration_definition_id",
             "declaration_scope",
+            "open_member",
             "reason",
             "reference_context",
             "source_definition_id",
@@ -2160,6 +2174,14 @@
           "type": {
             "optional": "FactId"
           }
+        },
+        {
+          "name": "open_member",
+          "type": {"optional": "text"}
+        },
+        {
+          "name": "open_name",
+          "type": {"optional": "text"}
         }
       ]
     },
@@ -4031,6 +4053,12 @@
           }
         },
         {
+          "name": "unrecorded_functions",
+          "type": {
+            "list": "text"
+          }
+        },
+        {
           "name": "blank",
           "type": "bool"
         },
@@ -5569,6 +5597,9 @@
           "name": "callable_mut"
         },
         {
+          "name": "class_mut"
+        },
+        {
           "name": "gap_site_mut"
         },
         {
@@ -5714,6 +5745,10 @@
         {
           "name": "expression",
           "type": "text"
+        },
+        {
+          "name": "open_member",
+          "type": {"optional": "text"}
         },
         {
           "name": "local_source_binding",
