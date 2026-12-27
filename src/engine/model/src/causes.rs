@@ -235,7 +235,8 @@ impl fmt::Display for Cause {
                 write!(formatter, "the rule left {count} imports undecided")
             }
             Cause::ItemRoute(held) => formatter.write_str(&held.line()),
-            Cause::WrittenSites(sites) => write!(formatter, "{} unresolved Rust written sites", sites.len()),
+            Cause::WrittenSites(sites) if sites.len() == 1 => formatter.write_str("1 unresolved written site"),
+            Cause::WrittenSites(sites) => write!(formatter, "{} unresolved written sites", sites.len()),
             Cause::FactsFailed(cause) => write!(
                 formatter,
                 "the compiler facts failed ({}): a Rust door rule needs them",

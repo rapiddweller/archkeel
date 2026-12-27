@@ -350,6 +350,10 @@ fn generic_callback_holds_only_relevant_dependency_rules() {
         for id in ["NO-A-TO-B", "MOD-CYCLES", "REQUIRES", "INTERFACE"] {
             assert_eq!(verdict(&out, id).0, "UNKNOWN", "{id}");
         }
+        assert_eq!(
+            verdict(&out, "NO-A-TO-B").1.unwrap().to_string(),
+            "incomplete scope: 1 unresolved written site"
+        );
         for id in ["NO-B-TO-A", "ASSIGN", "EXT-COMPLETE", "EXT-PKG"] {
             assert_eq!(verdict(&out, id).0, "PASS", "{id}");
         }
