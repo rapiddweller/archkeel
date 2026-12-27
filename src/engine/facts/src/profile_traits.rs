@@ -7,40 +7,7 @@
 
 use crate::envelope::Profile;
 use crate::language::{Ecosystem, ImportEvidence, Language};
-
-/// How the modules of a profile lie in the scan roots (`ir/profiles.py`
-/// `project_import_closure` and `source_suffix`, `ir/coverage.py` `_package_paths`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Layout {
-    /// The collector proves the import closure of the project, and the directory of a package
-    /// is the parent directory of a file of a direct module (the parent rule).
-    ProjectFiles,
-    /// The linked scan inventoried direct imports under its file roots, without closure.
-    DirectImports,
-    /// The reference engine maps the files of the profile by another rule, or proves no closure.
-    Other,
-}
-
-/// What the host does with a gap between two modules that the contract allows
-/// (`check/pair_gaps.py:66` `drop_allowed_pair_gaps`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PairGapDrop {
-    /// The host drops such a gap before the evaluation.
-    Allowed,
-    /// The host keeps every pair gap.
-    Never,
-}
-
-/// How the rules read the target of an import (`evaluate.py` `evaluate_source`, AD-372, AD-450).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TargetMarks {
-    /// An external package target matches a dependency by its package, and a builtin target is
-    /// no dependency.
-    Typed,
-    /// Each resolved target matches a dependency by the scope of its target module, as the
-    /// reference engine reads a Python import.
-    ByModule,
-}
+pub use crate::language::{Layout, PairGapDrop, TargetMarks};
 
 /// Analysis capabilities of a validated reply.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -6,7 +6,34 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::profile_traits::{Layout, PairGapDrop, TargetMarks};
+/// The layout that a producer can establish for a scan.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Layout {
+    /// The producer proves the local package map from the files of the project.
+    ProjectFiles,
+    /// The producer reports direct imports inside its roots, without closure.
+    DirectImports,
+    /// The producer does not establish a local package map.
+    Other,
+}
+
+/// Whether the host retains a gap between modules of an allowed pair.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PairGapDrop {
+    /// The host drops the gap before evaluation.
+    Allowed,
+    /// The host keeps every pair gap.
+    Never,
+}
+
+/// How a producer identifies the target of an import (AD-372, AD-450).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TargetMarks {
+    /// The mark distinguishes an external package from a builtin.
+    Typed,
+    /// The target is identified by the scope of its module.
+    ByModule,
+}
 
 /// Import evidence a linked producer can supply. Each run must still prove its scope.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
