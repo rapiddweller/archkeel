@@ -181,16 +181,15 @@ fn a_child_cannot_own_paths_outside_its_directory() {
         let mut child = node("clients");
         child["owns"] = json!([path]);
         let problem = tree(&[("", node("root")), ("io/clients", child)]).expect_err(path);
-        let TreeError::Node { path: file, error } = problem else {
-            panic!("expected a contract error, got {problem}");
-        };
-        assert_eq!(file, "io/clients/.archkeel.json");
         assert_eq!(
-            error.message,
-            format!(
-                "SM22 ownership path {path:?} lies outside the contract folder \"io/clients\". \
-                 Place the contract in {path:?} for a directory or in {parent:?} for a file."
-            )
+            problem,
+            TreeError::Node {
+                path: "io/clients/.archkeel.json".to_owned(),
+                error: crate::error::invalid(format!(
+                    "SM22 ownership path {path:?} lies outside the contract folder \"io/clients\". \
+                     Place the contract in {path:?} for a directory or in {parent:?} for a file."
+                )),
+            }
         );
     }
 }
