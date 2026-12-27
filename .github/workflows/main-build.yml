@@ -54,6 +54,8 @@ jobs:
   publish:
     name: Publish the latest main build
     needs: validate
+    outputs:
+      version: ${{ steps.promoted.outputs.version }}
     # Serialize publications without cancelling an active promotion.
     concurrency:
       group: main-build-publish-${{ github.ref }}
@@ -89,3 +91,37 @@ jobs:
         run: |
           git merge-base --is-ancestor "$BUILD_SHA" HEAD
           python3 tools/publish_main_build.py
+
+      # A delayed run can skip promotion. In that case test the build already public.
+      - name: Record the published version before releasing the publication lock
+        id: promoted
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(gh release view main-build --json body --jq .body | sed -n 's/^Version: //p')
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  quickstart:
+    name: Published README quickstarts (${{ matrix.os }})
+    needs: publish
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          uv-sync: "false"
+          uv-cache: "false"
+      - name: Run the README against the public main build
+        env:
+          MAIN_VERSION: ${{ needs.publish.outputs.version }}
+        run: uv run --no-project python tools/check_quickstart.py "$MAIN_VERSION"
