@@ -50,7 +50,7 @@ pub struct AnalysisCapabilities {
     /// Whether the collector supplies a closed local package map.
     pub cycle_scope: bool,
     /// The language of the measured declarations.
-    pub language: Language,
+    language: Language,
     /// Whether types and values have separate namespaces.
     pub namespaces: bool,
     /// Whether symbol evidence supports comparison of declared entities (AD-512).

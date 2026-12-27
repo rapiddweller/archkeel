@@ -105,6 +105,14 @@ impl Dirty {
 }
 
 impl Capabilities {
+    /// True when a declared feature supplies the names of imported symbols.
+    pub fn writes_import_symbols(&self) -> bool {
+        self.resolution_features
+            .iter()
+            .filter_map(|feature| super::ResolutionFeature::parse(feature))
+            .any(super::ResolutionFeature::writes_import_symbols)
+    }
+
     /// The capabilities of a collector that names its sections and constructs by their texts.
     pub fn of(
         sections: &[&str],
