@@ -101,16 +101,10 @@ fn a_macro_body_gives_its_written_paths_and_an_include_is_unknown() {
         paths("macro_rules! m { ($c:ident) => { $c::make(); $crate::c::go() }; }"),
         ["crate::c::go"]
     );
-    for text in [
-        "include!(concat!(env!(\"OUT_DIR\"), \"/x.rs\"));",
-        "macro_rules! open { () => { include!(\"x.rs\"); }; }",
-        "wrap! { include!(\"x.rs\"); }",
-    ] {
-        assert_eq!(
-            reasons(text),
-            ["The macro include! adds code that the scan does not read"]
-        );
-    }
+    assert_eq!(
+        reasons("include!(concat!(env!(\"OUT_DIR\"), \"/x.rs\"));"),
+        ["The macro include! adds code that the scan does not read"]
+    );
 }
 
 #[test]

@@ -27,6 +27,7 @@ use define::{
     define_impl_item, define_item, define_trait_item, enter_impl, enter_trait, foreign_name,
 };
 use gates::{item_name, Gates};
+pub(crate) use macros::UNREAD_INCLUDE;
 use macros::{macro_call, macro_rules};
 use use_items::{bind, extern_crate, use_item};
 

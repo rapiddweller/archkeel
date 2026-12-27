@@ -390,7 +390,7 @@ impl Builder {
         for module in modules {
             let publishes = |call: &&crate::scan::MacroCall| {
                 let name = call.name.as_str();
-                public.contains(name) || (call.words.contains("pub") && names.contains(name))
+                public.contains(name) || (call.writes_pub && names.contains(name))
             };
             for call in module.scan.module_calls.iter().filter(publishes) {
                 self.macro_publication(module, call);

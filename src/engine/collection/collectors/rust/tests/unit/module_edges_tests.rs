@@ -178,56 +178,58 @@ fn a_use_with_an_unknown_first_name_stays_open() {
     }
 }
 
+/// Real places: zip 9.10.1 `src/datetime.rs:154` and rkyv 0.8.18 `src/impls/ext/hashbrown.rs:447`.
 #[test]
-fn an_unfinished_path_leaves_the_module_of_the_macro_open() {
-    for (body, open) in [
-        ("crate::$n::f()", true),
-        ("{ $crate::b::$n() }", true),
-        ("crate $(::$n)*", true),
-        ("crate::b::f($n)", false),
-        ("Vec::<$n>::new()", false),
-    ] {
-        let source = format!("macro_rules! go {{ ($n:ident) => {{ {body} }}; }}");
-        let files = [
-            ("crates/app/src/lib.rs", "mod a;\nmod b;\nmod user;\n"),
-            ("crates/app/src/a.rs", source.as_str()),
-            ("crates/app/src/b.rs", "pub fn f() {}\n"),
-            ("crates/app/src/user.rs", "fn t() { go!(b); }\n"),
-        ];
-        let mut all = vec![APP_MANIFEST];
-        all.extend_from_slice(&files);
-        let gaps = run(&all, false).gaps;
-        let modules: Vec<_> = gaps.iter().flat_map(|gap| &gap.subjects).collect();
-        assert_eq!(modules, vec!["ns.app.a"; usize::from(open)], "{body}");
-    }
-}
-
-/// zip 9.10.1 `src/datetime.rs:154` and rkyv 0.8.18 `src/impls/ext/hashbrown.rs:447`.
-#[test]
-fn a_crate_name_that_starts_a_path_in_a_macro_leaves_the_caller_open() {
-    let manifest = "[package]\nname = \"app\"\nedition = \"2021\"\n[dependencies]\njiff = \"1\"\n";
+fn a_macro_path_with_a_parameter_leaves_the_macro_and_each_call_open() {
     for (body, call, open) in [
+        ("crate::$n::f()", "fn t() { go!(b); }", true),
+        ("{ $crate::b::$n() }", "fn t() { vec![go!(f)]; }", true),
+        ("crate $(::$n)*", "fn t() { go!(b); }", true),
         ("impl From<$n::Error> for S {}", "go!(jiff);", true),
         ("use $n::Error;", "mod inner { go!(jiff); }", true),
-        ("use $n::Error;", "go!(other);", false),
+        ("crate::b::f($n)", "fn t() { go!(jiff); }", false),
+        ("Vec::<$n>::new()", "fn t() { go!(jiff); }", false),
         ("const N: u8 = $n;", "go!(jiff);", false),
         ("use $crate::b::f;", "go!(jiff);", false),
     ] {
         let source = format!("macro_rules! go {{ ($n:ident) => {{ {body} }}; }}");
         let files = [
-            ("crates/app/Cargo.toml", manifest),
+            APP_MANIFEST,
             ("crates/app/src/lib.rs", "mod a;\nmod b;\nmod user;\n"),
             ("crates/app/src/a.rs", source.as_str()),
             ("crates/app/src/b.rs", "pub fn f() {}\n"),
             ("crates/app/src/user.rs", call),
         ];
         let gaps = run(&files, false).gaps;
-        let modules: Vec<_> = gaps.iter().flat_map(|gap| &gap.subjects).collect();
-        assert_eq!(
-            modules,
-            vec!["ns.app.user"; usize::from(open)],
-            "{body} {call}"
-        );
+        let modules: BTreeSet<_> = gaps.iter().flat_map(|gap| &gap.subjects).collect();
+        let modules: Vec<_> = modules.into_iter().map(String::as_str).collect();
+        let expected: &[&str] = if open {
+            &["ns.app.a", "ns.app.user"]
+        } else {
+            &[]
+        };
+        assert_eq!(modules, expected, "{body} {call}");
+    }
+}
+
+/// `include` in `src/engine/contract/src/limit.rs` is a field, no call of `include!`.
+#[test]
+fn only_a_call_of_include_in_macro_tokens_opens_a_file() {
+    for (call, open) in [
+        (
+            "record!(pub(crate), FileSource { include: Vec<String>, });",
+            false,
+        ),
+        ("wrap! { include!(\"b.rs\"); }", true),
+        ("macro_rules! open { () => { include!(\"b.rs\"); }; }", true),
+    ] {
+        let files = [
+            APP_MANIFEST,
+            ("crates/app/src/lib.rs", "mod a;\n"),
+            ("crates/app/src/a.rs", call),
+        ];
+        let gaps = run(&files, false).gaps;
+        assert_eq!(gaps.len(), usize::from(open), "{call}");
     }
 }
 

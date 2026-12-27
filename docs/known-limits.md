@@ -48,7 +48,7 @@ says what a PASS states. The forms below are outside that claim, so a rule can g
 | Python: a decorator or a later assignment replaces a function, or a stub declares another place | Pyrefly names the static declaration, not the function that runs. A target outside the project decides the call. | [AD-4522](architecture/decisions/ad-4522-hold-python-module-dependencies-for-open-call-names.md) |
 | Python: code replaces a member at run time, for example `Session.run = other`, `setattr(s, "run", other)`, `m[0] = other`, `m.update(...)` or `patch.object`, or it hands the object to unknown code | `complete_requires` checks the member of the class that Pyrefly names. A granted member stays PASS and a member without a grant stays FAIL. When the code replaces the class of an object (`local.__class__ = Session`, or `Local.__new__` returns a `Session`), the check still uses `Local`. A read of a member of `Session` without a grant then gives PASS. | [AD-4522](architecture/decisions/ad-4522-hold-python-module-dependencies-for-open-call-names.md) |
 | Rust: a value whose `Drop` runs in another module, for example `let _ = c::guard();` | A rule on the module with the `Drop` gives PASS. The source text has no call. | [#3063](https://github.com/rapiddweller/archkeel/issues/3063), [AD-4107](architecture/decisions/ad-4107-govern-structural-boundaries.md#amendment-what-a-pass-states) |
-| Rust: a call of an outside macro whose argument is only the name of a crate, for example `other::call!(base_crate)` | The scan reads no path, so a direct rule can give PASS. A workspace macro that starts a path with the name (`$name::Error`) gives UNKNOWN for the module of the caller, when the call is outside a function. | Owner decision, 27 December 2026: no real place in 1,078 crates |
+| Rust: a call of an outside macro whose argument is only the name of a crate, for example `other::call!(base_crate)` | The scan reads no path, so a direct rule can give PASS. | Owner decision, 27 December 2026: no real place in 1,078 crates |
 | Rust: a library that code loads at run time, for example `dlopen(c"libx.so".as_ptr(), 1)` | The Rust collector reports no fixed runtime load, so `FIXED-RUNTIME-LOAD` gives PASS. | Owner decision, 27 December 2026 |
 | Rust: `unused_public` on an item that a macro call writes | The rule gives UNKNOWN, also for an unused item. The scan does not list the items that a macro call writes. | Test `test_each_public_item_is_stated_or_named_as_unread` |
 | Rust: a path in code with an unknown first name, for example `missing::f()`, without compiler facts | The path gives no gap, so a rule can give PASS. Code with such a name does not compile. A `use` with an unknown first name gives UNKNOWN. | Test `a_use_with_an_unknown_first_name_stays_open` |
@@ -933,15 +933,20 @@ These forms are outside the claim, and a rule can give PASS:
   Example: `cli` calls `go!()`, and the body of `go` in `util` writes `crate::http::send()`. A rule that forbids
   `util -> http` gives FAIL. A rule that forbids `cli -> http` can give PASS.
 - The code that an external macro, attribute or derive writes, or a procedural macro of the workspace.
-- A call that gives a part of a path to a workspace macro. PASS is possible although the expansion breaks the rule.
-  Example: the body of `go` in `util` writes `crate::$name::send()`, and `cli` calls `go!(http)`. A rule that forbids
-  `cli -> http` can give PASS. The same applies to `go!(http::send)` with `crate::$a::$b()`, and to `go!(http::send())`
-  with `crate::$($t)*`. A full path in the call, as `go!(crate::http::send)`, gives FAIL.
+- A macro with a parameter in a path, called by another name: `use go as g; g!(http)`. The module of the call can give
+  PASS. No real place known.
+- The name of such a macro as an argument: `each!(go)`, and the body of `each` writes `$m!(http)`. The module of the
+  call can give PASS. No real place known.
+- A `#[cfg(windows)]` in the body of such a macro. With a build on Linux, the call counts as read, and the path under
+  the condition can give PASS. No real place known.
 - A module that a workspace macro re-exports. PASS is possible although the expansion breaks the rule. Example: the body
   of `fill` writes `pub use crate::$name;`, and `y` calls `fill!(http)`. A use in `cli` through `y`, as
   `crate::y::http::send()` or `use crate::y::*; http::send()`, is an edge to `y` at most.
 
-A path that a macro body does not finish, as `crate::$name::f()`, keeps the module of the macro at UNKNOWN.
+The scan cannot read a path with a parameter in the body of a workspace macro, as `crate::$name::f()` or `$name::Error`.
+The module of the macro and the module of each call are UNKNOWN. Real places: zip 9.10.1 `src/datetime.rs:154` and
+rkyv 0.8.18 `src/impls/ext/hashbrown.rs:447`. A call that the compiler expanded in the build is read, and rustc gives
+the path. A call that the build does not cover, as a call under `#[cfg(windows)]` in a Linux build, stays UNKNOWN.
 
 `stringify!(crate::b::f())` drops the path, but the edge stays, so a rule can give a wrong FAIL.
 

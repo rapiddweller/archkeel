@@ -141,8 +141,9 @@ impl Reader<'_, '_> {
             .then_some("The call is in a nested callable or item");
         for site in &body.sites {
             let self_method = inherent.and_then(|(ty, source, kind, item)| {
-                let CallSyntax::Method(Some(arity)) = site.syntax else {
-                    return None;
+                let arity = match site.syntax {
+                    CallSyntax::Method(arity) => arity?,
+                    _ => return None,
                 };
                 let target = same_receiver(item, &site.expression, kind, arity)?;
                 Some(SelfMethod {
@@ -486,7 +487,7 @@ impl<'ast> Visit<'ast> for Body<'_, 'ast> {
     fn visit_macro(&mut self, call: &'ast syn::Macro) {
         let path: Vec<_> = call.path.segments.iter().map(|s| plain(&s.ident)).collect();
         self.site(
-            (call.delimiter.span().join(), None),
+            (call.span(), None),
             format!("{}!", path.join("::")),
             Vec::new(),
             Some("Macro expansion can contain calls that are not read"),

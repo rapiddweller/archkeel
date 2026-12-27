@@ -181,12 +181,10 @@ impl Builder {
             let CallFact::Calls(data) = &mut self.calls[row].data else {
                 continue;
             };
-            let known = data.reason.take().unwrap_or_default();
             let tail = format!("{PRODUCER}: {}", outcome.reason());
-            data.reason = Some(if known.is_empty() {
-                tail
-            } else {
-                format!("{known}; {tail}")
+            data.reason = Some(match data.reason.take() {
+                Some(known) => format!("{known}; {tail}"),
+                None => tail,
             });
         }
         candidates
@@ -206,10 +204,7 @@ impl Builder {
         let mut expected = 0;
         let mut index = BTreeMap::new();
         for (row, record) in self.calls.iter().enumerate() {
-            let CallFact::Calls(data) = &record.data else {
-                continue;
-            };
-            if data.compiler_target.is_some() {
+            if record.payload().data().compiler_target.is_some() {
                 continue;
             }
             expected += 1;

@@ -104,6 +104,7 @@ pub(crate) fn collect_with(
         builder_ref.module(&workspace, &modules_index, module);
     }
     let definitions = builder_ref.symbols(&modules_index, &walked.modules);
+    builder_ref.unread_macros(&walked.modules);
     if request.resolver.code_index {
         builder_ref.code_index_calls(&workspace, &walked.modules);
         builder_ref.analyzer_navigation(
@@ -113,6 +114,8 @@ pub(crate) fn collect_with(
             std::mem::take(&mut walked.navigation_files),
             &mut source,
         );
+    } else {
+        builder_ref.calls(&workspace, &walked.modules);
     }
     let (mut written_sites, mut platform) = builder_ref.written_sites(
         &modules_index,
@@ -131,9 +134,6 @@ pub(crate) fn collect_with(
     record_walk_problems(&walked, &platform.excluded, &modules, builder_ref);
     builder_ref.macro_publications(&walked.modules);
     builder_ref.check_extracted(&walked.modules);
-    if !request.resolver.code_index {
-        builder_ref.calls(&workspace, &walked.modules);
-    }
     let taken: BTreeSet<&str> = modules.values().copied().collect();
     builder_ref.declare_dependencies(&workspace, &request.scope.namespace, &taken, &mut source);
     let (selected, excluded) = selected_sources(&files, &walked, &mut builder);

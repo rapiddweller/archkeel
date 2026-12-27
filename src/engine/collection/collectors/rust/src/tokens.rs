@@ -31,6 +31,13 @@ pub(crate) struct Chain {
     pub metavariable: bool,
 }
 
+impl Chain {
+    /// A parameter of the macro is a part of the path. `$crate` is no parameter.
+    pub(crate) fn has_parameter(&self) -> bool {
+        self.metavariable && self.names.first().is_none_or(|name| name != "crate")
+    }
+}
+
 /// The nesting of groups that the scan follows. A deeper stream is cut off: its inner paths are
 /// not read, so the caller reports the cut as a concern.
 pub(crate) const MAX_DEPTH: usize = 64;
@@ -65,17 +72,6 @@ pub(crate) fn words(stream: TokenStream, depth: usize, found: &mut BTreeSet<Stri
     }
 }
 
-/// Whether a macro body leaves a part of a path to its caller, as in `crate::$name::f()`.
-pub(crate) fn unfinished_path(stream: TokenStream, depth: usize) -> bool {
-    let tokens: Vec<_> = stream.into_iter().collect();
-    tokens.windows(3).any(|part| {
-        matches!(part, [a, b, c] if is_punct(a, ':') && is_punct(b, ':') && is_punct(c, '$'))
-    }) || (depth <= MAX_DEPTH
-        && tokens.into_iter().any(|token| {
-            matches!(token, TokenTree::Group(group) if unfinished_path(group.stream(), depth + 1))
-        }))
-}
-
 pub(crate) fn is_punct(token: &TokenTree, ch: char) -> bool {
     matches!(token, TokenTree::Punct(punct) if punct.as_char() == ch)
 }
@@ -107,6 +103,13 @@ fn collect(stream: TokenStream, depth: usize, attribute: bool, found: &mut Vec<C
                 }
             }
             TokenTree::Punct(punct) if punct.as_char() == ':' => colons = before.saturating_add(1),
+            // `crate::$name`: the call gives the rest of the path.
+            TokenTree::Punct(punct) if before >= 2 && punct.as_char() == '$' => found.push(Chain {
+                names: Vec::new(),
+                span: punct.span(),
+                absolute: false,
+                metavariable: true,
+            }),
             TokenTree::Ident(first) if attribute && skips_group(&first, tokens.peek()) => {
                 tokens.next();
             }
@@ -156,9 +159,7 @@ pub(crate) fn written_calls(stream: TokenStream, depth: usize, found: &mut Vec<T
                 }
                 let syntax = match (method == 1, called(&tokens)) {
                     (true, Some(Called::Function)) => CallSyntax::Method(None),
-                    (_, Some(Called::Macro)) if names.len() == 1 => {
-                        CallSyntax::Macro(names.last().cloned())
-                    }
+                    (_, Some(Called::Macro)) => CallSyntax::Macro(names.last().cloned()),
                     (false, Some(Called::Function)) if names.len() > 1 => CallSyntax::Function,
                     _ => continue,
                 };

@@ -13,13 +13,13 @@ use super::attributes::{attribute_strings, concern};
 use super::state::{MacroCall, MacroDef, Walker};
 use crate::definitions::Holder;
 use crate::plant;
-use crate::tokens::{chains, is_punct, plain, unfinished_path, words, Chain};
+use crate::tokens::{chains, is_punct, plain, words, Chain};
 
 const ITEMS: [&str; 8] = [
     "const", "enum", "fn", "mod", "static", "struct", "trait", "type",
 ];
 
-const UNREAD_INCLUDE: &str = "The macro include! adds code that the scan does not read";
+pub(crate) const UNREAD_INCLUDE: &str = "The macro include! adds code that the scan does not read";
 
 /// The transcriber of each arm: the group after `=>`.
 fn bodies(tokens: &[TokenTree]) -> impl Iterator<Item = &Group> {
@@ -36,30 +36,15 @@ pub(super) fn macro_rules(walker: &mut Walker<'_>, node: &ItemMacro) {
     let body: TokenStream = bodies(&tokens).cloned().map(TokenTree::Group).collect();
     let mut names = BTreeSet::new();
     words(body.clone(), 0, &mut names);
-    written_include(walker, &names, ident.span());
     walker.out.macro_defs.push(MacroDef {
         name: plain(ident),
-        opens_path: chains(body.clone()).is_some_and(|found| found.iter().any(starts_open)),
+        site: walker.site(ident.span()),
+        unread_path: chains(body.clone())
+            .is_none_or(|found| found.iter().any(Chain::has_parameter)),
         words: names,
     });
-    if unfinished_path(body.clone(), 0) {
-        let site = walker.site(ident.span());
-        walker.out.unfinished_paths.push((plain(ident), site));
-    }
     attribute_strings(walker, body.clone(), ident.span());
     written_paths(walker, body, ident.span());
-}
-
-/// `include!` in macro tokens opens a file that the scan does not read.
-fn written_include(walker: &mut Walker<'_>, names: &BTreeSet<String>, span: Span) {
-    if names.contains("include") {
-        concern(walker, UNREAD_INCLUDE.to_owned(), span);
-    }
-}
-
-/// A parameter of the macro starts the path. `$crate` is no parameter.
-fn starts_open(chain: &Chain) -> bool {
-    chain.metavariable && chain.names.first().is_some_and(|name| name != "crate")
 }
 
 /// The paths as written in macro tokens. A path that a metavariable starts has no written start;
@@ -69,7 +54,7 @@ fn written_paths(walker: &mut Walker<'_>, tokens: TokenStream, span: Span) {
         let reason = "A macro has tokens nested too deep to read".to_owned();
         return concern(walker, reason, span);
     };
-    found.retain(|chain| !starts_open(chain));
+    found.retain(|chain| !chain.has_parameter());
     walker.refer_written(found);
 }
 
@@ -87,7 +72,6 @@ pub(super) fn macro_call(walker: &mut Walker<'_>, node: &Macro) {
     }
     let mut names = BTreeSet::new();
     words(node.tokens.clone(), 0, &mut names);
-    written_include(walker, &names, span);
     // The name search of the code index shows where an item that it does not list is written.
     if walker.scope.code_index && ITEMS.iter().any(|word| names.contains(*word)) {
         let reason = "A macro call writes an item that the scan does not list".to_owned();
@@ -99,7 +83,7 @@ pub(super) fn macro_call(walker: &mut Walker<'_>, node: &Macro) {
             name: plain(&last.ident),
             site,
             scope: walker.inline.clone(),
-            words: names,
+            writes_pub: names.contains("pub"),
         });
     }
     if !plant::lose("call") {

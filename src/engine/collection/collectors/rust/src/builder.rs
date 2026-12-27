@@ -163,6 +163,11 @@ impl Builder {
         self.gaps.entry(id).or_insert(record);
     }
 
+    pub(crate) fn import_gap(&mut self, reason: &str, evidence: &str, module: &str) {
+        self.gap(reason, Some(evidence), module);
+        self.ended += 1;
+    }
+
     pub(crate) fn edges_gap(&mut self, at: (&str, &str), sources: &[&str], note: Option<&str>) {
         let (reason, module) = at;
         let mut data = GapData::at(reason, module);
@@ -203,12 +208,8 @@ impl Builder {
     }
 
     pub(crate) fn cite_span(&mut self, rel: &str, site: &Site) -> EvidenceId {
-        let mut evidence = Evidence::at(rel, site.line, site.end_line, site.column, &site.excerpt);
-        let id = span_id(&evidence);
-        evidence.id = EvidenceId::new(&id);
-        let evidence_id = evidence.id.clone();
-        self.evidence.insert(id, evidence);
-        evidence_id
+        let evidence = Evidence::at(rel, site.line, site.end_line, site.column, &site.excerpt);
+        self.cite_as(EvidenceId::new(span_id(&evidence)), evidence)
     }
 
     pub(crate) fn cite_call_span(
@@ -218,12 +219,17 @@ impl Builder {
         call: &FactId,
         target: (&FactId, &ModuleName, CallOperation),
     ) -> EvidenceId {
-        let mut evidence = Evidence::at(rel, site.line, site.end_line, site.column, &site.excerpt);
-        let id = call_span_id(&evidence, call, target);
-        evidence.id = EvidenceId::new(&id);
-        let evidence_id = evidence.id.clone();
-        self.evidence.insert(id, evidence);
-        evidence_id
+        let evidence = Evidence::at(rel, site.line, site.end_line, site.column, &site.excerpt);
+        self.cite_as(
+            EvidenceId::new(call_span_id(&evidence, call, target)),
+            evidence,
+        )
+    }
+
+    fn cite_as(&mut self, id: EvidenceId, mut evidence: Evidence) -> EvidenceId {
+        evidence.id = id.clone();
+        self.evidence.insert(id.as_str().to_owned(), evidence);
+        id
     }
 
     pub(crate) fn problem(&mut self, problem: &Problem, modules: &BTreeMap<&str, &str>) {

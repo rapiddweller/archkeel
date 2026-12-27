@@ -101,8 +101,6 @@ pub(crate) struct Scan {
     /// The inline modules of the file, each as the names from the file down.
     pub inlines: Vec<Vec<String>>,
     pub macro_defs: Vec<MacroDef>,
-    /// Each `macro_rules!` whose body leaves a part of a path to its caller.
-    pub unfinished_paths: Vec<(String, Site)>,
     pub macro_calls: usize,
     pub module_calls: Vec<MacroCall>,
     /// The items, the members of the inherent `impl` blocks and the members of the traits.
@@ -160,8 +158,9 @@ impl Scan {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct MacroDef {
     pub name: String,
-    /// The body starts a path with a parameter, as in `$name::Error`.
-    pub opens_path: bool,
+    pub site: Site,
+    /// The body writes a path with a parameter in it, as `$name::Error` or `crate::$name`.
+    pub unread_path: bool,
     pub words: BTreeSet<String>,
 }
 
@@ -171,8 +170,8 @@ pub(crate) struct MacroCall {
     pub name: String,
     pub site: Site,
     pub scope: Vec<String>,
-    /// Each identifier of the call tokens.
-    pub words: BTreeSet<String>,
+    /// The call tokens hold `pub`.
+    pub writes_pub: bool,
 }
 
 pub(super) struct Walker<'a> {

@@ -91,14 +91,8 @@ impl Builder {
                 },
             );
             if let Some(first) = result.configurations.first_mut() {
-                first.sites.push(archkeel_facts::door::Site {
-                    source: owner.module.clone(),
-                    target_kind: None,
-                    other_crate: false,
-                    evidence,
-                    identity: None,
-                    used: Use::Unresolved(UnresolvedCause::OutsideConfiguration),
-                });
+                let cause = UnresolvedCause::OutsideConfiguration;
+                first.sites.push(open_site(owner, evidence, cause));
                 first.sites.sort_unstable();
             }
         }
@@ -126,16 +120,25 @@ impl Builder {
                     excerpt: String::new(),
                 },
             );
-            first.sites.push(archkeel_facts::door::Site {
-                source: owner.module.clone(),
-                target_kind: None,
-                other_crate: false,
-                evidence,
-                identity: None,
-                used: Use::Unresolved(UnresolvedCause::OutsideModuleTree),
-            });
+            let cause = UnresolvedCause::OutsideModuleTree;
+            first.sites.push(open_site(owner, evidence, cause));
             first.sites.sort_unstable();
         }
+    }
+}
+
+fn open_site(
+    owner: &Module,
+    evidence: String,
+    cause: UnresolvedCause,
+) -> archkeel_facts::door::Site {
+    archkeel_facts::door::Site {
+        source: owner.module.clone(),
+        target_kind: None,
+        other_crate: false,
+        evidence,
+        identity: None,
+        used: Use::Unresolved(cause),
     }
 }
 

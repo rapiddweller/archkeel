@@ -125,6 +125,31 @@ def test_built_host_platform_module_keeps_its_edges(
 
 
 @needs_rustc_dev
+@pytest.mark.parametrize(("path", "argument"), [("$name", "base_crate"), ("crate::$name", "part")])
+@pytest.mark.parametrize(
+    ("condition", "expected"), [('#[cfg(target_os = "none")]', "UNKNOWN"), ("", "PASS")]
+)
+def test_only_a_macro_call_that_the_compiler_expanded_is_read(
+    path: str,
+    argument: str,
+    condition: str,
+    expected: str,
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch,
+) -> None:
+    source = (
+        f"macro_rules! go {{ ($name:ident) => {{ pub fn go() {{ {path}::make(); }} }}; }}\n"
+        f"pub mod part {{ pub fn make() {{}} }}\n{condition}\ngo!({argument});\n"
+    )
+    frame = _frame(tmp_path, release_core, monkeypatch, source)
+    reasons = {gap["reason"] for gap in frame["collection_gaps"]}
+    unread = {"The macro go writes a path that the scan cannot read"}
+    assert reasons == (unread if condition else set())
+    assert frame["rules"]["REQUIRES"][1] == expected
+
+
+@needs_rustc_dev
 def test_an_unbuilt_platform_item_is_listed_and_holds_no_rule(
     tmp_path: Path, release_core: Path, monkeypatch
 ) -> None:

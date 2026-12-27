@@ -26,6 +26,10 @@ pub(crate) struct Function<'a> {
 }
 
 impl Function<'_> {
+    pub(crate) fn id(&self) -> FactId {
+        FactId::new(id(&self.module.module, &self.name, self.definition))
+    }
+
     /// A production build does not have this function. Another item can have its name there.
     fn test_build_only(&self) -> bool {
         self.module.test_build || self.definition.test_build
@@ -224,38 +228,24 @@ impl Builder {
 
 fn functions_in<'m, 'a>(
     module: &'m Module,
-    unique: &'a std::collections::BTreeSet<&str>,
+    unique: &'a BTreeSet<&str>,
 ) -> impl Iterator<Item = ((usize, String, String), Function<'m>)> + 'a
 where
     'm: 'a,
 {
-    module
-        .scan
-        .definitions
-        .iter()
-        .filter_map(move |definition| {
-            if definition.form != Form::Function
-                || definition.owner != Owner::Module
-                || !module
-                    .scan
-                    .has_function(&definition.scope, &definition.name)
-            {
-                return None;
-            }
-            let name = item_name(&module.module, definition);
-            unique
-                .contains(id(&module.module, &name, definition).as_str())
-                .then(|| {
-                    (
-                        key(module, name.clone()),
-                        Function {
-                            module,
-                            definition,
-                            name,
-                        },
-                    )
-                })
+    let functions = module.scan.definitions.iter().filter(|def| {
+        def.form == Form::Function
+            && def.owner == Owner::Module
+            && module.scan.has_function(&def.scope, &def.name)
+    });
+    functions
+        .map(|definition| Function {
+            module,
+            definition,
+            name: item_name(&module.module, definition),
         })
+        .filter(|function| unique.contains(function.id().as_str()))
+        .map(|function| (key(module, function.name.clone()), function))
 }
 
 fn key(module: &Module, name: String) -> (usize, String, String) {

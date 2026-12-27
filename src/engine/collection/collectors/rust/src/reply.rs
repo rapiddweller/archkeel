@@ -188,7 +188,7 @@ impl Builder {
         let Self {
             evidence,
             mut files,
-            calls,
+            mut calls,
             mut imports,
             mut symbols,
             targets,
@@ -198,6 +198,7 @@ impl Builder {
             ..
         } = self;
         files.sort_by(|a, b| a.rel_path.cmp(&b.rel_path));
+        calls.sort_by(|a, b| a.fact_id().cmp(b.fact_id()));
         imports.sort_by(|a, b| a.fact_id().cmp(b.fact_id()));
         symbols.sort_by(|a, b| a.fact_id().cmp(b.fact_id()));
         let head = Head {

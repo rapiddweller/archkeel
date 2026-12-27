@@ -17,6 +17,8 @@ pub(crate) struct Facts {
     pub(crate) written: Written,
     pub(crate) compiler_calls: Vec<CompilerCall>,
     pub(crate) analysis_written: Option<Written>,
+    /// The file, line and column of each macro call that the compiler expanded and read.
+    pub(crate) read_macros: BTreeSet<(String, i64, i64)>,
     pub(crate) configuration: Config,
 }
 
@@ -77,7 +79,17 @@ impl Facts {
                 let receipt = serde_json::from_value(record.clone()).ok()?;
                 self.written.signature_types.push(receipt);
             }
-            "indirect_inventory" | "indirect_call" | "macro_call" | "test_registration" => {}
+            "macro_call" => {
+                let number = |key| record.get(key).and_then(Value::as_i64);
+                let file = names.get(usize::try_from(number("file")?).ok()?)?.clone();
+                let place = (file, number("line")?, number("col")?);
+                // A `cfg` removed the first. The compiler did not read each node of the second.
+                let open = |found: &Value| found == "not_built" || found == "unread";
+                if !record.get("found")?.as_array()?.iter().any(open) {
+                    self.read_macros.insert(place);
+                }
+            }
+            "indirect_inventory" | "indirect_call" | "test_registration" => {}
             "end" if last => {}
             _ => self.written.unrecognized_record = true,
         }
