@@ -129,18 +129,19 @@ pub(crate) fn declared(facts: &Facts) -> HashMap<String, HashMap<String, Visibil
         .flatten()
     {
         let (module, name, top, visibility, _) = fields(record.payload());
-        if top {
-            names
-                .entry(module.to_owned())
-                .or_insert_with(HashMap::new)
-                .entry(name.to_owned())
-                .and_modify(|previous| {
-                    if *previous != visibility {
-                        *previous = VisibilityKind::Unknown;
-                    }
-                })
-                .or_insert(visibility);
+        if !top {
+            continue;
         }
+        names
+            .entry(module.to_owned())
+            .or_insert_with(HashMap::new)
+            .entry(name.to_owned())
+            .and_modify(|previous| {
+                if *previous != visibility {
+                    *previous = VisibilityKind::Unknown;
+                }
+            })
+            .or_insert(visibility);
     }
     names
 }
