@@ -284,7 +284,7 @@ def test_the_first_class_in_the_base_order_owns_the_member(
     assert [row.split()[0] for row in held] == ([f"{VIEW}:3"] if expected == "UNKNOWN" else [])
 
 
-NOT_LISTED = pytest.mark.xfail(strict=True, reason="a library base can have the member")
+NOT_LISTED = pytest.mark.xfail(strict=True, reason="#3248: a library base can have the member")
 
 
 @MODES
