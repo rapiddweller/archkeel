@@ -1136,6 +1136,129 @@
       ],
       "decided_by": "agent",
       "include_type_checking": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "TARGET-RUNNER-NO-LANGUAGE",
+      "rationale": "Target of step S2: a language is a checked text id, so no closed list of languages is necessary here.",
+      "provenance": [
+        "https://github.com/rapiddweller/archkeel/issues/3242"
+      ],
+      "decided_by": "architect",
+      "source": "native.archkeel_runner",
+      "target": "native",
+      "include_type_checking": true,
+      "target_symbol": "Language",
+      "source_symbol_only": true,
+      "effect": "warn"
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "TARGET-RUNNER-NO-PROFILE",
+      "rationale": "Target of step S2: a language is a checked text id, so no closed list of languages is necessary here.",
+      "provenance": [
+        "https://github.com/rapiddweller/archkeel/issues/3242"
+      ],
+      "decided_by": "architect",
+      "source": "native.archkeel_runner",
+      "target": "native",
+      "include_type_checking": true,
+      "target_symbol": "Profile",
+      "source_symbol_only": true,
+      "effect": "warn"
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "TARGET-CONTRACT-NO-LANGUAGE",
+      "rationale": "Target of step S2: a language is a checked text id, so no closed list of languages is necessary here.",
+      "provenance": [
+        "https://github.com/rapiddweller/archkeel/issues/3242"
+      ],
+      "decided_by": "architect",
+      "source": "native.archkeel_contract",
+      "target": "native",
+      "include_type_checking": true,
+      "target_symbol": "Language",
+      "source_symbol_only": true,
+      "effect": "warn"
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "TARGET-RUNNER-NO-DART",
+      "rationale": "Target of step S3: only the registration uses a collector. The layer order replaces this rule in S3.",
+      "provenance": [
+        "https://github.com/rapiddweller/archkeel/issues/3242"
+      ],
+      "decided_by": "architect",
+      "source": "native.archkeel_runner",
+      "target": "native.archkeel_dart_collector",
+      "include_type_checking": true,
+      "effect": "warn"
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "TARGET-RUNNER-NO-JAVA",
+      "rationale": "Target of step S3: only the registration uses a collector. The layer order replaces this rule in S3.",
+      "provenance": [
+        "https://github.com/rapiddweller/archkeel/issues/3242"
+      ],
+      "decided_by": "architect",
+      "source": "native.archkeel_runner",
+      "target": "native.archkeel_java_collector",
+      "include_type_checking": true,
+      "effect": "warn"
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "TARGET-RUNNER-NO-KOTLIN",
+      "rationale": "Target of step S3: only the registration uses a collector. The layer order replaces this rule in S3.",
+      "provenance": [
+        "https://github.com/rapiddweller/archkeel/issues/3242"
+      ],
+      "decided_by": "architect",
+      "source": "native.archkeel_runner",
+      "target": "native.archkeel_kotlin_collector",
+      "include_type_checking": true,
+      "effect": "warn"
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "TARGET-RUNNER-NO-PYTHON",
+      "rationale": "Target of step S3: only the registration uses a collector. The layer order replaces this rule in S3.",
+      "provenance": [
+        "https://github.com/rapiddweller/archkeel/issues/3242"
+      ],
+      "decided_by": "architect",
+      "source": "native.archkeel_runner",
+      "target": "native.archkeel_python_collector",
+      "include_type_checking": true,
+      "effect": "warn"
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "TARGET-RUNNER-NO-RUST",
+      "rationale": "Target of step S3: only the registration uses a collector. The layer order replaces this rule in S3.",
+      "provenance": [
+        "https://github.com/rapiddweller/archkeel/issues/3242"
+      ],
+      "decided_by": "architect",
+      "source": "native.archkeel_runner",
+      "target": "native.archkeel_rust_collector",
+      "include_type_checking": true,
+      "effect": "warn"
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "TARGET-RUNNER-NO-TYPESCRIPT",
+      "rationale": "Target of step S3: only the registration uses a collector. The layer order replaces this rule in S3.",
+      "provenance": [
+        "https://github.com/rapiddweller/archkeel/issues/3242"
+      ],
+      "decided_by": "architect",
+      "source": "native.archkeel_runner",
+      "target": "native.archkeel_typescript_collector",
+      "include_type_checking": true,
+      "effect": "warn"
     }
   ]
 }
