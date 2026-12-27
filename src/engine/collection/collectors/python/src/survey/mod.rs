@@ -363,6 +363,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     if prepared.verification {
         links.verify(&mut symbols.sites);
     }
+    symbols.sites.list_functions(&mut files, &symbols.records);
     // Model refuses a count below the resolved calls, so the count reads the final links.
     // The Code index does not change the count.
     let no_code = declared::found::CodeBodies::default();

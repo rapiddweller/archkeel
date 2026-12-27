@@ -150,6 +150,7 @@ fn file(module: &str, package: &str, path: &str) -> FileFact {
         all_literal: false,
         compatibility_logic_free: false,
         stable_bindings: Vec::new(),
+        unrecorded_functions: Vec::new(),
         blank: false,
         physical_lines: None,
         class_inventory_empty: None,

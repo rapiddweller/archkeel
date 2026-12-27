@@ -213,11 +213,7 @@ impl Symbols {
                 SymbolFact::Class(data) => {
                     let inventories = crate::symbol_inventory::Inventory::all(data);
                     self.inventories.insert(entity.id.clone(), inventories);
-                    let mut members = attributes(record, data, &entity);
-                    let found = evidence(&record.evidence_ids);
-                    let listed = crate::symbol_inventory::unrecorded(data);
-                    members.extend(listed.map(|row| entity.listed(row, found.clone())));
-                    members
+                    attributes(record, data, &entity)
                 }
                 _ => Vec::new(),
             };

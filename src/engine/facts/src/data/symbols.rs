@@ -123,8 +123,6 @@ facts_data! {
         [read skip] typed_dict_header_static: Option<bool>,
         /// The attributes and properties that a type checker lists for the class, without a record here.
         [read skip] unrecorded_attributes: Option<Vec<String>>,
-        /// The methods that a type checker lists for the class, without a record here.
-        [read skip] unrecorded_methods: Option<Vec<String>>,
         /// The visibility of the symbol.
         [read skip] visibility: Option<Visibility>,
         /// How the visibility is written and why it holds.
@@ -373,7 +371,6 @@ impl ClassData {
             symbol_category: SymbolCategory::Class,
             typed_dict_header_static: None,
             unrecorded_attributes: None,
-            unrecorded_methods: None,
             visibility: None,
             visibility_detail: header.visibility,
         }

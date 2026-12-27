@@ -292,6 +292,10 @@ pub struct FileFact {
     pub compatibility_logic_free: bool,
     /// The names that one plain statement binds and nothing rebinds.
     pub stable_bindings: Vec<String>,
+    /// The functions and methods that the module writes and that have no record. Each name follows
+    /// the names of the classes around it. A name proves no binding and grants no call.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unrecorded_functions: Vec<String>,
     /// True when the file has no code.
     pub blank: bool,
     /// Physical lines in the captured UTF-8 input, independent of any file size rule.

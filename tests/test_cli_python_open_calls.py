@@ -146,3 +146,28 @@ def test_an_import_names_only_the_item_of_its_module(
     status, why = _forbid(release_core, project(tmp_path, files))
     assert status == expected, why
     assert ("client/__init__.py:6: written call join" in why) == (expected == "UNKNOWN")
+
+
+@pytest.mark.parametrize(
+    ("service", "expected"),
+    [
+        ("class Service:\n    def save(self): pass\n", "UNKNOWN"),
+        ("class Service:\n    @final\n    def save(self): pass\n", "UNKNOWN"),
+        ("class Service:\n    @other\n    def save(self): pass\n", "UNKNOWN"),
+        ("class Service:\n    if x:\n        def save(self): pass\n", "UNKNOWN"),
+        ("@other\ndef save(): pass\n", "UNKNOWN"),
+        ("@overload\ndef save(): ...\ndef save(): pass\n", "UNKNOWN"),
+        ("def make():\n    class Local:\n        def save(self): pass\n", "UNKNOWN"),
+        # No call of `save` can reach these.
+        ("def make():\n    def save(): pass\n", "PASS"),
+        ("class Service:\n    @property\n    def save(self): return 1\n", "PASS"),
+        ("class Service:\n    def load(self): pass\n", "PASS"),
+        ("save = 1\n", "PASS"),
+    ],
+)
+def test_an_open_call_can_reach_each_written_function(
+    release_core: Path, tmp_path: Path, service: str, expected: str
+) -> None:
+    client = "def run(repo):\n    repo.save()\n"
+    files = {**BASE, "src/app/service.py": service, "src/app/client.py": client}
+    assert _forbid(release_core, project(tmp_path, files))[0] == expected

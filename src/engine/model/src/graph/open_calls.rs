@@ -51,6 +51,18 @@ impl OpenCalls {
                 .or_default()
                 .insert(name.clone());
         }
+        for file in &facts.files {
+            if file.unrecorded_functions.is_empty() {
+                continue;
+            }
+            let names = found.declarations.entry(file.module.as_str().to_owned());
+            let written = file.unrecorded_functions.iter();
+            let last = written.map(|name| {
+                name.rsplit_once('.')
+                    .map_or(name.as_str(), |(_, last)| last)
+            });
+            names.or_default().extend(last.map(str::to_owned));
+        }
         found
     }
 

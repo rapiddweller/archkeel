@@ -40,6 +40,10 @@ pub(super) fn collect(
         let row = written_site(reader, identity, call, (expression, data));
         sites.record_call(&module.rel, call, row, false);
     }
+    let functions = uses.functions.into_iter();
+    sites
+        .functions
+        .insert(module.name.clone(), functions.collect());
     let read: HashSet<_> = sites.attribute_ranges().collect();
     for attr in uses.attributes {
         if read.contains(&attr.attr.range()) {

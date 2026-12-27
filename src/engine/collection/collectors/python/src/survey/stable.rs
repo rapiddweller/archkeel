@@ -42,6 +42,7 @@ pub(super) fn file_fact(
         all_literal: binders.all_literal,
         compatibility_logic_free: binders.logic_free,
         stable_bindings,
+        unrecorded_functions: Vec::new(),
         blank: module.tree.body.is_empty(),
         physical_lines: None,
         class_inventory_empty: None,

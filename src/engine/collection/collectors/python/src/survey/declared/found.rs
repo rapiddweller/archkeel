@@ -7,7 +7,7 @@
 use std::collections::{HashMap, HashSet};
 
 use archkeel_facts::data::{CallData, ReferenceData};
-use archkeel_facts::envelope::{DirectCall, ProcessLaunch};
+use archkeel_facts::envelope::{DirectCall, FileFact, ProcessLaunch};
 use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::vocab::Area;
 use archkeel_facts::{FactData, Record, SymbolFact};
@@ -93,6 +93,8 @@ pub(in crate::survey) struct Sites {
     /// The members outside the project that written imports name, by call.
     pub outside: HashMap<FactId, String>,
     pub direct: Vec<DirectCall>,
+    /// The written functions of each module, also those without a record.
+    pub(super) functions: HashMap<String, Vec<String>>,
     pub launches: Vec<ProcessLaunch>,
 }
 
@@ -172,7 +174,39 @@ impl Sites {
         self.references.extend(more.references);
         self.outside.extend(more.outside);
         self.direct.extend(more.direct);
+        self.functions.extend(more.functions);
         self.launches.extend(more.launches);
+    }
+
+    /// State in each file the functions that have no record of a function, a method or a property.
+    pub(in crate::survey) fn list_functions(
+        &mut self,
+        files: &mut [FileFact],
+        records: &[Record<SymbolFact>],
+    ) {
+        let mut recorded = HashSet::new();
+        for record in records {
+            match record.payload() {
+                SymbolFact::Function(row) | SymbolFact::Method(row) => {
+                    recorded.insert(row.qualified_name.clone());
+                }
+                SymbolFact::Class(row) => {
+                    let fields = row.attribute_declarations.iter();
+                    recorded.extend(fields.map(|f| format!("{}.{}", row.qualified_name, f.name)));
+                }
+                _ => {}
+            }
+        }
+        for file in files {
+            let mut names = self
+                .functions
+                .remove(file.module.as_str())
+                .unwrap_or_default();
+            names.retain(|name| !recorded.contains(&format!("{}.{name}", file.module.as_str())));
+            names.sort_unstable();
+            names.dedup();
+            file.unrecorded_functions = names;
+        }
     }
 
     /// The calls, each with its file.

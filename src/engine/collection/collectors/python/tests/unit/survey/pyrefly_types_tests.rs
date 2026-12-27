@@ -16,7 +16,7 @@ fn failure(files: &[(&str, &str)]) -> Option<String> {
         Path::new(&root),
         Path::new("/sources"),
         &[],
-        &HashSet::new(),
+        (&HashSet::new(), &HashSet::new()),
     )
     .err()
 }

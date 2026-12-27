@@ -225,3 +225,113 @@ def test_classes_with_one_and_the_same_member_are_one_access(
     more = {"src/app/store/vault.py": SIBLINGS}
     found = requires(release_core, tmp_path, static, read, more=more, **options)
     assert found == (("PASS", [], []) if granted else ("FAIL", [(CODE, f"{VIEW}:3")], []))
+
+
+MIXED = """\
+import plugin
+from collections.abc import Mapping
+from typing import Generic, TypeVar
+
+T = TypeVar("T")
+class Vault:
+    def get(self, key, default=None): return default
+class Mixed({}): pass
+class Below(Mixed): pass
+"""
+GET = {
+    "provides": [
+        {
+            "id": "api",
+            "operations": [
+                {"name": "get", "binding": "app.store.vault.Vault:get", "lifecycle": "planned"}
+            ],
+        }
+    ]
+}
+
+
+@MODES
+@pytest.mark.parametrize("name", ["Mixed", "Below"])
+@pytest.mark.parametrize(
+    ("bases", "expected"),
+    [
+        ("Vault", "FAIL"),
+        ("Vault, dict", "FAIL"),
+        # `dict` declares `get`, and Python finds it first.
+        ("dict, Vault", "PASS"),
+        ("Mapping[str, int], Vault", "PASS"),
+        # The report shows that these classes have no `get`.
+        ("Exception, Vault", "FAIL"),
+        ("Generic[T], Vault", "FAIL"),
+        # The package is not installed, so nobody knows if its class has `get`.
+        ("plugin.Thing, Vault", "UNKNOWN"),
+        ("Vault, plugin.Thing", "FAIL"),
+    ],
+)
+def test_the_first_class_in_the_base_order_owns_the_member(
+    release_core: Path, tmp_path: Path, bases: str, expected: str, name: str, static: bool
+) -> None:
+    read = f"from app.store.vault import {name}\ndef show(v: {name}):\n    return v.get('k')\n"
+    more = {"src/app/store/vault.py": MIXED.format(bases)}
+    verdict, denied, held = requires(release_core, tmp_path, static, read, store=GET, more=more)
+    assert verdict == expected, held
+    member = ("app.store.vault:planned:Vault.get", f"{VIEW}:3")
+    assert denied == ([member] if expected == "FAIL" else [])
+    assert [row.split()[0] for row in held] == ([f"{VIEW}:3"] if expected == "UNKNOWN" else [])
+
+
+@MODES
+@pytest.mark.parametrize(
+    ("bases", "read", "expected"),
+    [
+        ("dict", "v.missing", "UNKNOWN"),
+        ("Vault, dict", "v.missing", "UNKNOWN"),
+        ("dict", "v.keys()", "PASS"),
+        ("Exception", "v.args", "PASS"),
+        ("dict", "Mixed.__name__", "PASS"),
+    ],
+)
+def test_a_member_that_no_class_of_the_base_order_has(
+    release_core: Path, tmp_path: Path, bases: str, read: str, expected: str, static: bool
+) -> None:
+    text = f"from app.store.vault import Mixed\ndef show(v: Mixed):\n    return {read}\n"
+    mixed = {"kind": "opaque", "name": "Mixed", "binding": "app.store.vault:Mixed"}
+    more = {"src/app/store/vault.py": MIXED.format(bases)}
+    found = requires(release_core, tmp_path, static, text, store={"types": [mixed]}, more=more)
+    assert (found[0], found[1]) == (expected, [])
+
+
+OVERLOAD = """\
+from typing import overload
+@overload
+def take(x: int) -> int: ...
+@overload
+def take(x: str) -> str: ...
+def take(x): return x
+def other(): return 1
+"""
+
+
+@MODES
+@pytest.mark.parametrize("granted", [True, False])
+@pytest.mark.parametrize("body", [OVERLOAD, "def take(x): return x\ndef other(): return 1\n"])
+def test_an_overloaded_function_is_one_target(
+    release_core: Path, tmp_path: Path, body: str, granted: bool, static: bool
+) -> None:
+    operations = [
+        {"name": name, "binding": f"app.store.vault:{name}"} for name in ("take", "other")
+    ]
+    store = {**OPAQUE, "provides": [{"id": "api", "operations": operations}]}
+    page = grant("store", "", through=["api.take" if granted else "api.other"])
+    page = {key: value for key, value in page.items() if key != "modules"}
+    verdict, denied, held = requires(
+        release_core,
+        tmp_path,
+        static,
+        "from app.store.vault import take\ndef show():\n    return take(1)\n",
+        store=store,
+        page=page,
+        more={"src/app/store/vault.py": f"{body}class Vault:\n    code = 1\n"},
+    )
+    assert (verdict, held) == ("PASS" if granted else "FAIL", [])
+    assert denied == ([] if granted else [("app.store.vault:take", f"{VIEW}:1")])

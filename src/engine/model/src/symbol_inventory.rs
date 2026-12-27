@@ -5,10 +5,14 @@
 //! The member inventories of a class as the model reads them (AD-747): the entity kinds of each
 //! inventory, whether the collector states it complete, why not, and the ids of its members.
 
+use std::collections::HashMap;
+
 use archkeel_contract::EntityKind;
 use archkeel_facts::data::ClassData;
+use archkeel_facts::envelope::FileFact;
 use archkeel_facts::nested::MemberInventory;
 use archkeel_facts::vocab::{InventoryStatus, MemberKind};
+use archkeel_facts::{Record, SymbolFact};
 
 /// One member inventory of a class.
 #[derive(Clone, Debug)]
@@ -28,10 +32,7 @@ impl Inventory {
     pub(crate) fn all(data: &ClassData) -> Vec<Self> {
         let rows = data.member_inventories.iter();
         rows.map(|record| Self {
-            listed: match record.kind {
-                MemberKind::Attribute => data.unrecorded_attributes.is_some(),
-                MemberKind::Method => data.unrecorded_methods.is_some(),
-            },
+            listed: data.unrecorded_attributes.is_some(),
             ..Self::of(record)
         })
         .collect()
@@ -56,17 +57,42 @@ impl Inventory {
     }
 }
 
-/// The members that only the type checker lists. They are no definitions, but rules can name them.
-pub(crate) fn unrecorded(data: &ClassData) -> impl Iterator<Item = (EntityKind, &str)> {
-    [
-        (EntityKind::Attribute, &data.unrecorded_attributes),
-        (EntityKind::Method, &data.unrecorded_methods),
-    ]
-    .into_iter()
-    .flat_map(|(kind, names)| {
-        names
+/// The members of each class without a record, by the id of the class. They are no definitions, but
+/// rules can name them.
+pub(crate) fn unrecorded<'a>(
+    files: &'a [FileFact],
+    records: &'a [Record<SymbolFact>],
+) -> Vec<(&'a str, EntityKind, &'a str)> {
+    let mut methods: HashMap<String, Vec<&str>> = HashMap::new();
+    for file in files {
+        for (class, name) in file
+            .unrecorded_functions
             .iter()
-            .flatten()
-            .map(move |name| (kind, name.as_str()))
-    })
+            .filter_map(|name| name.rsplit_once('.'))
+        {
+            let class = format!("{}.{class}", file.module.as_str());
+            methods.entry(class).or_default().push(name);
+        }
+    }
+    let mut found = Vec::new();
+    for record in records {
+        let SymbolFact::Class(data) = record.payload() else {
+            continue;
+        };
+        // Without a type report, nobody asks for these members.
+        let Some(attributes) = &data.unrecorded_attributes else {
+            continue;
+        };
+        let id = record.fact_id().as_str();
+        let methods = methods.get(&data.qualified_name).into_iter().flatten();
+        // The report knows which function is a property.
+        let methods = methods.filter(|name| !attributes.iter().any(|row| row == *name));
+        found.extend(
+            attributes
+                .iter()
+                .map(|name| (id, EntityKind::Attribute, name.as_str())),
+        );
+        found.extend(methods.map(|name| (id, EntityKind::Method, *name)));
+    }
+    found
 }

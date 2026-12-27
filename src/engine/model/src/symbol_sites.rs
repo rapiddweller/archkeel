@@ -271,6 +271,7 @@ fn complete(site: &Site<'_>) -> bool {
 /// The resolution of the edge, or `None` when the table refuses the site.
 fn edge(table: &mut Symbols, site: Site<'_>) -> Option<ResolutionKind> {
     let mut targets: Vec<String> = Vec::new();
+    let mut single = true;
     for name in site.names {
         let mut ids = endpoint(table, name);
         if site.kind == RelationshipKind::Calls {
@@ -281,6 +282,13 @@ fn edge(table: &mut Symbols, site: Site<'_>) -> Option<ResolutionKind> {
                 ids.push(referenced(table, name));
             }
         }
+        // Each part of an overloaded function has a binding record. The parts are one target.
+        let binding = |id: &String| {
+            table
+                .get(id)
+                .is_some_and(|row| row.kind == EntityKind::Binding)
+        };
+        single &= ids.len() == 1 || ids.iter().all(binding);
         for id in ids {
             if !targets.contains(&id) {
                 targets.push(id);
@@ -324,7 +332,7 @@ fn edge(table: &mut Symbols, site: Site<'_>) -> Option<ResolutionKind> {
     };
     let several = site.status == Status::Resolved && site.truncated == Some(false);
     table.edges.push(Edge {
-        exhaustive: several && site.count == Some(names) && targets.len() == site.names.len(),
+        exhaustive: several && site.count == Some(names) && single,
         open_member: site.open_member,
         reason: site.reason,
         fact_id: site.fact_id,

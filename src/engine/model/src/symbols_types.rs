@@ -139,10 +139,10 @@ pub struct Edge {
 impl Entity {
     /// A defined entity without metadata.
     /// A member that only the type checker lists for this class. It has no definition.
-    pub(crate) fn listed(&self, (kind, short): (EntityKind, &str), evidence: Vec<String>) -> Self {
+    pub(crate) fn listed(&self, (kind, short): (EntityKind, &str)) -> Self {
         let name = format!("{}.{short}", self.name);
         let id = format!("member:{}:{short}", self.id);
-        let mut member = Self::named(id, kind, &name, evidence);
+        let mut member = Self::named(id, kind, &name, self.evidence.clone());
         member.defined = false;
         member.parent = Some(self.id.clone());
         member

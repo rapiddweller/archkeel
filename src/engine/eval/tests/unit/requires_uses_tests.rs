@@ -560,7 +560,6 @@ fn list_members(reply: &mut Reply, listed: bool) {
     });
     for class in rows.flatten().filter_map(Record::class_mut) {
         class.unrecorded_attributes = listed.then(Vec::new);
-        class.unrecorded_methods = listed.then(Vec::new);
     }
 }
 

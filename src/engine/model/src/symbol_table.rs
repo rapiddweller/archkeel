@@ -34,6 +34,10 @@ pub(crate) fn derive(facts: &Facts, modules: &Table<ModuleId, Module>, sites: bo
         })
         .unwrap_or(&[]);
     table.symbols(records);
+    for (class, kind, name) in crate::symbol_inventory::unrecorded(&facts.files, records) {
+        let member = table.get(class).map(|owner| owner.listed((kind, name)));
+        member.into_iter().for_each(|member| table.push(member));
+    }
     if sites {
         crate::symbol_sites::sites(&mut table, facts, records);
     }

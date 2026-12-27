@@ -41,6 +41,7 @@ impl FileFact {
             all_literal: false,
             compatibility_logic_free: false,
             stable_bindings: Vec::new(),
+            unrecorded_functions: Vec::new(),
             blank,
             physical_lines: None,
             class_inventory_empty: None,

@@ -4,6 +4,7 @@
 
 //! Bind Pyrefly occurrences to written Python calls and declarations.
 
+mod classes;
 mod run;
 mod scip;
 mod types;
@@ -22,6 +23,7 @@ use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Expr, Stmt};
 use ruff_text_size::Ranged;
 
+use self::classes::ClassMembers;
 use self::scip::{anchor, Anchor, Document, Index, Symbol};
 use super::declared::found::{callee_range, place, CallIndex, Sites};
 use super::declared::Site;
@@ -33,7 +35,7 @@ pub(super) use run::start;
 #[cfg(test)]
 pub(crate) use run::STARTS;
 use run::{Run, TypeReport};
-use types::{member_sites, ClassMembers, Target, Types};
+use types::{member_sites, Target, Types};
 
 /// `None` marks a written definition without a record in this scan.
 type DeclarationIndex<'a> = HashMap<Anchor<'a>, Option<&'a Record<SymbolFact>>>;
@@ -142,10 +144,12 @@ impl Links {
         // Pyrefly names an item of a module or a class without the type of a value.
         sites.retain(|site| !plain.contains(&site.member));
         let wanted = sites.iter().map(|site| site.value).collect();
-        let types = report.read(modules, &wanted).unwrap_or_else(|why| {
-            self.untyped = Some(why);
-            Types::default()
-        });
+        let types = report
+            .read(modules, (&wanted, plain))
+            .unwrap_or_else(|why| {
+                self.untyped = Some(why);
+                Types::default()
+            });
         for site in &sites {
             let members = types.members(&site.value, &site.name);
             let target = |module| match &members {

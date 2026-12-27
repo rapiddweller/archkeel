@@ -805,7 +805,7 @@
       "uses": [
         {
           "type": "ClassData",
-          "members": ["attribute_declarations", "base_declarations", "class_kind", "enum_members", "member_inventories", "module", "name", "qualified_name", "source_member_owner_static", "unrecorded_attributes", "unrecorded_methods"]
+          "members": ["attribute_declarations", "base_declarations", "class_kind", "enum_members", "member_inventories", "module", "name", "qualified_name", "source_member_owner_static", "unrecorded_attributes"]
         },
         {
           "type": "AttributeDeclaration",
@@ -879,7 +879,6 @@
             "symbol_category",
             "typed_dict_header_static",
             "unrecorded_attributes",
-            "unrecorded_methods",
             "visibility",
             "visibility_detail",
             "declared"
@@ -1014,6 +1013,7 @@
             "all_literal",
             "compatibility_logic_free",
             "stable_bindings",
+            "unrecorded_functions",
             "blank",
             "physical_lines",
             "class_inventory_empty",
@@ -2750,10 +2750,6 @@
           "type": {"optional": {"list": "text"}}
         },
         {
-          "name": "unrecorded_methods",
-          "type": {"optional": {"list": "text"}}
-        },
-        {
           "name": "visibility",
           "type": {
             "optional": "Visibility"
@@ -3973,6 +3969,12 @@
         },
         {
           "name": "stable_bindings",
+          "type": {
+            "list": "text"
+          }
+        },
+        {
+          "name": "unrecorded_functions",
           "type": {
             "list": "text"
           }

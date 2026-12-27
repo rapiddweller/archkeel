@@ -1179,16 +1179,6 @@
           },
           "description": "The attributes and properties that a type checker lists for the class, without a record here."
         },
-        "unrecorded_methods": {
-          "type": [
-            "array",
-            "null"
-          ],
-          "items": {
-            "type": "string"
-          },
-          "description": "The methods that a type checker lists for the class, without a record here."
-        },
         "visibility": {
           "anyOf": [
             {

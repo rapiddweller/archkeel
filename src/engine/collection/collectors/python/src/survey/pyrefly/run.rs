@@ -190,11 +190,11 @@ impl TypeReport {
     pub(super) fn read<'a>(
         self,
         modules: &'a [Module],
-        wanted: &HashSet<Anchor<'a>>,
+        names: (&HashSet<Anchor<'a>>, &HashSet<Anchor<'a>>),
     ) -> Result<Types<'a>, String> {
         self.finished?;
         let root = &self.workspace.path;
-        Types::read(&root.join("types"), &root.join("sources"), modules, wanted)
+        Types::read(&root.join("types"), &root.join("sources"), modules, names)
     }
 }
 

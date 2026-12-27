@@ -66,6 +66,9 @@ pub(super) enum Nested<'a> {
     Lambda(&'a ExprLambda),
 }
 
+/// The scope of the names in a function.
+const LOCALS: &str = "<locals>";
+
 pub(super) const DEAD_CALL: &str =
     "the call is under a constant-false test or after a statement that leaves";
 
@@ -77,6 +80,9 @@ pub(super) struct Uses<'a> {
     pub calls: Vec<(&'a ExprCall, bool)>,
     pub names: Vec<(&'a ExprName, bool)>,
     pub attributes: Vec<&'a ExprAttribute>,
+    /// The functions of a module or a class body, each with the names of the scopes around it.
+    pub functions: Vec<String>,
+    scope: Vec<&'a str>,
     pub(super) nested: Option<Vec<(Nested<'a>, bool)>>,
     callees: HashSet<TextSize>,
     all_scopes: bool,
@@ -156,8 +162,21 @@ impl<'a> Visitor<'a> for Uses<'a> {
 
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
         match stmt {
-            Stmt::FunctionDef(_) | Stmt::ClassDef(_) if self.all_scopes => {
+            Stmt::FunctionDef(node) if self.all_scopes => {
+                self.scope.push(&node.name);
+                // Only the code around it can name a function in a function.
+                let hidden = self.scope.iter().rev().nth(1) == Some(&LOCALS);
+                if !self.dead && !hidden {
+                    self.functions.push(self.scope.join("."));
+                }
+                self.scope.push(LOCALS);
                 visitor::walk_stmt(self, stmt);
+                self.scope.truncate(self.scope.len() - 2);
+            }
+            Stmt::ClassDef(node) if self.all_scopes => {
+                self.scope.push(&node.name);
+                visitor::walk_stmt(self, stmt);
+                self.scope.pop();
             }
             Stmt::FunctionDef(node) => {
                 if let Some(children) = &mut self.nested {
