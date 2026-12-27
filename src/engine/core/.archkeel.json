@@ -158,6 +158,7 @@
         "Signature",
         "TreeError",
         "TypeIgnore",
+        "Unit",
         "Visibility",
         "WindowPattern",
         "WriteError"
@@ -189,7 +190,7 @@
         },
         {
           "type": "Limit",
-          "members": ["head", "max", "source"]
+          "members": ["head", "max", "source", "unit"]
         },
         {
           "type": "FileSource",

@@ -259,10 +259,7 @@ pub(crate) fn assess(spec: &Limit, sizes: Option<&FileSizes>, model: Option<&Mod
         Metric::PhysicalLines => &sizes.lines,
     };
     if *spec.unit() == Unit::Selection {
-        result
-            .files
-            .extend(selection(spec, values, &mut result.holds));
-        return result;
+        return selection(spec, values, result);
     }
     for (path, &value) in values {
         let limit = local.remove(path.as_str());
@@ -290,24 +287,20 @@ pub(crate) fn assess(spec: &Limit, sizes: Option<&FileSizes>, model: Option<&Mod
     result
 }
 
-fn selection(
-    spec: &Limit,
-    values: &BTreeMap<String, u64>,
-    holds: &mut Vec<Reason>,
-) -> Option<FileReading> {
-    if !holds.is_empty() {
-        return None;
+fn selection(spec: &Limit, values: &BTreeMap<String, u64>, mut result: Assessment) -> Assessment {
+    if !result.holds.is_empty() {
+        return result;
     }
     let Some(value) = values.values().copied().try_fold(0, u64::checked_add) else {
-        holds.push(Reason::MissingSource(
+        result.holds.push(Reason::MissingSource(
             "selection total is out of range".into(),
         ));
-        return None;
+        return result;
     };
     let max = *spec.max();
     let cause = match spec.head().effect() {
         Some(RuleEffect::Measure) => "selection line measurement",
-        _ if value <= max => return None,
+        _ if value <= max => return result,
         Some(RuleEffect::Warn) => "selection line limit warning",
         _ => "selection exceeds its line limit",
     };
@@ -318,20 +311,22 @@ fn selection(
         .take(5)
         .map(|(path, &lines)| (path.clone(), lines))
         .collect();
-    let (path, _) = largest_files.first()?;
     let rule = spec.head().id().as_text();
-    Some(FileReading {
-        id: stable_id("VIO", &[Part::Text(rule)]),
-        rule: rule.to_owned(),
-        path: path.clone(),
-        metric: *spec.metric(),
-        unit: *spec.unit(),
-        value,
-        max,
-        limit_scope: "global".to_owned(),
-        cause,
-        largest_files,
-    })
+    if let Some((path, _)) = largest_files.first() {
+        result.files.push(FileReading {
+            id: stable_id("VIO", &[Part::Text(rule)]),
+            rule: rule.to_owned(),
+            path: path.clone(),
+            metric: *spec.metric(),
+            unit: *spec.unit(),
+            value,
+            max,
+            limit_scope: "global".to_owned(),
+            cause,
+            largest_files,
+        });
+    }
+    result
 }
 
 #[cfg(test)]

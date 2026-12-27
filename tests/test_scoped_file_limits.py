@@ -46,6 +46,7 @@ def test_file_limits_and_observations(release_core: Path) -> None:
             file.write_text("export const a = 1;\n" + "// line\n" * (count - 1))
             result = command(release_core, root, "--json")
             frame = json.loads(result.stdout)["frame"]
+            assert frame["file_sizes"]["SIZE-ENFORCE"]["unit"] == "file"
             assert frame["rules"]["SIZE-ENFORCE"][1] == ("FAIL" if count > 400 else "PASS"), frame[
                 "scope_holds"
             ]
@@ -179,10 +180,14 @@ def test_selection_limit(release_core: Path, case: str, verdict: str | None) -> 
         document = json.loads(done.stdout)
         assert document["outcome"] == "verdict", document.get("refusal")
         frame = document["frame"]
+        assert frame["file_sizes"]["TOTAL"]["unit"] == "selection"
         if case == "warn":
             assert "TOTAL" not in frame["rules"]
             reading = frame["engineering"]["TOTAL"]["sites"][0]
             assert reading["value"] == 4 and reading["max"] == 3
+            text = command(release_core, root, "--text").stdout
+            assert "TOTAL 4 physical lines · limit 3" in text
+            assert "extra/b.css 4 physical lines" not in text
             return
         assert frame["rules"]["TOTAL"] == ["limit", verdict]
         if verdict == "UNKNOWN":

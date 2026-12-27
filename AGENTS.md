@@ -70,10 +70,10 @@ Only the owner decides:
 2. A new right or a more positive verdict without an approved decision.
 3. A higher line maximum, deletion of branches or data, a release, repository
    settings, a new dependency or service, or a legal question.
-4. A decrease in correct links in a measured project, or a slowdown on
-   SQLAlchemy above both 40 % and 15 s.
+4. A decrease in correct links in a measured project, or a scan that is more
+   than 10 % slower (SQLAlchemy: more than 40 % and more than 15 s).
 
-Report at 13:00 and 19:00. Between reports, ask only for owner decisions.
+Report at 13:00 and 19:00. Between reports, ask only about items 1 to 3.
 If the owner does not answer, take other work.
 
 Each PR that deletes code lowers the applicable maximum. The lead decides the
