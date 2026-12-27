@@ -11,14 +11,10 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-#[path = "test_cargo_lock.rs"]
-mod lock;
-
 use archkeel_facts::cargo::{
     CargoCited, CargoDependency, CargoDependencyKind, CargoEdition, CargoMetadataSnapshot,
     CargoMetadataState, CargoOverrides, CargoPackage, CargoTarget, CargoTargetKind, CargoWorkspace,
 };
-use lock::read_locks;
 use serde_json::Value;
 
 pub(crate) fn state_for(root: &str, scope_roots: &[String]) -> CargoMetadataState {
@@ -39,7 +35,6 @@ pub(crate) fn state_for(root: &str, scope_roots: &[String]) -> CargoMetadataStat
     }
     let mut workspaces = Vec::new();
     let mut seen_roots = BTreeSet::new();
-    let mut lock_dirs = BTreeSet::new();
     let mut manifest_rels = Vec::new();
     for manifest in &manifests {
         let out = Command::new("cargo")
@@ -68,9 +63,6 @@ pub(crate) fn state_for(root: &str, scope_roots: &[String]) -> CargoMetadataStat
         let meta: Value = serde_json::from_slice(&out.stdout).expect("valid JSON");
         let ws = parse_workspace(&meta, &real_root);
         if seen_roots.insert(ws.root_dir.clone()) {
-            if let Some(rel) = rel_to_root(Path::new(&ws.root_dir), &real_root) {
-                lock_dirs.insert(rel);
-            }
             manifest_rels.extend(
                 ws.packages
                     .iter()
@@ -82,14 +74,12 @@ pub(crate) fn state_for(root: &str, scope_roots: &[String]) -> CargoMetadataStat
     }
     let unread_configs = read_unread_configs(&real_root, &manifest_rels);
     let overrides = read_overrides(&real_root, &manifest_rels);
-    let lock_files = read_locks(&real_root, &lock_dirs);
     CargoMetadataState::Available(CargoMetadataSnapshot {
         discovery_files: None,
         cargo_version: None,
         workspaces,
         unread_configs,
         overrides,
-        lock_files,
     })
 }
 

@@ -547,14 +547,6 @@
           "projection": true
         },
         {
-          "type": "CargoLockFile",
-          "projection": true
-        },
-        {
-          "type": "CargoLockPackage",
-          "projection": true
-        },
-        {
           "type": "CargoMetadataSnapshot",
           "projection": true
         },
@@ -6225,21 +6217,9 @@
     },
     {
       "kind": "record",
-      "name": "CargoLockFile",
-      "binding": "native.archkeel_facts.cargo:CargoLockFile",
-      "projection": ["CargoLockPackage"]
-    },
-    {
-      "kind": "record",
-      "name": "CargoLockPackage",
-      "binding": "native.archkeel_facts.cargo:CargoLockPackage",
-      "projection": []
-    },
-    {
-      "kind": "record",
       "name": "CargoMetadataSnapshot",
       "binding": "native.archkeel_facts.cargo:CargoMetadataSnapshot",
-      "projection": ["CargoLockFile", "CargoOverrides", "CargoProblem", "CargoWorkspace"]
+      "projection": ["CargoOverrides", "CargoProblem", "CargoWorkspace"]
     },
     {
       "kind": "enumeration",

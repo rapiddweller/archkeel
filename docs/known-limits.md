@@ -939,11 +939,17 @@ These forms are outside the claim, and a rule can give PASS:
   call can give PASS. No real place known.
 - A `#[cfg(windows)]` in the body of such a macro. With a build on Linux, the call counts as read, and the path under
   the condition can give PASS. No real place known.
-- A module that a workspace macro re-exports. PASS is possible although the expansion breaks the rule. Example: the body
-  of `fill` writes `pub use crate::$name;`, and `y` calls `fill!(http)`. A use in `cli` through `y`, as
-  `crate::y::http::send()` or `use crate::y::*; http::send()`, is an edge to `y` at most.
+- A path under a condition that the build does not meet, as `io::udp::flush()` under `#[cfg(not(unix))]`, where a `use`
+  under the same condition gives `io`. With a build on Linux or macOS the rule can give PASS. #3263 closes this form.
+- A rule on the local name of a renamed crate, as `jiff_02` for `jiff_02 = { package = "jiff" }`. A rule must name the
+  package `jiff`. The local name matches nothing and gives PASS.
+- A module that a workspace macro re-exports, used without a call. Example: the body of `fill` writes
+  `pub use crate::$name;`, and `y` calls `fill!(http)`. In `cli`, the type `crate::y::http::Client`, a `use` of it or a
+  constant is an edge to `y` at most. Without a build, a rule that forbids `cli -> http` can give PASS. With a build it
+  gives FAIL. A call, as `crate::y::http::send()`, stays UNKNOWN without a build.
 
 The scan cannot read a path with a parameter in the body of a workspace macro, as `crate::$name::f()` or `$name::Error`.
+The same applies to a group of imports in macro tokens, as `item!(use crate::{net as api};)`.
 The module of the macro and the module of each call are UNKNOWN. Real places: zip 9.10.1 `src/datetime.rs:154` and
 rkyv 0.8.18 `src/impls/ext/hashbrown.rs:447`. A call that the compiler expanded in the build is read, and rustc gives
 the path. A call that the build does not cover, as a call under `#[cfg(windows)]` in a Linux build, stays UNKNOWN.

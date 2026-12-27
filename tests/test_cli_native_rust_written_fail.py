@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 from corpus_support import commit_tree
 from rust_repository import component, repository, rule, statuses, validate
+from rustc_dev_support import needs_rustc_dev
 
 pytestmark = pytest.mark.skipif(shutil.which("cargo") is None, reason="the core reads Cargo")
 
@@ -198,3 +199,101 @@ def test_written_imports_close_a_cycle_without_compiler_facts(
     cycles = (rule("CYCLES", "no_component_cycles", level="module"),)
     root = repository(tmp_path, core_binary, files, rules=cycles)
     assert statuses(validate(root, allow_build=False))["CYCLES"] == verdict
+
+
+def _direct_rules(tmp_path: Path, core: Path, files: dict[str, str], *pairs: str) -> dict[str, str]:
+    """Without and with a build, the verdict of `source > target` for each pair of modules."""
+    rules = [
+        rule(
+            f"NO-{number}",
+            "forbidden_dependency",
+            source=f"native.app.{pair.split('>')[0]}",
+            target=f"native.app.{pair.split('>')[1]}",
+            include_type_checking=True,
+        )
+        for number, pair in enumerate(pairs)
+    ]
+    sources = {f"crates/app/src/{name}.rs": text + "\n" for name, text in files.items()}
+    root = repository(tmp_path, core, sources, (component("app", "app"),), rules)
+    runs = [statuses(validate(root, allow_build=build)) for build in (False, True)]
+    return {
+        pair: " ".join(found[f"NO-{number}"] for found in runs) for number, pair in enumerate(pairs)
+    }
+
+
+NET = "impl crate::model::Port { pub fn connect() {} pub fn open<T>() {}"
+NET += " pub const MAX: u8 = 1; pub fn close(_: u8) {} }\n"
+NET += "impl crate::model::Plug for u8 { fn plug() {} fn close(_: u8) {} }"
+MODEL = "pub struct Port; pub type Socket = Port; pub trait Plug { fn plug(); fn close(_: u8); }"
+
+
+@needs_rustc_dev
+@pytest.mark.parametrize(
+    "call",
+    [
+        "crate::model::Port::connect()",
+        "crate::model::Port::open::<u16>()",
+        "<crate::model::Port>::connect()",
+        "crate::model::Socket::open::<u16>()",
+        "<u8 as crate::model::Plug>::plug()",
+        "vec![crate::model::Port::connect()]",
+        "[1].map(crate::model::Port::close)",
+        "[1].map(<u8 as crate::model::Plug>::close)",
+        "vec![crate::model::Port::close]",
+        "crate::model::Port::MAX",
+    ],
+)
+def test_an_associated_call_stays_open_for_a_module_that_declares_the_name(
+    tmp_path: Path, core_binary: Path, call: str
+) -> None:
+    files = {"lib": "pub mod cli; pub mod model; pub mod net; pub mod other;", "model": MODEL}
+    files |= {"net": NET, "other": "pub fn unused() {}"}
+    files["cli"] = f"pub fn run() {{ let _ = {call}; let _ = Vec::<u8>::new(); }}"
+    assert _direct_rules(tmp_path, core_binary, files, "cli>net", "cli>other") == {
+        "cli>net": "UNKNOWN FAIL",
+        "cli>other": "PASS PASS",
+    }
+
+
+@needs_rustc_dev
+def test_a_use_in_a_block_counts_only_in_this_block(tmp_path: Path, core_binary: Path) -> None:
+    files = {
+        "lib": "pub mod cli; pub mod left; pub mod right;",
+        "cli": "pub fn a() { use crate::left as io; io::tcp::send(); }\n"
+        "pub fn b() { use crate::right as io; io::udp::flush(); }",
+    }
+    for side in ("left", "right"):
+        files[side] = "pub mod tcp; pub mod udp;"
+        files[f"{side}/tcp"] = "pub fn send() {}"
+        files[f"{side}/udp"] = "pub fn flush() {}"
+    pairs = ("cli>left.tcp", "cli>right.udp", "cli>left.udp", "cli>right.tcp")
+    found = _direct_rules(tmp_path, core_binary, files, *pairs)
+    # The path `io::udp` is not in the block of `left`. Its call name keeps the rule open.
+    assert found == {
+        "cli>left.tcp": "FAIL FAIL",
+        "cli>right.udp": "FAIL FAIL",
+        "cli>left.udp": "UNKNOWN PASS",
+        "cli>right.tcp": "UNKNOWN PASS",
+    }
+
+
+@needs_rustc_dev
+def test_a_group_of_imports_in_macro_tokens_is_not_read(tmp_path: Path, core_binary: Path) -> None:
+    route = "macro_rules! route { ($n:ident) => {{ use crate::{$n as api}; api::send() }}; }"
+    item = "macro_rules! item { ($i:item) => { $i } }\nitem!(use crate::{net as api};);\n"
+    files = {
+        "lib": "#[macro_use] pub mod mac;\npub mod arg; pub mod cli; pub mod cold; pub mod net;",
+        "mac": route,
+        "arg": item + "pub fn f() { api::send(); }",
+        "cli": "pub fn f() { route!(net); }",
+        "cold": '#[cfg(target_os = "none")]\npub fn f() { route!(net); }',
+        "net": "pub fn send() {}",
+    }
+    assert _direct_rules(
+        tmp_path, core_binary, files, "arg>net", "cli>net", "cold>net", "mac>net"
+    ) == {
+        "arg>net": "UNKNOWN FAIL",
+        "cli>net": "UNKNOWN FAIL",
+        "cold>net": "UNKNOWN UNKNOWN",
+        "mac>net": "UNKNOWN UNKNOWN",
+    }

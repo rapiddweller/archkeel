@@ -28,6 +28,8 @@ pub(crate) struct Reference {
     pub names: Vec<String>,
     /// The inline modules of the file that enclose the path: its lexical module.
     pub scope: Vec<String>,
+    /// The end of each block that encloses the path, the inner block last.
+    pub blocks: Vec<(i64, i64)>,
     pub via: Via,
     /// The path goes through one of two or more imports of its first name.
     pub alternative: bool,
@@ -102,6 +104,8 @@ pub(crate) struct Scan {
     pub inlines: Vec<Vec<String>>,
     pub macro_defs: Vec<MacroDef>,
     pub macro_calls: usize,
+    /// The line and column of each macro call with a path that the scan does not read.
+    pub unread_calls: BTreeSet<(i64, i64)>,
     pub module_calls: Vec<MacroCall>,
     /// The items, the members of the inherent `impl` blocks and the members of the traits.
     pub definitions: Vec<Definition>,
@@ -161,6 +165,8 @@ pub(crate) struct MacroDef {
     pub site: Site,
     /// The body writes a path with a parameter in it, as `$name::Error` or `crate::$name`.
     pub unread_path: bool,
+    /// The body writes a group of imports: the compiler gives them only for the callers.
+    pub unread_group: bool,
     pub words: BTreeSet<String>,
 }
 
@@ -220,6 +226,7 @@ impl Walker<'_> {
                 absolute,
                 names: names.to_vec(),
                 scope: self.inline.clone(),
+                blocks: self.block_ends.clone(),
                 via: via.clone(),
                 alternative: false,
             });

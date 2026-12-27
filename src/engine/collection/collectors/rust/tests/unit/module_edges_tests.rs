@@ -154,7 +154,12 @@ fn a_macro_body_is_an_edge_of_its_own_module_and_a_call_names_the_macro() {
         })
         .map(|data| (data.source_module.as_str(), data.open_name.as_deref()))
         .collect();
-    assert_eq!(calls, [("ns.app.user", Some("build"))]);
+    // The macro writes `util::make`. Without compiler facts this name stays open at the macro.
+    let expected = [
+        ("ns.app.macros", Some("make")),
+        ("ns.app.user", Some("build")),
+    ];
+    assert_eq!(calls, expected);
 }
 
 #[test]

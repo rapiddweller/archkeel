@@ -21,7 +21,7 @@ use crate::attrs::{
 };
 use crate::definitions::Holder;
 pub(crate) use crate::site::Site;
-use crate::tokens::{attribute_chains, plain, LINTS};
+use crate::tokens::{chains, plain, LINTS};
 use attributes::concern;
 use define::{
     define_impl_item, define_item, define_trait_item, enter_impl, enter_trait, foreign_name,
@@ -135,7 +135,7 @@ impl Visitor<'_> {
         // A lint attribute holds lint names and a `reason` text, not paths of the file.
         let lint = LINTS.iter().any(|lint| path.is_ident(lint));
         if let (Meta::List(list), false) = (&attr.meta, lint) {
-            match attribute_chains(list.tokens.clone()) {
+            match chains(list.tokens.clone(), true) {
                 Some(found) => self.walker.refer_written(found),
                 None => concern(
                     &mut self.walker,

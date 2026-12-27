@@ -59,12 +59,7 @@ fn place(source: &Module, definitions: &mut Definitions) -> Vec<Option<Place>> {
                 Owner::Trait(name) => Some(held(def, &[Form::Trait], name)?),
                 Owner::Impl(ty) => {
                     let forms = [Form::Struct, Form::Enum, Form::Alias];
-                    let holder =
-                        (ty.local_name.as_deref()).and_then(|name| held(def, &forms, name));
-                    if holder.is_none() && !method {
-                        return None;
-                    }
-                    holder
+                    (ty.local_name.as_deref()).and_then(|name| held(def, &forms, name))
                 }
             };
             let qualified = match (parent, &def.owner) {

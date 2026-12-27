@@ -14,9 +14,9 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer, Serialize};
 
 pub use crate::cargo::{
-    CargoCited, CargoDependency, CargoDependencyKind, CargoEdition, CargoLockFile,
-    CargoLockPackage, CargoMetadataSnapshot, CargoMetadataState, CargoOverrides, CargoPackage,
-    CargoProblem, CargoTarget, CargoTargetKind, CargoWorkspace,
+    CargoCited, CargoDependency, CargoDependencyKind, CargoEdition, CargoMetadataSnapshot,
+    CargoMetadataState, CargoOverrides, CargoPackage, CargoProblem, CargoTarget, CargoTargetKind,
+    CargoWorkspace,
 };
 use crate::envelope::source::Dirty;
 pub use crate::envelope::source::SourceKind;

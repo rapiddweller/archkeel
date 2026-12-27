@@ -219,6 +219,12 @@ impl Frame<'_> {
         {
             return Vec::new();
         }
+        let seen = |leaf: &&&Reference| reference.blocks.starts_with(&leaf.blocks);
+        let visible: Vec<_> = leaves.into_iter().filter(seen).collect();
+        // A `use` in an inner block can hide the outer one.
+        if visible.iter().any(|leaf| leaf.blocks != visible[0].blocks) {
+            return Vec::new();
+        }
         let through = |leaf: &&&Reference| {
             let names: Vec<_> = leaf.names.iter().chain(rest).cloned().collect();
             Some(Reference {
@@ -229,7 +235,7 @@ impl Frame<'_> {
                 ..reference.clone()
             })
         };
-        leaves.iter().filter_map(through).collect()
+        visible.iter().filter_map(through).collect()
     }
 
     /// The `use` leaves at module level of the lexical module `at` that bind `name`.

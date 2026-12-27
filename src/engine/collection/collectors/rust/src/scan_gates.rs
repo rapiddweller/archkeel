@@ -181,6 +181,18 @@ pub(super) fn exact_path(item: &ItemImpl) -> Option<Vec<String>> {
     plain_path(&item.self_ty)
 }
 
+/// The names of a simple path. Then the last name of a path with a holder, as `Type::name` and
+/// `<T as Trait>::name`: only this name of the target is sure.
+pub(super) fn path_names(node: &syn::ExprPath) -> (Option<Vec<String>>, Option<String>) {
+    let segments = &node.path.segments;
+    let plain_segments = (segments.iter()).all(|s| matches!(s.arguments, PathArguments::None));
+    let simple = node.qself.is_none() && node.path.leading_colon.is_none() && plain_segments;
+    let names: Vec<_> = segments.iter().map(|s| plain(&s.ident)).collect();
+    let held = node.qself.is_some() || names.len() > 1;
+    let last = names.last().filter(|_| held).cloned();
+    (simple.then_some(names), last)
+}
+
 pub(super) fn method_kind(method: &ImplItemFn) -> Option<SelfKind> {
     if !inert(&method.attrs)
         || !method.sig.generics.params.is_empty()

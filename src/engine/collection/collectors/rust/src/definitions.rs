@@ -148,7 +148,8 @@ pub(crate) struct Call {
 
 #[derive(Clone, Debug)]
 pub(crate) enum CallSyntax {
-    Function,
+    /// The last name of a path with a holder.
+    Function(Option<String>),
     /// The number of arguments when the receiver is `self`.
     Method(Option<usize>),
     /// The last name of the macro path.
@@ -157,8 +158,8 @@ pub(crate) enum CallSyntax {
 
 #[derive(Debug, Default)]
 pub(crate) struct Calls {
-    /// The calls that the tokens of a macro write. The macro can drop or change them.
-    pub(crate) in_macros: Vec<Call>,
+    /// The paths of values and the calls in macro tokens. No call of them is sure.
+    pub(crate) loose: Vec<Call>,
     pub(crate) functions: BTreeSet<(Vec<String>, String)>,
     pub(crate) sites: Vec<Call>,
     pub(crate) closures: Vec<Closure>,

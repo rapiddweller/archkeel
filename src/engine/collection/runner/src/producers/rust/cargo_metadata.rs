@@ -214,11 +214,6 @@ impl CargoMetadata {
                 });
             }
         }
-        let lock_roots = workspaces
-            .iter()
-            .filter_map(|ws| ws.rel_dir.clone())
-            .collect();
-        let lock_files = cargo_config::lock_files(root, &lock_roots);
         let cargo_ver = self.active_cargo_version();
         CargoMetadataState::Available(CargoMetadataSnapshot {
             discovery_files,
@@ -226,7 +221,6 @@ impl CargoMetadata {
             workspaces,
             unread_configs,
             overrides,
-            lock_files,
         })
     }
 

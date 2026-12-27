@@ -9,10 +9,10 @@ use std::collections::BTreeSet;
 use proc_macro2::{Span, TokenStream};
 use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
-use syn::{Expr, ImplItem, Item, PathArguments};
+use syn::{Expr, ImplItem, Item};
 
 use super::gates::{
-    exact_path, method_kind, module_inert, plain_self, same_receiver, test_call_inert,
+    exact_path, method_kind, module_inert, path_names, plain_self, same_receiver, test_call_inert,
 };
 use crate::attrs::{item_attributes, scoped_nodes, statement_attributes, Scope};
 use crate::definitions::{Call, CallSyntax, Calls, Closure, SelfKind, SelfMethod};
@@ -160,8 +160,8 @@ impl Reader<'_, '_> {
                     .or_else(|| body.limit(body.caller.is_some(), &site.path))
             };
             let (anchor, callee) = site.locations(self.lines);
-            let sites = if site.in_macro {
-                &mut self.out.in_macros
+            let sites = if site.loose {
+                &mut self.out.loose
             } else {
                 &mut self.out.sites
             };
@@ -219,7 +219,7 @@ struct Written {
     path: Vec<String>,
     reason: Option<&'static str>,
     syntax: CallSyntax,
-    in_macro: bool,
+    loose: bool,
 }
 
 impl Written {
@@ -299,8 +299,8 @@ impl Body<'_, '_> {
             expression,
             path,
             reason: reason.or(deferred),
+            loose: matches!((&syntax, callee), (CallSyntax::Function(_), None)),
             syntax,
-            in_macro: false,
         });
     }
 
@@ -319,7 +319,7 @@ impl Body<'_, '_> {
             reason: Some("A macro receives the tokens of the call"),
             syntax: call.syntax,
             path: call.names,
-            in_macro: true,
+            loose: true,
         }));
     }
 }
@@ -429,36 +429,38 @@ impl<'ast> Visit<'ast> for Body<'_, 'ast> {
     }
 
     fn visit_expr_call(&mut self, call: &'ast syn::ExprCall) {
-        let callee = match call.func.as_ref() {
-            Expr::Path(path)
-                if path.qself.is_none()
-                    && path.path.leading_colon.is_none()
-                    && path
-                        .path
-                        .segments
-                        .iter()
-                        .all(|s| matches!(s.arguments, PathArguments::None)) =>
-            {
-                let names: Vec<_> = path.path.segments.iter().map(|s| plain(&s.ident)).collect();
-                (names.join("::"), names, None)
-            }
-            _ => (
-                "<call>".to_owned(),
-                Vec::new(),
-                Some("The callee is not a simple function path"),
-            ),
+        call.attrs
+            .iter()
+            .for_each(|attr| self.visit_attribute(attr));
+        let (names, held) = if let Expr::Path(node) = call.func.as_ref() {
+            // The callee is no value: only what its path contains.
+            visit::visit_expr_path(self, node);
+            path_names(node)
+        } else {
+            self.visit_expr(&call.func);
+            (None, None)
         };
         self.site(
             (
                 call.paren_token.span.join(),
                 call.func.span().join(call.paren_token.span.open()),
             ),
-            callee.0,
-            callee.1,
-            callee.2,
-            CallSyntax::Function,
+            (names.as_ref()).map_or_else(|| "<call>".to_owned(), |names| names.join("::")),
+            names.clone().unwrap_or_default(),
+            (names.is_none()).then_some("The callee is not a simple function path"),
+            CallSyntax::Function(held),
         );
-        visit::visit_expr_call(self, call);
+        call.args.iter().for_each(|arg| self.visit_expr(arg));
+    }
+
+    /// A value, as in `for_each(Type::name)`: a function that something else can call.
+    fn visit_expr_path(&mut self, node: &'ast syn::ExprPath) {
+        if let (names, Some(held)) = path_names(node) {
+            let syntax = CallSyntax::Function(Some(held.clone()));
+            let path = names.unwrap_or_default();
+            self.site((node.span(), None), held, path, None, syntax);
+        }
+        visit::visit_expr_path(self, node);
     }
 
     fn visit_expr_method_call(&mut self, call: &'ast syn::ExprMethodCall) {

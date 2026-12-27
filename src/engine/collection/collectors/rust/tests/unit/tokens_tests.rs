@@ -11,7 +11,7 @@ fn stream(text: &str) -> TokenStream {
 }
 
 fn written(text: &str) -> Vec<String> {
-    chains(stream(text))
+    chains(stream(text), false)
         .unwrap()
         .iter()
         .map(|chain| chain.names.join("::"))
@@ -38,7 +38,7 @@ fn a_stream_nested_too_deep_is_cut_and_not_followed() {
         "(".repeat(MAX_DEPTH + 2),
         ")".repeat(MAX_DEPTH + 2)
     );
-    assert!(chains(stream(&deep)).is_none());
+    assert!(chains(stream(&deep), false).is_none());
 }
 
 fn string_chains(text: &str) -> Option<Vec<String>> {
@@ -139,7 +139,7 @@ fn a_string_under_any_other_key_is_read_as_a_path() {
 fn a_raw_identifier_is_the_name_without_its_prefix() {
     assert_eq!(plain(&"r#base_crate"), "base_crate");
     assert_eq!(plain(&"base_crate"), "base_crate");
-    let found = chains(stream("r#base_crate::make(); x::r#y")).unwrap();
+    let found = chains(stream("r#base_crate::make(); x::r#y"), false).unwrap();
     let names: Vec<_> = found.iter().map(|c| c.names.join("::")).collect();
     assert_eq!(names, ["base_crate::make", "x::y"]);
 }
@@ -156,7 +156,7 @@ fn macro_tokens_give_each_call_that_they_write() {
         .iter()
         .map(|call| {
             let form = match call.syntax {
-                CallSyntax::Function => "path",
+                CallSyntax::Function(_) => "path",
                 CallSyntax::Method(_) => "method",
                 CallSyntax::Macro(_) => "macro",
             };

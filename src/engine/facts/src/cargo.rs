@@ -45,8 +45,6 @@ pub struct CargoMetadataSnapshot {
     pub unread_configs: Vec<CargoProblem>,
     /// Repository settings that can replace registry crate identity proofs (AD-774).
     pub overrides: CargoOverrides,
-    /// Parsed `Cargo.lock` summaries indexed by repository-relative workspace root.
-    pub lock_files: Vec<CargoLockFile>,
 }
 
 /// One Cargo workspace from `cargo metadata --no-deps`.
@@ -202,30 +200,4 @@ pub struct CargoOverrides {
     pub all: Option<CargoCited>,
     /// A setting that changes one registry crate, by package name.
     pub packages: BTreeMap<String, CargoCited>,
-}
-
-/// Parsed `Cargo.lock` data for one workspace root.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct CargoLockFile {
-    /// Repository-relative directory holding `Cargo.lock` (`""` for root).
-    pub dir: String,
-    /// Whether the lockfile format version is 3 or 4.
-    pub supported_version: bool,
-    /// Locked package entries.
-    pub packages: Vec<CargoLockPackage>,
-}
-
-/// One `[[package]]` entry from `Cargo.lock`.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct CargoLockPackage {
-    /// Package name.
-    pub name: String,
-    /// Locked version string.
-    pub version: String,
-    /// Source URI, absent for workspace members.
-    pub source: Option<String>,
-    /// Hex SHA-256 checksum, if present.
-    pub checksum: Option<String>,
-    /// Dependency names (first whitespace-delimited token of each lock entry).
-    pub dependencies: Vec<String>,
 }

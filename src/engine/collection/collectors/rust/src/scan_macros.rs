@@ -36,26 +36,33 @@ pub(super) fn macro_rules(walker: &mut Walker<'_>, node: &ItemMacro) {
     let body: TokenStream = bodies(&tokens).cloned().map(TokenTree::Group).collect();
     let mut names = BTreeSet::new();
     words(body.clone(), 0, &mut names);
+    attribute_strings(walker, body.clone(), ident.span());
+    let unread = written_paths(walker, body, ident.span());
     walker.out.macro_defs.push(MacroDef {
         name: plain(ident),
         site: walker.site(ident.span()),
-        unread_path: chains(body.clone())
-            .is_none_or(|found| found.iter().any(Chain::has_parameter)),
+        unread_path: !unread.is_empty(),
+        unread_group: unread.iter().any(|path| !path.metavariable),
         words: names,
     });
-    attribute_strings(walker, body.clone(), ident.span());
-    written_paths(walker, body, ident.span());
 }
 
 /// The paths as written in macro tokens. A path that a metavariable starts has no written start;
-/// `$crate` names the crate of the definition.
-fn written_paths(walker: &mut Walker<'_>, tokens: TokenStream, span: Span) {
-    let Some(mut found) = chains(tokens) else {
+/// `$crate` names the crate of the definition. The answer: the paths that the tokens do not give.
+fn written_paths(walker: &mut Walker<'_>, tokens: TokenStream, span: Span) -> Vec<Chain> {
+    let found = chains(tokens, false).unwrap_or_else(|| {
         let reason = "A macro has tokens nested too deep to read".to_owned();
-        return concern(walker, reason, span);
-    };
-    found.retain(|chain| !chain.has_parameter());
-    walker.refer_written(found);
+        concern(walker, reason, span);
+        vec![Chain {
+            names: Vec::new(),
+            span,
+            absolute: false,
+            metavariable: true,
+        }]
+    });
+    let (unread, written) = found.into_iter().partition(Chain::unread);
+    walker.refer_written(written);
+    unread
 }
 
 pub(super) fn macro_call(walker: &mut Walker<'_>, node: &Macro) {
@@ -64,6 +71,7 @@ pub(super) fn macro_call(walker: &mut Walker<'_>, node: &Macro) {
     };
     let span = first.ident.span();
     let site = walker.site(span);
+    let place = (site.line, site.column);
     if node.path.is_ident("include") {
         let path = node.parse_body::<syn::LitStr>().ok();
         let file = (path.map(|path| path.value()), site.clone());
@@ -89,5 +97,7 @@ pub(super) fn macro_call(walker: &mut Walker<'_>, node: &Macro) {
     if !plant::lose("call") {
         walker.out.macro_calls += 1;
     }
-    written_paths(walker, node.tokens.clone(), span);
+    if !written_paths(walker, node.tokens.clone(), span).is_empty() {
+        walker.out.unread_calls.insert(place);
+    }
 }

@@ -15,7 +15,7 @@ use archkeel_facts::vocab::{Area, EvidenceClass, Status};
 use archkeel_facts::{CallFact, Record};
 
 use crate::builder::Builder;
-use crate::definitions::{Call, CallSyntax};
+use crate::definitions::{Call, CallSyntax, Owner};
 use crate::scan::{Site, UNREAD_INCLUDE};
 use crate::site::call_line_matches;
 use crate::tree::Module;
@@ -29,20 +29,19 @@ impl Builder {
         let macros: BTreeSet<_> = defs.map(|def| def.name.as_str()).collect();
         // Compiler facts decide each call that they hold: a written name stays open only without them.
         let written = self.facts_missing.is_some();
-        let named: BTreeSet<_> = modules
-            .iter()
-            .flat_map(|module| {
-                let bodies = module.scan.calls.trait_bodies.iter();
-                (module.scan.definitions.iter().map(|def| &def.name))
-                    .chain(bodies.map(|body| &body.name))
-            })
-            .map(String::as_str)
-            .chain(macros.iter().copied())
-            .collect();
+        let calls = modules.iter().map(|module| &module.scan.calls);
+        let bodies = calls.flat_map(|calls| &calls.trait_bodies);
+        let bodies = bodies.map(|body| body.name.as_str());
+        let defs = || modules.iter().flat_map(|module| &module.scan.definitions);
+        let members = defs().filter(|def| matches!(def.owner, Owner::Trait(_)));
+        let traits: BTreeSet<_> = bodies.chain(members.map(|def| def.name.as_str())).collect();
+        let mut named: BTreeSet<_> = defs().map(|def| def.name.as_str()).collect();
+        named.extend(macros.iter().chain(&traits).copied());
         for module in modules {
             let names = paths.of(module);
             let open_name = |call: &'_ Call| match &call.syntax {
-                CallSyntax::Function => names.alias_call_name(call).map(str::to_owned),
+                CallSyntax::Function(name) => (name.clone())
+                    .filter(|name| !names.outside(call) || traits.contains(name.as_str())),
                 CallSyntax::Method(_) => Some(call.expression.clone()),
                 CallSyntax::Macro(name) => name.clone().filter(|n| macros.contains(n.as_str())),
             };
@@ -53,18 +52,20 @@ impl Builder {
                     .flatten();
                 self.call(&names, call, &found, open);
             }
-            // A macro can drop these tokens: only a name of the workspace is evidence.
-            let known = |name: &String| named.contains(name.as_str());
-            let given = module.scan.calls.in_macros.iter().filter(|_| written);
-            for (call, open) in
-                given.filter_map(|call| Some((call, open_name(call).filter(&known)?)))
-            {
-                self.call(&names, call, &names.resolve(call), Some(open));
+            // No call of these is sure: only a name of the workspace is evidence.
+            let unproven = |call| {
+                let open = open_name(call).filter(|name| named.contains(name.as_str()));
+                let found = names.resolve(call);
+                (found.target.is_err() && open.is_some()).then_some((call, found, open))
+            };
+            let loose = module.scan.calls.loose.iter().filter(|_| written);
+            for (call, found, open) in loose.filter_map(unproven) {
+                self.call(&names, call, &found, open);
             }
         }
     }
 
-    /// The scan cannot read a path with a parameter in the body of a macro. Only the compiler can,
+    /// The scan cannot read a path with a parameter or a group in macro tokens. Only the compiler can,
     /// at each call that it expanded: the module of any other call and of its macro stay open.
     pub(crate) fn unread_macros(&mut self, modules: &[Module]) {
         let defs = modules.iter().flat_map(|module| {
@@ -72,14 +73,13 @@ impl Builder {
             defs.map(move |def| (module, def))
         });
         let unread: Vec<_> = defs.filter(|(_, def)| def.unread_path).collect();
-        if self.facts_missing.is_some() {
-            for (module, def) in &unread {
-                self.unread_macro(&def.name, (module, &def.site), module);
-            }
+        let written = self.facts_missing.is_some();
+        for (module, def) in unread.iter().filter(|(_, def)| written || def.unread_group) {
+            self.unread_macro(&def.name, (module, &def.site), module);
         }
         let calls = modules.iter().flat_map(|module| {
             let calls = module.scan.call_sites().iter();
-            let calls = calls.chain(&module.scan.calls.in_macros);
+            let calls = calls.chain(&module.scan.calls.loose);
             calls.map(move |call| (module, call))
         });
         for (module, call) in calls {
@@ -94,6 +94,10 @@ impl Builder {
             let mut facts = self.type_reach.iter();
             if facts.any(|facts| facts.read_macros.contains(&place)) {
                 continue;
+            }
+            let place = (call.site.line, call.site.column);
+            if module.scan.unread_calls.contains(&place) {
+                self.unread_macro(name, (module, &call.site), module);
             }
             for (owner, _) in unread.iter().filter(|(_, def)| def.name == *name) {
                 self.unread_macro(name, (module, &call.site), owner);

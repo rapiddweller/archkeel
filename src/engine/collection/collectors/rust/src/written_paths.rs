@@ -12,7 +12,7 @@ use archkeel_facts::SymbolFact;
 
 use crate::builder::Builder;
 use crate::definitions::{Call, Definition, Form, Owner};
-use crate::resolve::{classify, Found, Named};
+use crate::resolve::{classify, Found, Named, RELATIVE};
 use crate::scan::{Site, Via};
 use crate::symbols::{id, item_name};
 use crate::tree::Module;
@@ -75,7 +75,6 @@ type Uses<'a> = BTreeMap<(&'a [String], &'a str), Option<&'a [String]>>;
 /// The unconditional functions of a scan that a written path can name.
 pub(crate) struct WrittenPaths<'a> {
     functions: Functions<'a>,
-    type_aliases: BTreeSet<(usize, String, String)>,
     module_counts: BTreeMap<&'a str, usize>,
     workspace: &'a Workspace,
 }
@@ -125,19 +124,17 @@ impl<'a> WrittenPaths<'a> {
 }
 
 impl<'a> ModulePaths<'a> {
-    pub(crate) fn alias_call_name<'c>(&self, call: &'c Call) -> Option<&'c str> {
-        let (name, prefix) = call.path.split_last()?;
-        if prefix.is_empty() {
-            return None;
+    /// The path names a type from outside the workspace. Only a trait can add a function to it.
+    pub(crate) fn outside(&self, call: &Call) -> bool {
+        let scan = &self.module.scan;
+        match origin(self.module, call, &self.uses, self.paths.workspace) {
+            Some(named) => !matches!(named, Named::Package { .. }),
+            // A name that nothing in the file can bring in is a name of the prelude.
+            None => call.path.first().is_some_and(|head| {
+                let written = scan.names.contains(head) || RELATIVE.contains(&head.as_str());
+                !written && !scan.glob && scan.module_calls.is_empty()
+            }),
         }
-        let scope = qualified(&self.module.module, &call.scope);
-        let path = rooted(&self.module.target, &scope, &call.path)
-            .or_else(|| relative(self.module, &scope, call, &self.uses))?;
-        let (holder, _) = path.rsplit_once('.')?;
-        self.paths
-            .type_aliases
-            .contains(&key(self.module, holder.to_owned()))
-            .then_some(name.as_str())
     }
 
     pub(crate) fn resolve(&self, call: &Call) -> Resolution<'a> {
@@ -205,21 +202,11 @@ impl Builder {
             .flat_map(|module| functions_in(module, &unique))
             .collect();
         let mut module_counts = BTreeMap::new();
-        let mut type_aliases = BTreeSet::new();
         for module in modules {
             *module_counts.entry(module.module.as_str()).or_insert(0) += 1;
-            type_aliases.extend(
-                module
-                    .scan
-                    .definitions
-                    .iter()
-                    .filter(|def| def.owner == Owner::Module && def.form == Form::Alias)
-                    .map(|def| key(module, item_name(&module.module, def))),
-            );
         }
         WrittenPaths {
             functions,
-            type_aliases,
             module_counts,
             workspace,
         }
@@ -319,7 +306,11 @@ fn target<'a, 'm>(
             Err(Unproven::TestBuildOnly)
         }
         Some(function) => Ok(function),
-        None if through_dependency(module, call, uses, workspace) => {
+        None if matches!(
+            origin(module, call, uses, workspace),
+            Some(Named::Package { .. } | Named::Registry(_))
+        ) =>
+        {
             Err(Unproven::Syntax(CROSS_CRATE))
         }
         None => Err(Unproven::Syntax(missing)),
@@ -332,31 +323,18 @@ fn target<'a, 'm>(
 const CROSS_CRATE: &str =
     "cross_crate_target_not_proven: the target is in another crate and no compiler evidence proves it";
 
-/// Whether the call starts with a dependency of the manifest, written or reached by a `use`.
-fn through_dependency(
-    module: &Module,
-    call: &Call,
-    uses: &Uses<'_>,
-    workspace: &Workspace,
-) -> bool {
-    let Some(krate) = workspace.crates.get(module.crate_index) else {
-        return false;
-    };
-    let Some(head) = call.path.first() else {
-        return false;
-    };
+/// The crate where the path of the call starts, written or reached by a `use`.
+fn origin(module: &Module, call: &Call, uses: &Uses<'_>, workspace: &Workspace) -> Option<Named> {
+    let krate = workspace.crates.get(module.crate_index)?;
+    let head = call.path.first()?;
     let first = match uses.get(&(Vec::as_slice(&call.scope), head.as_str())) {
-        Some(Some(path)) => path.first(),
-        Some(None) => None,
-        None if call.path.len() > 1 => Some(head),
-        None => None,
+        Some(path) => path.as_ref()?.first()?,
+        None => head,
     };
-    first.is_some_and(|name| {
-        matches!(
-            classify(name, krate, &module.scan.shadows, false),
-            Some(Found::Edge(Named::Package { .. } | Named::Registry(_)))
-        )
-    })
+    match classify(first, krate, &module.scan.shadows, false)? {
+        Found::Edge(named) if call.path.len() > 1 || first != head => Some(named),
+        _ => None,
+    }
 }
 
 fn relative(module: &Module, scope: &str, call: &Call, uses: &Uses<'_>) -> Option<String> {
