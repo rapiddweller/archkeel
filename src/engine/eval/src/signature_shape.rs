@@ -99,9 +99,15 @@ fn collection(
         (Family::Tuple, "tuple", _, DeclaredType::Tuple(items)) if args.len() == items.len() => {
             all(items.iter().zip(args).map(|(w, h)| compare(w, h, names)))
         }
+        (Family::Sequence, "list" | "slice", _, DeclaredType::List(_))
+        | (Family::Sequence, "set", _, DeclaredType::Set(_))
+        | (Family::Mapping, "map", _, DeclaredType::Map(..)) => Compared::Unmapped,
+        (Family::Sequence, "list" | "slice", _, DeclaredType::Name(want)) if want == "bytes" => {
+            Compared::Unmapped
+        }
         (Family::Tuple, "tuple", _, _)
-        | (Family::Sequence, "list" | "slice" | "set", [_], _)
-        | (Family::Mapping, "map", [_, _], _) => Compared::Differ,
+        | (Family::Sequence, "list" | "slice" | "set", _, _)
+        | (Family::Mapping, "map", _, _) => Compared::Differ,
         _ => Compared::Unmapped,
     }
 }

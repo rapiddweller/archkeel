@@ -93,6 +93,21 @@ def test_import_path_alone_cannot_decide_identity(
     _check_return(tmp_path, core_binary, imports, annotation, declared, "UNKNOWN", types, files)
 
 
+@pytest.mark.parametrize(
+    ("annotation", "declared", "expected"),
+    [
+        ("list", "text", "FAIL"),
+        ("dict", "text", "FAIL"),
+        ("list", {"list": "text"}, "UNKNOWN"),
+        ("dict", {"map": ["text", "integer"]}, "UNKNOWN"),
+    ],
+)
+def test_bare_container(
+    tmp_path: Path, core_binary: Path, annotation: str, declared: str | dict, expected: str
+) -> None:
+    _check_return(tmp_path, core_binary, "", annotation, declared, expected, [], {})
+
+
 def _check_return(
     tmp_path: Path,
     core_binary: Path,
