@@ -8,7 +8,7 @@ use tsrs_ast::{
     Kind, ModifierFlags, Node, get_combined_modifier_flags, is_decorator,
     is_parameter_property_declaration, is_string_literal_like,
 };
-use tsrs_checker::{TypeDataTag, TypeFlags, TypeFormatFlags};
+use tsrs_checker::{TypeDataTag, TypeFlags};
 use tsrs_core::P;
 
 use super::model::{Access, Field, Members, Operation, Parameter, Record, Returns, Shape};
@@ -16,6 +16,7 @@ use super::session::{FileDeclarations, inline_function};
 use crate::compiler::inputs::{Mode, Result};
 use crate::compiler::location::text;
 use archkeel_facts::limitation::TypescriptCause;
+use archkeel_facts::type_shape::TypeShape;
 
 impl FileDeclarations<'_, '_> {
     pub(super) fn record(
@@ -31,14 +32,13 @@ impl FileDeclarations<'_, '_> {
             }
             Kind::ClassDeclaration => Record::Class(self.inventory(node)?),
             Kind::EnumDeclaration => Record::Enum(self.inventory(node)?),
-            Kind::InterfaceDeclaration => self.interface(node)?,
+            Kind::InterfaceDeclaration => Record::Interface(self.inventory(node)?),
             Kind::TypeAliasDeclaration => {
                 let written = node
                     .type_node()
                     .ok_or("TypeScript type alias has no type node")?;
                 Record::TypeAlias {
                     written: text(written)?,
-                    shape: self.shape(written, 0)?,
                 }
             }
             Kind::VariableDeclaration => Record::Const {
@@ -58,10 +58,9 @@ impl FileDeclarations<'_, '_> {
             .map(|&param| self.parameter(param))
             .collect::<Result<Vec<_>>>()?;
         let type_node = node.type_node();
-        let mut returns = Returns {
+        let returns = Returns {
             written: type_node.map(text).transpose()?,
             shape: type_node.map(|n| self.shape(n, 0)).transpose()?,
-            inferred: None,
         };
         if type_node.is_none() {
             let inferred = self
@@ -76,18 +75,10 @@ impl FileDeclarations<'_, '_> {
                     format!("the return type of {name} cannot be given"),
                     Some(self.citation(node)?),
                 );
-            } else {
-                returns.inferred = Some(self.checker.type_to_string_ex_exported(
-                    inferred,
-                    None,
-                    TypeFormatFlags::NoTruncation,
-                    None,
-                ));
             }
         }
         Ok(Operation {
             is_async: get_combined_modifier_flags(node).contains(ModifierFlags::Async),
-            generic: generics(node),
             signature_complete: if self.project.mode == Mode::Exports {
                 type_node.is_some() && parameters.iter().all(|p| p.written.is_some())
             } else {
@@ -112,25 +103,9 @@ impl FileDeclarations<'_, '_> {
         Ok(Parameter {
             name,
             written: type_node.map(text).transpose()?,
-            optional: node.question_token().is_some(),
             rest: param.dot_dot_dot_token().is_some(),
             default: node.initializer().map(text).transpose()?,
             shape: type_node.map(|n| self.shape(n, 0)).transpose()?,
-        })
-    }
-
-    fn interface(&mut self, node: P<Node>) -> Result<Record> {
-        let mut extends = Vec::new();
-        let clauses = node.as_interface_declaration().heritage_clauses();
-        for clause in clauses.iter().flat_map(|clauses| clauses.nodes()) {
-            for &element in clause.as_heritage_clause().types().nodes() {
-                extends.push(Shape::unsupported(text(element)?));
-            }
-        }
-        Ok(Record::Interface {
-            generic: generics(node),
-            extends,
-            members: self.inventory(node)?,
         })
     }
 
@@ -183,9 +158,8 @@ impl FileDeclarations<'_, '_> {
         Ok(Field {
             name,
             written: type_node.map(text).transpose()?,
-            optional: node.question_token().is_some(),
             shape: if node.kind() == Kind::EnumMember {
-                Some(Shape::Nothing)
+                Some(Shape::Known(TypeShape::Nothing {}))
             } else {
                 type_node.map(|n| self.shape(n, 0)).transpose()?
             },
@@ -195,13 +169,6 @@ impl FileDeclarations<'_, '_> {
                 .then(|| get_combined_modifier_flags(node).contains(ModifierFlags::Static)),
         })
     }
-}
-
-fn generics(node: P<Node>) -> Vec<&'static str> {
-    node.type_parameters()
-        .iter()
-        .map(|param| param.as_type_parameter_declaration().name().text())
-        .collect()
 }
 
 fn plain_name(node: P<Node>) -> bool {

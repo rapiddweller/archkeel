@@ -4,14 +4,14 @@
 
 //! Record written type shapes and the compiler's binding for a type reference.
 
-use archkeel_facts::type_shape::{Family, Unproven};
+use archkeel_facts::type_shape::{Binding, Family, TypeShape, Unproven};
 use tsrs_ast::{Kind, Node, SymbolFlags, get_source_file_of_node};
 use tsrs_core::P;
 use tsrs_modulespecifiers::get_node_module_path_parts;
 
-use super::model::{Binding, Shape};
+use super::model::Shape;
 use super::session::{FileDeclarations, unalias};
-use crate::compiler::inputs::{Result, relative};
+use crate::compiler::inputs::Result;
 use crate::compiler::location::text;
 use crate::compiler::project::in_project;
 
@@ -20,33 +20,29 @@ impl FileDeclarations<'_, '_> {
         let written = text(node)?;
         let next = depth + 1;
         if depth > 24 {
-            return Ok(Shape::unsupported(written));
+            return Ok(unsupported(written));
         }
         if let Some(name) = primitive(node.kind()) {
-            return Ok(Shape::Primitive {
+            return Ok(Shape::Known(TypeShape::Primitive {
                 text: written,
-                name,
-            });
+                name: name.into(),
+            }));
         }
         let shape = match node.kind() {
-            Kind::AnyKeyword => Shape::Dynamic {
+            Kind::AnyKeyword | Kind::UnknownKeyword => Shape::Known(TypeShape::Dynamic {
+                name: written.clone(),
                 text: written,
-                name: "any",
-            },
-            Kind::UnknownKeyword => Shape::Dynamic {
-                text: written,
-                name: "unknown",
-            },
-            Kind::UndefinedKeyword => Shape::Nothing,
+            }),
+            Kind::UndefinedKeyword => Shape::Known(TypeShape::Nothing {}),
             Kind::LiteralType
                 if node.as_literal_type_node().literal().kind() == Kind::NullKeyword =>
             {
-                Shape::Nothing
+                Shape::Known(TypeShape::Nothing {})
             }
-            Kind::LiteralType => Shape::Literal {
+            Kind::LiteralType => Shape::Known(TypeShape::Literal {
                 text: written,
                 plain: true,
-            },
+            }),
             Kind::ParenthesizedType => {
                 return self.shape(node.as_parenthesized_type_node().type_, next);
             }
@@ -57,9 +53,8 @@ impl FileDeclarations<'_, '_> {
             Kind::ArrayType => Shape::Collection {
                 text: written,
                 family: Family::Sequence,
-                name: "Array",
+                name: "list",
                 args: vec![self.shape(node.as_array_type_node().element_type(), next)?],
-                open_end: false,
             },
             // `readonly` changes no element type: the operand decides.
             Kind::TypeOperator
@@ -70,39 +65,30 @@ impl FileDeclarations<'_, '_> {
             Kind::TupleType => Shape::Collection {
                 text: written,
                 family: Family::Tuple,
-                name: "Tuple",
+                name: "tuple",
                 args: self.shapes(node.as_tuple_type_node().elements().nodes(), next)?,
-                open_end: false,
             },
             Kind::TypeReference => return self.reference(node, written, next),
-            _ => Shape::unsupported(written),
+            _ => unsupported(written),
         };
         Ok(shape)
     }
 
     fn reference(&mut self, node: P<Node>, written: String, depth: usize) -> Result<Shape> {
-        let head = node.as_type_reference_node().type_name();
-        let binding = self.binding(head)?;
+        let node_name = node.as_type_reference_node().type_name();
         if node.type_arguments().is_empty() {
-            return Ok(Shape::Named {
-                text: written,
-                binding,
-            });
+            return self.named(node_name, written, 0);
         }
         let args = self.shapes(node.type_arguments(), depth)?;
-        if let Some((family, name)) = collection(&binding, args.len()) {
+        let head = self.named(node_name, text(node_name)?, args.len())?;
+        if let Some((family, name)) = collection(&head, args.len()) {
             return Ok(Shape::Collection {
                 text: written,
                 family,
                 name,
                 args,
-                open_end: false,
             });
         }
-        let head = Shape::Named {
-            text: text(head)?,
-            binding,
-        };
         Ok(Shape::Applied {
             text: written,
             head: Box::new(head),
@@ -114,8 +100,14 @@ impl FileDeclarations<'_, '_> {
         nodes.iter().map(|&node| self.shape(node, depth)).collect()
     }
 
-    fn binding(&mut self, node: P<Node>) -> Result<Binding> {
-        let unproven = |cause| Ok(Binding::Unproven { cause });
+    fn named(&mut self, node: P<Node>, text: String, arity: usize) -> Result<Shape> {
+        let named = |binding| {
+            Ok(Shape::Known(TypeShape::Named {
+                text: text.clone(),
+                binding,
+            }))
+        };
+        let unproven = |cause| named(Binding::Unproven { cause });
         let Some(symbol) = self.checker.get_symbol_at_location_exported(node) else {
             return unproven(Unproven::Unbound);
         };
@@ -132,8 +124,9 @@ impl FileDeclarations<'_, '_> {
         let file = source.file_name();
         let name = symbol.name();
         if in_project(file) {
-            Ok(Binding::Defined {
-                target: format!("{}#{name}", relative(file)),
+            Ok(Shape::Defined {
+                text,
+                name: name.into(),
                 definition: self.citation(definition)?,
             })
         } else if self
@@ -141,9 +134,20 @@ impl FileDeclarations<'_, '_> {
             .program
             .is_source_file_default_library(source.path())
         {
-            Ok(Binding::Builtin { target: name })
+            match (name, arity) {
+                ("Uint8Array", 0) => Ok(Shape::Known(TypeShape::Primitive {
+                    text,
+                    name: "bytes".into(),
+                })),
+                ("Promise", 1) => named(Binding::Builtin {
+                    target: "future".into(),
+                }),
+                _ => named(Binding::Builtin {
+                    target: name.into(),
+                }),
+            }
         } else if let Some(package) = package_name(file) {
-            Ok(Binding::Imported {
+            named(Binding::Imported {
                 target: format!("{package}#{name}"),
             })
         } else {
@@ -154,33 +158,43 @@ impl FileDeclarations<'_, '_> {
 
 /// A generic of the standard library that holds elements: the compiler proves that the name is the
 /// library type, so a user type with the same name is no collection.
-fn collection(binding: &Binding, arguments: usize) -> Option<(Family, &'static str)> {
-    let Binding::Builtin { target } = binding else {
+fn collection(head: &Shape, arguments: usize) -> Option<(Family, &'static str)> {
+    let Shape::Known(TypeShape::Named {
+        binding: Binding::Builtin { target },
+        ..
+    }) = head
+    else {
         return None;
     };
-    match (*target, arguments) {
-        ("Array", 1) => Some((Family::Sequence, "Array")),
-        ("ReadonlyArray", 1) => Some((Family::Sequence, "ReadonlyArray")),
-        ("Set" | "ReadonlySet", 1) => Some((Family::Sequence, target)),
-        ("Record", 2) => Some((Family::Mapping, "Record")),
-        ("Map", 2) => Some((Family::Mapping, "Map")),
-        ("ReadonlyMap", 2) => Some((Family::Mapping, "ReadonlyMap")),
+    match (target.as_str(), arguments) {
+        ("Array" | "ReadonlyArray", 1) => Some((Family::Sequence, "list")),
+        ("Set" | "ReadonlySet", 1) => Some((Family::Sequence, "set")),
+        ("Record" | "Map" | "ReadonlyMap", 2) => Some((Family::Mapping, "map")),
         _ => None,
     }
 }
 
 fn primitive(kind: Kind) -> Option<&'static str> {
     match kind {
-        Kind::StringKeyword => Some("string"),
-        Kind::NumberKeyword => Some("number"),
-        Kind::BooleanKeyword => Some("boolean"),
+        Kind::StringKeyword => Some("text"),
+        Kind::NumberKeyword => Some("numeric"),
+        Kind::BooleanKeyword => Some("bool"),
         Kind::BigIntKeyword => Some("bigint"),
         Kind::SymbolKeyword => Some("symbol"),
         // `void` is no value: a union with it is not an optional value.
-        Kind::VoidKeyword => Some("void"),
+        Kind::VoidKeyword => Some("unit"),
         Kind::ObjectKeyword => Some("object"),
         _ => None,
     }
+}
+
+fn unsupported(text: String) -> Shape {
+    Shape::Known(TypeShape::Named {
+        text,
+        binding: Binding::Unproven {
+            cause: Unproven::UnsupportedForm,
+        },
+    })
 }
 
 fn package_name(file: &str) -> Option<&str> {
