@@ -74,6 +74,13 @@ record!(
     }
 );
 
+impl ExternalDependencyScope {
+    /// The exact library source selected by the rule, if any.
+    pub fn library(&self) -> Option<archkeel_facts::language::Library> {
+        self.ecosystem.map(Ecosystem::library)
+    }
+}
+
 record!(
     pub(crate),
     /// Presence of the optional dependency rule fields.

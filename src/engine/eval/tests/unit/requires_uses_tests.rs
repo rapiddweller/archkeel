@@ -139,10 +139,14 @@ fn evaluate_with(
     );
     build(&mut reply);
     let ingested = archkeel_admission::ingest_typed(reply).expect("reply ingests");
-    let settings = Settings::new("app".to_owned(), profile.as_str().to_owned(), Vec::new())
-        .with_roots(vec!["app".to_owned()])
-        .with_producer(producer)
-        .with_contract_source(CONTRACT_PATH, &root_bytes);
+    let settings = Settings::new(
+        "app".to_owned(),
+        Some(profile.analysis_capabilities()),
+        Vec::new(),
+    )
+    .with_roots(vec!["app".to_owned()])
+    .with_producer(producer)
+    .with_contract_source(CONTRACT_PATH, &root_bytes);
     let graph =
         Graph::derive_for(&ingested, settings, needs, TrojanHorses::default()).expect("graph");
     let model = Model::of_directories(built.comparison(), graph, None)

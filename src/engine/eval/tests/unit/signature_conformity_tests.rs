@@ -142,10 +142,14 @@ fn missing_signatures_keep_the_source_label() {
         let files = [("FILE-lib", path.as_str(), "native.provider", "native")];
         let reply = base_reply(profile, "crates", &files);
         let ingested = archkeel_admission::ingest_typed(reply).expect("reply ingests");
-        let settings = Settings::new("native".to_owned(), profile.as_str().to_owned(), Vec::new())
-            .with_roots(vec!["crates".to_owned()])
-            .with_producer(Producer::Trusted)
-            .with_contract_source(CONTRACT_PATH, &root_bytes);
+        let settings = Settings::new(
+            "native".to_owned(),
+            Some(profile.analysis_capabilities()),
+            Vec::new(),
+        )
+        .with_roots(vec!["crates".to_owned()])
+        .with_producer(Producer::Trusted)
+        .with_contract_source(CONTRACT_PATH, &root_bytes);
         let model =
             crate::tests::derive_model(built.comparison(), &ingested, settings).expect("model");
         let checked = super::check(&model.contract().rules()[0], &model);

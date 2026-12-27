@@ -13,6 +13,9 @@ from urllib.request import Request, urlopen
 
 COLLECTOR = re.compile(r"src/engine/collection/collectors/[^/]+/src/")
 BLOCKED = {"src/engine/eval", "src/engine/model"}
+IDENTITY_READ = re.compile(
+    r"(?:\.|::)\s*(?:display_name|language_name|profile_name|ecosystem)\s*\("
+)
 SOURCE = {".rs", ".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"}
 LANGUAGE = re.compile(
     r"(?i)(?:\b|(?<=_))(?:python|typescript|kotlin|dart|java|rust)(?:\b|_|(?=(?-i:[A-Z])))"
@@ -60,9 +63,11 @@ def diff_evidence(patch: str) -> tuple[list[str], list[tuple[str, str, str]]]:
                 continue  # Generated schema validators repeat the schema and the validator runtime.
             if code.startswith(("//", "# ", "/*", "*", "#[derive")):
                 continue
-            if LANGUAGE.search(code) and DECISION.search(code):
-                depth = 3 if path.startswith("src/engine/") else 2
-                area = "/".join(source.parts[:depth])
+            depth = 3 if path.startswith("src/engine/") else 2
+            area = "/".join(source.parts[:depth])
+            if (area in BLOCKED and IDENTITY_READ.search(code)) or (
+                LANGUAGE.search(code) and DECISION.search(code)
+            ):
                 if is_addition:
                     added.append((area, f"{path}:{number}", code))
                 else:

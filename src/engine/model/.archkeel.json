@@ -140,18 +140,6 @@
           "members": ["gap", "source", "target", "name", "cause", "written_cause", "site_id", "evidence"]
         },
         {
-          "type": "Library",
-          "members": ["ecosystem", "standard"]
-        },
-        {
-          "type": "NameUse",
-          "members": ["new"]
-        },
-        {
-          "type": "UnnamedEcosystem",
-          "members": ["new"]
-        },
-        {
           "type": "Import",
           "members": [
             "origin_part",
@@ -322,7 +310,7 @@
         },
         {
           "type": "UmlFacts",
-          "members": ["absent", "graph", "language", "local_imports", "matching", "modules", "sites", "symbols", "unresolved_imports"]
+          "members": ["absent", "graph", "local_imports", "matching", "modules", "sites", "symbols", "unresolved_imports"]
         }
       ]
     },
@@ -546,7 +534,7 @@
           "fields": [
             {
               "name": "value",
-              "type": "UnnamedEcosystem"
+              "type": "native-facts.UnnamedEcosystem"
             }
           ]
         },
@@ -1189,7 +1177,7 @@
           "name": "library"
         },
         {
-          "name": "ecosystem_of"
+          "name": "registry_of"
         },
         {
           "name": "excluded_modules"
@@ -1527,19 +1515,6 @@
       "binding": "native.archkeel_model:Link"
     },
     {
-      "kind": "opaque",
-      "name": "Library",
-      "binding": "native.archkeel_model:Library",
-      "methods": [
-        {
-          "name": "ecosystem"
-        },
-        {
-          "name": "standard"
-        }
-      ]
-    },
-    {
       "kind": "record",
       "name": "Measures",
       "binding": "native.archkeel_model:Measures",
@@ -1825,16 +1800,6 @@
       "methods": [
         {
           "name": "matches"
-        }
-      ]
-    },
-    {
-      "kind": "opaque",
-      "name": "NameUse",
-      "binding": "native.archkeel_model:NameUse",
-      "methods": [
-        {
-          "name": "new"
         }
       ]
     },
@@ -2327,9 +2292,6 @@
         },
         {
           "name": "with_contract_source"
-        },
-        {
-          "name": "profile_name"
         },
         {
           "name": "roots"
@@ -2826,9 +2788,6 @@
           "name": "graph"
         },
         {
-          "name": "language"
-        },
-        {
           "name": "local_imports"
         },
         {
@@ -2929,16 +2888,6 @@
               "type": "UmlGap"
             }
           ]
-        }
-      ]
-    },
-    {
-      "kind": "opaque",
-      "name": "UnnamedEcosystem",
-      "binding": "native.archkeel_model:UnnamedEcosystem",
-      "methods": [
-        {
-          "name": "new"
         }
       ]
     },
@@ -3434,7 +3383,7 @@
     },
     {
       "component": "native-facts",
-      "rationale": "Read analysis results, import capabilities and observed effects from Facts. Relate compiler bindings to declarations and retain missing evidence across builds (AD-4030). Carry call and reference reasons to the symbol edge for diagnosis only (AD-4054). Keep console evidence on the linked public item (AD-4061). The architect confirmed the original grant in #2867 and #2871. Name a library by its ecosystem and its name (#3055).",
+      "rationale": "Read analysis results, import capabilities and observed effects from Facts. Relate compiler bindings to declarations and retain missing evidence across builds (AD-4030). Carry call and reference reasons to the symbol edge for diagnosis only (AD-4054). Keep console evidence on the linked public item (AD-4061). The architect confirmed the original grant in #2867 and #2871. Bind scan roots to source labels and associate each import with its opaque library source (#3055, #3243).",
       "decided_by": "architect",
       "through": [
         "identifiers",
@@ -3451,7 +3400,6 @@
         "analysis-result",
         "construct-evidence",
         "structural-evidence",
-        "publication",
         "call-inventory",
         "syntax",
         "file-ownership",
@@ -3468,8 +3416,10 @@
         "signature-model",
         "gap-effects"
       ],
-      "types": ["AliasGap", "CommonData", "FactsRefusal", "FileSizeInventory", "GapKind", "IntoSection", "Reply", "Declared", "OperationAnchor", "Part", "Limitation"],
+      "types": ["AliasGap", "CommonData", "FactsRefusal", "FileSizeInventory", "GapKind", "IntoSection", "Reply", "Declared", "OperationAnchor", "Part", "Limitation", "Library", "UnnamedEcosystem"],
       "uses": [
+        {"type": "Source", "members": ["dirty", "git_head", "scope", "matches_labels"]},
+        {"type": "Runtime", "members": ["required", "requirement_state", "version", "target_source", "carries_scope_proof"]},
         {
           "type": "Input",
           "members": ["role", "path"]
@@ -3485,7 +3435,6 @@
         {
           "type": "Facts",
           "members": [
-            "adapter",
             "analysis_capabilities",
             "capabilities",
             "coverage",
@@ -3498,14 +3447,13 @@
             "namespace_packages",
             "owned_files",
             "page_loads",
-            "profile_name",
+            "own_adapter",
             "profile_limits",
             "runtime",
             "limitations",
             "scope_premise",
             "sections",
             "source",
-            "validation",
             "written_sites"
           ]
         },
@@ -3524,10 +3472,6 @@
         {
           "type": "Kind",
           "members": ["as_str", "construct"]
-        },
-        {
-          "type": "Ecosystem",
-          "members": ["Standard"]
         },
         {
           "type": "WrittenSites",
@@ -3564,11 +3508,11 @@
       "component": "native-admission",
       "rationale": "Read admitted facts without the wire envelope and use the pinned standard library from Admission.",
       "decided_by": "agent",
-      "through": ["public.standard_library"],
+      "through": [],
       "uses": [
         {
           "type": "Ingested",
-          "members": ["analysis_capabilities", "facts", "linked"]
+          "members": ["analysis_capabilities", "facts", "linked", "standard_library"]
         }
       ]
     }

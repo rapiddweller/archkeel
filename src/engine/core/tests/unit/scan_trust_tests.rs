@@ -62,13 +62,14 @@ fn a_linked_rust_inventory_is_complete_coverage() -> Result<(), &'static str> {
     });
     let live = archkeel_admission::ingest_typed(reply).unwrap();
     assert!(live.linked());
-    let standard = archkeel_admission::standard_library(&live.facts().validation.standard_library)
+    let standard = live
+        .standard_library()
         .into_iter()
         .map(str::to_owned)
         .collect();
     let settings = archkeel_model::Settings::new(
         "app".to_owned(),
-        live.facts().profile.as_str().to_owned(),
+        Some(live.facts().analysis_capabilities()),
         standard,
     )
     .with_producer(archkeel_model::Producer::Trusted);

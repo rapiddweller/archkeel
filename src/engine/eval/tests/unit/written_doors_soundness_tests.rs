@@ -45,7 +45,7 @@ fn rust_single_graph(
     let ingested = archkeel_admission::ingest_typed(reply).expect("rust reply ingests");
     let settings = Settings::new(
         "native".to_owned(),
-        Profile::Rust.as_str().to_owned(),
+        Some(Profile::Rust.analysis_capabilities()),
         Vec::new(),
     )
     .with_roots(roots)
@@ -224,7 +224,7 @@ fn evaluate_mixed_custom_rust(
     let py_ingested = archkeel_admission::ingest_typed(py_reply).expect("py reply");
     let py_settings = Settings::new(
         "pyapp".to_owned(),
-        Profile::Python.as_str().to_owned(),
+        Some(Profile::Python.analysis_capabilities()),
         Vec::new(),
     )
     .with_roots(vec!["py".to_owned()])
@@ -320,7 +320,7 @@ fn mixed_python_and_rust_coverage_gap_holds_requires_and_interface_unknown() {
     let py_ingested = archkeel_admission::ingest_typed(py_reply).expect("py reply");
     let py_settings = Settings::new(
         "pyapp".to_owned(),
-        Profile::Python.as_str().to_owned(),
+        Some(Profile::Python.analysis_capabilities()),
         Vec::new(),
     )
     .with_roots(vec!["py".to_owned()])

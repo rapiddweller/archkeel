@@ -396,9 +396,13 @@ pub(crate) fn dropping(reply: &mut Value) {
 
 /// The rooted settings of a dropping reply.
 pub(crate) fn dropping_settings() -> Settings {
-    Settings::new("shop".to_owned(), RUST_PROFILE.to_owned(), Vec::new())
-        .with_producer(archkeel_model::Producer::Trusted)
-        .with_roots(vec!["src".to_owned()])
+    Settings::new(
+        "shop".to_owned(),
+        Some(archkeel_facts::envelope::Profile::Rust.analysis_capabilities()),
+        Vec::new(),
+    )
+    .with_producer(archkeel_model::Producer::Trusted)
+    .with_roots(vec!["src".to_owned()])
 }
 
 #[test]

@@ -24,12 +24,7 @@ pub enum MissingSymbols<'a> {
 impl fmt::Display for MissingSymbols<'_> {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::NotCollected(language) => {
-                write!(out, "the {language} collector states no symbol facts")
-            }
-            Self::NoMemberReads(language) => {
-                write!(out, "the {language} collector records no member read")
-            }
+            Self::NotCollected(reason) | Self::NoMemberReads(reason) => out.write_str(reason),
             Self::NotRequested => out.write_str("the run did not request the symbol table"),
             Self::Refused(why) => write!(out, "the symbol facts are not consistent: {why}"),
         }

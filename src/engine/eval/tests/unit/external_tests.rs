@@ -358,7 +358,7 @@ fn settings_that_do_not_hold_for_the_reply_give_no_model() {
     };
     let derive = |settings: Settings| crate::tests::derive_model(&contract, &reply, settings).err();
     assert_eq!(derive(shop_settings()), None);
-    let other = Settings::new("shop".to_owned(), "other".to_owned(), Vec::new());
+    let other = Settings::new("shop".to_owned(), None, Vec::new());
     assert!(matches!(derive(other), Some(Reason::Refused(refusal))
         if refusal.to_string() == "the profile of the settings is not the profile of the reply"));
     for namespace in ["", "nothing", "sho"] {

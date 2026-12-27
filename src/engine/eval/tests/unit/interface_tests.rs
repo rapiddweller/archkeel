@@ -92,9 +92,13 @@ fn a_named_port_uses_collector_visibility_in_every_profile() {
             .retain(|section| !matches!(section, Section::Symbols(_)));
         reply.facts.sections.push(Section::Symbols(vec![symbol]));
         let ingested = archkeel_admission::ingest_typed(reply).unwrap();
-        let settings = Settings::new("app".to_owned(), profile.as_str().to_owned(), Vec::new())
-            .with_roots(vec!["src".to_owned()])
-            .with_producer(Producer::Trusted);
+        let settings = Settings::new(
+            "app".to_owned(),
+            Some(profile.analysis_capabilities()),
+            Vec::new(),
+        )
+        .with_roots(vec!["src".to_owned()])
+        .with_producer(Producer::Trusted);
         let graph =
             Graph::derive_for(&ingested, settings, &Needs::default(), Default::default()).unwrap();
         let model = Model::of_directories(built.comparison(), graph, None)
@@ -167,7 +171,7 @@ fn eval_rust_boundary(symbols: Vec<Record<SymbolFact>>) -> Vec<crate::Outcome> {
     let ingested = archkeel_admission::ingest_typed(reply).expect("rust reply ingests");
     let settings = Settings::new(
         "native".to_owned(),
-        Profile::Rust.as_str().to_owned(),
+        Some(Profile::Rust.analysis_capabilities()),
         Vec::new(),
     )
     .with_roots(vec!["crates".to_owned()])

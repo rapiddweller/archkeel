@@ -264,9 +264,7 @@ pub(crate) fn observed(
         })
         .collect();
     Observed {
-        standard_types: archkeel_facts::pinned_types(&facts.validation.standard_library)
-            .into_iter()
-            .collect(),
+        standard_types: archkeel_facts::pinned_types(facts).into_iter().collect(),
         profile_limits: facts.profile_limits,
         named_sites: named_sites(unknowns().map(|gap| gap.payload())),
         scope_premise: facts.scope_premise.clone(),

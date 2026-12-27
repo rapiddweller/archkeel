@@ -6,11 +6,11 @@
 //! way it drops a pair gap, the marks of an import target, and the facts of its language.
 
 use crate::envelope::Profile;
-use crate::language::{Ecosystem, ImportEvidence, Language};
+use crate::language::{Ecosystem, ImportEvidence, Language, Library};
 pub use crate::language::{Layout, PairGapDrop, TargetMarks};
 
 /// Analysis capabilities of a validated reply.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct AnalysisCapabilities {
     /// The layout of modules under the scan roots.
     pub layout: Layout,
@@ -54,7 +54,25 @@ pub struct AnalysisCapabilities {
     pub static_facade_reexports: bool,
 }
 
+impl PartialEq<Language> for AnalysisCapabilities {
+    fn eq(&self, domain: &Language) -> bool {
+        self.language == *domain
+    }
+}
+
+impl std::fmt::Debug for AnalysisCapabilities {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.debug_struct("AnalysisCapabilities")
+            .finish_non_exhaustive()
+    }
+}
+
 impl AnalysisCapabilities {
+    /// Inventory and coverage can differ between scans of the same profile.
+    pub fn same_profile(&self, other: &Self) -> bool {
+        self.language == other.language
+    }
+
     /// Only a repository-relative identity can exclude a directory outside the scan roots.
     pub fn module_for_path(&self, namespace: &str, path: &str) -> Option<String> {
         if self.language.repository_paths() {
@@ -64,9 +82,35 @@ impl AnalysisCapabilities {
         }
     }
 
-    /// The spelling for messages about the observed code.
-    pub fn display_name(&self) -> &'static str {
-        self.language.display_name()
+    /// The reason for an unmeasured signature.
+    pub fn signature_gap(&self) -> String {
+        format!(
+            "{} signature text not compared",
+            self.language.display_name()
+        )
+    }
+
+    /// The reason for an unchecked member read.
+    pub fn member_gap(&self, missing: &str) -> String {
+        format!("the member reads of the {} code were not checked: {missing}; review these reads by hand", self.language.display_name())
+    }
+
+    /// The reason that no symbol table exists.
+    pub fn symbol_gap(&self) -> &'static str {
+        self.language.symbol_gap()
+    }
+
+    /// The reason that the symbol table has no member reads.
+    pub fn read_gap(&self) -> &'static str {
+        self.language.read_gap()
+    }
+
+    /// The reason that no symbol sites exist.
+    pub fn site_gap(&self) -> String {
+        format!(
+            "the {} collector states no symbol sites",
+            self.language.as_str()
+        )
     }
 
     /// The stable identity used in UML references and diagnostics.
@@ -75,19 +119,20 @@ impl AnalysisCapabilities {
     }
 
     /// The registry or standard library that names a dependency of this profile.
-    pub fn ecosystem(&self, standard: bool) -> Ecosystem {
+    pub fn library(&self, standard: bool) -> Library {
         if standard {
             Ecosystem::Standard(self.language)
         } else {
             Ecosystem::of(self.language)
         }
+        .library()
     }
 }
 
 impl crate::envelope::Facts {
-    /// The canonical profile identity for the check against the requested scan.
-    pub fn profile_name(&self) -> &'static str {
-        self.profile.as_str()
+    /// Only the registered adapter can claim the trust of its profile.
+    pub fn own_adapter(&self) -> bool {
+        self.adapter.name == self.profile.as_str()
     }
 
     /// Only a linked inventory with both sections can establish empty direct import evidence.
@@ -111,7 +156,8 @@ impl crate::envelope::Facts {
 }
 
 impl Profile {
-    fn analysis_capabilities(self) -> AnalysisCapabilities {
+    /// The registered capabilities before accounting for scan coverage.
+    pub fn analysis_capabilities(self) -> AnalysisCapabilities {
         let language = self.language();
         let public_symbols = language.public_symbols();
         AnalysisCapabilities {

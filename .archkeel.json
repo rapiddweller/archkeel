@@ -640,6 +640,30 @@
     },
     {
       "kind": "forbidden_dependency",
+      "id": "NATIVE-NEUTRAL-MODEL-NO-ECOSYSTEM",
+      "rationale": "Model can compare library sources but must not read the registry or language name.",
+      "provenance": ["docs/architecture/decisions/ad-668-a-neutral-crate-names-no-language.md", "docs/architecture/decisions/ad-924-the-native-profile-rules-check-source-names.md"],
+      "decided_by": "architect",
+      "source": "native.archkeel_model",
+      "target": "native",
+      "include_type_checking": true,
+      "target_symbol": "Ecosystem",
+      "source_symbol_only": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "NATIVE-NEUTRAL-EVAL-NO-ECOSYSTEM",
+      "rationale": "Eval compares library sources by equality. Report owns the spelling of a registry or standard library.",
+      "provenance": ["docs/architecture/decisions/ad-668-a-neutral-crate-names-no-language.md", "docs/architecture/decisions/ad-924-the-native-profile-rules-check-source-names.md"],
+      "decided_by": "architect",
+      "source": "native.archkeel_eval",
+      "target": "native",
+      "include_type_checking": true,
+      "target_symbol": "Ecosystem",
+      "source_symbol_only": true
+    },
+    {
+      "kind": "forbidden_dependency",
       "id": "NATIVE-NEUTRAL-MODEL-NO-RUNTIMESITEKIND",
       "rationale": "Model groups sites by observed effects. Contract supplies the approval label.",
       "provenance": ["docs/architecture/decisions/ad-668-a-neutral-crate-names-no-language.md", "docs/architecture/decisions/ad-924-the-native-profile-rules-check-source-names.md"],

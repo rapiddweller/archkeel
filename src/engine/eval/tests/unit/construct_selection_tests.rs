@@ -44,9 +44,12 @@ fn model(
             "constructs": constructs
         }]);
     })?;
-    let profile = reply.reply().facts.profile.as_str().to_owned();
-    let settings =
-        Settings::new("shop".to_owned(), profile, vec![]).with_producer(Producer::Trusted);
+    let settings = Settings::new(
+        "shop".to_owned(),
+        Some(reply.analysis_capabilities()),
+        vec![],
+    )
+    .with_producer(Producer::Trusted);
     crate::tests::derive_model(&contract, &reply, settings).map_err(|r| r.to_string().into())
 }
 

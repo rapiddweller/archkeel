@@ -108,7 +108,12 @@ fn two_parts_that_hold_the_same_modules_are_refused_by_name_and_never_reduced_to
     let _ = ingest(&mut engine);
     assert!(engine.inputs().1.is_ok(), "one part derives alone");
     let reply = archkeel_admission::ingest_reply(&golden_reply(), LIMIT).expect("the golden reply");
-    let settings = Settings::new("shop".to_owned(), golden_profile(), Vec::new());
+    let settings = Settings::new(
+        "shop".to_owned(),
+        archkeel_facts::envelope::Profile::parse(&golden_profile())
+            .map(archkeel_facts::envelope::Profile::analysis_capabilities),
+        Vec::new(),
+    );
     engine.add_part(reply, settings, None);
     let refused = engine.inputs().1.expect_err("the join is refused");
     assert!(

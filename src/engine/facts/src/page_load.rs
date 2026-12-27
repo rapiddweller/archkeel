@@ -50,8 +50,8 @@ pub enum PageLoadTarget {
 pub struct PageWrite {
     /// The identity of the operation in the external file or inline script.
     pub id: String,
-    /// The approval label. Older observations have no label.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// Only the live collector supplies the approval label. The frame publishes it on the window.
+    #[serde(skip)]
     pub window_kind: Option<crate::data::RuntimeSiteKind>,
     /// The line of the operation.
     pub line: i64,

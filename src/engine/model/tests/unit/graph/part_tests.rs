@@ -2,6 +2,8 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
+use archkeel_facts::envelope::Profile;
+
 use super::*;
 use crate::gaps::Window;
 use crate::graph::join::tests::{first, other_profile, second};
@@ -42,7 +44,7 @@ fn a_window_and_an_undecided_loader_site_of_one_part_stay_in_the_joined_graph() 
 
 #[test]
 fn duplicate_windows_cannot_overwrite_another_parts_proof() {
-    for part in [second(), other_profile("python", "py.main")] {
+    for part in [second(), other_profile(Profile::Python, "py.main")] {
         assert!(matches!(
             Graph::join(vec![with_window(first()), with_window(part)]),
             Err(JoinRefusal::DuplicateWindow(id)) if id == "WINDOW-1"
@@ -64,21 +66,21 @@ fn module_part_is_explicit_and_survives_the_existing_join() {
             .part_of_module(&name),
         None
     );
-    let two = other_profile("python", "py.main").with_part("second");
+    let two = other_profile(Profile::Python, "py.main").with_part("second");
     let joined = Graph::join(vec![one, two]).expect("parts join");
     assert_eq!(joined.part_of_module(&name), Some("first"));
     assert_eq!(joined.part_of_module("py.main"), Some("second"));
     assert_eq!(joined.part_of_module("absent"), None);
     let same_profile = Graph::join(vec![
         first().with_part("first"),
-        other_profile("", "other.main").with_part("second"),
+        other_profile(Profile::TypeScript, "other.main").with_part("second"),
     ])
     .expect("same profile joins");
     assert_eq!(same_profile.part_of_module(&name), Some("first"));
     assert_eq!(same_profile.part_of_module("other.main"), Some("second"));
     let collision = Graph::join(vec![
-        other_profile("python", "same").with_part("first"),
-        other_profile("rust", "same").with_part("second"),
+        other_profile(Profile::Python, "same").with_part("first"),
+        other_profile(Profile::Rust, "same").with_part("second"),
     ]);
     assert!(matches!(
         collision,
@@ -98,7 +100,7 @@ fn import_and_evidence_parts_are_separate_and_collisions_are_unknown() {
     assert_eq!(first_part.part_of_import("duplicate"), None);
     assert_eq!(first_part.part_of_evidence("same"), Some("one"));
     assert_eq!(first_part.part_of_evidence("absent"), None);
-    let mut second_part = other_profile("python", "py.other");
+    let mut second_part = other_profile(Profile::Python, "py.other");
     second_part.import_parts = identities(["same", "evidence-only"].into_iter());
     second_part.evidence_parts = identities(["evidence-only"].into_iter());
     let joined = Graph::join(vec![first_part, second_part.with_part("two")]).expect("join");
@@ -146,7 +148,7 @@ fn missing_conflicting_and_repeated_parts_stay_unknown() {
             .part_of_import(&id),
         None
     );
-    let mut other = other_profile("python", "py.other");
+    let mut other = other_profile(Profile::Python, "py.other");
     other.import_parts = graph.import_parts.clone();
     let joined = Graph::join(vec![graph.with_part("one"), other.with_part("one")]).expect("join");
     assert_eq!(joined.part_of_import(&id), None);
@@ -170,7 +172,7 @@ fn targets_are_bound_to_parts_and_same_part_collisions_are_unknown() {
     let target = first_graph.source_targets[&id].as_ref().unwrap().clone();
     let mut copied = import.clone();
     copied.source_module = "py.other".to_owned();
-    let mut other = other_profile("python", "py.other");
+    let mut other = other_profile(Profile::Python, "py.other");
     other.imports.push(copied);
     let different = Target::Builtin {
         import_id: target.import_id().clone(),
@@ -194,13 +196,13 @@ fn targets_are_bound_to_parts_and_same_part_collisions_are_unknown() {
     parts.sort_unstable();
     assert_eq!(parts, ["one", "two"]);
 
-    let mut same = other_profile("python", "py.other");
+    let mut same = other_profile(Profile::Python, "py.other");
     same.source_targets.insert(id.clone(), Some(different));
     let joined = Graph::join(vec![first().with_part("one"), same.with_part("one")]).expect("join");
     assert_eq!(joined.target_of_import("one", &id), None);
     assert_eq!(first().target_of_import("one", &id), None);
 
-    let mut missing = other_profile("python", "py.other");
+    let mut missing = other_profile(Profile::Python, "py.other");
     let mut missing_import = first()
         .imports
         .iter()

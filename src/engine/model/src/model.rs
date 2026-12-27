@@ -141,9 +141,9 @@ impl Model {
         let defaults = graph
             .evidence_all()
             .into_iter()
-            .filter(|part| part.observed().analysis().construct_defaults)
-            .flat_map(|part| {
-                let profile = part.settings().profile_name();
+            .enumerate()
+            .filter(|(_, part)| part.observed().analysis().construct_defaults)
+            .flat_map(|(profile, part)| {
                 part.construct_scopes()
                     .into_iter()
                     .flat_map(move |source| Rule::construct_defaults(source, profile, mode))
@@ -249,7 +249,7 @@ impl Model {
     ) -> Result<&'a crate::symbols::Symbols, MissingSymbols<'a>> {
         let analysis = graph.observed().analysis;
         if analysis.symbol_facts && !analysis.symbol_sites {
-            return Err(MissingSymbols::NoMemberReads(graph.language()));
+            return Err(MissingSymbols::NoMemberReads(analysis.read_gap()));
         }
         graph.symbols()
     }

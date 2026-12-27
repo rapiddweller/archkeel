@@ -240,7 +240,7 @@ fn python_eval(
     let ingested = archkeel_admission::ingest_typed(reply).expect("python reply ingests");
     let settings = Settings::new(
         "pyapp".to_owned(),
-        Profile::Python.as_str().to_owned(),
+        Some(Profile::Python.analysis_capabilities()),
         Vec::new(),
     )
     .with_roots(vec!["py".to_owned()])

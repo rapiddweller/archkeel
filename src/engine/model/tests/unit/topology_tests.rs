@@ -194,5 +194,5 @@ fn the_edge_rows_rank_a_cycle_as_one_node() {
 
 /// The settings of the namespace `shop`.
 fn shop() -> crate::settings::Settings {
-    crate::settings::Settings::new("shop".to_owned(), String::new(), Vec::new())
+    crate::settings::Settings::new("shop".to_owned(), None, Vec::new())
 }

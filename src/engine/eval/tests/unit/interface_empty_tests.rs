@@ -103,7 +103,7 @@ fn eval_empty_interface(case: EmptyCase) -> Vec<crate::Outcome> {
     let ingested = archkeel_admission::ingest_typed(reply).expect("rust reply ingests");
     let settings = Settings::new(
         "native".to_owned(),
-        Profile::Rust.as_str().to_owned(),
+        Some(Profile::Rust.analysis_capabilities()),
         Vec::new(),
     )
     .with_roots(vec!["crates".to_owned()])

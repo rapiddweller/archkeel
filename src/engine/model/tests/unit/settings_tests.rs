@@ -6,17 +6,25 @@
 
 use super::{Producer, Settings, STANDARD_LIBRARY_LIMIT, STANDARD_NAME_LIMIT};
 use crate::reason::Refusal;
+use archkeel_facts::envelope::Profile;
 
 fn settings(namespace: &str, names: &[&str]) -> Settings {
     let names = names.iter().map(|name| (*name).to_owned()).collect();
-    Settings::new(namespace.to_owned(), "p".to_owned(), names)
+    Settings::new(
+        namespace.to_owned(),
+        Some(Profile::Python.analysis_capabilities()),
+        names,
+    )
 }
 
 #[test]
 fn a_profile_that_is_not_the_profile_of_the_reply_is_refused() {
-    assert_eq!(settings("shop", &[]).check("p", &[]), Ok(()));
     assert_eq!(
-        settings("shop", &[]).check("q", &[]),
+        settings("shop", &[]).check(&Profile::Python.analysis_capabilities(), &[]),
+        Ok(())
+    );
+    assert_eq!(
+        settings("shop", &[]).check(&Profile::Rust.analysis_capabilities(), &[]),
         Err(Refusal::ProfileMismatch)
     );
 }
@@ -24,13 +32,14 @@ fn a_profile_that_is_not_the_profile_of_the_reply_is_refused() {
 #[test]
 fn a_standard_library_with_a_duplicate_a_nul_or_too_many_names_is_refused() {
     assert_eq!(
-        settings("shop", &["alpha", "beta"]).check("p", &["alpha", "beta"]),
+        settings("shop", &["alpha", "beta"])
+            .check(&Profile::Python.analysis_capabilities(), &["alpha", "beta"]),
         Ok(())
     );
     // Each name is in the pinned list here, so only the bounds refuse.
     let refused = |names: &[&str]| {
         matches!(
-            settings("shop", names).check("p", names),
+            settings("shop", names).check(&Profile::Python.analysis_capabilities(), names),
             Err(Refusal::StandardLibrary(_))
         )
     };
@@ -110,10 +119,11 @@ fn the_scan_roots_must_be_the_scope_labels_of_the_reply_in_their_order() {
 #[test]
 fn a_standard_library_name_outside_the_pinned_list_is_refused() {
     let pinned = ["os", "sys"];
-    assert_eq!(settings("shop", &["os"]).check("p", &pinned), Ok(()));
-    assert_eq!(settings("shop", &[]).check("p", &pinned), Ok(()));
+    let profile = Profile::Python.analysis_capabilities();
+    assert_eq!(settings("shop", &["os"]).check(&profile, &pinned), Ok(()));
+    assert_eq!(settings("shop", &[]).check(&profile, &pinned), Ok(()));
     assert!(matches!(
-        settings("shop", &["os", "requests"]).check("p", &pinned),
+        settings("shop", &["os", "requests"]).check(&profile, &pinned),
         Err(Refusal::StandardLibrary(_))
     ));
 }
@@ -124,11 +134,16 @@ fn a_standard_library_name_outside_the_pinned_list_is_refused() {
 #[test]
 fn a_trusted_claim_holds_only_for_the_collector_of_the_profile() {
     let claimed = settings("shop", &[]).with_producer(Producer::Trusted);
+    let mut reply = crate::edges::tests::golden().unwrap();
     assert_eq!(
-        claimed.clone().bound("p", "p").producer(),
+        claimed.clone().bound(reply.facts.own_adapter()).producer(),
         Producer::Trusted
     );
-    assert_eq!(claimed.bound("evil", "p").producer(), Producer::External);
+    reply.facts.adapter.name = "evil".to_owned();
+    assert_eq!(
+        claimed.bound(reply.facts.own_adapter()).producer(),
+        Producer::External
+    );
     let external = settings("shop", &[]);
-    assert_eq!(external.bound("p", "p").producer(), Producer::External);
+    assert_eq!(external.bound(true).producer(), Producer::External);
 }

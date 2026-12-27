@@ -4,6 +4,8 @@
 
 //! The join over synthetic graphs: the golden graph, and a second part with no module of its own.
 
+use archkeel_facts::envelope::Profile;
+
 use super::*;
 use crate::edges::tests::golden;
 use crate::graph::Authority;
@@ -55,9 +57,9 @@ fn runtime_of(a: Runtime, b: Runtime) -> Runtime {
 }
 
 /// A part of another profile with one module of its own.
-pub(crate) fn other_profile(profile: &str, module: &str) -> Graph {
+pub(crate) fn other_profile(profile: Profile, module: &str) -> Graph {
     let mut part = first();
-    part.settings = Settings::new(String::new(), profile.to_owned(), Vec::new());
+    part.observed.analysis = profile.analysis_capabilities();
     let rows: Vec<_> = part
         .modules
         .iter()
@@ -71,7 +73,7 @@ pub(crate) fn other_profile(profile: &str, module: &str) -> Graph {
 
 #[test]
 fn parts_of_two_profiles_join_into_one_topology_and_keep_the_graph_of_each_profile() {
-    let python = other_profile("python", "py.main");
+    let python = other_profile(Profile::Python, "py.main");
     let typescript = first();
     let ts_module = typescript
         .modules
@@ -81,25 +83,23 @@ fn parts_of_two_profiles_join_into_one_topology_and_keep_the_graph_of_each_profi
         .unwrap();
     let joined = Graph::join(vec![typescript, python]).expect("the profiles join");
     assert!(joined.is_mixed());
-    assert_eq!(joined.profile_names(), ["", "python"]);
+    assert_eq!(joined.evidence_all().len(), 2);
     // Every module carries the profile of its part, and the evidence of a profile is its own graph.
-    assert_eq!(joined.profile_of("py.main"), Some("python"));
-    assert_eq!(joined.profile_of(&ts_module), Some(""));
+    assert_eq!(joined.profile_of("py.main"), Some(1));
+    assert_eq!(joined.profile_of(&ts_module), Some(0));
     assert_eq!(
-        joined
-            .profile_graph("python")
-            .map(|g| g.modules().iter().count()),
+        joined.profile_graph(1).map(|g| g.modules().iter().count()),
         Some(1)
     );
-    assert!(joined.profile_graph("rust").is_none());
+    assert!(joined.profile_graph(2).is_none());
     // The union holds the modules of both, and a module that two profiles hold is refused.
     assert!(joined
         .modules()
         .iter()
         .any(|(_, row)| row.name() == "py.main"));
     let clash = Graph::join(vec![
-        other_profile("python", "x.y"),
-        other_profile("rust", "x.y"),
+        other_profile(Profile::Python, "x.y"),
+        other_profile(Profile::Rust, "x.y"),
     ]);
     assert!(matches!(clash, Err(JoinRefusal::DuplicateModule { .. })));
 }
@@ -108,8 +108,8 @@ fn parts_of_two_profiles_join_into_one_topology_and_keep_the_graph_of_each_profi
 fn a_graph_of_one_profile_is_not_mixed_and_answers_for_its_profile() {
     let one = Graph::join(vec![first(), second()]).expect("the parts join");
     assert!(!one.is_mixed());
-    assert_eq!(one.profile_names(), [""]);
-    assert!(one.profile_graph("").is_some());
+    assert_eq!(one.evidence_all().len(), 1);
+    assert!(one.profile_graph(0).is_some());
 }
 
 #[test]
@@ -395,7 +395,7 @@ fn the_public_items_of_the_parts_are_united_only_when_every_part_has_them() {
     assert!(partial.published.is_none() && partial.authority_lost(Authority::PublicItems));
 }
 
-/// The mixed graph of a TypeScript part (profile `""`) and a Python part (profile `python`, module `py.main`) whose
+/// The mixed graph of a TypeScript part and a Python part (module `py.main`) whose
 /// capabilities, constructs and limits differ.
 fn mixed() -> (Graph, String) {
     let mut typescript = first();
@@ -408,7 +408,7 @@ fn mixed() -> (Graph, String) {
         .next()
         .map(|(_, row)| row.name().to_owned())
         .unwrap();
-    let mut python = other_profile("python", "py.main");
+    let mut python = other_profile(Profile::Python, "py.main");
     python.observed.analysis.namespace_uses = true;
     python.observed.analysis.public_symbols = true;
     python.constructs.constructs_measured = true;
@@ -449,16 +449,13 @@ fn a_capability_that_a_rule_needs_from_every_profile_and_a_requirement_of_any_pr
 #[test]
 fn a_rule_over_a_source_reads_the_profiles_of_its_modules_and_no_other() {
     let (graph, ts_module) = mixed();
-    let names = |found: Vec<&Graph>| {
-        found
-            .iter()
-            .map(|g| g.settings.profile_name().to_owned())
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(names(graph.evidence_under("py")), ["python"]);
-    assert_eq!(names(graph.evidence_under(&ts_module)), [""]);
+    for (prefix, module) in [("py", "py.main"), (ts_module.as_str(), ts_module.as_str())] {
+        let parts = graph.evidence_under(prefix);
+        assert_eq!(parts.len(), 1);
+        assert!(std::ptr::eq(parts[0], graph.evidence_of(module).unwrap()));
+    }
     // A source that holds no module reads every profile.
-    assert_eq!(names(graph.evidence_under("nowhere")).len(), 2);
+    assert_eq!(graph.evidence_under("nowhere").len(), 2);
     // The construct flags are the stricter of the profiles that the source ranges over.
     assert!(graph.constructs_under("py").constructs_measured);
     assert!(!graph.constructs_under(&ts_module).constructs_measured);
@@ -471,17 +468,17 @@ fn an_authority_is_lost_by_the_profile_that_joined_parts_and_not_by_a_profile_of
     let mut ts_two = second();
     ts_one.observed.analysis.written_sites_required = true;
     ts_two.observed.analysis.written_sites_required = true;
-    let python = other_profile("python", "py.main");
+    let python = other_profile(Profile::Python, "py.main");
     let graph = Graph::join(vec![ts_one, ts_two, python]).expect("the profiles join");
     assert!(graph.is_mixed());
     // The TypeScript profile joined two parts: it lost its written doors; the Python profile has one part.
     assert!(graph.authority_lost(Authority::WrittenDoors));
     assert!(!graph
-        .profile_graph("python")
+        .profile_graph(1)
         .unwrap()
         .authority_lost(Authority::WrittenDoors));
     assert!(graph
-        .profile_graph("")
+        .profile_graph(0)
         .unwrap()
         .authority_lost(Authority::WrittenDoors));
 }

@@ -530,13 +530,13 @@
     },
     {
       "component": "native-admission",
-      "rationale": "core validates a collector reply once through Admission: ingest_reply, sdk_libraries, standard_library, standard_library_at, standard_library_everywhere. Read admitted facts with their origin for Explorer.",
+      "rationale": "Core validates a collector reply once through Admission. Use the admitted capabilities only when the reply matches the request. Read pinned names for the target version and admitted facts with their origin for Explorer.",
       "decided_by": "agent",
-      "through": ["public.ingest_reply", "public.sdk_libraries", "public.standard_library", "public.standard_library_at", "public.standard_library_everywhere"],
+      "through": ["public.ingest_reply", "public.sdk_libraries", "public.standard_library_at", "public.standard_library_everywhere"],
       "uses": [
         {
           "type": "Ingested",
-          "members": ["facts", "facts_with_origin", "linked"]
+          "members": ["facts", "facts_with_origin", "linked", "analysis_capabilities"]
         }
       ]
     }
