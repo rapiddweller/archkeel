@@ -1731,10 +1731,25 @@
     },
     {
       "component": "native-facts",
-      "rationale": "Identify records, bind reviews by anchor and compare measured shapes and publication evidence. Require repository-relative module identities to exclude unscanned directories. Use the canonical reason for an unproven binding (AD-4030). The architect confirmed the original grant in #2867 and approved Binding_type_shape.Unproven in #2893. Use the ecosystem family to identify a library (#3055).",
+      "rationale": "Identify records, bind reviews by anchor and compare measured shapes and publication evidence. Read coverage, route and reach evidence without the full reply. Require repository-relative module identities to exclude unscanned directories. Use the canonical reason for an unproven binding (AD-4030). The architect confirmed the original grant in #2867 and approved Binding_type_shape.Unproven in #2893. Use the ecosystem family to identify a library (#3055).",
       "decided_by": "architect",
       "through": ["evidence-identity.stable_id", "digests.sha256_hex", "construct-evidence", "structural-evidence", "alias-gap"],
-      "types": ["ConstructSupport", "GapKind", "Declared", "Fields", "Kind", "OperationAnchor", "Part"],
+      "types": [
+        "CollectionState",
+        "ConstructSupport",
+        "Declared",
+        "Fields",
+        "GapEffect",
+        "GapKind",
+        "Kind",
+        "OperationAnchor",
+        "Part",
+        "RouteWithheld",
+        "SiteNamespace",
+        "TrojanHorseForm",
+        "Unavailability",
+        "UnresolvedCause"
+      ],
       "uses": [
         {
           "type": "AnalysisCapabilities",
