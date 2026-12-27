@@ -8,7 +8,8 @@
 
 use std::collections::BTreeMap;
 
-use archkeel_facts::data::{GapEffect, RuntimeSiteKind};
+use archkeel_contract::window_patterns::WindowKind;
+use archkeel_facts::data::GapEffect;
 use archkeel_facts::envelope::{Coverage, Facts};
 use archkeel_facts::ids::ModuleName;
 use archkeel_facts::indirect_calls::{IndirectCalls, IndirectSite};
@@ -97,7 +98,7 @@ pub struct Window {
     pub line: Option<i64>,
     /// The contract window kind stated by the collector.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub window_kind: Option<RuntimeSiteKind>,
+    pub window_kind: Option<WindowKind>,
     /// The linked collector identified an unproved receiver write.
     #[serde(skip)]
     pub own_state_write: bool,
@@ -209,7 +210,7 @@ pub(crate) fn windows(
                 id: window.id.clone(),
             };
             if let Some((kind, site)) = data.runtime_site_kind.zip(data.runtime_site.as_ref()) {
-                window.window_kind = Some(kind);
+                window.window_kind = Some(kind.into());
                 window.runtime_site = Some(site.clone());
             }
         }
@@ -244,7 +245,7 @@ fn indirect_windows(inventory: &IndirectCalls) -> impl Iterator<Item = (String, 
             evidence: Vec::new(),
             file: Some(site.file.clone()),
             line: i64::try_from(site.line).ok(),
-            window_kind: call.window_kind,
+            window_kind: call.window_kind.map(WindowKind::from),
             own_state_write: false,
             runtime_site: call.runtime_site.clone(),
             origin: WindowOrigin::IndirectCall { site: site.clone() },
@@ -294,7 +295,7 @@ fn window(gap: &Record<GapFact>, origin: WindowOrigin) -> (String, Window) {
             .collect(),
         file: data.file.clone(),
         line: data.line,
-        window_kind: data.runtime_site_kind,
+        window_kind: data.runtime_site_kind.map(WindowKind::from),
         own_state_write: data.own_state_write,
         runtime_site: data.runtime_site.clone(),
         origin,

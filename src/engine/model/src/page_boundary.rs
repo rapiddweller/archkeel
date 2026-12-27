@@ -74,7 +74,7 @@ impl PageBoundary {
                     evidence: Vec::new(),
                     file: Some(path.to_owned()),
                     line: Some(write.line),
-                    window_kind: Some(kind),
+                    window_kind: Some(kind.into()),
                     own_state_write: false,
                     runtime_site: Some(site.clone()),
                     origin: WindowOrigin::PageWrite {

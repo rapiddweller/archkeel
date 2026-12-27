@@ -5,6 +5,8 @@
 //! Challenge exact and class approvals with missing or changed review evidence.
 
 use super::*;
+use archkeel_contract::window_patterns::OperationWitness;
+use archkeel_facts::data::RuntimeWitness;
 use archkeel_facts::identity::sha256_hex;
 use serde_json::json;
 
