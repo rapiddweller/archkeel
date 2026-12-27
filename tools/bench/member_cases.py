@@ -46,21 +46,14 @@ WRITES = {
     )
     for statement in ("vault.code = 9", "vault.code += 1", "del vault.code")
 }
-REEXPORTS = {
-    f"facade field: {name}": (
-        "class Vault:\n    count: int = 0\n    price: int = 0\n",
-        f"def use(vault: Vault):\n    return vault.{name}\n",
-        verdict,
-    )
-    for name, verdict in (("count", "PASS"), ("price", "FAIL"))
-}
+FACTORY_READ = "a factory result and an unrelated facade import"
 MODULE_WRITE = "direct module write"
 
 
 def check_members(core, counts, environment, run):
-    """Scan each case of MEMBERS. The component `page` has no grant for a member of `Vault`."""
+    """Scan the member examples and compare their decisions with the expected verdicts."""
     wrong = 0
-    cases = {**MEMBERS, **WRITES, **REEXPORTS, MODULE_WRITE: ("", "", "FAIL")}
+    cases = {**MEMBERS, **WRITES, FACTORY_READ: ("", "", "PASS"), MODULE_WRITE: ("", "", "FAIL")}
     for name, (vault, view, expected) in cases.items():
         with tempfile.TemporaryDirectory(prefix="rule-test-member-") as directory:
             root = Path(directory).resolve() / "project"
@@ -76,18 +69,35 @@ def check_members(core, counts, environment, run):
                 "app/page": {"id": "page", "requires": [requires]},
             }
             nodes["app/store"]["provides"] = [{"id": "plan", "operations": [plan]}]
-            entry = "app.store.vault"
-            files = {"app/store/vault.py": vault, "reference.md": ""}
+            files = {
+                "app/store/vault.py": vault,
+                "app/page/view.py": f"from app.store.vault import Vault\n{view}",
+                "reference.md": "",
+            }
             checked = "REQUIRES"
-            if name in REEXPORTS:
+            if name == FACTORY_READ:
                 record = {
                     **opaque,
                     "kind": "record",
-                    "fields": [{"name": field, "type": "integer"} for field in ("count", "price")],
+                    "fields": [{"name": field, "type": "integer"} for field in ("count", "code")],
+                }
+                factory = {
+                    "name": "make",
+                    "binding": "app.store.vault:make",
+                    "signature": {"parameters": [], "returns": "Vault"},
                 }
                 nodes["app/store"]["types"] = [record]
-                entry = "app.facade"
-                files["app/facade/__init__.py"] = "from app.store.vault import Vault\n"
+                nodes["app/store"]["provides"] = [{"id": "api", "operations": [factory]}]
+                files["app/store/vault.py"] = (
+                    "class Vault:\n    count: int = 0\n    code: int = 0\n\n"
+                    "def make() -> Vault:\n    return Vault()\n"
+                )
+                files["app/facade/__init__.py"] = "from app.store.vault import Vault as Vault\n"
+                files["app/page/view.py"] = (
+                    "from app.store.vault import make\n\n"
+                    "def unrelated():\n    from app.facade import Vault\n    return Vault\n\n"
+                    "def show():\n    return make().code\n"
+                )
                 nodes["app/facade"] = {
                     "id": "facade",
                     "types": [{**record, "binding": "app.facade:Vault"}],
@@ -95,14 +105,18 @@ def check_members(core, counts, environment, run):
                 }
                 nodes["app/page"]["requires"] = [
                     {
+                        **requires,
+                        "through": ["api.make"],
+                        "uses": [{"type": "Vault", "members": ["code"]}],
+                    },
+                    {
                         "component": "facade",
                         "through": [],
                         "decided_by": "architect",
                         "rationale": "Read the public field.",
                         "uses": [{"type": "Vault", "members": ["count"]}],
-                    }
+                    },
                 ]
-            files["app/page/view.py"] = f"from {entry} import Vault\n{view}"
             if name == MODULE_WRITE:
                 checked = "INTERFACE"
                 nodes["."]["rules"].append({**rule, "id": checked, "kind": "interface_boundary"})

@@ -6,10 +6,10 @@
 
 use std::collections::{HashMap, HashSet};
 
-use archkeel_contract::{Component, EntityKind, ResolutionKind};
-use archkeel_model::{Cause, Model, OwnedImport, Reason, SymbolEdge, SymbolEntity, Symbols};
+use archkeel_contract::{Component, ResolutionKind};
+use archkeel_model::{Cause, Model, Reason, SymbolEdge, SymbolEntity, Symbols};
 
-use super::audit::{entity_module_of, entity_owner, short_name_of, UsesAudit};
+use super::audit::{entity_owner, short_name_of, UsesAudit};
 use super::evidence;
 use super::permission::{check_member_permission, needs_field_grant, requirement_on, Permission};
 use crate::requires::requires_aliases::ReexportAliases;
@@ -20,7 +20,6 @@ pub(super) struct Restrictions<'a> {
     symbols: &'a Symbols,
     opaque_types: &'a HashMap<&'a str, Vec<String>>,
     pub(super) aliases: ReexportAliases,
-    imports: HashMap<&'a str, Vec<OwnedImport<'a>>>,
     /// The members of each type, with the component that owns the type.
     members: Vec<(&'a SymbolEntity, &'a SymbolEntity, &'a Component)>,
     /// The classes without a list of their members, with the component that owns each.
@@ -44,17 +43,11 @@ impl<'a> Restrictions<'a> {
             .any(|edge| edge.open_member.is_some());
         let recorded = symbols.entities().iter().filter(|_| open);
         let unlisted = symbols.unlisted_classes().filter(|_| open);
-        let mut imports: HashMap<_, Vec<_>> = HashMap::new();
-        for row in model.observed_crossings() {
-            let rows = imports.entry(row.import.source_module()).or_default();
-            rows.push(row);
-        }
         Self {
             model,
             symbols,
             opaque_types,
             aliases: ReexportAliases::of(model),
-            imports,
             members: recorded
                 .filter_map(|row| evidence::resolve_member_target(model, symbols, &row.id))
                 .collect(),
@@ -120,7 +113,7 @@ impl<'a> Restrictions<'a> {
         );
     }
 
-    fn permission(
+    pub(super) fn permission(
         &self,
         source: &Component,
         (member, owner_entity, owner): (&SymbolEntity, &SymbolEntity, &Component),
@@ -134,64 +127,6 @@ impl<'a> Restrictions<'a> {
             &self.aliases,
             (self.model, self.symbols),
         )
-    }
-
-    pub(super) fn routed_permission(
-        &self,
-        source: &Component,
-        edge: &SymbolEdge,
-        (member, class, owner): (&SymbolEntity, &SymbolEntity, &'a Component),
-    ) -> (&'a Component, Permission) {
-        // A public route cannot grant a field that the defining component denies.
-        let permission = self.permission(source, (member, class, owner));
-        if source == owner
-            || member.kind != EntityKind::Attribute
-            || !matches!(permission, Permission::Allowed)
-        {
-            return (owner, permission);
-        }
-        let imports = entity_module_of(self.symbols, &edge.source)
-            .and_then(|module| self.imports.get(module));
-        let mut selected = None;
-        for row in imports.into_iter().flatten() {
-            let import = row.import;
-            let chain = import.reexport_chain();
-            if !import.route_complete() && import.route_withheld().1.contains(&class.name) {
-                return (owner, Permission::Ambiguous);
-            }
-            if chain.last() != Some(&class.name) || !import.symbols_known() {
-                continue;
-            }
-            let Some(name) = import.symbol() else {
-                continue;
-            };
-            let facade = row.target;
-            let binding = format!("{}:{name}", import.target_module());
-            let grant = requirement_on(source, facade)
-                .filter(|grant| facade != owner && grant.type_bindings().contains(&binding));
-            if facade != owner && grant.is_none() {
-                continue;
-            }
-            let other = grant
-                .into_iter()
-                .flat_map(|grant| grant.type_bindings())
-                .filter(|port| port.as_str() != binding)
-                .map(|port| port.replacen(':', ".", 1));
-            if self.aliases.any_equivalent(other, &class.name) == Some(true) {
-                return (owner, Permission::Ambiguous);
-            }
-            let route = (facade, chain.first());
-            if selected.is_some_and(|earlier| earlier != route) {
-                return (owner, Permission::Ambiguous);
-            }
-            selected = Some(route);
-        }
-        match selected {
-            Some((facade, _)) if facade != owner => {
-                (facade, self.permission(source, (member, class, facade)))
-            }
-            _ => (owner, permission),
-        }
     }
 
     fn allows(
@@ -210,13 +145,7 @@ impl<'a> Restrictions<'a> {
             self.opaque_types,
             &self.aliases,
             self.model,
-        ) || source.requires().iter().flatten().any(|grant| {
-            let names = grant
-                .type_bindings()
-                .iter()
-                .map(|port| port.replacen(':', ".", 1));
-            self.aliases.any_equivalent(names, &class.name) == Some(true)
-        })
+        )
     }
 
     /// The member names of each type of another component whose members `source` needs a grant for.
@@ -260,11 +189,7 @@ impl<'a> Restrictions<'a> {
                     && !(recorded
                         && evidence::unrecorded_member(model, symbols, source, target).is_some())
                     && evidence::resolve_member_target(model, symbols, target).is_none_or(|found| {
-                        source.id() == found.2.id()
-                            || matches!(
-                                self.routed_permission(source, edge, found).1,
-                                Permission::Allowed
-                            )
+                        source.id() == found.2.id() || self.allows(source, found)
                     })
             })
     }
@@ -278,12 +203,7 @@ impl<'a> Restrictions<'a> {
     ) {
         let (model, symbols) = (self.model, self.symbols);
         for target in &edge.candidates {
-            let found = evidence::resolve_member_target(model, symbols, target).map(
-                |found @ (member, class, _)| {
-                    (member, class, self.routed_permission(source, edge, found).0)
-                },
-            );
-            match found {
+            match evidence::resolve_member_target(model, symbols, target) {
                 Some((_, _, owner)) if owner.id() == source.id() => {}
                 Some((member, owner_entity, owner)) => audit.record_member(
                     rule_id,

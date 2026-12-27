@@ -145,9 +145,7 @@ fn check_symbol_edges(
         if source_comp.id() == target_comp.id() {
             continue;
         }
-        let (target_comp, permission) =
-            restrictions.routed_permission(source_comp, edge, (member, owner_entity, target_comp));
-        match permission {
+        match restrictions.permission(source_comp, (member, owner_entity, target_comp)) {
             Permission::Allowed => audit.record_member(
                 rule_id,
                 model,
