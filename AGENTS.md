@@ -76,10 +76,12 @@ Only the owner decides:
 Report at 13:00 and 19:00. Between reports, ask only about items 1 to 3.
 If the owner does not answer, take other work.
 
-Each PR that deletes code lowers the applicable maximum. The lead decides the
-new maximum. Only the owner raises a maximum, in a separate PR that changes
+Round the measured line count up to the next 100 to set the selection maximum.
+Use the same rule to lower the maximum when a PR deletes code. The lead decides
+the new maximum. Only the owner raises a maximum, in a separate PR that changes
 only that line. Do not move code, join lines or shorten names to meet a maximum.
-Delete code or record a known limit.
+Never delete a useful comment or a check to get below a maximum. Delete code or
+record a known limit.
 
 Before adding code for a language case:
 

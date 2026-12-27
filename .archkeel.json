@@ -515,7 +515,7 @@
       "decided_by": "architect",
       "metric": "physical_lines",
       "unit": "selection",
-      "max": 26230,
+      "max": 26100,
       "source": {"include": ["src/engine/collection/collectors/python/**/*.rs"], "exclude": ["src/engine/collection/collectors/python/**/tests/**"]},
       "effect": "enforce"
     },
@@ -527,7 +527,7 @@
       "decided_by": "architect",
       "metric": "physical_lines",
       "unit": "selection",
-      "max": 17030,
+      "max": 17100,
       "source": {"include": ["src/engine/collection/collectors/rust/**/*.rs"], "exclude": ["src/engine/collection/collectors/rust/**/tests/**"]},
       "effect": "enforce"
     },
@@ -539,7 +539,7 @@
       "decided_by": "architect",
       "metric": "physical_lines",
       "unit": "selection",
-      "max": 9662,
+      "max": 9700,
       "source": {"include": ["src/engine/collection/collectors/typescript/**/*.rs"], "exclude": ["src/engine/collection/collectors/typescript/**/tests/**"]},
       "effect": "enforce"
     },
@@ -551,7 +551,7 @@
       "decided_by": "architect",
       "metric": "physical_lines",
       "unit": "selection",
-      "max": 5225,
+      "max": 5300,
       "source": {"include": ["src/engine/collection/collectors/dart/**/*.rs"], "exclude": ["src/engine/collection/collectors/dart/**/tests/**"]},
       "effect": "enforce"
     },
@@ -563,7 +563,7 @@
       "decided_by": "architect",
       "metric": "physical_lines",
       "unit": "selection",
-      "max": 1157,
+      "max": 1200,
       "source": {"include": ["src/engine/collection/collectors/java/**/*.rs"], "exclude": ["src/engine/collection/collectors/java/**/tests/**"]},
       "effect": "enforce"
     },
@@ -575,7 +575,7 @@
       "decided_by": "architect",
       "metric": "physical_lines",
       "unit": "selection",
-      "max": 398,
+      "max": 400,
       "source": {"include": ["src/engine/collection/collectors/kotlin/**/*.rs"], "exclude": ["src/engine/collection/collectors/kotlin/**/tests/**"]},
       "effect": "enforce"
     },
@@ -587,7 +587,7 @@
       "decided_by": "architect",
       "metric": "physical_lines",
       "unit": "selection",
-      "max": 17541,
+      "max": 17600,
       "source": {"include": ["src/engine/collection/**/*.rs"], "exclude": ["src/engine/collection/**/tests/**", "src/engine/collection/collectors/**"]},
       "effect": "enforce"
     },
@@ -599,7 +599,7 @@
       "decided_by": "architect",
       "metric": "physical_lines",
       "unit": "selection",
-      "max": 18000,
+      "max": 18100,
       "source": {"include": ["src/engine/eval/**/*.rs"], "exclude": ["src/engine/eval/**/tests/**"]},
       "effect": "enforce"
     },
@@ -611,7 +611,7 @@
       "decided_by": "architect",
       "metric": "physical_lines",
       "unit": "selection",
-      "max": 12900,
+      "max": 13000,
       "source": {"include": ["src/engine/model/**/*.rs"], "exclude": ["src/engine/model/**/tests/**"]},
       "effect": "enforce"
     },

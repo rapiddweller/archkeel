@@ -10,6 +10,9 @@ The maximum is inclusive. A violation names the total, the maximum and up to fiv
 If the inventory is incomplete or empty, or the sum cannot be represented, Eval gives UNKNOWN
 with the cause. The loader refuses `applications` because the rule has one total.
 
+For the ArchKeel contract, round the measured line count up to the next 100 to set the maximum.
+Use the same rule to lower it. Never delete a useful comment or a check to get below a maximum.
+
 **Rejected.** A second rule kind or a CI script would duplicate the file selector and metric.
 Owner and module lookups cannot add evidence to a total over paths.
 
