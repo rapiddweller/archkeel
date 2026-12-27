@@ -31,6 +31,8 @@ pub trait SyntaxSettings {
         let mut extensions = Self::profile().language().source_extensions();
         extensions.next().filter(|_| extensions.next().is_none())
     }
+    /// Prepare settings for a linked request after it selects this profile.
+    fn with_code_index(code_index: bool) -> Self;
     /// Whether the request collects evidence for the code index.
     fn code_index(&self) -> bool;
 }
@@ -38,6 +40,9 @@ pub trait SyntaxSettings {
 impl SyntaxSettings for JavaSettings {
     fn profile() -> Profile {
         Profile::Java
+    }
+    fn with_code_index(code_index: bool) -> Self {
+        Self { code_index }
     }
     fn code_index(&self) -> bool {
         self.code_index
@@ -47,6 +52,9 @@ impl SyntaxSettings for JavaSettings {
 impl SyntaxSettings for KotlinSettings {
     fn profile() -> Profile {
         Profile::Kotlin
+    }
+    fn with_code_index(code_index: bool) -> Self {
+        Self { code_index }
     }
     fn code_index(&self) -> bool {
         self.code_index

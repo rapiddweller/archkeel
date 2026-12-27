@@ -4,6 +4,7 @@
 
 //! Operations on a concrete producer. Detection and collection state stay local to it.
 use super::project_files::ProjectTree;
+use super::Detection;
 use crate::config::Config;
 use crate::config_scope::DeclaredScan;
 use crate::observations::{ClaimFailure, Production};
@@ -116,9 +117,8 @@ pub(crate) struct ScannedFile<'a> {
 }
 
 pub(crate) trait Producer {
-    type Detection;
     type Prepared;
-    const REGISTRATION: Registration = Registration::EXPLICIT_ROOTS;
+    const REGISTRATION: Registration;
     fn entry_points(
         _: &Root,
         _: Option<&str>,
@@ -130,7 +130,7 @@ pub(crate) trait Producer {
     }
     fn detect(
         _: &mut ProjectTree<'_>,
-        _: &mut Self::Detection,
+        _: &mut Detection,
         _: DetectionInput<'_>,
     ) -> Result<Option<DetectedProject>, Refusal> {
         Ok(None)

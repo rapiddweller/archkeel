@@ -20,11 +20,10 @@ impl Producer for Kotlin {
         priority: 5,
         ..Registration::EXPLICIT_ROOTS
     };
-    type Detection = ();
 
     fn detect(
         fs: &mut ProjectTree<'_>,
-        _: &mut Self::Detection,
+        _: &mut super::Detection,
         input: DetectionInput<'_>,
     ) -> Result<Option<DetectedProject>, Refusal> {
         jvm_layout::detect::<KotlinSettings>(fs, input)
@@ -32,11 +31,11 @@ impl Producer for Kotlin {
 
     type Prepared = Files;
     fn configure(_: &Config) -> Resolver {
-        Resolver::Kotlin(KotlinSettings { code_index: false })
+        Resolver::syntax::<KotlinSettings>()
     }
 
     fn collect(inputs: Self::Prepared, request: Request, explorer: bool) -> Production {
-        let request = request.kotlin()?;
+        let request = request.syntax::<KotlinSettings>()?;
         let candidates =
             jvm_layout::candidates(&request.source.root).map_err(|why| why.to_string())?;
         let reply = archkeel_kotlin_collector::typed_reply(request, candidates, &inputs.excluded)?;

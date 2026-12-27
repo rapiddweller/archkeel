@@ -57,7 +57,6 @@ impl ModeState {
 pub(crate) struct TypeScript;
 
 impl Producer for TypeScript {
-    type Detection = ();
     type Prepared = Prepared;
     const REGISTRATION: Registration = Registration {
         manifests: &["tsconfig.json"],
@@ -81,7 +80,7 @@ impl Producer for TypeScript {
     }
     fn detect(
         fs: &mut ProjectTree<'_>,
-        _: &mut Self::Detection,
+        _: &mut super::Detection,
         DetectionInput {
             base_dir,
             manifest: tsconfig,
