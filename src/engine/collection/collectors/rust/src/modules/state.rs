@@ -9,7 +9,7 @@ use super::climb::inside;
 use super::outcome::Outcome;
 use crate::definitions::{Form, Owner};
 use crate::resolve::{classify, Found, Named};
-use crate::scan::{Reference, Via};
+use crate::scan::{macros_that, Reference, Via};
 use crate::tree::Module;
 use crate::workspace::{Crate, Workspace};
 use std::collections::{BTreeMap, BTreeSet};
@@ -32,6 +32,8 @@ pub(crate) struct Index<'a> {
     binary_roots: BTreeMap<&'a str, Option<&'a str>>,
     /// The names that `extern crate self as name;` binds to a crate root.
     pub(super) aliases: Aliases,
+    /// The modules in which the call of a workspace macro can write a `use` or a `mod`.
+    pub(super) filled: BTreeSet<String>,
 }
 
 pub(crate) fn index<'a>(workspace: &'a Workspace, modules: &'a [Module]) -> Index<'a> {
@@ -48,6 +50,7 @@ pub(crate) fn index<'a>(workspace: &'a Workspace, modules: &'a [Module]) -> Inde
         frames: BTreeMap::new(),
         binary_roots,
         aliases: Aliases::default(),
+        filled: BTreeSet::new(),
     };
     for module in modules {
         let Some(krate) = workspace.crates.get(module.crate_index) else {
@@ -242,6 +245,25 @@ impl Frame<'_> {
 }
 
 impl<'a> Index<'a> {
+    /// Without a compiler, a name that such a macro call adds has no target.
+    pub(crate) fn hold_macro_names(&mut self, modules: &[Module]) {
+        const BINDS: [&str; 3] = ["use", "mod", "extern"];
+        let binds = |words: &BTreeSet<String>| BINDS.iter().any(|word| words.contains(*word));
+        let binding = macros_that(modules, |def| binds(&def.words));
+        let known = macros_that(modules, |_| true);
+        for module in modules {
+            let calls = module.scan.module_calls.iter();
+            let calls = calls.filter(|call| {
+                let name = call.name.as_str();
+                binding.contains(name) || (known.contains(name) && binds(&call.words))
+            });
+            self.filled.extend(calls.map(|call| {
+                let scope = call.scope.iter();
+                scope.fold(module.module.clone(), |id, part| format!("{id}.{part}"))
+            }));
+        }
+    }
+
     /// The workspace of the walk.
     pub(crate) fn workspace(&self) -> &'a Workspace {
         self.workspace

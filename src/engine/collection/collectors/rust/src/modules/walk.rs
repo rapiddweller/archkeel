@@ -313,6 +313,7 @@ impl Index<'_> {
             Outcome::Edge(_) => None,
             Outcome::Crate(named) => Some(Outcome::Crate(named)),
             Outcome::Unknown(reason) => Some(Outcome::Unknown(reason)),
+            Outcome::None if self.adds(at, &names[0]) => Some(macro_name(&names[0], at)),
             Outcome::None => {
                 match filled::undeclared_or_crate(self, frame, at, names, reach.origin_crate())? {
                     Ok((root, rest)) => Some(self.walk(&root, level, &rest, (hops + 1, reach))),
@@ -464,8 +465,24 @@ impl Index<'_> {
                 return found;
             }
         }
+        if self.adds(&edge.lexical, &names[0]) {
+            return macro_name(&names[0], &edge.lexical);
+        }
         Outcome::None
     }
+
+    /// Whether a macro call in the module `at` can add `name`, which no file declares there.
+    fn adds(&self, at: &str, name: &str) -> bool {
+        self.filled.contains(at)
+            && (self.file_of(at).and_then(|file| self.frames.get(file))).is_some_and(|frame| {
+                let key = (frame.scope_of(at), name.to_owned());
+                !frame.module.scan.scoped_counts.contains_key(&key)
+            })
+    }
+}
+
+fn macro_name(name: &str, at: &str) -> Outcome {
+    Outcome::Unknown(format!("A macro call in {at} can add the name {name}"))
 }
 
 fn glob_unknown(name: &str, why: &str) -> Outcome {

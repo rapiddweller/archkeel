@@ -44,7 +44,7 @@ fn an_associated_call_through_an_alias_keeps_its_open_name() {
 }
 
 #[test]
-fn open_names_cover_unresolved_methods_and_bare_workspace_macros() {
+fn open_names_cover_unresolved_methods_and_workspace_macros() {
     let result = run(
         &[
             ("crates/Cargo.toml", "[package]\nname = \"app\"\n"),
@@ -89,7 +89,7 @@ fn open_names_cover_unresolved_methods_and_bare_workspace_macros() {
     assert_eq!(
         names,
         [
-            ("crate::print_error!", None, false),
+            ("crate::print_error!", Some("print_error"), false),
             ("done", None, true),
             ("done", Some("done"), false),
             ("print_error!", Some("print_error"), false),

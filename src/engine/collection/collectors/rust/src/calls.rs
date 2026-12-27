@@ -16,6 +16,7 @@ use archkeel_facts::{CallFact, Record};
 
 use crate::builder::Builder;
 use crate::definitions::{Call, CallSyntax};
+use crate::scan::macros_that;
 use crate::site::call_line_matches;
 use crate::symbols::id;
 use crate::tree::Module;
@@ -39,6 +40,12 @@ impl Builder {
             })
             .map(String::as_str)
             .collect();
+        let (written, given) = if self.facts_missing.is_some() {
+            let written = macros_that(modules, |def| def.writes_path || def.open_path);
+            (written, macros_that(modules, |def| def.open_path))
+        } else {
+            Default::default()
+        };
         for module in modules {
             let names = paths.of(module);
             let open_name = |call: &'_ Call| match &call.syntax {
@@ -62,6 +69,20 @@ impl Builder {
                     continue;
                 };
                 self.call(&names, call, &names.resolve(call), Some(open));
+            }
+            let own = |name: &str| module.scan.macro_defs.iter().any(|def| def.name == name);
+            for call in (module.scan.call_sites().iter()).chain(&module.scan.calls.in_macros) {
+                let CallSyntax::Macro(Some(name)) = &call.syntax else {
+                    continue;
+                };
+                let name = name.as_str();
+                if given.contains(name) || (written.contains(name) && !own(name)) {
+                    let reason =
+                        format!("The macro {name}! writes a path, and the scan does not expand it");
+                    let evidence = self.cite(&module.rel, &call.site);
+                    let at = (reason.as_str(), module.module.as_str());
+                    self.edges_gap(at, &[&module.module], Some(&evidence));
+                }
             }
         }
         self.calls.sort_by(|a, b| a.fact_id().cmp(b.fact_id()));
@@ -249,6 +270,10 @@ fn identifier(text: &str) -> &str {
     let text = text.trim();
     text.strip_prefix("r#").unwrap_or(text)
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/macro_marks_tests.rs"]
+mod macro_marks;
 
 #[cfg(test)]
 #[path = "../tests/unit/cross_crate_calls_tests.rs"]

@@ -532,7 +532,7 @@ impl<'ast> Visit<'ast> for Body<'_, 'ast> {
             format!("{}!", path.join("::")),
             Vec::new(),
             Some("Macro expansion can contain calls that are not read"),
-            CallSyntax::Macro(call.path.get_ident().map(plain)),
+            CallSyntax::Macro(path.last().cloned()),
         );
         self.token_calls(call.tokens.clone());
     }

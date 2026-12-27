@@ -161,6 +161,10 @@ impl Scan {
 pub(crate) struct MacroDef {
     pub name: String,
     pub words: BTreeSet<String>,
+    /// The body writes a path that does not start at the sysroot.
+    pub writes_path: bool,
+    /// The call gives a name of a path that the body starts at a module.
+    pub open_path: bool,
 }
 
 /// A macro call at module level, by the last name of its path.
@@ -169,8 +173,8 @@ pub(crate) struct MacroCall {
     pub name: String,
     pub site: Site,
     pub scope: Vec<String>,
-    /// The call tokens hold `pub`.
-    pub writes_pub: bool,
+    /// Each identifier of the call tokens.
+    pub words: BTreeSet<String>,
 }
 
 pub(super) struct Walker<'a> {
