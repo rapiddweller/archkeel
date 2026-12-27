@@ -132,10 +132,19 @@ impl Usable {
 
     /// Each declaration that restricts a member, or that a member read can fulfil.
     fn reads_members(&self) -> bool {
+        let components = self.root.components().iter();
+        let mut grants = components.flat_map(|component| component.requires().iter().flatten());
+        grants.any(|grant| *grant.required()) || self.restricts_members()
+    }
+
+    fn restricts_members(&self) -> bool {
         self.root.components().iter().any(|component| {
-            component.requires().iter().flatten().any(|req| {
-                *req.required() || !req.uses().is_empty() || !req.type_bindings().is_empty()
-            }) || component.planned().iter().flatten().next().is_some()
+            component
+                .requires()
+                .iter()
+                .flatten()
+                .any(|req| !req.uses().is_empty() || !req.type_bindings().is_empty())
+                || component.planned().iter().flatten().next().is_some()
         }) || self.root.declared_types().iter().any(|spec| {
             spec.lifecycle.is_none()
                 && matches!(
@@ -145,11 +154,11 @@ impl Usable {
         })
     }
 
-    /// True when a rule of this contract checks who reads a member.
+    /// True when a rule of this contract checks who reads a restricted member (AD-4112).
     pub(crate) fn needs_member_types(&self) -> bool {
         let mut rules = self.root.rules().iter();
         rules.any(|rule| archkeel_contract::kind_of(rule) == RuleKind::CompleteRequires)
-            && self.reads_members()
+            && self.restricts_members()
     }
 
     /// What the run of this contract tree needs beyond the module and import facts (AD-512).

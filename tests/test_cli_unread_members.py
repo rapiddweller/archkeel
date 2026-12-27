@@ -317,9 +317,13 @@ def test_a_field_that_only_code_sets_is_a_member(
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="the logging wrapper is a shell script")
-@pytest.mark.parametrize(("store", "reports"), [(OPAQUE, 1), ({}, 0)], ids=["opaque", "plain"])
+@pytest.mark.parametrize(
+    ("store", "obligation", "reports"),
+    [(OPAQUE, None, 1), (PLANNED, None, 1), ({}, None, 0), ({}, "required", 0)],
+    ids=["opaque", "planned method", "plain", "required"],
+)
 def test_only_a_restricted_member_starts_the_type_report(
-    release_core: Path, tmp_path: Path, store: dict[str, Any], reports: int
+    release_core: Path, tmp_path: Path, store: dict[str, Any], obligation: str | None, reports: int
 ) -> None:
     """The contract, not the code, decides if the second Pyrefly process runs."""
     core = tmp_path / "bin" / release_core.name
@@ -330,7 +334,8 @@ def test_only_a_restricted_member_starts_the_type_report(
     real = release_core.resolve().with_name("pyrefly")
     pyrefly.write_text(f'#!/bin/sh\necho "$@" >> "{log}"\nexec "{real}" "$@"\n')
     pyrefly.chmod(0o755)
-    python(core, tmp_path / "project", "watch", store=store)
+    page = grant("store", "app.store.vault", **({"obligation": obligation} if obligation else {}))
+    python(core, tmp_path / "project", "watch", store=store, page=page)
     starts = log.read_text().splitlines()
     assert sum("--report-scip" in row for row in starts) == 1, starts
     assert sum("--report-pysa " in row for row in starts) == reports, starts
