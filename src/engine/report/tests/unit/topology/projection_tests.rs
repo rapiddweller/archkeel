@@ -195,7 +195,7 @@ fn ambiguous_evidence_keeps_its_count_but_not_a_guessed_location() {
         &reply,
         Settings::new(
             "shop".to_owned(),
-            facts.profile.as_str().to_owned(),
+            Some(facts.analysis_capabilities()),
             Vec::new(),
         ),
         &Needs::default(),

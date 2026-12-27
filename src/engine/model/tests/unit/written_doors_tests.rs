@@ -70,8 +70,12 @@ fn rust_cycles_require_doors_from_one_configuration() -> Result<(), Box<dyn std:
     };
     let mut analysis = facts.analysis_capabilities();
     analysis.written_sites_required = true;
-    let settings = Settings::new("shop".to_owned(), facts.profile.as_str().to_owned(), vec![])
-        .with_producer(Producer::Trusted);
+    let settings = Settings::new(
+        "shop".to_owned(),
+        Some(facts.analysis_capabilities()),
+        vec![],
+    )
+    .with_producer(Producer::Trusted);
     for (configurations, expected) in [
         (
             vec![
@@ -164,8 +168,12 @@ fn a_rule_with_a_violation_still_lists_its_unresolved_written_site(
             sites: vec![violation, held],
         }],
     };
-    let settings = Settings::new("shop".to_owned(), facts.profile.as_str().to_owned(), vec![])
-        .with_producer(Producer::Trusted);
+    let settings = Settings::new(
+        "shop".to_owned(),
+        Some(facts.analysis_capabilities()),
+        vec![],
+    )
+    .with_producer(Producer::Trusted);
     let graph = Graph::recorded(&facts, settings)
         .map_err(|reason| reason.to_string())?
         .with_written(&written);
@@ -233,8 +241,12 @@ fn repeated_configurations_keep_one_gap_per_site_and_cause(
         ],
         ..WrittenSites::default()
     };
-    let settings = Settings::new("shop".to_owned(), facts.profile.as_str().to_owned(), vec![])
-        .with_producer(Producer::Trusted);
+    let settings = Settings::new(
+        "shop".to_owned(),
+        Some(facts.analysis_capabilities()),
+        vec![],
+    )
+    .with_producer(Producer::Trusted);
     let graph = Graph::recorded(&facts, settings)
         .map_err(|reason| reason.to_string())?
         .with_written(&written);

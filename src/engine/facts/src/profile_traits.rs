@@ -130,9 +130,9 @@ impl AnalysisCapabilities {
 }
 
 impl crate::envelope::Facts {
-    /// The canonical profile identity for the check against the requested scan.
-    pub fn profile_name(&self) -> &'static str {
-        self.profile.as_str()
+    /// Only the registered adapter can claim the trust of its profile.
+    pub fn own_adapter(&self) -> bool {
+        self.adapter.name == self.profile.as_str()
     }
 
     /// Only a linked inventory with both sections can establish empty direct import evidence.
@@ -156,7 +156,8 @@ impl crate::envelope::Facts {
 }
 
 impl Profile {
-    fn analysis_capabilities(self) -> AnalysisCapabilities {
+    /// The registered capabilities before accounting for scan coverage.
+    pub fn analysis_capabilities(self) -> AnalysisCapabilities {
         let language = self.language();
         let public_symbols = language.public_symbols();
         AnalysisCapabilities {

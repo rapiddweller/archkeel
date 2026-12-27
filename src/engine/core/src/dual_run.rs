@@ -206,8 +206,13 @@ pub(crate) fn evaluate(run: Run, clock: Option<&PhaseClock>) -> Result<Evaluated
             producer,
         } => (
             Trust {
-                settings: Settings::new(run.namespace, profile, standard_library)
-                    .with_producer(producer),
+                settings: Settings::new(
+                    run.namespace,
+                    archkeel_facts::envelope::Profile::parse(&profile)
+                        .map(archkeel_facts::envelope::Profile::analysis_capabilities),
+                    standard_library,
+                )
+                .with_producer(producer),
                 gap: None,
             },
             None,

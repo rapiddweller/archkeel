@@ -16,7 +16,7 @@
 //! trusts a reply only when the shell claims a trusted producer and the reply names the collector
 //! of its own profile as its adapter (`bound`). So a caller cannot make the reply of another
 //! adapter trusted. The standard library of the shell must lie in the pinned list of the profile
-//! of the reply (`archkeel_admission::standard_library`): a caller cannot widen it by word.
+//! of the reply (`Ingested::standard_library`): a caller cannot widen it by word.
 //!
 //! Slice S5 adds the source of the root contract (AD-380): the reference engine cites the
 //! contract file in each `layer_order` row (`check/observation.py` `_layer_order_evidence`). The
@@ -32,6 +32,7 @@
 use std::sync::Arc;
 
 use archkeel_facts::data::file_sizes::FileSizeInventory;
+use archkeel_facts::profile_traits::AnalysisCapabilities;
 
 use crate::ownership::in_scope;
 use crate::reason::Refusal;
@@ -46,7 +47,7 @@ const STANDARD_NAME_LIMIT: usize = 128;
 pub struct Settings {
     /// One namespace for a part; the namespaces of all parts for a joined system.
     namespaces: Vec<String>,
-    profile: String,
+    profile: Option<AnalysisCapabilities>,
     standard_library: Vec<String>,
     producer: Producer,
     contract_source: Option<ContractSource>,
@@ -75,7 +76,11 @@ pub enum Producer {
 
 impl Settings {
     /// The settings of a namespace, the profile that the shell read and its standard library.
-    pub fn new(namespace: String, profile: String, standard_library: Vec<String>) -> Self {
+    pub fn new(
+        namespace: String,
+        profile: Option<AnalysisCapabilities>,
+        standard_library: Vec<String>,
+    ) -> Self {
         Settings {
             namespaces: vec![namespace],
             profile,
@@ -184,9 +189,9 @@ impl Settings {
 
     /// The settings bound to a reply: a trusted claim holds only when the adapter of the reply is
     /// the collector of its profile. Any other adapter is an external producer.
-    pub(crate) fn bound(self, adapter: &str, profile: &str) -> Self {
+    pub(crate) fn bound(self, own_adapter: bool) -> Self {
         let producer = match self.producer {
-            Producer::Trusted if adapter == profile => Producer::Trusted,
+            Producer::Trusted if own_adapter => Producer::Trusted,
             Producer::Trusted | Producer::External => Producer::External,
         };
         Settings { producer, ..self }
@@ -241,11 +246,6 @@ impl Settings {
         })
     }
 
-    /// The profile that the shell read.
-    pub fn profile_name(&self) -> &str {
-        &self.profile
-    }
-
     /// The settings of a joined system: the namespaces of ALL its parts.
     #[cfg(any(test, feature = "test-support"))]
     #[must_use]
@@ -280,8 +280,15 @@ impl Settings {
 
     /// The settings refused by name, unless they hold for a reply of `profile`, whose pinned
     /// standard library is `pinned`.
-    pub(crate) fn check(&self, profile: &str, pinned: &[&str]) -> Result<(), Refusal> {
-        if self.profile != profile {
+    pub(crate) fn check(
+        &self,
+        profile: &AnalysisCapabilities,
+        pinned: &[&str],
+    ) -> Result<(), Refusal> {
+        if !self
+            .profile
+            .is_some_and(|requested| requested.same_profile(profile))
+        {
             return Err(Refusal::ProfileMismatch);
         }
         let names = &self.standard_library;

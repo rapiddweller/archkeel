@@ -135,7 +135,7 @@ record!(
         source: Selector,
         /// The collecting profile for a generated check. Authored rules range over their full source.
         #[serde(skip)]
-        origin_profile: Option<String>,
+        origin_profile: Option<usize>,
         /// The constructs that the rule names.
         constructs: Vec<ConstructKind>,
         /// The sources that the rule excepts by prefix.

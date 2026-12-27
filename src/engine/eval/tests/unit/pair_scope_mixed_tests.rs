@@ -81,10 +81,14 @@ fn mixed_profiles_keep_a_pair_in_its_measured_source() {
                 }
             }
             let ingested = archkeel_admission::ingest_typed(reply).unwrap();
-            let settings = Settings::new(name.into(), profile.as_str().into(), Vec::new())
-                .with_roots(vec![dir.into()])
-                .with_producer(Producer::Trusted)
-                .with_contract_source(".archkeel.json", &bytes);
+            let settings = Settings::new(
+                name.into(),
+                Some(profile.analysis_capabilities()),
+                Vec::new(),
+            )
+            .with_roots(vec![dir.into()])
+            .with_producer(Producer::Trusted)
+            .with_contract_source(".archkeel.json", &bytes);
             crate::tests::derive_graph(&ingested, settings).unwrap()
         })
         .collect();
@@ -222,7 +226,7 @@ fn std_graph(reply: archkeel_facts::envelope::Reply, part: &StdPart, canonical: 
         .collect();
     let settings = Settings::new(
         part.namespace.into(),
-        part.profile.as_str().into(),
+        Some(part.profile.analysis_capabilities()),
         standard,
     )
     .with_roots(vec![part.dir.into()])

@@ -31,14 +31,10 @@ pub(crate) fn pair_in_evidence(model: &Model, evidence: &[&Graph], gap: &PairGap
     if evidence.is_empty() {
         return false;
     }
-    let in_ev = |profile: &str| {
-        evidence
-            .iter()
-            .any(|g| g.settings().profile_name() == profile)
-    };
-    match graph.profile_of(gap.source()) {
+    let in_ev = |part: &Graph| evidence.iter().any(|g| std::ptr::eq(*g, part));
+    match graph.evidence_of(gap.source()) {
         Some(source_profile) => {
-            in_ev(source_profile) || graph.profile_of(gap.target()).is_some_and(in_ev)
+            in_ev(source_profile) || graph.evidence_of(gap.target()).is_some_and(in_ev)
         }
         None => true,
     }

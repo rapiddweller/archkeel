@@ -80,32 +80,21 @@ impl Graph {
         }
     }
 
-    /// The profiles of the graph: one for a graph of one profile.
-    #[cfg(test)]
-    pub fn profile_names(&self) -> Vec<&str> {
-        self.profiles()
-            .iter()
-            .map(|graph| graph.settings.profile_name())
-            .collect()
-    }
-
-    /// The graph that holds the evidence of this profile.
-    pub fn profile_graph(&self, profile: &str) -> Option<&Graph> {
-        self.profiles()
-            .iter()
-            .find(|graph| graph.settings.profile_name() == profile)
+    /// The index is local to this system, in the order of `evidence_all`.
+    pub fn profile_graph(&self, profile: usize) -> Option<&Graph> {
+        self.profiles().get(profile)
     }
 
     /// The profile of a module of the graph.
-    pub fn profile_of(&self, module: &str) -> Option<&str> {
+    pub fn profile_of(&self, module: &str) -> Option<usize> {
         if self.profile_graphs.is_empty() {
             return self
                 .modules
                 .iter()
                 .any(|(_, row)| row.name() == module)
-                .then(|| self.settings.profile_name());
+                .then_some(0);
         }
-        self.module_profiles.get(module).map(String::as_str)
+        self.module_profiles.get(module).copied()
     }
 
     /// The graph that holds the evidence of the profile of `module`: this graph when it has one profile, `None` for a
@@ -114,7 +103,7 @@ impl Graph {
         if self.profile_graphs.is_empty() {
             return Some(self);
         }
-        self.profile_graph(self.module_profiles.get(module)?)
+        self.profile_graph(*self.module_profiles.get(module)?)
     }
 
     /// The capabilities of the profile of `module`; the conjunction is not defined across profiles, so a module of no
@@ -171,7 +160,7 @@ impl Graph {
             .module_profiles
             .iter()
             .filter(|(module, _)| in_scope(module, prefix))
-            .filter_map(|(_, profile)| self.profile_graph(profile));
+            .filter_map(|(_, profile)| self.profile_graph(*profile));
         for graph in graphs {
             if found.iter().all(|known| !std::ptr::eq(*known, graph)) {
                 found.push(graph);
@@ -252,9 +241,9 @@ impl Graph {
 /// The facts of the reply, when the settings of the shell hold for it (AD-372, AD-1116).
 pub(super) fn admitted<'a>(reply: &'a Ingested, settings: &Settings) -> Result<&'a Facts, Reason> {
     let facts = reply.facts();
-    let pinned = archkeel_admission::standard_library(&facts.validation.standard_library);
+    let pinned = reply.standard_library();
     settings
-        .check(facts.profile_name(), &pinned)
+        .check(&reply.analysis_capabilities(), &pinned)
         .map_err(Reason::Refused)?;
     settings
         .bind_roots(&facts.source.scope)
@@ -268,15 +257,15 @@ pub(super) fn admitted<'a>(reply: &'a Ingested, settings: &Settings) -> Result<&
 }
 
 /// The profile of each module of a system of several profiles, by module name.
-pub(super) fn module_profiles_of(groups: &[Graph]) -> std::collections::BTreeMap<String, String> {
+pub(super) fn module_profiles_of(groups: &[Graph]) -> std::collections::BTreeMap<String, usize> {
     groups
         .iter()
-        .flat_map(|group| {
-            let profile = group.settings.profile_name();
+        .enumerate()
+        .flat_map(|(profile, group)| {
             group
                 .modules
                 .iter()
-                .map(move |(_, module)| (module.name().to_owned(), profile.to_owned()))
+                .map(move |(_, module)| (module.name().to_owned(), profile))
         })
         .collect()
 }

@@ -111,7 +111,7 @@ impl Rule {
     /// The five fixed construct checks for a namespace of a profile with construct defaults.
     pub fn construct_defaults(
         source: &str,
-        profile: &str,
+        profile: usize,
         mode: Option<ContractMode>,
     ) -> Vec<Self> {
         use crate::fixed_runtime_load::PYTHON_POLICY;
@@ -138,7 +138,7 @@ impl Rule {
                         decided_by: DecidedBy::Architect,
                     },
                     source: Selector(source.to_owned()),
-                    origin_profile: Some(profile.to_owned()),
+                    origin_profile: Some(profile),
                     constructs: vec![kind],
                     allowed_sources: Vec::new(),
                     exact_sources: Vec::new(),

@@ -47,7 +47,7 @@ pub(super) fn ts_eval(
     let ingested = archkeel_admission::ingest_typed(reply).expect("ts reply ingests");
     let settings = Settings::new(
         "shop".to_owned(),
-        Profile::TypeScript.as_str().to_owned(),
+        Some(Profile::TypeScript.analysis_capabilities()),
         Vec::new(),
     )
     .with_roots(vec!["src".to_owned()])

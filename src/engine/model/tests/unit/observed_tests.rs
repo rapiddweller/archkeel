@@ -73,8 +73,12 @@ fn a_missing_requirement_needs_a_bound_producer_and_a_selected_target(
         publication_surface: LimitSupport::Unsupported,
     });
     let read = |reply: &Reply, producer: Producer| {
-        let settings = Settings::new("shop".into(), reply.facts.profile.as_str().into(), vec![])
-            .with_producer(producer);
+        let settings = Settings::new(
+            "shop".into(),
+            Some(reply.facts.analysis_capabilities()),
+            vec![],
+        )
+        .with_producer(producer);
         Graph::recorded(&reply.facts, settings)
             .map(|graph| graph.observed().runtime)
             .map_err(|reason| reason.to_string())

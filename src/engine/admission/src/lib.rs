@@ -37,9 +37,7 @@ mod construct_consistency_tests;
 
 use archkeel_facts::envelope::{EvidenceFacts, Facts, Reply};
 
-pub use crate::standard::{
-    sdk_libraries, standard_library, standard_library_at, standard_library_everywhere,
-};
+pub use crate::standard::{sdk_libraries, standard_library_at, standard_library_everywhere};
 
 /// A reply that Admission decoded and validated once, for a library of the core (WP6, AD-363).
 /// The records stay in their typed form; nothing outside Admission can make one.
@@ -66,6 +64,11 @@ impl<F> Ingested<F> {
 }
 
 impl Ingested {
+    /// Bind the allowed names to the owner of the admitted reply.
+    pub fn standard_library(&self) -> Vec<&'static str> {
+        standard::standard_library(&self.facts().validation.standard_library)
+    }
+
     /// Keep observations and their origin together for projections that depend on trust.
     pub fn facts_with_origin(&self) -> (&Facts, bool) {
         (self.facts(), self.linked())

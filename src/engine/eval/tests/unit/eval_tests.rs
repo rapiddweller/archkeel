@@ -487,6 +487,6 @@ pub(crate) fn unrooted_settings() -> Settings {
 }
 
 /// The profile of the frozen reply, read from the reply (the sources name no language).
-pub(crate) fn shop_profile() -> String {
-    reply(|_| {}).map_or_else(String::new, |r| r.reply().facts.profile.as_str().to_owned())
+pub(crate) fn shop_profile() -> Option<archkeel_facts::profile_traits::AnalysisCapabilities> {
+    reply(|_| {}).map(|r| r.analysis_capabilities())
 }

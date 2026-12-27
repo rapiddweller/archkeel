@@ -117,7 +117,7 @@ pub struct Graph {
     /// Profile graphs retain profile evidence. Empty for a single profile.
     profile_graphs: Vec<Graph>,
     /// The profile of each module of a system of several profiles.
-    module_profiles: std::collections::BTreeMap<String, String>,
+    module_profiles: std::collections::BTreeMap<String, usize>,
     module_parts: std::collections::BTreeMap<String, Option<String>>,
     import_parts: std::collections::BTreeMap<String, Origin>,
     evidence_parts: std::collections::BTreeMap<String, Origin>,
