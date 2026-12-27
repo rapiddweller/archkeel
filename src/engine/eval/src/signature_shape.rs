@@ -47,6 +47,7 @@ pub(super) fn compare(declared: &DeclaredType, found: &TypeShape, names: &Names<
         (DeclaredType::Name(name), TypeShape::Primitive { name: actual, .. })
             if scalar(name)
                 && (name == actual
+                    || actual == "byte" && name == "integer"
                     || actual == "numeric" && matches!(name.as_str(), "number" | "integer")) =>
         {
             Compared::Same
@@ -76,16 +77,16 @@ fn collection(
     names: &Names<'_>,
 ) -> Compared {
     match (family, name, args, declared) {
-        (Family::Sequence, "list" | "bytes", [item], DeclaredType::List(inner))
+        (Family::Sequence, "list" | "slice", [item], DeclaredType::List(inner))
         | (Family::Sequence, "set", [item], DeclaredType::Set(inner)) => {
             compare(inner, item, names)
         }
         (
             Family::Sequence,
-            "bytes",
+            "list" | "slice",
             [TypeShape::Primitive { name, .. }],
             DeclaredType::Name(want),
-        ) if name == "integer" && want == "bytes" => Compared::Same,
+        ) if name == "byte" && want == "bytes" => Compared::Same,
         (Family::Mapping, "map", [key, value], DeclaredType::Map(k, v)) => {
             all([compare(k, key, names), compare(v, value, names)])
         }
@@ -93,7 +94,7 @@ fn collection(
             all(items.iter().zip(args).map(|(w, h)| compare(w, h, names)))
         }
         (Family::Tuple, "tuple", _, _)
-        | (Family::Sequence, "list" | "bytes" | "set", [_], _)
+        | (Family::Sequence, "list" | "slice" | "set", [_], _)
         | (Family::Mapping, "map", [_, _], _) => Compared::Differ,
         _ => Compared::Unmapped,
     }
@@ -148,7 +149,7 @@ fn holds_unknown(shape: &TypeShape) -> bool {
             true
         }
         TypeShape::Primitive { name, .. } => {
-            !scalar(name) && !matches!(name.as_str(), "numeric" | "char")
+            !scalar(name) && !matches!(name.as_str(), "numeric" | "char" | "byte")
         }
         _ => false,
     }

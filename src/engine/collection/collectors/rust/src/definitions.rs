@@ -47,7 +47,7 @@ pub(crate) struct StructField {
     pub name: String,
     pub access: Access,
     pub site: Site,
-    pub ty: Option<String>,
+    pub ty: Option<Site>,
 }
 
 /// One variant of an enum declaration.
@@ -74,7 +74,7 @@ pub(crate) struct Definition {
     /// Why the attribute inventory of a class-like definition is partial; `None` when complete.
     pub fields_partial: Option<&'static str>,
     /// The declared type annotation of a constant or static when read without non-inert attributes.
-    pub annotation: Option<String>,
+    pub annotation: Option<Site>,
     /// A function with a `self` parameter.
     pub receiver: bool,
     pub is_async: bool,

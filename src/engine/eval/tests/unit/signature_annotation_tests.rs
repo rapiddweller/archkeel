@@ -58,10 +58,10 @@ fn byte_sequences_keep_their_element_and_sets_are_distinct() {
         family: Family::Sequence,
         text: "Vec<u8>".into(),
         name: name.into(),
-        args: vec![primitive("integer")],
+        args: vec![primitive("byte")],
         open_end: false,
     };
-    let bytes = sequence("bytes");
+    let bytes = sequence("list");
     assert_eq!(compare(&name("bytes"), &bytes, &names), Compared::Same);
     let list = T::List(Box::new(name("integer")));
     assert_eq!(compare(&list, &bytes, &names), Compared::Same);

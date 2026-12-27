@@ -22,7 +22,10 @@ pub(super) fn check(call: &CallableData, symbols: &Symbols<'_>) -> bool {
     call.parameters
         .iter()
         .all(|parameter| matches(&parameter.shape, parameter.annotation.as_deref()))
-        && matches(&call.returns_shape, call.returns.as_deref())
+        && (matches(&call.returns_shape, call.returns.as_deref())
+            || call.returns.is_none()
+                && call.signature_complete == Some(true)
+                && matches!(&call.returns_shape, Some(TypeShape::Primitive { text, name }) if text == "()" && name == "unit"))
         && match (call.returns_error_index, &call.returns_shape) {
             (None, _) => true,
             (Some(1), Some(TypeShape::Applied { args, .. })) => args.len() == 2,
@@ -50,6 +53,8 @@ fn shape_links(shape: &TypeShape, symbols: &Symbols<'_>) -> bool {
                     && !row.evidence_ids.is_empty()
             }),
         TypeShape::Named { .. } => true,
+        TypeShape::Primitive { .. } => true,
+        TypeShape::Collection { args, .. } => args.iter().all(|arg| shape_links(arg, symbols)),
         TypeShape::Applied { head, args, .. } => {
             matches!(head.as_ref(), TypeShape::Named { .. })
                 && shape_links(head, symbols)

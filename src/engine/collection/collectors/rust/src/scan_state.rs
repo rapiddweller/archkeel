@@ -90,6 +90,7 @@ pub(crate) struct Child {
 
 #[derive(Debug, Default)]
 pub(crate) struct Scan {
+    pub(super) shapes: BTreeMap<(i64, i64), archkeel_facts::type_shape::TypeShape>,
     pub(crate) test_only: bool,
     /// An inner attribute leaves the file to the test build.
     pub(crate) test_build: bool,
@@ -156,6 +157,9 @@ pub(crate) struct Scan {
 }
 
 impl Scan {
+    pub(crate) fn shape(&self, site: &Site) -> Option<archkeel_facts::type_shape::TypeShape> {
+        self.shapes.get(&(site.line, site.column)).cloned()
+    }
     /// The file and the place of each `include!` in the file `rel` of this scan. `None`: the path is no literal, or
     /// it leaves the source tree.
     pub(crate) fn included<'a>(
