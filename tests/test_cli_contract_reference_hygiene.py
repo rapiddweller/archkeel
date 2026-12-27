@@ -256,7 +256,7 @@ def _grouped_nodes(*, empty: bool) -> dict[str, dict]:
 def _unscanned(release_core: Path, root: Path) -> list[str]:
     envelope = _validate(release_core, root)
     return [
-        gap["kind"] for gap in envelope["gaps"] if gap["kind"] == "reference.directory_unscanned"
+        gap["reason"] for gap in envelope["gaps"] if gap["kind"] == "reference.directory_unscanned"
     ]
 
 
@@ -278,4 +278,5 @@ def test_a_grouping_node_with_scanned_children_is_no_unscanned_directory(
 
 def test_a_node_with_an_empty_subtree_is_the_named_gap(release_core: Path, tmp_path: Path) -> None:
     root = _grouped(tmp_path, empty=True, files={"src/app/void/NOTES.md": "none\n"})
-    assert _unscanned(release_core, root) == ["reference.directory_unscanned"]
+    (reason,) = _unscanned(release_core, root)
+    assert reason.endswith("The scan found no code in this contract folder or below it.")

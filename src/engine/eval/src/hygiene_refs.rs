@@ -448,7 +448,7 @@ pub(crate) fn unscanned(model: &Model) -> Vec<Finding> {
                 GapKind::ReferenceDirectoryUnscanned,
                 format!("/components/{index}"),
                 component.label().as_text().to_owned(),
-                "The directory of the node and its child nodes hold no scanned module.".to_owned(),
+                "The scan found no code in this contract folder or below it.".to_owned(),
             )
         })
         .collect()
