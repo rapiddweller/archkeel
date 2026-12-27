@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Compiler-bound Rust door consumers (AD-2260)."""
 
+import json
 import subprocess
 from pathlib import Path
 
@@ -71,6 +72,65 @@ pytestmark = needs_rustc_dev
         ("pub fn run() { let _ = base_crate::Choice::First; }", "UNKNOWN", None, False, "list"),
         ("pub fn run() { let _ = base_crate::Choice::Second; }", "PASS", None, True, "port"),
         ("pub fn run() { let _ = base_crate::Choice::Second; }", "PASS", None, True, "transport"),
+        ("use base_crate::*;\npub fn run() { let _ = Choice::First; }", "PASS", None, True, "list"),
+        (
+            "use base_crate::*;\npub fn run() { let _ = Choice::Second; }",
+            "PASS",
+            None,
+            True,
+            "port",
+        ),
+        (
+            "use base_crate::*;\npub fn run() { let _ = Choice::First; }",
+            "PASS",
+            None,
+            True,
+            "inherited",
+        ),
+        (
+            "use base_crate::*;\npub fn run() { let _ = Choice::Second; }",
+            "FAIL",
+            "Second",
+            True,
+            "inherited",
+        ),
+        (
+            "use base_crate::prelude::*;\npub fn run() { let _ = Choice::First; }",
+            "PASS",
+            None,
+            True,
+            "prelude",
+        ),
+        (
+            "use base_crate::prelude::*;\npub fn run() { let _ = Choice::Second; }",
+            "FAIL",
+            "Second",
+            True,
+            "prelude",
+        ),
+        (
+            "use base_crate::Choice::*;\npub fn run() { let _ = Second; }",
+            "FAIL",
+            None,
+            True,
+            "none",
+        ),
+        ("pub fn run() { let _ = <base_crate::Choice>::Second; }", "FAIL", None, True, "none"),
+        (
+            "use base_crate::Choice;\npub fn run() { let _ = self::Choice::Second; }",
+            "FAIL",
+            "Second",
+            True,
+            "list",
+        ),
+        (
+            "mod bridge { pub use base_crate::Choice as X; }\n"
+            "pub fn run() { let _ = bridge::X::Second; }",
+            "FAIL",
+            "Second",
+            True,
+            "list",
+        ),
     ],
     ids=[
         "listed",
@@ -85,6 +145,16 @@ pytestmark = needs_rustc_dev
         "no-facts",
         "no-list",
         "transport",
+        "module-glob-listed",
+        "module-glob-type-only",
+        "module-glob-inherited",
+        "module-glob-inherited-denied",
+        "prelude-glob-listed",
+        "prelude-glob-unlisted",
+        "no-grant-enum-glob",
+        "no-grant-qualified-variant",
+        "self-qualified-import",
+        "consumer-reexport",
     ],
 )
 def test_enum_variant_grants(
@@ -99,18 +169,24 @@ def test_enum_variant_grants(
 ) -> None:
     use_worker_facts_cache(tmp_path, monkeypatch)
     base = component("base", "base_crate")
-    base["public"] = ["native.base_crate:Choice"]
+    binding = (
+        "native.base_crate.prelude:Choice" if grant == "prelude" else "native.base_crate:Choice"
+    )
+    base["public"] = [binding]
     base["types"] = [
         {
             "kind": "enumeration",
             "name": "Choice",
-            "binding": "native.base_crate:Choice",
+            "binding": binding,
             "values": ["First", "Second"],
         }
     ]
     app = component("app", "app", ("base",))
-    if grant == "list":
-        app["requires"][0]["uses"] = [{"type": "Choice", "members": ["First"]}]
+    members = [{"type": "Choice", "members": ["First"]}]
+    if grant in {"list", "prelude"}:
+        app["requires"][0]["uses"] = members
+    if grant == "none":
+        app["requires"][0]["through"] = []
     if grant == "transport":
         app["requires"][0]["types"] = ["Choice"]
         app["requires"][0]["through"] = []
@@ -120,7 +196,8 @@ def test_enum_variant_grants(
         {
             "crates/base/src/lib.rs": (
                 "mod inner;\npub use inner::Choice;\n"
-                "macro_rules! example { ($member:ident) => {\n"
+                + ("pub mod prelude;\n" if grant == "prelude" else "")
+                + "macro_rules! example { ($member:ident) => {\n"
                 "    impl Choice { pub fn sample() -> Self { Self::$member } }\n"
                 "} }\n"
                 "example!(Second);\n"
@@ -129,13 +206,31 @@ def test_enum_variant_grants(
                 "}\n"
             ),
             "crates/base/src/inner.rs": "pub enum Choice { First, Second }\n",
+            **(
+                {"crates/base/src/prelude.rs": "pub use crate::inner::Choice;\n"}
+                if grant == "prelude"
+                else {}
+            ),
             "crates/app/src/lib.rs": source + "\n",
         },
         components=(base, app),
         rules=(rule("REQUIRES", "complete_requires"),),
     )
+    if grant == "inherited":
+        base_node = root / "crates/base/.archkeel.json"
+        app_node = root / "crates/app/.archkeel.json"
+        provider = json.loads(base_node.read_text())
+        consumer = json.loads(app_node.read_text())
+        provider["provides"][0]["operations"] = []
+        provider["provides"][0]["uses"] = members
+        consumer["requires"][0]["through"] = [provider["provides"][0]["id"]]
+        base_node.write_text(json.dumps(provider))
+        app_node.write_text(json.dumps(consumer))
     frame = validate(root, allow_build=allow_build)["frame"]
     assert frame["rules"]["REQUIRES"][1] == expected, frame.get("rule_holds")
+    if grant == "none":
+        [finding] = frame["details"]["REQUIRES"]
+        assert finding["target"] == "native.base_crate"
     if denied:
         rows = frame["details"]["REQUIRES"]
         assert any(

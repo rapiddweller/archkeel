@@ -425,8 +425,7 @@ impl<'tcx> Written<'_, 'tcx> {
         if written.span.from_expansion() || !matches!(written.res, Res::Def(_, id) if id == owner) {
             return None;
         }
-        self.written_type_route(at.owner.def_id.to_def_id(), ty, owner)
-            .map(|(module, _)| module)
+        self.written_type_route(ty, owner).map(|(module, _)| module)
     }
 
     fn parameter_type(

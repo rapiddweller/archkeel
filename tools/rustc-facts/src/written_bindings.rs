@@ -6,7 +6,7 @@
 
 use rustc_hir::def::{DefKind, Res};
 use rustc_hir::def_id::{CrateNum, DefId, LocalDefId};
-use rustc_hir::{HirId, Item, ItemKind, Node, Path, QPath, TyKind, UseKind};
+use rustc_hir::{HirId, Item, ItemKind, Node, PathSegment, QPath, TyKind, UseKind};
 use rustc_metadata::creader::CStore;
 use rustc_middle::ty::{self, TyCtxt};
 use rustc_span::{Span, Symbol};
@@ -53,27 +53,6 @@ pub(super) fn bound_names(tcx: TyCtxt<'_>) -> HashSet<Symbol> {
 }
 
 impl<'tcx> Written<'_, 'tcx> {
-    pub(super) fn variant_entry(
-        &mut self,
-        source: DefId,
-        span: Span,
-        variant: DefId,
-        route: Option<(DefId, Symbol)>,
-        import: bool,
-    ) {
-        let owner = self.tcx.parent(variant);
-        if !crate::body::inside(self.state, self.tcx, owner) {
-            return;
-        }
-        let route = match route {
-            Some(route) => route,
-            None if import => return self.unresolved(source, span, Cause::UnresolvedBinding),
-            None => (module_of(self.tcx, owner), self.tcx.item_name(owner)),
-        };
-        let member = self.tcx.item_name(variant);
-        self.entry(source, span, route, owner, false, Some(member));
-    }
-
     pub(super) fn external_head(&mut self, source: DefId, span: Span, name: Symbol, def: DefId) {
         // An imported module can bind to a different crate root. Its import owns that route.
         if self.extern_binding(name) == Some(def.krate) {
@@ -90,12 +69,20 @@ impl<'tcx> Written<'_, 'tcx> {
         resolutions: &[Res],
     ) {
         if let [Res::Def(DefKind::Enum, enumeration)] = resolutions {
-            if let Some(names) = self.tcx.resolutions(()).glob_map.get(&declaration) {
-                let route = self.enum_path_route(source, path, *enumeration);
-                for variant in self.tcx.adt_def(*enumeration).variants().iter() {
-                    if names.contains(&variant.name) {
-                        self.variant_entry(source, span, variant.def_id, route, false);
-                    }
+            let Some(names) = self.tcx.resolutions(()).glob_map.get(&declaration) else {
+                return;
+            };
+            let Some((source, span)) = path
+                .segments
+                .last()
+                .and_then(|last| self.site_origin(source, last.ident.span))
+            else {
+                return;
+            };
+            let route = self.enum_path_route(path.segments, *enumeration);
+            for variant in self.tcx.adt_def(*enumeration).variants().iter() {
+                if names.contains(&variant.name) {
+                    self.entry(source, span, route, *enumeration, false, Some(variant.name));
                 }
             }
             return;
@@ -136,7 +123,14 @@ impl<'tcx> Written<'_, 'tcx> {
             .filter(|child| imported(child))
         {
             if let Res::Def(_, def) = child.res {
-                self.entry(source, span, (*module, child.ident.name), def, false, None);
+                self.entry(
+                    source,
+                    span,
+                    Some((*module, child.ident.name)),
+                    def,
+                    false,
+                    None,
+                );
             }
         }
     }
@@ -209,6 +203,7 @@ impl<'tcx> Written<'_, 'tcx> {
         span: Span,
         base: &rustc_hir::Ty<'_>,
         types: &ty::TypeckResults<'_>,
+        variant: Option<DefId>,
     ) {
         let Some(adt) = types
             .node_type_opt(base.hir_id)
@@ -219,30 +214,46 @@ impl<'tcx> Written<'_, 'tcx> {
         let def = adt.did();
         let name = self.tcx.item_name(def);
         let written = match base.kind {
-            TyKind::Path(QPath::Resolved(_, path)) => path.segments.last().map(|s| s.ident.name),
+            TyKind::Path(QPath::Resolved(_, path)) => path.segments.last(),
             _ => None,
         };
-        if written == Some(name) {
+        let route = self.written_type_route(base, def);
+        if let Some(variant) = variant {
+            let anchor = written.map_or(span, |last| last.ident.span);
+            if let Some((source, span)) = self.site_origin(source, anchor) {
+                self.entry(
+                    source,
+                    span,
+                    route,
+                    def,
+                    false,
+                    Some(self.tcx.item_name(variant)),
+                );
+            }
+            // A foreign type alias proves a nominal dependency, but has no local RHS route.
+            if !matches!(base.kind, TyKind::Path(QPath::Resolved(_, path))
+                if matches!(path.res, Res::Def(DefKind::TyAlias, alias) if !alias.is_local()))
+            {
+                return;
+            }
+        }
+        if written.is_some_and(|last| last.ident.name == name) {
             return;
         }
-        let (provider, route_name) = self
-            .written_type_route(source, base, def)
-            .unwrap_or_else(|| (self.tcx.parent(def), name));
+        let (provider, route_name) = route.unwrap_or_else(|| (self.tcx.parent(def), name));
         if self.tcx.def_kind(provider) != DefKind::Mod {
             return;
         }
-        self.entry(source, span, (provider, route_name), def, false, None);
+        self.entry(source, span, Some((provider, route_name)), def, false, None);
     }
 
     /// Deterministically trace the consumer's written re-export route through local `type` aliases
     /// and `use` renames to the published module and name for `def`.
     pub(super) fn written_type_route(
         &self,
-        source: DefId,
         base: &rustc_hir::Ty<'_>,
         def: DefId,
     ) -> Option<(DefId, Symbol)> {
-        let mut cur_scope = source;
         let mut cur_ty: &rustc_hir::Ty<'_> = base;
         let mut seen: HashSet<LocalDefId> = HashSet::new();
         loop {
@@ -262,70 +273,75 @@ impl<'tcx> Written<'_, 'tcx> {
                     else {
                         return None;
                     };
-                    cur_scope = alias_def;
                     cur_ty = rhs_ty;
                 }
                 Res::Def(DefKind::Enum | DefKind::Struct | DefKind::Union, target_def)
                     if target_def == def =>
                 {
-                    return self.enum_path_route(cur_scope, path, def);
+                    return self.enum_path_route(path.segments, def);
                 }
                 _ => return None,
             }
         }
     }
 
-    fn enum_path_route<R>(
+    pub(super) fn enum_path_route(
         &self,
-        cur_scope: DefId,
-        path: &Path<'_, R>,
+        segments: &[PathSegment<'_>],
         def: DefId,
     ) -> Option<(DefId, Symbol)> {
-        let (last, prefix) = path.segments.split_last()?;
+        let (last, prefix) = segments.split_last()?;
         if let Some(module) = prefix.iter().rev().find_map(|segment| match segment.res {
             Res::Def(DefKind::Mod, module) => Some(module),
             _ => None,
         }) {
-            return Some((module, last.ident.name));
-        }
-        if let Some(route) = self.enum_route(last.hir_id, last.ident.name, def) {
-            return Some(route);
-        }
-        let def_mod = module_of(self.tcx, def);
-        (def_mod == module_of(self.tcx, cur_scope)).then_some((def_mod, last.ident.name))
-    }
-
-    pub(super) fn record_enum_route<R>(
-        &mut self,
-        source: DefId,
-        path: &Path<'_, R>,
-        alias: Symbol,
-        resolutions: &[Res],
-    ) {
-        let Some((last, _)) = path.segments.split_last() else {
-            return;
-        };
-        if self.origin(source, last.ident.span).is_none() {
-            return;
-        }
-        self.record_enum_route_direct(path, alias, resolutions);
-    }
-
-    pub(super) fn record_enum_route_direct<R>(
-        &mut self,
-        path: &Path<'_, R>,
-        alias: Symbol,
-        resolutions: &[Res],
-    ) {
-        let Some(enumeration) = resolutions.iter().find_map(|res| match res {
-            Res::Def(DefKind::Enum | DefKind::Struct | DefKind::Union | DefKind::TyAlias, def) => {
-                Some(def)
+            let name = last.ident.name;
+            if let (Some(module), false) = (module.as_local(), def.is_local()) {
+                let scope = self.tcx.local_def_id_to_hir_id(module);
+                return self.enum_routes.get(&(scope, name, def)).copied().flatten();
             }
-            _ => None,
-        }) else {
+            return Some((module, name));
+        }
+        self.enum_route(last.hir_id, last.ident.name, def)
+    }
+
+    pub(super) fn record_enum_route_direct(
+        &mut self,
+        id: LocalDefId,
+        path: &rustc_hir::UsePath<'_>,
+        kind: UseKind<'_>,
+    ) {
+        let Some(res) = path.res.iter().flatten().next() else {
             return;
         };
         let Some((last, prefix)) = path.segments.split_last() else {
+            return;
+        };
+        // The scope iterator always ends with the enclosing module, even outside a block.
+        let scope = self.enum_scopes(last.hir_id).next().unwrap();
+        if let (UseKind::Glob, Res::Def(DefKind::Mod, module)) = (kind, *res) {
+            let Some(names) = self.tcx.resolutions(()).glob_map.get(&id) else {
+                return;
+            };
+            for child in self.tcx.module_children(module) {
+                let name = child.ident.name;
+                if let Res::Def(DefKind::Enum, def) = child.res {
+                    if names.contains(&name) {
+                        let route = Some((module, name));
+                        self.enum_routes
+                            .entry((scope, name, def))
+                            .and_modify(|old| *old = old.filter(|_| *old == route))
+                            .or_insert(route);
+                    }
+                }
+            }
+            return;
+        }
+        let (
+            UseKind::Single(alias),
+            Res::Def(DefKind::Enum | DefKind::Struct | DefKind::Union | DefKind::TyAlias, def),
+        ) = (kind, *res)
+        else {
             return;
         };
         let Some(module) = prefix.iter().rev().find_map(|segment| match segment.res {
@@ -334,11 +350,8 @@ impl<'tcx> Written<'_, 'tcx> {
         }) else {
             return;
         };
-        let scope = self.enum_scopes(last.hir_id).next();
-        if let Some(scope) = scope {
-            self.enum_routes
-                .insert((scope, alias, *enumeration), (module, last.ident.name));
-        }
+        let route = Some((module, last.ident.name));
+        self.enum_routes.insert((scope, alias.name, def), route);
     }
 
     pub(super) fn enum_route(
@@ -349,6 +362,7 @@ impl<'tcx> Written<'_, 'tcx> {
     ) -> Option<(DefId, Symbol)> {
         self.enum_scopes(at)
             .find_map(|scope| self.enum_routes.get(&(scope, name, enumeration)).copied())
+            .flatten()
     }
 
     fn enum_scopes(&self, at: HirId) -> impl Iterator<Item = HirId> + use<'tcx> {

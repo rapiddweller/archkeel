@@ -55,7 +55,7 @@ struct Written<'a, 'tcx> {
     macro_bindings: HashMap<DefId, Vec<DefId>>,
     visited_items: HashSet<LocalDefId>,
     visited_bodies: HashSet<LocalDefId>,
-    enum_routes: HashMap<(HirId, Symbol, DefId), (DefId, Symbol)>,
+    enum_routes: HashMap<(HirId, Symbol, DefId), Option<(DefId, Symbol)>>,
     unlocated: HashMap<DefId, u32>,
     analysis_pass: bool,
     handovers: Vec<Handover>,
@@ -121,12 +121,9 @@ pub(crate) fn write(
                 tree,
                 id.owner_id.def_id,
                 &mut Vec::new(),
-                &mut |_, path, kind| {
-                    if let rustc_hir::UseKind::Single(ident) = kind {
-                        if !path.span.is_dummy() && !path.span.from_expansion() {
-                            let resolutions: Vec<_> = path.res.iter().flatten().copied().collect();
-                            walk.record_enum_route_direct(path, ident.name, &resolutions);
-                        }
+                &mut |id, path, kind| {
+                    if !path.span.is_dummy() && !path.span.from_expansion() {
+                        walk.record_enum_route_direct(id, path, kind);
                     }
                 },
             );
@@ -240,11 +237,19 @@ impl<'tcx> Written<'_, 'tcx> {
         &mut self,
         source: DefId,
         span: Span,
-        (provider, name): (DefId, Symbol),
+        route: Option<(DefId, Symbol)>,
         def: DefId,
         prefix: bool,
         member: Option<Symbol>,
     ) {
+        let Some((provider, name)) = route else {
+            if module_of(self.tcx, source) != module_of(self.tcx, def)
+                && crate::body::inside(self.state, self.tcx, def)
+            {
+                self.unresolved(source, span, Cause::UnresolvedBinding);
+            }
+            return;
+        };
         if !crate::body::inside(self.state, self.tcx, provider)
             || module_of(self.tcx, source) == provider
         {
@@ -340,13 +345,9 @@ impl<'tcx> Written<'_, 'tcx> {
                     provider.is_some_and(|module| open && !root && !self.binds(module, name, def));
                 let selected = variant.filter(|v| !last && self.tcx.parent(*v) == def);
                 if let Some(variant) = selected {
-                    let route = match provider {
-                        Some(module) => (!unproven).then_some((module, name)),
-                        None => self.enum_route(segment.hir_id, name, def).or_else(|| {
-                            let module = module_of(self.tcx, def);
-                            (module == module_of(self.tcx, source)).then_some((module, name))
-                        }),
-                    };
+                    let route = (!unproven)
+                        .then(|| self.enum_path_route(&segments[..=index], def))
+                        .flatten();
                     enum_binding = Some((variant, route));
                 }
                 if let Some(source) = author {
@@ -374,18 +375,25 @@ impl<'tcx> Written<'_, 'tcx> {
                                 }
                             } else {
                                 let prefix = !last && module;
-                                self.entry(source, span, (provider, name), def, prefix, None);
+                                self.entry(source, span, Some((provider, name)), def, prefix, None);
                             }
                         }
                     }
                     if let Some((variant, route)) = enum_binding.filter(|_| last) {
-                        self.variant_entry(source, span, variant, route, import);
+                        self.entry(
+                            source,
+                            span,
+                            route,
+                            self.tcx.parent(variant),
+                            false,
+                            Some(name),
+                        );
                     } else if (provider.is_none() || open) && last && import && !root {
                         if module {
                             self.namespace(source, span, def);
                         } else {
                             let parent = module_of(self.tcx, def);
-                            self.entry(source, span, (parent, name), def, false, None);
+                            self.entry(source, span, Some((parent, name)), def, false, None);
                         }
                     }
                 }

@@ -124,11 +124,11 @@ impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
                     &mut |id, path, kind| {
                         self.visited_items.insert(id);
                         let resolutions: Vec<_> = path.res.iter().flatten().copied().collect();
-                        if let UseKind::Single(ident) = kind {
-                            self.record_enum_route(source, path, ident.name, &resolutions);
-                        }
                         self.path(path, source, &resolutions, true);
                         if let Some((author, span)) = self.site_origin(source, path.span) {
+                            if path.span.from_expansion() {
+                                self.record_enum_route_direct(id, path, kind);
+                            }
                             let public = self.tcx.parent(source) == CRATE_DEF_ID.to_def_id()
                                 && self.tcx.visibility(source).is_public()
                                 && self
@@ -221,15 +221,12 @@ impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
                                 implicit_owner || span != segment.ident.span,
                             );
                             if let Some(base) = base {
-                                self.type_item(source, span, base, types);
+                                self.type_item(source, span, base, types, None);
                             }
                         }
                         Res::Def(DefKind::Variant | DefKind::Ctor(CtorOf::Variant, _), def) => {
-                            if let Some(base) = base {
-                                let variant = self.nominal(def);
-                                let route =
-                                    self.written_type_route(source, base, self.tcx.parent(variant));
-                                self.variant_entry(source, span, variant, route, false);
+                            if let Some(base) = base.filter(|_| !implicit_owner) {
+                                self.type_item(source, span, base, types, Some(self.nominal(def)));
                             }
                         }
                         Res::Err => self.unresolved(source, span, Cause::UnresolvedBinding),
