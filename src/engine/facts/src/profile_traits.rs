@@ -64,9 +64,17 @@ impl AnalysisCapabilities {
         }
     }
 
-    /// The spelling for messages about the observed code.
-    pub fn display_name(&self) -> &'static str {
-        self.language.display_name()
+    /// The reason for an unmeasured signature.
+    pub fn signature_gap(&self) -> String {
+        format!(
+            "{} signature text not compared",
+            self.language.display_name()
+        )
+    }
+
+    /// The reason for an unchecked member read.
+    pub fn member_gap(&self, missing: &str) -> String {
+        format!("the member reads of the {} code were not checked: {missing}; review these reads by hand", self.language.display_name())
     }
 
     /// The stable identity used in UML references and diagnostics.
