@@ -10,12 +10,7 @@
 //! that name: `imports.rs` writes it as an import record of its own, resolved as the `from`
 //! import of the name. A chain stops at the first name that is no module of the scan.
 //!
-//! Each other use of the binding hands the module object on: a bare load, a chain that ends at a
-//! module, a namespace attribute (`__dict__`, `__all__`, `__setattr__`, `__delattr__`), a store or a
-//! delete. Then the names that the module object gives are not read, and the import of that
-//! binding is no proof of its names (`symbols_known` is false). A name is a binding of the whole
-//! module for the scan; a local name of the same spelling counts as the binding, which can only add
-//! a record or withhold a proof.
+//! A direct write uses the named entry. An escaped or shadowed binding withholds proof of its names.
 
 use std::collections::{HashMap, HashSet};
 
@@ -56,7 +51,7 @@ pub(super) fn unread_names(records: &mut [Record<ImportFact>], uses: &ModuleUses
 /// The attributes of a module that are its namespace.
 const NAMESPACE: [&str; 4] = ["__dict__", "__all__", "__setattr__", "__delattr__"];
 
-/// One attribute load on a module of the scan.
+/// One written attribute use on a module of the scan.
 pub(super) struct Use {
     /// The range of the attribute expression that ends at the name.
     pub range: TextRange,
@@ -203,13 +198,15 @@ impl<'m> Walk<'_, 'm> {
             }
         };
         links.reverse();
-        let last = links.len() - 1;
-        for (index, node) in links.iter().enumerate() {
+        for node in &links {
             let name = node.attr.as_str();
-            let written = index == last && node.ctx != ExprContext::Load;
-            if NAMESPACE.contains(&name) || written {
+            let written = matches!(node.ctx, ExprContext::Store | ExprContext::Del);
+            if NAMESPACE.contains(&name) || (written && links.len() != 1) {
                 self.escaped.insert(binding);
                 return true;
+            }
+            if written {
+                self.escaped.insert(binding);
             }
             self.uses.push(Use {
                 range: node.range(),
@@ -218,7 +215,7 @@ impl<'m> Walk<'_, 'm> {
                 guarded: self.guarded,
             });
             let child = format!("{module}.{name}");
-            if !self.module(&child) {
+            if written || !self.module(&child) {
                 return true;
             }
             module = child;
@@ -247,13 +244,10 @@ impl<'a> Visitor<'a> for Walk<'_, '_> {
         if let Some((scope, body)) = definition(self, stmt) {
             return self.scoped(scope, |walk| walk.visit_body(body));
         }
-        if let Stmt::AnnAssign(node) = stmt {
-            // A bare attribute annotation evaluates the receiver but does not store a value.
-            if let (Expr::Attribute(attr), None) = (&*node.target, &node.value) {
-                self.visit_expr(&attr.value);
-                self.visit_annotation(&node.annotation);
-                return;
-            }
+        if let Some((receiver, annotation)) = super::attribute_writer::bare_annotation(stmt) {
+            self.visit_expr(receiver);
+            self.visit_annotation(annotation);
+            return;
         }
         let Stmt::If(node) = stmt else {
             return visitor::walk_stmt(self, stmt);

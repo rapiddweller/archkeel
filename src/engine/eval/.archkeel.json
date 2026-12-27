@@ -139,7 +139,7 @@
         },
         {
           "type": "FileReading",
-          "members": ["id", "rule", "path", "metric", "unit", "value", "max", "limit_scope", "cause"]
+          "members": ["id", "rule", "path", "metric", "unit", "value", "max", "limit_scope", "cause", "largest_files"]
         },
         {
           "type": "FileCoverage",
@@ -742,7 +742,8 @@
         },
         {"name": "max", "type": "integer"},
         {"name": "limit_scope", "type": "text"},
-        {"name": "cause", "type": "text"}
+        {"name": "cause", "type": "text"},
+        {"name": "largest_files", "type": {"list": {"tuple": ["text", "integer"]}}}
       ]
     },
     {

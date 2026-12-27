@@ -16,6 +16,8 @@ pub(crate) struct LimitReading {
     value: u64,
     max: u64,
     limit_scope: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    largest_files: Vec<(String, u64)>,
 }
 
 impl From<&FileReading> for LimitReading {
@@ -26,6 +28,7 @@ impl From<&FileReading> for LimitReading {
             value: row.value,
             max: row.max,
             limit_scope: row.limit_scope.clone(),
+            largest_files: row.largest_files.clone(),
         }
     }
 }
