@@ -29,7 +29,7 @@ pub struct GapData {
     /// The closed code of the reason.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<ReasonCode>,
-    /// The gap is an unresolved dispatch to an internal module in a linked collector reply.
+    /// The linked collector observed a call whose target is selected at run time.
     #[serde(skip)]
     pub dispatch: bool,
     /// The live collector proves that this gap does not hide a written name route.

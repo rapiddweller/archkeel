@@ -78,6 +78,7 @@ pub(crate) fn scan_sources(
     visitor.walker.out.gated_file = !gates::module_inert(&file.attrs, scope.code_index);
     visitor.walker.out.calls = calls::read(&visitor.walker.lines, scope, &file);
     let safety = path_safety::read(&file, scope);
+    visitor.walker.out.generics = safety.generics;
     visitor.walker.out.generic_paths = safety.generic_paths;
     visitor.walker.out.conditional_use = safety.conditional_use;
     visitor.walker.out.conditional_bindings = safety.conditional_bindings;
@@ -443,7 +444,7 @@ pub(crate) use extracted::Tally;
 mod define;
 
 #[path = "scan_signature.rs"]
-mod signature;
+pub(crate) mod signature;
 
 /// Which attributes keep an item as written, and which inline modules a `cfg` may remove.
 #[path = "scan_gates.rs"]

@@ -11,13 +11,10 @@ use archkeel_model::{owner_of, Graph, MissingSymbols, Model};
 
 /// Why nobody checked the member reads of a profile. Written doors decide them from compiler facts.
 pub(super) fn unread(graph: &Graph, missing: MissingSymbols<'_>) -> Option<String> {
-    let language = graph.observed().analysis().language.display_name();
-    graph.written_doors().is_none().then(|| {
-        format!(
-            "the member reads of the {language} code were not checked: {missing}; \
-             review these reads by hand"
-        )
-    })
+    graph
+        .written_doors()
+        .is_none()
+        .then(|| graph.observed().analysis().member_gap(&missing.to_string()))
 }
 
 /// As `unread`, for a contract that asks for the reads without a grant with `uses`.

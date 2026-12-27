@@ -10,7 +10,7 @@ use crate::refusal::{refused, Refusal};
 use crate::repository_root::Root;
 use crate::rustc_facts_analysis_cache::{read_index_receipts, VerificationCache};
 use crate::{rustc_facts, rustc_facts_cache, rustc_facts_members};
-use archkeel_facts::data::{RuntimeSite, RuntimeSiteKind};
+use archkeel_facts::data::RuntimeSite;
 use archkeel_facts::envelope::CollectionState;
 use archkeel_facts::identity::sha256_hex;
 use archkeel_facts::protocol::reply_version;
@@ -247,13 +247,12 @@ impl RustInputs {
                 &configured,
             );
         }
-        RuntimeSite::mark_copies(calls.sites.iter_mut().filter_map(|row| {
-            Some((
-                &row.site,
-                RuntimeSiteKind::RustDispatch,
-                row.runtime_site.as_mut()?,
-            ))
-        }));
+        RuntimeSite::mark_copies(
+            calls
+                .sites
+                .iter_mut()
+                .filter_map(|row| Some((&row.site, row.window_kind?, row.runtime_site.as_mut()?))),
+        );
         let windows = if calls.complete {
             CollectionState::Complete
         } else {

@@ -13,6 +13,7 @@ use crate::survey::annotation_forms::inert_annotation;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::nested::AttributeDeclaration;
+use archkeel_facts::type_shape::TypeShape;
 use archkeel_facts::vocab::MethodKind;
 use std::collections::HashSet;
 
@@ -40,6 +41,7 @@ pub(super) struct Attributes<'m> {
 /// proven: constants for literals, methods, a docstring and `pass`; else it lists none.
 pub(super) fn attributes<'m>(
     scan: &mut Reader<'_, '_>,
+    shaper: &super::shapes::Shaper<'_>,
     node: &'m StmtClassDef,
     bound: &Bound,
     kind: Kind,
@@ -47,6 +49,8 @@ pub(super) fn attributes<'m>(
 ) -> Result<Attributes<'m>, Unwritable> {
     let mut annotations = Vec::new();
     let enumeration = kind == Kind::Enum;
+    let slots = slots(&node.body);
+    let hidden = shaper.class_scope(bound, slots.as_ref());
     let mut found = Vec::new();
     let mut keys = HashSet::new();
     for statement in &node.body {
@@ -109,7 +113,14 @@ pub(super) fn attributes<'m>(
                 continue;
             }
             if bound.sole(name, start) {
-                found.push(declaration(scan, statement, name, annotation.clone()));
+                let shape = field_shape(statement, enumeration, shaper, &hidden);
+                found.push(declaration(
+                    scan,
+                    statement,
+                    name,
+                    annotation.clone(),
+                    shape,
+                ));
             } else if enumeration {
                 return Ok(open());
             }
@@ -121,6 +132,19 @@ pub(super) fn attributes<'m>(
         declarations: found,
         literals,
     })
+}
+
+fn field_shape(
+    statement: &Stmt,
+    enumeration: bool,
+    shaper: &super::shapes::Shaper<'_>,
+    hidden: &super::shape_names::Hidden<'_>,
+) -> Option<TypeShape> {
+    match statement {
+        _ if enumeration => Some(TypeShape::Nothing {}),
+        Stmt::AnnAssign(field) => Some(shaper.shape(&field.annotation, hidden, 0)),
+        _ => None,
+    }
 }
 
 fn field_annotation<'a>(stmt: &'a Stmt, bound: &Bound) -> Option<(&'a str, &'a Expr)> {
@@ -198,6 +222,7 @@ fn declaration(
     statement: &Stmt,
     name: &str,
     annotation: Option<String>,
+    shape: Option<TypeShape>,
 ) -> AttributeDeclaration {
     let crate::module::Location {
         line,
@@ -219,7 +244,7 @@ fn declaration(
         _ => None,
     };
     AttributeDeclaration {
-        shape: None,
+        shape,
         annotation,
         constant: archkeel_facts::nullable::Nullable::Absent,
         decorator_evidence_ids: getter.map(|d| vec![EvidenceId::new(scan.evidence(d))]),

@@ -47,7 +47,7 @@ pub(super) fn ts_eval(
     let ingested = archkeel_admission::ingest_typed(reply).expect("ts reply ingests");
     let settings = Settings::new(
         "shop".to_owned(),
-        Profile::TypeScript.as_str().to_owned(),
+        Some(Profile::TypeScript.analysis_capabilities()),
         Vec::new(),
     )
     .with_roots(vec!["src".to_owned()])
@@ -95,7 +95,7 @@ pub(super) fn header(name: &str, qualified: &str) -> Declared {
 
 /// The tree that the collector publishes for each written form that these tests use.
 fn shape_of(text: &str) -> TypeShape {
-    use super::tests::{array, bound, nothing, prim, promise, union, unproven, user};
+    use super::tests::{array, bound, nothing, prim, union, unproven, user};
     match text {
         "string" => prim("string"),
         "number" => prim("number"),
@@ -103,9 +103,9 @@ fn shape_of(text: &str) -> TypeShape {
         "User" | "Props" => user(text),
         "JSX.Element" => bound(text, "Element"),
         "User | null" => union(vec![user("User"), nothing()]),
-        "Promise<void>" => promise(prim("void")),
-        "Promise<string[]>" => promise(array(prim("string"))),
-        "Promise<number[]>" => promise(array(prim("number"))),
+        "Promise<void>" => prim("void"),
+        "Promise<string[]>" => array(prim("string")),
+        "Promise<number[]>" => array(prim("number")),
         // A form without a fixture is not mapped: its test then reports UNKNOWN.
         other => unproven(other),
     }
@@ -122,6 +122,7 @@ pub(super) fn params_of(items: &[(&str, Option<&str>)]) -> Vec<Parameter> {
             position_evidence_id: None,
             default: None,
             default_known: true,
+            omittable: Some(false),
             shape: annotation.map(shape_of),
         })
         .collect()
@@ -175,7 +176,11 @@ pub(super) fn method_rec(
     let mut data = CallableData::declared(method, Some(kind));
     data.is_async = is_async.then_some(true);
     if matches!(kind, MethodKind::Instance | MethodKind::Constructor) {
-        data.receiver_parameter = Nullable::Value("this".to_owned());
+        data.receiver_parameter = if matches!(params.first(), Some(("this", _))) {
+            Nullable::Value("this".to_owned())
+        } else {
+            Nullable::Null
+        };
     }
     data.signature_complete = Some(true);
     data.parameters = params_of(params);
@@ -235,6 +240,11 @@ pub(super) fn class_rec(
         },
     ];
     data.attribute_declarations = attrs;
+    if enum_members.is_some() {
+        for field in &mut data.attribute_declarations {
+            field.shape = Some(TypeShape::Nothing {});
+        }
+    }
     data.enum_members = enum_members;
     sym_rec(id, qualified, SymbolFact::Class(data))
 }

@@ -16,6 +16,11 @@ use archkeel_facts::protocol::Version;
 use archkeel_facts::request::{Request, Resolver};
 use archkeel_source::ReadScope;
 
+#[derive(Default)]
+pub(crate) struct Detection {
+    pub(super) cargo_names: std::collections::BTreeMap<std::path::PathBuf, String>,
+}
+
 /// Preferences for a requested Code index. Each producer applies its own default.
 #[derive(Clone, Copy)]
 pub struct CodeIndex {
@@ -116,9 +121,8 @@ pub(crate) struct ScannedFile<'a> {
 }
 
 pub(crate) trait Producer {
-    type Detection;
     type Prepared;
-    const REGISTRATION: Registration = Registration::EXPLICIT_ROOTS;
+    const REGISTRATION: Registration;
     fn entry_points(
         _: &Root,
         _: Option<&str>,
@@ -130,7 +134,7 @@ pub(crate) trait Producer {
     }
     fn detect(
         _: &mut ProjectTree<'_>,
-        _: &mut Self::Detection,
+        _: &mut Detection,
         _: DetectionInput<'_>,
     ) -> Result<Option<DetectedProject>, Refusal> {
         Ok(None)

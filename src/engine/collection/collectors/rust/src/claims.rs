@@ -53,17 +53,18 @@ pub fn check(facts: &Facts, scanned: Option<LiveScan<'_>>) -> Result<(), String>
         .flatten();
     let symbols: Symbols<'_> = rows.clone().map(|row| (row.fact_id(), row)).collect();
     for row in rows {
-        let (SymbolFact::Function(call) | SymbolFact::Method(call)) = row.payload() else {
-            continue;
+        let valid_sites = match row.payload() {
+            SymbolFact::Function(call) | SymbolFact::Method(call) => {
+                let definition = row
+                    .evidence_ids
+                    .first()
+                    .and_then(|id| evidence.get(id))
+                    .copied();
+                signature_sites::check(call, definition, &evidence, &files)
+            }
+            _ => true,
         };
-        let definition = row
-            .evidence_ids
-            .first()
-            .and_then(|id| evidence.get(id))
-            .copied();
-        if !signature_sites::check(call, definition, &evidence, &files)
-            || !signature_shapes::check(call, &symbols)
-        {
+        if !valid_sites || !signature_shapes::check(row.payload(), &symbols) {
             return Err(format!(
                 "invalid Rust signature claim: {}",
                 row.fact_id().as_str()

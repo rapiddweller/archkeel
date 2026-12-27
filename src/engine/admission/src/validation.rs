@@ -51,12 +51,7 @@ fn symbols(facts: &Facts) -> Result<(), String> {
     let Some(limits) = facts.profile_limits else {
         return Ok(());
     };
-    let stated = facts
-        .capabilities
-        .resolution_features
-        .iter()
-        .filter_map(|feature| ResolutionFeature::parse(feature))
-        .any(ResolutionFeature::writes_import_symbols);
+    let stated = facts.capabilities.writes_import_symbols();
     if (limits.dependency_symbols == LimitSupport::Supported) == stated {
         Ok(())
     } else {

@@ -25,7 +25,11 @@ use crate::settings::Settings;
 use crate::topology::tests::{file, import};
 
 fn settings() -> Settings {
-    Settings::new("native".to_owned(), "rust".to_owned(), Vec::new())
+    Settings::new(
+        "native".to_owned(),
+        Some(archkeel_facts::envelope::Profile::Rust.analysis_capabilities()),
+        Vec::new(),
+    )
 }
 
 fn module_cycles(files: &[FileFact], imports: &[Import]) -> Vec<Vec<String>> {
@@ -379,7 +383,11 @@ fn non_rust_parent_child_reexport_cycle_is_never_omitted() {
     parent_to_child.published.complete = true;
     let imports = vec![parent_to_child, import("i2", "app.child", "app")];
     let (modules, packages) = tables(&files).expect("module tables");
-    let py_settings = Settings::new("app".to_owned(), "python".to_owned(), Vec::new());
+    let py_settings = Settings::new(
+        "app".to_owned(),
+        Some(archkeel_facts::envelope::Profile::Python.analysis_capabilities()),
+        Vec::new(),
+    );
     let found: Vec<Vec<String>> = from_imports(
         &modules,
         &packages,

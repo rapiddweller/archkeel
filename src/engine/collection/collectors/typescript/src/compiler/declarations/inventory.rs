@@ -8,7 +8,7 @@ use tsrs_ast::{
     Kind, ModifierFlags, Node, get_combined_modifier_flags, is_decorator,
     is_parameter_property_declaration, is_string_literal_like,
 };
-use tsrs_checker::{TypeDataTag, TypeFlags, TypeFormatFlags};
+use tsrs_checker::{TypeDataTag, TypeFlags};
 use tsrs_core::P;
 
 use super::model::{Access, Field, Members, Operation, Parameter, Record, Returns, Shape};
@@ -16,6 +16,7 @@ use super::session::{FileDeclarations, inline_function};
 use crate::compiler::inputs::{Mode, Result};
 use crate::compiler::location::text;
 use archkeel_facts::limitation::TypescriptCause;
+use archkeel_facts::type_shape::TypeShape;
 
 impl FileDeclarations<'_, '_> {
     pub(super) fn record(
@@ -31,14 +32,13 @@ impl FileDeclarations<'_, '_> {
             }
             Kind::ClassDeclaration => Record::Class(self.inventory(node)?),
             Kind::EnumDeclaration => Record::Enum(self.inventory(node)?),
-            Kind::InterfaceDeclaration => self.interface(node)?,
+            Kind::InterfaceDeclaration => Record::Interface(self.inventory(node)?),
             Kind::TypeAliasDeclaration => {
                 let written = node
                     .type_node()
                     .ok_or("TypeScript type alias has no type node")?;
                 Record::TypeAlias {
                     written: text(written)?,
-                    shape: self.shape(written, 0)?,
                 }
             }
             Kind::VariableDeclaration => Record::Const {
@@ -52,16 +52,39 @@ impl FileDeclarations<'_, '_> {
 
     fn operation(&mut self, node: P<Node>, name: &str) -> Result<Operation> {
         let signature = self.checker.get_signature_from_declaration_exported(node);
+        let offset = usize::from(signature.this_parameter().is_some());
+        let minimum = signature.min_argument_count();
+        let overloaded = node.symbol().is_some_and(|s| s.declarations().len() > 1);
+        let typed_binding = inline_function(Some(node)).is_some()
+            && node.parent().is_some_and(|p| {
+                matches!(
+                    p.kind(),
+                    Kind::VariableDeclaration | Kind::PropertyDeclaration
+                ) && p.type_node().is_some()
+            });
+        let invalid = node
+            .parameters()
+            .iter()
+            .skip(offset)
+            .take(minimum)
+            .any(|p| p.question_token().is_some());
+        let known = !overloaded && !typed_binding && !invalid;
         let parameters = node
             .parameters()
             .iter()
-            .map(|&param| self.parameter(param))
+            .enumerate()
+            .map(|(i, &param)| {
+                let omittable = i
+                    .checked_sub(offset)
+                    .filter(|_| known)
+                    .map(|n| n >= minimum);
+                self.parameter(param, omittable)
+            })
             .collect::<Result<Vec<_>>>()?;
         let type_node = node.type_node();
-        let mut returns = Returns {
+        let returns = Returns {
             written: type_node.map(text).transpose()?,
             shape: type_node.map(|n| self.shape(n, 0)).transpose()?,
-            inferred: None,
         };
         if type_node.is_none() {
             let inferred = self
@@ -76,29 +99,22 @@ impl FileDeclarations<'_, '_> {
                     format!("the return type of {name} cannot be given"),
                     Some(self.citation(node)?),
                 );
-            } else {
-                returns.inferred = Some(self.checker.type_to_string_ex_exported(
-                    inferred,
-                    None,
-                    TypeFormatFlags::NoTruncation,
-                    None,
-                ));
             }
         }
         Ok(Operation {
             is_async: get_combined_modifier_flags(node).contains(ModifierFlags::Async),
-            generic: generics(node),
-            signature_complete: if self.project.mode == Mode::Exports {
-                type_node.is_some() && parameters.iter().all(|p| p.written.is_some())
-            } else {
-                signature.declaration() == Some(node)
-            },
+            signature_complete: known
+                && if self.project.mode == Mode::Exports {
+                    type_node.is_some() && parameters.iter().all(|p| p.written.is_some())
+                } else {
+                    signature.declaration() == Some(node)
+                },
             parameters,
             returns,
         })
     }
 
-    fn parameter(&mut self, node: P<Node>) -> Result<Parameter> {
+    fn parameter(&mut self, node: P<Node>, omittable: Option<bool>) -> Result<Parameter> {
         let param = node.as_parameter_declaration();
         let name = text(param.name())?;
         let type_node = node.type_node();
@@ -109,29 +125,28 @@ impl FileDeclarations<'_, '_> {
                 Some(self.citation(node)?),
             );
         }
+        let rest = param.dot_dot_dot_token().is_some();
         Ok(Parameter {
             name,
             written: type_node.map(text).transpose()?,
-            optional: node.question_token().is_some(),
-            rest: param.dot_dot_dot_token().is_some(),
+            rest,
+            omittable: if rest && omittable.is_some() {
+                type_node.and_then(|n| self.empty_rest(n))
+            } else {
+                omittable
+            },
             default: node.initializer().map(text).transpose()?,
             shape: type_node.map(|n| self.shape(n, 0)).transpose()?,
         })
     }
 
-    fn interface(&mut self, node: P<Node>) -> Result<Record> {
-        let mut extends = Vec::new();
-        let clauses = node.as_interface_declaration().heritage_clauses();
-        for clause in clauses.iter().flat_map(|clauses| clauses.nodes()) {
-            for &element in clause.as_heritage_clause().types().nodes() {
-                extends.push(Shape::unsupported(text(element)?));
-            }
+    fn empty_rest(&mut self, node: P<Node>) -> Option<bool> {
+        let ty = self.checker.get_type_from_type_node_exported(node);
+        if ty.is_tuple_type() {
+            Some(ty.target()?.as_tuple_type().min_length() == 0)
+        } else {
+            self.checker.is_array_type_exported(ty).then_some(true)
         }
-        Ok(Record::Interface {
-            generic: generics(node),
-            extends,
-            members: self.inventory(node)?,
-        })
     }
 
     fn inventory(&mut self, node: P<Node>) -> Result<Members> {
@@ -183,21 +198,17 @@ impl FileDeclarations<'_, '_> {
         Ok(Field {
             name,
             written: type_node.map(text).transpose()?,
-            optional: node.question_token().is_some(),
-            shape: type_node.map(|n| self.shape(n, 0)).transpose()?,
+            shape: if node.kind() == Kind::EnumMember {
+                Some(Shape::Known(TypeShape::Nothing {}))
+            } else {
+                type_node.map(|n| self.shape(n, 0)).transpose()?
+            },
             declaration: self.citation(node)?,
             visibility: selected.then(|| visibility(node)),
             is_static: selected
                 .then(|| get_combined_modifier_flags(node).contains(ModifierFlags::Static)),
         })
     }
-}
-
-fn generics(node: P<Node>) -> Vec<&'static str> {
-    node.type_parameters()
-        .iter()
-        .map(|param| param.as_type_parameter_declaration().name().text())
-        .collect()
 }
 
 fn plain_name(node: P<Node>) -> bool {

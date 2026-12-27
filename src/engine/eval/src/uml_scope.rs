@@ -159,9 +159,9 @@ fn observed(facts: &UmlFacts<'_>, owner: &Entity) -> Result<Observed, String> {
 /// its name and a package scope the packages. Only a component scope falls back to the modules
 /// when no package has its name.
 fn found(facts: &UmlFacts<'_>, owner: &Entity, module: bool) -> usize {
-    let (name, language) = (owner.qualified_name(), owner.language());
-    let modules = facts.modules(name, language).len();
-    if module || language != facts.language() {
+    let name = owner.qualified_name();
+    let modules = facts.modules(owner).len();
+    if module || !owner.in_domain(facts.graph().observed().analysis()) {
         return modules;
     }
     let named = facts

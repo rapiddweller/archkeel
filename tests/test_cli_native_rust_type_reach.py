@@ -167,7 +167,7 @@ INCOMPLETE = {
     ),
     "partial coverage: a file in no module tree": (
         {"crates/app/src/orphan.rs": "pub fn x() { base_crate::make(); }\n"},
-        "unresolved Rust written sites",
+        "unresolved written site",
         "Source file is in no module tree",
     ),
     "partial coverage: a cfg gate on a module": (
@@ -175,7 +175,7 @@ INCOMPLETE = {
             "crates/app/src/lib.rs": '#[cfg(feature = "nope")]\nmod gated;\npub fn run() {}\n',
             "crates/app/src/gated.rs": "pub fn g() { base_crate::make(); }\n",
         },
-        "unresolved Rust written sites",
+        "unresolved written site",
         "A cfg condition gates a module",
     ),
 }

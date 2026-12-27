@@ -47,6 +47,7 @@ fn file(module: &str, package: &str) -> FileFact {
         package: PackageName::new(package),
         all_exports: Vec::new(),
         all_literal: false,
+        publication: None,
         compatibility_logic_free: false,
         stable_bindings: Vec::new(),
         blank: false,
@@ -148,7 +149,7 @@ fn the_edge_id_is_the_stable_id_of_the_reference_engine() {
 
 /// The settings of the namespace `shop`.
 fn shop() -> crate::settings::Settings {
-    crate::settings::Settings::new("shop".to_owned(), String::new(), Vec::new())
+    crate::settings::Settings::new("shop".to_owned(), None, Vec::new())
 }
 
 /// A joined system of two parts, `shop` and `lib`: the namespace SET, not an empty namespace.

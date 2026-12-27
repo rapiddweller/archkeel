@@ -11,7 +11,9 @@ use std::time::Duration;
 use archkeel_admission::Ingested;
 use archkeel_contract::Contract;
 use archkeel_facts::reason::GapKind;
-use archkeel_model::{Cause, Graph, Input, JoinRefusal, Model, Needs, Reason, Settings};
+use archkeel_model::{
+    Cause, Graph, Input, JoinRefusal, Model, Needs, ReachEvidence, Reason, Settings,
+};
 use archkeel_runner::PhaseClock;
 
 use crate::contract::{ContractState, Usable};
@@ -404,9 +406,14 @@ fn derive_part(
     needs: &Needs,
     part: Option<&str>,
 ) -> Result<Graph, Reason> {
-    let reach = contract.map_or_else(Default::default, |contract| {
-        archkeel_eval::decide_reach(contract, reply.facts(), settings)
-    });
+    let reach = contract
+        .and_then(|contract| contract.declarations().as_ref())
+        .map(|declarations| declarations.trojan_horse_reach())
+        .filter(|entries| !entries.is_empty())
+        .map(|entries| {
+            archkeel_eval::decide_reach(entries, &ReachEvidence::of(reply.facts()), settings)
+        })
+        .unwrap_or_default();
     let graph = Graph::derive_for(reply, settings.clone(), needs, reach)?;
     Ok(match part {
         Some(id) => graph.with_part(id),

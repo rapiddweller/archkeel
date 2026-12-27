@@ -4,7 +4,7 @@
 
 //! Python reports navigation coverage and binds ordered source bytes.
 use super::declared::DeclaredLanguage;
-use super::interface::{DetectedProject, DetectionInput, TestSources};
+use super::interface::{DetectedProject, Detection, DetectionInput, TestSources};
 use super::interface::{Files, Producer, Registration, Scan, ScannedFile};
 use super::project_files::{dir_or_dot, join_rel, ProjectTree, IGNORED_DIRS};
 use crate::config::Config;
@@ -28,7 +28,6 @@ use toml::{Table, Value};
 pub(crate) struct Python;
 
 impl Producer for Python {
-    type Detection = ();
     type Prepared = Files;
     const REGISTRATION: Registration = Registration {
         manifests: &["pyproject.toml", "setup.py"],
@@ -72,7 +71,7 @@ impl Producer for Python {
     }
     fn detect(
         fs: &mut ProjectTree<'_>,
-        _: &mut Self::Detection,
+        _: &mut Detection,
         DetectionInput {
             base_dir,
             manifest,

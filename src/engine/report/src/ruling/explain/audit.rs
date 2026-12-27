@@ -193,7 +193,7 @@ impl AuditRow {
         let name = name.map_or_else(String::new, |name| format!(": {name}"));
         Self {
             rule: rule.to_owned(),
-            blocker: format!("unresolved Rust written site in {source}{name}: {label}"),
+            blocker: format!("unresolved written site in {source}{name}: {label}"),
             id: id.map(str::to_owned),
             evidence: evidence.to_vec(),
             site: None,
@@ -328,7 +328,7 @@ pub(super) fn gap_holds(
         .collect()
 }
 
-/// The rows of the unresolved Rust written sites of one rule, whatever its verdict.
+/// The rows of the unresolved written sites of one rule, whatever its verdict.
 pub(super) fn written_rows(rows: &mut Vec<AuditRow>, rule: &str, reason: &Reason) {
     let Reason::NotComplete(Cause::WrittenSites(sites)) = reason else {
         return;

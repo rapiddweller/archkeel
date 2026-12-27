@@ -80,7 +80,6 @@ pub(crate) fn collect_with(
         &mut test_features,
         announce,
     );
-    builder.facts_missing = missing_facts(&announced);
     let (unavailable, host_target) = load_facts(announced, &mut builder);
     hold_foreign_edges(&workspace, &walked.modules, &foreign, &mut builder);
     let modules: BTreeMap<&str, &str> = walked
@@ -102,8 +101,9 @@ pub(crate) fn collect_with(
         .filter(|rel| !walked.is_excluded(rel) && !walked.claimed.contains(rel))
         .collect();
     for module in &walked.modules {
-        builder_ref.module(&workspace, &modules_index, module, &walked.modules);
+        builder_ref.module(&workspace, &modules_index, module);
     }
+    let definitions = builder_ref.symbols(&workspace, &modules_index, &walked.modules);
     if request.resolver.code_index {
         builder_ref.code_index_calls(&workspace, &walked.modules);
         builder_ref.analyzer_navigation(
@@ -114,8 +114,13 @@ pub(crate) fn collect_with(
             &mut source,
         );
     }
-    let (mut written_sites, mut platform) =
-        builder_ref.written_sites(&modules_index, &walked.modules, &orphans, &test_features);
+    let (mut written_sites, mut platform) = builder_ref.written_sites(
+        &modules_index,
+        &walked.modules,
+        &orphans,
+        &test_features,
+        &definitions,
+    );
     written_sites.complete &= !workspace.unlisted_root;
     if !written_sites.complete {
         platform = crate::builder::PlatformSites::default();
@@ -259,15 +264,6 @@ fn record_walk_problems(
     }
 }
 
-/// The typed reason why a scan has no compiler facts: none were announced, or the check failed.
-fn missing_facts(announced: &Announced) -> Option<archkeel_facts::door::Unavailability> {
-    match announced {
-        None => Some(archkeel_facts::door::Unavailability::NotConfigured),
-        Some(Err(why)) => Some(archkeel_facts::door::Unavailability::of(why)),
-        Some(Ok(_)) => None,
-    }
-}
-
 /// AD-1047: the type-reach facts of the producer, or the cause why a scan that asked for them has none.
 /// A failed check keeps every gap and says why; it never falls back to the old reach in silence.
 fn load_facts(
@@ -275,12 +271,18 @@ fn load_facts(
     builder: &mut Builder,
 ) -> (Option<FactsRefusal>, Option<String>) {
     match announced {
-        None => (None, None),
+        None => {
+            builder.facts_missing = Some(archkeel_facts::door::Unavailability::NotConfigured);
+            (None, None)
+        }
         Some(Ok((facts, host_target))) => {
             builder.type_reach = facts;
             (None, Some(host_target))
         }
-        Some(Err(why)) => (Some(why), None),
+        Some(Err(why)) => {
+            builder.facts_missing = Some(archkeel_facts::door::Unavailability::of(&why));
+            (Some(why), None)
+        }
     }
 }
 

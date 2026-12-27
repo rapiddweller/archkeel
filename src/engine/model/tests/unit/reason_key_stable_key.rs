@@ -170,7 +170,7 @@ fn cause_entries(cause: &Cause) -> Vec<Stable> {
         Cause::NoRuleSubjects(rule) => ("no_rule_subjects", Some(rule.as_str())),
         Cause::ExcludedSubjectsOnly(rule) => ("excluded_subjects_only", Some(rule.as_str())),
         Cause::Receipt(why) => ("receipt", Some(*why)),
-        Cause::WrittenSites(_) => ("receipt", Some("Unresolved Rust written site")),
+        Cause::WrittenSites(_) => ("receipt", Some("Unresolved written site")),
         Cause::FactsFailed(cause) => ("facts_failed", Some(cause.as_str())),
         Cause::UnseenForm(site) => ("unseen_form", Some(site.as_str())),
         Cause::OutsideNamespace(reference) => ("outside_namespace", Some(reference.as_str())),

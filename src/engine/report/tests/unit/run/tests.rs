@@ -84,10 +84,13 @@ pub(crate) fn model_of(
     reply: &archkeel_admission::Ingested,
     trusted: bool,
 ) -> Model {
-    let profile = reply.reply().facts.profile.as_str().to_owned();
     // The scan roots are part of the settings: without them no rule can state its coverage (#2522).
-    let settings =
-        Settings::new("shop".to_owned(), profile, Vec::new()).with_roots(vec!["src".to_owned()]);
+    let settings = Settings::new(
+        "shop".to_owned(),
+        Some(reply.analysis_capabilities()),
+        Vec::new(),
+    )
+    .with_roots(vec!["src".to_owned()]);
     let settings = if trusted {
         settings.with_producer(Producer::Trusted)
     } else {

@@ -42,4 +42,5 @@ fn only_a_bound_complete_operation_creates_a_callback_window() {
         Some(RuntimeSiteKind::RustDispatch)
     );
     assert!(gap.payload().data().runtime_hazard);
+    assert!(gap.payload().data().dispatch);
 }

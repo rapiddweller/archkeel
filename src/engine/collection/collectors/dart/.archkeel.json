@@ -48,6 +48,8 @@
       "decided_by": "agent",
       "types": ["DartRequest", "Provenance", "AnalysisCapabilities", "Fields", "Kind", "OperationAnchor", "Part", "PythonRequest", "RustRequest", "TypeScriptRequest"],
       "uses": [
+        {"type": "Publication", "members": ["ImportsOnly"]},
+        {"type": "RuntimeSiteKind", "members": ["DartMirror", "DartIsolate"]},
         {
           "type": "ClassKind",
           "members": ["Mixin"]

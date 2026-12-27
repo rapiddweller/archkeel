@@ -104,6 +104,8 @@ fn a_resolution_gap_without_an_effect_leaves_the_code_unknown_and_not_the_layout
 
 #[test]
 fn a_global_read_needs_an_observed_module_and_cannot_cover_a_hazard() {
+    use archkeel_facts::data::{OperationAnchor, RuntimeSite, RuntimeSiteKind};
+
     let mut data = gap(None, Some(GapEffect::GlobalRead));
     data.resolution_dimension = Some(ResolutionDimension::Imports);
     let known = HashSet::from(["shop.a"]);
@@ -112,9 +114,49 @@ fn a_global_read_needs_an_observed_module_and_cannot_cover_a_hazard() {
     assert_eq!(class(&fact, &HashSet::new()), Class::Whole);
     data.runtime_hazard = true;
     assert_eq!(
-        class(&GapFact::SourceResolutionGap(data), &known),
+        class(&GapFact::SourceResolutionGap(data.clone()), &known),
         Class::Whole
     );
+    let anchor = OperationAnchor::of("size", "window.innerWidth").unwrap();
+    data.runtime_site = RuntimeSite::exact("a", "size", anchor, "window.innerWidth");
+    data.runtime_site_kind = Some(RuntimeSiteKind::DynamicImport);
+    let classify = |data: &GapData| class(&GapFact::SourceResolutionGap(data.clone()), &known);
+    assert_eq!(classify(&data), Class::Whole);
+    data.runtime_site_kind = Some(RuntimeSiteKind::TypescriptRuntime);
+    assert_eq!(classify(&data), Class::Whole);
+    data.no_name_route = true;
+    assert_eq!(classify(&data), Class::Effect);
+    data.runtime_site = None;
+    assert_eq!(classify(&data), Class::Whole);
+}
+
+#[test]
+fn a_label_cannot_prove_dispatch_or_replace_the_site() {
+    use archkeel_facts::data::{OperationAnchor, RuntimeSite, RuntimeSiteKind};
+
+    let known = HashSet::from(["shop.a"]);
+    let mut data = gap(
+        None,
+        Some(GapEffect::Edges {
+            sources: names(&["shop.a"]),
+        }),
+    );
+    data.runtime_hazard = true;
+    data.runtime_site_kind = Some(RuntimeSiteKind::RustDispatch);
+    let anchor = OperationAnchor::of("apply", "f()").unwrap();
+    data.runtime_site = RuntimeSite::exact("a", "apply", anchor, "f()");
+    let classify = |data: &GapData| {
+        let fact = GapFact::CollectionGap(data.clone());
+        let class = class(&fact, &known);
+        let record = Record::unknown(FactId::new("G"), "call", Some("E1"), "shop.a", fact);
+        nature(&record, class, &known)
+    };
+    assert_eq!(classify(&data), Nature::MissingInput);
+    data.dispatch = true;
+    data.runtime_site_kind = Some(RuntimeSiteKind::TypescriptRuntime);
+    assert_eq!(classify(&data), Nature::Window);
+    data.runtime_site = None;
+    assert_eq!(classify(&data), Nature::MissingInput);
 }
 
 #[test]

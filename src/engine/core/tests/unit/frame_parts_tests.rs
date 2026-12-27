@@ -23,7 +23,7 @@ fn a_failed_verification_has_no_current_verdict_in_its_frame() {
 #[test]
 fn a_contract_location_has_the_citation_and_line_of_its_settings() {
     for (bytes, line) in [(b"{}\n".as_slice(), 1), (b"\n{}\n".as_slice(), 0)] {
-        let settings = archkeel_model::Settings::new(String::new(), String::new(), Vec::new())
+        let settings = archkeel_model::Settings::new(String::new(), None, Vec::new())
             .with_contract_source("contract.json", bytes);
         let found = locations(None, "contract.json", bytes, &settings);
         let cite = evidence_id("contract.json", line, line, 0);

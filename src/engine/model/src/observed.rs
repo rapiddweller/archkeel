@@ -24,8 +24,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_facts::data::TrojanHorseForm;
 use archkeel_facts::envelope::{
-    ConstructSupport, Dirty, ExcludedSource, Facts, ProfileLimits, RequirementState,
-    ResolutionFeature, Role, Runtime as RuntimeFact, ScopeStates, TargetSource,
+    ConstructSupport, Dirty, ExcludedSource, Facts, ProfileLimits, RequirementState, Role,
+    Runtime as RuntimeFact, ScopeStates, TargetSource,
 };
 use archkeel_facts::profile_traits::{AnalysisCapabilities, Layout};
 use archkeel_facts::vocab::{Kind, ResolutionDimension};
@@ -142,11 +142,6 @@ impl Observed {
         &self.runtime_load_gaps
     }
 }
-
-/// The resolution feature after which the reference engine reads symbol-level selectors of one
-/// profile (`evaluate_source`: `dependency_symbols=True`). The core does not know the profile,
-/// so a reply with it leaves such a selector undecided.
-const SYMBOL_FEATURE: ResolutionFeature = ResolutionFeature::ScriptGlobals;
 
 /// How the collector runtime holds against its declared requirement.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -269,9 +264,7 @@ pub(crate) fn observed(
         })
         .collect();
     Observed {
-        standard_types: archkeel_facts::pinned_types(&facts.validation.standard_library)
-            .into_iter()
-            .collect(),
+        standard_types: archkeel_facts::pinned_types(facts).into_iter().collect(),
         profile_limits: facts.profile_limits,
         named_sites: named_sites(unknowns().map(|gap| gap.payload())),
         scope_premise: facts.scope_premise.clone(),
@@ -291,13 +284,11 @@ pub(crate) fn observed(
             .gaps
             .iter()
             .filter(|gap| {
-                matches!(
-                    data_of(gap.payload())
-                        .trojan_horse
-                        .as_ref()
-                        .and_then(|site| site.form),
-                    Some(TrojanHorseForm::Loader | TrojanHorseForm::DunderImport)
-                )
+                data_of(gap.payload())
+                    .trojan_horse
+                    .as_ref()
+                    .and_then(|site| site.form)
+                    .is_some_and(TrojanHorseForm::is_loader)
             })
             .map(|gap| gap.fact_id().as_str().to_owned())
             .collect(),
@@ -309,11 +300,7 @@ pub(crate) fn observed(
             .map(|entry| entry.name.clone())
             .collect(),
         construct_selectors: construct_selectors(facts),
-        symbol_feature: facts
-            .capabilities
-            .resolution_features
-            .iter()
-            .any(|feature| ResolutionFeature::parse(feature) == Some(SYMBOL_FEATURE)),
+        symbol_feature: facts.capabilities.writes_import_symbols(),
         inventory_complete: inventory_complete(facts),
         scope_states: facts.coverage.scope_states,
         analysis,

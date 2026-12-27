@@ -21,10 +21,6 @@
           "binding": "native.archkeel_admission:sdk_libraries"
         },
         {
-          "name": "standard_library",
-          "binding": "native.archkeel_admission:standard_library"
-        },
-        {
           "name": "standard_library_at",
           "binding": "native.archkeel_admission:standard_library_at"
         },
@@ -49,6 +45,9 @@
         },
         {
           "name": "analysis_capabilities"
+        },
+        {
+          "name": "standard_library"
         },
         {
           "name": "facts"
