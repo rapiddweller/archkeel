@@ -138,17 +138,13 @@ impl Links {
         (modules, sites): (&'a [Module], &[MemberSite<'a>]),
         calls: &'a CallIndex<'_>,
         attributes: &HashMap<Anchor<'a>, &Site<ReferenceData>>,
-        plain: &HashSet<Anchor<'a>>,
     ) {
-        let wanted = sites.iter().map(|site| site.value).collect();
-        let types = report
-            .read(modules, (&wanted, plain))
-            .unwrap_or_else(|why| {
-                self.untyped = Some(why);
-                Types::default()
-            });
+        let types = report.read(modules, sites).unwrap_or_else(|why| {
+            self.untyped = Some(why);
+            Types::default()
+        });
         for site in sites {
-            let members = types.members(&site.value, &site.name);
+            let members = types.members(site);
             let target = |module| match &members {
                 Some(members) => Target::of(members, module),
                 None => Target {
@@ -156,16 +152,12 @@ impl Links {
                     ..Target::default()
                 },
             };
-            let kept = |links: &Self, id| {
-                site.of_super && members.is_none() && links.targets.contains_key(id)
-            };
             let call = calls.by_callee.get(&site.member).copied().flatten();
-            if let Some(call) = call.filter(|call| !kept(self, &call.id)) {
+            if let Some(call) = call {
                 let module = Some(call.data.source_module.as_str());
                 self.targets.insert(call.id.clone(), target(module));
             }
-            let read = attributes.get(&site.member);
-            if let Some(read) = read.filter(|read| !kept(self, &read.id)) {
+            if let Some(read) = attributes.get(&site.member) {
                 self.targets.insert(read.id.clone(), target(None));
             }
         }
@@ -341,7 +333,7 @@ pub(super) fn collect<'a>(
         }
         // An item of a module or a class needs no type of a value.
         sites.retain(|site| !plain.contains(&site.member) && !libraries.contains_key(&site.value));
-        links.type_members(report, (modules, &sites), calls, &attributes, &plain);
+        links.type_members(report, (modules, &sites), calls, &attributes);
     }
     links.sort();
     unrecorded.sort_unstable();

@@ -2,7 +2,6 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-use std::collections::HashSet;
 use std::path::Path;
 
 use archkeel_source::test_tree::Tree;
@@ -12,13 +11,7 @@ use super::Types;
 fn failure(files: &[(&str, &str)]) -> Option<String> {
     let tree = Tree::new(files);
     let root = tree.path();
-    Types::read(
-        Path::new(&root),
-        Path::new("/sources"),
-        &[],
-        (&HashSet::new(), &HashSet::new()),
-    )
-    .err()
+    Types::read(Path::new(&root), Path::new("/sources"), &[], &[]).err()
 }
 
 #[test]

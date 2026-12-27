@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The classes of the type report: what each class declares, and the order of its bases.
+//! The classes and the methods that the definitions of the type report list.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -12,15 +12,13 @@ use serde::Deserialize;
 use archkeel_facts::{FactData, Record, SymbolFact};
 
 /// One member that a read or a write can reach.
+#[derive(Clone)]
 pub(super) struct Member {
     pub(super) name: String,
     pub(super) module: String,
     /// A class of the project has the member.
     pub(super) project: bool,
 }
-
-/// The number of a module and of a class in it.
-type Id = (u32, u32);
 
 #[derive(Clone, Deserialize)]
 pub(super) struct Class {
@@ -30,18 +28,13 @@ pub(super) struct Class {
     class_name: String,
 }
 
-impl Class {
-    fn id(&self) -> Id {
-        (self.module_id, self.class_id)
-    }
-
-    fn outside_member(&self, name: &str) -> Member {
-        Member {
-            name: format!("{}.{}.{name}", self.module_name, self.class_name),
-            module: self.module_name.clone(),
-            project: false,
-        }
-    }
+/// A function that a call graph names.
+#[derive(Clone, Deserialize)]
+pub(super) struct FunctionName {
+    module_id: u32,
+    module_name: String,
+    function_id: String,
+    pub(super) function_name: String,
 }
 
 #[derive(Deserialize)]
@@ -60,12 +53,11 @@ struct Function {
     parent: Parent,
     #[serde(default)]
     is_property_getter: bool,
-    /// False for a method that no source line writes, for example `get` of a `TypedDict`.
+    /// False for a method that no source line writes. Pyrefly omits the field for a written one.
     #[serde(default = "written")]
     is_def_statement: bool,
 }
 
-/// Pyrefly omits the field for a written function.
 fn written() -> bool {
     true
 }
@@ -81,7 +73,6 @@ enum Parent {
 struct ClassDefinition {
     class_id: u32,
     name: String,
-    name_location: String,
     parent: Parent,
     mro: Mro,
     #[serde(default)]
@@ -100,149 +91,126 @@ enum Mro {
     Cyclic,
 }
 
-#[derive(Default)]
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    Field,
+    Property,
+    Method,
+}
+
 struct Declared {
     /// The name of the module, of the classes around the class and of the class.
     path: String,
-    module: String,
-    project: bool,
-    /// The written fields and properties.
-    attributes: BTreeSet<String>,
-    methods: HashSet<String>,
-    /// The methods that Python adds.
-    generated: HashSet<String>,
+    members: HashMap<String, Kind>,
     mro: Vec<Class>,
-    /// Pyrefly does not know a base. Only these classes surely come before it.
-    before_unknown: Option<HashSet<Id>>,
 }
 
-impl Declared {
-    fn has(&self, name: &str) -> bool {
-        self.attributes.contains(name) || self.methods.contains(name)
-    }
-
-    fn member(&self, name: &str) -> Member {
-        Member {
-            name: format!("{}.{name}", self.path),
-            module: self.module.clone(),
-            project: self.project,
-        }
-    }
-}
-
+/// What the modules of the project define.
 #[derive(Default)]
 pub(super) struct Classes {
-    declared: HashMap<Id, Declared>,
+    declared: HashMap<(u32, u32), Declared>,
+    /// The class of each written method.
+    methods: HashMap<(u32, String), u32>,
     /// The modules that the report places outside the project.
     pub(super) outside: HashSet<u32>,
 }
 
 impl Classes {
-    /// Add the classes of one module. Return each class with the location of its name.
-    pub(super) fn define(&mut self, found: Definitions, project: bool) -> Vec<(Id, String)> {
-        let mut rows: HashMap<u32, Declared> = HashMap::new();
-        for function in found.function_definitions.into_values() {
+    pub(super) fn define(&mut self, found: Definitions) {
+        let mut members: HashMap<u32, HashMap<_, _>> = HashMap::new();
+        for (id, function) in found.function_definitions {
             let Parent::Class { class_id } = function.parent else {
                 continue;
             };
-            let row = rows.entry(class_id).or_default();
-            if !function.is_def_statement {
-                row.generated.insert(function.name);
-            } else if function.is_property_getter {
-                row.attributes.insert(function.name);
-            } else {
-                row.methods.insert(function.name);
+            if function.is_def_statement {
+                let kind = if function.is_property_getter {
+                    Kind::Property
+                } else {
+                    Kind::Method
+                };
+                let row = members.entry(class_id).or_default();
+                row.insert(function.name, kind);
+                self.methods.insert((found.module_id, id), class_id);
             }
         }
-        let paths: Vec<_> = found
+        let paths: HashMap<_, _> = found
             .class_definitions
             .values()
             .map(|class| (class.class_id, path(class, &found.class_definitions)))
             .collect();
-        for (id, path) in paths {
-            let row = rows.entry(id).or_default();
-            row.path = format!("{}.{path}", found.module_name);
-            row.module.clone_from(&found.module_name);
-            row.project = project;
-        }
-        let mut names = Vec::new();
         for class in found.class_definitions.into_values() {
-            let id = (found.module_id, class.class_id);
-            let (Mro::Resolved(mro), Some(mut row)) = (class.mro, rows.remove(&class.class_id))
-            else {
+            let id = class.class_id;
+            let (Mro::Resolved(mro), Some(path)) = (class.mro, paths.get(&id)) else {
                 continue;
             };
-            row.mro = mro;
+            let mut members = members.remove(&id).unwrap_or_default();
             let fields = class.fields.into_iter();
             let written = fields.filter(|(_, field)| field.declaration_kind.is_some());
-            row.attributes.extend(written.map(|(name, _)| name));
-            self.declared.insert(id, row);
-            names.push((id, class.name_location));
-        }
-        names
-    }
-
-    /// Keep that Pyrefly does not know a base of the class, and the bases before it.
-    pub(super) fn leave_open(&mut self, class: Id, before: &[Class]) {
-        let mut sure = HashSet::new();
-        for base in before {
-            sure.insert(base.id());
-            let mro = self.declared.get(&base.id()).into_iter();
-            sure.extend(mro.flat_map(|base| &base.mro).map(Class::id));
-        }
-        if let Some(row) = self.declared.get_mut(&class) {
-            row.before_unknown = Some(sure);
+            members.extend(written.map(|(name, _)| (name, Kind::Field)));
+            let path = format!("{}.{path}", found.module_name);
+            let declared = Declared { path, members, mro };
+            self.declared.insert((found.module_id, id), declared);
         }
     }
 
-    /// The modules of the bases that have no definition yet.
-    pub(super) fn missing_modules(&self) -> BTreeSet<u32> {
-        let bases = self.declared.values().flat_map(|class| &class.mro);
-        bases
-            .filter(|base| !self.declared.contains_key(&base.id()))
-            .map(|base| base.module_id)
-            .collect()
-    }
-
-    /// The member `name` of the first class that declares it, in the order of the report.
-    /// `of_class`: the value is the class itself. `None`: the report does not decide it.
-    pub(super) fn member(&self, class: &Class, name: &str, of_class: bool) -> Option<Member> {
-        let outside = |class: &Class| self.outside.contains(&class.module_id);
-        let Some(own) = self.declared.get(&class.id()).filter(|own| own.project) else {
-            return outside(class).then(|| class.outside_member(name));
+    /// The method that a call graph names. `None`: a function without a written class of the
+    /// project, for example the function that a field holds.
+    pub(super) fn method(&self, called: &FunctionName) -> Option<Member> {
+        let outside = self.outside.contains(&called.module_id);
+        let owner = if outside {
+            called.module_name.clone()
+        } else {
+            let id = (called.module_id, called.function_id.clone());
+            let class = (called.module_id, *self.methods.get(&id)?);
+            self.declared.get(&class)?.path.clone()
         };
-        let mut open: Vec<&HashSet<Id>> = Vec::new();
-        let (mut library, mut unread, mut generated) = (None, false, false);
-        for candidate in std::iter::once(class).chain(&own.mro) {
-            let id = candidate.id();
-            let row = self.declared.get(&id);
-            if row.is_none() && !outside(candidate) {
-                return None;
+        Some(Member {
+            name: format!("{owner}.{}", called.function_name),
+            module: called.module_name.clone(),
+            project: !outside,
+        })
+    }
+
+    /// The first class of the project that declares `name`, in the order of the report, and true
+    /// for a field. `None`: the report has no definition of a class of the project.
+    pub(super) fn declared(&self, class: &Class, name: &str) -> Option<(Member, bool)> {
+        let own = self.declared.get(&(class.module_id, class.class_id));
+        let mut holder = class;
+        for candidate in std::iter::once(class).chain(own.into_iter().flat_map(|own| &own.mro)) {
+            let row = self
+                .declared
+                .get(&(candidate.module_id, candidate.class_id));
+            if let Some(kind) = row.and_then(|row| row.members.get(name)) {
+                return Some((self.of(candidate, name), *kind == Kind::Field));
             }
-            let Some(row) = row else {
-                (library, unread) = (Some(candidate), true);
-                continue;
-            };
-            if row.has(name) {
-                let sure = !unread && open.iter().all(|before| before.contains(&id));
-                return (sure || !row.project).then(|| row.member(name));
+            if row.is_none() {
+                // The base outside can have the member. A later base can also have it.
+                holder = Some(candidate).filter(|row| self.outside.contains(&row.module_id))?;
             }
-            open.extend(&row.before_unknown);
-            generated |= row.generated.contains(name);
-            library = library.or((!row.project).then_some(candidate));
         }
-        // A metaclass or Python itself can add the member of a class with a base outside.
-        let added = library.filter(|_| unread || of_class || generated);
-        Some(added.map_or_else(|| own.member(name), |base| base.outside_member(name)))
+        Some((self.of(holder, name), false))
+    }
+
+    fn of(&self, class: &Class, name: &str) -> Member {
+        let declared = self.declared.get(&(class.module_id, class.class_id));
+        let name = match declared {
+            Some(declared) => format!("{}.{name}", declared.path),
+            None => format!("{}.{}.{name}", class.module_name, class.class_name),
+        };
+        Member {
+            name,
+            module: class.module_name.clone(),
+            project: declared.is_some(),
+        }
     }
 
     pub(super) fn into_members(self) -> ClassMembers {
-        let classes = self.declared.into_values().filter(|class| class.project);
-        ClassMembers(
-            classes
-                .map(|class| (class.path, class.attributes))
-                .collect(),
-        )
+        let attributes = |class: Declared| {
+            let rows = class.members.into_iter();
+            let rows = rows.filter(|(_, kind)| *kind != Kind::Method);
+            (class.path, rows.map(|(name, _)| name).collect())
+        };
+        ClassMembers(self.declared.into_values().map(attributes).collect())
     }
 }
 

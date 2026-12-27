@@ -10,8 +10,8 @@ use std::path::{Component, Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use super::scip::{Anchor, Index};
-use super::types::Types;
+use super::scip::Index;
+use super::types::{MemberSite, Types};
 use archkeel_facts::pyminor::PyMinor;
 
 use crate::module::Module;
@@ -190,11 +190,11 @@ impl TypeReport {
     pub(super) fn read<'a>(
         self,
         modules: &'a [Module],
-        names: (&HashSet<Anchor<'a>>, &HashSet<Anchor<'a>>),
+        sites: &[MemberSite<'a>],
     ) -> Result<Types<'a>, String> {
         self.finished?;
         let root = &self.workspace.path;
-        Types::read(&root.join("types"), &root.join("sources"), modules, names)
+        Types::read(&root.join("types"), &root.join("sources"), modules, sites)
     }
 }
 
