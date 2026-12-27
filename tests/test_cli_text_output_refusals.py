@@ -75,8 +75,8 @@ def test_validate_refuses_ownership_outside_the_contract_folder(
     assert lines[0].startswith("validate: REFUSED -> exit 2")
     assert lines[1] == (
         'Problem: contract: directory contract: "src/app/a/.archkeel.json": '
-        'SM22 ownership path "src/app/b/service.py" lies outside the contract folder "src/app/a". '
-        'Place the contract in "src/app/b/service.py" for a directory or in "src/app/b" for a file.'
+        'SM22 path "src/app/b/service.py" is outside the contract folder "src/app/a". '
+        "Put the contract into the folder of that code."
     )
 
 

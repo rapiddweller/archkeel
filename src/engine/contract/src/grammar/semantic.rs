@@ -6,7 +6,6 @@
 //! projection checks selectors against the provider surface. These checks give no verdict.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
 
 use crate::grammar::node::{DataType, EnumValue, Operation, Signature};
 use crate::grammar::parse::NodeDocument;
@@ -312,7 +311,7 @@ fn ownership(entries: &[Entry<'_>]) -> Result<(), Finding> {
         for path in paths {
             let path = path.as_str();
             if matches!(entry.node, NodeDocument::Child(_))
-                && !Path::new(path).starts_with(directory)
+                && !path_within_dir(directory, path, false)
             {
                 return Err(misplaced_ownership(entry.file, directory, path));
             }
@@ -348,13 +347,11 @@ fn overlap(file: &str, path: &str, first: &str, prefix: &str) -> Finding {
 }
 
 fn misplaced_ownership(file: &str, directory: &str, path: &str) -> Finding {
-    let parent = path.rsplit_once('/').map_or(".", |(parent, _)| parent);
     Finding {
         file: file.to_owned(),
-        // A claim can name a path that does not exist yet.
         message: format!(
-            "SM22 ownership path {path:?} lies outside the contract folder {directory:?}. \
-             Place the contract in {path:?} for a directory or in {parent:?} for a file."
+            "SM22 path {path:?} is outside the contract folder {directory:?}. \
+             Put the contract into the folder of that code."
         ),
     }
 }

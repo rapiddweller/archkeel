@@ -157,8 +157,10 @@ fn structural_mode_is_an_explicit_root_choice() {
 #[test]
 fn ownership_refuses_unsafe_or_repeated_paths() {
     for paths in [
-        json!(["../errors"]),
-        json!(["/errors"]),
+        json!(["src/app/a/../b/service.py"]),
+        json!(["/src/app/a/service.py"]),
+        json!(["src/app/a/./service.py"]),
+        json!(["src/app/a//service.py"]),
         json!(["./io/clients"]),
         json!(["io/clients/"]),
         json!(["a", "a"]),
@@ -172,11 +174,11 @@ fn a_child_cannot_own_paths_outside_its_directory() {
     use crate::policy::TreeError;
     use crate::testing::{node, tree};
 
-    for (path, parent) in [
-        ("io/service.py", "io"),
-        ("other/service.py", "other"),
-        ("io/clients-old", "io"),
-        ("entry.py", "."),
+    for path in [
+        "io/service.py",
+        "other/service.py",
+        "io/clients-old",
+        "entry.py",
     ] {
         let mut child = node("clients");
         child["owns"] = json!([path]);
@@ -186,8 +188,8 @@ fn a_child_cannot_own_paths_outside_its_directory() {
             TreeError::Node {
                 path: "io/clients/.archkeel.json".to_owned(),
                 error: crate::error::invalid(format!(
-                    "SM22 ownership path {path:?} lies outside the contract folder \"io/clients\". \
-                     Place the contract in {path:?} for a directory or in {parent:?} for a file."
+                    "SM22 path {path:?} is outside the contract folder \"io/clients\". \
+                     Put the contract into the folder of that code."
                 )),
             }
         );
