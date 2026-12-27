@@ -120,6 +120,12 @@ fn compare_name(name: &str, binding: &Binding, names: &Names<'_>) -> Compared {
                 "the evidence does not prove which `{name}` this is: {}",
                 cause.as_str()
             )),
+            Binding::Defined {
+                definition_id: Some(_),
+                ..
+            } => Compared::Unproven(format!(
+                "qualify `{name}` with its component to compare definition IDs"
+            )),
             _ => Compared::Unmapped,
         };
     };
