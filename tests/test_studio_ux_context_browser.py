@@ -286,6 +286,10 @@ def test_studio_ux_01_to_05_in_chrome(tmp_path: Path, release_core: Path) -> Non
                 "'[aria-label=\"UML diagrams\"] button:nth-of-type(2)').click()"
             )
             _wait_design_nodes(page, 2)
+            # The view before this one can also show two nodes, so wait for the card itself.
+            page.wait(
+                "document.querySelector('[data-id=\"component-card:component:engine\"]') !== null"
+            )
             page.evaluate(
                 "document.querySelector('[data-id=\"component-card:component:engine\"]').click()"
             )
