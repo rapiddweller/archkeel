@@ -107,6 +107,8 @@ fn load_gap(load: &PageLoad, reason: &str) -> CoverageGap {
         source: None,
         module: None,
         whole: false,
+        dispatch: false,
+        global_read: false,
         window_inventory_incomplete: true,
         evidence: Vec::new(),
     }

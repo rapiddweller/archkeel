@@ -36,6 +36,10 @@ pub struct CoverageGap {
     /// The gap leaves the whole scope unknown, so it holds each rule: no contract can drop it,
     /// and it states no effect (AD-564).
     pub whole: bool,
+    /// A collector observed a call whose target is chosen at run time.
+    pub dispatch: bool,
+    /// The effect is limited to a read of a global name.
+    pub global_read: bool,
     /// The gap can hide a runtime window.
     pub window_inventory_incomplete: bool,
     /// Evidence IDs of the recorded sites, in collector order.
@@ -62,6 +66,9 @@ pub(crate) fn coverage_gaps(
                 source: data.source_module.as_ref().map(|m| m.as_str().to_owned()),
                 module: data.module.as_ref().map(|m| m.as_str().to_owned()),
                 whole: *class == Class::Whole,
+                dispatch: matches!(gap.payload(), GapFact::CollectionGap(_)) && data.dispatch,
+                global_read: *class == Class::Effect
+                    && matches!(data.effect, Some(GapEffect::GlobalRead)),
                 window_inventory_incomplete: data.window_inventory_incomplete,
                 evidence: gap
                     .evidence_ids
@@ -330,9 +337,7 @@ impl WindowDiagnosis {
 
     fn of(gap: &GapFact) -> Self {
         match gap {
-            GapFact::CollectionGap(data)
-                if data.runtime_site_kind == Some(RuntimeSiteKind::RustDispatch) =>
-            {
+            GapFact::CollectionGap(data) if data.dispatch && data.runtime_hazard => {
                 Self::RuntimeSelection
             }
             GapFact::SourceResolutionGap(_)
