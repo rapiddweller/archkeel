@@ -15,7 +15,7 @@ from test_explorer_verdict import Scan, _rows, _synthetic
 from test_explorer_verification import _verification_payload, _with_verification_rows
 from test_topology_target_holds import frame, hold
 
-from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.http.server import StudioServer
 from archkeel.explorer.records.locations import location_reference
 from archkeel.explorer.verification.projection import read_target_holds
 
@@ -144,7 +144,7 @@ def test_studio_shows_unknown_for_every_hold_and_opens_only_the_qualified_source
     tmp_path: Path, native_schema: str
 ):
     scan = _holds_snapshot(tmp_path, native_schema=native_schema)
-    with _ExplorerServer(scan.snapshot, tmp_path, 0, fingerprint=scan.fingerprint) as server:
+    with StudioServer(scan.snapshot, tmp_path, 0, fingerprint=scan.fingerprint) as server:
         with ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
             try:

@@ -64,7 +64,7 @@ fn platform_rows_survive_single_and_same_profile_joins() {
 fn mixed_profiles_keep_rows_but_reject_untrusted_receipts() {
     let a = row("a.rs", 3, "windows");
     let mut other = second();
-    other.settings = Settings::new("other".into(), "another-profile".into(), vec![]);
+    other.observed.analysis = archkeel_facts::envelope::Profile::Python.analysis_capabilities();
     let untrusted = part(false, vec![row("fake.rs", 1, "windows")]);
     assert!(coverage(part(false, vec![row("fake.rs", 1, "windows")])).is_empty());
     other.written_doors = untrusted.written_doors;
@@ -83,10 +83,10 @@ fn mixed_profiles_keep_each_trusted_profile_and_ignore_unlinked_facts() {
     let mut left = first();
     left.written_doors = part(true, vec![a.clone()]).written_doors;
     let mut right = second();
-    right.settings = Settings::new("other".into(), "another-profile".into(), vec![]);
+    right.observed.analysis = archkeel_facts::envelope::Profile::Python.analysis_capabilities();
     right.written_doors = part(true, vec![b.clone(), a.clone()]).written_doors;
     let mut same_profile = second();
-    same_profile.settings = Settings::new("other".into(), "another-profile".into(), vec![]);
+    same_profile.observed.analysis = right.observed.analysis;
     same_profile.written_doors = part(true, vec![b.clone()]).written_doors;
     let profile = Graph::join(vec![right, same_profile]).expect("profile join");
     let joined = Graph::join(vec![profile, left]).expect("system join");

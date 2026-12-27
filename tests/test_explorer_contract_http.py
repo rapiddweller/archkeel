@@ -21,12 +21,12 @@ from pathlib import Path
 
 from test_cli_contract_edit import _files, repository  # noqa: F401  (the fixture)
 
-from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.http.server import StudioServer
 
 
 @contextmanager
 def studio(root: Path, core: Path) -> Iterator[HTTPConnection]:
-    server = _ExplorerServer(root / "none.sqlite3", root, 0, core=lambda: core)
+    server = StudioServer(root / "none.sqlite3", root, 0, core=lambda: core)
     with server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
         try:

@@ -16,20 +16,12 @@ use crate::symbols::{Entity as SymbolEntity, Symbols};
 /// The facts that the comparison reads: the modules, the imports and the symbol table.
 pub struct UmlFacts<'m> {
     model: &'m Model,
-    language: &'static str,
-    /// The profile keeps a type namespace apart from a value namespace (AD-512).
-    namespaces: bool,
 }
 
 impl<'m> UmlFacts<'m> {
     /// Bind the evidence to the observed model.
     pub fn of(model: &'m Model) -> Self {
-        let observed = model.graph().observed();
-        Self {
-            model,
-            language: observed.analysis.language.as_str(),
-            namespaces: observed.analysis.namespaces,
-        }
+        Self { model }
     }
 
     /// The unresolved written imports in this model's source domain.
@@ -42,19 +34,9 @@ impl<'m> UmlFacts<'m> {
 
     /// The admitted symbol table of the run, or the reason that it is unavailable (AD-512).
     pub fn symbols(&self) -> Result<&'m Symbols, String> {
-        if !self.model.graph().observed().analysis.symbol_facts {
-            return Err(format!(
-                "the {} collector states no symbol facts",
-                self.language
-            ));
-        }
-        let Some(table) = self.model.graph().symbols() else {
-            return Err("the run has no symbol table".to_owned());
-        };
-        match &table.broken {
-            Some(why) => Err(format!("the symbol facts are not consistent: {why}")),
-            None => Ok(table),
-        }
+        self.graph()
+            .symbols()
+            .map_err(|missing| missing.to_string())
     }
 
     /// The observed definitions and references that a declared symbol can name.
@@ -62,8 +44,7 @@ impl<'m> UmlFacts<'m> {
         let table = self.symbols()?;
         Ok(crate::uml_symbols::matches(
             table,
-            self.language,
-            self.namespaces,
+            self.graph().observed().analysis(),
             wanted,
         ))
     }
@@ -78,26 +59,18 @@ impl<'m> UmlFacts<'m> {
         if self.model.graph().observed().analysis.symbol_sites {
             return Ok(());
         }
-        Err(format!(
-            "the {} collector states no symbol sites",
-            self.language
-        ))
+        Err(self.graph().observed().analysis().site_gap())
     }
 
-    /// The modules of the reply named `name`, when `language` is the language of the reply.
-    pub fn modules(&self, name: &str, language: &str) -> Vec<&'m crate::modules::Module> {
-        if language != self.language {
+    /// Modules in the domain of the requested entity.
+    pub fn modules(&self, item: &Entity) -> Vec<&'m crate::modules::Module> {
+        if !item.in_domain(self.graph().observed().analysis()) {
             return Vec::new();
         }
         Graph::module_rows(self.model.graph())
             .map(|(_, module)| module)
-            .filter(|module| module.name() == name)
+            .filter(|module| module.name() == item.qualified_name())
             .collect()
-    }
-
-    /// The language of the observations.
-    pub fn language(&self) -> &'static str {
-        self.language
     }
 
     /// The graph that holds the modules, packages and edges of the run.

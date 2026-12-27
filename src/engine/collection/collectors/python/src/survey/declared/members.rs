@@ -13,6 +13,7 @@ use crate::survey::annotation_forms::inert_annotation;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::nested::AttributeDeclaration;
+use archkeel_facts::type_shape::TypeShape;
 use archkeel_facts::vocab::MethodKind;
 use std::collections::HashSet;
 
@@ -29,22 +30,30 @@ use crate::survey::bound::Bound;
 use crate::survey::class_writes::ClassWrites;
 use crate::survey::value::{assignment_parts, inert_header};
 
+/// The forms of `typing` and `dataclasses` that annotate a name without an instance field.
+const NO_FIELD: [&str; 3] = ["ClassVar", "InitVar", "KW_ONLY"];
+
 /// The attributes of a class and, for an enum, the names of its literals.
 pub(super) struct Attributes {
     pub declarations: Vec<AttributeDeclaration>,
     pub literals: Option<Vec<String>>,
+    /// The type of an annotated field is not resolved.
+    pub unresolved: bool,
 }
 
 /// The declared attributes of a class body. An enum lists a name only when the whole body is
 /// proven: constants for literals, methods, a docstring and `pass`; else it lists none.
 pub(super) fn attributes(
     scan: &mut Reader<'_, '_>,
+    shaper: &super::shapes::Shaper<'_>,
     node: &StmtClassDef,
     bound: &Bound,
     kind: Kind,
     postponed: bool,
 ) -> Result<Attributes, Unwritable> {
     let enumeration = kind == Kind::Enum;
+    let slots = slots(&node.body);
+    let hidden = shaper.class_scope(bound, slots.as_ref());
     let mut found = Vec::new();
     let mut keys = HashSet::new();
     for statement in &node.body {
@@ -106,17 +115,83 @@ pub(super) fn attributes(
                 continue;
             }
             if bound.sole(name, start) {
-                found.push(declaration(scan, statement, name, annotation.clone()));
+                let shape = field_shape(statement, enumeration, shaper, &hidden);
+                found.push(declaration(
+                    scan,
+                    statement,
+                    name,
+                    annotation.clone(),
+                    shape,
+                ));
             } else if enumeration {
                 return Ok(open());
             }
         }
     }
     let literals = enumeration.then(|| found.iter().map(|item| item.name.clone()).collect());
+    let open = unresolved_fields(scan, (shaper, &hidden), node, bound, &found);
+    let unresolved = !open.is_empty();
+    found.extend(open);
     Ok(Attributes {
         declarations: found,
         literals,
+        unresolved,
     })
+}
+
+/// False for `ClassVar`, `InitVar` and `KW_ONLY`: they state no field of an instance (AD-748).
+fn instance_field(annotation: &Expr) -> bool {
+    match annotation {
+        Expr::Name(name) => !NO_FIELD.contains(&name.id.as_str()),
+        Expr::Attribute(node) => !NO_FIELD.contains(&node.attr.as_str()),
+        Expr::Subscript(node) => instance_field(&node.value) && instance_field(&node.slice),
+        Expr::Tuple(node) => node.elts.iter().all(instance_field),
+        Expr::StringLiteral(text) => ruff_python_parser::parse_expression(text.value.to_str())
+            .is_ok_and(|parsed| instance_field(parsed.expr())),
+        _ => true,
+    }
+}
+
+/// The annotated fields without a resolved type. Each record states only that the field exists.
+fn unresolved_fields(
+    scan: &mut Reader<'_, '_>,
+    (shaper, hidden): (&super::shapes::Shaper<'_>, &super::shape_names::Hidden<'_>),
+    node: &StmtClassDef,
+    bound: &Bound,
+    resolved: &[AttributeDeclaration],
+) -> Vec<AttributeDeclaration> {
+    let mut found = Vec::new();
+    for statement in &node.body {
+        let Stmt::AnnAssign(field) = statement else {
+            continue;
+        };
+        let Some(name) = plain_name(&field.target) else {
+            continue;
+        };
+        if mangled(name)
+            || !bound.sole(name, statement.start())
+            || !instance_field(&field.annotation)
+            || resolved.iter().any(|item| item.name == name)
+        {
+            continue;
+        }
+        let shape = shaper.shape(&field.annotation, hidden, 0);
+        found.push(declaration(scan, statement, name, None, Some(shape)));
+    }
+    found
+}
+
+fn field_shape(
+    statement: &Stmt,
+    enumeration: bool,
+    shaper: &super::shapes::Shaper<'_>,
+    hidden: &super::shape_names::Hidden<'_>,
+) -> Option<TypeShape> {
+    match statement {
+        _ if enumeration => Some(TypeShape::Nothing {}),
+        Stmt::AnnAssign(field) => Some(shaper.shape(&field.annotation, hidden, 0)),
+        _ => None,
+    }
 }
 
 fn property(
@@ -141,6 +216,7 @@ pub(super) fn open() -> Attributes {
     Attributes {
         declarations: Vec::new(),
         literals: None,
+        unresolved: false,
     }
 }
 
@@ -185,6 +261,7 @@ fn declaration(
     statement: &Stmt,
     name: &str,
     annotation: Option<String>,
+    shape: Option<TypeShape>,
 ) -> AttributeDeclaration {
     let crate::module::Location {
         line,
@@ -206,7 +283,7 @@ fn declaration(
         _ => None,
     };
     AttributeDeclaration {
-        shape: None,
+        shape,
         annotation,
         constant: archkeel_facts::nullable::Nullable::Absent,
         decorator_evidence_ids: getter.map(|d| vec![EvidenceId::new(scan.evidence(d))]),
@@ -311,7 +388,8 @@ pub(super) fn closed(
     methods: usize,
     postponed: bool,
 ) -> bool {
-    if !slots(&node.body).is_some_and(|names| names.is_empty())
+    if attributes.unresolved
+        || !slots(&node.body).is_some_and(|names| names.is_empty())
         || !node.keywords().is_empty()
         || !node.decorator_list.is_empty()
         || node.type_params.is_some()
@@ -350,6 +428,7 @@ pub(super) fn inventory(
         definition_ids,
         kind,
         reason: (!closed).then(|| PARTIAL.to_owned()),
+        listed: None,
         schema_version: "1.0.0".to_owned(),
         status: if closed {
             InventoryStatus::Complete

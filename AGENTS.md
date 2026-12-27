@@ -51,8 +51,11 @@ Of four task slots, two serve Understand, one Govern and one Use. Take the large
 gap in that part. Name what a user can do after the task. Useful evidence needs no
 rule as a reason. It needs a consumer, an existing parser or resolver, and a cost
 that fits. One more special case of a verdict needs a wrong PASS inside the claim.
-For bug triage, rate frequency in normal projects and severity from 1 to 10. If the
-product is below 20, file an issue without code. Always fix data loss and security bugs.
+Before you open an issue, rate frequency in normal projects and severity, each from 1 to 10.
+Below a product of 20, open no issue. If the case is inside the PASS claim, add one line to
+[known-limits.md](docs/known-limits.md). From 20, first search for an open issue of the same
+subject and add the case there. Correct a review finding in the PR or drop it. It becomes
+an issue only from 20. Always fix data loss and security bugs.
 Finish the job; do not offer to continue. Ask before deleting anything you did not create.
 End with a plain recap, key points first.
 
@@ -163,6 +166,23 @@ For Q20, distinguish truncated results (`delivered < total` or `truncated: true`
   production lines in `src/engine/collection` needs `Scout: #<issue>` on a commit; the local pre-push
   hook checks this. The independent reviewer reads that issue first.
   ArchKeel owns architecture semantics; an independent tool is an oracle, never a second source of truth.
+- **Defects in libraries that we use** (Pyrefly, Ruff, rust-analyzer, java-analyzer, kotlin-analyzer,
+  tree-sitter grammars and others). When you meet a defect or a limit there:
+  1. Reproduce it without ArchKeel, with the newest version, in a small public example. Use no customer code.
+  2. Search the open and closed issues of the project. If one exists, do not add a second one.
+  3. Write a draft in English in the template of the project: title (one sentence with the wrong behavior), version
+     (tool, operating system, commit), reproducer (files and one command), before (real output), after (expected
+     output), why (who has the problem, with a measured number), cause (only if the source code proves it),
+     workaround (what we do today).
+  4. Read CONTRIBUTING and the AI policy of the project first. Pyrefly and rust-analyzer do not accept issues of
+     autonomous agents: post nothing there, also no comment. Give the draft to the owner. In a project without such
+     a rule you can open the issue. State that an AI tool helped. Never put a security problem into a public issue:
+     show it to the owner.
+  5. Keep the draft, the link and the place of the workaround in one issue of this repository with the label
+     `upstream`. The code of the workaround names this issue.
+  6. Check these issues with each update of the library. If the defect is fixed, delete the workaround.
+
+  Write at most two drafts for one project in a week, the most useful first. A draft never delays a merge.
 - **Never rebuild a language.** ArchKeel contains no own copy of the parser checks, name
   resolution, type inference, macro expansion, source printer or run-time model of a
   language, and no own HTML parser. Use the parser and the resolver that others maintain.

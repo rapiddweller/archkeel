@@ -313,7 +313,7 @@ fn external_type_needs_evidence_at_the_provider_even_with_two_grants() {
     let contract = built.comparison();
     let namespaces = ["app".to_owned()];
     assert!(namespace(contract, &namespaces, &[]).is_empty());
-    assert!(public(contract.components()).is_empty());
+    assert!(public(contract.components(), None).is_empty());
     let gaps = super::external_types(contract, &namespaces, None);
     assert_eq!(gaps.len(), 1, "{gaps:?}");
     let (directory, (kind, pointer, subject, _)) = &gaps[0];
@@ -324,7 +324,7 @@ fn external_type_needs_evidence_at_the_provider_even_with_two_grants() {
 }
 
 #[test]
-fn a_public_entry_needs_its_own_owner_and_no_underscore_name() {
+fn without_evidence_public_entries_only_check_ownership() {
     let built = contract(
         vec![
             component(
@@ -346,12 +346,11 @@ fn a_public_entry_needs_its_own_owner_and_no_underscore_name() {
             component.claiming(&modules.iter().map(|m| (*m).to_owned()).collect::<Vec<_>>())
         })
         .collect();
-    let found = public(&claimed);
+    let found = public(&claimed, None);
     assert_eq!(
         codes(found),
         [
             "reference.public_owner /components/1/public/0 app.b.m:Other",
-            "reference.public_underscore /components/1/public/1 app.a.m:_hidden",
             "reference.public_owner /components/2/planned/0 app.a.n:Later",
         ]
     );

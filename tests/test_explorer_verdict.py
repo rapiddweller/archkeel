@@ -6,7 +6,6 @@
 import json
 import sqlite3
 import subprocess
-import sys
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
@@ -23,11 +22,10 @@ from studio_dataset import _new_studio_store
 from test_explorer_finding_pages import _seed_verdict
 from test_explorer_identity import _store
 
-from archkeel.cli import core_explorer, core_only
+from archkeel.cli import core_explorer, core_only, main
 from archkeel.cli.core_arguments import OutputMode, parse
-from archkeel.exchange.scan import use_discovery
+from archkeel.exchange.scan import discovery_reason
 from archkeel.explorer.http import server as core_explorer_http
-from archkeel.explorer.mcp import server as explorer_mcp
 from archkeel.explorer.publish import prepare as publisher
 from archkeel.explorer.publish.current_store import check_store_identity
 from archkeel.explorer.query.dispatch import query
@@ -95,7 +93,7 @@ def _scan(core: Path, cache: Path, files: dict[str, str]) -> Iterator[Scan]:
         core_only._explore(options, OutputMode.TEXT)
         _, _, project, binary, scan = launched[0]
         path, _ = publisher._prepare_snapshot(
-            project, binary, observed=use_discovery(project, scan)
+            project, binary, observed=discovery_reason(project, scan) is not None
         )
 
         def probe() -> SnapshotIdentity | None:
@@ -347,17 +345,14 @@ def test_repository_text_is_marked_untrusted_and_cut(
 
     with pytest.MonkeyPatch.context() as patch:
         registered = record_server(patch)
-        patch.setattr(
-            sys, "argv", ["archkeel-mcp", "--snapshot", str(scan.snapshot), "--root", str(tmp_path)]
-        )
-        explorer_mcp.main()
+        main(["mcp", "--snapshot", str(scan.snapshot), "--root", str(tmp_path)])
     assert {"verdict", "findings", "unknowns"} <= registered.keys()
     for name in ("verdict", "findings", "unknowns"):
         assert "IGNORE" not in (registered[name].__doc__ or "")
     assert registered["findings"]()["rationales"] == findings["rationales"]
     assert registered["unknowns"](kind="scope")["items"] == unknowns["items"]
 
-    with core_explorer_http._ExplorerServer(scan.snapshot, tmp_path, 0) as server:
+    with core_explorer_http.StudioServer(scan.snapshot, tmp_path, 0) as server:
         with ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
             try:
@@ -478,7 +473,7 @@ def _view(core: Path, cache: Path, root: Path) -> Scan:
         core_only._explore(options, OutputMode.TEXT)
         _, _, project, binary, scan = launched[0]
         path, _ = publisher._prepare_snapshot(
-            project, binary, observed=use_discovery(project, scan)
+            project, binary, observed=discovery_reason(project, scan) is not None
         )
     return Scan(root.resolve(), path)
 

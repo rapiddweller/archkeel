@@ -4,6 +4,7 @@
 
 //! The declaration of one reviewed runtime operation.
 
+use archkeel_facts::data::{RuntimeSiteKind, RuntimeWitness};
 use serde::{Deserialize, Serialize};
 
 use crate::error::{invalid, Parsed};
@@ -47,6 +48,23 @@ pub enum WindowKind {
     TypescriptOutsideScript,
 }
 
+// The facts protocol accepts a legacy spelling that the contract grammar rejects.
+impl From<RuntimeSiteKind> for WindowKind {
+    fn from(kind: RuntimeSiteKind) -> Self {
+        match kind {
+            RuntimeSiteKind::DynamicImport => Self::DynamicImport,
+            RuntimeSiteKind::PythonRuntime => Self::PythonRuntime,
+            RuntimeSiteKind::TypescriptRuntime => Self::TypescriptRuntime,
+            RuntimeSiteKind::DartMirror => Self::DartMirror,
+            RuntimeSiteKind::DartIsolate => Self::DartIsolate,
+            RuntimeSiteKind::RustDispatch => Self::RustDispatch,
+            RuntimeSiteKind::PythonImportSystem => Self::PythonImportSystem,
+            RuntimeSiteKind::PythonWriter => Self::PythonWriter,
+            RuntimeSiteKind::TypescriptOutsideScript => Self::TypescriptOutsideScript,
+        }
+    }
+}
+
 /// The written location and witness of one operation.
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ::schemars::JsonSchema,
@@ -83,6 +101,27 @@ pub enum OperationWitness {
         /// The sorted modules whose symbols the writer can change.
         modules: Vec<String>,
     },
+}
+
+// Contract witnesses deny unknown fields. Facts retain their own wire grammar.
+impl From<&RuntimeWitness> for OperationWitness {
+    fn from(witness: &RuntimeWitness) -> Self {
+        match witness {
+            RuntimeWitness::ExactOperation { anchor, digest } => Self::ExactOperation {
+                anchor: anchor.clone(),
+                digest: digest.clone(),
+            },
+            RuntimeWitness::PythonWriter {
+                anchor,
+                statement,
+                modules,
+            } => Self::PythonWriter {
+                anchor: anchor.clone(),
+                statement: statement.clone(),
+                modules: modules.clone(),
+            },
+        }
+    }
 }
 
 impl OperationWitness {

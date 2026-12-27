@@ -98,7 +98,26 @@ fn plant_with(
     frame(&request(&root)).0
 }
 
+/// The core looks for Pyrefly beside its executable. Cargo puts a test executable deeper.
+#[cfg(unix)]
+fn stage_pyrefly() {
+    static STAGED: std::sync::Once = std::sync::Once::new();
+    STAGED.call_once(|| {
+        let exe = std::env::current_exe().unwrap();
+        let mut above = exe.ancestors().skip(1).map(|dir| dir.join("pyrefly"));
+        let link = above.next().unwrap();
+        if !link.is_file() {
+            let source = above
+                .find(|path| path.is_file())
+                .expect("make python-resolver-debug");
+            std::os::unix::fs::symlink(source, link).unwrap();
+        }
+    });
+}
+
 fn python_repo(name: &str, rules: Value, lib: Value, cli_code: &str) -> super::tests::Scratch {
+    #[cfg(unix)]
+    stage_pyrefly();
     let root = fixture_repository(name, "e2e-python");
     fs::write(
         root.join("archkeel.toml"),

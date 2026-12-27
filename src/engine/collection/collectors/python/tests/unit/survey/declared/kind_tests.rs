@@ -316,6 +316,12 @@ fn targets(files: &[(&str, &str)], name: &str) -> Vec<(String, Vec<String>)> {
         &bounds[at],
         None,
         (&mut EvidenceMap::new(), &table, None),
+        &shape_names::Names::of(
+            (&modules[at].name, &bounds[at]),
+            &binders[at],
+            &[],
+            &Default::default(),
+        ),
     );
     let mut all = Vec::new();
     for record in &found.records {
@@ -371,6 +377,12 @@ fn derived_names(derived: (&str, &str)) -> Vec<String> {
         &bounds[1],
         None,
         (&mut EvidenceMap::new(), &table, None),
+        &shape_names::Names::of(
+            (&modules[1].name, &bounds[1]),
+            &binders[1],
+            &[],
+            &Default::default(),
+        ),
     );
     found
         .records

@@ -4,25 +4,30 @@
 
 //! Enforcement of explicit `Grant.uses` member permissions and `opaque` member-access boundaries.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
-use archkeel_contract::{
-    Component, DeclaredTypeKind, EntityKind, MemberUse, RelationshipKind, Requirement,
-    ResolutionKind, Selector,
-};
+use archkeel_contract::{Component, DeclaredTypeKind, RelationshipKind, ResolutionKind};
 use archkeel_facts::identity::{stable_id, Part};
-use archkeel_model::{Cause, Model, Reason, SymbolEdge, SymbolEntity, Symbols};
+use archkeel_facts::reason::GapKind;
+use archkeel_model::{
+    Cause, Graph, MissingSymbols, Model, Reason, SymbolEdge, SymbolEntity, Symbols,
+};
 
 #[path = "requires_uses_audit.rs"]
 pub(super) mod audit;
-#[path = "requires_projection.rs"]
-mod projection;
+#[path = "requires_member_evidence.rs"]
+pub(super) mod evidence;
+#[path = "requires_permission.rs"]
+mod permission;
+#[path = "requires_restrictions.rs"]
+mod restrictions;
 
 use crate::cited::Cited;
-use crate::requires::requires_aliases::ReexportAliases;
 use crate::requires_cause::RequiresCause;
 use crate::violation::Violation;
-use audit::{entity_module_of, entity_owner, short_name_of, UsesAudit};
+use audit::{entity_module_of, entity_owner, UsesAudit};
+use permission::Permission;
+use restrictions::Restrictions;
 
 pub(super) fn check(
     rule_id: &str,
@@ -46,42 +51,43 @@ pub(super) fn check(
     }
 
     for graph in model.graph().evidence_all() {
-        let symbols = model.profile_symbols(graph);
-        let doors = graph.written_doors();
         // Scope grant.uses evidence checks to components belonging to this profile so a grant.uses
         // in one language profile does not hold an unrelated profile lacking symbol_sites.
         let profile_uses = model.component_rows().any(|c| {
-            crate::profiles::component_in_evidence(model, c, graph) && has_member_grants(c)
+            crate::profiles::component_in_evidence(model, c, graph)
+                && evidence::has_member_grants(c)
         });
-        if let Some(symbols) = symbols {
-            check_symbol_edges(
-                rule_id,
-                model,
-                symbols,
-                &opaque_types,
-                violations,
-                holds,
-                &mut audit,
-            );
-        }
-        if !profile_uses {
-            continue;
-        }
-        if doors.is_none() && (!graph.observed().analysis().symbol_sites || symbols.is_none()) {
-            let reason = "collector states no member-access evidence for grant.uses";
-            holds.push(Cause::Receipt(reason).into());
-            audit.hold_profile(model, graph, reason);
+        let unread = match model.profile_symbols(graph) {
+            Ok(symbols) => {
+                check_symbol_edges(
+                    rule_id,
+                    (model, graph),
+                    symbols,
+                    &opaque_types,
+                    violations,
+                    holds,
+                    &mut audit,
+                );
+                None
+            }
+            Err(missing) if profile_uses => evidence::unread(graph, missing),
+            Err(missing) if evidence::restricts_members(model, graph) => {
+                evidence::unread_restriction(graph, missing)
+            }
+            // The contract restricts no member here, so no verdict needs the reads.
+            Err(
+                MissingSymbols::NotCollected(_)
+                | MissingSymbols::NoMemberReads(_)
+                | MissingSymbols::NotRequested
+                | MissingSymbols::Refused(_),
+            ) => None,
+        };
+        if let Some(why) = unread {
+            holds.push(Cause::InputHold(GapKind::Other, why).into());
+            audit.hold_profile(model, graph, "the member reads were not checked");
         }
     }
     audit
-}
-
-fn has_member_grants(component: &Component) -> bool {
-    component
-        .requires()
-        .iter()
-        .flatten()
-        .any(|grant| !grant.uses().is_empty())
 }
 
 // Only the call or reference can access a member. Its construction and result types
@@ -93,67 +99,45 @@ fn is_access(edge: &SymbolEdge) -> bool {
     ) && edge.resolution != ResolutionKind::NotApplicable
 }
 
-fn unresolved_access(edge: &SymbolEdge) -> &'static str {
-    match (edge.kind, edge.resolution) {
-        (_, ResolutionKind::Partial) => "partial target evidence cannot verify grant.uses",
-        (RelationshipKind::Calls, _) => "unresolved call target cannot verify grant.uses",
-        _ => "unresolved member reference cannot verify grant.uses",
-    }
-}
-
-// A static crossing requires an identified target. Partial resolution,
-// or a target with uncertain status, still holds.
-fn binding_access(model: &Model, edge: &SymbolEdge) -> bool {
-    !crate::selection::static_structure(model.contract())
-        || edge.target.is_some()
-        || edge.resolution == ResolutionKind::Partial
-}
-
 fn check_symbol_edges(
     rule_id: &str,
-    model: &Model,
+    (model, graph): (&Model, &Graph),
     symbols: &Symbols,
     opaque_types: &HashMap<&str, Vec<String>>,
     violations: &mut Vec<Violation>,
     holds: &mut Vec<Reason>,
     audit: &mut UsesAudit,
 ) {
-    let aliases = ReexportAliases::of(model);
-    let mut emitted = HashSet::new();
+    let mut restrictions = Restrictions::of(model, symbols, opaque_types);
     for edge in symbols.edges().iter().filter(|edge| is_access(edge)) {
         let Some(source_comp) = entity_owner(model, symbols, &edge.source) else {
             continue;
         };
-        let Some(target_id) = edge
+        let target = edge
             .target
             .as_deref()
-            .filter(|_| edge.resolution == ResolutionKind::Resolved)
-        else {
-            if !has_member_grants(source_comp) {
+            .filter(|_| edge.resolution == ResolutionKind::Resolved);
+        let unrecorded = target
+            .and_then(|id| evidence::unrecorded_member(model, symbols, source_comp, id))
+            .filter(|_| evidence::is_restricted(model, graph, source_comp));
+        let Some(target_id) = target.filter(|_| unrecorded.is_none()) else {
+            // A denied class of a complete list decides, also for a reader without a restricted grant.
+            if !evidence::is_restricted(model, graph, source_comp)
+                && (!edge.exhaustive || restrictions.grants_each(source_comp, edge, false))
+            {
                 continue;
             }
-            let reason = unresolved_access(edge);
-            if binding_access(model, edge) && emitted.insert((source_comp.id(), reason)) {
-                holds.push(Cause::Receipt(reason).into());
-            }
-            audit.push_undecided(
-                rule_id,
-                source_comp,
-                None,
-                (&edge.evidence, edge.fact_id.as_deref()),
-                reason,
-                edge.reason.as_deref(),
-            );
+            restrictions.undecided(rule_id, (source_comp, edge), unrecorded, holds, audit);
             continue;
         };
         let Some((member, owner_entity, target_comp)) =
-            resolve_member_target(model, symbols, target_id)
+            evidence::resolve_member_target(model, symbols, target_id)
         else {
             audit.record_nonmember(
                 rule_id,
                 model,
                 symbols,
-                &aliases,
+                &restrictions.aliases,
                 (source_comp, target_id, edge),
             );
             continue;
@@ -161,25 +145,12 @@ fn check_symbol_edges(
         if source_comp.id() == target_comp.id() {
             continue;
         }
-        let req = source_comp
-            .requires()
-            .iter()
-            .flatten()
-            .find(|r| r.component() == target_comp.label());
-        match check_member_permission(
-            req,
-            member,
-            owner_entity,
-            target_comp,
-            opaque_types,
-            &aliases,
-            (model, symbols),
-        ) {
+        match restrictions.permission(source_comp, (member, owner_entity, target_comp)) {
             Permission::Allowed => audit.record_member(
                 rule_id,
                 model,
                 symbols,
-                &aliases,
+                &restrictions.aliases,
                 (source_comp, target_comp),
                 (
                     member,
@@ -191,9 +162,7 @@ fn check_symbol_edges(
             Permission::Ambiguous => {
                 let reason =
                     "member owner, publication route or visibility cannot verify grant.uses";
-                if emitted.insert((source_comp.id(), reason)) {
-                    holds.push(Cause::Receipt(reason).into());
-                }
+                restrictions.hold(source_comp, reason, holds);
                 audit.push_undecided(
                     rule_id,
                     source_comp,
@@ -214,168 +183,6 @@ fn check_symbol_edges(
             }
         }
     }
-}
-
-fn resolve_member_target<'a, 'm>(
-    model: &'m Model,
-    symbols: &'a Symbols,
-    target_id: &str,
-) -> Option<(&'a SymbolEntity, &'a SymbolEntity, &'m Component)> {
-    let member = symbols.get(target_id)?;
-    if !matches!(
-        member.kind,
-        EntityKind::Attribute | EntityKind::EnumLiteral | EntityKind::Method
-    ) {
-        return None;
-    }
-    let owner_entity = symbols.get(member.parent.as_deref()?)?;
-    let target_comp = entity_owner(model, symbols, target_id)?;
-    Some((member, owner_entity, target_comp))
-}
-
-enum Permission {
-    Allowed,
-    Ambiguous,
-    Denied(String, RequiresCause),
-}
-
-fn check_member_permission(
-    requirement: Option<&Requirement>,
-    member: &SymbolEntity,
-    owner_entity: &SymbolEntity,
-    target: &Component,
-    opaque_types: &HashMap<&str, Vec<String>>,
-    aliases: &ReexportAliases,
-    evidence: (&Model, &Symbols),
-) -> Permission {
-    // Without a `requires` entry the whole dependency is undeclared, not one port.
-    let unlisted = if requirement.is_some() {
-        RequiresCause::MissingPort
-    } else {
-        RequiresCause::Undeclared
-    };
-    let member_short = short_name_of(&member.name);
-    let owner_short = short_name_of(&owner_entity.name);
-    if member.kind == EntityKind::Method {
-        match method_matches(
-            target.planned().iter().flatten(),
-            member,
-            member_short,
-            owner_entity,
-            aliases,
-        ) {
-            Some(true) => {
-                return Permission::Denied(
-                    format!("planned:{owner_short}.{member_short}"),
-                    unlisted,
-                )
-            }
-            None => return Permission::Ambiguous,
-            Some(false) => {}
-        }
-    }
-    if let Some(permission) = requirement.and_then(|grant| {
-        declared_member_permission(grant, member, owner_entity, aliases, target, evidence)
-    }) {
-        return permission;
-    }
-    // An unrelated operation or module grant does not select a record projection.
-    match projection::owner(evidence.0, target, owner_entity, aliases) {
-        Some(true) => {
-            return Permission::Denied(format!("uses:{owner_short}.{member_short}"), unlisted)
-        }
-        None => return Permission::Ambiguous,
-        Some(false) => {}
-    }
-    if member.kind == EntityKind::Attribute {
-        let opaque_bindings = opaque_types
-            .get(target.label().as_text())
-            .into_iter()
-            .flatten();
-        return match aliases.any_equivalent(opaque_bindings, &owner_entity.name) {
-            Some(true) => {
-                Permission::Denied(format!("opaque:{owner_short}.{member_short}"), unlisted)
-            }
-            None => Permission::Ambiguous,
-            Some(false) => Permission::Allowed,
-        };
-    }
-    Permission::Allowed
-}
-
-fn declared_member_permission(
-    grant: &Requirement,
-    member: &SymbolEntity,
-    owner: &SymbolEntity,
-    aliases: &ReexportAliases,
-    target: &Component,
-    (model, symbols): (&Model, &Symbols),
-) -> Option<Permission> {
-    let restricted = if grant.uses().is_empty() {
-        aliases.any_equivalent(
-            grant
-                .type_bindings()
-                .iter()
-                .map(|binding| binding.replacen(':', ".", 1)),
-            &owner.name,
-        )
-    } else {
-        Some(true)
-    };
-    let member_name = short_name_of(&member.name);
-    let mut ambiguous = restricted.is_none();
-    for used in grant.uses() {
-        let projected = member.kind == EntityKind::Attribute && used.projection;
-        if !projected && !used.members.iter().any(|m| m == member_name) {
-            continue;
-        }
-        let permitted = match member_use_matches(used, owner, aliases) {
-            Some(true) if projected => {
-                projection::public_field(model, symbols, aliases, target, used, owner, member)
-            }
-            // A named grant on a projected record can only be a method.
-            Some(true) if member.kind != EntityKind::Method => {
-                Some(!model.declared_types().iter().any(|ty| {
-                    ty.component == target.label().as_text()
-                        && ty.name == used.type_name
-                        && ty.kind == DeclaredTypeKind::Projection
-                }))
-            }
-            other => other,
-        };
-        match permitted {
-            Some(true) => return Some(Permission::Allowed),
-            None => ambiguous = true,
-            Some(false) => {}
-        }
-    }
-    if member.kind == EntityKind::Method {
-        match method_matches(
-            grant.operation_and_module_ports(),
-            member,
-            member_name,
-            owner,
-            aliases,
-        ) {
-            Some(true) => return Some(Permission::Allowed),
-            None => ambiguous = true,
-            Some(false) => {}
-        }
-    }
-    if restricted == Some(false) {
-        return None;
-    }
-    if ambiguous {
-        return Some(Permission::Ambiguous);
-    }
-    let type_name = short_name_of(&owner.name);
-    Some(Permission::Denied(
-        format!("uses:{type_name}.{member_name}"),
-        RequiresCause::DeniedMember {
-            type_name: type_name.to_owned(),
-            member: member_name.to_owned(),
-        },
-    ))
 }
 
 fn symbol_edge_violation(
@@ -415,37 +222,4 @@ fn symbol_edge_violation(
         cause,
         symbol: Some(symbol),
     }
-}
-
-fn member_use_matches(
-    used: &MemberUse,
-    owner_entity: &SymbolEntity,
-    aliases: &ReexportAliases,
-) -> Option<bool> {
-    if let Some(binding) = used.type_binding.as_deref() {
-        let bound = binding.replacen(':', ".", 1);
-        return aliases.equivalent(&bound, &owner_entity.name);
-    }
-    (!aliases.is_ambiguous(&owner_entity.name))
-        .then(|| short_name_of(&owner_entity.name) == used.type_name)
-}
-
-fn method_matches<'a>(
-    through: impl Iterator<Item = &'a Selector>,
-    member: &SymbolEntity,
-    member_short: &str,
-    owner_entity: &SymbolEntity,
-    aliases: &ReexportAliases,
-) -> Option<bool> {
-    let mut owners = Vec::new();
-    for p in through {
-        let port = p.as_text().replacen(':', ".", 1);
-        if port == member.name {
-            return Some(true);
-        }
-        if let Some((owner, _)) = port.rsplit_once('.').filter(|(_, m)| *m == member_short) {
-            owners.push(owner.to_owned());
-        }
-    }
-    aliases.any_equivalent(owners, &owner_entity.name)
 }

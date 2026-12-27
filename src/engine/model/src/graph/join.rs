@@ -14,6 +14,7 @@ use std::collections::HashSet;
 
 use archkeel_facts::envelope::{CollectionState, ScopeStates};
 
+use super::open_calls::OpenCalls;
 use super::Graph;
 use crate::constructs::Constructs;
 use crate::cycles;
@@ -204,16 +205,19 @@ impl Graph {
                 return Err(JoinRefusal::DuplicateWindow(id.clone()));
             }
         }
-        let mut groups: Vec<(String, Vec<Graph>)> = Vec::new();
+        let mut groups: Vec<Vec<Graph>> = Vec::new();
         for part in parts {
-            let profile = part.settings.profile_name().to_owned();
-            match groups.iter_mut().find(|(known, _)| *known == profile) {
-                Some((_, held)) => held.push(part),
-                None => groups.push((profile, vec![part])),
+            let analysis = part.observed.analysis();
+            match groups
+                .iter_mut()
+                .find(|held| held[0].observed.analysis().same_profile(analysis))
+            {
+                Some(held) => held.push(part),
+                None => groups.push(vec![part]),
             }
         }
         let mut graphs = Vec::with_capacity(groups.len());
-        for (_, held) in groups {
+        for held in groups {
             graphs.push(Self::join_profile(held)?);
         }
         if graphs.len() == 1 {
@@ -388,7 +392,7 @@ impl Graph {
             .iter()
             .flat_map(|part| part.module_parts.clone())
             .collect();
-        let open_calls = super::open_calls::OpenCalls::joined(&mut parts);
+        let open_calls = OpenCalls::joined(parts.iter_mut().map(|part| &mut part.open_calls));
         let (named, builtins, incomplete, gaps, windows, loads, unresolved, constructs, published) =
             merge_part_fields(parts);
         Ok(Graph {

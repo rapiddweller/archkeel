@@ -594,9 +594,14 @@ type SiteRows = Vec<(String, Status, Vec<String>)>;
 
 /// The calls and the attribute reads of one module after Verification.
 fn collect_module_sites(source: &str) -> (SiteRows, SiteRows) {
-    let tree = Tree::new(&[("src/app/__init__.py", ""), ("src/app/user.py", source)]);
+    collect_sites(&[("src/app/__init__.py", ""), ("src/app/user.py", source)])
+}
+
+fn collect_sites(files: &[(&str, &str)]) -> (SiteRows, SiteRows) {
+    let tree = Tree::new(files);
     let mut prepared = Prepared::of(&request(&tree.path())).unwrap();
     prepared.verification = true;
+    prepared.member_types = true;
     let found = survey(&prepared).unwrap();
     let mut calls = Vec::new();
     for row in found.calls {
@@ -684,7 +689,9 @@ class Order:
     )));
     assert!(calls.contains(&("x.total".to_owned(), Status::Unresolved, Vec::new())));
     for expr in ["self._secret", "order._secret", "Order._secret"] {
-        assert!(attrs.contains(&(expr.to_owned(), Status::Unresolved, Vec::new())));
+        // The class is known. No record declares the member, and Eval decides that.
+        let secret = vec!["app.user.Order._secret".to_owned()];
+        assert!(attrs.contains(&(expr.to_owned(), Status::Resolved, secret)));
     }
 }
 
@@ -709,4 +716,124 @@ fn module_members_use_typed_returns_and_sole_bindings() {
     assert_eq!(members.collect::<SiteRows>(), expected);
     let label = vec!["app.user.Page.label".into()];
     assert_eq!(attrs, [("p.label".into(), Resolved, label)]);
+}
+
+/// Our decision from the class list of Pyrefly, not how Pyrefly infers it.
+#[test]
+fn a_read_names_the_member_of_each_class_of_a_complete_list() {
+    let head = "from typing import Any, Optional, Union
+from absent import Missing
+class One:
+    size: int = 1
+class Two:
+    size: int = 2
+class Sub(One): pass
+Row = One | Two
+def pick(c, a: One, b: Two):
+    if c: return a
+    return b
+def same[T](value: T) -> T: return value
+";
+    let targets = |body: &str| {
+        let (_, reads) = collect_module_sites(&format!("{head}{body}\n"));
+        let row = reads.into_iter().find(|row| row.0.ends_with("size"));
+        let (_, status, targets) = row.unwrap();
+        let names = targets
+            .iter()
+            .map(|name| name.trim_start_matches("app.user."));
+        (status, names.collect::<Vec<_>>().join(" "))
+    };
+    for body in [
+        "def f(s: One): return s.size",
+        "def f(s: \"One\"): return s.size",
+        "def f(s: Optional[One]): return s and s.size",
+        "def f(s: Sub): return s.size",
+        "def f(s: One): return same(s).size",
+        // Pyrefly counts the columns in bytes.
+        "def f(s: One): return ('größe 日本 🚢', s.size)",
+    ] {
+        assert_eq!(
+            targets(body),
+            (Status::Resolved, "One.size".into()),
+            "{body}"
+        );
+    }
+    for body in [
+        "def f(s: One | Two): return s.size",
+        "def f(s: Union[One, Two]): return s.size",
+        "def f(s: \"One | Two\"): return s.size",
+        "def f(s: Row): return s.size",
+        "def f(c, a: One, b: Two): return pick(c, a, b).size",
+        "def f(c, a: One, b: Two): return (a if c else b).size",
+        "def f(c):\n    s = One()\n    if c: s = Two()\n    return s.size",
+        "def f(o):\n    if isinstance(o, (One, Two)): return o.size",
+        "def f(o):\n    match o:\n        case One() | Two(): return o.size",
+        "def f(d: dict[str, One], b: Two): return d.get(\"a\", b).size",
+        "def f(a: One, b: Two): return max(a, b).size",
+    ] {
+        let both = (Status::Resolved, "One.size Two.size".to_owned());
+        assert_eq!(targets(body), both, "{body}");
+    }
+    for body in [
+        // Pyrefly names the calling class of `super()` for a call only, not for a field.
+        "class P(Sub):\n    def f(self): return super().size",
+        "class P(Missing):\n    def f(self): return super().size",
+        "def f(s: Any): return s.size",
+        "def f(s): return s.size",
+        "def f(s: Missing): return s.size",
+        "def f(s: One | Missing): return s.size",
+    ] {
+        let open = (Status::Unresolved, String::new());
+        assert_eq!(targets(body), open, "{body}");
+    }
+}
+
+#[test]
+fn the_type_report_starts_only_for_a_contract_that_restricts_members() {
+    use crate::survey::PYREFLY_STARTS;
+    let tree = Tree::new(&[("src/app/user.py", "def f(s): return s.size\n")]);
+    let mut prepared = Prepared::of(&request(&tree.path())).unwrap();
+    prepared.verification = true;
+    for (needed, processes, member) in [(false, 1, None), (true, 2, Some("size"))] {
+        prepared.member_types = needed;
+        let before = PYREFLY_STARTS.get();
+        let found = survey(&prepared).unwrap();
+        assert_eq!(PYREFLY_STARTS.get() - before, processes);
+        let open = found.references.iter().find_map(|row| match &row.data {
+            ReferenceFact::References(read) if read.use_ == Use::Attribute => {
+                Some(read.open_member.as_deref())
+            }
+            _ => None,
+        });
+        assert_eq!(open, Some(member));
+    }
+}
+
+#[test]
+fn a_call_that_pyrefly_skips_takes_the_name_of_its_plain_import() {
+    let status = |files: &[(&str, &str)]| {
+        let rows = verified(files);
+        let row = rows.into_iter().find(|row| row.0.ends_with("run"));
+        row.unwrap().1
+    };
+    let call = "def go():\n    if sys.platform == \"win32\": subprocess.run([])\n";
+    let user = |head: &str| format!("import sys\n{head}\n{call}");
+    let one = |head: &str| status(&[("src/app/user.py", &user(head))]);
+    assert_eq!(one("import subprocess"), None);
+    let open = Some("run".to_owned());
+    for head in [
+        "import subprocess\nsubprocess = other",
+        "try: import subprocess\nexcept ImportError: subprocess = None",
+        "from absent import *\nimport subprocess",
+    ] {
+        assert_eq!(one(head), open, "{head}");
+    }
+    let parameter = user("import subprocess").replace("go()", "go(subprocess)");
+    assert_eq!(status(&[("src/app/user.py", &parameter)]), open);
+    let own = user("from app import subprocess");
+    let files = [
+        ("src/app/user.py", own.as_str()),
+        ("src/app/subprocess.py", "def run(x): ...\n"),
+    ];
+    assert_eq!(status(&files), open);
 }

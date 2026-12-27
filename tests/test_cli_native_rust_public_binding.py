@@ -233,3 +233,28 @@ def test_builtin_conformity_needs_evidence_for_a_reexport(
     assert validate(tmp_path)["frame"]["rules"]["S8-CONFORMITY"][1] == "PASS"
     denied = validate(tmp_path, allow_build=False)["frame"]
     assert denied["rules"]["S8-CONFORMITY"][1] == "UNKNOWN"
+
+
+def test_variant_fields_use_compiler_bindings(core_binary: Path, tmp_path: Path) -> None:
+    base = component("base", "base_crate")
+    base["types"] = [
+        {
+            "name": "Event",
+            "kind": "enumeration",
+            "binding": "native.base_crate:Event",
+            "values": [
+                {"name": "Tick", "fields": [{"name": "value", "type": "integer"}]},
+                {"name": "Move", "fields": [{"name": "x", "type": "text"}]},
+            ],
+        }
+    ]
+    path = "crates/base/src/lib.rs"
+    source = "pub enum Event { Tick(u64), Move { x: String } }\npub fn make() {}\n"
+    parts = (base, component("app", "app", ("base",)))
+    repository(tmp_path, core_binary, {path: source}, parts, (rule("SIG", "signature_conformity"),))
+    assert validate(tmp_path, allow_build=False)["frame"]["rules"]["SIG"][1] == "PASS"
+    assert validate(tmp_path)["frame"]["rules"]["SIG"][1] == "PASS"
+    (tmp_path / path).write_text(source.replace("String", "bool"))
+    frame = validate(tmp_path)["frame"]
+    assert frame["rules"]["SIG"][1] == "FAIL"
+    assert "variant Move.x: declared text, measured bool" in str(frame["details"]["SIG"])

@@ -74,6 +74,7 @@ pub(crate) struct Project {
     classes: HashMap<(String, String), Kind>,
     pub(super) routes: HashMap<(String, String), (String, String)>,
     pub(super) plain_classes: HashSet<String>,
+    pub(super) standard_modules: HashSet<String>,
     pub(super) written_owners: HashSet<String>,
     pub(super) abc_meta: HashSet<(String, ruff_text_size::TextSize)>,
     pub(super) enum_owners: HashSet<String>,
@@ -81,7 +82,6 @@ pub(crate) struct Project {
 
 /// The hops that one name follows through re-exports.
 const HOPS: usize = 8;
-
 /// The rounds of the fixpoint. A round only adds classes, so a stop before the end only loses some.
 pub(super) const ROUNDS: usize = 16;
 

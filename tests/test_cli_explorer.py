@@ -12,7 +12,7 @@ from threading import Barrier
 import pytest
 from corpus_support import commit_tree
 
-from archkeel.cli import core_only
+from archkeel.cli import core_only, main
 from archkeel.cli.commands import Command as CoreCommand
 from archkeel.cli.core_arguments import parse
 from archkeel.exchange.core_binding import ProjectRoot
@@ -131,10 +131,10 @@ def test_explore_asks_the_core_for_no_report_page_and_serves_none(
             calls.append(json.loads(payload))
         return real_exchange(binary, command, payload, **kwargs)
 
-    serve = core_explorer_http._ExplorerServer.serve_forever
+    serve = core_explorer_http.StudioServer.serve_forever
     seen: dict[str, int] = {}
 
-    def exercise(server: core_explorer_http._ExplorerServer) -> None:
+    def exercise(server: core_explorer_http.StudioServer) -> None:
         def status(route: str) -> int:
             connection = HTTPConnection("127.0.0.1", server.server_port, timeout=5)
             try:
@@ -156,7 +156,7 @@ def test_explore_asks_the_core_for_no_report_page_and_serves_none(
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
     monkeypatch.setattr(current_store, "exchange", spy_exchange)
-    monkeypatch.setattr(core_explorer_http._ExplorerServer, "serve_forever", exercise)
+    monkeypatch.setattr(core_explorer_http.StudioServer, "serve_forever", exercise)
     code = core_only.run(["explore", "--root", str(root), "--no-open", "--port", "0", "--json"])
     assert code == 0, capsys.readouterr().out
     assert len(calls) == 1 and calls[0]["explorer"] is True and not calls[0].get("html")
@@ -167,7 +167,7 @@ def test_explore_asks_the_core_for_no_report_page_and_serves_none(
 def test_explorer_serves_parallel_browser_assets(tmp_path: Path) -> None:
     routes = list(core_explorer_http._ROUTES)[1:]
     barrier = Barrier(len(routes))
-    with core_explorer_http._ExplorerServer(tmp_path / "snapshot", tmp_path, 0) as server:
+    with core_explorer_http.StudioServer(tmp_path / "snapshot", tmp_path, 0) as server:
         with ThreadPoolExecutor(max_workers=len(routes) + 1) as pool:
             running = pool.submit(server.serve_forever)
 
@@ -203,7 +203,7 @@ def test_explorer_queries_are_read_only(monkeypatch: pytest.MonkeyPatch, tmp_pat
 
     monkeypatch.setattr(core_explorer_http, "query", query)
     with (
-        core_explorer_http._ExplorerServer(
+        core_explorer_http.StudioServer(
             tmp_path / "snapshot.sqlite3",
             tmp_path,
             0,
@@ -324,12 +324,10 @@ def test_studio_and_explore_target_json_report_invoked_command_name(
 def test_mcp_main_passes_archkeel_version_to_fastmcp(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, release_core: Path
 ) -> None:
-    import sys
 
     from mcp_recording import record_server
 
     from archkeel.exchange import core_binary
-    from archkeel.explorer.mcp import server as explorer_mcp
     from archkeel.explorer.publish import prepare
 
     root = tmp_path / "empty"
@@ -342,9 +340,8 @@ def test_mcp_main_passes_archkeel_version_to_fastmcp(
 
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     record_server(monkeypatch, seen=seen)
-    monkeypatch.setattr(sys, "argv", ["archkeel-mcp", "--target", "--root", str(root)])
     monkeypatch.setattr(prepare, "locate_core", lambda: release_core)
-    explorer_mcp.main()
+    main(["mcp", "--target", "--root", str(root)])
     assert seen == {
         "name": "ArchKeel Explorer",
         "version": core_binary.installed_version(),

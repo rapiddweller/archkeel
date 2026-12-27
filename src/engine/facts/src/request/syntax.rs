@@ -26,8 +26,13 @@ pub struct KotlinSettings {
 pub trait SyntaxSettings {
     /// The profile of the linked parser.
     fn profile() -> Profile;
-    /// File extension without the dot.
-    fn extension() -> &'static str;
+    /// The one extension of this syntax profile, without the dot.
+    fn extension() -> Option<&'static str> {
+        let mut extensions = Self::profile().language().source_extensions();
+        extensions.next().filter(|_| extensions.next().is_none())
+    }
+    /// Prepare settings for a linked request after it selects this profile.
+    fn with_code_index(code_index: bool) -> Self;
     /// Whether the request collects evidence for the code index.
     fn code_index(&self) -> bool;
 }
@@ -36,8 +41,8 @@ impl SyntaxSettings for JavaSettings {
     fn profile() -> Profile {
         Profile::Java
     }
-    fn extension() -> &'static str {
-        "java"
+    fn with_code_index(code_index: bool) -> Self {
+        Self { code_index }
     }
     fn code_index(&self) -> bool {
         self.code_index
@@ -48,8 +53,8 @@ impl SyntaxSettings for KotlinSettings {
     fn profile() -> Profile {
         Profile::Kotlin
     }
-    fn extension() -> &'static str {
-        "kt"
+    fn with_code_index(code_index: bool) -> Self {
+        Self { code_index }
     }
     fn code_index(&self) -> bool {
         self.code_index

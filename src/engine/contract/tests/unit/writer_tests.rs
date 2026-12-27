@@ -104,6 +104,27 @@ pub(super) fn snapshot(store: &Memory) -> BTreeMap<String, Vec<u8>> {
 }
 
 #[test]
+fn an_edit_cannot_write_into_a_tree_with_misplaced_ownership() {
+    let store = repository(None);
+    let revision = read_revision(&store).unwrap();
+    let mut child = crate::testing::node("eval");
+    child["owns"] = json!(["native/model/lib.rs"]);
+    store
+        .write("native/eval/.archkeel.json", child.to_string().as_bytes())
+        .unwrap();
+    let before = snapshot(&store);
+
+    let error = edit_contract(
+        &store,
+        &revision,
+        br#"{"op":"add_responsibility","component":"app","text":"Own the entry point."}"#,
+    )
+    .expect_err("the invalid tree must not be written");
+    assert!(matches!(error, WriteError::Invalid(message) if message.contains("SM22")));
+    assert_eq!(snapshot(&store), before);
+}
+
+#[test]
 fn a_typed_edit_changes_one_file_and_moves_the_revision() {
     let store = repository(None);
     let before = read_revision(&store).unwrap();

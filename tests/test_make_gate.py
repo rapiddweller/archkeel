@@ -80,6 +80,7 @@ def test_every_concurrency_group_follows_the_standard() -> None:
             assert own == {
                 "validate": None,
                 "publish": ("main-build-publish-${{ github.ref }}", "false"),
+                "quickstart": None,
             }
         elif re.search(r"^  (push|pull_request|workflow_dispatch|schedule):", head, re.MULTILINE):
             assert top is not None, path.name
@@ -129,6 +130,16 @@ def test_main_build_uses_only_the_validated_push_run() -> None:
     assert "run-id: ${{ needs.validate.outputs.run_id }}" in publish
     assert "BUILD_RUN_ID: ${{ needs.validate.outputs.run_id }}" in publish
     assert "BUILD_SHA: ${{ needs.validate.outputs.sha }}" in publish
+
+
+def test_quickstart_reads_the_published_version_without_write_access() -> None:
+    jobs = _jobs("main-build.yml")
+    assert "version: ${{ steps.promoted.outputs.version }}" in jobs["publish"]
+    quickstart = jobs["quickstart"]
+    assert "needs: publish" in quickstart
+    assert "MAIN_VERSION: ${{ needs.publish.outputs.version }}" in quickstart
+    assert "contents: read" in quickstart and ": write" not in quickstart
+    assert "persist-credentials: false" in quickstart
 
 
 def test_pr_and_manual_runs_keep_their_base_commit() -> None:

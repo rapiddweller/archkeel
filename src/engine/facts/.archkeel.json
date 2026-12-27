@@ -7,7 +7,7 @@
     "Generate the schemas of the protocol from the types.",
     "Own the exact lookup of pinned standard-library names by owner key. Report when the list is absent."
   ],
-  "forbidden_responsibilities": ["Reading a snapshot, parsing source or storing facts.", "Representing the admission of a fact for a model use as a field that a collector sets (AD-1720).", "Deciding a rule or a verdict."],
+  "forbidden_responsibilities": ["Reading a snapshot, parsing source or storing facts.", "Representing the admission of a fact for a model use as a field that a collector sets (AD-1720).", "Deciding a rule or a verdict.", "Deciding by a source language."],
   "layer": "foundation",
   "provides": [
     {
@@ -225,7 +225,7 @@
       "uses": [
         {
           "type": "AnalysisCapabilities",
-          "projection": true
+          "members": ["language_name", "signature_call_candidates", "written_sites_required"]
         },
         {
           "type": "ConstructCapability",
@@ -238,16 +238,38 @@
       ]
     },
     {
+      "id": "analysis-result",
+      "operations": [],
+      "uses": [
+        {
+          "type": "AnalysisCapabilities",
+          "members": ["layout", "namespaces", "symbol_facts", "symbol_sites", "written_sites_required", "several_builtin_forms", "construct_defaults", "import_call_names_namespace", "explicit_item_route_end", "target_marks", "static_facade_reexports", "same_profile", "library", "symbol_gap", "read_gap", "site_gap"]
+        },
+        {
+          "type": "ConstructCapability",
+          "projection": true
+        },
+        {
+          "type": "ProfileLimits",
+          "projection": true
+        },
+        {
+          "type": "RuntimeSite",
+          "projection": true
+        }
+      ]
+    },
+    {
       "id": "producer-profile",
       "operations": [],
       "uses": [
         {
           "type": "Capabilities",
-          "members": ["constructs", "resolution_features", "sections", "of"]
+          "members": ["constructs", "resolution_features", "sections", "of", "writes_import_symbols"]
         },
         {
           "type": "ResolutionFeature",
-          "members": ["BundlerMode", "ImportRoutes", "LiteralImports", "LocalRuntimeClosure", "NodeBuiltins", "RelativeSpecifiers", "RustCrateEdges", "RustItemRoutes", "RustItemRoutesV1", "ScriptGlobals", "as_str", "parse", "writes_import_symbols"]
+          "members": ["BundlerMode", "ImportRoutes", "LiteralImports", "LocalRuntimeClosure", "NodeBuiltins", "RelativeSpecifiers", "RustCrateEdges", "RustItemRoutes", "RustItemRoutesV1", "ScriptGlobals", "as_str", "parse"]
         },
         {
           "type": "Registered",
@@ -331,12 +353,11 @@
       "uses": [
         {
           "type": "Source",
-          "members": ["dirty", "git_head", "scope", "source_digest", "of"]
+          "members": ["dirty", "git_head", "scope", "source_digest", "of", "matches_labels"]
         },
         {
           "type": "Runtime",
-          "projection": true,
-          "members": ["carries_scope_proof"]
+          "members": ["name", "required", "requirement_state", "version", "target_source", "target_description", "carries_scope_proof"]
         },
         {
           "type": "Validation",
@@ -459,7 +480,7 @@
       "uses": [
         {
           "type": "Ecosystem",
-          "members": ["Cargo", "PyPI", "Npm", "Pub", "Maven", "Standard", "of", "family"]
+          "members": ["Cargo", "PyPI", "Npm", "Pub", "Maven", "Standard", "of"]
         }
       ]
     },
@@ -983,7 +1004,17 @@
       "uses": [
         {
           "type": "FileFact",
-          "members": ["module", "package", "of", "rel_path"]
+          "members": ["module", "package", "of", "rel_path", "publication"]
+        }
+      ]
+    },
+    {
+      "id": "written-functions",
+      "operations": [],
+      "uses": [
+        {
+          "type": "FileFact",
+          "members": ["module", "package", "of", "rel_path", "publication", "unrecorded_functions"]
         }
       ]
     },
@@ -1008,10 +1039,12 @@
             "rel_path",
             "module",
             "package",
+            "publication",
             "all_exports",
             "all_literal",
             "compatibility_logic_free",
             "stable_bindings",
+            "unrecorded_functions",
             "blank",
             "physical_lines",
             "class_inventory_empty",
@@ -1026,6 +1059,10 @@
       "id": "import-route",
       "operations": [],
       "uses": [
+        {
+          "type": "Visibility",
+          "members": ["Private", "PublicName"]
+        },
         {
           "type": "ImportData",
           "members": [
@@ -1045,6 +1082,7 @@
             "source_package",
             "specifier",
             "symbol",
+            "symbol_visibility",
             "symbols_known",
             "target_module",
             "target_package",
@@ -1091,6 +1129,10 @@
       "operations": [],
       "uses": [
         {
+          "type": "Visibility",
+          "members": ["Private", "PublicName"]
+        },
+        {
           "type": "ImportData",
           "members": [
             "source_module",
@@ -1102,6 +1144,7 @@
             "symbols_known",
             "specifier",
             "type_only",
+            "named_type_import",
             "fixed_runtime_load",
             "relative_level",
             "under_type_checking",
@@ -1170,6 +1213,7 @@
             "candidates_truncated",
             "construction",
             "expression",
+            "open_member",
             "open_name",
             "reason",
             "result_bindings",
@@ -1187,9 +1231,11 @@
             "candidates_truncated",
             "declaration_definition_id",
             "declaration_scope",
+            "open_member",
             "reason",
             "reference_context",
             "source_definition_id",
+            "source_module",
             "source_scope",
             "status",
             "targets"
@@ -1251,7 +1297,7 @@
         },
         {
           "type": "ValueData",
-          "members": ["alias", "alias_gap", "alias_operands", "annotation", "constant", "declared", "literal_type", "module", "name", "parent", "source_binding_unique", "symbol_category"]
+          "members": ["alias", "alias_gap", "alias_operands", "annotation", "annotation_shape", "constant", "declared", "literal_type", "module", "name", "parent", "source_binding_unique", "symbol_category"]
         }
       ]
     },
@@ -1439,7 +1485,7 @@
       "uses": [
         {
           "type": "GapData",
-          "members": ["at", "effect", "runtime_hazard", "runtime_site", "runtime_site_kind", "source_module", "message", "trojan_horse", "window_inventory_incomplete"]
+          "members": ["at", "effect", "dispatch", "runtime_hazard", "runtime_site", "runtime_site_kind", "source_module", "message", "trojan_horse", "window_inventory_incomplete"]
         }
       ]
     },
@@ -1520,7 +1566,37 @@
       "kind": "record",
       "name": "AnalysisCapabilities",
       "binding": "native.archkeel_facts.profile_traits:AnalysisCapabilities",
-      "projection": ["Language", "Layout", "PairGapDrop", "TargetMarks"]
+      "methods": [
+        {"name": "module_for_path"},
+        {"name": "language_name"},
+        {"name": "same_profile"},
+        {"name": "library"},
+        {"name": "signature_gap"},
+        {"name": "member_gap"},
+        {"name": "symbol_gap"},
+        {"name": "read_gap"},
+        {"name": "site_gap"}
+      ],
+      "fields": [
+        {"name": "layout", "type": "Layout"},
+        {"name": "cycle_scope", "type": "bool"},
+        {"name": "namespaces", "type": "bool"},
+        {"name": "symbol_facts", "type": "bool"},
+        {"name": "public_symbols", "type": "bool"},
+        {"name": "signatures_need_public_types", "type": "bool"},
+        {"name": "symbol_sites", "type": "bool"},
+        {"name": "live_call_facts", "type": "bool"},
+        {"name": "written_sites_required", "type": "bool"},
+        {"name": "several_builtin_forms", "type": "bool"},
+        {"name": "construct_defaults", "type": "bool"},
+        {"name": "namespace_uses", "type": "bool"},
+        {"name": "import_call_names_namespace", "type": "bool"},
+        {"name": "signature_call_candidates", "type": "bool"},
+        {"name": "explicit_item_route_end", "type": "bool"},
+        {"name": "pair_gap_drop", "type": "PairGapDrop"},
+        {"name": "target_marks", "type": "TargetMarks"},
+        {"name": "static_facade_reexports", "type": "bool"}
+      ]
     },
     {
       "kind": "record",
@@ -2100,6 +2176,10 @@
           }
         },
         {
+          "name": "open_member",
+          "type": {"optional": "text"}
+        },
+        {
           "name": "open_name",
           "type": {"optional": "text"}
         }
@@ -2455,6 +2535,9 @@
       "name": "Capabilities",
       "binding": "native.archkeel_facts.envelope:Capabilities",
       "methods": [
+        {
+          "name": "writes_import_symbols"
+        },
         {
           "name": "of"
         }
@@ -3495,6 +3578,9 @@
       "binding": "native.archkeel_facts.envelope:Facts",
       "methods": [
         {
+          "name": "own_adapter"
+        },
+        {
           "name": "analysis_capabilities"
         }
       ],
@@ -3941,6 +4027,12 @@
           "type": "PackageName"
         },
         {
+          "name": "publication",
+          "type": {
+            "optional": "Publication"
+          }
+        },
+        {
           "name": "all_exports",
           "type": {
             "list": "text"
@@ -3956,6 +4048,12 @@
         },
         {
           "name": "stable_bindings",
+          "type": {
+            "list": "text"
+          }
+        },
+        {
+          "name": "unrecorded_functions",
           "type": {
             "list": "text"
           }
@@ -4440,6 +4538,10 @@
           }
         },
         {
+          "name": "named_type_import",
+          "type": "bool"
+        },
+        {
           "name": "fixed_runtime_load",
           "type": "bool"
         },
@@ -4700,7 +4802,7 @@
       "kind": "record",
       "name": "IndirectCall",
       "binding": "native.archkeel_facts.indirect_calls:IndirectCall",
-      "projection": ["CompilerOperation", "IndirectKind", "IndirectSite", "RuntimeSite"]
+      "projection": ["CompilerOperation", "IndirectKind", "IndirectSite", "RuntimeSite", "RuntimeSiteKind"]
     },
     {
       "kind": "record",
@@ -4886,9 +4988,27 @@
           "name": "of"
         },
         {
-          "name": "family"
+          "name": "library"
         }
       ]
+    },
+    {
+      "kind": "opaque",
+      "name": "Library",
+      "binding": "native.archkeel_facts.language:Library",
+      "methods": [{"name": "standard"}, {"name": "registry"}, {"name": "ecosystem"}]
+    },
+    {
+      "kind": "opaque",
+      "name": "NameUse",
+      "binding": "native.archkeel_facts.language:NameUse",
+      "methods": [{"name": "new"}]
+    },
+    {
+      "kind": "opaque",
+      "name": "UnnamedEcosystem",
+      "binding": "native.archkeel_facts.language:UnnamedEcosystem",
+      "methods": [{"name": "new"}]
     },
     {
       "kind": "enumeration",
@@ -4896,6 +5016,7 @@
       "binding": "native.archkeel_facts.language:Language",
       "values": ["Python", "Dart", "TypeScript", "Rust", "Java", "Kotlin"],
       "methods": [
+        {"name": "parse"},
         {
           "name": "all"
         },
@@ -5224,7 +5345,13 @@
       "kind": "record",
       "name": "PageWrite",
       "binding": "native.archkeel_facts.page_load:PageWrite",
-      "projection": ["RuntimeSite"]
+      "projection": ["RuntimeSite", "RuntimeSiteKind"]
+    },
+    {
+      "kind": "enumeration",
+      "name": "Publication",
+      "binding": "native.archkeel_facts.envelope:Publication",
+      "values": ["PublicItems", "PackageExports", "ModuleExports", "ImportsOnly"]
     },
     {
       "kind": "enumeration",
@@ -5470,6 +5597,9 @@
           "name": "callable_mut"
         },
         {
+          "name": "class_mut"
+        },
+        {
           "name": "gap_site_mut"
         },
         {
@@ -5615,6 +5745,10 @@
         {
           "name": "expression",
           "type": "text"
+        },
+        {
+          "name": "open_member",
+          "type": {"optional": "text"}
         },
         {
           "name": "local_source_binding",
@@ -5819,10 +5953,7 @@
           "name": "python"
         },
         {
-          "name": "java"
-        },
-        {
-          "name": "kotlin"
+          "name": "syntax"
         },
         {
           "name": "dart"
@@ -5867,6 +5998,7 @@
       "kind": "enumeration",
       "name": "Resolver",
       "binding": "native.archkeel_facts.request:Resolver",
+      "methods": [{"name": "language"}, {"name": "syntax"}],
       "values": [
         {
           "name": "TypeScript",
@@ -5905,24 +6037,21 @@
           ]
         },
         {
-          "name": "Java",
+          "name": "Syntax",
           "fields": [
             {
               "name": "value",
-              "type": "JavaSettings"
-            }
-          ]
-        },
-        {
-          "name": "Kotlin",
-          "fields": [
-            {
-              "name": "value",
-              "type": "KotlinSettings"
+              "type": "SyntaxResolver"
             }
           ]
         }
       ]
+    },
+    {
+      "kind": "record",
+      "name": "SyntaxResolver",
+      "binding": "native.archkeel_facts.request:SyntaxResolver",
+      "fields": [{"name": "code_index", "type": "bool"}]
     },
     {
       "kind": "record",
@@ -5963,7 +6092,14 @@
       "kind": "record",
       "name": "Runtime",
       "binding": "native.archkeel_facts.envelope:Runtime",
-      "projection": ["RequirementState", "TargetSource"],
+      "fields": [
+        {"name": "name", "type": "text"},
+        {"name": "required", "type": {"optional": "text"}},
+        {"name": "requirement_state", "type": "RequirementState"},
+        {"name": "version", "type": "text"},
+        {"name": "target_source", "type": {"optional": "TargetSource"}},
+        {"name": "target_description", "type": {"optional": "text"}}
+      ],
       "methods": [
         {
           "name": "carries_scope_proof"
@@ -5994,6 +6130,11 @@
       "kind": "enumeration",
       "name": "RuntimeWitness",
       "binding": "native.archkeel_facts.data:RuntimeWitness",
+      "methods": [
+        {
+          "name": "anchor"
+        }
+      ],
       "values": [
         {
           "name": "ExactOperation",
@@ -6521,6 +6662,9 @@
       "binding": "native.archkeel_facts.envelope:Source",
       "methods": [
         {
+          "name": "matches_labels"
+        },
+        {
           "name": "of"
         }
       ],
@@ -6977,6 +7121,9 @@
       "binding": "native.archkeel_facts.data:TrojanHorseForm",
       "values": ["Eval", "Exec", "Compile", "Unpickle", "Loader", "DunderImport", "ComputedKey"],
       "methods": [
+        {
+          "name": "is_loader"
+        },
         {
           "name": "word"
         }
@@ -7664,14 +7811,16 @@
       ]
     },
     {
-      "kind": "opaque",
+      "kind": "enumeration",
       "name": "Visibility",
-      "binding": "native.archkeel_facts.vocab:Visibility"
+      "binding": "native.archkeel_facts.vocab:Visibility",
+      "values": ["Private", "PublicName"]
     },
     {
       "kind": "record",
       "name": "VisibilityDetail",
       "binding": "native.archkeel_facts.nested:VisibilityDetail",
+      "methods": [{"name": "name_read"}],
       "projection": []
     },
     {

@@ -5,10 +5,10 @@
 
 from __future__ import annotations
 
-import argparse
 import asyncio
 import json
-from collections.abc import Callable, Mapping
+import sys
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import ExitStack
 from functools import partial
 from pathlib import Path
@@ -27,7 +27,7 @@ from ..snapshot.store import open_snapshot
 from ..stories.library import list_stories, read_story, save_story
 from ..stories.library import story_template as template
 from .contract import contract_handlers
-from .diagnostics import missing_extra_recovery, session_diagnostics
+from .diagnostics import missing_transport, session_diagnostics
 from .limitations import limitations_tool
 from .session import (
     _live_session,
@@ -47,6 +47,10 @@ if TYPE_CHECKING:
     class _NamedTool(Protocol):
         @property
         def name(self) -> str: ...
+
+    class _ToolCall(Protocol):
+        @property
+        def message(self) -> _NamedTool: ...
 
     Request = TypeVar("Request", bound=_NamedTool)
 
@@ -359,74 +363,65 @@ def _story_tools(server: FastMCP, source: Path | _Session, root: Path) -> None:
         server.tool(story_save)
 
 
-def main() -> None:
+def _refuse(message: str) -> int:
+    """Report on standard error: standard output belongs to the MCP protocol."""
+    print(message, file=sys.stderr)
+    return 2
+
+
+def main(
+    root: Path,
+    *,
+    config: str | None = None,
+    system: bool = False,
+    code: bool = False,
+    discovery: bool = False,
+    target: bool = False,
+    snapshot: Path | None = None,
+    dependency_root: Path | None = None,
+    compare_root: Path | None = None,
+) -> int:
     """Bind a trusted snapshot or live verification recipe before the client connects."""
-    parser = argparse.ArgumentParser(description=__doc__)
-    source = parser.add_mutually_exclusive_group(required=False)
-    source.add_argument("--snapshot", type=Path)
-    source.add_argument("--target", action="store_true")
-    source.add_argument("--discovery", action="store_true")
-    source.add_argument("--code", action="store_true", help="Scan on demand for code queries only.")
-    parser.add_argument("--root", required=True, type=Path)
-    parser.add_argument("--config")
-    parser.add_argument("--system", action="store_true")
-    parser.add_argument("--dependency-root", type=Path)
-    parser.add_argument(
-        "--compare-root", type=Path, help="Bind a second live repository as graph baseline."
-    )
-    session = parser.parse_args()
-    if (session.compare_root or session.dependency_root) and (
-        session.target or session.snapshot is not None
-    ):
-        parser.error("--compare-root and --dependency-root require a live source session")
-    peer = session.compare_root.resolve(strict=True) if session.compare_root else None
-    dependency = session.dependency_root.resolve(strict=True) if session.dependency_root else None
-    if session.target and (session.config is not None or session.system):
-        parser.error("--target reads the contract tree; omit --config and --system")
-    if session.discovery and session.system:
-        parser.error("--discovery and --system select different modes")
-    if session.snapshot is not None and session.system:
-        parser.error("--snapshot reads a pinned file; omit --system")
     try:
         from fastmcp import FastMCP
-    except ModuleNotFoundError as error:
-        if error.name != "fastmcp":
-            raise
-        parser.exit(2, missing_extra_recovery() + "\n")
-    root = session.root.resolve(strict=True)
+    except ImportError as error:
+        return _refuse(missing_transport(error))
+    peer = compare_root.resolve(strict=True) if compare_root else None
+    dependency = dependency_root.resolve(strict=True) if dependency_root else None
+    root = root.resolve(strict=True)
     with ExitStack() as lease:
         fingerprint: Callable[[], FingerprintResult] | None
         active: _Session | None
-        if session.code:
+        if code:
             active = fingerprint = None
-        elif session.target:
+        elif target:
             from ..publish.target_refusal import TargetRefused
 
             try:
                 active = _target_session(root, lease)
             except TargetRefused as error:
-                parser.exit(2, json.dumps({"issues": error.issues}) + "\n")
+                return _refuse(json.dumps({"issues": error.issues}))
             fingerprint = None
-        elif session.snapshot is not None:
-            path = session.snapshot.resolve(strict=True)
-            active, fingerprint = _pinned_session(path, root, session.config)
+        elif snapshot is not None:
+            path = snapshot.resolve(strict=True)
+            active, fingerprint = _pinned_session(path, root, config)
         else:
             from ...exchange.core_json import CoreError
 
             try:
                 active, root, fingerprint = _live_session(
                     root,
-                    session.config,
-                    session.system,
+                    config,
+                    system,
                     lease,
-                    discovery=session.discovery,
+                    discovery=discovery,
                     background=True,
                 )
             except (CoreError, OSError, ValueError) as error:
-                parser.exit(2, json.dumps({"error": str(error)}) + "\n")
-        if active is not None and (session.target or session.snapshot is not None):
+                return _refuse(json.dumps({"error": str(error)}))
+        if active is not None and (target or snapshot is not None):
             path = active.current().path
-            if session.snapshot is not None:
+            if snapshot is not None:
                 lease.enter_context(open_snapshot(path))
             query(path, root, "overview", {"limit": 1})
         from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
@@ -442,7 +437,8 @@ def main() -> None:
 
         async def session_info(expected_root: str = "") -> Row:
             """Check the worktree and capabilities. Wait for scan_state=ready for snapshot tools."""
-            names = [tool.name for tool in await server.list_tools()]
+            tools: Sequence[_NamedTool] = await server.list_tools()
+            names = [tool.name for tool in tools]
             return await asyncio.to_thread(
                 session_diagnostics,
                 active,
@@ -451,7 +447,7 @@ def main() -> None:
                 registered_tools=names,
                 expected_root=expected_root,
                 core_binary_path=binary,
-                system=session.system,
+                system=system,
                 code_index=index_state() if index_state is not None else None,
             )
 
@@ -467,15 +463,18 @@ def main() -> None:
                 params = ctx.session.client_params if ctx is not None else None
                 nonlocal connection
                 if connection is None and params is not None:
-                    client = " ".join(params.client_info.name.split())[:64] or "MCP client"
+                    peer: _NamedTool = params.client_info
+                    client = " ".join(peer.name.split())[:64] or "MCP client"
                     connection = lease.enter_context(Connection(root, client).lease())
                 return await call_next(context)
 
             async def on_call_tool(
                 self, context: MiddlewareContext[Request], call_next: CallNext[Request, Result]
             ) -> Result:
-                if active is not None and context.message.name != session_info.__name__:
-                    if reason := await asyncio.to_thread(blocked, active, context.message.name):
+                call: _ToolCall = context
+                tool = call.message.name
+                if active is not None and tool != session_info.__name__:
+                    if reason := await asyncio.to_thread(blocked, active, tool):
                         from fastmcp.exceptions import ToolError
 
                         raise ToolError(reason)
@@ -483,14 +482,12 @@ def main() -> None:
 
         server.add_middleware(SessionMiddleware())
         binary = active.binary if active is not None else locate_core()
-        if binary is not None and not session.target and session.snapshot is None:
-            project = ProjectRoot.of(root, session.config)
-            code = open_code_tools(
-                project, binary, session.system, dependency, lease, compare_root=peer
-            )
-            for operation in code.operations():
+        if binary is not None and not target and snapshot is None:
+            project = ProjectRoot.of(root, config)
+            tools = open_code_tools(project, binary, system, dependency, lease, compare_root=peer)
+            for operation in tools.operations():
                 server.tool(operation)
-            index_state = code.index_state
+            index_state = tools.index_state
         if active is not None:
             _query_tools(server, active, root)
             _verdict_tools(server, active, root, fingerprint)
@@ -498,3 +495,4 @@ def main() -> None:
             _contract_tools(server, root, mode=active.mode, active=active, on_applied=record)
         server.tool(session_info)
         server.run(transport="stdio", show_banner=False)
+    return 0

@@ -14,7 +14,7 @@ fn fact_parts_require_unique_import_and_matching_evidence() {
         &reply,
         Settings::new(
             "shop".to_owned(),
-            facts.profile.as_str().to_owned(),
+            Some(facts.analysis_capabilities()),
             Vec::new(),
         ),
         &Needs::default(),
@@ -152,7 +152,7 @@ fn mixed_component_aggregate_keeps_proven_fact_parts() {
             reply,
             Settings::new(
                 namespace.to_owned(),
-                reply.reply().facts.profile.as_str().to_owned(),
+                Some(reply.reply().facts.analysis_capabilities()),
                 Vec::new(),
             ),
             &Needs::default(),

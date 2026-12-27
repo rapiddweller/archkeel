@@ -17,8 +17,22 @@ Every false-PASS fix PR updates its row in this file in the same PR.
 | Navigation links a call to the written method also if the program replaces the method or the class at run time. Examples: `__getattribute__`, `self.run = other`, `setattr`, `Box.run = other`, `run = print` in the class body, `self.__class__ = other`, and a `__new__` that returns another class. | [AD-4407](architecture/decisions/ad-4407-evaluate-resolvers-for-code-navigation.md) | Python collector |
 | A hard kill leaves Pyrefly's private staging directory (mode `0700` on Unix), and a helper outside the kill can run until it exits. | [AD-4407](architecture/decisions/ad-4407-evaluate-resolvers-for-code-navigation.md) | Python collector |
 | Python project detection does not run `setup.py`. A package folder that only `setup.py` names, such as `package_dir={"": "lib"}`, is not selected. Set `roots = ["lib"]` in `archkeel.toml`, or declare the folder in `pyproject.toml` or `setup.cfg`. | [AD-293](architecture/decisions/ad-293-python-detection-checks-src-before-the-repository-root.md) | Python collector #3148 |
+| **Open wrong PASS.** TypeScript: `complete_requires` does not check who reads the members of an `opaque` type, a record with `projection` or a type that only a granted signature names, or who calls a planned method. The collector records no member read. A forbidden read gives PASS. A `required` grant whose only use goes through a re-export gives a wrong FAIL. Only a grant with `uses` gives UNKNOWN. | [#3220](https://github.com/rapiddweller/archkeel/issues/3220), `tests/test_cli_unread_members.py::test_a_typescript_read_of_an_opaque_type_is_no_pass` (strict xfail), [AD-4555](architecture/decisions/ad-4555-hold-member-checks-without-a-symbol-table.md) | TypeScript collector |
+| **Open wrong PASS.** Python: `complete_requires` does not check a write to a field of an `opaque` type (`vault.code = 9`, `vault.code += 1`, `del vault.code`). The collector records no member for a write. | [#3225](https://github.com/rapiddweller/archkeel/issues/3225), `tests/test_cli_unread_members.py::test_a_write_to_an_opaque_field_is_no_pass` (strict xfail) | Python collector |
+| Python: the type report of Pyrefly does not list a name that is only in `__slots__`, or a member that code outside the class adds (`Vault.extra = 1`). A read of that name from a value without a known type gives PASS for `complete_requires`. The access stays in the audit. A value with a known class gives UNKNOWN. **Wrong PASS, also in earlier versions:** when that class has a base outside the project, for example `class Box(dict): __slots__ = ("secret",)`, the read of `box.secret` gives PASS ([#3248](https://github.com/rapiddweller/archkeel/issues/3248)). | [AD-4112](architecture/decisions/ad-4112-static-component-contract.md) | Python collector |
+| Python: The call report of Pyrefly (`call_graphs`) does not name the calling class for `super()` in a class method or in `__new__`, and for a field that is read through `super()`. A read of a restricted member there gives UNKNOWN for `complete_requires`, also when a grant allows it. Measured for class methods and `__new__` on 27 December 2026 in httpx, click, flask and the ArchKeel Shell: 3 of 96 `super()` accesses are in such a method, and none of the 3 names a member of the project. | [AD-4112](architecture/decisions/ad-4112-static-component-contract.md) | Python collector |
+| Python, decided limit: the written type wins (the owner, 27 December 2026). After an assignment that breaks it (`s: Session`, then `s = Hidden()`), a member read uses `Session`, so `complete_requires` can give PASS for a forbidden member of `Hidden`. Pyrefly reports a type error at the assignment. ArchKeel does not follow assignments. After `s = other`, where `other` has no type, the written type is valid too: the grant of `Session` gives PASS or FAIL. | `tests/test_cli_python_property_access.py::test_written_type_without_a_grant_never_passes` (strict xfail), [AD-4112](architecture/decisions/ad-4112-static-component-contract.md) | Python collector |
+| Python: the scan reads a branch under a name `TYPE_CHECKING` or an attribute `.TYPE_CHECKING` as code that does not run, also when the name is a parameter or a local value. A member read or an open call in that branch has no site, so the rule can give PASS. | [AD-4112](architecture/decisions/ad-4112-static-component-contract.md) | Collector |
+| Python: a value that comes through a third component is not checked for `complete_requires` when its class is not known and no grant of the reader leads to a restricted member. | [AD-4555](architecture/decisions/ad-4555-hold-member-checks-without-a-symbol-table.md) | Eval |
+| Python: the call facts do not tell a call of a plain name (`callback()`) from a call of a member (`vault.open()`). In the default mode, a call of a parameter holds `complete_requires` with UNKNOWN, when a grant of the component leads to a restricted member. A type does not remove this hold: review the call by hand. | `tests/test_cli_unread_members.py::test_a_call_holds_the_rule_only_without_a_known_target`, [AD-4555](architecture/decisions/ad-4555-hold-member-checks-without-a-symbol-table.md) | Python collector |
+| Python: a function used as a value (`return clock`) gives UNKNOWN for `complete_requires` when a submodule has the same full name. An import of the submodule replaces the name in the package, so the value can be the module. A call (`clock()`) has the function as its target, because nobody can call a module. | [AD-4555](architecture/decisions/ad-4555-hold-member-checks-without-a-symbol-table.md) | Model |
 | TypeScript: Git ignores `node_modules`, so a package that is added, changed or removed there does not change the store key. A stored result can be stale, also a PASS. | [#3013](https://github.com/rapiddweller/archkeel/issues/3013) | TypeScript collector |
+| Rust: a use of a primitive type under a name that another module re-exports (`pub use std::primitive::u8 as Byte;`, then `super::Byte`) gives no use and no gap. A rule that forbids the other module gives PASS. | [#3128](https://github.com/rapiddweller/archkeel/issues/3128) | Rust collector |
+| Python: a script outside the scan roots can replace a member of a scanned module (`app.a.g = app.b.y`). `complete_requires` and `signature_conformity` can then give FAIL for a use or a definition that is not in the source text. | [#3164](https://github.com/rapiddweller/archkeel/issues/3164) | Eval |
+| Dart: two import forms that Dart itself rejects get a target and no gap: a relative URI that leaves `lib`, and an unknown library such as `dart:nonexistent`. Valid Dart code is not affected. | [#3214](https://github.com/rapiddweller/archkeel/issues/3214) | Dart collector |
+| Rust navigation without rust-analyzer: a call to a `#[cfg(test)]` function has no link when the call is in a `#[cfg(test)]` statement of a production function, or in a helper without an attribute in `tests/*.rs`. | [#3096](https://github.com/rapiddweller/archkeel/issues/3096) | Rust collector |
 | TypeScript: a link with `target="_blank"` and `rel="noopener opener"` or `rel="noreferrer opener"` gives UNKNOWN, although the new page has no opener. The collector reads only the token `opener`. This never gives a wrong PASS. | [#2984](https://github.com/rapiddweller/archkeel/pull/2984), [AD-4460](architecture/decisions/ad-4460-a-page-element-that-loads-another-document-holds-the-page.md) | TypeScript collector |
+| Kotlin: ArchKeel does not list some valid declarations at the top level of a file, and none of their members, because the grammar reads them as an expression. It reports a gap with file and line, and a search for the name shows the line. The first form is a type without a type parameter, constructor or supertype. It has two or more modifiers or annotations, and an unnamed companion object with a modifier and a body: `public sealed interface R { public companion object {} }` ([fwcd #342](https://github.com/fwcd/tree-sitter-kotlin/issues/342)). The second form is an extension property with an annotation, a modifier and no type, and its getter on the next line ([fwcd #343](https://github.com/fwcd/tree-sitter-kotlin/issues/343)). In arrow at commit `cf593392`, 18 definitions in two files are missing. A third form gives NO gap: a class whose last supertype has a delegate, with an unnamed companion object that has a modifier and a body, before a `class`, `object` or `interface` without a modifier. ArchKeel does not list the companion and the next declaration. After `by if (c) a else b`, it never lists an unnamed companion. None of 9,131 files in eleven public projects has the third form. | [AD-4450](architecture/decisions/ad-4450-collect-kotlin-syntax.md), `tests/test_cli_kotlin_definitions.py` | Kotlin collector |
 
 ## Outside the claim of a PASS
 
@@ -32,6 +46,8 @@ says what a PASS states. The forms below are outside that claim, so a rule can g
 | Rust: `for`, `?`, `From::from(e)`, `y.into()`, `y.try_into()`, `s.to_string()`, `s == t` on references, `make().m()` where `make` returns `impl Trait`, and `c::run(s)` where `run` is generic, run a trait implementation of a crate that the code does not name | A `forbidden_dependency` rule on that crate gives PASS. A written name such as `into` or `m` selects the trait method, not the implementation, so the code does not name the crate that runs. The compiler facts do not record these calls today. A later version can show them on request. Without compiler facts, `into`, `try_into` and `to_string` give UNKNOWN. | [#3059](https://github.com/rapiddweller/archkeel/issues/3059), [#1004](https://github.com/rapiddweller/archkeel/issues/1004) |
 | Python: a call through `getattr(value, "name")()`, a table or a call result has no written callee name | A `forbidden_dependency` rule on the module of the callee can give PASS. The call names no item, so there is no name to hold. | [AD-4522](architecture/decisions/ad-4522-hold-python-module-dependencies-for-open-call-names.md) |
 | Python: a decorator or a later assignment replaces a function, or a stub declares another place | Pyrefly names the static declaration, not the function that runs. A target outside the project decides the call. | [AD-4522](architecture/decisions/ad-4522-hold-python-module-dependencies-for-open-call-names.md) |
+| Python: code replaces a member at run time, for example `Session.run = other`, `setattr(s, "run", other)`, `m[0] = other`, `m.update(...)` or `patch.object`, or it hands the object to unknown code | `complete_requires` checks the member of the class that Pyrefly names. A granted member stays PASS and a member without a grant stays FAIL. When the code replaces the class of an object (`local.__class__ = Session`, or `Local.__new__` returns a `Session`), the check still uses `Local`. A read of a member of `Session` without a grant then gives PASS. | [AD-4522](architecture/decisions/ad-4522-hold-python-module-dependencies-for-open-call-names.md) |
+| Rust: a value whose `Drop` runs in another module, for example `let _ = c::guard();` | A rule on the module with the `Drop` gives PASS. The source text has no call. | [#3063](https://github.com/rapiddweller/archkeel/issues/3063), [AD-4107](architecture/decisions/ad-4107-govern-structural-boundaries.md#amendment-what-a-pass-states) |
 | Python: code writes a property to a class attribute later, for example `K.value = property(hook)`, and then reads `K().value` | The read runs `hook` without a written call. For a plain name and for some dunder names, for example `__doc__`, the collector reports no gap, so a rule can give PASS. Other dunder names, for example `__cause__`, give an open window. A loader that is written in `hook` gives a finding or an open window. | [#2094](https://github.com/rapiddweller/archkeel/issues/2094) |
 
 ## Supported projects on main
@@ -42,7 +58,6 @@ What each language decides on main. The README quotes this block, and `tests/tes
 ArchKeel collects source evidence for Rust, TypeScript, Python and Dart.
 Rule coverage depends on the language and the available evidence.
 Python and Dart support import and interface boundary checks.
-Python also checks direct function calls for `call_owner`.
 Dart checks cycles when the package map is complete.
 Unsupported or unproved cases remain UNKNOWN.
 Python and Dart can check named imports against a declared `interface_boundary`.
@@ -111,7 +126,6 @@ the last two were fixed after it and are checked on main at `157dc8851`:
   `tests/test_collector_false_pass_ts_lookup.py`; a value that is only tested keeps its PASS.
 
 Main supports Rust and TypeScript projects, and the import rules of Python (AD-450) and Dart (AD-468) projects.
-The linked Python collector also proves direct function calls for `call_owner` (AD-1002).
 An open import route keeps call identity unproved. An unrelated open call does not hide a proven violation.
 A dynamic import, an import-system change and the other gaps of AD-450 can hold rules that read them.
 A contract can declare the reach of an `eval`, `exec`, `compile`, unpickler, loader or `__import__`
@@ -205,7 +219,8 @@ observations. The code index sees only Git inputs and the compiler libraries.
 
 The Rust core is the only decision path (AD-432). There is no Python fallback.
 Saved results do not carry host verification; dependency scope proofs replay as UNKNOWN with `dependency_scope_runtime_unverified`.
-Windows ARM64, musllinux aarch64, Linux ppc64le/s390x/armv7 and BSD have no shipped binary.
+MCP is not available with a Python for Intel on macOS: `cryptography` 49 and newer have no wheel for it, and 48.0.1 has known vulnerabilities. The CLI and Studio work.
+Windows x86_64 and ARM64, musllinux aarch64, Linux ppc64le/s390x/armv7 and BSD have no shipped binary.
 The colocated digest detects file changes. It does not protect against an attacker with install-write access.
 Sections about the Python engine and its `check` command describe release 4.0.1.
 See the [CLI reference](reference.md) for current commands and baselines.
@@ -216,11 +231,11 @@ See the [CLI reference](reference.md) for current commands and baselines.
   when no other supported area is found. Multiple standalone scripts need an explicit scan or
   a supported [Python project layout](onboarding.md).
 - No release carries the core binary. A platform wheel of `main` carries it (`make native-wheel`),
-  and a build without the core refuses. Install the prebuilt wheel with `uv tool install --no-build-package archkeel --find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build 'archkeel[mcp]>=5.0.0.dev0'`.
+  and a build without the core refuses. Install the prebuilt wheel with `uv tool install --no-build-package archkeel --find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build 'archkeel>=5.0.0.dev0'`.
   In a source checkout of ArchKeel, run `make core` instead.
-- The core decides on Windows since AD-442, and the installed Windows wheel must equal the core of
-  the checkout. A release from `main` is open (AD-476): it publishes the sdist and the six platform
-  wheels that Full builds and runs. The Windows wheel writes no report file (see `report --output`).
+- A release from `main` is open (AD-476): it publishes the sdist and the five platform wheels that
+  Full builds and runs. 5.0 has no Windows wheel, and a build on Windows refuses. Use WSL or
+  `archkeel==4.0.1`.
 - `init`, `contract_draft` in MCP and **Draft a contract** in Studio write a root and one component
   for each crate, package or measured folder. Each decision is a `TODO`. Nothing is authorized.
   A folder is a proposal: it does not prove a responsibility.
@@ -407,22 +422,8 @@ receipts keep their rows and aggregate verdict UNKNOWN. Only Python initializers
 with no AST statements may be unowned without breaking this proof; docstrings and
 imports are statements. An empty violation list is insufficient.
 
-Python `call_owner` supports stable plain top-level functions, plain parameter
-annotations, one typed parameter copied to a stable `self` field, proven default
-construction, and uniquely inherited method origins for an otherwise admitted
-receiver. Inheriting a default constructor alone remains UNKNOWN. Its native witnesses are
-limited to import-bound `random.random`, `random.Random` methods,
-`datetime.datetime.now`, and `secrets.token_hex`. Other external targets,
-constructors, dynamic attributes, custom allocation, descriptors, ambiguous
-inheritance, decorated functions/methods, and mutated or revoked bindings remain
-UNKNOWN. Dynamic `setattr` or `delattr` with an unresolved member name revokes
-native identities under the affected provider. It proves the declared static
-boundary, not runtime conformance. See
-[AD-252](architecture/decisions/ad-252-bounded-call-identity.md).
-This rule requires a source/contract/inventory/call-bound receipt for its exact
-claim and observation version; legacy saved observations cannot certify it.
-Re-observe pre-release artifacts with inventory-only proofs. These consistency
-bindings do not authenticate artifacts. Other language profiles do not support it.
+ArchKeel 5.0 removed the `call_owner` rule. Use `requires` and `public` to restrict written dependencies
+across components.
 
 `bounded_numeric_operand` is Python syntax evidence for `%` and `%=` only. It
 selects written Name/Attribute terminal identifiers and proves bounded exact
@@ -512,6 +513,10 @@ approves it. With `indirect: true`, the same holds for a module on the chain.
 
 What a reader must not conclude: PASS of the rule alone does not exclude a computed import. Read `WINDOWS-ACCEPTED` also.
 
+Python reports too many places in two cases (#723, #2142). A list of targets in the code counts only in the
+[supported loader forms](architecture/python-dynamic-dependencies.md). An attribute with the name of a loader module,
+for example `self.xml`, can count as a loader. Both cases give UNKNOWN until the contract approves the place, never PASS.
+
 ## A type binding is not checked against signatures
 
 Known limit (#2679, part of #2632), for Python and Rust. TypeScript compares the proven definition of a type that
@@ -540,6 +545,9 @@ The comparison for Python and Rust reads the written text. Two more limits follo
   - Rust: `use crate::other::Result;`, a declared `result<integer, bool>` and a written `Result<i64, bool>`;
   - Python: `class list: ...`, a declared `list<integer>` and a written `list[int]`.
   Examples of the wrong FAIL: `type String = i64;` in Rust and `str = int` in Python.
+
+A type that is declared through an alias gives UNKNOWN in `signature_conformity`. The model does not follow a
+`TypeAlias` chain (#2986).
 
 What a reader must not conclude: a resolved `binding` is documentation, not evidence. No rule proves
 that the Python or Rust signatures use the bound type.
@@ -619,7 +627,8 @@ standing scan disclaimers retain their separate meanings.
 - Dart: a ban on a name directly below an imported library (`dart.io.x`) is UNKNOWN, because the evidence does not
   mark that the import names the whole library (#3088).
 - A Rust target must use the name of the library. A ban on the Cargo package name or on a renamed
-  dependency matches no import and gives PASS (#3060).
+  dependency matches no import and gives PASS. The same is true for a Python rule that names the
+  distribution (`foo-bar`) and not the import (`foo_bar`). #3060 stays open: such a rule must say so.
 - TypeScript: a call of Node's `getBuiltinModule` under another name, or with a computed module name, gives no import and
   no gap (#3088).
 - A misspelled whole name (`tokoi`) gives PASS in a `forbidden_dependency` with `import_namespace`: no
@@ -637,6 +646,10 @@ standing scan disclaimers retain their separate meanings.
 - Facade name budgets need provable exports and uses. Dynamic `__all__` mutation,
   bare module imports and unenumerated stars cannot prove counts.
 - Package roll-up cycles need not be module cycles. Read their backing SCC evidence.
+- A cycle finding does not say that an import is inside a function (#777). A Rust module and its private child
+  module count as two units, so a use in both directions is a cycle (#1013).
+- TypeScript: a rule on a Node module, for example `fs`, gives UNKNOWN in place of PASS. `fs`, `node:fs` and
+  `fs/promises` have no common identity (#3087). A use of the module still gives FAIL.
 - Physical folders, filters and renderer routes prove no ownership or conformance.
   Dense layouts may warn; the verdict does not change.
 - `archkeel view check` proves structure, not runtime order: an import or a call is not an
@@ -892,7 +905,7 @@ cycle. AD-806 (#1515, #1516): a module whose file holds a trait impl that runs c
 with an item other than an associated type, or a derive other than `Copy`) gets a pair gap from each
 module of its crate and of each dependent crate that reaches it over the edges and the pair gaps. This
 covers a value of a type of `b` that the caller gets from another module (a method call, `Display`,
-`Debug` through a format macro, `Drop`, `==`, `+`, `[]`, `*` through `Deref`, `for`, `?`, `into()`,
+`Debug` through a format macro, `==`, `+`, `[]`, `*` through `Deref`, `for`, `?`, `into()`,
 `impl Trait`, `dyn`, a field, an alias with `Default`, a closure), a trait of `b` reached through a
 generic bound, a supertrait, a `dyn` supertrait or a re-export, and a foreign trait that a glob brings
 in. A generic or `dyn` callee that runs an impl which its caller hands in gets no gap: the dependency

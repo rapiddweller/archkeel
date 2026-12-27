@@ -198,7 +198,7 @@ def _assert_clean(
     assert f"Version: {version}\n" in hub.body
     assert f"Run: https://github.com/{REPO}/actions/runs/42\n" in hub.body
     assert all(f"- {name}\n" in hub.body for name in _build_of(hub, number))
-    for pin in (f"'archkeel[mcp]=={version}'", "'archkeel[mcp]>=5.0.0.dev0'"):
+    for pin in (f"'archkeel=={version}'", "'archkeel>=5.0.0.dev0'"):
         uv = f"uv tool install --no-build-package archkeel --find-links {build.LINKS} {pin}\n"
         pip = f"pip install --only-binary=archkeel --find-links {build.LINKS} {pin}\n"
         assert uv in hub.body and pip in hub.body

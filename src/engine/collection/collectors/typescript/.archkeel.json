@@ -84,8 +84,7 @@
         "class-members",
         "module-path",
         "value-type",
-        "signature-source",
-        "gap-scope"
+        "signature-source"
       ],
       "types": [
         "CommonData",
@@ -103,6 +102,9 @@
         "RustRequest"
       ],
       "uses": [
+        {"type": "GapData", "members": ["effect", "message", "no_name_route", "runtime_hazard", "runtime_site", "runtime_site_kind", "trojan_horse", "window_inventory_incomplete"]},
+        {"type": "Publication", "members": ["ImportsOnly"]},
+        {"type": "RuntimeSiteKind", "members": ["DynamicImport", "TypescriptRuntime", "TypescriptOutsideScript"]},
         {
           "type": "Limitation",
           "members": ["producer_version", "cause", "reason", "code", "file", "line", "column", "evidence_ids"]

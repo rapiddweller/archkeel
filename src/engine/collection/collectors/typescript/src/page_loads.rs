@@ -221,6 +221,7 @@ impl Write {
         let [tag, start, end] = self.position;
         PageWrite {
             id: outside_script_id(identity, &format!("{tag}:{start}:{end}")),
+            window_kind: Some(archkeel_facts::data::RuntimeSiteKind::TypescriptOutsideScript),
             line: self.line,
             site: self
                 .operation

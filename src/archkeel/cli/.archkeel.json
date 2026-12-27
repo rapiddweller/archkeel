@@ -37,19 +37,14 @@
         "project.python_requirement",
         "project.resolve_root",
         "scan.exchange_scan",
-        "scan.use_discovery"
+        "scan.discovery_reason"
       ],
       "types": [
         "CoreBinaryNotFound",
-        "CoreError",
-        "CoreFrame",
         "CoreRefused",
         "EditTooLarge",
-        "Gap",
-        "ProjectRoot",
         "RequestMismatch",
-        "ScanOptions",
-        "Topology"
+        "ScanOptions"
       ],
       "uses": [
         {
@@ -72,7 +67,17 @@
           ]
         },
         {"type": "RootMode", "members": ["CONFIG", "CURRENT", "EXPLICIT", "WORK_TREE"]},
-        {"type": "Status", "members": ["PASS"]}
+        {"type": "Status", "members": ["PASS", "word"]},
+        {"type": "Component", "members": ["exact_modules", "forbidden_responsibilities", "id", "layer", "name", "parent", "planned", "planned_public", "public", "responsibilities"]},
+        {"type": "CoreError", "members": ["gap"]},
+        {"type": "CoreFrame", "members": ["document", "engine", "gaps", "locations", "measures", "measures_state", "status", "topology", "code_digest"]},
+        {"type": "EditResult", "members": ["as_json", "exit_code"]},
+        {"type": "Gap", "members": ["kind", "part", "reason", "subject"]},
+        {"type": "LayerOrder", "members": ["layers", "rule"]},
+        {"type": "ProjectRoot", "members": ["as_json", "config", "mode", "of", "path", "scanned_header", "top"]},
+        {"type": "Require", "members": ["imports", "rationale", "source", "target", "through"]},
+        {"type": "Topology", "members": ["complete", "components", "edges", "gaps", "layers", "modules", "requires", "total", "truncated"]},
+        {"type": "ViolationDetail", "members": ["evidence", "published", "source"]}
       ],
       "constants": ["AUTHORIZATION", "CONTRACT_FILE", "INITIAL_REVISION", "MAX_EDIT_BYTES", "OUTCOME_TABLE"]
     },
@@ -95,7 +100,10 @@
         "draft.valid_id",
         "draft.write_draft"
       ],
-      "types": ["Draft", "NothingToDraft"]
+      "types": ["NothingToDraft"],
+      "uses": [
+        {"type": "Draft", "members": ["as_json", "left_out"]}
+      ]
     },
     {
       "component": "shell",
@@ -108,6 +116,9 @@
         "studio-server.open_server",
         "studio-server.record",
         "studio-server.stop_running"
+      ],
+      "uses": [
+        {"type": "StudioServer", "members": ["answer_callers", "publish", "snapshot", "start", "unavailable"]}
       ]
     },
     {
@@ -115,9 +126,16 @@
       "rationale": "Prepare the requested snapshot with the shared publisher; architect approved shell components, December 2026.",
       "decided_by": "agent",
       "through": ["prepare.check_store_identity", "prepare.prepare_live", "prepare.prepare_target"],
-      "types": ["TargetRefused"],
-      "uses": [{"type": "CurrentStore", "members": ["identity", "changed_inputs"]},
-        {"type": "ChangedInputs", "members": ["first_path", "count"]}]
+      "uses": [{"type": "CurrentStore", "members": ["changed_inputs", "checked_at", "identity"]},
+        {"type": "ChangedInputs", "members": ["first_path", "count"]},
+        {"type": "TargetRefused", "members": ["issues"]}
+      ]
+    },
+    {
+      "component": "shell-mcp",
+      "rationale": "Start the MCP server for `archkeel mcp`.",
+      "decided_by": "agent",
+      "through": ["command.main"]
     },
     {
       "component": "shell-query",

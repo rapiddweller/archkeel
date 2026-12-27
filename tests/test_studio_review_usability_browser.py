@@ -18,7 +18,7 @@ from test_explorer_review_query import node, scan_repo
 from test_studio_review_comparison_browser import write_review_repo
 
 from archkeel.exchange.native_scan import SCAN_PROTOCOL
-from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.http.server import StudioServer
 from archkeel.explorer.publish.current_store import publish_rust_store
 from archkeel.explorer.records.locations import location_reference
 
@@ -31,7 +31,7 @@ def test_studio_io_boundary_packages_neighbors_and_component_inspector(
     root = tmp_path / "repo_io"
     write_review_repo(root)
     snap, fp = scan_repo(root, tmp_path / "cache", release_core, monkeypatch)
-    server = _ExplorerServer(snap, root, 0, fingerprint=fp, core=lambda: release_core)
+    server = StudioServer(snap, root, 0, fingerprint=fp, core=lambda: release_core)
     with (
         server,
         ThreadPoolExecutor() as pool,
@@ -274,7 +274,7 @@ def test_studio_partial_call_list_and_target_missing_verification_disclosure(
         },
         cache=tmp_path / "target_cache",
     )
-    t_server = _ExplorerServer(t_snap, target_root, 0)
+    t_server = StudioServer(t_snap, target_root, 0)
     with (
         t_server,
         ThreadPoolExecutor() as pool,

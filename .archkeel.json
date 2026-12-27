@@ -167,6 +167,7 @@
         "native.archkeel_eval",
         "native.archkeel_facts",
         "native.archkeel_model",
+        "native.archkeel_python_collector",
         "native.archkeel_report",
         "native.archkeel_rust_collector",
         "native.archkeel_typescript_collector",
@@ -264,7 +265,7 @@
       "rationale": "Only native-kotlin loads the pinned Kotlin grammar (AD-4450).",
       "provenance": ["docs/architecture/decisions/ad-4450-collect-kotlin-syntax.md"],
       "decided_by": "agent",
-      "dependency": "tree_sitter_kotlin_ng",
+      "dependency": "tree_sitter_kotlin_codanna",
       "allowed_sources": ["native.archkeel_kotlin_collector"]
     },
     {
@@ -455,7 +456,7 @@
       "decided_by": "agent",
       "dependency": "scip",
       "ecosystem": "cargo",
-      "allowed_sources": ["native.archkeel_python_collector.survey.pyrefly.scip"]
+      "exact_sources": ["native.archkeel_python_collector.survey.pyrefly.scip"]
     },
     {
       "kind": "external_dependency_scope",
@@ -465,7 +466,7 @@
       "decided_by": "agent",
       "dependency": "protobuf",
       "ecosystem": "cargo",
-      "allowed_sources": ["native.archkeel_python_collector.survey.pyrefly.scip"]
+      "exact_sources": ["native.archkeel_python_collector.survey.pyrefly.scip"]
     },
     {
       "kind": "forbidden_dependency",
@@ -616,6 +617,186 @@
     },
     {
       "kind": "forbidden_dependency",
+      "id": "NATIVE-NEUTRAL-MODEL-NO-LANGUAGE",
+      "rationale": "Model derives relations from measured capabilities. It must not select a language.",
+      "provenance": ["docs/architecture/decisions/ad-668-a-neutral-crate-names-no-language.md", "docs/architecture/decisions/ad-924-the-native-profile-rules-check-source-names.md"],
+      "decided_by": "architect",
+      "source": "native.archkeel_model",
+      "target": "native",
+      "include_type_checking": true,
+      "target_symbol": "Language",
+      "source_symbol_only": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "NATIVE-NEUTRAL-EVAL-NO-LANGUAGE",
+      "rationale": "Eval compares measured shapes and capabilities. The collector owns language syntax.",
+      "provenance": ["docs/architecture/decisions/ad-668-a-neutral-crate-names-no-language.md", "docs/architecture/decisions/ad-924-the-native-profile-rules-check-source-names.md"],
+      "decided_by": "architect",
+      "source": "native.archkeel_eval",
+      "target": "native",
+      "include_type_checking": true,
+      "target_symbol": "Language",
+      "source_symbol_only": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "NATIVE-NEUTRAL-MODEL-NO-ECOSYSTEM",
+      "rationale": "Model can compare library sources but must not read the registry or language name.",
+      "provenance": ["docs/architecture/decisions/ad-668-a-neutral-crate-names-no-language.md", "docs/architecture/decisions/ad-924-the-native-profile-rules-check-source-names.md"],
+      "decided_by": "architect",
+      "source": "native.archkeel_model",
+      "target": "native",
+      "include_type_checking": true,
+      "target_symbol": "Ecosystem",
+      "source_symbol_only": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "NATIVE-NEUTRAL-EVAL-NO-ECOSYSTEM",
+      "rationale": "Eval compares library sources by equality. Report owns the spelling of a registry or standard library.",
+      "provenance": ["docs/architecture/decisions/ad-668-a-neutral-crate-names-no-language.md", "docs/architecture/decisions/ad-924-the-native-profile-rules-check-source-names.md"],
+      "decided_by": "architect",
+      "source": "native.archkeel_eval",
+      "target": "native",
+      "include_type_checking": true,
+      "target_symbol": "Ecosystem",
+      "source_symbol_only": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "NATIVE-NEUTRAL-MODEL-NO-RUNTIMESITEKIND",
+      "rationale": "Model groups sites by observed effects. Contract supplies the approval label.",
+      "provenance": ["docs/architecture/decisions/ad-668-a-neutral-crate-names-no-language.md", "docs/architecture/decisions/ad-924-the-native-profile-rules-check-source-names.md"],
+      "decided_by": "architect",
+      "source": "native.archkeel_model",
+      "target": "native",
+      "include_type_checking": true,
+      "target_symbol": "RuntimeSiteKind",
+      "source_symbol_only": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "NATIVE-NEUTRAL-EVAL-NO-RUNTIMESITEKIND",
+      "rationale": "Eval compares exact approval labels and uses measured effects for coverage.",
+      "provenance": ["docs/architecture/decisions/ad-668-a-neutral-crate-names-no-language.md", "docs/architecture/decisions/ad-924-the-native-profile-rules-check-source-names.md"],
+      "decided_by": "architect",
+      "source": "native.archkeel_eval",
+      "target": "native",
+      "include_type_checking": true,
+      "target_symbol": "RuntimeSiteKind",
+      "source_symbol_only": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "NATIVE-NEUTRAL-MODEL-NO-RESOLUTIONFEATURE",
+      "rationale": "Model reads the result of the import capability check from Facts.",
+      "provenance": ["docs/architecture/decisions/ad-668-a-neutral-crate-names-no-language.md", "docs/architecture/decisions/ad-924-the-native-profile-rules-check-source-names.md"],
+      "decided_by": "architect",
+      "source": "native.archkeel_model",
+      "target": "native",
+      "include_type_checking": true,
+      "target_symbol": "ResolutionFeature",
+      "source_symbol_only": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "NATIVE-NEUTRAL-EVAL-NO-RESOLUTIONFEATURE",
+      "rationale": "Eval reads coverage from measured capabilities. Facts interprets collector features.",
+      "provenance": ["docs/architecture/decisions/ad-668-a-neutral-crate-names-no-language.md", "docs/architecture/decisions/ad-924-the-native-profile-rules-check-source-names.md"],
+      "decided_by": "architect",
+      "source": "native.archkeel_eval",
+      "target": "native",
+      "include_type_checking": true,
+      "target_symbol": "ResolutionFeature",
+      "source_symbol_only": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "NATIVE-NEUTRAL-MODEL-NO-REQUEST",
+      "rationale": "Model derives the graph from admitted observations. Runner owns collector requests.",
+      "provenance": ["docs/architecture/decisions/ad-668-a-neutral-crate-names-no-language.md", "docs/architecture/decisions/ad-924-the-native-profile-rules-check-source-names.md"],
+      "decided_by": "architect",
+      "source": "native.archkeel_model",
+      "target": "native",
+      "include_type_checking": true,
+      "target_symbol": "Request",
+      "source_symbol_only": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "NATIVE-NEUTRAL-EVAL-NO-REQUEST",
+      "rationale": "Eval decides rules from results. Collector requests cannot prove coverage.",
+      "provenance": ["docs/architecture/decisions/ad-668-a-neutral-crate-names-no-language.md", "docs/architecture/decisions/ad-924-the-native-profile-rules-check-source-names.md"],
+      "decided_by": "architect",
+      "source": "native.archkeel_eval",
+      "target": "native",
+      "include_type_checking": true,
+      "target_symbol": "Request",
+      "source_symbol_only": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "NATIVE-NEUTRAL-MODEL-NO-RESOLVER",
+      "rationale": "Model retains the bindings that the collector supplies. Runner chooses the resolver.",
+      "provenance": ["docs/architecture/decisions/ad-668-a-neutral-crate-names-no-language.md", "docs/architecture/decisions/ad-924-the-native-profile-rules-check-source-names.md"],
+      "decided_by": "architect",
+      "source": "native.archkeel_model",
+      "target": "native",
+      "include_type_checking": true,
+      "target_symbol": "Resolver",
+      "source_symbol_only": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "NATIVE-NEUTRAL-EVAL-NO-RESOLVER",
+      "rationale": "Eval checks the binding evidence without selecting a resolver.",
+      "provenance": ["docs/architecture/decisions/ad-668-a-neutral-crate-names-no-language.md", "docs/architecture/decisions/ad-924-the-native-profile-rules-check-source-names.md"],
+      "decided_by": "architect",
+      "source": "native.archkeel_eval",
+      "target": "native",
+      "include_type_checking": true,
+      "target_symbol": "Resolver",
+      "source_symbol_only": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "NATIVE-NEUTRAL-REPORT-NO-RUNTIMESITEKIND",
+      "rationale": "Report publishes window labels and decisions without interpreting collector kinds.",
+      "provenance": ["docs/architecture/decisions/ad-668-a-neutral-crate-names-no-language.md", "docs/architecture/decisions/ad-924-the-native-profile-rules-check-source-names.md"],
+      "decided_by": "architect",
+      "source": "native.archkeel_report",
+      "target": "native",
+      "include_type_checking": true,
+      "target_symbol": "RuntimeSiteKind",
+      "source_symbol_only": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "NATIVE-NEUTRAL-CORE-NO-RUNTIMESITEKIND",
+      "rationale": "Core coordinates the run. Only producers and the approval grammar name runtime kinds.",
+      "provenance": ["docs/architecture/decisions/ad-668-a-neutral-crate-names-no-language.md", "docs/architecture/decisions/ad-924-the-native-profile-rules-check-source-names.md"],
+      "decided_by": "architect",
+      "source": "native.archkeel_core",
+      "target": "native",
+      "include_type_checking": true,
+      "target_symbol": "RuntimeSiteKind",
+      "source_symbol_only": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "NATIVE-NEUTRAL-STORE-NO-RUNTIMESITEKIND",
+      "rationale": "Store persists window labels without interpreting collector kinds.",
+      "provenance": ["docs/architecture/decisions/ad-668-a-neutral-crate-names-no-language.md", "docs/architecture/decisions/ad-924-the-native-profile-rules-check-source-names.md"],
+      "decided_by": "architect",
+      "source": "native.archkeel_store",
+      "target": "native",
+      "include_type_checking": true,
+      "target_symbol": "RuntimeSiteKind",
+      "source_symbol_only": true
+    },
+    {
+      "kind": "forbidden_dependency",
       "id": "NATIVE-NEUTRAL-REPORT-NO-PROFILE",
       "rationale": "Cut A: `report` must not name `Profile` in source, either directly or through a name route. Inferred receiver types and execution alone do not count (AD-924).",
       "provenance": ["docs/architecture/decisions/ad-668-a-neutral-crate-names-no-language.md", "docs/architecture/decisions/ad-924-the-native-profile-rules-check-source-names.md"],
@@ -690,7 +871,7 @@
     {
       "kind": "complete_external_scope",
       "id": "SHELL-EXTERNAL-COMPLETE",
-      "rationale": "The shell uses the standard library. The optional MCP entry has an explicit dependency rule.",
+      "rationale": "The shell uses the standard library. An external package needs its own rule that names each module that can use it.",
       "provenance": ["docs/architecture/decisions/ad-432-the-rust-core-is-the-only-decision-path.md"],
       "decided_by": "architect",
       "source": "archkeel"
@@ -707,11 +888,11 @@
     {
       "kind": "external_dependency_scope",
       "id": "SHELL-ONLY-COMMANDS-PARSE-ARGUMENTS",
-      "rationale": "Only the command arguments and the optional MCP entry read command lines.",
+      "rationale": "Only the command arguments read command lines.",
       "provenance": ["docs/architecture/decisions/ad-432-the-rust-core-is-the-only-decision-path.md"],
       "decided_by": "architect",
       "dependency": "argparse",
-      "allowed_sources": ["archkeel.cli.core_arguments", "archkeel.explorer.mcp.server"]
+      "allowed_sources": ["archkeel.cli.core_arguments"]
     },
     {
       "kind": "external_dependency_scope",
@@ -752,7 +933,7 @@
     {
       "kind": "external_dependency_scope",
       "id": "SHELL-ONLY-EXPLORER-MCP-USES-FASTMCP",
-      "rationale": "Only the optional MCP entry uses the MCP transport library.",
+      "rationale": "Only the MCP entry uses the MCP transport library.",
       "provenance": ["docs/architecture/shell.md"],
       "decided_by": "architect",
       "dependency": "fastmcp",
@@ -761,7 +942,7 @@
     {
       "kind": "external_dependency_scope",
       "id": "SHELL-MCP-ANTLR4",
-      "rationale": "Only the optional Cypher reader can use the parser runtime.",
+      "rationale": "Only the Cypher reader can use the parser runtime.",
       "provenance": ["docs/architecture/decisions/ad-3631-keep-compiler-upgrades-separate-from-code-queries.md"],
       "decided_by": "architect",
       "dependency": "antlr4",
@@ -770,7 +951,7 @@
     {
       "kind": "external_dependency_scope",
       "id": "SHELL-MCP-ANTLR4-CYPHER",
-      "rationale": "Only the optional Cypher reader can load the generated grammar.",
+      "rationale": "Only the Cypher reader can load the generated grammar.",
       "provenance": ["docs/architecture/decisions/ad-3631-keep-compiler-upgrades-separate-from-code-queries.md"],
       "decided_by": "architect",
       "dependency": "antlr4_cypher",

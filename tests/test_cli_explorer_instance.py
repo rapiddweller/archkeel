@@ -28,7 +28,8 @@ from archkeel.explorer.http.instance import (
     running_url,
     stop_running,
 )
-from archkeel.explorer.http.server import _ExplorerServer, _ExplorerState
+from archkeel.explorer.http.server import StudioServer
+from archkeel.explorer.http.state import StudioState
 from archkeel.explorer.snapshot.store import SnapshotIdentity
 
 SHAPE = "default:archkeel.toml"
@@ -40,14 +41,14 @@ def isolated_cache(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 
 
 @contextmanager
-def studio(root: Path, *, recorded: str | None = SHAPE) -> Iterator[_ExplorerServer]:
+def studio(root: Path, *, recorded: str | None = SHAPE) -> Iterator[StudioServer]:
     """A real Studio server; with `recorded` it is recorded as `archkeel studio` records it."""
     assets = root.parent / "assets"
     for route in core_explorer_http._ROUTES.values():
         (assets / route[0]).parent.mkdir(parents=True, exist_ok=True)
         (assets / route[0]).write_text("<html></html>")
     token = new_token()
-    server = _ExplorerServer(root / "none.sqlite3", root, 0, assets_dir=assets, token=token)
+    server = StudioServer(root / "none.sqlite3", root, 0, assets_dir=assets, token=token)
     with server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
         if recorded is not None:
@@ -233,7 +234,10 @@ def test_an_explicit_port_studio_leaves_the_default_record_intact(
         def __init__(self, *args: object) -> None:
             seen.append(args[-1] if isinstance(args[-1], str) else None)  # the token argument
             path, served, _port, confirm, fingerprint, core, _assets, reasons, token = args
-            self.state = _ExplorerState(path, served, confirm, fingerprint, core, token, reasons)
+            self.state = StudioState(path, served, confirm, fingerprint, core, token, reasons)
+
+        def answer_callers(self, _callers: object) -> None:
+            return None
 
         def __enter__(self) -> Forced:
             return self

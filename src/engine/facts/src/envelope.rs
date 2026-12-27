@@ -4,12 +4,12 @@
 //! The closed envelope of a collector reply (AD-346).
 use crate::door::WrittenSites;
 pub use crate::envelope_vocab::{
-    ConstructSupport, Profile, ProtocolVersion, RequirementState, ResolutionFeature, Role,
-    SectionName,
+    ConstructSupport, ProtocolVersion, RequirementState, ResolutionFeature, Role, SectionName,
 };
 use crate::identity::sha256_hex;
 use crate::ids::{EvidenceId, FactId, ModuleName, PackageName};
 use crate::indirect_calls::IndirectCalls;
+pub use crate::language::Profile;
 use crate::limitation::Limitation;
 use crate::page_load::PageLoad;
 use crate::sections::Section;
@@ -18,9 +18,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 mod no_entries;
-pub use no_entries::NoEntries;
-
 pub use crate::nested::{DirectCall, SourceCallCandidate};
+pub use no_entries::NoEntries;
 
 /// A request measured by the linked TypeScript collector.
 #[derive(Clone, Debug, PartialEq)]
@@ -241,9 +240,8 @@ pub use validation::Validation;
 const SCOPE_PROOF_RUNTIME: &str = "python";
 
 impl Runtime {
-    /// True when the host can accept a dependency scope proof of `complete_requires` from a
-    /// reply of this runtime (`_native_scope_runtime_valid`, AD-418). The host checks more; a
-    /// `false` here is enough to say that it accepts none.
+    /// True when the host can accept a dependency scope proof of `complete_requires` from a reply
+    /// of this runtime (AD-418). The host checks more; `false` means that it accepts none.
     pub fn carries_scope_proof(&self) -> bool {
         self.name == SCOPE_PROOF_RUNTIME
     }
@@ -284,6 +282,9 @@ pub struct FileFact {
     pub module: ModuleName,
     /// The package that holds the file.
     pub package: PackageName,
+    /// Where this file can publish a declaration directly.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub publication: Option<Publication>,
     /// The names that `__all__` lists, in order.
     pub all_exports: Vec<String>,
     /// True when `__all__` is a plain list that the collector reads in full.
@@ -292,6 +293,9 @@ pub struct FileFact {
     pub compatibility_logic_free: bool,
     /// The names that one plain statement binds and nothing rebinds.
     pub stable_bindings: Vec<String>,
+    /// The written functions and methods without a record, after the names of their classes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unrecorded_functions: Vec<String>,
     /// True when the file has no code.
     pub blank: bool,
     /// Physical lines in the captured UTF-8 input, independent of any file size rule.
@@ -305,6 +309,20 @@ pub struct FileFact {
     pub class_inventory_site: Option<String>,
     /// The evidence record of the file.
     pub evidence_id: EvidenceId,
+}
+
+/// The publication surface that the collector measured for a file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Publication {
+    /// All public declarations are external.
+    PublicItems,
+    /// The package entry lists the exports of its directory.
+    PackageExports,
+    /// The file lists exports for callers that publish this module.
+    ModuleExports,
+    /// Only a route through another file or an import can expose these items.
+    ImportsOnly,
 }
 
 /// The typed resolution of one import. `import_id` is the id of its import record.

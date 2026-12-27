@@ -10,6 +10,7 @@
     "Assess the declarations of the contract (hygiene), the construct selectors, the public items and the written doors that rules read, and the UML target."
   ],
   "forbidden_responsibilities": [
+    "Parsing source syntax or deciding how a source language works. Read collector results only.",
     "Reading source files, snapshots or the repository, and linking a collector.",
     "Deriving ownership, edges, cycles or ranks from facts.",
     "Parsing, checking the grammar of or writing contract files.",
@@ -1219,7 +1220,7 @@
             {
               "name": "readings",
               "type": {
-                "list": "native-facts.Ecosystem"
+                "list": "native-facts.Library"
               }
             }
           ]
@@ -1250,7 +1251,7 @@
             {
               "name": "readings",
               "type": {
-                "list": "native-facts.Ecosystem"
+                "list": "native-facts.Library"
               }
             }
           ]
@@ -1624,7 +1625,7 @@
       "component": "native-contract",
       "rationale": "eval reads and writes the architecture through the typed interface of the contract: declared_premise_id, head_of, kind_of. Eval compares a written access with the corresponding Requirement. Eval compares declared types, constants and signatures with observations. It checks member grants and matches reviewed sites to window evidence.",
       "decided_by": "agent",
-      "through": ["public.declared_premise_id", "public.head_of", "public.is_binding", "public.requests_observations", "public.kind_of", "component-definition", "rule-metadata", "review", "windows", "rule-inputs", "uml-target", "provenance", "contract-queries"],
+      "through": ["public.declared_premise_id", "public.head_of", "public.is_binding", "public.requests_observations", "public.kind_of", "component-definition", "rule-metadata", "review", "windows", "rule-inputs", "uml-target", "contract-queries"],
       "types": [
         "CompletenessMode",
         "CycleLevel",
@@ -1672,6 +1673,14 @@
         {
           "type": "MemberUse",
           "members": ["members", "projection", "type_binding", "type_name"]
+        },
+        {
+          "type": "OperationWitness",
+          "members": ["anchor"]
+        },
+        {
+          "type": "TrojanHorseReach",
+          "members": ["covers", "id", "scope", "site_count", "statement", "trojan_horse", "user_code"]
         },
         {
           "type": "ReviewedSite",
@@ -1722,14 +1731,42 @@
     },
     {
       "component": "native-facts",
-      "rationale": "Identify records, bind external user reviews and compare module names. Use the canonical reason for an unproven binding (AD-4030). The architect confirmed this grant in the review of #2867. For #2893, Owner Decision #4 of 18 December 2026 approved Binding_type_shape.Unproven to report missing compiler proof. Select supported signature dialects and identify unsupported comparisons (owner approval for #2943). Name a library by its ecosystem and its name, never by its name alone (#3055).",
+      "rationale": "Identify records, bind reviews by anchor and compare measured shapes and publication evidence. Read coverage, route and reach evidence without the full reply. Require repository-relative module identities to exclude unscanned directories. Use the canonical reason for an unproven binding (AD-4030). The architect confirmed the original grant in #2867 and approved Binding_type_shape.Unproven in #2893. Compare library sources and registries by equality (#3055, #3243).",
       "decided_by": "architect",
-      "through": ["evidence-identity.stable_id", "digests.sha256_hex", "analysis-profile", "runtime-evidence", "construct-evidence", "structural-evidence", "alias-gap", "ecosystem-identity"],
-      "types": ["Facts", "GapKind", "Declared", "Fields", "Kind", "OperationAnchor", "Part"],
+      "through": ["evidence-identity.stable_id", "digests.sha256_hex", "construct-evidence", "structural-evidence", "alias-gap"],
+      "types": [
+        "CollectionState",
+        "ConstructSupport",
+        "Declared",
+        "Fields",
+        "GapEffect",
+        "GapKind",
+        "Kind",
+        "OperationAnchor",
+        "Part",
+        "RouteWithheld",
+        "SiteNamespace",
+        "TrojanHorseForm",
+        "Unavailability",
+        "UnresolvedCause"
+      ],
       "uses": [
         {
-          "type": "Language",
-          "members": ["Python", "Rust", "TypeScript", "display_name"]
+          "type": "AnalysisCapabilities",
+          "members": ["cycle_scope", "member_gap", "signature_gap", "layout", "module_for_path", "namespace_uses", "pair_gap_drop", "public_symbols", "signatures_need_public_types", "written_sites_required"]
+        },
+        {"type": "ProfileLimits", "projection": true},
+        {"type": "RuntimeSite", "projection": true},
+        {"type": "Library", "members": ["registry", "standard"]},
+        {"type": "NameUse", "members": ["new"]},
+        {"type": "UnnamedEcosystem", "members": ["new"]},
+        {
+          "type": "Publication",
+          "members": ["PublicItems", "PackageExports", "ModuleExports", "ImportsOnly"]
+        },
+        {
+          "type": "RuntimeWitness",
+          "members": ["anchor"]
         },
         {
           "type": "ModuleName",
@@ -1737,7 +1774,7 @@
         },
         {
           "type": "TypeShape",
-          "members": ["Applied", "Collection", "Dynamic", "Named", "Nothing", "Primitive", "Union"]
+          "members": ["Annotated", "Applied", "Collection", "Dynamic", "Named", "Nothing", "Primitive", "Unannotated", "Union", "Unreadable", "text"]
         },
         {
           "type": "Binding_type_shape",
@@ -1802,6 +1839,8 @@
           "type": "Graph",
           "members": [
             "declared",
+            "declaration_visibility",
+            "has_open_calls",
             "open_calls",
             "imported_standard_types",
             "constructs",
@@ -1841,7 +1880,7 @@
             "written_door_sets",
             "written_named_uses",
             "library",
-            "ecosystem_of",
+            "registry_of",
             "excluded_modules"
           ]
         },
@@ -1915,7 +1954,7 @@
         },
         {
           "type": "Settings",
-          "members": ["in_namespace", "standard", "contract_evidence", "producer", "profile_name", "roots"]
+          "members": ["in_namespace", "standard", "contract_evidence", "producer", "roots", "namespaces"]
         },
         {
           "type": "Authority",

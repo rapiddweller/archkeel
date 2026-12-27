@@ -20,8 +20,8 @@ use archkeel_contract::{bare_reference, merge_targets, Entity, EntityKind, Prese
 use crate::reason::UmlGap;
 use crate::uml_declared::{UmlDeclared, UmlPart};
 
-fn key(item: &Entity) -> (String, String) {
-    (item.qualified_name().clone(), item.language().clone())
+fn key(item: &Entity) -> (&str, impl Ord + '_) {
+    (item.qualified_name(), item.domain())
 }
 
 /// The element that a part defines: not a component and not a bare endpoint of a relationship.
@@ -32,9 +32,9 @@ fn defined(item: &Entity) -> bool {
 /// The first element that two parts define. 4.0.1 refuses such a tree as a duplicate planned
 /// entity, whether the parts draw it in one form or in two.
 fn conflict(parts: &[UmlPart]) -> Option<String> {
-    let mut seen: BTreeSet<(String, String)> = BTreeSet::new();
+    let mut seen = BTreeSet::new();
     for part in parts {
-        let mine: BTreeSet<(String, String)> = part
+        let mine: BTreeSet<_> = part
             .target
             .entities()
             .iter()
@@ -54,7 +54,7 @@ fn conflict(parts: &[UmlPart]) -> Option<String> {
 
 /// The identity that `_link_references` of 4.0.1 matches: language, kind and qualified name.
 fn same(left: &Entity, right: &Entity) -> bool {
-    left.language() == right.language()
+    left.domain() == right.domain()
         && left.kind() == right.kind()
         && left.qualified_name() == right.qualified_name()
 }

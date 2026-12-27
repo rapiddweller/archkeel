@@ -6,8 +6,9 @@
 // `tests/test_cli_python_symbols.py`; these tests pin the forms that need Python 3.12 and the
 // facts that the model reads.
 
+use archkeel_facts::data::CallData;
 use archkeel_facts::vocab::{ClassKind, InventoryStatus, MethodKind, Status};
-use archkeel_facts::{CallFact, FactData, SymbolFact};
+use archkeel_facts::{FactData, SymbolFact};
 
 use super::*;
 use crate::survey::binders::Binders;
@@ -21,6 +22,12 @@ fn declared(text: &str, minor: u32) -> Vec<Record<SymbolFact>> {
         &Bound::of(&module.tree.body),
         None,
         (&mut EvidenceMap::new(), &Project::default(), None),
+        &shape_names::Names::of(
+            (&module.name, &Bound::of(&module.tree.body)),
+            &binders,
+            &[],
+            &Default::default(),
+        ),
     )
     .records
 }
@@ -239,6 +246,12 @@ fn sites_of(text: &str) -> found::Sites {
         &Bound::of(&module.tree.body),
         Some((&writes, false)),
         (&mut evidence, &Project::default(), None),
+        &shape_names::Names::of(
+            (&module.name, &Bound::of(&module.tree.body)),
+            &binders,
+            &[],
+            &Default::default(),
+        ),
     );
     let none = std::collections::HashSet::new();
     let context = Context::collect(
@@ -261,14 +274,9 @@ fn sites_of(text: &str) -> found::Sites {
     )
 }
 
-fn resolved(calls: &[Record<CallFact>]) -> usize {
-    calls
-        .iter()
-        .filter(|record| match record.payload() {
-            CallFact::Calls(data) => data.status == Status::Resolved,
-            _ => false,
-        })
-        .count()
+fn resolved(calls: &[Site<CallData>]) -> usize {
+    let resolved = |site: &&Site<CallData>| site.data.status == Status::Resolved;
+    calls.iter().filter(resolved).count()
 }
 
 #[test]
@@ -288,18 +296,14 @@ fn a_type_parameter_hides_the_module_symbol_in_its_body_and_its_annotations() {
 fn a_nested_function_without_a_module_target_stays_unresolved() {
     let source = "def run():\n    def helper():\n        pass\n    helper()\n";
     let calls = sites_of(source).calls;
-    assert!(
-        matches!(calls[0].payload(), CallFact::Calls(data) if data.status == Status::Unresolved)
-    );
+    assert!(calls[0].data.status == Status::Unresolved);
 }
 
 #[test]
 fn a_decorated_nested_function_stays_unresolved() {
     let source = "def helper():\n    pass\n\n\ndef replace(_):\n    return helper\n\n\ndef run():\n    @replace\n    def helper():\n        pass\n    helper()\n";
     let calls = sites_of(source).calls;
-    assert!(
-        matches!(calls[0].payload(), CallFact::Calls(data) if data.status == Status::Unresolved)
-    );
+    assert!(calls[0].data.status == Status::Unresolved);
 }
 
 #[test]
@@ -356,4 +360,45 @@ fn an_enum_that_can_change_before_construction_is_not_constant_evidence() {
             "{effect}"
         );
     }
+}
+
+#[test]
+fn an_annotated_field_with_an_open_type_states_only_that_it_exists() {
+    let found = declared(
+        "class A:
+    size: int
+    path: Path
+    made: Path = Path()
+    quoted: 'Path'
+    shared: ClassVar[Path]
+    text: 'ClassVar[Path]'
+    metadata: Annotated[InitVar[Path], 1]
+    twice: Path
+    twice = 1
+    if size:
+        sometimes: Path
+",
+        12,
+    );
+    let data = class(&found);
+    let fields: Vec<_> = data
+        .attribute_declarations
+        .iter()
+        .map(|field| {
+            (
+                &*field.name,
+                field.annotation.as_deref(),
+                field.shape.is_some(),
+            )
+        })
+        .collect();
+    let open = |name| (name, None, true);
+    let expected = [
+        ("size", Some("int"), true),
+        open("path"),
+        open("made"),
+        open("quoted"),
+    ];
+    assert_eq!(fields, expected);
+    assert_eq!(data.member_inventories[0].status, InventoryStatus::Partial);
 }

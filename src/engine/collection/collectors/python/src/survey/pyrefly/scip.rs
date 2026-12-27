@@ -10,9 +10,13 @@ use std::ops::Range;
 use std::path::Path;
 
 use protobuf::{CodedInputStream, Message};
-use scip::types::{self, occurrence::Typed_range, PositionEncoding};
+use scip::types::{self, descriptor::Suffix, occurrence::Typed_range, PositionEncoding};
 
 use crate::claims::PYREFLY_PRODUCER;
+use crate::module::Module;
+
+/// The place of a name: its file and its byte range.
+pub(super) type Anchor<'a> = (&'a str, usize, usize);
 
 /// A report whose occurrences keep the encoding of their source document.
 pub(super) struct Index(types::Index);
@@ -35,6 +39,16 @@ pub(super) struct Occurrence<'a> {
     pub(super) line: usize,
     columns: Range<usize>,
     encoding: PositionEncoding,
+}
+
+pub(super) fn anchor<'a>(module: &'a Module, occurrence: &Occurrence<'_>) -> Option<Anchor<'a>> {
+    let (line, offset) = module.line(occurrence.line)?;
+    let bytes = occurrence.bytes(line)?;
+    Some((
+        module.rel.as_str(),
+        offset + bytes.start,
+        offset + bytes.end,
+    ))
 }
 
 impl Index {
@@ -78,13 +92,27 @@ impl Index {
     }
 }
 
-impl Symbol<'_> {
+impl<'a> Symbol<'a> {
     pub(super) fn is_callable(self) -> bool {
-        use scip::types::descriptor::Suffix;
-        scip::symbol::parse_symbol(self.name)
-            .ok()
-            .and_then(|symbol| symbol.descriptors.last()?.suffix.enum_value().ok())
-            .is_some_and(|suffix| matches!(suffix, Suffix::Method | Suffix::Type))
+        matches!(self.suffix(), Some(Suffix::Method | Suffix::Type))
+    }
+
+    /// True for a member of a class. Its name follows the name of the class.
+    pub(super) fn is_member(self) -> bool {
+        self.name
+            .rfind('#')
+            .is_some_and(|end| end + 1 < self.name.len())
+    }
+
+    /// The name of the module when the symbol is a module.
+    pub(super) fn as_module(self) -> Option<String> {
+        let module = self.module();
+        module.filter(|_| matches!(self.suffix(), Some(Suffix::Meta)))
+    }
+
+    fn suffix(self) -> Option<Suffix> {
+        let symbol = scip::symbol::parse_symbol(self.name).ok()?;
+        symbol.descriptors.last()?.suffix.enum_value().ok()
     }
 
     /// The module that holds the symbol.

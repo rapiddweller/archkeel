@@ -27,7 +27,7 @@ from test_explorer_review_query import (
     scan_repo,
 )
 
-from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.http.server import StudioServer
 from archkeel.explorer.mcp import server as explorer_mcp
 from archkeel.explorer.publish.current_store import check_store_identity
 from archkeel.explorer.query.dispatch import query
@@ -78,7 +78,7 @@ def test_http_mcp_parity_pair_cause_drilldown_and_freshness_fingerprinting(
 
     explorer_mcp._verdict_tools(Server(), snap, root, fp)  # type: ignore[arg-type]
     with (
-        _ExplorerServer(snap, root, 0, fingerprint=fp, assets_dir=dummy_assets) as server,
+        StudioServer(snap, root, 0, fingerprint=fp, assets_dir=dummy_assets) as server,
         ThreadPoolExecutor() as pool,
     ):
         running = pool.submit(server.serve_forever)

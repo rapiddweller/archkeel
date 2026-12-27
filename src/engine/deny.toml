@@ -184,10 +184,10 @@ deny = [
     # on the denied crate. A grammar crate depends on `tree-sitter-language`, not on `tree-sitter`.
     # AD-4430: `archkeel-dart-collector` parses Dart source with the pinned crate `tree-sitter-dart`.
     { crate = "tree-sitter", wrappers = ["archkeel-dart-collector", "archkeel-java-collector", "archkeel-kotlin-collector"], reason = "only a collector crate parses source" },
-    { crate = "tree-sitter-language", wrappers = ["tree-sitter", "tree-sitter-dart", "tree-sitter-java", "tree-sitter-kotlin-ng"], reason = "every grammar crate depends on it: a new grammar crate fails here until it is listed and has an external_dependency_scope rule" },
+    { crate = "tree-sitter-language", wrappers = ["tree-sitter", "tree-sitter-dart", "tree-sitter-java", "tree-sitter-kotlin-codanna"], reason = "every grammar crate depends on it: a new grammar crate fails here until it is listed and has an external_dependency_scope rule" },
     { crate = "tree-sitter-dart", wrappers = ["archkeel-dart-collector"], reason = "only the Dart collector parses Dart source" },
     { crate = "tree-sitter-java", wrappers = ["archkeel-java-collector"], reason = "only the Java collector parses Java source (AD-4451)" },
-    { crate = "tree-sitter-kotlin-ng", wrappers = ["archkeel-kotlin-collector"], reason = "only the Kotlin collector parses Kotlin source (AD-4450)" },
+    { crate = "tree-sitter-kotlin-codanna", wrappers = ["archkeel-kotlin-collector"], reason = "only the Kotlin collector parses Kotlin source (AD-4450)" },
     { crate = "saphyr", wrappers = ["archkeel-dart-collector"], reason = "only the Dart collector parses pubspec YAML" },
     # AD-334: the Python parser and its tree. Only the Python collector uses them; the parser uses
     # the tree, and the helper crates of ruff use neither.

@@ -12,7 +12,7 @@ import pytest
 from explorer_support import browser
 from studio_dataset import READY, _new_studio_store
 
-from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.http.server import StudioServer
 from archkeel.explorer.records.locations import location_reference
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
@@ -63,7 +63,7 @@ def _calls_text(tmp_path: Path, native_schema: str, located: bool) -> str:
                 "INSERT INTO relation_evidence(relation_id,seq,loc_id,evidence_id) "
                 "VALUES ('call:unknown-call',0,1,'E1')"
             )
-    with _ExplorerServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
+    with StudioServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
         try:
             with browser(tmp_path / "profile") as page:

@@ -284,7 +284,7 @@ fn python_graph(opts: &PythonOpts, canonical: &[u8]) -> Graph {
     let ingested = archkeel_admission::ingest_typed(reply).expect("python reply ingests");
     let settings = Settings::new(
         "pyapp".to_owned(),
-        Profile::Python.as_str().to_owned(),
+        Some(Profile::Python.analysis_capabilities()),
         Vec::new(),
     )
     .with_roots(vec!["py".to_owned()])
@@ -341,7 +341,7 @@ pub(super) fn rust_graph(opts: &RustOpts, canonical: &[u8]) -> Graph {
     let ingested = archkeel_admission::ingest_typed(reply).expect("rust reply ingests");
     let settings = Settings::new(
         "native".to_owned(),
-        Profile::Rust.as_str().to_owned(),
+        Some(Profile::Rust.analysis_capabilities()),
         Vec::new(),
     )
     .with_roots(vec!["rs".to_owned()])

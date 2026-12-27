@@ -7,6 +7,8 @@
 
 use std::collections::BTreeSet;
 
+use archkeel_facts::type_shape::TypeShape;
+
 use crate::site::Site;
 
 /// The form of a definition. A `mod` is a file fact, and `impl Trait for T` has no definition.
@@ -45,21 +47,23 @@ pub(crate) struct ImplType {
     pub(crate) written: String,
 }
 
-/// One named field of a struct declaration.
+/// A member of the attribute inventory of a struct or enum.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct StructField {
+pub(crate) struct Field {
     pub name: String,
-    pub access: Access,
     pub site: Site,
-    pub ty: Option<String>,
+    pub kind: FieldKind,
 }
 
-/// One variant of an enum declaration.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct EnumVariant {
-    pub name: String,
-    pub site: Site,
-    pub payload: Option<String>,
+pub(crate) enum FieldKind {
+    Struct {
+        access: Access,
+        ty: Option<TypeShape>,
+    },
+    Variant {
+        payload: Option<(TypeShape, Vec<Site>)>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -71,14 +75,11 @@ pub(crate) struct Definition {
     pub access: Access,
     pub owner: Owner,
     pub site: Site,
-    /// The variants of an enum.
-    pub variants: Vec<EnumVariant>,
-    /// The named fields of a struct.
-    pub fields: Vec<StructField>,
+    pub fields: Vec<Field>,
     /// Why the attribute inventory of a class-like definition is partial; `None` when complete.
     pub fields_partial: Option<&'static str>,
     /// The declared type annotation of a constant or static when read without non-inert attributes.
-    pub annotation: Option<String>,
+    pub annotation: Option<TypeShape>,
     /// A function with a `self` parameter.
     pub receiver: bool,
     pub is_async: bool,
@@ -93,8 +94,14 @@ pub(crate) struct Definition {
 pub(crate) struct Signature {
     pub site: Site,
     pub list: Site,
-    pub parameters: Vec<(String, Site, Option<Site>)>,
-    pub return_type: Option<Site>,
+    pub parameters: Vec<(String, Site, Option<Annotation>)>,
+    pub return_type: Option<Annotation>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Annotation {
+    pub site: Site,
+    pub shape: TypeShape,
 }
 
 /// What the walk is inside: it decides which members are definitions.

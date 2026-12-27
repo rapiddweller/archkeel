@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """`make bench`: measure the release wheel of one commit through the MCP server, always alike.
 
-The parameters are fixed: four projects at pinned commits, the default start of `archkeel-mcp`,
+The parameters are fixed: four projects at pinned commits, the default start of `archkeel mcp`,
 cold and warm, three runs. The command refuses to start while a build runs or another bench
 holds the lock. A build process during a session stops the bench without a result. The result is
 one Markdown row for each project and mode; `--publish` appends it to the history issue.
@@ -117,7 +117,7 @@ def install(cache: Path, wheel: Path) -> tuple[Path, str]:
             "install",
             "-q",
             "--compile-bytecode",
-            f"archkeel[mcp] @ {wheel.resolve().as_uri()}",
+            f"archkeel @ {wheel.resolve().as_uri()}",
         ],
         env={**os.environ, "VIRTUAL_ENV": str(venv)},
         check=True,
@@ -125,7 +125,7 @@ def install(cache: Path, wheel: Path) -> tuple[Path, str]:
     out = subprocess.run(
         [str(venv / "bin" / "archkeel"), "--version"], capture_output=True, text=True, check=True
     )
-    return venv / "bin" / "archkeel-mcp", out.stdout.split()[-1]
+    return venv / "bin" / "archkeel", out.stdout.split()[-1]
 
 
 def checkout(cache: Path, project: Project) -> Path:

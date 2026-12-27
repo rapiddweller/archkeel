@@ -23,17 +23,16 @@ const VALUE_ONLY: &[EntityKind] = &[
 /// The observed entities that a target entity names in the admitted symbol table.
 pub(crate) fn matches<'s>(
     table: &'s symbols::Symbols,
-    language: &str,
-    namespaces: bool,
+    analysis: &archkeel_facts::profile_traits::AnalysisCapabilities,
     wanted: &Entity,
 ) -> Vec<&'s symbols::Entity> {
-    if wanted.language() != language {
+    if !wanted.in_domain(analysis) {
         return Vec::new();
     }
     let kind = *wanted.kind();
     let namespace = matches!(kind, EntityKind::Module | EntityKind::Package);
     // A profile with a type and a value namespace keeps them apart.
-    let excluded = match (namespaces, TYPE_ONLY.contains(&kind)) {
+    let excluded = match (analysis.namespaces, TYPE_ONLY.contains(&kind)) {
         (true, true) => VALUE_ONLY,
         (true, false) if VALUE_ONLY.contains(&kind) => TYPE_ONLY,
         _ => &[],

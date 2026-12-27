@@ -19,7 +19,7 @@ from archkeel.exchange import core_binary
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.exchange.core_contract import read_tree
 from archkeel.exchange.native_scan import SCAN_PROTOCOL
-from archkeel.explorer.http.server import _ROUTES, _ExplorerServer
+from archkeel.explorer.http.server import _ROUTES, StudioServer
 from archkeel.explorer.publish import prepare as publisher
 from archkeel.explorer.publish.current_store import check_store_identity, publish_rust_store
 from archkeel.explorer.query.dispatch import query
@@ -394,7 +394,7 @@ def test_stale_and_invalid_cursors_are_explicitly_refused(
             {"consumer": "consumer", "provider": "provider", "cursor": p1["next_cursor"]},
         )
     with (
-        _ExplorerServer(snap2, root, 0, assets_dir=dummy_assets) as server,
+        StudioServer(snap2, root, 0, assets_dir=dummy_assets) as server,
         ThreadPoolExecutor() as pool,
     ):
         running = pool.submit(server.serve_forever)

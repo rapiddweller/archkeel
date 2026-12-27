@@ -6,12 +6,35 @@
 
 use std::collections::{HashMap, HashSet};
 
-use archkeel_facts::envelope::{DirectCall, ProcessLaunch};
-use archkeel_facts::{CallFact, FactData, Record, ReferenceFact, SymbolFact};
-use ruff_python_ast::{Expr, StmtFunctionDef};
-
-use ruff_python_ast::ExprCall;
+use archkeel_facts::data::{CallData, ReferenceData};
+use archkeel_facts::envelope::{DirectCall, FileFact, ProcessLaunch};
+use archkeel_facts::ids::{EvidenceId, FactId};
+use archkeel_facts::vocab::Area;
+use archkeel_facts::{FactData, Record, SymbolFact};
+use ruff_python_ast::{Expr, ExprCall, StmtFunctionDef};
 use ruff_text_size::{Ranged, TextRange};
+
+/// A written call or read. It becomes a record when its target is known.
+pub(in crate::survey) struct Site<D> {
+    pub id: FactId,
+    pub evidence: EvidenceId,
+    pub data: D,
+    pub(super) title: String,
+    pub(super) subjects: Vec<String>,
+}
+
+impl<D> Site<D> {
+    pub(in crate::survey) fn record<F>(self, fact: impl FnOnce(D) -> F) -> Record<F> {
+        Record::fact(
+            self.id,
+            Area::Source,
+            self.title,
+            self.subjects,
+            vec![self.evidence],
+            fact(self.data),
+        )
+    }
+}
 
 /// A function or method with a record: the scope of its sites (AD-520).
 pub(crate) struct Source<'m> {
@@ -21,9 +44,6 @@ pub(crate) struct Source<'m> {
     pub is_method: bool,
     /// Names hidden by the class body or by the callable's type parameters.
     pub annotation_hidden: HashSet<String>,
-    /// The `__slots__` entries of the class of a method; `None` when the body computes them, and
-    /// empty for a function (#1523).
-    pub slots: Option<HashSet<String>>,
 }
 
 /// A written alias needs the imports and nested classes of the complete index.
@@ -63,12 +83,15 @@ pub(super) fn top_level(record: &Record<SymbolFact>) -> bool {
 
 #[derive(Default)]
 pub(in crate::survey) struct Sites {
-    pub calls: Vec<Record<CallFact>>,
+    pub calls: Vec<Site<CallData>>,
     call_spans: Vec<CallSpan>,
-    pub references: Vec<Record<ReferenceFact>>,
+    pub references: Vec<Site<ReferenceData>>,
     attribute_spans: Vec<(usize, String, TextRange)>,
-    pub dead: HashSet<String>,
+    /// The members outside the project that written imports name, by call.
+    pub outside: HashMap<FactId, String>,
     pub direct: Vec<DirectCall>,
+    /// The written functions of each module, also those without a record.
+    pub(super) functions: HashMap<String, Vec<String>>,
     pub launches: Vec<ProcessLaunch>,
 }
 
@@ -79,13 +102,12 @@ struct CallSpan {
 }
 
 /// Records by the file and the byte range of a name.
-type SpanIndex<'a, D> = HashMap<(&'a str, usize, usize), &'a Record<D>>;
+type SpanIndex<'a, D> = HashMap<(&'a str, usize, usize), &'a Site<D>>;
 
 pub(in crate::survey) struct CallIndex<'a> {
     pub(in crate::survey) sites: &'a Sites,
-    pub(in crate::survey) by_evidence: HashMap<&'a str, &'a Record<CallFact>>,
     /// `None` marks a recorded call in dead code: it has a record, but no link.
-    pub(in crate::survey) by_callee: HashMap<(&'a str, usize, usize), Option<&'a Record<CallFact>>>,
+    pub(in crate::survey) by_callee: HashMap<(&'a str, usize, usize), Option<&'a Site<CallData>>>,
 }
 
 pub(super) fn written_name(call: &ExprCall) -> Option<String> {
@@ -114,16 +136,9 @@ impl Sites {
         &mut self,
         rel: &str,
         call: &ExprCall,
-        mut record: Record<CallFact>,
+        record: Site<CallData>,
         dead: bool,
     ) {
-        if dead {
-            self.dead
-                .extend(record.evidence_ids.iter().map(|id| id.as_str().to_owned()));
-        }
-        if let CallFact::Calls(call) = &mut record.data {
-            call.source_file = Some(rel.to_owned());
-        }
         self.call_spans.push(CallSpan {
             file: rel.to_owned(),
             callee: callee_range(call),
@@ -136,7 +151,7 @@ impl Sites {
         &mut self,
         rel: &str,
         member: &impl Ranged,
-        record: Record<ReferenceFact>,
+        record: Site<ReferenceData>,
     ) {
         let index = self.references.len();
         self.attribute_spans
@@ -154,17 +169,71 @@ impl Sites {
                 .map(|(index, file, span)| (offset + index, file, span)),
         );
         self.references.extend(more.references);
-        self.dead.extend(more.dead);
+        self.outside.extend(more.outside);
         self.direct.extend(more.direct);
+        self.functions.extend(more.functions);
         self.launches.extend(more.launches);
+    }
+
+    /// State in each file the functions that have no record of a function, a method or a property.
+    pub(in crate::survey) fn list_functions(
+        &mut self,
+        files: &mut [FileFact],
+        records: &[Record<SymbolFact>],
+    ) {
+        let mut recorded = HashSet::new();
+        for record in records {
+            match record.payload() {
+                SymbolFact::Function(row) | SymbolFact::Method(row) => {
+                    recorded.insert(row.qualified_name.clone());
+                }
+                SymbolFact::Class(row) => {
+                    let fields = row.attribute_declarations.iter();
+                    recorded.extend(fields.map(|f| format!("{}.{}", row.qualified_name, f.name)));
+                }
+                _ => {}
+            }
+        }
+        for file in files {
+            let mut names = self
+                .functions
+                .remove(file.module.as_str())
+                .unwrap_or_default();
+            names.retain(|name| !recorded.contains(&format!("{}.{name}", file.module.as_str())));
+            names.sort_unstable();
+            names.dedup();
+            file.unrecorded_functions = names;
+        }
+    }
+
+    /// The calls, each with its file.
+    pub(in crate::survey) fn calls_mut(
+        &mut self,
+    ) -> impl Iterator<Item = (&str, &mut Site<CallData>)> {
+        let files = self.call_spans.iter().map(|span| span.file.as_str());
+        files.zip(&mut self.calls)
+    }
+
+    /// Give each written attribute read and its file to `change`.
+    pub(in crate::survey) fn change_attributes(
+        &mut self,
+        mut change: impl FnMut(&str, &mut Site<ReferenceData>),
+    ) {
+        for (index, file, _) in &self.attribute_spans {
+            change(file, &mut self.references[*index]);
+        }
     }
 
     pub(in crate::survey) fn callee_ranges(&self) -> impl Iterator<Item = TextRange> + '_ {
         self.call_spans.iter().filter_map(|span| span.callee)
     }
 
+    pub(super) fn attribute_ranges(&self) -> impl Iterator<Item = TextRange> + '_ {
+        self.attribute_spans.iter().map(|(_, _, span)| *span)
+    }
+
     /// The written attribute reads by the file and the byte range of the member name.
-    pub(in crate::survey) fn attributes(&self) -> SpanIndex<'_, ReferenceFact> {
+    pub(in crate::survey) fn attributes(&self) -> SpanIndex<'_, ReferenceData> {
         self.attribute_spans
             .iter()
             .map(|(index, file, span)| (place(file, *span), &self.references[*index]))
@@ -172,12 +241,6 @@ impl Sites {
     }
 
     pub(in crate::survey) fn index<'a>(&'a self, code: &'a CodeBodies) -> CallIndex<'a> {
-        let by_evidence = self
-            .calls
-            .iter()
-            .filter_map(|call| call.evidence_ids.first().map(|id| (id.as_str(), call)))
-            .collect();
-        // Only navigation can use calls from bodies without a proven binding.
         let by_callee = [self, &code.sites]
             .into_iter()
             .flat_map(|sites| sites.call_spans.iter().zip(&sites.calls))
@@ -188,7 +251,6 @@ impl Sites {
             .collect();
         CallIndex {
             sites: self,
-            by_evidence,
             by_callee,
         }
     }

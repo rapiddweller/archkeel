@@ -5,13 +5,15 @@
 //! The publication evidence of an import.
 
 use archkeel_facts::profile_traits::AnalysisCapabilities;
-use archkeel_facts::vocab::RouteWithheld;
+use archkeel_facts::vocab::{RouteWithheld, Visibility};
 use archkeel_facts::ImportFact;
 
 /// Publication route, outside name, and cross-crate status of an import.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Published {
+    pub(crate) named_type_import: bool,
     pub(crate) written_binding: Option<bool>,
+    pub(crate) symbol_public: Option<bool>,
     pub(crate) binding_operation: Option<bool>,
     pub(crate) written_exposure: Option<bool>,
     pub(crate) chain: Vec<String>,
@@ -37,7 +39,12 @@ impl Published {
                 data.route_complete != Some(false)
             };
         Self {
+            named_type_import: data.named_type_import,
             written_binding: data.written_binding,
+            symbol_public: crate::symbols::nullable(&data.symbol_visibility).map(|v| match v {
+                Visibility::Private => false,
+                Visibility::PublicName => true,
+            }),
             binding_operation: data.binding_operation,
             written_exposure: data.written_exposure,
             chain,

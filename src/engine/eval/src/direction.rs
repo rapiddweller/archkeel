@@ -103,9 +103,16 @@ fn open_call_holds(model: &Model, rule: &ForbiddenDependency) -> Vec<Reason> {
     let graph = model.graph();
     let [sources, targets] = dependency_sides(rule);
     let names = || graph.module_rows().map(|(_, module)| module.name());
+    let sources: Vec<_> = names()
+        .filter(|name| graph.has_open_calls(name))
+        .filter(|name| sources.matches(name) && !allowed_source(rule, name))
+        .collect();
+    if sources.is_empty() {
+        return Vec::new();
+    }
     let targets: Vec<_> = names().filter(|name| targets.matches(name)).collect();
     let mut holds = Vec::new();
-    for source in names().filter(|name| sources.matches(name) && !allowed_source(rule, name)) {
+    for source in sources {
         for target in &targets {
             holds.extend(graph.open_calls(source, target).map(|site| {
                 Cause::InputHold(

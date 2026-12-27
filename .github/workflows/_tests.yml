@@ -45,7 +45,7 @@ jobs:
 
       - name: Set up toolchain
         uses: ./.github/actions/setup
-        with: { node: "true", dart: "true", python-set: "gate", python-extra: "mcp", rust: "true", rust-compiler: "true" }
+        with: { node: "true", dart: "true", python-set: "gate", rust: "true", rust-compiler: "true" }
 
       - name: Download prebuilt core
         if: inputs.has_core
@@ -165,18 +165,17 @@ jobs:
         env: { AREA: "${{ matrix.area }}", FULL: "${{ inputs.full_suite }}" }
         run: |
           set -euo pipefail
-          extra=""; rust_compiler="false"
+          rust_compiler="false"
           case "$AREA" in
-            "CLI and core"|"reports") extra="mcp"; rust_compiler="true" ;;
-            "core scans"|"collectors"|"native collector evidence") rust_compiler="true" ;;
+            "CLI and core"|"reports"|"core scans"|"collectors"|"native collector evidence") rust_compiler="true" ;;
           esac
           if [ "$FULL" = "true" ]; then
             python_set="all"; junit="test-artifacts/pytest/results.xml"; target="full-test"; prefix="full"
           else
             python_set="gate"; junit="test-artifacts/pytest/fast.xml"; target="fast-test"; prefix="fast"
           fi
-          printf 'extra=%s\nrust_compiler=%s\npython_set=%s\njunit=%s\ntarget=%s\nprefix=%s\n' \
-            "$extra" "$rust_compiler" "$python_set" "$junit" "$target" "$prefix" >> "$GITHUB_OUTPUT"
+          printf 'rust_compiler=%s\npython_set=%s\njunit=%s\ntarget=%s\nprefix=%s\n' \
+            "$rust_compiler" "$python_set" "$junit" "$target" "$prefix" >> "$GITHUB_OUTPUT"
 
       - name: Set up toolchain
         uses: ./.github/actions/setup
@@ -184,7 +183,6 @@ jobs:
           node: "true"
           dart: "true"
           python-set: ${{ steps.flags.outputs.python_set }}
-          python-extra: ${{ steps.flags.outputs.extra }}
           rust: "true"
           rust-compiler: ${{ steps.flags.outputs.rust_compiler }}
 
@@ -277,7 +275,7 @@ jobs:
 
       - name: Set up toolchain
         uses: ./.github/actions/setup
-        with: { node: "true", dart: "true", python-set: "gate", python-extra: "mcp", rust: "true" }
+        with: { node: "true", dart: "true", python-set: "gate", rust: "true" }
 
       - name: Download prebuilt core
         if: inputs.has_core
@@ -340,7 +338,7 @@ jobs:
               env["ARCHKEEL_CORE_SOURCE"] = "cache"
               env["ARCHKEEL_REQUIRE_PREBUILT"] = "1"
           cmd = [
-              "uv", "run", "--locked", "--extra", "mcp", "python", "-m", "pytest",
+              "uv", "run", "--locked", "python", "-m", "pytest",
               "-n", "4", "--dist=loadgroup", "--max-worker-restart=0", "-q", "--tb=short", "-rfEs",
               "--junitxml=test-artifacts/pytest/changed.xml", "-m", "not native_wheel and not slow",
               "--", *validated,

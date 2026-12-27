@@ -64,6 +64,23 @@ fn evaluate_provider(
     configure: impl FnOnce(&mut Value),
     build: impl FnOnce(&mut Reply),
 ) -> Vec<crate::Outcome> {
+    let needs = Needs::from_reasons([Need::SignatureConformity]);
+    evaluate_with(
+        &needs,
+        (profile, Producer::Trusted, static_structure),
+        consumer_requires,
+        configure,
+        build,
+    )
+}
+
+fn evaluate_with(
+    needs: &Needs,
+    (profile, producer, static_structure): (Profile, Producer, bool),
+    consumer_requires: Value,
+    configure: impl FnOnce(&mut Value),
+    build: impl FnOnce(&mut Reply),
+) -> Vec<crate::Outcome> {
     let mut root = node("sys");
     if static_structure {
         root["contract_mode"] = json!("static_structure");
@@ -122,17 +139,16 @@ fn evaluate_provider(
     );
     build(&mut reply);
     let ingested = archkeel_admission::ingest_typed(reply).expect("reply ingests");
-    let settings = Settings::new("app".to_owned(), profile.as_str().to_owned(), Vec::new())
-        .with_roots(vec!["app".to_owned()])
-        .with_producer(Producer::Trusted)
-        .with_contract_source(CONTRACT_PATH, &root_bytes);
-    let graph = Graph::derive_for(
-        &ingested,
-        settings,
-        &Needs::from_reasons([Need::SignatureConformity]),
-        TrojanHorses::default(),
+    let settings = Settings::new(
+        "app".to_owned(),
+        Some(profile.analysis_capabilities()),
+        Vec::new(),
     )
-    .expect("graph");
+    .with_roots(vec!["app".to_owned()])
+    .with_producer(producer)
+    .with_contract_source(CONTRACT_PATH, &root_bytes);
+    let graph =
+        Graph::derive_for(&ingested, settings, needs, TrojanHorses::default()).expect("graph");
     let model = Model::of_directories(built.comparison(), graph, None)
         .map_err(|r| r.1)
         .expect("model");
@@ -178,6 +194,7 @@ fn make_py_class(id: &str, name: &str, attrs: Vec<(&str, &str)>) -> Record<Symbo
             definition_ids: ids,
             kind: MemberKind::Attribute,
             reason: None,
+            listed: None,
             schema_version: "1.0.0".to_owned(),
             status: InventoryStatus::Complete,
         },
@@ -185,6 +202,7 @@ fn make_py_class(id: &str, name: &str, attrs: Vec<(&str, &str)>) -> Record<Symbo
             definition_ids: Vec::new(),
             kind: MemberKind::Method,
             reason: None,
+            listed: None,
             schema_version: "1.0.0".to_owned(),
             status: InventoryStatus::Complete,
         },
@@ -225,6 +243,7 @@ pub(super) fn push_python_provider_symbols(reply: &mut Reply) {
         position_evidence_id: None,
         default: None,
         default_known: true,
+        omittable: Some(false),
         shape: None,
     }];
     let caller_rec = Record {
@@ -429,9 +448,224 @@ fn typescript_structural_symbols_without_symbol_sites_holds_unknown_for_grant_us
             assert!(
                 reason.as_ref().is_some_and(|why| {
                     why.to_string()
-                        .contains("collector states no member-access evidence for grant.uses")
+                        .contains("member reads of the TypeScript code were not checked")
                 }),
                 "{reason:?}"
+            );
+        }
+    }
+}
+
+/// Give one reference a definition id of another scope, so that Model refuses the table.
+fn push_contradiction(reply: &mut Reply) {
+    push_ref_edge(reply, "REF-refused", None, Status::Unresolved);
+    let sections = reply.facts.sections.iter_mut();
+    let references = sections.filter_map(|section| match section {
+        Section::References(records) => records.last_mut(),
+        _ => None,
+    });
+    for record in references {
+        if let ReferenceFact::Reference(data) = &mut record.data {
+            data.source_definition_id = Nullable::Value(FactId::new("SYM-Order"));
+        }
+    }
+}
+
+/// AD-4555: an `opaque` type without a grant with `uses`, and a required grant without a seen use.
+#[test]
+fn a_missing_table_holds_a_restriction_and_a_required_grant() {
+    let requested = || Needs::from_reasons([Need::SignatureConformity]);
+    let nothing = || Needs::from_reasons([]);
+    let read = |reply: &mut Reply| {
+        let member = Some("app.provider.Token.raw");
+        push_ref_edge(reply, "REF-raw", member, Status::Resolved);
+    };
+    let unused = |_: &mut Reply| {};
+    let keep = |_: &mut Reply| {};
+    let refused = "the symbol facts are not consistent";
+    let grant = json!({"component": "provider", "rationale": "Ping it.", "through": ["api"]});
+    let mut required = grant.clone();
+    required["obligation"] = json!("required");
+    // A read of the opaque member is a violation. A required grant without a use is one too.
+    type Step<'a> = &'a dyn Fn(&mut Reply);
+    let consumers: [(Value, Step<'_>); 2] = [(grant, &read), (required, &unused)];
+    let tables: [(Needs, Step<'_>, &str, &str); 3] = [
+        (requested(), &keep, "FAIL", ""),
+        (requested(), &push_contradiction, "UNKNOWN", refused),
+        (
+            nothing(),
+            &keep,
+            "UNKNOWN",
+            "did not request the symbol table",
+        ),
+    ];
+    for (grant, uses) in &consumers {
+        for (needs, change, expected, cause) in &tables {
+            let build = |reply: &mut Reply| {
+                push_python_provider_symbols(reply);
+                uses(reply);
+                change(reply);
+            };
+            let profile = (Profile::Python, Producer::Trusted, false);
+            let out = evaluate_with(needs, profile, json!([grant]), |_| {}, build);
+            let (status, reason) = verdict(&out, "REQ");
+            let why = reason.map_or_else(String::new, |why| why.to_string());
+            assert_eq!(&status, expected, "{grant} {why}");
+            assert!(why.contains(cause), "{grant} {why}");
+        }
+    }
+}
+
+/// AD-4522: the import rules check an item of a module, also when it has no record.
+#[test]
+fn a_named_target_without_a_record_holds_only_as_a_member() {
+    let grant = json!({
+        "component": "provider",
+        "rationale": "Read Order.total only.",
+        "through": [],
+        "uses": [{"type": "Order", "members": ["total"]}]
+    });
+    for (target, expected) in [
+        ("app.provider.wrapped", "PASS"),
+        ("app.provider.Order.late", "UNKNOWN"),
+        ("app.provider.Order.Inner.late", "UNKNOWN"),
+        ("app.consumer.Own.late", "PASS"),
+    ] {
+        for mode in [false, true] {
+            let out = eval_profile_requires(Profile::Python, json!([grant]), mode, |reply| {
+                push_python_provider_symbols(reply);
+                push_ref_edge(reply, "REF-late", Some(target), Status::Resolved);
+            });
+            let (status, reason) = verdict(&out, "REQ");
+            assert_eq!(status, expected, "{target} {reason:?}");
+        }
+    }
+}
+
+/// Give the last reference these targets, or the written member of an unknown class.
+fn set_classes(reply: &mut Reply, targets: &[&str], member: Option<&str>) {
+    let sections = reply.facts.sections.iter_mut();
+    let rows = sections.filter_map(|section| match section {
+        Section::References(rows) => rows.last_mut(),
+        _ => None,
+    });
+    for row in rows {
+        if let ReferenceFact::Reference(read) = &mut row.data {
+            read.targets = targets.iter().map(|name| (*name).to_owned()).collect();
+            read.candidate_count = i64::try_from(targets.len()).ok();
+            read.open_member = member.map(str::to_owned);
+        }
+    }
+}
+
+fn classes(reply: &mut Reply) -> impl Iterator<Item = &mut ClassData> {
+    let sections = reply.facts.sections.iter_mut();
+    let rows = sections.filter_map(|section| match section {
+        Section::Symbols(rows) => Some(rows),
+        _ => None,
+    });
+    rows.flatten().filter_map(Record::class_mut)
+}
+
+/// State that a type checker listed the members of each class and found no other member.
+fn list_members(reply: &mut Reply, listed: bool) {
+    for class in classes(reply) {
+        for inventory in &mut class.member_inventories {
+            inventory.listed = listed.then(Vec::new);
+        }
+    }
+}
+
+/// AD-4112, amendment: the classes of the value decide in both modes.
+#[test]
+fn the_known_classes_or_the_member_name_decide_a_restricted_access() {
+    let grant = json!({
+        "component": "provider",
+        "rationale": "Read Order.total only.",
+        "through": [],
+        "uses": [{"type": "Order", "members": ["total"]}]
+    });
+    let total = "app.provider.Order.total";
+    let outside = "pathlib.PurePath.name";
+    for (targets, member, expected) in [
+        // The list of classes is complete.
+        (vec![total], None, "PASS"),
+        (vec!["app.provider.Order.secret"], None, "FAIL"),
+        (vec![total, outside], None, "PASS"),
+        (vec![total, "app.provider.Token.raw"], None, "UNKNOWN"),
+        (vec![total, "app.provider.Order.late"], None, "UNKNOWN"),
+        // The list is not complete. The name decides, also when one class grants the member.
+        (vec![], Some("total"), "UNKNOWN"),
+        (vec![], Some("raw"), "UNKNOWN"),
+        (vec![], Some("append"), "PASS"),
+        // Without the list of its members, a restricted class can declare each name.
+        (vec![], Some("unlisted"), "UNKNOWN"),
+    ] {
+        for mode in [false, true] {
+            let out = eval_profile_requires(Profile::Python, json!([grant]), mode, |reply| {
+                push_python_provider_symbols(reply);
+                list_members(reply, member != Some("unlisted"));
+                let status = member.map_or(Status::Resolved, |_| Status::Unresolved);
+                push_ref_edge(reply, "REF-open", None, status);
+                set_classes(reply, &targets, member);
+            });
+            let (status, reason) = verdict(&out, "REQ");
+            assert_eq!(status, expected, "{targets:?} {member:?} {mode} {reason:?}");
+        }
+    }
+}
+
+/// A class with no statement about one kind of its members can declare each name.
+#[test]
+fn a_missing_list_of_members_holds_an_open_access() {
+    let grant = json!({
+        "component": "provider",
+        "rationale": "Read Order.total only.",
+        "through": [],
+        "uses": [{"type": "Order", "members": ["total"]}]
+    });
+    let (fields, methods) = (MemberKind::Attribute, MemberKind::Method);
+    // The admission refuses a class without a row for each kind, so only `listed` can be absent.
+    for (stated, expected) in [
+        (vec![fields, methods], "PASS"),
+        (vec![methods], "UNKNOWN"),
+        (vec![fields], "UNKNOWN"),
+        (vec![], "UNKNOWN"),
+    ] {
+        let out = eval_profile_requires(Profile::Python, json!([grant]), true, |reply| {
+            push_python_provider_symbols(reply);
+            list_members(reply, true);
+            let rows = classes(reply).flat_map(|class| &mut class.member_inventories);
+            for row in rows.filter(|row| !stated.contains(&row.kind)) {
+                row.listed = None;
+            }
+            push_ref_edge(reply, "REF-open", None, Status::Unresolved);
+            set_classes(reply, &[], Some("append"));
+        });
+        let (status, reason) = verdict(&out, "REQ");
+        assert_eq!(status, expected, "{stated:?} {reason:?}");
+    }
+}
+
+/// Rust without compiler facts: the collector has symbols, but nothing states who reads `Token`.
+#[test]
+fn rust_without_compiler_facts_holds_a_member_restriction() {
+    let grant = json!({"component": "provider", "rationale": "Ping it.", "through": ["api"]});
+    let mut required = grant.clone();
+    required["obligation"] = json!("required");
+    for producer in [Producer::External, Producer::Trusted] {
+        for grant in [&grant, &required] {
+            let needs = Needs::from_reasons([Need::SignatureConformity]);
+            let build = |reply: &mut Reply| reply.facts.written_sites = None;
+            let profile = (Profile::Rust, producer, false);
+            let out = evaluate_with(&needs, profile, json!([grant]), |_| {}, build);
+            assert_eq!(verdict(&out, "REQ").0, "UNKNOWN", "{producer:?} {grant}");
+            let mut holds = out.iter().flat_map(|outcome| outcome.result().holds());
+            assert!(
+                holds.any(|why| why
+                    .to_string()
+                    .contains("member reads of the Rust code were not checked")),
+                "{producer:?} {grant}"
             );
         }
     }

@@ -73,6 +73,7 @@ pub(super) fn use_tree(walker: &mut Walker<'_>, prefix: &mut Vec<String>, tree: 
             leaf(walker, prefix, &rename.ident, Some(bound));
         }
         UseTree::Glob(glob) => {
+            walker.out.glob = true;
             let via = Via::Glob {
                 reexport: walker.public_use,
                 block: walker.blocks() > 0,

@@ -1,5 +1,7 @@
 # AD-4051 Keep terminal mapping field reads
 
+**Status.** Superseded. The collector no longer resolves members itself. [AD-4522](ad-4522-hold-python-module-dependencies-for-open-call-names.md) replaces this check with Pyrefly targets.
+
 **Reason.** A loop can read several fields of one mapped value (#2612).
 The scope visitor treated a condition, comparison or formatted field as an escape.
 This also hid independent violations on that value.

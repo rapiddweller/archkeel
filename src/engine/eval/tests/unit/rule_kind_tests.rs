@@ -152,11 +152,14 @@ fn complete_assignment_has_its_three_verdicts() {
 }
 
 #[test]
-fn sibling_files_keep_their_ports_and_their_component_cycle() {
-    use crate::directory_tree_tests::{model_changed, model_scanning};
+fn files_in_separate_components_keep_their_ports_and_their_cycle() {
+    use crate::directory_tree_tests::model_changed;
     use crate::tree_tests::{rows, verdict};
     use archkeel_contract::testing::{publishing, INDEX, ORDER, REPO as PORT};
 
+    const INDEX_FILE: &str = "src/domain/index/index.ts";
+    let move_index =
+        |reply: &mut Value| move_fixture_file(reply, "src/domain/index.ts", INDEX_FILE);
     let mut nodes = authorized();
     nodes[0].1["rules"].as_array_mut().unwrap().push(rule(
         "CYCLE",
@@ -166,12 +169,12 @@ fn sibling_files_keep_their_ports_and_their_component_cycle() {
     nodes[1].1["owns"] = json!(["src/domain/repository.ts", "src/domain/order.ts"]);
     nodes[1].1["modules"] = json!([PORT, ORDER]);
     let mut index = publishing("index", &[INDEX]);
-    index["owns"] = json!(["src/domain/index.ts"]);
+    index["owns"] = json!([INDEX_FILE]);
     nodes[3].1["requires"] = json!([
         {"component":"index", "modules":[INDEX], "through":[], "rationale":"Use the index."}
     ]);
-    nodes.push(("contracts/index", index));
-    let denied = crate::evaluate(&model_scanning(&nodes, "src"), None);
+    nodes.push(("src/domain/index", index));
+    let denied = crate::evaluate(&model_changed(&nodes, "src", move_index), None);
     assert_eq!(verdict(&denied, "ASSIGN").0, "PASS");
     assert_eq!(verdict(&denied, "REQ").0, "FAIL");
     let mut crossings = rows(&denied, "REQ");
@@ -181,8 +184,12 @@ fn sibling_files_keep_their_ports_and_their_component_cycle() {
         {"component":"domain", "modules":[PORT, ORDER], "through":[], "rationale":"Publish the domain types."}
     ]);
     // The frozen type-only reexports have no symbol evidence.
-    assert_eq!(word(&model_scanning(&nodes, "src"), "REQ"), "UNKNOWN");
+    assert_eq!(
+        word(&model_changed(&nodes, "src", move_index), "REQ"),
+        "UNKNOWN"
+    );
     let runtime = |value: &mut Value| {
+        move_index(value);
         crate::direction_tests::point(2, PORT, "src/domain/repository.ts", false)(value);
         crate::direction_tests::point(3, ORDER, "src/domain/order.ts", false)(value);
         for record in crate::direction_tests::records(value) {
@@ -200,11 +207,25 @@ fn sibling_files_keep_their_ports_and_their_component_cycle() {
     nodes[4].1["requires"][0]["modules"] = json!([PORT, ORDER]);
     let cycle = model_changed(&nodes, "src", |value| {
         runtime(value);
-        crate::direction_tests::point(4, INDEX, "src/domain/index.ts", false)(value);
+        crate::direction_tests::point(4, INDEX, INDEX_FILE, false)(value);
     });
     let outcomes = crate::evaluate(&cycle, None);
     assert_eq!(verdict(&outcomes, "CYCLE").0, "FAIL");
     assert_eq!(rows(&outcomes, "REQ"), ["repository -> index"]);
+}
+
+// Keep file records, coverage and evidence on the same path when a fixture file moves.
+fn move_fixture_file(reply: &mut Value, from: &str, to: &str) {
+    match reply {
+        Value::Array(rows) => rows
+            .iter_mut()
+            .for_each(|row| move_fixture_file(row, from, to)),
+        Value::Object(fields) => fields
+            .values_mut()
+            .for_each(|value| move_fixture_file(value, from, to)),
+        Value::String(path) if path == from => *path = to.to_owned(),
+        _ => {}
+    }
 }
 
 #[test]
@@ -253,6 +274,7 @@ fn a_disjoint_claim_needs_evidence_for_each_path() {
     use crate::directory_tree_tests::model_scanning;
     let mut nodes = authorized();
     nodes[0].1["owns"] = json!([]);
+    nodes[2].0 = "src";
     nodes[2].1["owns"] = json!(["src/data", "src/main.ts"]);
     nodes[2].1["requires"] = json!([nodes[2].1["requires"][0], nodes[0].1["requires"][1]]);
     let model = model_scanning(&nodes, "src");
@@ -263,7 +285,7 @@ fn a_disjoint_claim_needs_evidence_for_each_path() {
         owners["shop.src.main_x2e_ts"],
         owners[archkeel_contract::testing::LOCAL]
     );
-    for missing in ["src/absent.ts", "elsewhere"] {
+    for missing in ["src/absent.ts", "src/elsewhere"] {
         nodes[2].1["owns"] = json!(["src/data", "src/main.ts", missing]);
         let model = model_scanning(&nodes, "src");
         assert_eq!(word(&model, "REQ"), "UNKNOWN");

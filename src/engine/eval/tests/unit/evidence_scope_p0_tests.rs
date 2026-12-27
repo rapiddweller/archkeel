@@ -47,7 +47,7 @@ fn rust_model(
     let ingested = archkeel_admission::ingest_typed(reply).expect("rust reply ingests");
     let settings = Settings::new(
         "native".to_owned(),
-        Profile::Rust.as_str().to_owned(),
+        Some(Profile::Rust.analysis_capabilities()),
         Vec::new(),
     )
     .with_roots(vec!["rs".to_owned()])
@@ -350,6 +350,10 @@ fn generic_callback_holds_only_relevant_dependency_rules() {
         for id in ["NO-A-TO-B", "MOD-CYCLES", "REQUIRES", "INTERFACE"] {
             assert_eq!(verdict(&out, id).0, "UNKNOWN", "{id}");
         }
+        assert_eq!(
+            verdict(&out, "NO-A-TO-B").1.unwrap().to_string(),
+            "incomplete scope: 1 unresolved written site"
+        );
         for id in ["NO-B-TO-A", "ASSIGN", "EXT-COMPLETE", "EXT-PKG"] {
             assert_eq!(verdict(&out, id).0, "PASS", "{id}");
         }

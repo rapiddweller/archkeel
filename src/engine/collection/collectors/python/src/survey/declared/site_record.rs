@@ -5,12 +5,17 @@
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::nested::ResultBinding;
-use archkeel_facts::vocab::Area;
-use archkeel_facts::Record;
+use ruff_python_ast::ExprAttribute;
 use ruff_text_size::Ranged;
 
+use super::super::found::Site;
 use super::super::reader::Reader;
 use super::super::scope::Stored;
+
+pub(super) fn attribute_text(reader: &Reader<'_, '_>, attr: &ExprAttribute) -> String {
+    let written = reader.module.source_of(attr).map(str::to_owned);
+    written.unwrap_or_else(|| format!("<attr>.{}", attr.attr.as_str()))
+}
 
 /// The binding that `name = A()` stores.
 pub(super) fn result_binding(
@@ -40,12 +45,12 @@ pub(super) fn result_binding(
     }
 }
 
-pub(super) fn record<D>(
+pub(super) fn written_site<D>(
     reader: &mut Reader<'_, '_>,
     (source_id, qualname): (&str, &str),
     node: &impl Ranged,
     (title, data): (String, D),
-) -> Record<D> {
+) -> Site<D> {
     let module = reader.module;
     // The span, not the start: `f()()` and `f()` start at the same place.
     let (start, end) = (node.start().to_usize(), node.end().to_usize());
@@ -61,12 +66,11 @@ pub(super) fn record<D>(
     let mut subjects = vec![qualname.to_owned(), module.name.clone()];
     subjects.sort();
     subjects.dedup();
-    Record::fact(
-        FactId::new(id),
-        Area::Source,
+    Site {
+        id: FactId::new(id),
+        evidence: EvidenceId::new(reader.evidence(node)),
+        data,
         title,
         subjects,
-        vec![EvidenceId::new(reader.evidence(node))],
-        data,
-    )
+    }
 }

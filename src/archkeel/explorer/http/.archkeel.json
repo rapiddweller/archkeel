@@ -24,6 +24,9 @@
       ]
     }
   ],
+  "types": [
+    {"kind": "opaque", "name": "StudioServer", "binding": "archkeel.explorer.http.server:StudioServer", "methods": [{"name": "answer_callers"}, {"name": "publish"}, {"name": "snapshot"}, {"name": "start"}, {"name": "unavailable"}]}
+  ],
   "requires": [
     {
       "component": "shell-draft",
@@ -37,15 +40,20 @@
       "decided_by": "agent",
       "through": ["contract.could_not_run", "contract.read_tree", "contract.run_edit"],
       "types": ["CoreError", "CoreRefused"],
-      "constants": ["MAX_EDIT_BYTES"]
+      "constants": ["MAX_EDIT_BYTES"],
+      "uses": [
+        {"type": "EditResult", "members": ["as_json"]}
+      ]
     },
     {
       "component": "shell-query",
       "rationale": "Serve pages and progress from the selected generation; architect approved shell components, December 2026.",
       "decided_by": "agent",
       "through": ["pages.query", "presence.activity"],
-      "uses": [{"type": "ScanState", "members": ["PENDING"]}],
-      "types": ["SnapshotSession"]
+      "uses": [{"type": "ScanState", "members": ["PENDING"]},
+        {"type": "Generation", "members": ["cache", "maps", "path"]},
+        {"type": "SnapshotSession", "members": ["__init__", "can_rescan", "comparison", "current", "explain", "previous", "progress", "rescan_turn", "retry_failed", "run_rescan", "set_rescan", "snapshot", "unavailable", "history", "start"]}
+      ]
     },
     {
       "component": "shell-snapshot",

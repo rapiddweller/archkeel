@@ -240,16 +240,22 @@ fn refusal(root: &Path) -> Refusal {
         .expect("the scan is refused")
 }
 
-/// `builtin_names` is live only (#3088). It is the one field that the archive does not hold.
-fn assert_only_builtin_names_differ(
+/// The archive omits live built-in names and named type import evidence.
+fn assert_only_live_import_evidence_differs(
     live: &[archkeel_facts::Section],
     archived: &[archkeel_facts::Section],
 ) {
     let mut live = live.to_vec();
     for section in &mut live {
-        if let archkeel_facts::Section::Imports(records) = section {
-            for record in records {
-                assert!(record.import_mut().builtin_names.take().is_some());
+        let archkeel_facts::Section::Imports(records) = section else {
+            continue;
+        };
+        for record in records {
+            let import = record.import_mut();
+            assert!(import.builtin_names.take().is_some());
+            if std::mem::take(&mut import.named_type_import) {
+                assert_eq!(import.type_only, Some(true));
+                assert!(import.symbol.is_some());
             }
         }
     }
@@ -292,7 +298,7 @@ pub(super) fn check_typescript_source_facts(
         facts.coverage.selected_files
     );
     assert_eq!(archived.facts.coverage.gaps, facts.coverage.gaps);
-    assert_only_builtin_names_differ(&facts.sections, &archived.facts.sections);
+    assert_only_live_import_evidence_differs(&facts.sections, &archived.facts.sections);
 }
 
 #[test]

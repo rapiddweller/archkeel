@@ -186,7 +186,7 @@ def test_a_granted_generic_or_dyn_call_passes_without_an_unresolved_site(
     )
     frame = validate(root)["frame"]
     assert frame["rules"]["REQUIRES"][1] == "PASS", frame["explained"]
-    assert "unresolved Rust written sites" not in frame["explained"].get("REQUIRES", "")
+    assert "unresolved written site" not in frame["explained"].get("REQUIRES", "")
 
 
 DERIVE_NEXT_TO_AUTHORED = (

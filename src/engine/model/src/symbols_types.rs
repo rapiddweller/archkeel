@@ -11,6 +11,8 @@ use archkeel_contract::{ResolutionKind, VisibilityBasis, VisibilityKind};
 use archkeel_facts::ids::FactId;
 use archkeel_facts::type_shape::TypeShape;
 
+use crate::symbol_inventory::Inventory;
+
 /// The visibility of an entity, as the record states it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Visibility {
@@ -37,6 +39,8 @@ pub struct Param {
     pub default: Option<String>,
     /// Whether the record establishes the presence or absence of a default.
     pub default_known: bool,
+    /// Whether the collector proves that a caller can omit this argument.
+    pub omittable: Option<bool>,
 }
 
 /// The recorded signature of an operation.
@@ -105,6 +109,20 @@ pub struct Entity {
 }
 
 impl Entity {
+    /// The members that only an analyzer lists for this class. They have no definition.
+    pub(crate) fn listed(&self, inventory: &Inventory) -> Vec<Self> {
+        let names = inventory.listed.iter().flatten();
+        let members = names.map(|short| {
+            let id = format!("member:{}:{short}", self.id);
+            let name = format!("{}.{short}", self.name);
+            let mut member = Self::named(id, inventory.kinds[0], &name, self.evidence.clone());
+            member.defined = false;
+            member.parent = Some(self.id.clone());
+            member
+        });
+        members.collect()
+    }
+
     /// Whether this entity is the defined symbol with the given fact id.
     pub fn has_fact_id(&self, id: &FactId) -> bool {
         self.defined && !id.as_str().is_empty() && self.id == id.as_str()
@@ -124,6 +142,12 @@ pub struct Edge {
     pub source: String,
     /// The one target of a resolved site.
     pub target: Option<String>,
+    /// The named targets of a partial site.
+    pub candidates: Vec<String>,
+    /// True when the producer states that the site has no other target than the candidates.
+    pub exhaustive: bool,
+    /// The written member of a value whose classes are not completely known.
+    pub open_member: Option<String>,
     /// How the site identifies its target.
     pub resolution: ResolutionKind,
     /// The evidence locations of the site.

@@ -110,8 +110,9 @@ pub(super) fn relationship(
     if from.conditional || to.conditional {
         return Assessed::Unknown("relationship endpoint under control flow".to_owned());
     }
-    let Ok(table) = facts.symbols() else {
-        return Assessed::Unknown("relationship endpoint without symbol facts".to_owned());
+    let table = match facts.symbols() {
+        Ok(table) => table,
+        Err(missing) => return Assessed::Unknown(missing),
     };
     let sites: Vec<_> = table
         .edges()

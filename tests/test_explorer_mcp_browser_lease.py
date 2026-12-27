@@ -4,7 +4,6 @@
 """Keep a live MCP snapshot while another Explorer serves the same repository."""
 
 import asyncio
-import os
 import sqlite3
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -21,7 +20,7 @@ from archkeel.cli.commands import Command
 from archkeel.cli.core_arguments import Options, OutputMode
 from archkeel.exchange import scan as scan_request
 from archkeel.exchange.core_binding import ProjectRoot
-from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.http.server import StudioServer
 from archkeel.explorer.snapshot.store import _lease, _lock
 
 
@@ -29,21 +28,16 @@ from archkeel.explorer.snapshot.store import _lease, _lock
 def test_real_mcp_and_second_explorer_keep_pinned_snapshot_under_pressure(
     release_core: Path, tmp_path: Path, monkeypatch
 ) -> None:
-    try:
-        from fastmcp import Client  # noqa: PLC0415 - optional MCP extra
-        from fastmcp.client.transports import StdioTransport  # noqa: PLC0415
-    except ModuleNotFoundError:
-        if os.environ.get("CI"):
-            pytest.fail("fastmcp is missing: install the pinned mcp extra in CI")
-        pytest.skip("fastmcp is not installed (the mcp extra)")
+    from fastmcp import Client
+    from fastmcp.client.transports import StdioTransport
 
     launch = core_explorer.launch
     with _scan(release_core, tmp_path / "cache", _plants()) as first:
         project = ProjectRoot.of(first.root, SHOP_PART)
         published: list[Path] = []
-        ready: Queue[_ExplorerServer] = Queue()
+        ready: Queue[StudioServer] = Queue()
 
-        class ReadyServer(_ExplorerServer):
+        class ReadyServer(StudioServer):
             def __enter__(self):
                 server = super().__enter__()
                 ready.put(server)
@@ -56,7 +50,8 @@ def test_real_mcp_and_second_explorer_keep_pinned_snapshot_under_pressure(
                 sys.executable,
                 [
                     "-m",
-                    "archkeel.explorer.mcp",
+                    "archkeel.cli",
+                    "mcp",
                     "--snapshot",
                     str(first.snapshot),
                     "--root",

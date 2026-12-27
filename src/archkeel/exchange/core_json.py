@@ -3,10 +3,14 @@
 # SPDX-License-Identifier: MIT
 """Small checked JSON readers shared by the frame and its evidence metadata."""
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import IntEnum, StrEnum
+from typing import TypeAlias
 
 from .gap_kind import GapKind as GapKind
+
+JsonObject: TypeAlias = Mapping[str, object]
 
 
 class CoreExit(IntEnum):

@@ -3,7 +3,9 @@
 // SPDX-License-Identifier: MIT
 
 //! Java detects the standard Maven and Gradle layout and binds the live source listing.
-use super::interface::{DetectedProject, DetectionInput, Files, Producer, Registration, Scan};
+use super::interface::{
+    DetectedProject, Detection, DetectionInput, Files, Producer, Registration, Scan,
+};
 use super::jvm_layout;
 use super::project_files::ProjectTree;
 use crate::config::Config;
@@ -24,12 +26,16 @@ pub(super) fn collect_parts(
 ) -> Result<Vec<Reply>, CollectorFailure> {
     let requests = parts
         .into_iter()
-        .map(|(request, excluded)| request.java().map(|typed| (typed, excluded)))
+        .map(|(request, excluded)| {
+            request
+                .syntax::<JavaSettings>()
+                .map(|typed| (typed, excluded))
+        })
         .collect::<Result<Vec<_>, _>>()?;
     let first = requests
         .first()
         .ok_or_else(|| "missing Java request".to_owned())?;
-    let candidates = super::project_files::syntax_candidates(&first.0)?;
+    let candidates = jvm_layout::candidates(&first.0.source.root).map_err(|why| why.to_string())?;
     archkeel_java_collector::typed_replies(requests, candidates)
 }
 
@@ -39,11 +45,10 @@ impl Producer for Java {
         priority: 4,
         ..Registration::EXPLICIT_ROOTS
     };
-    type Detection = ();
 
     fn detect(
         fs: &mut ProjectTree<'_>,
-        _: &mut Self::Detection,
+        _: &mut Detection,
         input: DetectionInput<'_>,
     ) -> Result<Option<DetectedProject>, Refusal> {
         jvm_layout::detect::<JavaSettings>(fs, input)
@@ -51,12 +56,12 @@ impl Producer for Java {
 
     type Prepared = Inputs;
     fn configure(_: &Config) -> Resolver {
-        Resolver::Java(JavaSettings { code_index: false })
+        Resolver::syntax::<JavaSettings>()
     }
 
     fn collect(inputs: Self::Prepared, request: Request, explorer: bool) -> Production {
         // The code index links the calls that a declaration of the type around them decides.
-        let links = matches!(&request.resolver, Resolver::Java(settings) if settings.code_index);
+        let links = matches!(&request.resolver, Resolver::Syntax(settings) if settings.code_index);
         let reply = match inputs {
             Inputs::Single(files) => collect_parts(vec![(request, &files.excluded)])?
                 .pop()

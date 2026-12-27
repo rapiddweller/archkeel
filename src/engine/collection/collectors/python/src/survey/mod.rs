@@ -14,7 +14,9 @@ use archkeel_facts::ids::ModuleName;
 use archkeel_facts::pyminor::PyMinor;
 use archkeel_facts::request::PythonRequest;
 use archkeel_facts::sections::SignalFact;
-use archkeel_facts::{ConstructFact, GapFact, ImportFact, Record, SymbolFact};
+use archkeel_facts::{
+    CallFact, ConstructFact, GapFact, ImportFact, Record, ReferenceFact, SymbolFact,
+};
 use archkeel_source::SourceTree;
 use binders::Binders;
 use bound::Bound;
@@ -58,6 +60,8 @@ mod outside;
 mod package_body;
 mod parse_files;
 mod pyrefly;
+#[cfg(test)]
+pub(crate) use pyrefly::STARTS as PYREFLY_STARTS;
 pub(crate) mod routes;
 mod stable;
 mod statement;
@@ -92,8 +96,8 @@ pub(crate) struct Survey {
     pub ambiguous: HashSet<String>,
     pub parsed: Vec<Input>,
     pub symbols: Vec<Record<SymbolFact>>,
-    pub calls: Vec<Record<archkeel_facts::CallFact>>,
-    pub references: Vec<Record<archkeel_facts::ReferenceFact>>,
+    pub calls: Vec<Record<CallFact>>,
+    pub references: Vec<Record<ReferenceFact>>,
     pub direct_calls: Vec<archkeel_facts::envelope::DirectCall>,
     pub source_call_candidates: Vec<archkeel_facts::envelope::SourceCallCandidate>,
     pub source_call_coverage: CollectionState,
@@ -334,7 +338,36 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let selected: HashSet<&str> = scope.selected.iter().map(String::as_str).collect();
     let mut resolution: HashSet<&str> = outside.modules.iter().map(|m| m.rel.as_str()).collect();
     resolution.insert(&prepared.manifest);
-    let index = symbols.sites.index(&symbols.code);
+    let mut coverage = Coverage::of(
+        (parsed.files_read as usize, modules.len()),
+        scope.selected.clone(),
+        unknowns.clone(),
+    );
+    let constructs = constructs::collect(
+        input,
+        (&symbols.context, &proof),
+        &collected,
+        read,
+        &outside.shadows,
+        &mut evidence,
+    );
+    let links = pending_navigation.map_or_else(pyrefly::Links::default, |pending| {
+        let index = symbols.sites.index(&symbols.code);
+        let symbols = symbols.records.iter().chain(&symbols.code.symbols);
+        let written = crate::claims::WrittenBindings::new(
+            symbols.clone().map(Record::payload),
+            imports.iter().map(Record::payload),
+        );
+        pyrefly::collect(pending, modules, &index, symbols, &written, &mut coverage)
+    });
+    if prepared.verification {
+        links.verify(&mut symbols.sites);
+    }
+    symbols.sites.list_functions(&mut files, &symbols.records);
+    // Model refuses a count below the resolved calls, so the count reads the final links.
+    // The Code index does not change the count.
+    let no_code = declared::found::CodeBodies::default();
+    let index = symbols.sites.index(&no_code);
     let count_context = call_count::Context::new(
         imports,
         targets,
@@ -342,11 +375,6 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         &collected.ambiguous,
         &symbols.records,
         &index,
-    );
-    let mut coverage = Coverage::of(
-        (parsed.files_read as usize, modules.len()),
-        scope.selected.clone(),
-        unknowns.clone(),
     );
     coverage.measures = Some(
         modules
@@ -360,22 +388,6 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
             })
             .collect(),
     );
-    let constructs = constructs::collect(
-        input,
-        (&symbols.context, &proof),
-        &collected,
-        read,
-        &outside.shadows,
-        &mut evidence,
-    );
-    let links = pending_navigation.map_or_else(pyrefly::Links::default, |pending| {
-        let symbols = symbols.records.iter().chain(&symbols.code.symbols);
-        let written = crate::claims::WrittenBindings::new(
-            symbols.clone().map(Record::payload),
-            imports.iter().map(Record::payload),
-        );
-        pyrefly::collect(pending, modules, &index, symbols, &written, &mut coverage)
-    });
     let http_get_routes = if prepared.navigation && read {
         http_routes::collect(
             modules,
@@ -404,14 +416,8 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         !matches!(record.payload(), SymbolFact::Binding(_)) || !code_ids.contains(record.fact_id())
     });
     symbols.records.extend(symbols.code.symbols);
+    links.members.complete(&mut symbols.records);
     symbols.sites.calls.extend(symbols.code.sites.calls);
-    if prepared.verification {
-        links.verify(
-            &mut symbols.sites.calls,
-            &mut symbols.sites.direct,
-            &mut symbols.sites.references,
-        );
-    }
     Ok(Survey {
         source_call_candidates: links.candidates,
         source_call_coverage,
@@ -447,10 +453,20 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
             .flatten()
             .collect(),
         symbols: symbols.records,
-        calls: symbols.sites.calls,
+        calls: symbols
+            .sites
+            .calls
+            .into_iter()
+            .map(|site| site.record(CallFact::Calls))
+            .collect(),
         process_launches: symbols.sites.launches,
         http_get_routes,
-        references: symbols.sites.references,
+        references: symbols
+            .sites
+            .references
+            .into_iter()
+            .map(|site| site.record(ReferenceFact::References))
+            .collect(),
         direct_calls: symbols.sites.direct,
         signals: constructs.signals,
         construct_capabilities: constructs.support.reply(),

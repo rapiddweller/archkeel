@@ -36,9 +36,9 @@ select the operations that start and manage the server.
 | `explorer/http` | Serve local Studio routes and manage the server instance. |
 | `explorer/mcp` | Register tools and serve MCP sessions over standard input and output. |
 
-`archkeel` and `python -m archkeel.cli` start the CLI. `archkeel-mcp` and
-`python -m archkeel.explorer.mcp` start MCP independently. Both launch paths use
-`exchange.scan` and `explorer.publish.prepare`. Neither imports the other entry point.
+`archkeel` and `python -m archkeel.cli` start the CLI. `archkeel mcp` reads the options there and
+calls `explorer.mcp.server.main`. Only this command loads the MCP transport library. The CLI and
+MCP use `exchange.scan` and `explorer.publish.prepare`. MCP does not import the CLI.
 
 ```text
 cli → explorer.http ─┐

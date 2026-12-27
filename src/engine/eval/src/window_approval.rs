@@ -7,11 +7,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_contract::window_patterns::{
-    OperationWitness, ReviewScope, ReviewedSite, WindowCause, WindowClass, WindowKind,
-    WindowPattern,
+    ReviewScope, ReviewedSite, WindowCause, WindowClass, WindowKind, WindowPattern,
 };
 use archkeel_contract::DecidedBy;
-use archkeel_facts::data::{RuntimeSite, RuntimeSiteKind, RuntimeWitness};
+use archkeel_facts::data::RuntimeSite;
 use archkeel_model::{Model, Window, WindowComponent};
 use serde::Serialize;
 
@@ -72,7 +71,7 @@ impl WindowApprovals {
             return Self::default();
         }
         let mut candidates: BTreeMap<Key<'_>, Vec<&WindowPattern>> = BTreeMap::new();
-        let mut classes: BTreeMap<&str, Group> = BTreeMap::new();
+        let mut classes: BTreeMap<(&str, WindowKind), Group> = BTreeMap::new();
         for pattern in model
             .contract()
             .declarations()
@@ -81,7 +80,7 @@ impl WindowApprovals {
         {
             match &pattern.site {
                 ReviewScope::Class(class) => classes
-                    .entry(&class.component)
+                    .entry((&class.component, pattern.window_kind))
                     .or_default()
                     .entries
                     .push(pattern),
@@ -110,7 +109,7 @@ impl WindowApprovals {
             let mut conflict = excluded;
             let singles = candidates.get(&key);
             if let Some(component) = own_state_component(model, window) {
-                let group = classes.entry(component).or_default();
+                let group = classes.entry((component, key.0)).or_default();
                 let overlap = !excluded && singles.is_some() && !group.entries.is_empty();
                 group.overlap |= overlap;
                 conflict |= overlap;
@@ -120,8 +119,8 @@ impl WindowApprovals {
                 decisions.match_window(&window.id, site, conflict, entries, reviews);
             }
         }
-        for (component, group) in classes {
-            decisions.match_class(component, group, complete, reviews);
+        for ((component, kind), group) in classes {
+            decisions.match_class(component, kind, group, complete, reviews);
         }
         decisions
     }
@@ -129,6 +128,7 @@ impl WindowApprovals {
     fn match_class(
         &mut self,
         component: &str,
+        kind: WindowKind,
         mut group: Group<'_>,
         complete: bool,
         reviews: Option<&WindowReviews>,
@@ -144,7 +144,7 @@ impl WindowApprovals {
             self.classes.push(ClassDraft {
                 component: current.component.clone(),
                 cause: current.cause,
-                window_kind: WindowKind::PythonWriter,
+                window_kind: kind,
                 set_digest: current.set_digest.clone(),
                 excluded_ids: excluded_ids.iter().map(|id| (*id).to_owned()).collect(),
                 ids: ids.iter().map(|id| (*id).to_owned()).collect(),
@@ -237,7 +237,7 @@ impl WindowApprovals {
 }
 
 fn own_state_component<'a>(model: &'a Model, window: &Window) -> Option<&'a str> {
-    if !window.own_state_write || window.window_kind != Some(RuntimeSiteKind::PythonWriter) {
+    if !window.own_state_write {
         return None;
     }
     match model.window_component(window) {
@@ -248,15 +248,8 @@ fn own_state_component<'a>(model: &'a Model, window: &Window) -> Option<&'a str>
 
 fn observation(window: &Window) -> Option<(&Window, Key<'_>, &RuntimeSite)> {
     let (kind, site) = window.window_kind.zip(window.runtime_site.as_ref())?;
-    let anchor = match &site.witness {
-        RuntimeWitness::ExactOperation { anchor, .. }
-        | RuntimeWitness::PythonWriter { anchor, .. } => anchor,
-    };
-    Some((
-        window,
-        (kind_of(kind), &site.path, &site.caller, anchor),
-        site,
-    ))
+    let anchor = site.witness.anchor();
+    Some((window, (kind, &site.path, &site.caller, anchor), site))
 }
 
 #[derive(Default)]
@@ -347,39 +340,10 @@ fn authorize(
 }
 
 fn reviewed(site: &RuntimeSite) -> ReviewedSite {
-    let witness = match &site.witness {
-        RuntimeWitness::ExactOperation { anchor, digest } => OperationWitness::ExactOperation {
-            anchor: anchor.clone(),
-            digest: digest.clone(),
-        },
-        RuntimeWitness::PythonWriter {
-            anchor,
-            statement,
-            modules,
-        } => OperationWitness::PythonWriter {
-            anchor: anchor.clone(),
-            statement: statement.clone(),
-            modules: modules.clone(),
-        },
-    };
     ReviewedSite {
         path: site.path.clone(),
         caller: site.caller.clone(),
-        witness,
-    }
-}
-
-fn kind_of(kind: RuntimeSiteKind) -> WindowKind {
-    match kind {
-        RuntimeSiteKind::DynamicImport => WindowKind::DynamicImport,
-        RuntimeSiteKind::PythonRuntime => WindowKind::PythonRuntime,
-        RuntimeSiteKind::TypescriptRuntime => WindowKind::TypescriptRuntime,
-        RuntimeSiteKind::DartMirror => WindowKind::DartMirror,
-        RuntimeSiteKind::DartIsolate => WindowKind::DartIsolate,
-        RuntimeSiteKind::RustDispatch => WindowKind::RustDispatch,
-        RuntimeSiteKind::PythonImportSystem => WindowKind::PythonImportSystem,
-        RuntimeSiteKind::PythonWriter => WindowKind::PythonWriter,
-        RuntimeSiteKind::TypescriptOutsideScript => WindowKind::TypescriptOutsideScript,
+        witness: (&site.witness).into(),
     }
 }
 

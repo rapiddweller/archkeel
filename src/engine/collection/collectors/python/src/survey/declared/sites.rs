@@ -13,7 +13,6 @@ use archkeel_facts::{
     nested::Construction,
     nullable::Nullable,
     vocab::{ReferenceContext, Status, Use},
-    CallFact, Record, ReferenceFact,
 };
 use ruff_python_ast::{Expr, ExprAttribute, ExprCall, ExprName};
 use ruff_text_size::Ranged;
@@ -29,7 +28,7 @@ mod process_launch;
 #[path = "site_record.rs"]
 mod site_record;
 
-use super::found::{written_name, CodeBodies, Sites, Source};
+use super::found::{written_name, CodeBodies, Site, Sites, Source};
 use super::reader::Reader;
 use super::scope::{self, Stored, Uses};
 use crate::module::{EvidenceMap, Module};
@@ -37,7 +36,7 @@ use crate::survey::binders::Binders;
 use crate::survey::bound::Bound;
 pub(super) use bindings::qualified_name;
 pub(crate) use bindings::{Context, Sym};
-use site_record::{record, result_binding};
+use site_record::{attribute_text, result_binding, written_site};
 
 /// The sites of the sources of one module.
 pub(crate) fn site_records(
@@ -95,8 +94,12 @@ pub(crate) fn site_records(
             if let (true, Expr::Name(name)) = (direct, call.func.as_ref()) {
                 sites
                     .direct
-                    .extend(reading.direct_call(name.id.as_str(), record.fact_id()));
+                    .extend(reading.direct_call(name.id.as_str(), &record.id));
             }
+            let outside = reading.outside(&call.func).filter(|_| !dead);
+            sites
+                .outside
+                .extend(outside.map(|name| (record.id.clone(), name)));
             sites.record_call(&module.rel, call, record, *dead);
         }
         if source.is_some() {
@@ -124,12 +127,8 @@ fn attribute_reference(
     reader: &mut Reader<'_, '_>,
     reading: &Reading<'_>,
     attr: &ExprAttribute,
-) -> Record<ReferenceFact> {
-    let expression = reader
-        .module
-        .source_of(attr)
-        .map(str::to_owned)
-        .unwrap_or_else(|| format!("<attr>.{}", attr.attr.as_str()));
+) -> Site<ReferenceData> {
+    let expression = attribute_text(reader, attr);
     let mut data = ReferenceData::new(
         expression.clone(),
         reading.scope(),
@@ -137,14 +136,8 @@ fn attribute_reference(
         Vec::new(),
     );
     data.source_definition_id = reading.definition();
-    data.source_file = Some(reader.module.rel.clone());
     data.reference_context = Some(ReferenceContext::Value);
-    record(
-        reader,
-        reading.identity(),
-        attr,
-        (expression, ReferenceFact::References(data)),
-    )
+    written_site(reader, reading.identity(), attr, (expression, data))
 }
 
 /// What the sites of one source read.
@@ -190,6 +183,16 @@ impl Reading<'_> {
         Some((target, symbol))
     }
 
+    /// The member outside the project that the written import of a callee names.
+    fn outside(&self, callee: &Expr) -> Option<String> {
+        let name = qualified_name(callee)?;
+        let head = name.split('.').next()?;
+        let shown = !self.hidden.contains(head);
+        shown
+            .then(|| self.context.outside(&name, self.module))
+            .flatten()
+    }
+
     fn identity(&self) -> (&str, &str) {
         self.source.map_or((self.module, self.module), |s| {
             (s.id.as_str(), s.qualname.as_str())
@@ -212,7 +215,7 @@ fn call_record(
     reading: &Reading<'_>,
     (call, dead): (&ExprCall, bool),
     stored: &HashMap<ruff_text_size::TextSize, Stored<'_>>,
-) -> Record<CallFact> {
+) -> Site<CallData> {
     let expression = reader.call_expression(call);
     let written = (!dead)
         .then(|| reading.written(&call.func))
@@ -240,12 +243,7 @@ fn call_record(
             .get(&call.range().start())
             .map(|item| vec![result_binding(reader, reading.identity().0, item)]);
     }
-    record(
-        reader,
-        reading.identity(),
-        call,
-        (expression, CallFact::Calls(data)),
-    )
+    written_site(reader, reading.identity(), call, (expression, data))
 }
 
 /// A read of a name that resolves to a symbol; a name that does not is no site.
@@ -253,7 +251,7 @@ fn reference(
     reader: &mut Reader<'_, '_>,
     reading: &Reading<'_>,
     name: &ExprName,
-) -> Option<Record<ReferenceFact>> {
+) -> Option<Site<ReferenceData>> {
     let (target, _) = reading
         .context
         .resolve(name.id.as_str(), reading.module, reading.hidden)?;
@@ -272,7 +270,7 @@ fn site(
     name: &ExprName,
     (use_, context): (Use, ReferenceContext),
     target: String,
-) -> Record<ReferenceFact> {
+) -> Site<ReferenceData> {
     let expression = name.id.to_string();
     let mut data = ReferenceData::new(
         expression.clone(),
@@ -283,12 +281,7 @@ fn site(
     data.source_definition_id = reading.definition();
     data.reference_context = Some(context);
     data.reason = Some("plain name with a stable direct binding".to_owned());
-    record(
-        reader,
-        reading.identity(),
-        name,
-        (expression, ReferenceFact::References(data)),
-    )
+    written_site(reader, reading.identity(), name, (expression, data))
 }
 
 /// The names of the annotations of a def: read in the scope that holds the def, which is the
@@ -297,7 +290,7 @@ fn annotations(
     reader: &mut Reader<'_, '_>,
     reading: &Reading<'_>,
     source: &Source<'_>,
-) -> Vec<Record<ReferenceFact>> {
+) -> Vec<Site<ReferenceData>> {
     let node = source.node;
     let params = &node.parameters;
     let all = params

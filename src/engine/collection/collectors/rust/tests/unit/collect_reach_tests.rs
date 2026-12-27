@@ -94,7 +94,7 @@ pub fn find<F>(first: &a::Outcome, disputed: Outcome, f: F) -> Vec<a::Outcome> {
             63,
             json!({
                 "text":"Vec<a::Outcome>",
-                "head":named("Vec", json!({"binding":"imported", "target":"alloc::vec::Vec"})),
+                "head":named("Vec", json!({"binding":"builtin", "target":"Vec"})),
                 "args":[named("a::Outcome", outcome("app::a", 1))],
             }),
         ),
@@ -151,7 +151,7 @@ pub fn find<F>(first: &a::Outcome, disputed: Outcome, f: F) -> Vec<a::Outcome> {
     }
     assert!(matches!(
         &call.returns_shape,
-        Some(TypeShape::Applied { args, .. }) if args.first().is_some_and(links)
+        Some(TypeShape::Collection { name, args, .. }) if name == "list" && args.first().is_some_and(links)
     ));
     if let Some(TypeShape::Named {
         binding: Binding::Defined { definition_id, .. },
@@ -163,6 +163,123 @@ pub fn find<F>(first: &a::Outcome, disputed: Outcome, f: F) -> Vec<a::Outcome> {
     assert!(crate::claims::check(&reply.facts, None)
         .unwrap_err()
         .contains("invalid Rust signature claim"));
+}
+
+#[test]
+fn a_written_reference_keeps_its_checked_inner_shape() {
+    let reply = typed_source(None, "pub fn bytes() -> &'static [u8] { &[] }\n");
+    crate::claims::check(&reply.facts, None).unwrap();
+}
+
+#[test]
+fn field_and_constant_bindings_require_the_same_position_and_type() {
+    use archkeel_facts::type_shape::{Binding, TypeShape};
+    use archkeel_facts::{Section, SymbolFact};
+    use serde_json::json;
+
+    let source =
+        "pub struct Row { pub value: i64, pub other: String }\npub const LIMIT: usize = 0;\n";
+    let receipt = |line, column, text, binding, target| {
+        json!({"k":"signature_type", "module":"app", "at":[APP_FILE,line,column],
+            "type":{"text":text,"binding":{"binding":binding,"target":target}}})
+    };
+    let records = [
+        receipt(1, 21, "i64", "builtin", "i64"),
+        receipt(1, 37, "String", "imported", "custom::String"),
+        receipt(2, 10, "bool", "builtin", "bool"),
+    ];
+    let records = records
+        .iter()
+        .map(serde_json::Value::to_string)
+        .collect::<Vec<_>>()
+        .join("\n");
+    let reply = typed_source(
+        reach("app", APP_FILE, &format!("{BINDING}\n{records}")),
+        source,
+    );
+    crate::claims::check(&reply.facts, None).unwrap();
+    let rows = reply
+        .facts
+        .sections
+        .iter()
+        .find_map(|section| match section {
+            Section::Symbols(rows) => Some(rows),
+            _ => None,
+        })
+        .unwrap();
+    assert!(rows.iter().any(|row| matches!(row.payload(), SymbolFact::Class(class)
+        if matches!(&class.attribute_declarations[0].shape, Some(TypeShape::Primitive { name, .. }) if name == "integer")
+        && matches!(&class.attribute_declarations[1].shape, Some(TypeShape::Named { binding: Binding::Imported { target }, .. }) if target == "custom::String"))));
+    assert!(rows.iter().any(|row| matches!(row.payload(), SymbolFact::Constant(value)
+        if matches!(&value.annotation_shape, Some(TypeShape::Named { text, binding: Binding::Unproven { .. } }) if text == "usize"))));
+}
+
+#[test]
+fn a_compiler_application_requires_a_named_head() {
+    use crate::type_reach_written::CompilerShape;
+    use serde_json::json;
+
+    let head = json!({"text":"Vec","binding":{"binding":"builtin","target":"Vec"}});
+    let applied = json!({"text":"Vec<bool>","head":head,"args":[
+        {"text":"bool","binding":{"binding":"builtin","target":"bool"}}
+    ]});
+    assert!(serde_json::from_value::<CompilerShape>(applied.clone()).is_ok());
+    let nested = json!({"text":"Vec<bool><u8>","head":applied,"args":[]});
+    assert!(serde_json::from_value::<CompilerShape>(nested).is_err());
+}
+
+#[test]
+fn result_keeps_the_compiler_error_index_and_written_slice() {
+    use archkeel_facts::type_shape::{Binding, TypeShape};
+    use archkeel_facts::{Section, SymbolFact};
+    use serde_json::json;
+
+    let source = "pub fn f() -> Result<&'static [u8], bool> { todo!() }\n";
+    let receipt = json!({
+        "k":"signature_type", "module":"app", "at":[APP_FILE,1,14], "error_index":1,
+        "type":{
+            "text":"Result<&'static [u8], bool>",
+            "head":{"text":"Result","binding":{"binding":"builtin","target":"Result"}},
+            "args":[
+                {"text":"&'static [u8]",
+                 "head":{"text":"&'static [u8]","binding":{"binding":"builtin","target":"slice"}},
+                 "args":[{"text":"u8","binding":{"binding":"builtin","target":"u8"}}]},
+                {"text":"bool","binding":{"binding":"builtin","target":"bool"}}
+            ]
+        }
+    });
+    let reply = typed_source(
+        reach("app", APP_FILE, &format!("{BINDING}\n{receipt}")),
+        source,
+    );
+    crate::claims::check(&reply.facts, None).unwrap();
+    let (head, args) = reply
+        .facts
+        .sections
+        .iter()
+        .find_map(|section| {
+            let Section::Symbols(rows) = section else {
+                return None;
+            };
+            rows.iter().find_map(|row| match row.payload() {
+                SymbolFact::Function(call) if call.returns_error_index == Some(1) => {
+                    match &call.returns_shape {
+                        Some(TypeShape::Applied { head, args, .. }) => Some((head, args)),
+                        _ => None,
+                    }
+                }
+                _ => None,
+            })
+        })
+        .expect("compiler identified the error channel");
+    assert!(
+        matches!(&**head, TypeShape::Named { binding: Binding::Builtin { target }, .. } if target == "result")
+    );
+    assert!(
+        matches!(&args[0], TypeShape::Collection { name, args, .. } if name == "slice"
+        && matches!(&args[0], TypeShape::Primitive { name, text } if name == "byte" && text == "u8"))
+    );
+    assert!(matches!(&args[1], TypeShape::Primitive { name, .. } if name == "bool"));
 }
 
 #[test]
@@ -413,7 +530,7 @@ fn an_unsupported_signature_form_links_nothing_and_passes_the_claim_check() {
             50,
             json!({
                 "text": "Vec<[u8; 3]>",
-                "head": named("Vec", json!({"binding":"imported", "target":"alloc::vec::Vec"})),
+                "head": named("Vec", json!({"binding":"builtin", "target":"Vec"})),
                 "args": [named("[u8; 3]", unsupported)],
             }),
         ),
@@ -453,8 +570,8 @@ fn an_unsupported_signature_form_links_nothing_and_passes_the_claim_check() {
     );
     assert!(matches!(
         &call.parameters[1].shape,
-        Some(TypeShape::Applied { head, args, .. })
-            if matches!(head.as_ref(), TypeShape::Named { binding: Binding::Imported { .. }, .. })
+        Some(TypeShape::Collection { name, args, .. })
+            if name == "list"
                 && cause(&args.first().cloned()) == Some(Unproven::UnsupportedForm)
     ));
     // A guessed link on the unsupported form is a claim that no definition backs: refused.

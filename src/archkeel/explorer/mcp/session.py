@@ -7,11 +7,10 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Callable
-from contextlib import ExitStack
+from contextlib import AbstractContextManager, ExitStack
 from enum import StrEnum
 from functools import partial
 from pathlib import Path
-from threading import Lock
 from typing import Protocol
 
 from ..publish.current_store import check_store_identity
@@ -41,7 +40,7 @@ class _Mode(StrEnum):
 def _freshness_reason(mode: _Mode, can_rescan: bool = True) -> tuple[bool, str]:
     if mode == _Mode.PINNED_SNAPSHOT:
         return False, (
-            "This MCP session is pinned to a static snapshot file. Start archkeel-mcp "
+            "This MCP session is pinned to a static snapshot file. Start archkeel mcp "
             "with --root (and optionally --system or --config) to run fresh verification."
         )
     if not can_rescan:
@@ -54,7 +53,7 @@ def _freshness_reason(mode: _Mode, can_rescan: bool = True) -> tuple[bool, str]:
     if mode == _Mode.TARGET:
         return False, (
             "Call rescan() to refresh the target contract projection only. "
-            "Start archkeel-mcp without --target for source verification."
+            "Start archkeel mcp without --target for source verification."
         )
     return True, "Call rescan() to verify against the updated contract and refresh queries."
 
@@ -67,7 +66,6 @@ class _Session(Protocol):
     binary: Path | None
     verifies: bool
     reasons: dict[Path, str]
-    rescan_lock: Lock
 
     def unavailable(self) -> dict[str, str] | None: ...
 
@@ -82,6 +80,8 @@ class _Session(Protocol):
     def explain(self, path: Path, operation: str, answer: Row) -> Row: ...
 
     def has_rescan_recipe(self) -> bool: ...
+
+    def rescan_turn(self) -> AbstractContextManager[bool]: ...
 
     def run_rescan(self, *, collect_compiler_facts: bool = False) -> Path: ...
 
@@ -122,8 +122,9 @@ class _ActiveSession(SnapshotSession):
         config: str | None = None,
         binary: Path | None = None,
         verifies: bool | None = None,
+        reasons: dict[Path, str] | None = None,
     ) -> None:
-        super().__init__(path)
+        super().__init__(path, reasons)
         self.mode = mode
         # A session that opens in Discovery can verify later, after a contract is written.
         live = mode in (_Mode.LIVE_PART, _Mode.LIVE_SYSTEM)
@@ -132,7 +133,7 @@ class _ActiveSession(SnapshotSession):
         self.binary = binary
 
     def has_rescan_recipe(self) -> bool:
-        return self.startup is not None or self.can_rescan()
+        return self.started() or self.can_rescan()
 
 
 def _session_of(source: Path | _Session) -> _Session:
@@ -258,16 +259,14 @@ def _rescan_call(
             "authorized": False,
             "message": _freshness_reason(active.mode, False)[1],
         }
-    if not active.rescan_lock.acquire(blocking=False):
-        return {
-            "outcome": "busy",
-            "authorized": False,
-            "message": "A rescan is already running.",
-        }
-    try:
+    with active.rescan_turn() as free:
+        if not free:
+            return {
+                "outcome": "busy",
+                "authorized": False,
+                "message": "A rescan is already running.",
+            }
         return _publish_rescan(active, root, fingerprint, collect_compiler_facts)
-    finally:
-        active.rescan_lock.release()
 
 
 def _publish_rescan(
@@ -430,16 +429,18 @@ def _live_session(
 ) -> tuple[_Session, Path, Callable[[], FingerprintResult]]:
     from ...exchange.core_binary import locate_core
     from ...exchange.core_binding import ProjectRoot
-    from ...exchange.scan import ScanOptions, use_discovery
+    from ...exchange.scan import ScanOptions, discovery_reason
     from ..publish.prepare import prepare_live
 
     project = ProjectRoot.of(root, config)
     binary = locate_core()
     options = ScanOptions(config_given=config is not None, system=system, discovery=discovery)
     verified = _Mode.LIVE_SYSTEM if system else _Mode.LIVE_PART
+    reasons: dict[Path, str] = {}
     active = _ActiveSession(
         None,
-        mode=_Mode.DISCOVERY if use_discovery(project, options) else verified,
+        reasons=reasons,
+        mode=_Mode.DISCOVERY if discovery_reason(project, options) else verified,
         config=project.config,
         binary=binary,
         verifies=not discovery,
@@ -452,12 +453,12 @@ def _live_session(
             project,
             binary,
             options,
-            active.reasons,
+            reasons,
             lease=later,
             startup=startup,
             collect_compiler_facts=collect,
         )
-        active.mode = _Mode.DISCOVERY if path in active.reasons else verified
+        active.mode = _Mode.DISCOVERY if path in reasons else verified
         return path, identity
 
     def initialize(snapshots: ExitStack) -> None:

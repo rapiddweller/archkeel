@@ -8,14 +8,14 @@ use archkeel_facts::data::{CallData, CallableData};
 use archkeel_facts::ids::{FactId, ModuleName};
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::Status;
-use archkeel_facts::{CallFact, SymbolFact};
+use archkeel_facts::SymbolFact;
 use ruff_python_ast::visitor::Visitor;
 use ruff_python_ast::{Parameters, Stmt, StmtClassDef, StmtFunctionDef};
 
 use super::super::found::{written_name, CodeBodies, Source};
 use super::super::reader::{header, Reader};
 use super::super::scope::{Nested, Uses, DEAD_CALL};
-use super::site_record::record;
+use super::site_record::written_site;
 use crate::module::definition::Def;
 
 impl CodeBodies {
@@ -140,12 +140,7 @@ impl CodeBodies {
                 }
                 .to_owned(),
             );
-            let row = record(
-                reader,
-                (id, scope),
-                call,
-                (expression, CallFact::Calls(data)),
-            );
+            let row = written_site(reader, (id, scope), call, (expression, data));
             self.sites.record_call(&reader.module.rel, call, row, dead);
         }
     }

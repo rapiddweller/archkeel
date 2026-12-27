@@ -37,7 +37,7 @@ fn replay_frozen_construct_matching() -> Result<(), Box<dyn std::error::Error>> 
         let namespace = case["namespace"].as_str().ok_or("no namespace")?;
         let settings = Settings::new(
             namespace.to_owned(),
-            reply.reply().facts.profile.as_str().to_owned(),
+            Some(reply.reply().facts.analysis_capabilities()),
             vec![],
         )
         .with_producer(Producer::Trusted);

@@ -187,7 +187,7 @@ def test_studio_canvas_fills_the_workspace_in_both_modes(
                 for i in range(components)
             ],
         )
-    with core_explorer_http._ExplorerServer(snapshot, tmp_path, 0) as server:
+    with core_explorer_http.StudioServer(snapshot, tmp_path, 0) as server:
         with ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
             try:

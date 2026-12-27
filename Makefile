@@ -103,11 +103,11 @@ fast-test: core runner-tests
 .PHONY: test-mcp-httpx test-mcp-code
 test-mcp-code: core
 	ARCHKEEL_REQUIRE_PREBUILT=1 ARCHKEEL_ALLOW_BUILD=1 \
-	$(UV) run --locked --extra mcp python -m pytest -q tests/test_mcp_code_analysis.py tests/test_mcp_files.py tests/test_mcp_graph.py \
+	$(UV) run --locked python -m pytest -q tests/test_mcp_code_analysis.py tests/test_mcp_files.py tests/test_mcp_graph.py \
 		tests/test_mcp_connectors.py tests/test_mcp_filters.py tests/test_impact_git.py tests/test_impact_dependency.py tests/test_explorer_call_paths.py
 
 test-mcp-httpx: core
-	ARCHKEEL_TEST_HTTPX=1 ARCHKEEL_REQUIRE_PREBUILT=1 $(UV) run --locked --extra mcp python -m pytest -q tests/test_mcp_httpx.py
+	ARCHKEEL_TEST_HTTPX=1 ARCHKEEL_REQUIRE_PREBUILT=1 $(UV) run --locked python -m pytest -q tests/test_mcp_httpx.py
 
 # The performance measurement (method: docs/architecture/performance.md, numbers: issue #3041):
 # the release wheel of one commit through the MCP server on four pinned projects.
@@ -116,7 +116,7 @@ test-mcp-httpx: core
 BENCH_CACHE ?= $(HOME)/.cache/archkeel-bench
 bench:
 	@test -n "$(BENCH_COMMIT)$(BENCH_WHEEL)" || { echo "set BENCH_COMMIT=<sha> or BENCH_WHEEL=<path>"; exit 2; }
-	$(UV) run --locked --extra mcp python -m tools.bench.run --cache "$(BENCH_CACHE)" \
+	$(UV) run --locked python -m tools.bench.run --cache "$(BENCH_CACHE)" \
 		$(if $(BENCH_WHEEL),--wheel "$(abspath $(BENCH_WHEEL))",--commit "$(BENCH_COMMIT)") $(if $(BENCH_PUBLISH),--publish,)
 
 bench-wheel:
@@ -401,7 +401,7 @@ lint:
 HATCHLING_VERSION := 1.33.0
 
 typecheck:
-	@status=0; $(UV) run --locked --extra mcp mypy src/archkeel tools/publish_release.py tools/ci_budget.py tools/ci_daily.py tools/phase_timings.py tools/self_check_gate.py tools/self_check_summary.py tools/file_size.py tools/release_core.py tools/release_system.py tools/compass_build.py tools/bench/run.py || status=1; \
+	@status=0; $(UV) run --locked mypy src/archkeel tools/publish_release.py tools/ci_budget.py tools/ci_daily.py tools/phase_timings.py tools/self_check_gate.py tools/self_check_summary.py tools/file_size.py tools/release_core.py tools/release_system.py tools/compass_build.py tools/bench/run.py || status=1; \
 	$(UV) run --locked --with hatchling==$(HATCHLING_VERSION) mypy --strict src/engine/hatch_build.py || status=1; exit $$status
 
 flutter-demo-check:

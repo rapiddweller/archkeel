@@ -14,7 +14,7 @@ from explorer_support import browser
 from test_explorer_verification_view_browser import _clean_project, _explore_scan
 
 from archkeel.exchange.store_schema import CURRENT_STORE_FORMAT
-from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.http.server import StudioServer
 from archkeel.explorer.query.comparison import compare_verification
 from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.query.projections import ProjectionCache
@@ -227,7 +227,7 @@ def test_panel_keeps_the_older_result_separate_when_a_grant_returns(
     path.write_text(json.dumps(json.loads(granted) | {"requires": []}))
     with _explore_scan(release_core, tmp_path / "cache", root) as scan, ExitStack() as lease:
         assert scan.rescan
-        server = _ExplorerServer(scan.snapshot, scan.root, 0, fingerprint=scan.fingerprint)
+        server = StudioServer(scan.snapshot, scan.root, 0, fingerprint=scan.fingerprint)
         with server, ThreadPoolExecutor() as pool, browser(tmp_path / "profile") as page:
             attach_rescan(server, scan.rescan, lease)
             path.write_text(granted)

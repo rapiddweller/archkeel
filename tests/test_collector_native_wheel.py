@@ -197,6 +197,37 @@ def test_a_prebuilt_binary_goes_into_the_package_data(
     }
 
 
+@pytest.mark.parametrize("request_value", ["", "1"], ids=["pip-install", "cargo-build"])
+def test_a_build_on_windows_stops_before_any_other_step(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request_value: str
+) -> None:
+    class Interface:
+        root = str(tmp_path)
+
+        def __class_getitem__(cls, _config: object) -> type:
+            return cls
+
+    def started(*_arguments: object, **_options: object) -> None:
+        pytest.fail("the build started a step on Windows")
+
+    # The test environment has no hatchling: the hook class needs only these two names.
+    config = ModuleType("hatchling.builders.config")
+    monkeypatch.setattr(config, "BuilderConfig", object, raising=False)
+    plugin = ModuleType("hatchling.builders.hooks.plugin.interface")
+    monkeypatch.setattr(plugin, "BuildHookInterface", Interface, raising=False)
+    monkeypatch.setitem(sys.modules, config.__name__, config)
+    monkeypatch.setitem(sys.modules, plugin.__name__, plugin)
+    monkeypatch.setattr(hook, "ensure_studio_assets", started)
+    monkeypatch.setattr(hook, "bundle", started)
+    monkeypatch.setattr(hook.subprocess, "run", started)
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setenv(hook.REQUEST, request_value)
+    build = hook.get_build_hook()()
+    with pytest.raises(SystemExit, match="no Windows build. Use WSL, or install `archkeel==4.0.1`"):
+        build.initialize("standard", _data())
+    build.initialize("editable", _data())
+
+
 def test_a_prebuilt_binary_without_notices_refuses_the_wheel(tmp_path: Path) -> None:
     binary = _executable(tmp_path / "core")
     with pytest.raises(ValueError, match="needs THIRD_PARTY_NOTICES next to the core"):

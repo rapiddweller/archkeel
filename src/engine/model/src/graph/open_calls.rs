@@ -51,6 +51,18 @@ impl OpenCalls {
                 .or_default()
                 .insert(name.clone());
         }
+        for file in &facts.files {
+            if file.unrecorded_functions.is_empty() {
+                continue;
+            }
+            let names = found.declarations.entry(file.module.as_str().to_owned());
+            let written = file.unrecorded_functions.iter();
+            let last = written.map(|name| {
+                name.rsplit_once('.')
+                    .map_or(name.as_str(), |(_, last)| last)
+            });
+            names.or_default().extend(last.map(str::to_owned));
+        }
         found
     }
 
@@ -98,14 +110,17 @@ impl OpenCalls {
         }
     }
 
-    pub(super) fn joined(parts: &mut [super::Graph]) -> Self {
+    pub(super) fn joined<'a>(parts: impl Iterator<Item = &'a mut Self>) -> Self {
         let mut found = Self::default();
-        for part in parts {
-            let calls = std::mem::take(&mut part.open_calls);
+        for calls in parts.map(std::mem::take) {
             found.declarations.extend(calls.declarations);
             found.sites.extend(calls.sites);
         }
         found
+    }
+
+    pub(super) fn any_in(&self, source: &str) -> bool {
+        self.sites.contains_key(source)
     }
 
     pub(super) fn matching<'a>(

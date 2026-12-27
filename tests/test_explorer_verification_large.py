@@ -13,7 +13,6 @@ from __future__ import annotations
 import json
 import shutil
 import sqlite3
-import sys
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -27,10 +26,10 @@ from shop_system import SHOP_PART
 from test_explorer_identity import _store
 from test_explorer_verdict import Scan, _scan
 
+from archkeel.cli import main
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.exchange.scan import ScanOptions, exchange_scan
 from archkeel.explorer.http import server as core_explorer_http
-from archkeel.explorer.mcp import server as explorer_mcp
 from archkeel.explorer.query import dispatch as explorer_queries
 from archkeel.explorer.records.pages import ANSWER_BYTES
 from archkeel.explorer.snapshot import store
@@ -55,7 +54,7 @@ def test_previous_read_pins_the_selected_run_before_opening(
         return original(path)
 
     monkeypatch.setattr(explorer_queries, "open_snapshot", paused)
-    with core_explorer_http._ExplorerServer(current.path, large.root, 0) as server:
+    with core_explorer_http.StudioServer(current.path, large.root, 0) as server:
         server.set_rescan(lambda: (new.path, (current, new)), (old, current))
         url = f"http://127.0.0.1:{server.server_port}/api/v1/verification"
 
@@ -191,7 +190,7 @@ def test_the_later_pages_belong_to_the_check_of_the_first_page(large: Scan) -> N
 def test_every_list_is_fully_readable_over_http_and_the_mcp_tool(
     large: Scan, tmp_path: Path, published: dict
 ) -> None:
-    with core_explorer_http._ExplorerServer(large.snapshot, large.root, 0) as server:
+    with core_explorer_http.StudioServer(large.snapshot, large.root, 0) as server:
         with ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
             try:
@@ -207,12 +206,7 @@ def test_every_list_is_fully_readable_over_http_and_the_mcp_tool(
                 running.result(timeout=5)
     with pytest.MonkeyPatch.context() as patch:
         registered = record_server(patch)
-        patch.setattr(
-            sys,
-            "argv",
-            ["archkeel-mcp", "--snapshot", str(large.snapshot), "--root", str(large.root)],
-        )
-        explorer_mcp.main()
+        main(["mcp", "--snapshot", str(large.snapshot), "--root", str(large.root)])
     with pytest.raises(ValueError, match="snapshot changed"):
         registered["verification"](cursor="1", snapshot="other-generation")
     tool_rows, tool_biggest = _read_all(

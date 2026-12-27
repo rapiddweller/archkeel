@@ -12,7 +12,7 @@ from ...exchange.core_binary import locate_core
 from ...exchange.core_binding import ProjectRoot
 from ...exchange.core_json import CoreError, NoSingleProject
 from ...exchange.native_scan import SCAN_PROTOCOL
-from ...exchange.scan import ScanOptions, use_discovery
+from ...exchange.scan import ScanOptions, discovery_reason
 from ..query.startup import SnapshotSession
 from ..snapshot.store import SnapshotIdentity
 from .current_store import (
@@ -62,14 +62,6 @@ def _prepare_snapshot(
     return store.base_path, store.identity()
 
 
-_REQUESTED = (
-    "Discovery was requested, so this session gives no verdict. "
-    "Start again without --discovery to verify the contract."
-)
-_NO_CONTRACT = (
-    "No contract exists, so there is no verdict. "
-    "Draft a contract or write .archkeel.json, then rescan."
-)
 _NO_PROJECT = (
     "The contract cannot be verified as one project, so this scan is a Discovery: {error}. "
     "Declare scan in .archkeel.json and rescan, or start again with --system."
@@ -107,8 +99,8 @@ def prepare_live(
             collect_compiler_facts=collect,
         )
 
-    discovery = use_discovery(project, options)
-    reason = (_REQUESTED if options.discovery else _NO_CONTRACT) if discovery else None
+    reason = discovery_reason(project, options)
+    discovery = reason is not None
     try:
         path, identity = publish(discovery, collect_compiler_facts)
     except NoSingleProject as error:

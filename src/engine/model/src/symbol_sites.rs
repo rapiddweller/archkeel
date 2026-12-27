@@ -14,12 +14,13 @@
 use archkeel_contract::{EntityKind, RelationshipKind, ResolutionKind};
 use archkeel_facts::data::{CallData, ClassData, ReferenceData};
 use archkeel_facts::envelope::Facts;
+use archkeel_facts::ids::ModuleName;
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::Status;
 use archkeel_facts::{CallFact, Record, ReferenceFact, Section, SymbolFact};
 
 use crate::symbols::resolution;
-use crate::symbols::{evidence, parse, BaseReceipt, Edge, Entity, Symbols};
+use crate::symbols::{evidence, module_id, parse, BaseReceipt, Edge, Entity, Symbols};
 
 /// The parts of one site record that `_site_relationship` reads.
 struct Site<'r> {
@@ -31,6 +32,7 @@ struct Site<'r> {
     status: Status,
     count: Option<i64>,
     truncated: Option<bool>,
+    open_member: Option<String>,
     evidence: Vec<String>,
 }
 
@@ -74,6 +76,7 @@ fn bases(table: &mut Symbols, record: &Record<SymbolFact>, data: &ClassData) {
             status: base.status,
             count: Some(base.candidate_count),
             truncated: base.candidates_truncated,
+            open_member: None,
             evidence: evidence(&base.evidence_ids),
         };
         resolved &= edge(table, site) == Some(ResolutionKind::Resolved);
@@ -98,7 +101,7 @@ fn call(table: &mut Symbols, record: &Record<CallFact>) {
     let Some(source) = source(
         table,
         record.fact_id().as_str(),
-        &data.source_scope,
+        (Some(&data.source_module), &data.source_scope),
         &data.source_definition_id,
     ) else {
         return;
@@ -112,6 +115,7 @@ fn call(table: &mut Symbols, record: &Record<CallFact>) {
         status: data.status,
         count: Some(data.candidate_count),
         truncated: Some(data.candidates_truncated),
+        open_member: data.open_member.clone(),
         evidence: evidence(&record.evidence_ids),
     };
     let complete = complete(&site);
@@ -128,15 +132,16 @@ fn call(table: &mut Symbols, record: &Record<CallFact>) {
 
 fn reference(table: &mut Symbols, record: &Record<ReferenceFact>) {
     let id = record.fact_id().as_str();
-    let (scope, names, status, count, definition) = match record.payload() {
+    let ((module, scope), names, status, count, definition) = match record.payload() {
         ReferenceFact::SourceRole(data) => {
-            (&data.source_scope, &data.targets, data.status, None, None)
+            let written = (None, &data.source_scope);
+            (written, &data.targets, data.status, None, None)
         }
         ReferenceFact::References(data)
         | ReferenceFact::Reference(data)
         | ReferenceFact::ValueReference(data)
         | ReferenceFact::AttributeReference(data) => (
-            &data.source_scope,
+            (Some(&data.source_module), &data.source_scope),
             &data.targets,
             data.status,
             data.candidate_count,
@@ -145,7 +150,7 @@ fn reference(table: &mut Symbols, record: &Record<ReferenceFact>) {
     };
     let absent = Nullable::Absent;
     let declared = definition.map_or(&absent, |data| &data.source_definition_id);
-    let Some(mut source) = source(table, id, scope, declared) else {
+    let Some(mut source) = source(table, id, (module, scope), declared) else {
         return;
     };
     if let Some(data) = definition {
@@ -164,6 +169,7 @@ fn reference(table: &mut Symbols, record: &Record<ReferenceFact>) {
         status,
         count,
         truncated: definition.and_then(|data| data.candidates_truncated),
+        open_member: definition.and_then(|data| data.open_member.clone()),
         evidence: evidence(&record.evidence_ids),
     };
     edge(table, site);
@@ -194,11 +200,11 @@ fn declaration(
     }
 }
 
-/// `_source_endpoint`: the entity of the scope of a site.
+/// `_source_endpoint`: the entity of the scope of a site, written as its module and its name.
 fn source(
     table: &mut Symbols,
     record: &str,
-    name: &str,
+    (module, name): (Option<&ModuleName>, &str),
     declared: &Nullable<archkeel_facts::ids::FactId>,
 ) -> Option<String> {
     match declared {
@@ -218,6 +224,13 @@ fn source(
             table.insert(entity, false);
             Some(id)
         }
+        // Code outside each definition runs in its module, also when a function has the module name.
+        Nullable::Absent
+            if module.is_some_and(|module| module.as_str() == name)
+                && table.get(&module_id(name)).is_some() =>
+        {
+            Some(module_id(name))
+        }
         Nullable::Absent => {
             let found = endpoint(table, name);
             if found.len() == 1 {
@@ -236,11 +249,16 @@ pub(crate) fn endpoint(table: &mut Symbols, name: &str) -> Vec<String> {
     if !known.is_empty() {
         return known;
     }
+    vec![referenced(table, name)]
+}
+
+/// The entity of a name that no record defines.
+fn referenced(table: &mut Symbols, name: &str) -> String {
     let id = format!("ref:{name}");
     let mut entity = Entity::named(id.clone(), EntityKind::Symbol, name, Vec::new());
     entity.defined = false;
     table.insert(entity, true);
-    vec![id]
+    id
 }
 
 /// True when the record names one candidate and states that its list is complete. An absent
@@ -254,7 +272,16 @@ fn complete(site: &Site<'_>) -> bool {
 fn edge(table: &mut Symbols, site: Site<'_>) -> Option<ResolutionKind> {
     let mut targets: Vec<String> = Vec::new();
     for name in site.names {
-        for id in endpoint(table, name) {
+        let mut ids = endpoint(table, name);
+        if site.kind == RelationshipKind::Calls {
+            // Nobody can call a module, but a function can have its name, also without a record.
+            let module = |entity: &Entity| entity.kind == EntityKind::Module;
+            ids.retain(|id| !table.get(id).is_some_and(module));
+            if ids.is_empty() {
+                ids.push(referenced(table, name));
+            }
+        }
+        for id in ids {
             if !targets.contains(&id) {
                 targets.push(id);
             }
@@ -295,12 +322,16 @@ fn edge(table: &mut Symbols, site: Site<'_>) -> Option<ResolutionKind> {
     } else {
         ResolutionKind::Partial
     };
+    let several = site.status == Status::Resolved && site.truncated == Some(false);
     table.edges.push(Edge {
+        exhaustive: several && site.count == Some(names) && targets.len() == site.names.len(),
+        open_member: site.open_member,
         reason: site.reason,
         fact_id: site.fact_id,
         kind: site.kind,
         source: site.source,
         target: resolved.then(|| targets.remove(0)),
+        candidates: targets,
         resolution,
         evidence: site.evidence,
     });

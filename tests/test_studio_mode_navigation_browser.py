@@ -21,7 +21,7 @@ from explorer_support import Browser, browser
 from studio_dataset import READY, _new_studio_store
 from test_explorer_verdict import _plants, _scan
 
-from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.http.server import StudioServer
 from archkeel.explorer.verification.finding import Basis, Finding, finding_row_body
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
@@ -380,7 +380,7 @@ def test_verification_drawer_preserves_whiteboard_height_with_1050_findings(
             )
             db.commit()
 
-        server = _ExplorerServer(scan.snapshot, scan.root, 0, fingerprint=scan.fingerprint)
+        server = StudioServer(scan.snapshot, scan.root, 0, fingerprint=scan.fingerprint)
         with server, ThreadPoolExecutor() as pool:
             worker = pool.submit(server.serve_forever)
             try:
@@ -453,7 +453,7 @@ def test_system_mode_unwrapped_root_breadcrumb_after_design_switch(
             ],
         )
     with (
-        _ExplorerServer(snap, root, 0, core=lambda: release_core) as server,
+        StudioServer(snap, root, 0, core=lambda: release_core) as server,
         ThreadPoolExecutor() as pool,
     ):
         worker = pool.submit(server.serve_forever)

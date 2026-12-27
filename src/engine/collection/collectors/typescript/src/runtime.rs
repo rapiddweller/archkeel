@@ -95,6 +95,8 @@ fn global_read_gap(reason: &str, module: &str, site: Option<RuntimeSite>) -> Gap
     let mut gap = GapFact::resolution(reason, module);
     if let GapFact::SourceResolutionGap(data) = &mut gap {
         data.effect = Some(GapEffect::GlobalRead);
+        // Only an unshadowed browser member supplies an exact site for this read.
+        data.no_name_route = site.is_some();
         data.runtime_hazard = site.is_some();
         data.runtime_site_kind = site.as_ref().map(|_| RuntimeSiteKind::TypescriptRuntime);
         data.runtime_site = site;

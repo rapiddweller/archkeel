@@ -12,6 +12,7 @@ from contract_projects import approve, project, window_pattern
 from corpus_support import commit_tree
 from rust_repository import repository, validate
 from rustc_dev_support import needs_rustc_dev, use_worker_facts_cache
+from schema_oracle import FRAME, validator
 from test_cli_native_dart_imports import BASE as DART_BASE
 from test_cli_native_python_imports import BASE as PYTHON_BASE
 from test_cli_native_python_imports import verdict
@@ -233,6 +234,7 @@ def test_page_approval_binds_the_operation_in_its_item(release_core: Path, tmp_p
     premises = {"premises": [PAGE_PREMISE]}
     before = _typescript(release_core, tmp_path / "open", {**files, path: source}, premises)
     assert before["frame"]["rules"][RULE][1] == "FAIL"
+    validator(FRAME).validate(before["frame"])
     sites = _sites(before["frame"], path, "typescript_outside_script")
     patterns = {
         **premises,

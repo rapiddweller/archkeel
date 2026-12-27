@@ -303,6 +303,7 @@ pub(crate) fn gather(
             (path, &module),
             lines.iter().all(|l| l.trim().is_empty()),
             row.id.as_str().to_owned(),
+            archkeel_facts::envelope::Publication::ImportsOnly,
         ));
         plan.evidence.push(row);
         for import in file.imports {

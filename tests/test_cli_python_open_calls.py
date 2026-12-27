@@ -98,3 +98,76 @@ def test_a_class_called_through_an_attribute_keeps_its_import_finding(
     )
     files = {**LINKED, "src/app/client.py": client}
     assert _forbid(release_core, project(tmp_path, files))[0] == "FAIL"
+
+
+RUNNER = {**BASE, "src/app/service.py": "def run(command): pass\n"}
+WINDOWS = "def stop():\n    if sys.platform == 'win32': subprocess.run([])\n"
+
+
+@pytest.mark.parametrize(
+    ("head", "body", "expected"),
+    [
+        ("import subprocess", WINDOWS, "PASS"),
+        ("import subprocess\nsubprocess = other", WINDOWS, "UNKNOWN"),
+        (
+            "try: import subprocess\nexcept ImportError: subprocess = None",
+            WINDOWS,
+            "UNKNOWN",
+        ),
+        ("import subprocess", WINDOWS.replace("stop()", "stop(subprocess)"), "UNKNOWN"),
+        ("from app import service as subprocess", WINDOWS, "FAIL"),
+    ],
+)
+def test_a_call_in_a_skipped_branch_takes_the_name_of_its_import(
+    release_core: Path, tmp_path: Path, head: str, body: str, expected: str
+) -> None:
+    """Pyrefly gives no target in a branch of another platform."""
+    source = f"import sys\n{head}\n{body}"
+    root = project(tmp_path, {**RUNNER, "src/app/client.py": source})
+    assert _forbid(release_core, root)[0] == expected
+
+
+@pytest.mark.parametrize(
+    ("call", "expected"),
+    [
+        ("p.current.join()", "UNKNOWN"),
+        ("p.join()", "PASS"),
+        ("os.path.join('a')", "PASS"),
+        ("(lambda p: p.join())(1)", "UNKNOWN"),
+    ],
+)
+def test_an_import_names_only_the_item_of_its_module(
+    release_core: Path, tmp_path: Path, call: str, expected: str
+) -> None:
+    """The import of `plugin` does not name the class of `plugin.current`."""
+    service = "class Service:\n    def join(self): pass\n"
+    client = f"import os\nimport plugin as p\n\n\ndef run():\n    return {call}\n"
+    files = {**BASE, "src/app/service.py": service, "src/app/client.py": client}
+    status, why = _forbid(release_core, project(tmp_path, files))
+    assert status == expected, why
+    assert ("client/__init__.py:6: written call join" in why) == (expected == "UNKNOWN")
+
+
+@pytest.mark.parametrize(
+    ("service", "expected"),
+    [
+        ("class Service:\n    def save(self): pass\n", "UNKNOWN"),
+        ("class Service:\n    @final\n    def save(self): pass\n", "UNKNOWN"),
+        ("class Service:\n    @other\n    def save(self): pass\n", "UNKNOWN"),
+        ("class Service:\n    if x:\n        def save(self): pass\n", "UNKNOWN"),
+        ("@other\ndef save(): pass\n", "UNKNOWN"),
+        ("@overload\ndef save(): ...\ndef save(): pass\n", "UNKNOWN"),
+        ("def make():\n    class Local:\n        def save(self): pass\n", "UNKNOWN"),
+        # No call of `save` can reach these.
+        ("def make():\n    def save(): pass\n", "PASS"),
+        ("class Service:\n    @property\n    def save(self): return 1\n", "PASS"),
+        ("class Service:\n    def load(self): pass\n", "PASS"),
+        ("save = 1\n", "PASS"),
+    ],
+)
+def test_an_open_call_can_reach_each_written_function(
+    release_core: Path, tmp_path: Path, service: str, expected: str
+) -> None:
+    client = "def run(repo):\n    repo.save()\n"
+    files = {**BASE, "src/app/service.py": service, "src/app/client.py": client}
+    assert _forbid(release_core, project(tmp_path, files))[0] == expected

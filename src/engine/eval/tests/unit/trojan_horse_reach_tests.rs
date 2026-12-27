@@ -12,7 +12,7 @@
 use std::collections::BTreeMap;
 
 use crate::{Verdict, Violation};
-use archkeel_model::{Cause, Graph, Model, Needs, Reason, TrojanHorseProblem};
+use archkeel_model::{Cause, Graph, Model, Needs, ReachEvidence, Reason, TrojanHorseProblem};
 use serde_json::{json, Value};
 
 use crate::evaluate;
@@ -128,7 +128,12 @@ fn run_in(
     })
     .expect("the contract parses");
     let reply = reply(reply_change).expect("the reply");
-    let reach = crate::decide_reach(&contract, &reply.reply().facts, &rooted());
+    let entries = contract
+        .declarations()
+        .as_ref()
+        .unwrap()
+        .trojan_horse_reach();
+    let reach = crate::decide_reach(entries, &ReachEvidence::of(&reply.reply().facts), &rooted());
     let graph = Graph::derive_for(&reply, rooted(), &Needs::default(), reach).expect("the graph");
     let model = Model::of_directories(&contract, graph, crate::static_serving(&contract))
         .expect("the model");

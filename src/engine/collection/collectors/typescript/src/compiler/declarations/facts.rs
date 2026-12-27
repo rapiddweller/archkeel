@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 
 use super::model::{
-    Access, Binding, Citation, Declaration, Field, Members, Operation, Record as Kind, Shape,
+    Access, Citation, Declaration, Field, Members, Operation, Record as Kind, Shape,
 };
 use crate::records::Place;
 use archkeel_facts::data::{CallableData, ClassData, Declared, ValueData};
@@ -16,7 +16,7 @@ use archkeel_facts::identity::{Part, stable_id};
 use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::nested::{AttributeDeclaration, MemberInventory, Parameter, VisibilityDetail};
 use archkeel_facts::nullable::Nullable;
-use archkeel_facts::type_shape::{Binding as FactBinding, TypeShape, Unproven};
+use archkeel_facts::type_shape::{Binding, TypeShape, Unproven};
 use archkeel_facts::vocab::{
     Area, ClassKind, EvidenceClass, InventoryStatus, MemberKind, SymbolCategory,
 };
@@ -71,7 +71,7 @@ impl Declaration {
             &[]
         } else {
             match &self.record {
-                Kind::Class(m) | Kind::Enum(m) | Kind::Interface { members: m, .. } => {
+                Kind::Class(m) | Kind::Enum(m) | Kind::Interface(m) => {
                     m.fields.as_deref().unwrap_or_default()
                 }
                 _ => &[],
@@ -106,50 +106,34 @@ fn field_identity(module: &str, qualified: &str, field: &Field) -> FactId {
 /// place that no declaration of the scan holds stays unproven.
 pub(super) type Shapes = HashMap<(String, i64, String), Option<FactId>>;
 
-fn linked(binding: &Binding, ids: &Shapes) -> FactBinding {
-    match binding {
-        Binding::Defined { target, definition } => {
-            let key = (
-                definition.file().to_owned(),
-                definition.line(),
-                target.rsplit('#').next().unwrap_or(target).to_owned(),
-            );
-            match ids.get(&key) {
-                Some(Some(id)) => FactBinding::Defined {
-                    target: target.clone(),
-                    definition_id: Some(id.clone()),
-                },
-                _ => FactBinding::Unproven {
-                    cause: Unproven::MissingDefinition,
-                },
-            }
-        }
-        Binding::Builtin { target } => FactBinding::Builtin {
-            target: (*target).to_owned(),
-        },
-        Binding::Imported { target } => FactBinding::Imported {
-            target: target.clone(),
-        },
-        Binding::Unproven { cause } => FactBinding::Unproven { cause: *cause },
-    }
-}
-
 fn shape_of(shape: &Shape, ids: &Shapes) -> TypeShape {
     let child = |s| shape_of(s, ids);
     match shape {
-        Shape::Nothing => TypeShape::Nothing {},
-        Shape::Primitive { text, name } => TypeShape::Primitive {
-            text: text.clone(),
-            name: (*name).to_owned(),
-        },
-        Shape::Dynamic { text, name } => TypeShape::Dynamic {
-            text: text.clone(),
-            name: (*name).to_owned(),
-        },
-        Shape::Literal { text, plain } => TypeShape::Literal {
-            text: text.clone(),
-            plain: *plain,
-        },
+        Shape::Known(ty) => ty.clone(),
+        Shape::Defined {
+            text,
+            name,
+            definition,
+        } => {
+            let key = (
+                definition.file().to_owned(),
+                definition.line(),
+                name.clone(),
+            );
+            let binding = match ids.get(&key) {
+                Some(Some(id)) => Binding::Defined {
+                    target: format!("{}#{name}", definition.file()),
+                    definition_id: Some(id.clone()),
+                },
+                _ => Binding::Unproven {
+                    cause: Unproven::MissingDefinition,
+                },
+            };
+            TypeShape::Named {
+                text: text.clone(),
+                binding,
+            }
+        }
         Shape::Union { text, arms } => TypeShape::Union {
             text: text.clone(),
             arms: arms.iter().map(child).collect(),
@@ -157,19 +141,14 @@ fn shape_of(shape: &Shape, ids: &Shapes) -> TypeShape {
         Shape::Collection {
             text,
             family,
-            name,
             args,
-            open_end,
+            name,
         } => TypeShape::Collection {
             text: text.clone(),
             family: *family,
             name: (*name).to_owned(),
             args: args.iter().map(child).collect(),
-            open_end: *open_end,
-        },
-        Shape::Named { text, binding } => TypeShape::Named {
-            text: text.clone(),
-            binding: linked(binding, ids),
+            open_end: false,
         },
         Shape::Applied { text, head, args } => TypeShape::Applied {
             text: text.clone(),
@@ -177,6 +156,23 @@ fn shape_of(shape: &Shape, ids: &Shapes) -> TypeShape {
             args: args.iter().map(child).collect(),
         },
     }
+}
+
+fn return_shape(shape: &Shape, is_async: bool, ids: &Shapes) -> Option<TypeShape> {
+    if !is_async {
+        return Some(shape_of(shape, ids));
+    }
+    if let Shape::Applied { head, args, .. } = shape
+        && let Shape::Known(TypeShape::Named {
+            binding: Binding::Builtin { target },
+            ..
+        }) = &**head
+        && target == "future"
+        && let [inner] = args.as_slice()
+    {
+        return Some(shape_of(inner, ids));
+    }
+    None
 }
 
 pub(super) fn fact(
@@ -197,7 +193,7 @@ pub(super) fn fact(
     }
     match &declaration.record {
         Kind::Function(op) | Kind::Method(op) => callable(declaration, op, header, ids),
-        Kind::Interface { members, .. } => {
+        Kind::Interface(members) => {
             class_like(members, ClassKind::Protocol, header, evidence, methods, ids)
         }
         Kind::Class(members) => {
@@ -236,8 +232,14 @@ fn callable(
         }
     });
     let mut call = CallableData::declared(header, method);
-    if matches!(method, Some(MethodKind::Instance | MethodKind::Constructor)) {
+    if operation
+        .parameters
+        .first()
+        .is_some_and(|p| p.name == "this")
+    {
         call.receiver_parameter = Nullable::Value("this".to_owned());
+    } else if matches!(method, Some(MethodKind::Instance | MethodKind::Constructor)) {
+        call.receiver_parameter = Nullable::Null;
     }
     call.is_test = declaration.is_test;
     call.body_end_line = declaration.declaration.span().map(|p| p.end_line);
@@ -259,11 +261,21 @@ fn callable(
             position_evidence_id: None,
             default: parameter.default.clone(),
             default_known: true,
-            shape: parameter.shape.as_ref().map(|s| shape_of(s, ids)),
+            omittable: parameter.omittable,
+            shape: Some(
+                parameter
+                    .shape
+                    .as_ref()
+                    .map_or(TypeShape::Unannotated {}, |s| shape_of(s, ids)),
+            ),
         })
         .collect();
     call.returns = operation.returns.written.clone();
-    call.returns_shape = operation.returns.shape.as_ref().map(|s| shape_of(s, ids));
+    call.returns_shape = operation
+        .returns
+        .shape
+        .as_ref()
+        .and_then(|s| return_shape(s, operation.is_async, ids));
     if method.is_some() {
         SymbolFact::Method(call)
     } else {
@@ -302,6 +314,7 @@ fn class_like(
             definition_ids: ids,
             kind,
             reason: (!exact).then(|| "TypeScript member inventory is partial".to_owned()),
+            listed: None,
             schema_version: "1.0.0".to_owned(),
             status: if exact {
                 InventoryStatus::Complete

@@ -16,7 +16,7 @@ from pathlib import Path
 from explorer_support import Browser, browser
 from studio_dataset import READY
 
-from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.http.server import StudioServer
 from archkeel.explorer.publish.current_store import check_store_identity
 from archkeel.explorer.snapshot.runs import attach_rescan
 from archkeel.explorer.snapshot.store import SnapshotIdentity
@@ -103,7 +103,7 @@ def studio_editor(
         store = check_store_identity(server.snapshot, scan.root, core)
         return None if store is None else store.identity()
 
-    server = _ExplorerServer(
+    server = StudioServer(
         scan.snapshot,
         scan.root,
         0,

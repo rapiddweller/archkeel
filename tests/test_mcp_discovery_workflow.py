@@ -8,6 +8,7 @@ import os
 import sys
 from pathlib import Path
 
+import fastmcp
 import pytest
 from mcp_support import client_for, wait_for_snapshot
 
@@ -19,7 +20,6 @@ def test_real_stdio_discovery_rescan_without_contract(
     tmp_path: Path, release_core: Path, configured: bool
 ) -> None:
     del release_core
-    fastmcp = pytest.importorskip("fastmcp")
     from fastmcp.client.transports import StdioTransport
 
     root = tmp_path / "repo"
@@ -41,7 +41,8 @@ def test_real_stdio_discovery_rescan_without_contract(
             sys.executable,
             [
                 "-m",
-                "archkeel.explorer.mcp",
+                "archkeel.cli",
+                "mcp",
                 "--root",
                 str(root),
                 *(["--discovery"] if configured else []),

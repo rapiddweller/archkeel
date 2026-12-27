@@ -13,7 +13,7 @@ from urllib.parse import urlencode
 import pytest
 from studio_dataset import _new_studio_store
 
-from archkeel.explorer.http.server import _ROUTES, _ExplorerServer
+from archkeel.explorer.http.server import _ROUTES, StudioServer
 from archkeel.explorer.mcp import server as explorer_mcp
 from archkeel.explorer.records.locations import location_reference
 from archkeel.explorer.records.pages import ANSWER_BYTES
@@ -279,7 +279,7 @@ def test_http_and_mcp_share_finding_detail(tmp_path: Path, native_schema: str) -
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("", encoding="utf-8")
     with (
-        _ExplorerServer(snap, tmp_path, 0, assets_dir=assets) as server,
+        StudioServer(snap, tmp_path, 0, assets_dir=assets) as server,
         ThreadPoolExecutor() as pool,
     ):
         running = pool.submit(server.serve_forever)

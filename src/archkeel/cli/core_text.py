@@ -161,6 +161,7 @@ def render(
         if show_all:
             out.append(render_rules(result))
         out.extend(_engineering(frame, show_all))
+        out.extend(_undecided_accesses(result))
     if (topology := frame.topology) is not None:
         out.append(
             f"Topology: {len(topology.modules)}/{topology.total['modules']} modules, "
@@ -169,6 +170,20 @@ def render(
         )
     out.extend(call_lines(frame.measures, frame.measures_state))
     return [readable(line) for line in out]
+
+
+def _undecided_accesses(result: Mapping[str, object]) -> list[str]:
+    """How many accesses have no proven target, and one place for each cause (AD-4555)."""
+    total = result.get("undecided_accesses")
+    if not total:
+        return []
+    causes = result.get("access_causes")
+    out = [f"Undecided accesses (information, no verdict of its own): {total}"]
+    for cause in causes if isinstance(causes, list) else []:
+        place = next(iter(cause["locations"]), None)
+        where = f"{place['path']}:{place['line']}:{place['column']}" if place else "no place"
+        out.append(f"  {cause['count']} · first at {where} · {cause['example']['reason']}")
+    return out
 
 
 def _system(system: Mapping[str, object]) -> list[str]:

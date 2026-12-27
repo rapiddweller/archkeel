@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""One measured MCP session of `make bench`: start `archkeel-mcp` over stdio and time its answers.
+"""One measured MCP session of `make bench`: start `archkeel mcp` over stdio and time its answers.
 
 Times are seconds since the server process started. A step without an answer after 300 s has no
 value. `Snapshot pending` means "not ready yet": the client asks again after 0.2 s. Any other error
@@ -351,7 +351,7 @@ async def explore(tool: Tool, since: Callable[[], float], name: str, record: Ses
 
 
 async def measure(server: Path, root: Path, state: Path, name: str, record: Session) -> None:
-    # The fast test environment has no `mcp` extra; only a measured session needs the client.
+    # Only a measured session needs the client: the tests of this module import it without one.
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
     from mcp.types import CallToolResult, TextContent
@@ -360,7 +360,7 @@ async def measure(server: Path, root: Path, state: Path, name: str, record: Sess
         shutil.rmtree(state, ignore_errors=True)
     environment = {**os.environ, "XDG_CACHE_HOME": str(state)}
     parameters = StdioServerParameters(
-        command=str(server), args=["--root", str(root)], env=environment, cwd=str(root)
+        command=str(server), args=["mcp", "--root", str(root)], env=environment, cwd=str(root)
     )
     started = time.monotonic()
 
