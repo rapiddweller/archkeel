@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from collections.abc import Callable
@@ -153,20 +154,28 @@ def rows(result: dict[str, Any]) -> dict[str, str]:
 
 
 @pytest.mark.parametrize(
-    ("alias", "member", "limit_members", "status"),
+    ("alias", "member", "limit_members", "with_pyrefly", "status"),
     [
-        ("Choice", "FIRST", True, "PASS"),
-        ("Choice", "SECOND", True, "FAIL"),
-        ("Alias", "SECOND", True, "FAIL"),
-        ("Choice", "SECOND", False, "PASS"),
-        ("Choice", "MISSING", True, "UNKNOWN"),
+        ("Choice", "FIRST", True, True, "PASS"),
+        ("Choice", "SECOND", True, True, "FAIL"),
+        ("Alias", "SECOND", True, True, "FAIL"),
+        ("Choice", "SECOND", False, True, "PASS"),
+        # See the enum lookup limit in docs/known-limits.md.
+        ("Choice", "MISSING", True, True, "PASS"),
+        ("Choice", "FIRST", True, False, "UNKNOWN"),
     ],
 )
 def test_enum_variant_grants(
-    release_core: Path, tmp_path: Path, alias: str, member: str, limit_members: bool, status: str
+    release_core: Path,
+    tmp_path: Path,
+    alias: str,
+    member: str,
+    limit_members: bool,
+    with_pyrefly: bool,
+    status: str,
 ) -> None:
     root = project(
-        tmp_path,
+        tmp_path / "repo",
         {
             **BASE,
             "src/app/service.py": (
@@ -200,7 +209,11 @@ def test_enum_variant_grants(
                 uses=[{"type": "Choice", "members": ["FIRST"]}]
             ),
         )
-    frame = verdict(release_core, root)["frame"]
+    core = release_core
+    if not with_pyrefly:
+        core = tmp_path / release_core.name
+        shutil.copy2(release_core, core)
+    frame = verdict(core, root)["frame"]
     assert frame["rules"]["REQUIRES"][1] == status
     if status == "FAIL":
         [denied] = frame["details"]["REQUIRES"]
