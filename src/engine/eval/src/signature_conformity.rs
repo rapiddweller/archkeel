@@ -229,7 +229,6 @@ fn compare_parts(
         names,
         "return",
         &declared.returns,
-        observed.returns.as_deref(),
         observed.returns_shape.as_ref(),
         found,
     );
@@ -275,14 +274,7 @@ fn parameter_of(
             default_word(has_default),
         );
     }
-    annotation_of(
-        names,
-        &place,
-        &declared.ty,
-        observed.annotation.as_deref(),
-        observed.shape.as_ref(),
-        found,
-    );
+    annotation_of(names, &place, &declared.ty, observed.shape.as_ref(), found);
 }
 
 /// How many leading parameters are the receiver, from the measured evidence only. `None`: not measured.
