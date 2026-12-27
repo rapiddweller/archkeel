@@ -60,7 +60,9 @@ Status: approved by the owner on 25 December 2026. It applies to all contract mo
   function call. The arguments that a call writes belong to the module of the call. A path that the body does
   not finish, as `crate::$name`, leaves the module of the macro open. Limit: `cli` calls `go!()`, and the body
   of `go` in `util` writes `crate::http::send()`. A rule that forbids `util -> http` gives FAIL. A rule that
-  forbids `cli -> http` can give PASS. The code that a procedural macro of the workspace writes is generated
+  forbids `cli -> http` can give PASS. It can also give PASS if `cli` gives only a part of the path, as
+  `go!(http)` for the body `crate::$name::send()`, or if it uses a module that a macro re-exports
+  (`pub use crate::$name;`). The owner accepted this limit on 27 December 2026. The code that a procedural macro of the workspace writes is generated
   code and holds no rule.
 - `WINDOWS-ACCEPTED` covers the runtime forms that a collector recognizes. It does not state that no
   other form exists.

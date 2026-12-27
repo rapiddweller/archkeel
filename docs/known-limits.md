@@ -929,6 +929,13 @@ These forms are outside the claim, and a rule can give PASS:
   Example: `cli` calls `go!()`, and the body of `go` in `util` writes `crate::http::send()`. A rule that forbids
   `util -> http` gives FAIL. A rule that forbids `cli -> http` can give PASS.
 - The code that an external macro, attribute or derive writes, or a procedural macro of the workspace.
+- A call that gives a part of a path to a workspace macro. PASS is possible although the expansion breaks the rule.
+  Example: the body of `go` in `util` writes `crate::$name::send()`, and `cli` calls `go!(http)`. A rule that forbids
+  `cli -> http` can give PASS. The same applies to `go!(http::send)` with `crate::$a::$b()`, and to `go!(http::send())`
+  with `crate::$($t)*`. A full path in the call, as `go!(crate::http::send)`, gives FAIL.
+- A module that a workspace macro re-exports. PASS is possible although the expansion breaks the rule. Example: the body
+  of `fill` writes `pub use crate::$name;`, and `y` calls `fill!(http)`. A use in `cli` through `y`, as
+  `crate::y::http::send()` or `use crate::y::*; http::send()`, is an edge to `y` at most.
 
 A path that a macro body does not finish, as `crate::$name::f()`, keeps the module of the macro at UNKNOWN.
 
