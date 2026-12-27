@@ -19,6 +19,7 @@ Keep ambiguity, incomplete collection and unsupported capability explicit.
 | --- | --- | --- |
 | Rust | Use rust-analyzer as the navigation producer through pinned `ra_ap_*` crates. | Keep rustc for verification. Respect the operator's build permission. |
 | Python | Run packaged Pyrefly 1.5.3 with `--report-scip` for call navigation in Code and Explorer, and in Verification. | Join callable definitions to written calls. In Verification, a target can decide an open call. It adds no import edge. |
+| Java | Embed java-analyzer at one exact revision of the reviewed fork ([AD-4465](ad-4465-publish-written-jvm-calls.md)). | Run it in a worker process. Read a JDK as an input. Start no JVM. Keep import edges and verdicts independent. |
 | TypeScript | Keep the embedded tsrs compiler. | Fix evidence loss first. Trace missing sites and targets before extending resolution. |
 | Dart | Use the analysis server when a compatible Dart SDK is installed. | Otherwise report an explicit capability gap. Do not fetch an SDK during a scan. |
 

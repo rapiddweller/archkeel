@@ -3,23 +3,21 @@
 // SPDX-License-Identifier: MIT
 
 //! Source anchors and written declarations shared by the two syntax profiles.
-use super::declaration::{CallForm, Declaration};
+use super::calls::{joined, CallAnswers, Callable, Pending, Place};
+use super::declaration::Declaration;
 use super::evidence::cite;
 use super::imports::Reference;
-use super::links;
 use super::written;
-use archkeel_facts::data::{CallData, CallableData, ClassData, Declared, GapData, GapEffect};
+use archkeel_facts::data::{CallableData, ClassData, Declared, GapData, GapEffect};
 use archkeel_facts::envelope::{Evidence, ExcludedSource, FileFact, SourceCallCandidate};
 use archkeel_facts::identity::{package_of, stable_id, Part};
-use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
-use archkeel_facts::nested::{MemberInventory, NavigationTrust, VisibilityDetail};
-use archkeel_facts::nullable::Nullable;
+use archkeel_facts::ids::{FactId, ModuleName, PackageName};
+use archkeel_facts::nested::{MemberInventory, VisibilityDetail};
 use archkeel_facts::vocab::{
-    Area, ExceptionName, InventoryStatus, MemberKind, MethodKind, Status, SymbolCategory,
+    Area, ExceptionName, InventoryStatus, MemberKind, MethodKind, SymbolCategory,
 };
 use archkeel_facts::{CallFact, GapFact, Record, SymbolFact};
 use std::collections::{BTreeMap, BTreeSet};
-use std::ops::Range;
 
 #[derive(Default)]
 pub(super) struct Inventory {
@@ -28,10 +26,12 @@ pub(super) struct Inventory {
     pub(super) symbols: Vec<Record<SymbolFact>>,
     /// Present only when the request collects for the code index (AD-4465).
     pub(super) calls: Option<Vec<Record<CallFact>>>,
-    /// Calls that their written form links to one declaration of the type around them.
+    /// Calls that the call resolver links to a declaration of this part.
     pub(super) links: Vec<SourceCallCandidate>,
-    /// The declarations and written calls of each file, until the part links its calls.
-    pub(super) link_files: Vec<written::File>,
+    /// The written calls, until the call resolver has read every file.
+    pub(super) pending: Vec<Pending>,
+    /// The published declarations by the place of their name.
+    pub(super) callables: BTreeMap<Place, Callable>,
     pub(super) gaps: Vec<Record<GapFact>>,
     /// The declaration gaps so far. Parser recovery can repeat one at the same place.
     pub(super) declaration_gaps: BTreeSet<String>,
@@ -149,48 +149,6 @@ impl Inventory {
         None
     }
 
-    /// Keep a written call for the code index. A call in a published function,
-    /// method or constructor names it. Any other call belongs to its module.
-    fn call(
-        &mut self,
-        (path, module): (&str, &str),
-        call: &written::Pending,
-        reason: String,
-    ) -> Option<(FactId, EvidenceId)> {
-        let calls = self.calls.as_mut()?;
-        let cited = cite(&mut self.evidence, call.evidence.clone());
-        let caller = call.published.as_ref();
-        let scope = caller.map_or(module, |(_, name)| name).to_owned();
-        let mut data = CallData::new(
-            call.name.clone(),
-            (ModuleName::new(module), scope.clone()),
-            Status::Unresolved,
-            Vec::new(),
-        );
-        data.source_file = Some(path.to_owned());
-        data.source_definition_id =
-            caller.map_or(Nullable::Absent, |(id, _)| Nullable::Value(id.clone()));
-        data.reason = Some(reason);
-        let number = |n| Part::Number(i64::try_from(n).unwrap_or(i64::MAX));
-        let id = FactId::new(stable_id(
-            "CALL",
-            &[
-                Part::Text(path),
-                number(call.site.start),
-                number(call.site.end),
-            ],
-        ));
-        calls.push(Record::fact(
-            id.clone(),
-            Area::Source,
-            format!("Unresolved call to {}", call.name),
-            vec![scope],
-            vec![cited.clone()],
-            CallFact::Calls(data),
-        ));
-        Some((id, cited))
-    }
-
     fn register_file(&mut self, path: &str, module: &str, text: &str) {
         let first = text.lines().next().unwrap_or_default().trim_end();
         let start = i64::from(!first.is_empty());
@@ -204,6 +162,16 @@ impl Inventory {
             file_id.as_str().to_owned(),
             archkeel_facts::envelope::Publication::ImportsOnly,
         ));
+    }
+
+    /// Publish each written call, with a link if a resolver names a declaration of this part.
+    pub(super) fn link_calls(&mut self, answers: Option<&CallAnswers>) {
+        for call in std::mem::take(&mut self.pending) {
+            let (record, link) = joined(&call, &self.callables, answers);
+            self.links.extend(link);
+            cite(&mut self.evidence, call.evidence);
+            self.calls.get_or_insert_default().push(record);
+        }
     }
 
     pub(super) fn add(
@@ -221,14 +189,10 @@ impl Inventory {
         let mut methods = member_ids(path, &sites);
         // An owner or a caller always precedes its members or calls in source order.
         let mut published = BTreeMap::<usize, (FactId, String)>::new();
-        let mut file = written::File {
-            path: path.to_owned(),
-            module: module.to_owned(),
-            ..Default::default()
-        };
+        let mut file = written::File::default();
         for site in sites {
             let Some(range) = site.written() else {
-                file.incomplete |= matches!(site, Declaration::IncompleteNames(_));
+                file.uncertain |= matches!(site, Declaration::IncompleteNames(_));
                 names.observe(&site, module, path);
                 continue;
             };
@@ -241,19 +205,24 @@ impl Inventory {
             if file.keep(&site, name, || anchor(path, text, &starts, range))? {
                 continue;
             }
-            if let Declaration::Call {
-                site, caller, form, ..
-            } = site
-            {
-                let call = (name, site, caller, form);
-                file.pending
-                    .push(written_call((path, text, &starts), call, &published)?);
+            if let Declaration::Call { site, caller, .. } = &site {
+                self.pending.push(Pending {
+                    path: path.to_owned(),
+                    module: module.to_owned(),
+                    name: name.to_owned(),
+                    end: range.end,
+                    evidence: anchor(path, text, &starts, site)?,
+                    site: site.clone(),
+                    caller: caller
+                        .as_ref()
+                        .and_then(|at| published.get(&at.start).cloned()),
+                });
                 continue;
             }
             let evidence = anchor(path, text, &starts, range)?;
             let body_end = body_end(&site, &starts, evidence.end_line)?;
             if let Declaration::Import(_) = &site {
-                file.import(name, &evidence.id);
+                file.import(name);
             }
             let Some(evidence) = self.note((path, module), &site, name, evidence) else {
                 continue;
@@ -276,16 +245,15 @@ impl Inventory {
             if let Declaration::Class { .. } = &site {
                 names.types.insert(name.to_owned());
             }
-            let owner_at = owner.map(|range| range.start);
-            file.record(
-                text,
-                &site,
-                (offset, owner_at, name),
-                &qualified,
-                &cited,
-                identity(path, offset),
-            );
-            file.supertype_sites(offset, &site, |at| anchor(path, text, &starts, at))?;
+            if self.calls.is_some() {
+                let callable = Callable {
+                    id: identity(path, offset),
+                    module: module.to_owned(),
+                    qualified: qualified.clone(),
+                    evidence: cited.clone(),
+                };
+                self.callables.insert((path.to_owned(), offset), callable);
+            }
             let data = symbol(
                 path,
                 (site, body_end),
@@ -302,72 +270,18 @@ impl Inventory {
                 data,
             ));
         }
-        self.observe_qualified(module, &mut file);
-        if self.calls.is_some() {
-            self.link_files.push(file);
-        }
+        self.observe_qualified(module, file);
         Ok(())
     }
 
     /// Publish each type written in full, when every name of its file is known.
-    fn observe_qualified(&mut self, module: &str, file: &mut written::File) {
-        for (written, evidence) in std::mem::take(&mut file.qualified) {
-            if !file.hides_package(&written) {
-                let reference = Reference::Qualified(written);
-                self.imports.observe(module, reference, evidence);
+    fn observe_qualified(&mut self, module: &str, file: written::File) {
+        for (written, evidence) in &file.qualified {
+            if !file.hides_package(written) {
+                let reference = Reference::Qualified(written.clone());
+                self.imports.observe(module, reference, evidence.clone());
             }
         }
-    }
-
-    /// Keep each written call of the part. Link it when its written form selects one declaration.
-    pub(super) fn link_calls(
-        &mut self,
-        names: &super::imports::Names,
-        scope: (&[String], &[String]),
-    ) -> Result<(), String> {
-        let files = std::mem::take(&mut self.link_files);
-        let mut index = links::Index::new(&files, names, scope);
-        for (at, file) in files.iter().enumerate() {
-            for call in &file.pending {
-                self.link_call(&mut index, (at, file), call);
-            }
-        }
-        Ok(())
-    }
-
-    /// Keep one written call, and its link if its written names select one declaration.
-    fn link_call(
-        &mut self,
-        index: &mut links::Index<'_>,
-        (at, file): (usize, &written::File),
-        call: &written::Pending,
-    ) {
-        let choice = index.select(at, call);
-        let reason = choice
-            .as_ref()
-            .map_or_else(Clone::clone, |link| link.reason.to_owned());
-        let Some((call_id, call_evidence)) = self.call((&file.path, &file.module), call, reason)
-        else {
-            return;
-        };
-        let Ok(link) = choice else {
-            return;
-        };
-        if let Some(written) = &link.written {
-            cite(&mut self.evidence, written.clone());
-        }
-        self.links.push(SourceCallCandidate {
-            source_module: file.module.clone(),
-            target_module: link.target_module.to_owned(),
-            target: link.member.qualified.clone(),
-            expression: call.name.clone(),
-            call_evidence,
-            declaration_evidence: link.member.evidence.clone(),
-            call_id,
-            declaration_id: link.member.id.clone(),
-            binding: link.binding,
-            trust: NavigationTrust::Linked,
-        });
     }
 }
 
@@ -392,34 +306,6 @@ fn declared(
             spelling: name.to_owned(),
         },
     }
-}
-
-/// A written call of a file, kept until the part links its calls.
-fn written_call(
-    (path, text, starts): (&str, &str, &[usize]),
-    (name, site, caller, form): (&str, Range<usize>, Option<Range<usize>>, Option<CallForm>),
-    published: &BTreeMap<usize, (FactId, String)>,
-) -> Result<written::Pending, String> {
-    let written = match &form {
-        Some(CallForm::Type(at, _) | CallForm::Variable(at, _)) => Some(at.clone()),
-        _ => None,
-    };
-    let receiver = written
-        .as_ref()
-        .and_then(|at| text.get(at.clone()))
-        .map(str::to_owned);
-    Ok(written::Pending {
-        name: name.to_owned(),
-        caller: caller.as_ref().map(|at| at.start),
-        published: caller.and_then(|at| published.get(&at.start).cloned()),
-        evidence: anchor(path, text, starts, &site)?,
-        written: written
-            .map(|at| anchor(path, text, starts, &at))
-            .transpose()?,
-        site,
-        form,
-        receiver,
-    })
 }
 
 /// The ids of the methods and constructors of each type, by the offset of the type name.

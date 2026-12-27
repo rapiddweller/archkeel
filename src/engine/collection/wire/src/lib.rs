@@ -15,3 +15,4 @@ mod pieces;
 pub mod request;
 pub mod stream;
 pub mod typed;
+pub mod worker;

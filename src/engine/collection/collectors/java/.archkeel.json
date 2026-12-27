@@ -3,35 +3,42 @@
   "id": "native-java",
   "responsibilities": [
     "Parse one supplied Java source with the pinned Java grammar. Return the written names and byte ranges of declarations, imports and calls. Report syntax recovery.",
-    "Map Java syntax to declaration spans and gaps for a typed reply (AD-4453)."
+    "Map Java syntax to declaration spans and gaps for a typed reply (AD-4453).",
+    "Ask the embedded java-analyzer library, in a worker process, for the target of each written call. Give it the supplied sources and the class image of one JDK of this machine. Return its answers for navigation only (AD-4465)."
   ],
   "forbidden_responsibilities": [
-    "Reading files, starting a JVM or executing project builds.",
-    "Inferring bindings, deciding coverage for an entire project or issuing architecture verdicts."
+    "Reading project files, starting a JVM or executing project builds.",
+    "Resolving a call with own logic, deciding coverage for an entire project or issuing architecture verdicts."
   ],
   "requires": [
     {
       "component": "native-facts",
-      "rationale": "Pass the Java request and return the typed reply or failure (AD-4453). State the kind of each written type.",
+      "rationale": "Pass the Java request and return the typed reply or failure (AD-4453). State the kind of each written type. Read the project root to refuse a JDK inside the project.",
       "decided_by": "agent",
       "through": [],
       "types": ["JavaRequest", "Reply", "CollectorFailure"],
       "uses": [
-        {"type": "ClassKind", "members": ["Class", "Enum", "Protocol"]}
+        {"type": "ClassKind", "members": ["Class", "Enum", "Protocol"]},
+        {"type": "Request", "members": ["source"]},
+        {"type": "SourceInput", "projection": true}
       ]
     },
     {
       "component": "native-syntax-inventory",
-      "rationale": "Supply declarations, direct imports and gaps. A simple name can refer to another file in the same package without an import. State the written form and argument count of a call, the parameters and modifiers of a member, the written supertypes of a type, the written type of a receiver variable, single static imports and the names that can hide a type, so that the inventory can link a call by its written names.",
+      "rationale": "Supply declarations, direct imports and gaps. A simple name can refer to another file in the same package without an import. State the names that can hide a package, and the answers of java-analyzer for the written calls. Ask the owner of the layout patterns whether a source is test code, because main code sees no test code (AD-4465).",
       "decided_by": "agent",
-      "through": ["public.collect_parts"],
+      "through": ["public.collect_parts", "public.is_test_source"],
       "uses": [
-        {"type": "Declaration", "members": ["Class", "Method", "Constructor", "Gap", "SymbolGap", "ModuleName", "Import", "ImportGap", "IncompleteNames", "ImplicitName", "HiddenName", "StaticImportOnDemand", "StaticImport", "Call"]},
-        {"type": "CallForm", "members": ["Bare", "This", "ThisConstructor", "Type", "Variable", "New", "Unread", "Other"]},
-        {"type": "Parameters", "members": ["count", "variable"]},
-        {"type": "Modifiers", "members": ["access", "is_static"]},
-        {"type": "Access", "members": ["Private", "Package", "Protected", "Public"]}
+        {"type": "Declaration", "members": ["Class", "Method", "Constructor", "Gap", "SymbolGap", "ModuleName", "Import", "ImportGap", "IncompleteNames", "ImplicitName", "HiddenName", "ImportOnDemand", "TypeImport", "QualifiedType", "Call"]},
+        {"type": "CallAnswers", "members": ["producer", "calls", "limitations"]},
+        {"type": "CallAnswer", "members": ["target", "reason"]}
       ]
+    },
+    {
+      "component": "native-wire",
+      "rationale": "Run java-analyzer in a worker process, so that its failure ends only the call links (AD-4465).",
+      "decided_by": "agent",
+      "through": ["public.run_worker"]
     }
   ],
   "decided_by": "agent",
@@ -90,6 +97,14 @@
         {
           "name": "typed_replies",
           "binding": "native.archkeel_java_collector:typed_replies"
+        },
+        {
+          "name": "navigation_worker",
+          "binding": "native.archkeel_java_collector:navigation_worker"
+        },
+        {
+          "name": "code_tool",
+          "binding": "native.archkeel_java_collector:code_tool"
         }
       ]
     }

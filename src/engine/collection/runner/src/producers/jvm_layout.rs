@@ -16,7 +16,6 @@ use super::interface::{DetectedProject, DetectionInput};
 use super::project_files::{join_rel, ProjectTree, IGNORED_DIRS};
 use crate::config_scope::DeclaredScan;
 use crate::refusal::Refusal;
-use archkeel_facts::language::Language;
 use archkeel_facts::request::{JavaSettings, KotlinSettings, SyntaxSettings};
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -117,7 +116,7 @@ pub(super) fn detect<S: SyntaxSettings>(
         // A file in a source set of the other language is that language's production code: its
         // own detection admits it, and both together refuse as an ambiguous layout.
         let claimed = |path: &str| source_root(&modules, path).is_some();
-        unread_production(&tracked, &roots, claimed, input.manifest, language)?;
+        unread_production(&tracked, &roots, claimed, input.manifest, language.as_str())?;
     }
     Ok(Some(DetectedProject {
         manifest: input.manifest.to_owned(),
@@ -139,7 +138,7 @@ fn unread_production(
     roots: &[String],
     claimed: impl Fn(&str) -> bool,
     manifest: &str,
-    language: Language,
+    language: &str,
 ) -> Result<(), Refusal> {
     let unread: Vec<&str> = tracked
         .iter()
@@ -162,7 +161,7 @@ fn unread_production(
     Err(Refusal::project(format!(
         "{manifest}: {} tracked .java or .kt files lie outside the detected {} source roots, in no source set, and are no test source: {shown}{more}; declare scan in .archkeel.json or provide archkeel.toml",
         unread.len(),
-        language.as_str()
+        language
     )))
 }
 

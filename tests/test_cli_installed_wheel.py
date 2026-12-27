@@ -170,12 +170,10 @@ def test_installed_wheel_carries_notices_and_source_links(installed: Installed) 
     notices = (installed.core.parents[1] / "THIRD_PARTY_NOTICES").read_text(encoding="utf-8")
     assert "crates used only to build" in notices
     assert "serde_derive " in notices
-    for crate, release in (
-        ("colored", "3.1.1"),
-        ("option-ext", "0.2.0"),
-        ("version-ranges", "0.1.3"),
-    ):
-        assert f"{crate}/{crate}-{release}.crate" in notices
+    # The two license texts of the java-analyzer dependencies (AD-4465).
+    assert "option-ext/option-ext-0.2.0.crate" in notices
+    assert "option-ext 0.2.0\n\nMozilla Public License Version 2.0" in notices
+    assert "encoding_rs 0.8.44\n\nCopyright © WHATWG" in notices
     lock = json.loads((ROOT / "src/studio/package-lock.json").read_text(encoding="utf-8"))
     elkjs = lock["packages"]["node_modules/elkjs"]["version"]
     assert f"https://github.com/kieler/elkjs/archive/refs/tags/{elkjs}.tar.gz" in notices
