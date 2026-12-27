@@ -94,6 +94,15 @@ impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
         }
         match item.kind {
             ItemKind::Fn { sig, .. } => self.signature_types(source, sig.decl),
+            ItemKind::Struct(_, _, rustc_hir::VariantData::Struct { fields, .. }) => {
+                let module = self.signature_module(source);
+                for field in fields {
+                    self.signature_type(&module, field.ident.span, field.ty, false);
+                }
+            }
+            ItemKind::Const(ident, _, ty, _) | ItemKind::Static(_, ident, ty, _) => {
+                self.signature_type(&self.signature_module(source), ident.span, ty, false);
+            }
             ItemKind::ExternCrate(..) => self.extern_crate(item),
             ItemKind::Use(tree) => {
                 super::use_leaves(
