@@ -136,12 +136,8 @@ impl<'m> Writer<'m, '_> {
                     self.function(node);
                 }
                 Stmt::FunctionDef(node) if bound.repeated_callable(node.name.as_str()) => {
-                    let name = node.name.as_str();
                     self.written_function(node, None);
-                    // The name has one binding, also when overloads declare it several times.
-                    if bound.binds_last(name, start) {
-                        self.repeated_function(node);
-                    }
+                    self.repeated_function(node);
                 }
                 Stmt::FunctionDef(node) => self.written_function(node, None),
                 Stmt::ClassDef(node) if bound.sole(node.name.as_str(), start) => {
@@ -197,7 +193,14 @@ impl<'m> Writer<'m, '_> {
         Ok(())
     }
 
+    /// The name has one binding, also when overloads declare it several times.
     fn repeated_function(&mut self, node: &StmtFunctionDef) {
+        if !self
+            .bound
+            .binds_last(node.name.as_str(), node.range().start())
+        {
+            return;
+        }
         let holder = &self.scan.module.name;
         let mut header = self.header(node.name.as_str(), holder, None);
         header.unique = false;

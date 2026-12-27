@@ -141,16 +141,17 @@ impl Classes {
             let Parent::Class { class_id } = function.parent else {
                 continue;
             };
-            if function.is_def_statement {
-                let kind = if function.is_property_getter {
-                    Kind::Property
-                } else {
-                    Kind::Method
-                };
-                let row = members.entry(class_id).or_default();
-                row.insert(function.name, kind);
-                self.methods.insert((found.module_id, id), class_id);
+            if !function.is_def_statement {
+                continue;
             }
+            let kind = if function.is_property_getter {
+                Kind::Property
+            } else {
+                Kind::Method
+            };
+            let row = members.entry(class_id).or_default();
+            row.insert(function.name, kind);
+            self.methods.insert((found.module_id, id), class_id);
         }
         let paths: HashMap<_, _> = found
             .class_definitions

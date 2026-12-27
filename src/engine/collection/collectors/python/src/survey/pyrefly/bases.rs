@@ -13,11 +13,12 @@ use ruff_python_ast::{Expr, Stmt};
 use ruff_text_size::Ranged;
 
 use super::scip::Anchor;
+use crate::module::Module;
 use crate::survey::declared::found::place;
 
 #[derive(Default)]
 pub(super) struct WrittenBases<'a> {
-    pub(super) file: &'a str,
+    file: &'a str,
     /// The places of the resolved bases that Pyrefly never lists.
     unlisted: HashSet<Anchor<'a>>,
     /// The number of the other bases, by the place of the class name.
@@ -42,6 +43,13 @@ impl<'a> Visitor<'a> for WrittenBases<'a> {
 }
 
 impl<'a> WrittenBases<'a> {
+    pub(super) fn read(&mut self, modules: &'a [Module]) {
+        for module in modules {
+            self.file = &module.rel;
+            self.visit_body(&module.tree.body);
+        }
+    }
+
     /// `name` is the name that the link index of Pyrefly gives for the written `base`.
     pub(super) fn resolve(&mut self, name: &str, base: Anchor<'a>) {
         if let "typing.Generic" | "typing.Protocol" | "typing_extensions.Protocol" = name {

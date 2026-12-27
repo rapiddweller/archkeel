@@ -326,24 +326,21 @@ pub(super) fn collect<'a>(
         }
     }
     if let Some(report) = report {
-        let mut sites = member_sites(modules);
+        // An item of a module or a class needs no type of a value.
+        let sites = member_sites(modules).into_iter();
+        let sites = sites.filter(|site| !plain.contains(&site.member));
+        let (items, sites): (Vec<_>, Vec<_>) =
+            sites.partition(|site| libraries.contains_key(&site.value));
         // Pyrefly writes no link for an item in a condition that it decides for its platform, for
         // example `os.name`. The item is outside the project, because its module is.
-        for site in sites.iter().filter(|site| !plain.contains(&site.member)) {
-            if let Some(module) = libraries.get(&site.value) {
-                let name = format!("{module}.{}", site.name);
-                bases.resolve(&name, site.read);
-                if let Some(read) = attributes.get(&site.member) {
-                    links.add(&read.id, name, false);
-                }
+        for site in items {
+            let name = format!("{}.{}", libraries[&site.value], site.name);
+            bases.resolve(&name, site.read);
+            if let Some(read) = attributes.get(&site.member) {
+                links.add(&read.id, name, false);
             }
         }
-        for module in modules {
-            bases.file = &module.rel;
-            bases.visit_body(&module.tree.body);
-        }
-        // An item of a module or a class needs no type of a value.
-        sites.retain(|site| !plain.contains(&site.member) && !libraries.contains_key(&site.value));
+        bases.read(modules);
         links.type_members(report, (modules, &sites, &bases), calls, &attributes);
     }
     links.sort();
