@@ -166,6 +166,20 @@ pub fn find<F>(first: &a::Outcome, disputed: Outcome, f: F) -> Vec<a::Outcome> {
 }
 
 #[test]
+fn a_compiler_application_requires_a_named_head() {
+    use crate::type_reach_written::CompilerShape;
+    use serde_json::json;
+
+    let head = json!({"text":"Vec","binding":{"binding":"imported","target":"alloc::vec::Vec"}});
+    let applied = json!({"text":"Vec<bool>","head":head,"args":[
+        {"text":"bool","binding":{"binding":"builtin","target":"bool"}}
+    ]});
+    assert!(serde_json::from_value::<CompilerShape>(applied.clone()).is_ok());
+    let nested = json!({"text":"Vec<bool><u8>","head":applied,"args":[]});
+    assert!(serde_json::from_value::<CompilerShape>(nested).is_err());
+}
+
+#[test]
 fn result_keeps_the_compiler_error_index_and_written_slice() {
     use archkeel_facts::type_shape::{Binding, TypeShape};
     use archkeel_facts::{Section, SymbolFact};

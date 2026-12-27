@@ -6,11 +6,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_facts::door::{SourceTarget, Unavailability, UnresolvedCause, Use, WrittenSites};
 use archkeel_facts::envelope::Evidence;
-use archkeel_facts::type_shape::{Binding, TypeShape, Unproven};
+use archkeel_facts::type_shape::{Binding, Family, TypeShape, Unproven};
 use archkeel_facts::{FactData, SymbolFact};
 
 use crate::builder::{Builder, PlatformSites};
 use crate::modules::Index;
+use crate::scan::signature::{collection, normalized, unknown};
 use crate::site::Site;
 use crate::tree::{Declared, Module};
 use crate::type_reach_macros::MacroCalls;
@@ -245,75 +246,66 @@ fn signature_shape(
     definitions: &Definitions,
     syntax: Option<&TypeShape>,
 ) -> (TypeShape, Option<u8>) {
-    let unknown = |cause| {
-        (
-            TypeShape::Named {
-                text: site.excerpt.clone(),
-                binding: Binding::Unproven { cause },
-            },
-            None,
-        )
+    let cause = match observed {
+        Some(Some((shape, error))) if shape.text() == site.excerpt => {
+            return (
+                fact_shape(shape, &site.excerpt, syntax, index, definitions),
+                *error,
+            );
+        }
+        Some(None) => Unproven::NotSole,
+        _ => Unproven::MissingCompilerEvidence,
     };
-    let Some(observed) = observed else {
-        return unknown(Unproven::MissingCompilerEvidence);
-    };
-    let Some((shape, error)) = observed else {
-        return unknown(Unproven::NotSole);
-    };
-    let shape = fact_shape(shape, index, definitions);
-    if shape.text() != site.excerpt {
-        return unknown(Unproven::MissingCompilerEvidence);
+    (unknown(site.excerpt.clone(), cause), None)
+}
+
+impl CompilerShape {
+    fn text(&self) -> &str {
+        match self {
+            Self::Applied { text, .. } => text,
+            Self::Named(name) => &name.text,
+        }
     }
-    (measured(shape, syntax), *error)
 }
 
 /// The compiler supplies bindings. Its receipt omits tuple structure and collapses slices.
-fn measured(mut shape: TypeShape, syntax: Option<&TypeShape>) -> TypeShape {
-    use crate::scan::signature::normalized;
-    if let Some(TypeShape::Collection {
-        family,
-        name,
-        args,
-        text,
-        ..
-    }) = syntax
-    {
+fn fact_shape(
+    shape: &CompilerShape,
+    text: &str,
+    syntax: Option<&TypeShape>,
+    index: &Index<'_>,
+    definitions: &Definitions,
+) -> TypeShape {
+    if let Some(TypeShape::Collection { name, args, .. }) = syntax {
         if let ("slice", [element]) = (name.as_str(), args.as_slice()) {
-            if let TypeShape::Named { text, .. } | TypeShape::Applied { text, .. } = &mut shape {
-                element.text().clone_into(text);
-            }
-            return TypeShape::Collection {
-                text: text.clone(),
-                family: *family,
-                name: name.clone(),
-                args: vec![measured(shape, Some(element))],
-                open_end: false,
-            };
+            let inner = fact_shape(shape, element.text(), Some(element), index, definitions);
+            return collection(text.into(), "slice", vec![inner]);
         }
     }
+    let named = |text: &str, binding| TypeShape::Named {
+        text: text.into(),
+        binding: fact_binding(binding, index, definitions),
+    };
     match shape {
-        TypeShape::Named {
-            ref binding,
-            ref text,
-        } => match binding {
-            Binding::Unproven {
+        CompilerShape::Named(name) => match &name.binding {
+            CompilerBinding::Builtin { target } | CompilerBinding::Imported { target } => {
+                normalized(text, target, Vec::new()).unwrap_or_else(|_| named(text, &name.binding))
+            }
+            CompilerBinding::Unproven {
                 cause: Unproven::UnsupportedForm,
             } => match syntax {
                 Some(
                     ty @ TypeShape::Collection {
-                        family: archkeel_facts::type_shape::Family::Tuple,
+                        family: Family::Tuple,
                         ..
                     },
                 ) => ty.clone(),
                 Some(ty @ TypeShape::Primitive { name, .. }) if name == "unit" => ty.clone(),
-                _ => shape,
+                _ => named(text, &name.binding),
             },
-            Binding::Builtin { target } | Binding::Imported { target } => {
-                normalized(text, target, Vec::new()).unwrap_or(shape)
-            }
-            _ => shape,
+            _ => named(text, &name.binding),
         },
-        TypeShape::Applied { text, head, args } => {
+        CompilerShape::Applied { head, args, .. } => {
             let children = match syntax {
                 Some(TypeShape::Applied { args, .. } | TypeShape::Collection { args, .. }) => {
                     args.as_slice()
@@ -321,63 +313,53 @@ fn measured(mut shape: TypeShape, syntax: Option<&TypeShape>) -> TypeShape {
                 _ => &[],
             };
             let args = args
-                .into_iter()
+                .iter()
                 .enumerate()
-                .map(|(i, arg)| measured(arg, children.get(i)))
+                .map(|(i, arg)| fact_shape(arg, arg.text(), children.get(i), index, definitions))
                 .collect();
-            let args = match head.as_ref() {
-                TypeShape::Named {
-                    binding: Binding::Imported { target },
-                    ..
-                } => match normalized(&text, target, args) {
+            let args = match &head.binding {
+                CompilerBinding::Imported { target } => match normalized(text, target, args) {
                     Ok(ty) => return ty,
                     Err(args) => args,
                 },
                 _ => args,
             };
-            TypeShape::Applied { text, head, args }
+            TypeShape::Applied {
+                text: text.into(),
+                head: Box::new(named(&head.text, &head.binding)),
+                args,
+            }
         }
-        other => other,
     }
 }
 
-fn fact_shape(shape: &CompilerShape, index: &Index<'_>, definitions: &Definitions) -> TypeShape {
-    match shape {
-        CompilerShape::Applied { text, head, args } => TypeShape::Applied {
-            text: text.clone(),
-            head: Box::new(fact_shape(head, index, definitions)),
-            args: args
-                .iter()
-                .map(|arg| fact_shape(arg, index, definitions))
-                .collect(),
-        },
-        CompilerShape::Named { text, binding } => TypeShape::Named {
-            text: text.clone(),
-            binding: match binding {
-                CompilerBinding::Source { module, at } => {
-                    match declaration(definitions, index, module, at) {
-                        Ok(Declaration {
-                            id,
-                            type_name: Some(target),
-                        }) => Binding::Defined {
-                            target: target.clone(),
-                            definition_id: Some(id.clone()),
-                        },
-                        Err(cause) => Binding::Unproven { cause },
-                        Ok(_) => Binding::Unproven {
-                            cause: Unproven::MissingDefinition,
-                        },
-                    }
-                }
-                CompilerBinding::Builtin { target } => Binding::Builtin {
-                    target: target.clone(),
-                },
-                CompilerBinding::Imported { target } => Binding::Imported {
-                    target: target.clone(),
-                },
-                CompilerBinding::Unproven { cause } => Binding::Unproven { cause: *cause },
+fn fact_binding(
+    binding: &CompilerBinding,
+    index: &Index<'_>,
+    definitions: &Definitions,
+) -> Binding {
+    match binding {
+        CompilerBinding::Source { module, at } => match declaration(definitions, index, module, at)
+        {
+            Ok(Declaration {
+                id,
+                type_name: Some(target),
+            }) => Binding::Defined {
+                target: target.clone(),
+                definition_id: Some(id.clone()),
+            },
+            Err(cause) => Binding::Unproven { cause },
+            Ok(_) => Binding::Unproven {
+                cause: Unproven::MissingDefinition,
             },
         },
+        CompilerBinding::Builtin { target } => Binding::Builtin {
+            target: target.clone(),
+        },
+        CompilerBinding::Imported { target } => Binding::Imported {
+            target: target.clone(),
+        },
+        CompilerBinding::Unproven { cause } => Binding::Unproven { cause: *cause },
     }
 }
 

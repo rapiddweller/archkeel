@@ -229,16 +229,11 @@ fn payload(
             inner
         });
     }
-    Some(TypeShape::Collection {
-        family: Family::Tuple,
-        text: text?.into(),
-        open_end: false,
-        name: if named { "record" } else { "tuple" }.into(),
-        args,
-    })
+    let name = if named { "record" } else { "tuple" };
+    Some(collection(text?.into(), name, args))
 }
 
-fn unknown(text: String, cause: Unproven) -> TypeShape {
+pub(crate) fn unknown(text: String, cause: Unproven) -> TypeShape {
     TypeShape::Named {
         text,
         binding: Binding::Unproven { cause },
@@ -305,10 +300,10 @@ fn arguments(path: &syn::Path, child: impl Fn(&Type) -> TypeShape) -> Option<Vec
     }
 }
 
-fn collection(text: String, name: &str, args: Vec<TypeShape>) -> TypeShape {
+pub(crate) fn collection(text: String, name: &str, args: Vec<TypeShape>) -> TypeShape {
     let family = match name {
         "map" => Family::Mapping,
-        "tuple" => Family::Tuple,
+        "tuple" | "record" => Family::Tuple,
         _ => Family::Sequence,
     };
     TypeShape::Collection {
