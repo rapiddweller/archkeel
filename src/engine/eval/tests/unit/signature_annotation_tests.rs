@@ -148,4 +148,17 @@ fn a_nullable_text_differs_from_required_text() {
         compare(&name("text"), &found, &Names::default()),
         Compared::Differ
     );
+    let optional = T::Optional(Box::new(name("text")));
+    assert_eq!(
+        compare(&optional, &found, &Names::default()),
+        Compared::Same
+    );
+    let ambiguous = TypeShape::Union {
+        text: "str | int | None".into(),
+        arms: vec![found, primitive("integer")],
+    };
+    assert_eq!(
+        compare(&optional, &ambiguous, &Names::default()),
+        Compared::Unmapped
+    );
 }

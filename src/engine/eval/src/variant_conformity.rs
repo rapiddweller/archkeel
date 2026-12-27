@@ -115,7 +115,7 @@ fn compare_variant_fields(
             Some(position)
         };
         match shape {
-            Some(ty) => annotation_of(names, &fplace, &field.ty, Some(ty.text()), Some(ty), out),
+            Some(ty) => annotation_of(names, &fplace, &field.ty, None, Some(ty), out),
             None => out.differ(&fplace, text(&field.ty), "missing"),
         }
     }

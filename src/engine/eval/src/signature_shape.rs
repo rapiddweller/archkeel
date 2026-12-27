@@ -77,37 +77,29 @@ fn collection(
     args: &[TypeShape],
     names: &Names<'_>,
 ) -> Compared {
-    match (family, name, args, declared) {
-        (Family::Sequence, "list" | "slice", [item], DeclaredType::List(inner))
-        | (Family::Sequence, "set", [item], DeclaredType::Set(inner)) => {
-            compare(inner, item, names)
+    match (family, name, declared) {
+        (Family::Sequence, "list" | "slice", DeclaredType::List(inner))
+        | (Family::Sequence, "set", DeclaredType::Set(inner)) => match args {
+            [item] => compare(inner, item, names),
+            _ => Compared::Unmapped,
+        },
+        (Family::Sequence, "list" | "slice", DeclaredType::Name(want)) if want == "bytes" => {
+            match args {
+                [TypeShape::Primitive { name, .. }] if name == "byte" => Compared::Same,
+                [item] => other(item),
+                _ => Compared::Unmapped,
+            }
         }
-        (
-            Family::Sequence,
-            "list" | "slice",
-            [TypeShape::Primitive { name, .. }],
-            DeclaredType::Name(want),
-        ) if name == "byte" && want == "bytes" => Compared::Same,
-        (Family::Sequence, "list" | "slice", [item], DeclaredType::Name(want))
-            if want == "bytes" =>
-        {
-            other(item)
-        }
-        (Family::Mapping, "map", [key, value], DeclaredType::Map(k, v)) => {
-            all([compare(k, key, names), compare(v, value, names)])
-        }
-        (Family::Tuple, "tuple", _, DeclaredType::Tuple(items)) if args.len() == items.len() => {
+        (Family::Mapping, "map", DeclaredType::Map(k, v)) => match args {
+            [key, value] => all([compare(k, key, names), compare(v, value, names)]),
+            _ => Compared::Unmapped,
+        },
+        (Family::Tuple, "tuple", DeclaredType::Tuple(items)) if args.len() == items.len() => {
             all(items.iter().zip(args).map(|(w, h)| compare(w, h, names)))
         }
-        (Family::Sequence, "list" | "slice", _, DeclaredType::List(_))
-        | (Family::Sequence, "set", _, DeclaredType::Set(_))
-        | (Family::Mapping, "map", _, DeclaredType::Map(..)) => Compared::Unmapped,
-        (Family::Sequence, "list" | "slice", _, DeclaredType::Name(want)) if want == "bytes" => {
-            Compared::Unmapped
-        }
-        (Family::Tuple, "tuple", _, _)
-        | (Family::Sequence, "list" | "slice" | "set", _, _)
-        | (Family::Mapping, "map", _, _) => Compared::Differ,
+        (Family::Tuple, "tuple", _)
+        | (Family::Sequence, "list" | "slice" | "set", _)
+        | (Family::Mapping, "map", _) => Compared::Differ,
         _ => Compared::Unmapped,
     }
 }
@@ -154,12 +146,14 @@ fn compare_name(name: &str, binding: &Binding, names: &Names<'_>) -> Compared {
                 ..
             },
         ) if expected.has_fact_id(actual) => Compared::Same,
-        (Identity::Package(expected), Binding::Imported { target }) if *target == expected => {
-            Compared::Same
-        }
         (Identity::Definition(_), Binding::Defined { .. }) => Compared::Differ,
-        (Identity::Package(_), Binding::Imported { target }) if matches!(target.split_once('#'), Some((p, n)) if !p.is_empty() && !n.is_empty() && !n.contains('#')) => {
-            Compared::Differ
+        (Identity::Package(expected), Binding::Imported { target }) => {
+            match target.split_once('#') {
+                None | Some(("", _) | (_, "")) => Compared::Unmapped,
+                Some((_, name)) if name.contains('#') => Compared::Unmapped,
+                Some(_) if *target == expected => Compared::Same,
+                Some(_) => Compared::Differ,
+            }
         }
         _ => Compared::Unmapped,
     }
@@ -193,30 +187,10 @@ fn is_nullish(shape: &TypeShape) -> bool {
 }
 
 fn other(found: &TypeShape) -> Compared {
-    let proven = match found {
-        TypeShape::Collection { .. } | TypeShape::Nothing {} => true,
-        TypeShape::Primitive { .. } => !holds_unknown(found),
-        _ => false,
-    };
-    if proven {
-        Compared::Differ
-    } else {
-        Compared::Unmapped
-    }
-}
-
-fn compare_optional_union(
-    inner: &DeclaredType,
-    arms: &[&TypeShape],
-    names: &Names<'_>,
-) -> Compared {
-    let others: Vec<&&TypeShape> = arms.iter().filter(|arm| !is_nullish(arm)).collect();
-    let nullish = others.len() < arms.len();
-    match (nullish, others.as_slice()) {
-        (true, [one]) => compare(inner, one, names),
-        (true, _) => Compared::Unmapped,
-        (false, _) if arms.iter().all(|arm| other(arm) == Compared::Differ) => Compared::Differ,
-        (false, _) => Compared::Unmapped,
+    match found {
+        TypeShape::Collection { .. } | TypeShape::Nothing {} => Compared::Differ,
+        TypeShape::Primitive { .. } if !holds_unknown(found) => Compared::Differ,
+        _ => Compared::Unmapped,
     }
 }
 
@@ -225,14 +199,21 @@ fn compare_union(declared: &DeclaredType, arms: &[&TypeShape], names: &Names<'_>
         return Compared::Unmapped;
     }
     let nullish = arms.iter().any(|arm| is_nullish(arm));
-    let unknown = arms.iter().any(|arm| holds_unknown(arm));
+    let known = arms.iter().all(|arm| other(arm) == Compared::Differ);
     match declared {
-        DeclaredType::Optional(inner) => compare_optional_union(inner, arms, names),
+        DeclaredType::Optional(inner) if nullish => {
+            let mut values = arms.iter().filter(|arm| !is_nullish(arm));
+            match (values.next(), values.next()) {
+                (Some(one), None) => compare(inner, one, names),
+                _ => Compared::Unmapped,
+            }
+        }
+        DeclaredType::Optional(_) if known => Compared::Differ,
         DeclaredType::Name(name) if name == "unit" => {
             all(arms.iter().map(|arm| compare(declared, arm, names)))
         }
-        _ if nullish && !unknown => Compared::Differ,
-        _ if arms.iter().all(|arm| other(arm) == Compared::Differ)
+        _ if nullish && !arms.iter().any(|arm| holds_unknown(arm)) => Compared::Differ,
+        _ if known
             && arms
                 .iter()
                 .any(|arm| compare(declared, arm, names) == Compared::Differ) =>
