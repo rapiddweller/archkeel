@@ -22,6 +22,12 @@ fn declared(text: &str, minor: u32) -> Vec<Record<SymbolFact>> {
         &Bound::of(&module.tree.body),
         None,
         (&mut EvidenceMap::new(), &Project::default(), None),
+        &shape_names::Names::of(
+            (&module.name, &Bound::of(&module.tree.body)),
+            &binders,
+            &[],
+            &Default::default(),
+        ),
     )
     .records
 }
@@ -240,6 +246,12 @@ fn sites_of(text: &str) -> found::Sites {
         &Bound::of(&module.tree.body),
         Some((&writes, false)),
         (&mut evidence, &Project::default(), None),
+        &shape_names::Names::of(
+            (&module.name, &Bound::of(&module.tree.body)),
+            &binders,
+            &[],
+            &Default::default(),
+        ),
     );
     let none = std::collections::HashSet::new();
     let context = Context::collect(
@@ -382,7 +394,7 @@ fn an_annotated_field_with_an_open_type_states_only_that_it_exists() {
         .collect();
     let open = |name| (name, None, true);
     let expected = [
-        ("size", Some("int"), false),
+        ("size", Some("int"), true),
         open("path"),
         open("made"),
         open("quoted"),

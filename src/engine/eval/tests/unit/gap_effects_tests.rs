@@ -102,8 +102,12 @@ pub(crate) fn model_of(
     contract: &Contract,
     facts: &Facts,
 ) -> Result<Model, Box<dyn std::error::Error>> {
-    let settings = Settings::new("shop".to_owned(), facts.profile.as_str().to_owned(), vec![])
-        .with_producer(Producer::Trusted);
+    let settings = Settings::new(
+        "shop".to_owned(),
+        Some(facts.analysis_capabilities()),
+        vec![],
+    )
+    .with_producer(Producer::Trusted);
     let mut reply = crate::tests::reply_or_refusal(|_| {})?.reply().clone();
     reply.facts = facts.clone();
     let ingested = archkeel_admission::ingest_typed(reply)?;

@@ -39,6 +39,8 @@ pub struct Param {
     pub default: Option<String>,
     /// Whether the record establishes the presence or absence of a default.
     pub default_known: bool,
+    /// Whether the collector proves that a caller can omit this argument.
+    pub omittable: Option<bool>,
 }
 
 /// The recorded signature of an operation.

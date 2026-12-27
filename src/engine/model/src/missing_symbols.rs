@@ -6,17 +6,15 @@
 
 use std::fmt;
 
-use archkeel_facts::language::Language;
-
 use crate::symbols::Symbols;
 
 /// The reason that a symbol table or its member reads are missing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MissingSymbols<'a> {
     /// The collector states no symbol facts.
-    NotCollected(Language),
+    NotCollected(&'static str),
     /// The collector states symbols, but not who reads their members.
-    NoMemberReads(Language),
+    NoMemberReads(&'static str),
     /// No declaration of the contract asked for the table.
     NotRequested,
     /// Model found a contradiction in the symbol facts.
@@ -26,20 +24,7 @@ pub enum MissingSymbols<'a> {
 impl fmt::Display for MissingSymbols<'_> {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::NotCollected(language) => {
-                write!(
-                    out,
-                    "the {} collector states no symbol facts",
-                    language.as_str()
-                )
-            }
-            Self::NoMemberReads(language) => {
-                write!(
-                    out,
-                    "the {} collector records no member read",
-                    language.as_str()
-                )
-            }
+            Self::NotCollected(reason) | Self::NoMemberReads(reason) => out.write_str(reason),
             Self::NotRequested => out.write_str("the run did not request the symbol table"),
             Self::Refused(why) => write!(out, "the symbol facts are not consistent: {why}"),
         }

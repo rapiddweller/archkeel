@@ -131,7 +131,7 @@ impl Work {
 /// A generated rule reads only the profile that supplied it, even for nested namespaces.
 pub(crate) fn graph<'m>(model: &'m Model, rule: &ForbiddenConstruct) -> Option<&'m Graph> {
     match rule.origin_profile() {
-        Some(profile) => model.graph().profile_graph(profile),
+        Some(profile) => model.graph().profile_graph(*profile),
         None => Some(model.graph()),
     }
 }

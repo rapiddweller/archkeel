@@ -41,8 +41,8 @@ pub struct Symbols {
     pub(crate) bases: HashMap<String, BaseReceipt>,
     /// The member inventories of each class, by the id of the class (AD-747).
     inventories: HashMap<String, Vec<crate::symbol_inventory::Inventory>>,
-    /// Modules with an unread macro-call symbol (`visibility_detail.basis == "macro_call"`).
-    macro_call_modules: HashSet<String>,
+    /// An unread declaration prevents proof that another name is absent.
+    unread_names: HashSet<String>,
     /// Why 4.0.1 refuses these records, when it does.
     pub(crate) broken: Option<String>,
 }
@@ -155,9 +155,8 @@ impl Symbols {
         }
     }
 
-    /// True when the module holds an unread macro-call symbol whose expansion was not fully named.
-    pub(crate) fn has_macro_call(&self, module: &str) -> bool {
-        self.macro_call_modules.contains(module)
+    pub(crate) fn has_unread_names(&self, module: &str) -> bool {
+        self.unread_names.contains(module)
     }
 
     /// Add the entities of the symbol records.
@@ -179,8 +178,8 @@ impl Symbols {
                     .or_default()
                     .push(record.fact_id().as_str());
             }
-            if visibility_basis(record.payload()) == Some("macro_call") {
-                self.macro_call_modules.extend(
+            if !name_read(record.payload()) {
+                self.unread_names.extend(
                     record
                         .payload()
                         .fields()
@@ -308,11 +307,11 @@ fn value(data: &SymbolFact) -> Option<&ValueData> {
     }
 }
 
-fn visibility_basis(data: &SymbolFact) -> Option<&str> {
+fn name_read(data: &SymbolFact) -> bool {
     match data {
-        SymbolFact::Class(d) => Some(&d.visibility_detail.basis),
-        SymbolFact::Function(d) | SymbolFact::Method(d) => Some(&d.visibility_detail.basis),
-        other => value(other).map(|d| d.visibility_detail.basis.as_str()),
+        SymbolFact::Class(d) => d.visibility_detail.name_read(),
+        SymbolFact::Function(d) | SymbolFact::Method(d) => d.visibility_detail.name_read(),
+        other => value(other).is_some_and(|d| d.visibility_detail.name_read()),
     }
 }
 
@@ -419,6 +418,9 @@ fn callable<'d>(entity: &mut Entity, data: &'d CallableData) -> Detail<'d> {
 /// The receiver that the collector measured: from the entity kind and the method kind it states. Nothing is
 /// inferred from a parameter name.
 fn receiver(kind: EntityKind, data: &CallableData) -> Receiver {
+    if let Nullable::Value(name) = &data.receiver_parameter {
+        return Receiver::Parameter(name.clone());
+    }
     match (kind, data.method_kind) {
         (EntityKind::Function, _) | (EntityKind::Method, Some(MethodKind::Static)) => {
             Receiver::None
@@ -426,10 +428,7 @@ fn receiver(kind: EntityKind, data: &CallableData) -> Receiver {
         (
             EntityKind::Method,
             Some(MethodKind::Instance | MethodKind::Class | MethodKind::Constructor),
-        ) => match &data.receiver_parameter {
-            Nullable::Value(name) => Receiver::Parameter(name.clone()),
-            Nullable::Absent | Nullable::Null => Receiver::NotMeasured,
-        },
+        ) if data.receiver_parameter == Nullable::Null => Receiver::None,
         _ => Receiver::NotMeasured,
     }
 }
@@ -448,6 +447,7 @@ fn param(item: &Parameter) -> Param {
         kind,
         default: item.default.clone(),
         default_known: item.default_known,
+        omittable: item.omittable,
     }
 }
 

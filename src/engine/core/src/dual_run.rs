@@ -204,14 +204,18 @@ pub(crate) fn evaluate(run: Run, clock: Option<&PhaseClock>) -> Result<Evaluated
             profile,
             standard_library,
             producer,
-        } => (
-            Trust {
-                settings: Settings::new(run.namespace, profile, standard_library)
-                    .with_producer(producer),
+        } => {
+            let profile = engine
+                .reply()
+                .and_then(|reply| scan_trust::requested_profile(reply, &profile));
+            let settings =
+                Settings::new(run.namespace, profile, standard_library).with_producer(producer);
+            let trust = Trust {
+                settings,
                 gap: None,
-            },
-            None,
-        ),
+            };
+            (trust, None)
+        }
     };
     let explorer_enabled = run.explorer && trust.gap.is_none();
     let tag = run.part_id.clone();

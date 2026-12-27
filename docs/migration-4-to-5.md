@@ -116,6 +116,14 @@ by hand:
 Without step 3 and 4, a run says `the core cannot read the contract .archkeel.json`: the root
 node does not exist yet.
 
+### Move a child contract beside its code
+
+1. Move the child `.archkeel.json` into the folder that contains its code.
+2. Keep the same component ID and paths relative to the repository root.
+3. If two contracts need the same folder, put their code in separate folders or combine the contracts.
+4. Check that the component has the intended parent in the new location.
+5. Run `archkeel validate --text`.
+
 ### Write the root node by hand
 
 Create `.archkeel.json` in the repository root with this text. Each `responsibilities` entry is

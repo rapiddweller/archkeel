@@ -2,103 +2,27 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The identity of an external library: its ecosystem and its name (#3055). `Graph::library` gives it for the name
-//! that a module imports, from the language and the standard library of the part of that module.
+//! The source of an imported name, from the evidence of the part that imports it (#3055).
 
-use archkeel_facts::language::Ecosystem;
+use archkeel_facts::language::Library;
 
-/// An external library that a module imports.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Library {
-    ecosystem: Ecosystem,
-    name: String,
-}
+use crate::{Graph, Resolved};
 
-impl Library {
-    pub(crate) fn new(ecosystem: Ecosystem, name: &str) -> Self {
-        Self {
-            ecosystem,
-            name: name.to_owned(),
-        }
+impl Graph {
+    /// The library `name` as `module` imports it, with the target kind that the collector proved (#3055). A
+    /// proven builtin is of the standard library of the language of the part of `module`. Any other target reads
+    /// the name list of the part: listed, it is of the standard library, else of the package ecosystem of that
+    /// language. `None` for a module of no profile.
+    pub fn library(&self, module: &str, name: &str, resolved: &Resolved) -> Option<Library> {
+        let part = self.evidence_of(module)?;
+        // A compiler site names a sysroot crate as an external crate, so only a builtin is a proof of its kind.
+        let standard = matches!(resolved, Resolved::Builtin) || part.settings().standard(name);
+        Some(part.observed().analysis().library(standard))
     }
 
-    /// The ecosystem that names the library.
-    pub fn ecosystem(&self) -> Ecosystem {
-        self.ecosystem
-    }
-
-    /// True for a library of the standard library of a language.
-    pub fn standard(&self) -> bool {
-        matches!(self.ecosystem, Ecosystem::Standard(_))
-    }
-}
-
-/// Where the project uses a name in one ecosystem: the file of the importing module and the evidence of one import.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct NameUse {
-    ecosystem: Ecosystem,
-    file: String,
-    evidence: String,
-}
-
-impl NameUse {
-    /// One use of a name.
-    pub fn new(ecosystem: Ecosystem, file: &str, evidence: &str) -> Self {
-        Self {
-            ecosystem,
-            file: file.to_owned(),
-            evidence: evidence.to_owned(),
-        }
-    }
-}
-
-/// A dependency that a rule names without an ecosystem, while its sources or its uses span more than one (#3055).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct UnnamedEcosystem {
-    name: String,
-    sources: Vec<Ecosystem>,
-    uses: Vec<NameUse>,
-}
-
-impl UnnamedEcosystem {
-    /// The name, the ecosystems of the rule's sources and one use in each ecosystem that uses the name.
-    pub fn new(name: &str, sources: Vec<Ecosystem>, uses: Vec<NameUse>) -> Self {
-        Self {
-            name: name.to_owned(),
-            sources,
-            uses,
-        }
-    }
-}
-
-impl std::fmt::Display for UnnamedEcosystem {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        // Each ecosystem in the words of the field `ecosystem`, so the reason and the way out agree.
-        write!(
-            formatter,
-            "the rule names {} without an ecosystem; its sources are [",
-            self.name
-        )?;
-        for (index, source) in self.sources.iter().enumerate() {
-            let separator = if index == 0 { "" } else { ", " };
-            write!(formatter, "{separator}{source}")?;
-        }
-        formatter.write_str("]")?;
-        for used in &self.uses {
-            write!(
-                formatter,
-                "; {} uses it in {} ({})",
-                used.ecosystem, used.file, used.evidence
-            )?;
-        }
-        // The way out in the words of the contract: the value of `ecosystem` for each use.
-        formatter.write_str(
-            "; next: set the rule field `ecosystem` to the library that the rule means:",
-        )?;
-        for (index, used) in self.uses.iter().enumerate() {
-            let separator = if index == 0 { " " } else { " or " };
-            write!(formatter, "{separator}{}", used.ecosystem)?;
-        }
-        formatter.write_str(" (#3055)")
+    /// The package ecosystem of the language of `module`; `None` for a module of no profile.
+    pub fn registry_of(&self, module: &str) -> Option<Library> {
+        self.analysis_of(module)
+            .map(|analysis| analysis.library(false))
     }
 }

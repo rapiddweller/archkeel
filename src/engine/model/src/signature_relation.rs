@@ -266,7 +266,7 @@ fn module_declarations_complete(evidence: &Graph, symbols: &Symbols, module: &st
         .macro_bodies()
         .iter()
         .any(|(source, _)| source == module);
-    if has_macro_body || symbols.has_macro_call(module) {
+    if has_macro_body || symbols.has_unread_names(module) {
         return false;
     }
     let has_unnamed_pub = evidence

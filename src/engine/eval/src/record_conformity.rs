@@ -9,7 +9,8 @@ use std::collections::{HashMap, HashSet};
 use archkeel_contract::{DeclaredTypeSpec, EntityKind, VisibilityKind};
 use archkeel_model::{SymbolEntity, Symbols};
 
-use crate::signature_annotation::{annotation_of, short_name, text, Dialect, Found, Written};
+use crate::signature_annotation::{annotation_of, short_name, text, Found};
+use crate::type_names::Names;
 
 pub(super) fn record_kind_holds(entity: &SymbolEntity, found: &mut Found) -> bool {
     if entity.kind == EntityKind::Enum {
@@ -29,7 +30,7 @@ pub(super) fn record_kind_holds(entity: &SymbolEntity, found: &mut Found) -> boo
 }
 
 pub(super) fn check_record(
-    language: Dialect<'_>,
+    names: &Names<'_>,
     spec: &DeclaredTypeSpec,
     entity: &SymbolEntity,
     symbols: &Symbols,
@@ -66,21 +67,14 @@ pub(super) fn check_record(
             continue;
         };
         match observed.visibility.kind {
-            VisibilityKind::Public => match observed.annotation.as_deref() {
-                None if observed.annotation_shape.is_some() => found
-                    .unmeasured
-                    .push(format!("annotation not resolved: {place}")),
-                None => found
-                    .unmeasured
-                    .push(format!("annotation missing: {place}")),
-                Some(ann) => {
-                    let written = Written {
-                        text: ann,
-                        shape: observed.annotation_shape.as_ref(),
-                    };
-                    annotation_of(language, &place, &field.ty, written, found);
-                }
-            },
+            VisibilityKind::Public => annotation_of(
+                names,
+                &place,
+                &field.ty,
+                observed.annotation.as_deref(),
+                observed.annotation_shape.as_ref(),
+                found,
+            ),
             VisibilityKind::Unknown => found
                 .unmeasured
                 .push(format!("field visibility not measured: {}", field.name)),

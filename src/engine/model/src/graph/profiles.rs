@@ -8,14 +8,12 @@
 
 use archkeel_admission::Ingested;
 use archkeel_facts::envelope::Facts;
-use archkeel_facts::language::Ecosystem;
 use archkeel_facts::profile_traits::AnalysisCapabilities;
 
 use super::open_calls::{OpenCall, OpenCalls};
 use super::{Authority, DoorInventory, Graph};
 use crate::constructs::Constructs;
-use crate::imports::{Import, Resolved};
-use crate::library::Library;
+use crate::imports::Import;
 use crate::ownership::in_scope;
 use crate::reason::Reason;
 use crate::settings::Settings;
@@ -83,32 +81,21 @@ impl Graph {
         }
     }
 
-    /// The profiles of the graph: one for a graph of one profile.
-    #[cfg(test)]
-    pub fn profile_names(&self) -> Vec<&str> {
-        self.profiles()
-            .iter()
-            .map(|graph| graph.settings.profile_name())
-            .collect()
-    }
-
-    /// The graph that holds the evidence of this profile.
-    pub fn profile_graph(&self, profile: &str) -> Option<&Graph> {
-        self.profiles()
-            .iter()
-            .find(|graph| graph.settings.profile_name() == profile)
+    /// The index is local to this system, in the order of `evidence_all`.
+    pub fn profile_graph(&self, profile: usize) -> Option<&Graph> {
+        self.profiles().get(profile)
     }
 
     /// The profile of a module of the graph.
-    pub fn profile_of(&self, module: &str) -> Option<&str> {
+    pub fn profile_of(&self, module: &str) -> Option<usize> {
         if self.profile_graphs.is_empty() {
             return self
                 .modules
                 .iter()
                 .any(|(_, row)| row.name() == module)
-                .then(|| self.settings.profile_name());
+                .then_some(0);
         }
-        self.module_profiles.get(module).map(String::as_str)
+        self.module_profiles.get(module).copied()
     }
 
     /// The graph that holds the evidence of the profile of `module`: this graph when it has one profile, `None` for a
@@ -117,7 +104,7 @@ impl Graph {
         if self.profile_graphs.is_empty() {
             return Some(self);
         }
-        self.profile_graph(self.module_profiles.get(module)?)
+        self.profile_graph(*self.module_profiles.get(module)?)
     }
 
     /// True when `source` has a written call with an open target.
@@ -143,23 +130,6 @@ impl Graph {
             .map(|graph| graph.observed.analysis())
     }
 
-    /// The library `name` as `module` imports it, with the target kind that the collector proved (#3055). A
-    /// proven builtin is of the standard library of the language of the part of `module`. Any other target reads
-    /// the name list of the part: listed, it is of the standard library, else of the package ecosystem of that
-    /// language. `None` for a module of no profile.
-    pub fn library(&self, module: &str, name: &str, resolved: &Resolved) -> Option<Library> {
-        let part = self.evidence_of(module)?;
-        let language = part.observed.analysis().language;
-        // A compiler site names a sysroot crate as an external crate, so only a builtin is a proof of its kind.
-        let standard = matches!(resolved, Resolved::Builtin) || part.settings.standard(name);
-        let ecosystem = if standard {
-            Ecosystem::Standard(language)
-        } else {
-            Ecosystem::of(language)
-        };
-        Some(Library::new(ecosystem, name))
-    }
-
     /// Each module that a part left out of its scan, with the builtin import names of that part.
     pub fn excluded_modules(&self) -> Vec<(&str, &[String])> {
         self.evidence_all()
@@ -170,12 +140,6 @@ impl Graph {
                     .filter_map(move |source| Some((source.module.as_ref()?.as_str(), builtins)))
             })
             .collect()
-    }
-
-    /// The package ecosystem of the language of `module`; `None` for a module of no profile.
-    pub fn ecosystem_of(&self, module: &str) -> Option<Ecosystem> {
-        self.analysis_of(module)
-            .map(|analysis| Ecosystem::of(analysis.language))
     }
 
     /// The graph of each profile: this graph when it has one profile.
@@ -213,7 +177,7 @@ impl Graph {
             .module_profiles
             .iter()
             .filter(|(module, _)| in_scope(module, prefix))
-            .filter_map(|(_, profile)| self.profile_graph(profile));
+            .filter_map(|(_, profile)| self.profile_graph(*profile));
         for graph in graphs {
             if found.iter().all(|known| !std::ptr::eq(*known, graph)) {
                 found.push(graph);
@@ -294,9 +258,9 @@ impl Graph {
 /// The facts of the reply, when the settings of the shell hold for it (AD-372, AD-1116).
 pub(super) fn admitted<'a>(reply: &'a Ingested, settings: &Settings) -> Result<&'a Facts, Reason> {
     let facts = reply.facts();
-    let pinned = archkeel_admission::standard_library(&facts.validation.standard_library);
+    let pinned = reply.standard_library();
     settings
-        .check(facts.profile.as_str(), &pinned)
+        .check(&reply.analysis_capabilities(), &pinned)
         .map_err(Reason::Refused)?;
     settings
         .bind_roots(&facts.source.scope)
@@ -310,15 +274,15 @@ pub(super) fn admitted<'a>(reply: &'a Ingested, settings: &Settings) -> Result<&
 }
 
 /// The profile of each module of a system of several profiles, by module name.
-pub(super) fn module_profiles_of(groups: &[Graph]) -> std::collections::BTreeMap<String, String> {
+pub(super) fn module_profiles_of(groups: &[Graph]) -> std::collections::BTreeMap<String, usize> {
     groups
         .iter()
-        .flat_map(|group| {
-            let profile = group.settings.profile_name();
+        .enumerate()
+        .flat_map(|(profile, group)| {
             group
                 .modules
                 .iter()
-                .map(move |(_, module)| (module.name().to_owned(), profile.to_owned()))
+                .map(move |(_, module)| (module.name().to_owned(), profile))
         })
         .collect()
 }

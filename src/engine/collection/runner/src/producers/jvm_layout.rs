@@ -13,12 +13,13 @@
 
 use super::declared::DeclaredLanguage;
 use super::interface::{DetectedProject, DetectionInput};
-use super::project_files::{join_rel, jvm_sources, ProjectTree, IGNORED_DIRS};
+use super::project_files::{join_rel, ProjectTree, IGNORED_DIRS};
 use crate::config_scope::DeclaredScan;
 use crate::refusal::Refusal;
 use archkeel_facts::language::Language;
-use archkeel_facts::request::SyntaxSettings;
+use archkeel_facts::request::{JavaSettings, KotlinSettings, SyntaxSettings};
 use std::collections::BTreeSet;
+use std::path::Path;
 
 /// The files that mark a Maven or Gradle project, in the order that detection tries them.
 pub(super) const MANIFESTS: &[&str] = &[
@@ -33,6 +34,21 @@ pub(super) const MANIFESTS: &[&str] = &[
 const MODULE_FILES: &[&str] = &["pom.xml", "build.gradle.kts", "build.gradle"];
 const SOURCE_DIRS: &[&str] = &["java", "kotlin"];
 
+pub(super) fn candidates(root: &str) -> Result<Vec<String>, Refusal> {
+    crate::git::project_files(Path::new(root), &source_patterns("")?)
+}
+
+fn source_patterns(base: &str) -> Result<[String; 2], Refusal> {
+    // Both languages compile in one build. Report files of the other language as excluded.
+    let [Some(java), Some(kotlin)] = [JavaSettings::extension(), KotlinSettings::extension()]
+    else {
+        return Err(Refusal::project(
+            "Java and Kotlin each need one source extension".to_owned(),
+        ));
+    };
+    Ok([java, kotlin].map(|suffix| join_rel(base, &format!("**/*.{suffix}"))))
+}
+
 /// The project of the language of the syntax settings `S` in `input.base_dir`.
 ///
 /// Discovery admits a language whose source sets hold a file of it, so a module with Java and
@@ -44,7 +60,13 @@ pub(super) fn detect<S: SyntaxSettings>(
     input: DetectionInput<'_>,
 ) -> Result<Option<DetectedProject>, Refusal> {
     let language = S::profile().language();
-    let suffix = format!(".{}", S::extension());
+    let extension = S::extension().ok_or_else(|| {
+        Refusal::project(format!(
+            "{} needs exactly one source extension",
+            language.display_name()
+        ))
+    })?;
+    let suffix = format!(".{extension}");
     let base = input.base_dir;
     let under = |name: &str| join_rel(base, &format!("**/{name}"));
     let mut patterns: Vec<String> = MODULE_FILES.iter().map(|name| under(name)).collect();
@@ -91,7 +113,7 @@ pub(super) fn detect<S: SyntaxSettings>(
         .into_iter()
         .collect();
     if !input.discovery {
-        let tracked = crate::git::project_files(fs.root().path(), &jvm_sources(base))?;
+        let tracked = crate::git::project_files(fs.root().path(), &source_patterns(base)?)?;
         // A file in a source set of the other language is that language's production code: its
         // own detection admits it, and both together refuse as an ambiguous layout.
         let claimed = |path: &str| source_root(&modules, path).is_some();

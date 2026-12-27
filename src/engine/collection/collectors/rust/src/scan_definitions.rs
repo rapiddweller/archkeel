@@ -5,18 +5,20 @@
 //! What the scan reads of the items that a file defines (AD-351, slice 5b-4a): the free items of
 //! a module, the members of an inherent `impl` and the members of a `trait`.
 //!
-//! The scan reads names and visibility as written. It does not read types, and it does not expand
+//! The scan reads names, types and visibility as written. It does not expand
 //! macros: an item that a macro generates is no definition, and nothing is invented for it. An item
 //! under a `cfg` is a definition, as in the module edges: the scan reads the union of the `cfg`
 //! cases. A gap would make the whole scan incomplete, so the limit is in the member receipts of
 //! each class (`symbols.rs`) and in AD-351.
 
+use archkeel_facts::type_shape::TypeShape;
 use syn::spanned::Spanned;
 use syn::{Ident, Item, ItemImpl, ItemTrait, Signature, Type};
 
 use super::gates::{inert, type_inert};
 use super::state::Walker;
-use crate::definitions::{Access, Definition, EnumVariant, Form, Holder, Owner, StructField};
+use crate::definitions::{Access, Definition, Field, FieldKind, Form, Holder, Owner};
+use crate::site::Site;
 use crate::tokens::plain;
 
 fn access(vis: &syn::Visibility) -> Access {
@@ -83,17 +85,9 @@ pub(super) fn define_item(walker: &mut Walker<'_>, item: &Item) {
     };
     let mut found = definition(walker, form, ident, access(vis));
     match item {
-        Item::Struct(s) => {
-            let (fields, partial) = struct_fields(walker, s);
-            found.fields = fields;
-            found.fields_partial = partial;
-        }
+        Item::Struct(s) => (found.fields, found.fields_partial) = struct_fields(walker, s),
         Item::Union(_) => found.fields_partial = Some("Union fields are not read"),
-        Item::Enum(e) => {
-            let (variants, partial) = enum_variants(walker, e);
-            found.variants = variants;
-            found.fields_partial = partial;
-        }
+        Item::Enum(e) => (found.fields, found.fields_partial) = enum_variants(walker, e),
         Item::Trait(_) => found.fields_partial = Some("Trait associated types are not read"),
         Item::Const(c) => found.annotation = const_type(&c.attrs, &c.ty),
         Item::Static(s) => found.annotation = const_type(&s.attrs, &s.ty),
@@ -113,7 +107,7 @@ pub(super) fn define_item(walker: &mut Walker<'_>, item: &Item) {
 fn struct_fields(
     walker: &Walker<'_>,
     item: &syn::ItemStruct,
-) -> (Vec<StructField>, Option<&'static str>) {
+) -> (Vec<Field>, Option<&'static str>) {
     match &item.fields {
         syn::Fields::Named(named) => {
             let fields = named
@@ -122,12 +116,13 @@ fn struct_fields(
                 .filter(|field| !walker.scope.excludes(&field.attrs))
                 .filter_map(|field| {
                     let ident = field.ident.as_ref()?;
-                    let ty = crate::site::Site::exact(field.ty.span()).map(|s| s.excerpt);
-                    Some(StructField {
+                    Some(Field {
                         name: plain(ident),
-                        access: access(&field.vis),
                         site: walker.site(ident.span()),
-                        ty,
+                        kind: FieldKind::Struct {
+                            access: access(&field.vis),
+                            ty: super::signature::field(&field.ty),
+                        },
                     })
                 })
                 .collect();
@@ -143,17 +138,14 @@ fn struct_fields(
     }
 }
 
-fn const_type(attrs: &[syn::Attribute], ty: &syn::Type) -> Option<String> {
+fn const_type(attrs: &[syn::Attribute], ty: &syn::Type) -> Option<TypeShape> {
     if !inert(attrs) {
         return None;
     }
-    crate::site::Site::exact(ty.span()).map(|s| s.excerpt)
+    super::signature::field(ty)
 }
 
-fn enum_variants(
-    walker: &Walker<'_>,
-    item: &syn::ItemEnum,
-) -> (Vec<EnumVariant>, Option<&'static str>) {
+fn enum_variants(walker: &Walker<'_>, item: &syn::ItemEnum) -> (Vec<Field>, Option<&'static str>) {
     let mut partial = None;
     let mut variants = Vec::with_capacity(item.variants.len());
     for variant in &item.variants {
@@ -163,51 +155,53 @@ fn enum_variants(
         if partial.is_none() && !inert(&variant.attrs) {
             partial = Some("A variant attribute may gate or rewrite variants");
         }
-        let (payload, field_partial) = enum_variant_payload(&variant.fields);
-        if partial.is_none() {
-            partial = field_partial;
+        let payload = enum_variant_payload(&variant.fields);
+        if payload.is_none() {
+            partial.get_or_insert("A variant field attribute or macro type cannot be read");
         }
-        variants.push(EnumVariant {
+        variants.push(Field {
             name: plain(&variant.ident),
             site: walker.site(variant.ident.span()),
-            payload,
+            kind: FieldKind::Variant { payload },
         });
     }
     (variants, partial)
 }
 
-fn enum_variant_payload(fields: &syn::Fields) -> (Option<String>, Option<&'static str>) {
-    let partial = "A variant field attribute or macro type cannot be read";
-    match fields {
-        syn::Fields::Unit => (None, None),
-        syn::Fields::Unnamed(unnamed) => {
-            let mut parts = Vec::with_capacity(unnamed.unnamed.len());
-            for field in &unnamed.unnamed {
-                let Some(site) = inert(&field.attrs)
-                    .then(|| crate::site::Site::exact(field.ty.span()))
-                    .flatten()
-                else {
-                    return (None, Some(partial));
-                };
-                parts.push(site.excerpt);
-            }
-            (Some(format!("({})", parts.join(", "))), None)
+fn enum_variant_payload(fields: &syn::Fields) -> Option<(TypeShape, Vec<Site>)> {
+    if matches!(fields, syn::Fields::Unit) {
+        return Some((TypeShape::Nothing {}, Vec::new()));
+    }
+    let named = matches!(fields, syn::Fields::Named(_));
+    let mut parts = Vec::with_capacity(fields.len());
+    let mut args = Vec::with_capacity(fields.len());
+    let mut sites = Vec::with_capacity(fields.len());
+    for field in fields {
+        if !inert(&field.attrs) {
+            return None;
         }
-        syn::Fields::Named(named) => {
-            let mut parts = Vec::with_capacity(named.named.len());
-            for field in &named.named {
-                let (true, Some(ident), Some(site)) = (
-                    inert(&field.attrs),
-                    field.ident.as_ref(),
-                    crate::site::Site::exact(field.ty.span()),
-                ) else {
-                    return (None, Some(partial));
-                };
-                parts.push(format!("{}: {}", plain(ident), site.excerpt));
-            }
-            (Some(format!("{{ {} }}", parts.join(", "))), None)
+        let site = Site::exact(field.ty.span())?;
+        let inner = super::signature::shape(&field.ty, site.excerpt.clone(), 0);
+        sites.push(site);
+        if named {
+            let text = plain(field.ident.as_ref()?);
+            parts.push(format!("{text}: {}", inner.text()));
+            args.push(TypeShape::Annotated {
+                text,
+                inner: Box::new(inner),
+            });
+        } else {
+            parts.push(inner.text().to_owned());
+            args.push(inner);
         }
     }
+    let parts = parts.join(", ");
+    let (text, name) = if named {
+        (format!("{{ {parts} }}"), "record")
+    } else {
+        (format!("({parts})"), "tuple")
+    };
+    Some((super::signature::collection(text, name, args), sites))
 }
 
 pub(super) fn definition(
@@ -223,7 +217,6 @@ pub(super) fn definition(
         access,
         owner: Owner::Module,
         site: walker.site(ident.span()),
-        variants: Vec::new(),
         fields: Vec::new(),
         fields_partial: Some("Fields are not read"),
         annotation: None,

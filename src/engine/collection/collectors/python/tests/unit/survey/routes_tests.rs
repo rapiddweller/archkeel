@@ -62,6 +62,27 @@ fn hops(names: &[&str]) -> Option<Vec<String>> {
 }
 
 #[test]
+fn a_private_alias_keeps_its_visibility_at_the_written_entry() {
+    let found = surveyed(&[
+        ("src/app/__init__.py", ""),
+        (INIT, "from .impl import f as _reach\n"),
+        IMPL,
+        ("src/app/user.py", "from app.pkg import _reach\n"),
+    ]);
+    let entry = found
+        .imports
+        .iter()
+        .map(|record| record.payload().data())
+        .find(|data| data.source_module.as_str() == "app.user")
+        .unwrap();
+    assert_eq!(entry.written_binding, Some(true));
+    assert_eq!(
+        entry.symbol_visibility,
+        Nullable::Value(Visibility::Private)
+    );
+}
+
+#[test]
 fn a_name_that_a_module_defines_has_one_hop() {
     let found = route(
         &[

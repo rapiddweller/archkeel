@@ -22,7 +22,7 @@ def test_draft_checks_and_pr_gate_exclude_each_other() -> None:
     assert "needs: [plan, build, static, tests]" in draft
     assert "if: ${{ !cancelled() && needs.plan.outputs.run_draft_gate == 'true' }}" in draft
     gate = jobs["gate"].split("    steps:", 1)[0]
-    assert "name: PR gate" in gate
+    assert "github.event_name == 'workflow_dispatch' && 'Manual check' || 'PR gate'" in gate
     assert "needs: [plan, build, static, tests, wheels]" in gate
     assert "if: ${{ !cancelled() && needs.plan.outputs.run_draft_gate != 'true' }}" in gate
 

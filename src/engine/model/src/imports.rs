@@ -86,6 +86,11 @@ impl Import {
         self.published.written_binding
     }
 
+    /// Visibility of the imported name at the written entry, independent of the export list.
+    pub fn symbol_public(&self) -> Option<bool> {
+        self.published.symbol_public
+    }
+
     /// Whether the written binding is exposed, when the producer reports it.
     pub fn written_exposure(&self) -> Option<bool> {
         self.published.written_exposure
@@ -191,6 +196,11 @@ impl Import {
     /// True when the collector read the imported names, so a use of a name can be judged.
     pub fn symbols_known(&self) -> bool {
         self.symbols_known
+    }
+
+    /// True when the collector saw an explicit type name with a resolved symbol.
+    pub fn named_type_import(&self) -> bool {
+        self.published.named_type_import && self.symbols_known && self.symbol.is_some()
     }
 
     /// The publication names whose route the collector records.
@@ -306,7 +316,7 @@ pub(crate) struct Names {
     /// record of the reply: a macro body and an unresolved import too (AD-668).
     renamed: HashSet<String>,
     /// The module and name of each module-level symbol (AD-1048).
-    pub(crate) declared: HashSet<(String, String)>,
+    pub(crate) declared: HashMap<String, HashMap<String, archkeel_contract::VisibilityKind>>,
 }
 
 impl Names {

@@ -14,8 +14,6 @@ _TEST_NAMES = frozenset({"conftest.py", "tests.rs"})
 # Cargo builds these folders as targets of their own. The Rust collector reads them as test code.
 _RUST_TARGETS = frozenset({"benches", "examples"})
 _JVM_LANGUAGES = frozenset({"java", "kotlin"})
-# The shared suffix table has no rows for these languages.
-_NATIVE_SUFFIXES = (".rs", ".java", ".kt")
 
 
 @cache
@@ -63,7 +61,7 @@ def is_test_source(path: PurePosixPath) -> bool:
 @cache
 def _source_suffixes() -> tuple[str, ...]:
     rows = schema_file("../data/archkeel-source-suffixes.txt").read_text(encoding="utf-8")
-    return (*(row.split()[1] for row in rows.splitlines()), *_NATIVE_SUFFIXES)
+    return tuple(row.split()[1] for row in rows.splitlines())
 
 
 def is_source(path: PurePosixPath) -> bool:

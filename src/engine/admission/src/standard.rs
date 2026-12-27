@@ -36,7 +36,7 @@ pub fn sdk_libraries(key: &str) -> Vec<&'static str> {
 
 /// The pinned standard library of the family of `key`: the names of each of its versions, in
 /// sorted order and without a duplicate.
-pub fn standard_library(key: &str) -> Vec<&'static str> {
+pub(super) fn standard_library(key: &str) -> Vec<&'static str> {
     let family = library_family(key);
     let mut names: Vec<&'static str> = rows(TABLE)
         .filter(|(owner, _)| library_family(owner) == family)

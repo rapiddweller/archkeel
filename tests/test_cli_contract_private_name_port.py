@@ -4,8 +4,8 @@
 """A private (underscore) Python name is no port: a grant cannot reach it.
 
 Evidence: docs/architecture/decisions/ad-09-components-declare-their-interface.md line 5
-("Underscore names never qualify"), ad-2210 line 12, and native/eval/src/provider_door.rs
-(`covers_port`: `name.starts_with('_')` gives no cover). The control is the same import of a
+("Underscore names never qualify"), ad-2210 line 12, and the Python collector's declaration
+visibility. The control is the same import of a
 public name through a granted operation: it reads PASS. `N-fastapi-realworld` fails `REQUIRES` for
 34 such crossings of private names.
 """

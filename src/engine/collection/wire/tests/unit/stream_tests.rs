@@ -296,6 +296,7 @@ fn the_streamed_reply_decodes_through_the_envelope_and_encodes_to_the_same_value
         ("src/a.ts", "ns.src.a"),
         false,
         "EVD-1".to_owned(),
+        archkeel_facts::envelope::Publication::ImportsOnly,
     )];
     full.imports = vec![Target::Builtin {
         import_id: FactId::new("IMP-1"),

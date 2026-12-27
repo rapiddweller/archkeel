@@ -10,7 +10,7 @@ use crate::rustc_facts_command::sealed;
 use crate::rustc_facts_job::Job;
 use crate::rustc_facts_members::{configs, flags, set_driver_vars};
 use crate::rustc_facts_records::{check_header, load, ReceiptIdentity};
-use archkeel_facts::data::{OperationAnchor, RuntimeSite};
+use archkeel_facts::data::{OperationAnchor, RuntimeSite, RuntimeSiteKind};
 use archkeel_facts::envelope::Facts;
 use archkeel_facts::identity::sha256_hex;
 use archkeel_facts::indirect_calls::{
@@ -373,6 +373,7 @@ fn call_row(site: IndirectSite, seen: ObservedSite, own: bool, facts: &Facts) ->
         operations: operations.into_iter().flatten().collect(),
         module,
         witness,
+        window_kind: Some(RuntimeSiteKind::RustDispatch),
         runtime_site,
     }
 }

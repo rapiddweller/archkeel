@@ -28,7 +28,12 @@ fn coverage_requires_the_selected_inventory_to_be_parsed() {
 
 #[test]
 fn an_older_file_without_a_class_receipt_remains_unread() {
-    let file = FileFact::of(("src/a.py", "app.a"), false, "E-1".to_owned());
+    let file = FileFact::of(
+        ("src/a.py", "app.a"),
+        false,
+        "E-1".to_owned(),
+        crate::envelope::Publication::ModuleExports,
+    );
     let value = serde_json::to_value(file).unwrap();
     assert!(value.get("class_inventory_empty").is_none());
     let read: FileFact = serde_json::from_value(value).unwrap();

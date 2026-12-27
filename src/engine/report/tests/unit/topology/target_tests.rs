@@ -62,7 +62,7 @@ fn rename_second(value: &mut Value) {
 fn settings(namespace: &str, reply: &archkeel_admission::Ingested) -> Settings {
     Settings::new(
         namespace.to_owned(),
-        reply.reply().facts.profile.as_str().to_owned(),
+        Some(reply.reply().facts.analysis_capabilities()),
         Vec::new(),
     )
     .with_roots(vec!["src".to_owned()])

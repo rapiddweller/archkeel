@@ -19,7 +19,7 @@ use super::binders::{import_bindings, Binders};
 use super::imports::Aliases;
 use super::walks::{Scope, Whole};
 use crate::module::{EvidenceMap, Module};
-use archkeel_facts::envelope::FileFact;
+use archkeel_facts::envelope::{FileFact, Publication};
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
 use archkeel_facts::pyminor::PyMinor;
@@ -38,6 +38,11 @@ pub(super) fn file_fact(
         rel_path: module.rel.clone(),
         module: ModuleName::new(module.name.as_str()),
         package: PackageName::new(module.package.as_str()),
+        publication: Some(if module.is_init() {
+            Publication::PackageExports
+        } else {
+            Publication::ModuleExports
+        }),
         all_exports: exports,
         all_literal: binders.all_literal,
         compatibility_logic_free: binders.logic_free,

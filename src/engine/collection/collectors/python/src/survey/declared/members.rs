@@ -45,12 +45,15 @@ pub(super) struct Attributes {
 /// proven: constants for literals, methods, a docstring and `pass`; else it lists none.
 pub(super) fn attributes(
     scan: &mut Reader<'_, '_>,
+    shaper: &super::shapes::Shaper<'_>,
     node: &StmtClassDef,
     bound: &Bound,
     kind: Kind,
     postponed: bool,
 ) -> Result<Attributes, Unwritable> {
     let enumeration = kind == Kind::Enum;
+    let slots = slots(&node.body);
+    let hidden = shaper.class_scope(bound, slots.as_ref());
     let mut found = Vec::new();
     let mut keys = HashSet::new();
     for statement in &node.body {
@@ -112,11 +115,13 @@ pub(super) fn attributes(
                 continue;
             }
             if bound.sole(name, start) {
+                let shape = field_shape(statement, enumeration, shaper, &hidden);
                 found.push(declaration(
                     scan,
                     statement,
                     name,
-                    (annotation.clone(), None),
+                    annotation.clone(),
+                    shape,
                 ));
             } else if enumeration {
                 return Ok(open());
@@ -124,7 +129,7 @@ pub(super) fn attributes(
         }
     }
     let literals = enumeration.then(|| found.iter().map(|item| item.name.clone()).collect());
-    let open = unresolved_fields(scan, node, bound, &found);
+    let open = unresolved_fields(scan, (shaper, &hidden), node, bound, &found);
     let unresolved = !open.is_empty();
     found.extend(open);
     Ok(Attributes {
@@ -150,6 +155,7 @@ fn instance_field(annotation: &Expr) -> bool {
 /// The annotated fields without a resolved type. Each record states only that the field exists.
 fn unresolved_fields(
     scan: &mut Reader<'_, '_>,
+    (shaper, hidden): (&super::shapes::Shaper<'_>, &super::shape_names::Hidden<'_>),
     node: &StmtClassDef,
     bound: &Bound,
     resolved: &[AttributeDeclaration],
@@ -169,13 +175,23 @@ fn unresolved_fields(
         {
             continue;
         }
-        let text = scan.module.source_of(&*field.annotation);
-        let shape = TypeShape::Forward {
-            text: text.unwrap_or_default().to_owned(),
-        };
-        found.push(declaration(scan, statement, name, (None, Some(shape))));
+        let shape = shaper.shape(&field.annotation, hidden, 0);
+        found.push(declaration(scan, statement, name, None, Some(shape)));
     }
     found
+}
+
+fn field_shape(
+    statement: &Stmt,
+    enumeration: bool,
+    shaper: &super::shapes::Shaper<'_>,
+    hidden: &super::shape_names::Hidden<'_>,
+) -> Option<TypeShape> {
+    match statement {
+        _ if enumeration => Some(TypeShape::Nothing {}),
+        Stmt::AnnAssign(field) => Some(shaper.shape(&field.annotation, hidden, 0)),
+        _ => None,
+    }
 }
 
 fn property(
@@ -244,7 +260,8 @@ fn declaration(
     scan: &mut Reader<'_, '_>,
     statement: &Stmt,
     name: &str,
-    (annotation, shape): (Option<String>, Option<TypeShape>),
+    annotation: Option<String>,
+    shape: Option<TypeShape>,
 ) -> AttributeDeclaration {
     let crate::module::Location {
         line,

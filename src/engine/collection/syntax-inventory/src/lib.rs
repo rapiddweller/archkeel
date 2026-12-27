@@ -58,7 +58,13 @@ pub fn collect_parts<R: SyntaxSettings>(
     let mut names = imports::Names::default();
     let mut digests = BTreeMap::new();
     let mut inventories = Vec::with_capacity(requests.len());
-    let suffix = format!(".{}", R::extension());
+    let extension = R::extension().ok_or_else(|| {
+        CollectorFailure::Project(format!(
+            "{} needs exactly one source extension",
+            R::profile().as_str()
+        ))
+    })?;
+    let suffix = format!(".{extension}");
     let (files, others): (Vec<String>, Vec<String>) = candidates
         .into_iter()
         .partition(|name| name.ends_with(&suffix));

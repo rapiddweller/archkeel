@@ -48,7 +48,7 @@ fn grant_model(through: &[&str]) -> Model {
     let ingested = archkeel_admission::ingest_typed(reply).expect("reply");
     let settings = Settings::new(
         "app".to_owned(),
-        Profile::Python.as_str().to_owned(),
+        Some(Profile::Python.analysis_capabilities()),
         Vec::new(),
     )
     .with_roots(vec!["app".to_owned()]);

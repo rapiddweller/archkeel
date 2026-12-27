@@ -588,7 +588,7 @@
     },
     {
       "component": "native-facts",
-      "rationale": "Name the identities of a collection with the one owner of digests and ids: the content digest (`sha256_hex`, `source_digest`), the stable id of a gap or site (`stable_id`) and the reply version that the scan asks for (`reply_version`) (AD-345, AD-406). DRAFT by intent; the architect decides. Read identifier text for source and call checks. Mark duplicate sites before admission. Use the extension of the typed syntax request for the Git listing (AD-4453). Record a Git listing warning as a coverage gap before admission (AD-3168).",
+      "rationale": "Use shared digests, evidence IDs and reply versions (AD-345, AD-406). Mark duplicate sites and label observed indirect calls before admission. Bind syntax requests to the registered collector and request the code index for Discovery. Use the typed extension for Git listings (AD-4453). Record a Git listing warning as a coverage gap (AD-3168).",
       "decided_by": "agent",
       "through": [
         "identifiers",
@@ -672,11 +672,19 @@
         },
         {
           "type": "Request",
-          "members": ["protocol_version", "resolver", "scope", "source", "excludes_test_sources", "validate", "check", "python", "rust", "dart", "typescript", "java", "kotlin"]
+          "members": ["protocol_version", "resolver", "scope", "source", "excludes_test_sources", "validate", "check", "python", "rust", "dart", "typescript", "syntax"]
         },
         {
           "type": "Resolver",
-          "members": ["Java", "Kotlin"]
+          "members": ["Syntax", "language", "syntax"]
+        },
+        {
+          "type": "RuntimeSiteKind",
+          "members": ["RustDispatch"]
+        },
+        {
+          "type": "SyntaxResolver",
+          "members": ["code_index"]
         },
         {
           "type": "Profile",

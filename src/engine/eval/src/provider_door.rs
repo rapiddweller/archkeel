@@ -11,8 +11,8 @@ use archkeel_facts::envelope::LimitSupport;
 use archkeel_model::{owner_of, Graph, HeldImport, Import, InterfaceGap, Model, OwnedImport};
 
 use crate::crossing::{
-    constant_binding, covers_port, published_names, published_path, publishes_nothing, Crossing,
-    Publication,
+    constant_binding, covers_port, declaration_public, published_names, published_path,
+    publishes_nothing, Crossing, Publication,
 };
 
 /// Crossings and their relation to the target component's published names.
@@ -201,13 +201,14 @@ pub(crate) fn import_publication(
     if publishes_nothing(target) {
         return Ok(false);
     }
-    if let Some(resolved) = import.written_binding() {
-        return python_written_entry(model, target, import, resolved, module_object);
+    match import.written_binding() {
+        Some(false) => return Err(InterfaceGap::UnreadBinding),
+        _ if import.symbol_public() == Some(false) => return Ok(false),
+        Some(true) => return written_entry(model, target, import, module_object),
+        None => {}
     }
     if import.under_type_checking()
-        && (!import.symbols_known()
-            || import.symbol().is_none_or(|n| n == "*" || n == "default")
-            || !(1..=2).contains(&import.reexport_chain().len()))
+        && (!import.named_type_import() || !(1..=2).contains(&import.reexport_chain().len()))
     {
         return Err(InterfaceGap::TypePublication);
     }
@@ -230,7 +231,7 @@ pub(crate) fn import_publication(
     let Some(name) = import.symbol() else {
         return Ok(published_path(target, module, None, false, false) || module_object);
     };
-    if name.starts_with('_') {
+    if declaration_public(model, module, name)? == Some(false) {
         return Ok(false);
     }
     let route = format!("{module}.{name}");
@@ -264,20 +265,22 @@ pub(crate) fn import_publication(
     }
 }
 
-fn python_written_entry(
+fn written_entry(
     model: &Model,
     provider: &Component,
     import: &Import,
-    resolved: bool,
     module_object: bool,
 ) -> Result<bool, InterfaceGap> {
-    if !resolved {
-        return Err(InterfaceGap::UnreadBinding);
-    }
     let module = import.target_module();
     let name = import.symbol();
-    if name.is_some_and(|name| name.starts_with('_')) {
-        return Ok(false);
+    if let Some(name) = name {
+        match declaration_public(model, module, name)? {
+            Some(false) => return Ok(false),
+            None if import.symbol_public().is_none() => {
+                return Err(InterfaceGap::PublicationSurface)
+            }
+            _ => {}
+        }
     }
     let exposure = import.written_exposure();
     if published_path(

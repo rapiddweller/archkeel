@@ -6,7 +6,9 @@
 //! collector states as declared public. The graph reads them when a rule needs them; the rule
 //! (`published.rs`) judges them.
 
-use archkeel_contract::PublicItemKind;
+use std::collections::HashMap;
+
+use archkeel_contract::{PublicItemKind, VisibilityKind};
 use archkeel_facts::data::entry_points::EntryEvidence;
 use archkeel_facts::envelope::Facts;
 use archkeel_facts::{Record, Section, SymbolFact};
@@ -66,7 +68,7 @@ pub(crate) fn items(facts: &Facts, linked: bool) -> Vec<PublicItem> {
 
 /// The module, name, parent and visibility of a symbol record, whatever its kind: the parent is
 /// reduced to whether the symbol is at module level (not inside an inline module or type).
-fn fields(fact: &SymbolFact) -> (&str, &str, bool, &str, &str) {
+fn fields(fact: &SymbolFact) -> (&str, &str, bool, VisibilityKind, bool) {
     let (module, name, qualified_name, parent, visibility) = match fact {
         SymbolFact::Class(d) => (
             &d.module,
@@ -97,8 +99,9 @@ fn fields(fact: &SymbolFact) -> (&str, &str, bool, &str, &str) {
             &d.visibility_detail,
         ),
     };
+    let named = visibility.name_read();
     let top = parent.is_none()
-        && (visibility.basis == "macro_call"
+        && (!named
             || qualified_name
                 .strip_prefix(module.as_str())
                 .and_then(|rest| rest.strip_prefix('.'))
@@ -107,15 +110,16 @@ fn fields(fact: &SymbolFact) -> (&str, &str, bool, &str, &str) {
         module.as_str(),
         name,
         top,
-        &visibility.kind,
-        &visibility.basis,
+        crate::symbols::parse(&visibility.kind).unwrap_or(VisibilityKind::Unknown),
+        named,
     )
 }
 
 /// The module and name of each module-level symbol of the reply, whatever its visibility
 /// (AD-1048): a `target_symbol` that is declared in no module is a typo.
-pub(crate) fn declared(facts: &Facts) -> std::collections::HashSet<(String, String)> {
-    facts
+pub(crate) fn declared(facts: &Facts) -> HashMap<String, HashMap<String, VisibilityKind>> {
+    let mut names = HashMap::new();
+    for record in facts
         .sections
         .iter()
         .filter_map(|section| match section {
@@ -123,19 +127,35 @@ pub(crate) fn declared(facts: &Facts) -> std::collections::HashSet<(String, Stri
             _ => None,
         })
         .flatten()
-        .filter_map(|record| {
-            let (module, name, top, _, _) = fields(record.payload());
-            top.then(|| (module.to_owned(), name.to_owned()))
-        })
-        .collect()
+    {
+        let (module, name, top, visibility, named) = fields(record.payload());
+        if !top {
+            continue;
+        }
+        let visibility = if named {
+            visibility
+        } else {
+            VisibilityKind::Unknown
+        };
+        names
+            .entry(module.to_owned())
+            .or_insert_with(HashMap::new)
+            .entry(name.to_owned())
+            .and_modify(|previous| {
+                if *previous != visibility {
+                    *previous = VisibilityKind::Unknown;
+                }
+            })
+            .or_insert(visibility);
+    }
+    names
 }
 
 fn item(record: &Record<SymbolFact>, linked: bool) -> Option<PublicItem> {
     let symbol = record.payload();
     let kind = kind_of(symbol)?;
-    let (module, name, top, visibility, basis) = fields(symbol);
-    let named = basis != "macro_call";
-    (top && visibility == "public").then(|| PublicItem {
+    let (module, name, top, visibility, named) = fields(symbol);
+    (top && visibility == VisibilityKind::Public).then(|| PublicItem {
         fact_id: record.fact_id().as_str().to_owned(),
         named,
         module: module.to_owned(),

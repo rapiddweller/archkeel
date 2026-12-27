@@ -24,64 +24,69 @@ bulkhead needs a review, even if the pump works. ArchKeel applies that rule to s
 
 Follow one connection from the [ship’s plan to the code](docs/architecture/boundaries-interfaces-evidence.md).
 
-**[Open the live Studio demo](https://archkeel.com/studio/)** · [Install](#install) · [Example](#30-second-example) · [What an agent can ask](#what-an-agent-can-ask) · [Comparison](#comparison) · [Docs](#documentation)
+**[Open the live Studio demo](https://archkeel.com/studio/)** · [Install](#install) · [Example](#httpx-example) · [What an agent can ask](#what-an-agent-can-ask) · [Comparison](#comparison) · [Docs](#documentation)
 
 ## Install
 
-Install the prebuilt wheel of `main`. It carries the core binary and the MCP server:
+Run this in your own Git repository with [uv](https://docs.astral.sh/uv/) and Python 3.11+.
+It opens Studio locally with the [prebuilt main wheel](https://github.com/rapiddweller/archkeel/releases/tag/main-build).
+No ArchKeel checkout, Rust compiler or Node.js build is needed.
+
+```sh
+uvx --no-build-package archkeel --find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build 'archkeel>=5.0.0.dev0' studio
+```
+
+With no contract, Studio opens Discovery. Pick a dependency and follow it to the source.
+Discovery gives no verdict. Stop Studio with Ctrl+C.
+
+For repeated use, install the CLI in an isolated tool environment:
 
 ```sh
 uv tool install --no-build-package archkeel --find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build 'archkeel>=5.0.0.dev0'
 archkeel --version
 ```
 
-Without uv, run `python -m pip install --only-binary=archkeel --find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build 'archkeel>=5.0.0.dev0'`.
-Do not build the core to get the CLI. The wheel exists for macOS x86_64 and arm64, manylinux
-x86_64 and aarch64, and musllinux x86_64. On Windows, use WSL. A native Windows wheel is planned for 5.1.
+Without uv, use a virtual environment and run `python -m pip install --only-binary=archkeel --find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build 'archkeel>=5.0.0.dev0'`.
+Each successful main build targets Linux x86_64 (manylinux) and Apple silicon.
+Check the published assets for your platform. On Windows, use WSL with a supported Linux wheel.
+This is a development build. Pin the version you evaluate before adopting it in CI.
 
-## 30-second example
+<a id="30-second-example"></a>
 
-Draft a contract for [HTTPX](https://github.com/encode/httpx) and check it:
+## HTTPX example
+
+After installation, draft and check a contract in a fresh copy of [HTTPX](https://github.com/encode/httpx).
+Use the same revision as the example so a change upstream cannot alter the input.
 
 ```sh
-git clone https://github.com/encode/httpx && cd httpx
+git clone https://github.com/encode/httpx
+cd httpx
+git checkout --detach e347fb5e93b91f7cf63a575f595f33db8d90fe20
 archkeel init
-echo 'python = "3.13"' >> archkeel.toml   # HTTPX declares 3.9; the collector reads 3.11–3.14
 archkeel validate --summary
 ```
 
-At HTTPX commit `e347fb5e9`, the command gives this result (shortened).
+On HTTPX `e347fb5e9`, `init` writes the Python setting in `archkeel.toml` from the project manifest.
+Keep the generated setting. The development wheel reports this result (shortened):
 
 ```text
-validate: UNKNOWN -> exit 3 (PASS 1 · CONDITIONAL PASS 0 · UNKNOWN 1 · FAIL 0) · root . · config archkeel.toml
+validate: UNKNOWN -> exit 3
 ArchKeel verification: [UNKNOWN]
 …
-Rules: PASS 1 · CONDITIONAL PASS 0 · UNKNOWN 1 · FAIL 0
-Findings (proven violations): 0 · coverage gaps: 268
-…
-Windows (251)
-  WINDOWS-ACCEPTED: windows: 251, open: 251
-    …
-    httpx/_client.py:173:8 [Diagnosis: runtime_selection]: escaped_write: own-state not proven: a star import takes its module. open: Make it a door: replace the runtime effect with written structure. Or approve it in the contract with a reason.
-Details: 126 more lines omitted; use --text, --all or --json
+Findings (proven violations): 0
 ```
 
-The draft has two components, no grants and `TODO` responsibilities. ArchKeel finds no proven
-violation. It does not report PASS, because 251 runtime choices have no approval and the evidence has gaps.
-Run `archkeel studio` to inspect them, or connect an agent.
+The check completed. It found no proven violation, but evidence is missing.
+Inspect the coverage gaps in the summary or open `archkeel studio` in the same directory.
+Exit 3 means UNKNOWN. Exit 2 means the command could not complete.
 
 ### Check your own repository
 
-For a first look, run `archkeel studio` at the project root. With no contract, Studio
-opens Discovery. A single supported project with an unambiguous manifest needs no
-`archkeel.toml`. Add one to customize the scope. Discovery gives no verdict.
-
-In a Python project or Cargo workspace, use `archkeel init` to draft a configuration and contract.
-Review the responsibilities and allowed dependencies before you use the contract in CI.
+Start in a committed project without an existing contract. Run `archkeel studio` to explore
+a single supported project. If detection is ambiguous, select the project root or supply
+`archkeel.toml`. Run `archkeel init` to draft the contract, then `archkeel validate --summary`.
+Review responsibilities and permitted dependencies before relying on the result in CI.
 See the [onboarding guide](docs/onboarding.md) for a first decision.
-
-From a project root with `archkeel.toml` and a contract, run `archkeel studio` to inspect the project
-or `archkeel validate` to check it. Use `archkeel validate --summary` for a short CI log.
 
 ## What an agent can ask
 
@@ -251,6 +256,16 @@ Select **Play story**, or select **Full path** and go to step 6 with **Evidence*
 The Python call to `exchange` resolves. The snapshot also contains the definition of Rust `main`.
 That does not prove that the Python process started it. Studio marks the transition **Unknown**
 and shows the author's explanation separately.
+
+## Engineering stories
+
+We use ArchKeel to review changes by coding agents in DATAMIMIC, another project we develop.
+These first-hand reports describe earlier ArchKeel versions and what still needed human review.
+
+- [What ArchKeel caught in our DATAMIMIC EE refactoring](https://dev.to/ake2l/what-archkeel-caught-in-our-datamimic-ee-refactoring-3i7h) — Three interface violations survived passing tests.
+- [Three weeks of agentic refactoring](https://dev.to/ake2l/three-weeks-of-agentic-refactoring-could-we-trust-the-result-586j) — Four imports bypassed a public API. We also had to discard invalid replay results.
+- [A 121-file refactoring experiment](https://dev.to/ake2l/archkeel-after-a-121-file-refactoring-experiment-5bb9) — The violation count reached zero, but review still found a public API regression.
+- [Tests green, architecture worse](https://dev.to/ake2l/tests-green-architecture-worse-a-deterministic-gate-for-coding-agents-4jhi) — A small dispatch change made two previously resolved calls harder to trace.
 
 ## Develop ArchKeel
 

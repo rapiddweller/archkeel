@@ -95,7 +95,6 @@ pub use ids::{ComponentId, ModuleId};
 pub use imports::{
     FixedRuntimeLoad, Import, ObservedName, OwnedImport, Resolved, UnresolvedImport,
 };
-pub use library::{Library, NameUse, UnnamedEcosystem};
 pub use missing_symbols::MissingSymbols;
 pub use model::{owner_of, ComponentRelationship, Model};
 pub use modules::Module;

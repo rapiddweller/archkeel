@@ -34,7 +34,7 @@ fn signatures_without_a_rule() {
             "default",
             VALID.replace(" = None", ""),
             "FAIL",
-            "has no default",
+            "declared optional, measured required",
         ),
         (
             "name",

@@ -281,10 +281,14 @@ pub(super) fn eval_reexport_scenario(
     mutate(&mut reply);
 
     let ingested = archkeel_admission::ingest_typed(reply).expect("reply ingests");
-    let settings = Settings::new("app".to_owned(), profile.as_str().to_owned(), Vec::new())
-        .with_roots(vec![root_dir.to_owned()])
-        .with_producer(Producer::Trusted)
-        .with_contract_source(CONTRACT_PATH, &root_bytes);
+    let settings = Settings::new(
+        "app".to_owned(),
+        Some(profile.analysis_capabilities()),
+        Vec::new(),
+    )
+    .with_roots(vec![root_dir.to_owned()])
+    .with_producer(Producer::Trusted)
+    .with_contract_source(CONTRACT_PATH, &root_bytes);
     let graph = Graph::derive_for(
         &ingested,
         settings,

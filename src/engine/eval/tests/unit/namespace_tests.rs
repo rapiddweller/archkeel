@@ -57,14 +57,22 @@ fn standard_type_bindings_do_not_claim_scope() {
         "through":[], "uses":[{"type":"PythonRandom","members":[]}]
     }]);
     let built = tree(&[("", root.clone()), ("consumer", consumer.clone())]).unwrap();
-    let settings = Settings::new("shop".into(), "python".into(), vec!["random".into()]);
+    let settings = Settings::new(
+        "shop".into(),
+        Some(archkeel_facts::envelope::Profile::Python.analysis_capabilities()),
+        vec!["random".into()],
+    );
     let standard = outside_namespace(
         built.comparison(),
         &settings,
         &StandardLibraries::single(&settings),
     );
     assert!(standard.modules.is_empty() && standard.bindings.is_empty());
-    let unknown = Settings::new("shop".into(), "python".into(), vec![]);
+    let unknown = Settings::new(
+        "shop".into(),
+        Some(archkeel_facts::envelope::Profile::Python.analysis_capabilities()),
+        vec![],
+    );
     let random = Reason::from(Cause::OutsideNamespace("random".into()));
     let foreign = outside_namespace(
         built.comparison(),

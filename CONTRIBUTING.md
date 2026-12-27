@@ -64,6 +64,8 @@ counter-examples where the change can enable a PASS. Record unrelated findings i
 register. Once a bounded work package is reviewed and integrated, reopen it only for new evidence.
 
 The PR text follows [.github/pull_request_template.md](.github/pull_request_template.md). It starts with "## Explained simply"; a PR without it is not merged.
+Complete the [Language boundary section](.github/pull_request_template.md#language-boundary) for every PR.
+After a correction to the PR text, rerun the failed `PR gate` job ([AD-4556](docs/architecture/decisions/ad-4556-check-the-language-boundary-before-merge.md)).
 
 Integrate an authorized change without waiting for hosted CI. Respect enforced branch protection.
 Integration, architecture acceptance and final release acceptance are separate decisions. The release
