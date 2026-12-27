@@ -97,6 +97,8 @@ pub(crate) struct Registration {
     pub(crate) tests: Option<TestSources>,
     /// The extra input that the producer reads beside a listed file, for example its lock.
     pub(crate) extra_input: Option<ExtraInput>,
+    /// Names the tool outside the repository that a code index of this producer reads.
+    pub(super) code_tool: Option<fn() -> Result<String, String>>,
     /// The collector reads only the Git inventory of the run (#3013). A collector without it still
     /// reads the whole tree until it moves.
     // A migration switch with a fixed end: the PR that moves the last collector removes this field.
@@ -114,6 +116,7 @@ impl Registration {
         priority: u8::MAX,
         tests: None,
         extra_input: None,
+        code_tool: None,
         reads_inventory: false,
         features: &[],
         http_get_routes: false,
@@ -158,10 +161,6 @@ pub(crate) trait Producer {
         } else {
             Version::V17
         }
-    }
-    /// The tool outside the repository that a code index of this producer reads.
-    fn code_tool() -> Result<Option<String>, Refusal> {
-        Ok(None)
     }
     fn collect(inputs: Self::Prepared, request: Request, explorer: bool) -> Production;
     fn check(facts: &Facts, scanned: Option<Scan<'_>>) -> Result<(), ClaimFailure>;

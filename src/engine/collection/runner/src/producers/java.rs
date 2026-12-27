@@ -11,7 +11,7 @@ use super::navigation_worker::{self, JAVA_NAVIGATION_WORKER};
 use super::project_files::ProjectTree;
 use crate::config::Config;
 use crate::observations::{no_navigation, ClaimFailure, Observations, Production};
-use crate::refusal::{refused, Refusal};
+use crate::refusal::Refusal;
 use archkeel_facts::envelope::{CollectionState, CollectorFailure, Facts, Reply};
 use archkeel_facts::request::{JavaSettings, Request, Resolver};
 
@@ -45,6 +45,7 @@ impl Producer for Java {
     const REGISTRATION: Registration = Registration {
         manifests: jvm_layout::MANIFESTS,
         priority: 4,
+        code_tool: Some(archkeel_java_collector::code_tool),
         ..Registration::EXPLICIT_ROOTS
     };
 
@@ -79,12 +80,6 @@ impl Producer for Java {
                 no_navigation(explorer)
             },
         ))
-    }
-
-    fn code_tool() -> Result<Option<String>, Refusal> {
-        archkeel_java_collector::code_tool()
-            .map(Some)
-            .map_err(|why| refused("collector", why))
     }
 
     fn check(_: &Facts, _: Option<Scan<'_>>) -> Result<(), ClaimFailure> {

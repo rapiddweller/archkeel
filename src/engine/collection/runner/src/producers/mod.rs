@@ -69,8 +69,8 @@ pub fn scope_toolchain_identity<'a>(
         ToolchainIdentity::default()
     };
     let mut code_tools = Vec::new();
-    for &profile in &profiles {
-        code_tools.extend(select(profile, ReadCodeTool)?);
+    for code_tool in profiles.iter().filter_map(|&p| registered(p).code_tool) {
+        code_tools.push(code_tool().map_err(|why| refused("collector", why))?);
     }
     if !code_tools.is_empty() {
         tools.code = Some(ToolchainIdentity::digest(&(&tools.code, code_tools))?);
@@ -109,16 +109,6 @@ impl Operation for ReadRegistration {
 
 pub(crate) fn registered(profile: Profile) -> Registration {
     select(profile, ReadRegistration)
-}
-
-struct ReadCodeTool;
-
-impl Operation for ReadCodeTool {
-    type Output = Result<Option<String>, Refusal>;
-
-    fn apply<P: Producer>(self) -> Self::Output {
-        P::code_tool()
-    }
 }
 
 struct ReadEntryPoints<'a> {

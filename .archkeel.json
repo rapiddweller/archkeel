@@ -647,7 +647,7 @@
       "decided_by": "architect",
       "metric": "physical_lines",
       "unit": "selection",
-      "max": 17100,
+      "max": 17000,
       "source": {"include": ["src/engine/collection/**/*.rs"], "exclude": ["src/engine/collection/**/tests/**", "src/engine/collection/collectors/**"]},
       "effect": "enforce"
     },
