@@ -69,6 +69,7 @@ def test_validate_refuses_ownership_outside_the_contract_folder(
         {"src/app/a/service.py": "x = 1", "src/app/b/service.py": "y = 1"},
         nodes={"src/app/a": node("a", owns=["src/app/b/service.py"])},
     )
+    monkeypatch.undo()
     monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
     assert core_only.run(["validate", "--root", str(root), "--text"]) == 2
     lines = capsys.readouterr().out.splitlines()
