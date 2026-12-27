@@ -213,6 +213,7 @@ impl Shaper<'_> {
 pub(in crate::survey) fn collection(target: &str) -> Option<(Family, String)> {
     let (_, family) = COLLECTIONS.iter().find(|(name, _)| *name == target)?;
     let name = match target {
+        "list" | "typing.List" | "typing_extensions.List" => "list",
         "set" | "typing.Set" => "set",
         "dict" | "typing.Dict" | "typing_extensions.Dict" => "map",
         "tuple" | "typing.Tuple" => "tuple",
