@@ -25,7 +25,9 @@ export function mapEdge(bundle: EdgeBundle, route: Route | undefined, focused: b
   const metric = imports ? bundle.source.import_targets
     : bundle.kind === "requires" ? bundle.target.declared_interfaces : undefined;
   const hint = metric && metric.level !== "unknown" && metric.count > 0 ? metric : undefined;
-  const color = violation ? "var(--fail)" : hint ? metricColors[hint.level] : base;
+  const line = violation ? "var(--fail)" : hint ? metricColors[hint.level] : base;
+  // A mixed colour, not opacity: the browser composites each translucent line on its own.
+  const color = muted ? `color-mix(in srgb, ${line} 21%, var(--wb-canvas))` : line;
   const review = hint && `${metricLabel(hint, imports ? "import target" : "interface")} · ${hint.level}`;
   const [relation] = bundle.relations;
   const projected = relation.source !== bundle.source.id || relation.target !== bundle.target.id;
@@ -54,9 +56,7 @@ export function mapEdge(bundle: EdgeBundle, route: Route | undefined, focused: b
     },
     markerEnd: { type: marker, color, width: 14, height: 14 },
     // An inline stroke beats the style sheet: a proven violation sets its own colour and width here.
-    style: violation
-      ? { stroke: color, strokeWidth: 3, strokeDasharray: dash }
-      : { stroke: color, strokeDasharray: dash },
+    style: { color: line, stroke: color, strokeWidth: violation ? 3 : undefined, strokeDasharray: dash },
     className: [
       violation ? "ak-wb-edge-violation" : "",
       neighborDirection === "in" ? "ak-wb-edge-inbound" : neighborDirection === "out" ? "ak-wb-edge-outbound" : "",
@@ -103,5 +103,6 @@ export function RelationLegend() {
         <path d="M19 2L25 6L19 10" stroke={color} fill={marker === MarkerType.Arrow ? "none" : color} />
       </svg>{label}
     </li>)}
+    <li>A large diagram draws every line solid.</li>
   </ul>;
 }

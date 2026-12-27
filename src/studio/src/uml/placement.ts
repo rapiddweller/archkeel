@@ -4,6 +4,9 @@ export type Route = ElkPoint[][];
 export type PlacedNode = { id: string; position: ElkPoint; width: number; height: number; parentId?: string };
 export type Placement = ReturnType<typeof readLayout>;
 
+// A diagram with more lines than this is dense, in Design and in Explore.
+export const denseRelationLimit = 32;
+
 export function readLayout(graph: ElkNode) {
   const nodes: PlacedNode[] = [];
   const offsets = new Map<string, ElkPoint>();

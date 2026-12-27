@@ -1,7 +1,7 @@
 import { Background, Controls, getViewportForBounds, Panel, ReactFlow, useNodesInitialized, useReactFlow, useStore, type NodeChange, type XYPosition } from "@xyflow/react";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import "./uml.css";
-import type { Placement, Route } from "./placement.js";
+import { denseRelationLimit, type Placement, type Route } from "./placement.js";
 import { usePlacement } from "./use-placement.js";
 import {
   interfaceItems, interfaceNotice, type BoardViewport, type DeclaredHold, type DesignBoardProps,
@@ -184,6 +184,7 @@ export function PlacedBoard({
   onViewportChange, fitTrigger = 0, fitNode, selectedLabelOnly,
 }: PlacedProps) {
   const { title, isSelected, lineMayShow, clear, legend, notes } = behavior;
+  const dense = drawing.lines.length > denseRelationLimit;
   const [selectedLine, setSelectedLine] = useState<string | null>(null);
   const [dragPositions, setDragPositions] = useState<ReadonlyMap<string, XYPosition> | null>(null);
   const activePositions = dragPositions ?? positions;
@@ -241,7 +242,7 @@ export function PlacedBoard({
     return [{
       className: mark ? "ak-link-changed" : undefined,
       id, source, target, type: "umlLine", selectable: false, focusable: Boolean(line.dependency),
-      selected: lineMayShow && selectedLine === id, zIndex: 2,
+      selected: lineMayShow && selectedLine === id, zIndex: lineMayShow && selectedLine === id ? 3 : 2,
       ariaRole: line.dependency ? "button" : "img",
       ariaLabel: relationDescription(line, cardName(from), cardName(to)),
       domAttributes: {
@@ -256,13 +257,10 @@ export function PlacedBoard({
       data: { line, route, marker, labelBox: labels.get(id) },
     }];
   });
-  function clearSelection() {
-    clear();
-    actions.onSelect?.(null);
-  }
+  function clearSelection() { clear(); actions.onSelect?.(null); }
   return <>
     {title ? <div className="ak-uml-bar"><span className="ak-uml-title">{title}</span></div> : null}
-    <div className={`ak-uml-stage${panMode ? " ak-uml-pan-mode" : ""}`} onKeyDown={event => {
+    <div className={`ak-uml-stage${panMode ? " ak-uml-pan-mode" : ""}${dense ? " ak-dense-lines" : ""}`} onKeyDown={event => {
       if (event.key !== "Escape") return;
       event.stopPropagation();
       clearSelection();
@@ -294,7 +292,7 @@ export function PlacedBoard({
             onViewportChange={onViewportChange} fitTrigger={fitTrigger} fitNode={fitNode} />
           <Background gap={19} color="#30343b" />
           <Controls showInteractive={false} fitViewOptions={fitOptions} />
-          {legend && <Panel position="bottom-right"><Legend /></Panel>}
+          {legend && <Panel position="bottom-right"><Legend dense={dense} /></Panel>}
           {notes}
         </ReactFlow>
       </CardActions.Provider>
@@ -479,7 +477,7 @@ export function UmlBoard(input: DesignBoardProps) {
             fit();
           }}>Reset layout</button> : null}
         {layers.length > 0 && <details className="ak-uml-layer-key"><summary className="ak-uml-action">Legend</summary>
-          <Legend />
+          <Legend dense={visible.lines.length > denseRelationLimit} />
         </details>}
       </div> : null}
     </div>}

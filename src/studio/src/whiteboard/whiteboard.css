@@ -208,11 +208,10 @@
 }
 .ak-wb-card:has(.ak-wb-internal) .ak-wb-card-button { height: auto; }
 
-.ak-wb-edge-muted .react-flow__edge-path { opacity: 0.21; }
 .ak-wb-edge-muted:not(:hover, :focus-within, .selected) .react-flow__edge-textwrapper { opacity: 0.5; }
 .ak-wb .react-flow__edge:is(:hover, :focus-within, .selected, .ak-wb-edge-focused) .react-flow__edge-path {
+  stroke: currentcolor !important; /* A muted line has its mixed colour inline. */
   stroke-width: 2.4;
-  opacity: 1;
 }
 .ak-wb-edge-inbound .react-flow__edge-path { stroke-linecap: round; }
 .ak-wb-edge-outbound .react-flow__edge-path { stroke-dasharray: 8 3; }

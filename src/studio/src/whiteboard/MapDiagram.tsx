@@ -10,8 +10,8 @@ import { DiscoveryOverview, ModuleNavigator, UndrawnEvidence } from "./Structure
 import { fileLabel, itemName, moduleLabels } from "./card-details.js";
 import { mapEdge, mapEdgeTypes } from "./edges.js";
 import { layerOverview, layerPage } from "./layers.js";
-import { buildLayoutGraph, connectionAnchors, denseRelationLimit, focusMap, folderSection, isWithin, pageItems } from "./layout.js";
-import type { Placement } from "../uml/placement.js";
+import { buildLayoutGraph, connectionAnchors, focusMap, folderSection, isWithin, pageItems } from "./layout.js";
+import { denseRelationLimit, type Placement } from "../uml/placement.js";
 import { usePlacement } from "../uml/use-placement.js";
 import { mapNodeTypes, NodeActions, type MapNode } from "./nodes.js";
 import { bundleId, bundleRelations, emptyFacetInfo, selectRelations } from "./relations.js";
@@ -223,6 +223,7 @@ function Diagram({
   };
   return <NodeActions.Provider value={actions}>
     <ReactFlow nodes={shownNodes} edges={edges} onNodesChange={onNodesChange} nodeTypes={mapNodeTypes} edgeTypes={mapEdgeTypes}
+      className={relations.length > denseRelationLimit ? "ak-dense-lines" : undefined}
       proOptions={{ hideAttribution: true }}
       onInit={(flow) => {
         setFitView(() => flow.fitView);

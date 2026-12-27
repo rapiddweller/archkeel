@@ -431,6 +431,8 @@
 
 .ak-uml-stage .react-flow__edge-path { stroke: var(--uml-edge); stroke-width: 1.5; stroke-dasharray: 7 5; }
 .ak-uml-stage .ak-uml-connector { stroke-dasharray: none; }
+/* The GPU paints each dash on its own: a million dashes stop the page. Explore sets its dash inline. */
+.ak-dense-lines .react-flow__edge-path { stroke-dasharray: none !important; }
 .ak-uml-stage .react-flow__edge[role="button"] { cursor: pointer; }
 .ak-uml-stage .react-flow__edge.selected .react-flow__edge-path,
 .ak-uml-stage .react-flow__edge:focus-visible .react-flow__edge-path { stroke: var(--uml-amber); stroke-width: 2.2; }

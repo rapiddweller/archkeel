@@ -2,6 +2,7 @@ import type { ElkNode } from "elkjs";
 import type { EdgeBundle, NeighborFocus } from "../workspace/contracts.js";
 import type { MapResponse, StudioItem } from "../model/studio-model.js";
 import { cardDetails, isOperation } from "./card-details.js";
+import { denseRelationLimit } from "../uml/placement.js";
 import { bundleId } from "./relations.js";
 
 type MapPage = Pick<MapResponse, "parent" | "groups" | "items" | "stubs">;
@@ -19,8 +20,6 @@ const orthogonal = {
   "elk.spacing.edgeEdge": "4",
   "elk.layered.spacing.edgeEdgeBetweenLayers": "4",
 };
-
-export const denseRelationLimit = 32;
 
 // Shared lanes leave more space for cards in dense scopes.
 const denseSpacing = {
