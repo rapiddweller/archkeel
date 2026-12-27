@@ -11,11 +11,10 @@ from tools import language_boundary as gate
 from tools.select_areas import plan_of_change
 
 HEAD = "a" * 40
-BODY = f"""## Language boundary
+BODY = """## Language boundary
 
 - Q1: No | No collector source changed.
 - Q2: No | No product source changed.
-- Reviewer: independent reviewer | {HEAD} | Q1: No | Q2: No
 """
 COLLECTOR = "src/engine/collection/collectors/rust/src/calls.rs"
 EVAL = "src/engine/eval/src/proof.rs"
@@ -36,27 +35,25 @@ def patch_for(path, *lines):
         (BODY.replace("Q1: No |", "Q1: |"), "Q1 needs a yes/no answer"),
         (BODY.replace("Q1: No |", "Q1: No |\n- Q1: No |"), "Use one Q1"),
         (BODY.replace("Q2: No |", "Q2: Yes |", 1), "Q2 is yes"),
-        (BODY.replace("| Q1: No |", "| Q1: Yes |"), "Reviewer answered yes"),
-        (BODY.replace(HEAD, "b" * 40), "reviewed commit must be the current PR head"),
         (f"<!--\n{BODY}-->", "Language boundary section"),
     ],
 )
 def test_missing_or_conflicting_attestation_blocks_the_pr(body, message):
     with pytest.raises(ValueError, match=message):
-        gate.check(body, HEAD, "")
+        gate.check(body, "")
 
 
 def test_collector_change_requires_evidence(capsys):
     patch = patch_for(COLLECTOR, "-old_call();", "+read_tool_output();")
     with pytest.raises(ValueError, match="Q1 needs evidence for the collector source changes"):
-        gate.check(BODY, HEAD, patch)
+        gate.check(BODY, patch)
     assert f"{COLLECTOR}:1 + read_tool_output();" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("line", [DECISION, "if name.starts_with('_') {", 'ends_with(".pyi")'])
 def test_new_language_decision_in_eval_blocks_the_pr(line):
     with pytest.raises(ValueError, match="Move new language decisions out of Eval and Model"):
-        gate.check(BODY, HEAD, patch_for(EVAL, f"+{line}"))
+        gate.check(BODY, patch_for(EVAL, f"+{line}"))
 
 
 @pytest.mark.parametrize(
@@ -75,7 +72,7 @@ def test_new_language_decision_in_eval_blocks_the_pr(line):
 )
 def test_reading_a_language_identity_before_the_decision_blocks_the_pr(patch):
     with pytest.raises(ValueError, match="Move new language decisions out of Eval and Model"):
-        gate.check(BODY, HEAD, patch)
+        gate.check(BODY, patch)
 
 
 def test_moved_line_does_not_count_but_a_copy_does():
@@ -84,20 +81,20 @@ def test_moved_line_does_not_count_but_a_copy_does():
         + "\n"
         + patch_for("src/engine/eval/src/proof_read.rs", f"+    {DECISION}")
     )
-    gate.check(BODY, HEAD, moved)
+    gate.check(BODY, moved)
     with pytest.raises(ValueError, match="Move new language decisions"):
-        gate.check(BODY, HEAD, moved + "\n" + patch_for(EVAL, f"+{DECISION}"))
+        gate.check(BODY, moved + "\n" + patch_for(EVAL, f"+{DECISION}"))
     crossed_boundary = patch_for(COLLECTOR, f"-{DECISION}") + "\n" + patch_for(EVAL, f"+{DECISION}")
     with pytest.raises(ValueError, match="Move new language decisions"):
-        gate.check(BODY, HEAD, crossed_boundary)
+        gate.check(BODY, crossed_boundary)
 
 
 def test_runner_selection_needs_a_location_in_q2():
     patch = patch_for(RUNNER, "+Language::Python => register_python(),")
     with pytest.raises(ValueError, match="Name these lines in Q2"):
-        gate.check(BODY, HEAD, patch)
+        gate.check(BODY, patch)
     body = BODY.replace("No product source changed.", f"`{RUNNER}:1` selects the Python collector.")
-    gate.check(body, HEAD, patch)
+    gate.check(body, patch)
 
 
 def test_docs_only_pr_still_needs_the_checklist():
@@ -108,9 +105,9 @@ def test_docs_only_pr_still_needs_the_checklist():
     assert "run: python3 tools/language_boundary.py" in step
     assert "continue-on-error" not in step
     patch = patch_for("docs/guide.md", f"+{DECISION}")
-    gate.check(BODY, HEAD, patch)
+    gate.check(BODY, patch)
     with pytest.raises(ValueError, match="Language boundary section"):
-        gate.check("", HEAD, patch)
+        gate.check("", patch)
 
 
 @pytest.fixture

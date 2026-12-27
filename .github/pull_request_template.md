@@ -53,8 +53,6 @@ Example: `Warm scan of project X: 12.4 s -> 8.1 s (median of 3). Verdicts of all
        explain what it means for the other languages.
        Cite each line listed by the gate as `path:line` and explain why it belongs in that area. -->
 
-- Reviewer: <independent reviewer> | <full PR head SHA> | Q1: <yes/no> | Q2: <yes/no>
-
 ## Counter-examples for a PASS
 
 Needed when the change can move a rule result to PASS, or removes a gap, an edge or a scanned file

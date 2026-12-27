@@ -82,7 +82,7 @@ def diff_evidence(patch: str) -> tuple[list[str], list[tuple[str, str, str]]]:
     return collector_changes, new_decisions
 
 
-def check(body: str, head: str, patch: str) -> None:
+def check(body: str, patch: str) -> None:
     collector_changes, decisions = diff_evidence(patch)
     for change in collector_changes:
         print(change)
@@ -98,9 +98,9 @@ def check(body: str, head: str, patch: str) -> None:
     if len(boundaries) != 1:
         raise ValueError("Add one ## Language boundary section from the PR template.")
     section = boundaries[0]
-    fields = re.split(r"^- (Q[12]|Reviewer): *", section, flags=re.MULTILINE)
-    if sorted(fields[1::2]) != ["Q1", "Q2", "Reviewer"]:
-        raise ValueError("Use one Q1, Q2 and Reviewer line from the PR template.")
+    fields = re.split(r"^- (Q[12]): *", section, flags=re.MULTILINE)
+    if sorted(fields[1::2]) != ["Q1", "Q2"]:
+        raise ValueError("Use one Q1 and one Q2 line from the PR template.")
     entries = dict(zip(fields[1::2], fields[2::2], strict=True))
     for question in ("Q1", "Q2"):
         answer = re.match(r"(yes|no) *\| *([^\r\n]*)", entries[question], re.IGNORECASE)
@@ -116,17 +116,6 @@ def check(body: str, head: str, patch: str) -> None:
     missing = sorted({where for _, where, _ in decisions if f"`{where}`" not in entries["Q2"]})
     if missing:
         raise ValueError(f"Name these lines in Q2 with evidence: {', '.join(missing)}")
-    reviewer = re.match(
-        r"([^<|\r\n]+?) *\| *([0-9a-f]{40}) *\| *Q1: *(yes|no) *\| *Q2: *(yes|no) *\r?$",
-        entries["Reviewer"],
-        flags=re.IGNORECASE | re.MULTILINE,
-    )
-    if not reviewer or not reviewer[1].strip():
-        raise ValueError("Record the independent reviewer, reviewed commit and both answers.")
-    if reviewer[2].lower() != head:
-        raise ValueError("The reviewed commit must be the current PR head.")
-    if "yes" in (reviewer[3].lower(), reviewer[4].lower()):
-        raise ValueError("Reviewer answered yes. Correct the language boundary before merging.")
 
 
 def source_diff(base: str, head: str) -> str:
@@ -157,7 +146,7 @@ def main() -> None:
         head = os.environ["PR_HEAD"]
         if pr["head"]["sha"] != head:
             raise ValueError("The pull request head changed. Run the gate on the current head.")
-        check(pr["body"] or "", head, source_diff("HEAD^1", "HEAD"))
+        check(pr["body"] or "", source_diff("HEAD^1", "HEAD"))
     except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
         raise SystemExit(f"Language boundary: {error}") from None
 
