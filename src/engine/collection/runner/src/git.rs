@@ -305,7 +305,9 @@ pub(crate) fn installed(root: &Path, directory: &str) -> Result<Vec<String>, Ref
         .args(["-z", "--", &format!(":(glob)**/{directory}/**")])
         .output();
     let paths = listed(output)?;
-    if paths.len() > crate::repository::MAX_ENTRIES || !paths.iter().all(|p| is_safe_relative(p)) {
+    if paths.len() > crate::repository_root::MAX_ENTRIES
+        || !paths.iter().all(|p| is_safe_relative(p))
+    {
         return Err(refused("collector", "invalid installed file inventory"));
     }
     Ok(paths)
