@@ -76,6 +76,13 @@
       "binding": "studio.src.studio.src.uml.placement_x2e_ts:Route"
     }
   ],
+  "constants": [
+    {
+      "name": "denseRelationLimit",
+      "type": "integer",
+      "binding": "studio.src.studio.src.uml.placement_x2e_ts:denseRelationLimit"
+    }
+  ],
   "requires": [
     {
       "component": "design-model",

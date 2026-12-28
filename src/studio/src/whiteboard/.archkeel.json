@@ -37,6 +37,9 @@
         "studio.src.studio.src.uml.declared_x2d_drawing_x2e_ts",
         "studio.src.studio.src.uml.placement_x2e_ts",
         "studio.src.studio.src.uml.use_x2d_placement_x2e_ts"
+      ],
+      "constants": [
+        "denseRelationLimit"
       ]
     },
     {
