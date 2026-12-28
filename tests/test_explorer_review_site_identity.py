@@ -336,3 +336,36 @@ def test_conflicting_written_bindings_are_rejected_in_both_orders(native_schema:
     for rows in ([row, other], [other, row]):
         with pytest.raises(ValueError, match="conflicting bindings"):
             _written_accesses(db, ReviewSites([], {}, None, frozenset({"a"})), rows, [])
+
+
+def test_open_call_keeps_evidence_missing_from_eval_in_either_order(native_schema: str) -> None:
+    from archkeel.explorer.review.sites import ReviewSites, _written_accesses
+
+    db = sqlite3.connect(":memory:")
+    db.executescript(native_schema)
+    db.execute(
+        "INSERT INTO rule_verdict(id,kind,status,body_json) "
+        "VALUES ('R','complete_requires','PASS','{}')"
+    )
+    common = {"source_component": "a", "fact_id": "F", "part": "native"}
+    access: dict[str, object] = {
+        **common,
+        "rule": "R",
+        "target_component": "b",
+        "observed_binding": "pkg:run",
+        "evidence": ["E1"],
+    }
+    for ids in (["E1"], ["E1", "E2"], ["E2", "E1"]):
+        call: dict[str, object] = {
+            **common,
+            "target_component": None,
+            "kind": "call",
+            "relation_id": "C",
+            "locations": [],
+            "binding": "run",
+            "evidence_id": ids[0],
+            "evidence_ids": ids,
+        }
+        sites, _ = _written_accesses(db, ReviewSites([call], {}, None), [access], [])
+        assert [s["evidence_ids"] for s in sites if s["kind"] == "written_access"] == [["E1"]]
+        assert [s for s in sites if s["kind"] == "call"] == ([call] if "E2" in ids else [])

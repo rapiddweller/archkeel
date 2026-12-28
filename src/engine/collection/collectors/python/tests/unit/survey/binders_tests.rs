@@ -7,7 +7,7 @@ use crate::parse::parse;
 use ruff_python_ast::Stmt;
 
 fn facts(text: &str) -> Binders {
-    Binders::of(&parse(text).expect("valid source"))
+    Binders::of(parse(text).expect("valid source").syntax())
 }
 
 fn unique(text: &str) -> Vec<String> {
@@ -88,7 +88,9 @@ fn a_module_of_imports_and_one_literal_all_is_free_of_logic() {
 
 /// `names_typing_any` of the annotation `x: <expr>` that follows `prelude`.
 fn proves(prelude: &str, expr: &str) -> bool {
-    let tree = parse(&format!("{prelude}\nx: {expr}\n")).expect("source");
+    let tree = parse(&format!("{prelude}\nx: {expr}\n"))
+        .expect("source")
+        .into_syntax();
     matches!(tree.body.last(), Some(Stmt::AnnAssign(last))
         if Binders::of(&tree).names_typing_any(&last.annotation))
 }

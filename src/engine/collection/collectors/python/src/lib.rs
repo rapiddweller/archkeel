@@ -137,7 +137,10 @@ fn test_module(text: &str, minor: u32) -> module::Module {
 
 /// Isolated tree-reader tests also use compiler-invalid ASTs. The request path never calls this.
 #[cfg(test)]
-fn test_tree(text: &str, minor: u32) -> Result<ruff_python_ast::ModModule, String> {
+fn test_tree(
+    text: &str,
+    minor: u32,
+) -> Result<ruff_python_parser::Parsed<ruff_python_ast::ModModule>, String> {
     use ruff_python_parser::{parse_unchecked, Mode, ParseOptions};
     let version = ruff_python_ast::PythonVersion {
         major: 3,
@@ -152,6 +155,5 @@ fn test_tree(text: &str, minor: u32) -> Result<ruff_python_ast::ModModule, Strin
     }
     parsed
         .try_into_module()
-        .map(|module| module.into_syntax())
         .ok_or_else(|| "not a module".to_owned())
 }

@@ -13,7 +13,8 @@ use std::collections::BTreeMap;
 use archkeel_facts::envelope::Evidence;
 use archkeel_facts::identity::evidence_id;
 use ruff_python_ast::{Alias, Expr, ModModule, Stmt};
-use ruff_text_size::Ranged;
+use ruff_python_parser::Parsed;
+use ruff_text_size::{Ranged, TextRange};
 
 #[path = "definition.rs"]
 pub(crate) mod definition;
@@ -33,6 +34,7 @@ pub(crate) struct Module {
     text: String,
     lines: Lines,
     pub tree: ModModule,
+    pub comments: Vec<TextRange>,
 }
 
 /// The evidence of a scan by its id, sorted as the Python collector sorts it.
@@ -76,7 +78,7 @@ impl Module {
         node.start().to_usize()..node.end().to_usize()
     }
 
-    pub(crate) fn new(rel: String, name: String, text: String, tree: ModModule) -> Self {
+    pub(crate) fn new(rel: String, name: String, text: String, parsed: Parsed<ModModule>) -> Self {
         let lines = Lines::new(&text);
         let package = package_for(&name);
         Self {
@@ -85,7 +87,13 @@ impl Module {
             package,
             text,
             lines,
-            tree,
+            comments: parsed
+                .tokens()
+                .iter()
+                .filter(|token| token.kind().is_comment())
+                .map(Ranged::range)
+                .collect(),
+            tree: parsed.into_syntax(),
         }
     }
 

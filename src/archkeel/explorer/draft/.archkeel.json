@@ -8,6 +8,7 @@
     "Write a confirmed plan through the Contract Writer. When a step fails, remove the new files that nobody changed."
   ],
   "forbidden_responsibilities": [
+    "Infer test or production scope from file names. Only measured production modules enter the draft.",
     "Replace a file, propose a grant as decided or state who decided.",
     "Decide a verdict, a rule result or a status: Eval owns every verdict and Report publishes it; the Shell only delivers and shows it."
   ],
@@ -58,9 +59,9 @@
     },
     {
       "component": "shell-records",
-      "rationale": "Read the measured modules and tell source files and test files apart.",
+      "rationale": "Use measured file scope and list source files left outside the draft.",
       "decided_by": "agent",
-      "through": ["index.read_measured_modules", "paths.is_source", "paths.is_test_source"],
+      "through": ["index.read_measured_modules", "paths.is_source"],
       "uses": [{"type": "MeasuredModule", "members": ["name", "path", "language", "part", "is_test"]}, {"type": "Row", "members": []}]
     },
     {

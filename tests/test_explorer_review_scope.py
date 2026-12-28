@@ -389,3 +389,60 @@ def test_unknowns_query_does_not_decode_the_verification_view(
     monkeypatch.setattr(json, "loads", bounded)
     page = query(snapshot, tmp_path, "unknowns", {})
     assert page["scope_premise"]["text"] == "Scope A"
+
+
+@pytest.mark.parametrize(
+    "extra,display,module",
+    [
+        ({"targets": ["app.provider.api.allowed", "app.consumer.use.other"]}, None, None),
+        ({"targets": ["app.consumer.use.other", "app.provider.api.allowed"]}, None, None),
+        ({"targets": ["app.provider.api.allowed"]}, None, None),
+        ({"target_owner": "module:app.provider.api"}, None, None),
+        ({}, "app.provider.api", None),
+        ({"target_module": "app.provider.api"}, None, "app.provider.api"),
+    ],
+)
+def test_call_without_endpoint_keeps_evidence_without_selecting_a_provider(
+    snapshot: Path,
+    tmp_path: Path,
+    extra: dict[str, object],
+    display: str | None,
+    module: str | None,
+) -> None:
+    body = {"source_module": "app.consumer.use", "expression": "run", "evidence_ids": ["EVD-open"]}
+    with sqlite3.connect(snapshot) as db:
+        db.execute(
+            "INSERT INTO relation(id,source,kind,resolution,fact_id,target_name,body) "
+            "VALUES ('open','module:app.consumer.use','call','unresolved','CALL-open',?,?)",
+            (display, json.dumps(body | extra)),
+        )
+    review = query(snapshot, tmp_path, "relationship_review", {"consumer": "consumer"})
+    (site,) = review["unresolved_sites"]
+    assert site["fact_id"] == "CALL-open" and site["evidence_ids"] == ["EVD-open"]
+    assert site["condition"] == "undecided"
+    assert site["target_module"] == module and site["target_component"] is None
+    assert site["symbol"] == "run"
+    assert site["binding"] == (f"{module}:run" if module else "run")
+    pair = query(snapshot, tmp_path, "relationship_review", {"provider": "provider"})
+    assert all(row["relation_id"] != "open" for row in pair["observed_accesses"])
+    for component in ("consumer", "provider"):
+        scoped = query(snapshot, tmp_path, "relationship_review", {"component": component})
+        ids = {row["fact_id"] for row in scoped["unresolved_sites"]}
+        assert ("CALL-open" in ids) == (component == "consumer")
+
+
+def test_call_uses_linked_definition_even_when_candidates_disagree(
+    snapshot: Path, tmp_path: Path
+) -> None:
+    body = {"targets": ["app.consumer.use.other"], "expression": "run"}
+    with sqlite3.connect(snapshot) as db:
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,resolution,fact_id,target_name,body) "
+            "SELECT 'linked','module:app.consumer.use',id,'call','resolved','CALL-linked',name,? "
+            "FROM element WHERE name='app.provider.api.allowed' AND kind='function'",
+            (json.dumps(body),),
+        )
+    review = query(snapshot, tmp_path, "relationship_review", {"provider": "provider"})
+    (call,) = [row for row in review["observed_accesses"] if row["kind"] == "call"]
+    assert call["target_component"] == "provider" and call["target_module"] == "app.provider.api"
+    assert call["binding"] == "app.provider.api:allowed"

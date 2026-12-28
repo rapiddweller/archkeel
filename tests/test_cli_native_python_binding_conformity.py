@@ -10,6 +10,7 @@ issue). The second group states the wanted behaviour as strict xfail: it flips w
 """
 
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -37,15 +38,11 @@ def test_local_module_cannot_prove_a_standard_type(
 
 
 @pytest.mark.parametrize(("head", "kind"), [("List", "list"), ("Optional", "optional")])
-@pytest.mark.parametrize(("change", "expected"), [("", "PASS"), ("t.{head} = set\n", "UNKNOWN")])
-def test_standard_type_requires_an_intact_binding(
-    tmp_path: Path, core_binary: Path, head: str, kind: str, change: str, expected: str
+def test_standard_type_alias_matches_the_contract(
+    tmp_path: Path, core_binary: Path, head: str, kind: str
 ) -> None:
-    source = (
-        f"import typing as t\n{change.format(head=head)}from typing import {head} as Alias\n"
-        "def load() -> Alias[int]: ...\n"
-    )
-    _check_alias(tmp_path, core_binary, source, kind, {}, expected)
+    source = f"from typing import {head} as Alias\ndef load() -> Alias[int]: ...\n"
+    _check_alias(tmp_path, core_binary, source, kind, {}, "PASS")
 
 
 def _check_alias(
@@ -160,6 +157,37 @@ def _check_return(
         assert any(f"return `{annotation}`" in row["reason"] for row in frame["rule_holds"]["SIG"])
     if expected == "FAIL":
         assert f"measured {annotation}" in str(frame["details"]["SIG"])
+
+
+@pytest.mark.parametrize(
+    ("statement", "expected"),
+    [("del Page.read", "UNKNOWN"), ("del Page.other", "PASS"), ("seen = Page.read", "PASS")],
+)
+def test_missing_pyrefly_keeps_only_the_written_method_name_open(
+    tmp_path: Path, release_core: Path, statement: str, expected: str
+) -> None:
+    core = tmp_path / release_core.name
+    shutil.copy2(release_core, core)
+    page = {
+        "kind": "opaque",
+        "name": "Page",
+        "binding": "app.lib:Page",
+        "methods": [{"name": "read"}],
+    }
+    code = "class Page:\n    def read(self): pass\n    def other(self): pass\n"
+    root = project(
+        tmp_path / "project",
+        "python",
+        {
+            "src/app/__init__.py": "",
+            "src/app/lib/__init__.py": f"{code}{statement}\n",
+        },
+        rules=[rule("SIG", "signature_conformity")],
+        nodes={"src/app/lib": node("lib", types=[page])},
+    )
+    frame = json.loads(command(core, root, "--no-init", "--json").stdout)["frame"]
+    assert "the packaged Pyrefly" in str(frame)
+    assert frame["rules"]["SIG"] == ["signature_conformity", expected], frame
 
 
 def _verify(core_binary: Path, tmp_path: Path, code: str, binding: str) -> tuple[int, dict]:

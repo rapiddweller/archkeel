@@ -36,6 +36,7 @@ def diff_evidence(patch: str) -> tuple[dict[str, set[str]], list[tuple[str, str,
     removed: Counter[tuple[str, str]] = Counter()
     path = ""
     in_hunk = False
+    additions = 0
     for line in patch.split("\n"):
         if line.startswith("diff --git "):
             in_hunk = False
@@ -56,9 +57,12 @@ def diff_evidence(patch: str) -> tuple[dict[str, set[str]], list[tuple[str, str,
             source = PurePosixPath(path)
             if source.suffix not in SOURCE or "tests" in source.parts:
                 continue
+            area_match = COLLECTION.match(path)
+            if area_match and is_addition:
+                additions += 1
             if not code or code.startswith("//"):
                 continue
-            if area_match := COLLECTION.match(path):
+            if area_match:
                 area = area_match[1]
                 location = f"{path}:{number}"
                 print(f"{location} {line[0]} {code}")
@@ -87,7 +91,39 @@ def diff_evidence(patch: str) -> tuple[dict[str, set[str]], list[tuple[str, str,
             removed[area, code] -= 1
         else:
             new_decisions.append((area, location, code))
+    if additions > 150:
+        commits = subprocess.check_output(["git", "log", "--format=%B", "HEAD^1..HEAD^2"])
+        if not re.search(rb"(?m)^Scout: #[1-9][0-9]*[ \t]*$", commits):
+            raise ValueError(
+                "Over 150 added Collection lines. Cite Scout: #<issue> on a PR commit."
+            )
     return changes, new_decisions
+
+
+def check_probe(value: str) -> None:
+    match = re.fullmatch(r"(`[^`]+`|[^\s`]+)\s+(.+)", value)
+    if not match:
+        raise ValueError("Tool observation needs probe-path:line followed by the result.")
+    location, result = match.groups()
+    path, _, line = location.strip("`").rpartition(":")
+    if not re.fullmatch("[1-9][0-9]*", line) or not path or path.startswith("<"):
+        raise ValueError("Tool observation needs probe-path:line followed by the result.")
+    if not evidence(result):
+        raise ValueError("Tool observation needs a result.")
+    # Read a regular blob in the tested merge, never a worktree file or a symlink.
+    entry = subprocess.check_output(["git", "ls-tree", "-z", "HEAD", "--", f":(literal){path}"])
+    meta, _, name = entry.partition(b"\t")
+    if name != path.encode() + b"\0" or not meta.startswith(b"100"):
+        raise ValueError(f"Unknown probe file: {path}")
+    blob = subprocess.check_output(["git", "cat-file", "blob", meta.split()[2].decode()])
+    lines = blob.split(b"\n")
+    if b"\0" in blob or int(line) > len(lines) or not lines[int(line) - 1].strip():
+        raise ValueError(f"Unknown probe line: {location}")
+
+
+def evidence(value: str) -> bool:
+    text = value.strip().strip("`").strip().lower()
+    return bool(text) and not text.startswith("<") and text not in {"none", "tbd", "n/a", "-"}
 
 
 def require_tool_evidence(section: str, changes: dict[str, set[str]]) -> None:
@@ -97,19 +133,10 @@ def require_tool_evidence(section: str, changes: dict[str, set[str]]) -> None:
         if not line.startswith("- Tool:"):
             continue
         fields = [part.strip() for part in line.removeprefix("- Tool:").split(" | ")]
-        if len(fields) != 4:
+        if len(fields) != 4 or not all(map(evidence, fields)):
             raise ValueError("Tool needs a changed location, provider, observation and action.")
-        probe = re.fullmatch(r"(`[^`]+`|[^\s`]+)\s+(.+)", fields[2])
-        if not probe or not re.fullmatch(r"\S.*:[1-9][0-9]*", probe[1].strip("`")):
-            raise ValueError("Tool observation needs probe-path:line followed by the result.")
-        fields[2:3] = [probe[1], probe[2]]
-        fields = [part.strip("`").strip() for part in fields]
-        if any(
-            not part or part.startswith("<") or part.lower() in {"none", "tbd", "n/a", "-"}
-            for part in fields
-        ):
-            raise ValueError("Tool needs a changed location, provider, observation and action.")
-        location = fields[0]
+        check_probe(fields[2])
+        location = fields[0].strip("`")
         area = next((name for name, lines in changes.items() if location in lines), None)
         if area is None:
             raise ValueError(f"Tool must cite a changed collection line: {location}")
@@ -118,7 +145,7 @@ def require_tool_evidence(section: str, changes: dict[str, set[str]]) -> None:
         raise ValueError(f"Missing Tool evidence for: {', '.join(sorted(remaining))}")
 
 
-def check(body: str, patch: str) -> None:
+def check(body: str, patch: str, *, head: str = "HEAD") -> None:
     collector_changes, decisions = diff_evidence(patch)
     for _, location, code in decisions:
         print(f"{location}: {code}")
@@ -132,26 +159,39 @@ def check(body: str, patch: str) -> None:
     if len(boundaries) != 1:
         raise ValueError("Add one ## Language boundary section from the PR template.")
     section = boundaries[0]
-    answers = re.sub(r"^- Tool:.*$", "", section, flags=re.MULTILINE)
-    fields = re.split(r"^- (Q[12]): *", answers, flags=re.MULTILINE)
-    if sorted(fields[1::2]) != ["Q1", "Q2"]:
-        raise ValueError("Use one Q1 and one Q2 line from the PR template.")
+    answers = re.sub(r"^- (?:Tool|Replay):.*$", "", section, flags=re.MULTILINE)
+    fields = re.split(r"^- (Q[1-4]): *", answers, flags=re.MULTILINE)
+    if sorted(fields[1::2]) != ["Q1", "Q2", "Q3", "Q4"]:
+        raise ValueError("Use one Q1, Q2, Q3 and Q4 line from the PR template.")
     entries = dict(zip(fields[1::2], fields[2::2], strict=True))
-    for question in ("Q1", "Q2"):
+    for question in entries:
         answer = re.match(r"(yes|no) *\| *([^\r\n]*)", entries[question], re.IGNORECASE)
         if not answer:
             raise ValueError(f"{question} needs a yes/no answer in the PR template format.")
-        if answer[1].lower() == "yes":
-            raise ValueError(f"{question} is yes. Correct the language boundary before merging.")
-        evidence = answer[2].strip().lower()
-        if not evidence or evidence.startswith("<") or evidence in {"n/a", "none", "tbd", "-"}:
+        expected = "yes" if question == "Q4" else "no"
+        if answer[1].lower() != expected:
+            raise ValueError(
+                f"{question} is {answer[1].lower()}. Correct the boundary before merging."
+            )
+        reason = answer[2].strip()
+        if not evidence(reason):
             raise ValueError(f"{question} needs evidence on the answer line.")
-        if question == "Q1" and collector_changes and evidence == "no collector source changed.":
+        if (
+            question == "Q1"
+            and collector_changes
+            and reason.lower() == "no collector source changed."
+        ):
             raise ValueError("Q1 needs evidence for the collector source changes listed above.")
     require_tool_evidence(section, collector_changes)
     missing = sorted({where for _, where, _ in decisions if f"`{where}`" not in entries["Q2"]})
     if missing:
         raise ValueError(f"Name these lines in Q2 with evidence: {', '.join(missing)}")
+
+    if collector_changes:
+        replay = re.findall(r"^- Replay: (.+)$", section, re.MULTILINE)
+        if len(replay) != 1 or not replay[0].startswith(f"{head} | "):
+            raise ValueError("Replay needs the current PR head and counter-example result.")
+        check_probe(replay[0].split(" | ", 1)[1])
 
 
 def source_diff(base: str, head: str) -> str:
@@ -182,7 +222,7 @@ def main() -> None:
         head = os.environ["PR_HEAD"]
         if pr["head"]["sha"] != head:
             raise ValueError("The pull request head changed. Run the gate on the current head.")
-        check(pr["body"] or "", source_diff("HEAD^1", "HEAD"))
+        check(pr["body"] or "", source_diff("HEAD^1", "HEAD"), head=head)
     except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
         raise SystemExit(f"Language boundary: {error}") from None
 

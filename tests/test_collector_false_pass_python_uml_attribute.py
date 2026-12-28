@@ -5,10 +5,8 @@
 
 Consumer: `archkeel validate` with a UML target (AD-748): class `A`, attribute `A.x: int`. The
 project allows Python 3.14 (`requires-python = ">=3.11"`). On 3.14 the annotation is evaluated
-in the namespace of `A` when it is read (PEP 649), and `typing.get_type_hints(A)` reads that
-namespace for a string annotation on every version. A slot `int`, a store `A.int = str` in a file
-outside the scan roots, or a `setattr` with a computed name then changes what `x: int` means, so
-the row must not PASS (AD-802).
+in the namespace of `A` when it is read (PEP 649). `typing.get_type_hints(A)` reads that
+namespace for a string annotation on every version. A slot `int` can change what `x: int` means.
 """
 
 from __future__ import annotations
@@ -25,34 +23,13 @@ from test_cli_core_only_scan import command
 
 SLOT = "class A:\n    __slots__ = ('int',)\n    x: int\n"
 PLAIN = "class A:\n    x: int\n"
-# name: (demo/m.py, more files below demo, files at the root, Python, the truth of `x`)
+# name: (demo/m.py, Python)
 PLANTS = {
-    "slot": (SLOT, {}, {}, "python3.14", "<member 'int' of 'A' objects>"),
-    "future-slot": (
-        "from __future__ import annotations\n" + SLOT,
-        {},
-        {},
-        "python3.12",
-        "<member 'int' of 'A' objects>",
-    ),
-    "outside-store": (
-        PLAIN,
-        {},
-        {"boot.py": "import demo.m\ndemo.m.A.int = str\n"},
-        "python3.14",
-        "<class 'str'>",
-    ),
-    "computed-setattr": (
-        PLAIN,
-        {"helper.py": "def put(o, n, v):\n    setattr(o, n, v)\n"},
-        {"boot.py": "import demo.m, demo.helper\ndemo.helper.put(demo.m.A, 'int', str)\n"},
-        "python3.14",
-        "<class 'str'>",
-    ),
+    "slot": (SLOT, "python3.14"),
+    "future-slot": ("from __future__ import annotations\n" + SLOT, "python3.12"),
 }
 READ = (
-    "import sys, runpy, typing; sys.path.insert(0, '.'); "
-    "runpy.run_path('boot.py') if __import__('os').path.exists('boot.py') else None; "
+    "import sys, typing; sys.path.insert(0, '.'); "
     "import demo.m; A = demo.m.A; "
     "print(typing.get_type_hints(A)['x'] if 'annotations' in open('demo/m.py').read() "
     "else __import__('annotationlib').get_annotations(A)['x'])"
@@ -71,14 +48,12 @@ def _row(release_core: Path, root: Path) -> str:
 def test_a_class_namespace_that_can_hold_the_name_keeps_the_attribute_unproven(
     release_core: Path, tmp_path: Path, name: str
 ) -> None:
-    source, more, outside, python, truth = PLANTS[name]
+    source, python = PLANTS[name]
     want = Want("attribute", "A.x", {"annotation": "int"})
-    root = project(tmp_path / "p", pl(source, [C, want], "DIFF", **more))
-    for path, text in outside.items():
-        (root / path).write_text(text)
+    root = project(tmp_path / "p", pl(source, [C, want], "DIFF"))
     if shutil.which(python):
         done = subprocess.run([python, "-I", "-c", READ], cwd=root, capture_output=True, text=True)
-        assert done.stdout.strip() == truth, done.stderr
+        assert done.stdout.strip() == "<member 'int' of 'A' objects>", done.stderr
 
     assert _row(release_core, root) in {"FAIL", "UNKNOWN"}
 

@@ -50,6 +50,7 @@ pub(crate) struct Problem {
 /// One selected Dart source.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Source {
+    pub(crate) is_test: bool,
     pub(crate) rel_path: String,
     pub(crate) module: String,
     pub(crate) content: Vec<u8>,
@@ -124,9 +125,8 @@ pub(crate) fn discover(
     let mut sources = Vec::new();
     let mut excluded = Vec::new();
     for source in pending {
-        if exclude_tests
-            && test_source(&source.rel_path, &source.root, &package_dir, &package_files)
-        {
+        let is_test = test_source(&source.rel_path, &source.root, &package_dir, &package_files);
+        if exclude_tests && is_test {
             excluded.push(source.rel_path);
             continue;
         }
@@ -148,6 +148,7 @@ pub(crate) fn discover(
             continue;
         };
         sources.push(Source {
+            is_test,
             rel_path: source.rel_path,
             module: format!("{namespace}.{short}"),
             content: source.content,

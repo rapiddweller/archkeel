@@ -38,6 +38,7 @@ pub(crate) struct Collected {
 #[derive(Default)]
 struct Inventory {
     code: BTreeSet<String>,
+    tests: BTreeSet<String>,
     pages: Vec<String>,
     excluded: BTreeSet<String>,
 }
@@ -82,16 +83,18 @@ impl Inventory {
         } else if source_suffix(suffix)
             || matches!(suffix, "vue" | "svelte" | "astro" | "mdx" | "es6")
         {
-            if request.excludes_test_sources()
-                && (test_sources::is_test_source(&path)
-                    || source_tree
-                        .real(&path)
-                        .is_some_and(|p| test_sources::is_test_source(&p)))
-            {
+            let test = test_sources::is_test_source(&path)
+                || source_tree
+                    .real(&path)
+                    .is_some_and(|p| test_sources::is_test_source(&p));
+            if test && request.excludes_test_sources() {
                 self.excluded.insert(path);
-            } else {
-                self.code.insert(path);
+                return;
             }
+            if test {
+                self.tests.insert(path.clone());
+            }
+            self.code.insert(path);
         }
     }
 
@@ -276,7 +279,7 @@ pub(crate) fn gather(
         let lines = sources
             .get(path)
             .ok_or_else(|| format!("missing compiler input: {path}"))?;
-        paths.code.remove(path);
+        let listed = paths.code.remove(path);
         source_tree.select(path);
         let module =
             module_identity(namespace, path).map_err(|_| format!("invalid module path: {path}"))?;
@@ -286,6 +289,7 @@ pub(crate) fn gather(
         files.push(FileFact::of(
             (path, &module),
             lines.iter().all(|l| l.trim().is_empty()),
+            listed.then(|| paths.tests.contains(path)),
             row.id.as_str().to_owned(),
             archkeel_facts::envelope::Publication::ImportsOnly,
         ));

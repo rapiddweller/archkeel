@@ -2,39 +2,21 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The attribute names that code stores on any value, for the lazy annotations of Python 3.14
-//! (#1523, AD-802).
-//!
-//! On Python 3.14 a method annotation is evaluated when it is read, in the namespace of its class
-//! (PEP 649). The namespace can get a name after the class statement: `Box.object = Hidden`,
-//! `setattr(Box, "object", v)`, `type.__setattr__(Box, "object", v)`. A store does not say whether
-//! its value is a class, so each attribute store counts. A store with a computed name, and a use
-//! of `setattr` or `__setattr__` as a value, can write any name.
+//! The writes in one module that can prevent proof of its own state (AD-3647).
 
 use std::collections::HashSet;
 
 use super::attribute_writer::writer;
-use super::binders::Binders;
 use super::namespace::{namespace, read_of_namespace};
-use crate::module::Module;
-#[path = "class_write_aliases.rs"]
-mod aliases;
-#[path = "library_integrity.rs"]
-mod library_integrity;
 
 use ruff_python_ast::name::Name;
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{CmpOp, Expr, ExprCall, ExprContext, Identifier, ModModule, Stmt};
-use ruff_text_size::Ranged;
 
 /// The attribute names that the files store, or every name.
 #[derive(Default)]
 pub(crate) struct ClassWrites {
     names: HashSet<String>,
-    receivers: aliases::Receivers,
-    library_complete: bool,
-    pub(super) writer_aliases: aliases::Aliases,
-    runner_aliases: aliases::Aliases,
     any: bool,
     /// An exposed namespace or a store through a computed key (AD-1640).
     mapping: bool,
@@ -46,46 +28,13 @@ pub(crate) struct ClassWrites {
 const RUNNERS: [&str; 3] = ["exec", "eval", "compile"];
 
 impl ClassWrites {
-    pub(super) fn written_owner(&self, name: &str) -> bool {
-        !self.opens_namespace() && !self.can_write(name) && !self.receivers.direct.contains(name)
-    }
-
-    pub(super) fn stable_owner(&self, name: &str) -> bool {
-        !self.opens_namespace() && !self.mutates(name)
-    }
-
-    /// An escaped class can acquire members without a visible attribute store.
-    pub(super) fn closed_inventory(&self, name: &str) -> bool {
-        self.names.is_empty() && self.stable_owner(name)
-    }
-
-    pub(super) fn mutates(&self, name: &str) -> bool {
-        self.can_replace_binding(name) || self.receivers.contains(name)
-    }
-
     /// Add the stores of one file.
     pub(super) fn add(&mut self, tree: &ModModule) {
-        self.add_module(tree, None);
-    }
-
-    fn add_module(&mut self, tree: &ModModule, module: Option<(&Module, &Binders)>) {
-        let mut walk = Walk {
+        Walk {
             writes: self,
-            module,
-            function: None,
-            in_annotation: false,
             postponed: future_annotations(tree),
-            application: None,
-        };
-        for stmt in &tree.body {
-            walk.application = module.and_then(|(module, _)| {
-                let node = stmt.as_ann_assign_stmt()?;
-                let target = node.target.as_name_expr()?;
-                let value = node.value.as_deref()?.as_subscript_expr()?;
-                Some((value.range(), format!("{}.{}", module.name, target.id)))
-            });
-            walk.visit_stmt(stmt);
         }
+        .visit_body(&tree.body);
         // `from sys import modules` gives `sys.modules` a name that the walk does not follow.
         self.mapping |= imports_from(tree, "sys", "modules");
     }
@@ -94,10 +43,6 @@ impl ClassWrites {
     /// name of the module, a class among them, can get another value.
     pub(crate) fn opens_namespace(&self) -> bool {
         self.any || self.mapping || self.runner
-    }
-
-    pub(super) fn can_replace_binding(&self, name: &str) -> bool {
-        self.mapping || self.can_write(name)
     }
 
     /// True when a class namespace can get `name` after the class statement.
@@ -122,64 +67,17 @@ fn imports_from(tree: &ModModule, module: &str, name: &str) -> bool {
 
 struct Walk<'w> {
     writes: &'w mut ClassWrites,
-    module: Option<(&'w Module, &'w Binders)>,
-    function: Option<Name>,
-    in_annotation: bool,
     postponed: bool,
-    application: Option<(ruff_text_size::TextRange, String)>,
 }
 
 impl<'a> Visitor<'a> for Walk<'_> {
     fn visit_annotation(&mut self, expr: &'a Expr) {
         if !self.postponed {
-            let outer = std::mem::replace(&mut self.in_annotation, true);
             self.visit_expr(expr);
-            self.in_annotation = outer;
         }
-    }
-
-    fn visit_parameters(&mut self, parameters: &'a ruff_python_ast::Parameters) {
-        if self.module.is_some() {
-            for default in parameters.iter().filter_map(|p| p.default()) {
-                self.writes.receivers.escaped.visit_expr(default);
-            }
-        }
-        visitor::walk_parameters(self, parameters);
-    }
-
-    fn visit_stmt(&mut self, stmt: &'a Stmt) {
-        if let Some((_, binders)) = self.module {
-            self.writes
-                .receivers
-                .aliases(stmt, binders, self.function.as_deref());
-            if let Stmt::FunctionDef(node) = stmt {
-                let outer = self.function.replace(node.name.id.clone());
-                visitor::walk_stmt(self, stmt);
-                self.function = outer;
-                return;
-            }
-        }
-        visitor::walk_stmt(self, stmt);
-    }
-
-    fn visit_comprehension(&mut self, node: &'a ruff_python_ast::Comprehension) {
-        if self.module.is_some() {
-            self.writes.receivers.assignment(&node.target, &node.iter);
-        }
-        visitor::walk_comprehension(self, node);
     }
 
     fn visit_expr(&mut self, expr: &'a Expr) {
-        if let Some((_, binders)) = self.module {
-            let application = self
-                .application
-                .as_ref()
-                .filter(|(range, _)| range.contains_range(expr.range()))
-                .map(|(_, name)| name.as_str());
-            self.writes
-                .receivers
-                .expression(expr, binders, self.in_annotation, application);
-        }
         if self.namespace_form(expr) {
             return;
         }
@@ -196,27 +94,18 @@ impl<'a> Visitor<'a> for Walk<'_> {
             }
             // Any other use of a namespace can change it, and so can code run from a text.
             _ if namespace(expr) => self.writes.mapping = true,
-            Expr::Name(n)
-                if RUNNERS.contains(&n.id.as_str())
-                    || self.alias(expr, &self.writes.runner_aliases) =>
-            {
-                self.writes.runner = true
-            }
-            Expr::Attribute(a) if RUNNERS.contains(&a.attr.as_str()) => {
-                self.writes.receivers.runner_owner(&a.value);
-            }
+            Expr::Name(n) if RUNNERS.contains(&n.id.as_str()) => self.writes.runner = true,
             Expr::Attribute(node) if node.ctx != ExprContext::Load => {
-                self.store(&node.value, node.attr.as_str());
                 self.writes.names.insert(node.attr.to_string());
             }
-            Expr::Call(node) if self.writer(&node.func) => {
+            Expr::Call(node) if writer(&node.func) => {
                 self.call(node);
                 // The callee is read here; its arguments can hold more stores.
                 self.visit_arguments(&node.arguments);
                 return;
             }
             // A writer used as a value can be called with any name.
-            _ if self.writer(expr) => self.writes.any = true,
+            _ if writer(expr) => self.writes.any = true,
             _ => {}
         }
         visitor::walk_expr(self, expr);
@@ -224,22 +113,6 @@ impl<'a> Visitor<'a> for Walk<'_> {
 }
 
 impl Walk<'_> {
-    fn store(&mut self, receiver: &Expr, name: &str) {
-        self.writes.receivers.escaped.visit_expr(receiver);
-        if !name.starts_with("__") || !name.ends_with("__") {
-            return;
-        }
-        // A sole plain local class cannot be an imported metaclass or factory.
-        let local = self.module.is_some_and(|(module, binders)| {
-            let Expr::Name(n) = receiver else { return false };
-            binders.count(&n.id) == Some(1) && module.tree.body.iter().any(|stmt| {
-                matches!(stmt, Stmt::ClassDef(c) if c.name.id==n.id && c.end()<=receiver.start()
-                    && c.decorator_list.is_empty() && c.arguments.is_none() && c.type_params.is_none())
-            })
-        });
-        self.writes.library_complete &= local;
-    }
-
     /// The forms that read a namespace or store a name through it, with their own rules (AD-1640).
     /// True when the form is handled and its parts are walked.
     fn namespace_form(&mut self, expr: &Expr) -> bool {
@@ -253,7 +126,6 @@ impl Walk<'_> {
                     }
                     _ => self.writes.mapping = true,
                 }
-                self.writes.receivers.escaped.visit_expr(&node.value);
                 self.read(&node.value);
                 self.visit_expr(&node.slice);
             }
@@ -331,22 +203,8 @@ impl Walk<'_> {
         }
     }
 
-    fn writer(&self, expr: &Expr) -> bool {
-        writer(expr) || self.alias(expr, &self.writes.writer_aliases)
-    }
-
-    fn alias(&self, expr: &Expr, aliases: &aliases::Aliases) -> bool {
-        let names = self
-            .module
-            .and_then(|(module, _)| aliases.get(&module.name));
-        matches!(expr, Expr::Name(n) if names.is_some_and(|set| set.contains(n.id.as_str())))
-    }
-
     /// A call of a writer: the literal name in its first two arguments, or any name.
     fn call(&mut self, node: &ExprCall) {
-        if let Expr::Attribute(attr) = &*node.func {
-            self.writes.receivers.escaped.visit_expr(&attr.value);
-        }
         let literal = node
             .arguments
             .args
@@ -358,9 +216,6 @@ impl Walk<'_> {
             });
         match literal {
             Some(name) => {
-                if let Some(first) = node.arguments.args.first() {
-                    self.store(first, &name);
-                }
                 self.writes.names.insert(name);
             }
             None => self.writes.any = true,

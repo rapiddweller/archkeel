@@ -258,6 +258,8 @@ def measured_draft(snapshot: Path, root: Path) -> Draft:
     """Plan one component for each folder that divides the modules that the verdict reads."""
     with open_snapshot(snapshot) as db:
         measured = read_measured_modules(db)
+    if measured and all(module.is_test is None for module in measured):
+        raise NothingToDraft("the snapshot lacks file scope; scan again before drafting")
     modules = verdict_modules(measured)
     if not modules:
         raise NothingToDraft(

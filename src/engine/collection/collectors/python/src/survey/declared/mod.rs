@@ -21,7 +21,7 @@ use ruff_text_size::Ranged;
 
 use super::binders::Binders;
 use super::bound::Bound;
-use super::class_writes::{future_annotations, ClassWrites};
+use super::class_writes::future_annotations;
 use crate::declare::definition_id;
 use crate::module::definition::Def;
 use crate::module::{EvidenceMap, Module};
@@ -59,7 +59,7 @@ pub(crate) fn records<'m>(
     module: &'m Module,
     binders: &Binders,
     bound: &Bound,
-    writes: Option<(&'m ClassWrites, bool)>,
+    lazy_314: bool,
     (evidence, project, pytest): (&mut EvidenceMap, &Project, Option<&pytest::Imports<'_>>),
     names: &shape_names::Names<'_>,
 ) -> Found<'m> {
@@ -67,15 +67,13 @@ pub(crate) fn records<'m>(
     // A project that permits 3.14 can still evaluate annotations eagerly on earlier versions.
     let postponed = future_annotations(&module.tree);
     let mut writer = Writer {
-        shaper: shapes::Shaper::of(names, writes, &project.standard_modules, module),
+        shaper: shapes::Shaper::of(names, lazy_314, &project.standard_modules, module),
         scan: Reader {
             module,
             evidence_map: &mut scratch,
             shadowed: Reader::shadowed(binders),
-            writes: writes.and_then(|(stores, lazy_314)| (lazy_314 || postponed).then_some(stores)),
         },
         postponed,
-        stores: writes.map(|(stores, _)| stores),
         binders,
         bound,
         project,
@@ -112,7 +110,6 @@ struct Writer<'m, 'b> {
     shaper: shapes::Shaper<'b>,
     scan: Reader<'m, 'b>,
     postponed: bool,
-    stores: Option<&'m ClassWrites>,
     binders: &'b Binders,
     bound: &'b Bound,
     project: &'b Project,
@@ -241,7 +238,7 @@ impl<'m> Writer<'m, '_> {
         let header = self.header(node.name.as_str(), holder, None);
         let hidden = shape_names::Hidden {
             names: scope::type_names(node),
-            lazy: None,
+            lazy_slots: None,
         };
         let fact = self
             .scan
@@ -299,22 +296,16 @@ impl<'m> Writer<'m, '_> {
         )?;
         let test_class =
             self.tests.is_some() && owner.is_none() && pytest::test_class(node, &bound);
-        let stable_owner = self.stores.is_some_and(|stores| {
-            stores.stable_owner(node.name.as_str())
-                && ((node.decorator_list.is_empty()
-                    && node.bases().is_empty()
-                    && node.keywords().is_empty()
-                    && node.type_params.is_none())
-                    || self.project.plain_class(&qualname, stores))
-        });
+        let plain_owner = (node.decorator_list.is_empty()
+            && node.bases().is_empty()
+            && node.keywords().is_empty()
+            && node.type_params.is_none())
+            || self.project.plain_class(&qualname);
         if let Some(code) = &mut self.code {
             code.method_headers(&mut self.scan, (&qualname, &id), node);
         }
-        let methods = self.methods(node, &bound, (&qualname, &id), test_class, stable_owner);
-        let closed = (stable_owner || self.project.enum_owners.contains(&qualname))
-            && self
-                .stores
-                .is_some_and(|stores| stores.closed_inventory(name))
+        let methods = self.methods(node, &bound, (&qualname, &id), test_class, plain_owner);
+        let closed = (plain_owner || self.project.enum_owners.contains(&qualname))
             && members::closed(node, &attributes, methods.len(), self.postponed);
         let parent = owner.map(|frame| (frame.qualname.as_str(), frame.id.as_str()));
         let header = self.header(name, holder, parent);
@@ -327,7 +318,7 @@ impl<'m> Writer<'m, '_> {
         if !kind_known {
             data.class_kind = None;
         }
-        data.source_member_owner_static = Some(stable_owner);
+        data.source_member_owner_static = Some(plain_owner);
         data.enum_members = attributes.literals;
         data.member_inventories = vec![
             inventory(
@@ -416,7 +407,7 @@ impl<'m> Writer<'m, '_> {
         bound: &Bound,
         (qualname, id): (&str, &str),
         test_class: bool,
-        stable_owner: bool,
+        plain_owner: bool,
     ) -> Vec<Record<SymbolFact>> {
         let mut found = Vec::new();
         let slots = members::slots(&node.body);
@@ -459,12 +450,7 @@ impl<'m> Writer<'m, '_> {
             );
             // Keep the written method and its call sites even when the binding can change.
             if let SymbolFact::Method(data) = &mut fact {
-                data.source_member_binding_static = Some(
-                    stable_owner
-                        && !self
-                            .stores
-                            .is_some_and(|stores| stores.can_replace_binding(name)),
-                );
+                data.source_member_binding_static = Some(plain_owner);
             }
             let record = self
                 .scan

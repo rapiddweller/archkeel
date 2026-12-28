@@ -5,6 +5,7 @@
 
 import asyncio
 import json
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -18,6 +19,8 @@ from archkeel.exchange.core_contract import APPLIED, REFUSED, Cause, EditResult
 from archkeel.exchange.core_json import CoreError
 from archkeel.explorer.draft import write as draft_write
 from archkeel.explorer.draft.plan import Draft, component_folders
+from archkeel.explorer.draft.scope import verdict_modules
+from archkeel.explorer.records.filters import hide_test_paths
 from archkeel.explorer.records.rows import read_measured_modules
 from archkeel.explorer.snapshot.store import open_snapshot
 
@@ -273,9 +276,9 @@ UNREAD = "the scan does not read these files"
 #: The files, the drafted folders and the folders that the plan leaves out: files and reason.
 LEFT_OUT = {
     "python beside typescript": (
-        PYTHON | WEB | {"scripts/run.py": "", "tests/test_a.py": ""},
+        PYTHON | WEB | {"scripts/run.py": "", "tests/test_a.py": "", "x/a/test_a.py": ""},
         {"x/a", "x/b"},
-        {("scripts", 1, UNREAD), ("tests", 1, TEST), ("web", 1, OWN)},
+        {("scripts", 1, UNREAD), ("tests", 1, UNREAD), ("x/a", 1, TEST), ("web", 1, OWN)},
     ),
     "rust targets": (
         PROJECTS["rust"][0]
@@ -309,6 +312,9 @@ def test_the_plan_holds_what_the_verdict_reads_and_names_the_rest(
             await wait_for_snapshot(client, root)
             plan = await _call(client, "contract_draft")
             assert {item["directory"] for item in plan["components"]} == folders, plan
+            if case == "python beside typescript":
+                observed = _read_files(tmp_path, plan["snapshot"])
+                assert "x/a/test_a.py" in observed and "tests/test_a.py" not in observed
             stated = {(i["directory"], i["files"], i["reason"]) for i in plan["left_out"]}
             assert stated == left_out, plan
             done = await _call(client, "contract_draft", confirm_snapshot=plan["snapshot"])
@@ -409,3 +415,24 @@ def test_init_does_not_claim_that_a_manifest_draft_left_nothing_out(
     capsys.readouterr()
     assert core_only.run(["init", "--root", str(root), "--out", str(tmp_path / "text")]) == 0
     assert "Not checked: folders that the verdict does not read" in capsys.readouterr().out
+
+
+def test_file_scope_comes_from_the_collector_even_when_the_path_suggests_otherwise() -> None:
+    with sqlite3.connect(":memory:") as db:
+        db.executescript(
+            """
+            CREATE TABLE element(id, parent, kind, name, path, language, part, is_test);
+            CREATE TABLE relation(source, target);
+            INSERT INTO element VALUES
+              ('a', NULL, 'module', 'keep', 'src/main/java/__tests__/A.java', 'java', '.', 0),
+              ('b', NULL, 'module', 'omit', 'extra/main.rs', 'rust', '.', 1),
+              ('c', 'b', 'function', 'child', NULL, 'rust', '.', NULL),
+              ('d', NULL, 'module', 'unknown', 'src/lib.rs', 'rust', '.', NULL);
+            INSERT INTO relation VALUES ('a', 'c');
+            """
+        )
+        modules = read_measured_modules(db)
+        assert [m.name for m in verdict_modules(modules)] == ["keep"]
+        assert hide_test_paths(db) == 1
+        assert set(db.execute("SELECT name FROM element")) == {("keep",), ("unknown",)}
+        assert not db.execute("SELECT * FROM relation").fetchall()

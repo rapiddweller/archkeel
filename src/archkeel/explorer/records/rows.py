@@ -8,13 +8,11 @@ import sqlite3
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from enum import Enum, StrEnum
-from pathlib import PurePosixPath
 from typing import NotRequired, TypedDict
 
 from ...exchange.store_schema import RelationKind
 from .filters import text_arg
 from .locations import Row
-from .source_paths import is_test_source
 
 OPEN_MODULE = "open_module"
 _RESOLVED = "resolved"
@@ -354,15 +352,13 @@ class MeasuredModule:
     language: str
     #: The project of a Discovery scan with several projects, or `None` for the only one.
     part: str | None
-    is_test: bool
+    is_test: bool | None
 
 
 def read_measured_modules(db: sqlite3.Connection) -> list[MeasuredModule]:
     """List the modules that the scan read from a file."""
     return [
-        MeasuredModule(
-            name, path, language or "", part, bool(is_test) or is_test_source(PurePosixPath(path))
-        )
+        MeasuredModule(name, path, language or "", part, None if is_test is None else bool(is_test))
         for name, path, language, part, is_test in db.execute(
             "SELECT name,path,language,part,is_test FROM element "
             "WHERE kind='module' AND path IS NOT NULL ORDER BY path"

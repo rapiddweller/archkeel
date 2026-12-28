@@ -214,7 +214,7 @@ fn a_code_object_is_a_door_and_a_scalar_field_of_it_is_not() {
 /// The `detail` of each site of the source.
 fn clear_details(source: &str) -> Vec<String> {
     let tree = crate::test_tree(source, 14).expect("valid probe");
-    let binders = vec![Binders::of(&tree)];
+    let binders = vec![Binders::of(tree.syntax())];
     let name = ("app/x.py".to_owned(), "app.x".to_owned());
     let module = Module::new(name.0, name.1, source.to_owned(), tree);
     let (_, found) = split(&[module], &binders);

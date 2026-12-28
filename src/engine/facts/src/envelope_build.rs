@@ -34,6 +34,7 @@ impl FileFact {
     pub fn of(
         (rel_path, module): (&str, &str),
         blank: bool,
+        is_test: Option<bool>,
         evidence_id: String,
         publication: super::Publication,
     ) -> Self {
@@ -49,6 +50,7 @@ impl FileFact {
             stable_bindings: Vec::new(),
             unrecorded_functions: Vec::new(),
             blank,
+            is_test,
             physical_lines: None,
             class_inventory_empty: None,
             class_inventory_site: None,

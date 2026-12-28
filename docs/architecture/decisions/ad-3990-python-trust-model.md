@@ -38,3 +38,9 @@ withhold the proof as before.
 For project objects, apply the integrity assumption only within the scope
 of an approved group or premise (#2718). Otherwise, the project rules
 still require their usual evidence. The profile grants no project approval.
+
+**Amendment, December 2026 (P4 Part A, owner decision).** The collector does not check the
+runtime integrity of classes or libraries. It keeps the written declarations and root shadow
+evidence. When a written reference with `Use::Write` targets a method, the collector records
+that the method binding can change. Eval uses this evidence to withhold signature conformity.
+`exec`, runtime aliases and computed writes do not establish this evidence.
