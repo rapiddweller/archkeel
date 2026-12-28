@@ -379,3 +379,39 @@ def test_a_static_of_a_module_that_a_macro_reexports_is_no_pass(
     }
     found = _direct_rules(tmp_path, core_binary, files, "cli>http")
     assert found["cli>http"].split()[0] != "PASS"
+
+
+@pytest.mark.parametrize(
+    ("expression", "expected"),
+    [
+        ("Port::connect()", "UNKNOWN"),
+        ("Port::<u8>::connect()", "UNKNOWN"),
+        ("Port::<fn() -> u8>::connect()", "UNKNOWN"),
+        ("<Port<u8>>::connect()", "UNKNOWN"),
+        ("Port::<Vec<u8>>::connect()", "UNKNOWN"),
+        ("Port::<u8>::other()", "PASS"),
+        ("Vec::<u8>::new()", "PASS"),
+    ],
+)
+def test_macro_call_keeps_the_open_name_across_a_generic_holder(
+    tmp_path: Path, core_binary: Path, expression: str, expected: str
+) -> None:
+    # salsa 0.28.7, src/interned.rs:345. The impl lives outside the type's module.
+    result = "Vec<u8>" if expression == "Port::connect()" else "_"
+    files = {
+        "crates/app/src/lib.rs": "pub mod a; pub mod b; pub mod model;\n",
+        "crates/app/src/a.rs": (
+            f"use crate::model::Port;\npub fn run() {{ let _: {result} = vec![{expression}]; }}\n"
+        ),
+        "crates/app/src/model.rs": (
+            "pub struct Port<T = u8>(pub T);\nimpl<T> Port<T> { pub fn other() -> u8 { 0 } }\n"
+        ),
+        "crates/app/src/b.rs": (
+            "use crate::model::Port;\n"
+            "impl<T> Port<T> { pub fn connect() -> T { panic!() } }\n"
+            "pub fn new() {}\n"
+        ),
+    }
+    parts = tuple(component(name, f"app.{name}") for name in ("a", "b", "model"))
+    root = repository(tmp_path, core_binary, files, parts, RULES)
+    assert statuses(validate(root, allow_build=False))["NO-USE"] == expected
