@@ -663,16 +663,31 @@ def test_ignored_typescript_package_mapping_cannot_change_stored_vs_fresh(
     root, warm, cold = (tmp_path / name for name in ("repo", "warm", "cold"))
     root.mkdir()
     manifest = "src/domain/package.json"
-    user = {"src/domain/user.ts": "import { send } from '#send';\nexport const v = send();\n"}
+    user = {
+        "src/domain/user.ts": "import { send } from '#send';\nexport const v = send();\n",
+        "src/domain/sub/send.ts": "export function send() { return 1; }\n",
+    }
     seed_ts(root, manifest, user)
     before = scan(release_core, root, warm)
     assert verdict(before, RULE) == "UNKNOWN"
-    (root / manifest).write_text('{"name": "sub", "imports": {"#send": "../http/send.ts"}}\n')
+    (root / manifest).write_text('{"name": "sub", "imports": {"#send": "./sub/send.ts"}}\n')
     after, fresh = scan(release_core, root, warm), scan(release_core, root, cold)
     assert (after.verdicts, after.gaps) == (fresh.verdicts, fresh.gaps)
     assert verdict(fresh, RULE) == "UNKNOWN"
-    git(root, "add", "-f", manifest)
-    tracked = scan(release_core, root, tmp_path / "tracked")
+    # A tracked root package.json mapping into http triggers FAIL (valid subpath import syntax).
+    tracked_root = tmp_path / "tracked"
+    tracked_root.mkdir()
+    seed_ts(
+        tracked_root,
+        "",
+        {
+            "src/domain/user.ts": "import { send } from '#send';\nexport const v = send();\n",
+            "package.json": json.dumps(
+                {"name": "shop", "type": "module", "imports": {"#send": "./src/http/send.ts"}}
+            ),
+        },
+    )
+    tracked = scan(release_core, tracked_root, tmp_path / "tracked-cache")
     assert verdict(tracked, RULE) == "FAIL"
 
 
@@ -686,6 +701,7 @@ def test_typescript_node_modules_stays_readable_matching_known_limit(
         "node_modules/pkg/package.json": json.dumps(
             {"name": "pkg", "main": "index.js", "types": "index.d.ts"}
         ),
+        "node_modules/pkg/index.js": "export function helper() { return 1; }\n",
         "node_modules/pkg/index.d.ts": "export declare function helper(): number;\n",
     }
     seed_ts(root, "node_modules/", files)

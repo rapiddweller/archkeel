@@ -103,9 +103,19 @@ pub fn collect_parts<R: SyntaxSettings>(
             if digests.contains_key(path) {
                 return Err(format!("overlapping syntax parts at {path}").into());
             }
-            let bytes = tree
-                .read(path)
-                .ok_or_else(|| format!("cannot read {path}"))?;
+            let Some(bytes) = tree.read(path) else {
+                if tree.unlisted().contains(path) || tree.refused().contains(path) {
+                    let reason = format!(
+                        "Source link target is missing, ignored by Git, or outside the repository: {path}"
+                    );
+                    let fact = GapFact::collection(&reason, &module);
+                    inventory
+                        .gaps
+                        .push(archkeel_facts::Record::unknown_gap(&reason, None, &module, fact).1);
+                    continue;
+                }
+                return Err(format!("cannot read {path}").into());
+            };
             let text = std::str::from_utf8(&bytes)
                 .map_err(|_| CollectorFailure::Project(format!("invalid UTF-8 in {path}")))?;
             inventory.add(path, &module, text, parse(text)?, test, &mut names)?;
