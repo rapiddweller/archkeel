@@ -12,7 +12,7 @@ fn observe<T>(file: &str, code: &str, inspect: impl FnOnce(&Project<'_>, P<Sourc
     let config =
         json!({"files":[file],"compilerOptions":{"allowJs":true,"noEmit":true}}).to_string();
     let tree = Tree::new(&[("tsconfig.json", &config), (file, code)]);
-    let mut request = crate::compiler::Request::new(tree.path());
+    let request = crate::compiler::Request::new(tree.path());
     work::bounded(|| {
         let context = Context::background();
         let (project, _) =
