@@ -12,16 +12,18 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from file_size import sizes
+from file_size import render_selection_comparison, sizes
 from self_check_gate import EXIT_OF, one
 
 from archkeel.delivery.words import plain
 from archkeel.exchange.core_frame import Status
+from archkeel.explorer.query.comparison import compare_selection_sizes
 
 MAX_LINES = 40
 LISTED = 5
@@ -181,7 +183,30 @@ def cycles(frames: dict[str, dict[str, Any]]) -> list[str]:
     return lines
 
 
-def summary(path: Path, status: int, log: str) -> list[str]:
+def read_git_numstat(repo: Path, base_sha: str, head_sha: str) -> str | None:
+    """Read `git diff -M --numstat` at the CLI boundary so `shell-query` stays process-free."""
+    try:
+        done = subprocess.run(
+            ["git", "-C", str(repo), "diff", "-M", "--numstat", f"{base_sha}..{head_sha}"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
+def summary(
+    path: Path,
+    status: int,
+    log: str,
+    *,
+    base_result: Path | None = None,
+    base_sha: str | None = None,
+    head_sha: str | None = None,
+    repo: Path | None = None,
+) -> list[str]:
     try:
         result: dict[str, Any] | None = read(path)
     except (OSError, ValueError):
@@ -204,6 +229,27 @@ def summary(path: Path, status: int, log: str) -> list[str]:
     lines += sizes(
         result.get("file_sizes", {}), result.get("details", {}), result.get("violations", {})
     )
+    if base_result is not None:
+        try:
+            base_doc = read(base_result)
+        except (OSError, ValueError):
+            base_sizes = None
+        else:
+            base_sizes = (base_doc.get("frame") or base_doc).get("file_sizes", {})
+        git_numstat = None
+        git_unavailable = False
+        if repo is not None and base_sha and head_sha:
+            git_numstat = read_git_numstat(repo, base_sha, head_sha)
+            git_unavailable = git_numstat is None
+        comparison = compare_selection_sizes(
+            result.get("file_sizes", {}),
+            base_sizes,
+            head_sha=head_sha,
+            base_sha=base_sha,
+            git_numstat=git_numstat,
+            git_numstat_unavailable=git_unavailable,
+        )
+        lines += render_selection_comparison(dict(comparison))
     lines += hotspots(frames)
     lines += cycles(frames)
     lines.append(footer)
@@ -217,8 +263,24 @@ def main(argv: list[str]) -> int:
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--dir", type=Path, default=Path("test-artifacts"))
     source.add_argument("--result", type=Path)
+    parser.add_argument("--base-result", type=Path)
+    parser.add_argument("--base-sha")
+    parser.add_argument("--head-sha")
+    parser.add_argument("--repo", type=Path)
     given = parser.parse_args(argv)
-    print("\n".join(summary(given.result or given.dir / RESULT, given.status, given.log)))
+    print(
+        "\n".join(
+            summary(
+                given.result or given.dir / RESULT,
+                given.status,
+                given.log,
+                base_result=given.base_result,
+                base_sha=given.base_sha,
+                head_sha=given.head_sha,
+                repo=given.repo,
+            )
+        )
+    )
     return 0
 
 

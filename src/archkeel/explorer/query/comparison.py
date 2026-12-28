@@ -6,9 +6,11 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass
 from heapq import nsmallest
 from pathlib import Path
+from typing import Literal, NotRequired, TypedDict
 
 from ...exchange.core_frame import Status
 from ...exchange.core_schema import frame_variants
@@ -166,3 +168,221 @@ def compare_verification(
     for key, (ids, findings) in groups.items():
         response[key] = _group(ids, findings, budget)
     return response
+
+
+class SelectionDelta(TypedDict):
+    """Comparison of one AD-4557 selection limit between two self-check frames."""
+
+    rule: str
+    status: Literal["ok", "growth", "incompatible", "incomplete"]
+    reason: NotRequired[str]
+    max_lines: NotRequired[int]
+    base_total: NotRequired[int]
+    head_total: NotRequired[int]
+    net_delta: NotRequired[int]
+    headroom: NotRequired[int]
+    gross_added: NotRequired[int]
+    gross_deleted: NotRequired[int]
+    pure_renames: NotRequired[int]
+    top_added: NotRequired[list[tuple[str, int, int]]]
+
+
+class SelectionComparison(TypedDict):
+    """Authoritative comparison of all `unit: selection` limits across two frames."""
+
+    base_sha: str | None
+    head_sha: str | None
+    rules: list[SelectionDelta]
+    growth_warnings: int
+    incomplete: int
+    incompatible: int
+
+
+def _selection_entry_valid(entry: object) -> bool:
+    if not isinstance(entry, dict):
+        return False
+    lines = entry.get("lines")
+    unreadable = entry.get("unreadable")
+    return (
+        isinstance(entry.get("max_lines"), int)
+        and isinstance(lines, dict)
+        and all(isinstance(k, str) and type(v) is int for k, v in lines.items())
+        and isinstance(unreadable, list)
+        and not unreadable
+        and not entry.get("listing_error")
+    )
+
+
+def _selector_signature(rule_def: object) -> object | None:
+    if not isinstance(rule_def, dict):
+        return None
+    return (
+        rule_def.get("unit"),
+        rule_def.get("metric"),
+        rule_def.get("source"),
+    )
+
+
+def _parse_git_numstat(
+    numstat_output: str, selected: set[str]
+) -> tuple[int, int, int, list[tuple[str, int, int]]]:
+    """Summarize gross additions/deletions and pure renames for `selected`."""
+    added_total = 0
+    deleted_total = 0
+    pure_renames = 0
+    per_file: list[tuple[str, int, int]] = []
+    for line in numstat_output.splitlines():
+        parts = line.split("\t", 2)
+        if len(parts) != 3 or not parts[0].isdigit() or not parts[1].isdigit():
+            continue
+        added, deleted, path = int(parts[0]), int(parts[1]), parts[2]
+        if not _numstat_matches(path, selected):
+            continue
+        # Git marks a 100% unchanged rename with 0 added, 0 deleted, and `=>` in the path.
+        if added == 0 and deleted == 0 and "=>" in path:
+            pure_renames += 1
+            continue
+        added_total += added
+        deleted_total += deleted
+        if added > 0:
+            per_file.append((path, added, deleted))
+    per_file.sort(key=lambda item: (-item[1], item[0]))
+    return added_total, deleted_total, pure_renames, per_file[:5]
+
+
+def _numstat_matches(path: str, selected: set[str]) -> bool:
+    if path in selected:
+        return True
+    if "=>" not in path:
+        return False
+    # Handle `dir/{old => new}` and `old => new` rename paths from `git diff -M --numstat`.
+    if "{" in path and "}" in path:
+        prefix, rest = path.split("{", 1)
+        inner, suffix = rest.split("}", 1)
+        old_part, new_part = (part.strip() for part in inner.split("=>", 1))
+        old_path = (prefix + old_part + suffix).replace("//", "/")
+        new_path = (prefix + new_part + suffix).replace("//", "/")
+        return old_path in selected or new_path in selected
+    old_path, new_path = (part.strip() for part in path.split("=>", 1))
+    return old_path in selected or new_path in selected
+
+
+def compare_selection_sizes(
+    head_file_sizes: Mapping[str, object],
+    base_file_sizes: Mapping[str, object] | None,
+    *,
+    head_sha: str | None = None,
+    base_sha: str | None = None,
+    head_selectors: Mapping[str, object] | None = None,
+    base_selectors: Mapping[str, object] | None = None,
+    git_numstat: str | None = None,
+    git_numstat_unavailable: bool = False,
+) -> SelectionComparison:
+    """Compare AD-4557 `unit: selection` limits using published `file_sizes` as the sole owner.
+
+    Missing bases, missing rules, unreadable files, listing errors, or unavailable Git history
+    report `incomplete` rather than zero growth (Q20). Changed selectors report `incompatible`.
+    Pass raw `git diff -M --numstat` text from the caller so `shell-query` never launches a process.
+    """
+    head_sel = {
+        rule: entry
+        for rule, entry in head_file_sizes.items()
+        if isinstance(entry, dict) and entry.get("unit") == "selection"
+    }
+    base_sel = {
+        rule: entry
+        for rule, entry in (base_file_sizes or {}).items()
+        if isinstance(entry, dict) and entry.get("unit") == "selection"
+    }
+    all_rules = sorted(head_sel.keys() | base_sel.keys())
+    results: list[SelectionDelta] = []
+    growth_warnings = 0
+    incomplete = 0
+    incompatible = 0
+    for rule in all_rules:
+        if base_file_sizes is None:
+            results.append({"rule": rule, "status": "incomplete", "reason": "missing base frame"})
+            incomplete += 1
+            continue
+        base_any = base_file_sizes.get(rule)
+        head_any = head_file_sizes.get(rule)
+        base_entry = base_sel.get(rule)
+        head_entry = head_sel.get(rule)
+        if (
+            isinstance(base_any, dict)
+            and isinstance(head_any, dict)
+            and base_any.get("unit") != head_any.get("unit")
+        ):
+            results.append({"rule": rule, "status": "incompatible", "reason": "unit changed"})
+            incompatible += 1
+            continue
+        if base_entry is None or head_entry is None:
+            results.append(
+                {
+                    "rule": rule,
+                    "status": "incomplete",
+                    "reason": "rule absent in base frame"
+                    if base_entry is None
+                    else "rule absent in head frame",
+                }
+            )
+            incomplete += 1
+            continue
+        if not _selection_entry_valid(base_entry) or not _selection_entry_valid(head_entry):
+            results.append(
+                {"rule": rule, "status": "incomplete", "reason": "unreadable or listing error"}
+            )
+            incomplete += 1
+            continue
+        if head_selectors is not None and base_selectors is not None:
+            if _selector_signature(base_selectors.get(rule)) != _selector_signature(
+                head_selectors.get(rule)
+            ):
+                results.append(
+                    {"rule": rule, "status": "incompatible", "reason": "selector changed"}
+                )
+                incompatible += 1
+                continue
+        if base_entry["max_lines"] != head_entry["max_lines"]:
+            results.append({"rule": rule, "status": "incompatible", "reason": "max_lines changed"})
+            incompatible += 1
+            continue
+        base_lines: dict[str, int] = base_entry["lines"]
+        head_lines: dict[str, int] = head_entry["lines"]
+        base_total = sum(base_lines.values())
+        head_total = sum(head_lines.values())
+        net_delta = head_total - base_total
+        max_lines: int = head_entry["max_lines"]
+        row: SelectionDelta = {
+            "rule": rule,
+            "status": "growth" if net_delta > 0 else "ok",
+            "max_lines": max_lines,
+            "base_total": base_total,
+            "head_total": head_total,
+            "net_delta": net_delta,
+            "headroom": max_lines - head_total,
+        }
+        if net_delta > 0:
+            growth_warnings += 1
+        if git_numstat_unavailable:
+            row["status"] = "incomplete"
+            row["reason"] = "git diff unavailable"
+            incomplete += 1
+            if net_delta > 0:
+                growth_warnings -= 1
+        elif git_numstat is not None:
+            selected = base_lines.keys() | head_lines.keys()
+            added, deleted, renames, top_added = _parse_git_numstat(git_numstat, selected)
+            row["gross_added"] = added
+            row["gross_deleted"] = deleted
+            row["pure_renames"] = renames
+            row["top_added"] = top_added
+        results.append(row)
+    return {
+        "base_sha": base_sha,
+        "head_sha": head_sha,
+        "rules": results,
+        "growth_warnings": growth_warnings,
+        "incomplete": incomplete,
+        "incompatible": incompatible,
+    }
