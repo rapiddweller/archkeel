@@ -80,22 +80,22 @@ fn python_file_claims_use_collected_names_and_respect_path_segments() {
     let mut root = node("root");
     root["owns"] = json!([]);
     let mut base = node("base");
-    base["owns"] = json!(["errors/base.py"]);
+    base["owns"] = json!(["errors/base/base.py"]);
     let mut codes = node("codes");
-    codes["owns"] = json!(["errors/codes.py"]);
+    codes["owns"] = json!(["errors/codes/codes.py"]);
     let mut clients = node("clients");
     clients["owns"] = json!(["io/clients", "io/source_scope.py"]);
     let contract = tree(&[
         ("", root),
-        ("contracts/base", base),
-        ("contracts/codes", codes),
-        ("contracts/io", clients),
+        ("errors/base", base),
+        ("errors/codes", codes),
+        ("io", clients),
     ])
     .unwrap();
     let template = &golden().unwrap().facts.files[0];
     let cases = [
-        ("errors/base.py", "ce.errors.base", Some("base")),
-        ("errors/codes.py", "ce.errors.codes", Some("codes")),
+        ("errors/base/base.py", "ce.errors.base", Some("base")),
+        ("errors/codes/codes.py", "ce.errors.codes", Some("codes")),
         ("errors/other.py", "ce.errors.other", None),
         ("io/clients/__init__.py", "ce.io.clients", Some("clients")),
         (

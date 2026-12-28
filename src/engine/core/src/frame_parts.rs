@@ -62,6 +62,7 @@ pub(crate) struct Parts {
 #[derive(Serialize, ::schemars::JsonSchema)]
 pub(super) struct PublishedFileSizes {
     pub(super) max_lines: u64,
+    pub(super) unit: archkeel_contract::Unit,
     #[serde(flatten)]
     pub(super) measured: archkeel_facts::data::file_sizes::FileSizes,
 }
@@ -83,6 +84,7 @@ pub(super) fn published_file_sizes(
                     id.to_owned(),
                     PublishedFileSizes {
                         max_lines: *rule.max(),
+                        unit: *rule.unit(),
                         measured: measured.clone(),
                     },
                 )

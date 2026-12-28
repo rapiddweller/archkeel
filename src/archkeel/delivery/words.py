@@ -378,4 +378,9 @@ def file_limit(row: Mapping[str, object]) -> str:
     if "max" not in row:
         return ""
     metric = str(row["metric"]).replace("_", " ")
-    return f"{row['value']} {metric} · limit {row['max']} ({row['limit_scope']})"
+    reading = f"{row['value']} {metric} · limit {row['max']} ({row['limit_scope']})"
+    largest = row.get("largest_files")
+    if isinstance(largest, list) and largest:
+        files = ", ".join(f"{path} ({lines})" for path, lines in largest)
+        return f"{reading} · largest files: {files}"
+    return reading

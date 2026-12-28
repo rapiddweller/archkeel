@@ -4,6 +4,8 @@
 """AD-4555: `complete_requires` is UNKNOWN when the scan did not check the member reads (#3219)."""
 
 import json
+import shutil
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -211,17 +213,132 @@ RECEIVERS = {
 def test_a_read_from_a_value_without_a_known_type(
     release_core: Path, tmp_path: Path, receiver: str, static: bool
 ) -> None:
-    """#3221: UNKNOWN by default. `static_structure` needs a known target (AD-4112): PASS."""
+    """AD-4112: a restricted class declares the member, so both modes give UNKNOWN."""
     text, expected = RECEIVERS[receiver]
     more = {"src/app/store/vault.py": f"{VAULT}\n\ndef make() -> Vault:\n    return Vault()\n"}
     verdict, reasons = python(release_core, tmp_path, "watch", read=HEAD + text, more=more)
     if static:
         verdict, reasons = in_static_structure(release_core, tmp_path)
     unknown = expected == "UNKNOWN"
-    assert verdict == ("PASS" if static and unknown else expected), reasons
-    assert ("write the type of the value" in reasons) == (unknown and not static), reasons
+    assert verdict == expected, reasons
+    assert ("write the type of the value" in reasons) == unknown, reasons
     shown = command(release_core, tmp_path, "--text").stdout
-    assert ("1 · first at src/app/page/view.py:6:11 · an access without" in shown) == unknown, shown
+    first = "1 · first at src/app/page/view.py:6:11 · the classes of the value"
+    assert (first in shown) == unknown, shown
+
+
+@pytest.mark.parametrize(
+    ("field", "expected", "text"),
+    [
+        ("def __init__(self): self.note = 1", "FAIL", ""),
+        ("note: Other", "FAIL", ""),
+        ("note: int = len('a')", "FAIL", ""),
+    ],
+)
+def test_a_named_member_of_an_opaque_type_never_passes(
+    release_core: Path, tmp_path: Path, field: str, expected: str, text: str
+) -> None:
+    """The contract has an `opaque` type and no grant with `uses` (#3221)."""
+    vault = f"class Other: pass\nclass Vault:\n    {field}\n"
+    read = READ.replace("vault.code", "vault.note")
+    more = {"src/app/store/vault.py": vault}
+    verdict, reasons = python(release_core, tmp_path, "watch", read=read, more=more)
+    assert verdict == expected, reasons
+    assert text in reasons
+
+
+# No line of a class body declares `late`, `base` and `cached` as a plain field or method.
+LATE = """\
+from functools import cached_property
+
+
+class Plain:
+    def __init__(self) -> None:
+        self.free = 1
+
+
+class Base:
+    def __init__(self) -> None:
+        self.base = 1
+
+
+class Vault(Base):
+    def __init__(self) -> None:
+        super().__init__()
+        self.late = 1
+
+    @cached_property
+    def cached(self) -> int:
+        return 1
+
+    @property
+    def inner(self) -> "Vault":
+        return self
+"""
+
+
+@pytest.mark.parametrize("static", [False, True], ids=["default", "static_structure"])
+@pytest.mark.parametrize(
+    ("value", "read", "expected"),
+    [
+        ("vault", "vault.late", "UNKNOWN"),
+        ("vault", "vault.cached", "UNKNOWN"),
+        ("vault: Vault", "vault.late", "FAIL"),
+        ("vault: Vault", "vault.cached", "FAIL"),
+        # `Base` declares the member and is opaque too.
+        ("vault: Vault", "vault.base", "FAIL"),
+        ("vault", "vault.base", "UNKNOWN"),
+        # The class `Plain` has no restricted member, so its name restricts nothing.
+        ("vault", "vault.free", "PASS"),
+    ],
+)
+def test_a_field_that_only_code_sets_is_a_member(
+    release_core: Path, tmp_path: Path, value: str, read: str, expected: str, static: bool
+) -> None:
+    """AD-4112: the type checker lists the members that have no declaration."""
+    base = {"kind": "opaque", "name": "Base", "binding": "app.store.vault:Base"}
+    source = (
+        f"from app.store.vault import Vault as Vault\n\n\ndef show({value}):\n    return {read}\n"
+    )
+    verdict, reasons = python(
+        release_core,
+        tmp_path,
+        "watch",
+        store={"types": [*OPAQUE["types"], base]},
+        read=source,
+        more={"src/app/store/vault.py": LATE},
+    )
+    if static:
+        verdict, reasons = in_static_structure(release_core, tmp_path)
+    assert verdict == expected, reasons
+    if verdict == "UNKNOWN":
+        shown = command(release_core, tmp_path, "--text").stdout
+        assert "first at src/app/page/view.py:5:11" in shown, shown
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the logging wrapper is a shell script")
+@pytest.mark.parametrize(
+    ("store", "obligation", "reports"),
+    [(OPAQUE, None, 1), (PLANNED, None, 1), ({}, None, 0), ({}, "required", 0)],
+    ids=["opaque", "planned method", "plain", "required"],
+)
+def test_only_a_restricted_member_starts_the_type_report(
+    release_core: Path, tmp_path: Path, store: dict[str, Any], obligation: str | None, reports: int
+) -> None:
+    """The contract, not the code, decides if the second Pyrefly process runs."""
+    core = tmp_path / "bin" / release_core.name
+    core.parent.mkdir()
+    shutil.copy(release_core, core)
+    log = tmp_path / "starts.txt"
+    pyrefly = core.with_name("pyrefly")
+    real = release_core.resolve().with_name("pyrefly")
+    pyrefly.write_text(f'#!/bin/sh\necho "$@" >> "{log}"\nexec "{real}" "$@"\n')
+    pyrefly.chmod(0o755)
+    page = grant("store", "app.store.vault", **({"obligation": obligation} if obligation else {}))
+    python(core, tmp_path / "project", "watch", store=store, page=page)
+    starts = log.read_text().splitlines()
+    assert sum("--report-scip" in row for row in starts) == 1, starts
+    assert sum("--report-pysa " in row for row in starts) == reports, starts
 
 
 CLASH = "def clock() -> int:\n    return 1\n\n\ndef show() -> int:\n    return clock()\n"
@@ -230,7 +347,7 @@ TWICE += "    def clock() -> int:\n        return 2\n\n\ndef show() -> int:\n   
 CALLS = {
     # The call target is the function. The module `app.page.clock` has the same name.
     "shared name": ("X = 1\n", CLASH, ("PASS", "PASS")),
-    "two functions": ("X = 1\n", TWICE, ("UNKNOWN", "PASS")),
+    "two functions": ("X = 1\n", TWICE, ("PASS", "PASS")),
     "module attribute": (
         "import app.store.vault as box\n\n\n"
         "def show(vault: box.Vault) -> int:\n    return vault.code\n",
@@ -248,7 +365,8 @@ CALLS = {
         "from typing import Callable\n\nfrom app.store.vault import Vault as Vault\n\n\n"
         "def run(callback: Callable[[], Vault]) -> int:\n    return callback().code\n",
         "",
-        ("UNKNOWN", "PASS"),
+        # The annotation names `Vault`, and no grant covers `code`.
+        ("FAIL", "FAIL"),
     ),
 }
 
@@ -266,15 +384,6 @@ def test_a_call_holds_the_rule_only_without_a_known_target(
     assert verdict == expected[static], reasons
     asks = "for a call of a member, write the type of its value" in reasons
     assert asks == (verdict == "UNKNOWN"), reasons
-
-
-@pytest.mark.xfail(strict=True, reason="#3225: the Python facts record no member for a write")
-@pytest.mark.parametrize("write", ["vault.code = 9", "vault.code += 1"])
-def test_a_write_to_an_opaque_field_is_no_pass(
-    release_core: Path, tmp_path: Path, write: str
-) -> None:
-    read = READ.replace("-> int", "-> None").replace("return vault.code", write)
-    assert python(release_core, tmp_path, "watch", read=read)[0] != "PASS"
 
 
 def test_an_unknown_read_without_a_grant_to_a_restricted_member_stays_pass(

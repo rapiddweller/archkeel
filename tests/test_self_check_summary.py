@@ -199,12 +199,19 @@ def test_a_file_over_the_limit_is_listed_and_a_file_at_the_limit_is_near() -> No
         {
             "SHELL-FILE-SIZE": {
                 "max_lines": 500,
+                "unit": "file",
                 "lines": {"src/clean.py": 3, "src/big.py": 520, "src/edge.py": 500},
                 "unreadable": [],
-            }
+            },
+            "TOTAL": {
+                "max_lines": 1000,
+                "unit": "selection",
+                "lines": {"src/elsewhere.py": 500},
+                "unreadable": ["src/missing.py"],
+            },
         },
-        {"SHELL-FILE-SIZE": [{"source": "src/big.py"}]},
-        {"SHELL-FILE-SIZE": 1},
+        {"SHELL-FILE-SIZE": [{"source": "src/big.py"}], "TOTAL": [{"source": "src/elsewhere.py"}]},
+        {"SHELL-FILE-SIZE": 1, "TOTAL": 1},
     )
     assert lines[0] == "size (measured, limit 500): 1 files over it"
     assert lines[1] == "  over: src/big.py (520 lines)"

@@ -2,19 +2,19 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Enumeration variant comparison against declared `DeclaredVariant` specs.
+//! Compare the complete inventory of an enumeration and each measured payload.
 
 use std::collections::{HashMap, HashSet};
 
 use archkeel_contract::{DeclaredVariant, EntityKind};
+use archkeel_facts::type_shape::{Family, TypeShape};
 use archkeel_model::{SymbolEntity, Symbols};
 
-use crate::signature_annotation::{
-    annotation_of, short_name, text, Dialect, Found, Language, Written,
-};
+use crate::signature_annotation::{annotation_of, short_name, text, Found};
+use crate::type_names::Names;
 
 pub(super) fn check_enum_variants(
-    language: Dialect<'_>,
+    names: &Names<'_>,
     variants: &[DeclaredVariant],
     entity: &SymbolEntity,
     symbols: &Symbols,
@@ -36,21 +36,16 @@ pub(super) fn check_enum_variants(
         out.unmeasured.push(why);
         return out;
     }
-    let observed: Vec<&SymbolEntity> = symbols
-        .entities()
-        .iter()
-        .filter(|e| {
-            e.parent.as_deref() == Some(entity.id.as_str()) && e.kind == EntityKind::EnumLiteral
-        })
-        .collect();
-    let by_name: HashMap<&str, &SymbolEntity> = observed
+    let observed =
+        super::record_conformity::direct_children(symbols, &entity.id, EntityKind::EnumLiteral);
+    let by_name: HashMap<_, _> = observed
         .iter()
         .map(|variant| (short_name(&variant.name), *variant))
         .collect();
     let mut declared_names = HashSet::new();
     for variant in variants {
         declared_names.insert(variant.name.as_str());
-        let Some(obs) = by_name.get(variant.name.as_str()).copied() else {
+        let Some(obs) = by_name.get(variant.name.as_str()) else {
             out.differ(
                 &format!("variant {}", variant.name),
                 variant_summary(variant),
@@ -58,7 +53,7 @@ pub(super) fn check_enum_variants(
             );
             continue;
         };
-        compare_variant_fields(language, variant, obs, &mut out);
+        compare_variant_fields(names, variant, obs, &mut out);
     }
     for variant in observed {
         let name = short_name(&variant.name);
@@ -66,7 +61,7 @@ pub(super) fn check_enum_variants(
             out.differ(
                 &format!("variant {name}"),
                 "absent".to_owned(),
-                variant.annotation.as_deref().unwrap_or("unit"),
+                variant.annotation.as_deref().unwrap_or("present"),
             );
         }
     }
@@ -74,67 +69,55 @@ pub(super) fn check_enum_variants(
 }
 
 fn compare_variant_fields(
-    language: Dialect<'_>,
+    names: &Names<'_>,
     variant: &DeclaredVariant,
     observed: &SymbolEntity,
     out: &mut Found,
 ) {
     let place = format!("variant {}", variant.name);
-    let Some(raw) = observed.annotation.as_deref().map(str::trim) else {
-        if !variant.fields.is_empty() {
-            if language.language == Language::Rust {
-                out.differ(&place, variant_summary(variant), "unit");
-            } else {
-                out.unmeasured
-                    .push(format!("variant fields not measured: {}", variant.name));
-            }
-        }
-        return;
-    };
-    let named = raw.strip_prefix('{').and_then(|s| s.strip_suffix('}'));
-    let positional = raw.strip_prefix('(').and_then(|s| s.strip_suffix(')'));
-    if variant.fields.is_empty() {
-        // A plain declaration constrains field count, not the Rust constructor syntax.
-        if language.language == Language::Rust
-            && named.or(positional).is_some_and(|s| s.trim().is_empty())
-        {
+    let missing = || format!("variant fields not measured: {}", variant.name);
+    let (named, fields, display): (bool, &[_], &str) = match &observed.annotation_shape {
+        Some(TypeShape::Nothing {}) => (false, &[], "unit"),
+        Some(TypeShape::Collection {
+            family: Family::Tuple,
+            name,
+            args,
+            text,
+            open_end: false,
+        }) if matches!(name.as_str(), "tuple" | "record") => (name == "record", args, text),
+        _ => {
+            out.unmeasured.push(missing());
             return;
         }
-        if raw.starts_with('{') || raw.starts_with('(') {
-            out.differ(&place, "unit".to_owned(), raw);
-        }
+    };
+    if fields.len() != variant.fields.len() {
+        out.differ(&place, variant_summary(variant), display);
         return;
     }
-    if let Some(inner) = named {
-        let parsed = parse_named_fields(inner);
-        let obs_map: HashMap<&str, &str> = parsed.iter().copied().collect();
-        let mut declared = HashSet::new();
-        for field in &variant.fields {
-            declared.insert(field.name.as_str());
-            let fplace = format!("{place}.{}", field.name);
-            match obs_map.get(field.name.as_str()).copied() {
-                None => out.differ(&fplace, text(&field.ty), "missing"),
-                Some(ty) => annotation_of(language, &fplace, &field.ty, Written::text(ty), out),
+    let mut labels = HashMap::new();
+    if named {
+        for field in fields {
+            let TypeShape::Annotated { text, inner } = field else {
+                out.unmeasured.push(missing());
+                return;
+            };
+            if labels.insert(text, inner.as_ref()).is_some() {
+                out.unmeasured.push(missing());
+                return;
             }
         }
-        for (name, ty) in parsed {
-            if !declared.contains(name) {
-                out.differ(&format!("{place}.{name}"), "absent".to_owned(), ty);
-            }
+    }
+    for (field, position) in variant.fields.iter().zip(fields) {
+        let fplace = format!("{place}.{}", field.name);
+        let shape = if named {
+            labels.get(&field.name).copied()
+        } else {
+            Some(position)
+        };
+        match shape {
+            Some(ty) => annotation_of(names, &fplace, &field.ty, None, Some(ty), out),
+            None => out.differ(&fplace, text(&field.ty), "missing"),
         }
-    } else if let Some(inner) = positional {
-        let obs_types = split_top_level(inner);
-        if obs_types.len() != variant.fields.len() {
-            out.differ(&format!("{place} fields"), variant_summary(variant), raw);
-            return;
-        }
-        for (field, obs_ty) in variant.fields.iter().zip(obs_types) {
-            let fplace = format!("{place}.{}", field.name);
-            annotation_of(language, &fplace, &field.ty, Written::text(obs_ty), out);
-        }
-    } else {
-        out.unmeasured
-            .push(format!("variant payload form not mapped: {raw}"));
     }
 }
 
@@ -148,49 +131,4 @@ fn variant_summary(variant: &DeclaredVariant) -> String {
         .map(|f| format!("{}: {}", f.name, text(&f.ty)))
         .collect();
     format!("{{ {} }}", fields.join(", "))
-}
-
-fn parse_named_fields(text: &str) -> Vec<(&str, &str)> {
-    split_top_level(text)
-        .into_iter()
-        .filter_map(|part| part.split_once(':').map(|(k, v)| (k.trim(), v.trim())))
-        .collect()
-}
-
-fn split_top_level(text: &str) -> Vec<&str> {
-    let trimmed = text.trim();
-    if trimmed.is_empty() {
-        return Vec::new();
-    }
-    let (mut paren, mut bracket, mut brace, mut angle) = (0usize, 0usize, 0usize, 0usize);
-    let mut parts = Vec::new();
-    let mut start = 0usize;
-    let bytes = trimmed.as_bytes();
-    for (idx, &b) in bytes.iter().enumerate() {
-        match b {
-            b'(' => paren += 1,
-            b')' => paren = paren.saturating_sub(1),
-            b'[' => bracket += 1,
-            b']' => bracket = bracket.saturating_sub(1),
-            b'{' => brace += 1,
-            b'}' => brace = brace.saturating_sub(1),
-            b'<' => angle += 1,
-            b'>' if idx > 0 && bytes[idx - 1] != b'-' && bytes[idx - 1] != b'=' => {
-                angle = angle.saturating_sub(1);
-            }
-            b',' if paren == 0 && bracket == 0 && brace == 0 && angle == 0 => {
-                let piece = trimmed[start..idx].trim();
-                if !piece.is_empty() {
-                    parts.push(piece);
-                }
-                start = idx + 1;
-            }
-            _ => {}
-        }
-    }
-    let tail = trimmed[start..].trim();
-    if !tail.is_empty() {
-        parts.push(tail);
-    }
-    parts
 }

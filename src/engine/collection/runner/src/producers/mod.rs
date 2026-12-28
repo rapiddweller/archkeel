@@ -12,6 +12,7 @@ pub(crate) mod inventory;
 mod java;
 mod jvm_layout;
 mod kotlin;
+mod navigation_worker;
 pub(crate) mod project_files;
 mod python;
 mod rust;
@@ -30,21 +31,23 @@ use crate::config::Config;
 use crate::observations::{ClaimFailure, Production};
 use crate::refusal::{refused, Refusal};
 use crate::repository::Root;
-use archkeel_facts::data::{RuntimeSite, RuntimeSiteKind};
+use archkeel_facts::data::entry_points::EntryPoints;
+use archkeel_facts::data::RuntimeSite;
 use archkeel_facts::envelope::{CollectorFailure, Facts, Profile, Reply};
 use archkeel_facts::page_load::PageLoadTarget;
 use archkeel_facts::protocol::Version;
 use archkeel_facts::request::{Request, Resolver};
 use archkeel_facts::{CallFact, CommonData, IntoSection, Section};
 use interface::{DetectedProject, DetectionInput};
+pub(crate) use interface::{Detection, Scan, ScannedFile};
 use interface::{Files, Producer, Registration};
-pub(crate) use interface::{Scan, ScannedFile};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub use interface::{CodeIndex, ToolchainIdentity};
-pub use rust::run_collection_command;
+pub use navigation_worker::run_collection_command;
 
-/// The selected producers bind their extra inputs into Base; only Rust reads external tools.
+/// The selected producers bind their extra inputs into Base. Rust and Java also read tools outside
+/// the repository.
 pub fn scope_toolchain_identity<'a>(
     parts: impl Iterator<Item = &'a settings::PartPolicy>,
     inventory: &mut crate::source_inventory::SourceInventory,
@@ -65,29 +68,71 @@ pub fn scope_toolchain_identity<'a>(
     } else {
         ToolchainIdentity::default()
     };
+    let mut code_tools = Vec::new();
+    for code_tool in profiles.iter().filter_map(|&p| registered(p).code_tool) {
+        code_tools.push(code_tool.identity(&inventory.canonical_root)?);
+    }
+    if !code_tools.is_empty() {
+        tools.code = Some(ToolchainIdentity::digest(&(&tools.code, code_tools))?);
+    }
     if !extras.is_empty() {
-        let bytes = serde_json::to_vec(&extras)
-            .map_err(|why| refused("collector", format!("cannot encode extra inputs: {why}")))?;
-        tools.base = Some(archkeel_facts::identity::sha256_hex(&bytes));
+        tools.base = Some(ToolchainIdentity::digest(&extras)?);
     }
     Ok(tools)
 }
 
-#[derive(Default)]
-pub(crate) struct Detection {
-    rust: <Rust as Producer>::Detection,
+trait Operation {
+    type Output;
+    fn apply<P: Producer>(self) -> Self::Output;
+}
+
+fn select<O: Operation>(profile: Profile, operation: O) -> O::Output {
+    match profile {
+        Profile::Python => operation.apply::<Python>(),
+        Profile::Dart => operation.apply::<Dart>(),
+        Profile::Rust => operation.apply::<Rust>(),
+        Profile::TypeScript => operation.apply::<TypeScript>(),
+        Profile::Java => operation.apply::<Java>(),
+        Profile::Kotlin => operation.apply::<Kotlin>(),
+    }
+}
+
+struct ReadRegistration;
+
+impl Operation for ReadRegistration {
+    type Output = Registration;
+
+    fn apply<P: Producer>(self) -> Registration {
+        P::REGISTRATION
+    }
 }
 
 pub(crate) fn registered(profile: Profile) -> Registration {
-    match profile {
-        Profile::Python => Python::REGISTRATION,
-        Profile::Dart => Dart::REGISTRATION,
-        Profile::Rust => Rust::REGISTRATION,
-        Profile::TypeScript => TypeScript::REGISTRATION,
-        Profile::Java => Java::REGISTRATION,
-        Profile::Kotlin => Kotlin::REGISTRATION,
+    select(profile, ReadRegistration)
+}
+
+struct ReadEntryPoints<'a> {
+    root: &'a Root,
+    manifest: Option<&'a str>,
+    files: &'a [ScannedFile<'a>],
+    resolver: Option<&'a Resolver>,
+    scope: &'a archkeel_source::ReadScope,
+}
+
+impl Operation for ReadEntryPoints<'_> {
+    type Output = Option<EntryPoints>;
+
+    fn apply<P: Producer>(self) -> Self::Output {
+        P::entry_points(
+            self.root,
+            self.manifest,
+            self.files,
+            self.resolver,
+            self.scope,
+        )
     }
 }
+
 pub(crate) fn entry_points(
     profile: Profile,
     root: &Root,
@@ -95,55 +140,77 @@ pub(crate) fn entry_points(
     files: &[ScannedFile<'_>],
     resolver: Option<&Resolver>,
     scope: &archkeel_source::ReadScope,
-) -> Option<archkeel_facts::data::entry_points::EntryPoints> {
-    match profile {
-        Profile::Python => Python::entry_points(root, manifest, files, resolver, scope),
-        Profile::Dart => Dart::entry_points(root, manifest, files, resolver, scope),
-        Profile::Rust => Rust::entry_points(root, manifest, files, resolver, scope),
-        Profile::TypeScript => TypeScript::entry_points(root, manifest, files, resolver, scope),
-        Profile::Java => Java::entry_points(root, manifest, files, resolver, scope),
-        Profile::Kotlin => Kotlin::entry_points(root, manifest, files, resolver, scope),
+) -> Option<EntryPoints> {
+    select(
+        profile,
+        ReadEntryPoints {
+            root,
+            manifest,
+            files,
+            resolver,
+            scope,
+        },
+    )
+}
+
+struct DetectProject<'a, 'root> {
+    root: &'a mut project_files::ProjectTree<'root>,
+    state: &'a mut Detection,
+    input: DetectionInput<'a>,
+}
+
+impl Operation for DetectProject<'_, '_> {
+    type Output = Result<Option<DetectedProject>, Refusal>;
+
+    fn apply<P: Producer>(self) -> Self::Output {
+        P::detect(self.root, self.state, self.input)
     }
 }
+
 pub(crate) fn detect(
     profile: Profile,
     root: &mut project_files::ProjectTree<'_>,
     state: &mut Detection,
     input: DetectionInput<'_>,
 ) -> Result<Option<DetectedProject>, Refusal> {
-    match profile {
-        Profile::Python => Python::detect(root, &mut (), input),
-        Profile::Dart => Dart::detect(root, &mut (), input),
-        Profile::Rust => Rust::detect(root, &mut state.rust, input),
-        Profile::TypeScript => TypeScript::detect(root, &mut (), input),
-        Profile::Java => Java::detect(root, &mut (), input),
-        Profile::Kotlin => Kotlin::detect(root, &mut (), input),
+    select(profile, DetectProject { root, state, input })
+}
+
+struct Configure<'a>(&'a Config);
+
+impl Operation for Configure<'_> {
+    type Output = (Version, Resolver);
+
+    fn apply<P: Producer>(self) -> Self::Output {
+        (P::version(self.0), P::configure(self.0))
     }
 }
+
 pub(crate) fn configure(config: &Config) -> (Version, Resolver) {
-    match config.profile {
-        Profile::Python => (Python::version(config), Python::configure(config)),
-        Profile::Dart => (Dart::version(config), Dart::configure(config)),
-        Profile::Rust => (Rust::version(config), Rust::configure(config)),
-        Profile::TypeScript => (TypeScript::version(config), TypeScript::configure(config)),
-        Profile::Java => (Java::version(config), Java::configure(config)),
-        Profile::Kotlin => (Kotlin::version(config), Kotlin::configure(config)),
+    select(config.profile, Configure(config))
+}
+
+struct BindInputs<'a> {
+    root: &'a Root,
+    scope: &'a archkeel_source::ReadScope,
+    reply: &'a Reply,
+}
+
+impl Operation for BindInputs<'_> {
+    type Output = Result<(), Refusal>;
+
+    fn apply<P: Producer>(self) -> Self::Output {
+        P::bind(self.root, self.scope, self.reply)
     }
 }
+
 pub(crate) fn bind(
     profile: Profile,
     root: &Root,
     scope: &archkeel_source::ReadScope,
     reply: &Reply,
 ) -> Result<(), Refusal> {
-    match profile {
-        Profile::Python => Python::bind(root, scope, reply),
-        Profile::Dart => Dart::bind(root, scope, reply),
-        Profile::Rust => Rust::bind(root, scope, reply),
-        Profile::TypeScript => TypeScript::bind(root, scope, reply),
-        Profile::Java => Java::bind(root, scope, reply),
-        Profile::Kotlin => Kotlin::bind(root, scope, reply),
-    }
+    select(profile, BindInputs { root, scope, reply })
 }
 pub(crate) fn test_features() -> &'static [&'static str] {
     Profile::ALL
@@ -166,6 +233,10 @@ pub(crate) fn built(features: &[&str]) -> Result<(), Refusal> {
 
 pub(crate) struct Plan {
     pub(crate) manifest: Option<String>,
+    /// Discovery answers before a call resolver has run (AD-4454).
+    pub(crate) verification: bool,
+    /// A rule of the contract checks who reads a member.
+    pub(crate) member_types: bool,
     excluded: Vec<String>,
     listing: Option<crate::git::GitListing>,
     compiler: Option<rust::Planning>,
@@ -178,12 +249,14 @@ impl Plan {
             compiler: (config.profile == Profile::Rust).then(rust::Planning::new),
             java_part: None,
             manifest: None,
+            verification: true,
+            member_types: false,
             listing: None,
             excluded: Vec::new(),
         }
     }
     pub(crate) fn shares_declarations(request: &Request) -> bool {
-        matches!(request.resolver, Resolver::Java(_))
+        request.resolver.language() == Profile::Java.language()
     }
 
     pub(crate) fn prepare_shared_inputs(parts: Vec<(&Request, &mut Self)>) -> Result<(), String> {
@@ -217,8 +290,7 @@ impl Plan {
             Resolver::Python(settings) => settings.code_index = true,
             Resolver::Rust(settings) => rust::code_index(settings, index),
             Resolver::TypeScript(settings) => settings.test_sources = Some(sources),
-            Resolver::Java(settings) => settings.code_index = true,
-            Resolver::Kotlin(settings) => settings.code_index = true,
+            Resolver::Syntax(settings) => settings.code_index = true,
             Resolver::Dart(_) => {}
         }
         if let Some(plan) = &mut self.compiler {
@@ -246,6 +318,8 @@ impl Plan {
         let files = Files {
             scope,
             manifest: self.manifest,
+            verification: self.verification,
+            member_types: self.member_types,
             excluded: self.excluded,
         };
         Ok(match config.profile {
@@ -346,30 +420,37 @@ pub fn check(facts: &Facts) -> Result<(), String> {
 }
 
 pub(crate) fn check_at(facts: &Facts, scanned: Option<Scan<'_>>) -> Result<(), ClaimFailure> {
-    let permissions = registered(facts.profile);
-    if (!permissions.http_get_routes && !facts.http_get_routes.is_empty())
-        || (!permissions.process_launches && !facts.process_launches.is_empty())
-        || (!permissions.http_gets && !facts.http_gets.is_empty())
-    {
-        return Err(ClaimFailure::UnregisteredConnector);
-    }
-    if !permissions.written_targets
-        && facts
-            .sections
-            .iter()
-            .filter_map(CallFact::records)
-            .flatten()
-            .any(|row| row.payload().data().written_target.is_some())
-    {
-        return Err(ClaimFailure::UnregisteredWrittenTarget);
-    }
-    match facts.profile {
-        Profile::Python => Python::check(facts, scanned),
-        Profile::Dart => Dart::check(facts, scanned),
-        Profile::Rust => Rust::check(facts, scanned),
-        Profile::TypeScript => TypeScript::check(facts, scanned),
-        Profile::Java => Java::check(facts, scanned),
-        Profile::Kotlin => Kotlin::check(facts, scanned),
+    select(facts.profile, CheckClaims { facts, scanned })
+}
+
+struct CheckClaims<'a> {
+    facts: &'a Facts,
+    scanned: Option<Scan<'a>>,
+}
+
+impl Operation for CheckClaims<'_> {
+    type Output = Result<(), ClaimFailure>;
+
+    fn apply<P: Producer>(self) -> Self::Output {
+        let facts = self.facts;
+        let permissions = P::REGISTRATION;
+        if (!permissions.http_get_routes && !facts.http_get_routes.is_empty())
+            || (!permissions.process_launches && !facts.process_launches.is_empty())
+            || (!permissions.http_gets && !facts.http_gets.is_empty())
+        {
+            return Err(ClaimFailure::UnregisteredConnector);
+        }
+        if !permissions.written_targets
+            && facts
+                .sections
+                .iter()
+                .filter_map(CallFact::records)
+                .flatten()
+                .any(|row| row.payload().data().written_target.is_some())
+        {
+            return Err(ClaimFailure::UnregisteredWrittenTarget);
+        }
+        P::check(facts, self.scanned)
     }
 }
 fn mark_ambiguity(facts: &mut Facts) -> bool {
@@ -396,16 +477,16 @@ fn mark_ambiguity(facts: &mut Facts) -> bool {
                 &mut []
             }
         };
-        incomplete |= writes.iter().any(|write| write.site.is_none());
+        incomplete |= writes
+            .iter()
+            .any(|write| write.site.is_none() || write.window_kind.is_none());
         writes
     });
-    RuntimeSite::mark_copies(page_writes.filter_map(|write| {
-        Some((
-            write.id.as_str(),
-            RuntimeSiteKind::TypescriptOutsideScript,
-            write.site.as_mut()?,
-        ))
-    }));
+    RuntimeSite::mark_copies(
+        page_writes.filter_map(|write| {
+            Some((write.id.as_str(), write.window_kind?, write.site.as_mut()?))
+        }),
+    );
     incomplete
 }
 

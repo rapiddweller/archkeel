@@ -5,7 +5,7 @@
 //! Serialized declaration, call, and type evidence.
 
 use archkeel_facts::limitation::TypescriptCause;
-use archkeel_facts::type_shape::{Family, Unproven};
+use archkeel_facts::type_shape::{Family, TypeShape};
 use serde::Serialize;
 
 use crate::compiler::location::Place;
@@ -129,15 +129,9 @@ pub(super) enum Record {
     Method(Operation),
     Class(Members),
     Enum(Members),
-    Interface {
-        generic: Vec<&'static str>,
-        extends: Vec<Shape>,
-        #[serde(flatten)]
-        members: Members,
-    },
+    Interface(Members),
     TypeAlias {
         written: String,
-        shape: Shape,
     },
     Const {
         written: Option<String>,
@@ -159,7 +153,6 @@ pub(super) struct Members {
 pub(super) struct Field {
     pub(super) name: String,
     pub(super) written: Option<String>,
-    pub(super) optional: bool,
     pub(super) shape: Option<Shape>,
     pub(super) declaration: Citation,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -172,7 +165,6 @@ pub(super) struct Field {
 pub(super) struct Operation {
     #[serde(rename = "async")]
     pub(super) is_async: bool,
-    pub(super) generic: Vec<&'static str>,
     pub(super) parameters: Vec<Parameter>,
     pub(super) signature_complete: bool,
     pub(super) returns: Returns,
@@ -182,8 +174,8 @@ pub(super) struct Operation {
 pub(super) struct Parameter {
     pub(super) name: String,
     pub(super) written: Option<String>,
-    pub(super) optional: bool,
     pub(super) rest: bool,
+    pub(super) omittable: Option<bool>,
     pub(super) default: Option<String>,
     pub(super) shape: Option<Shape>,
 }
@@ -192,24 +184,16 @@ pub(super) struct Parameter {
 pub(super) struct Returns {
     pub(super) written: Option<String>,
     pub(super) shape: Option<Shape>,
-    pub(super) inferred: Option<String>,
 }
 
+/// Only project names need a citation until admission assigns the definition ids.
 #[derive(Serialize)]
 #[serde(tag = "shape", rename_all = "snake_case")]
 pub(super) enum Shape {
-    Nothing,
-    Primitive {
+    Defined {
         text: String,
-        name: &'static str,
-    },
-    Dynamic {
-        text: String,
-        name: &'static str,
-    },
-    Literal {
-        text: String,
-        plain: bool,
+        name: String,
+        definition: Citation,
     },
     Union {
         text: String,
@@ -220,44 +204,12 @@ pub(super) enum Shape {
         family: Family,
         name: &'static str,
         args: Vec<Shape>,
-        open_end: bool,
-    },
-    Named {
-        text: String,
-        binding: Binding,
     },
     Applied {
         text: String,
         head: Box<Shape>,
         args: Vec<Shape>,
     },
-}
-
-#[derive(Serialize)]
-#[serde(tag = "binding", rename_all = "snake_case")]
-pub(super) enum Binding {
-    Defined {
-        target: String,
-        definition: Citation,
-    },
-    Builtin {
-        target: &'static str,
-    },
-    Imported {
-        target: String,
-    },
-    Unproven {
-        cause: Unproven,
-    },
-}
-
-impl Shape {
-    pub(super) fn unsupported(text: String) -> Self {
-        Shape::Named {
-            text,
-            binding: Binding::Unproven {
-                cause: Unproven::UnsupportedForm,
-            },
-        }
-    }
+    #[serde(untagged)]
+    Known(TypeShape),
 }

@@ -15,7 +15,7 @@ from corpus_support import rust_compiler_repo
 from archkeel.exchange.core_binary import locate_core
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.exchange.core_json import CoreError
-from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.http.server import StudioServer
 from archkeel.explorer.mcp.session import _ActiveSession, _live_session, _Mode, rescan_tools
 from archkeel.explorer.publish import current_store as publisher
 from archkeel.explorer.publish.prepare import _prepare_snapshot
@@ -155,11 +155,12 @@ def test_only_the_local_compiler_post_uses_the_compiler_publisher(
         path, _ = _prepare_snapshot(project, binary, observed=False, collect_compiler_facts=True)
         return path, []
 
-    with _ExplorerServer(plain, root, 0) as server:
+    with StudioServer(plain, root, 0) as server:
         host = f"127.0.0.1:{server.server_port}"
 
         def post(action: str, origin: str) -> int:
-            conn = HTTPConnection(host, timeout=5)
+            # The request waits for a real compiler run, and other tests share the machine.
+            conn = HTTPConnection(host, timeout=120)
             try:
                 conn.request(
                     "POST", f"/api/v1/contract/{action}", body=b"", headers={"Origin": origin}

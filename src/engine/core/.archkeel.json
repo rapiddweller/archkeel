@@ -158,6 +158,7 @@
         "Signature",
         "TreeError",
         "TypeIgnore",
+        "Unit",
         "Visibility",
         "WindowPattern",
         "WriteError"
@@ -189,7 +190,7 @@
         },
         {
           "type": "Limit",
-          "members": ["head", "max", "source"]
+          "members": ["head", "max", "source", "unit"]
         },
         {
           "type": "FileSource",
@@ -296,13 +297,9 @@
         "Reply",
         "SourceFileFact",
         "AnalysisCapabilities",
-        "DartRequest",
         "Fields",
         "OperationAnchor",
-        "Part",
-        "PythonRequest",
-        "RustRequest",
-        "TypeScriptRequest"
+        "Part"
       ],
       "uses": [
         {
@@ -370,7 +367,7 @@
     },
     {
       "component": "native-model",
-      "rationale": "core reads module scope, fact measures, and gap classification from model.",
+      "rationale": "Core reads module scope, fact measures and gap classification from Model. It builds reach evidence only for declared sites.",
       "decided_by": "agent",
       "through": ["ownership.in_scope", "topology.measure_facts", "evidence.gap_kind"],
       "types": [
@@ -408,6 +405,7 @@
         "WrittenCrossing"
       ],
       "uses": [
+        {"type": "ReachEvidence", "members": ["of"]},
         {
           "type": "Graph",
           "members": ["with_part", "derive_for", "join", "module_rows"]
@@ -533,13 +531,13 @@
     },
     {
       "component": "native-admission",
-      "rationale": "core validates a collector reply once through Admission: ingest_reply, sdk_libraries, standard_library, standard_library_at, standard_library_everywhere. Read admitted facts with their origin for Explorer.",
+      "rationale": "Core validates a collector reply once through Admission. Use the admitted capabilities only when the reply matches the request. Read pinned names for the target version and admitted facts with their origin for Explorer.",
       "decided_by": "agent",
-      "through": ["public.ingest_reply", "public.sdk_libraries", "public.standard_library", "public.standard_library_at", "public.standard_library_everywhere"],
+      "through": ["public.ingest_reply", "public.sdk_libraries", "public.standard_library_at", "public.standard_library_everywhere"],
       "uses": [
         {
           "type": "Ingested",
-          "members": ["facts", "facts_with_origin", "linked"]
+          "members": ["facts", "facts_with_origin", "linked", "analysis_capabilities"]
         }
       ]
     }

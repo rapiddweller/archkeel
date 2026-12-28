@@ -20,7 +20,7 @@ use ruff_text_size::Ranged;
 use super::found::{Alias, Found};
 use super::kind::{imported, Reading, ROUNDS};
 use super::reader::{header, Reader};
-use super::sites::{qualified_name, Context, TypeRef};
+use super::sites::{qualified_name, Context};
 use crate::module::Module;
 use crate::survey::bound::Bound;
 
@@ -216,14 +216,7 @@ impl AliasReader<'_> {
                 AliasGap::Opaque
             });
         }
-        match self
-            .context
-            .named_type(&name, &self.module.name, &HashSet::new(), true)?
-        {
-            TypeRef::Named(name) | TypeRef::External(name) => Ok(name),
-            TypeRef::Builtin(name) => Ok(format!("builtins.{name}")),
-            _ => Err(AliasGap::Opaque),
-        }
+        self.context.alias_operand(&name, &self.module.name)
     }
 
     fn record(&mut self, expr: &Expr, result: Result<String, AliasGap>) {
@@ -293,6 +286,7 @@ impl AliasReader<'_> {
 /// The records of one module-body assignment: one for each of its names that it binds alone.
 pub(super) fn records<'m>(
     scan: &mut Reader<'_, '_>,
+    shaper: &super::shapes::Shaper<'_>,
     statement: &'m Stmt,
     reading: &Reading<'_>,
     stated: &[Record<SymbolFact>],
@@ -307,8 +301,16 @@ pub(super) fn records<'m>(
     let sole = names
         .into_iter()
         .filter(|name| reading.bound.sole(name, start));
-    sole.map(|name| record(scan, statement, name, (category, alias.clone(), binding)))
-        .collect()
+    sole.map(|name| {
+        record(
+            scan,
+            statement,
+            name,
+            (category, alias.clone(), binding),
+            Some(shaper),
+        )
+    })
+    .collect()
 }
 
 /// The names of an admitted assignment, with the category and the alias text.
@@ -366,7 +368,7 @@ pub(super) fn extra(
     if !bound.sole(name, start) || stated.iter().any(|record| record.title == name) {
         return Vec::new();
     }
-    vec![record(scan, statement, name, (None, None, true))]
+    vec![record(scan, statement, name, (None, None, true), None)]
 }
 
 /// The records of a re-export (`from m import X as X`, PEP 484, or a name that a literal `__all__` lists): one alias for each name
@@ -392,6 +394,7 @@ fn reexports(
             statement,
             alias.asname.as_ref().unwrap_or(&alias.name).as_str(),
             (None, None, false),
+            None,
         )
     })
     .collect()
@@ -416,6 +419,7 @@ fn record(
     statement: &Stmt,
     name: &str,
     (category, alias, binding): (Option<SymbolCategory>, Option<String>, bool),
+    shaper: Option<&super::shapes::Shaper<'_>>,
 ) -> Record<SymbolFact> {
     let module = scan.module;
     let qualname = format!("{}.{name}", module.name);
@@ -428,6 +432,8 @@ fn record(
         (None, false, Stmt::AnnAssign(node)) => {
             if let Ok(Some(annotation)) = scan.text(Some(&node.annotation)) {
                 data.annotation = Nullable::Value(annotation);
+                data.annotation_shape =
+                    shaper.map(|reader| reader.shape(&node.annotation, &Default::default(), 0));
             }
             SymbolFact::StaticConstant(data)
         }
@@ -436,6 +442,7 @@ fn record(
                 if let Some((value, ty)) = literal(&node.value) {
                     data.constant = Nullable::Value(value);
                     data.literal_type = Some(ty.to_owned());
+                    data.annotation_shape = Some(super::shapes::builtin(ty, ty.to_owned()));
                 }
             }
             SymbolFact::StaticConstant(data)

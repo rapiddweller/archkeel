@@ -118,7 +118,7 @@ fn a_cycle_rule_reads_windows_on_a_possible_return_path() -> Result<(), Box<dyn 
         )?;
         let settings = Settings::new(
             "shop".to_owned(),
-            reply.facts.profile.as_str().to_owned(),
+            Some(reply.facts.analysis_capabilities()),
             vec![],
         )
         .with_producer(Producer::Trusted)

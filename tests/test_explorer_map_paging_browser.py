@@ -11,7 +11,7 @@ import pytest
 from explorer_support import browser
 from studio_dataset import _new_studio_store
 
-from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.http.server import StudioServer
 from archkeel.explorer.map import views as explorer_map
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
@@ -42,7 +42,7 @@ def test_map_waits_for_all_pages_and_retries_without_committing_stale_scopes(
             "VALUES (?,?,'module','component:A',?,'{}')",
             [(f"module:{name}", name, name + ".rs") for name in ("a", "b")],
         )
-    with _ExplorerServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
+    with StudioServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
         try:
             with browser(tmp_path / "profile") as page:

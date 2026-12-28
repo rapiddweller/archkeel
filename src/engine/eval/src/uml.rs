@@ -334,7 +334,7 @@ fn entity_assessment(facts: &UmlFacts<'_>, target: &Target, item: &Entity) -> Ve
         EntityKind::Package => return vec![Assessed::Unknown("package entity".to_owned())],
         _ => return crate::uml_symbols::assess(facts, target, item),
     }
-    let found = facts.modules(item.qualified_name(), item.language());
+    let found = facts.modules(item);
     if found.len() != 1 {
         return vec![Assessed::Unknown(
             "module entity without one module".to_owned(),
@@ -373,10 +373,7 @@ fn relationship(
     if *source.kind() != EntityKind::Module || *end.kind() != EntityKind::Module {
         return Assessed::Unknown("imports relationship endpoint that is not a module".to_owned());
     }
-    let modules = (
-        facts.modules(source.qualified_name(), source.language()),
-        facts.modules(end.qualified_name(), end.language()),
-    );
+    let modules = (facts.modules(source), facts.modules(end));
     let ([from], [to]) = (modules.0.as_slice(), modules.1.as_slice()) else {
         return Assessed::Unknown("imports relationship endpoint".to_owned());
     };

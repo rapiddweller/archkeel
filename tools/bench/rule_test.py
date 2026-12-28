@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tools.bench.member_cases import check_members  # noqa: E402
 from tools.bench.session import Sampler  # noqa: E402
 
 
@@ -477,6 +478,7 @@ def main():
     if args.record:
         REFERENCE.write_text(json.dumps(reference, indent=1, sort_keys=True) + "\n")
     else:
+        wrong += check_members(args.core.resolve(), counts["python"], environment, run)
         print("| Language | Mode | Reference | FAIL | UNKNOWN | PASS | Core seconds | Peak MiB |")
         print("|---|---|---|---:|---:|---:|---:|---:|")
         for language in counts:

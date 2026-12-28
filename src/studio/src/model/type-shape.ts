@@ -17,6 +17,7 @@ export enum Shape {
 enum Family {
   Sequence = "sequence",
   Mapping = "mapping",
+  Tuple = "tuple",
 }
 
 enum Unreadable {

@@ -31,10 +31,19 @@ pub(super) fn declarations<'a>(
     evidence: &mut EvidenceMap,
 ) -> Symbols<'a> {
     let pytest = code_index.then(|| declared::pytest::Imports::of(&imports.records, targets));
+    let by_module = declared::shapes::imports_by_module(&imports.records);
     let mut found = Vec::new();
     for (index, ((module, binders), bound)) in modules.iter().zip(binders).zip(bounds).enumerate() {
         let scan = (&mut *evidence, &kinds, pytest.as_ref());
-        let mut item = declared::records(module, binders, bound, Some((writes, lazy_314)), scan);
+        let names = declared::shapes::module_names(module, binders, bound, &by_module, imports);
+        let mut item = declared::records(
+            module,
+            binders,
+            bound,
+            Some((writes, lazy_314)),
+            scan,
+            &names,
+        );
         item.index = index;
         found.push(item);
     }
@@ -46,8 +55,6 @@ pub(super) fn declarations<'a>(
         writes,
     );
     declared::classify_aliases(&mut found, &context, modules, bounds);
-    let lazy = lazy_314.then_some(writes);
-    declared::attach_shapes(&mut found, (modules, binders, bounds), imports, lazy);
     let mut sites = declared::found::Sites::default();
     let mut code = declared::found::CodeBodies::default();
     for item in &mut found {

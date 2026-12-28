@@ -22,7 +22,6 @@ targets = [
 unmaintained = "all"
 unsound = "all"
 yanked = "deny"
-ignore = []
 
 [licenses]
 # Only the licenses that the current crates need. A new license is a reviewed change.
@@ -154,6 +153,19 @@ allow = ["Unicode-3.0"]
 crate = "rustc_apfloat@=0.2.3"
 allow = ["Apache-2.0 WITH LLVM-exception"]
 
+# AD-4465: java-analyzer names the targets of Java calls. The owner approved both licenses for the
+# exact versions on 26 December 2026. The wheel carries both license texts.
+# `option-ext` comes only through `classfile` -> `dirs`, for a JDK cache that ArchKeel does not use.
+# Remove this entry when https://github.com/l0ng-ai/java-analyzer/issues/994 is done.
+[[licenses.exceptions]]
+crate = "option-ext@=0.2.0"
+allow = ["MPL-2.0"]
+
+# `encoding_rs` comes through `vfs` of java-analyzer.
+[[licenses.exceptions]]
+crate = "encoding_rs@=0.8.44"
+allow = ["BSD-3-Clause"]
+
 [bans]
 multiple-versions = "deny"
 wildcards = "deny"
@@ -216,10 +228,17 @@ skip = [
     { crate = "parking_lot_core@0.9.12", reason = "dashmap of rust-analyzer needs it" },
     { crate = "rustc-hash@1.1.0", reason = "rowan of rust-analyzer needs it" },
     { crate = "synstructure@0.13.2", reason = "a proc macro of ra-ap-rustc_type_ir needs it; it runs in the compiler only" },
+    # AD-4465: java-analyzer pins older versions than rust-analyzer. Each second version is linked
+    # only through its crates. Review again on each update of its revision.
+    { crate = "hashlink@0.10.0", reason = "classfile of java-analyzer needs it" },
+    { crate = "rowan@0.16.1", reason = "the syntax tree of java-analyzer needs it" },
+    { crate = "miniz_oxide@0.9.1", reason = "classfile of java-analyzer reads compressed JDK classes with it" },
+    { crate = "windows-sys@0.48.0", reason = "dirs of java-analyzer needs it on Windows" },
 ]
 
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
-allow-git = []
+# The reviewed fork of java-analyzer (AD-4465). The manifest pins its exact revision.
+allow-git = ["https://github.com/rapiddweller/java-analyzer"]

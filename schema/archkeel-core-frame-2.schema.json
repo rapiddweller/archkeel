@@ -678,6 +678,24 @@
         "limit_scope": {
           "type": "string"
         },
+        "largest_files": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0
+              }
+            ],
+            "minItems": 2,
+            "maxItems": 2
+          }
+        },
         "possible": {
           "type": "boolean",
           "description": "True for a possible dependency supplied by a declaration."
@@ -750,6 +768,11 @@
           "type": "string",
           "const": "file",
           "description": "One repository file."
+        },
+        {
+          "type": "string",
+          "const": "selection",
+          "description": "All files selected by the rule."
         }
       ],
       "description": "The thing that a metric counts one value for."
@@ -926,7 +949,7 @@
         "window_kind": {
           "anyOf": [
             {
-              "$ref": "#/$defs/RuntimeSiteKind"
+              "$ref": "#/$defs/WindowKind"
             },
             {
               "type": "null"
@@ -993,22 +1016,22 @@
       "description": "A runtime effect that the scan cannot bound.",
       "additionalProperties": false
     },
-    "RuntimeSiteKind": {
+    "WindowKind": {
       "oneOf": [
         {
           "type": "string",
           "const": "dynamic_import",
-          "description": "A run-time loader with no proved fixed target."
+          "description": "A dynamic import with no proved fixed target."
         },
         {
           "type": "string",
           "const": "python_runtime",
-          "description": "A Python run-time operation other than a loader."
+          "description": "A Python runtime effect."
         },
         {
           "type": "string",
           "const": "typescript_runtime",
-          "description": "A TypeScript run-time operation other than a loader."
+          "description": "Another TypeScript runtime effect."
         },
         {
           "type": "string",
@@ -1023,12 +1046,12 @@
         {
           "type": "string",
           "const": "rust_dispatch",
-          "description": "A compiler-observed Rust indirect call or callback handover."
+          "description": "An exact Rust compiler-observed indirect call site."
         },
         {
           "type": "string",
           "const": "python_import_system",
-          "description": "A Python runtime effect."
+          "description": "An import-system operation in Python."
         },
         {
           "type": "string",
@@ -1038,10 +1061,10 @@
         {
           "type": "string",
           "const": "typescript_outside_script",
-          "description": "A TypeScript outside-script global write."
+          "description": "An outside TypeScript script that writes globals."
         }
       ],
-      "description": "The runtime window kind stated by the collector."
+      "description": "One kind of window. A kind without a live witness cannot be accepted."
     },
     "RuntimeSite": {
       "type": "object",
@@ -1500,56 +1523,6 @@
         }
       ],
       "description": "The collector cause eligible for a finite review."
-    },
-    "WindowKind": {
-      "oneOf": [
-        {
-          "type": "string",
-          "const": "dynamic_import",
-          "description": "A dynamic import with no proved fixed target."
-        },
-        {
-          "type": "string",
-          "const": "python_runtime",
-          "description": "A Python runtime effect."
-        },
-        {
-          "type": "string",
-          "const": "typescript_runtime",
-          "description": "Another TypeScript runtime effect."
-        },
-        {
-          "type": "string",
-          "const": "dart_mirror",
-          "description": "A Dart mirror operation."
-        },
-        {
-          "type": "string",
-          "const": "dart_isolate",
-          "description": "A Dart isolate operation."
-        },
-        {
-          "type": "string",
-          "const": "rust_dispatch",
-          "description": "An exact Rust compiler-observed indirect call site."
-        },
-        {
-          "type": "string",
-          "const": "python_import_system",
-          "description": "An import-system operation in Python."
-        },
-        {
-          "type": "string",
-          "const": "python_writer",
-          "description": "A written Python module namespace change."
-        },
-        {
-          "type": "string",
-          "const": "typescript_outside_script",
-          "description": "An outside TypeScript script that writes globals."
-        }
-      ],
-      "description": "One kind of window. A kind without a live witness cannot be accepted."
     },
     "RuleWindows": {
       "type": "object",
@@ -3425,7 +3398,7 @@
             "shape",
             "text"
           ],
-          "description": "A type written as a string: the collector does not resolve it."
+          "description": "A type that the collector does not resolve, for example one that is written as a string."
         },
         {
           "type": "object",
@@ -5011,6 +4984,9 @@
           "format": "uint64",
           "minimum": 0
         },
+        "unit": {
+          "$ref": "#/$defs/Unit"
+        },
         "lines": {
           "type": "object",
           "additionalProperties": {
@@ -5037,6 +5013,7 @@
       },
       "required": [
         "max_lines",
+        "unit",
         "lines",
         "unreadable"
       ],
@@ -8639,6 +8616,24 @@
             "string",
             "null"
           ]
+        },
+        "largest_files": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0
+              }
+            ],
+            "minItems": 2,
+            "maxItems": 2
+          }
         }
       },
       "required": [
@@ -12123,6 +12118,16 @@
           "$ref": "#/$defs/MemberKind",
           "description": "The kind of the members."
         },
+        "listed": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "The listed members without a record. Absent: no analyzer lists the written members."
+        },
         "reason": {
           "type": [
             "string",
@@ -13332,6 +13337,20 @@
           "type": "string",
           "description": "The expression as written."
         },
+        "open_name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The written callee name, kept until a written import or a resolver target decides the call. Its absence makes no coverage claim."
+        },
+        "open_member": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The written member when the collector has no complete list of the classes that the value can have."
+        },
         "guarded_effect": {
           "type": [
             "array",
@@ -14219,6 +14238,13 @@
         "expression": {
           "type": "string",
           "description": "The expression as written."
+        },
+        "open_member": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The written member when the collector has no complete list of the classes that the value can have."
         },
         "local_source_binding": {
           "type": [
@@ -17521,6 +17547,56 @@
       },
       "description": "An UNKNOWN gap of the coverage or of the `unknowns` section."
     },
+    "RuntimeSiteKind": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "dynamic_import",
+          "description": "A run-time loader with no proved fixed target."
+        },
+        {
+          "type": "string",
+          "const": "python_runtime",
+          "description": "A Python run-time operation other than a loader."
+        },
+        {
+          "type": "string",
+          "const": "typescript_runtime",
+          "description": "A TypeScript run-time operation other than a loader."
+        },
+        {
+          "type": "string",
+          "const": "dart_mirror",
+          "description": "A Dart mirror operation."
+        },
+        {
+          "type": "string",
+          "const": "dart_isolate",
+          "description": "A Dart isolate operation."
+        },
+        {
+          "type": "string",
+          "const": "rust_dispatch",
+          "description": "A compiler-observed Rust indirect call or callback handover."
+        },
+        {
+          "type": "string",
+          "const": "python_import_system",
+          "description": "A Python runtime effect."
+        },
+        {
+          "type": "string",
+          "const": "python_writer",
+          "description": "A written Python module namespace change."
+        },
+        {
+          "type": "string",
+          "const": "typescript_outside_script",
+          "description": "A TypeScript outside-script global write."
+        }
+      ],
+      "description": "The runtime window kind stated by the collector."
+    },
     "ReasonCode": {
       "oneOf": [
         {
@@ -18562,6 +18638,24 @@
         },
         "limit_scope": {
           "type": "string"
+        },
+        "largest_files": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0
+              }
+            ],
+            "minItems": 2,
+            "maxItems": 2
+          }
         },
         "id": {
           "type": [

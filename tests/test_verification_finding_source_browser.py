@@ -12,14 +12,14 @@ from explorer_support import browser
 from studio_dataset import READY
 from test_explorer_verdict import _plants, _scan
 
-from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.http.server import StudioServer
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
 
 
 def test_finding_opens_exact_source_and_restores_map(release_core: Path, tmp_path: Path) -> None:
     with _scan(release_core, tmp_path / "cache", _plants()) as scan:
-        with _ExplorerServer(scan.snapshot, scan.root, 0) as server, ThreadPoolExecutor() as pool:
+        with StudioServer(scan.snapshot, scan.root, 0) as server, ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
             try:
                 with browser(tmp_path / "profile", width=1440, height=1000) as page:
@@ -78,7 +78,7 @@ def test_finding_opens_exact_source_and_restores_map(release_core: Path, tmp_pat
 
 def test_finding_without_source_reference_stays_unknown(release_core: Path, tmp_path: Path) -> None:
     with _scan(release_core, tmp_path / "cache", _plants()) as scan:
-        with _ExplorerServer(scan.snapshot, scan.root, 0) as server, ThreadPoolExecutor() as pool:
+        with StudioServer(scan.snapshot, scan.root, 0) as server, ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
             try:
                 with browser(tmp_path / "profile", width=1440, height=1000) as page:
@@ -131,7 +131,7 @@ def test_duplicate_null_ids_open_only_the_selected_finding(
     release_core: Path, tmp_path: Path
 ) -> None:
     with _scan(release_core, tmp_path / "cache", _plants()) as scan:
-        with _ExplorerServer(scan.snapshot, scan.root, 0) as server, ThreadPoolExecutor() as pool:
+        with StudioServer(scan.snapshot, scan.root, 0) as server, ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
             try:
                 with browser(tmp_path / "profile", width=1440, height=1000) as page:
@@ -199,7 +199,7 @@ def test_missing_first_reference_does_not_open_a_later_location(
     release_core: Path, tmp_path: Path
 ) -> None:
     with _scan(release_core, tmp_path / "cache", _plants()) as scan:
-        with _ExplorerServer(scan.snapshot, scan.root, 0) as server, ThreadPoolExecutor() as pool:
+        with StudioServer(scan.snapshot, scan.root, 0) as server, ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
             try:
                 with browser(tmp_path / "profile", width=1440, height=1000) as page:
@@ -256,7 +256,7 @@ def test_reopening_a_finding_reloads_anchor_and_refuses_changed_source(
     release_core: Path, tmp_path: Path
 ) -> None:
     with _scan(release_core, tmp_path / "cache", _plants()) as scan:
-        with _ExplorerServer(scan.snapshot, scan.root, 0) as server, ThreadPoolExecutor() as pool:
+        with StudioServer(scan.snapshot, scan.root, 0) as server, ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
             try:
                 with browser(tmp_path / "profile", width=1440, height=1000) as page:

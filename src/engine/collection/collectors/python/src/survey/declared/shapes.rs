@@ -11,15 +11,14 @@
 //! both as a named gap and never as a plain type.
 
 use crate::module::builtin_roles::{self, Role};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use archkeel_facts::ids::ModuleName;
 use archkeel_facts::type_shape::{Binding, Family, TypeShape, Unreadable};
 use archkeel_facts::{ImportFact, Record};
 use ruff_python_ast::{Expr, Number, Operator, UnaryOp};
 
-use super::found::{Found, Source};
-use super::operands::COLLECTIONS;
+use super::operands::{Form, COLLECTIONS};
 use super::shape_names::{Hidden, Lazy, Names};
 use crate::module::Module;
 use crate::survey::binders::Binders;
@@ -29,76 +28,39 @@ use crate::survey::imports::Collected;
 /// The deepest type expression that the reader follows.
 const MAX_DEPTH: u32 = 24;
 
-/// The special forms of `typing` that the shape normalizes.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Form {
-    Optional,
-    Union,
-    Annotated,
-    Literal,
-    Any,
-}
-
-fn form(target: &str) -> Option<Form> {
-    let (module, name) = target.rsplit_once('.')?;
-    if module != "typing" && module != "typing_extensions" {
-        return None;
-    }
-    Some(match name {
-        "Optional" => Form::Optional,
-        "Union" => Form::Union,
-        "Annotated" => Form::Annotated,
-        "Literal" => Form::Literal,
-        "Any" => Form::Any,
-        _ => return None,
-    })
-}
-
 /// The reader of the written types of one module.
 pub(super) struct Shaper<'a> {
     pub(super) names: &'a Names<'a>,
     module: &'a Module,
+    standard_modules: &'a HashSet<String>,
+    writes: Option<&'a ClassWrites>,
     /// On Python 3.14 without `from __future__ import annotations`: the stores that can give a
     /// class namespace a name after its statement (#1523).
     pub(super) lazy: Option<&'a ClassWrites>,
 }
 
 impl Shaper<'_> {
-    /// The shapes of the positions of `source`: one for each parameter in the order of the
-    /// signature, and the return.
-    pub(super) fn signature(&self, source: &Source<'_>) -> (Vec<TypeShape>, TypeShape) {
-        let names = source.annotation_hidden.clone();
-        // A method annotation reads the namespace of its class when it is evaluated (PEP 649).
-        let lazy = (self.lazy).filter(|_| source.is_method).map(|writes| Lazy {
-            slots: source.slots.as_ref(),
-            writes,
-        });
-        let hidden = Hidden { names, lazy };
-        let params = &source.node.parameters;
-        let positional = params.posonlyargs.iter().chain(&params.args);
-        let mut found: Vec<TypeShape> = positional
-            .map(|item| self.position(item.parameter.annotation.as_deref(), &hidden))
-            .collect();
-        found.extend(
-            params
-                .vararg
-                .iter()
-                .map(|item| self.position(item.annotation.as_deref(), &hidden)),
-        );
-        found.extend(
-            params
-                .kwonlyargs
-                .iter()
-                .map(|item| self.position(item.parameter.annotation.as_deref(), &hidden)),
-        );
-        found.extend(
-            params
-                .kwarg
-                .iter()
-                .map(|item| self.position(item.annotation.as_deref(), &hidden)),
-        );
-        let returns = self.position(source.node.returns.as_deref(), &hidden);
-        (found, returns)
+    fn standard<'a>(&self, binding: &'a Binding) -> Option<&'a str> {
+        match binding {
+            Binding::Builtin { target } => Some(target),
+            Binding::Imported { target } => {
+                let (module, name) = target.rsplit_once('.')?;
+                (self.standard_modules.contains(module) && self.writes?.intact(name))
+                    .then_some(if module == "builtins" { name } else { target })
+            }
+            _ => None,
+        }
+    }
+
+    pub(super) fn class_scope<'a>(
+        &'a self,
+        bound: &crate::survey::bound::Bound,
+        slots: Option<&'a HashSet<String>>,
+    ) -> Hidden<'a> {
+        Hidden {
+            names: bound.names(),
+            lazy: self.lazy.map(|writes| Lazy { slots, writes }),
+        }
     }
 
     pub(super) fn position(&self, annotation: Option<&Expr>, hidden: &Hidden<'_>) -> TypeShape {
@@ -143,7 +105,7 @@ impl Shaper<'_> {
     /// release 4.0.1; any other string is a forward reference that nothing here resolves.
     fn quoted(&self, value: &str, text: String, hidden: &Hidden<'_>) -> TypeShape {
         let word = value.trim();
-        if (word == "str" || word == "object")
+        if (builtin_roles::has(word, Role::PRIMITIVE) || word == "object")
             && matches!(self.names.name(word, hidden), Binding::Builtin { .. })
         {
             return builtin(word, text);
@@ -153,36 +115,23 @@ impl Shaper<'_> {
 
     fn named(&self, expr: &Expr, text: String, hidden: &Hidden<'_>) -> TypeShape {
         let binding = self.names.binding(expr, hidden);
-        match &binding {
-            Binding::Builtin { target } if builtin_roles::has(target.as_str(), Role::PRIMITIVE) => {
-                TypeShape::Primitive {
-                    name: target.clone(),
-                    text,
-                }
-            }
-            Binding::Builtin { target } if target == "object" => TypeShape::Dynamic {
-                name: target.clone(),
+        match self.standard(&binding) {
+            Some(target) if builtin_roles::has(target, Role::PRIMITIVE) => builtin(target, text),
+            Some("object") => builtin("object", text),
+            Some("typing.Any") => TypeShape::Dynamic {
+                name: "Any".to_owned(),
                 text,
             },
-            Binding::Builtin { target } | Binding::Imported { target } => {
-                if form(target) == Some(Form::Any) {
-                    return TypeShape::Dynamic {
-                        name: "Any".to_owned(),
-                        text,
-                    };
-                }
-                match collection(target) {
-                    Some((family, name)) => TypeShape::Collection {
-                        text,
-                        family,
-                        name,
-                        args: Vec::new(),
-                        open_end: false,
-                    },
-                    None => TypeShape::Named { text, binding },
-                }
-            }
-            _ => TypeShape::Named { text, binding },
+            target => match target.and_then(collection) {
+                Some((family, name)) => TypeShape::Collection {
+                    text,
+                    family,
+                    name,
+                    args: Vec::new(),
+                    open_end: family == Family::Tuple,
+                },
+                None => TypeShape::Named { text, binding },
+            },
         }
     }
 
@@ -198,49 +147,43 @@ impl Shaper<'_> {
             Expr::Tuple(node) => node.elts.iter().collect(),
             other => vec![other],
         };
-        let binding = match head {
-            Expr::Name(_) | Expr::Attribute(_) => Some(self.names.binding(head, hidden)),
-            _ => None,
-        };
-        let target = match &binding {
-            Some(Binding::Builtin { target } | Binding::Imported { target }) => Some(target),
-            _ => None,
-        };
+        let binding = self.names.binding(head, hidden);
+        let target = self.standard(&binding);
         let shapes = |items: &[&Expr]| -> Vec<TypeShape> {
             items
                 .iter()
                 .map(|item| self.shape(item, hidden, depth + 1))
                 .collect()
         };
-        if let Some(found) = target.and_then(|target| form(target)) {
-            match (found, args.as_slice()) {
-                (Form::Optional, [one]) => {
-                    let arms = vec![self.shape(one, hidden, depth + 1), TypeShape::Nothing {}];
-                    return TypeShape::Union { text, arms };
-                }
-                (Form::Union, items) if !items.is_empty() => {
-                    return TypeShape::Union {
-                        text,
-                        arms: shapes(items),
-                    };
-                }
-                (Form::Annotated, [first, _, ..]) => {
-                    return TypeShape::Annotated {
-                        text,
-                        inner: Box::new(self.shape(first, hidden, depth + 1)),
-                    };
-                }
-                (Form::Literal, items) if !items.is_empty() => {
-                    let plain = items.iter().all(|item| plain_constant(item));
-                    return TypeShape::Literal { text, plain };
-                }
-                _ => {}
+        match (
+            target.and_then(super::standard::typing_form),
+            args.as_slice(),
+        ) {
+            (Some(Form::Optional), [one]) => {
+                let arms = vec![self.shape(one, hidden, depth + 1), TypeShape::Nothing {}];
+                return TypeShape::Union { text, arms };
             }
+            (Some(Form::Union), items) if !items.is_empty() => {
+                return TypeShape::Union {
+                    text,
+                    arms: shapes(items),
+                };
+            }
+            (Some(Form::Annotated), [first, _, ..]) => {
+                return TypeShape::Annotated {
+                    text,
+                    inner: Box::new(self.shape(first, hidden, depth + 1)),
+                };
+            }
+            (Some(Form::Literal), items) if !items.is_empty() => {
+                let plain = items.iter().all(|item| plain_constant(item));
+                return TypeShape::Literal { text, plain };
+            }
+            _ => {}
         }
-        if let Some((family, name)) = target.and_then(|target| collection(target)) {
-            let open_end = family == Family::Sequence
-                && name.eq_ignore_ascii_case("tuple")
-                && matches!(args.as_slice(), [_, Expr::EllipsisLiteral(_)]);
+        if let Some((family, name)) = target.and_then(collection) {
+            let open_end =
+                family == Family::Tuple && matches!(args.as_slice(), [_, Expr::EllipsisLiteral(_)]);
             let counted = if open_end { &args[..1] } else { &args };
             if counted.is_empty()
                 || counted
@@ -269,7 +212,13 @@ impl Shaper<'_> {
 
 pub(in crate::survey) fn collection(target: &str) -> Option<(Family, String)> {
     let (_, family) = COLLECTIONS.iter().find(|(name, _)| *name == target)?;
-    let name = target.rsplit('.').next().unwrap_or(target);
+    let name = match target {
+        "list" | "typing.List" | "typing_extensions.List" => "list",
+        "set" | "typing.Set" => "set",
+        "dict" | "typing.Dict" | "typing_extensions.Dict" => "map",
+        "tuple" | "typing.Tuple" => "tuple",
+        _ => target.rsplit('.').next()?,
+    };
     Some((*family, name.to_owned()))
 }
 
@@ -288,13 +237,19 @@ fn plain_constant(expr: &Expr) -> bool {
     }
 }
 
-fn builtin(name: &str, text: String) -> TypeShape {
+pub(super) fn builtin(name: &str, text: String) -> TypeShape {
     if name == "object" {
         TypeShape::Dynamic {
             text,
             name: name.to_owned(),
         }
     } else {
+        let name = match name {
+            "str" => "text",
+            "int" => "integer",
+            "float" => "number",
+            other => other,
+        };
         TypeShape::Primitive {
             text,
             name: name.to_owned(),
@@ -336,61 +291,19 @@ impl<'a> Shaper<'a> {
     /// the class namespace, unless the module makes its annotations strings (#1523).
     pub(super) fn of(
         names: &'a Names<'a>,
-        lazy: Option<&'a ClassWrites>,
+        writes: Option<(&'a ClassWrites, bool)>,
+        standard_modules: &'a HashSet<String>,
         module: &'a Module,
     ) -> Self {
-        let lazy = lazy.filter(|_| !future_annotations(&module.tree));
+        let lazy = writes.and_then(|(stores, lazy)| {
+            (lazy && !future_annotations(&module.tree)).then_some(stores)
+        });
         Shaper {
             names,
             module,
+            standard_modules,
+            writes: writes.map(|(stores, _)| stores),
             lazy,
-        }
-    }
-}
-
-/// Write the shapes of the signature of each source of each module into its record. A record
-/// whose parameters do not match the signature of its source gets none: the model then reads the
-/// shapes as not written.
-pub(in crate::survey) fn attach(
-    found: &mut [Found<'_>],
-    (modules, binders, bounds): (&[Module], &[Binders], &[crate::survey::bound::Bound]),
-    imports: &Collected,
-    lazy: Option<&ClassWrites>,
-) {
-    let by_module = imports_by_module(&imports.records);
-    for item in found {
-        let module = &modules[item.index];
-        let names = module_names(
-            module,
-            &binders[item.index],
-            &bounds[item.index],
-            &by_module,
-            imports,
-        );
-        let shaper = Shaper::of(&names, lazy, module);
-        let at: HashMap<&str, usize> = item
-            .records
-            .iter()
-            .enumerate()
-            .map(|(index, record)| (record.fact_id().as_str(), index))
-            .collect();
-        let mut written = Vec::new();
-        for source in &item.sources {
-            if let Some(&index) = at.get(source.id.as_str()) {
-                written.push((index, shaper.signature(source)));
-            }
-        }
-        for (index, (shapes, returns)) in written {
-            let Some(data) = item.records[index].callable_mut() else {
-                continue;
-            };
-            if shapes.len() != data.parameters.len() {
-                continue;
-            }
-            for (parameter, shape) in data.parameters.iter_mut().zip(shapes) {
-                parameter.shape = Some(shape);
-            }
-            data.returns_shape = Some(returns);
         }
     }
 }

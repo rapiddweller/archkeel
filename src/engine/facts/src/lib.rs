@@ -68,9 +68,9 @@ pub fn owner_table_rows(table: &'static str) -> impl Iterator<Item = (&'static s
 }
 
 /// Public class identities exported by the exact library version. No family fallback.
-pub fn pinned_types(owner_key: &str) -> Vec<&'static str> {
+pub fn pinned_types(facts: &envelope::Facts) -> Vec<&'static str> {
     owner_table_rows(include_str!("standard_types.txt"))
-        .filter_map(|(owner, name)| (owner == owner_key).then_some(name))
+        .filter_map(|(owner, name)| (owner == facts.validation.standard_library).then_some(name))
         .collect()
 }
 

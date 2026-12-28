@@ -84,6 +84,7 @@ def copy_cited(root: Path, source: Path, contract: str) -> None:
         path
         for item in [*document.get("components", []), *document.get("rules", [])]
         for path in item.get("provenance", [])
+        if not path.startswith("https://")  # An issue is no document of the tree.
     }
     for path in cited:
         (root / path).parent.mkdir(parents=True, exist_ok=True)
@@ -161,6 +162,10 @@ def built(tmp_path_factory: pytest.TempPathFactory) -> Path:
         binary = target / "debug" / f"archkeel-core{SUFFIX}"
         check_build_tree(binary)
         shutil.copy2(binary, copied)
+    # The core looks for its call resolver in its own directory.
+    helper = NATIVE / "target" / "release" / f"pyrefly{SUFFIX}"
+    if helper.is_file():
+        shutil.copy2(helper, copied)
     return copied
 
 

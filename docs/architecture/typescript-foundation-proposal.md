@@ -4,8 +4,7 @@ Status: superseded by [AD-210](decisions/ad-210-typescript-frontend-ships-in-the
 The frontend in `archkeel.analyzer.typescript` collects TypeScript; the old npm collector is
 removed.
 
-The collector emits validated `SourceFacts`; Core owns policy and verdicts. See the
-[language-adapter target](language-adapter-target.md) for the boundary.
+The collector emits validated `SourceFacts`; Core owns policy and verdicts.
 
 ## Evidence and limits
 

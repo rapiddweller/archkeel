@@ -180,6 +180,7 @@ fn rejects_position_claims_for_comments_and_literals_in_real_source() {
             position_evidence_id: Some(list_id),
             default: None,
             default_known: true,
+            omittable: Some(false),
             shape: None,
         });
         assert!(archkeel_admission::ingest_typed(reply.clone()).is_ok());

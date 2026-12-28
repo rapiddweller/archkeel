@@ -21,7 +21,7 @@ from test_explorer_review_query import node, scan_repo
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.exchange.core_json import CoreError
 from archkeel.explorer.code.operations import open_code_tools
-from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.http.server import StudioServer
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
 
@@ -124,7 +124,7 @@ def _compare(
     if remove:
         (root / remove).unlink()
     name = "within_limit" if "within_limit" in texts[0] else "normalize"
-    server = _ExplorerServer(snap, root, 0, confirm, fingerprint, lambda: release_core)
+    server = StudioServer(snap, root, 0, confirm, fingerprint, lambda: release_core)
     with (
         server,
         ExitStack() as lease,

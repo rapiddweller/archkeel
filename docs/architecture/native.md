@@ -51,9 +51,9 @@ Eval and Report also use Admission in tests only.
 | `archkeel-build-support` | Compute build provenance. | None |
 | `archkeel-text` | Split lines, count them and trim text with Python `str` semantics. | None |
 | `archkeel-source` | Check paths, symlinks, size limits and parse budgets. Record digests and line counts. | `archkeel-facts`, `archkeel-text` |
-| `archkeel-wire` | Decode requests and build collector replies. | `archkeel-facts` |
+| `archkeel-wire` | Decode requests and build collector replies. Run a language analyzer in its worker process. | `archkeel-facts` |
 | `archkeel-dart-collector` | Measure Dart evidence. Parse Dart with the pinned crate `tree-sitter-dart` 0.3.0 (AD-4430). | `archkeel-build-support`, `archkeel-facts`, `archkeel-source`, `archkeel-text`, `archkeel-wire` |
-| `archkeel-java-collector` | Read declarations and direct imports with `tree-sitter-java` 0.23.5 ([AD-4451](decisions/ad-4451-collect-java-syntax.md)). | `archkeel-facts`, `archkeel-syntax-inventory` |
+| `archkeel-java-collector` | Read declarations and direct imports with `tree-sitter-java` 0.23.5 ([AD-4451](decisions/ad-4451-collect-java-syntax.md)). Get call targets from java-analyzer in a worker process ([AD-4465](decisions/ad-4465-publish-written-jvm-calls.md)). | `archkeel-facts`, `archkeel-syntax-inventory`, `archkeel-wire` |
 | `archkeel-kotlin-collector` | Read declarations with `tree-sitter-kotlin-codanna` 0.4.0 ([AD-4450](decisions/ad-4450-collect-kotlin-syntax.md)). | `archkeel-facts`, `archkeel-syntax-inventory` |
 | `archkeel-syntax-inventory` | Bind parser evidence to selected files, source locations and input digests. | `archkeel-build-support`, `archkeel-facts`, `archkeel-source`, `archkeel-wire` |
 | `archkeel-python-collector` | Measure Python evidence. | `archkeel-build-support`, `archkeel-facts`, `archkeel-source`, `archkeel-text`, `archkeel-wire` |

@@ -17,7 +17,7 @@ from explorer_support import Browser, browser
 from archkeel.exchange.native_scan import SCAN_PROTOCOL
 from archkeel.exchange.store_schema import CURRENT_STORE_FORMAT
 from archkeel.explorer.http import server as core_explorer_http
-from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.http.server import StudioServer
 from archkeel.explorer.publish.current_store import publish_rust_store
 from archkeel.explorer.records.locations import location_reference
 from archkeel.explorer.records.rows import record_key
@@ -70,7 +70,7 @@ def studio(
     folder: Path, snapshot: Path, width: int = 1440, height: int = 900
 ) -> Iterator[tuple[Browser, str]]:
     """A running Studio server and a Chrome at the given size."""
-    with _ExplorerServer(snapshot, folder, 0) as server, ThreadPoolExecutor() as pool:
+    with StudioServer(snapshot, folder, 0) as server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
         try:
             with browser(folder / "profile", width=width, height=height) as page:

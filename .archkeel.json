@@ -63,7 +63,7 @@
     {
       "kind": "external_dependency_scope",
       "id": "EXTERNAL-TEMPFILE",
-      "rationale": "The runner and Python navigation stage private inputs for Cargo metadata and Pyrefly.",
+      "rationale": "The runner and Python collector stage private inputs for Cargo metadata and Pyrefly.",
       "provenance": ["docs/architecture/native.md"],
       "decided_by": "agent",
       "dependency": "tempfile",
@@ -165,8 +165,9 @@
         "native.archkeel_core",
         "native.archkeel_dart_collector",
         "native.archkeel_eval",
-        "native.archkeel_facts",
+        "native.archkeel_facts", "native.archkeel_java_collector",
         "native.archkeel_model",
+        "native.archkeel_python_collector",
         "native.archkeel_report",
         "native.archkeel_rust_collector",
         "native.archkeel_typescript_collector",
@@ -186,7 +187,7 @@
         "native.archkeel_contract",
         "native.archkeel_core",
         "native.archkeel_dart_collector",
-        "native.archkeel_facts",
+        "native.archkeel_facts", "native.archkeel_java_collector",
         "native.archkeel_python_collector",
         "native.archkeel_report",
         "native.archkeel_rust_collector",
@@ -449,13 +450,73 @@
     },
     {
       "kind": "external_dependency_scope",
+      "id": "EXTERNAL-JAVA-IDE-DB",
+      "rationale": "Only the analyzer module of the Java collector holds the java-analyzer database and gives it the sources (AD-4465). Its results leave the collector only as FACTS.",
+      "provenance": ["docs/architecture/decisions/ad-4465-publish-written-jvm-calls.md"],
+      "decided_by": "agent",
+      "dependency": "ide_db",
+      "ecosystem": "cargo",
+      "allowed_sources": ["native.archkeel_java_collector.analyzer"]
+    },
+    {
+      "kind": "external_dependency_scope",
+      "id": "EXTERNAL-JAVA-CLASSFILE",
+      "rationale": "Only the analyzer module of the Java collector reads the class image of a JDK (AD-4465). Its results leave the collector only as FACTS.",
+      "provenance": ["docs/architecture/decisions/ad-4465-publish-written-jvm-calls.md"],
+      "decided_by": "agent",
+      "dependency": "classfile",
+      "ecosystem": "cargo",
+      "allowed_sources": ["native.archkeel_java_collector.analyzer"]
+    },
+    {
+      "kind": "external_dependency_scope",
+      "id": "EXTERNAL-JAVA-HIR",
+      "rationale": "Only the analyzer module of the Java collector asks java-analyzer for call targets (AD-4465). Its results leave the collector only as FACTS.",
+      "provenance": ["docs/architecture/decisions/ad-4465-publish-written-jvm-calls.md"],
+      "decided_by": "agent",
+      "dependency": "hir",
+      "ecosystem": "cargo",
+      "allowed_sources": ["native.archkeel_java_collector.analyzer"]
+    },
+    {
+      "kind": "external_dependency_scope",
+      "id": "EXTERNAL-JAVA-SALSA",
+      "rationale": "Only the analyzer module of the Java collector sets the inputs of the java-analyzer database (AD-4465). Its results leave the collector only as FACTS.",
+      "provenance": ["docs/architecture/decisions/ad-4465-publish-written-jvm-calls.md"],
+      "decided_by": "agent",
+      "dependency": "salsa",
+      "ecosystem": "cargo",
+      "allowed_sources": ["native.archkeel_java_collector.analyzer"]
+    },
+    {
+      "kind": "external_dependency_scope",
+      "id": "EXTERNAL-JAVA-SYNTAX",
+      "rationale": "Only the analyzer module of the Java collector reads the java-analyzer syntax tree (AD-4465). Its results leave the collector only as FACTS.",
+      "provenance": ["docs/architecture/decisions/ad-4465-publish-written-jvm-calls.md"],
+      "decided_by": "agent",
+      "dependency": "syntax",
+      "ecosystem": "cargo",
+      "allowed_sources": ["native.archkeel_java_collector.analyzer"]
+    },
+    {
+      "kind": "external_dependency_scope",
+      "id": "EXTERNAL-JAVA-RAYON",
+      "rationale": "Only the analyzer module of the Java collector asks java-analyzer on several threads (AD-4465). Its results leave the collector only as FACTS.",
+      "provenance": ["docs/architecture/decisions/ad-4465-publish-written-jvm-calls.md"],
+      "decided_by": "agent",
+      "dependency": "rayon",
+      "ecosystem": "cargo",
+      "allowed_sources": ["native.archkeel_java_collector.analyzer"]
+    },
+    {
+      "kind": "external_dependency_scope",
       "id": "EXTERNAL-SCIP",
       "rationale": "Only the Python SCIP reader decodes resolver indexes.",
       "provenance": ["docs/architecture/decisions/ad-4407-evaluate-resolvers-for-code-navigation.md"],
       "decided_by": "agent",
       "dependency": "scip",
       "ecosystem": "cargo",
-      "allowed_sources": ["native.archkeel_python_collector.survey.pyrefly.scip"]
+      "exact_sources": ["native.archkeel_python_collector.survey.pyrefly.scip"]
     },
     {
       "kind": "external_dependency_scope",
@@ -465,7 +526,7 @@
       "decided_by": "agent",
       "dependency": "protobuf",
       "ecosystem": "cargo",
-      "allowed_sources": ["native.archkeel_python_collector.survey.pyrefly.scip"]
+      "exact_sources": ["native.archkeel_python_collector.survey.pyrefly.scip"]
     },
     {
       "kind": "forbidden_dependency",
@@ -504,6 +565,114 @@
           "tools/rustc-facts/tests/**"
         ]
       },
+      "effect": "enforce"
+    },
+    {
+      "kind": "limit",
+      "id": "NATIVE-PYTHON-COLLECTOR-SIZE",
+      "rationale": "Limit growth of the Python collector after D1.",
+      "provenance": ["docs/architecture/decisions/ad-4557-limit-the-sum-over-a-file-selection.md"],
+      "decided_by": "architect",
+      "metric": "physical_lines",
+      "unit": "selection",
+      "max": 26100,
+      "source": {"include": ["src/engine/collection/collectors/python/**/*.rs"], "exclude": ["src/engine/collection/collectors/python/**/tests/**"]},
+      "effect": "enforce"
+    },
+    {
+      "kind": "limit",
+      "id": "NATIVE-RUST-COLLECTOR-SIZE",
+      "rationale": "Limit growth of the Rust collector before redundant code is removed.",
+      "provenance": ["docs/architecture/decisions/ad-4557-limit-the-sum-over-a-file-selection.md"],
+      "decided_by": "architect",
+      "metric": "physical_lines",
+      "unit": "selection",
+      "max": 16900,
+      "source": {"include": ["src/engine/collection/collectors/rust/**/*.rs"], "exclude": ["src/engine/collection/collectors/rust/**/tests/**"]},
+      "effect": "enforce"
+    },
+    {
+      "kind": "limit",
+      "id": "NATIVE-TYPESCRIPT-COLLECTOR-SIZE",
+      "rationale": "Keep the TypeScript collector within its size after D1.",
+      "provenance": ["docs/architecture/decisions/ad-4557-limit-the-sum-over-a-file-selection.md"],
+      "decided_by": "architect",
+      "metric": "physical_lines",
+      "unit": "selection",
+      "max": 9700,
+      "source": {"include": ["src/engine/collection/collectors/typescript/**/*.rs"], "exclude": ["src/engine/collection/collectors/typescript/**/tests/**"]},
+      "effect": "enforce"
+    },
+    {
+      "kind": "limit",
+      "id": "NATIVE-DART-COLLECTOR-SIZE",
+      "rationale": "Keep the Dart collector within its size after D1.",
+      "provenance": ["docs/architecture/decisions/ad-4557-limit-the-sum-over-a-file-selection.md"],
+      "decided_by": "architect",
+      "metric": "physical_lines",
+      "unit": "selection",
+      "max": 5300,
+      "source": {"include": ["src/engine/collection/collectors/dart/**/*.rs"], "exclude": ["src/engine/collection/collectors/dart/**/tests/**"]},
+      "effect": "enforce"
+    },
+    {
+      "kind": "limit",
+      "id": "NATIVE-JAVA-COLLECTOR-SIZE",
+      "rationale": "Keep the Java collector within its size after D1.",
+      "provenance": ["docs/architecture/decisions/ad-4557-limit-the-sum-over-a-file-selection.md"],
+      "decided_by": "architect",
+      "metric": "physical_lines",
+      "unit": "selection",
+      "max": 1100,
+      "source": {"include": ["src/engine/collection/collectors/java/**/*.rs"], "exclude": ["src/engine/collection/collectors/java/**/tests/**"]},
+      "effect": "enforce"
+    },
+    {
+      "kind": "limit",
+      "id": "NATIVE-KOTLIN-COLLECTOR-SIZE",
+      "rationale": "Keep the Kotlin collector within its size after D1.",
+      "provenance": ["docs/architecture/decisions/ad-4557-limit-the-sum-over-a-file-selection.md"],
+      "decided_by": "architect",
+      "metric": "physical_lines",
+      "unit": "selection",
+      "max": 400,
+      "source": {"include": ["src/engine/collection/collectors/kotlin/**/*.rs"], "exclude": ["src/engine/collection/collectors/kotlin/**/tests/**"]},
+      "effect": "enforce"
+    },
+    {
+      "kind": "limit",
+      "id": "NATIVE-COLLECTION-SIZE",
+      "rationale": "Keep collection code outside the collectors within its size after D1.",
+      "provenance": ["docs/architecture/decisions/ad-4557-limit-the-sum-over-a-file-selection.md"],
+      "decided_by": "architect",
+      "metric": "physical_lines",
+      "unit": "selection",
+      "max": 17100,
+      "source": {"include": ["src/engine/collection/**/*.rs"], "exclude": ["src/engine/collection/**/tests/**", "src/engine/collection/collectors/**"]},
+      "effect": "enforce"
+    },
+    {
+      "kind": "limit",
+      "id": "NATIVE-EVAL-SIZE",
+      "rationale": "Limit growth of the code that decides rule verdicts.",
+      "provenance": ["docs/architecture/decisions/ad-4557-limit-the-sum-over-a-file-selection.md"],
+      "decided_by": "architect",
+      "metric": "physical_lines",
+      "unit": "selection",
+      "max": 18100,
+      "source": {"include": ["src/engine/eval/**/*.rs"], "exclude": ["src/engine/eval/**/tests/**"]},
+      "effect": "enforce"
+    },
+    {
+      "kind": "limit",
+      "id": "NATIVE-MODEL-SIZE",
+      "rationale": "Limit growth of the code that derives relationships from facts.",
+      "provenance": ["docs/architecture/decisions/ad-4557-limit-the-sum-over-a-file-selection.md"],
+      "decided_by": "architect",
+      "metric": "physical_lines",
+      "unit": "selection",
+      "max": 13000,
+      "source": {"include": ["src/engine/model/**/*.rs"], "exclude": ["src/engine/model/**/tests/**"]},
       "effect": "enforce"
     },
     {
@@ -612,6 +781,186 @@
       "target": "native",
       "include_type_checking": true,
       "target_symbol": "Profile",
+      "source_symbol_only": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "NATIVE-NEUTRAL-MODEL-NO-LANGUAGE",
+      "rationale": "Model derives relations from measured capabilities. It must not select a language.",
+      "provenance": ["docs/architecture/decisions/ad-668-a-neutral-crate-names-no-language.md", "docs/architecture/decisions/ad-924-the-native-profile-rules-check-source-names.md"],
+      "decided_by": "architect",
+      "source": "native.archkeel_model",
+      "target": "native",
+      "include_type_checking": true,
+      "target_symbol": "Language",
+      "source_symbol_only": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "NATIVE-NEUTRAL-EVAL-NO-LANGUAGE",
+      "rationale": "Eval compares measured shapes and capabilities. The collector owns language syntax.",
+      "provenance": ["docs/architecture/decisions/ad-668-a-neutral-crate-names-no-language.md", "docs/architecture/decisions/ad-924-the-native-profile-rules-check-source-names.md"],
+      "decided_by": "architect",
+      "source": "native.archkeel_eval",
+      "target": "native",
+      "include_type_checking": true,
+      "target_symbol": "Language",
+      "source_symbol_only": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "NATIVE-NEUTRAL-MODEL-NO-ECOSYSTEM",
+      "rationale": "Model can compare library sources but must not read the registry or language name.",
+      "provenance": ["docs/architecture/decisions/ad-668-a-neutral-crate-names-no-language.md", "docs/architecture/decisions/ad-924-the-native-profile-rules-check-source-names.md"],
+      "decided_by": "architect",
+      "source": "native.archkeel_model",
+      "target": "native",
+      "include_type_checking": true,
+      "target_symbol": "Ecosystem",
+      "source_symbol_only": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "NATIVE-NEUTRAL-EVAL-NO-ECOSYSTEM",
+      "rationale": "Eval compares library sources by equality. Report owns the spelling of a registry or standard library.",
+      "provenance": ["docs/architecture/decisions/ad-668-a-neutral-crate-names-no-language.md", "docs/architecture/decisions/ad-924-the-native-profile-rules-check-source-names.md"],
+      "decided_by": "architect",
+      "source": "native.archkeel_eval",
+      "target": "native",
+      "include_type_checking": true,
+      "target_symbol": "Ecosystem",
+      "source_symbol_only": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "NATIVE-NEUTRAL-MODEL-NO-RUNTIMESITEKIND",
+      "rationale": "Model groups sites by observed effects. Contract supplies the approval label.",
+      "provenance": ["docs/architecture/decisions/ad-668-a-neutral-crate-names-no-language.md", "docs/architecture/decisions/ad-924-the-native-profile-rules-check-source-names.md"],
+      "decided_by": "architect",
+      "source": "native.archkeel_model",
+      "target": "native",
+      "include_type_checking": true,
+      "target_symbol": "RuntimeSiteKind",
+      "source_symbol_only": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "NATIVE-NEUTRAL-EVAL-NO-RUNTIMESITEKIND",
+      "rationale": "Eval compares exact approval labels and uses measured effects for coverage.",
+      "provenance": ["docs/architecture/decisions/ad-668-a-neutral-crate-names-no-language.md", "docs/architecture/decisions/ad-924-the-native-profile-rules-check-source-names.md"],
+      "decided_by": "architect",
+      "source": "native.archkeel_eval",
+      "target": "native",
+      "include_type_checking": true,
+      "target_symbol": "RuntimeSiteKind",
+      "source_symbol_only": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "NATIVE-NEUTRAL-MODEL-NO-RESOLUTIONFEATURE",
+      "rationale": "Model reads the result of the import capability check from Facts.",
+      "provenance": ["docs/architecture/decisions/ad-668-a-neutral-crate-names-no-language.md", "docs/architecture/decisions/ad-924-the-native-profile-rules-check-source-names.md"],
+      "decided_by": "architect",
+      "source": "native.archkeel_model",
+      "target": "native",
+      "include_type_checking": true,
+      "target_symbol": "ResolutionFeature",
+      "source_symbol_only": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "NATIVE-NEUTRAL-EVAL-NO-RESOLUTIONFEATURE",
+      "rationale": "Eval reads coverage from measured capabilities. Facts interprets collector features.",
+      "provenance": ["docs/architecture/decisions/ad-668-a-neutral-crate-names-no-language.md", "docs/architecture/decisions/ad-924-the-native-profile-rules-check-source-names.md"],
+      "decided_by": "architect",
+      "source": "native.archkeel_eval",
+      "target": "native",
+      "include_type_checking": true,
+      "target_symbol": "ResolutionFeature",
+      "source_symbol_only": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "NATIVE-NEUTRAL-MODEL-NO-REQUEST",
+      "rationale": "Model derives the graph from admitted observations. Runner owns collector requests.",
+      "provenance": ["docs/architecture/decisions/ad-668-a-neutral-crate-names-no-language.md", "docs/architecture/decisions/ad-924-the-native-profile-rules-check-source-names.md"],
+      "decided_by": "architect",
+      "source": "native.archkeel_model",
+      "target": "native",
+      "include_type_checking": true,
+      "target_symbol": "Request",
+      "source_symbol_only": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "NATIVE-NEUTRAL-EVAL-NO-REQUEST",
+      "rationale": "Eval decides rules from results. Collector requests cannot prove coverage.",
+      "provenance": ["docs/architecture/decisions/ad-668-a-neutral-crate-names-no-language.md", "docs/architecture/decisions/ad-924-the-native-profile-rules-check-source-names.md"],
+      "decided_by": "architect",
+      "source": "native.archkeel_eval",
+      "target": "native",
+      "include_type_checking": true,
+      "target_symbol": "Request",
+      "source_symbol_only": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "NATIVE-NEUTRAL-MODEL-NO-RESOLVER",
+      "rationale": "Model retains the bindings that the collector supplies. Runner chooses the resolver.",
+      "provenance": ["docs/architecture/decisions/ad-668-a-neutral-crate-names-no-language.md", "docs/architecture/decisions/ad-924-the-native-profile-rules-check-source-names.md"],
+      "decided_by": "architect",
+      "source": "native.archkeel_model",
+      "target": "native",
+      "include_type_checking": true,
+      "target_symbol": "Resolver",
+      "source_symbol_only": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "NATIVE-NEUTRAL-EVAL-NO-RESOLVER",
+      "rationale": "Eval checks the binding evidence without selecting a resolver.",
+      "provenance": ["docs/architecture/decisions/ad-668-a-neutral-crate-names-no-language.md", "docs/architecture/decisions/ad-924-the-native-profile-rules-check-source-names.md"],
+      "decided_by": "architect",
+      "source": "native.archkeel_eval",
+      "target": "native",
+      "include_type_checking": true,
+      "target_symbol": "Resolver",
+      "source_symbol_only": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "NATIVE-NEUTRAL-REPORT-NO-RUNTIMESITEKIND",
+      "rationale": "Report publishes window labels and decisions without interpreting collector kinds.",
+      "provenance": ["docs/architecture/decisions/ad-668-a-neutral-crate-names-no-language.md", "docs/architecture/decisions/ad-924-the-native-profile-rules-check-source-names.md"],
+      "decided_by": "architect",
+      "source": "native.archkeel_report",
+      "target": "native",
+      "include_type_checking": true,
+      "target_symbol": "RuntimeSiteKind",
+      "source_symbol_only": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "NATIVE-NEUTRAL-CORE-NO-RUNTIMESITEKIND",
+      "rationale": "Core coordinates the run. Only producers and the approval grammar name runtime kinds.",
+      "provenance": ["docs/architecture/decisions/ad-668-a-neutral-crate-names-no-language.md", "docs/architecture/decisions/ad-924-the-native-profile-rules-check-source-names.md"],
+      "decided_by": "architect",
+      "source": "native.archkeel_core",
+      "target": "native",
+      "include_type_checking": true,
+      "target_symbol": "RuntimeSiteKind",
+      "source_symbol_only": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "NATIVE-NEUTRAL-STORE-NO-RUNTIMESITEKIND",
+      "rationale": "Store persists window labels without interpreting collector kinds.",
+      "provenance": ["docs/architecture/decisions/ad-668-a-neutral-crate-names-no-language.md", "docs/architecture/decisions/ad-924-the-native-profile-rules-check-source-names.md"],
+      "decided_by": "architect",
+      "source": "native.archkeel_store",
+      "target": "native",
+      "include_type_checking": true,
+      "target_symbol": "RuntimeSiteKind",
       "source_symbol_only": true
     },
     {
@@ -955,6 +1304,129 @@
       ],
       "decided_by": "agent",
       "include_type_checking": true
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "TARGET-RUNNER-NO-LANGUAGE",
+      "rationale": "Target of step S2: a language is a checked text id, so no closed list of languages is necessary here.",
+      "provenance": [
+        "https://github.com/rapiddweller/archkeel/issues/3242"
+      ],
+      "decided_by": "architect",
+      "source": "native.archkeel_runner",
+      "target": "native",
+      "include_type_checking": true,
+      "target_symbol": "Language",
+      "source_symbol_only": true,
+      "effect": "warn"
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "TARGET-RUNNER-NO-PROFILE",
+      "rationale": "Target of step S2: a language is a checked text id, so no closed list of languages is necessary here.",
+      "provenance": [
+        "https://github.com/rapiddweller/archkeel/issues/3242"
+      ],
+      "decided_by": "architect",
+      "source": "native.archkeel_runner",
+      "target": "native",
+      "include_type_checking": true,
+      "target_symbol": "Profile",
+      "source_symbol_only": true,
+      "effect": "warn"
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "TARGET-CONTRACT-NO-LANGUAGE",
+      "rationale": "Target of step S2: a language is a checked text id, so no closed list of languages is necessary here.",
+      "provenance": [
+        "https://github.com/rapiddweller/archkeel/issues/3242"
+      ],
+      "decided_by": "architect",
+      "source": "native.archkeel_contract",
+      "target": "native",
+      "include_type_checking": true,
+      "target_symbol": "Language",
+      "source_symbol_only": true,
+      "effect": "warn"
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "TARGET-RUNNER-NO-DART",
+      "rationale": "Target of step S3: only the registration uses a collector. The layer order replaces this rule in S3.",
+      "provenance": [
+        "https://github.com/rapiddweller/archkeel/issues/3242"
+      ],
+      "decided_by": "architect",
+      "source": "native.archkeel_runner",
+      "target": "native.archkeel_dart_collector",
+      "include_type_checking": true,
+      "effect": "warn"
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "TARGET-RUNNER-NO-JAVA",
+      "rationale": "Target of step S3: only the registration uses a collector. The layer order replaces this rule in S3.",
+      "provenance": [
+        "https://github.com/rapiddweller/archkeel/issues/3242"
+      ],
+      "decided_by": "architect",
+      "source": "native.archkeel_runner",
+      "target": "native.archkeel_java_collector",
+      "include_type_checking": true,
+      "effect": "warn"
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "TARGET-RUNNER-NO-KOTLIN",
+      "rationale": "Target of step S3: only the registration uses a collector. The layer order replaces this rule in S3.",
+      "provenance": [
+        "https://github.com/rapiddweller/archkeel/issues/3242"
+      ],
+      "decided_by": "architect",
+      "source": "native.archkeel_runner",
+      "target": "native.archkeel_kotlin_collector",
+      "include_type_checking": true,
+      "effect": "warn"
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "TARGET-RUNNER-NO-PYTHON",
+      "rationale": "Target of step S3: only the registration uses a collector. The layer order replaces this rule in S3.",
+      "provenance": [
+        "https://github.com/rapiddweller/archkeel/issues/3242"
+      ],
+      "decided_by": "architect",
+      "source": "native.archkeel_runner",
+      "target": "native.archkeel_python_collector",
+      "include_type_checking": true,
+      "effect": "warn"
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "TARGET-RUNNER-NO-RUST",
+      "rationale": "Target of step S3: only the registration uses a collector. The layer order replaces this rule in S3.",
+      "provenance": [
+        "https://github.com/rapiddweller/archkeel/issues/3242"
+      ],
+      "decided_by": "architect",
+      "source": "native.archkeel_runner",
+      "target": "native.archkeel_rust_collector",
+      "include_type_checking": true,
+      "effect": "warn"
+    },
+    {
+      "kind": "forbidden_dependency",
+      "id": "TARGET-RUNNER-NO-TYPESCRIPT",
+      "rationale": "Target of step S3: only the registration uses a collector. The layer order replaces this rule in S3.",
+      "provenance": [
+        "https://github.com/rapiddweller/archkeel/issues/3242"
+      ],
+      "decided_by": "architect",
+      "source": "native.archkeel_runner",
+      "target": "native.archkeel_typescript_collector",
+      "include_type_checking": true,
+      "effect": "warn"
     }
   ]
 }

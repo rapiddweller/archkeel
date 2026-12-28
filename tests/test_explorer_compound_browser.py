@@ -21,7 +21,7 @@ from studio_dataset import (
     record_map_replies,
 )
 
-from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.http.server import StudioServer
 from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.snapshot.store import open_snapshot
 
@@ -98,7 +98,7 @@ def test_compound_diagram_follows_published_layers(
             "aggregate,relation_id,aggregate_id) "
             "VALUES (0,'part:tower','part:annex','interface','declared',1,0,'courier','')"
         )
-    with _ExplorerServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
+    with StudioServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
         try:
             with browser(tmp_path / "profile") as page:
@@ -210,7 +210,7 @@ def test_all_reference_scopes_fit_at_1440_by_900(tmp_path: Path, native_schema: 
             )
         }
     assert elements
-    with _ExplorerServer(snapshot, root, 0) as server, ThreadPoolExecutor() as pool:
+    with StudioServer(snapshot, root, 0) as server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
         try:
             with browser(tmp_path / "profile", width=1440, height=900) as page:

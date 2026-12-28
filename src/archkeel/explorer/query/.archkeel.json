@@ -16,8 +16,18 @@
     {"id": "presence", "operations": [{"name": "activity", "binding": "archkeel.explorer.query.activity:activity"}]}
   ],
   "types": [
-    {"kind": "opaque", "name": "Connection", "binding": "archkeel.explorer.query.activity:Connection"},
-    {"kind": "opaque", "name": "Generation", "binding": "archkeel.explorer.query.startup:Generation"},
+    {"kind": "opaque", "name": "Connection", "binding": "archkeel.explorer.query.activity:Connection", "methods": [{"name": "applied"}, {"name": "lease"}]},
+    {
+      "kind": "record",
+      "name": "Generation",
+      "binding": "archkeel.explorer.query.startup:Generation",
+      "fields": [
+        {"name": "path", "type": "shell-snapshot.Path"},
+        {"name": "runs", "type": {"list": "shell-snapshot.Run"}},
+        {"name": "maps", "type": "shell-map.MapScopePages"},
+        {"name": "cache", "type": "ProjectionCache"}
+      ]
+    },
     {"kind": "opaque", "name": "ProjectionCache", "binding": "archkeel.explorer.query.projections:ProjectionCache"},
     {
       "kind": "enumeration",
@@ -26,7 +36,7 @@
       "values": ["PREPARE", "SCAN", "PUBLISH"]
     },
     {"kind": "enumeration", "name": "ScanState", "binding": "archkeel.explorer.query.startup:ScanState", "values": ["PENDING", "FAILED"]},
-    {"kind": "opaque", "name": "SnapshotSession", "binding": "archkeel.explorer.query.startup:SnapshotSession"}
+    {"kind": "opaque", "name": "SnapshotSession", "binding": "archkeel.explorer.query.startup:SnapshotSession", "methods": [{"name": "__init__"}, {"name": "can_rescan"}, {"name": "comparison"}, {"name": "current"}, {"name": "explain"}, {"name": "phase"}, {"name": "previous"}, {"name": "progress"}, {"name": "rescan_turn"}, {"name": "retry_failed"}, {"name": "run_rescan"}, {"name": "set_rescan"}, {"name": "snapshot"}, {"name": "start"}, {"name": "unavailable"}, {"name": "history"}, {"name": "started"}]}
   ],
   "requires": [
     {
@@ -87,8 +97,9 @@
       "rationale": "Use the shared review views; architect approved shell components, December 2026.",
       "decided_by": "agent",
       "through": ["reviews.read_engineering_review", "reviews.relationship_review"],
-      "types": ["EngineeringPages"],
-      "uses": [{"type": "EngineeringView", "members": ["CATALOG", "FINDINGS"]}]
+      "uses": [{"type": "EngineeringView", "members": ["CATALOG", "FINDINGS"]},
+        {"type": "EngineeringPages", "members": ["atlas"]}
+      ]
     },
     {
       "component": "shell-snapshot",
@@ -96,7 +107,7 @@
       "decided_by": "agent",
       "through": ["identity.unpack_fingerprint", "snapshots.open_snapshot", "snapshots.open_code_store", "snapshots.read_system_map", "snapshots.snapshot_lease"],
       "types": ["SnapshotIdentity"],
-      "uses": [{"type": "Run", "members": ["path"]}, {"type": "FingerprintResult", "members": []}]
+      "uses": [{"type": "Run", "members": ["path", "at"]}, {"type": "FingerprintResult", "members": []}]
     },
     {
       "component": "shell-verification",

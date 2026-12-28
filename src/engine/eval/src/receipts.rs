@@ -203,22 +203,21 @@ fn missing_claims(model: &Model, roots: &Roots<'_>) -> Option<Reason> {
     (!roots.covers_paths(paths)).then(|| Cause::Receipt("an ownership path lacks evidence").into())
 }
 
-/// The module name that the modules of `directory` carry as a prefix, when every scanned module names its
-/// directory the same way (`<prefix>.<directory with dots>.<file>`); `None` when the evidence does not prove one rule.
-fn directory_name(model: &Model, directory: &str) -> Option<String> {
-    let mut prefix: Option<&str> = None;
-    for (_, module) in model.graph().module_rows() {
-        let Some((folder, _)) = module.file().rsplit_once('/') else {
-            continue;
-        };
-        let stem = module.name().rsplit_once('.')?.0;
-        let dotted = folder.replace('/', ".");
-        let own = stem.strip_suffix(dotted.as_str())?;
-        if *prefix.get_or_insert(own) != own {
+/// A matching folder in one scan root cannot prove how another root names its modules.
+fn repository_namespace(graph: &Graph) -> Option<&str> {
+    if graph.is_mixed() {
+        return None;
+    }
+    let [namespace] = graph.settings().namespaces() else {
+        return None;
+    };
+    let analysis = graph.observed().analysis();
+    for (_, module) in graph.module_rows() {
+        if analysis.module_for_path(namespace, module.file())? != module.name() {
             return None;
         }
     }
-    Some(format!("{}{}", prefix?, directory.replace('/', ".")))
+    Some(namespace)
 }
 
 /// The scan roots hold the packages and the exact modules of each component, and, for a mount,
@@ -237,17 +236,18 @@ fn covered(model: &Model, roots: &Roots<'_>, under: Option<&[&str]>) -> Result<(
     };
     // A prefix that no component claims is judged against every domain.
     let narrowed = under.is_some() && model.component_rows().any(claims_under);
-    // A component with no exact module is a directory mount: it holds a module under the prefix only when its
-    // directory can carry the names that the prefix selects. The names of the directories come from the scanned
-    // modules; when they do not follow the one rule `<prefix>.<directory with dots>`, the mount is relevant.
     let by_directory =
         |component: &archkeel_contract::Component| component.exact_modules().is_empty();
+    let namespace = if narrowed && model.component_rows().any(by_directory) {
+        repository_namespace(model.graph())
+    } else {
+        None
+    };
+    let analysis = model.graph().observed().analysis();
     let directory_may_hold = |component: &archkeel_contract::Component| {
-        let name = component
-            .path()
-            .as_deref()
-            .filter(|directory| !directory.is_empty())
-            .and_then(|directory| directory_name(model, directory));
+        let name = namespace
+            .zip(component.path().as_deref())
+            .and_then(|(ns, path)| analysis.module_for_path(ns, path));
         match (name, under) {
             (Some(name), Some(prefixes)) => prefixes.iter().any(|p| overlaps(&name, p)),
             _ => true,

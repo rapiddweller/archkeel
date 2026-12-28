@@ -44,6 +44,14 @@ pub enum TrojanHorseForm {
 }
 
 impl TrojanHorseForm {
+    /// A runtime loader can hide the target of an import even without an exact witness.
+    pub fn is_loader(self) -> bool {
+        match self {
+            Self::Loader | Self::DunderImport => true,
+            Self::Eval | Self::Exec | Self::Compile | Self::Unpickle | Self::ComputedKey => false,
+        }
+    }
+
     /// Each form, in the order of the declaration.
     pub const ALL: [TrojanHorseForm; 7] = [
         TrojanHorseForm::Eval,

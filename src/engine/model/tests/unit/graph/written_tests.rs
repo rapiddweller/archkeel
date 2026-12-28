@@ -234,8 +234,12 @@ fn a_no_typeck_row_keeps_the_receipt_of_its_module_open() -> Result<(), Box<dyn 
     facts.files[0].module = archkeel_facts::ids::ModuleName::new("shop.app.orders");
     facts.files[0].rel_path = "shop/app/orders.py".to_owned();
     let receipt = |sites: Vec<Site>| -> Result<bool, Box<dyn std::error::Error>> {
-        let settings = Settings::new("shop".to_owned(), facts.profile.as_str().to_owned(), vec![])
-            .with_producer(Producer::Trusted);
+        let settings = Settings::new(
+            "shop".to_owned(),
+            Some(facts.analysis_capabilities()),
+            vec![],
+        )
+        .with_producer(Producer::Trusted);
         let mut graph = Graph::recorded(&facts, settings).map_err(|r| r.to_string())?;
         graph.written_doors = Some(DoorInventory::read(&WrittenSites {
             platform_coverage: Vec::new(),

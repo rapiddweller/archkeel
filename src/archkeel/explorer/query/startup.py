@@ -3,9 +3,9 @@
 # SPDX-License-Identifier: MIT
 """Snapshot publication and rescan state for Studio and MCP."""
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from pathlib import Path
@@ -54,7 +54,7 @@ class SnapshotSession:
         self.startup: Future[str | None] | None = None
         self._retry: Callable[[], Future[str | None]] | None = None
         self._lock = Lock()
-        self.rescan_lock = Lock()
+        self._rescan = Lock()
         # A publication can evict the previous file. A reader must not look like a running scan.
         self._history = Lock()
         self._publish: Callable[[], tuple[Path, Sequence[Run]]] | None = None
@@ -95,13 +95,24 @@ class SnapshotSession:
             return self._generation
 
     def previous(self, reader: ExitStack) -> Generation | None:
-        """Pin the preceding file before rotation can evict it."""
+        """Pin and select the preceding file before rotation can evict it."""
         with self._history:
             generation = self.current()
             if len(generation.runs) < 2:
                 return None
-            reader.enter_context(snapshot_lease(generation.runs[-2].path))
-            return generation
+            preceding = generation.runs[-2].path
+            reader.enter_context(snapshot_lease(preceding))
+            return replace(generation, path=preceding)
+
+    def history(self, selected: Generation) -> Row:
+        """Tell when the selected run was published, and which run the client can compare."""
+        runs = selected.runs
+        newest = not runs or selected.path == runs[-1].path
+        run = (runs[-1] if newest else runs[-2]) if runs else None
+        answer: Row = {"run_at": run.at if run else None, "has_previous": len(runs) >= 2}
+        if newest and len(runs) >= 2:
+            answer["previous_snapshot"] = runs[-2].path.stem
+        return answer
 
     def comparison(self) -> Row:
         """Compare findings and coverage before and after a rescan of this session.
@@ -132,6 +143,16 @@ class SnapshotSession:
         """Check whether the publisher is installed."""
         return self._publish is not None
 
+    @contextmanager
+    def rescan_turn(self) -> Iterator[bool]:
+        """Let one caller scan at a time. False: another scan runs, and the caller must not wait."""
+        held = self._rescan.acquire(blocking=False)
+        try:
+            yield held
+        finally:
+            if held:
+                self._rescan.release()
+
     def run_rescan(self, *, collect_compiler_facts: bool = False) -> Path:
         """Swap both caches and the run history after publication succeeds."""
         publish = self._collect if collect_compiler_facts else self._publish
@@ -142,6 +163,10 @@ class SnapshotSession:
             with self._lock:
                 self._generation = Generation(path, tuple(kept_runs))
         return path
+
+    def started(self) -> bool:
+        """True when this session prepares its first snapshot itself."""
+        return self.startup is not None
 
     def start(
         self,

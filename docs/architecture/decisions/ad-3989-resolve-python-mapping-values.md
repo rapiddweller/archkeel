@@ -1,6 +1,6 @@
 # AD-3989 Resolve Python mapping values
 
-**Status.** Accepted. Part of #2612.
+**Status.** Superseded. The collector no longer resolves members itself. [AD-4522](ad-4522-hold-python-module-dependencies-for-open-call-names.md) replaces this resolution with Pyrefly targets.
 
 **Reason.** The Python collector lost the value type of a dictionary.
 It also lost the receiver of a lookup assigned inside a loop.

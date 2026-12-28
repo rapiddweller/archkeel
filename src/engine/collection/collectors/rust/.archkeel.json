@@ -79,6 +79,10 @@
           "members": ["of"]
         },
         {
+          "type": "Publication",
+          "members": ["ImportsOnly", "PublicItems"]
+        },
+        {
           "type": "RuntimeSiteKind",
           "members": ["RustDispatch"]
         },
@@ -129,8 +133,8 @@
     },
     {
       "component": "native-wire",
-      "rationale": "rust speaks the collector wire only through the wire crate: assemble, encode_stream.",
-      "through": ["public.assemble", "public.encode_stream", "stream-records", "stream-sections", "trailer"],
+      "rationale": "rust speaks the collector wire only through the wire crate: assemble, encode_stream. It runs rust-analyzer in the worker process of the wire: run_worker (AD-4412).",
+      "through": ["public.assemble", "public.encode_stream", "public.run_worker", "stream-records", "stream-sections", "trailer"],
       "decided_by": "agent",
       "types": ["Head", "Sections", "TypedSections"]
     }
@@ -236,11 +240,6 @@
       "type": {
         "list": "text"
       }
-    },
-    {
-      "name": "NAVIGATION_MEMORY_BYTES",
-      "binding": "native.archkeel_rust_collector:NAVIGATION_MEMORY_BYTES",
-      "type": "integer"
     }
   ]
 }

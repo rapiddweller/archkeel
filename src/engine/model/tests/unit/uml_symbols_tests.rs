@@ -105,20 +105,26 @@ fn join_rebinds_cross_part_ref_targets_to_defined_entities_and_marks_ambiguous_p
     consumer.push(ref_dup);
 
     consumer.edges.push(Edge {
+        exhaustive: false,
+        open_member: None,
         reason: None,
         fact_id: None,
         kind: RelationshipKind::Calls,
         source: "sym:caller".to_owned(),
         target: Some("ref:shop.model.Order.total".to_owned()),
+        candidates: Vec::new(),
         resolution: ResolutionKind::Resolved,
         evidence: Vec::new(),
     });
     consumer.edges.push(Edge {
+        exhaustive: false,
+        open_member: None,
         reason: None,
         fact_id: None,
         kind: RelationshipKind::Calls,
         source: "sym:caller".to_owned(),
         target: Some("ref:shared.dup".to_owned()),
+        candidates: Vec::new(),
         resolution: ResolutionKind::Resolved,
         evidence: Vec::new(),
     });
@@ -156,6 +162,50 @@ fn join_rebinds_cross_part_ref_targets_to_defined_entities_and_marks_ambiguous_p
     assert_eq!(joined.edges[0].target.as_deref(), Some("sym:order_total"));
     assert_eq!(joined.edges[1].resolution, ResolutionKind::Partial);
     assert!(joined.edges[1].target.is_none());
+}
+
+#[test]
+fn join_keeps_each_candidate_of_a_complete_list() {
+    use crate::symbols::Edge;
+    use archkeel_contract::{RelationshipKind, ResolutionKind};
+
+    let method =
+        |id: &str, name| Entity::named(id.to_owned(), EntityKind::Method, name, Vec::new());
+    let mut consumer = Symbols::default();
+    for name in ["shop.Order.total", "shop.Dup.total", "lib.Outside.total"] {
+        let mut entity = method(&format!("ref:{name}"), name);
+        entity.kind = EntityKind::Symbol;
+        entity.defined = false;
+        consumer.insert(entity, true);
+    }
+    let edge = |candidates: [&str; 2]| Edge {
+        exhaustive: true,
+        open_member: None,
+        reason: None,
+        fact_id: None,
+        kind: RelationshipKind::References,
+        source: "sym:reader".to_owned(),
+        target: None,
+        candidates: candidates.map(str::to_owned).to_vec(),
+        resolution: ResolutionKind::Partial,
+        evidence: Vec::new(),
+    };
+    consumer.edges = vec![
+        edge(["ref:shop.Order.total", "ref:lib.Outside.total"]),
+        edge(["ref:shop.Order.total", "ref:shop.Dup.total"]),
+    ];
+    let mut provider = Symbols::default();
+    provider.push(method("sym:order", "shop.Order.total"));
+    provider.push(method("sym:dup1", "shop.Dup.total"));
+    let mut third = Symbols::default();
+    third.push(method("sym:dup2", "shop.Dup.total"));
+
+    let joined = Symbols::join(vec![consumer, provider, third]);
+    let (unique, ambiguous) = (&joined.edges[0], &joined.edges[1]);
+    assert_eq!(unique.candidates, ["sym:order", "ref:lib.Outside.total"]);
+    assert!(unique.exhaustive);
+    assert!(unique.candidates.iter().all(|id| joined.get(id).is_some()));
+    assert!(!ambiguous.exhaustive);
 }
 
 #[test]

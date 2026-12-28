@@ -70,6 +70,7 @@ fn build(discovery: &Discovery) -> Built {
                 (&source.rel_path, &source.module),
                 is_blank(&source.content),
                 id,
+                archkeel_facts::envelope::Publication::ImportsOnly,
             )
         })
         .collect();

@@ -56,8 +56,6 @@ mod repository_directory;
 mod repository_directory_unix;
 mod repository_root;
 mod run;
-#[path = "producers/rust/rust_navigation.rs"]
-mod rust_navigation;
 #[path = "producers/rust/rustc_facts.rs"]
 mod rustc_facts;
 #[path = "producers/rust/rustc_facts_analysis_cache.rs"]
@@ -264,6 +262,11 @@ impl LanguagePrepared {
     /// Forward contract `scan.exclude` paths to the collector producer without changing request schema.
     pub fn set_excluded(&mut self, excluded: Vec<String>) {
         self.producer.set_excluded(excluded);
+    }
+
+    /// Ask the producer for the type of each value whose member the code reads.
+    pub fn read_member_types(&mut self, needed: bool) {
+        self.producer.member_types = needed;
     }
 
     /// Read the language of validated collector facts.

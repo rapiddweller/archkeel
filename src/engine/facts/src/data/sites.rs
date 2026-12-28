@@ -28,6 +28,10 @@ facts_data! {
         [read skip_nullable] construction: Nullable<Construction>,
         /// The expression as written.
         [read] expression: String,
+        /// The written callee name, kept until a written import or a resolver target decides the call. Its absence makes no coverage claim.
+        [read skip] open_name: Option<String>,
+        /// The written member when the collector has no complete list of the classes that the value can have.
+        [read skip] open_member: Option<String>,
         /// The effects that only run under a guard.
         [read skip] guarded_effect: Option<Vec<GuardedEffect>>,
         /// Why the collector does not prove it.
@@ -72,6 +76,8 @@ impl CallData {
             compiler_target: None,
             construction: Nullable::Absent,
             expression,
+            open_name: None,
+            open_member: None,
             guarded_effect: None,
             reason: None,
             result_bindings: None,
@@ -112,6 +118,8 @@ facts_data! {
         [read skip] declaration_status: Option<String>,
         /// The expression as written.
         [read] expression: String,
+        /// The written member when the collector has no complete list of the classes that the value can have.
+        [read skip] open_member: Option<String>,
         /// True when a local statement binds the source name.
         [read skip] local_source_binding: Option<bool>,
         /// Why the collector does not prove it.
@@ -158,6 +166,7 @@ impl ReferenceData {
             declaration_scope: None,
             declaration_status: None,
             expression,
+            open_member: None,
             local_source_binding: None,
             reason: None,
             reference_context: None,

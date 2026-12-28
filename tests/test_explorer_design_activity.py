@@ -12,7 +12,7 @@ from threading import Thread
 import pytest
 from mcp_support import client_for, make_repo
 
-from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.http.server import StudioServer
 
 
 @pytest.mark.usefixtures("studio_assets")
@@ -23,7 +23,7 @@ def test_only_confirmed_mcp_edits_have_receipts(
     monkeypatch.setenv("XDG_CACHE_HOME", str(cache))
     root = tmp_path / "repo"
     make_repo(root)
-    server = _ExplorerServer(tmp_path / "unused", root, 0, core=lambda: release_core)
+    server = StudioServer(tmp_path / "unused", root, 0, core=lambda: release_core)
     thread = Thread(target=server.serve_forever, daemon=True)
     thread.start()
 

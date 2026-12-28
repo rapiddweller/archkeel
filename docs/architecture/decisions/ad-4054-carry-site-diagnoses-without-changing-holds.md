@@ -1,5 +1,8 @@
 # AD-4054 Carry site diagnoses without changing holds
 
+**Status.** Accepted. For Python, [AD-4522](ad-4522-hold-python-module-dependencies-for-open-call-names.md) replaces the resolver. The site reason now states what Pyrefly found.
+A write, an escape or library integrity no longer holds a site.
+
 **Reason.** A generic hold did not explain where Python stopped resolving
 a member or call (#2612). Model dropped the producer reason at the site.
 The scope visitor also treated `elif` and `while` tests differently from `if`.

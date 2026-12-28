@@ -74,10 +74,7 @@ pub(super) fn hazard_gap(
     data.import_system = site.kind == super::hazards_names::IMPORT_SYSTEM;
     let kind = if data.import_system {
         RuntimeSiteKind::PythonImportSystem
-    } else if matches!(
-        site.trojan_horse,
-        Some(TrojanHorseForm::Loader | TrojanHorseForm::DunderImport)
-    ) {
+    } else if site.trojan_horse.is_some_and(TrojanHorseForm::is_loader) {
         RuntimeSiteKind::DynamicImport
     } else {
         RuntimeSiteKind::PythonRuntime

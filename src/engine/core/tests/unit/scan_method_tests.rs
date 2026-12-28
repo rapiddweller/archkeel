@@ -16,7 +16,7 @@ fn signatures_without_a_rule() {
             "overload",
             format!("from typing import overload\n@overload\ndef decide(amount: int) -> bool: ...\n@overload\ndef decide(amount: int, note: str) -> bool: ...\n{VALID}"),
             "UNKNOWN",
-            "several definitions",
+            "did not read the whole signature",
         ),
         (
             "return",
@@ -34,7 +34,7 @@ fn signatures_without_a_rule() {
             "default",
             VALID.replace(" = None", ""),
             "FAIL",
-            "has no default",
+            "declared optional, measured required",
         ),
         (
             "name",

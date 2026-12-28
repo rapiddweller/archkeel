@@ -111,7 +111,7 @@ pub(crate) fn judge<'m>(
         return PublicUse::default();
     };
     let users = Users::of(model);
-    let incomplete_users: HashSet<_> = model
+    let incomplete_users: Vec<_> = model
         .graph()
         .evidence_all()
         .into_iter()
@@ -124,7 +124,6 @@ pub(crate) fn judge<'m>(
                             .any(|(cause, site)| !scope.measured_callback(model, cause, site))
                 })
         })
-        .map(|graph| graph.settings().profile_name())
         .collect();
     let exempt: HashSet<&str> = rule
         .external_users()
@@ -145,7 +144,11 @@ pub(crate) fn judge<'m>(
         let incomplete = model
             .graph()
             .evidence_of(&item.module)
-            .is_some_and(|graph| incomplete_users.contains(graph.settings().profile_name()));
+            .is_some_and(|graph| {
+                incomplete_users
+                    .iter()
+                    .any(|part| std::ptr::eq(*part, graph))
+            });
         let Some(unused) = users.judge(
             item,
             model.graph().renamed(&item.name),

@@ -69,11 +69,7 @@ impl Names {
     }
 
     /// The selected file that declares the top-level type `module`, or why none is certain.
-    pub(super) fn target(
-        &self,
-        module: &str,
-        selected: &[String],
-    ) -> Result<&String, &'static str> {
+    fn target(&self, module: &str, selected: &[String]) -> Result<&String, &'static str> {
         if self.incomplete(package_of(module)) {
             return Err("A gap can hide a declaration in the imported package");
         }
@@ -107,7 +103,7 @@ impl Names {
 }
 
 /// The identity of the import fact for one written import.
-pub(super) fn import_id(source: &str, module: &str, site: &EvidenceId) -> FactId {
+fn import_id(source: &str, module: &str, site: &EvidenceId) -> FactId {
     FactId::new(stable_id(
         "IMPORT",
         &[

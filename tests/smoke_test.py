@@ -19,7 +19,7 @@ from threading import Timer
 from urllib.request import urlopen
 
 from archkeel.exchange.core_schema import LIVE_SCHEMAS
-from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.http.server import StudioServer
 
 
 def files_of_the_package() -> None:
@@ -189,7 +189,7 @@ def commands() -> None:
     with TemporaryDirectory(prefix="archkeel-smoke-") as temporary:
         root = Path(temporary).resolve()
         # Studio reads every static route at startup.
-        with _ExplorerServer(root / "unused.db", root, 0) as studio:
+        with StudioServer(root / "unused.db", root, 0) as studio:
             assert studio.assets["/"][0]
         clean_python_project(root)
         version = cli("--version")

@@ -4,6 +4,16 @@
 
 use crate::envelope::Profile;
 
+#[test]
+fn a_shared_registry_does_not_make_two_standard_libraries_equal() {
+    let java = Profile::Java.analysis_capabilities();
+    let kotlin = Profile::Kotlin.analysis_capabilities();
+    assert_eq!(java.library(false), kotlin.library(false));
+    assert_eq!(java.library(true).registry(), kotlin.library(false));
+    assert_ne!(java.library(true), kotlin.library(true));
+    assert_ne!(java.library(true), java.library(false));
+}
+
 /// Eval gives no UNKNOWN for a forbidden member read in such a language (#3220). A new language
 /// must not join this list: state its member reads, or require its written sites.
 #[test]

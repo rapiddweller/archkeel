@@ -8,3 +8,6 @@ typescript .js
 typescript .jsx
 typescript .mjs
 typescript .cjs
+rust .rs
+java .java
+kotlin .kt

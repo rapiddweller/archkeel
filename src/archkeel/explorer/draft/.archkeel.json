@@ -28,8 +28,21 @@
     }
   ],
   "types": [
-    {"kind": "opaque", "name": "Draft", "binding": "archkeel.explorer.draft.plan:Draft"},
-    {"kind": "opaque", "name": "NothingToDraft", "binding": "archkeel.explorer.draft.plan:NothingToDraft"}
+    {
+      "kind": "record",
+      "name": "Draft",
+      "binding": "archkeel.explorer.draft.plan:Draft",
+      "fields": [
+        {"name": "config", "type": "text"},
+        {"name": "root_id", "type": "text"},
+        {"name": "components", "type": {"list": {"tuple": ["text", "text"]}}},
+        {"name": "modules", "type": {"map": ["text", "integer"]}},
+        {"name": "left_out", "type": {"optional": {"list": {"tuple": ["text", "integer", "LeftOut"]}}}}
+      ],
+      "methods": [{"name": "as_json"}]
+    },
+    {"kind": "opaque", "name": "NothingToDraft", "binding": "archkeel.explorer.draft.plan:NothingToDraft"},
+    {"kind": "enumeration", "name": "LeftOut", "binding": "archkeel.explorer.draft.scope:LeftOut", "values": ["OWN_PROJECT", "TEST", "UNREAD"]}
   ],
   "requires": [
     {
@@ -38,7 +51,9 @@
       "decided_by": "agent",
       "through": ["contract.run_edit", "project.python_requirement"],
       "types": ["CoreError"],
-      "uses": [{"type": "Cause", "members": ["EXISTS", "STALE"]}],
+      "uses": [{"type": "Cause", "members": ["EXISTS", "STALE"]},
+        {"type": "EditResult", "members": ["files", "message", "revision", "applied"]}
+      ],
       "constants": ["CONTRACT_FILE", "INITIAL_REVISION", "SCAN_CONFIG"]
     },
     {

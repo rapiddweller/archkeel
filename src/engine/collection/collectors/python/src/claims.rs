@@ -171,7 +171,18 @@ impl<'a> WrittenBindings<'a> {
 
     /// The definition that FACTS prove for the written name must be the target: the name itself or
     /// the end of its re-export route. Without that proof, the analyzer states the definition.
+    /// A member call cannot bind a sibling of a member that the owner declares with the written name.
     pub(crate) fn agrees(&self, call: &CallData, target: &str) -> bool {
+        let written = call.expression.rsplit_once('.');
+        if let (Some((_, written)), Some((owner, name))) = (written, target.rsplit_once('.')) {
+            if written != name
+                && self
+                    .definitions
+                    .contains(format!("{owner}.{written}").as_str())
+            {
+                return false;
+            }
+        }
         let mut proven = call
             .targets
             .iter()

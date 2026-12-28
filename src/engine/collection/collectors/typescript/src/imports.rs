@@ -128,6 +128,8 @@ pub(crate) struct Import {
     pub(crate) site: Place,
     pub(crate) specifier: Option<String>,
     pub(crate) type_only: bool,
+    #[serde(skip)]
+    pub(crate) named_type_import: bool,
     pub(crate) module_level: bool,
     pub(crate) fixed_runtime_load: bool,
     pub(crate) target: Resolution,
@@ -251,6 +253,7 @@ impl Import {
             symbols_known: self.symbols_known,
             specifier: Some(specifier.clone()),
             type_only: Some(self.type_only),
+            named_type_import: self.named_type_import,
             fixed_runtime_load: self.fixed_runtime_load,
             under_type_checking: self.type_only,
             reexport: self.form == Form::Reexport,

@@ -2,26 +2,39 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Locate Java syntax in one checked source without resolving names or launching a JVM.
+//! Locate Java syntax in one checked source and ask java-analyzer for the targets of its calls.
+//! No JVM starts.
 
 use std::ops::Range;
 
 use archkeel_facts::envelope::{CollectorFailure, Reply};
 use archkeel_facts::request::JavaRequest;
 use archkeel_facts::vocab::ClassKind;
-use archkeel_syntax_inventory::{CallForm, Declaration as Item};
+use archkeel_syntax_inventory::Declaration as Item;
 use tree_sitter::{Node, Parser, Tree};
 
+mod analyzer;
 mod escapes;
 mod forms;
-mod receivers;
+mod jdk;
 
-/// Keep each part's evidence separate while checking names across its source inventory.
+pub use analyzer::navigation_worker;
+pub use jdk::code_tool;
+
+/// Keep each part's evidence separate while checking names across its source inventory. For a
+/// code index, the process that `worker` starts names the target of each written call.
 pub fn typed_replies(
     requests: Vec<(JavaRequest, &[String])>,
     candidates: Vec<String>,
+    worker: &[String],
 ) -> Result<Vec<Reply>, CollectorFailure> {
-    archkeel_syntax_inventory::collect_parts(requests, candidates, declarations)
+    let root = requests
+        .first()
+        .map(|(request, _)| request.source.root.clone())
+        .unwrap_or_default();
+    archkeel_syntax_inventory::collect_parts(requests, candidates, declarations, |sources| {
+        Some(analyzer::answers(sources, worker, jdk::find(&root)))
+    })
 }
 
 /// Syntax visible at a source location.
@@ -322,19 +335,14 @@ fn class(scopes: &mut Vec<Scope>, name: Range<usize>, node: Node<'_>, kind: Clas
         name,
         kind,
         owner: owner.flatten(),
-        supertypes: forms::supertypes(node),
-        implicit_constructor: node.kind() == "record_declaration",
-        accessors: forms::accessors(node),
     }
 }
 
-/// A written call of a method or constructor, and the form that its link reads.
+/// A written call of a method or constructor.
 fn call(
     (kind, name, extent): (Kind, Range<usize>, Range<usize>),
     node: Node<'_>,
     scopes: &[Scope],
-    variables: &receivers::Variables,
-    source: &str,
 ) -> Item {
     Item::Call {
         callee: match kind {
@@ -343,7 +351,6 @@ fn call(
         },
         site: extent,
         caller: scopes.last().and_then(|scope| scope.caller.clone()),
-        form: Some(forms::call_form(node, variables, source).unwrap_or(CallForm::Other)),
     }
 }
 
@@ -356,21 +363,9 @@ fn member(scopes: &mut Vec<Scope>, name: Range<usize>, node: Node<'_>, construct
         owner: None,
         caller: owner.is_some().then(|| name.clone()),
     });
-    let parameters = forms::parameters(node);
     match owner {
-        Some(owner) if constructor => Item::Constructor {
-            name,
-            owner,
-            end,
-            parameters,
-        },
-        Some(owner) => Item::Method {
-            name,
-            owner,
-            end,
-            parameters,
-            modifiers: Some(forms::modifiers(node)),
-        },
+        Some(owner) if constructor => Item::Constructor { name, owner, end },
+        Some(owner) => Item::Method { name, owner, end },
         None => Item::SymbolGap(name),
     }
 }
@@ -389,7 +384,6 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
     let intact = |end| uncertain.is_none_or(|offset| end <= offset);
     let mut package = None;
     let mut scopes: Vec<Scope> = Vec::new();
-    let mut variables = receivers::Variables::default();
     walk(&tree, |node| {
         if node.is_error() || node.is_missing() {
             result.push(Item::Gap(node.byte_range()));
@@ -405,7 +399,6 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
         }
         result.extend(forms::hiding(node).into_iter().map(Item::HiddenName));
         leave_and_enter(&mut scopes, node);
-        variables.visit(node, source);
         let Some(site) = observe(node) else { return };
         let name = site.name;
         let end = site.extent.end;
@@ -450,7 +443,7 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
             }
             Kind::Call | Kind::ConstructorCall => {
                 let parts = (site.kind, name, site.extent);
-                result.push(call(parts, node, &scopes, &variables, source));
+                result.push(call(parts, node, &scopes));
             }
             Kind::Package if intact(end) => {
                 package = package_name(&tree, name.clone(), source);

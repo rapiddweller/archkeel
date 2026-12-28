@@ -38,9 +38,47 @@
       "fields": [{"name": "base", "type": "shell-snapshot.SnapshotIdentity"}, {"name": "code_key", "type": "text"}]
     },
     {"kind": "enumeration", "name": "StoreState", "binding": "archkeel.explorer.publish.current_store:StoreState", "values": ["FRESH", "STALE", "MISSING"]},
-    {"kind": "opaque", "name": "InputCheck", "binding": "archkeel.explorer.publish.current_store:InputCheck", "methods": [{"name": "identity"}]},
-    {"kind": "opaque", "name": "CurrentStore", "binding": "archkeel.explorer.publish.current_store:CurrentStore", "methods": [{"name": "identity"}, {"name": "changed_inputs"}]},
-    {"kind": "opaque", "name": "TargetRefused", "binding": "archkeel.explorer.publish.target_refusal:TargetRefused"}
+    {
+      "kind": "record",
+      "name": "InputCheck",
+      "binding": "archkeel.explorer.publish.current_store:InputCheck",
+      "fields": [
+        {"name": "base_state", "type": "StoreState"},
+        {"name": "code_state", "type": "StoreState"},
+        {"name": "checked_at", "type": "text"},
+        {"name": "evidence_key", "type": "text"},
+        {"name": "decision_key", "type": "text"},
+        {"name": "code_key", "type": "text"},
+        {"name": "base_path", "type": "shell-snapshot.Path"},
+        {"name": "code_path", "type": "shell-snapshot.Path"},
+        {"name": "built_at_head", "type": {"optional": "text"}},
+        {"name": "git_head", "type": "text"},
+        {"name": "dirty", "type": "bool"},
+        {"name": "changes", "type": {"optional": "ChangedInputs"}}
+      ],
+      "methods": [{"name": "identity"}]
+    },
+    {
+      "kind": "record",
+      "name": "CurrentStore",
+      "binding": "archkeel.explorer.publish.current_store:CurrentStore",
+      "fields": [
+        {"name": "base_path", "type": "shell-snapshot.Path"},
+        {"name": "code_path", "type": {"optional": "shell-snapshot.Path"}},
+        {"name": "evidence_key", "type": "text"},
+        {"name": "decision_key", "type": "text"},
+        {"name": "code_key", "type": {"optional": "text"}},
+        {"name": "git_head", "type": "text"},
+        {"name": "dirty", "type": "bool"},
+        {"name": "checked_at", "type": "text"},
+        {"name": "state", "type": "StoreState"},
+        {"name": "config_path", "type": "text"},
+        {"name": "system_mode", "type": "bool"},
+        {"name": "discovery", "type": "bool"}
+      ],
+      "methods": [{"name": "identity"}, {"name": "changed_inputs"}]
+    },
+    {"kind": "opaque", "name": "TargetRefused", "binding": "archkeel.explorer.publish.target_refusal:TargetRefused", "methods": [{"name": "issues"}]}
   ],
   "requires": [
     {
@@ -60,15 +98,17 @@
         "process.exchange",
         "process.locate_core",
         "process.observe_store_timings",
-        "scan.use_discovery"
+        "scan.discovery_reason"
       ],
-      "types": ["CoreError", "CoreFrame", "NoSingleProject", "ProjectRoot", "ScanOptions"],
+      "types": ["CoreError", "CoreFrame", "NoSingleProject"],
       "uses": [
         {"type": "StoreLayer", "members": ["IDENTITY", "BASE_VERIFICATION", "BASE_DISCOVERY", "CODE"]},
         {"type": "StoreSample", "members": ["layer", "phase", "seconds"]},
         {"type": "CollectionGap", "members": ["kind", "subjects", "reason", "evidence", "id", "detail", "part"]},
         {"type": "Location", "members": ["path", "line"]},
-        {"type": "Status", "members": ["FAIL", "UNKNOWN"]}
+        {"type": "Status", "members": ["FAIL", "UNKNOWN"]},
+        {"type": "ProjectRoot", "members": ["config", "of", "path", "discover"]},
+        {"type": "ScanOptions", "members": ["system"]}
       ],
       "constants": ["SCAN_PROTOCOL", "STORE_TIMINGS_PROTOCOL"]
     },
@@ -77,8 +117,10 @@
       "rationale": "Report snapshot publication phase; architect approved shell components, December 2026.",
       "decided_by": "agent",
       "through": [],
-      "uses": [{"type": "ScanPhase", "members": ["PUBLISH", "SCAN"]}],
-      "types": ["SnapshotSession"]
+      "uses": [
+        {"type": "ScanPhase", "members": ["PUBLISH", "SCAN"]},
+        {"type": "SnapshotSession", "members": ["phase"]}
+      ]
     },
     {
       "component": "shell-snapshot",
@@ -89,9 +131,9 @@
         "snapshots.read_snapshot_context",
         "snapshots.snapshot_lease"
       ],
-      "types": ["SnapshotIdentity"],
       "uses": [
-        {"type": "SnapshotContext", "members": ["config_path", "discovery", "system_mode", "identity", "code_key"]}
+        {"type": "SnapshotContext", "members": ["config_path", "discovery", "system_mode", "identity", "code_key"]},
+        {"type": "SnapshotIdentity", "members": ["contract", "revision", "source"]}
       ]
     }
   ]

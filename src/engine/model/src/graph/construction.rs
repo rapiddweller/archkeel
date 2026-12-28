@@ -92,7 +92,7 @@ impl Graph {
         mut trojan_horses: TrojanHorses,
         linked: bool,
     ) -> Result<Graph, Reason> {
-        let settings = settings.bound(&facts.adapter.name, facts.profile.as_str());
+        let settings = settings.bound(facts.own_adapter());
         let (modules, packages) = modules::tables(&facts.files)?;
         // AD-664: the declared reach of the trojan horses; a declared gap names no unresolved import.
         let written_doors = if linked && settings.producer() == Producer::Trusted {
@@ -175,6 +175,7 @@ impl Graph {
             builtins,
             constructs,
             symbols: None,
+            open_calls: super::open_calls::OpenCalls::of(facts),
             written_doors,
             joined_platform_coverage: Vec::new(),
             configuration_imports,

@@ -44,7 +44,14 @@ with its evidence. The grammar digest is the sha256 of the canonical JSON of `$d
 the generated schema. The test `node6_tests::the_generated_schema_is_the_frozen_grammar` enforces both
 hashes:
 
-- Current frozen schema (`schema/archkeel-contract-6.schema.json`, including AD-3423/AD-3426 removals,
+- Current frozen schema (`schema/archkeel-contract-6.schema.json`, including `selection` in
+  [AD-4557](ad-4557-limit-the-sum-over-a-file-selection.md)):
+  - `FROZEN_GRAMMAR_DIGEST`: `5ed638aa8704f14ea49080e0a0d9bda9d0c629f4c352139224daab2e63eee608`
+  - `FROZEN_FILE_SHA256`: `595764c3d53e02d3ec971bf2f00480ca56d1c63f42f3a45035140c3f7911fac3`
+- Earlier schema including SM22 in [AD-3927](ad-3927-marker-6-owns-files-and-directory-trees.md):
+  - `FROZEN_GRAMMAR_DIGEST`: `bc2c9d3b4caea2a8aef79e72fbc70189be177b36d665467d5f496e14dc83b9af`
+  - `FROZEN_FILE_SHA256`: `7cc2f5ba7d8c05bc1041e6a829b0b54879037fcb547efd1f14580bc6da686e1b`
+- Earlier schema (`schema/archkeel-contract-6.schema.json`, including AD-3423/AD-3426 removals,
   AD-3431 budget removals, `signature_conformity`, `scan.exclude`, OD-4 `ChildScan` on `ChildNode`, and the
   owner-authorized AD-3405 amendment `Use.members: Seq<Name, 0, true>` with `minItems: 0`, and exact constant grants [#2573](https://github.com/rapiddweller/archkeel/issues/2573)):
   - `FROZEN_GRAMMAR_DIGEST`: `2efa9f5efa382409a8853740a696e062a0d7a898757abdaeccb83b49ff818b0c`
@@ -114,6 +121,7 @@ The generated schema carries the rules SM1 to SM19 as text (`x-semantic`). Text 
 | SM4, SM5 | retired |
 | SM6 a type name resolves, SM8 a type of another component needs a grant, SM15 a `uses` entry names declared members | the contract reader (`node6_references.rs`): an unresolved reference is a named finding at load, never a pass. This does not compare a signature with the code: that hold stays (see AD-2260 rule 14) |
 | SM9, SM10, SM11, SM12, SM16, SM17, SM18, SM19 | **not enforced in M0**: S6, S7 and S8. A contract that depends on them is named in the Core result as a hold (the stacked change) |
+| SM22 a child contract owns only its folder or paths below it | the contract reader (`grammar/semantic.rs`, [AD-3927](ad-3927-marker-6-owns-files-and-directory-trees.md)) |
 
 ## The M0 bridge (`node6_bridge.rs`)
 

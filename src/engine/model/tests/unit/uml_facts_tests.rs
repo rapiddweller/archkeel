@@ -12,9 +12,13 @@ fn uml_facts_for(profile: Profile) -> (Result<bool, String>, Result<(), String>)
     reply.facts.profile = profile;
     reply.facts.adapter.name = profile.as_str().to_owned();
     let ingested = archkeel_admission::ingest_typed(reply).expect("fixture ingests");
-    let settings = Settings::new("shop".to_owned(), profile.as_str().to_owned(), vec![])
-        .with_roots(vec!["src".to_owned()])
-        .with_producer(Producer::Trusted);
+    let settings = Settings::new(
+        "shop".to_owned(),
+        Some(profile.analysis_capabilities()),
+        vec![],
+    )
+    .with_roots(vec!["src".to_owned()])
+    .with_producer(Producer::Trusted);
     let graph = Graph::derive_for(
         &ingested,
         settings,
@@ -171,14 +175,14 @@ fn cross_part_duplicate_attribute_id_is_refused_before_eval() {
     let needs = Needs::from_reasons([Need::UmlTarget, Need::SignatureConformity]);
     let settings_one = Settings::new(
         "shop".to_owned(),
-        Profile::TypeScript.as_str().to_owned(),
+        Some(Profile::TypeScript.analysis_capabilities()),
         vec![],
     )
     .with_roots(vec!["src".to_owned()])
     .with_producer(Producer::Trusted);
     let settings_two = Settings::new(
         "shop".to_owned(),
-        Profile::TypeScript.as_str().to_owned(),
+        Some(Profile::TypeScript.analysis_capabilities()),
         vec![],
     )
     .with_roots(vec!["src".to_owned()])

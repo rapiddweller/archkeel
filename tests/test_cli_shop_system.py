@@ -12,8 +12,9 @@ import json
 from pathlib import Path
 from typing import Any
 
+import pytest
 from core_support import ROOT
-from shop_system import SHOP_PART, TESTS_PART, shop_verdict
+from shop_system import SHOP_PART, TESTS_PART, shop_alone_verdict, shop_verdict
 
 from tools.fixture_tree import fixture_tree
 
@@ -176,30 +177,55 @@ def test_type_only_import_is_covered_while_unresolved_accesses_hold(release_core
     assert covered_connection(frame) == []
     reasons = _hold_reasons(frame, "REQUIRES-COMPLETE")
     assert not any("left 1 imports undecided" in r for r in reasons), reasons
-    assert frame["rule_holds"]["REQUIRES-COMPLETE"] == baseline["rule_holds"]["REQUIRES-COMPLETE"]
     assert not any("member reads of the" in r for r in reasons), reasons
-    hold = "unresolved member reference cannot verify grant.uses"
-    assert any(hold in r for r in reasons), reasons
+    # Without the import, the class of `connection` is not known, so the read of `path` is open.
+    [added] = reasons - _hold_reasons(baseline, "REQUIRES-COMPLETE")
+    assert "a restricted class declares this member" in added
+    [held] = [
+        item
+        for item in frame["verification"]["access_conformance"]["items"]
+        if item["verdict"] == "undecided" and item["rule"] == "REQUIRES-COMPLETE"
+    ]
+    assert "`path`" in held["reason"]
+    place = frame["locations"][held["evidence"][0]]
+    assert (place["path"], place["line"]) == ("shop/app/orders.py", 38)
     assert rows["REQUIRES-COMPLETE"] == "UNKNOWN"
     assert rows == _rows(baseline)
+    # Without the excluded tests part, only this open access decides the rule.
+    for edits, status in ([], "PASS"), ([edit], "UNKNOWN"):
+        with fixture_tree(SHOP, edits or None) as root:
+            alone = shop_alone_verdict(release_core, root)["frame"]
+        assert _rows(alone)["REQUIRES-COMPLETE"] == status, _hold_reasons(
+            alone, "REQUIRES-COMPLETE"
+        )
 
 
-def test_omitting_a_used_member_from_shop_app_grant_fails_requires(release_core: Path) -> None:
-    """Negative control: multi-part member evidence catches undeclared Order.total use as FAIL."""
-    app_node = SHOP / "shop/app/.archkeel.json"
-    old_text = app_node.read_text(encoding="utf-8")
-    new_text = old_text.replace('"members": [\n            "total"\n          ]', '"members": []')
-    assert new_text != old_text
-    planted = _plant(
-        release_core, {"path": "shop/app/.archkeel.json", "old": old_text, "new": new_text}
-    )
-    frame = planted["frame"]
+@pytest.mark.parametrize(
+    ("node", "member", "source", "target"),
+    [
+        ("app", "total", "shop.app.orders", "shop.model.entities:uses:Order.total"),
+        ("app", "path", "shop.app.orders", "shop.store.sqlite:uses:Connection.path"),
+        ("render", "lines", "shop.render.text", "shop.model.entities:uses:Order.lines"),
+    ],
+)
+def test_a_used_member_without_a_grant_fails_requires(
+    release_core: Path, node: str, member: str, source: str, target: str
+) -> None:
+    """Negative control: a method and two fields that the consumer uses without a grant."""
+    path = f"shop/{node}/.archkeel.json"
+    contract = json.loads((SHOP / path).read_text(encoding="utf-8"))
+    [used] = [
+        used
+        for grant in contract["requires"]
+        for used in grant.get("uses", [])
+        if member in used["members"]
+    ]
+    used["members"].remove(member)
+    old = (SHOP / path).read_text(encoding="utf-8")
+    frame = _plant(release_core, {"path": path, "old": old, "new": json.dumps(contract)})["frame"]
     assert _rows(frame)["REQUIRES-COMPLETE"] == "FAIL"
-    assert any(
-        finding["source"] == "shop.app.orders"
-        and finding["target"] == "shop.model.entities:uses:Order.total"
-        for finding in frame["details"]["REQUIRES-COMPLETE"]
-    ), frame["details"]["REQUIRES-COMPLETE"]
+    [finding] = frame["details"]["REQUIRES-COMPLETE"]
+    assert (finding["source"], finding["target"]) == (source, target)
 
 
 def test_an_undeclared_import_is_excluded_from_tests_and_fails_in_production(
@@ -218,10 +244,6 @@ def test_an_undeclared_import_is_excluded_from_tests_and_fails_in_production(
         "undeclared component dependency",
     )
     assert [frame["locations"][ev]["path"] for ev in finding["evidence"]] == [path]
-    assert any(
-        "unresolved member reference cannot verify grant.uses" in reason
-        for reason in _hold_reasons(frame, "REQUIRES-COMPLETE")
-    )
     assert (result["status"], result["exit_code"]) == ("FAIL", 1)
 
 

@@ -17,7 +17,7 @@ from verification_literals import gap, place, result, unknown
 from archkeel.cli import core_only
 from archkeel.delivery import core_exit
 from archkeel.exchange import scan as scan_request
-from archkeel.exchange.core_frame import GapKind, Status, _UnknownKind
+from archkeel.exchange.core_frame import GapKind, Status, UnknownKind
 
 
 @pytest.fixture(autouse=True)
@@ -208,7 +208,7 @@ def test_no_internal_word_reaches_the_text(capsys: pytest.CaptureFixture[str]) -
     document["unsupported"]["rules"] = {"R2": "rule kind X (#880) AD-522"}
     document["unknown_kinds"] = {"R1": "scope_incomplete"}
     _, text = _run(document, ["validate", "--text", "--all"], capsys)
-    machine = [str(kind) for kind in (*_UnknownKind, *GapKind) if "_" in kind or "." in kind]
+    machine = [str(kind) for kind in (*UnknownKind, *GapKind) if "_" in kind or "." in kind]
     machine += ["import_system_change", "source_resolution_gap", "collect: unsupported"]
     for word in machine:
         assert word not in text, word

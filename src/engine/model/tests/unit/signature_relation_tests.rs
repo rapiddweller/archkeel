@@ -164,9 +164,13 @@ fn missing_definition_coverage_distinguishes_clean_scanned_module_from_gapped_or
         }
         let mod_name = reply.facts.files[0].module.as_str().to_owned();
         let ingested = archkeel_admission::ingest_typed(reply).expect("ingests");
-        let settings = Settings::new("shop".to_owned(), Profile::Rust.as_str().to_owned(), vec![])
-            .with_roots(vec!["src".to_owned()])
-            .with_producer(Producer::Trusted);
+        let settings = Settings::new(
+            "shop".to_owned(),
+            Some(Profile::Rust.analysis_capabilities()),
+            vec![],
+        )
+        .with_roots(vec!["src".to_owned()])
+        .with_producer(Producer::Trusted);
         let graph = Graph::derive_for(
             &ingested,
             settings,
@@ -255,9 +259,13 @@ fn non_callable_declaration_matches_without_signature() {
     reply.facts.adapter.name = Profile::Rust.as_str().to_owned();
     let mod_name = reply.facts.files[0].module.as_str().to_owned();
     let ingested = archkeel_admission::ingest_typed(reply).expect("ingests");
-    let settings = Settings::new("shop".to_owned(), Profile::Rust.as_str().to_owned(), vec![])
-        .with_roots(vec!["src".to_owned()])
-        .with_producer(Producer::Trusted);
+    let settings = Settings::new(
+        "shop".to_owned(),
+        Some(Profile::Rust.analysis_capabilities()),
+        vec![],
+    )
+    .with_roots(vec!["src".to_owned()])
+    .with_producer(Producer::Trusted);
     let graph = Graph::derive_for(
         &ingested,
         settings,
@@ -303,11 +311,14 @@ fn resolved_entity<'a>(relation: &SignatureRelation<'a>) -> Option<&'a Entity> {
 
 fn graph_of(reply: archkeel_facts::envelope::Reply) -> crate::Graph {
     use crate::{Graph, Need, Needs, Producer, Settings, TrojanHorses};
-    let profile = reply.facts.profile.as_str().to_owned();
     let ingested = archkeel_admission::ingest_typed(reply).expect("ingests");
-    let settings = Settings::new("shop".to_owned(), profile, Vec::new())
-        .with_roots(vec!["src".to_owned()])
-        .with_producer(Producer::Trusted);
+    let settings = Settings::new(
+        "shop".to_owned(),
+        Some(ingested.analysis_capabilities()),
+        Vec::new(),
+    )
+    .with_roots(vec!["src".to_owned()])
+    .with_producer(Producer::Trusted);
     let needs = Needs::from_reasons([Need::SignatureConformity]);
     Graph::derive_for(&ingested, settings, &needs, TrojanHorses::default()).expect("graph")
 }

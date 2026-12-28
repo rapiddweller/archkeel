@@ -21,7 +21,8 @@ pub(super) enum Form {
     TypeParameter,
     ParamSpec,
     NewType,
-    TypeArgument,
+    Optional,
+    Unpack,
     Union,
     Literal,
     Annotated,
@@ -78,12 +79,12 @@ pub(super) const COLLECTIONS: &[(&str, Family)] = &[
     ("list", Family::Sequence),
     ("set", Family::Sequence),
     ("frozenset", Family::Sequence),
-    ("tuple", Family::Sequence),
+    ("tuple", Family::Tuple),
     ("dict", Family::Mapping),
     ("typing.List", Family::Sequence),
     ("typing.Set", Family::Sequence),
     ("typing.FrozenSet", Family::Sequence),
-    ("typing.Tuple", Family::Sequence),
+    ("typing.Tuple", Family::Tuple),
     ("typing.Sequence", Family::Sequence),
     ("typing.MutableSequence", Family::Sequence),
     ("typing.Iterable", Family::Sequence),
@@ -121,7 +122,6 @@ pub(super) fn collections() -> impl Iterator<Item = (&'static str, Value)> {
     COLLECTIONS.iter().map(|&(target, family)| {
         // Unlike builtin containers, typing's fixed-size aliases check arity at runtime.
         let kind = match (target.split_once('.'), family) {
-            _ if target == "typing.Tuple" => Value::Generic,
             (Some(("typing", _)), Family::Mapping) => Value::Fixed(2),
             (Some(("typing", _)), Family::Sequence) => Value::Fixed(1),
             _ => Value::Generic,
@@ -164,7 +164,7 @@ impl Form {
                 };
                 valid && check(ret, Need::Leaf)
             }
-            Form::TypeArgument => !slice.is_tuple_expr() && check(slice, Need::Leaf),
+            Form::Optional | Form::Unpack => !slice.is_tuple_expr() && check(slice, Need::Leaf),
             Form::Union if args.is_empty() => false,
             Form::Union | Form::Generic => args.iter().all(|arg| check(arg, Need::Leaf)),
             _ => false,
