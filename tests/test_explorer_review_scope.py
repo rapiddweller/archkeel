@@ -425,6 +425,10 @@ def test_call_without_endpoint_keeps_evidence_without_selecting_a_provider(
     assert site["binding"] == (f"{module}:run" if module else "run")
     pair = query(snapshot, tmp_path, "relationship_review", {"provider": "provider"})
     assert all(row["relation_id"] != "open" for row in pair["observed_accesses"])
+    for component in ("consumer", "provider"):
+        scoped = query(snapshot, tmp_path, "relationship_review", {"component": component})
+        ids = {row["fact_id"] for row in scoped["unresolved_sites"]}
+        assert ("CALL-open" in ids) == (component == "consumer")
 
 
 def test_call_uses_linked_definition_even_when_candidates_disagree(

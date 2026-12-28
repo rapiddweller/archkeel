@@ -142,11 +142,9 @@ def _endpoint_clauses(
     k_owned: set[str],
     direction: Direction | None,
     scope_only: bool,
-    allow_null_target: bool = False,
 ) -> tuple[list[str], list[object]]:
     in_json = "IN (SELECT value FROM json_each(?))"
-    null_tgt = " OR (target IS NULL AND kind IN ('call','inferred_receiver'))"
-    tgt = f"(target {in_json}{null_tgt})" if allow_null_target else f"target {in_json}"
+    tgt = f"target {in_json}"
     clauses, qp = list[str](), list[object]()
     if c_owned and p_owned:
         clauses.extend((f"source {in_json}", tgt))
@@ -172,7 +170,7 @@ def _site_rows(
     direction: Direction | None,
     scope_only: bool,
 ) -> list[tuple[object, ...]]:
-    ep_clauses, ep_qp = _endpoint_clauses(c_owned, p_owned, k_owned, direction, scope_only, True)
+    ep_clauses, ep_qp = _endpoint_clauses(c_owned, p_owned, k_owned, direction, scope_only)
     where = " AND ".join([f"kind IN ({','.join('?' * len(_SITE_KINDS))})", *ep_clauses])
     cols = "id,source,target,kind,part,resolution,fact_id,source_name,target_name,body"
     rows = db.execute(
@@ -181,11 +179,8 @@ def _site_rows(
     ).fetchall()
     if rows:
         return rows
-    imp_ep, imp_qp = _endpoint_clauses(c_owned, p_owned, k_owned, direction, scope_only, False)
-    imp_where = " AND ".join(["kind='import'", "source LIKE 'module:%'", *imp_ep])
-    return db.execute(
-        f"SELECT {cols} FROM relation WHERE {imp_where} ORDER BY id", imp_qp
-    ).fetchall()
+    imp_where = " AND ".join(["kind='import'", "source LIKE 'module:%'", *ep_clauses])
+    return db.execute(f"SELECT {cols} FROM relation WHERE {imp_where} ORDER BY id", ep_qp).fetchall()
 
 
 def _definition_modules(db: sqlite3.Connection, def_ids: set[str]) -> dict[str, str]:
