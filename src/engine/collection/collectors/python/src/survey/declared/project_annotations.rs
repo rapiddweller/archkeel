@@ -10,7 +10,7 @@ use super::shape_names::Names;
 use super::standard::{self, Proof, Reader};
 use super::{dataclass, shapes};
 use crate::module::Module;
-use crate::survey::class_writes::{future_annotations, ClassWrites};
+use crate::survey::class_writes::future_annotations;
 use crate::survey::imports::Collected;
 use crate::survey::{binders::Binders, bound::Bound, hazards_split::RootShadows};
 use archkeel_facts::envelope::Target;
@@ -28,41 +28,39 @@ type Files<'a> = (
 pub(in crate::survey) fn annotations(
     minor: PyMinor,
     targets: &[Target],
-    (shadows, writes, complete): (&RootShadows, &mut ClassWrites, bool),
+    (shadows, complete): (&RootShadows, bool),
     imports: &Collected,
     ((modules, binders, bounds), written): Files<'_>,
 ) -> (kind::Project, Proof) {
     let runtime = (10..=13).contains(&minor.number()).then_some(minor);
-    let verify = |writes: &ClassWrites| {
-        let by_module = shapes::imports_by_module(&imports.records);
-        let (seed, proof) =
-            standard::verify(runtime, targets, shadows, writes, modules, &by_module);
-        (seed, proof, by_module)
-    };
-    if !complete || runtime.is_none() {
-        let seed = if complete {
-            verify(writes).0
-        } else {
-            kind::Project::default()
-        };
+    if !complete {
         return (
-            kind::project(modules, binders, bounds, seed, writes, |_, _| true),
+            kind::project(
+                modules,
+                binders,
+                bounds,
+                kind::Project::default(),
+                |_, _| true,
+            ),
             Proof::default(),
         );
     }
-    let read = |writes: &ClassWrites| {
-        let (seed, proof, by_module) = verify(writes);
-        compose(
-            seed,
+    let by_module = shapes::imports_by_module(&imports.records);
+    let (seed, proof) = standard::verify(runtime, targets, shadows, modules, &by_module);
+    if runtime.is_none() {
+        return (
+            kind::project(modules, binders, bounds, seed, |_, _| true),
             proof,
-            ((modules, binders, bounds), written),
-            writes,
-            targets,
-            by_module,
-            imports,
-        )
-    };
-    writes.check_applications(read, |(_, proof), name| proof.values.contains_key(name))
+        );
+    }
+    compose(
+        seed,
+        proof,
+        ((modules, binders, bounds), written),
+        targets,
+        by_module,
+        imports,
+    )
 }
 
 struct Scope<'a> {
@@ -124,7 +122,6 @@ fn compose(
     mut seed: kind::Project,
     mut proof: Proof,
     ((modules, binders, bounds), written): Files<'_>,
-    writes: &ClassWrites,
     targets: &[Target],
     mut imports: HashMap<&str, Vec<&Record<ImportFact>>>,
     collected: &Collected,
@@ -149,14 +146,7 @@ fn compose(
             let target = data.target_module.as_str();
             resolved.get(record.fact_id()) == Some(&target)
                 && !written.contains(target)
-                && data
-                    .binding
-                    .as_ref()
-                    .is_some_and(|name| !writes.can_replace_binding(name))
-                && data
-                    .symbol
-                    .as_ref()
-                    .is_none_or(|name| !writes.can_replace_binding(name))
+                && data.binding.is_some()
         });
     }
     let mut scopes = Vec::new();
@@ -174,7 +164,6 @@ fn compose(
         let reader = Reader {
             names: &scope.names,
             proof: &proof,
-            writes,
         };
         let guarded = scope.guarded(&reader, &imports, &collected.ambiguous);
         proof.members.extend(scope.enum_members(&reader));
@@ -187,18 +176,17 @@ fn compose(
         let reader = Reader {
             names: &scope.names,
             proof: &proof,
-            writes,
         };
         scope.standard_owners(&reader, &mut seed);
     }
-    let project = kind::project(modules, binders, bounds, seed, writes, |_, m| {
+    let project = kind::project(modules, binders, bounds, seed, |_, m| {
         ready.contains(m.name.as_str())
     });
     for scope in &scopes {
         for stmt in &scope.module.tree.body {
             let Stmt::ClassDef(node) = stmt else { continue };
             let target = format!("{}.{}", scope.module.name, node.name);
-            if project.plain_class(&target, writes) && !writes.mutates(node.name.as_str()) {
+            if project.plain_class(&target) {
                 proof.values.insert(target, Value::Leaf);
             }
         }
@@ -211,7 +199,6 @@ fn compose(
             let reader = Reader {
                 names: &scope.names,
                 proof: &proof,
-                writes,
             };
             found.extend(reader.definitions(scope.module, scope.bound, scope.deferred));
         }
@@ -232,18 +219,6 @@ impl Scope<'_> {
                 continue;
             }
             let dataclass = dataclass::proven(node, self.deferred, reader);
-            if reader.writes.written_owner(name)
-                && (dataclass
-                    || (node.decorator_list.is_empty()
-                        && node.arguments.is_none()
-                        && node.type_params.is_none()))
-            {
-                seed.written_owners
-                    .insert(format!("{}.{name}", self.module.name));
-            }
-            if reader.writes.mutates(name) {
-                continue;
-            }
             if matches!(node.keywords(), [keyword]
                 if keyword.arg.as_ref().is_some_and(|arg| arg.as_str() == "metaclass")
                     && reader.form(&keyword.value) == Some(Form::AbcMeta))
@@ -354,7 +329,6 @@ impl Scope<'_> {
                 continue;
             };
             if !self.bound.sole(node.name.as_str(), stmt.start())
-                || reader.writes.mutates(node.name.as_str())
                 || !matches!(&*args.args,[base] if matches!(reader.form(base), Some(Form::Enum(_))))
                 || !reader.class(node, false)
                 || node.body.iter().any(|s| matches!(s, Stmt::FunctionDef(_)))
@@ -373,11 +347,7 @@ impl Reader<'_> {
     fn definitions(&self, module: &Module, bound: &Bound, deferred: bool) -> Vec<(String, Value)> {
         let mut found = Vec::new();
         for (name, target) in self.names.imported_names() {
-            if let Some(kind) = self
-                .proof
-                .value(target)
-                .filter(|_| !self.writes.mutates(name))
-            {
+            if let Some(kind) = self.proof.value(target) {
                 found.push((format!("{}.{name}", module.name), kind));
             }
         }
@@ -385,7 +355,7 @@ impl Reader<'_> {
             let Some((name, kind)) = self.definition(stmt, deferred) else {
                 continue;
             };
-            if bound.sole(name, stmt.start()) && !self.writes.mutates(name) {
+            if bound.sole(name, stmt.start()) {
                 found.push((format!("{}.{name}", module.name), kind));
             }
         }

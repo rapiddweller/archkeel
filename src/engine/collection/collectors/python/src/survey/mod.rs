@@ -176,17 +176,6 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         namespace,
         &mut EvidenceMap::new(),
     );
-    let mut writes = class_writes::ClassWrites::scan(
-        modules.iter().zip(&binders).zip(&collected.guards).chain(
-            outside
-                .modules
-                .iter()
-                .zip(&outside.binders)
-                .zip(&outside_imports.guards),
-        ),
-        collected.records.iter().chain(&outside_imports.records),
-        read && !uncertain,
-    );
     outside.add_hazards(modules, &mut outside_imports.written);
     let (escapes, outside_escapes) = uses::escaped(
         (modules, &binders, &collected),
@@ -263,7 +252,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         &collected.ambiguous,
         ((modules, &bounds), &written, &mut evidence),
     );
-    let coverage = (&outside.shadows, &mut writes, read && !uncertain);
+    let coverage = (&outside.shadows, read && !uncertain);
     let files_read = (input, &written);
     let targets = &resolved.targets;
     let (plain, proof) = annotations(minor, targets, coverage, &collected, files_read);
@@ -272,7 +261,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         plain,
         &collected,
         (targets, &written),
-        (&writes, lazy_314, request.resolver.code_index),
+        (lazy_314, request.resolver.code_index),
         &mut evidence,
     );
     scripts.attach(&mut symbols.records);
@@ -368,6 +357,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     });
     if prepared.verification {
         links.verify(&mut symbols.sites);
+        symbols.note_method_writes();
     }
     symbols.sites.list_functions(&mut files, &symbols.records);
     // Model refuses a count below the resolved calls, so the count reads the final links.

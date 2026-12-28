@@ -570,12 +570,12 @@
     {
       "kind": "limit",
       "id": "NATIVE-PYTHON-COLLECTOR-SIZE",
-      "rationale": "Limit growth of the Python collector after D1.",
+      "rationale": "Limit growth of the Python collector after the class proof removal.",
       "provenance": ["docs/architecture/decisions/ad-4557-limit-the-sum-over-a-file-selection.md"],
       "decided_by": "architect",
       "metric": "physical_lines",
       "unit": "selection",
-      "max": 26100,
+      "max": 25200,
       "source": {"include": ["src/engine/collection/collectors/python/**/*.rs"], "exclude": ["src/engine/collection/collectors/python/**/tests/**"]},
       "effect": "enforce"
     },

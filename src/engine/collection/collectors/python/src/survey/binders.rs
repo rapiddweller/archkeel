@@ -132,7 +132,7 @@ impl Binders {
     /// star import is from `typing`; with no binder one such star import is needed. `m.Any`: each
     /// binder of `m` is an import of the module `typing`. `typing_extensions` is no standard module:
     /// nothing proves its object. A source order, another star import or a second binder leaves the
-    /// identity unproven. The caller still needs that nothing replaces `typing` (`ClassWrites`).
+    /// identity unproven.
     pub(crate) fn names_typing_any(&self, expr: &Expr) -> bool {
         match expr {
             Expr::Name(name) if name.id.as_str() == "Any" => {

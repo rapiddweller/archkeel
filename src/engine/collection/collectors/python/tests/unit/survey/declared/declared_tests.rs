@@ -20,7 +20,7 @@ fn declared(text: &str, minor: u32) -> Vec<Record<SymbolFact>> {
         &module,
         &binders,
         &Bound::of(&module.tree.body),
-        None,
+        false,
         (&mut EvidenceMap::new(), &Project::default(), None),
         &shape_names::Names::of(
             (&module.name, &Bound::of(&module.tree.body)),
@@ -238,13 +238,11 @@ fn sites_of(text: &str) -> found::Sites {
     let module = crate::test_module(text, 12);
     let binders = Binders::of(&module.tree);
     let mut evidence = EvidenceMap::new();
-    let mut writes = ClassWrites::default();
-    writes.add(&module.tree);
     let found = records(
         &module,
         &binders,
         &Bound::of(&module.tree.body),
-        Some((&writes, false)),
+        false,
         (&mut evidence, &Project::default(), None),
         &shape_names::Names::of(
             (&module.name, &Bound::of(&module.tree.body)),
@@ -262,7 +260,6 @@ fn sites_of(text: &str) -> found::Sites {
         (std::slice::from_ref(&found), &Project::default()),
         &crate::survey::imports::Collected::default(),
         (&[], &none),
-        &writes,
     );
     site_records(
         (&module, &binders),
@@ -351,7 +348,9 @@ fn an_enum_that_can_change_before_construction_is_not_constant_evidence() {
         "alias = Mode",
         "replace(Mode)",
     ] {
-        let source = format!("from enum import Enum\nclass Mode(Enum):\n    A = 'a'\n{effect}\nMODES = frozenset({{Mode.A}})\n");
+        let source = format!(
+            "from enum import Enum\nclass Mode(Enum):\n    A = 'a'\n{effect}\nMODES = frozenset({{Mode.A}})\n"
+        );
         let found = declared(&source, 11);
         assert!(
             found
