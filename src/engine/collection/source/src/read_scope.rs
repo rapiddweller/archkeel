@@ -31,17 +31,11 @@ impl ReadScope {
     /// Whether the written path `rel` is in the scope: it is listed, it is a directory that holds
     /// a listed path, or a listed entry above it is a link to a directory.
     pub(crate) fn names(&self, rel: &str) -> bool {
-        let Self::Inventory(paths) = self else {
-            return true;
-        };
         let rel = normpath(rel);
-        rel == "."
-            || paths.contains(&rel)
-            || holds(paths, &rel)
-            || ancestors(&rel).any(|above| paths.contains(above))
+        self.file(&rel) || self.directory(&rel) || ancestors(&rel).any(|above| self.file(above))
     }
 
-    /// Whether the real path `real` of a file is listed.
+    /// Whether the real path `real` of a file is in the scope.
     pub(crate) fn file(&self, real: &str) -> bool {
         match self {
             Self::Inventory(paths) => paths.contains(real),
@@ -49,7 +43,7 @@ impl ReadScope {
         }
     }
 
-    /// Whether the real path `real` of a directory holds a listed path.
+    /// Whether the real path `real` of a directory holds a path of the scope.
     pub(crate) fn directory(&self, real: &str) -> bool {
         match self {
             Self::Inventory(paths) => real == "." || holds(paths, real),
@@ -76,7 +70,7 @@ pub(crate) enum Listed {
 impl ReadScope {
     /// Resolve the written path `rel` below `root` through the listing. Each listed link is
     /// followed by its text, read from the link itself. Only listed paths are looked up on disk.
-    /// `Whole` lists everything, so call this only for `Inventory`.
+    /// `Whole` lists everything, so do not call this for it.
     pub(crate) fn resolve(&self, root: &Path, rel: &str) -> Listed {
         // Each part carries whether it comes from the text of a link.
         let mut pending: VecDeque<(String, bool)> = normpath(rel)

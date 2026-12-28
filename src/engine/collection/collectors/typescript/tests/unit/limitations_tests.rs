@@ -22,7 +22,7 @@ fn limitations(
         provenance(),
         Version::V18,
         mode,
-        None,
+        archkeel_source::ReadScope::Whole,
     )
     .unwrap()
     .facts
@@ -123,7 +123,7 @@ fn a_configuration_diagnostic_is_a_limitation_and_never_a_recorded_absence() {
         provenance(),
         Version::V18,
         crate::Mode::Discovery,
-        None,
+        archkeel_source::ReadScope::Whole,
     )
     .unwrap()
     .facts;
@@ -154,7 +154,7 @@ fn a_tolerated_option_error_is_stated_once() {
         provenance(),
         Version::V18,
         crate::Mode::Discovery,
-        None,
+        archkeel_source::ReadScope::Whole,
     )
     .unwrap()
     .facts

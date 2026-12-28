@@ -153,7 +153,7 @@ impl SourceTree {
         }
         let real = match self.scope {
             ReadScope::Whole => self.real_on_disk(rel),
-            ReadScope::Inventory(_) => match self.scope.resolve(&self.root, rel) {
+            _ => match self.scope.resolve(&self.root, rel) {
                 Listed::Path(real) => Some(real),
                 Listed::Absent => None,
                 Listed::Unlisted => {
@@ -390,7 +390,7 @@ impl SourceTree {
             }
             let item = match self.scope {
                 ReadScope::Whole => hidden(&entry),
-                ReadScope::Inventory(_) => self.unlisted_entry(rel, &entry),
+                _ => self.unlisted_entry(rel, &entry),
             };
             let item = item.or_else(|| self.special(rel, &entry));
             found.extend(item);

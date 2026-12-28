@@ -5,7 +5,9 @@
 //! Locate Java syntax in one checked source and ask java-analyzer for the targets of its calls.
 //! No JVM starts.
 
+use std::collections::BTreeSet;
 use std::ops::Range;
+use std::sync::Arc;
 
 use archkeel_facts::envelope::{CollectorFailure, Reply};
 use archkeel_facts::request::JavaRequest;
@@ -26,15 +28,20 @@ pub use jdk::code_tool;
 pub fn typed_replies(
     requests: Vec<(JavaRequest, &[String])>,
     candidates: Vec<String>,
+    inventory: Option<Arc<BTreeSet<String>>>,
     worker: &[String],
 ) -> Result<Vec<Reply>, CollectorFailure> {
     let root = requests
         .first()
         .map(|(request, _)| request.source.root.clone())
         .unwrap_or_default();
-    archkeel_syntax_inventory::collect_parts(requests, candidates, declarations, |sources| {
-        Some(analyzer::answers(sources, worker, jdk::find(&root)))
-    })
+    archkeel_syntax_inventory::collect_parts(
+        requests,
+        candidates,
+        inventory,
+        declarations,
+        |sources| Some(analyzer::answers(sources, worker, jdk::find(&root))),
+    )
 }
 
 /// Syntax visible at a source location.

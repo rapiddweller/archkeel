@@ -5,7 +5,7 @@
 //! Expose only compiler-requested source tree inputs through a read-only virtual root.
 
 use archkeel_source::{
-    SourceTree,
+    ReadScope, SourceTree,
     paths::{join, normpath},
     work,
 };
@@ -56,7 +56,7 @@ pub(super) struct Request {
     pub(super) config: String,
     pub(super) mode: Mode,
     pub(super) scope: Scope,
-    pub(super) inventory: Option<BTreeSet<String>>,
+    pub(super) read_scope: ReadScope,
 }
 
 #[cfg(test)]
@@ -66,7 +66,7 @@ impl Request {
             root,
             config: "tsconfig.json".to_owned(),
             mode: Mode::CodeIndex,
-            inventory: None,
+            read_scope: ReadScope::Whole,
             scope: Scope {
                 roots: vec![".".into()],
                 tests: vec![],
@@ -87,14 +87,14 @@ pub(crate) struct Measured {
 
 pub(in crate::compiler) struct Inputs {
     source_tree: Mutex<SourceTree>,
-    inventory: Option<BTreeSet<String>>,
 }
 
 impl Inputs {
-    pub(in crate::compiler) fn new(request: &mut Request) -> Result<Self> {
+    pub(in crate::compiler) fn new(request: &Request) -> Result<Self> {
+        SourceTree::open_root(&request.root)?;
+        let source_tree = SourceTree::scoped(&request.root, request.read_scope.clone());
         Ok(Self {
-            source_tree: Mutex::new(SourceTree::open_root(&request.root)?),
-            inventory: request.inventory.take(),
+            source_tree: Mutex::new(source_tree),
         })
     }
 
@@ -121,12 +121,6 @@ impl Inputs {
             return None;
         }
         Some(name)
-    }
-
-    fn admitted(&self, path: &str, source_tree: &mut SourceTree) -> bool {
-        self.inventory
-            .as_ref()
-            .is_none_or(|set| set.contains(path) && source_tree.real(path).as_deref() == Some(path))
     }
 
     pub(in crate::compiler) fn validate(&self) -> Result<()> {
@@ -170,10 +164,7 @@ impl Inputs {
                 .insert("compiler read outside the scan budget".into());
             return None;
         }
-        if Self::path(&join(ROOT, path)) != Some(path)
-            || !self.admitted(path, &mut source_tree)
-            || !source_tree.is_file(path)
-        {
+        if Self::path(&join(ROOT, path)) != Some(path) || !source_tree.is_file(path) {
             return None;
         }
         let result = if source_tree.input_digest(path).is_some() {
@@ -200,8 +191,7 @@ impl FS for Inputs {
         let Some(name) = Self::path(path) else {
             return false;
         };
-        let mut source_tree = self.lock();
-        self.admitted(name, &mut source_tree) && source_tree.is_file(name)
+        self.lock().is_file(name)
     }
 
     fn read_file(&self, path: &str) -> Option<String> {
@@ -222,7 +212,7 @@ impl FS for Inputs {
             return Entries::default();
         }
         let (mut files, mut directories) = source_tree.entries(name);
-        files.retain(|file| file != ".git" && self.admitted(&join(name, file), &mut source_tree));
+        files.retain(|file| file != ".git");
         directories.retain(|dir| dir != ".git");
         Entries {
             files,

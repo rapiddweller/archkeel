@@ -25,7 +25,7 @@ mod tests;
 
 use archkeel_facts::envelope::CollectorFailure;
 use archkeel_facts::request::TypeScriptRequest;
-use archkeel_source::work;
+use archkeel_source::{ReadScope, work};
 pub use inputs::Mode;
 pub(super) use inputs::Scope;
 use inputs::{Measured, Request, Result, relative};
@@ -104,11 +104,11 @@ fn reported(errors: &[P<tsrs_ast::Diagnostic>]) -> Result<Vec<Reported>> {
         .collect()
 }
 
-fn inspect(mut request: Request) -> Result<Output> {
+fn inspect(request: Request) -> Result<Output> {
     let ctx = Context::background();
     let (context, _cancel) = ctx.with_timeout(Duration::from_secs(120));
     let mut gaps = Vec::new();
-    let (project, installed_sources) = project::compile(&context, &mut request, &mut gaps)?;
+    let (project, installed_sources) = project::compile(&context, &request, &mut gaps)?;
     // Tolerated configuration diagnostics are limitations too: a project with one is no clean record.
     let configuration: Vec<Reported> = gaps
         .iter()
@@ -208,13 +208,13 @@ pub(super) fn run(
     request: &TypeScriptRequest,
     scope: Scope,
     mode: Mode,
-    inventory: Option<&BTreeSet<String>>,
+    read_scope: ReadScope,
 ) -> std::result::Result<Output, CollectorFailure> {
     let request = Request {
         root: request.source.root.clone(),
         config: request.resolver.tsconfig.clone(),
         scope,
-        inventory: inventory.cloned(),
+        read_scope,
         mode,
     };
     compile(request)

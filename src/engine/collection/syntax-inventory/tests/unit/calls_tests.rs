@@ -66,7 +66,7 @@ fn parts(answers: Option<Vec<(Place, CallAnswer)>>, code_index: bool) -> Vec<(St
         requests.push((request, &[][..]));
     }
     let candidates = vec!["a/A.java".to_owned(), "b/A.java".to_owned()];
-    let replies = collect_parts(requests, candidates, parse, |sources| {
+    let replies = collect_parts(requests, candidates, None, parse, |sources| {
         assert_eq!(sources.len(), 2);
         assert_eq!(sources["b/A.java"], SOURCE);
         answers.map(|calls| CallAnswers {

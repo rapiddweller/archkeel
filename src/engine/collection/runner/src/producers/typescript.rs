@@ -20,6 +20,8 @@ use archkeel_facts::data::entry_points::{EntryKind, EntryPoints};
 use archkeel_facts::envelope::{CollectionState, Facts, Profile, Reply};
 use archkeel_facts::protocol::reply_version;
 use archkeel_facts::request::{Request, Resolver, TypeScriptSettings};
+use archkeel_source::{ReadScope, SourceTree};
+use archkeel_typescript_collector::Mode;
 use serde_json::Value;
 use std::collections::BTreeSet;
 use toml::Table;
@@ -27,32 +29,7 @@ use toml::Table;
 /// The most manifests that the scan reads in one tree.
 const MAX_MANIFESTS: usize = 500;
 
-#[derive(Default)]
-pub(crate) enum ModeState {
-    #[default]
-    Verification,
-    Exports,
-    Index(crate::git::GitListing),
-}
-
-impl ModeState {
-    pub(crate) fn inputs(
-        &self,
-        automatic: bool,
-    ) -> (
-        archkeel_typescript_collector::Mode,
-        Option<&BTreeSet<String>>,
-    ) {
-        use archkeel_typescript_collector::Mode;
-
-        match self {
-            Self::Index(listing) => (Mode::CodeIndex, Some(listing.paths())),
-            Self::Exports => (Mode::Exports, None),
-            Self::Verification if automatic => (Mode::Discovery, None),
-            Self::Verification => (Mode::Verification, None),
-        }
-    }
-}
+const PACKAGES: &str = "node_modules";
 
 pub(crate) struct TypeScript;
 
@@ -64,6 +41,8 @@ impl Producer for TypeScript {
         http_gets: true,
         features: archkeel_typescript_collector::TEST_FEATURES,
         tests: Some(TestSources::TypeScript),
+        reads_inventory: true,
+        installed: Some(PACKAGES),
         ..Registration::EXPLICIT_ROOTS
     };
 
@@ -72,10 +51,10 @@ impl Producer for TypeScript {
         manifest: Option<&str>,
         files: &[ScannedFile<'_>],
         _: Option<&Resolver>,
-        _: &archkeel_source::ReadScope,
+        read_scope: &ReadScope,
     ) -> Option<EntryPoints> {
         let mut found = EntryPoints::default();
-        each_manifest(root, files, scope(manifest), &mut found);
+        each_manifest((root, read_scope), files, scope(manifest), &mut found);
         Some(found)
     }
     fn detect(
@@ -134,15 +113,16 @@ impl Producer for TypeScript {
     fn collect(inputs: Self::Prepared, request: Request, explorer: bool) -> Production {
         let version = reply_version(request.protocol_version);
         let request = request.typescript()?;
-        let (mode, inventory) = inputs.mode.inputs(inputs.automatic);
+        let index = request.resolver.test_sources.is_some();
+        let mode = inputs.mode(index);
         let reply = archkeel_typescript_collector::typed_reply(
             &request,
             archkeel_typescript_collector::provenance(),
             version,
             mode,
-            inventory,
+            inputs.scope,
         )?;
-        let navigation = if inventory.is_some() {
+        let navigation = if index {
             CollectionState::Partial
         } else {
             no_navigation(explorer)
@@ -158,7 +138,7 @@ impl Producer for TypeScript {
         Ok(())
     }
 
-    fn bind(_: &Root, _: &archkeel_source::ReadScope, _: &Reply) -> Result<(), Refusal> {
+    fn bind(_: &Root, _: &ReadScope, _: &Reply) -> Result<(), Refusal> {
         Ok(())
     }
 }
@@ -252,32 +232,60 @@ pub(crate) fn check_inputs(root: &Root, config: &Config) -> Result<(), Refusal> 
     Ok(())
 }
 
-#[derive(Default)]
 pub(crate) struct Prepared {
-    mode: ModeState,
-    automatic: bool,
+    pub(super) scope: ReadScope,
+    pub(super) exports: bool,
+    pub(super) automatic: bool,
 }
+
+impl Prepared {
+    pub(super) fn mode(&self, index: bool) -> Mode {
+        match (index, self.exports, self.automatic) {
+            (true, _, _) => Mode::CodeIndex,
+            (_, true, _) => Mode::Exports,
+            (_, _, true) => Mode::Discovery,
+            _ => Mode::Verification,
+        }
+    }
+}
+
 pub(super) fn prepare(
     config: &Config,
-    listing: Option<crate::git::GitListing>,
-    automatic: bool,
-) -> Prepared {
-    let mode = match listing {
-        Some(paths) => ModeState::Index(paths),
-        None if config.typescript_declarations => ModeState::Exports,
-        None => ModeState::Verification,
+    files: super::Files,
+    receipt: &Request,
+    root: &Root,
+    listing: &crate::git::GitListing,
+) -> Result<Prepared, Refusal> {
+    let paths = match &receipt.resolver {
+        Resolver::TypeScript(settings) if settings.test_sources.is_none() => {
+            match listing.installed.get(PACKAGES) {
+                Some(bound) => bound.clone(),
+                None => listing.extended(listing.installed(root.path(), PACKAGES)?),
+            }
+        }
+        _ => listing.shared(),
     };
-    Prepared { mode, automatic }
+    Ok(Prepared {
+        scope: ReadScope::Inventory(paths),
+        exports: config.typescript_declarations,
+        automatic: files.manifest.is_some(),
+    })
 }
 
 /// Stop at the selected project, even when a parent package also declares commands.
 fn each_manifest(
-    root: &Root,
+    (root, read_scope): (&Root, &ReadScope),
     files: &[ScannedFile<'_>],
     scope: Option<&str>,
     found: &mut EntryPoints,
 ) {
     let name = "package.json";
+    let Some(mut tree) =
+        (root.path().to_str()).map(|at| SourceTree::scoped(at, read_scope.clone()))
+    else {
+        found.unread.push(format!("{name}: the root is not UTF-8"));
+        return;
+    };
     let mut dirs = BTreeSet::from([scope.unwrap_or_default()]);
     for file in files {
         let mut dir = file.path;
@@ -296,7 +304,7 @@ fn each_manifest(
         } else {
             format!("{dir}/{name}")
         };
-        if !root.is_file(&path) {
+        if !tree.is_file(&path) {
             continue;
         }
         manifests += 1;

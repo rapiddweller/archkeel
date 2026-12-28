@@ -4,7 +4,7 @@
 
 """#3013: a stored verdict must equal a fresh scan after a Git-ignored source changes.
 
-The Git inventory is the only source: a collector reads no file outside it. Each case runs the
+The key binds the Git inventory and each declared extra input. Each case runs the
 release core with a store, as Explorer does, and reads the stored verdicts as Explorer reads them.
 """
 
@@ -568,3 +568,262 @@ def test_an_import_through_a_document_link_to_an_ignored_directory_is_unknown(
     git(root, "commit", "-qm", "link")
     status, gaps = status_and_gaps(release_core, root, tmp_path / "cache")
     assert status == "UNKNOWN", gaps
+
+
+TS_BASE = {
+    "archkeel.toml": '[scan]\nlanguage="typescript"\nroots=["src"]\nnamespace="shop"\n',
+    "tsconfig.json": json.dumps(
+        {
+            "compilerOptions": {
+                "target": "ES2022",
+                "module": "ESNext",
+                "moduleResolution": "bundler",
+            },
+            "include": ["src/**/*.ts"],
+        }
+    ),
+    "package.json": json.dumps({"name": "shop", "type": "module"}),
+    "src/domain/order.ts": "export const order = 1;\n",
+    "src/http/send.ts": "export function send() { return 1; }\n",
+    "README.md": "fixture\n",
+}
+TS_CLEAN = "export const value = 1;\n"
+TS_BAD = "import { send } from '../http/send';\nexport const value = send();\n"
+
+
+def seed_ts(root: Path, ignore: str, files: dict[str, str]) -> None:
+    rules = [
+        {
+            "id": RULE,
+            "kind": "forbidden_dependency",
+            "source": "shop.src.domain",
+            "target": "shop.src.http",
+            "include_type_checking": True,
+            "rationale": "The domain must not depend on HTTP.",
+            "provenance": ["README.md"],
+            "decided_by": "architect",
+        },
+        {
+            "id": LIMIT,
+            "kind": "limit",
+            "metric": "physical_lines",
+            "unit": "file",
+            "max": 4,
+            "source": {"include": ["src/**/*.ts"]},
+            "rationale": "Keep files small.",
+            "provenance": ["README.md"],
+            "decided_by": "architect",
+        },
+    ]
+    for name, text in {**TS_BASE, **files}.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    (root / ".archkeel.json").write_text(json.dumps({**node("shop"), "rules": rules}))
+    for source, name in (("src/domain", "domain"), ("src/http", "http")):
+        (root / source / ".archkeel.json").write_text(json.dumps(node(name)))
+    (root / ".gitignore").write_text(f"{ignore}\n")
+    git(root, "init", "-q")
+    git(root, "add", ".")
+    git(root, "commit", "-qm", "seed")
+
+
+@pytest.mark.parametrize(
+    ("ignored", "initial", "updated"),
+    [
+        ("src/domain/gen.ts", TS_CLEAN, TS_BAD),
+        ("src/domain/gen.ts", None, TS_BAD),
+        (
+            "src/domain/gen.d.ts",
+            "export declare const x: number;\n",
+            "export type T = import('../http/send').NonExistent;\n",
+        ),
+    ],
+)
+def test_a_change_or_appearance_of_an_ignored_typescript_input_keeps_stored_equal_to_fresh(
+    release_core: Path, tmp_path: Path, ignored: str, initial: str | None, updated: str
+) -> None:
+    root, warm, cold = (tmp_path / name for name in ("repo", "warm", "cold"))
+    root.mkdir()
+    seed_ts(root, ignored, {ignored: initial} if initial is not None else {})
+    before = scan(release_core, root, warm)
+    target = root / ignored
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(updated)
+    after, fresh = scan(release_core, root, warm), scan(release_core, root, cold)
+    assert after.verdicts == fresh.verdicts
+    assert after.gaps == fresh.gaps
+    assert verdict(before, RULE) == "PASS"
+    assert verdict(fresh, RULE) == "PASS", "an ignored project file is not scanned"
+
+
+def test_ignored_typescript_package_mapping_cannot_change_stored_vs_fresh(
+    release_core: Path, tmp_path: Path
+) -> None:
+    root, warm, cold = (tmp_path / name for name in ("repo", "warm", "cold"))
+    root.mkdir()
+    manifest = "src/domain/package.json"
+    user = {
+        "src/domain/user.ts": "import { send } from '#send';\nexport const v = send();\n",
+        "src/domain/sub/send.ts": "export function send() { return 1; }\n",
+    }
+    seed_ts(root, manifest, user)
+    before = scan(release_core, root, warm)
+    assert verdict(before, RULE) == "UNKNOWN"
+    (root / manifest).write_text('{"name": "sub", "imports": {"#send": "./sub/send.ts"}}\n')
+    after, fresh = scan(release_core, root, warm), scan(release_core, root, cold)
+    assert (after.verdicts, after.gaps) == (fresh.verdicts, fresh.gaps)
+    assert verdict(fresh, RULE) == "UNKNOWN"
+    # A tracked root package.json mapping into http triggers FAIL (valid subpath import syntax).
+    tracked_root = tmp_path / "tracked"
+    tracked_root.mkdir()
+    seed_ts(
+        tracked_root,
+        "",
+        {
+            "src/domain/user.ts": "import { send } from '#send';\nexport const v = send();\n",
+            "package.json": json.dumps(
+                {"name": "shop", "type": "module", "imports": {"#send": "./src/http/send.ts"}}
+            ),
+        },
+    )
+    tracked = scan(release_core, tracked_root, tmp_path / "tracked-cache")
+    assert verdict(tracked, RULE) == "FAIL"
+
+
+@pytest.mark.parametrize("change", ["remove", "edit"])
+def test_typescript_package_change_invalidates_stored_pass(
+    release_core: Path, tmp_path: Path, change: str
+) -> None:
+    root = tmp_path / "repo"
+    root.mkdir()
+    files = {
+        "src/domain/user.ts": "import { helper } from 'pkg';\nexport const v = helper();\n",
+        "node_modules/pkg/package.json": json.dumps(
+            {"name": "pkg", "main": "index.js", "types": "index.d.ts"}
+        ),
+        "node_modules/pkg/index.js": "export function helper() { return 1; }\n",
+        "node_modules/pkg/index.d.ts": "export declare function helper(): number;\n",
+    }
+    seed_ts(root, "node_modules/", files)
+    found = scan(release_core, root, tmp_path / "cache")
+    assert verdict(found, RULE) == "PASS"
+
+    assert identity_matches(release_core, root, tmp_path / "cache", found.receipt)
+    package = root / "node_modules/pkg"
+    if change == "remove":
+        package.rename(tmp_path / "removed-package")
+    else:
+        (package / "index.d.ts").write_text("export declare function helper(): string;\n")
+    fresh = scan(release_core, root, tmp_path / "cold")
+    assert verdict(fresh, RULE) == ("UNKNOWN" if change == "remove" else "PASS")
+    matched = identity_matches(release_core, root, tmp_path / "cache", found.receipt)
+    after = scan(release_core, root, tmp_path / "cache")
+    assert (matched, after.verdicts, after.gaps) == (False, fresh.verdicts, fresh.gaps)
+
+
+def test_a_tracked_typescript_violation_is_still_fail(release_core: Path, tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    root.mkdir()
+    seed_ts(root, "", {"src/domain/gen.ts": TS_BAD})
+    found = scan(release_core, root, tmp_path / "cache")
+    assert verdict(found, RULE) == "FAIL"
+
+
+def seed_jvm(root: Path, lang: str, ext: str, ignore: str, files: dict[str, str]) -> None:
+    order = (
+        "package shop.domain;\nclass Order {}\n"
+        if lang == "java"
+        else "package shop.domain\nclass Order\n"
+    )
+    pom = (
+        "<project><groupId>shop</groupId><artifactId>app</artifactId>"
+        "<version>1</version></project>\n"
+    )
+    base = {
+        "archkeel.toml": (
+            f'[scan]\nlanguage="{lang}"\nroots=["src/main/{lang}"]\nnamespace="shop"\n'
+        ),
+        "pom.xml": pom,
+        f"src/main/{lang}/domain/Order.{ext}": order,
+        "README.md": "fixture\n",
+    }
+    rules = [
+        {
+            "id": LIMIT,
+            "kind": "limit",
+            "metric": "physical_lines",
+            "unit": "file",
+            "max": 4,
+            "source": {"include": [f"src/main/{lang}/**/*.{ext}"]},
+            "rationale": "Keep files small.",
+            "provenance": ["README.md"],
+            "decided_by": "architect",
+        }
+    ]
+    for name, text in {**base, **files}.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    (root / ".archkeel.json").write_text(json.dumps({**node("shop"), "rules": rules}))
+    (root / ".gitignore").write_text(f"{ignore}\n")
+    git(root, "init", "-q")
+    git(root, "add", ".")
+    git(root, "commit", "-qm", "seed")
+
+
+@pytest.mark.parametrize(("lang", "ext"), [("java", "java"), ("kotlin", "kt")])
+def test_a_change_or_appearance_of_an_ignored_jvm_source_keeps_stored_equal_to_fresh(
+    release_core: Path, tmp_path: Path, lang: str, ext: str
+) -> None:
+    gen = f"src/main/{lang}/domain/Gen.{ext}"
+    clean = (
+        "package shop.domain\nclass Gen\n"
+        if lang == "kotlin"
+        else "package shop.domain;\nclass Gen {}\n"
+    )
+    big = "\n".join([f"// line {i}" for i in range(6)] + [clean])
+    for case, files in enumerate([{gen: clean}, {}]):
+        root, warm, cold = (tmp_path / f"{name}{case}" for name in ("repo", "warm", "cold"))
+        root.mkdir()
+        seed_jvm(root, lang, ext, gen, files)
+        before = scan(release_core, root, warm)
+        (root / gen).write_text(big)
+        after, fresh = scan(release_core, root, warm), scan(release_core, root, cold)
+        assert after.verdicts == fresh.verdicts
+        assert verdict(before, LIMIT) == "PASS"
+        assert verdict(fresh, LIMIT) == "PASS"
+    tracked = tmp_path / "tracked"
+    tracked.mkdir()
+    seed_jvm(tracked, lang, ext, "", {gen: big})
+    assert verdict(scan(release_core, tracked, tmp_path / "tracked-cache"), LIMIT) == "FAIL"
+
+
+def test_java_tracked_symlink_uses_full_git_inventory_not_only_java_candidates(
+    release_core: Path, tmp_path: Path
+) -> None:
+    # A tracked .java symlink pointing to a tracked non-.java file must stay readable.
+    root = tmp_path / "tracked-target"
+    root.mkdir()
+    target = "src/main/java/domain/Order.source"
+    link = "src/main/java/domain/Link.java"
+    seed_jvm(root, "java", "java", "", {target: "package shop.domain;\nclass Link {}\n"})
+    (root / link).symlink_to("Order.source")
+    git(root, "add", link)
+    git(root, "commit", "-qm", "link")
+    found = scan(release_core, root, tmp_path / "tracked-cache")
+    assert verdict(found, LIMIT) == "PASS"
+
+    # A tracked .java symlink pointing to an ignored target must not change when target appears.
+    ign_root, warm, cold = (tmp_path / name for name in ("ign-repo", "warm", "cold"))
+    ign_root.mkdir()
+    ign_target = "src/main/java/domain/Hidden.java"
+    seed_jvm(ign_root, "java", "java", ign_target, {})
+    (ign_root / link).symlink_to("Hidden.java")
+    git(ign_root, "add", link)
+    git(ign_root, "commit", "-qm", "link")
+    before = scan(release_core, ign_root, warm)
+    (ign_root / ign_target).write_text("\n".join(f"// {i}" for i in range(8)) + "\n")
+    after, fresh = scan(release_core, ign_root, warm), scan(release_core, ign_root, cold)
+    assert (after.verdicts, after.gaps) == (fresh.verdicts, fresh.gaps)
+    assert verdict(before, LIMIT) == verdict(fresh, LIMIT)

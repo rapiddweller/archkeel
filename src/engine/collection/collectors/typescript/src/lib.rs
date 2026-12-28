@@ -20,7 +20,6 @@ mod records;
 mod runtime;
 mod test_sources;
 
-use std::collections::BTreeSet;
 use std::io::Write;
 
 use archkeel_facts::Section;
@@ -28,6 +27,7 @@ use archkeel_facts::envelope::CollectorFailure;
 use archkeel_facts::envelope::{LimitSupport, ProfileLimits, Provenance, Reply, test_features};
 use archkeel_facts::protocol::Version;
 use archkeel_facts::request::TypeScriptRequest;
+use archkeel_source::ReadScope;
 
 /// Test features read planted faults, so the core refuses a build with one (AD-406).
 pub const TEST_FEATURES: &[&str] = test_features(false);
@@ -52,7 +52,7 @@ pub fn reply(
     version: Version,
     out: impl Write,
 ) -> Result<(), String> {
-    let collected = collect::gather(request, provenance, Mode::Verification, None)
+    let collected = collect::gather(request, provenance, Mode::Verification, ReadScope::Whole)
         .map_err(|why| why.to_string())?;
     archkeel_wire::stream::encode_stream(version, collected.head, out, |sink| {
         collected.plan.write(sink)
@@ -65,14 +65,12 @@ pub fn typed_reply(
     provenance: Provenance,
     version: Version,
     mode: Mode,
-    inventory: Option<&BTreeSet<String>>,
+    read_scope: ReadScope,
 ) -> Result<Reply, CollectorFailure> {
-    if request.resolver.test_sources.is_some() != inventory.is_some()
-        || (mode == Mode::CodeIndex) != inventory.is_some()
-    {
+    if request.resolver.test_sources.is_some() != (mode == Mode::CodeIndex) {
         return Err("missing TypeScript compiler inventory".to_owned().into());
     }
-    let collected = collect::gather(request, provenance, mode, inventory)?;
+    let collected = collect::gather(request, provenance, mode, read_scope)?;
     let mut reply =
         archkeel_wire::typed::assemble(version, collected.head, |sink| collected.plan.write(sink))?;
     reply.facts.excluded_sources = collected.excluded;

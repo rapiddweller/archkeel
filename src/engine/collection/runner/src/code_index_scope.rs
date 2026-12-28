@@ -26,7 +26,6 @@ impl LanguagePrepared {
             part_dir,
             project_dirs,
             &self.listing,
-            &mut self.producer,
         )?;
         // System Discovery starts from the same part configuration as verification.
         self.config.contract = None;

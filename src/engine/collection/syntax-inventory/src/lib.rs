@@ -26,22 +26,44 @@ use archkeel_facts::language::ImportEvidence;
 use archkeel_facts::protocol::reply_version;
 use archkeel_facts::request::{Request, Scope, SyntaxSettings};
 use archkeel_facts::{CallFact, GapFact, ImportFact, SymbolFact};
-use archkeel_source::SourceTree;
+use archkeel_source::{ReadScope, SourceTree};
 use archkeel_wire::stream::{Head, SectionSink, Tail};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+use std::sync::Arc;
 
 /// Read the selected files and bind the parser evidence to their digests.
 pub fn collect<R: SyntaxSettings>(
     request: Request<R>,
     candidates: Vec<String>,
     excluded: &[String],
+    inventory: Option<Arc<BTreeSet<String>>>,
     parse: impl Fn(&str) -> Result<Vec<Declaration>, String>,
 ) -> Result<Reply, CollectorFailure> {
-    let mut replies = collect_parts(vec![(request, excluded)], candidates, parse, |_| None)?;
+    let mut replies = collect_parts(
+        vec![(request, excluded)],
+        candidates,
+        inventory,
+        parse,
+        |_| None,
+    )?;
     replies
         .pop()
         .ok_or_else(|| "missing syntax inventory".to_owned().into())
+}
+
+fn unreadable_or_link_gap(
+    tree: &SourceTree,
+    path: &str,
+    module: &str,
+) -> Result<archkeel_facts::Record<GapFact>, CollectorFailure> {
+    if !tree.unlisted().contains(path) && !tree.refused().contains(path) {
+        return Err(format!("cannot read {path}").into());
+    }
+    let reason =
+        format!("Source link target is missing, ignored by Git, or outside the repository: {path}");
+    let fact = GapFact::collection(&reason, module);
+    Ok(archkeel_facts::Record::unknown_gap(&reason, None, module, fact).1)
 }
 
 /// Read each selected file once. Check the declaration scope before binding each part. For a code
@@ -49,6 +71,7 @@ pub fn collect<R: SyntaxSettings>(
 pub fn collect_parts<R: SyntaxSettings>(
     requests: Vec<(Request<R>, &[String])>,
     candidates: Vec<String>,
+    inventory: Option<Arc<BTreeSet<String>>>,
     parse: impl Fn(&str) -> Result<Vec<Declaration>, String>,
     resolve: impl FnOnce(BTreeMap<String, String>) -> Option<CallAnswers>,
 ) -> Result<Vec<Reply>, CollectorFailure> {
@@ -57,7 +80,9 @@ pub fn collect_parts<R: SyntaxSettings>(
         .ok_or_else(|| "empty syntax scope".to_owned())?
         .0
         .source;
-    let mut tree = SourceTree::open_root(&source.root)?;
+    SourceTree::open_root(&source.root)?;
+    let scope = inventory.map_or(ReadScope::Whole, ReadScope::Inventory);
+    let mut tree = SourceTree::scoped(&source.root, scope);
     let mut names = imports::Names::default();
     let mut digests = BTreeMap::new();
     let mut sources = BTreeMap::new();
@@ -92,9 +117,12 @@ pub fn collect_parts<R: SyntaxSettings>(
             if digests.contains_key(path) {
                 return Err(format!("overlapping syntax parts at {path}").into());
             }
-            let bytes = tree
-                .read(path)
-                .ok_or_else(|| format!("cannot read {path}"))?;
+            let Some(bytes) = tree.read(path) else {
+                inventory
+                    .gaps
+                    .push(unreadable_or_link_gap(&tree, path, &module)?);
+                continue;
+            };
             let text = std::str::from_utf8(&bytes)
                 .map_err(|_| CollectorFailure::Project(format!("invalid UTF-8 in {path}")))?;
             inventory.add(path, &module, text, parse(text)?, test, &mut names)?;

@@ -178,12 +178,15 @@
             "problems",
             "read",
             "real",
+            "refused",
+            "scoped",
             "select",
-            "size_gap"
+            "size_gap",
+            "unlisted"
           ]
         }
       ],
-      "types": ["Entry", "Hidden", "RootCheck", "WorkLimit"]
+      "types": ["Entry", "Hidden", "ReadScope", "RootCheck", "WorkLimit"]
     },
     {
       "component": "native-wire",

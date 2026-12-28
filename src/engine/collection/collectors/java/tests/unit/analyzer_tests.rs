@@ -118,7 +118,7 @@ fn published(
         Some(asked(&Plan { sources, jdk: None }))
     };
     let requests = vec![(request, &[][..])];
-    let replies = archkeel_syntax_inventory::collect_parts(requests, files, parse, resolve);
+    let replies = archkeel_syntax_inventory::collect_parts(requests, files, None, parse, resolve);
     let facts = replies.unwrap().pop().unwrap().facts;
     let calls = facts.sections.iter().map(|section| match section {
         Section::Calls(rows) => rows.len(),
