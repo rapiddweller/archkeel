@@ -220,9 +220,9 @@ def read_collection_gaps(db: sqlite3.Connection) -> list[Row]:
     return _json_rows(db, "SELECT body_json FROM collection_gap ORDER BY seq")
 
 
-def read_rust_indirect_calls(db: sqlite3.Connection) -> list[Row]:
-    """Read `rust_indirect_call` rows in sequence order."""
-    return _json_rows(db, "SELECT body_json FROM rust_indirect_call ORDER BY seq")
+def read_indirect_calls(db: sqlite3.Connection) -> list[Row]:
+    """Read `indirect_call` rows in sequence order."""
+    return _json_rows(db, "SELECT body_json FROM indirect_call ORDER BY seq")
 
 
 def read_gap_locations(db: sqlite3.Connection) -> dict[str, list[Row]]:

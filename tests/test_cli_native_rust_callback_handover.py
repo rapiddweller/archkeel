@@ -41,9 +41,9 @@ def test_a_closure_literal_keeps_its_written_body(
     subprocess.run(["cargo", "check", "--locked", "--offline"], cwd=root / "crates", check=True)
     result = validate(root)
     frame = result["frame"]
-    assert "rust_indirect_calls" in frame, claims(result)
-    assert frame["rust_indirect_calls"]["complete"], frame["collection_gaps"]
-    windows = frame["rust_indirect_calls"]["windows"]
+    assert "indirect_calls" in frame, claims(result)
+    assert frame["indirect_calls"]["complete"], frame["collection_gaps"]
+    windows = frame["indirect_calls"]["windows"]
     assert not any(
         row["site"]["file"] == "crates/app/src/a/mod.rs" and row["site"]["line"] == 3
         for row in windows
@@ -99,7 +99,7 @@ def test_a_dyn_argument_does_not_infer_an_implementation(
     )
     subprocess.run(["cargo", "check", "--locked", "--offline"], cwd=root / "crates", check=True)
     frame = validate(root)["frame"]
-    windows = frame["rust_indirect_calls"]["windows"]
+    windows = frame["indirect_calls"]["windows"]
     _each_rule_alone(frame, "NO-A-TO-D")
     assert any(
         row["site"]["file"] == "crates/app/src/a/mod.rs"
@@ -138,7 +138,7 @@ def test_an_erased_pointer_argument_has_a_window(
     subprocess.run(["cargo", "check", "--locked", "--offline"], cwd=root / "crates", check=True)
     frame = validate(root)["frame"]
     _each_rule_alone(frame, "NO-A-TO-B")
-    windows = frame["rust_indirect_calls"]["windows"]
+    windows = frame["indirect_calls"]["windows"]
     assert any(
         row["site"]["file"] == "crates/app/src/a/mod.rs"
         and row["site"]["line"] == 4

@@ -27,8 +27,8 @@ pub use base_types::{BaseTables, IndexedJsonRow};
 pub use base_verdict_types::{
     AccessConformanceRow, CollectionGapRow, ContractRevisionRow, CoveragePartRow,
     DeclaredDocumentRow, DeclaredLayersRow, EngineeringObservationRow, GapLocationRow, GapRow,
-    LimitationRow, RationaleRow, RuleHoldRow, RulePremiseRow, RuleVerdictRow, RuleWindowRow,
-    RustIndirectCallRow, SourceRow, VerificationSummaryRow, VerificationWindowRow, ViolationRow,
+    IndirectCallRow, LimitationRow, RationaleRow, RuleHoldRow, RulePremiseRow, RuleVerdictRow,
+    RuleWindowRow, SourceRow, VerificationSummaryRow, VerificationWindowRow, ViolationRow,
     WindowInventoryRow, WindowPatternRow,
 };
 pub use code_types::{

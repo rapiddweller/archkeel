@@ -152,11 +152,11 @@ def test_release_door_coverage_requires_verified_receipts(
         assert frame["rules"][missing_rule][1] == "UNKNOWN", frame["rules"]
         assert "written site coverage" in str(frame["explained"][missing_rule])
         return
-    assert frame["rust_indirect_calls"]["complete"], frame["rust_indirect_calls"]
+    assert frame["indirect_calls"]["complete"], frame["indirect_calls"]
     assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame["rules"]
     assert any(
         row["site"]["file"] == "crates/app/src/lib.rs" and "fn_pointer" in row["kinds"]
-        for row in frame["rust_indirect_calls"]["windows"]
+        for row in frame["indirect_calls"]["windows"]
     )
     if door_rules:
         assert frame["rules"]["RELEASE-DOOR"][1] == "FAIL", frame["rules"]

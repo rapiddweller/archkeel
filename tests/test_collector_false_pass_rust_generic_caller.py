@@ -92,7 +92,7 @@ def test_a_generic_call_keeps_its_written_provider(
     verdict = statuses(result)["NO-B-TO-C"]
     assert verdict == ("FAIL" if form in {"direct", "named-type"} else "PASS"), result
     if dynamic:
-        inventory = result["frame"]["rust_indirect_calls"]
+        inventory = result["frame"]["indirect_calls"]
         # The coercion in `c` knows S. The virtual call in `a` has an erased receiver.
         # The module `c` has its own directory: the old path (`c.rs`) would make this vacuous.
         assert (root / "crates/app/src/c/mod.rs").is_file()

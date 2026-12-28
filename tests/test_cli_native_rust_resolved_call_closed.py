@@ -180,8 +180,8 @@ def test_a_waker_vtable_names_its_function_items(
     assert frame["rules"]["NO-A-TO-B"][1] == "PASS", frame["rules"]
     assert not any(
         row["site"]["file"] == "crates/app/src/b/mod.rs" and row["site"]["line"] == 36
-        for row in frame["rust_indirect_calls"]["windows"]
-    ), frame["rust_indirect_calls"]
+        for row in frame["indirect_calls"]["windows"]
+    ), frame["indirect_calls"]
 
 
 def test_a_std_adapter_whose_item_type_holds_a_callback_into_b_keeps_the_gap(

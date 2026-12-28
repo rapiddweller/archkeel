@@ -313,7 +313,7 @@ def test_drop_from_sibling_storage(tmp_path: Path, release_core: Path, case: str
         assert set(results.values()) == {"PASS"}, result["frame"]["explained"]
         # AD-2260 rule 9: the box that `b` hands over is a window at the boxing site in `b`. It is
         # unapproved, so the row `WINDOWS-ACCEPTED` is FAIL, and no window lies in `a`.
-        windows = result["frame"]["rust_indirect_calls"]["windows"]
+        windows = result["frame"]["indirect_calls"]["windows"]
         assert actual["WINDOWS-ACCEPTED"] == "FAIL", result["frame"]["explained"]
         assert windows, "the boxing site in b is a window"
         # The fixture writer gives the module `a` its own directory: `a.rs` is `a/mod.rs`. The old

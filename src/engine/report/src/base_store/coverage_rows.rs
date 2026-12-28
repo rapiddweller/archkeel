@@ -2,12 +2,12 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Projection of rust indirect calls, collection gaps, coverage parts, sources, and target holds.
+//! Projection of indirect calls, collection gaps, coverage parts, sources, and target holds.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_store::{
-    BaseTables, CollectionGapRow, CoveragePartRow, RustIndirectCallRow, SourceRow,
+    BaseTables, CollectionGapRow, CoveragePartRow, IndirectCallRow, SourceRow,
     TopologyTargetHoldRow,
 };
 use serde_json::{json, Map, Value};
@@ -21,7 +21,7 @@ pub(crate) fn populate_windows_and_engineering(
     tables: &mut BaseTables,
 ) -> Result<(), String> {
     populate_window_and_premise_tables(doc, tables)?;
-    populate_rust_indirect_calls(doc, &mut tables.rust_indirect_call)?;
+    populate_indirect_calls(doc, &mut tables.indirect_call)?;
     populate_collection_gaps(doc, &mut tables.collection_gap)?;
     populate_coverage_parts(doc, &mut tables.coverage_part)?;
     Ok(())
@@ -50,12 +50,12 @@ pub(crate) fn populate_sources_and_excluded(
     tables.excluded = excluded.into_iter().collect();
 }
 
-fn populate_rust_indirect_calls(
+fn populate_indirect_calls(
     doc: &Map<String, Value>,
-    out: &mut Vec<RustIndirectCallRow>,
+    out: &mut Vec<IndirectCallRow>,
 ) -> Result<(), String> {
     let mut seq = 0i64;
-    if let Some(single) = doc.get("rust_indirect_calls").and_then(Value::as_object) {
+    if let Some(single) = doc.get("indirect_calls").and_then(Value::as_object) {
         push_indirect_windows(single, None, &mut seq, out)?;
     }
     if let Some(parts) = doc
@@ -65,7 +65,7 @@ fn populate_rust_indirect_calls(
     {
         for p in parts.iter().filter_map(Value::as_object) {
             let part_id = opt_text(p.get("id"));
-            if let Some(ind) = p.get("rust_indirect_calls").and_then(Value::as_object) {
+            if let Some(ind) = p.get("indirect_calls").and_then(Value::as_object) {
                 push_indirect_windows(ind, part_id.as_deref(), &mut seq, out)?;
             }
         }
@@ -77,14 +77,14 @@ fn push_indirect_windows(
     report: &Map<String, Value>,
     part: Option<&str>,
     seq: &mut i64,
-    out: &mut Vec<RustIndirectCallRow>,
+    out: &mut Vec<IndirectCallRow>,
 ) -> Result<(), String> {
     let Some(wins) = report.get("windows").and_then(Value::as_array) else {
         return Ok(());
     };
     for w in wins {
         let site_id = w.as_object().and_then(|o| opt_text(o.get("site")));
-        out.push(RustIndirectCallRow {
+        out.push(IndirectCallRow {
             seq: *seq,
             part: part.map(str::to_owned),
             site_id,

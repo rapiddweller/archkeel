@@ -171,7 +171,7 @@ fn joined_observed(parts: &[Graph]) -> Observed {
         .iter()
         .any(|part| part.observed.page_loads.is_some())
         .then_some(loads);
-    observed.rust_indirect_calls = None;
+    observed.indirect_calls = None;
     observed.scope_states = joined_states(parts);
     observed
 }

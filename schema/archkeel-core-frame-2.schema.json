@@ -159,7 +159,7 @@
           },
           "description": "Each PASS rule that rests on a premise of the contract, with each premise (AD-764): never\na plain PASS."
         },
-        "rust_indirect_calls": {
+        "indirect_calls": {
           "anyOf": [
             {
               "$ref": "#/$defs/IndirectReport"

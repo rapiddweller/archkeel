@@ -7,7 +7,7 @@
 use std::fmt::Write as _;
 
 /// Current persistent SQLite store format stored in `PRAGMA user_version`.
-pub const CURRENT_STORE_FORMAT: u32 = 35;
+pub const CURRENT_STORE_FORMAT: u32 = 36;
 /// SQLite page size for newly built persistent stores.
 pub const STORE_PAGE_SIZE: u64 = 16_384;
 /// Lock file name serializing cold builds inside one repository cache directory.
@@ -158,7 +158,7 @@ pub(crate) const BASE_TABLES: &[TableSpec] = &[
      body_json TEXT NOT NULL; PRIMARY KEY (rule, seq)"),
     ("engineering_observation", "id TEXT PRIMARY KEY, rule TEXT NOT NULL, effect TEXT, \
      complete INTEGER NOT NULL, body_json TEXT NOT NULL"),
-    ("rust_indirect_call", "seq INTEGER PRIMARY KEY, part TEXT, site_id TEXT, body_json TEXT NOT NULL"),
+    ("indirect_call", "seq INTEGER PRIMARY KEY, part TEXT, site_id TEXT, body_json TEXT NOT NULL"),
     ("collection_gap", "seq INTEGER PRIMARY KEY, id TEXT, part TEXT, kind TEXT NOT NULL, \
      reason TEXT NOT NULL, evidence_json TEXT NOT NULL, body_json TEXT"),
     ("coverage_part", "part TEXT PRIMARY KEY, language TEXT, built_at_head TEXT, \

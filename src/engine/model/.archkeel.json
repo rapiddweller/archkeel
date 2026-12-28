@@ -1687,8 +1687,8 @@
           "binding": "native.archkeel_model.model.Model:platform_coverage"
         },
         {
-          "name": "rust_indirect_calls",
-          "binding": "native.archkeel_model.model.Model:rust_indirect_calls"
+          "name": "indirect_calls",
+          "binding": "native.archkeel_model.model.Model:indirect_calls"
         },
         {
           "name": "component_entries"
