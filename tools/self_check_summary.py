@@ -12,16 +12,18 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from file_size import sizes
+from file_size import render_selection_comparison, sizes
 from self_check_gate import EXIT_OF, one
 
 from archkeel.delivery.words import plain
 from archkeel.exchange.core_frame import Status
+from archkeel.explorer.query.comparison import compare_selection_sizes
 
 MAX_LINES = 40
 LISTED = 5
@@ -181,7 +183,56 @@ def cycles(frames: dict[str, dict[str, Any]]) -> list[str]:
     return lines
 
 
-def summary(path: Path, status: int, log: str) -> list[str]:
+def read_git_numstat(repo: Path, base_sha: str, head_sha: str) -> str | None:
+    """Read `git diff -M --numstat -z` at the CLI boundary so `shell-query` stays process-free."""
+    try:
+        done = subprocess.run(
+            ["git", "-C", str(repo), "diff", "-M", "--numstat", "-z", f"{base_sha}..{head_sha}"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+    except OSError:
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
+def read_contract_selectors(repo: Path, rev: str) -> dict[str, dict[str, Any]] | None:
+    """Read `unit: selection` / `limit` definitions from `.archkeel.json` at `rev`."""
+    try:
+        done = subprocess.run(
+            ["git", "-C", str(repo), "show", f"{rev}:.archkeel.json"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+        if done.returncode != 0:
+            return None
+        contract = json.loads(done.stdout)
+    except (OSError, ValueError):
+        return None
+    rules = contract.get("rules")
+    if not isinstance(rules, list):
+        return None
+    return {
+        str(rule["id"]): rule
+        for rule in rules
+        if isinstance(rule, dict) and rule.get("kind") == "limit" and "id" in rule
+    }
+
+
+def summary(
+    path: Path,
+    status: int,
+    log: str,
+    *,
+    base_result: Path | None = None,
+    base_sha: str | None = None,
+    head_sha: str | None = None,
+    repo: Path | None = None,
+) -> list[str]:
     try:
         result: dict[str, Any] | None = read(path)
     except (OSError, ValueError):
@@ -204,9 +255,40 @@ def summary(path: Path, status: int, log: str) -> list[str]:
     lines += sizes(
         result.get("file_sizes", {}), result.get("details", {}), result.get("violations", {})
     )
-    lines += hotspots(frames)
-    lines += cycles(frames)
-    lines.append(footer)
+    tail = hotspots(frames) + cycles(frames) + [footer]
+    if base_result is not None:
+        try:
+            base_doc = read(base_result)
+        except (OSError, ValueError):
+            base_sizes = None
+        else:
+            base_sizes = (base_doc.get("frame") or base_doc).get("file_sizes", {})
+        git_numstat = None
+        git_unavailable = False
+        base_selectors: dict[str, dict[str, Any]] | None = None
+        head_selectors: dict[str, dict[str, Any]] | None = None
+        if repo is not None and base_sha and head_sha:
+            git_numstat = read_git_numstat(repo, base_sha, head_sha)
+            git_unavailable = git_numstat is None
+            base_selectors = read_contract_selectors(repo, base_sha) or {}
+            head_selectors = read_contract_selectors(repo, head_sha) or {}
+        comparison = compare_selection_sizes(
+            result.get("file_sizes", {}),
+            base_sizes,
+            head_sha=head_sha,
+            base_sha=base_sha,
+            head_selectors=head_selectors,
+            base_selectors=base_selectors,
+            git_numstat=git_numstat,
+            git_numstat_unavailable=git_unavailable,
+        )
+        budget = max(0, MAX_LINES - len(lines) - len(tail))
+        lines += render_selection_comparison(dict(comparison), max_lines=budget)
+    if len(lines) + len(tail) > MAX_LINES:
+        keep = max(0, MAX_LINES - len(tail) - 1)
+        omitted = len(lines) - keep
+        lines = lines[:keep] + [f"  ... {omitted} lines omitted (see full output)"]
+    lines += tail
     return lines
 
 
@@ -217,8 +299,24 @@ def main(argv: list[str]) -> int:
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--dir", type=Path, default=Path("test-artifacts"))
     source.add_argument("--result", type=Path)
+    parser.add_argument("--base-result", type=Path)
+    parser.add_argument("--base-sha")
+    parser.add_argument("--head-sha")
+    parser.add_argument("--repo", type=Path)
     given = parser.parse_args(argv)
-    print("\n".join(summary(given.result or given.dir / RESULT, given.status, given.log)))
+    print(
+        "\n".join(
+            summary(
+                given.result or given.dir / RESULT,
+                given.status,
+                given.log,
+                base_result=given.base_result,
+                base_sha=given.base_sha,
+                head_sha=given.head_sha,
+                repo=given.repo,
+            )
+        )
+    )
     return 0
 
 
