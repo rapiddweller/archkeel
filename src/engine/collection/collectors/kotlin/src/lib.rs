@@ -13,7 +13,9 @@ use archkeel_facts::envelope::{CollectorFailure, Reply};
 use archkeel_facts::request::KotlinRequest;
 use archkeel_facts::vocab::ClassKind;
 use archkeel_syntax_inventory::Declaration as Item;
+use std::collections::BTreeSet;
 use std::ops::Range;
+use std::sync::Arc;
 use tree_sitter::{Node, Parser};
 
 /// Collect file-backed Kotlin declarations from the supplied source inventory.
@@ -21,8 +23,9 @@ pub fn typed_reply(
     request: KotlinRequest,
     candidates: Vec<String>,
     excluded: &[String],
+    inventory: Option<Arc<BTreeSet<String>>>,
 ) -> Result<Reply, CollectorFailure> {
-    archkeel_syntax_inventory::collect(request, candidates, excluded, declarations)
+    archkeel_syntax_inventory::collect(request, candidates, excluded, inventory, declarations)
 }
 
 /// A written declaration with a name.

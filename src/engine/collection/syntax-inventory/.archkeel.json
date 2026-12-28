@@ -65,7 +65,7 @@
       "through": [],
       "uses": [
         {"type": "SourceTree", "members": ["open_root", "scoped", "read", "input_digest", "measure_files"]},
-        {"type": "ReadScope", "members": ["Inventory"]}
+        {"type": "ReadScope", "members": ["Inventory", "Whole"]}
       ]
     },
     {

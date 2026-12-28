@@ -28,7 +28,7 @@ use archkeel_facts::request::{Request, Scope, SyntaxSettings};
 use archkeel_facts::{CallFact, GapFact, ImportFact, SymbolFact};
 use archkeel_source::{ReadScope, SourceTree};
 use archkeel_wire::stream::{Head, SectionSink, Tail};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -37,9 +37,16 @@ pub fn collect<R: SyntaxSettings>(
     request: Request<R>,
     candidates: Vec<String>,
     excluded: &[String],
+    inventory: Option<Arc<BTreeSet<String>>>,
     parse: impl Fn(&str) -> Result<Vec<Declaration>, String>,
 ) -> Result<Reply, CollectorFailure> {
-    let mut replies = collect_parts(vec![(request, excluded)], candidates, parse, |_| None)?;
+    let mut replies = collect_parts(
+        vec![(request, excluded)],
+        candidates,
+        inventory,
+        parse,
+        |_| None,
+    )?;
     replies
         .pop()
         .ok_or_else(|| "missing syntax inventory".to_owned().into())
@@ -50,6 +57,7 @@ pub fn collect<R: SyntaxSettings>(
 pub fn collect_parts<R: SyntaxSettings>(
     requests: Vec<(Request<R>, &[String])>,
     candidates: Vec<String>,
+    inventory: Option<Arc<BTreeSet<String>>>,
     parse: impl Fn(&str) -> Result<Vec<Declaration>, String>,
     resolve: impl FnOnce(BTreeMap<String, String>) -> Option<CallAnswers>,
 ) -> Result<Vec<Reply>, CollectorFailure> {
@@ -59,10 +67,8 @@ pub fn collect_parts<R: SyntaxSettings>(
         .0
         .source;
     SourceTree::open_root(&source.root)?;
-    let mut tree = SourceTree::scoped(
-        &source.root,
-        ReadScope::Inventory(Arc::new(candidates.iter().cloned().collect())),
-    );
+    let scope = inventory.map_or(ReadScope::Whole, ReadScope::Inventory);
+    let mut tree = SourceTree::scoped(&source.root, scope);
     let mut names = imports::Names::default();
     let mut digests = BTreeMap::new();
     let mut sources = BTreeMap::new();

@@ -189,16 +189,21 @@ impl LanguagePrepared {
     /// Check all parts before a producer reads evidence shared by the system.
     pub fn prepare_system_inputs(parts: &mut [(String, Self)]) -> Result<(), String> {
         let mut group = Vec::new();
+        let mut shared_scope = None;
         for (id, part) in parts {
             part.check_inputs()
                 .map_err(|why| format!("part {id}: {why}"))?;
             let request = &part.request.request;
             if producers::Plan::shares_declarations(request) {
+                if shared_scope.is_none() {
+                    shared_scope = Some(read_set::read_scope(&part.listing, part.config.profile));
+                }
                 group.push((request, &mut part.producer));
             }
         }
         if group.len() > 1 {
-            run::isolated(move || producers::Plan::prepare_shared_inputs(group))
+            let scope = shared_scope.unwrap_or(archkeel_source::ReadScope::Whole);
+            run::isolated(move || producers::Plan::prepare_shared_inputs(group, &scope))
                 .map_err(|why| why.to_string())??;
         }
         Ok(())
