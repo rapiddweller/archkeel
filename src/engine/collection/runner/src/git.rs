@@ -8,7 +8,7 @@
 //! error. For the dirty state and the file inventory, call the fixed Git executable without `PATH`.
 
 use crate::refusal::{refused, Refusal, RefusalKind};
-use archkeel_facts::identity::inside;
+use crate::repository_root::{relative, MAX_ENTRIES};
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -173,6 +173,14 @@ impl GitListing {
         Arc::clone(&self.paths)
     }
 
+    pub(crate) fn extended(&self, extra: Vec<String>) -> Arc<BTreeSet<String>> {
+        let mut paths = self.shared();
+        if !extra.is_empty() {
+            Arc::make_mut(&mut paths).extend(extra);
+        }
+        paths
+    }
+
     /// The listed repository-relative paths, sorted.
     pub(crate) fn paths(&self) -> &BTreeSet<String> {
         &self.paths
@@ -218,7 +226,7 @@ pub(crate) fn listing(root: &Path) -> Result<GitListing, Refusal> {
     {
         let text = std::str::from_utf8(raw)
             .map_err(|_| refused("collector", "a Git source path is not UTF-8"))?;
-        if !is_safe_relative(text) {
+        if !relative(text) {
             return Err(refused(
                 "collector",
                 format!("snapshot path leaves the project root: {text}"),
@@ -273,15 +281,6 @@ fn unread_directory(stderr: &[u8]) -> Option<String> {
     })
 }
 
-pub(crate) fn is_safe_relative(path: &str) -> bool {
-    !path.is_empty()
-        && inside(path)
-        && !path.contains('\0')
-        && path
-            .split('/')
-            .all(|seg| !seg.is_empty() && seg != "." && seg != "..")
-}
-
 /// The same tracked and unignored project paths for discovery and collection.
 pub(crate) fn project_files(root: &Path, paths: &[String]) -> Result<Vec<String>, Refusal> {
     listed(files(root, paths, &[]))
@@ -305,9 +304,7 @@ pub(crate) fn installed(root: &Path, directory: &str) -> Result<Vec<String>, Ref
         .args(["-z", "--", &format!(":(glob)**/{directory}/**")])
         .output();
     let paths = listed(output)?;
-    if paths.len() > crate::repository_root::MAX_ENTRIES
-        || !paths.iter().all(|p| is_safe_relative(p))
-    {
+    if paths.len() > MAX_ENTRIES || !paths.iter().all(|p| relative(p)) {
         return Err(refused("collector", "invalid installed file inventory"));
     }
     Ok(paths)

@@ -12,7 +12,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::iter::successors;
 use std::path::Path;
-use std::sync::Arc;
 
 use archkeel_facts::identity::sha256_hex;
 use archkeel_source::paths::join;
@@ -64,10 +63,7 @@ impl SourceInventory {
         let paths = git::installed(root.path(), directory)?;
         let hashes = hash::hash_all_paths(&root, &paths)?;
         extras.extend(hashes.into_iter().map(|(p, h)| (p, Some(h))));
-        let mut scope = self.listing.shared();
-        if !paths.is_empty() {
-            Arc::make_mut(&mut scope).extend(paths);
-        }
+        let scope = self.listing.extended(paths);
         self.listing.installed.insert(directory, scope);
         Ok(())
     }
@@ -297,7 +293,7 @@ fn with_extra_paths(
         if extra.is_empty() {
             continue;
         }
-        if !git::is_safe_relative(extra) {
+        if !crate::repository_root::relative(extra) {
             return Err(refused(
                 "config",
                 format!("snapshot input path leaves the project root: {extra}"),

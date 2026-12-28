@@ -256,16 +256,15 @@ pub(super) fn prepare(
     root: &Root,
     listing: &crate::git::GitListing,
 ) -> Result<Prepared, Refusal> {
-    let mut paths = listing.shared();
-    if matches!(&receipt.resolver, Resolver::TypeScript(settings) if settings.test_sources.is_none())
-    {
-        if let Some(bound) = listing.installed.get(PACKAGES) {
-            paths = bound.clone();
-        } else {
-            std::sync::Arc::make_mut(&mut paths)
-                .extend(crate::git::installed(root.path(), PACKAGES)?);
+    let paths = match &receipt.resolver {
+        Resolver::TypeScript(settings) if settings.test_sources.is_none() => {
+            match listing.installed.get(PACKAGES) {
+                Some(bound) => bound.clone(),
+                None => listing.extended(crate::git::installed(root.path(), PACKAGES)?),
+            }
         }
-    }
+        _ => listing.shared(),
+    };
     Ok(Prepared {
         scope: ReadScope::Inventory(paths),
         exports: config.typescript_declarations,
