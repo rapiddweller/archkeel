@@ -473,7 +473,6 @@
         "call-inventory",
         "class-view",
         "declaration-location",
-        "file-evidence",
         "import-summary",
         "call-result",
         "signature-view"
@@ -487,7 +486,10 @@
         "Part"
       ],
       "uses": [
-        {"type": "FileFact", "members": ["is_test"]},
+        {
+          "type": "FileFact",
+          "members": ["evidence_id", "id", "is_test", "module", "package", "physical_lines", "rel_path"]
+        },
         {"type": "Library", "members": ["ecosystem"]},
         {"type": "Kind", "members": ["as_str"]},
         {
