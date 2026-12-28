@@ -96,6 +96,7 @@ type ImportKey = (String, String, String);
 #[derive(Default)]
 pub(crate) struct Builder {
     pub(crate) gaps: BTreeMap<String, Record<GapFact>>,
+    pub(crate) incomplete_exports: BTreeSet<String>,
     strings: StringPool,
     pair_gaps: Vec<CompactPairGap>,
     pair_gap_index: HashSet<(u32, u32, u32)>,

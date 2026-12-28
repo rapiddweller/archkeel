@@ -152,6 +152,11 @@ impl<'a> Frame<'a> {
 }
 
 impl Frame<'_> {
+    pub(crate) fn has_binding(&self, at: &str, name: &str) -> bool {
+        let key = (self.scope_of(at), name.to_owned());
+        self.module.scan.module_counts.contains_key(&key)
+    }
+
     /// The lexical module of a place in the file: the file module and the enclosing inline ones.
     pub(crate) fn lexical_at(&self, scope: &[String]) -> String {
         lexical(self, scope)

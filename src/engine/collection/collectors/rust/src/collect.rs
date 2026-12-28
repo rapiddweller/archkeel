@@ -100,6 +100,7 @@ pub(crate) fn collect_with(
         .into_iter()
         .filter(|rel| !walked.is_excluded(rel) && !walked.claimed.contains(rel))
         .collect();
+    builder_ref.macro_publications(&walked.modules);
     for module in &walked.modules {
         builder_ref.module(&workspace, &modules_index, module);
     }
@@ -132,7 +133,6 @@ pub(crate) fn collect_with(
         builder_ref.concerns(module);
     }
     record_walk_problems(&walked, &platform.excluded, &modules, builder_ref);
-    builder_ref.macro_publications(&walked.modules);
     builder_ref.check_extracted(&walked.modules);
     let taken: BTreeSet<&str> = modules.values().copied().collect();
     builder_ref.declare_dependencies(&workspace, &request.scope.namespace, &taken, &mut source);

@@ -933,11 +933,15 @@ A string outside an attribute is text and no edge, as in `log!(kind = "crate::co
 defines the macro. A call of a workspace macro keeps its name. A `forbidden_dependency` rule on the module
 that declares the macro stays UNKNOWN there. The expansion of an external macro, attribute or derive holds no rule.
 
-**Open wrong PASS.** Without compiler facts, a macro that joins path segments with
-`$($path)::+` can give PASS for the defining module. AD-4107 requires UNKNOWN there.
+Without compiler facts, a transcriber that syn cannot parse as statements leaves coverage open.
+For example, joining path segments with `$($path)::+` gives UNKNOWN for the defining module.
 The caller that writes `bound!(crate::b::Other)` still gives FAIL for its forbidden use of `b`.
 See `tests/test_cli_native_rust_written_fail.py::test_repeated_path_keeps_the_macro_definition_open`
 and the syntax in serde 1.0.230 `src/core/ser/mod.rs:148`.
+
+A reference through an unread macro publication retains its written module edge.
+Without compiler facts, a missing binding in that module leaves the origin open.
+A directly declared function in the same scope does not inherit that gap.
 
 These forms are outside the claim, and a rule can give PASS:
 
@@ -955,12 +959,6 @@ These forms are outside the claim, and a rule can give PASS:
   under the same condition gives `io`. With a build on Linux or macOS the rule can give PASS. #3263 closes this form.
 - A rule on the local name of a renamed crate, as `jiff_02` for `jiff_02 = { package = "jiff" }`. A rule must name the
   package `jiff`. The local name matches nothing and gives PASS.
-- **Open wrong PASS.** A module that a workspace macro re-exports, used as a type, in a `use` or as a `static`. Example:
-  the body of `fill` writes `pub use crate::$name;`, and `y` calls `fill!(http)`. In `cli`, the type
-  `crate::y::http::Client`, a `use` of it or the `static` `crate::y::http::COUNTER` is an edge to `y` at most. Without a
-  build, a rule that forbids `cli -> http` gives PASS. Before #3264 it was UNKNOWN. With a build it gives FAIL. A call or
-  a `const` stays UNKNOWN without a build. No real place known. Test (strict xfail):
-  `tests/test_cli_native_rust_written_fail.py::test_a_static_of_a_module_that_a_macro_reexports_is_no_pass`.
 
 The scan cannot read a path with a parameter in the body of a workspace macro, as `crate::$name::f()` or `$name::Error`.
 The same applies to a group of imports in macro tokens, as `item!(use crate::{net as api};)`.

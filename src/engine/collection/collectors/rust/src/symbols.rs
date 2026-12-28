@@ -397,6 +397,9 @@ impl Builder {
         let scope = call.scope.iter();
         let holder = scope.fold(module.module.clone(), |id, part| format!("{id}.{part}"));
         let qualified = format!("{holder}.$item");
+        if self.facts_missing.is_some() {
+            self.incomplete_exports.insert(holder);
+        }
         let mut visibility = visibility_detail(&Access::Public, "$item");
         visibility.basis = archkeel_facts::nested::VisibilityDetail::UNREAD_NAME.to_owned();
         visibility.spelling = format!("{}!", call.name);

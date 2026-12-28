@@ -106,7 +106,7 @@ impl Builder {
     }
 
     fn unread_macro(&mut self, name: &str, (module, site): (&Module, &Site), owner: &Module) {
-        let reason = format!("The macro {name} writes a path that the scan cannot read");
+        let reason = format!("The scan cannot read all paths in macro {name}");
         let evidence = self.cite(&module.rel, site);
         let sources = [module.module.as_str(), &owner.module];
         self.edges_gap((&reason, &module.module), &sources, Some(&evidence));

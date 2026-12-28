@@ -77,6 +77,18 @@ impl Builder {
                     .then(|| index.item_of_parent(&edge))
                     .flatten()
                     .unwrap_or(edge);
+                if self.incomplete_exports.contains(&edge.lexical)
+                    && edge.symbol.as_ref().is_some_and(|name| {
+                        index
+                            .frame(&edge.module)
+                            .is_some_and(|target| !target.has_binding(&edge.lexical, name))
+                    })
+                {
+                    let reason = format!("Unread export in {}", edge.lexical);
+                    let evidence = self.cite(&module.rel, &reference.site);
+                    let source = module.module.as_str();
+                    self.edges_gap((&reason, source), &[source], Some(&evidence));
+                }
                 self.module_import(index, module, reference, &edge, false);
                 None
             }

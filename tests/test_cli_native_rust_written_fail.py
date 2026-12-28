@@ -366,7 +366,6 @@ def test_a_path_in_an_attribute_string_of_a_macro_call_is_an_edge(
     assert found["cli>http"].split()[0] == expected
 
 
-@pytest.mark.xfail(strict=True, reason="docs/known-limits.md: a module that a macro re-exports")
 def test_a_static_of_a_module_that_a_macro_reexports_is_no_pass(
     tmp_path: Path, core_binary: Path
 ) -> None:
@@ -378,7 +377,22 @@ def test_a_static_of_a_module_that_a_macro_reexports_is_no_pass(
         "cli": "pub fn f() -> u8 { crate::y::http::COUNTER }",
     }
     found = _direct_rules(tmp_path, core_binary, files, "cli>http")
-    assert found["cli>http"].split()[0] != "PASS"
+    assert found["cli>http"].split()[0] == "UNKNOWN"
+
+
+def test_an_unread_export_does_not_hide_a_declared_function(
+    tmp_path: Path, core_binary: Path
+) -> None:
+    files = {
+        "lib": "#[macro_use] pub mod mac;\npub mod cli; pub mod http; pub mod y;",
+        "mac": "macro_rules! fill { ($name:ident) => { pub use crate::$name; }; }",
+        "y": "fill!(http); pub fn concrete() {}",
+        "http": "pub static COUNTER: u8 = 1;",
+        "cli": "pub fn f() { crate::y::concrete() }",
+    }
+    found = _direct_rules(tmp_path, core_binary, files, "cli>http", "cli>y")
+    assert found["cli>http"].split()[0] == "PASS"
+    assert found["cli>y"].split()[0] == "FAIL"
 
 
 @pytest.mark.parametrize(
@@ -421,15 +435,7 @@ def test_macro_call_keeps_the_open_name_across_a_generic_holder(
     ("source", "expected"),
     [
         ("caller", "FAIL"),
-        pytest.param(
-            "a",
-            "UNKNOWN",
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=pytest.fail.Exception,
-                reason="AD-4107: unread macro path repetition",
-            ),
-        ),
+        ("a", "UNKNOWN"),
     ],
 )
 def test_repeated_path_keeps_the_macro_definition_open(
@@ -453,6 +459,4 @@ def test_repeated_path_keeps_the_macro_definition_open(
     )
     root = repository(tmp_path, core_binary, files, (component("app", "app"),), [direct])
     actual = statuses(validate(root, allow_build=False))["NO-USE"]
-    if source == "a" and actual == "PASS":
-        pytest.fail("The macro definition lost its unread path")
     assert actual == expected
