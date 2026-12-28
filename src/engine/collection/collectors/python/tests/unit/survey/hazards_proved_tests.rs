@@ -13,7 +13,7 @@ use crate::survey::targets::tests::{reasons, surveyed};
 /// The gap kinds that the survey keeps for one module.
 fn kinds_of(source: &str) -> Vec<&'static str> {
     let tree = crate::test_tree(source, 14).expect("valid probe");
-    let binders = vec![Binders::of(&tree)];
+    let binders = vec![Binders::of(tree.syntax())];
     let modules = [Module::new(
         "app/x.py".to_owned(),
         "app.x".to_owned(),

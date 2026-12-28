@@ -4,7 +4,8 @@
 
 //! The comment forms whose exact type-ignore statement is known.
 
-use std::{collections::BTreeMap, ops::Range};
+use ruff_text_size::TextRange;
+use std::collections::BTreeMap;
 
 use archkeel_facts::data::SignalData;
 use archkeel_facts::vocab::Signal;
@@ -50,11 +51,11 @@ pub(super) fn type_comment(comment: &str) -> Option<&str> {
 }
 
 impl Comments {
-    pub(super) fn new(text: &str, ranges: Vec<Range<usize>>) -> Self {
+    pub(super) fn new(text: &str, ranges: &[TextRange]) -> Self {
         let pending = ranges
-            .into_iter()
+            .iter()
             .filter_map(|range| {
-                let comment = &text[range.clone()];
+                let comment = &text[*range];
                 // Only a comment with both words can be a `type: ignore`; another comment hides nothing.
                 if !(comment.contains("type") && comment.contains("ignore")) {
                     return None;
@@ -70,7 +71,7 @@ impl Comments {
                                     .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b','))
                     })
                     .map(str::to_owned);
-                Some((range.start, tag))
+                Some((range.start().to_usize(), tag))
             })
             .collect();
         Self { pending }
