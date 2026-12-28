@@ -9,7 +9,9 @@ use super::*;
 
 /// Whether the test of the first `if` statement of the module is the guard.
 fn guarded(source: &str) -> bool {
-    let tree = crate::test_tree(source, 14).expect("valid probe");
+    let tree = crate::test_tree(source, 14)
+        .expect("valid probe")
+        .into_syntax();
     let guard = Guard::of(&tree, &Binders::of(&tree));
     let test = tree.body.iter().find_map(|stmt| match stmt {
         Stmt::If(node) => Some(&*node.test),
