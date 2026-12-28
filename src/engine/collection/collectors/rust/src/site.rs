@@ -20,6 +20,28 @@ pub(super) const MAX_SIGNATURE_BYTES: usize = 4096;
 pub(super) const MAX_CALL_LINE_BYTES: usize = 4096;
 
 impl Site {
+    pub(super) fn call_locations(
+        lines: &[&str],
+        span: Span,
+        callee: Option<Span>,
+    ) -> (Site, Option<Site>) {
+        let mut anchor = Site::preview(lines, span);
+        let callee = callee
+            .filter(|span| span.byte_range().len() <= MAX_CALL_LINE_BYTES)
+            .and_then(Site::exact);
+        let line = span.start().line.saturating_sub(1);
+        if let (Some(callee), Some(raw)) = (
+            callee,
+            lines
+                .get(line)
+                .filter(|line| line.len() <= MAX_CALL_LINE_BYTES),
+        ) {
+            anchor.excerpt = (*raw).to_owned();
+            return (anchor, Some(callee));
+        }
+        (anchor, None)
+    }
+
     pub(crate) fn cite(&self, file: &str, records: &mut BTreeMap<String, Evidence>) -> String {
         let evidence = Evidence::at(file, self.line, self.end_line, self.column, &self.excerpt);
         let id = evidence.id.as_str().to_owned();

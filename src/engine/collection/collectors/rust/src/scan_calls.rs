@@ -16,19 +16,20 @@ use super::gates::{
 };
 use crate::attrs::{item_attributes, scoped_nodes, statement_attributes, Scope};
 use crate::definitions::{Call, CallSyntax, Calls, Closure, SelfKind, SelfMethod};
-use crate::site::{Site, MAX_CALL_LINE_BYTES};
+use crate::site::Site;
 use crate::tokens::{plain, written_calls};
 
-pub(super) fn read(lines: &[&str], filter: Scope<'_>, file: &syn::File) -> Calls {
+pub(super) fn read(lines: &[&str], filter: Scope<'_>, file: &syn::File) -> Result<Calls, String> {
     let mut reader = Reader {
         lines,
         filter,
         scope: Vec::new(),
         gated: !module_inert(&file.attrs, filter.code_index),
         out: Calls::default(),
+        error: None,
     };
     reader.items(&file.items);
-    reader.out
+    reader.error.map_or(Ok(reader.out), Err)
 }
 
 struct Reader<'a, 'text> {
@@ -37,6 +38,7 @@ struct Reader<'a, 'text> {
     scope: Vec<String>,
     gated: bool,
     out: Calls,
+    error: Option<String>,
 }
 
 impl Reader<'_, '_> {
@@ -120,6 +122,9 @@ impl Reader<'_, '_> {
         body: &Body<'_, '_>,
         inherent: Option<(&str, &syn::ImplItemFn, SelfKind, &syn::ItemImpl)>,
     ) {
+        if body.error.is_some() {
+            self.error.clone_from(&body.error);
+        }
         for block in &body.trait_impls {
             super::define::trait_bodies(
                 block,
@@ -159,7 +164,7 @@ impl Reader<'_, '_> {
                     .or(impl_reason)
                     .or_else(|| body.limit(body.caller.is_some(), &site.path))
             };
-            let (anchor, callee) = site.locations(self.lines);
+            let (anchor, callee) = Site::call_locations(self.lines, site.span, site.callee);
             let sites = if site.loose {
                 &mut self.out.loose
             } else {
@@ -222,33 +227,13 @@ struct Written {
     loose: bool,
 }
 
-impl Written {
-    fn locations(&self, lines: &[&str]) -> (Site, Option<Site>) {
-        let mut anchor = Site::preview(lines, self.span);
-        let callee = self
-            .callee
-            .filter(|span| span.byte_range().len() <= MAX_CALL_LINE_BYTES)
-            .and_then(Site::exact);
-        let line = self.span.start().line.saturating_sub(1);
-        if let (Some(callee), Some(raw)) = (
-            callee,
-            lines
-                .get(line)
-                .filter(|line| line.len() <= MAX_CALL_LINE_BYTES),
-        ) {
-            anchor.excerpt = (*raw).to_owned();
-            return (anchor, Some(callee));
-        }
-        (anchor, None)
-    }
-}
-
 #[derive(Default)]
 struct Body<'a, 'ast> {
     caller: Option<Caller>,
     trait_impls: Vec<&'ast syn::ItemImpl>,
     closures: Vec<(Caller, Span, bool)>,
     sites: Vec<Written>,
+    error: Option<String>,
     names: BTreeSet<String>,
     local_items: bool,
     impl_member: bool,
@@ -310,7 +295,10 @@ impl Body<'_, '_> {
             return;
         }
         let mut found = Vec::new();
-        written_calls(tokens, 0, &mut found);
+        if let Err(why) = written_calls(tokens, 0, &mut found) {
+            self.error = Some(why.to_string());
+            return;
+        }
         self.sites.extend(found.into_iter().map(|call| Written {
             caller: self.caller.clone(),
             span: call.span,

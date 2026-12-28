@@ -151,7 +151,7 @@ fn macro_tokens_give_each_call_that_they_write() {
         stream("client.send(1), x.get::<Vec<u8>>(), a::Alias::make(), inner!(y.go()), one(), 0..end(), x.field, if a != (b) {}"),
         0,
         &mut found,
-    );
+    ).unwrap();
     let read: Vec<_> = found
         .iter()
         .map(|call| {

@@ -135,9 +135,13 @@ pub(crate) struct TokenCall {
 }
 
 /// Each written call and path in `stream`, in any group that the scan follows.
-pub(crate) fn written_calls(stream: TokenStream, depth: usize, found: &mut Vec<TokenCall>) {
+pub(crate) fn written_calls(
+    stream: TokenStream,
+    depth: usize,
+    found: &mut Vec<TokenCall>,
+) -> syn::Result<()> {
     if depth > MAX_DEPTH {
-        return;
+        return Ok(());
     }
     use syn::parse::{ParseStream, Parser};
     // Macro input can mix arbitrary tokens with Rust paths. Ask syn about each path
@@ -155,45 +159,12 @@ pub(crate) fn written_calls(stream: TokenStream, depth: usize, found: &mut Vec<T
             }
             let start = input.fork();
             match input.parse::<TokenTree>()? {
-                TokenTree::Group(group) => written_calls(group.stream(), depth + 1, found),
+                TokenTree::Group(group) => written_calls(group.stream(), depth + 1, found)?,
                 TokenTree::Punct(punct) if punct.as_char() == '.' => {
                     dots = method.saturating_add(1)
                 }
                 token if matches!(token, TokenTree::Ident(_)) || is_punct(&token, '<') => {
-                    let Ok(path) = start.parse::<syn::ExprPath>() else {
-                        continue;
-                    };
-                    if path_end < start.cursor() {
-                        path_end = start.cursor();
-                    }
-                    let holder = path.qself.as_ref().and_then(|q| match q.ty.as_ref() {
-                        syn::Type::Path(ty) if q.position == 0 => Some(&ty.path.segments),
-                        _ => None,
-                    });
-                    let names: Vec<_> = holder
-                        .into_iter()
-                        .flatten()
-                        .chain(&path.path.segments)
-                        .map(|s| plain(&s.ident))
-                        .collect();
-                    let syntax = if start.peek(syn::Token![!])
-                        && (start.peek2(syn::token::Paren)
-                            || start.peek2(syn::token::Brace)
-                            || start.peek2(syn::token::Bracket))
-                    {
-                        CallSyntax::Macro(names.last().cloned())
-                    } else if method == 1 && start.peek(syn::token::Paren) {
-                        CallSyntax::Method(None)
-                    } else if method != 1 && (names.len() > 1 || path.qself.is_some()) {
-                        CallSyntax::Function(names.last().cloned())
-                    } else {
-                        continue;
-                    };
-                    found.push(TokenCall {
-                        names,
-                        span: token.span(),
-                        syntax,
-                    });
+                    found.extend(token_call(&start, &mut path_end, method, token.span()));
                 }
                 _ => {}
             }
@@ -201,7 +172,46 @@ pub(crate) fn written_calls(stream: TokenStream, depth: usize, found: &mut Vec<T
         Ok(())
     };
     scan.parse2(stream)
-        .expect("a token stream consists of token trees");
+}
+
+fn token_call<'a>(
+    start: &syn::parse::ParseBuffer<'a>,
+    path_end: &mut syn::buffer::Cursor<'a>,
+    method: u8,
+    span: Span,
+) -> Option<TokenCall> {
+    let path = start.parse::<syn::ExprPath>().ok()?;
+    if *path_end < start.cursor() {
+        *path_end = start.cursor();
+    }
+    let holder = path.qself.as_ref().and_then(|q| match q.ty.as_ref() {
+        syn::Type::Path(ty) if q.position == 0 => Some(&ty.path.segments),
+        _ => None,
+    });
+    let names: Vec<_> = holder
+        .into_iter()
+        .flatten()
+        .chain(&path.path.segments)
+        .map(|s| plain(&s.ident))
+        .collect();
+    let syntax = if start.peek(syn::Token![!])
+        && (start.peek2(syn::token::Paren)
+            || start.peek2(syn::token::Brace)
+            || start.peek2(syn::token::Bracket))
+    {
+        CallSyntax::Macro(names.last().cloned())
+    } else if method == 1 && start.peek(syn::token::Paren) {
+        CallSyntax::Method(None)
+    } else if method != 1 && (names.len() > 1 || path.qself.is_some()) {
+        CallSyntax::Function(names.last().cloned())
+    } else {
+        return None;
+    };
+    Some(TokenCall {
+        names,
+        span,
+        syntax,
+    })
 }
 
 fn skips_group(name: &proc_macro2::Ident, next: Option<&TokenTree>) -> bool {

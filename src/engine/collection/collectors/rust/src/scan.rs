@@ -62,7 +62,7 @@ pub(crate) fn scan_sources(text: &str, scope: Scope<'_>) -> Result<Scan, String>
     visitor.walker.out.test_only = scope.excludes_file(&file.attrs);
     visitor.walker.out.test_build = crate::attrs::test_build_only(&file.attrs);
     visitor.walker.out.gated_file = !gates::module_inert(&file.attrs, scope.code_index);
-    visitor.walker.out.calls = calls::read(&visitor.walker.lines, scope, &file);
+    visitor.walker.out.calls = calls::read(&visitor.walker.lines, scope, &file)?;
     let safety = path_safety::read(&file, scope);
     visitor.walker.out.generics = safety.generics;
     visitor.walker.out.restricted_bindings = safety.restricted_bindings;
@@ -93,7 +93,7 @@ pub(crate) fn written_calls(
         lines,
         Scope::new(exclude_tests, code_index, None),
         &parse(text)?,
-    )
+    )?
     .sites)
 }
 
