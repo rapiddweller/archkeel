@@ -128,7 +128,7 @@
         {"name": "path", "type": "text"},
         {"name": "language", "type": "text"},
         {"name": "part", "type": {"optional": "text"}},
-        {"name": "is_test", "type": "bool"}
+        {"name": "is_test", "type": {"optional": "bool"}}
       ]
     },
     {

@@ -59,7 +59,7 @@
     },
     {
       "component": "shell-records",
-      "rationale": "Read the measured modules and tell source files and test files apart.",
+      "rationale": "Use measured file scope and list source files left outside the draft.",
       "decided_by": "agent",
       "through": ["index.read_measured_modules", "paths.is_source"],
       "uses": [{"type": "MeasuredModule", "members": ["name", "path", "language", "part", "is_test"]}, {"type": "Row", "members": []}]

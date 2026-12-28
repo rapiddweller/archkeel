@@ -239,9 +239,16 @@ def summary(
         result = None
     footer = f"self-check gate exit {status}; full output: {log}"
     if not result or result.get("refusal") or not result.get("rules"):
+        try:
+            with Path(log).open(encoding="utf-8", errors="replace") as stream:
+                failures = (line.strip()[:500] for line in stream if line.startswith("FAIL "))
+                reason = next(failures, "")
+        except OSError:
+            reason = ""
         return [
             "self-check: " + verdict(result if result and result.get("refusal") else None),
             "  measurements unavailable",
+            *([f"  {reason}"] if reason else []),
             "  next: inspect the gate log and restore the system result.",
             footer,
         ]
