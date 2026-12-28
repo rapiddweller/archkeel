@@ -123,6 +123,18 @@ def test_real_core_member_uses_violation_is_uncovered_and_never_covered(
     )
     ok = [s for s in review["observed_accesses"] if s.get("binding") == "app.provider.api:Item.ok"]
     assert ok and all(s["condition"] == "covered" for s in ok)
+    outgoing = query(
+        snap,
+        root,
+        "relationship_review",
+        {"consumer": "consumer"},
+        current=current,
+        digests=digests,
+    )
+    for site in (secret[0], ok[0]):
+        matches = [s for s in outgoing["observed_accesses"] if s["fact_id"] == site["fact_id"]]
+        assert len(matches) == 1
+        assert matches[0]["condition"] == site["condition"]
 
 
 def test_real_core_missing_port_keeps_its_distinct_cause(

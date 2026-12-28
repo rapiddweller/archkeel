@@ -407,9 +407,24 @@ def _written_accesses(
     represented = {
         (s["source_component"], s["target_component"], s.get("fact_id")) for s in remaining
     }
-    compiler_findings = (f for f in findings if f.get("source_component") in observed.rust)
     sites: dict[tuple[str, str, str], Row] = {}
-    for row in chain(accesses, compiler_findings):
+    # A finding cannot corroborate itself. Require a recorded open call for
+    # non-compiler findings before presenting them as written accesses.
+    candidates = [fid for f in findings for fid in str_list(f.get("fact_ids"))]
+    open_calls: set[tuple[object, ...]] = set()
+    if candidates:
+        open_calls.update(
+            tuple(record)
+            for record in db.execute(
+                "SELECT r.part, json_extract(r.body,'$.source_module'), r.fact_id, e.evidence_id "
+                "FROM relation r "
+                "JOIN relation_evidence e ON e.relation_id=r.id "
+                "WHERE r.kind='call' AND r.target IS NULL "
+                "AND r.fact_id IN (SELECT value FROM json_each(?))",
+                (json.dumps(candidates),),
+            )
+        )
+    for row in chain(accesses, findings):
         src, dst = row.get("source_component"), row.get("target_component")
         if not isinstance(src, str) or not src or not isinstance(dst, str) or not dst:
             continue
@@ -420,6 +435,7 @@ def _written_accesses(
             ids = [fid]
         if len(ids) != 1 or not ids[0]:
             continue
+        evidence = str_list(row.get("evidence"))
         key = src, dst, ids[0]
         if src not in observed.rust and key in represented:
             continue
@@ -428,7 +444,6 @@ def _written_accesses(
                 raise ValueError(f"conflicting bindings for written access {key}")
             continue
         locations = site_locations(row.get("locations"))
-        evidence = str_list(row.get("evidence"))
         part = row.get("part")
         for place in locations:
             path, line = place["path"], place["line"]
@@ -436,6 +451,9 @@ def _written_accesses(
                 place["reference"] = indexed_location_reference(db, path, line)
                 if part is None and observed.source_parts and len(evidence) == len(locations) == 1:
                     part = observed.source_parts.get((src, path))
+        if src not in observed.rust and "fact_ids" in row:
+            if not any((part, row.get("source"), ids[0], eid) in open_calls for eid in evidence):
+                continue
         sites[key] = dict(
             relation_id=record_key(WRITTEN_ACCESS, json.dumps(key, separators=(",", ":"))),
             part=part,
@@ -454,4 +472,20 @@ def _written_accesses(
             evidence_ids=evidence,
             locations=locations,
         )
-    return sorted(chain(remaining, sites.values()), key=_site_sort_key), imports
+
+    # Eval can identify a written access even when navigation has no target.
+    def identity(site: Row) -> tuple[object, ...]:
+        return (
+            site["source_component"],
+            site.get("fact_id"),
+            site.get("part"),
+            frozenset(str_list(site.get("evidence_ids"))),
+        )
+
+    evaluated = {identity(site) for site in sites.values() if site["evidence_ids"]}
+    distinct = (
+        site
+        for site in remaining
+        if site.get("target_component") or identity(site) not in evaluated
+    )
+    return sorted(chain(distinct, sites.values()), key=_site_sort_key), imports

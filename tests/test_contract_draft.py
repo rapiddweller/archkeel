@@ -276,9 +276,9 @@ UNREAD = "the scan does not read these files"
 #: The files, the drafted folders and the folders that the plan leaves out: files and reason.
 LEFT_OUT = {
     "python beside typescript": (
-        PYTHON | WEB | {"scripts/run.py": "", "tests/test_a.py": ""},
+        PYTHON | WEB | {"scripts/run.py": "", "tests/test_a.py": "", "x/a/test_a.py": ""},
         {"x/a", "x/b"},
-        {("scripts", 1, UNREAD), ("tests", 1, TEST), ("web", 1, OWN)},
+        {("scripts", 1, UNREAD), ("tests", 1, UNREAD), ("x/a", 1, TEST), ("web", 1, OWN)},
     ),
     "rust targets": (
         PROJECTS["rust"][0]
@@ -312,6 +312,9 @@ def test_the_plan_holds_what_the_verdict_reads_and_names_the_rest(
             await wait_for_snapshot(client, root)
             plan = await _call(client, "contract_draft")
             assert {item["directory"] for item in plan["components"]} == folders, plan
+            if case == "python beside typescript":
+                observed = _read_files(tmp_path, plan["snapshot"])
+                assert "x/a/test_a.py" in observed and "tests/test_a.py" not in observed
             stated = {(i["directory"], i["files"], i["reason"]) for i in plan["left_out"]}
             assert stated == left_out, plan
             done = await _call(client, "contract_draft", confirm_snapshot=plan["snapshot"])
