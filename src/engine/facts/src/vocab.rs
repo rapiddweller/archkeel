@@ -401,7 +401,7 @@ closed! {
         Escaped = "escaped",
         /// A use inside the scan writes or deletes an attribute of a module on the route.
         EscapedWrite = "escaped_write",
-        /// Code accesses the bindings of a module on the route or a way to change them.
+        /// Code accesses a module's bindings, its export list or a way to change them.
         ModuleBindingsAccess = "module_bindings_access",
         /// A use inside the scan hands a child module of a module on the route on.
         EscapedChildModule = "escaped_child_module",

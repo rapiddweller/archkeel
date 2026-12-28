@@ -6638,7 +6638,7 @@
         {
           "type": "string",
           "const": "module_bindings_access",
-          "description": "Code accesses the bindings of a module on the route or a way to change them."
+          "description": "Code accesses a module's bindings, its export list or a way to change them."
         },
         {
           "type": "string",
