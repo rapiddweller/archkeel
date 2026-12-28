@@ -260,7 +260,7 @@ pub(super) fn prepare(
         Resolver::TypeScript(settings) if settings.test_sources.is_none() => {
             match listing.installed.get(PACKAGES) {
                 Some(bound) => bound.clone(),
-                None => listing.extended(crate::git::installed(root.path(), PACKAGES)?),
+                None => listing.extended(listing.installed(root.path(), PACKAGES)?),
             }
         }
         _ => listing.shared(),

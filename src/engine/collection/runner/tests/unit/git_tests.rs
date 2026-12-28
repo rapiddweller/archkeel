@@ -18,6 +18,24 @@ fn a_large_git_warning_has_a_bounded_summary_in_stable_order() {
     assert!(summary.ends_with("1500 Git warning lines in total."));
 }
 
+#[test]
+fn an_installed_listing_may_only_repeat_the_full_inventory_warning() {
+    let known = b"a\nb\nc\nd\ne\nf\n";
+    let other = b"a\nb\nc\nd\ne\ng\n";
+    assert_eq!(listing_warning(known), listing_warning(other));
+    let output = Output {
+        status: std::process::ExitStatus::default(),
+        stdout: b"node_modules/pkg/index.ts\0".to_vec(),
+        stderr: known.to_vec(),
+    };
+    assert!(listed(Ok(output.clone()), other).is_err());
+    assert!(listed(Ok(output.clone()), &[]).is_err());
+    assert_eq!(
+        listed(Ok(output), known).unwrap(),
+        ["node_modules/pkg/index.ts"]
+    );
+}
+
 // A repository that has a HEAD and no commit says so, with what to do (a first run of a user).
 #[test]
 fn a_repository_without_a_commit_says_so_and_what_to_do() {

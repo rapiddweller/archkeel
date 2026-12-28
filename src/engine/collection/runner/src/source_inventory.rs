@@ -60,7 +60,7 @@ impl SourceInventory {
     ) -> Result<(), Refusal> {
         let root =
             repository::Root::of(&self.canonical_root).map_err(|why| refused("root", why))?;
-        let paths = git::installed(root.path(), directory)?;
+        let paths = self.listing.installed(root.path(), directory)?;
         let hashes = hash::hash_all_paths(&root, &paths)?;
         extras.extend(hashes.into_iter().map(|(p, h)| (p, Some(h))));
         let scope = self.listing.extended(paths);
