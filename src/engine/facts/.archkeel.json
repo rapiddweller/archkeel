@@ -5224,6 +5224,15 @@
               "type": "EvidenceId"
             }
           ]
+        },
+        {
+          "name": "Analyzer",
+          "fields": [
+            {
+              "name": "producer",
+              "type": "text"
+            }
+          ]
         }
       ]
     },
