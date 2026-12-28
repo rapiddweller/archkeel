@@ -290,3 +290,22 @@ def test_design_arranges_only_the_scope_that_it_opens(tmp_path: Path, release_co
     finally:
         process.terminate()
         process.wait(timeout=10)
+
+
+def test_density_boundary_is_32_and_33() -> None:
+    """Diagrams are dashed at 32 relations and solid starting at 33 (AD-4560)."""
+    import subprocess
+
+    script = (
+        "const esbuild = require('./src/studio/node_modules/esbuild');"
+        "const vm = require('node:vm');"
+        "const built = esbuild.buildSync({stdin: {contents: "
+        "`import assert from 'node:assert/strict';"
+        "import {isDenseRelationCount} from './src/studio/src/uml/placement.ts';"
+        "assert.equal(isDenseRelationCount(32), false);"
+        "assert.equal(isDenseRelationCount(33), true);`,"
+        "resolveDir: process.cwd(), loader: 'tsx'},"
+        "bundle: true, platform: 'node', format: 'cjs', write: false, logLevel: 'silent'});"
+        "vm.runInThisContext(built.outputFiles[0].text);"
+    )
+    subprocess.run(["node", "-e", script], cwd=Path(__file__).resolve().parents[1], check=True)

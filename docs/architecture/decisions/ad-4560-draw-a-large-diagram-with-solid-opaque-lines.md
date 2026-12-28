@@ -1,13 +1,13 @@
 # AD-4560: Draw a large diagram with solid, opaque lines
 
-**Status:** Proposed, December 2026.
+**Status:** Accepted, December 2026 (owner approved the `uml.provides:isDenseRelationCount` operation and AD-4560 for the reviewed scope of PR #3241).
 
 UML draws a dependency as a dashed line. The browser paints each dash on its own.
 A diagram with 1,371 lines had about one million dashes. While a person panned, the GPU was 97 % busy
 and the page drew 14 to 30 frames per second. With this rule it draws about 61, with the GPU 15 to 32 % busy.
 
 A diagram with more than `denseRelationLimit` lines (32) draws every line solid and opaque.
-Design and Explore read the same constant and the same style rule. The `uml` module owns both.
+Design and Explore call `isDenseRelationCount` and share the same style rule. The `uml` module owns both.
 The legend states the deviation: "Dependency (drawn solid on a large diagram)".
 A diagram at or below the limit keeps the UML dash.
 
