@@ -932,6 +932,13 @@ edge of the module that writes it. This includes an attribute in the tokens of a
 A string outside an attribute is text and no edge, as in `log!(kind = "crate::codec")`. Each path in the body of a `macro_rules!` is an edge of the module that
 defines the macro. A call of a workspace macro keeps its name. A `forbidden_dependency` rule on the module
 that declares the macro stays UNKNOWN there. The expansion of an external macro, attribute or derive holds no rule.
+
+**Open wrong PASS.** Without compiler facts, a macro that joins path segments with
+`$($path)::+` can give PASS for the defining module. AD-4107 requires UNKNOWN there.
+The caller that writes `bound!(crate::b::Other)` still gives FAIL for its forbidden use of `b`.
+See `tests/test_cli_native_rust_written_fail.py::test_repeated_path_keeps_the_macro_definition_open`
+and the syntax in serde 1.0.230 `src/core/ser/mod.rs:148`.
+
 These forms are outside the claim, and a rule can give PASS:
 
 - A caller of a workspace macro whose body names the forbidden module. The edge starts at the module of the macro.

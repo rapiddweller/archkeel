@@ -415,3 +415,44 @@ def test_macro_call_keeps_the_open_name_across_a_generic_holder(
     parts = tuple(component(name, f"app.{name}") for name in ("a", "b", "model"))
     root = repository(tmp_path, core_binary, files, parts, RULES)
     assert statuses(validate(root, allow_build=False))["NO-USE"] == expected
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("caller", "FAIL"),
+        pytest.param(
+            "a",
+            "UNKNOWN",
+            marks=pytest.mark.xfail(
+                strict=True,
+                raises=pytest.fail.Exception,
+                reason="AD-4107: unread macro path repetition",
+            ),
+        ),
+    ],
+)
+def test_repeated_path_keeps_the_macro_definition_open(
+    tmp_path: Path, core_binary: Path, source: str, expected: str
+) -> None:
+    # serde 1.0.230 src/core/ser/mod.rs:148 uses this separator in a supertrait bound.
+    files = {
+        "crates/app/src/lib.rs": "#[macro_use] pub mod a; pub mod b; pub mod caller;\n",
+        "crates/app/src/a.rs": (
+            "macro_rules! bound { ($($path:ident)::+) => { pub trait Bound: $($path)::+ {} }; }\n"
+        ),
+        "crates/app/src/b.rs": "pub trait Other {}\n",
+        "crates/app/src/caller.rs": "bound!(crate::b::Other);\n",
+    }
+    direct = rule(
+        "NO-USE",
+        "forbidden_dependency",
+        source=f"native.app.{source}",
+        target="native.app.b",
+        include_type_checking=True,
+    )
+    root = repository(tmp_path, core_binary, files, (component("app", "app"),), [direct])
+    actual = statuses(validate(root, allow_build=False))["NO-USE"]
+    if source == "a" and actual == "PASS":
+        pytest.fail("The macro definition lost its unread path")
+    assert actual == expected
