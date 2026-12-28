@@ -164,11 +164,11 @@ pub(crate) fn resolve(
             .filter_map(|hop| hop.rsplit_once('.').map(|(module, _)| module))
             .find(|module| unread_all.contains(*module))
         {
-            Some((RouteWithheld::UnreadAll, Some(module.to_owned())))
+            Some((RouteWithheld::UnreadableExportList, Some(module.to_owned())))
         } else {
             // A route under `TYPE_CHECKING` that passes a re-export is not proven for the model,
             // which reads the first hop of a guarded import only (the TypeScript type rule).
-            guarded.then_some((RouteWithheld::TypeCheckingReexport, None))
+            guarded.then_some((RouteWithheld::TypeOnlyReexport, None))
         };
         data.route_withheld_hops = cause.is_some().then(|| chain.clone());
         data.reexport_chain = Some(if cause.is_some() { Vec::new() } else { chain });

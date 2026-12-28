@@ -21,12 +21,10 @@ pub fn withheld_cause(import: &Import) -> Option<(&'static str, Option<&str>)> {
 
 /// The withheld route observation whose cause is an opaque module surface (#2089).
 pub(crate) fn opaque_surface(import: &Import) -> Option<&(RouteWithheld, Option<String>)> {
-    use archkeel_facts::vocab::RouteWithheld::{
-        AmbiguousReexport, TypeCheckingReexport, UncertainHop,
-    };
+    use archkeel_facts::vocab::RouteWithheld::{AmbiguousReexport, TypeOnlyReexport, UncertainHop};
     let withheld = import.route_withheld().0?;
     match withheld.0 {
-        AmbiguousReexport | UncertainHop | TypeCheckingReexport => None,
+        AmbiguousReexport | UncertainHop | TypeOnlyReexport => None,
         _ => Some(withheld),
     }
 }

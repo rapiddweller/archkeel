@@ -85,9 +85,9 @@ def test_a_held_interface_rule_lists_every_held_import(
     imports = hold["interface"]["imports"]
     assert {row["name"] for row in imports} == set(names)
     assert len(imports) == len(names) and hold["interface"]["imports_truncated"] is False
-    assert {row["class"] for row in imports} == {"unread_all"}
+    assert {row["class"] for row in imports} == {"unreadable_export_list"}
     assert hold["interface"]["places"] == [
-        {"class": "unread_all", "at": "app.lib", "count": len(names)}
+        {"class": "unreadable_export_list", "at": "app.lib", "count": len(names)}
     ]
     audit = frame["explain"]["audit"]
     pages = audit["pages"]

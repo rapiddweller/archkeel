@@ -68,15 +68,15 @@ class _HoldClass(StrEnum):
     NOT_STATED = "not_stated"
     AMBIGUOUS_REEXPORT = "ambiguous_reexport"
     UNCERTAIN_HOP = "uncertain_hop"
-    UNREAD_ALL = "unread_all"
+    UNREADABLE_EXPORT_LIST = "unreadable_export_list"
     OUTSIDE_WRITE = "outside_write"
     ESCAPED = "escaped"
     ESCAPED_WRITE = "escaped_write"
-    ESCAPED_NAMESPACE = "escaped_namespace"
+    MODULE_BINDINGS_ACCESS = "module_bindings_access"
     ESCAPED_CHILD_MODULE = "escaped_child_module"
     ESCAPED_VALUE = "escaped_value"
     ESCAPED_NAME = "escaped_name"
-    TYPE_CHECKING_REEXPORT = "type_checking_reexport"
+    TYPE_ONLY_REEXPORT = "type_only_reexport"
 
 
 _CAUSES: Final = frozenset(

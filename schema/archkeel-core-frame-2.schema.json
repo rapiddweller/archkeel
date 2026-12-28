@@ -6617,8 +6617,8 @@
         },
         {
           "type": "string",
-          "const": "unread_all",
-          "description": "A module on the route has an `__all__` that is not one literal list."
+          "const": "unreadable_export_list",
+          "description": "The collector cannot determine the export list of a module on the route."
         },
         {
           "type": "string",
@@ -6637,8 +6637,8 @@
         },
         {
           "type": "string",
-          "const": "escaped_namespace",
-          "description": "A use inside the scan reads the namespace of a module on the route (`__dict__`)."
+          "const": "module_bindings_access",
+          "description": "Code accesses the bindings of a module on the route or a way to change them."
         },
         {
           "type": "string",
@@ -6657,8 +6657,8 @@
         },
         {
           "type": "string",
-          "const": "type_checking_reexport",
-          "description": "The import sits under `TYPE_CHECKING` and passes a re-export."
+          "const": "type_only_reexport",
+          "description": "A type-only import passes through a re-export."
         }
       ],
       "description": "Why the collector withholds the publication route of an import (#2086, AD-1210)."
