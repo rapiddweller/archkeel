@@ -8,6 +8,7 @@
     "Use the existing Tree-sitter parse and typed Facts for named classes and enums. Bind each definition to its physical file, exact line and unique library owner. For a directly written field publish its own definition_id and evidence for the same physical file and field line, including in part files. Publish attribute and method member inventories as partial unless complete membership is proven. Do not infer generated members, data-class semantics, types, bindings, resolver results or runtime behavior."
   ],
   "forbidden_responsibilities": [
+    "Inferring a resolved call from a written name or treating a package URI as proof of a runtime binding.",
     "Deciding a rule or a verdict: an observed form is a fact, not a decision (AD-1720).",
     "Dropping an observed candidate to express doubt, or admitting one for a model use from a flag or an empty detector (AD-1720).",
     "Treating an unreported loader or parser effect as proof of stability (AD-1720).",

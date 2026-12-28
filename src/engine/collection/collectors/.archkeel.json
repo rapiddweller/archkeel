@@ -5,5 +5,9 @@
   "decided_by": "agent",
   "responsibilities": [
     "Measure source evidence in one collector per language. Leave verdicts to Eval."
+  ],
+  "forbidden_responsibilities": [
+    "Reimplementing language syntax, name lookup, type checking, macro expansion or runtime behavior when a tool lacks evidence or already supplies it.",
+    "Converting missing tool evidence into a confirmed target or a claim of complete coverage."
   ]
 }

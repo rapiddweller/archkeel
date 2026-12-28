@@ -43,9 +43,12 @@ Example: `Warm scan of project X: 12.4 s -> 8.1 s (median of 3). Verdicts of all
 
 **Does a collector rebuild work of a compiler, type checker or interpreter?**
 - Q1: <yes/no> | <evidence>
-  <!-- Check names, scopes, inheritance, overloads, types and data flow.
-       For each new resolution rule, name the tool and the output or API you checked.
-       Explain why it does not give the answer. If no collector source changed, say so. -->
+  <!-- For each changed production crate under src/engine/collection, add a line in the
+       form below. Cite an added line or a deleted line in the base. Repeat for distinct
+       capabilities. Remove this example if there is no collection change.
+       Name the pinned tool and API or existing internal operation. Give a real probe
+       location and output or gap. Name reused or deleted work and explain any growth. -->
+- Tool: `<path:line>` | <provider and API> | <probe and result> | <reuse, deletion or gap>
 
 **Does Eval, Model, Facts, Contract, Report, Core, Store or a user interface decide something for one language?**
 - Q2: <yes/no> | <evidence>

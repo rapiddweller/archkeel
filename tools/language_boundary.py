@@ -11,7 +11,7 @@ from collections import Counter
 from pathlib import PurePosixPath
 from urllib.request import Request, urlopen
 
-COLLECTOR = re.compile(r"src/engine/collection/collectors/[^/]+/src/")
+COLLECTION = re.compile(r"src/engine/collection/((?:collectors/)?[^/]+)/")
 BLOCKED = {"src/engine/eval", "src/engine/model"}
 IDENTITY_READ = re.compile(
     r"(?:\.|::)\s*(?:display_name|language_name|profile_name|ecosystem)\s*\("
@@ -29,9 +29,9 @@ DECISION = re.compile(
 )
 
 
-def diff_evidence(patch: str) -> tuple[list[str], list[tuple[str, str, str]]]:
+def diff_evidence(patch: str) -> tuple[dict[str, set[str]], list[tuple[str, str, str]]]:
     """Return collector changes and added candidates, with locations in the checked merge."""
-    collector_changes: list[str] = []
+    changes: dict[str, set[str]] = {}
     added: list[tuple[str, str, str]] = []
     removed: Counter[tuple[str, str]] = Counter()
     path = ""
@@ -53,15 +53,23 @@ def diff_evidence(patch: str) -> tuple[list[str], list[tuple[str, str, str]]]:
             new_line += is_addition
             old_line += not is_addition
             code = line[1:].strip()
-            if COLLECTOR.match(path):
-                collector_changes.append(f"{path}:{number} {line[0]} {code}")
-                continue
             source = PurePosixPath(path)
-            if source.suffix not in SOURCE or {"tests", "generated"}.intersection(source.parts):
+            if source.suffix not in SOURCE or "tests" in source.parts:
+                continue
+            if not code or code.startswith("//"):
+                continue
+            if area_match := COLLECTION.match(path):
+                area = area_match[1]
+                location = f"{path}:{number}"
+                print(f"{location} {line[0]} {code}")
+                changes.setdefault(area, set()).add(location)
+                if area.startswith("collectors/"):
+                    continue
+            if "generated" in source.parts:
                 continue
             if path.startswith("src/studio/") and path.endswith("-validate.ts"):
                 continue  # Generated schema validators repeat the schema and the validator runtime.
-            if code.startswith(("//", "# ", "/*", "*", "#[derive")):
+            if code.startswith(("# ", "/*", "*", "#[derive")):
                 continue
             depth = 3 if path.startswith("src/engine/") else 2
             area = "/".join(source.parts[:depth])
@@ -79,13 +87,32 @@ def diff_evidence(patch: str) -> tuple[list[str], list[tuple[str, str, str]]]:
             removed[area, code] -= 1
         else:
             new_decisions.append((area, location, code))
-    return collector_changes, new_decisions
+    return changes, new_decisions
+
+
+def require_tool_evidence(section: str, changes: dict[str, set[str]]) -> None:
+    """Check links to the diff. The independent reviewer must reproduce the observation."""
+    remaining = set(changes)
+    for line in section.splitlines():
+        if not line.startswith("- Tool:"):
+            continue
+        fields = [part.strip() for part in line.removeprefix("- Tool:").split(" | ")]
+        if len(fields) != 4 or any(
+            not part or part.startswith("<") or part.lower() in {"none", "tbd", "n/a", "-"}
+            for part in fields
+        ):
+            raise ValueError("Tool needs a changed location, provider, observation and action.")
+        location = fields[0].removeprefix("`").removesuffix("`")
+        area = next((name for name, lines in changes.items() if location in lines), None)
+        if area is None:
+            raise ValueError(f"Tool must cite a changed collection line: {location}")
+        remaining.discard(area)
+    if remaining:
+        raise ValueError(f"Missing Tool evidence for: {', '.join(sorted(remaining))}")
 
 
 def check(body: str, patch: str) -> None:
     collector_changes, decisions = diff_evidence(patch)
-    for change in collector_changes:
-        print(change)
     for _, location, code in decisions:
         print(f"{location}: {code}")
     if any(area in BLOCKED for area, _, _ in decisions):
@@ -98,7 +125,8 @@ def check(body: str, patch: str) -> None:
     if len(boundaries) != 1:
         raise ValueError("Add one ## Language boundary section from the PR template.")
     section = boundaries[0]
-    fields = re.split(r"^- (Q[12]): *", section, flags=re.MULTILINE)
+    answers = re.sub(r"^- Tool:.*$", "", section, flags=re.MULTILINE)
+    fields = re.split(r"^- (Q[12]): *", answers, flags=re.MULTILINE)
     if sorted(fields[1::2]) != ["Q1", "Q2"]:
         raise ValueError("Use one Q1 and one Q2 line from the PR template.")
     entries = dict(zip(fields[1::2], fields[2::2], strict=True))
@@ -113,6 +141,7 @@ def check(body: str, patch: str) -> None:
             raise ValueError(f"{question} needs evidence on the answer line.")
         if question == "Q1" and collector_changes and evidence == "no collector source changed.":
             raise ValueError("Q1 needs evidence for the collector source changes listed above.")
+    require_tool_evidence(section, collector_changes)
     missing = sorted({where for _, where, _ in decisions if f"`{where}`" not in entries["Q2"]})
     if missing:
         raise ValueError(f"Name these lines in Q2 with evidence: {', '.join(missing)}")
