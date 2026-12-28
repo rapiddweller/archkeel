@@ -183,13 +183,9 @@
             "size_gap",
             "unlisted"
           ]
-        },
-        {
-          "type": "ReadScope",
-          "members": ["with_directory"]
         }
       ],
-      "types": ["Entry", "Hidden", "RootCheck", "WorkLimit"]
+      "types": ["Entry", "Hidden", "ReadScope", "RootCheck", "WorkLimit"]
     },
     {
       "component": "native-wire",

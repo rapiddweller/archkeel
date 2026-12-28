@@ -108,27 +108,7 @@
             }
           ]
         },
-        {
-          "name": "InventoryAnd",
-          "fields": [
-            {
-              "name": "paths",
-              "type": {
-                "set": "text"
-              }
-            },
-            {
-              "name": "directory",
-              "type": "text"
-            }
-          ]
-        },
         "Whole"
-      ],
-      "methods": [
-        {
-          "name": "with_directory"
-        }
       ]
     },
     {

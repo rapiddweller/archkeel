@@ -396,7 +396,8 @@ impl LanguagePrepared {
         let mut receipt = request.request.clone();
         let read_scope = read_set::read_scope(&listing, config.profile);
         let inventory_warning = listing.warning();
-        let producer = producer.prepare(&root, &config, &mut receipt, read_scope.clone())?;
+        let producer =
+            producer.prepare(&root, &config, &mut receipt, read_scope.clone(), &listing)?;
         let producer_prepared = PhaseClock::elapsed(clock, producer_start);
         let prepared = prepared + producer_prepared;
         let profile = config.profile;

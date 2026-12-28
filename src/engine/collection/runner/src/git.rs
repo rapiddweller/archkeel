@@ -154,6 +154,7 @@ const DRAFT_PATH: &str = ".archkeel.draft.json";
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GitListing {
     paths: Arc<BTreeSet<String>>,
+    pub(crate) installed: std::collections::BTreeMap<&'static str, Arc<BTreeSet<String>>>,
     warning: Option<Arc<str>>,
 }
 
@@ -162,6 +163,7 @@ impl GitListing {
     pub(crate) fn from_paths(paths: BTreeSet<String>) -> Self {
         Self {
             paths: Arc::new(paths),
+            installed: Default::default(),
             warning: None,
         }
     }
@@ -228,6 +230,7 @@ pub(crate) fn listing(root: &Path) -> Result<GitListing, Refusal> {
     }
     Ok(GitListing {
         paths: Arc::new(paths),
+        installed: Default::default(),
         warning: listing_warning(&listing.stderr),
     })
 }
@@ -281,14 +284,31 @@ pub(crate) fn is_safe_relative(path: &str) -> bool {
 
 /// The same tracked and unignored project paths for discovery and collection.
 pub(crate) fn project_files(root: &Path, paths: &[String]) -> Result<Vec<String>, Refusal> {
-    let listing = files(root, paths, &[])
-        .map_err(|why| refused("config", format!("cannot list project files: {why}")))?;
+    listed(files(root, paths, &[]))
+}
+
+fn listed(output: std::io::Result<Output>) -> Result<Vec<String>, Refusal> {
+    let listing =
+        output.map_err(|why| refused("config", format!("cannot list project files: {why}")))?;
     if !listing.status.success() || !listing.stderr.is_empty() {
         return Err(refused("config", "cannot list project files with Git"));
     }
     let names = std::str::from_utf8(&listing.stdout)
         .map_err(|_| refused("config", "a project file path is not UTF-8"))?;
     Ok(names.split_terminator('\0').map(str::to_owned).collect())
+}
+
+/// Only ignored files. Tracked and ordinary untracked files already have a digest.
+pub(crate) fn installed(root: &Path, directory: &str) -> Result<Vec<String>, Refusal> {
+    let output = work_tree(root)
+        .args(["ls-files", "--others", "--ignored", "--exclude-standard"])
+        .args(["-z", "--", &format!(":(glob)**/{directory}/**")])
+        .output();
+    let paths = listed(output)?;
+    if paths.len() > crate::repository::MAX_ENTRIES || !paths.iter().all(|p| is_safe_relative(p)) {
+        return Err(refused("collector", "invalid installed file inventory"));
+    }
+    Ok(paths)
 }
 
 /// The commit id of `HEAD` of the repository that holds `root`.

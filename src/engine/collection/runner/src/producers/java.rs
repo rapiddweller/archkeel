@@ -27,9 +27,7 @@ pub(crate) enum Inputs {
 
 pub(super) fn inventory_of(scope: &ReadScope) -> Option<Arc<BTreeSet<String>>> {
     match scope {
-        ReadScope::Inventory(paths) | ReadScope::InventoryAnd { paths, .. } => {
-            Some(Arc::clone(paths))
-        }
+        ReadScope::Inventory(paths) => Some(Arc::clone(paths)),
         ReadScope::Whole => None,
     }
 }

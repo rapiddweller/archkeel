@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::iter::successors;
 use std::path::Path;
+use std::sync::Arc;
 
 use archkeel_facts::identity::sha256_hex;
 use archkeel_source::paths::join;
@@ -52,6 +53,25 @@ pub struct SourceInventory {
 }
 
 impl SourceInventory {
+    /// Keep installed inputs out of project discovery. Bind the exact read set in Base.
+    pub(crate) fn bind_installed(
+        &mut self,
+        directory: &'static str,
+        extras: &mut BTreeMap<String, Option<String>>,
+    ) -> Result<(), Refusal> {
+        let root =
+            repository::Root::of(&self.canonical_root).map_err(|why| refused("root", why))?;
+        let paths = git::installed(root.path(), directory)?;
+        let hashes = hash::hash_all_paths(&root, &paths)?;
+        extras.extend(hashes.into_iter().map(|(p, h)| (p, Some(h))));
+        let mut scope = self.listing.shared();
+        if !paths.is_empty() {
+            Arc::make_mut(&mut scope).extend(paths);
+        }
+        self.listing.installed.insert(directory, scope);
+        Ok(())
+    }
+
     /// The state or digest of a listed file or of an extra producer input.
     pub(crate) fn state_of(&self, path: &str) -> Option<&String> {
         self.entries

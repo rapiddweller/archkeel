@@ -30,7 +30,6 @@ Every false-PASS fix PR updates its row in this file in the same PR.
 | Python: a value that comes through a third component is not checked for `complete_requires` when its class is not known and no grant of the reader leads to a restricted member. | [AD-4555](architecture/decisions/ad-4555-hold-member-checks-without-a-symbol-table.md) | Eval |
 | Python: the call facts do not tell a call of a plain name (`callback()`) from a call of a member (`vault.open()`). In the default mode, a call of a parameter holds `complete_requires` with UNKNOWN, when a grant of the component leads to a restricted member. A type does not remove this hold: review the call by hand. | `tests/test_cli_unread_members.py::test_a_call_holds_the_rule_only_without_a_known_target`, [AD-4555](architecture/decisions/ad-4555-hold-member-checks-without-a-symbol-table.md) | Python collector |
 | Python: a function used as a value (`return clock`) gives UNKNOWN for `complete_requires` when a submodule has the same full name. An import of the submodule replaces the name in the package, so the value can be the module. A call (`clock()`) has the function as its target, because nobody can call a module. | [AD-4555](architecture/decisions/ad-4555-hold-member-checks-without-a-symbol-table.md) | Model |
-| TypeScript: Git ignores `node_modules`, so a package that is added, changed or removed there does not change the store key. A stored result can be stale, also a PASS. | [#3013](https://github.com/rapiddweller/archkeel/issues/3013) | TypeScript collector |
 | Rust: a use of a primitive type under a name that another module re-exports (`pub use std::primitive::u8 as Byte;`, then `super::Byte`) gives no use and no gap. A rule that forbids the other module gives PASS. | [#3128](https://github.com/rapiddweller/archkeel/issues/3128) | Rust collector |
 | Python: a script outside the scan roots can replace a member of a scanned module (`app.a.g = app.b.y`). `complete_requires` and `signature_conformity` can then give FAIL for a use or a definition that is not in the source text. | [#3164](https://github.com/rapiddweller/archkeel/issues/3164) | Eval |
 | Dart: two import forms that Dart itself rejects get a target and no gap: a relative URI that leaves `lib`, and an unknown library such as `dart:nonexistent`. Valid Dart code is not affected. | [#3214](https://github.com/rapiddweller/archkeel/issues/3214) | Dart collector |
@@ -123,6 +122,8 @@ the last two were fixed after it and are checked on main at `157dc8851`:
   UNKNOWN with a source-resolution gap. This does not prove arbitrary value flow safe.
   `tests/test_cli_native_global_forms.py` checks the direct reflection and navigation aliases.
 - A TypeScript source that TSConfig drops gives UNKNOWN with a named file gap (AD-488).
+- TypeScript store checks list and hash Git-ignored files under `node_modules`, including unused
+  packages. Large installs can slow down freshness checks. These files are compiler inputs only.
 - A dependency written inside an installed package is outside the project verdict (AD-4098).
 - Explorer boxes of a FAIL run that has a rule the core does not port show UNKNOWN, no PASS box,
   cell or edge: only a run that decides every rule keeps PASS boxes (AD-730, #1507, PR #1569).

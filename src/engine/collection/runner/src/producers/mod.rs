@@ -54,7 +54,7 @@ pub fn scope_toolchain_identity<'a>(
     index: CodeIndex,
 ) -> Result<ToolchainIdentity, Refusal> {
     let profiles: BTreeSet<Profile> = parts.map(|part| part.profile).collect();
-    let extras: BTreeMap<String, Option<String>> = profiles
+    let mut extras: BTreeMap<String, Option<String>> = profiles
         .iter()
         .filter_map(|&profile| registered(profile).extra_input)
         .flat_map(|input| input.of(inventory.entries.keys()))
@@ -63,6 +63,9 @@ pub fn scope_toolchain_identity<'a>(
             (path, state)
         })
         .collect();
+    for dir in profiles.iter().filter_map(|&p| registered(p).installed) {
+        inventory.bind_installed(dir, &mut extras)?;
+    }
     let mut tools = if profiles.contains(&Profile::Rust) {
         rust::toolchain::identity(inventory, index)?
     } else {
@@ -312,6 +315,7 @@ impl Plan {
         config: &Config,
         receipt: &mut Request,
         scope: archkeel_source::ReadScope,
+        listing: &crate::git::GitListing,
     ) -> Result<Ready, Refusal> {
         let files = Files {
             scope,
@@ -328,11 +332,9 @@ impl Plan {
                     .ok_or_else(|| refused("collector", "missing compiler preparation"))?
                     .prepare(root, config, &files.excluded, receipt),
             )),
-            Profile::TypeScript => Ready::TypeScript(typescript::prepare(
-                config,
-                files.scope,
-                files.manifest.is_some(),
-            )),
+            Profile::TypeScript => {
+                Ready::TypeScript(typescript::prepare(config, files, receipt, root, listing)?)
+            }
             Profile::Java => Ready::Java(match self.java_part {
                 Some(reply) => java::Inputs::Joint(reply),
                 None => java::Inputs::Single(files),

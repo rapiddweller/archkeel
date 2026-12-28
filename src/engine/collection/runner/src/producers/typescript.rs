@@ -29,6 +29,8 @@ use toml::Table;
 /// The most manifests that the scan reads in one tree.
 const MAX_MANIFESTS: usize = 500;
 
+const PACKAGES: &str = "node_modules";
+
 pub(crate) struct TypeScript;
 
 impl Producer for TypeScript {
@@ -40,6 +42,7 @@ impl Producer for TypeScript {
         features: archkeel_typescript_collector::TEST_FEATURES,
         tests: Some(TestSources::TypeScript),
         reads_inventory: true,
+        installed: Some(PACKAGES),
         ..Registration::EXPLICIT_ROOTS
     };
 
@@ -246,12 +249,28 @@ impl Prepared {
     }
 }
 
-pub(super) fn prepare(config: &Config, scope: ReadScope, automatic: bool) -> Prepared {
-    Prepared {
-        scope,
-        exports: config.typescript_declarations,
-        automatic,
+pub(super) fn prepare(
+    config: &Config,
+    files: super::Files,
+    receipt: &Request,
+    root: &Root,
+    listing: &crate::git::GitListing,
+) -> Result<Prepared, Refusal> {
+    let mut paths = listing.shared();
+    if matches!(&receipt.resolver, Resolver::TypeScript(settings) if settings.test_sources.is_none())
+    {
+        if let Some(bound) = listing.installed.get(PACKAGES) {
+            paths = bound.clone();
+        } else {
+            std::sync::Arc::make_mut(&mut paths)
+                .extend(crate::git::installed(root.path(), PACKAGES)?);
+        }
     }
+    Ok(Prepared {
+        scope: ReadScope::Inventory(paths),
+        exports: config.typescript_declarations,
+        automatic: files.manifest.is_some(),
+    })
 }
 
 /// Stop at the selected project, even when a parent package also declares commands.

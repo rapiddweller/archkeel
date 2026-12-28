@@ -23,27 +23,11 @@ const MAX_LINKS: usize = 40;
 pub enum ReadScope {
     /// Only these repository-relative paths: the inputs of the evidence key.
     Inventory(Arc<BTreeSet<String>>),
-    /// The same paths, and each entry below a directory with the name `directory`, also when Git
-    /// ignores it. The evidence key does not bind those entries: a stored result can be stale.
-    InventoryAnd {
-        /// The inputs of the evidence key.
-        paths: Arc<BTreeSet<String>>,
-        /// The name of the directory that the evidence key does not bind.
-        directory: &'static str,
-    },
     /// Every file below the root, for a tree that no evidence key covers.
     Whole,
 }
 
 impl ReadScope {
-    /// The inventory, and the entries below each directory with the name `directory`.
-    pub fn with_directory(self, directory: &'static str) -> Self {
-        match self {
-            Self::Inventory(paths) => Self::InventoryAnd { paths, directory },
-            other => other,
-        }
-    }
-
     /// Whether the written path `rel` is in the scope: it is listed, it is a directory that holds
     /// a listed path, or a listed entry above it is a link to a directory.
     pub(crate) fn names(&self, rel: &str) -> bool {
@@ -55,9 +39,6 @@ impl ReadScope {
     pub(crate) fn file(&self, real: &str) -> bool {
         match self {
             Self::Inventory(paths) => paths.contains(real),
-            Self::InventoryAnd { paths, directory } => {
-                paths.contains(real) || below(real, directory)
-            }
             Self::Whole => true,
         }
     }
@@ -66,9 +47,6 @@ impl ReadScope {
     pub(crate) fn directory(&self, real: &str) -> bool {
         match self {
             Self::Inventory(paths) => real == "." || holds(paths, real),
-            Self::InventoryAnd { paths, directory } => {
-                real == "." || holds(paths, real) || below(real, directory)
-            }
             Self::Whole => true,
         }
     }
@@ -158,11 +136,6 @@ fn prepend(pending: &mut VecDeque<(String, bool)>, text: &str) {
 /// collector selects a link with the extension of its language as a source file.
 pub(crate) fn can_be_directory(rel: &str) -> bool {
     Path::new(rel).extension().is_none()
-}
-
-/// Whether `rel` is a directory with the name `directory`, or lies below one.
-fn below(rel: &str, directory: &str) -> bool {
-    rel.split('/').any(|part| part == directory)
 }
 
 fn holds(paths: &BTreeSet<String>, dir: &str) -> bool {

@@ -242,11 +242,6 @@ pub(crate) fn gather(
     mode: compiler::Mode,
     read_scope: ReadScope,
 ) -> Result<Collected, CollectorFailure> {
-    // The evidence key does not bind an installed package (known limit, #3013).
-    let read_scope = match mode {
-        compiler::Mode::CodeIndex => read_scope,
-        _ => read_scope.with_directory(PACKAGES),
-    };
     let mut source_tree = SourceTree::scoped(&request.source.root, read_scope.clone());
     let roots: Vec<_> = request
         .scope

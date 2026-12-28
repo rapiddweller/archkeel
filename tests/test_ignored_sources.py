@@ -4,7 +4,7 @@
 
 """#3013: a stored verdict must equal a fresh scan after a Git-ignored source changes.
 
-The Git inventory is the only source: a collector reads no file outside it. Each case runs the
+The key binds the Git inventory and each declared extra input. Each case runs the
 release core with a store, as Explorer does, and reads the stored verdicts as Explorer reads them.
 """
 
@@ -691,8 +691,9 @@ def test_ignored_typescript_package_mapping_cannot_change_stored_vs_fresh(
     assert verdict(tracked, RULE) == "FAIL"
 
 
-def test_typescript_node_modules_stays_readable_matching_known_limit(
-    release_core: Path, tmp_path: Path
+@pytest.mark.parametrize("change", ["remove", "edit"])
+def test_typescript_package_change_invalidates_stored_pass(
+    release_core: Path, tmp_path: Path, change: str
 ) -> None:
     root = tmp_path / "repo"
     root.mkdir()
@@ -707,6 +708,18 @@ def test_typescript_node_modules_stays_readable_matching_known_limit(
     seed_ts(root, "node_modules/", files)
     found = scan(release_core, root, tmp_path / "cache")
     assert verdict(found, RULE) == "PASS"
+
+    assert identity_matches(release_core, root, tmp_path / "cache", found.receipt)
+    package = root / "node_modules/pkg"
+    if change == "remove":
+        package.rename(tmp_path / "removed-package")
+    else:
+        (package / "index.d.ts").write_text("export declare function helper(): string;\n")
+    fresh = scan(release_core, root, tmp_path / "cold")
+    assert verdict(fresh, RULE) == ("UNKNOWN" if change == "remove" else "PASS")
+    matched = identity_matches(release_core, root, tmp_path / "cache", found.receipt)
+    after = scan(release_core, root, tmp_path / "cache")
+    assert (matched, after.verdicts, after.gaps) == (False, fresh.verdicts, fresh.gaps)
 
 
 def test_a_tracked_typescript_violation_is_still_fail(release_core: Path, tmp_path: Path) -> None:
