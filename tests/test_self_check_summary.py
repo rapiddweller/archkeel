@@ -411,3 +411,145 @@ def test_selection_comparison_reports_missing_base_and_gross_vs_pure_renames(
     )
     assert unavailable["incomplete"] == 1
     assert unavailable["rules"][0]["reason"] == "git diff unavailable"
+
+
+def test_selection_comparison_handles_quoted_paths_braces_empty_inventory_and_cli_selectors(
+    tmp_path: Path,
+) -> None:
+    import subprocess
+
+    from archkeel.explorer.query.comparison import compare_selection_sizes
+
+    # Empty inventory must report incomplete, never a zero-line ok measurement (Q20).
+    empty = compare_selection_sizes(
+        {"R": _selection_entry({}, max_lines=100)},
+        {"R": _selection_entry({"a.rs": 10}, max_lines=100)},
+    )
+    assert empty["incomplete"] == 1
+    assert empty["rules"][0]["status"] == "incomplete"
+
+    # Missing selector definitions must not compare equal.
+    missing_sel = compare_selection_sizes(
+        {"R": _selection_entry({"a.rs": 10}, max_lines=100)},
+        {"R": _selection_entry({"a.rs": 10}, max_lines=100)},
+        head_selectors={},
+        base_selectors={},
+    )
+    assert missing_sel["incomplete"] == 1
+    assert missing_sel["rules"][0]["reason"] == "missing selector definition"
+
+    # Non-ASCII path and literal brace rename via `git diff -M --numstat -z`.
+    repo = tmp_path / "repo"
+    (repo / "dir" / "{literal}").mkdir(parents=True)
+
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["git", "-C", str(repo), *args],
+            check=True,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        ).stdout.strip()
+
+    git("init", "-q")
+    git("config", "user.email", "test@example.invalid")
+    git("config", "user.name", "Test")
+    (repo / "é.rs").write_text("let x = 1;\n", encoding="utf-8")
+    (repo / "dir" / "{literal}" / "old.rs").write_text("pub fn f() {}\n", encoding="utf-8")
+    (repo / ".archkeel.json").write_text(
+        json.dumps(
+            {
+                "rules": [
+                    {
+                        "id": "R",
+                        "kind": "limit",
+                        "unit": "selection",
+                        "metric": "physical_lines",
+                        "source": {"include": ["*.rs", "dir/**"]},
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    git("add", ".")
+    git("commit", "-q", "-m", "base")
+    base_sha = git("rev-parse", "HEAD")
+
+    (repo / "é.rs").write_text("let x = 1;\nlet y = 2;\n", encoding="utf-8")
+    (repo / "dir" / "{literal}" / "old.rs").rename(repo / "dir" / "{literal}" / "new.rs")
+    (repo / ".archkeel.json").write_text(
+        json.dumps(
+            {
+                "rules": [
+                    {
+                        "id": "R",
+                        "kind": "limit",
+                        "unit": "selection",
+                        "metric": "physical_lines",
+                        "source": {"include": ["*.rs"]},
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    git("add", "-A")
+    git("commit", "-q", "-m", "head")
+    head_sha = git("rev-parse", "HEAD")
+
+    numstat = tool.read_git_numstat(repo, base_sha, head_sha)
+    assert numstat is not None
+    compared = compare_selection_sizes(
+        {"R": _selection_entry({"é.rs": 2, "dir/{literal}/new.rs": 1}, max_lines=100)},
+        {"R": _selection_entry({"é.rs": 1, "dir/{literal}/old.rs": 1}, max_lines=100)},
+        base_sha=base_sha,
+        head_sha=head_sha,
+        git_numstat=numstat,
+    )
+    row = compared["rules"][0]
+    assert row["gross_added"] == 1
+    assert row["gross_deleted"] == 0
+    assert row["pure_renames"] == 1
+
+    # CLI summary must wire selectors from `.archkeel.json` and respect MAX_LINES.
+    base_path = tmp_path / "base.json"
+    head_path = tmp_path / "head.json"
+    big_sizes = {f"R-{i}": _selection_entry({f"{i}.rs": 10}) for i in range(14)}
+    base_doc = frame(
+        status="FAIL", modules=12, violations=6, causes=20, cycle_sizes=(2, 3, 4, 5, 6)
+    )
+    base_doc["file_sizes"] = {"R": _selection_entry({"é.rs": 1}, max_lines=100), **big_sizes}
+    head_doc = frame(
+        status="FAIL", modules=12, violations=6, causes=20, cycle_sizes=(2, 3, 4, 5, 6)
+    )
+    head_doc["file_sizes"] = {
+        "SHELL-FILE-SIZE": {
+            "max_lines": 500,
+            "lines": {f"src/over{i}.py": 520 for i in range(6)}
+            | {f"src/near{i}.py": 500 for i in range(70)},
+            "unreadable": [],
+        },
+        "R": _selection_entry({"é.rs": 2}, max_lines=100),
+        **big_sizes,
+    }
+    head_doc["details"]["SHELL-FILE-SIZE"] = [
+        {"source": f"src/over{i}.py", "target": None, "evidence": []} for i in range(6)
+    ]
+    head_doc["violations"]["SHELL-FILE-SIZE"] = 6
+    base_path.write_text(json.dumps(base_doc), encoding="utf-8")
+    head_path.write_text(json.dumps(head_doc), encoding="utf-8")
+    lines = tool.summary(
+        head_path,
+        0,
+        "ok.log",
+        base_result=base_path,
+        base_sha=base_sha,
+        head_sha=head_sha,
+        repo=repo,
+    )
+    assert len(lines) <= tool.MAX_LINES, "\n".join(lines)
+    assert any("R: INCOMPATIBLE (selector changed)" in line for line in lines), "\n".join(lines)
+    assert any(line.startswith("hotspots ") for line in lines), "\n".join(lines)
+    assert any(line.startswith("cycles ") for line in lines), "\n".join(lines)
+    assert lines[-1] == "self-check gate exit 0; full output: ok.log"

@@ -62,7 +62,9 @@ def sizes(
     return lines
 
 
-def render_selection_comparison(comparison: dict[str, Any]) -> list[str]:
+def render_selection_comparison(
+    comparison: dict[str, Any], *, max_lines: int | None = None
+) -> list[str]:
     """Render the single comparison owner's selection-delta report without recomputing metrics."""
     rows: list[dict[str, Any]] = list(comparison.get("rules") or [])
     if not rows:
@@ -70,11 +72,21 @@ def render_selection_comparison(comparison: dict[str, Any]) -> list[str]:
     growth = int(comparison.get("growth_warnings") or 0)
     incomplete = int(comparison.get("incomplete") or 0)
     incompatible = int(comparison.get("incompatible") or 0)
-    lines = [
+    header = (
         f"selection sizes (base vs head): {len(rows)} rules, "
         f"{growth} growth warnings, {incomplete} incomplete, {incompatible} incompatible"
-    ]
-    for row in rows[:SELECTION_LISTED]:
+    )
+    if max_lines is not None and max_lines <= 0:
+        return []
+    if max_lines is not None and max_lines == 1:
+        return [header]
+    row_limit = SELECTION_LISTED
+    if max_lines is not None:
+        # Reserve one line for header and, when rows remain hidden, one for `and N more`.
+        available = max_lines - 1
+        row_limit = min(row_limit, available if len(rows) <= available else max(0, available - 1))
+    lines = [header]
+    for row in rows[:row_limit]:
         rule = row["rule"]
         status = row["status"]
         if status in ("incomplete", "incompatible"):
@@ -89,6 +101,6 @@ def render_selection_comparison(comparison: dict[str, Any]) -> list[str]:
             f"  {rule}: {row['base_total']} -> {row['head_total']} "
             f"(net {row['net_delta']:+d}, headroom {row['headroom']:+d}){gross}{marker}"
         )
-    if len(rows) > SELECTION_LISTED:
-        lines.append(f"  and {len(rows) - SELECTION_LISTED} more")
+    if len(rows) > row_limit:
+        lines.append(f"  and {len(rows) - row_limit} more")
     return lines

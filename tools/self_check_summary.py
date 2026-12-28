@@ -184,17 +184,43 @@ def cycles(frames: dict[str, dict[str, Any]]) -> list[str]:
 
 
 def read_git_numstat(repo: Path, base_sha: str, head_sha: str) -> str | None:
-    """Read `git diff -M --numstat` at the CLI boundary so `shell-query` stays process-free."""
+    """Read `git diff -M --numstat -z` at the CLI boundary so `shell-query` stays process-free."""
     try:
         done = subprocess.run(
-            ["git", "-C", str(repo), "diff", "-M", "--numstat", f"{base_sha}..{head_sha}"],
+            ["git", "-C", str(repo), "diff", "-M", "--numstat", "-z", f"{base_sha}..{head_sha}"],
             capture_output=True,
             text=True,
+            encoding="utf-8",
             check=False,
         )
     except OSError:
         return None
     return done.stdout if done.returncode == 0 else None
+
+
+def read_contract_selectors(repo: Path, rev: str) -> dict[str, dict[str, Any]] | None:
+    """Read `unit: selection` / `limit` definitions from `.archkeel.json` at `rev`."""
+    try:
+        done = subprocess.run(
+            ["git", "-C", str(repo), "show", f"{rev}:.archkeel.json"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+        if done.returncode != 0:
+            return None
+        contract = json.loads(done.stdout)
+    except (OSError, ValueError):
+        return None
+    rules = contract.get("rules")
+    if not isinstance(rules, list):
+        return None
+    return {
+        str(rule["id"]): rule
+        for rule in rules
+        if isinstance(rule, dict) and rule.get("kind") == "limit" and "id" in rule
+    }
 
 
 def summary(
@@ -229,6 +255,7 @@ def summary(
     lines += sizes(
         result.get("file_sizes", {}), result.get("details", {}), result.get("violations", {})
     )
+    tail = hotspots(frames) + cycles(frames) + [footer]
     if base_result is not None:
         try:
             base_doc = read(base_result)
@@ -238,21 +265,30 @@ def summary(
             base_sizes = (base_doc.get("frame") or base_doc).get("file_sizes", {})
         git_numstat = None
         git_unavailable = False
+        base_selectors: dict[str, dict[str, Any]] | None = None
+        head_selectors: dict[str, dict[str, Any]] | None = None
         if repo is not None and base_sha and head_sha:
             git_numstat = read_git_numstat(repo, base_sha, head_sha)
             git_unavailable = git_numstat is None
+            base_selectors = read_contract_selectors(repo, base_sha) or {}
+            head_selectors = read_contract_selectors(repo, head_sha) or {}
         comparison = compare_selection_sizes(
             result.get("file_sizes", {}),
             base_sizes,
             head_sha=head_sha,
             base_sha=base_sha,
+            head_selectors=head_selectors,
+            base_selectors=base_selectors,
             git_numstat=git_numstat,
             git_numstat_unavailable=git_unavailable,
         )
-        lines += render_selection_comparison(dict(comparison))
-    lines += hotspots(frames)
-    lines += cycles(frames)
-    lines.append(footer)
+        budget = max(0, MAX_LINES - len(lines) - len(tail))
+        lines += render_selection_comparison(dict(comparison), max_lines=budget)
+    if len(lines) + len(tail) > MAX_LINES:
+        keep = max(0, MAX_LINES - len(tail) - 1)
+        omitted = len(lines) - keep
+        lines = lines[:keep] + [f"  ... {omitted} lines omitted (see full output)"]
+    lines += tail
     return lines
 
 

@@ -206,6 +206,7 @@ def _selection_entry_valid(entry: object) -> bool:
     return (
         isinstance(entry.get("max_lines"), int)
         and isinstance(lines, dict)
+        and bool(lines)
         and all(isinstance(k, str) and type(v) is int for k, v in lines.items())
         and isinstance(unreadable, list)
         and not unreadable
@@ -226,45 +227,46 @@ def _selector_signature(rule_def: object) -> object | None:
 def _parse_git_numstat(
     numstat_output: str, selected: set[str]
 ) -> tuple[int, int, int, list[tuple[str, int, int]]]:
-    """Summarize gross additions/deletions and pure renames for `selected`."""
+    """Summarize gross additions/deletions and pure renames from `git diff -M --numstat -z`."""
     added_total = 0
     deleted_total = 0
     pure_renames = 0
     per_file: list[tuple[str, int, int]] = []
-    for line in numstat_output.splitlines():
-        parts = line.split("\t", 2)
-        if len(parts) != 3 or not parts[0].isdigit() or not parts[1].isdigit():
+    tokens = numstat_output.split("\0")
+    i = 0
+    while i < len(tokens):
+        entry = tokens[i]
+        i += 1
+        if not entry:
             continue
-        added, deleted, path = int(parts[0]), int(parts[1]), parts[2]
-        if not _numstat_matches(path, selected):
+        parts = entry.split("\t", 2)
+        if len(parts) != 3:
             continue
-        # Git marks a 100% unchanged rename with 0 added, 0 deleted, and `=>` in the path.
-        if added == 0 and deleted == 0 and "=>" in path:
+        raw_added, raw_deleted, raw_path = parts
+        if raw_path == "":
+            if i + 1 >= len(tokens):
+                break
+            old_path, new_path = tokens[i], tokens[i + 1]
+            i += 2
+            matched = old_path in selected or new_path in selected
+            label = f"{old_path} => {new_path}"
+            is_rename = True
+        else:
+            matched = raw_path in selected
+            label = raw_path
+            is_rename = False
+        if not matched or not raw_added.isdigit() or not raw_deleted.isdigit():
+            continue
+        added, deleted = int(raw_added), int(raw_deleted)
+        if is_rename and added == 0 and deleted == 0:
             pure_renames += 1
             continue
         added_total += added
         deleted_total += deleted
         if added > 0:
-            per_file.append((path, added, deleted))
+            per_file.append((label, added, deleted))
     per_file.sort(key=lambda item: (-item[1], item[0]))
     return added_total, deleted_total, pure_renames, per_file[:5]
-
-
-def _numstat_matches(path: str, selected: set[str]) -> bool:
-    if path in selected:
-        return True
-    if "=>" not in path:
-        return False
-    # Handle `dir/{old => new}` and `old => new` rename paths from `git diff -M --numstat`.
-    if "{" in path and "}" in path:
-        prefix, rest = path.split("{", 1)
-        inner, suffix = rest.split("}", 1)
-        old_part, new_part = (part.strip() for part in inner.split("=>", 1))
-        old_path = (prefix + old_part + suffix).replace("//", "/")
-        new_path = (prefix + new_part + suffix).replace("//", "/")
-        return old_path in selected or new_path in selected
-    old_path, new_path = (part.strip() for part in path.split("=>", 1))
-    return old_path in selected or new_path in selected
 
 
 def compare_selection_sizes(
@@ -282,7 +284,7 @@ def compare_selection_sizes(
 
     Missing bases, missing rules, unreadable files, listing errors, or unavailable Git history
     report `incomplete` rather than zero growth (Q20). Changed selectors report `incompatible`.
-    Pass raw `git diff -M --numstat` text from the caller so `shell-query` never launches a process.
+    Pass raw `git diff -M --numstat -z` text so `shell-query` never launches a process.
     """
     head_sel = {
         rule: entry
@@ -334,10 +336,16 @@ def compare_selection_sizes(
             )
             incomplete += 1
             continue
-        if head_selectors is not None and base_selectors is not None:
-            if _selector_signature(base_selectors.get(rule)) != _selector_signature(
-                head_selectors.get(rule)
-            ):
+        if head_selectors is not None or base_selectors is not None:
+            base_def = _selector_signature((base_selectors or {}).get(rule))
+            head_def = _selector_signature((head_selectors or {}).get(rule))
+            if base_def is None or head_def is None:
+                results.append(
+                    {"rule": rule, "status": "incomplete", "reason": "missing selector definition"}
+                )
+                incomplete += 1
+                continue
+            if base_def != head_def:
                 results.append(
                     {"rule": rule, "status": "incompatible", "reason": "selector changed"}
                 )
