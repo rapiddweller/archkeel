@@ -186,8 +186,8 @@ For Q20, distinguish truncated results (`delivered < total` or `truncated: true`
   Put a table in the issue with name, link, licence, age, measured result, size, risk and search texts.
   No table means no merge; "nothing found" without search texts is not evidence. If an ArchKeel rule
   excludes the best tool, ask the owner; do not build a replacement. A branch with more than 150 new
-  production lines in `src/engine/collection` needs `Scout: #<issue>` on a commit; the local pre-push
-  hook checks this. The independent reviewer reads that issue first.
+  production lines in `src/engine/collection` needs `Scout: #<issue>` on a commit; the PR gate checks the branch commits
+  even when a local hook does not run. The independent reviewer reads that issue first.
   ArchKeel owns architecture semantics; an independent tool is an oracle, never a second source of truth.
 - **Defects in libraries that we use** (Pyrefly, Ruff, rust-analyzer, java-analyzer, kotlin-analyzer,
   tree-sitter grammars and others). When you meet a defect or a limit there:
@@ -211,7 +211,7 @@ For Q20, distinguish truncated results (`delivered < total` or `truncated: true`
   language, and no own HTML parser. Use the parser and the resolver that others maintain.
   If the tool does not know something, report a gap or a known limit. Parity with a
   deleted program is no reason to keep code.
-  At the start of each task, read these four questions.
+  Start with the [four questions](.github/pull_request_template.md#language-boundary).
   For each PR that touches `src/engine/collection`, the independent reviewer answers them first,
   with one proof for each answer. Compare the existing selection report against the base.
   Investigate every growth warning, including growth below the limit, and any incomplete
@@ -219,12 +219,8 @@ For Q20, distinguish truncated results (`delivered < total` or `truncated: true`
   new review threads and replay rejected examples on the final head before ready and merge.
   A "yes" to Q1–Q3 or a "no" to Q4 stops the merge.
 
-  - Q1. Does this change reconstruct language semantics, duplicate a provider's work, or
-    collect the same observation again for another consumer with identical inputs?
-  - Q2. Is this another special case for the same problem, even within one commit?
-  - Q3. Does the change handle a case outside the PASS claim of AD-4107?
-  - Q4. Does the user gain something measurable: a correct verdict, a found definition or caller,
-    less time or memory? Pure deletion counts as "yes".
+  For production source changes record the counter-example, result and head in the template. The reviewer
+  must reproduce it independently. A completed form cannot establish who ran a test.
 - Measure first, guess never. A guess is an UNKNOWN, never a PASS. The core decides a verdict, not the agent.
 - Written dependencies, runtime choices and missing evidence are different facts. Retain all sites. Do not infer independence from a missing target.
   Replace a proven input with an opaque one: the result must not get stronger.
