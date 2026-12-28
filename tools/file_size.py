@@ -24,7 +24,11 @@ def sizes(
 ) -> list[str]:
     """Show the counts from the self-contracts, which use the same limit."""
     # Older frames omit the unit and contain only file limits.
-    inventory = {rule: row for rule, row in inventory.items() if row.get("unit", "file") == "file"}
+    inventory = {
+        rule: row
+        for rule, row in inventory.items()
+        if isinstance(row, dict) and row.get("unit", "file") == "file"
+    }
     limits = {row["max_lines"] for row in inventory.values()}
     if len(limits) != 1:
         return ["size (measured): unavailable", "  next: read the file size rules in the frame."]

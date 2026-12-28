@@ -479,6 +479,33 @@ def test_selection_comparison_handles_quoted_paths_braces_empty_inventory_and_cl
     assert empty["incomplete"] == 1
     assert empty["rules"][0]["status"] == "incomplete"
 
+    # Negative line counts and malformed selector sources must report incomplete (Q20).
+    valid_sel = {"R": _selection_rule("R", ["*.rs"])}
+    negative = compare_selection_sizes(
+        {"R": _selection_entry({"a.rs": -10}, max_lines=100)},
+        {"R": _selection_entry({"a.rs": 10}, max_lines=100)},
+        head_selectors=valid_sel,
+        base_selectors=valid_sel,
+    )
+    assert negative["incomplete"] == 1
+    malformed_sel = {
+        "R": {
+            "id": "R",
+            "kind": "limit",
+            "unit": "selection",
+            "metric": "physical_lines",
+            "source": 17,
+        }
+    }
+    malformed = compare_selection_sizes(
+        {"R": _selection_entry({"a.rs": 10}, max_lines=100)},
+        {"R": _selection_entry({"a.rs": 10}, max_lines=100)},
+        head_selectors=malformed_sel,
+        base_selectors=malformed_sel,
+    )
+    assert malformed["incomplete"] == 1
+    assert malformed["rules"][0]["reason"] == "missing selector definition"
+
     # Missing selector definitions must not compare equal.
     missing_sel = compare_selection_sizes(
         {"R": _selection_entry({"a.rs": 10}, max_lines=100)},

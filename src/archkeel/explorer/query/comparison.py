@@ -201,13 +201,15 @@ class SelectionComparison(TypedDict):
 def _selection_entry_valid(entry: object) -> bool:
     if not isinstance(entry, dict):
         return False
+    max_lines = entry.get("max_lines")
     lines = entry.get("lines")
     unreadable = entry.get("unreadable")
     return (
-        isinstance(entry.get("max_lines"), int)
+        type(max_lines) is int
+        and max_lines >= 0
         and isinstance(lines, dict)
         and bool(lines)
-        and all(isinstance(k, str) and type(v) is int for k, v in lines.items())
+        and all(isinstance(k, str) and type(v) is int and v >= 0 for k, v in lines.items())
         and isinstance(unreadable, list)
         and not unreadable
         and not entry.get("listing_error")
@@ -217,11 +219,20 @@ def _selection_entry_valid(entry: object) -> bool:
 def _selector_signature(rule_def: object) -> object | None:
     if not isinstance(rule_def, dict):
         return None
-    return (
-        rule_def.get("unit"),
-        rule_def.get("metric"),
-        rule_def.get("source"),
-    )
+    unit = rule_def.get("unit")
+    metric = rule_def.get("metric")
+    source = rule_def.get("source")
+    if (
+        unit != "selection"
+        or not isinstance(metric, str)
+        or not metric
+        or not isinstance(source, dict)
+    ):
+        return None
+    include = source.get("include")
+    if not isinstance(include, list) or not include or not all(isinstance(x, str) for x in include):
+        return None
+    return (unit, metric, source)
 
 
 def _parse_git_numstat(
