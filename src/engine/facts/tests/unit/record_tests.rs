@@ -7,7 +7,7 @@
 use crate::data::ImportData;
 use crate::ids::{EvidenceId, FactId, ModuleName, PackageName};
 use crate::nullable::Nullable;
-use crate::vocab::{Area, EvidenceClass};
+use crate::vocab::{Area, EvidenceClass, RouteWithheld};
 use crate::{ImportFact, Record, Section};
 use serde_json::Value;
 
@@ -47,6 +47,22 @@ fn import() -> Record<ImportFact> {
             module_level_import: true,
             ..ImportData::statement()
         }),
+    }
+}
+
+#[test]
+fn only_a_linked_collector_can_withhold_a_route() {
+    let mut live = import();
+    for cause in [
+        RouteWithheld::UnreadableExportList,
+        RouteWithheld::ModuleBindingsAccess,
+        RouteWithheld::TypeOnlyReexport,
+    ] {
+        live.data.data_mut().route_withheld = Some(cause);
+        assert_eq!(serde_json::to_string(&live).unwrap(), WIRE);
+        let mut replay: Value = serde_json::from_str(WIRE).unwrap();
+        replay["data"]["route_withheld"] = cause.as_str().into();
+        assert!(serde_json::from_value::<Record<ImportFact>>(replay).is_err());
     }
 }
 

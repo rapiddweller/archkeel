@@ -9,7 +9,7 @@ closed vocabulary `RouteWithheld`:
 | Word | The use |
 |---|---|
 | `escaped_write` | writes or deletes an attribute of the module |
-| `escaped_namespace` | reads the namespace of the module (`__dict__`, `__all__`, ...) |
+| `module_bindings_access` | accesses module bindings (`__dict__`), the export list (`__all__`) or a way to change them |
 | `escaped_child_module` | hands a child module of it on |
 | `escaped_value` | hands the module object on as a value |
 | `escaped_name` | hands on a name imported from the module that the survey cannot prove to be no module |

@@ -34,7 +34,7 @@ pub(super) fn known_port_name(import: &Import) -> bool {
                 && (import.route_complete()
                     || matches!(
                         import.route_withheld().0,
-                        Some((RouteWithheld::TypeCheckingReexport, _))
+                        Some((RouteWithheld::TypeOnlyReexport, _))
                     )))
 }
 

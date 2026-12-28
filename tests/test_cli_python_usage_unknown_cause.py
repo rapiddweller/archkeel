@@ -29,7 +29,7 @@ def plant(name: str, consumer: str, files: dict[str, str]) -> Plant:
 # The cause word and the place that it names, as the first import of the hold reads them.
 EXPECTED = {
     "escaped_value": "app.lib <- src/app/consumer.py:4",
-    "unread_all": "app.lib.impl",
+    "unreadable_export_list": "app.lib.impl",
 }
 PLANTS = {
     # A use inside the scan hands the package object on: a write below it is not excluded.
@@ -41,7 +41,7 @@ PLANTS = {
         {**FILES, "src/app/sink.py": SINK},
     ),
     # `__all__` is not one literal list: the names of the module are not read.
-    "unread_all": plant(
+    "unreadable_export_list": plant(
         "__all__ not literal",
         "from app.lib.impl import f\nf()\n",
         {**FILES, IMPL: DEFINES + "__all__ = [name for name in ('f', 'g')]\n"},

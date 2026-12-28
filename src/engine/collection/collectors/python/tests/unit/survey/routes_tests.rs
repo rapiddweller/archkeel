@@ -231,7 +231,10 @@ fn an_unread_all_is_the_stated_cause() {
     let found = with_init("from app.pkg.impl import f\n__all__ = ['f'] + other\n");
     assert_eq!(
         found,
-        Some((RouteWithheld::UnreadAll, Some("app.pkg".to_owned())))
+        Some((
+            RouteWithheld::UnreadableExportList,
+            Some("app.pkg".to_owned())
+        ))
     );
 }
 
@@ -276,7 +279,7 @@ fn a_guarded_reexport_is_the_stated_cause() {
         "app.user",
         "f",
     );
-    assert_eq!(found, Some((RouteWithheld::TypeCheckingReexport, None)));
+    assert_eq!(found, Some((RouteWithheld::TypeOnlyReexport, None)));
 }
 
 #[test]
@@ -377,7 +380,7 @@ fn a_child_module_handed_on_is_named_with_its_use() {
 fn a_namespace_import_names_its_target_and_its_file() {
     escaping_use(
         "from app.pkg import __dict__ as names\n",
-        RouteWithheld::EscapedNamespace.as_str(),
+        RouteWithheld::ModuleBindingsAccess.as_str(),
         1,
     );
 }

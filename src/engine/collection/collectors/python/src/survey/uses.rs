@@ -231,7 +231,7 @@ fn read(
                     operation: None,
                     own_state_reason: None,
                 },
-                RouteWithheld::EscapedNamespace,
+                RouteWithheld::ModuleBindingsAccess,
                 scan.below(target),
             );
         }
