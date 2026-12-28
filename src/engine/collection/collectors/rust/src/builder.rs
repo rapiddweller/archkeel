@@ -269,9 +269,8 @@ impl Builder {
     ) {
         let evidence_id = cited.id.as_str().to_owned();
         self.evidence.insert(evidence_id.clone(), cited);
-        let mut file = FileFact::of((rel, module), blank, evidence_id, publication);
+        let mut file = FileFact::of((rel, module), blank, is_test, evidence_id, publication);
         file.package = PackageName::new(package);
-        file.is_test = is_test;
         self.files.push(file);
     }
 }

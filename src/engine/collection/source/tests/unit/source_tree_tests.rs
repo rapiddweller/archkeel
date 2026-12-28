@@ -21,6 +21,7 @@ fn physical_lines_use_the_captured_utf8_input_only() {
         FileFact::of(
             (path, path),
             false,
+            None,
             "evidence".to_owned(),
             archkeel_facts::envelope::Publication::ImportsOnly,
         )

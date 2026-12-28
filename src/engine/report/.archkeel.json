@@ -487,6 +487,7 @@
         "Part"
       ],
       "uses": [
+        {"type": "FileFact", "members": ["is_test"]},
         {"type": "Library", "members": ["ecosystem"]},
         {"type": "Kind", "members": ["as_str"]},
         {

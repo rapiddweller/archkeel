@@ -239,7 +239,13 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         if !written.contains(&module.name) {
             scripts.bind(module, &stable);
         }
-        files.push(stable::file_fact(module, names, stable, &mut evidence));
+        files.push(stable::file_fact(
+            module,
+            names,
+            stable,
+            scope.tests.contains(&module.rel),
+            &mut evidence,
+        ));
     }
     source_tree.measure_files(&mut files);
     let mut unknowns = parsed.gaps;

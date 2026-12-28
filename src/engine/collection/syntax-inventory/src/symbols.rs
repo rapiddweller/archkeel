@@ -156,14 +156,13 @@ impl Inventory {
             &mut self.evidence,
             Evidence::at(path, start, start, 0, first),
         );
-        let mut file = FileFact::of(
+        self.files.push(FileFact::of(
             (path, module),
             text.trim().is_empty(),
+            Some(test),
             file_id.as_str().to_owned(),
             archkeel_facts::envelope::Publication::ImportsOnly,
-        );
-        file.is_test = Some(test);
-        self.files.push(file);
+        ));
     }
 
     /// Publish each written call, with a link if a resolver names a declaration of this part.

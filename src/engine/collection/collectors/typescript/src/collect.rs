@@ -89,12 +89,12 @@ impl Inventory {
                     .is_some_and(|p| test_sources::is_test_source(&p));
             if test && request.excludes_test_sources() {
                 self.excluded.insert(path);
-            } else {
-                if test {
-                    self.tests.insert(path.clone());
-                }
-                self.code.insert(path);
+                return;
             }
+            if test {
+                self.tests.insert(path.clone());
+            }
+            self.code.insert(path);
         }
     }
 
@@ -286,14 +286,13 @@ pub(crate) fn gather(
         let first = lines.first().map_or("", |s| s.trim_end());
         let line = i64::from(!first.is_empty());
         let row = Evidence::at(path, line, line, 0, first);
-        let mut fact = FileFact::of(
+        files.push(FileFact::of(
             (path, &module),
             lines.iter().all(|l| l.trim().is_empty()),
+            listed.then(|| paths.tests.contains(path)),
             row.id.as_str().to_owned(),
             archkeel_facts::envelope::Publication::ImportsOnly,
-        );
-        fact.is_test = listed.then(|| paths.tests.contains(path));
-        files.push(fact);
+        ));
         plan.evidence.push(row);
         for import in file.imports {
             import.record(namespace, path, &module, &mut plan, &mut targets)?;

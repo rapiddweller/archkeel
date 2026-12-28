@@ -70,6 +70,7 @@ fn build(discovery: &Discovery) -> Built {
             FileFact::of(
                 (&source.rel_path, &source.module),
                 is_blank(&source.content),
+                None,
                 id,
                 archkeel_facts::envelope::Publication::ImportsOnly,
             )
