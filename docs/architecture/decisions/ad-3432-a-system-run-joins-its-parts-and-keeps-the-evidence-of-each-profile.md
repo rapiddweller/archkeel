@@ -32,7 +32,7 @@ is built from the verdicts of each part, or of each profile group, is excluded (
      measured), and the profile limits when every part states the same.
    - Lost, with the hold "authority exists only per part, not joined": the written doors, the declared trojan horse
      reach, and the profile limits that differ. A rule that reads a lost authority is UNKNOWN and names the cause.
-   - Absent: `scope_premise` and `rust_indirect_calls`.
+   - Absent: `scope_premise` and `indirect_calls`.
 5. **Several profiles (this supersedes the refusal).** The join groups the parts by profile and joins each group
    as in 3. The result keeps one graph for each profile and a union that holds the topology only. Every module has the
    profile of its part (`Graph::profile_of`).
