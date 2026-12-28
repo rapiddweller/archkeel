@@ -292,6 +292,16 @@ def _selection_entry(
     return entry
 
 
+def _selection_rule(rule_id: str, include: list[str]) -> dict[str, Any]:
+    return {
+        "id": rule_id,
+        "kind": "limit",
+        "unit": "selection",
+        "metric": "physical_lines",
+        "source": {"include": include},
+    }
+
+
 def test_selection_comparison_reports_growth_warning_and_incomplete_states(tmp_path: Path) -> None:
     base_frame = frame(status="PASS")
     base_frame["file_sizes"] = {
@@ -311,12 +321,35 @@ def test_selection_comparison_reports_growth_warning_and_incomplete_states(tmp_p
         ),
         "NATIVE-CORE-SIZE": _selection_entry({"src/engine/core/src/c.rs": 100}, max_lines=1200),
     }
+    # CLI without repo/SHAs must report incomplete selector evidence (finding 5071407745).
     base_path = tmp_path / "base.json"
     head_path = tmp_path / "head.json"
     base_path.write_text(json.dumps(base_frame), encoding="utf-8")
     head_path.write_text(json.dumps(head_frame), encoding="utf-8")
-    lines = tool.summary(head_path, 0, "ok.log", base_result=base_path)
-    text = "\n".join(lines)
+    cli_lines = tool.summary(head_path, 0, "ok.log", base_result=base_path)
+    cli_text = "\n".join(cli_lines)
+    assert "0 growth warnings, 3 incomplete, 1 incompatible" in cli_text
+    assert "NATIVE-EVAL-SIZE: INCOMPLETE (missing selector evidence)" in cli_text
+    assert "NATIVE-MODEL-SIZE: INCOMPLETE (unreadable or listing error)" in cli_text
+    assert "NATIVE-STORE-SIZE: INCOMPATIBLE (unit changed)" in cli_text
+    assert "NATIVE-CORE-SIZE: INCOMPLETE (missing selector evidence)" in cli_text
+
+    # With matching selector evidence, growth/incomplete/incompatible classify cleanly.
+    from archkeel.explorer.query.comparison import compare_selection_sizes
+
+    selectors = {
+        "NATIVE-EVAL-SIZE": _selection_rule("NATIVE-EVAL-SIZE", ["src/engine/eval/**/*.rs"]),
+        "NATIVE-MODEL-SIZE": _selection_rule("NATIVE-MODEL-SIZE", ["src/engine/model/**/*.rs"]),
+        "NATIVE-STORE-SIZE": _selection_rule("NATIVE-STORE-SIZE", ["src/engine/store/**/*.rs"]),
+        "NATIVE-CORE-SIZE": _selection_rule("NATIVE-CORE-SIZE", ["src/engine/core/**/*.rs"]),
+    }
+    compared = compare_selection_sizes(
+        head_frame["file_sizes"],
+        base_frame["file_sizes"],
+        head_selectors=selectors,
+        base_selectors=selectors,
+    )
+    text = "\n".join(tool.render_selection_comparison(dict(compared)))
     assert "1 growth warnings, 1 incomplete, 2 incompatible" in text
     assert "NATIVE-EVAL-SIZE: 100 -> 131 (net +31, headroom +869) GROWTH WARNING" in text
     assert "NATIVE-MODEL-SIZE: INCOMPLETE (unreadable or listing error)" in text
@@ -385,11 +418,14 @@ def test_selection_comparison_reports_missing_base_and_gross_vs_pure_renames(
 
     numstat = tool.read_git_numstat(repo, base_sha, head_sha)
     assert numstat is not None
+    rule_def = _selection_rule("R", ["*.rs"])
     compared = compare_selection_sizes(
         {"R": _selection_entry({"keep.rs": 2, "new_name.rs": 1}, max_lines=100)},
         {"R": _selection_entry({"keep.rs": 10, "old_name.rs": 1}, max_lines=100)},
         base_sha=base_sha,
         head_sha=head_sha,
+        head_selectors={"R": rule_def},
+        base_selectors={"R": rule_def},
         git_numstat=numstat,
     )
     row = compared["rules"][0]
@@ -407,6 +443,8 @@ def test_selection_comparison_reports_missing_base_and_gross_vs_pure_renames(
         {"R": _selection_entry({"keep.rs": 10}, max_lines=100)},
         base_sha=base_sha,
         head_sha=head_sha,
+        head_selectors={"R": rule_def},
+        base_selectors={"R": rule_def},
         git_numstat_unavailable=True,
     )
     assert unavailable["incomplete"] == 1
@@ -419,6 +457,19 @@ def test_selection_comparison_handles_quoted_paths_braces_empty_inventory_and_cl
     import subprocess
 
     from archkeel.explorer.query.comparison import compare_selection_sizes
+
+    # Declared selection rules missing from both frames stay visible as incomplete (5071407751).
+    absent_both = compare_selection_sizes(
+        {},
+        {},
+        head_selectors={"R": _selection_rule("R", ["*.rs"])},
+        base_selectors={"R": _selection_rule("R", ["*.rs"])},
+    )
+    assert absent_both["incomplete"] == 1
+    assert absent_both["rules"][0]["reason"] == "rule absent in both frames"
+    assert "R: INCOMPLETE (rule absent in both frames)" in "\n".join(
+        tool.render_selection_comparison(dict(absent_both))
+    )
 
     # Empty inventory must report incomplete, never a zero-line ok measurement (Q20).
     empty = compare_selection_sizes(
@@ -505,6 +556,8 @@ def test_selection_comparison_handles_quoted_paths_braces_empty_inventory_and_cl
         {"R": _selection_entry({"é.rs": 1, "dir/{literal}/old.rs": 1}, max_lines=100)},
         base_sha=base_sha,
         head_sha=head_sha,
+        head_selectors={"R": _selection_rule("R", ["*.rs", "dir/**"])},
+        base_selectors={"R": _selection_rule("R", ["*.rs", "dir/**"])},
         git_numstat=numstat,
     )
     row = compared["rules"][0]

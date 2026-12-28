@@ -296,7 +296,14 @@ def compare_selection_sizes(
         for rule, entry in (base_file_sizes or {}).items()
         if isinstance(entry, dict) and entry.get("unit") == "selection"
     }
-    all_rules = sorted(head_sel.keys() | base_sel.keys())
+    declared_selection_rules = {
+        rule
+        for mapping in (head_selectors, base_selectors)
+        if mapping is not None
+        for rule, rule_def in mapping.items()
+        if isinstance(rule_def, dict) and rule_def.get("unit") == "selection"
+    }
+    all_rules = sorted(head_sel.keys() | base_sel.keys() | declared_selection_rules)
     results: list[SelectionDelta] = []
     growth_warnings = 0
     incomplete = 0
@@ -318,6 +325,16 @@ def compare_selection_sizes(
             results.append({"rule": rule, "status": "incompatible", "reason": "unit changed"})
             incompatible += 1
             continue
+        if base_entry is None and head_entry is None:
+            results.append(
+                {
+                    "rule": rule,
+                    "status": "incomplete",
+                    "reason": "rule absent in both frames",
+                }
+            )
+            incomplete += 1
+            continue
         if base_entry is None or head_entry is None:
             results.append(
                 {
@@ -336,21 +353,24 @@ def compare_selection_sizes(
             )
             incomplete += 1
             continue
-        if head_selectors is not None or base_selectors is not None:
-            base_def = _selector_signature((base_selectors or {}).get(rule))
-            head_def = _selector_signature((head_selectors or {}).get(rule))
-            if base_def is None or head_def is None:
-                results.append(
-                    {"rule": rule, "status": "incomplete", "reason": "missing selector definition"}
-                )
-                incomplete += 1
-                continue
-            if base_def != head_def:
-                results.append(
-                    {"rule": rule, "status": "incompatible", "reason": "selector changed"}
-                )
-                incompatible += 1
-                continue
+        if head_selectors is None or base_selectors is None:
+            results.append(
+                {"rule": rule, "status": "incomplete", "reason": "missing selector evidence"}
+            )
+            incomplete += 1
+            continue
+        base_def = _selector_signature(base_selectors.get(rule))
+        head_def = _selector_signature(head_selectors.get(rule))
+        if base_def is None or head_def is None:
+            results.append(
+                {"rule": rule, "status": "incomplete", "reason": "missing selector definition"}
+            )
+            incomplete += 1
+            continue
+        if base_def != head_def:
+            results.append({"rule": rule, "status": "incompatible", "reason": "selector changed"})
+            incompatible += 1
+            continue
         if base_entry["max_lines"] != head_entry["max_lines"]:
             results.append({"rule": rule, "status": "incompatible", "reason": "max_lines changed"})
             incompatible += 1
