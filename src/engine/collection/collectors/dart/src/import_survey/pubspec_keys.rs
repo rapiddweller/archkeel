@@ -35,13 +35,12 @@ pub(super) fn declared(document: &Yaml<'_>) -> Option<std::collections::BTreeMap
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(super) struct PubspecWords {
     pub(super) workspace: bool,
-    pub(super) resolution: bool,
     pub(super) path: bool,
     pub(super) escape: bool,
 }
 
 /// Parse one bounded YAML document. Other documents retain a conservative gap.
-pub(super) fn yaml(text: &str) -> Option<Yaml<'_>> {
+pub(super) fn yaml(text: &str) -> Option<Yaml<'static>> {
     if !text.contains('\\')
         && str::len(text) <= 65_536
         && text
@@ -58,16 +57,16 @@ pub(super) fn yaml(text: &str) -> Option<Yaml<'_>> {
     None
 }
 
-pub(super) fn keys(text: &str) -> PubspecWords {
+/// Keep the keys for gap reporting even when the document cannot prove package origins.
+pub(super) fn keys(text: &str) -> (PubspecWords, Option<Yaml<'static>>) {
     if let Some(document) = yaml(text) {
         let mut found = PubspecWords::default();
         if yaml_keys(&document, &mut found, 0) {
-            return found;
+            let usable = !text.contains(['&', '*', '!']);
+            return (found, usable.then_some(document));
         }
     }
-    let mut found = words(text);
-    found.escape = true;
-    found
+    (words(text), None)
 }
 
 pub(super) fn yaml_keys(node: &Yaml<'_>, found: &mut PubspecWords, depth: usize) -> bool {
@@ -94,11 +93,7 @@ pub(super) fn yaml_keys(node: &Yaml<'_>, found: &mut PubspecWords, depth: usize)
             }
             match key {
                 "path" => found.path = true,
-                "workspace" => found.workspace = true,
-                "resolution" => {
-                    found.workspace = true;
-                    found.resolution = true;
-                }
+                "workspace" | "resolution" => found.workspace = true,
                 "<<" => return false,
                 _ => {}
             }
@@ -110,9 +105,9 @@ pub(super) fn yaml_keys(node: &Yaml<'_>, found: &mut PubspecWords, depth: usize)
     }
 }
 
-pub(super) fn words(text: &str) -> PubspecWords {
+fn words(text: &str) -> PubspecWords {
     let mut found = PubspecWords {
-        escape: text.contains('\\'),
+        escape: true,
         ..PubspecWords::default()
     };
     for line in text.split(['\n', '\r']) {
@@ -122,11 +117,7 @@ pub(super) fn words(text: &str) -> PubspecWords {
         for word in line.split(|c: char| !c.is_ascii_alphanumeric()) {
             match word {
                 "path" => found.path = true,
-                "workspace" => found.workspace = true,
-                "resolution" => {
-                    found.workspace = true;
-                    found.resolution = true;
-                }
+                "workspace" | "resolution" => found.workspace = true,
                 _ => {}
             }
         }
