@@ -8,13 +8,52 @@
 use serde_json::Value;
 
 use super::{
-    source_digest, Capabilities, ConstructCapability, ConstructSupport, Coverage, Dirty, Evidence,
-    FileFact, Input, SectionName, Source, Target,
+    source_digest, Adapter, Capabilities, ConstructCapability, ConstructSupport, Coverage, Dirty,
+    Evidence, FileFact, Input, Profile, Provenance, RequirementState, Runtime, SectionName, Source,
+    Target,
 };
 use crate::identity::{evidence_id, package_of, stable_id, Part};
 use crate::ids::{EvidenceId, FactId, ModuleName, PackageName};
 use crate::record::Record;
 use crate::sections::GapFact;
+
+impl Provenance {
+    /// Record the Cargo version only when the scan observed one.
+    #[must_use]
+    pub fn with_cargo_metadata(mut self, metadata: &crate::cargo::CargoMetadataState) -> Self {
+        if let crate::cargo::CargoMetadataState::Available(snapshot) = metadata {
+            if let Some(version) = &snapshot.cargo_version {
+                self.runtime.target_description = Some(version.clone());
+            }
+        }
+        self
+    }
+
+    /// The provenance of a native collector that is written in Rust. The build script gives the
+    /// version, the digest and the compiler; `rust_version` is the minimum of the crate.
+    pub fn native(
+        profile: Profile,
+        (adapter_version, code_digest): (&str, &str),
+        (runtime_version, rust_version): (&str, &str),
+    ) -> Self {
+        Self {
+            profile,
+            adapter: Adapter {
+                code_digest: code_digest.to_owned(),
+                name: profile.as_str().to_owned(),
+                version: adapter_version.to_owned(),
+            },
+            runtime: Runtime {
+                name: "rust".to_owned(),
+                required: Some(format!(">={rust_version}")),
+                requirement_state: RequirementState::Declared,
+                version: runtime_version.to_owned(),
+                target_source: None,
+                target_description: None,
+            },
+        }
+    }
+}
 
 impl Target {
     /// The target of an import of a module that the scan holds, run from its own file.
