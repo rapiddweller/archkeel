@@ -31,7 +31,9 @@ impl Symbols<'_> {
             .map(|site| &site.data)
             .filter(|data| data.use_ == Use::Write);
         let written: HashSet<_> = writes.clone().flat_map(|data| &data.targets).collect();
-        let open: HashSet<_> = writes.filter_map(|data| data.open_member.as_ref()).collect();
+        let open: HashSet<_> = writes
+            .filter_map(|data| data.open_member.as_ref())
+            .collect();
         let methods = self
             .records
             .iter_mut()
