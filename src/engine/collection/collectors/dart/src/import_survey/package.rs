@@ -13,7 +13,7 @@ use archkeel_source::SourceTree;
 use super::index::Index;
 use super::names::{GapName, Gaps, Place};
 use super::package_map::PackageMap;
-use super::pubspec_keys::{declared, keys, yaml, PubspecWords};
+use super::pubspec_keys::{declared, keys, PubspecWords};
 use super::workspace;
 use crate::discover::{pubspec_path, Discovery, PACKAGE_FILES};
 
@@ -94,8 +94,7 @@ fn pubspec_gaps(
     let Ok(text) = std::str::from_utf8(raw) else {
         return PackageMap::default();
     };
-    let found = keys(text);
-    let document = yaml(text).filter(|_| !found.escape && !text.contains(['&', '*', '!']));
+    let (found, document) = keys(text);
     let declared = document.as_ref().and_then(declared);
     let (Some(document), Some(declared)) = (document, declared) else {
         word_gaps(&found, gaps);
@@ -122,7 +121,7 @@ fn pubspec_gaps(
     }
     if document.as_mapping_get("workspace").is_some() {
         let name = &discovery.package_name;
-        match workspace::workspace(text, source_tree, name, roots, index, inputs) {
+        match workspace::workspace(&document, source_tree, name, roots, index, inputs) {
             Some(members) => map.members = members,
             None => gaps.named(GapName::Workspace, Place::File(&own), message),
         }
