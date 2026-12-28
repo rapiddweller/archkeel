@@ -126,7 +126,7 @@ def test_written_calls_link_to_their_target_and_change_no_verdict(
             (caller,) = [item for item in items if item["role"] == "caller"]
             (step,) = caller["calls"]
             assert step["binding"]["kind"] == "analyzer", step
-            assert step["binding"]["producer"].startswith("java-analyzer 1e6a7de7aa08 with"), step
+            assert step["binding"]["producer"].startswith("java-analyzer 34a3df3bdcff with"), step
 
 
 @pytest.mark.parametrize("image", ["damaged", "newer"])

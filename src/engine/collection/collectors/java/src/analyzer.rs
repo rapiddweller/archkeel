@@ -27,7 +27,7 @@ use syntax::{ast, AstNode, SyntaxKind, SyntaxNode};
 use crate::jdk::Jdk;
 
 /// The analyzer and the start of its exact revision in `Cargo.toml`: a test keeps both equal.
-const PRODUCER: &str = "java-analyzer 1e6a7de7aa08";
+const PRODUCER: &str = "java-analyzer 34a3df3bdcff";
 
 /// The stack of each worker thread: the library descends into nested expressions.
 const STACK_BYTES: usize = 64 << 20;
@@ -143,8 +143,6 @@ pub fn navigation_worker(input: &[u8]) -> Vec<u8> {
 }
 
 fn analyze(plan: Plan) -> Result<Worked, String> {
-    // The exception for RUSTSEC-2026-0308 in `deny.toml` depends on this order: one database for each
-    // run of the worker process, all inputs before the first query, and no input change after it.
     let mut db = RootDatabase::new();
     let workspace = base_db::workspace(&db);
     let classes = plan.jdk.as_ref().and_then(|jdk| class_path(&jdk.image));
