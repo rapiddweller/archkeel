@@ -128,7 +128,11 @@ pub struct Facts {
     #[serde(skip)]
     pub limitations: Option<Vec<Limitation>>,
     /// The producer's scope statement. A saved statement is not live authority.
-    #[serde(default, skip_serializing, deserialize_with = "crate::nullable::present")]
+    #[serde(
+        default,
+        skip_serializing,
+        deserialize_with = "crate::nullable::present"
+    )]
     pub scope_premise: Option<String>,
     /// Paths intentionally excluded from the linked collector's source scope.
     #[serde(skip)]
@@ -143,7 +147,11 @@ pub struct Facts {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub page_loads: Option<Vec<PageLoad>>,
     /// Compiler-resolved written sites. A saved inventory is an untrusted observation.
-    #[serde(default, skip_serializing, deserialize_with = "crate::nullable::present")]
+    #[serde(
+        default,
+        skip_serializing,
+        deserialize_with = "crate::nullable::present"
+    )]
     pub written_sites: Option<WrittenSites>,
     /// Compiler-observed indirect calls. An archive carries a claim about these calls.
     #[serde(default, skip_serializing_if = "Option::is_none")]
