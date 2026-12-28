@@ -64,7 +64,8 @@
       "decided_by": "agent",
       "through": [],
       "uses": [
-        {"type": "SourceTree", "members": ["open_root", "read", "input_digest", "measure_files"]}
+        {"type": "SourceTree", "members": ["open_root", "scoped", "read", "input_digest", "measure_files"]},
+        {"type": "ReadScope", "members": ["Inventory"]}
       ]
     },
     {

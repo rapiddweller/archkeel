@@ -568,3 +568,149 @@ def test_an_import_through_a_document_link_to_an_ignored_directory_is_unknown(
     git(root, "commit", "-qm", "link")
     status, gaps = status_and_gaps(release_core, root, tmp_path / "cache")
     assert status == "UNKNOWN", gaps
+
+
+TS_BASE = {
+    "archkeel.toml": '[scan]\nlanguage="typescript"\nroots=["src"]\nnamespace="shop"\n',
+    "tsconfig.json": json.dumps(
+        {
+            "compilerOptions": {"target": "ES2022", "module": "ESNext", "moduleResolution": "bundler"},
+            "include": ["src/**/*.ts"],
+        }
+    ),
+    "package.json": json.dumps({"name": "shop", "type": "module"}),
+    "src/domain/order.ts": "export const order = 1;\n",
+    "src/http/send.ts": "export function send() { return 1; }\n",
+    "README.md": "fixture\n",
+}
+TS_CLEAN = "export const value = 1;\n"
+TS_BAD = "import { send } from '../http/send';\nexport const value = send();\n"
+
+
+def seed_ts(root: Path, ignore: str, files: dict[str, str]) -> None:
+    rules = [
+        {
+            "id": RULE,
+            "kind": "forbidden_dependency",
+            "source": "shop.src.domain",
+            "target": "shop.src.http",
+            "include_type_checking": True,
+            "rationale": "The domain must not depend on HTTP.",
+            "provenance": ["README.md"],
+            "decided_by": "architect",
+        },
+        {
+            "id": LIMIT,
+            "kind": "limit",
+            "metric": "physical_lines",
+            "unit": "file",
+            "max": 4,
+            "source": {"include": ["src/**/*.ts"]},
+            "rationale": "Keep files small.",
+            "provenance": ["README.md"],
+            "decided_by": "architect",
+        },
+    ]
+    for name, text in {**TS_BASE, **files}.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    (root / ".archkeel.json").write_text(json.dumps({**node("shop"), "rules": rules}))
+    for source, name in (("src/domain", "domain"), ("src/http", "http")):
+        (root / source / ".archkeel.json").write_text(json.dumps(node(name)))
+    (root / ".gitignore").write_text(f"{ignore}\n")
+    git(root, "init", "-q")
+    git(root, "add", ".")
+    git(root, "commit", "-qm", "seed")
+
+
+@pytest.mark.parametrize(
+    ("ignored", "initial", "updated"),
+    [
+        ("src/domain/gen.ts", TS_CLEAN, TS_BAD),
+        ("src/domain/gen.ts", None, TS_BAD),
+        ("src/domain/gen.d.ts", "export declare const x: number;\n", "export type T = import('../http/send').NonExistent;\n"),
+        ("src/domain/package.json", None, '{"name": "sub", "imports": {"#send": "../http/send.ts"}}\n'),
+    ],
+)
+def test_a_change_or_appearance_of_an_ignored_typescript_input_keeps_stored_equal_to_fresh(
+    release_core: Path, tmp_path: Path, ignored: str, initial: str | None, updated: str
+) -> None:
+    root, warm, cold = (tmp_path / name for name in ("repo", "warm", "cold"))
+    root.mkdir()
+    seed_ts(root, ignored, {ignored: initial} if initial is not None else {})
+    before = scan(release_core, root, warm)
+    target = root / ignored
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(updated)
+    after, fresh = scan(release_core, root, warm), scan(release_core, root, cold)
+    assert after.verdicts == fresh.verdicts
+    assert after.gaps == fresh.gaps
+    assert verdict(before, RULE) == "PASS"
+    assert verdict(fresh, RULE) == "PASS", "an ignored project file is not scanned"
+
+
+def test_a_tracked_typescript_violation_is_still_fail(
+    release_core: Path, tmp_path: Path
+) -> None:
+    root = tmp_path / "repo"
+    root.mkdir()
+    seed_ts(root, "", {"src/domain/gen.ts": TS_BAD})
+    found = scan(release_core, root, tmp_path / "cache")
+    assert verdict(found, RULE) == "FAIL"
+
+
+def seed_jvm(root: Path, lang: str, ext: str, ignore: str, files: dict[str, str]) -> None:
+    base = {
+        "archkeel.toml": f'[scan]\nlanguage="{lang}"\nroots=["src/main/{lang}"]\nnamespace="shop"\n',
+        "pom.xml": "<project><groupId>shop</groupId><artifactId>app</artifactId><version>1</version></project>\n",
+        f"src/main/{lang}/domain/Order.{ext}": (
+            "package shop.domain;\nclass Order {}\n" if lang == "java" else "package shop.domain\nclass Order\n"
+        ),
+        "README.md": "fixture\n",
+    }
+    rules = [
+        {
+            "id": LIMIT,
+            "kind": "limit",
+            "metric": "physical_lines",
+            "unit": "file",
+            "max": 4,
+            "source": {"include": [f"src/main/{lang}/**/*.{ext}"]},
+            "rationale": "Keep files small.",
+            "provenance": ["README.md"],
+            "decided_by": "architect",
+        }
+    ]
+    for name, text in {**base, **files}.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    (root / ".archkeel.json").write_text(json.dumps({**node("shop"), "rules": rules}))
+    (root / ".gitignore").write_text(f"{ignore}\n")
+    git(root, "init", "-q")
+    git(root, "add", ".")
+    git(root, "commit", "-qm", "seed")
+
+
+@pytest.mark.parametrize(("lang", "ext"), [("java", "java"), ("kotlin", "kt")])
+def test_a_change_or_appearance_of_an_ignored_jvm_source_keeps_stored_equal_to_fresh(
+    release_core: Path, tmp_path: Path, lang: str, ext: str
+) -> None:
+    gen = f"src/main/{lang}/domain/Gen.{ext}"
+    clean = f"package shop.domain\nclass Gen\n" if lang == "kotlin" else "package shop.domain;\nclass Gen {}\n"
+    big = "\n".join([f"// line {i}" for i in range(6)] + [clean])
+    for case, files in enumerate([{gen: clean}, {}]):
+        root, warm, cold = (tmp_path / f"{name}{case}" for name in ("repo", "warm", "cold"))
+        root.mkdir()
+        seed_jvm(root, lang, ext, gen, files)
+        before = scan(release_core, root, warm)
+        (root / gen).write_text(big)
+        after, fresh = scan(release_core, root, warm), scan(release_core, root, cold)
+        assert after.verdicts == fresh.verdicts
+        assert verdict(before, LIMIT) == "PASS"
+        assert verdict(fresh, LIMIT) == "PASS"
+    tracked = tmp_path / "tracked"
+    tracked.mkdir()
+    seed_jvm(tracked, lang, ext, "", {gen: big})
+    assert verdict(scan(release_core, tracked, tmp_path / "tracked-cache"), LIMIT) == "FAIL"

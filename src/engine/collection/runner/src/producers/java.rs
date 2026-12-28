@@ -46,6 +46,7 @@ impl Producer for Java {
         manifests: jvm_layout::MANIFESTS,
         priority: 4,
         code_tool: Some(CodeTool::Jdk),
+        reads_inventory: true,
         ..Registration::EXPLICIT_ROOTS
     };
 

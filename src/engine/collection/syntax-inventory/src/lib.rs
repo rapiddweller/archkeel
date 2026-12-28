@@ -26,10 +26,11 @@ use archkeel_facts::language::ImportEvidence;
 use archkeel_facts::protocol::reply_version;
 use archkeel_facts::request::{Request, Scope, SyntaxSettings};
 use archkeel_facts::{CallFact, GapFact, ImportFact, SymbolFact};
-use archkeel_source::SourceTree;
+use archkeel_source::{ReadScope, SourceTree};
 use archkeel_wire::stream::{Head, SectionSink, Tail};
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::Arc;
 
 /// Read the selected files and bind the parser evidence to their digests.
 pub fn collect<R: SyntaxSettings>(
@@ -57,7 +58,11 @@ pub fn collect_parts<R: SyntaxSettings>(
         .ok_or_else(|| "empty syntax scope".to_owned())?
         .0
         .source;
-    let mut tree = SourceTree::open_root(&source.root)?;
+    SourceTree::open_root(&source.root)?;
+    let mut tree = SourceTree::scoped(
+        &source.root,
+        ReadScope::Inventory(Arc::new(candidates.iter().cloned().collect())),
+    );
     let mut names = imports::Names::default();
     let mut digests = BTreeMap::new();
     let mut sources = BTreeMap::new();
