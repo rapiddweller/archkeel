@@ -2547,6 +2547,12 @@
         "evidence_id": {
           "$ref": "#/$defs/EvidenceId"
         },
+        "is_test": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "physical_lines": {
           "type": [
             "integer",

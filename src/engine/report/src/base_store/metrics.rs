@@ -12,7 +12,13 @@ use serde_json::{json, Map, Value};
 pub(crate) use super::location_index::array_objs;
 use super::location_index::{opt_text, record_key, text_or, LocationIndex};
 
-pub(crate) type MeasureMap = BTreeMap<(String, String), Map<String, Value>>;
+#[derive(Default)]
+pub(crate) struct FileMeasure {
+    metrics: Option<Map<String, Value>>,
+    is_test: Option<bool>,
+}
+
+pub(crate) type MeasureMap = BTreeMap<(String, String), FileMeasure>;
 pub(crate) type FileFields = (Vec<(String, Value)>, Option<i64>);
 
 pub(crate) struct BuiltGraphContext {
@@ -177,14 +183,26 @@ fn observe_line(
 }
 
 pub(crate) fn measure_map(topology: &Map<String, Value>) -> Result<MeasureMap, String> {
-    let mut map = BTreeMap::new();
+    let mut map = MeasureMap::new();
     for part in array_objs(topology.get("explorer")) {
         let scope = opt_text(part.get("part"));
         for row in array_objs(part.get("measures")) {
             let mod_name = text_or(row.get("module"), "");
             let file = text_or(row.get("file"), "");
             let key = record_key("module", &mod_name, scope.as_deref())?;
-            map.insert((key, file), (*row).clone());
+            map.entry((key, file)).or_default().metrics = Some((*row).clone());
+        }
+        for file in array_objs(part.get("files")) {
+            let Some(test) = file.get("is_test").and_then(Value::as_bool) else {
+                continue;
+            };
+            let module = text_or(file.get("module"), "");
+            let path = text_or(file.get("path"), "");
+            let key = record_key("module", &module, scope.as_deref())?;
+            let entry = map.entry((key, path)).or_default();
+            if entry.is_test.replace(test).is_some_and(|old| old != test) {
+                return Err(format!("conflicting test scope for {module}"));
+            }
         }
     }
     Ok(map)
@@ -199,7 +217,11 @@ pub(crate) fn file_fields(
 ) -> Result<FileFields, String> {
     let (loc_id, ref_id) = index.register_location(path, 1, None, None);
     let mut fields = vec![("source".to_owned(), Value::String(ref_id))];
-    if let Some(m) = measures.get(&(key.to_owned(), path.to_owned())) {
+    let file = measures.get(&(key.to_owned(), path.to_owned()));
+    if let Some(test) = file.and_then(|f| f.is_test) {
+        fields.push(("is_test".to_owned(), Value::Bool(test)));
+    }
+    if let Some(m) = file.and_then(|f| f.metrics.as_ref()) {
         for name in [
             "calls_total",
             "typing_positions",
@@ -327,6 +349,29 @@ mod tests {
         assert_eq!(bodies[1], json!({"annotation": null, "returns": null}));
         assert_eq!(bodies[2], json!({"annotation": "int", "returns": "str"}));
     }
+    #[test]
+    fn file_scope_survives_without_metrics_and_missing_scope_stays_unknown() {
+        let topology = json!({"explorer": [{"files": [
+            {"module": "a", "path": "tests/a", "is_test": false},
+            {"module": "b", "path": "src/b", "is_test": true},
+            {"module": "c", "path": "src/c"}
+        ]}]});
+        let mut index = LocationIndex::new(BTreeMap::new());
+        let graph = super::super::graph_rows::build_elements(
+            topology.as_object().expect("topology"),
+            &mut index,
+        )
+        .expect("project files");
+        let flags: BTreeMap<_, _> = graph
+            .elements
+            .iter()
+            .map(|row| (row.id.as_str(), row.is_test))
+            .collect();
+        assert_eq!(flags["module:a"], Some(false));
+        assert_eq!(flags["module:b"], Some(true));
+        assert_eq!(flags["module:c"], None);
+    }
+
     #[test]
     fn contradictory_file_sizes_leave_physical_lines_unmeasured() {
         let topology = json!({

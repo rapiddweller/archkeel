@@ -304,6 +304,7 @@ fn file_facts(index: &Index<'_>, gaps: &mut Gaps) -> Vec<FileFact> {
             FileFact::of(
                 (&source.rel_path, &source.module),
                 is_blank(&source.content),
+                Some(source.is_test),
                 cited,
                 archkeel_facts::envelope::Publication::ImportsOnly,
             )

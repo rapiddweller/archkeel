@@ -295,6 +295,7 @@ fn the_streamed_reply_decodes_through_the_envelope_and_encodes_to_the_same_value
     full.files = vec![FileFact::of(
         ("src/a.ts", "ns.src.a"),
         false,
+        None,
         "EVD-1".to_owned(),
         archkeel_facts::envelope::Publication::ImportsOnly,
     )];
