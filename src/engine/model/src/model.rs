@@ -281,12 +281,12 @@ impl Model {
         self.graph.platform_coverage()
     }
 
-    /// The comparison inventory of compiler-observed indirect Rust calls.
-    pub fn rust_indirect_calls(&self) -> Option<&archkeel_facts::indirect_calls::IndirectCalls> {
+    /// The linked collector's inventory of indirect calls.
+    pub fn indirect_calls(&self) -> Option<&archkeel_facts::indirect_calls::IndirectCalls> {
         if self.graph.settings().producer() != Producer::Trusted {
             return None;
         }
-        self.graph.observed().rust_indirect_calls.as_ref()
+        self.graph.observed().indirect_calls.as_ref()
     }
 
     /// The linked scan's physical line counts for this rule.

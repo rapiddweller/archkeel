@@ -291,5 +291,5 @@ def test_an_indirect_call_behind_a_feature_is_one_window(
         if row["rule"] == "REQUIRES" and row.get("written_cause")
     }
     assert held == {"closure_call"}, held
-    receipt = frame["rust_indirect_calls"]
+    receipt = frame["indirect_calls"]
     assert receipt["complete"], receipt

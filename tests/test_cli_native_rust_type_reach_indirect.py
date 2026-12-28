@@ -147,7 +147,7 @@ def test_indirect_calls_use_the_caller_and_span_and_refuse_legacy_approval(
     )
 
     frame = validate(root)["frame"]
-    result = frame["rust_indirect_calls"]
+    result = frame["indirect_calls"]
     assert "verdict" not in result, result
     assert result["complete"], result
     # An unapproved site is a FAIL of the inventory that cites the site.
@@ -192,11 +192,11 @@ def test_an_attested_empty_build_has_complete_indirect_coverage(
 ) -> None:
     _facts_run(tmp_path, monkeypatch)
     root = repository(tmp_path / "repo", release_core, rules=(CRATE_RULES[0], CRATE_RULES[2]))
-    empty = validate(root)["frame"]["rust_indirect_calls"]
+    empty = validate(root)["frame"]["indirect_calls"]
     assert empty["complete"] and empty["windows"] == []
     assert "verdict" not in empty
 
-    missing = validate(root, allow_build=False)["frame"]["rust_indirect_calls"]
+    missing = validate(root, allow_build=False)["frame"]["indirect_calls"]
     assert not missing["complete"] and missing["windows"] == []
 
     # AD-3415: the analysis is `cargo check --release`. A failure in every configuration leaves no
@@ -208,7 +208,7 @@ def test_an_attested_empty_build_has_complete_indirect_coverage(
     )
     commit_tree(root)
     failed_run = validate(root)["frame"]
-    failed = failed_run["rust_indirect_calls"]
+    failed = failed_run["indirect_calls"]
     assert not failed["complete"] and failed["windows"] == []
     assert failed_run["status"] == "UNKNOWN"
 
@@ -221,7 +221,7 @@ def test_an_attested_empty_build_has_complete_indirect_coverage(
     base.write_text(base.read_text() + "\npub fn indirect(call: fn()) { call(); }\n")
     commit_tree(root)
     partial_run = validate(root)["frame"]
-    partial = partial_run["rust_indirect_calls"]
+    partial = partial_run["indirect_calls"]
     assert not partial["complete"]
     assert partial_run["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
     assert [row["kinds"] for row in partial["windows"]] == [["fn_pointer"]]

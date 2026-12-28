@@ -19,6 +19,17 @@ from archkeel.exchange.store_schema import CURRENT_STORE_FORMAT
 from archkeel.explorer.publish.current_store import current_store
 from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.snapshot.store import SnapshotIdentity, open_code_store, open_snapshot
+from archkeel.explorer.verification.projection import read_indirect_calls
+
+
+def test_indirect_calls_keep_the_published_order(native_schema: str) -> None:
+    with sqlite3.connect(":memory:") as db:
+        db.executescript(native_schema)
+        db.executemany(
+            "INSERT INTO indirect_call (seq, part, body_json) VALUES (?, ?, ?)",
+            [(1, "api", '{"window_id":"W2"}'), (0, "app", '{"window_id":"W1"}')],
+        )
+        assert read_indirect_calls(db) == [{"window_id": "W1"}, {"window_id": "W2"}]
 
 
 def test_target_refused_preserves_exact_main_message(

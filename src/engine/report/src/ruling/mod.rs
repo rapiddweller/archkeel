@@ -79,7 +79,7 @@ pub struct Ruling {
     #[serde(flatten)]
     publication: RulePublication,
     #[serde(skip_serializing_if = "Option::is_none")]
-    rust_indirect_calls: Option<IndirectReport>,
+    indirect_calls: Option<IndirectReport>,
     /// Items that only another platform builds: listed, holding no rule (AD-2406).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     platform_coverage: Vec<archkeel_facts::door::PlatformGap>,
@@ -307,8 +307,8 @@ pub fn render_ruling(
         rows.fail_from_declared_reach,
         named.notes,
     );
-    let rust_indirect_calls = observed
-        .and_then(Model::rust_indirect_calls)
+    let indirect_calls = observed
+        .and_then(Model::indirect_calls)
         .map(|inventory| IndirectReport::of(inventory, &rows.windows));
     let (engineering, engineering_unavailable) =
         Engineering::publish(eval_rows.engineering(), observed);
@@ -336,7 +336,7 @@ pub fn render_ruling(
             premises,
             scope_holds,
         },
-        rust_indirect_calls,
+        indirect_calls,
         platform_coverage: observed
             .map(|model| model.platform_coverage().to_vec())
             .unwrap_or_default(),

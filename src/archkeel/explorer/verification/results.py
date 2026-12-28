@@ -29,9 +29,9 @@ from .projection import (
     VerificationProjection,
     read_access_rows,
     read_collection_gaps,
+    read_indirect_calls,
     read_rule_premises,
     read_rule_windows,
-    read_rust_indirect_calls,
     read_target_holds,
     read_windows_map,
     result_rows,
@@ -340,7 +340,7 @@ def read_windows(
     )
     all_gaps = read_collection_gaps(db)
     premises_by_rule = read_rule_premises(db)
-    rust_indirect = read_rust_indirect_calls(db)
+    indirect_calls = read_indirect_calls(db)
     scoped_coverage = _compact_scoped_coverage(db)
 
     def build_page(shown: int) -> Row:
@@ -371,9 +371,7 @@ def read_windows(
                 "collection_gaps": page_gaps,
                 "collection_gaps_total": len(all_gaps),
                 "premises": _bound_aux(premises_by_rule or None, page_ids, ANSWER_BYTES // 4),
-                "rust_indirect_calls": _bound_aux(
-                    rust_indirect or None, page_ids, ANSWER_BYTES // 4
-                ),
+                "indirect_calls": _bound_aux(indirect_calls or None, page_ids, ANSWER_BYTES // 4),
                 "total": total,
                 "truncated": cut,
                 "next_cursor": f"{scope}:{offset + shown}" if cut and shown else None,

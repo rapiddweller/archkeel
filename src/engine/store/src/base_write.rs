@@ -329,9 +329,9 @@ fn write_premises_and_engineering(
     }
 
     let mut stmt = tx.prepare(
-        "INSERT INTO rust_indirect_call (seq, part, site_id, body_json) VALUES (?1, ?2, ?3, ?4)",
+        "INSERT INTO indirect_call (seq, part, site_id, body_json) VALUES (?1, ?2, ?3, ?4)",
     )?;
-    for row in &tables.rust_indirect_call {
+    for row in &tables.indirect_call {
         stmt.execute(
             [
                 &row.seq as &dyn ToSql,
