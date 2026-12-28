@@ -7,19 +7,22 @@ use ruff_python_ast::Stmt;
 
 #[test]
 fn comments_include_fstring_expression_comments_but_not_strings() {
-    let text = "x = f\"{1 # type: ignore[x]\n}\"\ny = '# type: ignore[y]'\n";
-    let found: Vec<&str> = comments(text)
+    let text = "x = f\"€{1 # type: ignore[x]\n}\"\ny = '# type: ignore[y]'  # type: int\r\n";
+    let module =
+        crate::module::Module::new("x.py".into(), "x".into(), text.into(), parse(text).unwrap());
+    let found: Vec<&str> = module
+        .comments
         .into_iter()
         .map(|range| &text[range])
         .collect();
-    assert_eq!(found, ["# type: ignore[x]"]);
+    assert_eq!(found, ["# type: ignore[x]", "# type: int"]);
 }
 
 #[test]
 fn newer_syntax_keeps_the_written_import() {
     let module = parse("type Alias = int\nfrom app import other\nvalue = t'{other}'\n").unwrap();
     assert!(matches!(
-        module.body.as_slice(),
+        module.syntax().body.as_slice(),
         [Stmt::TypeAlias(_), Stmt::ImportFrom(_), Stmt::Assign(_)]
     ));
 }

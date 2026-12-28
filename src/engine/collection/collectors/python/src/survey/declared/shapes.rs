@@ -19,10 +19,10 @@ use archkeel_facts::{ImportFact, Record};
 use ruff_python_ast::{Expr, Number, Operator, UnaryOp};
 
 use super::operands::{Form, COLLECTIONS};
-use super::shape_names::{Hidden, Lazy, Names};
+use super::shape_names::{Hidden, Names};
 use crate::module::Module;
 use crate::survey::binders::Binders;
-use crate::survey::class_writes::{future_annotations, ClassWrites};
+use crate::survey::class_writes::future_annotations;
 use crate::survey::imports::Collected;
 
 /// The deepest type expression that the reader follows.
@@ -33,10 +33,8 @@ pub(super) struct Shaper<'a> {
     pub(super) names: &'a Names<'a>,
     module: &'a Module,
     standard_modules: &'a HashSet<String>,
-    writes: Option<&'a ClassWrites>,
-    /// On Python 3.14 without `from __future__ import annotations`: the stores that can give a
-    /// class namespace a name after its statement (#1523).
-    pub(super) lazy: Option<&'a ClassWrites>,
+    /// Python 3.14 can read names from the class namespace when an annotation is evaluated.
+    lazy: bool,
 }
 
 impl Shaper<'_> {
@@ -45,7 +43,8 @@ impl Shaper<'_> {
             Binding::Builtin { target } => Some(target),
             Binding::Imported { target } => {
                 let (module, name) = target.rsplit_once('.')?;
-                (self.standard_modules.contains(module) && self.writes?.intact(name))
+                self.standard_modules
+                    .contains(module)
                     .then_some(if module == "builtins" { name } else { target })
             }
             _ => None,
@@ -59,7 +58,7 @@ impl Shaper<'_> {
     ) -> Hidden<'a> {
         Hidden {
             names: bound.names(),
-            lazy: self.lazy.map(|writes| Lazy { slots, writes }),
+            lazy_slots: self.lazy.then_some(slots),
         }
     }
 
@@ -291,19 +290,15 @@ impl<'a> Shaper<'a> {
     /// the class namespace, unless the module makes its annotations strings (#1523).
     pub(super) fn of(
         names: &'a Names<'a>,
-        writes: Option<(&'a ClassWrites, bool)>,
+        lazy_314: bool,
         standard_modules: &'a HashSet<String>,
         module: &'a Module,
     ) -> Self {
-        let lazy = writes.and_then(|(stores, lazy)| {
-            (lazy && !future_annotations(&module.tree)).then_some(stores)
-        });
         Shaper {
             names,
             module,
             standard_modules,
-            writes: writes.map(|(stores, _)| stores),
-            lazy,
+            lazy: lazy_314 && !future_annotations(&module.tree),
         }
     }
 }

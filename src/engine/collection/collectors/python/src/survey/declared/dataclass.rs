@@ -34,7 +34,7 @@ pub(super) fn proven(node: &StmtClassDef, deferred: bool, reader: &Reader<'_>) -
     let members = Bound::of(&node.body);
     let hidden = Hidden {
         names: members.names(),
-        lazy: None,
+        lazy_slots: None,
     };
     let inert = |expr: Option<&Expr>| {
         deferred || inert_annotation(expr) || expr.is_some_and(|ty| reader.value(ty))

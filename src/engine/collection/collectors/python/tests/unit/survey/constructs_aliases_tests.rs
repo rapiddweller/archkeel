@@ -66,7 +66,7 @@ fn annotation_operators_need_plain_classes_at_the_use_site() {
         "int | Container",
         "Container[int]",
     ] {
-        assert_held(meta, annotation);
+        assert_annotation_hold(meta, annotation, true);
     }
     for (hook, annotation) in [
         ("__class_getitem__", "Container[int]"),
@@ -74,11 +74,10 @@ fn annotation_operators_need_plain_classes_at_the_use_site() {
         ("__ror__", "int | Container"),
     ] {
         let definition = format!("class Container:\n    def {hook}(cls, key): return Any");
-        assert_held(&definition, annotation);
+        assert_annotation_hold(&definition, annotation, true);
     }
     for definition in [
         "class Container:\n    __getitem__ = lambda self, key: Any",
-        "class Container: pass\nContainer.__class_getitem__ = lambda key: Any",
         "def replace(cls): return Any\n@final(replace)\nclass Container: pass",
         "Container = NewType('Container', list[Any])",
         "Container = TypeVar('Container', bound=list[Any])",
@@ -88,11 +87,16 @@ fn annotation_operators_need_plain_classes_at_the_use_site() {
         "class Base: pass\nclass Base: pass\nclass Container(Base): pass",
         "class Base(Container): pass\nclass Container(Base): pass",
     ] {
-        assert_held(definition, "Container");
+        assert_annotation_hold(definition, "Container", true);
     }
+    assert_annotation_hold(
+        "class Container: pass\nContainer.__class_getitem__ = lambda key: Any",
+        "Container",
+        false,
+    );
 }
 
-fn assert_held(definition: &str, annotation: &str) {
+fn assert_annotation_hold(definition: &str, annotation: &str, expected: bool) {
     let provider = format!("from typing import Any, final, NewType, TypeVar\n{definition}\n");
     let page =
         format!("from typing import Union\nfrom app.types import Container\nx: {annotation}\n");
@@ -102,7 +106,7 @@ fn assert_held(definition: &str, annotation: &str) {
         ("src/app/page.py", &page),
     ];
     let held = hidden_in(&files, "app.page").contains("any_annotation");
-    assert!(held, "{definition}: {annotation}");
+    assert_eq!(held, expected, "{definition}: {annotation}");
 }
 
 #[test]

@@ -83,7 +83,9 @@ impl Links {
             let reference = &mut site.data;
             (reference.status, reference.reason) = self.state(target, file);
             reference.targets = target.map_or_else(Vec::new, |target| target.names.clone());
-            reference.open_member = target.and_then(|target| target.open_member.clone());
+            if let Some(target) = target {
+                reference.open_member.clone_from(&target.open_member);
+            }
             reference.candidate_count = i64::try_from(reference.targets.len()).ok();
         });
     }
@@ -261,12 +263,11 @@ pub(super) fn collect<'a>(
     written: &WrittenBindings<'_>,
     coverage: &mut Coverage,
 ) -> Links {
+    let limits = &mut coverage.source_call_limitations;
     let (index, report) = match pending.and_then(Run::finish) {
         Ok(found) => found,
         Err(why) => {
-            coverage
-                .source_call_limitations
-                .push(format!("Python call navigation: {why}"));
+            limits.push(format!("Python call navigation: {why}"));
             return Links {
                 failure: Some(why),
                 ..Links::default()
@@ -274,8 +275,7 @@ pub(super) fn collect<'a>(
         }
     };
     let written_calls = written_calls(modules);
-    let documents = selected_documents(&index, modules, &written_calls, coverage);
-    let limits = &mut coverage.source_call_limitations;
+    let documents = selected_documents(&index, modules, &written_calls, limits);
     let declarations = declarations(modules, symbols);
     let targets = last_anchors(&documents, &declarations);
     let mut unrecorded = Vec::new();
@@ -410,7 +410,7 @@ fn selected_documents<'index, 'source>(
     index: &'index Index,
     modules: &'source [Module],
     written_calls: &HashSet<Anchor<'_>>,
-    coverage: &mut Coverage,
+    limits: &mut Vec<String>,
 ) -> Vec<(&'source Module, Document<'index>)> {
     let by_path: HashMap<_, _> = modules
         .iter()
@@ -428,7 +428,7 @@ fn selected_documents<'index, 'source>(
         .iter()
         .filter_map(|(module, doc)| doc.is_empty().then_some(module.rel.as_str()))
         .collect();
-    coverage.source_call_limitations.extend(
+    limits.extend(
         modules
             .iter()
             .filter(|module| !reported.contains(module.rel.as_str()))
@@ -439,7 +439,7 @@ fn selected_documents<'index, 'source>(
         .map(|(file, _, _)| *file)
         .filter(|file| empty.contains(file))
         .collect();
-    coverage.source_call_limitations.extend(
+    limits.extend(
         unseen
             .into_iter()
             .map(|file| format!("{file}: Pyrefly reported no occurrences for written calls")),

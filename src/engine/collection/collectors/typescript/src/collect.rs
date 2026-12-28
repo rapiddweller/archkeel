@@ -14,8 +14,8 @@ use archkeel_facts::identity::module_identity;
 use archkeel_facts::ids::ModuleName;
 use archkeel_facts::request::TypeScriptRequest;
 use archkeel_facts::{GapFact, Record};
-use archkeel_source::SourceTree;
 use archkeel_source::paths::{join, within};
+use archkeel_source::{ReadScope, SourceTree};
 use archkeel_wire::stream::Head;
 
 use crate::page_loads::{self, Pages};
@@ -38,13 +38,17 @@ pub(crate) struct Collected {
 #[derive(Default)]
 struct Inventory {
     code: BTreeSet<String>,
+    tests: BTreeSet<String>,
     pages: Vec<String>,
     excluded: BTreeSet<String>,
 }
 
+/// The directory of the installed packages.
+const PACKAGES: &str = "node_modules";
+
 fn installed(source_tree: &mut SourceTree, dir: &str, child: &str) -> bool {
     let manifest = match child {
-        "node_modules" | "jspm_packages" => "package.json",
+        PACKAGES | "jspm_packages" => "package.json",
         "bower_components" => "bower.json",
         _ => return false,
     };
@@ -61,6 +65,12 @@ pub(super) fn source_suffix(extension: &str) -> bool {
         .any(|row| row.strip_prefix("typescript .") == Some(extension))
 }
 
+/// Whether a source file, or a directory of them, can be behind a link with this name.
+fn can_hold_sources(link: &str) -> bool {
+    let extension = std::path::Path::new(link).extension();
+    extension.is_none_or(|found| found.to_str().is_some_and(source_suffix))
+}
+
 impl Inventory {
     fn inspect(&mut self, path: String, source_tree: &mut SourceTree, request: &TypeScriptRequest) {
         let Some((_, suffix)) = path.rsplit_once('.') else {
@@ -73,49 +83,26 @@ impl Inventory {
         } else if source_suffix(suffix)
             || matches!(suffix, "vue" | "svelte" | "astro" | "mdx" | "es6")
         {
-            if request.excludes_test_sources()
-                && (test_sources::is_test_source(&path)
-                    || source_tree
-                        .real(&path)
-                        .is_some_and(|p| test_sources::is_test_source(&p)))
-            {
+            let test = test_sources::is_test_source(&path)
+                || source_tree
+                    .real(&path)
+                    .is_some_and(|p| test_sources::is_test_source(&p));
+            if test && request.excludes_test_sources() {
                 self.excluded.insert(path);
-            } else {
-                self.code.insert(path);
+                return;
             }
-        }
-    }
-
-    fn from_git(
-        source_tree: &mut SourceTree,
-        request: &TypeScriptRequest,
-        roots: &[String],
-        listing: &BTreeSet<String>,
-    ) -> Self {
-        let mut inventory = Self::default();
-        let roots: BTreeSet<_> = roots.iter().map(std::path::Path::new).collect();
-        let selected = |file: &&str| {
-            let path = std::path::Path::new(file);
-            roots.contains(std::path::Path::new(".")) || path.ancestors().any(|p| roots.contains(p))
-        };
-        let paths = listing.iter().map(String::as_str).filter(selected);
-        for path in paths {
-            if source_tree.is_file(path) {
-                inventory.inspect(path.to_owned(), source_tree, request);
+            if test {
+                self.tests.insert(path.clone());
             }
+            self.code.insert(path);
         }
-        inventory
     }
 
     fn discover(
         source_tree: &mut SourceTree,
         request: &TypeScriptRequest,
         roots: &[String],
-        git: Option<&BTreeSet<String>>,
     ) -> Self {
-        if let Some(listing) = git {
-            return Self::from_git(source_tree, request, roots, listing);
-        }
         let mut inventory = Self::default();
         let mut seen = BTreeSet::new();
         let mut pending = roots.to_vec();
@@ -228,7 +215,7 @@ fn observe(
     sources: &mut HashMap<String, Vec<String>>,
     roots: &[String],
     mode: compiler::Mode,
-    inventory: Option<&BTreeSet<String>>,
+    read_scope: ReadScope,
 ) -> Result<(Scan, compiler::Document), CollectorFailure> {
     let page_inputs = page_loads::page_inputs(
         source_tree,
@@ -247,7 +234,7 @@ fn observe(
         scan,
         inputs,
         declarations,
-    } = compiler::run(request, scope, mode, inventory)?;
+    } = compiler::run(request, scope, mode, read_scope)?;
     verify(source_tree, sources, inputs)?;
     Ok((scan, declarations))
 }
@@ -256,16 +243,16 @@ pub(crate) fn gather(
     request: &TypeScriptRequest,
     provenance: Provenance,
     mode: compiler::Mode,
-    inventory: Option<&BTreeSet<String>>,
+    read_scope: ReadScope,
 ) -> Result<Collected, CollectorFailure> {
-    let mut source_tree = SourceTree::new(&request.source.root);
+    let mut source_tree = SourceTree::scoped(&request.source.root, read_scope.clone());
     let roots: Vec<_> = request
         .scope
         .roots
         .iter()
         .map(|root| join(".", root))
         .collect();
-    let mut paths = Inventory::discover(&mut source_tree, request, &roots, inventory);
+    let mut paths = Inventory::discover(&mut source_tree, request, &roots);
     let mut sources = HashMap::new();
     let (scan, declarations) = observe(
         request,
@@ -274,7 +261,7 @@ pub(crate) fn gather(
         &mut sources,
         &roots,
         mode,
-        inventory,
+        read_scope,
     )?;
     if !sources.contains_key(&request.resolver.tsconfig) || scan.files.is_empty() {
         return Err("missing TypeScript project evidence".to_owned().into());
@@ -292,7 +279,7 @@ pub(crate) fn gather(
         let lines = sources
             .get(path)
             .ok_or_else(|| format!("missing compiler input: {path}"))?;
-        paths.code.remove(path);
+        let listed = paths.code.remove(path);
         source_tree.select(path);
         let module =
             module_identity(namespace, path).map_err(|_| format!("invalid module path: {path}"))?;
@@ -302,6 +289,7 @@ pub(crate) fn gather(
         files.push(FileFact::of(
             (path, &module),
             lines.iter().all(|l| l.trim().is_empty()),
+            listed.then(|| paths.tests.contains(path)),
             row.id.as_str().to_owned(),
             archkeel_facts::envelope::Publication::ImportsOnly,
         ));
@@ -328,6 +316,13 @@ pub(crate) fn gather(
         .code
         .retain(|path| !scan.external_files.contains(path));
     unselected(&paths.code, &scan.installed_sources, &mut plan);
+    for link in source_tree.unlisted().union(source_tree.refused()) {
+        if !link.split('/').any(|part| part == PACKAGES) && can_hold_sources(link) {
+            plan.problem(&format!(
+                "The target of the link {link} is not in the Git inventory (missing, ignored by Git, or outside the repository)"
+            ));
+        }
+    }
     for reason in &source_tree.problems {
         plan.problem(reason);
     }

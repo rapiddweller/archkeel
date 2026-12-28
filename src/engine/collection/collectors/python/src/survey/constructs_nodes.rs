@@ -41,21 +41,16 @@ pub(super) fn one(
         calls: named_calls(module, binders),
         aliases: Aliases::of(module),
         consumed: HashSet::new(),
-        comments: ignores::Comments::new(module.text(), crate::parse::comments(module.text())),
+        comments: ignores::Comments::new(module.text(), &module.comments),
         dispatch_bindings: Vec::new(),
         dispatch_condition: None,
         dispatch_scopes: Vec::new(),
     };
     walk.rows.hide_by_import(&walk.aliases);
-    for comment in crate::parse::comments(module.text()) {
-        let text = ignores::type_comment(&module.text()[comment.clone()]);
+    for comment in &module.comments {
+        let text = ignores::type_comment(&module.text()[*comment]);
         if text.is_some_and(|text| text != "ignore" && !text.starts_with("ignore[")) {
-            let start = ruff_text_size::TextSize::try_from(comment.start);
-            let end = ruff_text_size::TextSize::try_from(comment.end);
-            if let (Ok(start), Ok(end)) = (start, end) {
-                walk.rows
-                    .hide(Construct::AnyAnnotation, &TextRange::new(start, end));
-            }
+            walk.rows.hide(Construct::AnyAnnotation, comment);
         }
     }
     let body = &module.tree.body;

@@ -52,6 +52,22 @@ pub struct SourceInventory {
 }
 
 impl SourceInventory {
+    /// Keep installed inputs out of project discovery. Bind the exact read set in Base.
+    pub(crate) fn bind_installed(
+        &mut self,
+        directory: &'static str,
+        extras: &mut BTreeMap<String, Option<String>>,
+    ) -> Result<(), Refusal> {
+        let root =
+            repository::Root::of(&self.canonical_root).map_err(|why| refused("root", why))?;
+        let paths = self.listing.installed(root.path(), directory)?;
+        let hashes = hash::hash_all_paths(&root, &paths)?;
+        extras.extend(hashes.into_iter().map(|(p, h)| (p, Some(h))));
+        let scope = self.listing.extended(paths);
+        self.listing.installed.insert(directory, scope);
+        Ok(())
+    }
+
     /// The state or digest of a listed file or of an extra producer input.
     pub(crate) fn state_of(&self, path: &str) -> Option<&String> {
         self.entries
@@ -277,7 +293,7 @@ fn with_extra_paths(
         if extra.is_empty() {
             continue;
         }
-        if !git::is_safe_relative(extra) {
+        if !crate::repository_root::relative(extra) {
             return Err(refused(
                 "config",
                 format!("snapshot input path leaves the project root: {extra}"),

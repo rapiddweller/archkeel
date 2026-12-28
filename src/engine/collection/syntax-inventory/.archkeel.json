@@ -64,7 +64,8 @@
       "decided_by": "agent",
       "through": [],
       "uses": [
-        {"type": "SourceTree", "members": ["open_root", "read", "input_digest", "measure_files"]}
+        {"type": "SourceTree", "members": ["open_root", "scoped", "read", "input_digest", "measure_files", "unlisted", "refused"]},
+        {"type": "ReadScope", "members": ["Inventory", "Whole"]}
       ]
     },
     {
@@ -111,7 +112,7 @@
         {"type": "SymbolCategory", "members": ["Method"]},
         {"type": "MethodKind", "members": ["Constructor"]},
         {"type": "MemberInventory", "projection": true},
-        {"type": "GapFact", "members": ["ExceptionGap", "CollectionGap", "resolution"]},
+        {"type": "GapFact", "members": ["ExceptionGap", "CollectionGap", "collection", "resolution"]},
         {"type": "GapData", "members": ["at", "reason", "module", "file", "line", "message", "effect"]},
         {"type": "SectionName", "members": ["as_str"]},
         {"type": "Registered", "projection": true},

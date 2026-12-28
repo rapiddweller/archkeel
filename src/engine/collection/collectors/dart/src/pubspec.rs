@@ -18,7 +18,7 @@ pub(crate) struct Pubspec {
 /// Parse one YAML document with `saphyr` (duplicate mapping keys are rejected by default).
 /// Returns `Ok(None)` for an empty or comment-only document, and `Err` for invalid or
 /// multi-document YAML.
-pub(crate) fn parse_yaml(text: &str) -> Result<Option<Yaml<'_>>, String> {
+pub(crate) fn parse_yaml(text: &str) -> Result<Option<Yaml<'static>>, String> {
     let mut documents = Yaml::load_from_str(text).map_err(|error| error.to_string())?;
     match documents.len() {
         0 => Ok(None),

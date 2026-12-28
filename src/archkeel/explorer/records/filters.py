@@ -9,19 +9,13 @@ import json
 import sqlite3
 from collections.abc import Mapping
 from enum import StrEnum
-from pathlib import PurePosixPath
-
-from ..records.source_paths import discovery_test_path
 
 
 def hide_test_paths(db: sqlite3.Connection) -> int:
     """Scope one read connection before grouping, counting or paging its evidence."""
     hidden = [
         key
-        for key, path, is_test in db.execute(
-            "SELECT id, path, is_test FROM main.element WHERE kind='module'"
-        )
-        if is_test or (path and discovery_test_path(PurePosixPath(path)))
+        for (key,) in db.execute("SELECT id FROM main.element WHERE kind='module' AND is_test=1")
     ]
     if not hidden:
         return 0

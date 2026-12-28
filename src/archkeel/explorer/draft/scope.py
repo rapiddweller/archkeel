@@ -16,7 +16,7 @@ from pathlib import Path, PurePosixPath
 
 from ...git.repository import tracked_and_unignored
 from ..records.rows import MeasuredModule
-from ..records.source_paths import is_source, is_test_source
+from ..records.source_paths import is_source
 
 #: The Discovery id of the project whose manifest lies in the project root.
 _ROOT_PROJECT = "."
@@ -39,7 +39,7 @@ def verdict_modules(modules: Sequence[MeasuredModule]) -> list[MeasuredModule]:
     return [
         module
         for module in modules
-        if not module.is_test and not (alone and module.part != _ROOT_PROJECT)
+        if module.is_test is False and not (alone and module.part != _ROOT_PROJECT)
     ]
 
 
@@ -48,7 +48,8 @@ def left_out(
 ) -> list[tuple[str, int, LeftOut]]:
     """The folders with source files that the verdict does not read: folder, files and reason."""
     kept = {module.path for module in read}
-    measured = {module.path for module in modules if not module.is_test}
+    measured = {module.path for module in modules if module.is_test is False}
+    tests = {module.path for module in modules if module.is_test is True}
     listed = {
         path.as_posix()
         for path in tracked_and_unignored(root)
@@ -57,13 +58,9 @@ def left_out(
     open_folders = {str(folder) for path in kept for folder in PurePosixPath(path).parents}
     found: Counter[tuple[str, LeftOut]] = Counter()
     for path in listed - kept:
-        reason = (
-            LeftOut.OWN_PROJECT
-            if path in measured
-            else LeftOut.TEST
-            if is_test_source(PurePosixPath(path))
-            else LeftOut.UNREAD
-        )
+        reason = LeftOut.TEST if path in tests else LeftOut.UNREAD
+        if path in measured:
+            reason = LeftOut.OWN_PROJECT
         found[_folder(PurePosixPath(path).parent, open_folders), reason] += 1
     return [(folder, count, reason) for (folder, reason), count in sorted(found.items())]
 

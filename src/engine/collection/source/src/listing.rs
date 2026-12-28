@@ -243,7 +243,7 @@ impl SourceTree {
     fn kind(&self, rel: &str, name: &str, entry: &fs::DirEntry) -> Result<Entry, &'static str> {
         let kind = entry.file_type().map_err(|_| "Unreadable source entry")?;
         if kind.is_symlink() {
-            if let ReadScope::Inventory(_) = self.scope {
+            if self.scope != ReadScope::Whole {
                 let to_directory = self.can_hold_sources(&join(rel, name));
                 return Ok(Entry::Link { to_directory });
             }

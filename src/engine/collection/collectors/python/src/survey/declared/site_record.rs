@@ -29,6 +29,9 @@ pub(super) fn attribute_reference(
         _ => Use::Attribute,
     };
     let mut data = ReferenceData::new(text.clone(), scope, (Status::Unresolved, usage), Vec::new());
+    if data.use_ == Use::Write {
+        data.open_member = Some(attr.attr.to_string());
+    }
     data.source_definition_id = definition;
     data.reference_context = Some(ReferenceContext::Value);
     written_site(reader, identity, attr, (text, data))

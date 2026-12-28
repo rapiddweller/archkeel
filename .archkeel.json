@@ -570,12 +570,12 @@
     {
       "kind": "limit",
       "id": "NATIVE-PYTHON-COLLECTOR-SIZE",
-      "rationale": "Limit growth of the Python collector after D1.",
+      "rationale": "Limit growth of the Python collector after the class proof removal.",
       "provenance": ["docs/architecture/decisions/ad-4557-limit-the-sum-over-a-file-selection.md"],
       "decided_by": "architect",
       "metric": "physical_lines",
       "unit": "selection",
-      "max": 26100,
+      "max": 25200,
       "source": {"include": ["src/engine/collection/collectors/python/**/*.rs"], "exclude": ["src/engine/collection/collectors/python/**/tests/**"]},
       "effect": "enforce"
     },
@@ -673,6 +673,54 @@
       "unit": "selection",
       "max": 13000,
       "source": {"include": ["src/engine/model/**/*.rs"], "exclude": ["src/engine/model/**/tests/**"]},
+      "effect": "enforce"
+    },
+    {
+      "kind": "limit",
+      "id": "NATIVE-FACTS-SIZE",
+      "rationale": "Limit growth of the shared typed fact vocabulary so collector logic does not shift into Facts.",
+      "provenance": ["docs/architecture/decisions/ad-4557-limit-the-sum-over-a-file-selection.md"],
+      "decided_by": "architect",
+      "metric": "physical_lines",
+      "unit": "selection",
+      "max": 9200,
+      "source": {"include": ["src/engine/facts/**/*.rs"], "exclude": ["src/engine/facts/**/tests/**"]},
+      "effect": "enforce"
+    },
+    {
+      "kind": "limit",
+      "id": "NATIVE-CORE-SIZE",
+      "rationale": "Limit growth of core orchestration so policy and collector logic do not shift into Core.",
+      "provenance": ["docs/architecture/decisions/ad-4557-limit-the-sum-over-a-file-selection.md"],
+      "decided_by": "architect",
+      "metric": "physical_lines",
+      "unit": "selection",
+      "max": 10400,
+      "source": {"include": ["src/engine/core/**/*.rs"], "exclude": ["src/engine/core/**/tests/**"]},
+      "effect": "enforce"
+    },
+    {
+      "kind": "limit",
+      "id": "NATIVE-REPORT-SIZE",
+      "rationale": "Limit growth of report publication to prevent duplicate representations.",
+      "provenance": ["docs/architecture/decisions/ad-4557-limit-the-sum-over-a-file-selection.md"],
+      "decided_by": "architect",
+      "metric": "physical_lines",
+      "unit": "selection",
+      "max": 14900,
+      "source": {"include": ["src/engine/report/**/*.rs"], "exclude": ["src/engine/report/**/tests/**"]},
+      "effect": "enforce"
+    },
+    {
+      "kind": "limit",
+      "id": "NATIVE-STORE-SIZE",
+      "rationale": "Limit growth of store schema and persistence code.",
+      "provenance": ["docs/architecture/decisions/ad-4557-limit-the-sum-over-a-file-selection.md"],
+      "decided_by": "architect",
+      "metric": "physical_lines",
+      "unit": "selection",
+      "max": 3200,
+      "source": {"include": ["src/engine/store/**/*.rs"], "exclude": ["src/engine/store/**/tests/**"]},
       "effect": "enforce"
     },
     {
