@@ -11,8 +11,8 @@
    origin: `dispatch`, `not_execution_only`, `unowned_end`, `unobserved_module` or `named_site`.
 
 The Python collector states the `RouteWithheld` cause in the live field `ImportData.route_withheld`.
-It names the hop or module in `route_withheld_at`. See [AD-4559](ad-4559-describe-withheld-routes-by-their-cause.md)
-for the names that changed in 5.0. The measurements below retain the original names.
+It names the hop or module in `route_withheld_at`. Causes include `unreadable_export_list`,
+`module_bindings_access` and `type_only_reexport`. The measurements below retain the original names.
 Neither field is on the wire. A cause that the collector
 does not state is `not_stated`. In the frame, `cause` is `{kind, at}`. The cause decides nothing:
 the route is withheld in the same cases as before and no verdict changes. The core and the report
