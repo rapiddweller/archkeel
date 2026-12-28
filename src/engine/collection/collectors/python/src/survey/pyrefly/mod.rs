@@ -83,7 +83,9 @@ impl Links {
             let reference = &mut site.data;
             (reference.status, reference.reason) = self.state(target, file);
             reference.targets = target.map_or_else(Vec::new, |target| target.names.clone());
-            reference.open_member = target.and_then(|target| target.open_member.clone());
+            if let Some(target) = target {
+                reference.open_member.clone_from(&target.open_member);
+            }
             reference.candidate_count = i64::try_from(reference.targets.len()).ok();
         });
     }

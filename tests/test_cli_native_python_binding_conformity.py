@@ -159,8 +159,12 @@ def _check_return(
         assert f"measured {annotation}" in str(frame["details"]["SIG"])
 
 
-def test_missing_pyrefly_cannot_clear_a_written_method_delete(
-    tmp_path: Path, release_core: Path
+@pytest.mark.parametrize(
+    ("statement", "expected"),
+    [("del Page.read", "UNKNOWN"), ("del Page.other", "PASS"), ("seen = Page.read", "PASS")],
+)
+def test_missing_pyrefly_keeps_only_the_written_method_name_open(
+    tmp_path: Path, release_core: Path, statement: str, expected: str
 ) -> None:
     core = tmp_path / release_core.name
     shutil.copy2(release_core, core)
@@ -170,19 +174,20 @@ def test_missing_pyrefly_cannot_clear_a_written_method_delete(
         "binding": "app.lib:Page",
         "methods": [{"name": "read"}],
     }
+    code = "class Page:\n    def read(self): pass\n    def other(self): pass\n"
     root = project(
         tmp_path / "project",
         "python",
         {
             "src/app/__init__.py": "",
-            "src/app/lib/__init__.py": "class Page:\n    def read(self): pass\ndel Page.read\n",
+            "src/app/lib/__init__.py": f"{code}{statement}\n",
         },
         rules=[rule("SIG", "signature_conformity")],
         nodes={"src/app/lib": node("lib", types=[page])},
     )
     frame = json.loads(command(core, root, "--no-init", "--json").stdout)["frame"]
     assert "the packaged Pyrefly" in str(frame)
-    assert frame["rules"]["SIG"] == ["signature_conformity", "UNKNOWN"], frame
+    assert frame["rules"]["SIG"] == ["signature_conformity", expected], frame
 
 
 def _verify(core_binary: Path, tmp_path: Path, code: str, binding: str) -> tuple[int, dict]:

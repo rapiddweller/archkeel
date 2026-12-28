@@ -24,18 +24,20 @@ pub(super) struct Symbols<'a> {
 
 impl Symbols<'_> {
     pub(super) fn note_method_writes(&mut self) {
-        let references = &self.sites.references;
-        let written: HashSet<_> = references
+        let writes = self
+            .sites
+            .references
             .iter()
-            .filter(|site| site.data.use_ == Use::Write)
-            .flat_map(|site| &site.data.targets)
-            .collect();
+            .map(|site| &site.data)
+            .filter(|data| data.use_ == Use::Write);
+        let written: HashSet<_> = writes.clone().flat_map(|data| &data.targets).collect();
+        let open: HashSet<_> = writes.filter_map(|data| data.open_member.as_ref()).collect();
         let methods = self
             .records
             .iter_mut()
             .filter(|record| matches!(record.payload(), SymbolFact::Method(_)));
         for method in methods.filter_map(Record::callable_mut) {
-            if written.contains(&method.qualified_name) {
+            if written.contains(&method.qualified_name) || open.contains(&method.name) {
                 method.source_member_binding_static = Some(false);
             }
         }
