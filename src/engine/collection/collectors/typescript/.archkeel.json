@@ -189,7 +189,7 @@
           "members": ["with_directory"]
         }
       ],
-      "types": ["Entry", "Hidden", "ReadScope", "RootCheck", "WorkLimit"]
+      "types": ["Entry", "Hidden", "RootCheck", "WorkLimit"]
     },
     {
       "component": "native-wire",
