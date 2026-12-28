@@ -12,11 +12,18 @@ questions, then reads the stage times once from `session_info` `scan_timings` (i
 #3043). The times of the questions are end to end: seconds from the start of the server process
 to the answer. The bench takes no other time of its own.
 
-`scan_timings` holds two scans. `start` is the start-up scan of the default start; a code query
-never replaces it. `last` is the last finished scan: the code-index scan of the first code
-query. A first definition answer does not wait for that scan, so the bench reads `last` only
-after `session_info.code_index.state` has left `building`. When the first code query reuses the
-index, `last` equals `start`. "First call search" measures the default call search. It can return
+`scan_timings.start` keeps the start-up selection. `last` holds only the latest finished
+selection. The bench reads it after `session_info.code_index.state` leaves `building`.
+When a code query reuses the index, `last` can equal `start`.
+
+A cold session with a contract can make **three selections**. Verification runs at start-up.
+The first code query can then prepare a Discovery Base for the early answer. The background
+code index reuses that Base. When the build ends, its timings replace the early selection
+in `last`. A fast Base cache hit there says nothing about the time spent creating that Base
+before the first answer. To investigate missing time, trace the individual `scan --store`
+calls in a separate diagnostic run. Keep the end-to-end client clock for comparisons.
+
+"First call search" measures the default call search. It can return
 written calls, target not checked, while the Code index builds (AD-4479). A miss waits for Code.
 
 ```mermaid
@@ -57,6 +64,41 @@ sequenceDiagram
 - A scan that still runs after 300 s: `no answer`.
 - A commit without `scan_timings` shows `not available` in all stage columns. A commit without
   `start` shows `not available` in the two start columns.
+
+### Check overlap before reusing a scan
+
+Compare two Base stores from the same checkout and build. Open Verification read-only and
+attach Discovery read-only as `discovery` in SQLite. This example compares the Python root
+part of a single-project contract with the root Python project in automatic Discovery.
+A matching file digest and written call location do not imply matching targets.
+
+```sql
+WITH calls AS (
+  SELECT 'verification' AS mode, f.path, f.digest, l.line, l.col, r.body
+  FROM main.relation r JOIN main.location l USING (loc_id)
+  JOIN main.source_file f USING (file_id)
+  WHERE r.kind = 'call' AND r.part IS NULL
+  UNION ALL
+  SELECT 'discovery', f.path, f.digest, l.line, l.col, r.body
+  FROM discovery.relation r JOIN discovery.location l USING (loc_id)
+  JOIN discovery.source_file f USING (file_id)
+  WHERE r.kind = 'call' AND r.part = '.'
+), overlap AS (
+  SELECT path, digest, line, col, json_extract(body, '$.expression') AS expression,
+         sum(mode = 'verification') AS v, sum(mode = 'discovery') AS d
+  FROM calls GROUP BY path, digest, line, col, expression
+)
+SELECT sum(v), sum(d), sum(min(v, d)) AS shared_written FROM overlap;
+```
+
+Add `json_extract(body, '$.status')` to the `GROUP BY` to require the same call status.
+On ArchKeel
+`710deddb6` scanned by `d0655a848`, the two stores had 9,500 and 9,643 Python calls.
+All 9,500 written occurrences matched. Only 2,696 also matched on status. For example,
+`bool` in `src/archkeel/explorer/source/compare.py` at line 61 was `decided` in Verification
+and `unresolved` in Discovery. Verification applies Pyrefly links to call sites. Discovery
+also included `src/engine/hatch_build.py` in the Python inputs. Reuse of the written
+occurrences must preserve these separate results and the extra file.
 
 ## Fixed parameters
 
