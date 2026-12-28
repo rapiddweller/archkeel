@@ -382,10 +382,7 @@ def compare_selection_sizes(
             results.append({"rule": rule, "status": "incompatible", "reason": "selector changed"})
             incompatible += 1
             continue
-        if base_entry["max_lines"] != head_entry["max_lines"]:
-            results.append({"rule": rule, "status": "incompatible", "reason": "max_lines changed"})
-            incompatible += 1
-            continue
+        # A budget change leaves the measured files comparable. Use the new budget for headroom.
         base_lines: dict[str, int] = base_entry["lines"]
         head_lines: dict[str, int] = head_entry["lines"]
         base_total = sum(base_lines.values())

@@ -350,11 +350,11 @@ def test_selection_comparison_reports_growth_warning_and_incomplete_states(tmp_p
         base_selectors=selectors,
     )
     text = "\n".join(tool.render_selection_comparison(dict(compared)))
-    assert "1 growth warnings, 1 incomplete, 2 incompatible" in text
+    assert "1 growth warnings, 1 incomplete, 1 incompatible" in text
     assert "NATIVE-EVAL-SIZE: 100 -> 131 (net +31, headroom +869) GROWTH WARNING" in text
     assert "NATIVE-MODEL-SIZE: INCOMPLETE (unreadable or listing error)" in text
     assert "NATIVE-STORE-SIZE: INCOMPATIBLE (unit changed)" in text
-    assert "NATIVE-CORE-SIZE: INCOMPATIBLE (max_lines changed)" in text
+    assert "NATIVE-CORE-SIZE: 100 -> 100 (net +0, headroom +1100)" in text
 
 
 def test_selection_comparison_reports_missing_base_and_gross_vs_pure_renames(
