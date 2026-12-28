@@ -263,6 +263,7 @@ impl Builder {
         &mut self,
         (rel, module, package): (&str, &str, &str),
         blank: bool,
+        is_test: Option<bool>,
         cited: Evidence,
         publication: archkeel_facts::envelope::Publication,
     ) {
@@ -270,6 +271,7 @@ impl Builder {
         self.evidence.insert(evidence_id.clone(), cited);
         let mut file = FileFact::of((rel, module), blank, evidence_id, publication);
         file.package = PackageName::new(package);
+        file.is_test = is_test;
         self.files.push(file);
     }
 }

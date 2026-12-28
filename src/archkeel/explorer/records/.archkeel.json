@@ -4,9 +4,10 @@
   "decided_by": "agent",
   "responsibilities": [
     "Read snapshot records and bound result pages.",
-    "Apply shared test path conventions for Discovery and project setup."
+    "Read file scope from the snapshot. Share Python test patterns only for project setup."
   ],
   "forbidden_responsibilities": [
+    "Classify snapshot files by path or treat missing test scope as production evidence.",
     "Dispatch operations, infer missing evidence or decide freshness.",
     "Decide a verdict, a rule result or a status: Eval owns every verdict and Report publishes it; the Shell only delivers and shows it."
   ],
@@ -33,8 +34,7 @@
     {
       "id": "paths",
       "operations": [
-        {"name": "is_source", "binding": "archkeel.explorer.records.source_paths:is_source"},
-        {"name": "is_test_source", "binding": "archkeel.explorer.records.source_paths:is_test_source"}
+        {"name": "is_source", "binding": "archkeel.explorer.records.source_paths:is_source"}
       ]
     },
     {

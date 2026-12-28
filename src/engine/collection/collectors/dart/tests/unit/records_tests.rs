@@ -22,6 +22,7 @@ struct Built {
 
 fn source(rel_path: &str, module: &str, content: &str) -> Source {
     Source {
+        is_test: false,
         rel_path: rel_path.to_owned(),
         module: module.to_owned(),
         content: content.as_bytes().to_vec(),

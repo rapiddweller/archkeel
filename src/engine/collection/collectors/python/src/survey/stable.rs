@@ -36,6 +36,7 @@ pub(super) fn file_fact(
     FileFact {
         id: FactId::new(stable_id("FILE", &[Part::Text(&module.name)])),
         rel_path: module.rel.clone(),
+        is_test: Some(crate::is_test_source(&module.rel)),
         module: ModuleName::new(module.name.as_str()),
         package: PackageName::new(module.package.as_str()),
         publication: Some(if module.is_init() {

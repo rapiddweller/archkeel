@@ -301,12 +301,14 @@ fn file_facts(index: &Index<'_>, gaps: &mut Gaps) -> Vec<FileFact> {
         .filter(|(_, kind)| **kind == Kind::Library)
         .map(|(source, _)| {
             let cited = file_evidence(&mut gaps.evidence, &source.rel_path, &source.content);
-            FileFact::of(
+            let mut file = FileFact::of(
                 (&source.rel_path, &source.module),
                 is_blank(&source.content),
                 cited,
                 archkeel_facts::envelope::Publication::ImportsOnly,
-            )
+            );
+            file.is_test = Some(source.is_test);
+            file
         })
         .collect()
 }

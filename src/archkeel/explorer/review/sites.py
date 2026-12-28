@@ -180,7 +180,9 @@ def _site_rows(
     if rows:
         return rows
     imp_where = " AND ".join(["kind='import'", "source LIKE 'module:%'", *ep_clauses])
-    return db.execute(f"SELECT {cols} FROM relation WHERE {imp_where} ORDER BY id", ep_qp).fetchall()
+    return db.execute(
+        f"SELECT {cols} FROM relation WHERE {imp_where} ORDER BY id", ep_qp
+    ).fetchall()
 
 
 def _definition_modules(db: sqlite3.Connection, def_ids: set[str]) -> dict[str, str]:

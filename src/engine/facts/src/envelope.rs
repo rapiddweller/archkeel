@@ -298,6 +298,9 @@ pub struct FileFact {
     pub unrecorded_functions: Vec<String>,
     /// True when the file has no code.
     pub blank: bool,
+    /// Test scope of the whole file according to its collector, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub is_test: Option<bool>,
     /// Physical lines in the captured UTF-8 input, independent of any file size rule.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub physical_lines: Option<u64>,

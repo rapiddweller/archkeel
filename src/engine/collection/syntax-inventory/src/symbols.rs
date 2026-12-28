@@ -149,19 +149,21 @@ impl Inventory {
         None
     }
 
-    fn register_file(&mut self, path: &str, module: &str, text: &str) {
+    fn register_file(&mut self, path: &str, module: &str, text: &str, test: bool) {
         let first = text.lines().next().unwrap_or_default().trim_end();
         let start = i64::from(!first.is_empty());
         let file_id = cite(
             &mut self.evidence,
             Evidence::at(path, start, start, 0, first),
         );
-        self.files.push(FileFact::of(
+        let mut file = FileFact::of(
             (path, module),
             text.trim().is_empty(),
             file_id.as_str().to_owned(),
             archkeel_facts::envelope::Publication::ImportsOnly,
-        ));
+        );
+        file.is_test = Some(test);
+        self.files.push(file);
     }
 
     /// Publish each written call, with a link if a resolver names a declaration of this part.
@@ -183,7 +185,7 @@ impl Inventory {
         test: bool,
         names: &mut super::imports::Names,
     ) -> Result<(), String> {
-        self.register_file(path, module, text);
+        self.register_file(path, module, text, test);
         let mut starts = vec![0];
         starts.extend(text.match_indices('\n').map(|(i, _)| i + 1));
         let mut methods = member_ids(path, &sites);
