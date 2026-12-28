@@ -20,6 +20,8 @@ pub struct ObservedFile {
     pub(crate) path: String,
     evidence_id: EvidenceId,
     #[serde(skip_serializing_if = "Option::is_none")]
+    is_test: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     physical_lines: Option<u64>,
 }
 
@@ -30,6 +32,7 @@ impl From<&FileFact> for ObservedFile {
             path: file.rel_path.clone(),
             module: file.module.as_str().to_owned(),
             evidence_id: file.evidence_id.clone(),
+            is_test: file.is_test,
             physical_lines: file.physical_lines,
         }
     }

@@ -123,16 +123,16 @@ export function useDesignData(input: {
   }, [mode, liveOnly, tree, treeError, ownerId, contractSnapshot, evaluated, contractIssues, contracts, changed, contractFailed]);
 
   const selectedOwner = mode === "design" ? owner : providers.find(({ item }) => item.id === interfaceProvider)?.item;
+  // Explore and Design name one owner with different records. Only the record of this tree is an input.
+  const resolved = selectedOwner && (selectedOwner.id === "system" ? tree?.root : tree?.items.get(selectedOwner.id));
   const liveProjection = useMemo<PublishedScope | null>(() => {
-    if (!liveOnly || !liveContracts || !tree || !selectedOwner) return null;
-    const resolved = selectedOwner.id === "system" ? tree.root : tree.items.get(selectedOwner.id);
-    if (!resolved) return null;
+    if (!liveOnly || !liveContracts || !tree || !resolved) return null;
     const members = view === "interface" ? [resolved]
       : (tree.children.get(resolved.id) ?? []).filter(item => item.kind === "component");
     const subjects = [resolved, ...members.filter(item => item.id !== resolved.id)];
     const relations = relationsFromContracts(subjects, tree.items, liveContracts);
     return scopeFromPublished(view, resolved, members, tree.items, relations, liveContracts);
-  }, [liveOnly, liveContracts, tree, selectedOwner, view]);
+  }, [liveOnly, liveContracts, tree, resolved, view]);
 
   const projection = liveOnly ? liveProjection : mode === "design" ? result?.projection : null;
   // Contract nodes name the components in the declared UML, so interfaces and cross-container projections wait for them.

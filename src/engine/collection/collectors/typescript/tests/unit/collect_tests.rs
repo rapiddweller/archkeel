@@ -50,7 +50,7 @@ pub(crate) fn reply(
         provenance(),
         Version::V18,
         crate::Mode::Verification,
-        None,
+        archkeel_source::ReadScope::Whole,
     )
     .map_err(|why| why.to_string())
 }
@@ -260,12 +260,13 @@ fn the_index_does_not_observe_ignored_code_or_script_hosts() {
         ("src/built.js", "alert(1);"),
         ("src/report.html", "<script>unknown()</script>"),
     ]);
-    let mut source_tree = archkeel_source::SourceTree::new(&tree.path());
+    let listed = std::sync::Arc::new(["src/visible.ts".to_owned()].into());
+    let scope = archkeel_source::ReadScope::Inventory(listed);
+    let mut source_tree = SourceTree::scoped(&tree.path(), scope);
     let paths = super::Inventory::discover(
         &mut source_tree,
         &request(&tree, false),
         &["src".to_owned()],
-        Some(&["src/visible.ts".to_owned()].into()),
     );
     assert!(paths.pages.is_empty());
     assert_eq!(

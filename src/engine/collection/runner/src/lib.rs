@@ -189,16 +189,21 @@ impl LanguagePrepared {
     /// Check all parts before a producer reads evidence shared by the system.
     pub fn prepare_system_inputs(parts: &mut [(String, Self)]) -> Result<(), String> {
         let mut group = Vec::new();
+        let mut shared_scope = None;
         for (id, part) in parts {
             part.check_inputs()
                 .map_err(|why| format!("part {id}: {why}"))?;
             let request = &part.request.request;
-            if producers::Plan::shares_declarations(request) {
-                group.push((request, &mut part.producer));
+            if !producers::Plan::shares_declarations(request) {
+                continue;
             }
+            shared_scope
+                .get_or_insert_with(|| read_set::read_scope(&part.listing, part.config.profile));
+            group.push((request, &mut part.producer));
         }
         if group.len() > 1 {
-            run::isolated(move || producers::Plan::prepare_shared_inputs(group))
+            let scope = shared_scope.unwrap_or(archkeel_source::ReadScope::Whole);
+            run::isolated(move || producers::Plan::prepare_shared_inputs(group, &scope))
                 .map_err(|why| why.to_string())??;
         }
         Ok(())
@@ -391,7 +396,8 @@ impl LanguagePrepared {
         let mut receipt = request.request.clone();
         let read_scope = read_set::read_scope(&listing, config.profile);
         let inventory_warning = listing.warning();
-        let producer = producer.prepare(&root, &config, &mut receipt, read_scope.clone())?;
+        let producer =
+            producer.prepare(&root, &config, &mut receipt, read_scope.clone(), &listing)?;
         let producer_prepared = PhaseClock::elapsed(clock, producer_start);
         let prepared = prepared + producer_prepared;
         let profile = config.profile;

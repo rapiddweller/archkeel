@@ -52,7 +52,7 @@ fn guarded_imports_need_both_the_guard_and_the_definition() {
     let qualified =
         "import typing as t\nif t.TYPE_CHECKING:\n    from .model import Item\nx: 'Item'";
     assert!(!held(qualified, "class Item: pass"));
-    assert!(held(
+    assert!(!held(
         &qualified.replace("if t.", "t.TYPE_CHECKING = True\nif t."),
         "class Item: pass"
     ));

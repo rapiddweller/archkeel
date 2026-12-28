@@ -14,8 +14,6 @@ use crate::module::Module;
 mod guarded_annotations;
 #[path = "project_annotation_tests.rs"]
 mod project_annotations;
-#[path = "standard_write_tests.rs"]
-mod standard_writes;
 
 fn annotation_held(version: &str, source: &str, use_site: &str, extra: &[(&str, &str)]) -> bool {
     use crate::survey::targets::tests::survey_version;
@@ -80,27 +78,6 @@ fn only_the_verified_dataclass_factory_preserves_the_annotation_class() {
         ),
         (
             "src/app/change.py",
-            "import dataclasses as d\nd.dataclass = replacement\n",
-        ),
-        (
-            "src/app/change.py",
-            "import dataclasses as d\nd._process_class = replacement\n",
-        ),
-        (
-            "src/app/change.py",
-            "import sys\nsys.modules['dataclasses'] = fake\n",
-        ),
-        (
-            "src/app/change.py",
-            "import sys as s\ns.modules['dataclasses'] = fake\n",
-        ),
-        ("src/app/change.py", "import dataclasses as d\nreplace(d)\n"),
-        (
-            "src/app/change.py",
-            "from dataclasses import fields\nfields.__globals__['_process_class'] = fake\n",
-        ),
-        (
-            "src/app/change.py",
             "import app.types as t\nt.Value = Any\n",
         ),
     ] {
@@ -111,8 +88,6 @@ fn only_the_verified_dataclass_factory_preserves_the_annotation_class() {
     }
     for definition in [
         "dc = replace\n@dc(frozen=True)\nclass Value: pass",
-        "expose(dc)\n@dc(frozen=True)\nclass Value: pass",
-        "dc().__globals__['_process_class'] = replace\n@dc(frozen=True)\nclass Value: pass",
         "@dc(replace)\nclass Value: pass",
         "@dc(frozen=flag)\nclass Value: pass",
         "@dc(**kw)\nclass Value: pass",
@@ -122,7 +97,6 @@ fn only_the_verified_dataclass_factory_preserves_the_annotation_class() {
         "@dc(frozen=True)\nclass Value:\n    def __class_getitem__(cls, key): return Any",
         "@dc(frozen=True)\nclass Value:\n    x: (__class_getitem__ := lambda cls, key: Any)",
         "@dc(frozen=True)\nclass Value:\n    x: locals().update(__class_getitem__=lambda cls, key: Any)",
-        "@dc(frozen=True)\nclass Value: pass\nValue.__class_getitem__ = lambda key: Any",
         "@dc(frozen=True)\nclass Value: pass\nValue = Any",
     ] {
         let provider = format!("from dataclasses import dataclass as dc\n{definition}\n");
@@ -154,7 +128,10 @@ fn standard_annotations_need_a_verified_result() {
         "from contextvars import Token as Value",
     ] {
         for version in ["3.11.0", "3.12.0", "3.13.0"] {
-            assert!(!annotation_held(version, source, "Value | None", &[]), "{source} {version}");
+            assert!(
+                !annotation_held(version, source, "Value | None", &[]),
+                "{source} {version}"
+            );
         }
         assert!(annotation_held("3.14.0", source, "Value", &[]), "{source}");
     }
@@ -163,10 +140,12 @@ fn standard_annotations_need_a_verified_result() {
 #[test]
 fn unverified_standard_results_keep_the_importer_hold() {
     for source in [
-        concat!("from typing import Any\nfrom dataclasses import dataclass\n",
+        concat!(
+            "from typing import Any\nfrom dataclasses import dataclass\n",
             "class Meta(type):\n    def __new__(m,n,b,d):\n",
             "        return Any if '__slots__' in d else super().__new__(m,n,b,d)\n",
-            "@dataclass(slots=True)\nclass Value(metaclass=Meta):\n    x: int"),
+            "@dataclass(slots=True)\nclass Value(metaclass=Meta):\n    x: int"
+        ),
         "from dataclasses import dataclass\n@dataclass(slots=True)\nclass Value(Base): pass",
         "from typing import TypedDict, Any\nclass Value(TypedDict):\n    x: Any",
         "from typing import TypeVar, Any\nValue = TypeVar('Value', int, Any)",
@@ -184,20 +163,18 @@ fn unverified_standard_results_keep_the_importer_hold() {
         assert!(annotation_held("3.11.0", source, "Value", &[]), "{source}");
     }
     let decimal = "from decimal import Decimal as Value";
-    for (path, code) in [
-        ("src/decimal.py", "from typing import Any as Decimal"),
-        ("src/app/change.py", "import decimal as d\nexpose(d)"),
-        (
-            "src/app/change.py",
-            "import decimal as d\nfrom typing import Any\nd.Decimal = Any",
-        ),
-        (
-            "src/app/change.py",
-            "import sys\nsys.modules['decimal'] = fake",
-        ),
-    ] {
-        assert!(annotation_held("3.11.0", decimal, "Value", &[(path, code)]));
-    }
+    assert!(annotation_held(
+        "3.11.0",
+        decimal,
+        "Value",
+        &[("src/decimal.py", "from typing import Any as Decimal")]
+    ));
+    assert!(!annotation_held(
+        "3.11.0",
+        "Value = tuple[int, str]",
+        "Value | int",
+        &[]
+    ));
 }
 
 #[test]
@@ -238,46 +215,48 @@ fn only_verified_standard_bases_keep_the_annotation_proof() {
 }
 
 #[test]
-fn metaclass_subclasses_and_changed_or_shadowed_bases_keep_the_hold() {
+fn metaclass_subclasses_and_shadowed_bases_keep_the_hold() {
     let abc = "from abc import ABC\nclass Value(ABC): pass\n";
     let protocol = "from typing import Protocol\nclass Value(Protocol): pass\n";
     for (source, site) in [
-        (concat!("from typing import Any\nfrom abc import ABCMeta\n",
-            "class Meta(ABCMeta):\n    def __or__(cls, other): return Any\n",
-            "class Value(metaclass=Meta): pass\n"), "Value | int"),
-        (concat!("from typing import Any\nfrom enum import Enum, EnumType\n",
-            "class Meta(EnumType):\n    def __getitem__(cls, key): return Any\n",
-            "class Value(Enum, metaclass=Meta): pass\n"), "Value[int]"),
-        ("from enum import Enum\nclass Value(Enum): pass\n", "Value[int]"),
-        ("from abc import ABC\nclass Value(ABC):\n    def __class_getitem__(cls, key): return Any\n", "Value[int]"),
-        ("from typing_extensions import Protocol\nclass Value(Protocol): pass\n", "Value"),
-        ("from pydantic import BaseModel\nclass Value(BaseModel): pass\n", "Value"),
+        (
+            concat!(
+                "from typing import Any\nfrom abc import ABCMeta\n",
+                "class Meta(ABCMeta):\n    def __or__(cls, other): return Any\n",
+                "class Value(metaclass=Meta): pass\n"
+            ),
+            "Value | int",
+        ),
+        (
+            concat!(
+                "from typing import Any\nfrom enum import Enum, EnumType\n",
+                "class Meta(EnumType):\n    def __getitem__(cls, key): return Any\n",
+                "class Value(Enum, metaclass=Meta): pass\n"
+            ),
+            "Value[int]",
+        ),
+        (
+            "from enum import Enum\nclass Value(Enum): pass\n",
+            "Value[int]",
+        ),
+        (
+            "from abc import ABC\nclass Value(ABC):\n    def __class_getitem__(cls, key): return Any\n",
+            "Value[int]",
+        ),
+        (
+            "from typing_extensions import Protocol\nclass Value(Protocol): pass\n",
+            "Value",
+        ),
+        (
+            "from pydantic import BaseModel\nclass Value(BaseModel): pass\n",
+            "Value",
+        ),
     ] {
         assert!(annotation_held("3.11.0", source, site, &[]), "{source}");
     }
     for (source, path, text) in [
         (abc, "src/abc.py", "class ABC: pass\n"),
-        (
-            abc,
-            "src/app/change.py",
-            "import sys\nsys.modules['abc'] = fake\n",
-        ),
-        (
-            abc,
-            "src/app/change.py",
-            "import abc\nvars(abc)[key] = replacement\n",
-        ),
-        (
-            abc,
-            "src/app/change.py",
-            "import abc\nabc.ABC = replacement\n",
-        ),
         (protocol, "src/typing.py", "class Protocol: pass\n"),
-        (
-            protocol,
-            "src/app/change.py",
-            "import typing\ntyping.Protocol = replacement\n",
-        ),
     ] {
         assert!(
             annotation_held("3.11.0", source, "Value | int", &[(path, text)]),
@@ -301,20 +280,13 @@ fn targets(files: &[(&str, &str)], name: &str) -> Vec<(String, Vec<String>)> {
     let modules: Vec<Module> = files.iter().map(|(n, t)| module(n, t)).collect();
     let binders: Vec<Binders> = modules.iter().map(|m| Binders::of(&m.tree)).collect();
     let bounds: Vec<_> = modules.iter().map(|m| Bound::of(&m.tree.body)).collect();
-    let table = project(
-        &modules,
-        &binders,
-        &bounds,
-        Project::default(),
-        &ClassWrites::default(),
-        |_, _| true,
-    );
+    let table = project(&modules, &binders, &bounds, Project::default(), |_, _| true);
     let at = modules.iter().position(|m| m.name == name).unwrap();
     let found = records(
         &modules[at],
         &binders[at],
         &bounds[at],
-        None,
+        false,
         (&mut EvidenceMap::new(), &table, None),
         &shape_names::Names::of(
             (&modules[at].name, &bounds[at]),
@@ -363,19 +335,12 @@ fn derived_names(derived: (&str, &str)) -> Vec<String> {
     let modules: Vec<Module> = [BASE, derived].iter().map(|(n, t)| module(n, t)).collect();
     let binders: Vec<Binders> = modules.iter().map(|m| Binders::of(&m.tree)).collect();
     let bounds: Vec<_> = modules.iter().map(|m| Bound::of(&m.tree.body)).collect();
-    let table = project(
-        &modules,
-        &binders,
-        &bounds,
-        Project::default(),
-        &ClassWrites::default(),
-        |_, _| true,
-    );
+    let table = project(&modules, &binders, &bounds, Project::default(), |_, _| true);
     let found = records(
         &modules[1],
         &binders[1],
         &bounds[1],
-        None,
+        false,
         (&mut EvidenceMap::new(), &table, None),
         &shape_names::Names::of(
             (&modules[1].name, &bounds[1]),
@@ -463,14 +428,9 @@ fn a_module_that_is_not_admitted_gives_no_kind() {
     let binders: Vec<Binders> = modules.iter().map(|m| Binders::of(&m.tree)).collect();
     let bounds: Vec<_> = modules.iter().map(|m| Bound::of(&m.tree.body)).collect();
     for admit_base in [false, true] {
-        let table = project(
-            &modules,
-            &binders,
-            &bounds,
-            Project::default(),
-            &ClassWrites::default(),
-            |_, m| admit_base || m.name != "app.base",
-        );
+        let table = project(&modules, &binders, &bounds, Project::default(), |_, m| {
+            admit_base || m.name != "app.base"
+        });
         assert_eq!(table.class("app.base", "Base").is_some(), admit_base);
     }
 }
@@ -483,7 +443,11 @@ fn an_unproved_base_does_not_bind_the_derived_class() {
         "def make():\n    return type('B', (), {})\n\n\nBase = make()\n",
         "import sys\n\nif sys.argv:\n    class Base:\n        pass\nelse:\n    class Base(int):\n        pass\n",
     ] {
-        assert_eq!(targets(&[("app.base", text), DERIVED], "app.derived")[0].1, Vec::<String>::new(), "{text}");
+        assert_eq!(
+            targets(&[("app.base", text), DERIVED], "app.derived")[0].1,
+            Vec::<String>::new(),
+            "{text}"
+        );
     }
 }
 
@@ -507,6 +471,10 @@ fn an_unproved_relative_or_computed_base_does_not_bind() {
         "from .base import Base\n\n\nclass D(Base):\n    pass\n",
         "import importlib\n\nBase = importlib.import_module('app.base').Base\n\n\nclass D(Base):\n    pass\n",
     ] {
-        assert_eq!(targets(&[BASE, ("app.derived", text)], "app.derived")[0].1, Vec::<String>::new(), "{text}");
+        assert_eq!(
+            targets(&[BASE, ("app.derived", text)], "app.derived")[0].1,
+            Vec::<String>::new(),
+            "{text}"
+        );
     }
 }

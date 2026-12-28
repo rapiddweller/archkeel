@@ -15,6 +15,9 @@ BODY = """## Language boundary
 
 - Q1: No | No collector source changed.
 - Q2: No | No product source changed.
+- Q3: No | Claim unchanged.
+- Q4: Yes | Removed a redundant pass.
+- Replay: HEAD | tests/test_language_boundary.py:1 caught missing evidence
 """
 COLLECTOR = "src/engine/collection/collectors/rust/src/calls.rs"
 EVAL = "src/engine/eval/src/proof.rs"
@@ -35,6 +38,8 @@ def patch_for(path, *lines):
         (BODY.replace("Q1: No |", "Q1: |"), "Q1 needs a yes/no answer"),
         (BODY.replace("Q1: No |", "Q1: No |\n- Q1: No |"), "Use one Q1"),
         (BODY.replace("Q2: No |", "Q2: Yes |", 1), "Q2 is yes"),
+        (BODY.replace("Q3: No", "Q3: Yes"), "Q3 is yes"),
+        (BODY.replace("Q4: Yes", "Q4: No"), "Q4 is no"),
         (f"<!--\n{BODY}-->", "Language boundary section"),
     ],
 )
@@ -91,9 +96,15 @@ def test_moved_line_does_not_count_but_a_copy_does():
 
 def test_runner_selection_needs_a_location_in_q2():
     patch = patch_for(RUNNER, "+Language::Python => register_python(),")
+    evidence = BODY.replace("No collector source changed.", "Registration only.")
+    evidence += (
+        f"- Tool: `{RUNNER}:1` | Python producer | AGENTS.md:1 registered once | reuse producer\n"
+    )
     with pytest.raises(ValueError, match="Name these lines in Q2"):
-        gate.check(BODY, patch)
-    body = BODY.replace("No product source changed.", f"`{RUNNER}:1` selects the Python collector.")
+        gate.check(evidence, patch)
+    body = evidence.replace(
+        "No product source changed.", f"`{RUNNER}:1` selects the Python collector."
+    )
     gate.check(body, patch)
 
 
@@ -151,3 +162,94 @@ def test_rerun_reads_live_text_as_data(github, monkeypatch):
     with pytest.raises(SystemExit, match="Language boundary section"):
         gate.main()
     gate.main()
+
+
+def test_each_changed_collector_needs_its_own_tool_observation():
+    python = "src/engine/collection/collectors/python/src/sites.rs"
+    patch = patch_for(COLLECTOR, "+read_path();") + "\n" + patch_for(python, "-resolve_alias();")
+    body = BODY.replace("No collector source changed.", "Use existing tool outputs.")
+    rust = f"- Tool: `{COLLECTOR}:1` | syn ExprPath | AGENTS.md:8 keeps the holder | reuse syn"
+    py = f"- Tool: `{python}:1` | Pyrefly SCIP | `README.md:6` resolves alias | reuse SCIP"
+    with pytest.raises(ValueError, match="Missing Tool evidence for: collectors/python"):
+        gate.check(body + rust, patch)
+    with pytest.raises(ValueError, match="changed collection line"):
+        gate.check(body + rust + "\n" + py.replace(":1", ":2"), patch)
+    for placeholder in ["<output>", "TBD", "`TBD`", "-"]:
+        with pytest.raises(ValueError, match="observation"):
+            gate.check(body + rust.replace("keeps the holder", placeholder), patch)
+    with pytest.raises(ValueError, match="Missing Tool"):
+        gate.check(body + f"<!--\n{rust}\n{py}\n-->", patch)
+    with pytest.raises(ValueError, match="observation"):
+        gate.check(body + rust.replace("AGENTS.md:8", "`<path>:1`"), patch)
+    gate.check(body + rust + "\n" + py, patch)
+
+
+@pytest.mark.parametrize("probe", ["y", "src/main.rs:0 absent", "src/main.rs:3", "no evidence"])
+def test_a_changed_line_alone_is_not_a_probe(probe):
+    body = BODY.replace("No collector source changed.", "Read target.")
+    row = f"- Tool: `{COLLECTOR}:1` | x | {probe} | z"
+    with pytest.raises(ValueError, match="probe-path"):
+        gate.check(body + row, patch_for(COLLECTOR, "+names.resolve(call);"))
+
+
+def test_shared_inventory_cannot_hide_a_second_resolver():
+    path = "src/engine/collection/syntax-inventory/src/imports.rs"
+    patch = patch_for(path, "+use_observation();")
+    body = BODY.replace("No collector source changed.", "Reuse the supplied observation.")
+    with pytest.raises(ValueError, match="Missing Tool evidence for: syntax-inventory"):
+        gate.check(body, patch)
+    gate.check(
+        body + f"- Tool: `{path}:1` | Java grammar | AGENTS.md:5 supplies ranges | reuse ranges",
+        patch,
+    )
+    gate.check(BODY, patch_for(path.replace("/src/", "/tests/"), "+test();"))
+
+
+@pytest.mark.parametrize("file", ["build.rs", "src/generated/call.rs"])
+def test_collection_checks_production_code_outside_standard_source_paths(file):
+    path = COLLECTOR.replace("src/calls.rs", file)
+    with pytest.raises(ValueError, match="Q1 needs evidence"):
+        gate.check(BODY, patch_for(path, "+own_resolver();"))
+    gate.check(BODY, patch_for(path, "+//! Describe a source location."))
+
+
+def test_replay_and_probe_must_point_into_the_checked_merge():
+    patch = patch_for(COLLECTOR, "+read_output();")
+    body = BODY.replace("No collector source changed.", "Read target.").replace(
+        "HEAD |", f"{HEAD} |"
+    )
+    body += f"- Tool: {COLLECTOR}:1 | syn | AGENTS.md:1 parsed | reuse"
+    gate.check(body, patch, head=HEAD)
+    with pytest.raises(ValueError, match="Replay needs"):
+        gate.check(body, patch, head="b" * 40)
+    for path in ["missing-evidence.rs:1", "AGENTS.md:999999", "AGENTS.md:2", "../AGENTS.md:1"]:
+        with pytest.raises((ValueError, gate.subprocess.CalledProcessError)):
+            gate.check(body.replace("AGENTS.md:1", path), patch, head=HEAD)
+    with pytest.raises(ValueError, match="Unknown probe"):
+        gate.check(body.replace("test_language_boundary.py:1", "missing.py:1"), patch, head=HEAD)
+
+
+def test_scout_counts_only_added_production_lines_across_the_pr(monkeypatch):
+    def commits(command):
+        assert command[-1] == "HEAD^1..HEAD^2"
+        return b"Scout: #42\n"
+
+    first = patch_for(COLLECTOR, *["+observe();"] * 150)
+    excluded = patch_for(COLLECTOR.replace("/src/", "/tests/"), "+test();")
+    gate.diff_evidence(first + "\n" + excluded + "\n" + patch_for(COLLECTOR + ".md", "+note"))
+    more = first + "\n" + patch_for(RUNNER, "-removed();", "+collect();")
+    monkeypatch.setattr(gate.subprocess, "check_output", lambda *_: b"Scout: #0\n")
+    with pytest.raises(ValueError, match="Scout"):
+        gate.diff_evidence(more)
+    monkeypatch.setattr(gate.subprocess, "check_output", commits)
+    gate.diff_evidence(more)
+
+
+def test_missing_size_comparison_cannot_pass_as_a_warning():
+    gate_job = _jobs("check.yml")["gate"]
+    step = gate_job.split("- name: Compare collection and component sizes", 1)[1].split(
+        "- name:", 1
+    )[0]
+    assert "continue-on-error" not in step
+    assert "--status success" not in step
+    assert "0 incomplete, 0 incompatible" in step

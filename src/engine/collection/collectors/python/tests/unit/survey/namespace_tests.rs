@@ -7,7 +7,7 @@ use crate::parse::parse;
 use crate::survey::imports::Alias;
 
 fn expression(text: &str) -> Expr {
-    let tree = parse(text).expect("valid source");
+    let tree = parse(text).expect("valid source").into_syntax();
     let statement = tree
         .body
         .first()

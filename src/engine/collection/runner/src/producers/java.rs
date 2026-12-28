@@ -14,6 +14,9 @@ use crate::observations::{no_navigation, ClaimFailure, Observations, Production}
 use crate::refusal::Refusal;
 use archkeel_facts::envelope::{CollectionState, CollectorFailure, Facts, Reply};
 use archkeel_facts::request::{JavaSettings, Request, Resolver};
+use archkeel_source::ReadScope;
+use std::collections::BTreeSet;
+use std::sync::Arc;
 
 pub(crate) struct Java;
 
@@ -22,8 +25,16 @@ pub(crate) enum Inputs {
     Joint(Box<Reply>),
 }
 
+pub(super) fn inventory_of(scope: &ReadScope) -> Option<Arc<BTreeSet<String>>> {
+    match scope {
+        ReadScope::Inventory(paths) => Some(Arc::clone(paths)),
+        ReadScope::Whole => None,
+    }
+}
+
 pub(super) fn collect_parts(
     parts: Vec<(Request, &[String])>,
+    scope: &ReadScope,
 ) -> Result<Vec<Reply>, CollectorFailure> {
     let requests = parts
         .into_iter()
@@ -38,7 +49,7 @@ pub(super) fn collect_parts(
         .ok_or_else(|| "missing Java request".to_owned())?;
     let candidates = jvm_layout::candidates(&first.0.source.root).map_err(|why| why.to_string())?;
     let worker = navigation_worker::command(JAVA_NAVIGATION_WORKER);
-    archkeel_java_collector::typed_replies(requests, candidates, &worker)
+    archkeel_java_collector::typed_replies(requests, candidates, inventory_of(scope), &worker)
 }
 
 impl Producer for Java {
@@ -46,6 +57,7 @@ impl Producer for Java {
         manifests: jvm_layout::MANIFESTS,
         priority: 4,
         code_tool: Some(CodeTool::Jdk),
+        reads_inventory: true,
         ..Registration::EXPLICIT_ROOTS
     };
 
@@ -66,7 +78,7 @@ impl Producer for Java {
         // The code index links the calls whose target java-analyzer names.
         let links = matches!(&request.resolver, Resolver::Syntax(settings) if settings.code_index);
         let reply = match inputs {
-            Inputs::Single(files) => collect_parts(vec![(request, &files.excluded)])?
+            Inputs::Single(files) => collect_parts(vec![(request, &files.excluded)], &files.scope)?
                 .pop()
                 .ok_or_else(|| "missing Java reply".to_owned())?,
             Inputs::Joint(reply) => *reply,

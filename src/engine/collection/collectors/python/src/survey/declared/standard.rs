@@ -17,14 +17,13 @@ use super::literals::{enum_member, value_key};
 use super::shape_names::{Hidden, Names};
 use crate::module::{first_part, Module};
 use crate::survey::bound::Bound;
-use crate::survey::class_writes::ClassWrites;
 use crate::survey::hazards_split::RootShadows;
 use ruff_text_size::Ranged;
 
 use super::operands::{self, EnumValues, Form, Need, Value};
 
 // CPython 3.10–3.13. Only public forms and their implementation modules.
-// A changed import from a module invalidates the whole family of operations.
+// Each operation also needs an unshadowed implementation module.
 const VERIFIED: &[(&str, &str, u8, Form, &[&str])] = &[
     ("typing", "TYPE_CHECKING", 10, Form::Guard, &[]),
     ("abc", "ABC", 10, Form::Base, &[]),
@@ -97,7 +96,6 @@ pub(super) fn typing_form(target: &str) -> Option<Form> {
 #[derive(Default)]
 pub(in crate::survey) struct Proof {
     pub(super) guarded: HashMap<String, HashMap<String, String>>,
-    invalidated: HashSet<String>,
     pub(super) forms: HashMap<String, Form>,
     pub(super) values: HashMap<String, Value>,
     pub(super) members: HashSet<String>,
@@ -109,10 +107,6 @@ impl Proof {
             .get(module)
             .and_then(|names| names.get(name))
             .is_some_and(|target| self.reads(target, false))
-    }
-
-    pub(in crate::survey) fn invalidated(&self, target: &str) -> bool {
-        self.invalidated.contains(target)
     }
 
     pub(in crate::survey) fn reads(&self, target: &str, head: bool) -> bool {
@@ -154,44 +148,31 @@ pub(super) fn verify(
     runtime: Option<PyMinor>,
     targets: &[Target],
     shadows: &RootShadows,
-    writes: &ClassWrites,
     modules: &[Module],
     by_module: &HashMap<&str, Vec<&Record<ImportFact>>>,
 ) -> (kind::Project, Proof) {
     let mut seed = kind::Project::default();
     let mut proof = Proof::default();
     let roots: HashSet<_> = modules.iter().map(|m| first_part(&m.name)).collect();
-    let stable = |name: &str| {
-        !writes.can_replace_binding(name) && !shadows.shadows(name) && !roots.contains(name)
-    };
-    let intact_module = |module: &str| {
-        writes.intact(module) && crate::names::packages(module).all(|parent| writes.intact(parent))
-    };
+    let unshadowed = |name: &str| !shadows.shadows(name) && !roots.contains(name);
     seed.standard_modules = verified_modules(by_module, targets);
     seed.standard_modules
-        .retain(|module| stable(first_part(module)) && intact_module(module));
+        .retain(|module| unshadowed(first_part(module)));
     let Some(minor) = runtime else {
         return (seed, proof);
     };
     for (target, kind) in operands::collections() {
-        let Some((module, name)) = target.rsplit_once('.') else {
+        let Some((module, _)) = target.rsplit_once('.') else {
             continue;
         };
-        if seed.standard_modules.contains(module) && writes.intact(name) {
+        if seed.standard_modules.contains(module) {
             proof.values.insert(target.to_owned(), kind);
         }
     }
     for &(module, name, since, form, dependencies) in VERIFIED {
         let target = format!("{module}.{name}");
-        if !intact_module(module)
-            || !writes.intact(name)
-            || dependencies.iter().any(|dep| !intact_module(dep))
-        {
-            proof.invalidated.insert(target);
-            continue;
-        }
         if minor.number() < since
-            || !dependencies.iter().all(|dep| stable(first_part(dep)))
+            || !dependencies.iter().all(|dep| unshadowed(first_part(dep)))
             || !seed.standard_modules.contains(module)
         {
             continue;
@@ -207,7 +188,6 @@ pub(super) fn verify(
 pub(super) struct Reader<'a> {
     pub(super) names: &'a Names<'a>,
     pub(super) proof: &'a Proof,
-    pub(super) writes: &'a ClassWrites,
 }
 
 impl EnumValues {
@@ -241,7 +221,7 @@ impl Reader<'_> {
     ) -> Option<(&'a str, Value)> {
         let (target, value) = match stmt {
             Stmt::ClassDef(node) if self.class(node, deferred) => {
-                return Some((node.name.as_str(), Value::Leaf))
+                return Some((node.name.as_str(), Value::Leaf));
             }
             Stmt::Assign(node) => {
                 let [target] = node.targets.as_slice() else {
@@ -263,7 +243,7 @@ impl Reader<'_> {
                     (Form::NewType, [Expr::StringLiteral(_), base])
                         if matches!(
                             self.names.eager_binding(base, &Hidden::default()),
-                            Binding::Builtin { target } if !self.writes.can_replace_binding(&target)
+                            Binding::Builtin { .. }
                         ) =>
                     {
                         Value::Leaf
@@ -294,9 +274,6 @@ impl Reader<'_> {
                 else {
                     return false;
                 };
-                if self.writes.can_write(&target) {
-                    return false;
-                }
                 match target.as_str() {
                     "str" => Some(Form::Enum(EnumValues::Text)),
                     "int" => Some(Form::Enum(EnumValues::Integer)),
@@ -363,7 +340,7 @@ impl Reader<'_> {
             && (f.decorator_list.is_empty()
                 || matches!(f.decorator_list.as_slice(), [d]
                 if matches!(&d.expression, Expr::Name(n) if matches!(n.id.as_str(),"property"|"classmethod"|"staticmethod")
-                    && self.names.visible_builtin(&n.id) && !self.writes.can_write(&n.id))))
+                    && self.names.visible_builtin(&n.id))))
             && inert(f.returns.as_deref())
             && f.parameters
                 .iter()
@@ -376,9 +353,7 @@ impl Reader<'_> {
 
     fn binding_value(&self, binding: Binding) -> Option<Value> {
         match binding {
-            Binding::Builtin { target } if !self.writes.mutates(&target) => {
-                Some(Value::builtin(&target))
-            }
+            Binding::Builtin { target } => Some(Value::builtin(&target)),
             Binding::Imported { target } | Binding::Defined { target, .. } => {
                 self.proof.value(&target)
             }
@@ -426,9 +401,9 @@ impl Reader<'_> {
             Expr::Call(call)
                 if call.arguments.args.is_empty() && call.arguments.keywords.is_empty() =>
             {
-                matches!(self.names.eager_binding(&call.func,hidden), Binding::Builtin {target} if target=="frozenset" && !self.writes.can_write(&target))
+                matches!(self.names.eager_binding(&call.func,hidden), Binding::Builtin {target} if target=="frozenset")
             }
-            Expr::Attribute(a) if !self.writes.can_write(a.attr.as_str()) => {
+            Expr::Attribute(a) => {
                 let Binding::Imported { target } = self.names.eager_binding(&a.value, hidden)
                 else {
                     return false;

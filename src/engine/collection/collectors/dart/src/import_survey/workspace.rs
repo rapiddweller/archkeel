@@ -25,14 +25,14 @@ const MEMBERS: usize = 128;
 /// The member names of the workspace that the root `pubspec.yaml` declares, or `None` when the
 /// survey cannot read it. An import of a member is a gap at the import (AD-800).
 pub(super) fn workspace(
-    text: &str,
+    document: &Yaml<'_>,
     source_tree: &mut SourceTree,
     own: &str,
     roots: &[String],
     index: &Index<'_>,
     inputs: &mut Vec<Input>,
 ) -> Option<BTreeSet<String>> {
-    if text.contains(['&', '*', '!', '\\']) || index.syntax.iter().any(Option::is_none) {
+    if index.syntax.iter().any(Option::is_none) {
         return None;
     }
     if source_tree.is_file(PUBSPEC_LOCK)
@@ -42,7 +42,6 @@ pub(super) fn workspace(
     {
         return None;
     }
-    let document = yaml(text)?;
     if document.as_mapping_get("dependency_overrides").is_some() {
         return None;
     }
@@ -144,24 +143,25 @@ pub(super) struct Above {
     pub(super) overrides: BTreeMap<String, Origin>,
 }
 
-/// One readable `pubspec.yaml` of a workspace: its text, digest and document. `None` for a link,
+/// One readable `pubspec.yaml` of a workspace: its digest and document. `None` for a link,
 /// a missing file or a form that the survey does not read key by key.
-fn readable(source_tree: &mut SourceTree, path: &str, inputs: &mut Vec<Input>) -> Option<String> {
+fn readable(
+    source_tree: &mut SourceTree,
+    path: &str,
+    inputs: &mut Vec<Input>,
+) -> Option<Yaml<'static>> {
     if SourceTree::is_link(source_tree, path) {
         return None;
     }
     let raw = source_tree.read(path)?;
-    let text = std::str::from_utf8(&raw).ok()?.to_owned();
-    let words = keys(&text);
-    if words.escape || text.contains(['&', '*', '!']) {
-        return None;
-    }
+    let (_, document) = keys(std::str::from_utf8(&raw).ok()?);
+    let document = document?;
     inputs.push(Input {
         digest: sha256_hex(&raw),
         path: path.to_owned(),
         role: Role::Resolution,
     });
-    Some(text)
+    Some(document)
 }
 
 /// The workspace root of a member package below the source tree root: the nearest directory above
@@ -181,8 +181,7 @@ pub(super) fn above(
         .map(|end| parts[..end].join("/"))
         .find(|candidate| source_tree.is_file(&pubspec_path(candidate)))?;
     let mut read = Vec::new();
-    let text = readable(source_tree, &pubspec_path(&root), &mut read)?;
-    let document = yaml(&text)?;
+    let document = readable(source_tree, &pubspec_path(&root), &mut read)?;
     let listed = document.as_mapping_get("workspace")?.as_sequence()?;
     if Vec::len(listed) > MEMBERS {
         return None;
@@ -229,8 +228,7 @@ fn member_package(
     {
         return None;
     }
-    let text = readable(source_tree, &pubspec_path(member), read)?;
-    let document = yaml(&text)?;
+    let document = readable(source_tree, &pubspec_path(member), read)?;
     let name = Yaml::as_str(document.as_mapping_get("name")?).filter(|s| is_identifier(s))?;
     let local = declared(&document)?
         .into_iter()

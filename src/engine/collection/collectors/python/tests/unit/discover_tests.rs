@@ -149,10 +149,10 @@ fn a_link_to_a_test_source_is_a_test_source() {
     let mut source_tree = SourceTree::new(&tree.path());
     let roots = ["src".to_owned()];
     assert!(selected(&mut source_tree, &roots, true).is_empty());
-    assert_eq!(
-        selected(&mut source_tree, &roots, false),
-        ["src/alias.py", "src/real/test_a.py"]
-    );
+    let all = scope(&mut source_tree, &roots, false, &[], false);
+    assert!(all.tests.contains("src/alias.py"));
+    assert!(all.tests.contains("src/real/test_a.py"));
+    assert_eq!(all.selected, ["src/alias.py", "src/real/test_a.py"]);
 }
 
 #[test]
@@ -170,6 +170,10 @@ fn explicit_scan_exclude_keeps_production_test_named_files_and_skips_excluded_pa
     // named `test_*.py` / `*_test.py` remain selected while explicit exclusions are dropped.
     let found = scope(&mut source_tree, &roots, true, &excluded, false);
     assert_eq!(found.excluded, ["datamimic_ce/tests/unit_helper.py"]);
+    assert!(found.tests.is_empty());
+    let all = scope(&mut source_tree, &roots, false, &excluded, false);
+    assert_eq!(all.tests.len(), 1);
+    assert!(all.tests.contains("datamimic_ce/tests/unit_helper.py"));
     assert_eq!(
         found.selected,
         [

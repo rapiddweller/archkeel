@@ -20,7 +20,6 @@ use ruff_text_size::Ranged;
 use crate::survey::binders::Binders;
 use crate::survey::bound::Bound;
 use crate::survey::bound_kind::Kind;
-use crate::survey::class_writes::ClassWrites;
 use crate::survey::imports::Collected;
 
 /// The names that a written type of a function cannot read from the module.
@@ -28,16 +27,8 @@ use crate::survey::imports::Collected;
 pub(in crate::survey) struct Hidden<'w> {
     /// The names that the enclosing class body and the type parameters bind.
     pub(super) names: HashSet<String>,
-    /// For a method on Python 3.14 (#1523): the class namespace when the annotation is evaluated.
-    pub(super) lazy: Option<Lazy<'w>>,
-}
-
-/// The names that the namespace of a class can hold after its statement (#1523).
-pub(super) struct Lazy<'w> {
-    /// The `__slots__` entries of the class; `None` when the body computes them.
-    pub(super) slots: Option<&'w HashSet<String>>,
-    /// The attribute names that the files store.
-    pub(super) writes: &'w ClassWrites,
+    /// On Python 3.14 a method can see its class slots; an inner `None` means computed slots.
+    pub(super) lazy_slots: Option<Option<&'w HashSet<String>>>,
 }
 
 impl Hidden<'_> {
@@ -46,10 +37,9 @@ impl Hidden<'_> {
         if self.names.contains(name) {
             return Some(Unproven::Hidden);
         }
-        let lazy = self.lazy.as_ref()?;
-        let held =
-            lazy.slots.is_none_or(|slots| slots.contains(name)) || lazy.writes.can_write(name);
-        held.then_some(Unproven::LazyClassNamespace)
+        self.lazy_slots?
+            .is_none_or(|slots| slots.contains(name))
+            .then_some(Unproven::LazyClassNamespace)
     }
 }
 

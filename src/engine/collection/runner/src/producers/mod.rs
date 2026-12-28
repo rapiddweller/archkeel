@@ -54,7 +54,7 @@ pub fn scope_toolchain_identity<'a>(
     index: CodeIndex,
 ) -> Result<ToolchainIdentity, Refusal> {
     let profiles: BTreeSet<Profile> = parts.map(|part| part.profile).collect();
-    let extras: BTreeMap<String, Option<String>> = profiles
+    let mut extras: BTreeMap<String, Option<String>> = profiles
         .iter()
         .filter_map(|&profile| registered(profile).extra_input)
         .flat_map(|input| input.of(inventory.entries.keys()))
@@ -63,6 +63,9 @@ pub fn scope_toolchain_identity<'a>(
             (path, state)
         })
         .collect();
+    for dir in profiles.iter().filter_map(|&p| registered(p).installed) {
+        inventory.bind_installed(dir, &mut extras)?;
+    }
     let mut tools = if profiles.contains(&Profile::Rust) {
         rust::toolchain::identity(inventory, index)?
     } else {
@@ -238,7 +241,6 @@ pub(crate) struct Plan {
     /// A rule of the contract checks who reads a member.
     pub(crate) member_types: bool,
     excluded: Vec<String>,
-    listing: Option<crate::git::GitListing>,
     compiler: Option<rust::Planning>,
     java_part: Option<Box<Reply>>,
 }
@@ -251,7 +253,6 @@ impl Plan {
             manifest: None,
             verification: true,
             member_types: false,
-            listing: None,
             excluded: Vec::new(),
         }
     }
@@ -259,7 +260,10 @@ impl Plan {
         request.resolver.language() == Profile::Java.language()
     }
 
-    pub(crate) fn prepare_shared_inputs(parts: Vec<(&Request, &mut Self)>) -> Result<(), String> {
+    pub(crate) fn prepare_shared_inputs(
+        parts: Vec<(&Request, &mut Self)>,
+        scope: &archkeel_source::ReadScope,
+    ) -> Result<(), String> {
         let requests = parts
             .iter()
             .map(|(request, plan)| {
@@ -267,7 +271,7 @@ impl Plan {
                 Ok(((*request).clone(), plan.excluded.as_slice()))
             })
             .collect::<Result<Vec<_>, String>>()?;
-        let replies = java::collect_parts(requests).map_err(|why| why.to_string())?;
+        let replies = java::collect_parts(requests, scope).map_err(|why| why.to_string())?;
         if replies.len() != parts.len() {
             return Err("incomplete Java part inventory".to_owned());
         }
@@ -277,9 +281,6 @@ impl Plan {
         Ok(())
     }
 
-    pub(crate) fn keep_listing(&mut self, listing: crate::git::GitListing) {
-        self.listing = Some(listing)
-    }
     pub(crate) fn code_index(
         &mut self,
         resolver: &mut Resolver,
@@ -314,6 +315,7 @@ impl Plan {
         config: &Config,
         receipt: &mut Request,
         scope: archkeel_source::ReadScope,
+        listing: &crate::git::GitListing,
     ) -> Result<Ready, Refusal> {
         let files = Files {
             scope,
@@ -330,11 +332,9 @@ impl Plan {
                     .ok_or_else(|| refused("collector", "missing compiler preparation"))?
                     .prepare(root, config, &files.excluded, receipt),
             )),
-            Profile::TypeScript => Ready::TypeScript(typescript::prepare(
-                config,
-                self.listing,
-                files.manifest.is_some(),
-            )),
+            Profile::TypeScript => {
+                Ready::TypeScript(typescript::prepare(config, files, receipt, root, listing)?)
+            }
             Profile::Java => Ready::Java(match self.java_part {
                 Some(reply) => java::Inputs::Joint(reply),
                 None => java::Inputs::Single(files),
@@ -358,7 +358,11 @@ impl Ready {
             Profile::Python => Self::Python(Files::for_test()),
             Profile::Dart => Self::Dart(archkeel_source::ReadScope::Whole),
             Profile::Rust => Self::Rust(Box::new(<Rust as Producer>::Prepared::for_test(request))),
-            Profile::TypeScript => Self::TypeScript(Default::default()),
+            Profile::TypeScript => Self::TypeScript(typescript::Prepared {
+                scope: archkeel_source::ReadScope::Whole,
+                exports: false,
+                automatic: false,
+            }),
             Profile::Java => Self::Java(java::Inputs::Single(Files::for_test())),
             Profile::Kotlin => Self::Kotlin(Files::for_test()),
         }

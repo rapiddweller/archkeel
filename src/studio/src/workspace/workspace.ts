@@ -414,7 +414,7 @@ export function useWorkspace({
         const root = (designTree ?? tree)?.root ?? system;
         setState(state => {
           const nextTarget = designTargetForMode(state.target, designTree ?? tree, root, state.scope, state.selection);
-          const scoped = beginScope(state, nextTarget.target, nextTarget.view, null, Boolean(state.relationshipContext));
+          const scoped = beginScope(state, nextTarget.target, nextTarget.view, null, Boolean(state.relationshipContext), (designTree ?? tree)?.chain(nextTarget.target.id));
           return nextTarget.select ? choose(scoped, nextTarget.select) : scoped;
         });
       } else if (next === "explore") {

@@ -27,6 +27,8 @@ pub(crate) struct Module {
     /// The root module of the target whose tree holds the file: the library, a binary or the
     /// build script of the package. Each target is a crate of its own (AD-622).
     pub target: String,
+    /// Whether this whole module belongs to test scope.
+    pub is_test: bool,
     /// A selected file is a child of this module.
     pub has_children: bool,
     /// The first line of the file, trimmed at its end: the evidence of the file.
@@ -197,7 +199,7 @@ impl Walked {
             gates: Some(Vec::new()),
             test_build: false,
         };
-        self.crate_tree(source, (index, &root.module), krate, first, test_features);
+        self.crate_tree(source, (index, root), krate, first, test_features);
     }
 
     /// A module id that no other file has. Rust refuses two modules of one name in one parent,
@@ -228,7 +230,7 @@ impl Walked {
     fn crate_tree(
         &mut self,
         source: &mut SourceTree,
-        (index, target): (usize, &str),
+        (index, target): (usize, &Root),
         krate: &Crate,
         first: Pending,
         test_features: Option<&BTreeSet<String>>,
@@ -260,7 +262,8 @@ impl Walked {
                 rel: file.rel.clone(),
                 module: file.module,
                 crate_index: index,
-                target: target.to_owned(),
+                target: target.module.clone(),
+                is_test: target.test || file.test_build || in_test_directory(&file.rel),
                 has_children: false,
                 first_line: first.trim_end().to_owned(),
                 blank: text.trim().is_empty(),

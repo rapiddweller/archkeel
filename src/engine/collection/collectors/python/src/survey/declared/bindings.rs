@@ -10,7 +10,6 @@ use crate::module::builtin_roles::{self, Role};
 use crate::module::Module;
 use crate::survey::{
     binders::Binders,
-    class_writes::ClassWrites,
     imports::{Collected, ModuleBinding},
 };
 use archkeel_facts::envelope::Target;
@@ -105,7 +104,6 @@ impl<'a> Context<'a> {
         (found, project): (&[Found<'_>], &Project),
         imports: &Collected,
         (targets, written): (&[Target], &HashSet<String>),
-        writes: &ClassWrites,
     ) -> Self {
         let mut index = Self {
             binders: modules
@@ -120,7 +118,7 @@ impl<'a> Context<'a> {
             classes: HashSet::new(),
         };
         for record in found.iter().flat_map(|module| &module.records) {
-            index.index_record(record, written, project, writes);
+            index.index_record(record, written, project);
         }
         index.collect_imports(imports, (targets, written));
         resolve_reexports(&mut index.imports, &index.module_bindings);
@@ -132,7 +130,6 @@ impl<'a> Context<'a> {
         record: &Record<SymbolFact>,
         written: &HashSet<String>,
         project: &Project,
-        writes: &ClassWrites,
     ) {
         let fact = record.payload();
         if let SymbolFact::Class(class) = fact {
@@ -154,7 +151,7 @@ impl<'a> Context<'a> {
         self.symbols.insert(
             name.to_owned(),
             Sym {
-                plain_class: class && project.plain_class(name, writes),
+                plain_class: class && project.plain_class(name),
                 reexport: matches!(fact, SymbolFact::Alias(_)),
                 class,
                 direct_function,
@@ -298,7 +295,7 @@ impl<'a> Context<'a> {
                     return external(format!("{owner}.{tail}"));
                 }
                 (Some(ModuleBinding::ExternalSymbol(target)), None) => {
-                    return external(target.clone())
+                    return external(target.clone());
                 }
                 (None, _) => break,
                 _ => return Err(AliasGap::Opaque),

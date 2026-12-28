@@ -7,7 +7,7 @@
 use super::keys;
 
 fn words(text: &str) -> (bool, bool, bool) {
-    let found = keys(text);
+    let (found, _) = keys(text);
     (found.workspace, found.path, found.escape)
 }
 
@@ -51,7 +51,8 @@ fn a_hosted_dependency_named_path_is_not_a_path_dependency() {
         words("name: shop\ndependencies:\n  path: ^1.9.0\n"),
         (false, false, false)
     );
-    assert!(keys("name: shop\ndependencies:\n  path:\n    path: ../local\n").path);
+    let (found, _) = keys("name: shop\ndependencies:\n  path:\n    path: ../local\n");
+    assert!(found.path);
 }
 
 #[test]
@@ -65,7 +66,7 @@ fn path_keys_and_unreadable_yaml_keep_a_gap() {
         "name: path\nx: [\n",
         "name: path\nx: &a {path: ../other}\ny: *a\n",
     ] {
-        let found = keys(text);
+        let (found, _) = keys(text);
         assert!(found.path || found.escape, "{text:?}: {found:?}");
     }
 }

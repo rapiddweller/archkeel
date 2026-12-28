@@ -20,8 +20,7 @@ use super::imports::Aliases;
 use super::walks::{Scope, Whole};
 use crate::module::{EvidenceMap, Module};
 use archkeel_facts::envelope::{FileFact, Publication};
-use archkeel_facts::identity::{stable_id, Part};
-use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
+use archkeel_facts::ids::PackageName;
 use archkeel_facts::pyminor::PyMinor;
 
 /// The file record and the stable bindings that the survey gives it.
@@ -29,30 +28,29 @@ pub(super) fn file_fact(
     module: &Module,
     binders: &Binders,
     stable_bindings: Vec<String>,
+    is_test: bool,
     evidence: &mut EvidenceMap,
 ) -> FileFact {
     let mut exports: Vec<String> = binders.all_exports.iter().cloned().collect();
     exports.sort();
+    let publication = if module.is_init() {
+        Publication::PackageExports
+    } else {
+        Publication::ModuleExports
+    };
     FileFact {
-        id: FactId::new(stable_id("FILE", &[Part::Text(&module.name)])),
-        rel_path: module.rel.clone(),
-        module: ModuleName::new(module.name.as_str()),
         package: PackageName::new(module.package.as_str()),
-        publication: Some(if module.is_init() {
-            Publication::PackageExports
-        } else {
-            Publication::ModuleExports
-        }),
         all_exports: exports,
         all_literal: binders.all_literal,
         compatibility_logic_free: binders.logic_free,
         stable_bindings,
-        unrecorded_functions: Vec::new(),
-        blank: module.tree.body.is_empty(),
-        physical_lines: None,
-        class_inventory_empty: None,
-        class_inventory_site: None,
-        evidence_id: EvidenceId::new(module.file_evidence(evidence)),
+        ..FileFact::of(
+            (&module.rel, &module.name),
+            module.tree.body.is_empty(),
+            Some(is_test),
+            module.file_evidence(evidence),
+            publication,
+        )
     }
 }
 
