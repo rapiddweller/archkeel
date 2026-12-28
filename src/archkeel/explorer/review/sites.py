@@ -203,25 +203,6 @@ def _definition_modules(db: sqlite3.Connection, def_ids: set[str]) -> dict[str, 
     return {str(origin): str(name) for origin, name in rows}
 
 
-def _resolve_target_mod(
-    dst: str | None, body: Row, def_mods: Mapping[str, str], mod_names: list[str]
-) -> object:
-    if isinstance(tmod := body.get("target_module"), str) and tmod:
-        return tmod.removeprefix("module:")
-    for ep in (dst, body.get("target_owner")):
-        if isinstance(ep, str) and ep.startswith(("definition:", "definition@")) and ep in def_mods:
-            return def_mods[ep]
-    if isinstance(dst, str) and dst.startswith("module:"):
-        return dst.removeprefix("module:")
-    if isinstance(owner := body.get("target_owner"), str) and not owner.startswith("definition:"):
-        return owner.removeprefix("module:")
-    if targets := str_list(body.get("targets")):
-        t0 = targets[0]
-        if hit := next((m for m in mod_names if t0 == m or t0.startswith(m + ".")), None):
-            return hit
-    return body.get("target_name")
-
-
 _Key = TypeVar("_Key")
 
 
@@ -298,7 +279,6 @@ def _collect_sites(
         (json.dumps(aliases),),
     ).fetchall()
     owners.update({str(key): str(owner) for key, owner in alias_rows if key in elem_ids})
-    mod_comps: dict[str, str | None] = {}
     subject_owners: dict[tuple[str | None, str], str | None] = {}
     source_parts: dict[tuple[str, str], str | None] = {}
     languages: dict[str, set[str | None]] = {}
@@ -307,7 +287,6 @@ def _collect_sites(
             languages.setdefault(owner, set()).add(language)
             if path:
                 _record_unique(source_parts, (owner, path), part)
-        _record_unique(mod_comps, name, owner)
         for key in (mid, name):
             _record_unique(subject_owners, (part, key), owner)
     for cid, name in comp_names.items():
@@ -315,9 +294,14 @@ def _collect_sites(
         part = component_part if isinstance(component_part, str) else None
         for key in (cid, name):
             _record_unique(subject_owners, (part, key), name)
-    mod_names = sorted(mod_comps, key=len, reverse=True)
     ev_by_rel = relation_evidence_items(db, [str(row[0]) for row in rows])
-    bodies: list[tuple[str, str | None, str | None, str, Row]] = []
+    target_modules = {str(mid): str(name) for mid, name, *_ in mod_rows}
+    target_modules.update(
+        _definition_modules(
+            db, {dst for _, _, dst, *_ in rows if isinstance(dst, str) and dst not in module_ids}
+        )
+    )
+    sites: list[Row] = []
     for rid, src, dst, rkind, part, res, fact_id, source_name, target_name, raw in rows:
         body: Row = json.loads(str(raw)) if raw else {}
         body["part"] = part
@@ -327,38 +311,12 @@ def _collect_sites(
             body.setdefault("fact_id", fact_id)
         if source_name is not None:
             body.setdefault("source_name", source_name)
-        if target_name is not None:
-            body.setdefault("target_name", target_name)
         if ev := ev_by_rel.get(str(rid)):
             body.setdefault("evidence", ev)
-        bodies.append(
-            (
-                str(rid),
-                src if isinstance(src, str) else None,
-                dst if isinstance(dst, str) else None,
-                str(rkind),
-                body,
-            )
-        )
-    def_mods = _definition_modules(
-        db,
-        {
-            ep
-            for _, _, dst, _, body in bodies
-            for ep in (dst, body.get("target_owner"))
-            if isinstance(ep, str) and ep.startswith(("definition:", "definition@"))
-        },
-    )
-    sites: list[Row] = []
-    for rid, src, dst, rkind, body in bodies:
         src_mod = body.get("source_module") or body.get("source_name")
-        dst_mod = _resolve_target_mod(dst, body, def_mods, mod_names)
-        src_comp = owners.get(src) if src else None
-        dst_comp = (
-            owners.get(dst)
-            if dst
-            else (mod_comps.get(dst_mod) if isinstance(dst_mod, str) else None)
-        )
+        dst_mod = target_modules.get(dst) if isinstance(dst, str) else None
+        src_comp = owners.get(src) if isinstance(src, str) else None
+        dst_comp = owners.get(dst) if isinstance(dst, str) else None
         if (consumer and src_comp != consumer) or (provider and dst_comp != provider):
             continue
         if (direction is Direction.INBOUND and component and dst_comp != component) or (
@@ -367,19 +325,21 @@ def _collect_sites(
             continue
         if scope_only and component and (src_comp != component or dst_comp != component):
             continue
-        targets = str_list(body.get("targets"))
-        tname = body.get("target_name") or (targets[0] if targets else None)
         symbol = body.get("symbol")
-        if not symbol and isinstance(tname, str):
-            if isinstance(dst_mod, str) and dst_mod and tname.startswith(dst_mod + "."):
-                symbol = tname[len(dst_mod) + 1 :]
-            elif "." in tname:
-                symbol = tname.rsplit(".", 1)[-1]
+        if (
+            not symbol
+            and dst_mod
+            and isinstance(target_name, str)
+            and target_name.startswith(dst_mod + ".")
+        ):
+            symbol = target_name[len(dst_mod) + 1 :]
+        if not dst_mod and isinstance(module := body.get("target_module"), str) and module:
+            dst_mod = module
         symbol = symbol or body.get("expression")
         binding = (
             f"{dst_mod}:{symbol}"
-            if isinstance(dst_mod, str) and dst_mod and isinstance(symbol, str) and symbol
-            else body.get("target_name") or dst_mod or body.get("expression") or ""
+            if dst_mod and isinstance(symbol, str) and symbol
+            else dst_mod or body.get("expression") or ""
         )
         ev_ids = str_list(body.get("evidence_ids")) or [
             str(loc["evidence_id"])
@@ -396,7 +356,7 @@ def _collect_sites(
                 target_component=dst_comp,
                 source_module=src_mod,
                 target_module=dst_mod,
-                target_path=module_paths.get(dst) if dst is not None else None,
+                target_path=module_paths.get(dst) if isinstance(dst, str) else None,
                 symbol=symbol,
                 binding=binding,
                 origin=body.get("provenance") or "observed",
