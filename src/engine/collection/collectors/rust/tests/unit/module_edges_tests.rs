@@ -247,7 +247,8 @@ fn a_path_in_a_serde_string_of_a_macro_body_is_an_edge_of_its_module() {
         ),
         (
             "crates/app/src/macros.rs",
-            "macro_rules! row { () => { #[serde(default = \"crate::util::make\")] struct S; }; }",
+            "macro_rules! row { () => { #[serde(default = \"crate::util::make\")] struct S; \
+             let _kind = \"crate::user::text\"; }; }",
         ),
         ("crates/app/src/util.rs", "pub fn make() {}"),
         ("crates/app/src/user.rs", "row!();"),

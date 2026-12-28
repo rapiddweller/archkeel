@@ -928,7 +928,8 @@ they stay with the door of the type (AD-2260 rule 2).
 **Macros, derives and attributes** ([AD-4107](architecture/decisions/ad-4107-govern-structural-boundaries.md)).
 The collector reads the text of the source and expands nothing. Each path in the tokens of a macro call,
 in an attribute, in a derive list and in a string of an attribute (`#[serde(with = "crate::codec")]`) is an
-edge of the module that writes it. Each path in the body of a `macro_rules!` is an edge of the module that
+edge of the module that writes it. This includes an attribute in the tokens of a macro call.
+A string outside an attribute is text and no edge, as in `log!(kind = "crate::codec")`. Each path in the body of a `macro_rules!` is an edge of the module that
 defines the macro. A call of a workspace macro keeps its name. A `forbidden_dependency` rule on the module
 that declares the macro stays UNKNOWN there. The expansion of an external macro, attribute or derive holds no rule.
 These forms are outside the claim, and a rule can give PASS:

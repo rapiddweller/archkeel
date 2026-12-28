@@ -5,10 +5,10 @@
 //! What the scan reads in an attribute: a path in its name, its tokens, its strings and the value
 //! of `key = value`. The walker of `scan.rs` owns the facts; this file only fills them.
 
-use proc_macro2::{Span, TokenStream};
+use proc_macro2::{Delimiter, Span, TokenStream, TokenTree};
 
 use super::state::{Concern, Walker};
-use crate::tokens::{read_value, string_paths, MESSAGE_KEYS};
+use crate::tokens::{read_value, string_paths, MAX_DEPTH, MESSAGE_KEYS};
 
 const UNREAD_STRING: &str = "A string in an attribute holds a path that the scan cannot read";
 
@@ -25,6 +25,36 @@ pub(super) fn attribute_strings(walker: &mut Walker<'_>, tokens: TokenStream, sp
         concern(walker, UNREAD_STRING.to_owned(), span);
     }
     walker.refer_written(found);
+}
+
+/// The strings of each attribute that macro tokens write. A string outside an attribute is text:
+/// `log!(kind = "crate::codec")` uses no module. `written_paths` reports tokens below `MAX_DEPTH`.
+pub(super) fn token_attributes(
+    walker: &mut Walker<'_>,
+    tokens: TokenStream,
+    depth: usize,
+    span: Span,
+) {
+    if depth > MAX_DEPTH {
+        return;
+    }
+    let mut marked = false;
+    for token in tokens {
+        match token {
+            TokenTree::Group(group) if marked && group.delimiter() == Delimiter::Bracket => {
+                marked = false;
+                attribute_strings(walker, group.stream(), span);
+            }
+            TokenTree::Group(group) => {
+                marked = false;
+                token_attributes(walker, group.stream(), depth + 1, span);
+            }
+            TokenTree::Punct(punct) => {
+                marked = punct.as_char() == '#' || (marked && punct.as_char() == '!');
+            }
+            _ => marked = false,
+        }
+    }
 }
 
 /// The path in the string of `key = "path"`.

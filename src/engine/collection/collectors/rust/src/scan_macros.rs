@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use proc_macro2::{Group, Span, TokenStream, TokenTree};
 use syn::{ItemMacro, Macro};
 
-use super::attributes::{attribute_strings, concern};
+use super::attributes::{concern, token_attributes};
 use super::state::{MacroCall, MacroDef, Walker};
 use crate::definitions::Holder;
 use crate::plant;
@@ -36,7 +36,7 @@ pub(super) fn macro_rules(walker: &mut Walker<'_>, node: &ItemMacro) {
     let body: TokenStream = bodies(&tokens).cloned().map(TokenTree::Group).collect();
     let mut names = BTreeSet::new();
     words(body.clone(), 0, &mut names);
-    attribute_strings(walker, body.clone(), ident.span());
+    token_attributes(walker, body.clone(), 0, ident.span());
     let unread = written_paths(walker, body, ident.span());
     walker.out.macro_defs.push(MacroDef {
         name: plain(ident),
@@ -97,6 +97,7 @@ pub(super) fn macro_call(walker: &mut Walker<'_>, node: &Macro) {
     if !plant::lose("call") {
         walker.out.macro_calls += 1;
     }
+    token_attributes(walker, node.tokens.clone(), 0, span);
     if !written_paths(walker, node.tokens.clone(), span).is_empty() {
         walker.out.unread_calls.insert(place);
     }

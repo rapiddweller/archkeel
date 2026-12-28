@@ -341,6 +341,31 @@ def test_two_imports_of_one_target_stay_one_edge(tmp_path: Path, core_binary: Pa
     assert found["cli>left.tcp"].split()[0] == "FAIL"
 
 
+@pytest.mark.parametrize(
+    ("tokens", "expected"),
+    [
+        (
+            'pub struct A { #[serde(deserialize_with = "crate::http::present")] pub a: u8 }',
+            "FAIL",
+        ),
+        ('"crate::http::present"', "PASS"),
+        ('kind = "crate::http::present"', "PASS"),
+    ],
+    ids=["attribute", "argument", "named argument"],
+)
+def test_a_path_in_an_attribute_string_of_a_macro_call_is_an_edge(
+    tmp_path: Path, core_binary: Path, tokens: str, expected: str
+) -> None:
+    files = {
+        "lib": "#[macro_use] pub mod mac;\npub mod cli; pub mod http;",
+        "mac": "macro_rules! object { ($($token:tt)*) => {}; }",
+        "http": "pub fn present() {}",
+        "cli": f"object! {{ {tokens} }}",
+    }
+    found = _direct_rules(tmp_path, core_binary, files, "cli>http")
+    assert found["cli>http"].split()[0] == expected
+
+
 @pytest.mark.xfail(strict=True, reason="docs/known-limits.md: a module that a macro re-exports")
 def test_a_static_of_a_module_that_a_macro_reexports_is_no_pass(
     tmp_path: Path, core_binary: Path
