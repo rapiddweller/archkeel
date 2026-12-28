@@ -8,6 +8,7 @@
     "Run the packaged Python resolver for call navigation in Code and Explorer, and in Verification. Start it once per project after parsing, beside the remaining collection. Stage selected sources in a private directory. Do not query an interpreter, run project code, or download during analysis."
   ],
   "forbidden_responsibilities": [
+    "Inferring a second call target from aliases or simulating class execution to fill a missing Pyrefly link.",
     "Deciding a rule or a verdict: an observed form is a fact, not a decision (AD-1720).",
     "Dropping an observed candidate to express doubt, or admitting one for a model use from a flag or an empty detector (AD-1720).",
     "Treating an unreported loader or parser effect as proof of stability (AD-1720).",

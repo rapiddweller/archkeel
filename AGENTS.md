@@ -16,6 +16,18 @@ Before you extend language analysis, classify the work ([AD-4406](docs/architect
 Never optimize a count by changing application code, hiding observations or weakening coverage.
 Correct conflicting rules or tests at their owner with a counterexample. Do not work around them.
 
+## Use language tools. Never rebuild them.
+
+Before changing collection, read the [language boundary](docs/architecture/decisions/ad-4556-check-the-language-boundary-before-merge.md).
+Run the pinned tool on a real file and line before adding language logic. Record the API,
+its output or gap and the code it replaces. If a tool lacks evidence, keep the observation,
+report the gap and stop. A second spelling of the same problem goes back to the provider.
+Never add a fallback resolver, a token grammar or a runtime simulation.
+
+Collect each observation once for identical inputs, independent of the rule being checked.
+Keep written sites, tool targets and coverage separate. A shared file digest alone cannot
+justify sharing a resolution across scopes. Only Eval decides if evidence is sufficient.
+
 ## Goal
 
 The goal is reached when this is true for Python, Rust, TypeScript, Java, Kotlin
@@ -201,11 +213,15 @@ For Q20, distinguish truncated results (`delivered < total` or `truncated: true`
   deleted program is no reason to keep code.
   At the start of each task, read these four questions.
   For each PR that touches `src/engine/collection`, the independent reviewer answers them first,
-  with one proof for each answer. A "yes" to Q1–Q3 or a "no" to Q4 stops the merge.
+  with one proof for each answer. Compare the existing selection report against the base.
+  Investigate every growth warning, including growth below the limit, and any incomplete
+  comparison. Name what was deleted or why the remaining code belongs here. Inspect old and
+  new review threads and replay rejected examples on the final head before ready and merge.
+  A "yes" to Q1–Q3 or a "no" to Q4 stops the merge.
 
-  - Q1. Does ArchKeel implement its own logic for names, types, inheritance, overloads, macros,
-    language text or run-time effects when an existing tool gives the answer?
-  - Q2. Is this a second commit for another form of the same case?
+  - Q1. Does this change reconstruct language semantics, duplicate a provider's work, or
+    collect the same observation again for another consumer with identical inputs?
+  - Q2. Is this another special case for the same problem, even within one commit?
   - Q3. Does the change handle a case outside the PASS claim of AD-4107?
   - Q4. Does the user gain something measurable: a correct verdict, a found definition or caller,
     less time or memory? Pure deletion counts as "yes".

@@ -91,9 +91,15 @@ def test_moved_line_does_not_count_but_a_copy_does():
 
 def test_runner_selection_needs_a_location_in_q2():
     patch = patch_for(RUNNER, "+Language::Python => register_python(),")
+    evidence = BODY.replace("No collector source changed.", "Registration only.")
+    evidence += (
+        f"- Tool: `{RUNNER}:1` | Python producer | app.py:2 registered once | reuse producer\n"
+    )
     with pytest.raises(ValueError, match="Name these lines in Q2"):
-        gate.check(BODY, patch)
-    body = BODY.replace("No product source changed.", f"`{RUNNER}:1` selects the Python collector.")
+        gate.check(evidence, patch)
+    body = evidence.replace(
+        "No product source changed.", f"`{RUNNER}:1` selects the Python collector."
+    )
     gate.check(body, patch)
 
 
@@ -151,3 +157,52 @@ def test_rerun_reads_live_text_as_data(github, monkeypatch):
     with pytest.raises(SystemExit, match="Language boundary section"):
         gate.main()
     gate.main()
+
+
+def test_each_changed_collector_needs_its_own_tool_observation():
+    python = "src/engine/collection/collectors/python/src/sites.rs"
+    patch = patch_for(COLLECTOR, "+read_path();") + "\n" + patch_for(python, "-resolve_alias();")
+    body = BODY.replace("No collector source changed.", "Use existing tool outputs.")
+    rust = f"- Tool: `{COLLECTOR}:1` | syn ExprPath | src/main.rs:8 keeps the holder | reuse syn"
+    py = f"- Tool: `{python}:1` | Pyrefly SCIP | `app example.py:6` resolves alias | reuse SCIP"
+    with pytest.raises(ValueError, match="Missing Tool evidence for: collectors/python"):
+        gate.check(body + rust, patch)
+    with pytest.raises(ValueError, match="changed collection line"):
+        gate.check(body + rust + "\n" + py.replace(":1", ":2"), patch)
+    for placeholder in ["<output>", "TBD", "`TBD`", "-"]:
+        with pytest.raises(ValueError, match="observation"):
+            gate.check(body + rust.replace("keeps the holder", placeholder), patch)
+    with pytest.raises(ValueError, match="Missing Tool"):
+        gate.check(body + f"<!--\n{rust}\n{py}\n-->", patch)
+    with pytest.raises(ValueError, match="observation"):
+        gate.check(body + rust.replace("src/main.rs:8", "`<path>:1`"), patch)
+    gate.check(body + rust + "\n" + py, patch)
+
+
+@pytest.mark.parametrize("probe", ["y", "src/main.rs:0 absent", "src/main.rs:3", "no evidence"])
+def test_a_changed_line_alone_is_not_a_probe(probe):
+    body = BODY.replace("No collector source changed.", "Read target.")
+    row = f"- Tool: `{COLLECTOR}:1` | x | {probe} | z"
+    with pytest.raises(ValueError, match="probe-path"):
+        gate.check(body + row, patch_for(COLLECTOR, "+names.resolve(call);"))
+
+
+def test_shared_inventory_cannot_hide_a_second_resolver():
+    path = "src/engine/collection/syntax-inventory/src/imports.rs"
+    patch = patch_for(path, "+use_observation();")
+    body = BODY.replace("No collector source changed.", "Reuse the supplied observation.")
+    with pytest.raises(ValueError, match="Missing Tool evidence for: syntax-inventory"):
+        gate.check(body, patch)
+    gate.check(
+        body + f"- Tool: `{path}:1` | Java grammar | App.java:5 supplies ranges | reuse ranges",
+        patch,
+    )
+    gate.check(BODY, patch_for(path.replace("/src/", "/tests/"), "+test();"))
+
+
+@pytest.mark.parametrize("file", ["build.rs", "src/generated/call.rs"])
+def test_collection_checks_production_code_outside_standard_source_paths(file):
+    path = COLLECTOR.replace("src/calls.rs", file)
+    with pytest.raises(ValueError, match="Q1 needs evidence"):
+        gate.check(BODY, patch_for(path, "+own_resolver();"))
+    gate.check(BODY, patch_for(path, "+//! Describe a source location."))

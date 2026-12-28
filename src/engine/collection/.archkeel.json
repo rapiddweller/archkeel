@@ -5,5 +5,9 @@
   "decided_by": "agent",
   "responsibilities": [
     "Own source reads, text rules, the collector wire and the language collectors. The runner prepares each scan and sends the typed reply to Admission."
+  ],
+  "forbidden_responsibilities": [
+    "Selecting observations by the verdict a rule needs or deciding what counts as a PASS.",
+    "Repeating collection for another consumer when the inputs, scope, tool and requested observations are identical."
   ]
 }
