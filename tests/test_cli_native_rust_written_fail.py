@@ -339,3 +339,18 @@ def test_two_imports_of_one_target_stay_one_edge(tmp_path: Path, core_binary: Pa
     }
     found = _direct_rules(tmp_path, core_binary, files, "cli>left.tcp")
     assert found["cli>left.tcp"].split()[0] == "FAIL"
+
+
+@pytest.mark.xfail(strict=True, reason="docs/known-limits.md: a module that a macro re-exports")
+def test_a_static_of_a_module_that_a_macro_reexports_is_no_pass(
+    tmp_path: Path, core_binary: Path
+) -> None:
+    files = {
+        "lib": "#[macro_use] pub mod mac;\npub mod cli; pub mod http; pub mod y;",
+        "mac": "macro_rules! fill { ($name:ident) => { pub use crate::$name; }; }",
+        "y": "fill!(http);",
+        "http": "pub static COUNTER: u8 = 1;",
+        "cli": "pub fn f() -> u8 { crate::y::http::COUNTER }",
+    }
+    found = _direct_rules(tmp_path, core_binary, files, "cli>http")
+    assert found["cli>http"].split()[0] != "PASS"
