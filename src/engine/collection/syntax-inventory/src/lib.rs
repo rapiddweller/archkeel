@@ -52,6 +52,20 @@ pub fn collect<R: SyntaxSettings>(
         .ok_or_else(|| "missing syntax inventory".to_owned().into())
 }
 
+fn unreadable_or_link_gap(
+    tree: &SourceTree,
+    path: &str,
+    module: &str,
+) -> Result<archkeel_facts::Record<GapFact>, CollectorFailure> {
+    if !tree.unlisted().contains(path) && !tree.refused().contains(path) {
+        return Err(format!("cannot read {path}").into());
+    }
+    let reason =
+        format!("Source link target is missing, ignored by Git, or outside the repository: {path}");
+    let fact = GapFact::collection(&reason, module);
+    Ok(archkeel_facts::Record::unknown_gap(&reason, None, module, fact).1)
+}
+
 /// Read each selected file once. Check the declaration scope before binding each part. For a code
 /// index, `resolve` gets the text of each selected file of every part by its path.
 pub fn collect_parts<R: SyntaxSettings>(
@@ -104,17 +118,10 @@ pub fn collect_parts<R: SyntaxSettings>(
                 return Err(format!("overlapping syntax parts at {path}").into());
             }
             let Some(bytes) = tree.read(path) else {
-                if tree.unlisted().contains(path) || tree.refused().contains(path) {
-                    let reason = format!(
-                        "Source link target is missing, ignored by Git, or outside the repository: {path}"
-                    );
-                    let fact = GapFact::collection(&reason, &module);
-                    inventory
-                        .gaps
-                        .push(archkeel_facts::Record::unknown_gap(&reason, None, &module, fact).1);
-                    continue;
-                }
-                return Err(format!("cannot read {path}").into());
+                inventory
+                    .gaps
+                    .push(unreadable_or_link_gap(&tree, path, &module)?);
+                continue;
             };
             let text = std::str::from_utf8(&bytes)
                 .map_err(|_| CollectorFailure::Project(format!("invalid UTF-8 in {path}")))?;

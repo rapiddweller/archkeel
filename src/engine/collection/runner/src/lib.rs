@@ -194,12 +194,12 @@ impl LanguagePrepared {
             part.check_inputs()
                 .map_err(|why| format!("part {id}: {why}"))?;
             let request = &part.request.request;
-            if producers::Plan::shares_declarations(request) {
-                if shared_scope.is_none() {
-                    shared_scope = Some(read_set::read_scope(&part.listing, part.config.profile));
-                }
-                group.push((request, &mut part.producer));
+            if !producers::Plan::shares_declarations(request) {
+                continue;
             }
+            shared_scope
+                .get_or_insert_with(|| read_set::read_scope(&part.listing, part.config.profile));
+            group.push((request, &mut part.producer));
         }
         if group.len() > 1 {
             let scope = shared_scope.unwrap_or(archkeel_source::ReadScope::Whole);
