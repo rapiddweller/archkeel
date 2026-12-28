@@ -1,7 +1,7 @@
 import { Background, Controls, getViewportForBounds, Panel, ReactFlow, useNodesInitialized, useReactFlow, useStore, type NodeChange, type XYPosition } from "@xyflow/react";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import "./uml.css";
-import { denseRelationLimit, type Placement, type Route } from "./placement.js";
+import { isDenseRelationCount, type Placement, type Route } from "./placement.js";
 import { usePlacement } from "./use-placement.js";
 import {
   interfaceItems, interfaceNotice, type BoardViewport, type DeclaredHold, type DesignBoardProps,
@@ -184,7 +184,7 @@ export function PlacedBoard({
   onViewportChange, fitTrigger = 0, fitNode, selectedLabelOnly,
 }: PlacedProps) {
   const { title, isSelected, lineMayShow, clear, legend, notes } = behavior;
-  const dense = drawing.lines.length > denseRelationLimit;
+  const dense = isDenseRelationCount(drawing.lines.length);
   const [selectedLine, setSelectedLine] = useState<string | null>(null);
   const [dragPositions, setDragPositions] = useState<ReadonlyMap<string, XYPosition> | null>(null);
   const activePositions = dragPositions ?? positions;
@@ -477,7 +477,7 @@ export function UmlBoard(input: DesignBoardProps) {
             fit();
           }}>Reset layout</button> : null}
         {layers.length > 0 && <details className="ak-uml-layer-key"><summary className="ak-uml-action">Legend</summary>
-          <Legend dense={visible.lines.length > denseRelationLimit} />
+          <Legend dense={isDenseRelationCount(visible.lines.length)} />
         </details>}
       </div> : null}
     </div>}

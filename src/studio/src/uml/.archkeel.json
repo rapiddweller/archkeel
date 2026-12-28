@@ -45,6 +45,10 @@
         {
           "name": "layoutGraph",
           "binding": "studio.src.studio.src.uml.layout_x2d_engine_x2e_ts:layoutGraph"
+        },
+        {
+          "name": "isDenseRelationCount",
+          "binding": "studio.src.studio.src.uml.placement_x2e_ts:isDenseRelationCount"
         }
       ]
     }
@@ -74,13 +78,6 @@
       "kind": "opaque",
       "name": "Route",
       "binding": "studio.src.studio.src.uml.placement_x2e_ts:Route"
-    }
-  ],
-  "constants": [
-    {
-      "name": "denseRelationLimit",
-      "type": "integer",
-      "binding": "studio.src.studio.src.uml.placement_x2e_ts:denseRelationLimit"
     }
   ],
   "requires": [

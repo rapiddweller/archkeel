@@ -11,7 +11,7 @@ import { fileLabel, itemName, moduleLabels } from "./card-details.js";
 import { mapEdge, mapEdgeTypes } from "./edges.js";
 import { layerOverview, layerPage } from "./layers.js";
 import { buildLayoutGraph, connectionAnchors, focusMap, folderSection, isWithin, pageItems } from "./layout.js";
-import { denseRelationLimit, type Placement } from "../uml/placement.js";
+import { isDenseRelationCount, type Placement } from "../uml/placement.js";
 import { usePlacement } from "../uml/use-placement.js";
 import { mapNodeTypes, NodeActions, type MapNode } from "./nodes.js";
 import { bundleId, bundleRelations, emptyFacetInfo, selectRelations } from "./relations.js";
@@ -205,7 +205,7 @@ function Diagram({
       const focused = id === selectedEdge || matchesContext || source.id === active || target.id === active;
       let route = layout.routes.get(id);
       if (moved.has(source.id) || moved.has(target.id)) route = undefined;
-      const muted = !focused && (highlighted !== null || (!layers && relations.length > denseRelationLimit));
+      const muted = !focused && (highlighted !== null || (!layers && isDenseRelationCount(relations.length)));
       return mapEdge(
         bundle, route, focused, muted, inspect,
         violations.has(`${source.id}\u0000${target.id}`), directionFor(bundle),
@@ -223,7 +223,7 @@ function Diagram({
   };
   return <NodeActions.Provider value={actions}>
     <ReactFlow nodes={shownNodes} edges={edges} onNodesChange={onNodesChange} nodeTypes={mapNodeTypes} edgeTypes={mapEdgeTypes}
-      className={relations.length > denseRelationLimit ? "ak-dense-lines" : undefined}
+      className={isDenseRelationCount(relations.length) ? "ak-dense-lines" : undefined}
       proOptions={{ hideAttribution: true }}
       onInit={(flow) => {
         setFitView(() => flow.fitView);
@@ -279,13 +279,13 @@ function Diagram({
       <Controls showInteractive={false} fitViewOptions={fitViewOptions}>
         {selected && <button className="react-flow__controls-button" type="button" onClick={focusSelected}
           aria-label="Fit selection and connected items" title="Fit selection and connected items">◎</button>}
-        {(nodes.length > 40 || relations.length > denseRelationLimit) &&
+        {(nodes.length > 40 || isDenseRelationCount(relations.length)) &&
           <button className="react-flow__controls-button" type="button" aria-pressed={showMiniMap}
             onClick={() => setShowMiniMap(open => !open)}
             aria-label={showMiniMap ? "Hide minimap" : "Show minimap"}
             title={showMiniMap ? "Hide minimap" : "Show minimap"}>🗺</button>}
       </Controls>
-      {showMiniMap && (nodes.length > 40 || relations.length > denseRelationLimit) &&
+      {showMiniMap && (nodes.length > 40 || isDenseRelationCount(relations.length)) &&
         <MiniMap pannable zoomable nodeColor="var(--wb-minimap-node)"
           maskColor="var(--wb-minimap-mask)" style={{ width: 150, height: 100 }} />}
     </ReactFlow>
@@ -343,7 +343,7 @@ export function MapDiagram(props: PageProps & { inventory: boolean }) {
     observer.observe(stage.current);
     return () => observer.disconnect();
   }, [props.inventory, overview]);
-  const dense = fileFocus || (!overview && lines.length > denseRelationLimit && !layers && internal.size === 0);
+  const dense = fileFocus || (!overview && isDenseRelationCount(lines.length) && !layers && internal.size === 0);
   const [wholeMap, setWholeMap] = useState(false);
   const anchors = useMemo(() => {
     if (!dense) return [];
@@ -382,7 +382,7 @@ export function MapDiagram(props: PageProps & { inventory: boolean }) {
   const layout = usePlacement(empty ? null : input);
   const [fitGroup, setFitGroup] = useState<((id: string) => void) | null>(null);
   const grouped = layers !== null || lines.length !== drawn.length;
-  const showFitGroup = !fileFocus && page.groups.length > 1 && (facet === "structure" || layers || lines.length > denseRelationLimit);
+  const showFitGroup = !fileFocus && page.groups.length > 1 && (facet === "structure" || layers || isDenseRelationCount(lines.length));
   const activeFacet = facets.find(entry => entry.id === facet);
   const facetLabel = activeFacet?.label ?? facet;
   const underlyingSites = drawn.reduce((total, edge) => total + (edge.count ?? 1), 0);

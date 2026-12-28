@@ -5,7 +5,11 @@ export type PlacedNode = { id: string; position: ElkPoint; width: number; height
 export type Placement = ReturnType<typeof readLayout>;
 
 // A diagram with more lines than this is dense, in Design and in Explore.
-export const denseRelationLimit = 32;
+const denseRelationLimit = 32;
+
+export function isDenseRelationCount(count: number): boolean {
+  return count > denseRelationLimit;
+}
 
 export function readLayout(graph: ElkNode) {
   const nodes: PlacedNode[] = [];
