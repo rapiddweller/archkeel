@@ -26,7 +26,8 @@ The contract remains the authority. The PR check neither replaces it nor clears 
 The owner requires a tool check before implementation, irrespective of the line budget.
 Use the [PR template](../../../.github/pull_request_template.md#language-boundary).
 Cite a changed line per production crate in Collection. For a deletion cite its base line.
-The gate checks that the records cover the diff. It cannot certify the claims in them.
+Start the observation with `probe-path:line` followed by the result. The gate checks diff
+coverage and the presence of a probe location. A reviewer must verify the example and result.
 
 The independent reviewer traces a real example from the pinned provider through Facts and
 Model to its consumer. Verify the raw output, source span, request options and gaps. Compare

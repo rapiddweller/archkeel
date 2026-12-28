@@ -97,12 +97,19 @@ def require_tool_evidence(section: str, changes: dict[str, set[str]]) -> None:
         if not line.startswith("- Tool:"):
             continue
         fields = [part.strip() for part in line.removeprefix("- Tool:").split(" | ")]
-        if len(fields) != 4 or any(
+        if len(fields) != 4:
+            raise ValueError("Tool needs a changed location, provider, observation and action.")
+        probe = re.fullmatch(r"(`[^`]+`|[^\s`]+)\s+(.+)", fields[2])
+        if not probe or not re.fullmatch(r"\S.*:[1-9][0-9]*", probe[1].strip("`")):
+            raise ValueError("Tool observation needs probe-path:line followed by the result.")
+        fields[2:3] = [probe[1], probe[2]]
+        fields = [part.strip("`").strip() for part in fields]
+        if any(
             not part or part.startswith("<") or part.lower() in {"none", "tbd", "n/a", "-"}
             for part in fields
         ):
             raise ValueError("Tool needs a changed location, provider, observation and action.")
-        location = fields[0].removeprefix("`").removesuffix("`")
+        location = fields[0]
         area = next((name for name, lines in changes.items() if location in lines), None)
         if area is None:
             raise ValueError(f"Tool must cite a changed collection line: {location}")
