@@ -30,10 +30,11 @@ impl Symbols<'_> {
             .filter(|site| site.data.use_ == Use::Write)
             .flat_map(|site| &site.data.targets)
             .collect();
-        for record in &mut self.records {
-            let SymbolFact::Method(method) = &mut record.data else {
-                continue;
-            };
+        let methods = self
+            .records
+            .iter_mut()
+            .filter(|record| matches!(record.payload(), SymbolFact::Method(_)));
+        for method in methods.filter_map(Record::callable_mut) {
             if written.contains(&method.qualified_name) {
                 method.source_member_binding_static = Some(false);
             }

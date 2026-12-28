@@ -10,6 +10,7 @@ issue). The second group states the wanted behaviour as strict xfail: it flips w
 """
 
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -156,6 +157,32 @@ def _check_return(
         assert any(f"return `{annotation}`" in row["reason"] for row in frame["rule_holds"]["SIG"])
     if expected == "FAIL":
         assert f"measured {annotation}" in str(frame["details"]["SIG"])
+
+
+def test_missing_pyrefly_cannot_clear_a_written_method_delete(
+    tmp_path: Path, release_core: Path
+) -> None:
+    core = tmp_path / release_core.name
+    shutil.copy2(release_core, core)
+    page = {
+        "kind": "opaque",
+        "name": "Page",
+        "binding": "app.lib:Page",
+        "methods": [{"name": "read"}],
+    }
+    root = project(
+        tmp_path / "project",
+        "python",
+        {
+            "src/app/__init__.py": "",
+            "src/app/lib/__init__.py": "class Page:\n    def read(self): pass\ndel Page.read\n",
+        },
+        rules=[rule("SIG", "signature_conformity")],
+        nodes={"src/app/lib": node("lib", types=[page])},
+    )
+    frame = json.loads(command(core, root, "--no-init", "--json").stdout)["frame"]
+    assert "the packaged Pyrefly" in str(frame)
+    assert frame["rules"]["SIG"] == ["signature_conformity", "UNKNOWN"], frame
 
 
 def _verify(core_binary: Path, tmp_path: Path, code: str, binding: str) -> tuple[int, dict]:
