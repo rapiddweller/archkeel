@@ -31,7 +31,7 @@ pub(super) struct Route {
     pub complete: bool,
 }
 
-pub(super) struct Routes<'a, 'p> {
+pub(in crate::compiler) struct Routes<'a, 'p> {
     project: &'a Project<'p>,
     modules: HashMap<P<SourceFile>, Option<Rc<Module>>>,
     routes: HashMap<(P<SourceFile>, &'static str), Route>,
@@ -39,7 +39,7 @@ pub(super) struct Routes<'a, 'p> {
 }
 
 impl<'a, 'p> Routes<'a, 'p> {
-    pub(super) fn new(project: &'a Project<'p>) -> Self {
+    pub(in crate::compiler) fn new(project: &'a Project<'p>) -> Self {
         Self {
             project,
             modules: HashMap::new(),

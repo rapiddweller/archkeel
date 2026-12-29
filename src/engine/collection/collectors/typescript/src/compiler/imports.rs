@@ -26,17 +26,18 @@ use crate::compiler::project::Project;
 use crate::compiler::runtime;
 
 use self::resolution::{Host, WrittenTarget, builtin_names, directive_package, in_project};
-use self::routes::{Route, Routes};
+use self::routes::Route;
+pub(in crate::compiler) use self::routes::Routes;
 use self::written::{Observation, Reference};
 use crate::imports::{Form, Import, Resolution as Target};
 
-struct Rows<'a, 'p> {
+struct Rows<'a, 'b, 'p> {
     project: &'a Project<'p>,
     source: P<SourceFile>,
     items: Vec<Import>,
-    routes: Routes<'a, 'p>,
-    implementation: DefaultResolver<'a>,
-    gaps: &'a mut Vec<Gap>,
+    routes: &'b mut Routes<'a, 'p>,
+    implementation: DefaultResolver<'b>,
+    gaps: &'b mut Vec<Gap>,
 }
 
 /// True when no value of the project has this name: `declare` states the global itself.
@@ -49,7 +50,7 @@ fn is_global(checker: &mut Checker, name: P<Node>) -> bool {
     })
 }
 
-impl Rows<'_, '_> {
+impl Rows<'_, '_, '_> {
     fn write(
         &mut self,
         checker: &mut Checker,
@@ -404,8 +405,9 @@ fn excerpt(mut at: Place) -> Place {
 }
 
 /// Collect imports and gaps with the project compiler and its source tree host.
-pub(in crate::compiler) fn collect(
-    project: &Project<'_>,
+pub(in crate::compiler) fn collect<'a, 'p>(
+    project: &'a Project<'p>,
+    routes: &mut Routes<'a, 'p>,
     source: P<SourceFile>,
     gaps: &mut Vec<Gap>,
 ) -> Result<Vec<Import>> {
@@ -415,7 +417,7 @@ pub(in crate::compiler) fn collect(
         project,
         source,
         items: Vec::new(),
-        routes: Routes::new(project),
+        routes,
         implementation: resolution::implementation_resolver(project.program, &host),
         gaps,
     };

@@ -147,11 +147,12 @@ fn inspect(request: Request) -> Result<Output> {
     }
     let diagnostics = reported(&errors)?;
     let mut files = Vec::new();
+    let mut routes = imports::Routes::new(&project);
     for &source in &project.files {
         let path = relative(source.file_name()).to_owned();
         files.push(Source {
             path,
-            imports: imports::collect(&project, source, &mut gaps)?,
+            imports: imports::collect(&project, &mut routes, source, &mut gaps)?,
             runtime: runtime::collect(&project, source)?,
         });
     }
