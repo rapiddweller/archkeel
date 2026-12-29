@@ -13,7 +13,7 @@ on:
       run_studio_check: { type: boolean, default: false }
       run_areas: { type: boolean, default: false }
       # One entry for each area in tools/areas.py. check.yml passes the areas that its plan selects.
-      areas: { type: string, default: '["core scans","CLI and core","native impl oracle","native collector evidence","native collectors","collectors","reports","self-check and CI"]' }
+      areas: { type: string, default: '["core scans","rust scans","rust scans 2","CLI python","CLI contracts","CLI mcp","CLI and core","native impl oracle","native collector evidence","native collectors","collectors","reports","self-check and CI"]' }
       run_changed_tests: { type: boolean, default: false }
       test_files: { type: string, default: "[]" }
       fetch_sources: { type: boolean, default: false }
@@ -167,7 +167,7 @@ jobs:
           set -euo pipefail
           rust_compiler="false"
           case "$AREA" in
-            "CLI and core"|"reports"|"core scans"|"collectors"|"native collector evidence") rust_compiler="true" ;;
+            "CLI python"|"CLI contracts"|"CLI mcp"|"CLI and core"|"reports"|"core scans"|"rust scans"|"rust scans 2"|"collectors"|"native collector evidence") rust_compiler="true" ;;
           esac
           if [ "$FULL" = "true" ]; then
             python_set="all"; junit="test-artifacts/pytest/results.xml"; target="full-test"; prefix="full"
@@ -210,7 +210,7 @@ jobs:
           echo "ARCHKEEL_SOURCE_CACHE=$GITHUB_WORKSPACE/test-artifacts/source-cache" >> "$GITHUB_ENV"
 
       - name: Build Studio assets
-        if: matrix.area == 'CLI and core' || matrix.area == 'native collectors' || matrix.area == 'reports'
+        if: matrix.area == 'CLI and core' || matrix.area == 'CLI mcp' || matrix.area == 'native collectors' || matrix.area == 'reports'
         run: make studio-ui-generate
 
       - name: Check Studio types and generated modules
@@ -328,9 +328,9 @@ jobs:
               validated.append(item)
               if owner := area_of(path.name):
                   areas.add(owner)
-          if areas & {"CLI and core", "reports", "core scans", "collectors", "native collector evidence"}:
+          if areas & {"CLI python", "CLI contracts", "CLI mcp", "CLI and core", "reports", "core scans", "rust scans", "rust scans 2", "collectors", "native collector evidence"}:
               subprocess.run(["make", "type-reach-setup"], check=True)
-          if areas & {"CLI and core", "native collectors", "reports"}:
+          if areas & {"CLI and core", "CLI mcp", "native collectors", "reports"}:
               subprocess.run(["make", "studio-ui-generate"], check=True)
           env = dict(os.environ)
           if env.get("HAS_CORE") == "true":

@@ -24,7 +24,7 @@ a tag push drafts, a published release uploads (AD-4401), and the platform selec
 with `scope: pr` (the PR gate) the macOS job skips and the Linux job builds and accepts only the
 manylinux x86_64 wheel (AD-4420); with `scope: main` (main merges, B3) only manylinux x86_64 and
 macOS arm64 run; nightly and release runs use `scope: all` for all five non-Windows wheels (#2911), and the plan of `check.yml` (the one PR pipeline, #3024): the job `plan` selects the jobs from
-`tools/areas.py` `PLAN_RULES`, and a job that the plan does not select skips. The aggregate `PR gate`
+`tools/select_areas.py` `PLAN_RULES`, and a job that the plan does not select skips. The aggregate `PR gate`
 fails when a selected job does not succeed or a job that the plan did not select runs. On a draft PR
 (C3), `Draft checks` replaces `PR gate` and checks only the planned fast checks. Do not add temporary or diagnostic workflows;
 use existing Make targets or dispatch Full verification. A new workflow file needs the owner's

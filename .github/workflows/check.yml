@@ -97,6 +97,7 @@ jobs:
     timeout-minutes: 20
     outputs:
       native_tree: ${{ steps.native.outputs.hash }}
+      core_cache_hit: ${{ steps.ready.outputs.hit }}
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -301,13 +302,6 @@ jobs:
           fetch-depth: 0  # Scout may be on any PR commit.
           persist-credentials: false
 
-      - name: Report job durations
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" --jq '.jobs[]' | python3 tools/ci_budget.py --summary "$GITHUB_STEP_SUMMARY"
-
       - name: Collect failures
         if: ${{ !cancelled() }}
         continue-on-error: true
@@ -383,3 +377,25 @@ jobs:
               exit 1
             fi
           done
+
+      - name: Report job durations
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          CORE_CACHE: ${{ needs.build.outputs.core_cache_hit }}
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_RUN_ATTEMPT:-1}" -gt 1 ]; then
+            start_at="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT" --jq '.run_started_at')"
+          else
+            start_at="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq '.created_at')"
+          fi
+          cache_state="skipped"
+          if [ "$CORE_CACHE" = "true" ]; then cache_state="hit"; elif [ "$CORE_CACHE" = "false" ]; then cache_state="miss"; fi
+          args=(--summary "$GITHUB_STEP_SUMMARY" --run-created-at "$start_at" --cache-state "$cache_state" --budget-minutes 15)
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            args+=(--enforce)
+          fi
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" --jq '.jobs[]' \
+            | python3 tools/ci_budget.py "${args[@]}"
