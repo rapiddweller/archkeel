@@ -152,7 +152,7 @@ fn profile_crossings<'m>(
         if grant != Some(true) && named && import.route_complete() {
             grant = any_covered([grant, reexport_hop_granted(import, source, target, model)]);
         }
-        let publication = import_publication(model, target, import, false);
+        let publication = import_publication(model, target, import, None);
         let public = publication.ok();
         if grant == Some(false)
             && public.is_none()
