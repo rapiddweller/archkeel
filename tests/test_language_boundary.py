@@ -253,3 +253,25 @@ def test_missing_size_comparison_cannot_pass_as_a_warning():
     assert "continue-on-error" not in step
     assert "--status success" not in step
     assert "0 incomplete, 0 incompatible" in step
+
+
+def test_code_only_draft_mode_blocks_eval_decisions_without_pr_body():
+    with pytest.raises(ValueError, match="Move new language decisions out of Eval and Model"):
+        gate.check_code(patch_for(EVAL, f"+{DECISION}"))
+    # Collector changes without PR body are allowed in early code-only mode; full PR gate
+    # still requires Tool and Replay attestations before merge.
+    changes, decisions = gate.check_code(patch_for(COLLECTOR, "+read_tool_output();"))
+    assert COLLECTOR + ":1" in next(iter(changes.values()))
+    assert decisions == []
+
+
+def test_indirect_suffix_constant_is_known_static_limit():
+    # Documented static limit: a constant indirection splits LANGUAGE and DECISION across lines,
+    # so independent review (not regex) owns catching it.
+    patch = patch_for(
+        "src/engine/report/src/render.rs",
+        '+const TEST_SUFFIX: &str = ".py";',
+        "+if path.ends_with(TEST_SUFFIX) { mark_test(); }",
+    )
+    _, decisions = gate.check_code(patch)
+    assert decisions == []

@@ -145,12 +145,18 @@ def require_tool_evidence(section: str, changes: dict[str, set[str]]) -> None:
         raise ValueError(f"Missing Tool evidence for: {', '.join(sorted(remaining))}")
 
 
-def check(body: str, patch: str, *, head: str = "HEAD") -> None:
+def check_code(patch: str) -> tuple[dict[str, set[str]], list[tuple[str, str, str]]]:
+    """Run code-only language boundary checks for early draft feedback without PR text."""
     collector_changes, decisions = diff_evidence(patch)
     for _, location, code in decisions:
         print(f"{location}: {code}")
     if any(area in BLOCKED for area, _, _ in decisions):
         raise ValueError("Move new language decisions out of Eval and Model. See the lines above.")
+    return collector_changes, decisions
+
+
+def check(body: str, patch: str, *, head: str = "HEAD") -> None:
+    collector_changes, decisions = check_code(patch)
 
     text = re.sub(r"<!--.*?(?:-->|$)", "", body, flags=re.DOTALL)
     boundaries = re.findall(
@@ -206,8 +212,16 @@ def source_diff(base: str, head: str) -> str:
     )
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
+    import sys
+
+    args = sys.argv[1:] if argv is None else argv
+    code_only = "--code-only" in args
     try:
+        if code_only:
+            base = os.environ.get("PR_BASE", "HEAD^1")
+            check_code(source_diff(base, "HEAD"))
+            return
         api, repo, number, token = (
             os.environ[key]
             for key in ("GITHUB_API_URL", "GITHUB_REPOSITORY", "PR_NUMBER", "GH_TOKEN")
