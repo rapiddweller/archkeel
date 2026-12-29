@@ -59,8 +59,42 @@ impl FileFact {
     }
 }
 
+/// Maximum characters kept in a single-line diagnostic excerpt (matches TS and Dart).
+const MAX_EXCERPT_CHARS: usize = 400;
+
+/// Keep up to `MAX_EXCERPT_CHARS` characters centered on `column` on a single line.
+/// Multi-line spans keep their newlines so Admission can verify `line + newlines == end_line`.
+fn bound_excerpt(excerpt: &str, column: i64) -> String {
+    if excerpt.len() <= MAX_EXCERPT_CHARS || excerpt.contains('\n') {
+        return excerpt.to_owned();
+    }
+    let mut anchor = usize::try_from(column).unwrap_or(0).min(excerpt.len());
+    while anchor > 0 && !excerpt.is_char_boundary(anchor) {
+        anchor -= 1;
+    }
+    let half = MAX_EXCERPT_CHARS / 2;
+    let start = excerpt[..anchor]
+        .char_indices()
+        .rev()
+        .nth(half.saturating_sub(1))
+        .map_or(0, |(idx, _)| idx);
+    let end = excerpt[start..]
+        .char_indices()
+        .nth(MAX_EXCERPT_CHARS)
+        .map_or(excerpt.len(), |(idx, _)| start + idx);
+    if excerpt[start..end].chars().count() < MAX_EXCERPT_CHARS && start > 0 {
+        let adjusted = excerpt[..end]
+            .char_indices()
+            .rev()
+            .nth(MAX_EXCERPT_CHARS - 1)
+            .map_or(0, |(idx, _)| idx);
+        return excerpt[adjusted..end].to_owned();
+    }
+    excerpt[start..end].to_owned()
+}
+
 impl Evidence {
-    /// The evidence of one source location, with the text of its first line.
+    /// The evidence of one source location, with a bounded single-line excerpt around `column`.
     pub fn at(file: &str, line: i64, end_line: i64, column: i64, excerpt: &str) -> Self {
         Self {
             id: EvidenceId::new(evidence_id(file, line, end_line, column)),
@@ -68,7 +102,7 @@ impl Evidence {
             line,
             end_line,
             column,
-            excerpt: excerpt.to_owned(),
+            excerpt: bound_excerpt(excerpt, column),
         }
     }
 }
