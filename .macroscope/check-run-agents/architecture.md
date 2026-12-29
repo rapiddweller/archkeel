@@ -1,7 +1,9 @@
 ---
 title: ArchKeel decision integrity
 input: full_diff
-conclusion: neutral
+model: gpt-6-1-sol
+reasoning: medium
+conclusion: failure
 ignoreTests: false
 tools: [browse_code, git_tools, github_api_read_only]
 ---
@@ -22,7 +24,7 @@ When the change adds, moves, splits or exposes code, compare the directory tree,
 - Prefer the smallest cohesive owner. A private helper may stay internal. A new directory does not automatically warrant a component, interface, wrapper, grant or schema. Challenge cycles hidden by lazy imports, forwarding modules, aliases or re-export chains. Preserve deliberate compatibility paths with identified callers.
 - For changed boundaries verify one allowed use and one forbidden reach into internals. Check changed readers, package contents, schemas, cache inputs and tests when paths move. Report only concrete risks. Never infer permission from the observed import graph.
 
-Follow the engine pipeline from collection and admission through Model, Eval and Report. Language-specific knowledge belongs with its consumer. Check whether a change brings unrelated language or transport code into a shared layer. In the Python shell, HTTP and MCP should use the shared query path for equivalent reads. A new reverse dependency from query to MCP would undermine that boundary. In Studio, trace imports to the owning provider and check for accidental publication of a whole module. Distinguish provider visibility from consumer permissions and report evidence limits. Keep shared data tables distinct from executable schemas. Verify that a schema has an authoritative source and a real consumer.
+Follow the engine pipeline from collection and admission through Model, Eval and Report. Apply the ownership rules in AGENTS.md to every changed path, including moves and configuration. In the Python shell, HTTP and MCP should use the shared query path for equivalent reads. A new reverse dependency from query to MCP would undermine that boundary. In Studio, trace imports to the owning provider and check for accidental publication of a whole module. Distinguish provider visibility from consumer permissions and report evidence limits. Keep shared data tables distinct from executable schemas. Verify that a schema has an authoritative source and a real consumer.
 
 ## ArchKeel
 
@@ -30,19 +32,25 @@ Follow the engine pipeline from collection and admission through Model, Eval and
 - When a PR changes a rule, compare the effective scope, binding IDs, counting unit, owner resolution and coverage with the base. Try a permitted API call, a forbidden internal access and missing evidence. A proven violation remains FAIL. Missing evidence that could change the decision leaves UNKNOWN. Approved premises stay explicit. Measurements and warnings cannot prove conformity. Check mixed-language scopes and distinguish unsupported requests from missing facts in a supported run.
 - Follow one finding or hold into CLI, Studio or MCP as affected. Check rule identity, reason, source, effective limit and snapshot. An empty page, missing owner or partial inventory cannot prove absence. For large holds, check that later observations and full details remain reachable within the response budget. Flag repeated source scans or stale cached results only with a concrete input or invalidation path.
 
-## Stop rule for language-analysis overengineering
+## Merge decision
 
-Apply this first whenever a PR adds syntax handling, alias tracking, inference, call resolution or compiler passes. We repeatedly chased one language edge case after another at high token and engineering cost. An unresolved binding alone does not justify another analysis pass.
+Use the four Language boundary questions in the PR template as independent checks. Verify the answers against code, callers, contracts and available results. Distinguish Q1–Q4 in the template from the Q01–Q24 engineering index. Review changes to the guardrails against the base policy. Block a change that silently removes test scope, grants write tools or converts failures into advisory results. Never let a PR exempt itself.
 
-1. Name the binding contract rule, boundary, scope and counting unit. Trace one changed site to the decision that consumes it. To demonstrate relevance, show how different resolutions could change that verdict. Do not invent a future rule to justify implementation.
-2. Stop for a rule only when its result is independent of the missing fact. Two allowed targets do not rule out a third forbidden target. If no binding decision needs more evidence, retain the observation and stop. If the PR adds work anyway, cite the affected path and its cost or duplication. Treat an unproven benefit as a question. Never request exhaustive syntax coverage merely to lower an unresolved count.
-3. If the verdict can change, locate the first missing fact. Check the existing compiler, canonical resolver, Facts, admission and Model before proposing collector work. Recover dropped evidence at its owner. Avoid a second resolver or a chain of syntax exceptions. After two failed approaches, stop and challenge the assumption before proposing another.
-4. Keep uncertainty visible. A decision-relevant gap leaves the affected rule UNKNOWN unless a violation already proves FAIL. Do not suppress gaps, widen permissions, narrow scope or alter the measured application to make the analyzer pass.
+Report failure for a demonstrated Q1, Q2 or Q3 yes, a demonstrated Q4 no, or a confirmed correctness or contract regression. A confirmed transfer of responsibility blocks even when outputs still agree. Apply these tests to all six languages and every production directory.
 
-**Control pair.** Three observed callback sites already violate a two-site ceiling. Resolving their targets adds no proof. For a rule covering indirect cross-component access, resolving the same callback to a permitted API versus a forbidden internal operation can change the verdict. Investigate only the missing target evidence needed for that distinction.
+1. **One provider, one observation.** Block a second parser, name or import resolver, type checker, macro expander, alias interpreter or runtime simulator anywhere. Follow the input to the pinned tool and its actual API. Distinguish mapping a returned symbol from inferring one by spelling. Block collecting identical evidence twice. Compare source snapshot, selected files, settings, tool version and evidence requested. Two projections may legitimately differ. Show the repeated operation and shared input.
+2. **No language decisions in shared code.** Apply the extension rule in AGENTS.md. Would the same change for a seventh language require another shared branch? Trace what that branch decides. Block Runner reading package semantics, Model interpreting syntax, Eval branching on an extension, or Report deriving test status from a path. Include admission, storage, CLI, Studio and MCP. A registered provider, typed capability or copied field alone is harmless.
+3. **Stop the semantic trap.** Collection may serve exploration even without a rule. Preserve sites and partial evidence. For deeper proof, name the current claim and two outcomes the missing fact can distinguish. Three observed sites already exceed a two-site ceiling. Resolving their targets adds no proof. A forbidden cross-component target can change a boundary verdict. Find the first dropped provider fact. When the provider cannot establish it, keep uncertainty visible. After two failed attempts, stop proposing syntax patches.
+4. **Value and growth.** Inspect the existing selection comparison for every affected owner, including growth below the maximum. Follow moved logic to its destination. Explain the new work, what it replaces and the demonstrated user benefit. A line delta alone warrants investigation. Block displaced ownership, duplicated work or weakened enforcement even after net deletion. For speed claims compare equal scopes, cold and warm time to a usable answer, resolved calls, partial results and memory.
 
-For applicable PRs include one short decision record in the check result. Give the rule, missing fact, competing outcomes and reason to stop or continue. Do not equate higher syntax coverage with stronger enforcement.
+## PR latency
 
-## Report
+Apply the 15-minute PR budget in .github/AGENTS.md. Inspect available timings on this head. If the run is still in progress give the elapsed lower bound and leave the final result open. Report a breach even when inherited. Block a change that introduces or worsens a breach, hides elapsed time, drops coverage or moves required work to main to meet the budget. Attribute an inherited breach to CI rather than an unrelated product edit. Identify the critical job, queue and setup time when available. Parallel worker time is not wall time. Do not wait on your own check or ask for another full run when equivalent results exist.
 
-Lead with the most consequential confirmed regression. For each distinct root cause give the Q-ID, changed file and line, affected caller or rule, a minimal triggering input, expected and observed behavior, and the smallest correction at the responsible owner. State whether the case is reproduced or inferred. Cite a test or give one precise counterexample. Group duplicate symptoms. Keep unresolved questions separate. If no regression is supported, identify the path checked and any missing evidence. Do not claim tests ran without results. Skip style issues and routine lint output.
+## Counterexamples and result
+
+Choose the smallest relevant control pair. A published type does not publish its module. An opaque grant without checked member reads must not pass. For a changed compiler input, compare a store hit with a clean scan. For changed expectations, remove only the offending access and verify which finding disappears. Compare all prior review examples, including resolved threads, against the final head. For collector changes inspect the pinned provider probe and exact-head replay. If the Scout threshold applies, verify the linked alternatives. Never turn a smaller binding set or a faster partial response into proof of improvement.
+
+Return one finding per root cause. Give BLOCKER or WARNING, template question or Q-ID, head path and line, caller, expected owner, observed behavior, concrete trigger and smallest correction. For ownership violations show the decision and receiving layer. For runtime claims separate reproduced results from inference. Cite existing checks and replay evidence. Never claim to run tests you did not run.
+
+Report success only for a completed review with no blocker. Briefly identify the checked path and counterexample. If a mandatory check cannot be completed, report failure with INCOMPLETE and name the missing input. Optional unknowns are questions. Keep questions separate from proven defects. A missing mandatory replay or an unverified claim used to grant PASS blocks clearance. Never label an unreviewed path safe.
