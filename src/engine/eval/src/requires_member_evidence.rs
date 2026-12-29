@@ -14,25 +14,14 @@ use archkeel_model::{owner_of, Graph, MissingSymbols, Model, SymbolEdge, SymbolE
 use super::audit::entity_owner;
 
 /// Why nobody checked the member reads of a profile. Written doors decide them from compiler facts.
-pub(super) fn unread(graph: &Graph, missing: MissingSymbols<'_>) -> Option<String> {
+pub(in crate::requires::requires_grants) fn unread(
+    graph: &Graph,
+    missing: MissingSymbols<'_>,
+) -> Option<String> {
     graph
         .written_doors()
         .is_none()
         .then(|| graph.observed().analysis().member_gap(&missing.to_string()))
-}
-
-/// As `unread`, for a contract that asks for the reads without a grant with `uses`.
-pub(crate) fn unread_restriction(graph: &Graph, missing: MissingSymbols<'_>) -> Option<String> {
-    match missing {
-        // Known wrong PASS (#3220): no collected fact states these reads, so they stay silent.
-        MissingSymbols::NoMemberReads(_) if !graph.observed().analysis().written_sites_required => {
-            None
-        }
-        MissingSymbols::NoMemberReads(_)
-        | MissingSymbols::NotCollected(_)
-        | MissingSymbols::NotRequested
-        | MissingSymbols::Refused(_) => unread(graph, missing),
-    }
 }
 
 /// True when a component of the profile can break a member restriction. The reader owns a module of

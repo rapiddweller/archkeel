@@ -214,7 +214,7 @@ fn observed_usage(
             Ok(symbols) => symbols,
             Err(missing) => {
                 if crate::profiles::component_in_evidence(model, source, graph) {
-                    unread = unread.or(requires_uses::evidence::unread_restriction(graph, missing));
+                    unread = unread.or(requires_uses::evidence::unread(graph, missing));
                 }
                 continue;
             }

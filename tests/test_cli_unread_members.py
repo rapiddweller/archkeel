@@ -451,19 +451,56 @@ def test_a_component_alone_in_its_language_has_no_reader(
     assert frame["rules"]["REQUIRES"][1] == "PASS", frame["explained"]
 
 
-@pytest.mark.xfail(strict=True, reason="#3220: the TypeScript collector records no member read")
-def test_a_typescript_read_of_an_opaque_type_is_no_pass(release_core: Path, tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("member", "body", "restricted", "granted", "expected"),
+    [
+        ("code: number = 7;", "return vault.code;", True, True, "UNKNOWN"),
+        ("set code(value: number) {}", "vault.code = 9;", True, True, "UNKNOWN"),
+        ("code: number = 7;", "vault.code = 9;", True, True, "UNKNOWN"),
+        ("code: number = 7;", "return vault.code;", False, True, "PASS"),
+        ("code: number = 7;", "return vault.code;", True, False, "FAIL"),
+    ],
+)
+def test_typescript_member_evidence(
+    release_core: Path,
+    tmp_path: Path,
+    member: str,
+    body: str,
+    restricted: bool,
+    granted: bool,
+    expected: str,
+) -> None:
     files = {
-        "src/store/vault.ts": "export class Vault {\n  code: number = 7;\n}\n",
+        "src/store/vault.ts": f"export class Vault {{ {member} }}\n",
         "src/page/view.ts": (
-            'import { Vault } from "../store/vault";\n\n'
-            "export function show(vault: Vault): number {\n  return vault.code;\n}\n"
+            'import { Vault } from "../store/vault";\n'
+            f"export function use(vault: Vault) {{ {body} }}\n"
         ),
     }
     module = "app.src.store.vault_x2e_ts"
     opaque = {"types": [{"kind": "opaque", "name": "Vault", "binding": f"{module}:Vault"}]}
     nodes = {
-        "src/store": node("store", modules=[module], **opaque),
-        "src/page": node("page", requires=[grant("store", module)]),
+        "src/store": node("store", modules=[module], **(opaque if restricted else {})),
+        "src/page": node("page", requires=[grant("store", module)]) if granted else node("page"),
     }
-    assert scan(release_core, tmp_path, files, nodes, "typescript")[0] != "PASS"
+    status, reasons = scan(release_core, tmp_path, files, nodes, "typescript")
+    assert status == expected, reasons
+    if expected == "UNKNOWN":
+        assert "collector records no member read" in reasons
+
+
+def test_typescript_required_grant_without_an_observed_use(
+    release_core: Path, tmp_path: Path
+) -> None:
+    module = "app.src.store.vault_x2e_ts"
+    files = {
+        "src/store/vault.ts": "export class Vault { code = 7; }\n",
+        "src/page/view.ts": "export const title = 1;\n",
+    }
+    nodes = {
+        "src/store": node("store", modules=[module]),
+        "src/page": node("page", requires=[grant("store", module, obligation="required")]),
+    }
+    status, reasons = scan(release_core, tmp_path, files, nodes, "typescript")
+    assert status == "UNKNOWN", reasons
+    assert "collector records no member read" in reasons
