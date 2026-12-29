@@ -358,11 +358,20 @@ def test_report_extension_and_identity_decisions_blocked_while_opaque_transport_
     opaque = patch_for(
         "src/engine/report/src/render.rs",
         "+language: analysis.language_name(),",
+        "+Some(analysis) => Some(analysis.language_name()),",
         "+const PYTHON_SPACED: JsonStyle = JsonStyle::Spaced;",
         "+if file.is_test == Some(true) { count += 1; }",
     )
     _, decisions = gate.check_code(opaque)
     assert decisions == []
+
+    for arm in (
+        "+Language::Rust => return,",
+        "+Some(RuntimeSiteKind::RustDispatch) => require_target(),",
+        '+Some(a) => if a.language_name() == "rust" { return; }',
+    ):
+        with pytest.raises(ValueError, match="Move new language decisions"):
+            gate.check_code(patch_for("src/engine/report/src/render.rs", arm))
 
 
 def test_eval_model_block_wider_identity_reads_and_allow_is_test():
