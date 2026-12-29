@@ -62,13 +62,7 @@ fn profile_crossings<'m>(
                     source,
                     target,
                     permission: crate::crossing::Permission::Checked(
-                        import_publication(
-                            model,
-                            target,
-                            import,
-                            module_object_granted(rule, import),
-                        )
-                        .ok(),
+                        import_publication(model, target, import, Some(rule)).ok(),
                     ),
                     written_cause: None,
                     from_written_doors: false,
@@ -165,12 +159,9 @@ pub(crate) fn unresolved_publications(model: &Model, rule: &InterfaceBoundary) -
         .filter(|evidence| evidence.written_doors().is_none())
     {
         for crossing in profile_crossings(model, rule, evidence) {
-            if let Err(gap) = import_publication(
-                model,
-                crossing.target,
-                crossing.import,
-                module_object_granted(rule, crossing.import),
-            ) {
+            if let Err(gap) =
+                import_publication(model, crossing.target, crossing.import, Some(rule))
+            {
                 undecided.push((gap, crossing.import, crossing.import.symbol()));
             }
         }
@@ -196,7 +187,7 @@ pub(crate) fn import_publication(
     model: &Model,
     target: &Component,
     import: &Import,
-    module_object: bool,
+    boundary: Option<&InterfaceBoundary>,
 ) -> Result<bool, InterfaceGap> {
     if publishes_nothing(target) {
         return Ok(false);
@@ -204,7 +195,7 @@ pub(crate) fn import_publication(
     match import.written_binding() {
         Some(false) => return Err(InterfaceGap::UnreadBinding),
         _ if import.symbol_public() == Some(false) => return Ok(false),
-        Some(true) => return written_entry(model, target, import, module_object),
+        Some(true) => return written_entry(model, target, import, boundary),
         None => {}
     }
     if import.under_type_checking()
@@ -229,7 +220,8 @@ pub(crate) fn import_publication(
         return Err(InterfaceGap::UnreadBinding);
     }
     let Some(name) = import.symbol() else {
-        return Ok(published_path(target, module, None, false, false) || module_object);
+        return Ok(published_path(target, module, None, false, false)
+            || boundary.is_some_and(|rule| module_object_granted(rule, import)));
     };
     if declaration_public(model, module, name)? == Some(false) {
         return Ok(false);
@@ -269,7 +261,7 @@ fn written_entry(
     model: &Model,
     provider: &Component,
     import: &Import,
-    module_object: bool,
+    boundary: Option<&InterfaceBoundary>,
 ) -> Result<bool, InterfaceGap> {
     let module = import.target_module();
     let name = import.symbol();
@@ -283,15 +275,16 @@ fn written_entry(
         }
     }
     let exposure = import.written_exposure();
-    if published_path(
-        provider,
-        module,
-        name,
-        name.is_none() && !import.call_form(),
-        exposure == Some(true),
-    ) || name.is_none() && module_object
-    {
+    // A public item can cover a dependency path. It does not publish the module object.
+    let prefix = boundary.is_none() && name.is_none() && !import.call_form();
+    if published_path(provider, module, name, prefix, exposure == Some(true)) {
         return Ok(true);
+    }
+    if name.is_none() && boundary.is_some_and(|rule| module_object_granted(rule, import)) {
+        return import
+            .symbols_known()
+            .then_some(true)
+            .ok_or(InterfaceGap::UnreadBinding);
     }
     if let Some(publication) =
         name.and_then(|name| constant_reexport(model, provider, import, name))
