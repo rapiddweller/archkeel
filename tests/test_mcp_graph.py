@@ -680,3 +680,32 @@ def test_late_file_callers_use_endpoint_index_within_budget(graph: sqlite3.Conne
         r[-1] for r in graph.execute("EXPLAIN QUERY PLAN " + node_sql, node_comp.values)
     )
     assert "MATERIALIZE" not in node_plan
+
+
+def test_has_gap_with_filtered_file_keeps_automatic_index(graph: sqlite3.Connection) -> None:
+    """CODEX-5084455874: synthetic HAS_GAP has no endpoint index so unary + must not disable it."""
+    count = 3_000
+    q = "MATCH (f:File)-[r:HAS_GAP]->(g:Gap) WHERE f.status = 'partial' RETURN COUNT(r) AS n"
+    before = query_graph(graph, GraphQuery(q))["items"][0]["n"]
+    graph.executemany(
+        "INSERT INTO code.code_file("
+        "path,part,language,digest,status,reason,source_state,source_calls_state,"
+        "definitions,imports,calls,tests,unlinked_calls) "
+        "VALUES (?,'demo','python','d','partial',NULL,'complete','complete',0,0,0,0,0)",
+        [(f"pkg/gap_{i}.py",) for i in range(count)],
+    )
+    graph.executemany(
+        "INSERT INTO code.code_file_gap("
+        "path,part,seq,kind,reason,line,end_line,col,evidence_id,body) "
+        "VALUES (?,'demo',?,'unparsed','syntax',1,1,0,'ev','{}')",
+        [(f"pkg/gap_{i}.py", i + 10) for i in range(count)],
+    )
+    page = query_graph(graph, GraphQuery(q))
+    assert page == {"items": [{"n": before + count}], "truncated": False}
+    from archkeel.explorer.source._cypher import parse
+    from archkeel.explorer.source.graph import _Compiler
+
+    comp = _Compiler({})
+    sql = comp.compile(parse(q))
+    plan = " | ".join(r[-1] for r in graph.execute("EXPLAIN QUERY PLAN " + sql, comp.values))
+    assert "AUTOMATIC" in plan and "INDEX" in plan, plan

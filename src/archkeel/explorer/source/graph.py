@@ -195,8 +195,13 @@ class _Compiler:
                 f"SELECT * FROM trail WHERE depth>={edge.lower}"
             )
         self.sources.append(f"({relation}) AS {alias}")
-        # Unary + on one CTE avoids auto-index relation scans without breaking two-CTE joins.
-        one_cte = (left in self.cte_aliases) != (right in self.cte_aliases)
+        # Unary + on one CTE applies only to static relations with inbound/outbound indexes.
+        indexed = edge.kind not in {
+            Relationship.HAS_GAP,
+            Relationship.CONTAINS,
+            Relationship.DEFINES,
+        }
+        one_cte = indexed and (left in self.cte_aliases) != (right in self.cte_aliases)
         left_id = f"+{left}.id" if one_cte and left in self.cte_aliases else f"{left}.id"
         right_id = f"+{right}.id" if one_cte and right in self.cte_aliases else f"{right}.id"
         self.conditions.extend((f"{alias}.{start}={left_id}", f"{alias}.{end}={right_id}"))
