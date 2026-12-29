@@ -71,9 +71,11 @@ def test_cli_changes_keep_the_rust_and_studio_tests_in_the_gate() -> None:
         assert {
             "CLI python",
             "CLI contracts",
+            "CLI mcp",
             "CLI and core",
             "core scans",
             "rust scans",
+            "rust scans 2",
             "reports",
         } <= set(areas_of_change([path]))
 

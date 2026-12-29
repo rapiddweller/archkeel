@@ -5,7 +5,6 @@
 
 import json
 import subprocess
-from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from pathlib import Path
 
@@ -23,7 +22,13 @@ AREAS: dict[str, tuple[str, ...]] = {
         "test_topology_target_holds.py",
         "test_native_self_*.py",
     ),
-    "rust scans": ("test_cli_native_rust*.py",),
+    "rust scans": (
+        "test_cli_native_rust_named_type.py",
+        "test_cli_native_rust_coverage.py",
+        "test_cli_native_rust_macro_results.py",
+        "test_cli_native_rust_bound_operations.py",
+    ),
+    "rust scans 2": ("test_cli_native_rust*.py",),
     "CLI python": ("test_cli_python_*.py", "test_python_alias_cycle.py"),
     "CLI contracts": (
         "test_cli_contract_*.py",
@@ -37,10 +42,16 @@ AREAS: dict[str, tuple[str, ...]] = {
         "test_collector_false_pass_rust_window_effect.py",
         "test_native_interface_boundary.py",
     ),
-    "CLI and core": (
-        "test_e2e_*.py",
-        "test_cli*.py",
+    "CLI mcp": (
         "test_mcp_*.py",
+        "test_e2e_*.py",
+        "test_cli_exact_runtime_window_approval.py",
+        "test_cli_exit_outcome.py",
+        "test_cli_config_root.py",
+        "test_cli_unread_members.py",
+    ),
+    "CLI and core": (
+        "test_cli*.py",
         "test_core_guide.py",
         "test_core_schema*.py",
         "test_core_window_open_counts.py",
@@ -195,8 +206,8 @@ HEAVY_FILES = frozenset(
 
 # AD-674: the PR tier runs the fast tests of the areas that a change can reach. First match wins.
 ALL = "all"
-SCAN_AREAS = ("core scans", "rust scans")
-CLI_CORE_AREAS = ("CLI python", "CLI contracts", "CLI and core")
+SCAN_AREAS = ("core scans", "rust scans", "rust scans 2")
+CLI_CORE_AREAS = ("CLI python", "CLI contracts", "CLI mcp", "CLI and core")
 CLI_AREAS = (*SCAN_AREAS, *CLI_CORE_AREAS, "reports")
 TOUCHES: tuple[tuple[str, tuple[str, ...] | str], ...] = (
     ("tests/test_*.py", ()),
@@ -229,8 +240,10 @@ CORE = frozenset({"archkeel-core"})
 NATIVE_OBSERVERS: dict[str, frozenset[str] | None] = {
     "core scans": CORE,
     "rust scans": CORE,
+    "rust scans 2": CORE,
     "CLI python": CORE,
     "CLI contracts": CORE,
+    "CLI mcp": CORE,
     "CLI and core": CORE,
     "native impl oracle": frozenset(),
     "native collector evidence": None,
@@ -394,106 +407,3 @@ NATIVE = "native"
 SHELL_AREAS = (*CLI_AREAS, "self-check and CI")
 STUDIO_AREAS = (*CLI_CORE_AREAS, "reports")
 PLAN_EVENTS = frozenset({"pull_request", "workflow_dispatch"})
-
-
-@dataclass(frozen=True)
-class SelectionRule:
-    patterns: tuple[str, ...]
-    docs_only: bool = False
-    changed_tests_only: bool = False
-    areas: tuple[str, ...] | str = ()
-    lint: bool = False
-    studio_check: bool = False
-    rust_checks: bool = False
-    rust_compiler_tests: bool = False
-    workflow_lint: bool = False
-    wheel_e2e: bool = False
-    fetch_sources: bool = False
-
-
-DEFAULT_RULE = SelectionRule(
-    ("*",),
-    areas=ALL,
-    lint=True,
-    studio_check=True,
-    rust_checks=True,
-    rust_compiler_tests=True,
-    workflow_lint=True,
-    fetch_sources=True,
-)
-RUST_DEPS = (
-    "src/engine/Cargo.lock",
-    "src/engine/rust-toolchain.toml",
-    "Cargo.lock",
-    "rust-toolchain.toml",
-    "tools/rustc-facts/*",
-    "data/*",
-)
-SHARED_TEST_HELPERS = (
-    "tests/conftest.py",
-    "tests/*/conftest.py",
-    "tests/*_support.py",
-    "tests/*_plants.py",
-)
-
-# Declarative CI check selection table (first matching pattern wins).
-PLAN_RULES: tuple[SelectionRule, ...] = (
-    SelectionRule(("docs/*",), docs_only=True),
-    SelectionRule(SHARED_TEST_HELPERS, areas=ALL, lint=True),
-    SelectionRule(
-        ("tests/test_cli_fixture_matrix.py",),
-        changed_tests_only=True,
-        lint=True,
-        fetch_sources=True,
-    ),
-    SelectionRule(("tests/test_*.py", "tests/*/test_*.py"), changed_tests_only=True, lint=True),
-    SelectionRule(("tests/*",), areas=ALL, lint=True),
-    SelectionRule(("src/archkeel/*",), areas=SHELL_AREAS, lint=True),
-    SelectionRule(("src/studio/*",), areas=STUDIO_AREAS, lint=True, studio_check=True),
-    SelectionRule(
-        ("src/engine/hatch_build.py",),
-        areas=(*CLI_CORE_AREAS, "native collectors", "self-check and CI"),
-        lint=True,
-    ),
-    SelectionRule(
-        RUST_DEPS, areas=ALL, rust_checks=True, rust_compiler_tests=True, fetch_sources=True
-    ),
-    SelectionRule(
-        ("src/engine/*",),
-        areas=NATIVE,
-        rust_checks=True,
-        rust_compiler_tests=True,
-        fetch_sources=True,
-    ),
-    SelectionRule(("schema/*",), areas=SHELL_AREAS, studio_check=True),
-    SelectionRule(("fixtures/*",), areas=(*CLI_AREAS, "collectors"), fetch_sources=True),
-    SelectionRule(
-        ("tools/fixture_source.py", "tools/fixture_tree.py"),
-        areas=(*CLI_CORE_AREAS, "collectors", "self-check and CI"),
-        lint=True,
-        fetch_sources=True,
-    ),
-    SelectionRule(
-        ("tools/studio_ui.py", "tools/browser-runtime/*"),
-        areas=(*CLI_CORE_AREAS, "reports", "self-check and CI"),
-        lint=True,
-        studio_check=True,
-    ),
-    SelectionRule(("tools/areas.py", "tools/select_areas.py"), areas=ALL, lint=True),
-    SelectionRule(("tools/full.mk",), workflow_lint=True),
-    SelectionRule(("tools/*",), areas=("reports", "self-check and CI"), lint=True),
-    SelectionRule(
-        ("skills/*", "plugin.json", ".claude-plugin/*", ".agents/*"), areas=("self-check and CI",)
-    ),
-    SelectionRule((".archkeel.json", ".archkeel/*"), areas=(*CLI_CORE_AREAS, "self-check and CI")),
-    SelectionRule(("pyproject.toml", "uv.lock", ".python-version"), areas=ALL, lint=True),
-    SelectionRule(("*.md",), docs_only=True),
-    SelectionRule((".github/*", "Makefile"), workflow_lint=True),
-)
-
-
-def rule_for_path(path: str) -> SelectionRule:
-    return next(
-        (r for r in PLAN_RULES if any(fnmatchcase(path, p) for p in r.patterns)),
-        DEFAULT_RULE,
-    )

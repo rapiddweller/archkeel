@@ -124,10 +124,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="exit non-zero when end-to-end wall time exceeds --budget-minutes",
     )
     args = parser.parse_args(argv)
+    # Read stdin first so pipe wait time counts toward the enforced end-to-end budget.
+    jobs = complete_jobs(sys.stdin.read().splitlines())
     measured_at = args.measured_at
     if measured_at is None and args.enforce:
         measured_at = datetime.now(UTC).isoformat().replace("+00:00", "Z")
-    jobs = complete_jobs(sys.stdin.read().splitlines())
     table = report(
         jobs,
         run_created_at=args.run_created_at,

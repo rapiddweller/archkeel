@@ -9,7 +9,7 @@ one `--area '<name>'` option for each selected area, ready for pytest.
 `python -m tools.select_areas --fetch <base-ref>` prints `fetch` when a change can alter the
 result of a real project (`areas.fetch_sources`), else `skip`. A bad ref exits non-zero.
 `python -m tools.select_areas --plan <base-ref> --event <event> --draft <true|false>` prints one
-flat JSON object derived from `tools.areas.PLAN_RULES` for `check.yml`.
+flat JSON object derived from `tools.select_areas.PLAN_RULES` for `check.yml`.
 """
 
 from __future__ import annotations
@@ -18,22 +18,130 @@ import json
 import shlex
 import subprocess
 import sys
+from dataclasses import dataclass
+from fnmatch import fnmatchcase
 from pathlib import Path
 
 from tools.areas import (
     ALL,
     AREAS,
+    CLI_AREAS,
+    CLI_CORE_AREAS,
     NATIVE,
     PLAN_EVENTS,
     ROOT,
+    SHELL_AREAS,
+    STUDIO_AREAS,
     area_of,
     areas_of_change,
     fetch_sources,
     native_areas,
     parallel_areas,
-    rule_for_path,
     rust_checks,
 )
+
+
+@dataclass(frozen=True)
+class SelectionRule:
+    patterns: tuple[str, ...]
+    docs_only: bool = False
+    changed_tests_only: bool = False
+    areas: tuple[str, ...] | str = ()
+    lint: bool = False
+    studio_check: bool = False
+    rust_checks: bool = False
+    rust_compiler_tests: bool = False
+    workflow_lint: bool = False
+    wheel_e2e: bool = False
+    fetch_sources: bool = False
+
+
+DEFAULT_RULE = SelectionRule(
+    ("*",),
+    areas=ALL,
+    lint=True,
+    studio_check=True,
+    rust_checks=True,
+    rust_compiler_tests=True,
+    workflow_lint=True,
+    fetch_sources=True,
+)
+RUST_DEPS = (
+    "src/engine/Cargo.lock",
+    "src/engine/rust-toolchain.toml",
+    "Cargo.lock",
+    "rust-toolchain.toml",
+    "tools/rustc-facts/*",
+    "data/*",
+)
+SHARED_TEST_HELPERS = (
+    "tests/conftest.py",
+    "tests/*/conftest.py",
+    "tests/*_support.py",
+    "tests/*_plants.py",
+)
+
+# Declarative CI check selection table (first matching pattern wins).
+PLAN_RULES: tuple[SelectionRule, ...] = (
+    SelectionRule(("docs/*",), docs_only=True),
+    SelectionRule(SHARED_TEST_HELPERS, areas=ALL, lint=True),
+    SelectionRule(
+        ("tests/test_cli_fixture_matrix.py",),
+        changed_tests_only=True,
+        lint=True,
+        fetch_sources=True,
+    ),
+    SelectionRule(("tests/test_*.py", "tests/*/test_*.py"), changed_tests_only=True, lint=True),
+    SelectionRule(("tests/*",), areas=ALL, lint=True),
+    SelectionRule(("src/archkeel/*",), areas=SHELL_AREAS, lint=True),
+    SelectionRule(("src/studio/*",), areas=STUDIO_AREAS, lint=True, studio_check=True),
+    SelectionRule(
+        ("src/engine/hatch_build.py",),
+        areas=(*CLI_CORE_AREAS, "native collectors", "self-check and CI"),
+        lint=True,
+    ),
+    SelectionRule(
+        RUST_DEPS, areas=ALL, rust_checks=True, rust_compiler_tests=True, fetch_sources=True
+    ),
+    SelectionRule(
+        ("src/engine/*",),
+        areas=NATIVE,
+        rust_checks=True,
+        rust_compiler_tests=True,
+        fetch_sources=True,
+    ),
+    SelectionRule(("schema/*",), areas=SHELL_AREAS, studio_check=True),
+    SelectionRule(("fixtures/*",), areas=(*CLI_AREAS, "collectors"), fetch_sources=True),
+    SelectionRule(
+        ("tools/fixture_source.py", "tools/fixture_tree.py"),
+        areas=(*CLI_CORE_AREAS, "collectors", "self-check and CI"),
+        lint=True,
+        fetch_sources=True,
+    ),
+    SelectionRule(
+        ("tools/studio_ui.py", "tools/browser-runtime/*"),
+        areas=(*CLI_CORE_AREAS, "reports", "self-check and CI"),
+        lint=True,
+        studio_check=True,
+    ),
+    SelectionRule(("tools/areas.py", "tools/select_areas.py"), areas=ALL, lint=True),
+    SelectionRule(("tools/full.mk",), workflow_lint=True),
+    SelectionRule(("tools/*",), areas=("reports", "self-check and CI"), lint=True),
+    SelectionRule(
+        ("skills/*", "plugin.json", ".claude-plugin/*", ".agents/*"), areas=("self-check and CI",)
+    ),
+    SelectionRule((".archkeel.json", ".archkeel/*"), areas=(*CLI_CORE_AREAS, "self-check and CI")),
+    SelectionRule(("pyproject.toml", "uv.lock", ".python-version"), areas=ALL, lint=True),
+    SelectionRule(("*.md",), docs_only=True),
+    SelectionRule((".github/*", "Makefile"), workflow_lint=True),
+)
+
+
+def rule_for_path(path: str) -> SelectionRule:
+    return next(
+        (r for r in PLAN_RULES if any(fnmatchcase(path, p) for p in r.patterns)),
+        DEFAULT_RULE,
+    )
 
 
 def changed(base: str) -> list[str]:
@@ -89,7 +197,7 @@ def plan_of_change(
     draft: bool = False,
     root: Path = ROOT,
 ) -> dict[str, bool | list[str]]:
-    """Compute the flat CI execution plan from `tools.areas.PLAN_RULES`."""
+    """Compute the flat CI execution plan from `tools.select_areas.PLAN_RULES`."""
     if event not in PLAN_EVENTS:
         raise ValueError(f"unknown event: {event}")
     is_draft = event == "pull_request" and draft
