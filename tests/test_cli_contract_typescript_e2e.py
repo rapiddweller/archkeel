@@ -580,6 +580,8 @@ def test_typescript_numeric_parameter_fails_integer_contract(
     )
     assert code == 1, bad
     assert bad["frame"]["rules"]["SIG"] == ["signature_conformity", "FAIL"]
+    assert "limit" in str(bad["frame"]["details"]["SIG"])
+    assert "integer" in str(bad["frame"]["details"]["SIG"])
 
 
 def test_dart_remains_refused_for_symbol_level_capabilities(

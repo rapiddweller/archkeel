@@ -12,7 +12,8 @@ fn compare(declared: &T, found: &TypeShape) -> C {
     super::compare(declared, found, &Names::default())
 }
 
-// The builders write the shapes that the TypeScript collector publishes for the written forms.
+// The builders write neutral primitive shapes mirroring TypeScript's collector output
+// (plus `integer` where tests check declared/measured mismatch cases).
 
 pub(super) fn prim(name: &str) -> TypeShape {
     TypeShape::Primitive {

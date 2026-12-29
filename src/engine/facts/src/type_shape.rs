@@ -10,7 +10,7 @@
 //! the contract. The original annotation remains available for diagnostics.
 //!
 //! For comparison, collectors normalize scalar names to `text`, `bool`, `integer`, `number`,
-//! `bytes` or `unit`. A `byte` is an integer. A `numeric` type covers both integer and number.
+//! `bytes` or `unit`. A `byte` is an integer. A `numeric` type satisfies `number`, not `integer`.
 //! Collection names are `list`, `slice`, `set`, `map` and `tuple`. A tuple with `open_end`
 //! has no fixed length. Named variant fields use `record` with each name in `Annotated.text`.
 //! Proven builtin heads of `Applied` include `optional`, `result` and `future`.
