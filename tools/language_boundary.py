@@ -29,7 +29,9 @@ DECISION = re.compile(
 )
 
 
-def diff_evidence(patch: str) -> tuple[dict[str, set[str]], list[tuple[str, str, str]]]:
+def diff_evidence(
+    patch: str, *, commit_range: str = "HEAD^1..HEAD^2"
+) -> tuple[dict[str, set[str]], list[tuple[str, str, str]]]:
     """Return collector changes and added candidates, with locations in the checked merge."""
     changes: dict[str, set[str]] = {}
     added: list[tuple[str, str, str]] = []
@@ -92,7 +94,7 @@ def diff_evidence(patch: str) -> tuple[dict[str, set[str]], list[tuple[str, str,
         else:
             new_decisions.append((area, location, code))
     if additions > 150:
-        commits = subprocess.check_output(["git", "log", "--format=%B", "HEAD^1..HEAD^2"])
+        commits = subprocess.check_output(["git", "log", "--format=%B", commit_range])
         if not re.search(rb"(?m)^Scout: #[1-9][0-9]*[ \t]*$", commits):
             raise ValueError(
                 "Over 150 added Collection lines. Cite Scout: #<issue> on a PR commit."
@@ -145,9 +147,11 @@ def require_tool_evidence(section: str, changes: dict[str, set[str]]) -> None:
         raise ValueError(f"Missing Tool evidence for: {', '.join(sorted(remaining))}")
 
 
-def check_code(patch: str) -> tuple[dict[str, set[str]], list[tuple[str, str, str]]]:
+def check_code(
+    patch: str, *, commit_range: str = "HEAD^1..HEAD^2"
+) -> tuple[dict[str, set[str]], list[tuple[str, str, str]]]:
     """Run code-only language boundary checks for early draft feedback without PR text."""
-    collector_changes, decisions = diff_evidence(patch)
+    collector_changes, decisions = diff_evidence(patch, commit_range=commit_range)
     for _, location, code in decisions:
         print(f"{location}: {code}")
     if any(area in BLOCKED for area, _, _ in decisions):
@@ -220,7 +224,7 @@ def main(argv: list[str] | None = None) -> None:
     try:
         if code_only:
             base = os.environ.get("PR_BASE", "HEAD^1")
-            check_code(source_diff(base, "HEAD"))
+            check_code(source_diff(base, "HEAD"), commit_range=f"{base}..HEAD")
             return
         api, repo, number, token = (
             os.environ[key]
