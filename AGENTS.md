@@ -24,6 +24,17 @@ its output or gap and the code it replaces. If a tool lacks evidence, keep the o
 report the gap and stop. A second spelling of the same problem goes back to the provider.
 Never add a fallback resolver, a token grammar or a runtime simulation.
 
+Apply the PR language boundary to every production path, including moved code.
+A new language may add a collector, its registration and a capability declaration.
+Only the collector interprets provider output for that language. The shared runner
+schedules work and binds declared inputs. Admission checks evidence shape. Model
+links typed facts. Eval applies the contract to facts and coverage. Report and
+clients convey results. Block new language decisions in any of these shared paths,
+including decisions hidden in defaults, string tables, helpers or generated code.
+Registration, opaque transport and display labels are allowed when they make no
+decision about source meaning. Moving a home-grown resolver into a collector still
+violates this rule.
+
 Collect each observation once for identical inputs, independent of the rule being checked.
 Keep written sites, tool targets and coverage separate. A shared file digest alone cannot
 justify sharing a resolution across scopes. Only Eval decides if evidence is sufficient.

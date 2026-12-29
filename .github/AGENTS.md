@@ -2,6 +2,19 @@
 
 Follow the [goal](../AGENTS.md#goal) and the [decision rules](../AGENTS.md#who-decides).
 The gate enforces Eval's binding decisions. Never turn engineering observation counts into a second gate.
+Keep the Macroscope architecture review independent of the PR author. Follow the
+[language boundary](pull_request_template.md#language-boundary) for all shared code.
+A green PR gate cannot clear a confirmed ownership violation. Before relying on
+Macroscope, verify a completed review of the current head. A skipped, neutral,
+cancelled or stale result provides no clearance. Inspect changes to the check
+definition against the base policy. Never let a PR weaken its own review.
+
+PR CI has a 15-minute end-to-end budget. Measure from the triggering PR event
+through completion of all required checks on that head, including queueing,
+preparation, builds and the final gate. Report an incomplete run as unverified.
+Main, nightly and release pipelines have separate budgets. Preserve all required
+tests, assertions, coverage and platform guarantees. A timeout is not a speedup.
+
 Reuse one verified frame for identical inputs. Coordinate Cargo builds and reuse the shared compiler cache.
 
 A job has no condition that

@@ -39,7 +39,12 @@ Example: `Warm scan of project X: 12.4 s -> 8.1 s (median of 3). Verdicts of all
 
 ## Language boundary
 
-<!-- Replace the placeholders. Collector changes also need Tool and Replay below. -->
+<!-- Apply Q1–Q4 across the whole diff, including moves and shared helpers.
+     Name the existing provider and one real caller. For Q2, explain why adding a
+     language would leave shared decisions unchanged. For Q3, give two outcomes
+     that depend on the missing fact, or stop the proof. Keep useful observations.
+     For growth, cite the affected selection delta and work removed or justified.
+     Collector changes also need Tool and Replay below. -->
 
 **Q1. Does this rebuild a provider capability or collect the same observation twice for identical inputs?**
 - Q1: <yes/no> | <existing provider or operation and what was removed>
@@ -68,6 +73,10 @@ List each counter-example, the probe file that holds it, the proof that it runs,
 Write "none: the change cannot enable a PASS" and say why, when that is true.
 
 ## Verification
+
+<!-- For CI or test cost changes, identify the affected job, expected impact
+     and before/after runs. The full PR budget is 15 minutes under .github/AGENTS.md.
+     Keep the same test inventory and assertions. -->
 
 LOCAL VERIFIED:
 - 
