@@ -11,6 +11,19 @@ use archkeel_wire::stream::{SectionSink, Tail};
 use serde::Serialize;
 use std::io;
 
+/// Convert a 1-based UTF-16 column (from `site_range`) to a UTF-8 byte offset on `line`.
+pub(crate) fn utf16_col_to_byte(line: &str, utf16_col: i64) -> usize {
+    let target = usize::try_from(utf16_col.saturating_sub(1)).unwrap_or(0);
+    let mut units = 0;
+    for (idx, ch) in line.char_indices() {
+        if units >= target {
+            return idx;
+        }
+        units += ch.len_utf16();
+    }
+    line.len()
+}
+
 #[derive(Clone, Debug, Eq, Hash, PartialEq, Serialize)]
 pub(crate) struct Place {
     pub(crate) file: String,

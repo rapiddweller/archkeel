@@ -59,43 +59,34 @@ impl FileFact {
     }
 }
 
-/// Maximum characters kept in a single-line diagnostic excerpt (matches TS and Dart).
-const MAX_EXCERPT_CHARS: usize = 400;
+const DIAGNOSTIC_EXCERPT_CHARS: usize = 400;
 
-/// Keep up to `MAX_EXCERPT_CHARS` characters centered on `column` for one source line.
-/// Runs in O(`MAX_EXCERPT_CHARS`) around `column` with no full-line scan.
-fn bound_excerpt(excerpt: &str, column: i64) -> String {
-    if excerpt.len() <= MAX_EXCERPT_CHARS {
-        return excerpt.to_owned();
+/// Return a borrowed slice of at most `DIAGNOSTIC_EXCERPT_CHARS` chars centered on `anchor_byte`.
+/// Complexity is O(DIAGNOSTIC_EXCERPT_CHARS) with zero allocation; callers pass a single line.
+fn bound_excerpt(line: &str, anchor_byte: usize) -> &str {
+    if line.len() <= DIAGNOSTIC_EXCERPT_CHARS {
+        return line;
     }
-    let mut anchor = usize::try_from(column).unwrap_or(0).min(excerpt.len());
-    while anchor > 0 && !excerpt.is_char_boundary(anchor) {
+    let mut anchor = anchor_byte.min(line.len());
+    while !line.is_char_boundary(anchor) {
         anchor -= 1;
     }
-    let half = MAX_EXCERPT_CHARS / 2;
-    let start = excerpt[..anchor]
-        .char_indices()
-        .rev()
-        .nth(half.saturating_sub(1))
-        .map_or(0, |(idx, _)| idx);
-    let end = excerpt[start..]
-        .char_indices()
-        .nth(MAX_EXCERPT_CHARS)
-        .map_or(excerpt.len(), |(idx, _)| start + idx);
-    if excerpt[start..end].chars().count() < MAX_EXCERPT_CHARS && start > 0 {
-        let adjusted = excerpt[..end]
-            .char_indices()
-            .rev()
-            .nth(MAX_EXCERPT_CHARS - 1)
-            .map_or(0, |(idx, _)| idx);
-        return excerpt[adjusted..end].to_owned();
+    let mut start = anchor;
+    for (before, (idx, _)) in line[..anchor].char_indices().rev().enumerate() {
+        start = idx;
+        if before + 1 == DIAGNOSTIC_EXCERPT_CHARS / 2 {
+            break;
+        }
     }
-    excerpt[start..end].to_owned()
+    let mut end = start;
+    for (offset, ch) in line[start..].char_indices().take(DIAGNOSTIC_EXCERPT_CHARS) {
+        end = start + offset + ch.len_utf8();
+    }
+    &line[start..end]
 }
 
 impl Evidence {
-    /// Exact evidence of one source location, preserving the complete excerpt for proof and
-    /// admission validation (for example Rust call-line and signature-span checks).
+    /// The exact evidence of one source location, with unmodified text for proofs and validation.
     pub fn at(file: &str, line: i64, end_line: i64, column: i64, excerpt: &str) -> Self {
         Self {
             id: EvidenceId::new(evidence_id(file, line, end_line, column)),
@@ -107,18 +98,22 @@ impl Evidence {
         }
     }
 
-    /// Evidence of one source location with a bounded single-line display excerpt centered on
-    /// `column`. Callers must pass a single source line and use `column` relative to `excerpt`.
-    /// Never use this for exact semantic witnesses or multi-line signature spans.
-    pub fn diagnostic(file: &str, line: i64, end_line: i64, column: i64, excerpt: &str) -> Self {
-        Self {
-            id: EvidenceId::new(evidence_id(file, line, end_line, column)),
-            file: file.to_owned(),
+    /// Bounded diagnostic source context centered on `anchor_byte`; preserves exact identity.
+    pub fn diagnostic(
+        file: &str,
+        line: i64,
+        end_line: i64,
+        column: i64,
+        excerpt: &str,
+        anchor_byte: usize,
+    ) -> Self {
+        Self::at(
+            file,
             line,
             end_line,
             column,
-            excerpt: bound_excerpt(excerpt, column),
-        }
+            bound_excerpt(excerpt, anchor_byte),
+        )
     }
 }
 
