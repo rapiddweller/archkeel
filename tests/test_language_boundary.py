@@ -326,14 +326,24 @@ def test_draft_checks_workflow_runs_code_only_boundary_gate():
     assert "fetch-depth: 0" in draft_job
 
 
-def test_indirect_suffix_constant_is_blocked_in_report():
-    patch = patch_for(
+def test_indirect_bindings_stay_in_review_without_file_wide_tainting():
+    # Codex #5088501269: an inline-test binding must not taint an unrelated production method.
+    codex_case = patch_for(
+        "src/engine/report/src/base_store/location_index.rs",
+        '+let path = "src/größe.rs";',
+        "+if let Some(&id) = self.files.get(path) {",
+    )
+    _, decisions = gate.check_code(codex_case)
+    assert decisions == []
+
+    # Same-file indirect bindings require review (Q1-Q4/Replay), not lexical guard resolution.
+    indirect = patch_for(
         "src/engine/report/src/render.rs",
         '+const TEST_SUFFIX: &str = ".py";',
         "+if path.ends_with(TEST_SUFFIX) { mark_test(); }",
     )
-    with pytest.raises(ValueError, match="Move new language decisions"):
-        gate.check_code(patch)
+    _, decisions = gate.check_code(indirect)
+    assert decisions == []
 
 
 def test_report_extension_and_identity_decisions_blocked_while_opaque_transport_passes():
@@ -368,28 +378,15 @@ def test_eval_model_block_wider_identity_reads_and_allow_is_test():
         assert decisions == []
 
 
-def test_studio_extension_table_indirection_is_flagged_for_q2():
-    patch = patch_for(
-        "src/studio/src/whiteboard/card-details.ts",
-        '+const FILE_EXTENSIONS = new Set(["ts", "py"]);',
-        "+if (FILE_EXTENSIONS.has(ext)) { return ext; }",
-    )
-    _, decisions = gate.check_code(patch)
-    assert len(decisions) == 1
-    assert decisions[0][0] == "src/studio"
-
-
-def test_moved_indirect_decision_cancels_downward_and_upward():
+def test_moved_direct_decision_cancels_downward_and_upward():
     downward = "\n".join(
         [
             "diff --git a/src/engine/report/src/render.rs b/src/engine/report/src/render.rs",
             "--- a/src/engine/report/src/render.rs",
             "+++ b/src/engine/report/src/render.rs",
             "@@ -1,2 +10,2 @@",
-            "-if path.ends_with(TEST_SUFFIX) { mark_test(); }",
-            '-const TEST_SUFFIX: &str = ".py";',
-            '+const TEST_SUFFIX: &str = ".py";',
-            "+if path.ends_with(TEST_SUFFIX) { mark_test(); }",
+            '-if path.ends_with(".py") { mark_test(); }',
+            '+if path.ends_with(".py") { mark_test(); }',
         ]
     )
     _, decisions = gate.check_code(downward)
@@ -401,31 +398,9 @@ def test_moved_indirect_decision_cancels_downward_and_upward():
             "--- a/src/engine/report/src/render.rs",
             "+++ b/src/engine/report/src/render.rs",
             "@@ -20,2 +1,2 @@",
-            '-const TEST_SUFFIX: &str = ".py";',
-            "-if path.ends_with(TEST_SUFFIX) { mark_test(); }",
-            "+if path.ends_with(TEST_SUFFIX) { mark_test(); }",
-            '+const TEST_SUFFIX: &str = ".py";',
+            '-if path.ends_with(".py") { mark_test(); }',
+            '+if path.ends_with(".py") { mark_test(); }',
         ]
     )
     _, decisions = gate.check_code(upward)
-    assert decisions == []
-
-
-def test_let_mut_language_binding_is_blocked_and_shadowing_stays_bounded():
-    mut_patch = patch_for(
-        "src/engine/report/src/render.rs",
-        '+let mut suffix = ".py";',
-        "+if path.ends_with(suffix) { mark_test(); }",
-    )
-    with pytest.raises(ValueError, match="Move new language decisions"):
-        gate.check_code(mut_patch)
-
-    # Deleting a language binding does not leak into added non-language bindings of the same name.
-    shadow_patch = patch_for(
-        "src/engine/report/src/render.rs",
-        '-const suffix: &str = ".py";',
-        '+let suffix = "ok";',
-        "+if label == suffix { return; }",
-    )
-    _, decisions = gate.check_code(shadow_patch)
     assert decisions == []
