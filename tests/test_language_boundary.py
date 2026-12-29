@@ -377,3 +377,55 @@ def test_studio_extension_table_indirection_is_flagged_for_q2():
     _, decisions = gate.check_code(patch)
     assert len(decisions) == 1
     assert decisions[0][0] == "src/studio"
+
+
+def test_moved_indirect_decision_cancels_downward_and_upward():
+    downward = "\n".join(
+        [
+            "diff --git a/src/engine/report/src/render.rs b/src/engine/report/src/render.rs",
+            "--- a/src/engine/report/src/render.rs",
+            "+++ b/src/engine/report/src/render.rs",
+            "@@ -1,2 +10,2 @@",
+            "-if path.ends_with(TEST_SUFFIX) { mark_test(); }",
+            '-const TEST_SUFFIX: &str = ".py";',
+            '+const TEST_SUFFIX: &str = ".py";',
+            "+if path.ends_with(TEST_SUFFIX) { mark_test(); }",
+        ]
+    )
+    _, decisions = gate.check_code(downward)
+    assert decisions == []
+
+    upward = "\n".join(
+        [
+            "diff --git a/src/engine/report/src/render.rs b/src/engine/report/src/render.rs",
+            "--- a/src/engine/report/src/render.rs",
+            "+++ b/src/engine/report/src/render.rs",
+            "@@ -20,2 +1,2 @@",
+            '-const TEST_SUFFIX: &str = ".py";',
+            "-if path.ends_with(TEST_SUFFIX) { mark_test(); }",
+            "+if path.ends_with(TEST_SUFFIX) { mark_test(); }",
+            '+const TEST_SUFFIX: &str = ".py";',
+        ]
+    )
+    _, decisions = gate.check_code(upward)
+    assert decisions == []
+
+
+def test_let_mut_language_binding_is_blocked_and_shadowing_stays_bounded():
+    mut_patch = patch_for(
+        "src/engine/report/src/render.rs",
+        '+let mut suffix = ".py";',
+        "+if path.ends_with(suffix) { mark_test(); }",
+    )
+    with pytest.raises(ValueError, match="Move new language decisions"):
+        gate.check_code(mut_patch)
+
+    # Deleting a language binding does not leak into added non-language bindings of the same name.
+    shadow_patch = patch_for(
+        "src/engine/report/src/render.rs",
+        '-const suffix: &str = ".py";',
+        '+let suffix = "ok";',
+        "+if label == suffix { return; }",
+    )
+    _, decisions = gate.check_code(shadow_patch)
+    assert decisions == []

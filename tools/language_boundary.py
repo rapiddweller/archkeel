@@ -1,6 +1,12 @@
 """Check PR attestations and visible language decisions, not compiler semantics.
 
-A rebuilt type rule can contain no language marker. The reviewer must read the source.
+Enforcement boundary (three distinct mechanisms):
+1. Deterministic static blocking (this tool): obvious language/extension/identity decisions
+   and simple same-file constant indirection in Eval, Model, and Report (`--code-only` and PR gate).
+2. Mandatory human/agent review (Q1-Q4 + Tool/Replay): semantic completeness, custom parsing
+   inside collectors, cross-file indirection, and rebuilt type rules with no language marker.
+3. Executable architectural regression: ArchKeel self-check contracts, provider probes, and
+   targeted unit/E2E counterexamples.
 """
 
 import json
@@ -32,9 +38,19 @@ DECISION = re.compile(
     r"startsWith|strip_prefix|strip_suffix|extension|switch)\b|\.(?:suffix|contains|has)\b|=>|===?|!==?"
 )
 BINDING = re.compile(
-    r"^(?:pub(?:\([^)]*\))?\s+)?(?:const|static|let|var|export\s+const|final)\s+([A-Za-z_][A-Za-z0-9_]*)\b"
+    r"^(?:pub(?:\([^)]*\))?\s+)?(?:const|static|let|var|export\s+const|final)\s+(?:mut\s+)?([A-Za-z_][A-Za-z0-9_]*)\b"
     r"|^([A-Za-z_][A-Za-z0-9_]*)\s*(?::[^=]+)?="
 )
+
+
+def _binding_name(code: str) -> str | None:
+    if not LANGUAGE.search(code):
+        return None
+    match = BINDING.match(code)
+    if not match:
+        return None
+    name = match.group(1) or match.group(2)
+    return name if name and len(name) >= 3 else None
 
 
 def diff_evidence(
@@ -44,7 +60,10 @@ def diff_evidence(
     changes: dict[str, set[str]] = {}
     added: list[tuple[str, str, str]] = []
     removed: Counter[tuple[str, str]] = Counter()
-    bound_language: dict[str, set[str]] = {}
+    # Two-pass per file keeps pure downward/upward moves symmetric without variable resolution.
+    file_entries: dict[str, list[tuple[bool, int, str, str]]] = {}
+    added_bindings: dict[str, set[str]] = {}
+    removed_bindings: dict[str, set[str]] = {}
     path = ""
     in_hunk = False
     additions = 0
@@ -88,15 +107,16 @@ def diff_evidence(
                 continue
             depth = 3 if path.startswith("src/engine/") else 2
             area = "/".join(source.parts[:depth])
-            if is_addition and LANGUAGE.search(code):
-                bound = BINDING.match(code)
-                if bound:
-                    name = bound.group(1) or bound.group(2)
-                    if name and len(name) >= 3:
-                        bound_language.setdefault(path, set()).add(name)
-            indirect_lang = any(
-                re.search(rf"\b{re.escape(sym)}\b", code) for sym in bound_language.get(path, ())
-            )
+            if name := _binding_name(code):
+                target = added_bindings if is_addition else removed_bindings
+                target.setdefault(path, set()).add(name)
+            file_entries.setdefault(path, []).append((is_addition, number, area, code))
+    for file_path, entries in file_entries.items():
+        add_syms = added_bindings.get(file_path, ())
+        rem_syms = removed_bindings.get(file_path, ())
+        for is_addition, number, area, code in entries:
+            syms = add_syms if is_addition else rem_syms
+            indirect_lang = any(re.search(rf"\b{re.escape(sym)}\b", code) for sym in syms)
             identity_hit = bool(IDENTITY_READ.search(code))
             lang_decision = bool(DECISION.search(code)) and (
                 bool(LANGUAGE.search(code)) or indirect_lang or identity_hit
@@ -107,7 +127,7 @@ def diff_evidence(
                 or lang_decision
             ):
                 if is_addition:
-                    added.append((area, f"{path}:{number}", code))
+                    added.append((area, f"{file_path}:{number}", code))
                 else:
                     removed[area, code] += 1
     # A move within one area changes a location. A move into a new area changes its responsibility.
