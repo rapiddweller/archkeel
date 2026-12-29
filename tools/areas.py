@@ -16,7 +16,6 @@ from pathlib import Path
 AREAS: dict[str, tuple[str, ...]] = {
     "core scans": (
         "test_cli_native_core_scan*.py",
-        "test_cli_native_rust*.py",
         "test_discovery_projects.py",
         "test_native_core.py",
         "test_part_*.py",
@@ -24,29 +23,35 @@ AREAS: dict[str, tuple[str, ...]] = {
         "test_topology_target_holds.py",
         "test_native_self_*.py",
     ),
+    "rust scans": ("test_cli_native_rust*.py",),
+    "CLI python": ("test_cli_python_*.py", "test_python_alias_cycle.py"),
+    "CLI contracts": (
+        "test_cli_contract_*.py",
+        "test_cli_core_*.py",
+        "test_cli_native_*.py",
+        "test_collector_false_pass_rust_bin_reach.py",
+        "test_collector_false_pass_rust_c_void.py",
+        "test_collector_false_pass_rust_debug_formatting.py",
+        "test_collector_false_pass_rust_macro_call_receipts.py",
+        "test_collector_false_pass_rust_registration_scope.py",
+        "test_collector_false_pass_rust_window_effect.py",
+        "test_native_interface_boundary.py",
+    ),
     "CLI and core": (
         "test_e2e_*.py",
         "test_cli*.py",
         "test_mcp_*.py",
-        "test_collector_false_pass_rust_bin_reach.py",  # Needs the compiler type-reach components.
-        "test_collector_false_pass_rust_c_void.py",  # Needs rustc-dev.
-        "test_collector_false_pass_rust_debug_formatting.py",  # Needs rustc-dev.
-        "test_collector_false_pass_rust_macro_call_receipts.py",  # Needs rustc-dev.
-        "test_collector_false_pass_rust_registration_scope.py",  # Needs rustc-dev.
-        "test_collector_false_pass_rust_window_effect.py",  # Needs rustc-dev.
         "test_core_guide.py",
         "test_core_schema*.py",
         "test_core_window_open_counts.py",
         "test_impact_*.py",
-        "test_init_*.py",  # `archkeel init` from the layout and from a snapshot (AD-3422).
-        "test_proposals_*.py",  # The operation `proposals` of the Shared Query (AD-3424).
+        "test_init_*.py",
+        "test_proposals_*.py",
         "test_design_inspector.py",
-        "test_ignored_sources.py",  # The release core with a store: ignored files (#3013).
-        "test_python_alias_cycle.py",  # The same: an alias that names itself (#3131).
-        "test_engineering_zero_hits.py",  # Scans a project with the release core, through the CLI.
-        "test_scoped_file_limits.py",  # The same: file limits observed through the CLI.
-        "test_live_schemas_ship.py",  # The schemas that the wheel ships.
-        "test_native_interface_boundary.py",
+        "test_ignored_sources.py",
+        "test_engineering_zero_hits.py",
+        "test_scoped_file_limits.py",
+        "test_live_schemas_ship.py",
         "test_project_demo_snapshots.py",
     ),
     # #2148: the impl oracle (20 summed minutes) has its own job. The PR tier needs one light test
@@ -130,9 +135,7 @@ def area_of(file_name: str) -> str | None:
     )
 
 
-# AD-674: the nightly tier. These files hold the scaling, memory and large-scan tests: the nine
-# files that made 73 % of the summed test time (PIPELINE-TEST-AUDIT.md). The PR and main tiers run
-# `-m "not slow"`; the nightly Full run (`make full-test`) runs every test.
+# AD-674: nightly tier (`-m "not slow"` skips these in PR and main; Full runs all).
 SLOW_FILES = frozenset(
     {
         "test_collector_native_scaling.py",
@@ -145,9 +148,7 @@ SLOW_FILES = frozenset(
     }
 )
 
-# AD-674: files that a PR gate of 3 minutes cannot afford. Each took 8 s or more of summed
-# test time in the full run of 2026-11-16, or builds a workspace copy. The main tier runs them;
-# the PR tier does not.
+# AD-674: heavy files (>=8 s summed on 2026-11-16 or workspace copy); main runs them.
 HEAVY_FILES = frozenset(
     {
         "test_cli_core_contract_hygiene.py",
@@ -192,18 +193,17 @@ HEAVY_FILES = frozenset(
     }
 )
 
-# AD-674: the PR tier runs the fast tests of the areas that a change can reach. The first matching
-# pattern wins; a changed path that matches no pattern selects every area, so a new directory can
-# never run no test. Every Python file change selects every area.
+# AD-674: the PR tier runs the fast tests of the areas that a change can reach. First match wins.
 ALL = "all"
-CLI_AREAS = ("core scans", "CLI and core", "reports")
+SCAN_AREAS = ("core scans", "rust scans")
+CLI_CORE_AREAS = ("CLI python", "CLI contracts", "CLI and core")
+CLI_AREAS = (*SCAN_AREAS, *CLI_CORE_AREAS, "reports")
 TOUCHES: tuple[tuple[str, tuple[str, ...] | str], ...] = (
     ("tests/test_*.py", ()),
     ("src/archkeel/cli/*", ALL),
     ("src/*", (*CLI_AREAS, "self-check and CI")),
     ("schema/*", (*CLI_AREAS, "self-check and CI")),
     ("fixtures/*", (*CLI_AREAS, "collectors")),
-    # AD-736: a shared helper of the tests and the area table can change any area.
     ("tests/conftest.py", ALL),
     ("tests/areas.py", ALL),
     ("tools/areas.py", ALL),
@@ -224,17 +224,19 @@ TOUCHES: tuple[tuple[str, tuple[str, ...] | str], ...] = (
     ("uv.lock", ALL),
 )
 
-# The fast gate excludes slow and native_wheel tests. Cargo tracks the linked collectors.
 # None marks a direct read of the whole workspace.
 CORE = frozenset({"archkeel-core"})
 NATIVE_OBSERVERS: dict[str, frozenset[str] | None] = {
     "core scans": CORE,
+    "rust scans": CORE,
+    "CLI python": CORE,
+    "CLI contracts": CORE,
     "CLI and core": CORE,
-    "native impl oracle": frozenset(),  # The fast area runs only the text-difference tests.
-    "native collector evidence": None,  # The Rust oracle scans src/engine/ itself.
-    "native collectors": None,  # The build-digest tests read the whole native tree.
+    "native impl oracle": frozenset(),
+    "native collector evidence": None,
+    "native collectors": None,
     "collectors": CORE,
-    "reports": CORE | {"archkeel-report"},  # The Rust crate publishes the verification result.
+    "reports": CORE | {"archkeel-report"},
     "self-check and CI": CORE
     | {
         "archkeel-build-support",
@@ -366,9 +368,7 @@ def rust_checks(paths: list[str]) -> bool:
     )
 
 
-# AD-1062: a change to these paths can change the result of a real project, so the PR gate fetches
-# the pinned sources of the real-project fixtures (`fixtures/matrix.json`). Native Python and Dart
-# collectors live under `src/engine/`; no Python collector remains.
+# AD-1062: paths that can change real-project fixture results (`fixtures/matrix.json`).
 FETCH_FILES = frozenset(
     {
         "tools/fixture_source.py",
@@ -392,7 +392,7 @@ def parallel_areas(paths: list[str]) -> list[str]:
 
 NATIVE = "native"
 SHELL_AREAS = (*CLI_AREAS, "self-check and CI")
-STUDIO_AREAS = ("CLI and core", "reports")
+STUDIO_AREAS = (*CLI_CORE_AREAS, "reports")
 PLAN_EVENTS = frozenset({"pull_request", "workflow_dispatch"})
 
 
@@ -452,7 +452,7 @@ PLAN_RULES: tuple[SelectionRule, ...] = (
     SelectionRule(("src/studio/*",), areas=STUDIO_AREAS, lint=True, studio_check=True),
     SelectionRule(
         ("src/engine/hatch_build.py",),
-        areas=("CLI and core", "native collectors", "self-check and CI"),
+        areas=(*CLI_CORE_AREAS, "native collectors", "self-check and CI"),
         lint=True,
     ),
     SelectionRule(
@@ -469,13 +469,13 @@ PLAN_RULES: tuple[SelectionRule, ...] = (
     SelectionRule(("fixtures/*",), areas=(*CLI_AREAS, "collectors"), fetch_sources=True),
     SelectionRule(
         ("tools/fixture_source.py", "tools/fixture_tree.py"),
-        areas=("CLI and core", "collectors", "self-check and CI"),
+        areas=(*CLI_CORE_AREAS, "collectors", "self-check and CI"),
         lint=True,
         fetch_sources=True,
     ),
     SelectionRule(
         ("tools/studio_ui.py", "tools/browser-runtime/*"),
-        areas=("CLI and core", "reports", "self-check and CI"),
+        areas=(*CLI_CORE_AREAS, "reports", "self-check and CI"),
         lint=True,
         studio_check=True,
     ),
@@ -485,7 +485,7 @@ PLAN_RULES: tuple[SelectionRule, ...] = (
     SelectionRule(
         ("skills/*", "plugin.json", ".claude-plugin/*", ".agents/*"), areas=("self-check and CI",)
     ),
-    SelectionRule((".archkeel.json", ".archkeel/*"), areas=("CLI and core", "self-check and CI")),
+    SelectionRule((".archkeel.json", ".archkeel/*"), areas=(*CLI_CORE_AREAS, "self-check and CI")),
     SelectionRule(("pyproject.toml", "uv.lock", ".python-version"), areas=ALL, lint=True),
     SelectionRule(("*.md",), docs_only=True),
     SelectionRule((".github/*", "Makefile"), workflow_lint=True),
