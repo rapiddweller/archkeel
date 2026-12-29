@@ -2,6 +2,8 @@
 
 import io
 import json
+import os
+import subprocess
 from urllib.error import HTTPError
 
 import pytest
@@ -253,3 +255,84 @@ def test_missing_size_comparison_cannot_pass_as_a_warning():
     assert "continue-on-error" not in step
     assert "--status success" not in step
     assert "0 incomplete, 0 incompatible" in step
+
+
+def test_code_only_draft_mode_blocks_eval_decisions_without_pr_body():
+    with pytest.raises(ValueError, match="Move new language decisions out of Eval and Model"):
+        gate.check_code(patch_for(EVAL, f"+{DECISION}"))
+    # Collector changes without PR body are allowed in early code-only mode; full PR gate
+    # still requires Tool and Replay attestations before merge.
+    changes, decisions = gate.check_code(patch_for(COLLECTOR, "+read_tool_output();"))
+    assert COLLECTOR + ":1" in next(iter(changes.values()))
+    assert decisions == []
+
+
+def test_code_only_scout_checks_single_parent_multi_commit_and_merge(tmp_path, monkeypatch):
+    def git(*args: str) -> str:
+        return subprocess.check_output(
+            ["git", *args],
+            cwd=tmp_path,
+            env={
+                **os.environ,
+                "GIT_AUTHOR_NAME": "Test",
+                "GIT_AUTHOR_EMAIL": "t@example.com",
+                "GIT_COMMITTER_NAME": "Test",
+                "GIT_COMMITTER_EMAIL": "t@example.com",
+            },
+            text=True,
+        ).strip()
+
+    def write_lines(rel: str, count: int) -> None:
+        target = tmp_path / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("".join(f"fn f{i}() {{}}\n" for i in range(count)))
+
+    git("init", "-b", "main")
+    write_lines(COLLECTOR, 1)
+    git("add", ".")
+    git("commit", "-m", "base")
+    base = git("rev-parse", "HEAD")
+
+    # Single-parent branch, multiple commits, >150 added Collection lines, no Scout -> fails.
+    git("checkout", "-b", "feat")
+    write_lines(COLLECTOR, 85)
+    git("add", ".")
+    git("commit", "-m", "first part")
+    write_lines(COLLECTOR, 160)
+    git("add", ".")
+    git("commit", "-m", "second part")
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("PR_BASE", base)
+    with pytest.raises(SystemExit, match="Scout"):
+        gate.main(["--code-only"])
+
+    # Valid Scout evidence on an earlier or follow-up commit in the branch range passes.
+    write_lines(COLLECTOR, 161)
+    git("add", ".")
+    git("commit", "-m", "add scout\n\nScout: #42")
+    gate.main(["--code-only"])
+
+    # Synthetic CI merge commit (HEAD^1..HEAD^2) continues to pass with --code-only default base.
+    git("checkout", "main")
+    git("merge", "--no-ff", "feat", "-m", "synthetic merge")
+    monkeypatch.delenv("PR_BASE", raising=False)
+    gate.main(["--code-only"])
+
+
+def test_draft_checks_workflow_runs_code_only_boundary_gate():
+    draft_job = _jobs("check.yml")["draft-checks"]
+    assert "python3 tools/language_boundary.py --code-only" in draft_job
+    assert "fetch-depth: 0" in draft_job
+
+
+def test_indirect_suffix_constant_is_known_static_limit():
+    # Documented static limit: a constant indirection splits LANGUAGE and DECISION across lines,
+    # so independent review (not regex) owns catching it.
+    patch = patch_for(
+        "src/engine/report/src/render.rs",
+        '+const TEST_SUFFIX: &str = ".py";',
+        "+if path.ends_with(TEST_SUFFIX) { mark_test(); }",
+    )
+    _, decisions = gate.check_code(patch)
+    assert decisions == []

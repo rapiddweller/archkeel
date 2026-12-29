@@ -85,6 +85,7 @@ CI-ONLY:
 - 
 
 Not done yet:
+<!-- For blocked drafts, list: last reproduced error | next step | owner | missing decision -->
 - 
 
 ## Decision records
