@@ -20,8 +20,7 @@ pub(crate) const WORKSPACE: &str = "[workspace]\nmembers = [\"base\", \"app\"]\n
     [workspace.dependencies]\nbase = { path = \"base\", package = \"base-crate\" }\n";
 pub(crate) const BASE: &str =
     "[package]\nname = \"base-crate\"\n[dependencies]\nserde_json = \"1\"\n";
-pub(crate) const APP: &str =
-    "[package]\nname = \"app\"\n[dependencies]\nbase = { workspace = true }\n\
+pub(crate) const APP: &str = "[package]\nname = \"app\"\n[dependencies]\nbase = { workspace = true }\n\
     renamed = { package = \"other-crate\", version = \"1\" }\nserde_json = \"1\"\n\
     [features]\ndump = []\n";
 
@@ -163,9 +162,11 @@ fn a_renamed_dependency_is_an_edge_to_the_package_and_a_local_item_is_not_an_edg
 #[test]
 fn std_is_a_builtin_edge_and_one_path_gives_one_record() {
     let facts = workspace("use std::fs;\nfn g() { std::fs::read(\"x\"); std::fs::read(\"y\"); }");
-    assert!(source_targets(&facts)
-        .into_iter()
-        .all(|t| matches!(t, Target::Builtin { .. })));
+    assert!(
+        source_targets(&facts)
+            .into_iter()
+            .all(|t| matches!(t, Target::Builtin { .. }))
+    );
     assert_eq!(
         edges(&facts),
         [
@@ -231,9 +232,11 @@ fn a_module_file_below_the_walk_depth_is_a_named_gap_and_stays_selected() {
         ("crates/src/lib.rs", lib.as_str()),
         (file.as_str(), "pub fn f() {}"),
     ]);
-    assert!(reasons(&facts)
-        .iter()
-        .any(|reason| reason.starts_with("Directory is deeper than the walk reads")));
+    assert!(
+        reasons(&facts)
+            .iter()
+            .any(|reason| reason.starts_with("Directory is deeper than the walk reads"))
+    );
     assert!(facts.selected_files.contains(&file));
 }
 
@@ -335,16 +338,29 @@ fn a_manifest_rejected_by_cargo_metadata_is_unknown() {
 /// One crate with each form of test code: a sibling file, a `path` file, an inline module that
 /// holds a file, a `#[test]` function, the three test targets and a build script.
 const TEST_FORMS: [(&str, &str); 11] = [
-    ("crates/Cargo.toml", "[package]\nname = \"app\"\nbuild = \"build.rs\"\n[dev-dependencies]\nserde_json = \"1\"\n"),
-    ("crates/src/lib.rs",
+    (
+        "crates/Cargo.toml",
+        "[package]\nname = \"app\"\nbuild = \"build.rs\"\n[dev-dependencies]\nserde_json = \"1\"\n",
+    ),
+    (
+        "crates/src/lib.rs",
         "mod prod_tests;\n#[cfg(test)] mod tests;\n#[cfg(test)] #[path = \"lib_cases.rs\"] mod cases;\n\
          #[cfg(test)] mod inline { mod deep; }\n#[test] fn alone() { let _ = serde_json::json!(1); }\n",
     ),
     ("crates/src/prod_tests.rs", "pub fn p() {}"),
-    ("crates/src/tests.rs", "fn t() { let _ = serde_json::json!(1); }"),
-    ("crates/src/lib_cases.rs", "fn c() { let _ = serde_json::json!(2); }"),
+    (
+        "crates/src/tests.rs",
+        "fn t() { let _ = serde_json::json!(1); }",
+    ),
+    (
+        "crates/src/lib_cases.rs",
+        "fn c() { let _ = serde_json::json!(2); }",
+    ),
     ("crates/src/inline/deep.rs", "fn d() {}"),
-    ("crates/tests/it.rs", "fn i() { let _ = serde_json::json!(3); }"),
+    (
+        "crates/tests/it.rs",
+        "fn i() { let _ = serde_json::json!(3); }",
+    ),
     ("crates/benches/b.rs", "fn b() {}"),
     ("crates/examples/e.rs", "fn e() {}"),
     ("crates/build.rs", "fn main() {}"),
@@ -420,9 +436,11 @@ fn a_request_that_keeps_test_targets_still_excludes_proven_test_only_modules() {
         .iter()
         .filter_map(|record| record.payload().data().specifier.clone())
         .collect();
-    assert!(specifiers
-        .iter()
-        .any(|s| s == "dev-dependencies: serde_json"));
+    assert!(
+        specifiers
+            .iter()
+            .any(|s| s == "dev-dependencies: serde_json")
+    );
     assert_eq!(facts.imports.len(), 3);
 }
 
@@ -489,8 +507,82 @@ fn not_provided_cargo_metadata_emits_unknown_gap_and_stays_incomplete() {
         false,
         false,
     );
-    assert!(reasons(&facts)
-        .iter()
-        .any(|g| g.contains("Cargo metadata was not provided")));
+    assert!(
+        reasons(&facts)
+            .iter()
+            .any(|g| g.contains("Cargo metadata was not provided"))
+    );
     assert!(!facts.written_sites.as_ref().is_some_and(|w| w.complete));
+}
+
+/// Regression (#3290): single-line Rust call witness with 450 leading spaces before `target();`
+/// and a single-line signature over 400 characters must keep exact `Evidence::at` text and pass
+/// producer-to-admission `claims::check` validation.
+#[test]
+fn long_single_line_call_and_signature_pass_claims_check() {
+    let spaces = " ".repeat(450);
+    let params: Vec<_> = (0..55).map(|i| format!("p{i}: i32")).collect();
+    let long_sig = format!("pub fn long_sig({}) -> i32 {{ 0 }}", params.join(", "));
+    assert!(long_sig.len() > 400 && long_sig.len() <= 4096);
+    let source = format!(
+        "pub fn target() {{}}\n\
+         {long_sig}\n\
+         pub fn caller() {{ {spaces}target(); }}\n"
+    );
+    let files = [
+        (
+            "crates/Cargo.toml",
+            "[package]\nname = \"long\"\nversion = \"0.1.0\"\n",
+        ),
+        ("crates/src/lib.rs", source.as_str()),
+    ];
+    let root = Tree::new(&files);
+    let request = RustRequest {
+        protocol_version: Version::V17,
+        source: SourceInput {
+            root: root.path(),
+            git_head: "a".repeat(40),
+            dirty: Dirty::Known(false),
+        },
+        scope: Scope {
+            roots: vec!["crates".to_owned()],
+            namespace: "ns".to_owned(),
+            exclude_test_sources: Some(false),
+        },
+        resolver: RustSettings {
+            cargo_metadata: crate::test_cargo::state_for(&root.path(), &["crates".to_owned()]),
+            ..RustSettings::default()
+        },
+    };
+    let reply = collect(
+        &request,
+        Provenance::native(Profile::Rust, ("1", "d"), ("1.88.0", "1.88")),
+        None,
+        None,
+        &[],
+    )
+    .typed(Version::V17)
+    .expect("typed");
+    let call_line = format!("pub fn caller() {{ {spaces}target(); }}");
+    assert!(
+        reply.facts.evidence.iter().any(|e| e.excerpt == call_line),
+        "exact 450-space call line witness was truncated"
+    );
+    assert!(
+        reply
+            .facts
+            .evidence
+            .iter()
+            .any(|e| e.excerpt.len() > 400 && e.excerpt.contains("p54: i32")),
+        "exact >400-char Rust signature span was truncated"
+    );
+    crate::claims::check(
+        &reply.facts,
+        Some(crate::claims::LiveScan {
+            root: &root.path(),
+            exclude_tests: false,
+            code_index: false,
+        }),
+    )
+    .expect("claims::check must accept exact long single-line Rust witnesses");
 }

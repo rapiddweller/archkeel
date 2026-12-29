@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use super::{Coverage, Dirty, FileFact, Reply, Target};
 
@@ -137,26 +137,45 @@ fn a_protocol_before_8_is_not_a_compressed_reply() {
 }
 
 #[test]
-fn evidence_bounds_single_line_excerpts_around_column_without_changing_identity() {
+fn evidence_at_preserves_exact_proof_excerpts_and_diagnostic_bounds_around_column() {
     use super::Evidence;
 
-    // 1. Normal short line with leading indentation stays intact.
-    let short = Evidence::at("src/a.ts", 4, 4, 4, "    const x = 1;");
+    // 1. Exact proof constructor `Evidence::at` never truncates single-line or multi-line witnesses.
+    let spaces_450 = " ".repeat(450);
+    let long_rust_call = format!("fn caller() {{ {spaces_450}target(); }}");
+    let exact_call = Evidence::at("src/lib.rs", 1, 1, 464, &long_rust_call);
+    assert_eq!(exact_call.excerpt, long_rust_call);
+    assert_eq!(exact_call.excerpt.len(), long_rust_call.len());
+
+    let long_rust_sig = format!("fn sig(x: {}) -> i32", "T".repeat(1200));
+    let exact_sig = Evidence::at("src/lib.rs", 2, 2, 0, &long_rust_sig);
+    assert_eq!(exact_sig.excerpt, long_rust_sig);
+
+    let multiline = format!("fn sig(\n    x: {},\n) -> i32", "T".repeat(450));
+    let sig = Evidence::at("src/lib.rs", 10, 12, 0, &multiline);
+    assert_eq!(sig.excerpt.bytes().filter(|&b| b == b'\n').count(), 2);
+
+    // 2. Normal short line with leading indentation stays intact on `Evidence::diagnostic`.
+    let short = Evidence::diagnostic("src/a.ts", 4, 4, 4, "    const x = 1;");
     assert_eq!(short.excerpt, "    const x = 1;");
     assert_eq!((short.line, short.end_line, short.column), (4, 4, 4));
+    assert_eq!(
+        short.id,
+        Evidence::at("src/a.ts", 4, 4, 4, "    const x = 1;").id
+    );
 
-    // 2. Empty / unavailable excerpt stays empty.
-    let empty = Evidence::at("src/a.ts", 0, 0, 0, "");
+    // 3. Empty / unavailable excerpt stays empty.
+    let empty = Evidence::diagnostic("src/a.ts", 0, 0, 0, "");
     assert_eq!(empty.excerpt, "");
 
-    // 3. Generated 220 KiB single line with access after column 150,000 keeps the target marker.
+    // 4. Generated 220 KiB single line with access after column 150,000 keeps the target marker.
     let prefix = "a".repeat(160_000);
     let marker = "TARGET_ACCESS_AT_160K";
     let suffix = "b".repeat(60_000);
     let huge = format!("{prefix}{marker}{suffix}");
     assert!(huge.len() > 200 * 1024);
     let at_marker = i64::try_from(prefix.len()).unwrap();
-    let hit = Evidence::at("src/gen.ts", 3, 3, at_marker, &huge);
+    let hit = Evidence::diagnostic("src/gen.ts", 3, 3, at_marker, &huge);
     assert!(hit.excerpt.chars().count() <= 400);
     assert!(
         hit.excerpt.contains(marker),
@@ -164,10 +183,14 @@ fn evidence_bounds_single_line_excerpts_around_column_without_changing_identity(
         hit.excerpt
     );
     assert_eq!((hit.line, hit.end_line, hit.column), (3, 3, at_marker));
+    assert_eq!(
+        hit.id,
+        Evidence::at("src/gen.ts", 3, 3, at_marker, &huge).id
+    );
 
-    // 4. Multiple sites on one long line keep distinct IDs and columns; retained memory stays tiny.
+    // 5. Multiple sites on one long line keep distinct IDs and columns; retained memory stays tiny.
     let sites: Vec<_> = (0..2_500)
-        .map(|i| Evidence::at("src/gen.ts", 3, 3, i * 80, &huge))
+        .map(|i| Evidence::diagnostic("src/gen.ts", 3, 3, i * 80, &huge))
         .collect();
     let distinct: std::collections::HashSet<_> = sites.iter().map(|e| e.id.as_str()).collect();
     assert_eq!(distinct.len(), 2_500);
@@ -177,21 +200,16 @@ fn evidence_bounds_single_line_excerpts_around_column_without_changing_identity(
         "retained {retained_bytes} bytes"
     );
 
-    // 5. Multibyte UTF-8 characters near the column boundary never panic or split code points.
+    // 6. Multibyte UTF-8 characters near the column boundary never panic or split code points.
     let utf8_line = format!("{}日本語テスト{}", "é".repeat(300), "🚀".repeat(300));
     let mid = i64::try_from("é".repeat(300).len() + 1).unwrap();
-    let utf8 = Evidence::at("src/i18n.ts", 1, 1, mid, &utf8_line);
+    let utf8 = Evidence::diagnostic("src/i18n.ts", 1, 1, mid, &utf8_line);
     assert!(utf8.excerpt.chars().count() <= 400);
     assert!(utf8.excerpt.contains("日本語テスト"));
 
-    // 6. Access right at the end of a long line still returns up to 400 trailing characters.
+    // 7. Access right at the end of a long line still returns up to 400 trailing characters.
     let end_col = i64::try_from(huge.len()).unwrap();
-    let tail = Evidence::at("src/gen.ts", 3, 3, end_col, &huge);
+    let tail = Evidence::diagnostic("src/gen.ts", 3, 3, end_col, &huge);
     assert_eq!(tail.excerpt.chars().count(), 400);
     assert!(tail.excerpt.ends_with("bbbb"));
-
-    // 7. Multi-line signature excerpts keep their newlines for Admission signature_range checks.
-    let multiline = format!("fn sig(\n    x: {},\n) -> i32", "T".repeat(450));
-    let sig = Evidence::at("src/lib.rs", 10, 12, 0, &multiline);
-    assert_eq!(sig.excerpt.bytes().filter(|&b| b == b'\n').count(), 2);
 }

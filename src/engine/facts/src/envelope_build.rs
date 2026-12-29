@@ -8,10 +8,10 @@
 use serde_json::Value;
 
 use super::{
-    source_digest, Capabilities, ConstructCapability, ConstructSupport, Coverage, Dirty, Evidence,
-    FileFact, Input, SectionName, Source, Target,
+    Capabilities, ConstructCapability, ConstructSupport, Coverage, Dirty, Evidence, FileFact,
+    Input, SectionName, Source, Target, source_digest,
 };
-use crate::identity::{evidence_id, package_of, stable_id, Part};
+use crate::identity::{Part, evidence_id, package_of, stable_id};
 use crate::ids::{EvidenceId, FactId, ModuleName, PackageName};
 use crate::record::Record;
 use crate::sections::GapFact;
@@ -62,10 +62,10 @@ impl FileFact {
 /// Maximum characters kept in a single-line diagnostic excerpt (matches TS and Dart).
 const MAX_EXCERPT_CHARS: usize = 400;
 
-/// Keep up to `MAX_EXCERPT_CHARS` characters centered on `column` on a single line.
-/// Multi-line spans keep their newlines so Admission can verify `line + newlines == end_line`.
+/// Keep up to `MAX_EXCERPT_CHARS` characters centered on `column` for one source line.
+/// Runs in O(`MAX_EXCERPT_CHARS`) around `column` with no full-line scan.
 fn bound_excerpt(excerpt: &str, column: i64) -> String {
-    if excerpt.len() <= MAX_EXCERPT_CHARS || excerpt.contains('\n') {
+    if excerpt.len() <= MAX_EXCERPT_CHARS {
         return excerpt.to_owned();
     }
     let mut anchor = usize::try_from(column).unwrap_or(0).min(excerpt.len());
@@ -94,8 +94,23 @@ fn bound_excerpt(excerpt: &str, column: i64) -> String {
 }
 
 impl Evidence {
-    /// The evidence of one source location, with a bounded single-line excerpt around `column`.
+    /// Exact evidence of one source location, preserving the complete excerpt for proof and
+    /// admission validation (for example Rust call-line and signature-span checks).
     pub fn at(file: &str, line: i64, end_line: i64, column: i64, excerpt: &str) -> Self {
+        Self {
+            id: EvidenceId::new(evidence_id(file, line, end_line, column)),
+            file: file.to_owned(),
+            line,
+            end_line,
+            column,
+            excerpt: excerpt.to_owned(),
+        }
+    }
+
+    /// Evidence of one source location with a bounded single-line display excerpt centered on
+    /// `column`. Callers must pass a single source line and use `column` relative to `excerpt`.
+    /// Never use this for exact semantic witnesses or multi-line signature spans.
+    pub fn diagnostic(file: &str, line: i64, end_line: i64, column: i64, excerpt: &str) -> Self {
         Self {
             id: EvidenceId::new(evidence_id(file, line, end_line, column)),
             file: file.to_owned(),

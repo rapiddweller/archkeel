@@ -64,7 +64,7 @@ impl Citations {
                 "invalid TypeScript span {file}:{start}:{column}-{end}"
             ));
         }
-        let row = Evidence::at(file, start, end, column, line.trim());
+        let row = Evidence::diagnostic(file, start, end, column, line);
         let id = row.id.clone();
         self.rows.entry(id.clone()).or_insert(row);
         Ok(id)
