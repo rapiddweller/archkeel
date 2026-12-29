@@ -101,7 +101,7 @@ def _signature_provider_node(module: str, *, include_ctor: bool = False) -> dict
         _op(
             "fetchSummary",
             f"{module}:fetchSummary",
-            [("limit", "integer")],
+            [("limit", "number")],
             "text",
             is_async=True,
         ),
@@ -559,6 +559,27 @@ def test_published_typescript_snapshot_surfaces_symbols_and_findings_in_explorer
     assert row["rule"] == "SIG" and row["source"] == "provider.api.greet"
     assert "declared text, measured number" in row["target"]
     assert "signature text compared" in row["cause"] and row["locations"]
+
+
+def test_typescript_numeric_parameter_fails_integer_contract(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """TypeScript `number` (`numeric`) must fail an `integer` parameter contract."""
+    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
+    op = _op("fetchSummary", f"{PROVIDER_TS}:fetchSummary", [("limit", "integer")], "text")
+    _, code, bad = _validate_ts(
+        tmp_path,
+        "numeric-integer",
+        {
+            "src/provider/api.ts": (
+                "export function fetchSummary(limit: number): string { return String(limit); }\n"
+            )
+        },
+        rules=[rule("SIG", "signature_conformity")],
+        nodes={"src/provider": node("provider", provides=[{"id": "api", "operations": [op]}])},
+    )
+    assert code == 1, bad
+    assert bad["frame"]["rules"]["SIG"] == ["signature_conformity", "FAIL"]
 
 
 def test_dart_remains_refused_for_symbol_level_capabilities(

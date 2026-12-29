@@ -369,7 +369,10 @@ fn numeric_does_not_satisfy_integer_across_shapes() {
         compare(&T::Set(Box::new(name("integer"))), &set_num),
         C::Differ
     );
-    assert_eq!(compare(&T::Set(Box::new(name("number"))), &set_num), C::Same);
+    assert_eq!(
+        compare(&T::Set(Box::new(name("number"))), &set_num),
+        C::Same
+    );
     assert_eq!(
         compare(
             &T::Map(Box::new(name("text")), Box::new(name("integer"))),
