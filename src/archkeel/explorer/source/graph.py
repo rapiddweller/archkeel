@@ -295,21 +295,24 @@ class _Compiler:
         return self._expr(term), False
 
     def compile(self, read: Read) -> str:
-        # Push single-node AND predicates into materialized CTEs so SQLite filters endpoints first.
+        # Push single-node AND predicates only for edge patterns without an r.id lookup.
+        has_edges = any(p.steps for p in read.patterns)
+        rels = {edge.name for pattern in read.patterns for edge, _ in pattern.steps if edge.name}
         nodes = {
             node.name
             for pattern in read.patterns
             for node in (pattern.first, *(n for _, n in pattern.steps))
             if node.name
         }
+        clauses = [clause for pred in read.predicates for clause in conjuncts(pred)]
+        can_push = has_edges and not any(_is_rel_id_eq(c, rels) for c in clauses)
         remaining: list[Term] = []
-        for pred in read.predicates:
-            for clause in conjuncts(pred):
-                refs = term_vars(clause)
-                if len(refs) == 1 and (owner := next(iter(refs))) in nodes:
-                    self.pushed.setdefault(owner, []).append(clause)
-                else:
-                    remaining.append(clause)
+        for clause in clauses:
+            refs = term_vars(clause)
+            if can_push and len(refs) == 1 and (owner := next(iter(refs))) in nodes:
+                self.pushed.setdefault(owner, []).append(clause)
+            else:
+                remaining.append(clause)
         for pattern in read.patterns:
             left_node = pattern.first
             left, left_label = self._node(left_node)
@@ -352,6 +355,22 @@ class _Compiler:
         order.extend(str(i) for i in range(1, len(columns) + 1))
         limit = min(read.limit if read.limit is not None else _MAX_ROWS + 1, _MAX_ROWS + 1)
         return sql + " ORDER BY " + ",".join(order) + f" LIMIT {limit}"
+
+
+def _is_rel_id_eq(term: Term, rels: set[str]) -> bool:
+    if term.kind is not Rule.COMPARISON or len(term.args) != 3 or term.args[1].text != "=":
+        return False
+    left, _, right = term.args
+    return any(
+        (
+            side.kind is Rule.PROPERTY
+            and len(side.args) == 3
+            and side.args[0].text in rels
+            and side.args[2].text == "id"
+        )
+        or (side.kind is Rule.SYMBOL and side.text in rels)
+        for side in (left, right)
+    )
 
 
 def query_graph(db: sqlite3.Connection, query: GraphQuery) -> GraphPage:

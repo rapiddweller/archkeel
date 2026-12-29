@@ -627,3 +627,56 @@ def test_late_file_callers_use_endpoint_index_within_budget(graph: sqlite3.Conne
     sql = compiler.compile(parse(list_q))
     plan = " | ".join(r[-1] for r in graph.execute("EXPLAIN QUERY PLAN " + sql, compiler.values))
     assert "inbound (target=?)" in plan and "relation_kind_res" not in plan
+
+    # A relationship ID lookup must not materialize broad node predicates first.
+    id_q = (
+        "MATCH (a)-[r:CALLS]->(b) WHERE r.id = 'relation:call:late:0' AND b.kind = 'function' "
+        "RETURN a.id, b.id"
+    )
+    id_page = query_graph(graph, GraphQuery(id_q))
+    assert len(id_page["items"]) == 1
+    id_comp = _Compiler({})
+    id_sql = id_comp.compile(parse(id_q))
+    id_plan = " | ".join(
+        r[-1] for r in graph.execute("EXPLAIN QUERY PLAN " + id_sql, id_comp.values)
+    )
+    assert "MATERIALIZE" not in id_plan and "sqlite_autoindex_relation_1 (id=?)" in id_plan
+
+    # A non-selective r.id guard must keep endpoint pushdown on the selective b.path query.
+    guard_q = (
+        "MATCH (a)-[r:CALLS]->(b) WHERE b.path = 'example/operations.py' AND r.id IS NOT NULL "
+        "RETURN a.path, b.name LIMIT 10"
+    )
+    guard_page = query_graph(graph, GraphQuery(guard_q))
+    assert len(guard_page["items"]) == 10 and not guard_page["truncated"]
+    guard_comp = _Compiler({})
+    guard_sql = guard_comp.compile(parse(guard_q))
+    guard_plan = " | ".join(
+        r[-1] for r in graph.execute("EXPLAIN QUERY PLAN " + guard_sql, guard_comp.values)
+    )
+    assert "inbound (target=?" in guard_plan and "relation_kind_res" not in guard_plan
+
+    # A negated r.id comparison must also keep endpoint pushdown on the selective b.path query.
+    neq_q = (
+        "MATCH (a)-[r:CALLS]->(b) WHERE b.path = 'example/operations.py' "
+        "AND NOT (r.id = 'excluded') RETURN a.path, b.name LIMIT 10"
+    )
+    neq_page = query_graph(graph, GraphQuery(neq_q))
+    assert len(neq_page["items"]) == 10 and not neq_page["truncated"]
+    neq_comp = _Compiler({})
+    neq_sql = neq_comp.compile(parse(neq_q))
+    neq_plan = " | ".join(
+        r[-1] for r in graph.execute("EXPLAIN QUERY PLAN " + neq_sql, neq_comp.values)
+    )
+    assert "inbound (target=?" in neq_plan and "relation_kind_res" not in neq_plan
+
+    # A node-only LIMIT query must stream without materializing every node.
+    node_q = "MATCH (a) WHERE a.id IS NOT NULL RETURN a.id LIMIT 10"
+    node_page = query_graph(graph, GraphQuery(node_q))
+    assert len(node_page["items"]) == 10 and not node_page["truncated"]
+    node_comp = _Compiler({})
+    node_sql = node_comp.compile(parse(node_q))
+    node_plan = " | ".join(
+        r[-1] for r in graph.execute("EXPLAIN QUERY PLAN " + node_sql, node_comp.values)
+    )
+    assert "MATERIALIZE" not in node_plan
