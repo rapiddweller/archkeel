@@ -28,6 +28,10 @@ AREAS: dict[str, tuple[str, ...]] = {
         "test_cli_native_rust_macro_results.py",
         "test_cli_native_rust_bound_operations.py",
         "test_cli_native_rust_public_binding.py",
+        "test_cli_native_rust_outside_routes.py",
+        "test_cli_native_rust_named_doubt.py",
+        "test_cli_native_rust_type_reach.py",
+        "test_cli_native_rust_type_reach_indirect.py",
     ),
     "rust scans 2": ("test_cli_native_rust*.py",),
     "CLI python member": (
@@ -54,11 +58,6 @@ AREAS: dict[str, tuple[str, ...]] = {
         "test_cli_exit_outcome.py",
         "test_cli_config_root.py",
         "test_cli_unread_members.py",
-    ),
-    "CLI explorer": (
-        "test_cli_explorer_*.py",
-        "test_cli_frame_*.py",
-        "test_cli_retired_contract_fields.py",
     ),
     "CLI and core": (
         "test_cli*.py",
@@ -87,13 +86,6 @@ AREAS: dict[str, tuple[str, ...]] = {
         "test_collector_native_scaling_sites.py",
     ),
     "native collectors": ("test_collector_native_*.py",),
-    "collectors rust": (
-        "test_collector_false_fail_rust_receiver_forms.py",
-        "test_collector_false_pass_rust_orphan_impl.py",
-        "test_collector_false_pass_rust_serde_dispatch.py",
-        "test_collector_false_pass_rust_probes.py",
-        "test_collector_false_pass_rust_generic_callback.py",
-    ),
     "collectors": (
         "test_typescript_*.py",
         "test_collector_*.py",
@@ -107,6 +99,10 @@ AREAS: dict[str, tuple[str, ...]] = {
         "test_explorer_authoring*.py",
         "test_explorer_workspace_*.py",
         "test_explorer_generic_*.py",
+        "test_explorer_declared_holds_browser.py",
+        "test_explorer_contract_views_browser.py",
+        "test_explorer_rust_calls.py",
+        "test_studio_dense_diagram_browser.py",
     ),
     "reports": (
         "test_explorer_*.py",
@@ -233,8 +229,28 @@ HEAVY_FILES = frozenset(
 # AD-674: the PR tier runs the fast tests of the areas that a change can reach. First match wins.
 ALL = "all"
 SCAN_AREAS = ("core scans", "rust scans", "rust scans 2")
-CLI_CORE_AREAS = ("CLI python", "CLI contracts", "CLI mcp", "CLI and core")
-CLI_AREAS = (*SCAN_AREAS, *CLI_CORE_AREAS, "reports")
+REPORT_AREAS = ("reports 2", "reports")
+CLI_CORE_AREAS = ("CLI python member", "CLI python", "CLI contracts", "CLI mcp", "CLI and core")
+CLI_AREAS = (*SCAN_AREAS, *CLI_CORE_AREAS, *REPORT_AREAS)
+RUST_COMPILER_AREAS = frozenset(
+    {
+        "CLI python member",
+        "CLI python",
+        "CLI contracts",
+        "CLI mcp",
+        "CLI and core",
+        "reports 2",
+        "reports",
+        "core scans",
+        "rust scans",
+        "rust scans 2",
+        "collectors",
+        "native collector evidence",
+    }
+)
+STUDIO_UI_AREAS = frozenset(
+    {"CLI and core", "CLI mcp", "native collectors", "reports 2", "reports"}
+)
 TOUCHES: tuple[tuple[str, tuple[str, ...] | str], ...] = (
     ("tests/test_*.py", ()),
     ("src/archkeel/cli/*", ALL),
@@ -246,7 +262,7 @@ TOUCHES: tuple[tuple[str, tuple[str, ...] | str], ...] = (
     ("tools/areas.py", ALL),
     ("tools/select_areas.py", ALL),
     ("tools/rustc-facts/*", ALL),
-    ("tools/*", ("self-check and CI", "reports")),
+    ("tools/*", ("self-check and CI", *REPORT_AREAS)),
     (".github/workflows/_tests.yml", ALL),
     (".github/workflows/ci.yml", ALL),
     (".github/workflows/check.yml", ALL),
@@ -271,12 +287,10 @@ NATIVE_OBSERVERS: dict[str, frozenset[str] | None] = {
     "CLI python": CORE,
     "CLI contracts": CORE,
     "CLI mcp": CORE,
-    "CLI explorer": CORE,
     "CLI and core": CORE,
     "native impl oracle": frozenset(),
     "native collector evidence": None,
     "native collectors": None,
-    "collectors rust": CORE,
     "collectors": CORE,
     "reports 2": CORE | {"archkeel-report"},
     "reports": CORE | {"archkeel-report"},
@@ -435,5 +449,5 @@ def parallel_areas(paths: list[str]) -> list[str]:
 
 NATIVE = "native"
 SHELL_AREAS = (*CLI_AREAS, "self-check and CI")
-STUDIO_AREAS = (*CLI_CORE_AREAS, "reports")
+STUDIO_AREAS = (*CLI_CORE_AREAS, *REPORT_AREAS)
 PLAN_EVENTS = frozenset({"pull_request", "workflow_dispatch"})

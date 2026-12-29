@@ -296,6 +296,41 @@ def test_the_reports_area_selects_at_least_one_test() -> None:
     assert "test_explorer_verification_query.py" in selected
 
 
+def test_split_shards_remain_in_selective_plans_and_prerequisites() -> None:
+    from tools.areas import RUST_COMPILER_AREAS, STUDIO_UI_AREAS
+    from tools.select_areas import plan_of_change
+
+    for path in (
+        "src/studio/src/main.tsx",
+        "src/archkeel/cli/core_explorer.py",
+        "schema/foo.json",
+        "tools/studio_ui.py",
+        "tools/foo.py",
+        "fixtures/a.rs",
+    ):
+        areas = set(plan_of_change([path])["areas"])
+        assert {"reports 2", "reports"} <= areas, path
+    for path in (
+        "src/studio/src/main.tsx",
+        "src/archkeel/cli/core_explorer.py",
+        "schema/foo.json",
+        "tools/studio_ui.py",
+        "fixtures/a.rs",
+    ):
+        areas = set(plan_of_change([path])["areas"])
+        assert {"CLI python member", "CLI python"} <= areas, path
+    assert area_of("test_collector_false_pass_rust_generic_callback.py") in RUST_COMPILER_AREAS
+    assert area_of("test_cli_python_member_owner.py") in RUST_COMPILER_AREAS
+    assert area_of("test_explorer_contract_http.py") in RUST_COMPILER_AREAS
+    assert area_of("test_explorer_contract_http.py") in STUDIO_UI_AREAS
+    assert area_of("test_cli_native_rust_public_binding.py") in RUST_COMPILER_AREAS
+    assert area_of("test_cli_native_rust_outside_routes.py") == "rust scans"
+    workflow = (ROOT / ".github" / "workflows" / "_tests.yml").read_text()
+    assert "from tools.areas import RUST_COMPILER_AREAS, STUDIO_UI_AREAS, area_of" in workflow
+    assert "if areas & RUST_COMPILER_AREAS:" in workflow
+    assert "if areas & STUDIO_UI_AREAS:" in workflow
+
+
 def test_job_selector_reports_empty_and_rejects_unknown_areas(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
