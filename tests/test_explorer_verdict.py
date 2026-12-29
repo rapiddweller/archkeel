@@ -36,7 +36,15 @@ SHOP = "fixtures/F-architecture"
 ENTITIES = "shop/model/entities.py"
 # One known conservative own-state window (AD-2260 rules 6 and 10, AD-2406): `OrderRepository` is
 # named in other modules, so `self._root = root` is not proven own state. The window rule FAILs and
-# adds a fourth violation beside the three planted ones; the door/window model intends it.
+# adds one finding. The planted module import crosses the layer, lacks a dependency and
+# reaches a module whose provider publishes a type but not the module to this caller.
+BROKEN_RULES = [
+    "COMPONENT-NO-CYCLES",
+    "DEP-MODEL-NO-STORE",
+    "INTERFACE-BOUNDARY",
+    "REQUIRES-COMPLETE",
+    "WINDOWS-ACCEPTED",
+]
 STORE_WRITE = "shop/store/repository.py"
 OWN_STATE = "escaped_write: own-state not proven: the class is named in another module"
 ORDERS = "shop/app/orders.py"
@@ -122,8 +130,12 @@ def _bytes(value: object) -> str:
 
 def test_verdict_has_status_exit_code_and_counts_in_equal_bytes(broken: Scan) -> None:  # item 1
     first = broken.ask("verdict")
-    assert (first["status"], first["exit_code"], first["violations"]) == ("FAIL", 1, 4)
-    assert first["rules_violated"] == 4
+    assert (first["status"], first["exit_code"], first["violations"]) == (
+        "FAIL",
+        1,
+        len(BROKEN_RULES),
+    )
+    assert first["rules_violated"] == len(BROKEN_RULES)
     assert first["freshness"] == "fresh"
     assert _bytes(broken.ask("verdict")) == _bytes(first)
 
@@ -132,13 +144,7 @@ def test_findings_list_each_violation_as_proven_in_rule_order(broken: Scan) -> N
     answer = broken.ask("findings")
     items = answer["items"]
     assert isinstance(items, list)
-    # The layer break is also an import that no `requires` entry grants (v6: `REQUIRES-COMPLETE`).
-    assert [item["rule"] for item in items] == [
-        "COMPONENT-NO-CYCLES",
-        "DEP-MODEL-NO-STORE",
-        "REQUIRES-COMPLETE",
-        "WINDOWS-ACCEPTED",
-    ]
+    assert [item["rule"] for item in items] == BROKEN_RULES
     assert {item["basis"] for item in items} == {"proven"}
     by_rule = {item["rule"]: item for item in items}
     assert by_rule["COMPONENT-NO-CYCLES"]["subject"] == "model -> store -> model"
@@ -146,16 +152,15 @@ def test_findings_list_each_violation_as_proven_in_rule_order(broken: Scan) -> N
         "shop.model.entities -> shop.store.repository"
     )
     assert str(by_rule["DEP-MODEL-NO-STORE"]["at"]).startswith(f"{ENTITIES}:")
-    assert (answer["total"], answer["truncated"]) == (4, False)
+    boundary = by_rule["INTERFACE-BOUNDARY"]
+    assert boundary["cause"] == "missing provider publication"
+    assert boundary["target"] == "shop.store.repository"
+    assert boundary["at"] == by_rule["DEP-MODEL-NO-STORE"]["at"]
+    assert (answer["total"], answer["truncated"]) == (len(BROKEN_RULES), False)
     only = broken.ask("findings", rule="DEP-MODEL-NO-STORE", component="model")
     assert [item["rule"] for item in only["items"]] == ["DEP-MODEL-NO-STORE"]
     in_store = broken.ask("findings", component="store")
-    assert [item["rule"] for item in in_store["items"]] == [
-        "COMPONENT-NO-CYCLES",
-        "DEP-MODEL-NO-STORE",
-        "REQUIRES-COMPLETE",
-        "WINDOWS-ACCEPTED",  # the own-state window of `shop/store/repository.py`
-    ]  # the target of each row is in the store
+    assert [item["rule"] for item in in_store["items"]] == BROKEN_RULES
     assert broken.ask("findings", component="render")["total"] == 0
 
 
