@@ -365,3 +365,23 @@ def parse(query: str) -> Read:
             raise ValueError("LIMIT must be a non-negative integer")
         limit = int(raw)
     return Read(patterns, filters, columns, bool(body.DISTINCT()), order, limit)
+
+
+def conjuncts(term: Term) -> list[Term]:
+    """Split top-level AND clauses while unwrapping grouping parentheses."""
+    if term.kind is Rule.AND:
+        return [part for child in term.args[::2] for part in conjuncts(child)]
+    if term.kind is Rule.GROUP and len(term.args) == 3:
+        return conjuncts(term.args[1])
+    return [term]
+
+
+def term_vars(term: Term) -> set[str]:
+    """Collect graph variable names referenced by an expression term."""
+    if term.kind is Rule.PROPERTY and len(term.args) == 3 and term.args[0].kind is Rule.SYMBOL:
+        return {term.args[0].text}
+    if term.kind is Rule.SYMBOL:
+        return set() if term.text.isascii() and term.text.isdecimal() else {term.text}
+    if term.kind in (Rule.LITERAL, Rule.JSON_LITERAL, Rule.PARAMETER):
+        return set()
+    return {name for arg in term.args for name in term_vars(arg)}
