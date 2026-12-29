@@ -307,10 +307,11 @@ fn an_imported_file_is_bounded_before_publication() {
 
 #[test]
 fn place_keeps_utf16_column_and_utf8_anchor_byte_on_multibyte_line() {
-    let tree = Tree::new(&[
-        ("tsconfig.json", "{}"),
-        ("src/a.ts", "const emoji = '😀'; import './missing';\n"),
-    ]);
+    // 450 non-BMP emoji = 450 chars = 900 UTF-16 units = 1,800 UTF-8 bytes, placing the target
+    // past char 465 (beyond the 400-char diagnostic window from byte 0 or UTF-16 column).
+    let prefix = format!("const emoji = '{}'; ", "😀".repeat(450));
+    let line = format!("{prefix}import './missing';\n");
+    let tree = Tree::new(&[("tsconfig.json", "{}"), ("src/a.ts", &line)]);
     let facts = reply(&request(&tree, false)).unwrap().facts;
     let gap = facts
         .coverage
@@ -323,7 +324,35 @@ fn place_keeps_utf16_column_and_utf8_anchor_byte_on_multibyte_line() {
         .iter()
         .find(|e| gap.evidence_ids.contains(&e.id))
         .expect("gap evidence");
-    assert!(ev.excerpt.contains("./missing"));
-    // '😀' is 2 UTF-16 units and 4 UTF-8 bytes, so the 1-based UTF-16 column is smaller than byte offset.
-    assert!(ev.column > 20);
+    assert!(ev.excerpt.contains("./missing"), "excerpt: {}", ev.excerpt);
+    assert!(ev.excerpt.chars().count() <= 400);
+    assert!(ev.column > 900, "column: {}", ev.column);
+    // An intentionally wrong anchor (byte 0) must miss the target beyond the first 400 chars.
+    let wrong_zero = archkeel_facts::envelope::Evidence::diagnostic(
+        "src/a.ts",
+        1,
+        1,
+        ev.column,
+        line.trim_end(),
+        0,
+    );
+    assert!(
+        !wrong_zero.excerpt.contains("./missing"),
+        "byte-0 anchor unexpectedly contained target: {}",
+        wrong_zero.excerpt
+    );
+    // Confusing the UTF-16 column with a UTF-8 byte offset must also miss the target.
+    let wrong_utf16 = archkeel_facts::envelope::Evidence::diagnostic(
+        "src/a.ts",
+        1,
+        1,
+        ev.column,
+        line.trim_end(),
+        usize::try_from(ev.column).unwrap(),
+    );
+    assert!(
+        !wrong_utf16.excerpt.contains("./missing"),
+        "utf16-as-byte anchor unexpectedly contained target: {}",
+        wrong_utf16.excerpt
+    );
 }
