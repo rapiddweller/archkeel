@@ -326,13 +326,54 @@ def test_draft_checks_workflow_runs_code_only_boundary_gate():
     assert "fetch-depth: 0" in draft_job
 
 
-def test_indirect_suffix_constant_is_known_static_limit():
-    # Documented static limit: a constant indirection splits LANGUAGE and DECISION across lines,
-    # so independent review (not regex) owns catching it.
+def test_indirect_suffix_constant_is_blocked_in_report():
     patch = patch_for(
         "src/engine/report/src/render.rs",
         '+const TEST_SUFFIX: &str = ".py";',
         "+if path.ends_with(TEST_SUFFIX) { mark_test(); }",
     )
-    _, decisions = gate.check_code(patch)
+    with pytest.raises(ValueError, match="Move new language decisions"):
+        gate.check_code(patch)
+
+
+def test_report_extension_and_identity_decisions_blocked_while_opaque_transport_passes():
+    for line in (
+        '+if path.ends_with(".js") { return; }',
+        "+let ext = path.extension();",
+        '+if analysis.language_name() == "rust" { return; }',
+    ):
+        with pytest.raises(ValueError, match="Move new language decisions"):
+            gate.check_code(patch_for("src/engine/report/src/render.rs", line))
+
+    opaque = patch_for(
+        "src/engine/report/src/render.rs",
+        "+language: analysis.language_name(),",
+        "+const PYTHON_SPACED: JsonStyle = JsonStyle::Spaced;",
+        "+if file.is_test == Some(true) { count += 1; }",
+    )
+    _, decisions = gate.check_code(opaque)
     assert decisions == []
+
+
+def test_eval_model_block_wider_identity_reads_and_allow_is_test():
+    for area in ("src/engine/eval/src/rule.rs", "src/engine/model/src/graph.rs"):
+        for line in (
+            "+let lang = analysis.language();",
+            "+let prof = caps.profile();",
+            "+if matches!(x, Language::Rust) {}",
+        ):
+            with pytest.raises(ValueError, match="Move new language decisions"):
+                gate.check_code(patch_for(area, line))
+        _, decisions = gate.check_code(patch_for(area, "+if file.is_test == Some(true) {}"))
+        assert decisions == []
+
+
+def test_studio_extension_table_indirection_is_flagged_for_q2():
+    patch = patch_for(
+        "src/studio/src/whiteboard/card-details.ts",
+        '+const FILE_EXTENSIONS = new Set(["ts", "py"]);',
+        "+if (FILE_EXTENSIONS.has(ext)) { return ext; }",
+    )
+    _, decisions = gate.check_code(patch)
+    assert len(decisions) == 1
+    assert decisions[0][0] == "src/studio"

@@ -12,20 +12,28 @@ from pathlib import PurePosixPath
 from urllib.request import Request, urlopen
 
 COLLECTION = re.compile(r"src/engine/collection/((?:collectors/)?[^/]+)/")
-BLOCKED = {"src/engine/eval", "src/engine/model"}
+NO_IDENTITY_READ = {"src/engine/eval", "src/engine/model"}
+BLOCKED = {"src/engine/eval", "src/engine/model", "src/engine/report"}
 IDENTITY_READ = re.compile(
-    r"(?:\.|::)\s*(?:display_name|language_name|profile_name|ecosystem)\s*\("
+    r"(?:\.|::)\s*(?:display_name|language_name|profile_name|ecosystem|language|profile)\s*\("
+    r"|\b(?:Language|Profile)::"
 )
+EXTENSION_CALL = re.compile(r"\.extension\s*\(")
 SOURCE = {".rs", ".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"}
 LANGUAGE = re.compile(
-    r"(?i)(?:\b|(?<=_))(?:python|typescript|kotlin|dart|java|rust)(?:\b|_|(?=(?-i:[A-Z])))"
-    r"""|(?:\.|['"])(?:rs|py[iw]?|tsx?|[cm]ts|java|kts?|dart)\b"""
-    r"|__(?:init|all)__|\b(?:rustc|pyrefly|tsconfig|pubspec)\b"
+    r"(?i)(?:\b|(?<=_))(?:python|typescript|javascript|kotlin|dart|java|rust)(?:\b|_|(?=(?-i:[A-Z])))"
+    r"""|(?:\.|['"])(?:rs|py[iw]?|tsx?|[cm]ts|jsx?|[cm]js|java|kts?|dart)\b"""
+    r"|__(?:init|all|main)__|\b(?:rustc|pyrefly|tsconfig|pubspec|cargo|pyproject|gradle|maven)\b"
+    r"|\b(?:Cargo\.toml|package\.json|pom\.xml)\b"
     r"""|(?:starts_with|startswith|startsWith|strip_prefix)\(\s*['"]_"""
 )
 DECISION = re.compile(
     r"\b(?:if|elif|match|matches|case|ends_with|endswith|endsWith|starts_with|startswith|"
-    r"startsWith|strip_prefix|strip_suffix|extension|switch)\b|=>|===?|!==?"
+    r"startsWith|strip_prefix|strip_suffix|extension|switch)\b|\.(?:suffix|contains|has)\b|=>|===?|!==?"
+)
+BINDING = re.compile(
+    r"^(?:pub(?:\([^)]*\))?\s+)?(?:const|static|let|var|export\s+const|final)\s+([A-Za-z_][A-Za-z0-9_]*)\b"
+    r"|^([A-Za-z_][A-Za-z0-9_]*)\s*(?::[^=]+)?="
 )
 
 
@@ -36,6 +44,7 @@ def diff_evidence(
     changes: dict[str, set[str]] = {}
     added: list[tuple[str, str, str]] = []
     removed: Counter[tuple[str, str]] = Counter()
+    bound_language: dict[str, set[str]] = {}
     path = ""
     in_hunk = False
     additions = 0
@@ -79,8 +88,23 @@ def diff_evidence(
                 continue
             depth = 3 if path.startswith("src/engine/") else 2
             area = "/".join(source.parts[:depth])
-            if (area in BLOCKED and IDENTITY_READ.search(code)) or (
-                LANGUAGE.search(code) and DECISION.search(code)
+            if is_addition and LANGUAGE.search(code):
+                bound = BINDING.match(code)
+                if bound:
+                    name = bound.group(1) or bound.group(2)
+                    if name and len(name) >= 3:
+                        bound_language.setdefault(path, set()).add(name)
+            indirect_lang = any(
+                re.search(rf"\b{re.escape(sym)}\b", code) for sym in bound_language.get(path, ())
+            )
+            identity_hit = bool(IDENTITY_READ.search(code))
+            lang_decision = bool(DECISION.search(code)) and (
+                bool(LANGUAGE.search(code)) or indirect_lang or identity_hit
+            )
+            if (
+                (area in NO_IDENTITY_READ and identity_hit)
+                or (area in BLOCKED and EXTENSION_CALL.search(code))
+                or lang_decision
             ):
                 if is_addition:
                     added.append((area, f"{path}:{number}", code))
