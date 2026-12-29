@@ -194,8 +194,14 @@ fn positioned(
         .ok()
         .and_then(|n| lines.get(n))
         .map_or("", String::as_str);
-    let col = crate::records::utf16_col_to_byte(excerpt, at.column);
-    let row = Evidence::diagnostic(&at.file, at.line, at.end_line, at.column, excerpt, col);
+    let row = Evidence::diagnostic(
+        &at.file,
+        at.line,
+        at.end_line,
+        at.column,
+        excerpt,
+        at.anchor_byte,
+    );
     let mut fact = match problem.kind {
         Kind::Collection => GapFact::collection(&problem.reason, &module),
         Kind::Resolution => GapFact::resolution(&problem.reason, &module),

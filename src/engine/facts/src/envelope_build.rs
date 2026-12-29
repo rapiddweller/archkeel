@@ -8,10 +8,10 @@
 use serde_json::Value;
 
 use super::{
-    Capabilities, ConstructCapability, ConstructSupport, Coverage, Dirty, Evidence, FileFact,
-    Input, SectionName, Source, Target, source_digest,
+    source_digest, Capabilities, ConstructCapability, ConstructSupport, Coverage, Dirty, Evidence,
+    FileFact, Input, SectionName, Source, Target,
 };
-use crate::identity::{Part, evidence_id, package_of, stable_id};
+use crate::identity::{evidence_id, package_of, stable_id, Part};
 use crate::ids::{EvidenceId, FactId, ModuleName, PackageName};
 use crate::record::Record;
 use crate::sections::GapFact;

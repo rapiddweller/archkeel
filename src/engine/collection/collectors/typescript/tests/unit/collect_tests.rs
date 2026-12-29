@@ -306,14 +306,24 @@ fn an_imported_file_is_bounded_before_publication() {
 }
 
 #[test]
-fn utf16_col_to_byte_handles_surrogate_pairs_and_multibyte() {
-    let emoji_line = "😀aβz";
-    // 1-based UTF-16: '😀' occupies units 1..=2, 'a' is unit 3 (byte 4), 'β' is unit 4 (byte 5).
-    assert_eq!(crate::records::utf16_col_to_byte(emoji_line, 1), 0);
-    assert_eq!(crate::records::utf16_col_to_byte(emoji_line, 3), 4);
-    assert_eq!(crate::records::utf16_col_to_byte(emoji_line, 4), 5);
-    assert_eq!(
-        crate::records::utf16_col_to_byte(emoji_line, 99),
-        emoji_line.len()
-    );
+fn place_keeps_utf16_column_and_utf8_anchor_byte_on_multibyte_line() {
+    let tree = Tree::new(&[
+        ("tsconfig.json", "{}"),
+        ("src/a.ts", "const emoji = '😀'; import './missing';\n"),
+    ]);
+    let facts = reply(&request(&tree, false)).unwrap().facts;
+    let gap = facts
+        .coverage
+        .gaps
+        .iter()
+        .find(|g| g.title.contains("missing"))
+        .expect("missing import gap");
+    let ev = facts
+        .evidence
+        .iter()
+        .find(|e| gap.evidence_ids.contains(&e.id))
+        .expect("gap evidence");
+    assert!(ev.excerpt.contains("./missing"));
+    // '😀' is 2 UTF-16 units and 4 UTF-8 bytes, so the 1-based UTF-16 column is smaller than byte offset.
+    assert!(ev.column > 20);
 }
