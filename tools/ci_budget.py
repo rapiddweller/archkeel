@@ -76,7 +76,7 @@ def report(
     if not jobs:
         return "No complete job.\n"
     header = (
-        f"Critical path without queue: {jobs[0].run:.1f} min. "
+        f"Longest job run: {jobs[0].run:.1f} min. "
         f"Longest queue: {max(job.queue for job in jobs):.1f} min."
     )
     lines = [header]

@@ -27,8 +27,13 @@ AREAS: dict[str, tuple[str, ...]] = {
         "test_cli_native_rust_coverage.py",
         "test_cli_native_rust_macro_results.py",
         "test_cli_native_rust_bound_operations.py",
+        "test_cli_native_rust_public_binding.py",
     ),
     "rust scans 2": ("test_cli_native_rust*.py",),
+    "CLI python member": (
+        "test_cli_python_member_sites.py",
+        "test_cli_python_member_owner.py",
+    ),
     "CLI python": ("test_cli_python_*.py", "test_python_alias_cycle.py"),
     "CLI contracts": (
         "test_cli_contract_*.py",
@@ -49,6 +54,11 @@ AREAS: dict[str, tuple[str, ...]] = {
         "test_cli_exit_outcome.py",
         "test_cli_config_root.py",
         "test_cli_unread_members.py",
+    ),
+    "CLI explorer": (
+        "test_cli_explorer_*.py",
+        "test_cli_frame_*.py",
+        "test_cli_retired_contract_fields.py",
     ),
     "CLI and core": (
         "test_cli*.py",
@@ -77,10 +87,26 @@ AREAS: dict[str, tuple[str, ...]] = {
         "test_collector_native_scaling_sites.py",
     ),
     "native collectors": ("test_collector_native_*.py",),
+    "collectors rust": (
+        "test_collector_false_fail_rust_receiver_forms.py",
+        "test_collector_false_pass_rust_orphan_impl.py",
+        "test_collector_false_pass_rust_serde_dispatch.py",
+        "test_collector_false_pass_rust_probes.py",
+        "test_collector_false_pass_rust_generic_callback.py",
+    ),
     "collectors": (
         "test_typescript_*.py",
         "test_collector_*.py",
         "test_parallel_execution.py",
+    ),
+    "reports 2": (
+        "test_explorer_contract_http.py",
+        "test_explorer_map_hierarchy.py",
+        "test_explorer_entry_points.py",
+        "test_explorer_verification_large.py",
+        "test_explorer_authoring*.py",
+        "test_explorer_workspace_*.py",
+        "test_explorer_generic_*.py",
     ),
     "reports": (
         "test_explorer_*.py",
@@ -135,7 +161,7 @@ AREAS: dict[str, tuple[str, ...]] = {
 
 
 # These tests also match the wide patterns of the CLI area: the area named here owns them.
-_OWNS_FIRST = ("reports",)
+_OWNS_FIRST = ("reports 2", "reports")
 
 
 def area_of(file_name: str) -> str | None:
@@ -241,14 +267,18 @@ NATIVE_OBSERVERS: dict[str, frozenset[str] | None] = {
     "core scans": CORE,
     "rust scans": CORE,
     "rust scans 2": CORE,
+    "CLI python member": CORE,
     "CLI python": CORE,
     "CLI contracts": CORE,
     "CLI mcp": CORE,
+    "CLI explorer": CORE,
     "CLI and core": CORE,
     "native impl oracle": frozenset(),
     "native collector evidence": None,
     "native collectors": None,
+    "collectors rust": CORE,
     "collectors": CORE,
+    "reports 2": CORE | {"archkeel-report"},
     "reports": CORE | {"archkeel-report"},
     "self-check and CI": CORE
     | {

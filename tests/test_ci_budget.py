@@ -44,7 +44,7 @@ def test_only_complete_jobs_count_and_the_longest_comes_first() -> None:
 
 def test_the_table_names_the_times_and_no_limit() -> None:
     table = report(complete_jobs(LINES))
-    assert table.startswith("Critical path without queue: 8.5 min. Longest queue: 3.0")
+    assert table.startswith("Longest job run: 8.5 min. Longest queue: 3.0")
     assert "| Tests: collectors | 8.5 | 3.0 |" in table and "budget" not in table
     assert report([]) == "No complete job.\n"
 
