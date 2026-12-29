@@ -25,86 +25,24 @@ from ._cypher import (
     Relationship,
     Rule,
     Term,
+    conjuncts,
     parse,
+    term_vars,
 )
-from .call_evidence import ALL_ELEMENTS_CTE, ALL_REL_EVIDENCE_CTE, ALL_RELATIONS_CTE
+from ._graph_sql import (
+    EDGE,
+    FILE_COLUMNS,
+    FILES,
+    GAP_COLUMNS,
+    GAPS,
+    IS_TEST,
+    NODE,
+    edge_sql,
+    node_sql,
+)
 
 _MAX_ROWS = 1000
-_DEFINITION = "id GLOB 'definition[:@]*'"
-_LABELS = {
-    Label.MODULE: "kind='module'",
-    Label.FUNCTION: "kind='function'",
-    Label.METHOD: "kind='method'",
-    Label.CLASS: "kind='class'",
-    Label.COMPONENT: "kind='component'",
-    Label.PART: "kind='part'",
-    Label.DEFINITION: _DEFINITION,
-    Label.TEST: "json_extract(body,'$.is_test')=1",
-}
-_FILES = (
-    "path",
-    "part",
-    "language",
-    "digest",
-    "status",
-    "reason",
-    "source",
-    "source_calls",
-    "definitions",
-    "imports",
-    "calls",
-    "tests",
-    "unlinked_calls",
-)
-_GAPS = ("path", "part", "reason", "line", "end_line", "column", "evidence")
-_IS_TEST = "is_test"
-_NODE = {
-    "id": "{t}id",
-    "kind": "{t}kind",
-    "qualified_name": "{t}name",
-    "name": "coalesce(json_extract({t}body,'$.display_name'),{t}name)",
-    "part": "json_extract({t}body,'$.part')",
-    "language": "json_extract({t}body,'$.language')",
-    "path": "coalesce(json_extract({t}body,'$.declaration_evidence[0].path'),"
-    "json_extract({t}body,'$.path'))",
-    "line": "json_extract({t}body,'$.declaration_evidence[0].line')",
-    "reference": "json_extract({t}body,'$.source')",
-    _IS_TEST: "json_extract({t}body,'$.is_test')",
-    "evidence": "json_extract({t}body,'$.declaration_evidence')",
-}
-_EDGE = {
-    "id": "{t}id",
-    "kind": "{t}kind",
-    "source": "{t}source",
-    "target": "{t}target",
-    "path": "json_extract({t}body,'$.evidence[0].path')",
-    "line": "json_extract({t}body,'$.evidence[0].line')",
-    "reference": "json_extract({t}body,'$.evidence[0].reference')",
-    "method": "json_extract({t}body,'$.connector.method')",
-    "url": "json_extract({t}body,'$.connector.url')",
-    "executable": "json_extract({t}body,'$.connector.executable')",
-    "binding": "coalesce(json_extract({t}body,'$.connector.binding'),"
-    "json_extract({t}body,'$.binding'))",
-    **{
-        k: f"json_extract({{t}}body,'$.{k}')"
-        for k in (
-            "resolution",
-            "evidence",
-            "reason",
-            "expression",
-            "part",
-        )
-    },
-}
-_STATIC = {
-    Relationship.CALLS: "kind='call'",
-    Relationship.HTTP: "kind='call' AND json_extract(body,'$.connector.kind')='http'",
-    Relationship.SPAWNS: "kind='call' AND json_extract(body,'$.connector.kind')='process'",
-    Relationship.IMPORTS: "kind='import_site'",
-}
 _AGGREGATES = ("COUNT", "SUM", "MIN", "MAX")
-_FILE_COLUMNS = ("id", "kind", "name")
-_GAP_COLUMNS = ("id", "kind")
 _JSON = ("binding", "evidence")
 
 
@@ -151,10 +89,10 @@ def graph_schema() -> GraphSchema:
         "labels": [label.value for label in Label if label],
         "relationships": [kind.value for kind in Relationship if kind],
         "properties": {
-            "elements": list(_NODE),
-            "relationships": list(_EDGE),
-            Label.FILE: [*_FILE_COLUMNS, *_FILES],
-            Label.GAP: [*_GAP_COLUMNS, *_GAPS],
+            "elements": list(NODE),
+            "relationships": list(EDGE),
+            Label.FILE: [*FILE_COLUMNS, *FILES],
+            Label.GAP: [*GAP_COLUMNS, *GAPS],
         },
         "aggregates": list(_AGGREGATES),
         "limits": {"hops": MAX_HOPS, "rows": _MAX_ROWS, "characters": MAX_CHARACTERS},
@@ -168,91 +106,18 @@ def graph_schema() -> GraphSchema:
     }
 
 
-_GAP_BODY = (
-    "json_set(coalesce(body,'{}'),'$.part',part,'$.path',path,'$.kind',kind,"
-    "'$.reason',reason,'$.line',line,'$.end_line',end_line,'$.column',col,"
-    "'$.evidence',evidence_id,'$.fact_id',body->'id')"
-)
-
-
-def _nodes(label: Label | None) -> str:
-    # Materialize synthetic identities so SQLite can index both sides of HAS_GAP.
-    if label == Label.FILE:
-        names = {"source": "source_state", "source_calls": "source_calls_state"}
-        props = ",".join(f"'{k}',{names.get(k, k)}" for k in _FILES)
-        return (
-            "(WITH files AS MATERIALIZED (SELECT json_array('file',part,path) id,"
-            f"'file' kind,path name,json_object({props}) body "
-            "FROM code.code_file) SELECT * FROM files)"
-        )
-    if label == Label.GAP:
-        return (
-            "(WITH gaps AS MATERIALIZED (SELECT json_array('gap',part,path,seq) id,"
-            f"kind,{_GAP_BODY} body "
-            "FROM code.code_file_gap) SELECT * FROM gaps)"
-        )
-    base_elements = (
-        f"(WITH {ALL_ELEMENTS_CTE} SELECT id, name, kind, parent, "
-        "json_set(coalesce(body,'{}'),'$.part',part,'$.language',language,"
-        "'$.path',path,'$.is_test',is_test,"
-        "'$.body_end_line',body_end_line,'$.source',loc_ref,"
-        "'$.declaration_evidence',CASE WHEN json_type(body,'$.declaration_evidence')='array' "
-        "THEN json(body)->'declaration_evidence' "
-        "WHEN loc_ref IS NOT NULL THEN json_array(json_patch("
-        "json_object('path',loc_path,'line',loc_line,'reference',loc_ref),"
-        "json_object('end_line',loc_end_line,'column',loc_col,'part',part))) END) body "
-        "FROM all_el)"
-    )
-    if not label:
-        return base_elements
-    return f"(SELECT * FROM {base_elements} WHERE {_LABELS[label]})"
-
-
-def _edges(kind: Relationship, from_file: bool) -> str:
-    if kind == Relationship.HAS_GAP:
-        return (
-            "SELECT 'gap:'||seq id,json_array('file',part,path) source,"
-            "json_array('gap',part,path,seq) target,'has_gap' kind, "
-            f"json_object('evidence',json_array({_GAP_BODY})) body FROM code.code_file_gap"
-        )
-    if kind in {Relationship.CONTAINS, Relationship.DEFINES}:
-        condition = _DEFINITION if kind == Relationship.DEFINES else "parent IS NOT NULL"
-        owner = "parent"
-        if from_file:
-            owner = (
-                "json_array('file',json_extract(body,'$.part')," + _NODE["path"].format(t="") + ")"
-            )
-        src = _nodes(None)
-        return (
-            f"SELECT '{kind}:'||id id,{owner} source,id target,'{kind}' kind,"
-            "json_object('evidence',json_extract(body,'$.declaration_evidence')) body "
-            f"FROM {src} WHERE {condition}"
-        )
-    condition = _STATIC[kind] if kind else "kind IN ('call','import_site')"
-    all_rels = (
-        f"(WITH {ALL_RELATIONS_CTE}, {ALL_REL_EVIDENCE_CTE} "
-        "SELECT r.id,r.source,r.target,r.kind,"
-        "json_set(coalesce(r.body,'{}'),'$.resolution',r.resolution,"
-        "'$.part',r.part,'$.fact_id',r.fact_id,'$.evidence',"
-        "(SELECT json_group_array(json_patch("
-        "json_object('path',re.path,'line',re.line,'reference',re.ref_id),"
-        "json_object('end_line',re.end_line,'column',re.col,'role',re.role,"
-        "'part',coalesce(re.part,r.part)))) "
-        "FROM (SELECT * FROM all_rel_ev WHERE relation_id=r.id ORDER BY seq) re)) body "
-        "FROM all_rel r)"
-    )
-    return f"SELECT id,source,target,kind,body FROM {all_rels} WHERE {condition}"
-
-
 @dataclass
 class _Compiler:
     """Only trusted graph fields and generated aliases contribute SQL identifiers."""
 
     parameters: Mapping[str, _Scalar]
     values: list[_Scalar] = field(default_factory=list)
+    ctes: list[str] = field(default_factory=list)
+    cte_aliases: set[str] = field(default_factory=set)
     sources: list[str] = field(default_factory=list)
     conditions: list[str] = field(default_factory=list)
     bindings: dict[str, tuple[str, Label | None]] = field(default_factory=dict)
+    pushed: dict[str, list[Term]] = field(default_factory=dict)
 
     def _value(self, value: object) -> str:
         if isinstance(value, str):
@@ -273,13 +138,27 @@ class _Compiler:
                 raise ValueError("inconsistent graph variable label")
             return alias, label
         alias = f"g{len(self.sources)}"
-        self.sources.append(f"{_nodes(node.label)} AS {alias}")
+        filters = self.pushed.get(node.name) if node.name else None
+        if filters:
+            self.bindings[node.name] = "", node.label
+            pred = " AND ".join(self._expr(term) for term in filters)
+            self.ctes.append(
+                f"{alias} AS MATERIALIZED (SELECT * FROM {node_sql(node.label)} WHERE {pred})"
+            )
+            self.cte_aliases.add(alias)
+            self.sources.append(alias)
+        else:
+            self.sources.append(f"{node_sql(node.label)} AS {alias}")
         if node.name:
             self.bindings[node.name] = alias, node.label
         return alias, node.label
 
-    def _chain(self, left: str, right: str, edge: Edge, from_file: bool) -> str:
-        relation = _edges(edge.kind, from_file)
+    def _chain(
+        self, left: str, right: str, edge: Edge, from_file: bool, *, prefer_endpoint: bool = False
+    ) -> str:
+        relation = edge_sql(
+            edge.kind, from_file, prefer_endpoint=prefer_endpoint and edge.upper == 1
+        )
         undirected = not edge.outgoing and not edge.incoming
         start, end = "source", "target"
         if undirected and edge.upper == 1:
@@ -316,27 +195,32 @@ class _Compiler:
                 f"SELECT * FROM trail WHERE depth>={edge.lower}"
             )
         self.sources.append(f"({relation}) AS {alias}")
-        self.conditions.extend((f"{alias}.{start}={left}.id", f"{alias}.{end}={right}.id"))
+        # Unary + on one CTE avoids auto-index relation scans without breaking two-CTE joins.
+        one_cte = (left in self.cte_aliases) != (right in self.cte_aliases)
+        left_id = f"+{left}.id" if one_cte and left in self.cte_aliases else f"{left}.id"
+        right_id = f"+{right}.id" if one_cte and right in self.cte_aliases else f"{right}.id"
+        self.conditions.extend((f"{alias}.{start}={left_id}", f"{alias}.{end}={right_id}"))
         return alias
 
     def _property(self, name: str, key: str) -> str:
         if name not in self.bindings:
             raise ValueError(f"unknown graph variable {name}")
         alias, label = self.bindings[name]
+        prefix = f"{alias}." if alias else ""
         if label is None:
-            table = _EDGE
+            table = EDGE
         elif label in {Label.FILE, Label.GAP}:
-            fields = _FILES if label == Label.FILE else _GAPS
+            fields = FILES if label == Label.FILE else GAPS
             if key in fields:
-                return f"json_extract({alias}.body,'$.{key}')"
-            if key not in (_FILE_COLUMNS if label == Label.FILE else _GAP_COLUMNS):
+                return f"json_extract({prefix}body,'$.{key}')"
+            if key not in (FILE_COLUMNS if label == Label.FILE else GAP_COLUMNS):
                 raise ValueError(f"unknown {label} property {key}")
-            return f"{alias}.{key}"
+            return f"{prefix}{key}"
         else:
-            table = _NODE
+            table = NODE
         if key not in table:
             raise ValueError(f"unknown graph property {key}")
-        return table[key].format(t=alias + ".")
+        return table[key].format(t=prefix)
 
     def _expr(self, term: Term) -> str:
         args = term.args
@@ -401,9 +285,9 @@ class _Compiler:
             if label is None:
                 columns = ("id", "kind", "source", "target")
             elif label == Label.GAP:
-                columns = _GAP_COLUMNS
+                columns = GAP_COLUMNS
             elif label == Label.FILE:
-                columns = _FILE_COLUMNS
+                columns = FILE_COLUMNS
             else:
                 columns = ("id", "kind", "name", "parent")
             fields = ",".join(f"'$.{key}',{alias}.{key}" for key in columns)
@@ -411,8 +295,24 @@ class _Compiler:
         return self._expr(term), False
 
     def compile(self, read: Read) -> str:
+        # Push single-node AND predicates into materialized CTEs so SQLite filters endpoints first.
+        nodes = {
+            node.name
+            for pattern in read.patterns
+            for node in (pattern.first, *(n for _, n in pattern.steps))
+            if node.name
+        }
+        remaining: list[Term] = []
+        for pred in read.predicates:
+            for clause in conjuncts(pred):
+                refs = term_vars(clause)
+                if len(refs) == 1 and (owner := next(iter(refs))) in nodes:
+                    self.pushed.setdefault(owner, []).append(clause)
+                else:
+                    remaining.append(clause)
         for pattern in read.patterns:
-            left, left_label = self._node(pattern.first)
+            left_node = pattern.first
+            left, left_label = self._node(left_node)
             hops: list[str] = []
             trail = ""
             for edge, node in pattern.steps:
@@ -420,7 +320,8 @@ class _Compiler:
                 from_file = (not edge.incoming and left_label == Label.FILE) or (
                     not edge.outgoing and right_label == Label.FILE
                 )
-                alias = self._chain(left, right, edge, from_file)
+                prefer = (left_node.name in self.pushed) != (node.name in self.pushed)
+                alias = self._chain(left, right, edge, from_file, prefer_endpoint=prefer)
                 if edge.upper > 1:
                     if trail:
                         raise ValueError("use at most one variable-length segment per chain")
@@ -429,13 +330,14 @@ class _Compiler:
                     for previous in hops:
                         self.conditions.append(f"{alias}.id<>{previous}.id")
                     hops.append(alias)
-                left, left_label = right, right_label
+                left_node, left, left_label = node, right, right_label
             if trail:
                 for hop in hops:
                     self.conditions.append(f"instr({trail}.id,','||hex({hop}.id)||',')=0")
-        self.conditions.extend(self._expr(term) for term in read.predicates)
+        self.conditions.extend(self._expr(term) for term in remaining)
         columns = [self._column(t) for t in read.columns.values()]
-        sql = "SELECT " + ("DISTINCT " if read.distinct else "")
+        sql = f"WITH {','.join(self.ctes)} " if self.ctes else ""
+        sql += "SELECT " + ("DISTINCT " if read.distinct else "")
         sql += ",".join(x for x, _ in columns) + " FROM " + ",".join(self.sources)
         if self.conditions:
             sql += " WHERE " + " AND ".join(self.conditions)
@@ -483,7 +385,7 @@ def query_graph(db: sqlite3.Connection, query: GraphQuery) -> GraphPage:
                         and compiler.bindings[term.args[0].text][1] != Label.GAP
                     ):
                         value = json.loads(value)
-                    if term.args[2].text == _IS_TEST:
+                    if term.args[2].text == IS_TEST:
                         value = bool(value)
                 item[name] = value
             rows.append(item)
