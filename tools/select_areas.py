@@ -29,6 +29,7 @@ from tools.areas import (
     CLI_CORE_AREAS,
     NATIVE,
     PLAN_EVENTS,
+    REPORT_AREAS,
     ROOT,
     SHELL_AREAS,
     STUDIO_AREAS,
@@ -120,13 +121,13 @@ PLAN_RULES: tuple[SelectionRule, ...] = (
     ),
     SelectionRule(
         ("tools/studio_ui.py", "tools/browser-runtime/*"),
-        areas=(*CLI_CORE_AREAS, "reports", "self-check and CI"),
+        areas=(*CLI_CORE_AREAS, *REPORT_AREAS, "self-check and CI"),
         lint=True,
         studio_check=True,
     ),
     SelectionRule(("tools/areas.py", "tools/select_areas.py"), areas=ALL, lint=True),
     SelectionRule(("tools/full.mk",), workflow_lint=True),
-    SelectionRule(("tools/*",), areas=("reports", "self-check and CI"), lint=True),
+    SelectionRule(("tools/*",), areas=(*REPORT_AREAS, "self-check and CI"), lint=True),
     SelectionRule(
         ("skills/*", "plugin.json", ".claude-plugin/*", ".agents/*"), areas=("self-check and CI",)
     ),
