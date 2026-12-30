@@ -31,19 +31,21 @@ from ._cypher import (
 )
 from ._graph_sql import (
     EDGE,
+    EDGE_JSON,
     FILE_COLUMNS,
     FILES,
     GAP_COLUMNS,
     GAPS,
     IS_TEST,
     NODE,
+    NODE_JSON,
     edge_sql,
     node_sql,
 )
 
 _MAX_ROWS = 1000
 _AGGREGATES = ("COUNT", "SUM", "MIN", "MAX")
-_JSON = ("binding", "evidence")
+_JSON = frozenset(EDGE_JSON) | frozenset(NODE_JSON)
 
 
 _Scalar: TypeAlias = str | int | float | bool | None
@@ -207,13 +209,14 @@ class _Compiler:
         self.conditions.extend((f"{alias}.{start}={left_id}", f"{alias}.{end}={right_id}"))
         return alias
 
-    def _property(self, name: str, key: str) -> str:
+    def _property(self, name: str, key: str, *, as_json: bool = False) -> str:
         if name not in self.bindings:
             raise ValueError(f"unknown graph variable {name}")
         alias, label = self.bindings[name]
         prefix = f"{alias}." if alias else ""
         if label is None:
             table = EDGE
+            json_table = EDGE_JSON
         elif label in {Label.FILE, Label.GAP}:
             fields = FILES if label == Label.FILE else GAPS
             if key in fields:
@@ -223,6 +226,9 @@ class _Compiler:
             return f"{prefix}{key}"
         else:
             table = NODE
+            json_table = NODE_JSON
+        if as_json and key in json_table:
+            return json_table[key].format(t=prefix)
         if key not in table:
             raise ValueError(f"unknown graph property {key}")
         return table[key].format(t=prefix)
@@ -297,6 +303,13 @@ class _Compiler:
                 columns = ("id", "kind", "name", "parent")
             fields = ",".join(f"'$.{key}',{alias}.{key}" for key in columns)
             return f"json_set({alias}.body,{fields})", False
+        if (
+            term.kind is Rule.PROPERTY
+            and len(term.args) == 3
+            and term.args[0].kind is Rule.SYMBOL
+            and term.args[2].text in _JSON
+        ):
+            return self._property(term.args[0].text, term.args[2].text, as_json=True), False
         return self._expr(term), False
 
     def compile(self, read: Read) -> str:
