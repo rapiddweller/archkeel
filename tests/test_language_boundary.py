@@ -410,6 +410,23 @@ def test_report_extension_and_identity_decisions_blocked_while_opaque_transport_
             gate.check_code(patch_for("src/engine/report/src/render.rs", arm))
 
 
+@pytest.mark.parametrize("area", ["report", "model", "eval"])
+@pytest.mark.parametrize("target", ["*flag", "* flag"])
+@pytest.mark.parametrize(
+    "expression",
+    ['path.ends_with(".py")', 'analysis.language_name() == "Rust"', "path.extension()"],
+)
+def test_dereference_does_not_hide_a_language_decision(area, target, expression):
+    path = f"src/engine/{area}/src/check.rs"
+    line = f"{target} = {expression};"
+    with pytest.raises(ValueError, match=BLOCK_MESSAGE):
+        gate.check_code(patch_for(path, f"+{line}"))
+    _, decisions = gate.check_code(
+        patch_for(path, f"+// {line}", f"+/* {line} */", f"+{target} = file.is_test;")
+    )
+    assert not decisions
+
+
 def test_eval_model_block_wider_identity_reads_and_allow_is_test():
     for area in ("src/engine/eval/src/rule.rs", "src/engine/model/src/graph.rs"):
         for line in (

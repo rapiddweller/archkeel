@@ -96,7 +96,9 @@ def diff_evidence(
                 continue
             if path.startswith("src/studio/") and path.endswith("-validate.ts"):
                 continue  # Generated schema validators repeat the schema and the validator runtime.
-            if code.startswith(("# ", "/*", "*", "#[derive")):
+            if code.startswith(("# ", "/*", "#[derive")):
+                continue
+            if source.suffix != ".rs" and code.startswith("*"):
                 continue
             depth = 3 if path.startswith("src/engine/") else 2
             area = "/".join(source.parts[:depth])
