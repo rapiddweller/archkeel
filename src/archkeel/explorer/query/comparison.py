@@ -18,7 +18,7 @@ from ..records.locations import Row
 from ..records.pages import ANSWER_BYTES, cursor_scope, parse_cursor
 from ..records.rows import ArtifactKind, read_artifact
 from ..snapshot.store import open_snapshot
-from .finding_match import MATCH_GROUPS, classify_unmatched
+from .finding_match import MATCH_GROUPS, classify_unmatched, evidence_ids
 from .projections import ProjectionCache
 
 _EXAMPLES = 5
@@ -234,10 +234,14 @@ def _gaps_digest(gaps: list[object]) -> str:
 
 
 def _finding_example(row: Row) -> Row:
-    locations = row.get("locations")
-    first = locations[0] if isinstance(locations, list) and locations else None
+    raw_locs = row.get("locations")
+    locs = [loc for loc in raw_locs if isinstance(loc, dict)] if isinstance(raw_locs, list) else []
+    first = locs[0] if locs else None
     example = {key: row.get(key) for key in ("id", "rule", "source", "target")}
     example["location"] = first
+    example["locations"] = locs
+    example["locations_count"] = len(locs)
+    example["evidence"] = evidence_ids(row)
     return example
 
 
@@ -374,6 +378,7 @@ def compare_verification(
             "no_longer_reported": [_finding_example(old[i]) for i in sorted(old_only)],
             "persisting": [_finding_example(new[i]) for i in sorted(common)],
             "moved": matched.moved,
+            "id_changed": matched.id_changed,
             "ambiguous_matches": matched.ambiguous,
         }
         return _page_group(
@@ -406,7 +411,11 @@ def compare_verification(
         "no_longer_reported": (old_only, old),
         "persisting": (common, new),
     }
-    extra = {"moved": matched.moved, "ambiguous_matches": matched.ambiguous}
+    extra = {
+        "moved": matched.moved,
+        "id_changed": matched.id_changed,
+        "ambiguous_matches": matched.ambiguous,
+    }
     # Reserve room for all five counts before adding examples. Never cut an ID or a location.
     for key, (ids, _) in groups.items():
         response[key] = {"count": len(ids), "examples": [], "truncated": False}

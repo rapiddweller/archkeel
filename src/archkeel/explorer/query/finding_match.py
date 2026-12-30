@@ -11,7 +11,14 @@ from dataclasses import dataclass
 
 from ..records.locations import Row
 
-MATCH_GROUPS = ("newly_reported", "no_longer_reported", "persisting", "moved", "ambiguous_matches")
+MATCH_GROUPS = (
+    "newly_reported",
+    "no_longer_reported",
+    "persisting",
+    "moved",
+    "id_changed",
+    "ambiguous_matches",
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,6 +38,7 @@ class MatchResult:
     """Exact partition of unmatched old and new finding IDs by location-free evidence."""
 
     moved: list[Row]
+    id_changed: list[Row]
     ambiguous: list[Row]
     unmatched_old_ids: set[str]
     unmatched_new_ids: set[str]
@@ -64,18 +72,18 @@ def _all_locations(row: Row) -> list[dict[str, object]] | None:
 
 def first_location(row: Row) -> dict[str, object] | None:
     """Return the first valid source location `{path, line, ...}` or None."""
-    locations = row.get("locations")
-    if not isinstance(locations, list) or not locations:
-        return None
-    return _valid_location(locations[0])
+    locs = row.get("locations")
+    return _valid_location(locs[0]) if isinstance(locs, list) and locs else None
 
 
 def _location_anchor(locs: list[dict[str, object]] | None) -> tuple[tuple[object, ...], ...] | None:
-    if locs is None:
-        return None
-    return tuple(
-        (loc["path"], loc["line"], col if type(col := loc.get("column")) is int else None)
-        for loc in locs
+    return (
+        None
+        if locs is None
+        else tuple(
+            (loc["path"], loc["line"], col if type(col := loc.get("column")) is int else None)
+            for loc in locs
+        )
     )
 
 
@@ -146,11 +154,10 @@ def _match_key(row: Row) -> tuple[object, ...] | None:
     )
 
 
-def _evidence_ids(row: Row) -> list[str]:
+def evidence_ids(row: Row) -> list[str]:
+    """Return non-empty string evidence IDs published on a finding row."""
     raw = row.get("evidence")
-    if not isinstance(raw, list):
-        return []
-    return [item for item in raw if isinstance(item, str) and item]
+    return [i for i in raw if isinstance(i, str) and i] if isinstance(raw, list) else []
 
 
 def _uncertainty_reasons(
@@ -193,8 +200,8 @@ def _moved_entry(
         "cause": new_row.get("cause"),
         "observed_binding": new_row.get("observed_binding"),
         "contract_declaration": new_row.get("contract_declaration"),
-        "previous_evidence": _evidence_ids(old_row),
-        "current_evidence": _evidence_ids(new_row),
+        "previous_evidence": evidence_ids(old_row),
+        "current_evidence": evidence_ids(new_row),
         "previous_location": old_locs[0] if old_locs else None,
         "current_location": new_locs[0] if new_locs else None,
         "previous_locations": old_locs,
@@ -309,6 +316,13 @@ def _flag_unpaired(
                     current_rule_hold_count=len(ctx.after_holds.get(rule, ())),
                 )
             )
+        elif base_reasons:
+            unmatched.remove(fid)
+            ambiguous.append(
+                _ambiguous_entry(
+                    base_reasons[0], list(base_reasons), oids, nids, old_findings, new_findings
+                )
+            )
 
 
 def _group_by_symbol(
@@ -355,6 +369,7 @@ def classify_unmatched(
     unmatched_old: set[str] = set()
     unmatched_new: set[str] = set()
     moved: list[Row] = []
+    id_changed: list[Row] = []
     ambiguous: list[Row] = []
 
     def _pair(old_id: str, new_id: str) -> None:
@@ -368,7 +383,7 @@ def classify_unmatched(
         reasons = list(base_reasons)
         if _all_locations(old_row) is None or _all_locations(new_row) is None:
             reasons.append("missing_location")
-        if not _evidence_ids(old_row) or not _evidence_ids(new_row):
+        if not evidence_ids(old_row) or not evidence_ids(new_row):
             reasons.append("missing_evidence")
         if old_sym is None or new_sym is None:
             reasons.append("missing_enclosing_symbol")
@@ -379,7 +394,8 @@ def classify_unmatched(
                 )
             )
         else:
-            moved.append(_moved_entry(old_id, old_row, new_id, new_row, old_sym, new_sym))
+            entry = _moved_entry(old_id, old_row, new_id, new_row, old_sym, new_sym)
+            (moved if entry["location_changed"] else id_changed).append(entry)
 
     for fid in sorted(old_only):
         key = _match_key(old_findings[fid])
@@ -478,5 +494,6 @@ def classify_unmatched(
         return tuple(str(x) for x in raw) if isinstance(raw, list) else ()
 
     moved.sort(key=lambda r: (str(r["previous_id"]), str(r["current_id"])))
+    id_changed.sort(key=lambda r: (str(r["previous_id"]), str(r["current_id"])))
     ambiguous.sort(key=lambda r: (_ids(r, "old_ids"), _ids(r, "new_ids")))
-    return MatchResult(moved, ambiguous, unmatched_old, unmatched_new)
+    return MatchResult(moved, id_changed, ambiguous, unmatched_old, unmatched_new)

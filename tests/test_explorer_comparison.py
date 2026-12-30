@@ -381,8 +381,10 @@ def test_multiplicity_anchor_vs_ambiguity_and_replacement(
         findings=[_rich_finding("new-1", 5), _rich_finding("new-2", 10)],
     )
     res_a = compare_verification(new_anchored, old)
-    assert res_a["moved"]["count"] == 1
-    assert res_a["moved"]["examples"][0]["current_id"] == "new-1"
+    assert res_a["moved"]["count"] == 0
+    assert res_a["id_changed"]["count"] == 1
+    assert res_a["id_changed"]["examples"][0]["current_id"] == "new-1"
+    assert res_a["id_changed"]["examples"][0]["location_changed"] is False
     assert res_a["unmatched_new_count"] == 1
     assert res_a["ambiguous_matches"]["count"] == 0
 
@@ -880,8 +882,9 @@ def test_rule_hold_change_blocks_unpaired_loss_from_looking_fixed(
     res = compare_verification(new, old)
     assert res["rule_holds_changed"] is True
     assert res["unmatched_old_count"] == 0
-    assert res["moved"]["count"] == 1
-    assert res["moved"]["examples"][0]["location_changed"] is False
+    assert res["moved"]["count"] == 0
+    assert res["id_changed"]["count"] == 1
+    assert res["id_changed"]["examples"][0]["location_changed"] is False
     assert res["ambiguous_matches"]["count"] == 1
     amb = res["ambiguous_matches"]["examples"][0]
     assert amb["reason"] == "rule_hold_changed"
@@ -891,6 +894,56 @@ def test_rule_hold_change_blocks_unpaired_loss_from_looking_fixed(
     # Reverse direction (1 hold -> 0 holds) also flags rule_hold_changed on unmatched_new.
     rev_res = compare_verification(old, new)
     assert rev_res["unmatched_new_count"] == 0
+    assert rev_res["moved"]["count"] == 0
+    assert rev_res["id_changed"]["count"] == 1
     assert rev_res["ambiguous_matches"]["examples"][0]["reason"] == "rule_hold_changed"
     assert rev_res["ambiguous_matches"]["examples"][0]["old_ids"] == []
     assert rev_res["ambiguous_matches"]["examples"][0]["new_ids"] == ["r-old"]
+
+    # Paging id_changed works and keeps location_changed=False.
+    paged_id = compare_verification(new, old, group="id_changed", limit=5)
+    assert paged_id["total"] == 1 and paged_id["items"][0]["location_changed"] is False
+
+
+def test_paginated_findings_keep_evidence_and_all_locations_and_contract_change_flags_unpaired(
+    tmp_path: Path, native_schema: str
+) -> None:
+    locs = [{"path": "billing.py", "line": 5, "column": 4}, {"path": "orders.py", "line": 9}]
+    old = _snapshot(
+        tmp_path / "pg-old.sqlite",
+        native_schema,
+        ["gone-1"],
+        revision={"contract_revision": "rev-a"},
+        findings=[_rich_finding("gone-1", 5, evidence="EV-gone-1", locations=locs)],
+    )
+    new = _snapshot(
+        tmp_path / "pg-new.sqlite",
+        native_schema,
+        [],
+        revision={"contract_revision": "rev-b"},
+        findings=[],
+    )
+    # Pure contract revision change prevents an unpaired finding from looking fixed.
+    res = compare_verification(new, old)
+    assert res["contract_revision_changed"] is True
+    assert res["unmatched_old_count"] == 0 and res["unmatched_new_count"] == 0
+    assert res["ambiguous_matches"]["count"] == 1
+    amb = res["ambiguous_matches"]["examples"][0]
+    assert amb["reason"] == "contract_revision_changed"
+    assert amb["old_ids"] == ["gone-1"] and amb["new_ids"] == []
+
+    rev_res = compare_verification(old, new)
+    assert rev_res["unmatched_old_count"] == 0 and rev_res["unmatched_new_count"] == 0
+    assert rev_res["ambiguous_matches"]["examples"][0]["reason"] == "contract_revision_changed"
+
+    # Paginated single findings preserve evidence IDs and every source location.
+    page_old = compare_verification(new, old, group="no_longer_reported", limit=5)
+    item = page_old["items"][0]
+    assert item["evidence"] == ["EV-gone-1"]
+    assert item["locations"] == locs
+    assert item["locations_count"] == 2
+    assert item["location"] == locs[0]
+
+    page_new = compare_verification(old, new, group="newly_reported", limit=5)
+    assert page_new["items"][0]["evidence"] == ["EV-gone-1"]
+    assert page_new["items"][0]["locations_count"] == 2
