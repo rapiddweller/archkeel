@@ -5,23 +5,12 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
 from collections import defaultdict
 from dataclasses import dataclass
 
 from ..records.locations import Row
-from ..records.pages import ANSWER_BYTES, cursor_scope, parse_cursor
 
-PAGE_DEFAULT = 50
-PAGE_MAX = 200
 MATCH_GROUPS = ("newly_reported", "no_longer_reported", "persisting", "moved", "ambiguous_matches")
-
-
-def gaps_digest(gaps: list[object]) -> str:
-    """Hash published gap rows independent of order so equal counts cannot hide changed gaps."""
-    canonical = sorted(json.dumps(gap, sort_keys=True, separators=(",", ":")) for gap in gaps)
-    return hashlib.sha256("\n".join(canonical).encode()).hexdigest()
 
 
 @dataclass(frozen=True, slots=True)
@@ -172,7 +161,14 @@ def _uncertainty_reasons(
     return reasons
 
 
-def _moved_entry(old_id: str, old_row: Row, new_id: str, new_row: Row) -> Row:
+def _moved_entry(
+    old_id: str,
+    old_row: Row,
+    new_id: str,
+    new_row: Row,
+    old_sym: tuple[str, ...] | None,
+    new_sym: tuple[str, ...] | None,
+) -> Row:
     old_locs = _all_locations(old_row) or []
     new_locs = _all_locations(new_row) or []
     return {
@@ -192,6 +188,8 @@ def _moved_entry(old_id: str, old_row: Row, new_id: str, new_row: Row) -> Row:
         "current_locations": new_locs,
         "previous_locations_count": len(old_locs),
         "current_locations_count": len(new_locs),
+        "previous_enclosing_symbols": list(old_sym) if old_sym is not None else [],
+        "current_enclosing_symbols": list(new_sym) if new_sym is not None else [],
     }
 
 
@@ -241,19 +239,30 @@ def _pair_or_flag(
     base_reasons: list[str],
     moved: list[Row],
     ambiguous: list[Row],
+    old_sym: tuple[str, ...] | None,
+    new_sym: tuple[str, ...] | None,
+    unmatched_old: set[str],
+    unmatched_new: set[str],
 ) -> None:
     old_row, new_row = old_findings[old_id], new_findings[new_id]
+    if old_sym is not None and new_sym is not None and old_sym != new_sym:
+        # Proven distinct enclosing symbols never form a moved pair, even beside None rows.
+        unmatched_old.add(old_id)
+        unmatched_new.add(new_id)
+        return
     reasons = list(base_reasons)
     if _all_locations(old_row) is None or _all_locations(new_row) is None:
         reasons.append("missing_location")
     if not _evidence_ids(old_row) or not _evidence_ids(new_row):
         reasons.append("missing_evidence")
+    if old_sym is None or new_sym is None:
+        reasons.append("missing_enclosing_symbol")
     if reasons:
         ambiguous.append(
             _ambiguous_entry(reasons[0], reasons, [old_id], [new_id], old_findings, new_findings)
         )
     else:
-        moved.append(_moved_entry(old_id, old_row, new_id, new_row))
+        moved.append(_moved_entry(old_id, old_row, new_id, new_row, old_sym, new_sym))
 
 
 def classify_unmatched(
@@ -270,6 +279,8 @@ def classify_unmatched(
     after_rule_statuses: dict[str, str] | None = None,
     before_unknown_kinds: dict[str, str] | None = None,
     after_unknown_kinds: dict[str, str] | None = None,
+    old_enclosing: dict[str, tuple[str, ...] | None] | None = None,
+    new_enclosing: dict[str, tuple[str, ...] | None] | None = None,
 ) -> MatchResult:
     """Match unmatched old and new finding IDs while preserving multiplicity and uncertainty."""
     base_reasons = _uncertainty_reasons(
@@ -278,6 +289,8 @@ def classify_unmatched(
         engine_changed=engine_changed,
         engine_one_sided_unknown=engine_one_sided_unknown,
     )
+    old_syms = old_enclosing or {}
+    new_syms = new_enclosing or {}
     old_groups: dict[tuple[object, ...], list[str]] = defaultdict(list)
     new_groups: dict[tuple[object, ...], list[str]] = defaultdict(list)
     unmatched_old: set[str] = set()
@@ -306,45 +319,102 @@ def classify_unmatched(
         if not n_ids:
             unmatched_old.update(o_ids)
             continue
-        if len(o_ids) == 1 and len(n_ids) == 1:
-            _pair_or_flag(
-                o_ids[0], n_ids[0], old_findings, new_findings, base_reasons, moved, ambiguous
-            )
-            continue
-        # Anchor unique identical full-location pairs first (e.g. unchanged site + added duplicate).
-        old_by_loc: dict[tuple[tuple[object, ...], ...], list[str]] = defaultdict(list)
-        new_by_loc: dict[tuple[tuple[object, ...], ...], list[str]] = defaultdict(list)
-        for oid in o_ids:
-            if (anc := _location_anchor(_all_locations(old_findings[oid]))) is not None:
-                old_by_loc[anc].append(oid)
-        for nid in n_ids:
-            if (anc := _location_anchor(_all_locations(new_findings[nid]))) is not None:
-                new_by_loc[anc].append(nid)
-        paired_old: set[str] = set()
-        paired_new: set[str] = set()
-        for anc in sorted(old_by_loc.keys() & new_by_loc.keys(), key=repr):
-            oh, nh = old_by_loc[anc], new_by_loc[anc]
-            if len(oh) == 1 and len(nh) == 1:
-                _pair_or_flag(
-                    oh[0], nh[0], old_findings, new_findings, base_reasons, moved, ambiguous
-                )
-                paired_old.add(oh[0])
-                paired_new.add(nh[0])
-        rem_o = [oid for oid in o_ids if oid not in paired_old]
-        rem_n = [nid for nid in n_ids if nid not in paired_new]
-        if not rem_o:
-            unmatched_new.update(rem_n)
-        elif not rem_n:
-            unmatched_old.update(rem_o)
-        elif len(rem_o) == 1 and len(rem_n) == 1:
-            _pair_or_flag(
-                rem_o[0], rem_n[0], old_findings, new_findings, base_reasons, moved, ambiguous
-            )
+        # When every row has a proven enclosing symbol, never pair across different symbols.
+        if all(old_syms.get(i) is not None for i in o_ids) and all(
+            new_syms.get(i) is not None for i in n_ids
+        ):
+            o_by_sym: dict[tuple[str, ...], list[str]] = defaultdict(list)
+            n_by_sym: dict[tuple[str, ...], list[str]] = defaultdict(list)
+            for oid in o_ids:
+                sym = old_syms[oid]
+                assert sym is not None
+                o_by_sym[sym].append(oid)
+            for nid in n_ids:
+                sym = new_syms[nid]
+                assert sym is not None
+                n_by_sym[sym].append(nid)
+            subgroups = [
+                (o_by_sym.get(sym, []), n_by_sym.get(sym, []))
+                for sym in sorted(o_by_sym.keys() | n_by_sym.keys())
+            ]
         else:
-            reasons = [*base_reasons, "ambiguous_multiplicity"]
-            ambiguous.append(
-                _ambiguous_entry(reasons[0], reasons, rem_o, rem_n, old_findings, new_findings)
-            )
+            subgroups = [(o_ids, n_ids)]
+        for sub_o, sub_n in subgroups:
+            if not sub_o:
+                unmatched_new.update(sub_n)
+                continue
+            if not sub_n:
+                unmatched_old.update(sub_o)
+                continue
+            if len(sub_o) == 1 and len(sub_n) == 1:
+                _pair_or_flag(
+                    sub_o[0],
+                    sub_n[0],
+                    old_findings,
+                    new_findings,
+                    base_reasons,
+                    moved,
+                    ambiguous,
+                    old_syms.get(sub_o[0]),
+                    new_syms.get(sub_n[0]),
+                    unmatched_old,
+                    unmatched_new,
+                )
+                continue
+            # Anchor unique identical full-location pairs first (e.g. unchanged site + duplicate).
+            old_by_loc: dict[tuple[tuple[object, ...], ...], list[str]] = defaultdict(list)
+            new_by_loc: dict[tuple[tuple[object, ...], ...], list[str]] = defaultdict(list)
+            for oid in sub_o:
+                if (anc := _location_anchor(_all_locations(old_findings[oid]))) is not None:
+                    old_by_loc[anc].append(oid)
+            for nid in sub_n:
+                if (anc := _location_anchor(_all_locations(new_findings[nid]))) is not None:
+                    new_by_loc[anc].append(nid)
+            paired_old: set[str] = set()
+            paired_new: set[str] = set()
+            for anc in sorted(old_by_loc.keys() & new_by_loc.keys(), key=repr):
+                oh, nh = old_by_loc[anc], new_by_loc[anc]
+                if len(oh) == 1 and len(nh) == 1:
+                    _pair_or_flag(
+                        oh[0],
+                        nh[0],
+                        old_findings,
+                        new_findings,
+                        base_reasons,
+                        moved,
+                        ambiguous,
+                        old_syms.get(oh[0]),
+                        new_syms.get(nh[0]),
+                        unmatched_old,
+                        unmatched_new,
+                    )
+                    paired_old.add(oh[0])
+                    paired_new.add(nh[0])
+            rem_o = [oid for oid in sub_o if oid not in paired_old]
+            rem_n = [nid for nid in sub_n if nid not in paired_new]
+            if not rem_o:
+                unmatched_new.update(rem_n)
+            elif not rem_n:
+                unmatched_old.update(rem_o)
+            elif len(rem_o) == 1 and len(rem_n) == 1:
+                _pair_or_flag(
+                    rem_o[0],
+                    rem_n[0],
+                    old_findings,
+                    new_findings,
+                    base_reasons,
+                    moved,
+                    ambiguous,
+                    old_syms.get(rem_o[0]),
+                    new_syms.get(rem_n[0]),
+                    unmatched_old,
+                    unmatched_new,
+                )
+            else:
+                reasons = [*base_reasons, "ambiguous_multiplicity"]
+                ambiguous.append(
+                    _ambiguous_entry(reasons[0], reasons, rem_o, rem_n, old_findings, new_findings)
+                )
 
     before_states = before_rule_statuses or {}
     after_states = after_rule_statuses or {}
@@ -394,69 +464,3 @@ def classify_unmatched(
     moved.sort(key=lambda r: (str(r["previous_id"]), str(r["current_id"])))
     ambiguous.sort(key=lambda r: (_ids(r, "old_ids"), _ids(r, "new_ids")))
     return MatchResult(moved, ambiguous, unmatched_old, unmatched_new)
-
-
-def finding_example(row: Row) -> Row:
-    """Format one finding row for compact comparison output."""
-    locations = row.get("locations")
-    first = locations[0] if isinstance(locations, list) and locations else None
-    example = {key: row.get(key) for key in ("id", "rule", "source", "target")}
-    example["location"] = first
-    return example
-
-
-def pack_examples(items: list[Row], total: int, budget: int) -> Row:
-    """Keep whole examples inside the byte budget without hiding the true count."""
-    examples: list[Row] = []
-    for example in items:
-        size = len(json.dumps(example).encode()) + 2
-        if size <= budget:
-            examples.append(example)
-            budget -= size
-    return {"count": total, "examples": examples, "truncated": len(examples) < total}
-
-
-def page_group(
-    snapshot: str,
-    previous_snapshot: str,
-    group: str,
-    rows: list[Row],
-    cursor: str,
-    limit: int | None,
-    *,
-    before_rev: str,
-    after_rev: str,
-    coverage_changed: bool | None,
-    contract_revision_changed: bool,
-    caution: str,
-) -> Row:
-    """Return one scoped, byte-bounded page for a comparison group."""
-    runs: Row = {"snapshot": snapshot, "previous_snapshot": previous_snapshot}
-    page_size = PAGE_DEFAULT if limit is None else limit
-    scope = cursor_scope(snapshot, "comparison", previous_snapshot, group, before_rev, after_rev)
-    total = len(rows)
-    offset = parse_cursor(cursor, scope, total, group)
-    base = runs | {
-        "status": "available",
-        "group": group,
-        "total": total,
-        "coverage_changed": coverage_changed,
-        "contract_revision_changed": contract_revision_changed,
-        "caution": caution,
-        "items": [],
-        "next_cursor": None,
-    }
-    remaining = ANSWER_BYTES - len(json.dumps(base).encode()) - 32
-    items: list[Row] = []
-    for item in rows[offset : offset + page_size]:
-        size = len(json.dumps(item).encode()) + 2
-        if size > remaining:
-            break
-        items.append(item)
-        remaining -= size
-    if not items and offset < total:
-        return runs | {"status": "not_available", "reason": "Row exceeds the answer limit."}
-    next_offset = offset + len(items)
-    base["items"] = items
-    base["next_cursor"] = f"{scope}:{next_offset}" if next_offset < total else None
-    return base

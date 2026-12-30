@@ -5,7 +5,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+import sqlite3
 from dataclasses import dataclass
 from heapq import nsmallest
 from pathlib import Path
@@ -13,27 +15,90 @@ from pathlib import Path
 from ...exchange.core_frame import Status
 from ...exchange.core_schema import frame_variants
 from ..records.locations import Row
-from ..records.pages import ANSWER_BYTES
+from ..records.pages import ANSWER_BYTES, cursor_scope, parse_cursor
 from ..records.rows import ArtifactKind, read_artifact
 from ..snapshot.store import open_snapshot
-from .finding_match import (
-    MATCH_GROUPS,
-    PAGE_MAX,
-    classify_unmatched,
-    finding_example,
-    gaps_digest,
-    pack_examples,
-    page_group,
-)
+from .finding_match import MATCH_GROUPS, classify_unmatched
 from .projections import ProjectionCache
 
 _EXAMPLES = 5
+_PAGE_DEFAULT = 50
+_PAGE_MAX = 200
 _VERDICTS = frame_variants("Conformity")
 _STATES = frame_variants("CollectionState")
 _CAUTION = (
     "A missing ID does not prove a fix. Check the rules, coverage, gaps and evidence in both "
     "saved runs. Neither run establishes the state of the working tree now."
 )
+
+
+def _load_enclosing_symbols(
+    db: sqlite3.Connection, findings: dict[str, Row]
+) -> dict[str, tuple[str, ...] | None]:
+    """Map each finding ID to its narrowest unique published enclosing element per location."""
+    paths: set[str] = set()
+    for row in findings.values():
+        locs = row.get("locations")
+        if isinstance(locs, list):
+            for loc in locs:
+                if isinstance(loc, dict) and isinstance(p := loc.get("path"), str) and p:
+                    paths.add(p)
+    spans: dict[str, list[tuple[int, int, str, str]]] = {}
+    ordered_paths = sorted(paths)
+    # Chunk IN-lists to stay well below SQLite's variable limit on large projects.
+    for start in range(0, len(ordered_paths), 500):
+        chunk = ordered_paths[start : start + 500]
+        marks = ",".join("?" for _ in chunk)
+        for name, kind, elem_path, body_end_line, raw_body in db.execute(
+            "SELECT name, kind, path, body_end_line, body FROM element "
+            f"WHERE kind IN ('function', 'method', 'class') AND path IN ({marks})",
+            chunk,
+        ):
+            if not isinstance(name, str) or not name or not isinstance(elem_path, str):
+                continue
+            try:
+                body = json.loads(raw_body) if raw_body else {}
+            except (TypeError, ValueError):
+                continue
+            de = body.get("declaration_evidence") if isinstance(body, dict) else None
+            if not isinstance(de, list):
+                continue
+            for entry in de:
+                if not isinstance(entry, dict) or entry.get("path") != elem_path:
+                    continue
+                begin = entry.get("line")
+                end = entry.get("end_line") if entry.get("end_line") is not None else body_end_line
+                if type(begin) is int and type(end) is int and 1 <= begin <= end:
+                    spans.setdefault(elem_path, []).append((begin, end, str(kind), name))
+    resolved: dict[str, tuple[str, ...] | None] = {}
+    for fid, row in findings.items():
+        locs = row.get("locations")
+        if not isinstance(locs, list) or not locs:
+            resolved[fid] = None
+            continue
+        names: list[str] = []
+        ok = True
+        for loc in locs:
+            if (
+                not isinstance(loc, dict)
+                or not isinstance(p := loc.get("path"), str)
+                or type(line := loc.get("line")) is not int
+            ):
+                ok = False
+                break
+            hits = [s for s in spans.get(p, ()) if s[0] <= line <= s[1]]
+            if not hits:
+                ok = False
+                break
+            best = min(s[1] - s[0] for s in hits)
+            narrow = {(s[2], s[3]) for s in hits if s[1] - s[0] == best}
+            if len(narrow) != 1:
+                ok = False
+                break
+            kind, name = next(iter(narrow))
+            names.append(f"{kind}:{name}")
+        resolved[fid] = tuple(names) if ok else None
+    return resolved
 
 
 @dataclass(frozen=True)
@@ -46,6 +111,7 @@ class _Published:
     eval_build: str | None
     rule_statuses: dict[str, str]
     unknown_kinds: dict[str, str]
+    enclosing_symbols: dict[str, tuple[str, ...] | None]
 
 
 def _unknown_kinds(rows: object) -> dict[str, str]:
@@ -92,6 +158,13 @@ def _published(path: Path, cache: ProjectionCache) -> _Published | str:
         rule_statuses = {
             str(rid): str(st) for rid, st in db.execute("SELECT id, status FROM rule_verdict")
         }
+        raw_findings = result.get("findings") if result else None
+        finding_rows = {
+            row["id"]: row
+            for row in (raw_findings if isinstance(raw_findings, list) else ())
+            if isinstance(row, dict) and isinstance(row.get("id"), str) and row["id"].strip()
+        }
+        enclosing = _load_enclosing_symbols(db, finding_rows)
     if not result or result.get("mode") != ArtifactKind.VERIFICATION:
         return "This snapshot has no published verification."
     revision = result.get("revision")
@@ -140,16 +213,85 @@ def _published(path: Path, cache: ProjectionCache) -> _Published | str:
         findings,
         _streams(coverage),
         name,
-        gaps_digest(gaps),
+        _gaps_digest(gaps),
         eval_build,
         rule_statuses,
         _unknown_kinds(result.get("unknown")),
+        enclosing,
     )
 
 
+def _gaps_digest(gaps: list[object]) -> str:
+    """Hash published gap rows independent of order so equal counts cannot hide changed gaps."""
+    canonical = sorted(json.dumps(gap, sort_keys=True, separators=(",", ":")) for gap in gaps)
+    return hashlib.sha256("\n".join(canonical).encode()).hexdigest()
+
+
+def _finding_example(row: Row) -> Row:
+    locations = row.get("locations")
+    first = locations[0] if isinstance(locations, list) and locations else None
+    example = {key: row.get(key) for key in ("id", "rule", "source", "target")}
+    example["location"] = first
+    return example
+
+
+def _pack_examples(items: list[Row], total: int, budget: int) -> Row:
+    examples: list[Row] = []
+    for example in items:
+        size = len(json.dumps(example).encode()) + 2
+        if size <= budget:
+            examples.append(example)
+            budget -= size
+    return {"count": total, "examples": examples, "truncated": len(examples) < total}
+
+
+def _page_group(
+    snapshot: str,
+    previous_snapshot: str,
+    group: str,
+    rows: list[Row],
+    cursor: str,
+    limit: int | None,
+    *,
+    before_rev: str,
+    after_rev: str,
+    coverage_changed: bool | None,
+    contract_revision_changed: bool,
+) -> Row:
+    runs: Row = {"snapshot": snapshot, "previous_snapshot": previous_snapshot}
+    page_size = _PAGE_DEFAULT if limit is None else limit
+    scope = cursor_scope(snapshot, "comparison", previous_snapshot, group, before_rev, after_rev)
+    total = len(rows)
+    offset = parse_cursor(cursor, scope, total, group)
+    base = runs | {
+        "status": "available",
+        "group": group,
+        "total": total,
+        "coverage_changed": coverage_changed,
+        "contract_revision_changed": contract_revision_changed,
+        "caution": _CAUTION,
+        "items": [],
+        "next_cursor": None,
+    }
+    remaining = ANSWER_BYTES - len(json.dumps(base).encode()) - 32
+    items: list[Row] = []
+    for item in rows[offset : offset + page_size]:
+        size = len(json.dumps(item).encode()) + 2
+        if size > remaining:
+            break
+        items.append(item)
+        remaining -= size
+    if not items and offset < total:
+        return runs | {"status": "not_available", "reason": "Row exceeds the answer limit."}
+    next_offset = offset + len(items)
+    base["items"] = items
+    base["next_cursor"] = f"{scope}:{next_offset}" if next_offset < total else None
+    return base
+
+
 def _group(ids: set[str], findings: dict[str, Row], budget: int) -> Row:
-    items = [finding_example(findings[identity]) for identity in nsmallest(_EXAMPLES, ids)]
-    return pack_examples(items, len(ids), budget)
+    items = [_finding_example(findings[identity]) for identity in nsmallest(_EXAMPLES, ids)]
+    return _pack_examples(items, len(ids), budget)
 
 
 def compare_verification(
@@ -166,8 +308,8 @@ def compare_verification(
         raise ValueError(f"unknown comparison group: {group}")
     if group is None and (cursor != "" or limit is not None):
         raise ValueError("cursor and limit require group")
-    if limit is not None and (type(limit) is not int or not (1 <= limit <= PAGE_MAX)):
-        raise ValueError(f"limit must be an integer between 1 and {PAGE_MAX}")
+    if limit is not None and (type(limit) is not int or not (1 <= limit <= _PAGE_MAX)):
+        raise ValueError(f"limit must be an integer between 1 and {_PAGE_MAX}")
     runs: Row = {
         "snapshot": current.stem,
         "previous_snapshot": previous.stem if previous is not None else None,
@@ -214,16 +356,18 @@ def compare_verification(
         after_rule_statuses=after.rule_statuses,
         before_unknown_kinds=before.unknown_kinds,
         after_unknown_kinds=after.unknown_kinds,
+        old_enclosing=before.enclosing_symbols,
+        new_enclosing=after.enclosing_symbols,
     )
     if group is not None:
         ordered = {
-            "newly_reported": [finding_example(new[i]) for i in sorted(new_only)],
-            "no_longer_reported": [finding_example(old[i]) for i in sorted(old_only)],
-            "persisting": [finding_example(new[i]) for i in sorted(common)],
+            "newly_reported": [_finding_example(new[i]) for i in sorted(new_only)],
+            "no_longer_reported": [_finding_example(old[i]) for i in sorted(old_only)],
+            "persisting": [_finding_example(new[i]) for i in sorted(common)],
             "moved": matched.moved,
             "ambiguous_matches": matched.ambiguous,
         }
-        return page_group(
+        return _page_group(
             current.stem,
             previous.stem,
             group,
@@ -234,7 +378,6 @@ def compare_verification(
             after_rev=after_rev,
             coverage_changed=changed,
             contract_revision_changed=rev_changed,
-            caution=_CAUTION,
         )
     response = runs | {
         "status": "available",
@@ -268,5 +411,5 @@ def compare_verification(
     for key, (ids, findings) in groups.items():
         response[key] = _group(ids, findings, budget)
     for key, rows in extra.items():
-        response[key] = pack_examples(rows[:_EXAMPLES], len(rows), budget)
+        response[key] = _pack_examples(rows[:_EXAMPLES], len(rows), budget)
     return response

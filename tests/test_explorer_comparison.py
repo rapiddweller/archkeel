@@ -109,6 +109,45 @@ def _snapshot(path: Path, schema: str, ids: list[str | None], **fields: object) 
                 for index, item in enumerate(findings)
             ],
         )
+        elements = fields.get("elements")
+        if (
+            elements is None
+            and findings
+            and all(isinstance(f, dict) and f.get("cause") for f in findings)
+        ):
+            # Default enclosing span for rich fixtures so unrelated tests prove continuity.
+            seen_paths = {
+                loc["path"]
+                for f in findings
+                for loc in (f.get("locations") or [])
+                if isinstance(loc, dict) and isinstance(loc.get("path"), str) and loc["path"]
+            }
+            elements = [
+                ("function", "app.billing.pay.total", p, 1, 200) for p in sorted(seen_paths)
+            ]
+        if isinstance(elements, list):
+            db.executemany(
+                "INSERT INTO element(id,name,kind,parent,path,body_end_line,body) "
+                "VALUES (?,?,?,?,?,?,?)",
+                [
+                    (
+                        f"el-{i}",
+                        name,
+                        kind,
+                        "mod:billing",
+                        epath,
+                        end,
+                        json.dumps(
+                            {
+                                "declaration_evidence": [
+                                    {"path": epath, "line": start, "end_line": end}
+                                ]
+                            }
+                        ),
+                    )
+                    for i, (kind, name, epath, start, end) in enumerate(elements)
+                ],
+            )
     return path
 
 
@@ -532,7 +571,9 @@ def test_multilocation_and_typed_key_discrimination(tmp_path: Path, native_schem
             _rich_finding(
                 "o1", 5, locations=[{"path": "a.py", "line": 5}, {"path": "b.py", "line": 10}]
             ),
-            _rich_finding("o2", 7, locations=[{"path": "a.py", "line": 7}]),
+            _rich_finding(
+                "o2", 7, locations=[{"path": "a.py", "line": 7}, {"path": "b.py", "line": 20}]
+            ),
         ],
     )
     new_2 = _snapshot(
@@ -544,7 +585,9 @@ def test_multilocation_and_typed_key_discrimination(tmp_path: Path, native_schem
             _rich_finding(
                 "n1", 5, locations=[{"path": "a.py", "line": 5}, {"path": "b.py", "line": 99}]
             ),
-            _rich_finding("n2", 8, locations=[{"path": "a.py", "line": 8}]),
+            _rich_finding(
+                "n2", 8, locations=[{"path": "a.py", "line": 8}, {"path": "b.py", "line": 30}]
+            ),
         ],
     )
     d2 = compare_verification(new_2, old_2)
@@ -707,3 +750,102 @@ def test_rule_unknown_transition_and_engine_build_change(
     res_none = compare_verification(none_eng, old_fail)
     assert res_none["engine_changed"] is None and res_none["moved"]["count"] == 0
     assert res_none["ambiguous_matches"]["examples"][0]["reason"] == "engine_unknown"
+
+
+def test_enclosing_symbol_continuity_blocks_cross_function_move(
+    tmp_path: Path, native_schema: str
+) -> None:
+    rev = {"contract_revision": "rev-same"}
+    old = _snapshot(
+        tmp_path / "sym-old.sqlite",
+        native_schema,
+        ["old-1"],
+        revision=rev,
+        findings=[_rich_finding("old-1", 6, path="billing.py")],
+        elements=[("function", "app.billing.pay.total", "billing.py", 5, 6)],
+    )
+    shifted_same_fn = _snapshot(
+        tmp_path / "sym-same.sqlite",
+        native_schema,
+        ["new-1"],
+        revision=rev,
+        findings=[_rich_finding("new-1", 7, path="billing.py")],
+        elements=[("function", "app.billing.pay.total", "billing.py", 6, 7)],
+    )
+    moved_res = compare_verification(shifted_same_fn, old)
+    assert moved_res["moved"]["count"] == 1
+    assert moved_res["moved"]["examples"][0]["previous_enclosing_symbols"] == [
+        "function:app.billing.pay.total"
+    ]
+    assert moved_res["moved"]["examples"][0]["current_enclosing_symbols"] == [
+        "function:app.billing.pay.total"
+    ]
+
+    # Same file/field/rule moved from total() into a new export() must NOT be reported as moved.
+    other_fn = _snapshot(
+        tmp_path / "sym-other.sqlite",
+        native_schema,
+        ["new-2"],
+        revision=rev,
+        findings=[_rich_finding("new-2", 10, path="billing.py")],
+        elements=[
+            ("function", "app.billing.pay.total", "billing.py", 5, 6),
+            ("function", "app.billing.pay.export", "billing.py", 9, 10),
+        ],
+    )
+    cross_res = compare_verification(other_fn, old)
+    assert cross_res["moved"]["count"] == 0
+    assert cross_res["unmatched_old_count"] == 1
+    assert cross_res["unmatched_new_count"] == 1
+
+    # Missing enclosing element spans leave continuity unproven (never a clean moved pair).
+    no_span_old = _snapshot(
+        tmp_path / "sym-none-old.sqlite",
+        native_schema,
+        ["old-1"],
+        revision=rev,
+        findings=[_rich_finding("old-1", 6, path="billing.py")],
+        elements=[],
+    )
+    no_span_new = _snapshot(
+        tmp_path / "sym-none-new.sqlite",
+        native_schema,
+        ["new-1"],
+        revision=rev,
+        findings=[_rich_finding("new-1", 7, path="billing.py")],
+        elements=[],
+    )
+    uncertain = compare_verification(no_span_new, no_span_old)
+    assert uncertain["moved"]["count"] == 0
+    assert uncertain["ambiguous_matches"]["count"] == 1
+    assert uncertain["ambiguous_matches"]["examples"][0]["reason"] == "missing_enclosing_symbol"
+
+    # An unrelated None-symbol row in the same bucket must not allow total -> export as moved.
+    mixed_old = _snapshot(
+        tmp_path / "sym-mix-old.sqlite",
+        native_schema,
+        ["o1", "o2"],
+        revision=rev,
+        findings=[
+            _rich_finding("o1", 6, path="billing.py"),
+            _rich_finding("o2", 10, path="billing.py"),
+        ],
+        elements=[("function", "app.billing.pay.total", "billing.py", 5, 6)],
+    )
+    mixed_new = _snapshot(
+        tmp_path / "sym-mix-new.sqlite",
+        native_schema,
+        ["n1", "n2"],
+        revision=rev,
+        findings=[
+            _rich_finding("n1", 12, path="billing.py"),
+            _rich_finding("n2", 10, path="billing.py"),
+        ],
+        elements=[("function", "app.billing.pay.export", "billing.py", 11, 12)],
+    )
+    mixed = compare_verification(mixed_new, mixed_old)
+    assert mixed["moved"]["count"] == 0
+    assert mixed["unmatched_old_count"] == 1
+    assert mixed["unmatched_new_count"] == 1
+    assert mixed["ambiguous_matches"]["count"] == 1
+    assert mixed["ambiguous_matches"]["examples"][0]["reason"] == "missing_enclosing_symbol"
