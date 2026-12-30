@@ -288,9 +288,12 @@ def test_duplicate_json_keys_are_refused():
 
 def test_final_check_blocks_publication():
     workflow = Path(".github/workflows/release.yml").read_text()
-    assert workflow.index("python3 -m tools.release_system") < workflow.index(
-        "name: Upload distributions"
-    )
+    lines = [s.strip() for s in workflow.splitlines() if not s.lstrip().startswith("#")]
+    assert sum(line.count("ARCHKEEL_ALLOW_BUILD") for line in lines) == 1
+    cmd = lines.index("ARCHKEEL_ALLOW_BUILD=1 python3 -m tools.release_system \\")
+    start = lines.index("- name: Check the final 5.0 system frame with the candidate wheel")
+    end = lines.index("- name: Require a pinned DATAMIMIC CE commit")
+    assert start < cmd < end < lines.index("- name: Upload distributions")
     assert "draft:\n    needs: build" in workflow
     assert '"${RELEASE_TAG#v}" == "5.0.0"' in workflow
 
