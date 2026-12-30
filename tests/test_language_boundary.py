@@ -459,3 +459,39 @@ def test_moving_a_report_decision_allows_only_one_copy(old, new):
     assert decisions == [("src/engine/report", f"{path}:{new + 2}", decision.strip())]
     with pytest.raises(ValueError, match=BLOCK_MESSAGE):
         gate.check_code(copied)
+
+
+def test_report_json_budget_is_not_a_language_decision():
+    path = "src/engine/report/src/base_store/finding_rows.rs"
+    for line in (
+        "if python_spaced_json_len(&holds) <= budget {",
+        "if kept.len() > 1 && python_spaced_json_len(&kept) > budget {",
+    ):
+        changed = line.replace("budget", "budget.saturating_sub(1)")
+        assert not gate.check_code(patch_for(path, "-" + line, "+" + changed))[1]
+        mixed = line.replace("if ", 'if path.ends_with(".py") && ')
+        with pytest.raises(ValueError, match=BLOCK_MESSAGE):
+            gate.check_code(patch_for(path, "+" + mixed))
+
+
+def test_rust_block_comment_is_not_a_decision():
+    path = "src/engine/report/src/render.rs"
+    comment = patch_for(path, "+/*", '+ * if path.ends_with(".py") {}', "+ */")
+    assert not gate.check_code(comment)[1]
+
+
+def test_rust_decision_after_comment_is_still_checked():
+    path = "src/engine/report/src/render.rs"
+    code = '+/* neutral */ if path.ends_with(".py") {}'
+    with pytest.raises(ValueError, match=BLOCK_MESSAGE):
+        gate.check_code(patch_for(path, code))
+
+
+def test_comment_filter_preserves_collection_evidence_and_decision_line():
+    lines = ("+/*", '+ * if path.ends_with(".py") {}', "+ */")
+    changes, _ = gate.diff_evidence(patch_for(COLLECTOR, *lines))
+    assert set.union(*changes.values()) == {f"{COLLECTOR}:{n}" for n in (1, 2, 3)}
+    path = "src/engine/report/src/render.rs"
+    decision = 'if path.ends_with(".py") {}'
+    _, found = gate.diff_evidence(patch_for(path, *lines, "+" + decision))
+    assert found == [("src/engine/report", f"{path}:4", decision)]

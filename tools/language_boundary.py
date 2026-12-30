@@ -27,6 +27,9 @@ IDENTITY_READ = re.compile(
 )
 EXTENSION_CALL = re.compile(r"\.extension\s*\(")
 SOURCE = {".rs", ".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"}
+# Only ignore a complete leading comment. Keep the diff markers and line numbers.
+COMMENT = re.compile(r"(?m)^([+-])[ \t]*/\*(?:(?!/\*|\*/)(?:[^\n]|\n\1))*\*/")
+JSON_LENGTH = re.compile(r"\bpython_spaced_json_len(?=\s*\()")
 LANGUAGE = re.compile(
     r"(?i)(?:\b|(?<=_))(?:python|typescript|javascript|kotlin|dart|java|rust)(?:\b|_|(?=(?-i:[A-Z])))"
     r"""|(?:\.|['"])(?:rs|py[iw]?|tsx?|[cm]ts|jsx?|[cm]js|java|kts?|dart)\b"""
@@ -60,7 +63,8 @@ def diff_evidence(
     path = ""
     in_hunk = False
     additions = 0
-    for line in patch.split("\n"):
+    visible = COMMENT.sub(lambda m: m[1] + ("\n" + m[1]) * m[0].count("\n"), patch)
+    for line, stripped in zip(patch.split("\n"), visible.split("\n"), strict=True):
         if line.startswith("diff --git "):
             in_hunk = False
         elif not in_hunk and line.startswith(("--- ", "+++ ")) and line[4:] != "/dev/null":
@@ -96,15 +100,19 @@ def diff_evidence(
                 continue
             if path.startswith("src/studio/") and path.endswith("-validate.ts"):
                 continue  # Generated schema validators repeat the schema and the validator runtime.
-            if code.startswith(("# ", "/*", "#[derive")):
+            if source.suffix == ".rs":
+                code = stripped[1:].strip()
+            elif code.startswith(("/*", "*")):
                 continue
-            if source.suffix != ".rs" and code.startswith("*"):
+            if code.startswith(("# ", "#[derive", "//")):
                 continue
             depth = 3 if path.startswith("src/engine/") else 2
             area = "/".join(source.parts[:depth])
             identity_hit = bool(IDENTITY_READ.search(code))
+            # The helper measures serialized bytes. Check the rest of the line as usual.
+            markers = JSON_LENGTH.sub("", code) if area == "src/engine/report" else code
             lang_decision = DECISION.search(code) and (
-                LANGUAGE.search(code)
+                LANGUAGE.search(markers)
                 or (identity_hit and not _is_report_forwarding(area, source, code))
             )
             if (
