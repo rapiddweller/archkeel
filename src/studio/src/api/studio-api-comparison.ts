@@ -125,9 +125,12 @@ function hasChangedValues(v: Record<string, unknown>): boolean {
   }
   if (v.changed !== true || !isStringList(v.changed_fields) || v.changed_fields.length === 0 ||
       !isRecord(v.previous_values) || !isRecord(v.current_values)) return false;
+  const fields = v.changed_fields;
   const prev = v.previous_values;
   const curr = v.current_values;
-  return v.changed_fields.every(field => field in prev && field in curr);
+  return new Set(fields).size === fields.length &&
+    Object.keys(prev).length === fields.length && Object.keys(curr).length === fields.length &&
+    fields.every(field => Object.hasOwn(prev, field) && Object.hasOwn(curr, field));
 }
 
 function isExample(v: unknown): v is ComparisonExample {

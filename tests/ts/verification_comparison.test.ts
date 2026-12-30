@@ -321,4 +321,26 @@ test("decodeComparison preserves persisting observation deltas and rejects inval
       }],
     },
   }, "curr", "prev"), /Invalid comparison/);
+
+  assert.throws(() => decodeComparison({
+    ...payload,
+    persisting: {
+      count: 1,
+      truncated: false,
+      examples: [{
+        id: "VIO-limit",
+        rule: "FILE-SIZE",
+        source: "src/app/bill.py",
+        target: null,
+        location: null,
+        locations: [],
+        locations_count: 0,
+        evidence: [],
+        changed: true,
+        changed_fields: ["value", "value"],
+        previous_values: { value: 3 },
+        current_values: { value: 5 },
+      }],
+    },
+  }, "curr", "prev"), /Invalid comparison/);
 });

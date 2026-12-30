@@ -1027,3 +1027,63 @@ def test_persisting_stable_id_surfaces_changed_observation_value(
     assert paged["items"][0]["changed"] is True
     assert paged["items"][0]["previous_values"] == {"value": 3}
     assert paged["items"][0]["current_values"] == {"value": 5}
+
+    # AD-4557 selection finding with equal value=4 but changed source and largest_files.
+    def _sel_finding(source: str, largest: list[list[object]]) -> dict[str, object]:
+        return {
+            "id": "VIO-sel",
+            "rule": "TOTAL-SIZE",
+            "source": source,
+            "target": None,
+            "status": "FAIL",
+            "cause": "selection exceeds its line limit",
+            "value": 4,
+            "max": 2,
+            "largest_files": largest,
+            "locations": [],
+            "evidence": [],
+        }
+
+    sel_a = _snapshot(
+        tmp_path / "sel-a.sqlite",
+        native_schema,
+        ["VIO-sel"],
+        revision=rev,
+        findings=[_sel_finding("src/app/bill.py", [["src/app/bill.py", 3], ["src/app/pay.py", 1]])],
+    )
+    sel_b = _snapshot(
+        tmp_path / "sel-b.sqlite",
+        native_schema,
+        ["VIO-sel"],
+        revision=rev,
+        findings=[_sel_finding("src/app/pay.py", [["src/app/pay.py", 3], ["src/app/bill.py", 1]])],
+    )
+    sel_cmp = compare_verification(sel_b, sel_a)
+    assert sel_cmp["persisting_changed_count"] == 1
+    sel_row = sel_cmp["persisting"]["examples"][0]
+    assert sel_row["changed"] is True
+    assert sel_row["changed_fields"] == ["largest_files", "source"]
+    assert sel_row["previous_values"]["source"] == "src/app/bill.py"
+    assert sel_row["current_values"]["source"] == "src/app/pay.py"
+    assert compare_verification(sel_a, sel_a)["persisting_changed_count"] == 0
+
+    # A 6th persisting row with changed=True is promoted into the 5 summary examples.
+    ids_6 = [f"VIO-{i}" for i in range(6)]
+    p_old = _snapshot(
+        tmp_path / "p6-old.sqlite",
+        native_schema,
+        ids_6,
+        revision=rev,
+        findings=[_limit_finding(3) | {"id": fid} for fid in ids_6],
+    )
+    p_new = _snapshot(
+        tmp_path / "p6-new.sqlite",
+        native_schema,
+        ids_6,
+        revision=rev,
+        findings=[_limit_finding(5 if fid == "VIO-5" else 3) | {"id": fid} for fid in ids_6],
+    )
+    p6 = compare_verification(p_new, p_old)
+    assert p6["persisting"]["count"] == 6 and p6["persisting_changed_count"] == 1
+    assert p6["persisting"]["examples"][0]["id"] == "VIO-5"
+    assert p6["persisting"]["examples"][0]["changed"] is True

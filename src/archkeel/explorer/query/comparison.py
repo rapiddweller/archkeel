@@ -24,12 +24,7 @@ from .projections import ProjectionCache
 _EXAMPLES = 5
 _PAGE_DEFAULT = 50
 _PAGE_MAX = 200
-_OBSERVED_FIELDS = tuple(
-    (
-        "value max metric unit limit_scope cause observed_binding "
-        "contract_declaration members path locations evidence"
-    ).split()
-)
+_NON_OBSERVATION_FIELDS = frozenset(("id", "rule", "status", "guidance", "rationale"))
 _VERDICTS = frame_variants("Conformity")
 _STATES = frame_variants("CollectionState")
 _CAUTION = (
@@ -255,7 +250,7 @@ def _persisting_example(old_row: Row, new_row: Row) -> tuple[Row, bool]:
     example = _finding_example(new_row)
     changed_fields = [
         field
-        for field in _OBSERVED_FIELDS
+        for field in sorted((old_row.keys() | new_row.keys()) - _NON_OBSERVATION_FIELDS)
         if json.dumps(old_row.get(field), sort_keys=True, separators=(",", ":"))
         != json.dumps(new_row.get(field), sort_keys=True, separators=(",", ":"))
     ]

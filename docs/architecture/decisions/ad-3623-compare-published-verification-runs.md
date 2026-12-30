@@ -56,11 +56,11 @@ incomplete list or ambiguous finding ID prevents comparison.
 Keep up to five examples per group and five coverage rows per run. Mark
 omissions. Single-finding examples and paginated items (`newly_reported`,
 `no_longer_reported`, `persisting`) include `location`, full `locations`,
-`locations_count` and `evidence` IDs. For `persisting` IDs, compare the
-published observation fields (`value`, `max`, `metric`, `unit`, `limit_scope`,
-`cause`, `observed_binding`, `contract_declaration`, `members`, `path`,
-`locations`, `evidence`); report `persisting_changed_count` on the summary,
-set `changed` on each `persisting` item, include `changed_fields`,
+`locations_count` and `evidence` IDs. For `persisting` IDs, compare every
+published finding field except identity and help prose (`id`, `rule`, `status`,
+`guidance`, `rationale`) so changes such as `value`, `source` or
+`largest_files` remain visible; report `persisting_changed_count` on the
+summary, set `changed` on each `persisting` item, include `changed_fields`,
 `previous_values` and `current_values` when changed, and prioritize changed
 rows within the five summary examples. Keep whole examples within the 16 KiB
 answer limit. Callers may pass optional `group`, `cursor` and `limit` (scoped
