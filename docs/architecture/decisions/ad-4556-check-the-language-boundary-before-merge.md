@@ -19,6 +19,14 @@ Model and Facts. The contract refuses use of language types where it grants no a
 The PR check catches visible decisions that do not need a type grant, such as a file suffix test.
 The contract remains the authority. The PR check neither replaces it nor clears existing findings.
 
+Keep Q1–Q4, provider probes, exact-head replay and PR metadata in CI. Use ArchKeel
+contracts for semantic decisions backed by provider facts. Do not add a second
+lexer or grammar to the diff check. Before retiring a marker, replay both sides:
+a shared branch on a file suffix must still be detected, including after a comment,
+and a neutral JSON byte count must remain legal. Compare paths, locations and
+verdicts on the same inputs. Missing coverage remains open for independent review.
+See the [PR handoff](../../../.github/AGENTS.md#pr-handoff).
+
 `tests/test_language_boundary.py` checks missing evidence, new language decisions, moved lines and API failures.
 
 ## Collector review

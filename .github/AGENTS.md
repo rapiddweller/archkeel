@@ -9,6 +9,39 @@ Macroscope, verify a completed review of the current head. A skipped, neutral,
 cancelled or stale result provides no clearance. Inspect changes to the check
 definition against the base policy. Never let a PR weaken its own review.
 
+## PR handoff
+
+1. Claim work for this PR and SHA. Read decisions and outstanding evidence first.
+   Record the exact base and head. A local patch needs a publishing agent with the
+   actual checkout. For an assigned internal work branch, run the applicable
+   [verification](../CONTRIBUTING.md#before-you-push), push reviewed changes by
+   fast-forward and open or update one draft PR. Preserve other contributors' work.
+   Never push to main, force-push, bypass hooks or create a trigger-only commit.
+2. A separate reviewer checks the final remote diff and replays counterexamples.
+   Attach the source location, command, observed result and base/head selection
+   comparison where applicable. Separate local results from CI. Resolve a thread
+   only after verifying its fix on that SHA. Follow CONTRIBUTING before Ready.
+3. Compare inherited findings on identical inputs. Track unrelated baseline debt
+   once with an owner and reproducer. Block regressions, affected claims, missing
+   proof and in-scope debt. Do not waive absolute self-check, CI or release gates.
+4. After PR CI finishes, read each latest check for that SHA again. If a review
+   waited on CI, publish the missing evidence and request a supported recheck
+   once per new evidence set. Never infer approval from elapsed time or CI alone.
+   Route missing access, quota or unavailable rechecks to the responsible operator.
+5. Apply the base [approval policy](../.macroscope/approvability.md) and any stricter
+   head policy. Check old and new paths, including moves and deletions. A change to
+   enforcement or a neverApprove path goes to the owner for exact-head review and
+   manual integration. It cannot approve itself. A human decision cannot override
+   a required check. If GitHub requires an ineligible check, report the ruleset
+   conflict. Do not retry the same input or bypass protection.
+6. Only the board orchestrator can merge an ordinary internal PR into main after
+   all gates pass. Recheck current base, head, required checks, independent review,
+   threads, policy and board veto immediately before merging with expected head SHA.
+   A changed head invalidates approval. Verify the resulting merge SHA and main CI.
+   An unknown result never authorizes a merge.
+
+## PR budget
+
 PR CI has a 15-minute end-to-end budget. Measure from the triggering PR event
 through completion of all required checks on that head, including queueing,
 preparation, builds and the final gate. Report an incomplete run as unverified.

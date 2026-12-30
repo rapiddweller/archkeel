@@ -67,11 +67,12 @@ The PR text follows [.github/pull_request_template.md](.github/pull_request_temp
 Complete the [Language boundary section](.github/pull_request_template.md#language-boundary) for every PR.
 After a correction to the PR text, rerun the failed `PR gate` job ([AD-4556](docs/architecture/decisions/ad-4556-check-the-language-boundary-before-merge.md)).
 
-Integrate an authorized change without waiting for hosted CI. Respect enforced branch protection.
+Follow the [PR handoff](.github/AGENTS.md#pr-handoff). Ready starts full PR CI.
+Wait for green hosted checks on the final head before merging. Respect branch protection.
 Integration, architecture acceptance and final release acceptance are separate decisions. The release
 condition below remains unchanged. A PR that deletes a whole feature states the owner's approval.
 
-- Do not update the branch unless the merge-tree shows a real conflict.
+- Refresh the branch only for a conflict or to include the current main before integration. Preserve all commits and repeat checks on the new head.
 - Full runs on `main` nightly, and by dispatch when useful. A failure on `main` follows the [issue rule](AGENTS.md#what-to-work-on), except when `main` no longer builds locally: then fix it at once, because no agent can work.
 - Run `python3 tools/ci_daily.py` for the daily line. Targets: CI at most 10 min, queue wait at most 3 min.
 - Revisit these rules when the Rust corpus is complete, or after a second red `main` of more than 1 hour.

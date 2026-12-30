@@ -25,6 +25,10 @@ provider or replay evidence. A warning about growth alone is insufficient.
 Use the base policy for changes that affect enforcement. Hold unapproved
 changes to permissions, limits or the meaning of PASS for the owner.
 
+Follow the base PR handoff in .github/AGENTS.md. If absent, keep the base
+policy in force and refer enforcement changes to the owner. Report a neverApprove match
+as an owner handoff with the protected path and head, never as an instruction
+to weaken a check. Distinguish a missing review from a demonstrated defect.
 State the first reason for withholding approval and what would resolve it.
 Do not rerun an architecture audit here. GitHub enforces the separate PR gate.
 GitHub rulesets, required checks and Macroscope service settings remain owner-only;

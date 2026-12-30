@@ -53,4 +53,12 @@ Choose the smallest relevant control pair. A published type does not publish its
 
 Return one finding per root cause. Give BLOCKER or WARNING, template question or Q-ID, head path and line, caller, expected owner, observed behavior, concrete trigger and smallest correction. For ownership violations show the decision and receiving layer. For runtime claims separate reproduced results from inference. Cite existing checks and replay evidence. Never claim to run tests you did not run.
 
-Report success only for a completed review with no blocker. Briefly identify the checked path and counterexample. If required CI checks for this head are still queued or running when this review runs, report a pending/neutral status and name the running check instead of reporting `INCOMPLETE` as a defect. After CI finishes, if a mandatory check failed, was skipped, or evidence is still missing, report failure with INCOMPLETE and name the missing input. Optional unknowns are questions. Keep questions separate from proven defects. A missing mandatory replay or an unverified claim used to grant PASS blocks clearance. Never label an unreviewed path safe.
+Report success only after completing the architecture review with no blocker.
+Identify the checked path and counterexample. GitHub independently gates PR CI.
+Do not wait for unrelated CI jobs to decide a completed architecture review.
+If a required architecture input is still being produced, identify its run and
+the missing evidence as pending/neutral without clearance. On recheck read the latest matching artifacts.
+After completion, missing mandatory replay, selection comparison or other
+required evidence means failure (INCOMPLETE). Never substitute source inspection for execution.
+Separate pre-existing debt from a regression with a base/head comparison. Preserve
+absolute gates. Never label an unreviewed path safe or infer PASS from missing proof.
