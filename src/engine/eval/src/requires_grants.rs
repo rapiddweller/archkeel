@@ -219,14 +219,22 @@ fn observed_usage(
                 continue;
             }
         };
+        let owned = |id: &str, comp: &Component| {
+            requires_uses::audit::entity_owner(model, symbols, id)
+                .is_some_and(|c| c.id() == comp.id())
+        };
         let used = symbols.edges().iter().any(|edge| {
-            let Some(tid) = edge.target.as_deref() else {
+            if !owned(&edge.source, source) {
                 return false;
-            };
-            requires_uses::audit::entity_owner(model, symbols, &edge.source)
-                .is_some_and(|c| c.id() == source.id())
-                && requires_uses::audit::entity_owner(model, symbols, tid)
-                    .is_some_and(|c| c.id() == target.id())
+            }
+            match edge.target.as_deref() {
+                Some(tid) => owned(tid, target),
+                None => {
+                    edge.exhaustive
+                        && !edge.candidates.is_empty()
+                        && edge.candidates.iter().all(|tid| owned(tid, target))
+                }
+            }
         });
         if used {
             return Usage::Observed;
