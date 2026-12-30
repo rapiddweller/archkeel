@@ -1,22 +1,39 @@
 import { CopyMcp } from "./CopyMcp.js";
 import { useContext, useMemo, useState } from "react";
-import type { AtlasComponent, AtlasData, AtlasModule } from "../api/studio-api.js";
+import type { AtlasData, AtlasModule } from "../api/studio-api.js";
 import { groupRoutes, records, type Route, useAtlas } from "../atlas/Atlas.js";
 import type { VerificationFinding } from "../model/verification-model.js";
 import type { Workspace } from "../workspace/contracts.js";
 import { ViolationContext } from "../workspace/violation-context.js";
 import { componentKeyOf } from "../workspace/workspace.js";
+import {
+  canInspectComponentStep,
+  describeMatrixCell,
+  hasDirectedPathStep,
+  importCount,
+  pairKey,
+  pathsForPair,
+  type MatrixAxis as Axis,
+} from "./dependency-matrix-model.js";
 import "./dependency-matrix.css";
 
-function importCount(count: number) {
-  return `${count} import${count === 1 ? "" : "s"}`;
-}
-
-export function FindingPath({ finding }: { finding: VerificationFinding }) {
+export function FindingPath({
+  finding,
+  onStep,
+  canStep,
+}: {
+  finding: VerificationFinding;
+  onStep?: (from: string, to: string) => void;
+  canStep?: (from: string, to: string) => boolean;
+}) {
   if (!finding.path?.length) return null;
   return <ol className="finding-path" aria-label="Published dependency path">
     {finding.path.map((step, index) => <li key={index}>
-      <strong>{step.from} → {step.to}</strong>
+      {onStep && (!canStep || canStep(step.from, step.to))
+        ? <button type="button" onClick={() => onStep(step.from, step.to)}>
+            <strong>{step.from} → {step.to}</strong>
+          </button>
+        : <strong>{step.from} → {step.to}</strong>}
       {step.possible && " · possible dependency"}
       {step.imports !== undefined && ` · ${importCount(step.imports)}`}
       {step.locations?.map((site, i) => <code key={i}> · {site.path}:{site.line}</code>)}
@@ -52,7 +69,6 @@ function SnapshotMatrix({ snapshot, ...props }: MatrixProps & { snapshot: string
 }
 
 const pageSize = 24;
-type Axis = Pick<AtlasComponent, "id" | "label" | "part" | "declared_interfaces">;
 
 function useAxis(components: readonly Axis[], axis: string) {
   const [offset, setOffset] = useState(0);
@@ -80,7 +96,7 @@ function Matrix({ workspace, onPair, onInterfaces, inspectModule, data }: Matrix
     return observed ? item.label : componentKeyOf({ id: item.id, name: item.label, kind: "component" });
   }
   const violations = useContext(ViolationContext);
-  type Preview = { row: string; column: string; label: string };
+  type Preview = { row: string; column: string; consumer: string | null; provider: string | null; label: string };
   const [focused, setFocused] = useState<Preview>();
   const [hovered, setHovered] = useState<Preview>();
   const hint = hovered ?? focused ?? pair;
@@ -91,13 +107,13 @@ function Matrix({ workspace, onPair, onInterfaces, inspectModule, data }: Matrix
   const current = bound && summary?.kind === "current";
   // Keep the scale fixed when a filter or page hides the largest cross-component import.
   const { routes, grants, access, order, peak } = useMemo(() => {
-    const access = new Map(data.access_without_import_count.map(a => [`${a.source}\0${a.target}`, a]));
-    const grants = new Set(data.grants?.map(([from, to]) => `${from}\0${to}`));
+    const access = new Map(data.access_without_import_count.map(a => [pairKey(a.source, a.target), a]));
+    const grants = new Set(data.grants?.map(([from, to]) => pairKey(from, to)));
     let peak = 0;
     const routes = new Map<string, Route>();
     const volume = new Map<string, number>();
     for (const route of groupRoutes(data)) {
-      routes.set(`${route.source}\0${route.target}`, route);
+      routes.set(pairKey(route.source, route.target), route);
       if (route.source !== route.target) {
         peak = Math.max(peak, route.count);
         for (const id of [route.source, route.target]) volume.set(id, (volume.get(id) ?? 0) + route.count);
@@ -114,41 +130,46 @@ function Matrix({ workspace, onPair, onInterfaces, inspectModule, data }: Matrix
   const consumers = useAxis(order, "Consumers");
   const providers = useAxis(order, "Providers");
   const declared = new Set(workspace.design.providers.map(provider => provider.item.id));
+  const componentKeys = useMemo(() => {
+    const keys = new Set<string>();
+    if (!observed) for (const item of data.components) {
+      const key = componentKeyOf({ id: item.id, name: item.label, kind: "component" });
+      if (key) keys.add(key);
+    }
+    return keys;
+  }, [data.components, observed]);
   const paths = bound ? rows.findings.filter(row => row.path?.length) : [];
 
   function cell(from: Axis, to: Axis) {
-    const key = `${from.id}\0${to.id}`;
+    const key = pairKey(from.id, to.id);
     const route = routes.get(key);
     const finding = current && violations.has(key);
     const grant = grants.has(key);
     const sites = route && "covered" in route ? route : access.get(key);
-    if (!route && !finding && !grant && !sites) return <td key={to.id} aria-label="No import count published" />;
     const consumer = componentId(from);
     const provider = componentId(to);
-    const internal = from.id === to.id;
-    const uncertain = verified && !!sites?.undecided;
-    const interfaces = to.declared_interfaces;
-    const label = [
-      `${consumer} → ${provider}`, route ? (observed ? records : importCount)(route.count) : "Import count unavailable",
-      internal && "internal", grant && "declared grant", finding && "reported violation",
-      verified && sites && `Access sites · ${sites.covered} covered · ${sites.undecided} undecided`,
-      interfaces && `Provider interfaces declared: ${interfaces.lower_bound ? "≥" : ""}${interfaces.count}`,
-    ].filter(Boolean).join(" · ");
-    const preview = { row: from.id, column: to.id, label };
-    const intensity = !internal && route ? `${100 * route.count / peak}%` : undefined;
+    const inPublishedPath = !observed && current && hasDirectedPathStep(paths, consumer, provider);
+    const info = describeMatrixCell({
+      from, to, consumer, provider, route, grant, finding, sites, verified, peak, inPublishedPath,
+      formatCount: observed ? records : importCount,
+    });
+    if (!info) return <td key={to.id} aria-label="No import count published" />;
+    const preview = { row: from.id, column: to.id, consumer, provider, label: info.label };
     return <td key={to.id}>
-      <button type="button" className="matrix-cell" data-internal={internal} aria-label={label} title={label}
-        style={intensity ? { backgroundColor: `color-mix(in srgb, var(--matrix-high) ${intensity}, var(--matrix-low))` } : undefined}
+      <button type="button" className="matrix-cell" data-internal={info.internal}
+        data-in-path={info.inPublishedPath || undefined} aria-label={info.label} title={info.label}
+        style={info.intensity ? { backgroundColor: `color-mix(in srgb, var(--matrix-high) ${info.intensity}, var(--matrix-low))` } : undefined}
         onFocus={() => setFocused(preview)} onBlur={() => setFocused(undefined)}
         onPointerEnter={() => setHovered(preview)} onPointerLeave={() => setHovered(undefined)}
         disabled={!consumer || !provider} onClick={() => observed ? setPair(preview) : consumer && provider && onPair(consumer, provider)}>
         {route?.count ?? "—"}
         {grant && <span className="matrix-flag grant">G</span>}
         {finding && <span className="matrix-flag">!</span>}
-        {uncertain && <span className="matrix-flag pending">?</span>}
+        {info.uncertain && <span className="matrix-flag pending">?</span>}
       </button>
     </td>;
   }
+  const matchingPaths = !observed && current && hint ? pathsForPair(paths, hint.consumer, hint.provider) : [];
 
   return <section className="dependency-matrix" aria-label="Dependency matrix">
     <div className="matrix-tools">
@@ -170,7 +191,11 @@ function Matrix({ workspace, onPair, onInterfaces, inspectModule, data }: Matrix
       {!observed && data.hidden_test_paths > 0 && <b>Component import totals include test paths.</b>}
       {data.capped_evidence && <b>Evidence capped</b>}
     </div>
-    <div className="matrix-detail">{hint?.label ?? (observed ? "Select a cell to inspect module pairs. One statement can produce many import records." : "Select a pair to inspect grants, access sites and evidence. A grant alone does not prove use.")}</div>
+    <div className="matrix-detail">{hint
+      ? `${hint.label}${matchingPaths.length ? ` · ${matchingPaths.length} published path${matchingPaths.length === 1 ? "" : "s"}` : ""}`
+      : (observed
+        ? "Select a cell to inspect module pairs. One statement can produce many import records."
+        : "Select a pair to inspect grants, access sites and evidence. A grant alone does not prove use. No call or import observed does not prove disuse.")}</div>
     {pair && <ModulePairs key={`${pair.row}\0${pair.column}`} data={data} {...pair} inspect={inspectModule} />}
     {consumers.items.length && providers.items.length ? <div className="matrix-grid">
       <table aria-label="Imports from row consumer to column provider">
@@ -196,7 +221,11 @@ function Matrix({ workspace, onPair, onInterfaces, inspectModule, data }: Matrix
     </div>
     {paths.length > 0 && <details>
       <summary>Published paths in loaded findings · {summary?.kind} snapshot</summary>
-      {paths.map((row, i) => <section key={row.id ?? i}><b>{row.rule}</b> · {row.cause}<FindingPath finding={row} /></section>)}
+      {paths.map((row, i) => <section key={row.id ?? i}>
+        {row.id ? <><code>{row.id}</code> · </> : null}<b>{row.rule}</b> · {row.cause}
+        <FindingPath finding={row} onStep={observed ? undefined : onPair}
+          canStep={observed ? undefined : (from, to) => canInspectComponentStep(componentKeys, from, to)} />
+      </section>)}
     </details>}
   </section>;
 }
