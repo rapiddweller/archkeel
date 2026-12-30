@@ -31,10 +31,15 @@ Otherwise report `ambiguous_matches` with the uncertainty reason
 (`contract_revision_changed`, `coverage_changed`, `coverage_unknown`,
 `engine_changed`, `engine_unknown`, `missing_location`, `missing_evidence`,
 `missing_enclosing_symbol`, `ambiguous_multiplicity`) and exact counts
-(`old_count`, `new_count`, `extra_old`, `extra_new`). An unpaired finding whose rule became `UNKNOWN`
-(or was `UNKNOWN` in the previous run) moves into `ambiguous_matches` with
-`rule_unknown` (or `rule_was_unknown`), keeping both rule statuses and the
-published `unknown_kind` (`unknown[*].why`) instead of appearing as a fix.
+(`old_count`, `new_count`, `extra_old`, `extra_new`). An unpaired finding whose rule became `UNKNOWN` (or was `UNKNOWN` in the
+previous run) moves into `ambiguous_matches` with `rule_unknown` (or
+`rule_was_unknown`), keeping both rule statuses and the published
+`unknown_kind` (`unknown[*].why`) instead of appearing as a fix. Likewise, an
+unpaired finding whose rule gained or changed `rule_hold` rows moves into
+`ambiguous_matches` with `rule_hold_changed` (keeping both hold counts and
+exposing `rule_holds_changed`), and each `moved` entry reports
+`location_changed` so pure ID churn at an identical location stays distinct
+from a line shift.
 
 A missing ID does not prove a fix. A change to a rule, an evidence site or
 coverage can change the set of IDs. The comparison does not verify the live

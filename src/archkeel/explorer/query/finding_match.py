@@ -6,11 +6,24 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from ..records.locations import Row
 
 MATCH_GROUPS = ("newly_reported", "no_longer_reported", "persisting", "moved", "ambiguous_matches")
+
+
+@dataclass(frozen=True, slots=True)
+class _RuleContext:
+    """Per-rule verdict, unknown kind, and hold evidence across both snapshots."""
+
+    before_states: Mapping[str, str]
+    after_states: Mapping[str, str]
+    before_kinds: Mapping[str, str]
+    after_kinds: Mapping[str, str]
+    before_holds: Mapping[str, tuple[object, ...]]
+    after_holds: Mapping[str, tuple[object, ...]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -188,6 +201,7 @@ def _moved_entry(
         "current_locations": new_locs,
         "previous_locations_count": len(old_locs),
         "current_locations_count": len(new_locs),
+        "location_changed": old_locs != new_locs,
         "previous_enclosing_symbols": list(old_sym) if old_sym is not None else [],
         "current_enclosing_symbols": list(new_sym) if new_sym is not None else [],
     }
@@ -204,6 +218,8 @@ def _ambiguous_entry(
     previous_rule_status: str | None = None,
     current_rule_status: str | None = None,
     unknown_kind: str | None = None,
+    previous_rule_hold_count: int | None = None,
+    current_rule_hold_count: int | None = None,
 ) -> Row:
     sample = new_findings[new_ids[0]] if new_ids else old_findings[old_ids[0]]
     entry: Row = {
@@ -228,41 +244,82 @@ def _ambiguous_entry(
         entry["current_rule_status"] = current_rule_status
     if unknown_kind is not None:
         entry["unknown_kind"] = unknown_kind
+    if previous_rule_hold_count is not None or current_rule_hold_count is not None:
+        entry["previous_rule_hold_count"] = previous_rule_hold_count
+        entry["current_rule_hold_count"] = current_rule_hold_count
     return entry
 
 
-def _pair_or_flag(
-    old_id: str,
-    new_id: str,
+def _flag_unpaired(
+    unmatched: set[str],
     old_findings: dict[str, Row],
     new_findings: dict[str, Row],
     base_reasons: list[str],
-    moved: list[Row],
     ambiguous: list[Row],
-    old_sym: tuple[str, ...] | None,
-    new_sym: tuple[str, ...] | None,
-    unmatched_old: set[str],
-    unmatched_new: set[str],
+    ctx: _RuleContext,
+    *,
+    is_old: bool,
 ) -> None:
-    old_row, new_row = old_findings[old_id], new_findings[new_id]
-    if old_sym is not None and new_sym is not None and old_sym != new_sym:
-        # Proven distinct enclosing symbols never form a moved pair, even beside None rows.
-        unmatched_old.add(old_id)
-        unmatched_new.add(new_id)
-        return
-    reasons = list(base_reasons)
-    if _all_locations(old_row) is None or _all_locations(new_row) is None:
-        reasons.append("missing_location")
-    if not _evidence_ids(old_row) or not _evidence_ids(new_row):
-        reasons.append("missing_evidence")
-    if old_sym is None or new_sym is None:
-        reasons.append("missing_enclosing_symbol")
-    if reasons:
-        ambiguous.append(
-            _ambiguous_entry(reasons[0], reasons, [old_id], [new_id], old_findings, new_findings)
-        )
-    else:
-        moved.append(_moved_entry(old_id, old_row, new_id, new_row, old_sym, new_sym))
+    findings = old_findings if is_old else new_findings
+    target_states, target_kinds, target_holds = (
+        (ctx.after_states, ctx.after_kinds, ctx.after_holds)
+        if is_old
+        else (ctx.before_states, ctx.before_kinds, ctx.before_holds)
+    )
+    reason_unk = "rule_unknown" if is_old else "rule_was_unknown"
+    for fid in sorted(unmatched):
+        rule = findings[fid].get("rule")
+        if not isinstance(rule, str):
+            continue
+        oids, nids = ([fid], []) if is_old else ([], [fid])
+        if target_states.get(rule) == "UNKNOWN" or rule in target_kinds:
+            unmatched.remove(fid)
+            prev_st = (
+                ctx.before_states.get(rule)
+                if is_old
+                else (ctx.before_states.get(rule) or "UNKNOWN")
+            )
+            curr_st = (
+                (ctx.after_states.get(rule) or "UNKNOWN") if is_old else ctx.after_states.get(rule)
+            )
+            ambiguous.append(
+                _ambiguous_entry(
+                    reason_unk,
+                    [*base_reasons, reason_unk],
+                    oids,
+                    nids,
+                    old_findings,
+                    new_findings,
+                    previous_rule_status=prev_st,
+                    current_rule_status=curr_st,
+                    unknown_kind=target_kinds.get(rule),
+                )
+            )
+        elif target_holds.get(rule) and ctx.before_holds.get(rule) != ctx.after_holds.get(rule):
+            unmatched.remove(fid)
+            ambiguous.append(
+                _ambiguous_entry(
+                    "rule_hold_changed",
+                    [*base_reasons, "rule_hold_changed"],
+                    oids,
+                    nids,
+                    old_findings,
+                    new_findings,
+                    previous_rule_hold_count=len(ctx.before_holds.get(rule, ())),
+                    current_rule_hold_count=len(ctx.after_holds.get(rule, ())),
+                )
+            )
+
+
+def _group_by_symbol(
+    ids: list[str], syms: Mapping[str, tuple[str, ...] | None]
+) -> dict[tuple[str, ...], list[str]]:
+    groups: dict[tuple[str, ...], list[str]] = defaultdict(list)
+    for fid in ids:
+        sym = syms[fid]
+        assert sym is not None
+        groups[sym].append(fid)
+    return groups
 
 
 def classify_unmatched(
@@ -275,12 +332,14 @@ def classify_unmatched(
     coverage_changed: bool | None,
     engine_changed: bool | None = None,
     engine_one_sided_unknown: bool = False,
-    before_rule_statuses: dict[str, str] | None = None,
-    after_rule_statuses: dict[str, str] | None = None,
-    before_unknown_kinds: dict[str, str] | None = None,
-    after_unknown_kinds: dict[str, str] | None = None,
-    old_enclosing: dict[str, tuple[str, ...] | None] | None = None,
-    new_enclosing: dict[str, tuple[str, ...] | None] | None = None,
+    before_rule_statuses: Mapping[str, str] | None = None,
+    after_rule_statuses: Mapping[str, str] | None = None,
+    before_unknown_kinds: Mapping[str, str] | None = None,
+    after_unknown_kinds: Mapping[str, str] | None = None,
+    before_rule_holds: Mapping[str, tuple[object, ...]] | None = None,
+    after_rule_holds: Mapping[str, tuple[object, ...]] | None = None,
+    old_enclosing: Mapping[str, tuple[str, ...] | None] | None = None,
+    new_enclosing: Mapping[str, tuple[str, ...] | None] | None = None,
 ) -> MatchResult:
     """Match unmatched old and new finding IDs while preserving multiplicity and uncertainty."""
     base_reasons = _uncertainty_reasons(
@@ -295,6 +354,33 @@ def classify_unmatched(
     new_groups: dict[tuple[object, ...], list[str]] = defaultdict(list)
     unmatched_old: set[str] = set()
     unmatched_new: set[str] = set()
+    moved: list[Row] = []
+    ambiguous: list[Row] = []
+
+    def _pair(old_id: str, new_id: str) -> None:
+        old_row, new_row = old_findings[old_id], new_findings[new_id]
+        old_sym, new_sym = old_syms.get(old_id), new_syms.get(new_id)
+        if old_sym is not None and new_sym is not None and old_sym != new_sym:
+            # Proven distinct enclosing symbols never form a moved pair, even beside None rows.
+            unmatched_old.add(old_id)
+            unmatched_new.add(new_id)
+            return
+        reasons = list(base_reasons)
+        if _all_locations(old_row) is None or _all_locations(new_row) is None:
+            reasons.append("missing_location")
+        if not _evidence_ids(old_row) or not _evidence_ids(new_row):
+            reasons.append("missing_evidence")
+        if old_sym is None or new_sym is None:
+            reasons.append("missing_enclosing_symbol")
+        if reasons:
+            ambiguous.append(
+                _ambiguous_entry(
+                    reasons[0], reasons, [old_id], [new_id], old_findings, new_findings
+                )
+            )
+        else:
+            moved.append(_moved_entry(old_id, old_row, new_id, new_row, old_sym, new_sym))
+
     for fid in sorted(old_only):
         key = _match_key(old_findings[fid])
         if key is None:
@@ -308,8 +394,6 @@ def classify_unmatched(
         else:
             new_groups[key].append(fid)
 
-    moved: list[Row] = []
-    ambiguous: list[Row] = []
     for key in sorted(old_groups.keys() | new_groups.keys(), key=repr):
         o_ids = old_groups.get(key, [])
         n_ids = new_groups.get(key, [])
@@ -323,16 +407,10 @@ def classify_unmatched(
         if all(old_syms.get(i) is not None for i in o_ids) and all(
             new_syms.get(i) is not None for i in n_ids
         ):
-            o_by_sym: dict[tuple[str, ...], list[str]] = defaultdict(list)
-            n_by_sym: dict[tuple[str, ...], list[str]] = defaultdict(list)
-            for oid in o_ids:
-                sym = old_syms[oid]
-                assert sym is not None
-                o_by_sym[sym].append(oid)
-            for nid in n_ids:
-                sym = new_syms[nid]
-                assert sym is not None
-                n_by_sym[sym].append(nid)
+            o_by_sym, n_by_sym = (
+                _group_by_symbol(o_ids, old_syms),
+                _group_by_symbol(n_ids, new_syms),
+            )
             subgroups = [
                 (o_by_sym.get(sym, []), n_by_sym.get(sym, []))
                 for sym in sorted(o_by_sym.keys() | n_by_sym.keys())
@@ -347,19 +425,7 @@ def classify_unmatched(
                 unmatched_old.update(sub_o)
                 continue
             if len(sub_o) == 1 and len(sub_n) == 1:
-                _pair_or_flag(
-                    sub_o[0],
-                    sub_n[0],
-                    old_findings,
-                    new_findings,
-                    base_reasons,
-                    moved,
-                    ambiguous,
-                    old_syms.get(sub_o[0]),
-                    new_syms.get(sub_n[0]),
-                    unmatched_old,
-                    unmatched_new,
-                )
+                _pair(sub_o[0], sub_n[0])
                 continue
             # Anchor unique identical full-location pairs first (e.g. unchanged site + duplicate).
             old_by_loc: dict[tuple[tuple[object, ...], ...], list[str]] = defaultdict(list)
@@ -375,19 +441,7 @@ def classify_unmatched(
             for anc in sorted(old_by_loc.keys() & new_by_loc.keys(), key=repr):
                 oh, nh = old_by_loc[anc], new_by_loc[anc]
                 if len(oh) == 1 and len(nh) == 1:
-                    _pair_or_flag(
-                        oh[0],
-                        nh[0],
-                        old_findings,
-                        new_findings,
-                        base_reasons,
-                        moved,
-                        ambiguous,
-                        old_syms.get(oh[0]),
-                        new_syms.get(nh[0]),
-                        unmatched_old,
-                        unmatched_new,
-                    )
+                    _pair(oh[0], nh[0])
                     paired_old.add(oh[0])
                     paired_new.add(nh[0])
             rem_o = [oid for oid in sub_o if oid not in paired_old]
@@ -397,65 +451,27 @@ def classify_unmatched(
             elif not rem_n:
                 unmatched_old.update(rem_o)
             elif len(rem_o) == 1 and len(rem_n) == 1:
-                _pair_or_flag(
-                    rem_o[0],
-                    rem_n[0],
-                    old_findings,
-                    new_findings,
-                    base_reasons,
-                    moved,
-                    ambiguous,
-                    old_syms.get(rem_o[0]),
-                    new_syms.get(rem_n[0]),
-                    unmatched_old,
-                    unmatched_new,
-                )
+                _pair(rem_o[0], rem_n[0])
             else:
                 reasons = [*base_reasons, "ambiguous_multiplicity"]
                 ambiguous.append(
                     _ambiguous_entry(reasons[0], reasons, rem_o, rem_n, old_findings, new_findings)
                 )
 
-    before_states = before_rule_statuses or {}
-    after_states = after_rule_statuses or {}
-    before_kinds = before_unknown_kinds or {}
-    after_kinds = after_unknown_kinds or {}
-    for oid in sorted(unmatched_old):
-        rule = old_findings[oid].get("rule")
-        if isinstance(rule, str) and (after_states.get(rule) == "UNKNOWN" or rule in after_kinds):
-            unmatched_old.remove(oid)
-            reasons = [*base_reasons, "rule_unknown"]
-            ambiguous.append(
-                _ambiguous_entry(
-                    "rule_unknown",
-                    reasons,
-                    [oid],
-                    [],
-                    old_findings,
-                    new_findings,
-                    previous_rule_status=before_states.get(rule),
-                    current_rule_status=after_states.get(rule) or "UNKNOWN",
-                    unknown_kind=after_kinds.get(rule),
-                )
-            )
-    for nid in sorted(unmatched_new):
-        rule = new_findings[nid].get("rule")
-        if isinstance(rule, str) and (before_states.get(rule) == "UNKNOWN" or rule in before_kinds):
-            unmatched_new.remove(nid)
-            reasons = [*base_reasons, "rule_was_unknown"]
-            ambiguous.append(
-                _ambiguous_entry(
-                    "rule_was_unknown",
-                    reasons,
-                    [],
-                    [nid],
-                    old_findings,
-                    new_findings,
-                    previous_rule_status=before_states.get(rule) or "UNKNOWN",
-                    current_rule_status=after_states.get(rule),
-                    unknown_kind=before_kinds.get(rule),
-                )
-            )
+    ctx = _RuleContext(
+        before_states=before_rule_statuses or {},
+        after_states=after_rule_statuses or {},
+        before_kinds=before_unknown_kinds or {},
+        after_kinds=after_unknown_kinds or {},
+        before_holds=before_rule_holds or {},
+        after_holds=after_rule_holds or {},
+    )
+    _flag_unpaired(
+        unmatched_old, old_findings, new_findings, base_reasons, ambiguous, ctx, is_old=True
+    )
+    _flag_unpaired(
+        unmatched_new, old_findings, new_findings, base_reasons, ambiguous, ctx, is_old=False
+    )
 
     def _ids(row: Row, field: str) -> tuple[str, ...]:
         raw = row[field]

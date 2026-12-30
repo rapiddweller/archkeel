@@ -849,3 +849,48 @@ def test_enclosing_symbol_continuity_blocks_cross_function_move(
     assert mixed["unmatched_new_count"] == 1
     assert mixed["ambiguous_matches"]["count"] == 1
     assert mixed["ambiguous_matches"]["examples"][0]["reason"] == "missing_enclosing_symbol"
+
+
+def test_rule_hold_change_blocks_unpaired_loss_from_looking_fixed(
+    tmp_path: Path, native_schema: str
+) -> None:
+    rev = {"contract_revision": "rev-same"}
+    credit_old = _rich_finding("c-old", 5, binding="Order.credit")
+    refund_old = _rich_finding("r-old", 5, binding="Order.refund")
+    credit_new = _rich_finding("c-new", 5, binding="Order.credit")
+    old = _snapshot(
+        tmp_path / "rh-old.sqlite",
+        native_schema,
+        ["c-old", "r-old"],
+        revision=rev,
+        findings=[credit_old, refund_old],
+    )
+    new = _snapshot(
+        tmp_path / "rh-new.sqlite",
+        native_schema,
+        ["c-new"],
+        revision=rev,
+        findings=[credit_new],
+    )
+    with sqlite3.connect(new) as db:
+        db.execute(
+            "INSERT INTO rule_hold(rule,seq,cause,detail,gap_ids_json,gap_ids_total) "
+            "VALUES ('COMPLETE-REQUIRES',0,'other','untyped receiver','[]',0)"
+        )
+    res = compare_verification(new, old)
+    assert res["rule_holds_changed"] is True
+    assert res["unmatched_old_count"] == 0
+    assert res["moved"]["count"] == 1
+    assert res["moved"]["examples"][0]["location_changed"] is False
+    assert res["ambiguous_matches"]["count"] == 1
+    amb = res["ambiguous_matches"]["examples"][0]
+    assert amb["reason"] == "rule_hold_changed"
+    assert amb["previous_rule_hold_count"] == 0 and amb["current_rule_hold_count"] == 1
+    assert amb["old_ids"] == ["r-old"] and amb["new_ids"] == []
+
+    # Reverse direction (1 hold -> 0 holds) also flags rule_hold_changed on unmatched_new.
+    rev_res = compare_verification(old, new)
+    assert rev_res["unmatched_new_count"] == 0
+    assert rev_res["ambiguous_matches"]["examples"][0]["reason"] == "rule_hold_changed"
+    assert rev_res["ambiguous_matches"]["examples"][0]["old_ids"] == []
+    assert rev_res["ambiguous_matches"]["examples"][0]["new_ids"] == ["r-old"]

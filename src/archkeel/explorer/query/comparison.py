@@ -107,6 +107,7 @@ class _Published:
     eval_build: str | None
     rule_statuses: dict[str, str]
     unknown_kinds: dict[str, str]
+    rule_holds: dict[str, tuple[tuple[str, str | None, str, int], ...]]
     enclosing_symbols: dict[str, tuple[str, ...] | None]
 
 
@@ -154,6 +155,14 @@ def _published(path: Path, cache: ProjectionCache) -> _Published | str:
         rule_statuses = {
             str(rid): str(st) for rid, st in db.execute("SELECT id, status FROM rule_verdict")
         }
+        holds_raw: dict[str, list[tuple[str, str | None, str, int]]] = {}
+        for h_rule, h_cause, h_detail, h_gaps_json, h_gaps_total in db.execute(
+            "SELECT rule, cause, detail, gap_ids_json, gap_ids_total FROM rule_hold"
+        ):
+            holds_raw.setdefault(str(h_rule), []).append(
+                (str(h_cause), h_detail, str(h_gaps_json), int(h_gaps_total))
+            )
+        rule_holds = {r: tuple(sorted(items, key=repr)) for r, items in holds_raw.items()}
         raw_findings = result.get("findings") if result else None
         finding_rows = {
             row["id"]: row
@@ -213,6 +222,7 @@ def _published(path: Path, cache: ProjectionCache) -> _Published | str:
         eval_build,
         rule_statuses,
         _unknown_kinds(result.get("unknown")),
+        rule_holds,
         enclosing,
     )
 
@@ -338,6 +348,7 @@ def compare_verification(
     before_rev = before.contract_revision
     after_rev = after.contract_revision
     rev_changed = before_rev != after_rev
+    rule_holds_changed = before.rule_holds != after.rule_holds
     old_only, new_only = old.keys() - new.keys(), new.keys() - old.keys()
     matched = classify_unmatched(
         old_only,
@@ -352,6 +363,8 @@ def compare_verification(
         after_rule_statuses=after.rule_statuses,
         before_unknown_kinds=before.unknown_kinds,
         after_unknown_kinds=after.unknown_kinds,
+        before_rule_holds=before.rule_holds,
+        after_rule_holds=after.rule_holds,
         old_enclosing=before.enclosing_symbols,
         new_enclosing=after.enclosing_symbols,
     )
@@ -381,6 +394,7 @@ def compare_verification(
         "current": after.summary,
         "coverage_changed": changed,
         "gaps_changed": gaps_changed,
+        "rule_holds_changed": rule_holds_changed,
         "engine_changed": engine_changed,
         "contract_revision_changed": rev_changed,
         "unmatched_new_count": len(matched.unmatched_new_ids),
