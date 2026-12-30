@@ -206,11 +206,52 @@ class DefinitionQuery:
     code_layer: bool = True
 
 
+def caller_reason(source_key: object) -> str:
+    """Classify why a call row has no callable caller ID."""
+    if isinstance(source_key, str) and source_key.startswith(("module:", "module@")):
+        return "module_level"
+    return "missing_caller_id"
+
+
+_EXPRESSION_CAP = 300
+
+
+def open_site(edge: Row, reason: str) -> Row:
+    """Describe one unfollowed call site without treating it as a resolved caller."""
+    entry: Row = {
+        "relation": edge["id"],
+        "reason": reason,
+        "source_key": edge.get("source_key"),
+        "locations": locations(edge, "evidence"),
+    }
+    if reason == "missing_definition_evidence" and edge.get("target") is not None:
+        entry["target"] = edge["target"]
+    if isinstance(expr := edge.get("expression"), str):
+        entry["expression"] = expr if len(expr) <= _EXPRESSION_CAP else expr[:_EXPRESSION_CAP] + "…"
+    return entry
+
+
+def is_absence_proven(
+    gaps: set[str], starts: list[str], coverage: Row, *, tests_only: bool
+) -> bool:
+    """Return True only when queried starts finished with complete, gap-free coverage."""
+    return (
+        not gaps
+        and bool(starts)
+        and coverage.get("call_coverage_partial") is False
+        and not coverage.get("collection_gaps_total")
+        and coverage.get("call_coverage_limitations_total") == 0
+        and (not tests_only or coverage.get("test_coverage") == "complete")
+    )
+
+
 class _Call(TypedDict):
     id: str
     expression: str
     kind: Literal["call"]
     caller: str | None
+    caller_name: str | None
+    caller_reason: str | None
     callee: str | None
     resolution: RelationResolution | None
     reason: str | None
@@ -256,7 +297,8 @@ def read_calls(db: sqlite3.Connection, query: CallQuery, *, code_layer: bool = T
     rows = db.execute(
         f"WITH sites AS ({sites}) "
         "SELECT r.id, json_extract(r.body,'$.expression') AS expression, r.kind, "
-        "r.source AS caller, r.target AS callee, r.resolution, "
+        "r.source AS caller, r.source_name AS caller_name, r.source_key, "
+        "r.target AS callee, r.resolution, "
         "json_extract(r.body,'$.reason') AS reason, "
         "r.ref_id AS reference, r.path, r.line, r.end_line, r.col, r.part FROM sites r "
         "WHERE r.kind='call' AND instr(lower(expression),lower(:text))>0 "
@@ -270,6 +312,8 @@ def read_calls(db: sqlite3.Connection, query: CallQuery, *, code_layer: bool = T
                 expression=expression,
                 kind=kind,
                 caller=caller,
+                caller_name=caller_name if caller is not None else None,
+                caller_reason=None if caller is not None else caller_reason(source_key),
                 callee=callee if code_layer else None,
                 resolution=RelationResolution(resolution)
                 if code_layer and resolution is not None
@@ -287,6 +331,8 @@ def read_calls(db: sqlite3.Connection, query: CallQuery, *, code_layer: bool = T
                 expression,
                 kind,
                 caller,
+                caller_name,
+                source_key,
                 callee,
                 resolution,
                 reason,

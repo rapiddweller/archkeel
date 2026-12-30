@@ -27,6 +27,7 @@ CANDIDATE = "source_candidate"
 _PATH_BUDGET = "path_budget"
 _CONNECTOR = "connector"
 _MAX_PATHS = 1000
+_MAX_OPEN_SITES = 5
 
 
 @dataclass(frozen=True)
@@ -189,7 +190,7 @@ def _steps(db: sqlite3.Connection, symbol: str, inbound: bool) -> Iterator[Row]:
     column = "target" if inbound else "source_key"
     statement = (
         f"WITH {call_evidence.ALL_RELATIONS_CTE} "
-        "SELECT id, source, target, kind, part, resolution, fact_id, "
+        "SELECT id, source, source_key, target, kind, part, resolution, fact_id, "
         "source_name, target_name, body "
         f"FROM all_rel WHERE {column}=? AND kind='call' ORDER BY id"
     )
@@ -198,6 +199,7 @@ def _steps(db: sqlite3.Connection, symbol: str, inbound: bool) -> Iterator[Row]:
     for (
         rel_id,
         source,
+        source_key,
         target,
         kind,
         part,
@@ -211,6 +213,7 @@ def _steps(db: sqlite3.Connection, symbol: str, inbound: bool) -> Iterator[Row]:
         body.update(
             id=str(rel_id),
             source=source,
+            source_key=source_key,
             kind=str(kind),
             source_name=source_name,
             target_name=target_name,
@@ -287,7 +290,7 @@ def inventory(db: sqlite3.Connection, gaps: set[str]) -> Row:
         raise ValueError("the snapshot has no observed source")
     tests, unlinked, candidates, static_calls, call_partial, limitations = cov_row
     without_calls = _parts_without_calls(db)
-    call_partial = call_partial or bool(without_calls)
+    call_partial = call_partial is None or bool(call_partial) or bool(without_calls)
     # Base can omit calls that the Code scan requested. Only Code knows their coverage.
     part_count, missing_calls = db.execute(
         "WITH inventory AS (SELECT coalesce(part,'') AS scope, count(*) AS files, "
@@ -313,6 +316,7 @@ def inventory(db: sqlite3.Connection, gaps: set[str]) -> Row:
         "unlinked_calls": int(unlinked or 0),
         "source_candidates": int(candidates or 0),
         "statically_resolved_calls": static_calls,
+        "call_coverage_partial": bool(call_partial),
         "parts": part_count,
         "test_coverage": "partial" if tests else "unknown",
     }
@@ -344,6 +348,10 @@ def paths(
     if inbound:
         starts = _test_candidates(db, starts, tests_only)
     items: list[Row] = []
+    missing_callers: list[Row] = []
+    missing_caller_total = 0
+    missing_evidence: list[Row] = []
+    missing_evidence_total = 0
     remaining = _MAX_EDGES
     for start in starts:
         # A deployment-only change affects this edge, not every user of its handler.
@@ -374,6 +382,10 @@ def paths(
                         continue
                     if edge["source"] is None:
                         gaps.add("missing_caller")
+                        missing_caller_total += 1
+                        if len(missing_callers) < _MAX_OPEN_SITES:
+                            why = call_evidence.caller_reason(edge.get("source_key"))
+                            missing_callers.append(call_evidence.open_site(edge, why))
                         continue
                     key = edge.get("source" if inbound else "target")
                     if not isinstance(key, str) or edge.get("resolution") not in (
@@ -397,6 +409,18 @@ def paths(
                     )
                     if not sites or node is None or edge.get("origin_evidence_incomplete"):
                         gaps.add("missing_path_evidence")
+                        missing_evidence_total += 1
+                        if len(missing_evidence) < _MAX_OPEN_SITES:
+                            why = (
+                                "origin_evidence_incomplete"
+                                if edge.get("origin_evidence_incomplete")
+                                else (
+                                    "missing_site_evidence"
+                                    if not sites
+                                    else "missing_definition_evidence"
+                                )
+                            )
+                            missing_evidence.append(call_evidence.open_site(edge, why))
                         continue
                     step: Row = {
                         "relation": edge["id"],
@@ -447,4 +471,24 @@ def paths(
                 break
         if _PATH_BUDGET in gaps:
             break
-    return {"items": items, "coverage": coverage, "gaps": sorted(gaps)}
+    answer: Row = {
+        "items": items,
+        "coverage": coverage,
+        "gaps": sorted(gaps),
+        "absence_proven": call_evidence.is_absence_proven(
+            gaps, starts, coverage, tests_only=tests_only
+        ),
+    }
+    if missing_caller_total:
+        answer |= {
+            "missing_caller_sites": missing_callers,
+            "missing_caller_sites_total": missing_caller_total,
+            "missing_caller_sites_truncated": len(missing_callers) < missing_caller_total,
+        }
+    if missing_evidence_total:
+        answer |= {
+            "missing_evidence_sites": missing_evidence,
+            "missing_evidence_sites_total": missing_evidence_total,
+            "missing_evidence_sites_truncated": len(missing_evidence) < missing_evidence_total,
+        }
+    return answer

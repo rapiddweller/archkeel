@@ -208,10 +208,19 @@ def test_call_target_survives_without_a_caller(graph: sqlite3.Connection) -> Non
     graph.execute("UPDATE relation SET source='module:lib' WHERE fact_id='0'")
     hit, other = read_calls(graph, CallQuery("helper", "lib.ts"))["items"]
     assert hit["line"] == 1 and hit["caller"] is None
+    assert hit["caller_name"] is None and hit["caller_reason"] == "module_level"
     assert hit["callee"] == 'definition@["demo","helper"]'
     assert hit["resolution"] is RelationResolution.SOURCE_CANDIDATE
     assert other["line"] == 3 and other["caller"] == 'definition@["demo","parse_integer"]'
+    assert other["caller_reason"] is None
     assert read_calls(graph, CallQuery("helper", "other.ts")) == {"items": [], "truncated": False}
+    graph.execute("UPDATE relation SET source='' WHERE fact_id='0'")
+    empty = read_calls(graph, CallQuery("helper", "lib.ts"))["items"][0]
+    assert empty["caller"] is None and empty["caller_reason"] == "missing_caller_id"
+    graph.execute("UPDATE relation SET source='module@lib' WHERE fact_id='0'")
+    at_mod = read_calls(graph, CallQuery("helper", "lib.ts"), code_layer=False)["items"][0]
+    assert at_mod["caller"] is None and at_mod["caller_reason"] == "module_level"
+    assert at_mod["caller_name"] is None
 
 
 def test_unknown_test_status_stays_unknown(graph: sqlite3.Connection) -> None:
