@@ -405,7 +405,7 @@ fn callable<'d>(entity: &mut Entity, data: &'d CallableData) -> Detail<'d> {
     entity.annotation = nullable(&data.annotation);
     entity.receiver = receiver(entity.kind, data);
     entity.member_binding_static = data.source_member_binding_static;
-    if data.signature_complete != Some(false) {
+    if data.signature_complete == Some(true) {
         entity.signature = Some(Signature {
             parameters: data.parameters.iter().map(param).collect(),
             returns: data.returns.clone(),

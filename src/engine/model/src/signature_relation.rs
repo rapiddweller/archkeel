@@ -44,7 +44,7 @@ pub enum SignatureRelation<'a> {
     },
     /// Several defined entities have the qualified name: the Model does not choose one.
     Ambiguous(Vec<&'a Entity>),
-    /// The one entity has no recorded signature (`signature_complete` is false).
+    /// The one entity has no recorded signature (`signature_complete` is false or absent).
     ObservedIncomplete(&'a Entity),
     /// The one entity and its recorded signature.
     Matched(&'a Entity),
@@ -247,11 +247,10 @@ fn find_module<'a>(graph: &'a Graph, name: &str) -> Option<&'a Module> {
 /// True when `module` has complete declaration coverage: usable symbol facts, no file read failure,
 /// no coverage gap, no unread macro expansion, and no wildcard re-export/import hiding names.
 fn module_declarations_complete(evidence: &Graph, symbols: &Symbols, module: &str) -> bool {
-    if evidence
-        .written_doors()
-        .is_some_and(|doors| !doors.complete())
-    {
-        return false;
+    match evidence.written_doors() {
+        Some(doors) if !doors.complete() => return false,
+        None if evidence.observed().analysis().written_sites_required => return false,
+        _ => {}
     }
     if !evidence.observed().analysis().symbol_facts || !evidence.observed().inventory_complete() {
         return false;
@@ -267,14 +266,6 @@ fn module_declarations_complete(evidence: &Graph, symbols: &Symbols, module: &st
         .iter()
         .any(|(source, _)| source == module);
     if has_macro_body || symbols.has_unread_names(module) {
-        return false;
-    }
-    let has_unnamed_pub = evidence
-        .published()
-        .unwrap_or(&[])
-        .iter()
-        .any(|item| !item.named && item.module == module);
-    if has_unnamed_pub {
         return false;
     }
     let has_wildcard = evidence

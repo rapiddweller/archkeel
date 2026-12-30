@@ -134,6 +134,10 @@ fn missing_definition_coverage_distinguishes_clean_scanned_module_from_gapped_or
         let mut reply = golden().expect("fixture reply");
         reply.facts.profile = Profile::Rust;
         reply.facts.adapter.name = Profile::Rust.as_str().to_owned();
+        reply.facts.written_sites = Some(archkeel_facts::door::WrittenSites {
+            complete: true,
+            ..archkeel_facts::door::WrittenSites::default()
+        });
         if with_gap {
             let mod_name = reply.facts.files[0].module.as_str().to_owned();
             reply.facts.coverage.full_scope = false;
@@ -257,6 +261,10 @@ fn non_callable_declaration_matches_without_signature() {
     let mut reply = golden().expect("fixture reply");
     reply.facts.profile = Profile::Rust;
     reply.facts.adapter.name = Profile::Rust.as_str().to_owned();
+    reply.facts.written_sites = Some(archkeel_facts::door::WrittenSites {
+        complete: true,
+        ..archkeel_facts::door::WrittenSites::default()
+    });
     let mod_name = reply.facts.files[0].module.as_str().to_owned();
     let ingested = archkeel_admission::ingest_typed(reply).expect("ingests");
     let settings = Settings::new(
@@ -516,4 +524,199 @@ fn duplicate_symbol_ids_cannot_create_two_copies_on_model_eval_path() {
     };
     assert!(no_table("shop.src.domain.order_x2e_ts:Order"));
     assert!(no_table("shop.src.data.alias:AliasOrder"));
+}
+
+fn callable_record(
+    id: &str,
+    file: &archkeel_facts::envelope::FileFact,
+    name: &str,
+    basis: &str,
+    signature_complete: Option<bool>,
+) -> archkeel_facts::Record<archkeel_facts::SymbolFact> {
+    use archkeel_facts::data::{CallableData, Declared};
+    use archkeel_facts::ids::{FactId, ModuleName, PackageName};
+    use archkeel_facts::nested::VisibilityDetail;
+    use archkeel_facts::vocab::{Area, EvidenceClass};
+    use archkeel_facts::{Record, SymbolFact};
+
+    let qualified_name = format!("{}.{name}", file.module.as_str());
+    let header = Declared {
+        module: ModuleName::new(file.module.as_str()),
+        package: PackageName::new("shop"),
+        name: name.to_owned(),
+        qualified_name: qualified_name.clone(),
+        parent: None,
+        lexical_parent_id: None,
+        unique: true,
+        visibility: VisibilityDetail {
+            basis: basis.to_owned(),
+            kind: "public".to_owned(),
+            spelling: "pub".to_owned(),
+        },
+    };
+    let mut callable = CallableData::declared(header, None);
+    callable.signature_complete = signature_complete;
+    Record {
+        id: FactId::new(id),
+        evidence_class: EvidenceClass::Fact,
+        area: Area::RepositoryTopology,
+        title: name.to_owned(),
+        subjects: vec![qualified_name],
+        evidence_ids: vec![file.evidence_id.clone()],
+        fact_ids: Vec::new(),
+        data: SymbolFact::Function(callable),
+    }
+}
+
+#[test]
+fn missing_signature_complete_flag_yields_observed_incomplete() {
+    use crate::edges::tests::golden;
+    use crate::{Graph, Need, Needs, Producer, Settings, TrojanHorses};
+    use archkeel_facts::envelope::Profile;
+    use archkeel_facts::Section;
+
+    let mut reply = golden().expect("fixture reply");
+    reply.facts.profile = Profile::Python;
+    reply.facts.adapter.name = Profile::Python.as_str().to_owned();
+    let file = reply.facts.files[0].clone();
+    let rec = callable_record("SYM-sig-none", &file, "probe_fn", "declared", None);
+    if let Some(Section::Symbols(rows)) = reply
+        .facts
+        .sections
+        .iter_mut()
+        .find(|s| matches!(s, Section::Symbols(_)))
+    {
+        rows.push(rec);
+    } else {
+        reply.facts.sections.push(Section::Symbols(vec![rec]));
+    }
+    let ingested = archkeel_admission::ingest_typed(reply).expect("ingests");
+    let settings = Settings::new(
+        "shop".to_owned(),
+        Some(Profile::Python.analysis_capabilities()),
+        vec![],
+    )
+    .with_roots(vec!["src".to_owned()])
+    .with_producer(Producer::Trusted);
+    let graph = Graph::derive_for(
+        &ingested,
+        settings,
+        &Needs::from_reasons([Need::SignatureConformity]),
+        TrojanHorses::default(),
+    )
+    .expect("graph");
+    let binding = format!("{}:probe_fn", file.module.as_str());
+    let list = [declared(Some(&binding))];
+    let rows = super::relate_in_graph(&list, &graph);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert!(
+        matches!(rows[0].relation, SignatureRelation::ObservedIncomplete(e) if e.signature.is_none()),
+        "{:?}",
+        rows[0].relation
+    );
+}
+
+#[test]
+fn missing_rust_written_sites_keeps_declaration_coverage_incomplete() {
+    use crate::edges::tests::golden;
+    use crate::{Graph, Need, Needs, Producer, Settings, TrojanHorses};
+    use archkeel_facts::envelope::Profile;
+
+    let mut reply = golden().expect("fixture reply");
+    reply.facts.profile = Profile::Rust;
+    reply.facts.adapter.name = Profile::Rust.as_str().to_owned();
+    reply.facts.written_sites = None;
+    let mod_name = reply.facts.files[0].module.as_str().to_owned();
+    let ingested = archkeel_admission::ingest_typed(reply).expect("ingests");
+    let settings = Settings::new(
+        "shop".to_owned(),
+        Some(Profile::Rust.analysis_capabilities()),
+        vec![],
+    )
+    .with_roots(vec!["src".to_owned()])
+    .with_producer(Producer::Trusted);
+    let graph = Graph::derive_for(
+        &ingested,
+        settings,
+        &Needs::from_reasons([Need::SignatureConformity]),
+        TrojanHorses::default(),
+    )
+    .expect("graph");
+    assert!(graph.written_doors().is_none());
+    let rel = super::declaration_in_graph(Some(&format!("{mod_name}:does_not_exist")), &graph);
+    assert!(
+        matches!(
+            rel,
+            SignatureRelation::NoObserved {
+                complete_coverage: false,
+                ..
+            }
+        ),
+        "{rel:?}"
+    );
+}
+
+#[test]
+fn unread_symbol_name_blocks_coverage_without_published_inventory() {
+    use crate::edges::tests::golden;
+    use crate::{Graph, Need, Needs, Producer, Settings, TrojanHorses};
+    use archkeel_facts::envelope::Profile;
+    use archkeel_facts::nested::VisibilityDetail;
+    use archkeel_facts::Section;
+
+    let mut reply = golden().expect("fixture reply");
+    reply.facts.profile = Profile::Rust;
+    reply.facts.adapter.name = Profile::Rust.as_str().to_owned();
+    reply.facts.written_sites = Some(archkeel_facts::door::WrittenSites {
+        complete: true,
+        ..archkeel_facts::door::WrittenSites::default()
+    });
+    let file = reply.facts.files[0].clone();
+    let rec = callable_record(
+        "SYM-unread",
+        &file,
+        "unread_fn",
+        VisibilityDetail::UNREAD_NAME,
+        Some(false),
+    );
+    if let Some(Section::Symbols(rows)) = reply
+        .facts
+        .sections
+        .iter_mut()
+        .find(|s| matches!(s, Section::Symbols(_)))
+    {
+        rows.push(rec);
+    } else {
+        reply.facts.sections.push(Section::Symbols(vec![rec]));
+    }
+    let ingested = archkeel_admission::ingest_typed(reply).expect("ingests");
+    let settings = Settings::new(
+        "shop".to_owned(),
+        Some(Profile::Rust.analysis_capabilities()),
+        vec![],
+    )
+    .with_roots(vec!["src".to_owned()])
+    .with_producer(Producer::Trusted);
+    let graph = Graph::derive_for(
+        &ingested,
+        settings,
+        &Needs::from_reasons([Need::SignatureConformity]),
+        TrojanHorses::default(),
+    )
+    .expect("graph");
+    assert!(graph.published().is_none());
+    let rel = super::declaration_in_graph(
+        Some(&format!("{}:does_not_exist", file.module.as_str())),
+        &graph,
+    );
+    assert!(
+        matches!(
+            rel,
+            SignatureRelation::NoObserved {
+                complete_coverage: false,
+                ..
+            }
+        ),
+        "{rel:?}"
+    );
 }
