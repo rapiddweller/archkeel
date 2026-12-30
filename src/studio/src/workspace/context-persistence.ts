@@ -236,7 +236,8 @@ export function reconcileDesignState(input: {
     nextTarget = nearestValidParent(target, scope, tree, tree.root);
     notices.push(`${itemName(target)} was removed from the contract; showing ${itemName(nextTarget)}.`);
   }
-  if (!viewOwner(nextView, tree, nextTarget, selection && tree.items.get(selection.id) ? tree.items.get(selection.id)! : null)) {
+  // Validate whether the scope owner itself still supports nextView, not the selected card.
+  if (!viewOwner(nextView, tree, nextTarget, null)) {
     nextView = nextTarget.id === tree.root.id ? "system" : (tree.children.get(nextTarget.id)?.length ? "components" : "system");
     if (nextView === "system") nextTarget = tree.root;
   }

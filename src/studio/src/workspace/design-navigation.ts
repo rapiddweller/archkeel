@@ -53,6 +53,12 @@ export function viewOwner(
     case "internal":
       return [selection, current].find(item => item && hasChildren(item)) ?? null;
     case "interface":
-      return [selection ?? current].find(item => item.public?.length) ?? null;
+      return [selection, current].find(item => item && item.public?.length) ?? null;
   }
+}
+
+export function designOpenView(tree: ArchitectureTree, view: UmlView, item: StudioItem): UmlView | null {
+  if (item.id === tree.root.id) return "system";
+  if (tree.children.get(item.id)?.length) return view === "system" ? "components" : "internal";
+  return item.public?.length ? "interface" : null;
 }

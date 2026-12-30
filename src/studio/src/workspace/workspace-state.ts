@@ -1,5 +1,5 @@
 import type { ArtifactKind, DeclaredEntity, MapEdge, MapResponse, RelationKind, StudioItem } from "../model/studio-model.js";
-import type { EdgeBundle, FacetId, RelationshipContext, Workspace } from "./contracts.js";
+import type { ArchitectureTree, EdgeBundle, FacetId, RelationshipContext, Workspace } from "./contracts.js";
 import type { UmlView } from "../design-model/contracts.js";
 
 export const system: StudioItem = { id: "system", name: "System", kind: "system" };
@@ -76,9 +76,13 @@ interface ScopeState {
   reveal: Reveal | null;
   /** The item to return to after `reveal` opened a type definition. */
   back: { from: StudioItem; to: string } | null;
+  /** The Design interface view left when opening another component's diagram. */
+  interfaceOrigin: { owner: StudioItem; interfaceId: string | null } | null;
   revealError: { item: string; text: string } | null;
   /** When true, finishScope reconciles prior selection instead of clearing it (rescan refresh). */
   preserveSelection?: boolean;
+  /** When true, readyScopeState preserves interfaceId across a return-to-interface load without rescan semantics. */
+  restoreInterfaceId?: boolean;
 }
 
 interface Reveal {
@@ -92,7 +96,7 @@ export function initialScope(view: ScopeState["view"] = "system"): ScopeState {
     request: 0, target: system, scope: [system], response: null,
     view, requestedView: view,
     status: "loading", error: null, selection: null, interfaceId: null, edge: null, bundle: null, relationshipContext: null, entity: null,
-    after: null, lookup: 0, reveal: null, back: null, revealError: null,
+    after: null, lookup: 0, reveal: null, back: null, interfaceOrigin: null, revealError: null,
   };
 }
 
@@ -102,10 +106,28 @@ export function beginScope(
 ): ScopeState {
   // A pending reveal belongs to the context that this request leaves. Its reply must not select an item while the
   // scope loads, nor after the scope change failed.
+  const interfaceOrigin =
+    state.status === "ready" && state.view === "interface" &&
+    (requestedView === "components" || requestedView === "internal") && target.id !== state.target.id
+      ? { owner: state.target, interfaceId: state.interfaceId }
+      : requestedView === "system" || requestedView === "interface" ? null : state.interfaceOrigin;
   return {
     ...state, request: state.request + 1, target, requestedView, status: "loading", error: null, after,
     ...(scopeOverride ? { scope: scopeOverride, view: requestedView } : {}),
-    lookup: state.lookup + 1, reveal: null, revealError: null, preserveSelection,
+    lookup: state.lookup + 1, reveal: null, interfaceOrigin, revealError: null, preserveSelection,
+    restoreInterfaceId: false,
+  };
+}
+
+export function returnToInterfaceScope(state: ScopeState, tree: ArchitectureTree): ScopeState {
+  const origin = state.interfaceOrigin;
+  if (!origin) return state;
+  const owner = origin.owner.id === tree.root.id ? tree.root : tree.items.get(origin.owner.id);
+  if (!owner || !owner.public?.length) return { ...state, interfaceOrigin: null };
+  return {
+    ...beginScope(state, owner, "interface"),
+    selection: null, interfaceId: origin.interfaceId, edge: null, bundle: null,
+    relationshipContext: null, entity: null, interfaceOrigin: null, restoreInterfaceId: true,
   };
 }
 
@@ -200,7 +222,7 @@ export function readyScopeState(
     view: previous.requestedView,
     status: "ready",
     selection: keep ? previous.selection : changed ? null : previous.after,
-    interfaceId: keep ? previous.interfaceId : null,
+    interfaceId: keep || previous.restoreInterfaceId ? previous.interfaceId : null,
     edge: keep ? previous.edge : null,
     bundle: keep ? previous.bundle : null,
     relationshipContext: keepRelationship ? previous.relationshipContext : null,
@@ -211,5 +233,6 @@ export function readyScopeState(
     back: null,
     revealError: null,
     preserveSelection: false,
+    restoreInterfaceId: false,
   };
 }
