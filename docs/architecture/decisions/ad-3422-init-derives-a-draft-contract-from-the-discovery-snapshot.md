@@ -69,8 +69,8 @@ the manifests name no components. The two planners can give different components
   Rust, Java or Kotlin modules. Without that scan, the Core reads each module as a project of its own.
 
 **Limits.** The manifest planner reads packaging metadata that the scan does not publish, and `--area` needs it. One planner for
-all three entries needs these facts in the snapshot. A draft finds test code by path, not by a fact of the
-Core. A draft does not name dependencies. Step 2 still needs `archkeel init --from-snapshot`. A Java or Kotlin file outside
+all three entries needs these facts in the snapshot. Since #3277, the measured draft reads the file scope (`is_test`) that
+the collector publishes; it refuses a snapshot without file scope. A draft does not name dependencies. Step 2 still needs `archkeel init --from-snapshot`. A Java or Kotlin file outside
 the folder of its package gives no scan entry, so a build of several modules then has no verdict, with the reason.
 
 **Counter-examples.** `tests/test_contract_draft.py`: a plan without confirmation, a wrong snapshot id, an existing contract, a
