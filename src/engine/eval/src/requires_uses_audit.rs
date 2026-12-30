@@ -226,7 +226,6 @@ pub(crate) fn entity_module_of<'a>(symbols: &'a Symbols, entity_id: &str) -> Opt
         .into_iter()
         .find(|id| id.starts_with("module:"))
         .and_then(|id| symbols.get(&id).map(|e| e.name.as_str()))
-        .or_else(|| symbols.get(entity_id)?.name.split('.').next())
 }
 
 fn match_member_grant(

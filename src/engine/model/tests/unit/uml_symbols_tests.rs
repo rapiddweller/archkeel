@@ -270,3 +270,86 @@ fn join_refuses_duplicate_entity_id_across_parts() {
         Some("shop.part1.Order.total")
     );
 }
+
+#[test]
+fn join_excludes_non_resolvable_refscope_from_cross_part_rebind() {
+    use crate::symbols::Edge;
+    use archkeel_contract::{RelationshipKind, ResolutionKind};
+
+    let mut part_one = Symbols::default();
+    let mut module = Entity::named(
+        "module:app.consumer".to_owned(),
+        EntityKind::Module,
+        "app.consumer",
+        Vec::new(),
+    );
+    module.defined = true;
+    part_one.push(module);
+
+    let mut scope_mod = Entity::named(
+        "refscope:S1".to_owned(),
+        EntityKind::Symbol,
+        "app.consumer",
+        Vec::new(),
+    );
+    scope_mod.defined = false;
+    scope_mod.parent = Some("module:app.consumer".to_owned());
+    part_one.insert(scope_mod, false);
+
+    let mut scope_member = Entity::named(
+        "refscope:S2".to_owned(),
+        EntityKind::Symbol,
+        "app.consumer.Cls.meth",
+        Vec::new(),
+    );
+    scope_member.defined = false;
+    scope_member.parent = Some("module:app.consumer".to_owned());
+    part_one.insert(scope_member, false);
+
+    let mut part_two = Symbols::default();
+    let mut ref_mod = Entity::named(
+        "ref:app.consumer".to_owned(),
+        EntityKind::Symbol,
+        "app.consumer",
+        Vec::new(),
+    );
+    ref_mod.defined = false;
+    part_two.push(ref_mod);
+
+    let mut ref_member = Entity::named(
+        "ref:app.consumer.Cls.meth".to_owned(),
+        EntityKind::Symbol,
+        "app.consumer.Cls.meth",
+        Vec::new(),
+    );
+    ref_member.defined = false;
+    part_two.push(ref_member);
+
+    let edge = |target: &str| Edge {
+        exhaustive: false,
+        open_member: None,
+        reason: None,
+        fact_id: None,
+        kind: RelationshipKind::References,
+        source: "ref:caller".to_owned(),
+        target: Some(target.to_owned()),
+        candidates: Vec::new(),
+        resolution: ResolutionKind::Resolved,
+        evidence: Vec::new(),
+    };
+    part_two.edges.push(edge("ref:app.consumer"));
+    part_two.edges.push(edge("ref:app.consumer.Cls.meth"));
+
+    let joined = Symbols::join(vec![part_one, part_two]);
+    assert!(joined.broken.is_none(), "{:?}", joined.broken);
+    assert_eq!(
+        joined.edges[0].target.as_deref(),
+        Some("module:app.consumer")
+    );
+    assert_eq!(joined.edges[0].resolution, ResolutionKind::Resolved);
+    assert_eq!(
+        joined.edges[1].target.as_deref(),
+        Some("ref:app.consumer.Cls.meth")
+    );
+    assert_ne!(joined.edges[1].target.as_deref(), Some("refscope:S2"));
+}

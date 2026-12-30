@@ -221,6 +221,9 @@ fn source(
             let id = format!("refscope:{record}");
             let mut entity = Entity::named(id.clone(), EntityKind::Symbol, name, Vec::new());
             entity.defined = false;
+            entity.parent = module
+                .map(|m| module_id(m.as_str()))
+                .filter(|id| table.get(id).is_some());
             table.insert(entity, false);
             Some(id)
         }
