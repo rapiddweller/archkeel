@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -43,6 +44,13 @@ class _Published:
     findings: dict[str, Row]
     streams: dict[str | None, Row] | None
     contract_revision: str
+    gaps_digest: str
+
+
+def _gaps_digest(gaps: list[object]) -> str:
+    """Hash published gap rows independent of order so equal counts cannot hide changed gaps."""
+    canonical = sorted(json.dumps(gap, sort_keys=True, separators=(",", ":")) for gap in gaps)
+    return hashlib.sha256("\n".join(canonical).encode()).hexdigest()
 
 
 def _streams(coverage: object) -> dict[str | None, Row] | None:
@@ -109,7 +117,9 @@ def _published(path: Path, cache: ProjectionCache) -> _Published | str:
     coverage = result.get("coverage")
     summary["coverage"] = coverage[:_EXAMPLES] if isinstance(coverage, list) else None
     summary["coverage_truncated"] = isinstance(coverage, list) and len(coverage) > _EXAMPLES
-    return _Published(summary, findings, _streams(coverage), name)
+    gaps = result["gaps"]
+    assert isinstance(gaps, list)
+    return _Published(summary, findings, _streams(coverage), name, _gaps_digest(gaps))
 
 
 def _group(ids: set[str], findings: dict[str, Row], budget: int) -> Row:
@@ -150,8 +160,9 @@ def compare_verification(
     common = old.keys() & new.keys()
     if any(old[key].get("rule") != new[key].get("rule") for key in common):
         return runs | {"status": "not_available", "reason": "A finding ID names different rules."}
+    gaps_changed = before.gaps_digest != after.gaps_digest
     changed: bool | None = None
-    if before.summary["scope"] != after.summary["scope"]:
+    if before.summary["scope"] != after.summary["scope"] or gaps_changed:
         changed = True
     elif before.streams is not None and after.streams is not None:
         changed = before.streams != after.streams
@@ -193,6 +204,7 @@ def compare_verification(
         "previous": before.summary,
         "current": after.summary,
         "coverage_changed": changed,
+        "gaps_changed": gaps_changed,
         "contract_revision_changed": rev_changed,
         "unmatched_new_count": len(matched.unmatched_new_ids),
         "unmatched_old_count": len(matched.unmatched_old_ids),

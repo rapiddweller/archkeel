@@ -21,11 +21,13 @@ stay strict ID sets). Match only on a complete location-free semantic key
 `path` edges) while preserving multiplicity. Anchor identical-location pairs
 first. Report a proven `moved` pair (keeping both original IDs, evidence IDs
 and source locations) only when the match is 1-to-1, both source locations are
-valid, `contract_revision_changed` is false and `coverage_changed` is false.
+valid, both evidence ID lists are non-empty, `contract_revision_changed` is
+false and `coverage_changed` is false (including an order-independent digest of
+the published `gaps` rows via `gaps_changed`).
 Otherwise report `ambiguous_matches` with the uncertainty reason
 (`contract_revision_changed`, `coverage_changed`, `coverage_unknown`,
-`missing_location`, `ambiguous_multiplicity`) and exact counts (`old_count`,
-`new_count`, `extra_old`, `extra_new`).
+`missing_location`, `missing_evidence`, `ambiguous_multiplicity`) and exact
+counts (`old_count`, `new_count`, `extra_old`, `extra_new`).
 
 A missing ID does not prove a fix. A change to a rule, an evidence site or
 coverage can change the set of IDs. The comparison does not verify the live

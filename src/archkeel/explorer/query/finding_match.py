@@ -221,6 +221,8 @@ def _pair_or_flag(
     reasons = list(base_reasons)
     if _all_locations(old_row) is None or _all_locations(new_row) is None:
         reasons.append("missing_location")
+    if not _evidence_ids(old_row) or not _evidence_ids(new_row):
+        reasons.append("missing_evidence")
     if reasons:
         ambiguous.append(
             _ambiguous_entry(reasons[0], reasons, [old_id], [new_id], old_findings, new_findings)

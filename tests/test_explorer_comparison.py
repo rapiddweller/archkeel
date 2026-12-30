@@ -383,6 +383,10 @@ def test_multiplicity_anchor_vs_ambiguity_and_replacement(
         ({"coverage": [{"part": "app", "states": None}]}, "coverage_unknown"),
         ({"revision": {"contract_revision": "rev-other"}}, "contract_revision_changed"),
         ({"findings": [_rich_finding("new-1", 6, locations=[])]}, "missing_location"),
+        (
+            {"findings": [_rich_finding("new-1", 6) | {"evidence": []}]},
+            "missing_evidence",
+        ),
     ],
 )
 def test_uncertainty_prevents_claiming_a_clean_move(
@@ -572,3 +576,46 @@ def test_multilocation_and_typed_key_discrimination(tmp_path: Path, native_schem
     assert _freeze([]) != _freeze({})
     assert _freeze({"a": 1}) != _freeze([["a", 1]])
     assert _freeze({1: "a"}) != _freeze({"1": "a"})
+
+
+def test_gap_content_change_with_equal_counts_flags_coverage_changed(
+    tmp_path: Path, native_schema: str
+) -> None:
+    rev = {"contract_revision": "rev-same"}
+    old = _snapshot(
+        tmp_path / "old-g.sqlite",
+        native_schema,
+        ["o1"],
+        revision=rev,
+        gaps_count=2,
+        gaps=[{"id": "g-1", "reason": "a"}, {"id": "g-2", "reason": "b"}],
+        findings=[_rich_finding("o1", 5)],
+    )
+    reordered = _snapshot(
+        tmp_path / "reordered-g.sqlite",
+        native_schema,
+        ["n1"],
+        revision=rev,
+        gaps_count=2,
+        gaps=[{"id": "g-2", "reason": "b"}, {"id": "g-1", "reason": "a"}],
+        findings=[_rich_finding("n1", 6)],
+    )
+    changed_gap = _snapshot(
+        tmp_path / "changed-g.sqlite",
+        native_schema,
+        ["n1"],
+        revision=rev,
+        gaps_count=2,
+        gaps=[{"id": "g-1", "reason": "a"}, {"id": "g-3", "reason": "c"}],
+        findings=[_rich_finding("n1", 6)],
+    )
+    same = compare_verification(reordered, old)
+    assert same["gaps_changed"] is False
+    assert same["coverage_changed"] is False
+    assert same["moved"]["count"] == 1
+
+    diff = compare_verification(changed_gap, old)
+    assert diff["gaps_changed"] is True
+    assert diff["coverage_changed"] is True
+    assert diff["moved"]["count"] == 0
+    assert diff["ambiguous_matches"]["examples"][0]["reason"] == "coverage_changed"
