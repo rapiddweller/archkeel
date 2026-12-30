@@ -1,0 +1,385 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""Classify unmatched Core finding IDs as moved, ambiguous, or unpaired without guessing."""
+
+from __future__ import annotations
+
+import json
+from collections import defaultdict
+from dataclasses import dataclass
+
+from ..records.locations import Row
+from ..records.pages import ANSWER_BYTES, cursor_scope, parse_cursor
+
+PAGE_DEFAULT = 50
+PAGE_MAX = 200
+MATCH_GROUPS = ("newly_reported", "no_longer_reported", "persisting", "moved", "ambiguous_matches")
+
+
+@dataclass(frozen=True, slots=True)
+class MatchResult:
+    """Exact partition of unmatched old and new finding IDs by location-free evidence."""
+
+    moved: list[Row]
+    ambiguous: list[Row]
+    unmatched_old_ids: set[str]
+    unmatched_new_ids: set[str]
+
+
+def _valid_location(item: object) -> dict[str, object] | None:
+    if (
+        not isinstance(item, dict)
+        or not isinstance(item.get("path"), str)
+        or not item["path"]
+        or type(item.get("line")) is not int
+        or item["line"] < 1
+    ):
+        return None
+    return item
+
+
+def _all_locations(row: Row) -> list[dict[str, object]] | None:
+    """Return all validated source locations, or None if missing or any entry is invalid."""
+    locations = row.get("locations")
+    if not isinstance(locations, list) or not locations:
+        return None
+    validated: list[dict[str, object]] = []
+    for item in locations:
+        loc = _valid_location(item)
+        if loc is None:
+            return None
+        validated.append(loc)
+    return validated
+
+
+def first_location(row: Row) -> dict[str, object] | None:
+    """Return the first valid source location `{path, line, ...}` or None."""
+    locations = row.get("locations")
+    if not isinstance(locations, list) or not locations:
+        return None
+    return _valid_location(locations[0])
+
+
+def _location_anchor(locs: list[dict[str, object]] | None) -> tuple[tuple[object, ...], ...] | None:
+    if locs is None:
+        return None
+    return tuple(
+        (loc["path"], loc["line"], col if type(col := loc.get("column")) is int else None)
+        for loc in locs
+    )
+
+
+def _freeze(value: object) -> object:
+    if isinstance(value, dict):
+        items = [(_freeze(k), _freeze(v)) for k, v in value.items()]
+        items.sort(key=repr)
+        return ("dict", tuple(items))
+    if isinstance(value, list):
+        return ("list", tuple(_freeze(item) for item in value))
+    if isinstance(value, tuple):
+        return ("tuple", tuple(_freeze(item) for item in value))
+    if isinstance(value, (str, int, float, bool)) or value is None:
+        return (type(value).__name__, value)
+    return (type(value).__name__, repr(value))
+
+
+def _match_key(row: Row) -> tuple[object, ...] | None:
+    """Return a location-free semantic identity key, or None when identity is incomplete."""
+    rule = row.get("rule")
+    source = row.get("source")
+    cause = row.get("cause")
+    target = row.get("target")
+    if (
+        not isinstance(rule, str)
+        or not rule
+        or not isinstance(source, str)
+        or not source
+        or not isinstance(cause, str)
+        or not cause
+        or (target is not None and not isinstance(target, str))
+    ):
+        return None
+    members = row.get("members")
+    frozen_members: object = (
+        tuple(sorted(m for m in members if isinstance(m, str)))
+        if isinstance(members, list) and all(isinstance(m, str) for m in members)
+        else _freeze(members)
+    )
+    path = row.get("path")
+    path_edges: object = (
+        tuple(
+            (
+                _freeze(step.get("from")),
+                _freeze(step.get("to")),
+                _freeze(step.get("possible")),
+                _freeze(step.get("declared")),
+            )
+            if isinstance(step, dict)
+            else _freeze(step)
+            for step in path
+        )
+        if isinstance(path, list)
+        else _freeze(path)
+    )
+    return (
+        rule,
+        _freeze(row.get("source_component")),
+        _freeze(row.get("target_component")),
+        source,
+        target,
+        cause,
+        _freeze(row.get("requires_cause")),
+        _freeze(row.get("observed_binding")),
+        _freeze(row.get("contract_declaration")),
+        frozen_members,
+        _freeze(path_edges),
+    )
+
+
+def _evidence_ids(row: Row) -> list[str]:
+    raw = row.get("evidence")
+    if not isinstance(raw, list):
+        return []
+    return [item for item in raw if isinstance(item, str) and item]
+
+
+def _uncertainty_reasons(
+    *, contract_revision_changed: bool, coverage_changed: bool | None
+) -> list[str]:
+    reasons: list[str] = []
+    if contract_revision_changed:
+        reasons.append("contract_revision_changed")
+    if coverage_changed is True:
+        reasons.append("coverage_changed")
+    elif coverage_changed is None:
+        reasons.append("coverage_unknown")
+    return reasons
+
+
+def _moved_entry(old_id: str, old_row: Row, new_id: str, new_row: Row) -> Row:
+    old_locs = _all_locations(old_row) or []
+    new_locs = _all_locations(new_row) or []
+    return {
+        "previous_id": old_id,
+        "current_id": new_id,
+        "rule": new_row.get("rule"),
+        "source": new_row.get("source"),
+        "target": new_row.get("target"),
+        "cause": new_row.get("cause"),
+        "observed_binding": new_row.get("observed_binding"),
+        "contract_declaration": new_row.get("contract_declaration"),
+        "previous_evidence": _evidence_ids(old_row),
+        "current_evidence": _evidence_ids(new_row),
+        "previous_location": old_locs[0] if old_locs else None,
+        "current_location": new_locs[0] if new_locs else None,
+        "previous_locations": old_locs,
+        "current_locations": new_locs,
+        "previous_locations_count": len(old_locs),
+        "current_locations_count": len(new_locs),
+    }
+
+
+def _ambiguous_entry(
+    reason: str,
+    reasons: list[str],
+    old_ids: list[str],
+    new_ids: list[str],
+    old_findings: dict[str, Row],
+    new_findings: dict[str, Row],
+) -> Row:
+    sample = new_findings[new_ids[0]]
+    return {
+        "reason": reason,
+        "reasons": reasons,
+        "rule": sample.get("rule"),
+        "source": sample.get("source"),
+        "target": sample.get("target"),
+        "cause": sample.get("cause"),
+        "observed_binding": sample.get("observed_binding"),
+        "old_count": len(old_ids),
+        "new_count": len(new_ids),
+        "extra_old": max(0, len(old_ids) - len(new_ids)),
+        "extra_new": max(0, len(new_ids) - len(old_ids)),
+        "old_ids": old_ids,
+        "new_ids": new_ids,
+        "old_locations": [first_location(old_findings[i]) for i in old_ids],
+        "new_locations": [first_location(new_findings[i]) for i in new_ids],
+    }
+
+
+def _pair_or_flag(
+    old_id: str,
+    new_id: str,
+    old_findings: dict[str, Row],
+    new_findings: dict[str, Row],
+    base_reasons: list[str],
+    moved: list[Row],
+    ambiguous: list[Row],
+) -> None:
+    old_row, new_row = old_findings[old_id], new_findings[new_id]
+    reasons = list(base_reasons)
+    if _all_locations(old_row) is None or _all_locations(new_row) is None:
+        reasons.append("missing_location")
+    if reasons:
+        ambiguous.append(
+            _ambiguous_entry(reasons[0], reasons, [old_id], [new_id], old_findings, new_findings)
+        )
+    else:
+        moved.append(_moved_entry(old_id, old_row, new_id, new_row))
+
+
+def classify_unmatched(
+    old_only: set[str],
+    new_only: set[str],
+    old_findings: dict[str, Row],
+    new_findings: dict[str, Row],
+    *,
+    contract_revision_changed: bool,
+    coverage_changed: bool | None,
+) -> MatchResult:
+    """Match unmatched old and new finding IDs while preserving multiplicity and uncertainty."""
+    base_reasons = _uncertainty_reasons(
+        contract_revision_changed=contract_revision_changed, coverage_changed=coverage_changed
+    )
+    old_groups: dict[tuple[object, ...], list[str]] = defaultdict(list)
+    new_groups: dict[tuple[object, ...], list[str]] = defaultdict(list)
+    unmatched_old: set[str] = set()
+    unmatched_new: set[str] = set()
+    for fid in sorted(old_only):
+        key = _match_key(old_findings[fid])
+        if key is None:
+            unmatched_old.add(fid)
+        else:
+            old_groups[key].append(fid)
+    for fid in sorted(new_only):
+        key = _match_key(new_findings[fid])
+        if key is None:
+            unmatched_new.add(fid)
+        else:
+            new_groups[key].append(fid)
+
+    moved: list[Row] = []
+    ambiguous: list[Row] = []
+    for key in sorted(old_groups.keys() | new_groups.keys(), key=repr):
+        o_ids = old_groups.get(key, [])
+        n_ids = new_groups.get(key, [])
+        if not o_ids:
+            unmatched_new.update(n_ids)
+            continue
+        if not n_ids:
+            unmatched_old.update(o_ids)
+            continue
+        if len(o_ids) == 1 and len(n_ids) == 1:
+            _pair_or_flag(
+                o_ids[0], n_ids[0], old_findings, new_findings, base_reasons, moved, ambiguous
+            )
+            continue
+        # Anchor unique identical full-location pairs first (e.g. unchanged site + added duplicate).
+        old_by_loc: dict[tuple[tuple[object, ...], ...], list[str]] = defaultdict(list)
+        new_by_loc: dict[tuple[tuple[object, ...], ...], list[str]] = defaultdict(list)
+        for oid in o_ids:
+            if (anc := _location_anchor(_all_locations(old_findings[oid]))) is not None:
+                old_by_loc[anc].append(oid)
+        for nid in n_ids:
+            if (anc := _location_anchor(_all_locations(new_findings[nid]))) is not None:
+                new_by_loc[anc].append(nid)
+        paired_old: set[str] = set()
+        paired_new: set[str] = set()
+        for anc in sorted(old_by_loc.keys() & new_by_loc.keys(), key=repr):
+            oh, nh = old_by_loc[anc], new_by_loc[anc]
+            if len(oh) == 1 and len(nh) == 1:
+                _pair_or_flag(
+                    oh[0], nh[0], old_findings, new_findings, base_reasons, moved, ambiguous
+                )
+                paired_old.add(oh[0])
+                paired_new.add(nh[0])
+        rem_o = [oid for oid in o_ids if oid not in paired_old]
+        rem_n = [nid for nid in n_ids if nid not in paired_new]
+        if not rem_o:
+            unmatched_new.update(rem_n)
+        elif not rem_n:
+            unmatched_old.update(rem_o)
+        elif len(rem_o) == 1 and len(rem_n) == 1:
+            _pair_or_flag(
+                rem_o[0], rem_n[0], old_findings, new_findings, base_reasons, moved, ambiguous
+            )
+        else:
+            reasons = [*base_reasons, "ambiguous_multiplicity"]
+            ambiguous.append(
+                _ambiguous_entry(reasons[0], reasons, rem_o, rem_n, old_findings, new_findings)
+            )
+
+    def _ids(row: Row, field: str) -> tuple[str, ...]:
+        raw = row[field]
+        return tuple(str(x) for x in raw) if isinstance(raw, list) else ()
+
+    moved.sort(key=lambda r: (str(r["previous_id"]), str(r["current_id"])))
+    ambiguous.sort(key=lambda r: (_ids(r, "old_ids"), _ids(r, "new_ids")))
+    return MatchResult(moved, ambiguous, unmatched_old, unmatched_new)
+
+
+def finding_example(row: Row) -> Row:
+    """Format one finding row for compact comparison output."""
+    locations = row.get("locations")
+    first = locations[0] if isinstance(locations, list) and locations else None
+    example = {key: row.get(key) for key in ("id", "rule", "source", "target")}
+    example["location"] = first
+    return example
+
+
+def pack_examples(items: list[Row], total: int, budget: int) -> Row:
+    """Keep whole examples inside the byte budget without hiding the true count."""
+    examples: list[Row] = []
+    for example in items:
+        size = len(json.dumps(example).encode()) + 2
+        if size <= budget:
+            examples.append(example)
+            budget -= size
+    return {"count": total, "examples": examples, "truncated": len(examples) < total}
+
+
+def page_group(
+    snapshot: str,
+    previous_snapshot: str,
+    group: str,
+    rows: list[Row],
+    cursor: str,
+    limit: int | None,
+    *,
+    before_rev: str,
+    after_rev: str,
+    coverage_changed: bool | None,
+    contract_revision_changed: bool,
+    caution: str,
+) -> Row:
+    """Return one scoped, byte-bounded page for a comparison group."""
+    runs: Row = {"snapshot": snapshot, "previous_snapshot": previous_snapshot}
+    page_size = PAGE_DEFAULT if limit is None else limit
+    scope = cursor_scope(snapshot, "comparison", previous_snapshot, group, before_rev, after_rev)
+    total = len(rows)
+    offset = parse_cursor(cursor, scope, total, group)
+    base = runs | {
+        "status": "available",
+        "group": group,
+        "total": total,
+        "coverage_changed": coverage_changed,
+        "contract_revision_changed": contract_revision_changed,
+        "caution": caution,
+        "items": [],
+        "next_cursor": None,
+    }
+    remaining = ANSWER_BYTES - len(json.dumps(base).encode()) - 32
+    items: list[Row] = []
+    for item in rows[offset : offset + page_size]:
+        size = len(json.dumps(item).encode()) + 2
+        if size > remaining:
+            break
+        items.append(item)
+        remaining -= size
+    if not items and offset < total:
+        return runs | {"status": "not_available", "reason": "Row exceeds the answer limit."}
+    next_offset = offset + len(items)
+    base["items"] = items
+    base["next_cursor"] = f"{scope}:{next_offset}" if next_offset < total else None
+    return base

@@ -18,6 +18,14 @@ from ..records.locations import Row
 from ..records.pages import ANSWER_BYTES
 from ..records.rows import ArtifactKind, read_artifact
 from ..snapshot.store import open_snapshot
+from .finding_match import (
+    MATCH_GROUPS,
+    PAGE_MAX,
+    classify_unmatched,
+    finding_example,
+    pack_examples,
+    page_group,
+)
 from .projections import ProjectionCache
 
 _EXAMPLES = 5
@@ -34,6 +42,7 @@ class _Published:
     summary: Row
     findings: dict[str, Row]
     streams: dict[str | None, Row] | None
+    contract_revision: str
 
 
 def _streams(coverage: object) -> dict[str | None, Row] | None:
@@ -100,28 +109,30 @@ def _published(path: Path, cache: ProjectionCache) -> _Published | str:
     coverage = result.get("coverage")
     summary["coverage"] = coverage[:_EXAMPLES] if isinstance(coverage, list) else None
     summary["coverage_truncated"] = isinstance(coverage, list) and len(coverage) > _EXAMPLES
-    return _Published(summary, findings, _streams(coverage))
+    return _Published(summary, findings, _streams(coverage), name)
 
 
 def _group(ids: set[str], findings: dict[str, Row], budget: int) -> Row:
-    examples = []
-    for identity in nsmallest(_EXAMPLES, ids):
-        row = findings[identity]
-        locations = row.get("locations")
-        first = locations[0] if isinstance(locations, list) and locations else None
-        example = {key: row.get(key) for key in ("id", "rule", "source", "target")}
-        example["location"] = first
-        size = len(json.dumps(example).encode()) + 2
-        if size <= budget:
-            examples.append(example)
-            budget -= size
-    return {"count": len(ids), "examples": examples, "truncated": len(examples) < len(ids)}
+    items = [finding_example(findings[identity]) for identity in nsmallest(_EXAMPLES, ids)]
+    return pack_examples(items, len(ids), budget)
 
 
 def compare_verification(
-    current: Path, previous: Path | None, *, cache: ProjectionCache | None = None
+    current: Path,
+    previous: Path | None,
+    *,
+    cache: ProjectionCache | None = None,
+    group: str | None = None,
+    cursor: str = "",
+    limit: int | None = None,
 ) -> Row:
     """Read both snapshots once. Bound examples independently from the full finding counts."""
+    if group is not None and group not in MATCH_GROUPS:
+        raise ValueError(f"unknown comparison group: {group}")
+    if group is None and (cursor != "" or limit is not None):
+        raise ValueError("cursor and limit require group")
+    if limit is not None and (type(limit) is not int or not (1 <= limit <= PAGE_MAX)):
+        raise ValueError(f"limit must be an integer between 1 and {PAGE_MAX}")
     runs: Row = {
         "snapshot": current.stem,
         "previous_snapshot": previous.stem if previous is not None else None,
@@ -144,22 +155,61 @@ def compare_verification(
         changed = True
     elif before.streams is not None and after.streams is not None:
         changed = before.streams != after.streams
+    before_rev = before.contract_revision
+    after_rev = after.contract_revision
+    rev_changed = before_rev != after_rev
+    old_only, new_only = old.keys() - new.keys(), new.keys() - old.keys()
+    matched = classify_unmatched(
+        old_only,
+        new_only,
+        old,
+        new,
+        contract_revision_changed=rev_changed,
+        coverage_changed=changed,
+    )
+    if group is not None:
+        ordered = {
+            "newly_reported": [finding_example(new[i]) for i in sorted(new_only)],
+            "no_longer_reported": [finding_example(old[i]) for i in sorted(old_only)],
+            "persisting": [finding_example(new[i]) for i in sorted(common)],
+            "moved": matched.moved,
+            "ambiguous_matches": matched.ambiguous,
+        }
+        return page_group(
+            current.stem,
+            previous.stem,
+            group,
+            ordered[group],
+            cursor,
+            limit,
+            before_rev=before_rev,
+            after_rev=after_rev,
+            coverage_changed=changed,
+            contract_revision_changed=rev_changed,
+            caution=_CAUTION,
+        )
     response = runs | {
         "status": "available",
         "previous": before.summary,
         "current": after.summary,
         "coverage_changed": changed,
+        "contract_revision_changed": rev_changed,
+        "unmatched_new_count": len(matched.unmatched_new_ids),
+        "unmatched_old_count": len(matched.unmatched_old_ids),
         "caution": _CAUTION,
     }
     groups = {
-        "newly_reported": (new.keys() - old.keys(), new),
-        "no_longer_reported": (old.keys() - new.keys(), old),
+        "newly_reported": (new_only, new),
+        "no_longer_reported": (old_only, old),
         "persisting": (common, new),
     }
-    # Reserve room for all three counts before adding examples. Never cut an ID or a location.
+    extra = {"moved": matched.moved, "ambiguous_matches": matched.ambiguous}
+    # Reserve room for all five counts before adding examples. Never cut an ID or a location.
     for key, (ids, _) in groups.items():
         response[key] = {"count": len(ids), "examples": [], "truncated": False}
-    budget = (ANSWER_BYTES - len(json.dumps(response).encode())) // len(groups)
+    for key, rows in extra.items():
+        response[key] = {"count": len(rows), "examples": [], "truncated": False}
+    budget = (ANSWER_BYTES - len(json.dumps(response).encode())) // (len(groups) + len(extra))
     if budget < 0:
         return runs | {
             "status": "not_available",
@@ -167,6 +217,8 @@ def compare_verification(
         }
     for key, (ids, findings) in groups.items():
         response[key] = _group(ids, findings, budget)
+    for key, rows in extra.items():
+        response[key] = pack_examples(rows[:_EXAMPLES], len(rows), budget)
     return response
 
 

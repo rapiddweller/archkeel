@@ -256,3 +256,319 @@ def test_panel_keeps_the_older_result_separate_when_a_grant_returns(
             finally:
                 server.shutdown()
                 running.result(timeout=5)
+
+
+def _rich_finding(
+    fid: str,
+    line: int,
+    *,
+    cause: str = "disallowed member read",
+    binding: str = "order.count",
+    evidence: str | None = None,
+    path: str = "billing.py",
+    locations: list[dict[str, object]] | None = None,
+) -> dict[str, object]:
+    return {
+        "id": fid,
+        "rule": "COMPLETE-REQUIRES",
+        "source": "billing",
+        "target": "orders",
+        "source_component": "billing",
+        "target_component": "orders",
+        "cause": cause,
+        "observed_binding": binding,
+        "contract_declaration": "Order.reference",
+        "status": "FAIL",
+        "evidence": [evidence or f"EV-{fid}"],
+        "locations": (
+            locations if locations is not None else [{"path": path, "line": line, "column": 4}]
+        ),
+    }
+
+
+def test_moved_finding_retains_both_ids_evidence_and_locations(
+    tmp_path: Path, native_schema: str
+) -> None:
+    rev = {"contract_revision": "rev-same"}
+    old = _snapshot(
+        tmp_path / "before.sqlite",
+        native_schema,
+        ["old-1"],
+        revision=rev,
+        findings=[_rich_finding("old-1", 5, evidence="EV-line5")],
+    )
+    new = _snapshot(
+        tmp_path / "after.sqlite",
+        native_schema,
+        ["new-1"],
+        revision=rev,
+        findings=[_rich_finding("new-1", 6, evidence="EV-line6")],
+    )
+    delta = compare_verification(new, old)
+    assert delta["status"] == "available"
+    assert delta["contract_revision_changed"] is False
+    assert delta["coverage_changed"] is False
+    assert delta["newly_reported"]["count"] == 1
+    assert delta["no_longer_reported"]["count"] == 1
+    assert delta["unmatched_new_count"] == 0
+    assert delta["unmatched_old_count"] == 0
+    assert delta["ambiguous_matches"]["count"] == 0
+    assert delta["moved"]["count"] == 1
+    item = delta["moved"]["examples"][0]
+    assert item["previous_id"] == "old-1" and item["current_id"] == "new-1"
+    assert item["previous_evidence"] == ["EV-line5"]
+    assert item["current_evidence"] == ["EV-line6"]
+    assert item["previous_location"]["line"] == 5
+    assert item["current_location"]["line"] == 6
+
+
+def test_multiplicity_anchor_vs_ambiguity_and_replacement(
+    tmp_path: Path, native_schema: str
+) -> None:
+    rev = {"contract_revision": "rev-same"}
+    # Anchored site (line 5 -> line 5 with new ID) + added duplicate (line 10).
+    old = _snapshot(
+        tmp_path / "old-a.sqlite",
+        native_schema,
+        ["old-1"],
+        revision=rev,
+        findings=[_rich_finding("old-1", 5)],
+    )
+    new_anchored = _snapshot(
+        tmp_path / "new-a.sqlite",
+        native_schema,
+        ["new-1", "new-2"],
+        revision=rev,
+        findings=[_rich_finding("new-1", 5), _rich_finding("new-2", 10)],
+    )
+    res_a = compare_verification(new_anchored, old)
+    assert res_a["moved"]["count"] == 1
+    assert res_a["moved"]["examples"][0]["current_id"] == "new-1"
+    assert res_a["unmatched_new_count"] == 1
+    assert res_a["ambiguous_matches"]["count"] == 0
+
+    # Shifted original + added duplicate without anchor -> ambiguous multiplicity.
+    new_shifted = _snapshot(
+        tmp_path / "new-s.sqlite",
+        native_schema,
+        ["new-1", "new-2"],
+        revision=rev,
+        findings=[_rich_finding("new-1", 6), _rich_finding("new-2", 10)],
+    )
+    res_s = compare_verification(new_shifted, old)
+    assert res_s["moved"]["count"] == 0
+    assert res_s["ambiguous_matches"]["count"] == 1
+    amb = res_s["ambiguous_matches"]["examples"][0]
+    assert amb["reason"] == "ambiguous_multiplicity"
+    assert amb["old_count"] == 1 and amb["new_count"] == 2 and amb["extra_new"] == 1
+
+    # Replacement with different binding keeps totals equal but never matches as a move.
+    replaced = _snapshot(
+        tmp_path / "new-r.sqlite",
+        native_schema,
+        ["new-r"],
+        revision=rev,
+        findings=[_rich_finding("new-r", 5, binding="order.secret")],
+    )
+    res_r = compare_verification(replaced, old)
+    assert res_r["moved"]["count"] == 0
+    assert res_r["ambiguous_matches"]["count"] == 0
+    assert res_r["unmatched_old_count"] == 1 and res_r["unmatched_new_count"] == 1
+
+
+@pytest.mark.parametrize(
+    ("new_fields", "expected_reason"),
+    [
+        ({"scope": "incomplete", "gaps_count": 1, "gaps": [{"id": "g1"}]}, "coverage_changed"),
+        ({"coverage": [{"part": "app", "states": None}]}, "coverage_unknown"),
+        ({"revision": {"contract_revision": "rev-other"}}, "contract_revision_changed"),
+        ({"findings": [_rich_finding("new-1", 6, locations=[])]}, "missing_location"),
+    ],
+)
+def test_uncertainty_prevents_claiming_a_clean_move(
+    tmp_path: Path, native_schema: str, new_fields: dict[str, object], expected_reason: str
+) -> None:
+    base_rev = {"contract_revision": "rev-same"}
+    old = _snapshot(
+        tmp_path / "old-u.sqlite",
+        native_schema,
+        ["old-1"],
+        revision=base_rev,
+        findings=[_rich_finding("old-1", 5)],
+    )
+    findings = new_fields.pop("findings", [_rich_finding("new-1", 6)])
+    revision = new_fields.pop("revision", base_rev)
+    new = _snapshot(
+        tmp_path / "new-u.sqlite",
+        native_schema,
+        ["new-1"],
+        revision=revision,
+        findings=findings,
+        **new_fields,
+    )
+    delta = compare_verification(new, old)
+    assert delta["moved"]["count"] == 0
+    assert delta["ambiguous_matches"]["count"] == 1
+    assert delta["ambiguous_matches"]["examples"][0]["reason"] == expected_reason
+
+
+def test_comparison_pagination_and_stale_cursor_rejection(
+    tmp_path: Path, native_schema: str
+) -> None:
+    rev = {"contract_revision": "rev-same"}
+    old = _snapshot(tmp_path / "old-p.sqlite", native_schema, [], revision=rev, findings=[])
+    new_ids = [f"f-{i:02d}" for i in range(12)]
+    new = _snapshot(
+        tmp_path / "new-p.sqlite",
+        native_schema,
+        new_ids,
+        revision=rev,
+        findings=[_rich_finding(fid, i + 1) for i, fid in enumerate(new_ids)],
+    )
+    seen: list[str] = []
+    cursor = ""
+    sizes: list[int] = []
+    while True:
+        page = compare_verification(new, old, group="newly_reported", cursor=cursor, limit=5)
+        assert page["status"] == "available" and page["total"] == 12
+        sizes.append(len(page["items"]))
+        seen.extend(item["id"] for item in page["items"])
+        cursor = page["next_cursor"] or ""
+        if not cursor:
+            break
+    assert sizes == [5, 5, 2]
+    assert seen == new_ids
+
+    first = compare_verification(new, old, group="newly_reported", limit=5)
+    with pytest.raises(ValueError, match="stale or invalid"):
+        compare_verification(new, old, group="moved", cursor=first["next_cursor"], limit=5)
+    with pytest.raises(ValueError, match="unknown comparison group"):
+        compare_verification(new, old, group="bogus")
+    with pytest.raises(ValueError, match="limit"):
+        compare_verification(new, old, group="newly_reported", limit=True)
+    with pytest.raises(ValueError, match="limit"):
+        compare_verification(new, old, group="newly_reported", limit=0)
+    with pytest.raises(ValueError, match="require group"):
+        compare_verification(new, old, cursor="bogus")
+    with pytest.raises(ValueError, match="require group"):
+        compare_verification(new, old, limit=5)
+
+
+def test_http_comparison_coerces_decimal_limit_and_rejects_bad_args() -> None:
+    from archkeel.explorer.http.server import query_response
+
+    seen: list[tuple[str | None, str, int | None]] = []
+
+    class _Stub:
+        def comparison(
+            self, group: str | None = None, cursor: str = "", limit: int | None = None
+        ) -> dict[str, object]:
+            seen.append((group, cursor, limit))
+            return {"status": "available"}
+
+    stub = _Stub()
+    assert query_response(stub, "comparison", {"group": "moved", "limit": "5"}) == {  # type: ignore[arg-type]
+        "status": "available"
+    }
+    assert seen == [("moved", "", 5)]
+    with pytest.raises(ValueError, match="limit must be an integer"):
+        query_response(stub, "comparison", {"group": "moved", "limit": "five"})  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="unsupported comparison arguments"):
+        query_response(stub, "comparison", {"bogus": "1"})  # type: ignore[arg-type]
+
+
+def test_multilocation_and_typed_key_discrimination(tmp_path: Path, native_schema: str) -> None:
+    rev = {"contract_revision": "rev-same"}
+    # Secondary location move is preserved (and invalid secondary entry flags missing_location).
+    old_m = _snapshot(
+        tmp_path / "old-m.sqlite",
+        native_schema,
+        ["o1"],
+        revision=rev,
+        findings=[
+            _rich_finding(
+                "o1", 5, locations=[{"path": "a.py", "line": 5}, {"path": "b.py", "line": 10}]
+            )
+        ],
+    )
+    new_m = _snapshot(
+        tmp_path / "new-m.sqlite",
+        native_schema,
+        ["n1"],
+        revision=rev,
+        findings=[
+            _rich_finding(
+                "n1", 5, locations=[{"path": "a.py", "line": 5}, {"path": "b.py", "line": 99}]
+            )
+        ],
+    )
+    dm = compare_verification(new_m, old_m)
+    assert dm["moved"]["count"] == 1
+    assert dm["moved"]["examples"][0]["previous_locations"][1]["line"] == 10
+    assert dm["moved"]["examples"][0]["current_locations"][1]["line"] == 99
+
+    bad_loc = _snapshot(
+        tmp_path / "bad-m.sqlite",
+        native_schema,
+        ["n2"],
+        revision=rev,
+        findings=[_rich_finding("n2", 5, locations=[{"path": "a.py", "line": 5}, {"path": ""}])],
+    )
+    assert compare_verification(bad_loc, old_m)["ambiguous_matches"]["examples"][0]["reason"] == (
+        "missing_location"
+    )
+
+    # Full-location anchoring prevents falsely pairing o1 with n1 when locations[1] differs.
+    old_2 = _snapshot(
+        tmp_path / "old-2.sqlite",
+        native_schema,
+        ["o1", "o2"],
+        revision=rev,
+        findings=[
+            _rich_finding(
+                "o1", 5, locations=[{"path": "a.py", "line": 5}, {"path": "b.py", "line": 10}]
+            ),
+            _rich_finding("o2", 7, locations=[{"path": "a.py", "line": 7}]),
+        ],
+    )
+    new_2 = _snapshot(
+        tmp_path / "new-2.sqlite",
+        native_schema,
+        ["n1", "n2"],
+        revision=rev,
+        findings=[
+            _rich_finding(
+                "n1", 5, locations=[{"path": "a.py", "line": 5}, {"path": "b.py", "line": 99}]
+            ),
+            _rich_finding("n2", 8, locations=[{"path": "a.py", "line": 8}]),
+        ],
+    )
+    d2 = compare_verification(new_2, old_2)
+    assert d2["moved"]["count"] == 0 and d2["ambiguous_matches"]["count"] == 1
+
+    # Path step `possible` change and primitive type differences never collide.
+    old_p = _snapshot(
+        tmp_path / "old-p2.sqlite",
+        native_schema,
+        ["op"],
+        revision=rev,
+        findings=[_rich_finding("op", 5) | {"path": [{"from": "a", "to": "b", "possible": False}]}],
+    )
+    new_p = _snapshot(
+        tmp_path / "new-p2.sqlite",
+        native_schema,
+        ["np"],
+        revision=rev,
+        findings=[_rich_finding("np", 6) | {"path": [{"from": "a", "to": "b", "possible": True}]}],
+    )
+    dp = compare_verification(new_p, old_p)
+    assert dp["moved"]["count"] == 0 and dp["unmatched_new_count"] == 1
+
+    from archkeel.explorer.query.finding_match import _freeze
+
+    assert _freeze(1) != _freeze(True)
+    assert _freeze(0) != _freeze(False)
+    assert _freeze(1) != _freeze(1.0)
+    assert _freeze([]) != _freeze({})
+    assert _freeze({"a": 1}) != _freeze([["a", 1]])
+    assert _freeze({1: "a"}) != _freeze({"1": "a"})
