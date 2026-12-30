@@ -44,17 +44,13 @@ def _load_enclosing_symbols(
                 if isinstance(loc, dict) and isinstance(p := loc.get("path"), str) and p:
                     paths.add(p)
     spans: dict[str, list[tuple[int, int, str, str]]] = {}
-    ordered_paths = sorted(paths)
-    # Chunk IN-lists to stay well below SQLite's variable limit on large projects.
-    for start in range(0, len(ordered_paths), 500):
-        chunk = ordered_paths[start : start + 500]
-        marks = ",".join("?" for _ in chunk)
-        for name, kind, elem_path, body_end_line, raw_body in db.execute(
-            "SELECT name, kind, path, body_end_line, body FROM element "
-            f"WHERE kind IN ('function', 'method', 'class') AND path IN ({marks})",
-            chunk,
+    if paths:
+        # Functions can store path=NULL on element while keeping spans in declaration_evidence.
+        for name, kind, body_end_line, raw_body in db.execute(
+            "SELECT name, kind, body_end_line, body FROM element "
+            "WHERE kind IN ('function', 'method', 'class')"
         ):
-            if not isinstance(name, str) or not name or not isinstance(elem_path, str):
+            if not isinstance(name, str) or not name:
                 continue
             try:
                 body = json.loads(raw_body) if raw_body else {}
@@ -64,12 +60,12 @@ def _load_enclosing_symbols(
             if not isinstance(de, list):
                 continue
             for entry in de:
-                if not isinstance(entry, dict) or entry.get("path") != elem_path:
+                if not isinstance(entry, dict) or (entry_path := entry.get("path")) not in paths:
                     continue
                 begin = entry.get("line")
                 end = entry.get("end_line") if entry.get("end_line") is not None else body_end_line
                 if type(begin) is int and type(end) is int and 1 <= begin <= end:
-                    spans.setdefault(elem_path, []).append((begin, end, str(kind), name))
+                    spans.setdefault(entry_path, []).append((begin, end, str(kind), name))
     resolved: dict[str, tuple[str, ...] | None] = {}
     for fid, row in findings.items():
         locs = row.get("locations")

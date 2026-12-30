@@ -135,7 +135,7 @@ def _snapshot(path: Path, schema: str, ids: list[str | None], **fields: object) 
                         name,
                         kind,
                         "mod:billing",
-                        epath,
+                        None,
                         end,
                         json.dumps(
                             {
