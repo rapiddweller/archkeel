@@ -313,6 +313,7 @@ fn publish_store(
         std::process::id()
     ));
     let mut guard = TempBuildGuard(Some(temp.clone()));
+    let layer = payload.layer();
     build_temp_db(&temp, budget, meta, payload)?;
     precheck()?;
     let _publisher = SqlLock::acquire(&cache_root.join(PUBLISHER_LOCK), true, EXCL_TIMEOUT_MS)?;
@@ -323,6 +324,38 @@ fn publish_store(
         Err(err) if err.kind() == ErrorKind::NotFound => 0,
         Err(err) => return Err(err.into()),
     };
+    let key = if layer == LayerKind::Base {
+        meta.decision_key
+    } else {
+        meta.code_key
+    };
+    if let Some(secondary_key) = key.filter(|_| existing_size > 0) {
+        let check = StoreIdentityCheck {
+            canonical_root: meta.root,
+            layer,
+            evidence_key: meta.evidence_key,
+            secondary_key,
+            eval_build: meta.eval_build,
+        };
+        match probe_store(plan, &check)? {
+            ProbeOutcome::Hit {
+                user_version,
+                built_at_head,
+                built_dirty,
+                ..
+            } if built_at_head.as_deref() == meta.built_at_head
+                && built_dirty == meta.built_dirty =>
+            {
+                return Ok(StoreReceipt {
+                    path: plan.final_path.clone(),
+                    bytes: existing_size,
+                    reclaimed_bytes: 0,
+                    user_version,
+                });
+            }
+            _ => {}
+        }
+    }
     let needed = cache_usage(cache_root)?
         .saturating_sub(existing_size)
         .saturating_add(temp_size)

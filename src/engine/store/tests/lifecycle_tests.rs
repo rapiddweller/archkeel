@@ -481,3 +481,131 @@ fn eviction_budget_exhausted_does_not_delete_earlier_unleased_stores() {
     assert!(plan_b.final_path.exists());
     assert!(!plan_c.final_path.exists());
 }
+
+#[test]
+fn publish_reuses_complete_store_without_exclusive_lease() {
+    let tmp = TempRoot::new("reuse-published").expect("create temp dir");
+    let repo = "9".repeat(64);
+    let ev = "1".repeat(64);
+    let dec = "d".repeat(64);
+    let plan = plan_for(tmp.path(), &repo, &format!("{dec}.sqlite3"), 16 << 20);
+    let meta = sample_meta(&ev, Some(&dec), None);
+    let first_tables = BaseTables::default();
+    let first = write_base_store(
+        &plan,
+        BaseStoreInput {
+            meta,
+            tables: &first_tables,
+        },
+    )
+    .expect("first publish");
+    let marker = "first-scan-marker";
+    {
+        let conn = Connection::open(&plan.final_path).expect("open published store");
+        conn.execute(
+            "UPDATE snapshot_meta SET system_name = ?1 WHERE complete = 1",
+            [marker],
+        )
+        .expect("set marker");
+    }
+    #[cfg(unix)]
+    let inode_before = std::os::unix::fs::MetadataExt::ino(
+        &fs::metadata(&plan.final_path).expect("metadata before"),
+    );
+
+    // Hold a shared read lease across the second publish to prove it takes no exclusive lease.
+    let _lease = acquire_shared_lease(&plan.final_path).expect("hold shared lease");
+    let second_tables = BaseTables::default();
+    let second = write_base_store(
+        &plan,
+        BaseStoreInput {
+            meta,
+            tables: &second_tables,
+        },
+    )
+    .expect("second publish reuses existing complete store");
+    assert_eq!(second.path, first.path);
+    assert_eq!(second.reclaimed_bytes, 0);
+    assert_eq!(second.user_version, CURRENT_STORE_FORMAT);
+    #[cfg(unix)]
+    assert_eq!(
+        std::os::unix::fs::MetadataExt::ino(
+            &fs::metadata(&plan.final_path).expect("metadata after")
+        ),
+        inode_before
+    );
+    let conn = Connection::open(&plan.final_path).expect("reopen store");
+    let saved: String = conn
+        .query_row(
+            "SELECT system_name FROM snapshot_meta WHERE complete = 1 LIMIT 1",
+            [],
+            |r| r.get(0),
+        )
+        .expect("read marker");
+    assert_eq!(saved, marker);
+}
+
+#[test]
+fn publish_replaces_store_when_git_head_or_dirty_differs() {
+    let tmp = TempRoot::new("replace-revision").expect("create temp dir");
+    let repo = "a".repeat(64);
+    let ev = "2".repeat(64);
+    let dec = "e".repeat(64);
+    let plan = plan_for(tmp.path(), &repo, &format!("{dec}.sqlite3"), 16 << 20);
+    let tables = BaseTables::default();
+    let read_meta = |path: &Path| -> (Option<String>, Option<i64>) {
+        let conn = Connection::open(path).expect("open store");
+        conn.query_row(
+            "SELECT built_at_head, built_dirty FROM snapshot_meta WHERE complete = 1 LIMIT 1",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .expect("read git meta")
+    };
+
+    let mut old_head = sample_meta(&ev, Some(&dec), None);
+    old_head.built_at_head = Some("old-head");
+    old_head.built_dirty = Some(false);
+    write_base_store(
+        &plan,
+        BaseStoreInput {
+            meta: old_head,
+            tables: &tables,
+        },
+    )
+    .expect("write old head");
+    assert_eq!(
+        read_meta(&plan.final_path),
+        (Some("old-head".to_owned()), Some(0))
+    );
+
+    let mut new_head = old_head;
+    new_head.built_at_head = Some("new-head");
+    write_base_store(
+        &plan,
+        BaseStoreInput {
+            meta: new_head,
+            tables: &tables,
+        },
+    )
+    .expect("replace older git head");
+    assert_eq!(
+        read_meta(&plan.final_path),
+        (Some("new-head".to_owned()), Some(0))
+    );
+
+    let mut dirty = new_head;
+    dirty.built_dirty = Some(true);
+    write_base_store(
+        &plan,
+        BaseStoreInput {
+            meta: dirty,
+            tables: &tables,
+        },
+    )
+    .expect("replace dirty mismatch");
+    assert_eq!(
+        read_meta(&plan.final_path),
+        (Some("new-head".to_owned()), Some(1))
+    );
+}
