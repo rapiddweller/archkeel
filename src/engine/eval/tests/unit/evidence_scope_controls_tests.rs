@@ -282,9 +282,9 @@ fn python_unused_public_ignores_unrelated_rust_written_and_signature_gaps() {
     let py_gap_clean = evaluate_unused_public_mixed(true, true, &RustOpts::default());
     assert_eq!(verdict(&py_gap_clean, "PY-UNUSED").0, "UNKNOWN");
 
-    // ...while a proven unused Python item still stays FAIL even with a Python coverage gap.
+    // A Python coverage gap can hide a static user, so unused_public yields UNKNOWN (#3222).
     let py_gap_fail = evaluate_unused_public_mixed(false, true, &RustOpts::default());
-    assert_eq!(verdict(&py_gap_fail, "PY-UNUSED").0, "FAIL");
+    assert_eq!(verdict(&py_gap_fail, "PY-UNUSED").0, "UNKNOWN");
 }
 
 #[test]

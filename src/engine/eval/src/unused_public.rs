@@ -4,12 +4,13 @@
 
 //! `unused_public`: each public item that no other component uses is one violation (AD-670).
 //!
-//! Evaluate observed users and unresolved routes. Keep a finding and an independent hold together.
+//! Evaluate observed users and unresolved routes. A coverage or unresolved-target hold that can
+//! hide a static user suppresses absence violations so missing evidence yields UNKNOWN (#3222).
 
 use crate::direction::item_route_hold;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::reason::GapKind;
-use archkeel_model::{Hygiene, PublicItem, Reason};
+use archkeel_model::{Cause, Hygiene, Incomplete, PublicItem, Reason};
 
 use crate::published::Unused;
 use crate::violation::{Check, UnusedItem, Violation};
@@ -41,6 +42,32 @@ pub(crate) fn check(id: &str, unused: &[(&PublicItem, Unused<'_>)]) -> Check {
     found
 }
 
+/// Drop absence violations when a missing-coverage or non-window unresolved-target hold can hide
+/// a static user. Witnessed runtime loads (`exec`, `importlib`) live in `model.graph().windows()`
+/// and are excluded from `holds` by `gap_effects::held`, so they keep FAIL (#3222).
+pub(crate) fn suppress_on_coverage(
+    rule: &archkeel_contract::Rule,
+    found: &mut Check,
+    holds: &[Reason],
+) {
+    if matches!(rule, archkeel_contract::Rule::UnusedPublic(_)) && coverage_hold(holds) {
+        found.violations.clear();
+    }
+}
+
+pub(crate) fn coverage_hold(holds: &[Reason]) -> bool {
+    holds.iter().any(|reason| {
+        matches!(
+            reason,
+            Reason::Incomplete(
+                Incomplete::CoverageGaps { .. }
+                    | Incomplete::UnknownImports(_)
+                    | Incomplete::NoSourceFiles
+            ) | Reason::NotComplete(Cause::ScopedGaps(_))
+        )
+    })
+}
+
 fn violation(rule: &str, item: &PublicItem) -> Violation {
     let subject = format!("{}:{}", item.module, item.name);
     Violation::UnusedPublic(Box::new(UnusedItem {
@@ -53,3 +80,7 @@ fn violation(rule: &str, item: &PublicItem) -> Violation {
         evidence: item.evidence.clone(),
     }))
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/unused_public_tests.rs"]
+mod tests;
