@@ -346,6 +346,19 @@ def test_indirect_bindings_stay_in_review_without_file_wide_tainting():
     assert decisions == []
 
 
+@pytest.mark.parametrize(
+    "line",
+    [
+        'const select = (name: string) => [".py", ".rs"].includes(name);',
+        'const select = (name: string) => name.indexOf(".py") >= 0;',
+    ],
+)
+def test_studio_arrow_decisions_remain_visible_for_review(line):
+    path = "src/studio/src/workspace/map-scope.ts"
+    _, decisions = gate.check_code(patch_for(path, f"+{line}"))
+    assert decisions == [("src/studio", f"{path}:1", line)]
+
+
 def test_report_extension_and_identity_decisions_blocked_while_opaque_transport_passes():
     for line in (
         '+if path.ends_with(".js") { return; }',
@@ -378,6 +391,7 @@ def test_eval_model_block_wider_identity_reads_and_allow_is_test():
     for area in ("src/engine/eval/src/rule.rs", "src/engine/model/src/graph.rs"):
         for line in (
             "+let lang = analysis.language();",
+            "+Some(analysis) => Some(analysis.language_name()),",
             "+let prof = caps.profile();",
             "+if matches!(x, Language::Rust) {}",
         ):

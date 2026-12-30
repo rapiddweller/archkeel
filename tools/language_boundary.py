@@ -44,9 +44,9 @@ NON_ARM_DECISION = re.compile(
 )
 
 
-def _is_language_decision(code: str, identity_hit: bool) -> bool:
+def _is_language_decision(code: str, identity_hit: bool, source: PurePosixPath) -> bool:
     """Distinguish branching on language/identity from forwarding it inside a neutral match arm."""
-    if "=>" in code:
+    if source.suffix == ".rs" and "=>" in code:
         lhs, _, rhs = code.partition("=>")
         lhs_lang = bool(LANGUAGE.search(lhs)) or bool(IDENTITY_READ.search(lhs))
         rhs_dec = bool(NON_ARM_DECISION.search(rhs)) and (
@@ -107,7 +107,7 @@ def diff_evidence(
             depth = 3 if path.startswith("src/engine/") else 2
             area = "/".join(source.parts[:depth])
             identity_hit = bool(IDENTITY_READ.search(code))
-            lang_decision = _is_language_decision(code, identity_hit)
+            lang_decision = _is_language_decision(code, identity_hit, source)
             if (
                 (area in NO_IDENTITY_READ and identity_hit)
                 or (area in BLOCKED and EXTENSION_CALL.search(code))
