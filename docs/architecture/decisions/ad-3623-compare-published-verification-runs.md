@@ -43,7 +43,10 @@ exposing `rule_holds_changed`). When `contract_revision_changed`,
 `coverage_changed`, `coverage_unknown`, `engine_changed` or `engine_unknown`
 applies to an unpaired finding without a more specific rule status or hold
 change, it also moves into `ambiguous_matches` so it cannot appear as a proven
-fix or a new violation.
+fix or a new violation. The summary reports `ambiguous_summary` with
+one-sided (`old_only_*`, `new_only_*`) and two-sided (`both_sides_*`) group
+and finding counts inside `ambiguous_matches` so uncertain additions and
+removals remain visible without implying a fix.
 
 A missing ID does not prove a fix. A change to a rule, an evidence site or
 coverage can change the set of IDs. The comparison does not verify the live

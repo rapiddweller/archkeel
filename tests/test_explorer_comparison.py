@@ -928,12 +928,25 @@ def test_paginated_findings_keep_evidence_and_all_locations_and_contract_change_
     assert res["contract_revision_changed"] is True
     assert res["unmatched_old_count"] == 0 and res["unmatched_new_count"] == 0
     assert res["ambiguous_matches"]["count"] == 1
+    assert res["ambiguous_summary"] == {
+        "groups": 1,
+        "old_only_groups": 1,
+        "new_only_groups": 0,
+        "both_sides_groups": 0,
+        "old_only_findings": 1,
+        "new_only_findings": 0,
+        "both_sides_old_findings": 0,
+        "both_sides_new_findings": 0,
+    }
     amb = res["ambiguous_matches"]["examples"][0]
     assert amb["reason"] == "contract_revision_changed"
     assert amb["old_ids"] == ["gone-1"] and amb["new_ids"] == []
 
     rev_res = compare_verification(old, new)
     assert rev_res["unmatched_old_count"] == 0 and rev_res["unmatched_new_count"] == 0
+    assert rev_res["ambiguous_summary"]["new_only_groups"] == 1
+    assert rev_res["ambiguous_summary"]["new_only_findings"] == 1
+    assert rev_res["ambiguous_summary"]["old_only_groups"] == 0
     assert rev_res["ambiguous_matches"]["examples"][0]["reason"] == "contract_revision_changed"
 
     # Paginated single findings preserve evidence IDs and every source location.

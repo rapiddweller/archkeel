@@ -245,6 +245,36 @@ def _finding_example(row: Row) -> Row:
     return example
 
 
+def _ambiguous_summary(rows: list[Row]) -> Row:
+    """Break ambiguous groups into one-sided and two-sided counts without implying a fix."""
+    old_only_groups = new_only_groups = both_groups = 0
+    old_only_findings = new_only_findings = both_old = both_new = 0
+    for row in rows:
+        raw_o, raw_n = row.get("old_count"), row.get("new_count")
+        o_cnt = raw_o if type(raw_o) is int else 0
+        n_cnt = raw_n if type(raw_n) is int else 0
+        if o_cnt and n_cnt:
+            both_groups += 1
+            both_old += o_cnt
+            both_new += n_cnt
+        elif o_cnt:
+            old_only_groups += 1
+            old_only_findings += o_cnt
+        elif n_cnt:
+            new_only_groups += 1
+            new_only_findings += n_cnt
+    return {
+        "groups": len(rows),
+        "old_only_groups": old_only_groups,
+        "new_only_groups": new_only_groups,
+        "both_sides_groups": both_groups,
+        "old_only_findings": old_only_findings,
+        "new_only_findings": new_only_findings,
+        "both_sides_old_findings": both_old,
+        "both_sides_new_findings": both_new,
+    }
+
+
 def _pack_examples(items: list[Row], total: int, budget: int) -> Row:
     examples: list[Row] = []
     for example in items:
@@ -404,6 +434,7 @@ def compare_verification(
         "contract_revision_changed": rev_changed,
         "unmatched_new_count": len(matched.unmatched_new_ids),
         "unmatched_old_count": len(matched.unmatched_old_ids),
+        "ambiguous_summary": _ambiguous_summary(matched.ambiguous),
         "caution": _CAUTION,
     }
     groups = {
@@ -416,7 +447,7 @@ def compare_verification(
         "id_changed": matched.id_changed,
         "ambiguous_matches": matched.ambiguous,
     }
-    # Reserve room for all five counts before adding examples. Never cut an ID or a location.
+    # Reserve room for all six counts before adding examples. Never cut an ID or a location.
     for key, (ids, _) in groups.items():
         response[key] = {"count": len(ids), "examples": [], "truncated": False}
     for key, rows in extra.items():
