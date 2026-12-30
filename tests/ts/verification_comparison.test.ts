@@ -27,6 +27,7 @@ function basePayload(overrides: Record<string, unknown> = {}): Record<string, un
     contract_revision_changed: false,
     unmatched_old_count: 0,
     unmatched_new_count: 0,
+    persisting_changed_count: 0,
     ambiguous_summary: emptySummary,
     newly_reported: emptyGroup,
     no_longer_reported: emptyGroup,
@@ -255,4 +256,69 @@ test("decodeComparison accepts null invalid location entries in examples and tru
       }],
     },
   }), "curr", "prev"), /Invalid comparison/);
+});
+
+test("decodeComparison preserves persisting observation deltas and rejects invalid delta shapes", () => {
+  const payload = basePayload({
+    persisting_changed_count: 1,
+    persisting: {
+      count: 2,
+      truncated: false,
+      examples: [
+        {
+          id: "VIO-limit",
+          rule: "FILE-SIZE",
+          source: "src/app/bill.py",
+          target: null,
+          location: null,
+          locations: [],
+          locations_count: 0,
+          evidence: [],
+          changed: true,
+          changed_fields: ["value"],
+          previous_values: { value: 3 },
+          current_values: { value: 5 },
+        },
+        {
+          id: "VIO-same",
+          rule: "FILE-SIZE",
+          source: "src/app/other.py",
+          target: null,
+          location: null,
+          locations: [],
+          locations_count: 0,
+          evidence: [],
+          changed: false,
+        },
+      ],
+    },
+  });
+  const decoded = decodeComparison(payload, "curr", "prev");
+  assert.equal(decoded.status, "available");
+  assert.equal(decoded.persisting_changed_count, 1);
+  assert.equal(decoded.persisting.examples[0].changed, true);
+  assert.deepEqual(decoded.persisting.examples[0].previous_values, { value: 3 });
+  assert.deepEqual(decoded.persisting.examples[0].current_values, { value: 5 });
+
+  assert.throws(() => decodeComparison({ ...payload, persisting_changed_count: 3 }, "curr", "prev"), /Invalid comparison/);
+  assert.throws(() => decodeComparison({
+    ...payload,
+    persisting: {
+      count: 1,
+      truncated: false,
+      examples: [{
+        id: "VIO-limit",
+        rule: "FILE-SIZE",
+        source: "src/app/bill.py",
+        target: null,
+        location: null,
+        locations: [],
+        locations_count: 0,
+        evidence: [],
+        changed: true,
+        changed_fields: ["value"],
+        current_values: { value: 5 },
+      }],
+    },
+  }, "curr", "prev"), /Invalid comparison/);
 });

@@ -18,6 +18,10 @@ const MATCH_GROUPS = [
 
 const formatLoc = (loc: Loc | null) => loc ? `${loc.path}:${loc.line}` : "location unavailable";
 
+function formatValue(value: unknown): string {
+  return value === undefined ? "absent" : typeof value === "string" ? value : JSON.stringify(value);
+}
+
 function formatLocs(locs: readonly (Loc | null)[], first: Loc | null): string {
   if (locs.length === 0) return formatLoc(first);
   return locs.map(formatLoc).join(", ");
@@ -75,6 +79,9 @@ export function VerificationComparison({ snapshot, previous, before, after }: {
           {group.examples.map(item => <li key={item.id}>
             <strong>{item.rule}</strong> · {item.source}{item.target && ` → ${item.target}`}
             {` · `}<code>{formatLocs(item.locations, item.location)}</code>
+            {item.changed && item.changed_fields && item.previous_values && item.current_values &&
+              <> · changed: {item.changed_fields.map(field =>
+                `${field} ${formatValue(item.previous_values![field])} → ${formatValue(item.current_values![field])}`).join(", ")}</>}
             {item.evidence.length > 0 && <> · Evidence {item.evidence.join(", ")}</>}
             {` · `}<code>{item.id}</code>
           </li>)}
@@ -113,6 +120,7 @@ export function VerificationComparison({ snapshot, previous, before, after }: {
     </div>
     <p>{flags}
       {` · Unmatched +${result.unmatched_new_count} / −${result.unmatched_old_count}`}
+      {result.persisting_changed_count > 0 ? ` · ${result.persisting_changed_count} persisting changed` : null}
       {ambSummary.groups > 0
         ? ` · Uncertain: ${ambSummary.new_only_findings} new-only, ${ambSummary.old_only_findings} old-only, ${ambSummary.both_sides_old_findings}/${ambSummary.both_sides_new_findings} both sides`
         : null}

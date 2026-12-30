@@ -964,3 +964,66 @@ def test_paginated_findings_keep_evidence_and_all_locations_and_contract_change_
     page_new = compare_verification(old, new, group="newly_reported", limit=5)
     assert page_new["items"][0]["evidence"] == ["EV-gone-1"]
     assert page_new["items"][0]["locations_count"] == 2
+
+
+def test_persisting_stable_id_surfaces_changed_observation_value(
+    tmp_path: Path, native_schema: str
+) -> None:
+    rev = {"contract_revision": "rev-same"}
+
+    def _limit_finding(value: int) -> dict[str, object]:
+        return {
+            "id": "VIO-limit",
+            "rule": "FILE-SIZE",
+            "source": "src/app/bill.py",
+            "target": None,
+            "status": "FAIL",
+            "cause": "file exceeds its line limit",
+            "contract_declaration": "rule:FILE-SIZE",
+            "limit_scope": "global",
+            "metric": "physical_lines",
+            "unit": "file",
+            "max": 2,
+            "value": value,
+            "locations": [],
+            "evidence": [],
+        }
+
+    small = _snapshot(
+        tmp_path / "lim-small.sqlite",
+        native_schema,
+        ["VIO-limit"],
+        revision=rev,
+        findings=[_limit_finding(3)],
+    )
+    larger = _snapshot(
+        tmp_path / "lim-larger.sqlite",
+        native_schema,
+        ["VIO-limit"],
+        revision=rev,
+        findings=[_limit_finding(5)],
+    )
+    up = compare_verification(larger, small)
+    assert up["persisting"]["count"] == 1
+    assert up["persisting_changed_count"] == 1
+    row_up = up["persisting"]["examples"][0]
+    assert row_up["changed"] is True
+    assert row_up["changed_fields"] == ["value"]
+    assert row_up["previous_values"] == {"value": 3}
+    assert row_up["current_values"] == {"value": 5}
+
+    down = compare_verification(small, larger)
+    assert down["persisting_changed_count"] == 1
+    row_down = down["persisting"]["examples"][0]
+    assert row_down["previous_values"] == {"value": 5}
+    assert row_down["current_values"] == {"value": 3}
+
+    same = compare_verification(small, small)
+    assert same["persisting_changed_count"] == 0
+    row_same = same["persisting"]["examples"][0]
+    assert row_same["changed"] is False and "changed_fields" not in row_same
+
+    paged = compare_verification(larger, small, group="persisting", limit=5)
+    assert paged["items"][0]["changed"] is True
+    assert paged["items"][0]["previous_values"] == {"value": 3}
+    assert paged["items"][0]["current_values"] == {"value": 5}

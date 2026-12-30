@@ -24,6 +24,12 @@ from .projections import ProjectionCache
 _EXAMPLES = 5
 _PAGE_DEFAULT = 50
 _PAGE_MAX = 200
+_OBSERVED_FIELDS = tuple(
+    (
+        "value max metric unit limit_scope cause observed_binding "
+        "contract_declaration members path locations evidence"
+    ).split()
+)
 _VERDICTS = frame_variants("Conformity")
 _STATES = frame_variants("CollectionState")
 _CAUTION = (
@@ -245,6 +251,22 @@ def _finding_example(row: Row) -> Row:
     return example
 
 
+def _persisting_example(old_row: Row, new_row: Row) -> tuple[Row, bool]:
+    example = _finding_example(new_row)
+    changed_fields = [
+        field
+        for field in _OBSERVED_FIELDS
+        if json.dumps(old_row.get(field), sort_keys=True, separators=(",", ":"))
+        != json.dumps(new_row.get(field), sort_keys=True, separators=(",", ":"))
+    ]
+    example["changed"] = bool(changed_fields)
+    if changed_fields:
+        example["changed_fields"] = changed_fields
+        example["previous_values"] = {field: old_row.get(field) for field in changed_fields}
+        example["current_values"] = {field: new_row.get(field) for field in changed_fields}
+    return example, bool(changed_fields)
+
+
 def _ambiguous_summary(rows: list[Row]) -> Row:
     """Break ambiguous groups into one-sided and two-sided counts without implying a fix."""
     old_only_groups = new_only_groups = both_groups = 0
@@ -402,11 +424,13 @@ def compare_verification(
         old_enclosing=before.enclosing_symbols,
         new_enclosing=after.enclosing_symbols,
     )
+    persisting_rows = [_persisting_example(old[i], new[i]) for i in sorted(common)]
+    persisting_changed_count = sum(1 for _, changed_item in persisting_rows if changed_item)
     if group is not None:
         ordered = {
             "newly_reported": [_finding_example(new[i]) for i in sorted(new_only)],
             "no_longer_reported": [_finding_example(old[i]) for i in sorted(old_only)],
-            "persisting": [_finding_example(new[i]) for i in sorted(common)],
+            "persisting": [row for row, _ in persisting_rows],
             "moved": matched.moved,
             "id_changed": matched.id_changed,
             "ambiguous_matches": matched.ambiguous,
@@ -434,15 +458,19 @@ def compare_verification(
         "contract_revision_changed": rev_changed,
         "unmatched_new_count": len(matched.unmatched_new_ids),
         "unmatched_old_count": len(matched.unmatched_old_ids),
+        "persisting_changed_count": persisting_changed_count,
         "ambiguous_summary": _ambiguous_summary(matched.ambiguous),
         "caution": _CAUTION,
     }
     groups = {
         "newly_reported": (new_only, new),
         "no_longer_reported": (old_only, old),
-        "persisting": (common, new),
     }
+    persisting_summary = [r for r, ch in persisting_rows if ch] + [
+        r for r, ch in persisting_rows if not ch
+    ]
     extra = {
+        "persisting": persisting_summary,
         "moved": matched.moved,
         "id_changed": matched.id_changed,
         "ambiguous_matches": matched.ambiguous,
