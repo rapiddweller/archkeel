@@ -57,13 +57,21 @@ def compact_finding(row: Row, row_id: str) -> Row:
     return result
 
 
+def snapshot_meta_identity(db: sqlite3.Connection) -> tuple[object, ...]:
+    """Return the commit and input keys recorded in the complete `snapshot_meta` row."""
+    row = db.execute(
+        "SELECT built_at_head, evidence_key, decision_key FROM snapshot_meta WHERE complete=1"
+    ).fetchone()
+    return () if row is None else tuple(row)
+
+
 def finding_detail(db: sqlite3.Connection, snapshot: str, row_id: str, cursor: str) -> Row:
     """Return one part of the JSON encoding of the complete projected finding."""
     stored = db.execute("SELECT body_json FROM violation WHERE id=?", (row_id,)).fetchone()
     if stored is None:
         raise ValueError("unknown finding detail row")
     text = json.dumps(present_finding(db, json.loads(stored[0])))
-    scope = cursor_scope(snapshot, "finding_detail", row_id)
+    scope = cursor_scope(snapshot, "finding_detail", snapshot_meta_identity(db), row_id)
     return detail_page(snapshot, row_id, text, cursor, scope)
 
 
@@ -74,11 +82,7 @@ def verification_cursor(
 
     `scope:row` selects a page and `scope:row.offset` a later part of one big row."""
     # A rescan can publish other inputs under the same file name.
-    identity = tuple(
-        db.execute(
-            "SELECT built_at_head,evidence_key,decision_key FROM snapshot_meta WHERE complete=1"
-        ).fetchone()
-    )
+    identity = snapshot_meta_identity(db)
     scope = cursor_scope(snapshot, "verification", identity, text_arg(args, "gap_order", ""))
     row, is_part, part = text_arg(args, "cursor", "").partition(".")
     # SQLite indices have 64 bits. A Discovery has one page, so each cursor is refused.

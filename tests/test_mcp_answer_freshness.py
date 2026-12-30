@@ -399,3 +399,85 @@ def test_a_discovery_has_no_later_verification_page(
         assert first["kind"] == "discovery" and first["freshness"] == "fresh"
         with pytest.raises(ValueError, match="stale or invalid verification cursor"):
             registry.tools["verification"](cursor="1")
+
+
+def test_findings_unknowns_and_rules_cursors_bind_snapshot_table_and_filters(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "repo"
+    _make_live_repo(root, violated=True)
+    # Add two violations and two dynamic-import unknowns so every list has multiple pages.
+    (root / "src/app/a/__init__.py").write_text(
+        "from app.b import value\nVALUE = value()\neval('1')\nexec('x = 1')\n",
+        encoding="utf-8",
+    )
+    contract_path = root / ".archkeel.json"
+    doc = json.loads(contract_path.read_text(encoding="utf-8"))
+    doc["rules"].append(
+        {
+            "id": "A-NO-B-2",
+            "kind": "forbidden_dependency",
+            "source": "app.a",
+            "target": "app.b",
+            "include_type_checking": False,
+            "rationale": "Second rule so findings and rules both paginate.",
+            "decided_by": "architect",
+            "provenance": ["AD-1.md"],
+        }
+    )
+    contract_path.write_text(json.dumps(doc, indent=2), encoding="utf-8")
+    commit_tree(root)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.setattr(core_binary, "locate_core", lambda: release_core)
+
+    with ExitStack() as lease:
+        tools, _ = _open_tools(root, release_core, lease)
+        cases = (("findings", "violation"), ("unknowns", "gap"), ("rules", "rule_verdict"))
+        # First page cursors use the scoped format and advance to a different row.
+        unfiltered: dict[str, str] = {}
+        for name, table in cases:
+            first = tools[name](limit=1)
+            cursor = first["next_cursor"]
+            assert isinstance(cursor, str) and ":" in cursor, (name, first)
+            unfiltered[name] = cursor
+            second = tools[name](limit=1, cursor=cursor)
+            assert second["snapshot"] == first["snapshot"] and second["items"] != first["items"]
+            with pytest.raises(ValueError, match=f"stale or invalid {table} cursor"):
+                tools[name](limit=1, cursor="00000000")
+
+        # Cross-table cursors are refused.
+        for target, source, table in (
+            ("unknowns", "findings", "gap"),
+            ("rules", "findings", "rule_verdict"),
+            ("findings", "rules", "violation"),
+        ):
+            with pytest.raises(ValueError, match=f"stale or invalid {table} cursor"):
+                tools[target](limit=1, cursor=unfiltered[source])
+
+        # Filter changes invalidate cursors unconditionally.
+        with pytest.raises(ValueError, match="stale or invalid violation cursor"):
+            tools["findings"](limit=1, rule="A-NO-B", cursor=unfiltered["findings"])
+        with pytest.raises(ValueError, match="stale or invalid gap cursor"):
+            tools["unknowns"](limit=1, kind="source_resolution_gap", cursor=unfiltered["unknowns"])
+
+        # Identical rescan preserves all three cursors.
+        assert tools["rescan"]()["outcome"] == "completed"
+        for name, _table in cases:
+            assert tools[name](limit=1, cursor=unfiltered[name])["items"]
+
+        # New commit (changed built_at_head) refuses all three old cursors.
+        commit_tree(root)
+        assert tools["rescan"]()["outcome"] == "completed"
+        for name, table in cases:
+            with pytest.raises(ValueError, match=f"stale or invalid {table} cursor"):
+                tools[name](limit=1, cursor=unfiltered[name])
+
+        # Changed source input refuses fresh cursors after rescan.
+        fresh = {name: tools[name](limit=1)["next_cursor"] for name, _table in cases}
+        (root / "src/app/b/__init__.py").write_text(
+            "def value() -> int:\n    return 2\n", encoding="utf-8"
+        )
+        assert tools["rescan"]()["outcome"] == "completed"
+        for name, table in cases:
+            with pytest.raises(ValueError, match=f"stale or invalid {table} cursor"):
+                tools[name](limit=1, cursor=fresh[name])
