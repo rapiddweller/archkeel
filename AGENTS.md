@@ -96,8 +96,10 @@ Only the owner decides:
 4. A decrease in correct links in a measured project, or a scan that is more
    than 10 % slower (SQLAlchemy: more than 40 % and more than 15 s).
 
-Report at 13:00 and 19:00. Between reports, ask only about items 1 to 3.
-If the owner does not answer, take other work.
+For board work, record changes on the board. Ask only for a missing owner decision.
+Keep independent work moving. Follow the [PR handoff](.github/AGENTS.md#pr-handoff)
+from a claimed task through publication, independent review and verification on main.
+The owner decisions above still apply. The board cannot grant new repository rights.
 
 Round the measured line count up to the next 100 to set the selection maximum.
 Use the same rule to lower the maximum when a PR deletes code. The lead decides

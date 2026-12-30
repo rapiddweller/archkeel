@@ -88,6 +88,15 @@ Not done yet:
 <!-- For blocked drafts, list: last reproduced error | next step | owner | missing decision -->
 - 
 
+## Integration evidence
+
+<!-- Follow .github/AGENTS.md#pr-handoff. Refresh after each push. -->
+- Base and head SHAs, owner of the next action:
+- New or worsened findings, separate baseline issue and reproducer:
+- Link to independent exact-head replay and selection comparison where required (evidence only):
+- PR run, queue-inclusive time, final job ID and Macroscope results after CI:
+- Ordinary or protected path, affected files and outstanding owner decision:
+
 ## Decision records
 
 - AD-<n>: <link, or "none: no change in behaviour">
