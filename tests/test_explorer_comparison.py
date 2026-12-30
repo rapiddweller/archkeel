@@ -619,3 +619,91 @@ def test_gap_content_change_with_equal_counts_flags_coverage_changed(
     assert diff["coverage_changed"] is True
     assert diff["moved"]["count"] == 0
     assert diff["ambiguous_matches"]["examples"][0]["reason"] == "coverage_changed"
+
+
+def test_rule_unknown_transition_and_engine_build_change(
+    tmp_path: Path, native_schema: str
+) -> None:
+    rev = {"contract_revision": "rev-same"}
+    finding = _rich_finding("old-1", 6)
+
+    def _with_meta(
+        path: Path,
+        ids: list[str],
+        findings: list[dict[str, object]],
+        *,
+        eval_build: str | None,
+        rule_status: str,
+        unknown_rows: list[dict[str, object]] | None = None,
+    ) -> Path:
+        _snapshot(path, native_schema, ids, revision=rev, findings=findings)
+        with sqlite3.connect(path) as db:
+            db.execute("UPDATE snapshot_meta SET eval_build = ?", (eval_build,))
+            db.execute(
+                "INSERT INTO rule_verdict(id, kind, status, body_json) VALUES (?, ?, ?, ?)",
+                ("COMPLETE-REQUIRES", "complete_requires", rule_status, "{}"),
+            )
+            if unknown_rows is not None:
+                raw = db.execute("SELECT verdict_view_json FROM verification_summary").fetchone()[0]
+                view = json.loads(raw)
+                view["published"]["unknown"] = unknown_rows
+                db.execute(
+                    "UPDATE verification_summary SET verdict_view_json = ?",
+                    (json.dumps(view),),
+                )
+        return path
+
+    old_fail = _with_meta(
+        tmp_path / "r-old.sqlite", ["old-1"], [finding], eval_build="eng-1", rule_status="FAIL"
+    )
+    new_unk = _with_meta(
+        tmp_path / "r-unk.sqlite",
+        [],
+        [],
+        eval_build="eng-1",
+        rule_status="UNKNOWN",
+        unknown_rows=[{"rule": "COMPLETE-REQUIRES", "why": "no_receipt"}],
+    )
+    to_unk = compare_verification(new_unk, old_fail)
+    assert to_unk["coverage_changed"] is False and to_unk["engine_changed"] is False
+    assert to_unk["unmatched_old_count"] == 0 and to_unk["ambiguous_matches"]["count"] == 1
+    amb = to_unk["ambiguous_matches"]["examples"][0]
+    assert amb["reason"] == "rule_unknown"
+    assert amb["previous_rule_status"] == "FAIL"
+    assert amb["current_rule_status"] == "UNKNOWN"
+    assert amb["unknown_kind"] == "no_receipt"
+    assert amb["old_ids"] == ["old-1"] and amb["new_ids"] == []
+
+    from_unk = compare_verification(old_fail, new_unk)
+    assert from_unk["unmatched_new_count"] == 0 and from_unk["ambiguous_matches"]["count"] == 1
+    assert from_unk["ambiguous_matches"]["examples"][0]["reason"] == "rule_was_unknown"
+
+    same_eng = _with_meta(
+        tmp_path / "e-same.sqlite",
+        ["new-1"],
+        [_rich_finding("new-1", 7)],
+        eval_build="eng-1",
+        rule_status="FAIL",
+    )
+    diff_eng = _with_meta(
+        tmp_path / "e-diff.sqlite",
+        ["new-1"],
+        [_rich_finding("new-1", 7)],
+        eval_build="eng-2",
+        rule_status="FAIL",
+    )
+    none_eng = _with_meta(
+        tmp_path / "e-none.sqlite",
+        ["new-1"],
+        [_rich_finding("new-1", 7)],
+        eval_build=None,
+        rule_status="FAIL",
+    )
+    res_same = compare_verification(same_eng, old_fail)
+    assert res_same["engine_changed"] is False and res_same["moved"]["count"] == 1
+    res_diff = compare_verification(diff_eng, old_fail)
+    assert res_diff["engine_changed"] is True and res_diff["moved"]["count"] == 0
+    assert res_diff["ambiguous_matches"]["examples"][0]["reason"] == "engine_changed"
+    res_none = compare_verification(none_eng, old_fail)
+    assert res_none["engine_changed"] is None and res_none["moved"]["count"] == 0
+    assert res_none["ambiguous_matches"]["examples"][0]["reason"] == "engine_unknown"

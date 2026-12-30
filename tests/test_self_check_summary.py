@@ -335,7 +335,7 @@ def test_selection_comparison_reports_growth_warning_and_incomplete_states(tmp_p
     assert "NATIVE-CORE-SIZE: INCOMPLETE (missing selector evidence)" in cli_text
 
     # With matching selector evidence, growth/incomplete/incompatible classify cleanly.
-    from archkeel.explorer.query.comparison import compare_selection_sizes
+    from archkeel.explorer.query.selection_comparison import compare_selection_sizes
 
     selectors = {
         "NATIVE-EVAL-SIZE": _selection_rule("NATIVE-EVAL-SIZE", ["src/engine/eval/**/*.rs"]),
@@ -362,7 +362,7 @@ def test_selection_comparison_reports_missing_base_and_gross_vs_pure_renames(
 ) -> None:
     import subprocess
 
-    from archkeel.explorer.query.comparison import compare_selection_sizes
+    from archkeel.explorer.query.selection_comparison import compare_selection_sizes
 
     missing = compare_selection_sizes(
         {"NATIVE-RUST-COLLECTOR-SIZE": _selection_entry({"a.rs": 10})},
@@ -456,7 +456,7 @@ def test_selection_comparison_handles_quoted_paths_braces_empty_inventory_and_cl
 ) -> None:
     import subprocess
 
-    from archkeel.explorer.query.comparison import compare_selection_sizes
+    from archkeel.explorer.query.selection_comparison import compare_selection_sizes
 
     # Declared selection rules missing from both frames stay visible as incomplete (5071407751).
     absent_both = compare_selection_sizes(

@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from collections import defaultdict
 from dataclasses import dataclass
@@ -15,6 +16,12 @@ from ..records.pages import ANSWER_BYTES, cursor_scope, parse_cursor
 PAGE_DEFAULT = 50
 PAGE_MAX = 200
 MATCH_GROUPS = ("newly_reported", "no_longer_reported", "persisting", "moved", "ambiguous_matches")
+
+
+def gaps_digest(gaps: list[object]) -> str:
+    """Hash published gap rows independent of order so equal counts cannot hide changed gaps."""
+    canonical = sorted(json.dumps(gap, sort_keys=True, separators=(",", ":")) for gap in gaps)
+    return hashlib.sha256("\n".join(canonical).encode()).hexdigest()
 
 
 @dataclass(frozen=True, slots=True)
@@ -145,7 +152,11 @@ def _evidence_ids(row: Row) -> list[str]:
 
 
 def _uncertainty_reasons(
-    *, contract_revision_changed: bool, coverage_changed: bool | None
+    *,
+    contract_revision_changed: bool,
+    coverage_changed: bool | None,
+    engine_changed: bool | None,
+    engine_one_sided_unknown: bool,
 ) -> list[str]:
     reasons: list[str] = []
     if contract_revision_changed:
@@ -154,6 +165,10 @@ def _uncertainty_reasons(
         reasons.append("coverage_changed")
     elif coverage_changed is None:
         reasons.append("coverage_unknown")
+    if engine_changed is True:
+        reasons.append("engine_changed")
+    elif engine_one_sided_unknown:
+        reasons.append("engine_unknown")
     return reasons
 
 
@@ -187,9 +202,13 @@ def _ambiguous_entry(
     new_ids: list[str],
     old_findings: dict[str, Row],
     new_findings: dict[str, Row],
+    *,
+    previous_rule_status: str | None = None,
+    current_rule_status: str | None = None,
+    unknown_kind: str | None = None,
 ) -> Row:
-    sample = new_findings[new_ids[0]]
-    return {
+    sample = new_findings[new_ids[0]] if new_ids else old_findings[old_ids[0]]
+    entry: Row = {
         "reason": reason,
         "reasons": reasons,
         "rule": sample.get("rule"),
@@ -206,6 +225,12 @@ def _ambiguous_entry(
         "old_locations": [first_location(old_findings[i]) for i in old_ids],
         "new_locations": [first_location(new_findings[i]) for i in new_ids],
     }
+    if previous_rule_status is not None or current_rule_status is not None:
+        entry["previous_rule_status"] = previous_rule_status
+        entry["current_rule_status"] = current_rule_status
+    if unknown_kind is not None:
+        entry["unknown_kind"] = unknown_kind
+    return entry
 
 
 def _pair_or_flag(
@@ -239,10 +264,19 @@ def classify_unmatched(
     *,
     contract_revision_changed: bool,
     coverage_changed: bool | None,
+    engine_changed: bool | None = None,
+    engine_one_sided_unknown: bool = False,
+    before_rule_statuses: dict[str, str] | None = None,
+    after_rule_statuses: dict[str, str] | None = None,
+    before_unknown_kinds: dict[str, str] | None = None,
+    after_unknown_kinds: dict[str, str] | None = None,
 ) -> MatchResult:
     """Match unmatched old and new finding IDs while preserving multiplicity and uncertainty."""
     base_reasons = _uncertainty_reasons(
-        contract_revision_changed=contract_revision_changed, coverage_changed=coverage_changed
+        contract_revision_changed=contract_revision_changed,
+        coverage_changed=coverage_changed,
+        engine_changed=engine_changed,
+        engine_one_sided_unknown=engine_one_sided_unknown,
     )
     old_groups: dict[tuple[object, ...], list[str]] = defaultdict(list)
     new_groups: dict[tuple[object, ...], list[str]] = defaultdict(list)
@@ -310,6 +344,47 @@ def classify_unmatched(
             reasons = [*base_reasons, "ambiguous_multiplicity"]
             ambiguous.append(
                 _ambiguous_entry(reasons[0], reasons, rem_o, rem_n, old_findings, new_findings)
+            )
+
+    before_states = before_rule_statuses or {}
+    after_states = after_rule_statuses or {}
+    before_kinds = before_unknown_kinds or {}
+    after_kinds = after_unknown_kinds or {}
+    for oid in sorted(unmatched_old):
+        rule = old_findings[oid].get("rule")
+        if isinstance(rule, str) and (after_states.get(rule) == "UNKNOWN" or rule in after_kinds):
+            unmatched_old.remove(oid)
+            reasons = [*base_reasons, "rule_unknown"]
+            ambiguous.append(
+                _ambiguous_entry(
+                    "rule_unknown",
+                    reasons,
+                    [oid],
+                    [],
+                    old_findings,
+                    new_findings,
+                    previous_rule_status=before_states.get(rule),
+                    current_rule_status=after_states.get(rule) or "UNKNOWN",
+                    unknown_kind=after_kinds.get(rule),
+                )
+            )
+    for nid in sorted(unmatched_new):
+        rule = new_findings[nid].get("rule")
+        if isinstance(rule, str) and (before_states.get(rule) == "UNKNOWN" or rule in before_kinds):
+            unmatched_new.remove(nid)
+            reasons = [*base_reasons, "rule_was_unknown"]
+            ambiguous.append(
+                _ambiguous_entry(
+                    "rule_was_unknown",
+                    reasons,
+                    [],
+                    [nid],
+                    old_findings,
+                    new_findings,
+                    previous_rule_status=before_states.get(rule) or "UNKNOWN",
+                    current_rule_status=after_states.get(rule),
+                    unknown_kind=before_kinds.get(rule),
+                )
             )
 
     def _ids(row: Row, field: str) -> tuple[str, ...]:
