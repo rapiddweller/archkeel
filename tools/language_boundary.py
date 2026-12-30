@@ -183,7 +183,9 @@ def check_code(
     for _, location, code in decisions:
         print(f"{location}: {code}")
     if any(area in BLOCKED for area, _, _ in decisions):
-        raise ValueError("Move new language decisions out of Eval and Model. See the lines above.")
+        raise ValueError(
+            "Move new language decisions out of Eval, Model and Report. See the lines above."
+        )
     return collector_changes, decisions
 
 

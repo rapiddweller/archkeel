@@ -24,6 +24,7 @@ BODY = """## Language boundary
 COLLECTOR = "src/engine/collection/collectors/rust/src/calls.rs"
 EVAL = "src/engine/eval/src/proof.rs"
 RUNNER = "src/engine/collection/runner/src/registration.rs"
+BLOCK_MESSAGE = "Move new language decisions out of Eval, Model and Report"
 DECISION = "Some(RuntimeSiteKind::RustDispatch) => require_target(),"
 
 
@@ -59,7 +60,7 @@ def test_collector_change_requires_evidence(capsys):
 
 @pytest.mark.parametrize("line", [DECISION, "if name.starts_with('_') {", 'ends_with(".pyi")'])
 def test_new_language_decision_in_eval_blocks_the_pr(line):
-    with pytest.raises(ValueError, match="Move new language decisions out of Eval and Model"):
+    with pytest.raises(ValueError, match=BLOCK_MESSAGE):
         gate.check(BODY, patch_for(EVAL, f"+{line}"))
 
 
@@ -91,7 +92,7 @@ def test_eval_blocks_language_decision_in_either_match_arm(arms):
     ],
 )
 def test_reading_a_language_identity_before_the_decision_blocks_the_pr(patch):
-    with pytest.raises(ValueError, match="Move new language decisions out of Eval and Model"):
+    with pytest.raises(ValueError, match=BLOCK_MESSAGE):
         gate.check(BODY, patch)
 
 
@@ -271,7 +272,7 @@ def test_missing_size_comparison_cannot_pass_as_a_warning():
 
 
 def test_code_only_draft_mode_blocks_eval_decisions_without_pr_body():
-    with pytest.raises(ValueError, match="Move new language decisions out of Eval and Model"):
+    with pytest.raises(ValueError, match=BLOCK_MESSAGE):
         gate.check_code(patch_for(EVAL, f"+{DECISION}"))
     # Collector changes without PR body are allowed in early code-only mode; full PR gate
     # still requires Tool and Replay attestations before merge.
@@ -386,7 +387,7 @@ def test_report_extension_and_identity_decisions_blocked_while_opaque_transport_
         "+let ext = path.extension();",
         '+if analysis.language_name() == "rust" { return; }',
     ):
-        with pytest.raises(ValueError, match="Move new language decisions"):
+        with pytest.raises(ValueError, match=BLOCK_MESSAGE):
             gate.check_code(patch_for("src/engine/report/src/render.rs", line))
 
     opaque = patch_for(
