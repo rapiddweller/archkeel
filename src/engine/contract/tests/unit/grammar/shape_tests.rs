@@ -174,12 +174,7 @@ fn a_child_cannot_own_paths_outside_its_directory() {
     use crate::policy::TreeError;
     use crate::testing::{node, tree};
 
-    for path in [
-        "io/service.py",
-        "other/service.py",
-        "io/clients-old",
-        "entry.py",
-    ] {
+    for path in ["io/service.py", "other/service.py", "io/clients-old"] {
         let mut child = node("clients");
         child["owns"] = json!([path]);
         let problem = tree(&[("", node("root")), ("io/clients", child)]).expect_err(path);
@@ -194,6 +189,89 @@ fn a_child_cannot_own_paths_outside_its_directory() {
             }
         );
     }
+
+    // Root holds a contract, so owning a top-level file flags the occupied destination.
+    let mut top = node("clients");
+    top["owns"] = json!(["entry.py"]);
+    let problem = tree(&[("", node("root")), ("io/clients", top)]).expect_err("entry.py");
+    assert_eq!(
+        problem,
+        TreeError::Node {
+            path: "io/clients/.archkeel.json".to_owned(),
+            error: crate::error::invalid(
+                "SM22 path \"entry.py\" is outside the contract folder \"io/clients\". \
+                 The repository root already has contract \".archkeel.json\" (id \"root\"); \
+                 if \"entry.py\" is a file, separate owners require separate code folders."
+            ),
+        }
+    );
+}
+
+#[test]
+fn all_misplaced_contracts_are_reported_and_occupied_destinations_flagged() {
+    use crate::policy::TreeError;
+    use crate::testing::{node, tree};
+
+    let mut root = node("app");
+    root["owns"] = json!([]);
+    let mut demo = node("demo");
+    demo["owns"] = json!(["demo/__init__.py"]);
+    let mut items = node("items");
+    items["owns"] = json!(["demo/items.py"]);
+    let mut orders = node("orders");
+    orders["owns"] = json!(["demo/orders.py"]);
+    let mut free = node("free");
+    free["owns"] = json!(["other/free.py"]);
+    let mut folder_hit = node("folder_hit");
+    folder_hit["owns"] = json!(["demo"]);
+
+    let problem = tree(&[
+        ("", root),
+        ("demo", demo),
+        ("demo/.archkeel/items", items),
+        ("demo/.archkeel/orders", orders),
+        ("demo/.archkeel/free", free),
+        ("demo/.archkeel/folder_hit", folder_hit),
+    ])
+    .expect_err("misplaced");
+
+    let text = problem.to_string();
+    assert!(
+        matches!(&problem, TreeError::Node { path, .. } if path == "demo/.archkeel/folder_hit/.archkeel.json"),
+        "{problem:?}"
+    );
+    assert!(
+        text.contains("demo/.archkeel/items/.archkeel.json"),
+        "{text}"
+    );
+    assert!(
+        text.contains("demo/.archkeel/orders/.archkeel.json"),
+        "{text}"
+    );
+    assert!(
+        text.contains("demo/.archkeel/free/.archkeel.json"),
+        "{text}"
+    );
+    assert!(
+        text.contains(
+            "Destination \"demo\" already has contract \"demo/.archkeel.json\" (id \"demo\")"
+        ),
+        "{text}"
+    );
+    assert!(
+        text.contains(
+            "parent folder \"demo\" already has contract \"demo/.archkeel.json\" (id \"demo\")"
+        ),
+        "{text}"
+    );
+    assert!(
+        text.contains("separate owners require separate code folders."),
+        "{text}"
+    );
+    assert!(
+        text.contains("Put the contract into the folder of that code."),
+        "{text}"
+    );
 }
 
 #[test]
