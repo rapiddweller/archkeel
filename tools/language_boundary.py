@@ -38,22 +38,16 @@ DECISION = re.compile(
     r"\b(?:if|elif|match|matches|case|ends_with|endswith|endsWith|starts_with|startswith|"
     r"startsWith|strip_prefix|strip_suffix|extension|switch)\b|\.(?:suffix|contains|has)\b|=>|===?|!==?"
 )
-NON_ARM_DECISION = re.compile(
-    r"\b(?:if|elif|match|matches|case|ends_with|endswith|endsWith|starts_with|startswith|"
-    r"startsWith|strip_prefix|strip_suffix|extension|switch)\b|\.(?:suffix|contains|has)\b|===?|!==?"
-)
 
 
-def _is_language_decision(code: str, identity_hit: bool, source: PurePosixPath) -> bool:
-    """Distinguish branching on language/identity from forwarding it inside a neutral match arm."""
-    if source.suffix == ".rs" and "=>" in code:
-        lhs, _, rhs = code.partition("=>")
-        lhs_lang = bool(LANGUAGE.search(lhs)) or bool(IDENTITY_READ.search(lhs))
-        rhs_dec = bool(NON_ARM_DECISION.search(rhs)) and (
-            bool(LANGUAGE.search(rhs)) or bool(IDENTITY_READ.search(rhs))
-        )
-        return lhs_lang or rhs_dec
-    return bool(DECISION.search(code)) and (bool(LANGUAGE.search(code)) or identity_hit)
+def _is_report_forwarding(area: str, source: PurePosixPath, code: str) -> bool:
+    """Only a lone Rust arm arrow may accompany an opaque identity read in Report."""
+    if area != "src/engine/report" or source.suffix != ".rs":
+        return False
+    lhs, arrow, rhs = code.partition("=>")
+    return bool(arrow) and not (
+        IDENTITY_READ.search(lhs) or DECISION.search(lhs) or DECISION.search(rhs)
+    )
 
 
 def diff_evidence(
@@ -107,7 +101,10 @@ def diff_evidence(
             depth = 3 if path.startswith("src/engine/") else 2
             area = "/".join(source.parts[:depth])
             identity_hit = bool(IDENTITY_READ.search(code))
-            lang_decision = _is_language_decision(code, identity_hit, source)
+            lang_decision = DECISION.search(code) and (
+                LANGUAGE.search(code)
+                or (identity_hit and not _is_report_forwarding(area, source, code))
+            )
             if (
                 (area in NO_IDENTITY_READ and identity_hit)
                 or (area in BLOCKED and EXTENSION_CALL.search(code))

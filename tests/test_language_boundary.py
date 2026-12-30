@@ -64,6 +64,19 @@ def test_new_language_decision_in_eval_blocks_the_pr(line):
 
 
 @pytest.mark.parametrize(
+    "arms",
+    [
+        "None => false, Some(RuntimeSiteKind::RustDispatch) => true,",
+        "Some(RuntimeSiteKind::RustDispatch) => true, None => false,",
+    ],
+)
+def test_eval_blocks_language_decision_in_either_match_arm(arms):
+    patch = patch_for(EVAL, " match site.kind {", f"+    {arms}", "     _ => false,", " }")
+    with pytest.raises(ValueError, match="Move new language decisions"):
+        gate.check_code(patch)
+
+
+@pytest.mark.parametrize(
     "patch",
     [
         patch_for(EVAL, '+let native = analysis.display_name().eq("Rust");'),
@@ -357,6 +370,14 @@ def test_studio_arrow_decisions_remain_visible_for_review(line):
     path = "src/studio/src/workspace/map-scope.ts"
     _, decisions = gate.check_code(patch_for(path, f"+{line}"))
     assert decisions == [("src/studio", f"{path}:1", line)]
+
+
+@pytest.mark.parametrize(
+    "path", ["src/engine/model/src/graph.rs", "src/engine/report/src/render.rs"]
+)
+def test_match_arm_comparing_a_language_extension_is_blocked(path):
+    with pytest.raises(ValueError, match="Move new language decisions"):
+        gate.check_code(patch_for(path, '+Some(p) => p.eq(".py"),'))
 
 
 def test_report_extension_and_identity_decisions_blocked_while_opaque_transport_passes():
