@@ -106,7 +106,58 @@ def check_index_coverage(
     unattributed = db.execute(
         "SELECT count(*) FROM code.code_file_gap WHERE path IS NULL"
     ).fetchone()[0]
-    return {"items": items, "unlocated_gaps": unattributed, "truncated": False}
+    answer: Row = {"items": items, "unlocated_gaps": unattributed, "truncated": False}
+    if unattributed:
+        answer |= _matching_project_gaps(db, items, wanted, prefixes)
+    return answer
+
+
+def _matching_project_gaps(
+    db: sqlite3.Connection, items: list[Row], wanted: set[str], prefixes: tuple[str, ...]
+) -> Row:
+    rows = db.execute(
+        "SELECT json_extract(body,'$.id'), part, kind, reason, json_extract(body,'$.subjects') "
+        "FROM code.code_file_gap WHERE kind = 'project_gap' ORDER BY seq"
+    ).fetchall()
+    parts = {item.get("part") for item in items if item.get("part") is not None}
+    scoped = bool(wanted or prefixes) and "" not in prefixes
+    targets = (*wanted, *prefixes)
+    matched: list[Row] = []
+    for key, part, kind, reason, raw_subjects in rows:
+        subjects = json.loads(raw_subjects) if raw_subjects else []
+        if scoped and part not in parts and not _subject_covers(subjects, targets):
+            continue
+        text = reason if len(reason) <= 300 else reason[:300] + "…"
+        matched.append({"id": key, "part": part, "kind": kind, "reason": text})
+    if not matched:
+        return {}
+    shown: list[Row] = []
+    remaining = 2048
+    for entry in matched:
+        size = len(json.dumps(entry)) + 2
+        if size <= remaining:
+            shown.append(entry)
+            remaining -= size
+        if remaining <= 0:
+            break
+    return {
+        "project_gaps": shown,
+        "project_gaps_total": len(matched),
+        "project_gaps_truncated": len(shown) < len(matched),
+    }
+
+
+def _subject_covers(subjects: object, targets: tuple[str, ...]) -> bool:
+    if not isinstance(subjects, list):
+        return False
+    for subject in subjects:
+        if not isinstance(subject, str):
+            continue
+        parent = Path(subject).parent.as_posix()
+        prefix = "" if parent == os.curdir else parent + "/"
+        if any(t == subject or t == parent or t.startswith(prefix) for t in targets):
+            return True
+    return False
 
 
 def _symbols(db: sqlite3.Connection, items: list[Row]) -> None:

@@ -429,8 +429,30 @@ def test_a_part_without_call_evidence_comes_first_and_makes_the_coverage_partial
     assert rest and coverage["call_coverage_limitations_total"] == 63
     assert coverage["call_coverage_limitations_truncated"] is True
     assert coverage["collection_gaps"][0]["reason"] == limit
+    assert coverage["collection_gaps"][1] == {
+        "id": None,
+        "part": "tools",
+        "kind": "project_gap",
+        "reason": "y" * 300 + "…",
+        "evidence": [],
+    }
     assert coverage["collection_gaps_total"] == 42
+    assert coverage["collection_gaps_truncated"] is True
     assert "partial_or_unknown_call_coverage" in answer["gaps"]
+
+
+def test_merge_project_gaps_preserves_project_gaps_beside_name_hits():
+    from archkeel.explorer.code.operations import _merge_project_gaps
+
+    proj = {"id": None, "part": "web", "kind": "project_gap", "reason": "64 MiB limit"}
+    file_gap = {"id": "G1", "part": "web", "kind": "collection_gap", "reason": "a.ts:1 err"}
+    merged = _merge_project_gaps(
+        {"collection_gaps": [proj, file_gap], "collection_gaps_total": 5},
+        {"collection_gaps": [file_gap], "name_at": "a.ts:1"},
+    )
+    assert merged["collection_gaps"] == [proj, file_gap]
+    assert merged["collection_gaps_truncated"] is True
+    assert merged["name_at"] == "a.ts:1"
 
 
 def test_an_omitted_navigation_reason_still_counts(native_schemas):

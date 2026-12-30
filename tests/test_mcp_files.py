@@ -140,6 +140,81 @@ def test_unknown_capabilities_and_unlocated_gap(
     assert missing["status"] == "missing" and missing["digest"] is None
 
 
+def test_check_index_coverage_surfaces_matching_project_gaps(
+    tmp_path: Path, file_index: sqlite3.Connection
+) -> None:
+    db = file_index
+    db.execute(
+        "INSERT INTO code.code_file(path,part,status,digest) VALUES "
+        "('frontend/src/utils/storage/a.ts','web','partial',?),"
+        "('backend/app.py','api','complete',?)",
+        ("0" * 64, "1" * 64),
+    )
+    limit = "frontend/tsconfig.json: produces 64.1 MiB of index data. The limit is 64 MiB."
+    db.execute(
+        "INSERT INTO code.code_file_gap(seq,part,kind,reason,body) "
+        "VALUES (0,'web','project_gap',?,?)",
+        (limit, json.dumps({"subjects": ["frontend/tsconfig.json"]})),
+    )
+    hit = check_index_coverage(db, tmp_path, [], ["frontend/src/utils/storage"])
+    assert hit["unlocated_gaps"] == 1
+    assert hit["project_gaps_total"] == 1
+    assert hit["project_gaps_truncated"] is False
+    assert hit["project_gaps"][0]["reason"] == limit
+
+    miss = check_index_coverage(db, tmp_path, ["backend/app.py"], [])
+    assert miss["unlocated_gaps"] == 1
+    assert "project_gaps" not in miss
+
+    # Sibling directory prefix must not match frontend/tsconfig.json.
+    sibling = check_index_coverage(db, tmp_path, [], ["frontend-v2/a.ts"])
+    assert "project_gaps" not in sibling
+
+    # Unscoped query returns project gaps.
+    unscoped = check_index_coverage(db, tmp_path, [], [])
+    assert unscoped["project_gaps_total"] == 1
+
+    # Gap whose part has no code_file row still matches via _subject_covers.
+    db.execute(
+        "INSERT INTO code.code_file_gap(seq,part,kind,reason,body) "
+        "VALUES (1,'orphan','project_gap',?,?)",
+        ("orphan project gap", json.dumps({"subjects": ["frontend/tsconfig.json"]})),
+    )
+    orphan_hit = check_index_coverage(db, tmp_path, [], ["frontend/src/utils/storage"])
+    assert {g["part"] for g in orphan_hit["project_gaps"]} == {"web", "orphan"}
+
+    # scopes=['.'] yields prefix '' and must remain unscoped (including with paths).
+    dot_scope = check_index_coverage(db, tmp_path, [], ["."])
+    assert {g["part"] for g in dot_scope["project_gaps"]} == {"web", "orphan"}
+    dot_and_path = check_index_coverage(db, tmp_path, ["backend/app.py"], ["."])
+    assert {g["part"] for g in dot_and_path["project_gaps"]} == {"web", "orphan"}
+
+    # Root-level subject (tsconfig.json) covers scoped queries elsewhere.
+    long_reason = "r" * 350
+    db.execute(
+        "INSERT INTO code.code_file_gap(seq,part,kind,reason,body) "
+        "VALUES (2,'root_only','project_gap',?,?)",
+        (long_reason, json.dumps({"subjects": ["tsconfig.json"]})),
+    )
+    root_hit = check_index_coverage(db, tmp_path, ["backend/app.py"], [])
+    assert root_hit["project_gaps_total"] == 1
+    assert root_hit["project_gaps"][0]["part"] == "root_only"
+    assert root_hit["project_gaps"][0]["reason"] == "r" * 300 + "…"
+    assert len(root_hit["project_gaps"][0]["reason"]) == 301
+
+    # Multiple project_gap rows exceeding the 2048-byte budget set project_gaps_truncated.
+    for seq in range(3, 12):
+        db.execute(
+            "INSERT INTO code.code_file_gap(seq,part,kind,reason,body) "
+            "VALUES (?,'bulk','project_gap',?,?)",
+            (seq, f"gap-{seq}-" + "x" * 280, json.dumps({"subjects": ["tsconfig.json"]})),
+        )
+    truncated = check_index_coverage(db, tmp_path, ["backend/app.py"], [])
+    assert truncated["project_gaps_truncated"] is True
+    assert truncated["project_gaps_total"] == 10
+    assert len(truncated["project_gaps"]) < truncated["project_gaps_total"]
+
+
 def test_search_returns_omissions_and_bounds_hits(
     project: sqlite3.Connection, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

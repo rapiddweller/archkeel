@@ -18,6 +18,7 @@ from .call_evidence import DefinitionQuery, defines
 from .files import read_snapshot_bytes
 
 _LIST_BYTES = 2048
+_REASON_CHARS = 300
 # The names and signs of one listed gap, without its values: no gap needs fewer bytes.
 _ITEM_BYTES = 60
 # One search reads at most this many files and bytes of source text.
@@ -41,6 +42,11 @@ class _Hit:
     complete: bool = True
 
 
+def cap_reason(reason: str) -> str:
+    """Keep a long project-gap reason inside the listing budget."""
+    return reason if len(reason) <= _REASON_CHARS else reason[:_REASON_CHARS] + "…"
+
+
 def list_gaps(db: sqlite3.Connection) -> Row:
     """Show project gaps before file gaps within the byte limit, and count all."""
     rows = db.execute(
@@ -53,10 +59,21 @@ def list_gaps(db: sqlite3.Connection) -> Row:
     if not rows:
         return {}
     items: Iterator[Row] = (
-        {"id": key, "part": part, "kind": kind, "reason": reason, "evidence": json.loads(sites)}
+        {
+            "id": key,
+            "part": part,
+            "kind": kind,
+            "reason": cap_reason(reason) if kind == "project_gap" else reason,
+            "evidence": json.loads(sites),
+        }
         for key, part, kind, reason, sites in rows
     )
-    return {"collection_gaps": _fit(items), "collection_gaps_total": len(rows)}
+    shown = _fit(items)
+    return {
+        "collection_gaps": shown,
+        "collection_gaps_total": len(rows),
+        "collection_gaps_truncated": len(shown) < len(rows),
+    }
 
 
 def _fit(items: Iterable[Row]) -> list[Row]:
