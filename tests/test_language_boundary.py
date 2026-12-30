@@ -4,6 +4,7 @@ import io
 import json
 import os
 import subprocess
+from difflib import unified_diff
 from urllib.error import HTTPError
 
 import pytest
@@ -423,29 +424,21 @@ def test_eval_model_block_wider_identity_reads_and_allow_is_test():
         assert decisions == []
 
 
-def test_moved_direct_decision_cancels_downward_and_upward():
-    downward = "\n".join(
-        [
-            "diff --git a/src/engine/report/src/render.rs b/src/engine/report/src/render.rs",
-            "--- a/src/engine/report/src/render.rs",
-            "+++ b/src/engine/report/src/render.rs",
-            "@@ -1,2 +10,2 @@",
-            '-if path.ends_with(".py") { mark_test(); }',
-            '+if path.ends_with(".py") { mark_test(); }',
-        ]
-    )
-    _, decisions = gate.check_code(downward)
+@pytest.mark.parametrize(("old", "new"), [(1, 4), (4, 1)])
+def test_moving_a_report_decision_allows_only_one_copy(old, new):
+    path = "src/engine/report/src/render.rs"
+    decision = 'if path.ends_with(".py") { mark_test(); }\n'
+    after = ["a();\n", "b();\n", "c();\n", "d();\n", "e();\n"]
+    before = after.copy()
+    before.insert(old, decision)
+    after.insert(new, decision)
+    moved = "".join(unified_diff(before, after, f"a/{path}", f"b/{path}", n=0))
+    _, decisions = gate.check_code(moved)
     assert decisions == []
 
-    upward = "\n".join(
-        [
-            "diff --git a/src/engine/report/src/render.rs b/src/engine/report/src/render.rs",
-            "--- a/src/engine/report/src/render.rs",
-            "+++ b/src/engine/report/src/render.rs",
-            "@@ -20,2 +1,2 @@",
-            '-if path.ends_with(".py") { mark_test(); }',
-            '+if path.ends_with(".py") { mark_test(); }',
-        ]
-    )
-    _, decisions = gate.check_code(upward)
-    assert decisions == []
+    after.insert(new + 1, decision)
+    copied = "".join(unified_diff(before, after, f"a/{path}", f"b/{path}", n=0))
+    _, decisions = gate.diff_evidence(copied)
+    assert decisions == [("src/engine/report", f"{path}:{new + 2}", decision.strip())]
+    with pytest.raises(ValueError, match=BLOCK_MESSAGE):
+        gate.check_code(copied)
