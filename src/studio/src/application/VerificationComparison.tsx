@@ -18,9 +18,9 @@ const MATCH_GROUPS = [
 
 const formatLoc = (loc: Loc | null) => loc ? `${loc.path}:${loc.line}` : "location unavailable";
 
-function formatLocs(locs: readonly Loc[], first: Loc | null): string {
+function formatLocs(locs: readonly (Loc | null)[], first: Loc | null): string {
   if (locs.length === 0) return formatLoc(first);
-  return locs.map(loc => `${loc.path}:${loc.line}`).join(", ");
+  return locs.map(formatLoc).join(", ");
 }
 
 function GroupShell({ change, name, count, truncated, shown, children }: {
@@ -99,13 +99,13 @@ export function VerificationComparison({ snapshot, previous, before, after }: {
       <GroupShell change="ambiguous_matches" name="Uncertain matches" count={amb.count}
         truncated={amb.truncated} shown={amb.examples.length}>
         {amb.examples.map((item, idx) => <li key={`${item.reason}:${item.old_ids.join(",")}:${item.new_ids.join(",")}:${idx}`}>
-          <strong>{item.reason}</strong> · {item.rule} · {item.source}{item.target && ` → ${item.target}`}
+          <strong>{item.reasons.length > 1 ? item.reasons.join(", ") : item.reason}</strong> · {item.rule} · {item.source}{item.target && ` → ${item.target}`}
           {` · ${item.old_count} → ${item.new_count}`}
           {item.previous_rule_status || item.current_rule_status
             ? ` · status ${item.previous_rule_status ?? "unknown"} → ${item.current_rule_status ?? "unknown"}` : null}
           {item.unknown_kind ? ` (${item.unknown_kind})` : null}
           {item.previous_rule_hold_count !== undefined || item.current_rule_hold_count !== undefined
-            ? ` · holds ${item.previous_rule_hold_count ?? 0} → ${item.current_rule_hold_count ?? 0}` : null}
+            ? ` · holds ${item.previous_rule_hold_count ?? "unknown"} → ${item.current_rule_hold_count ?? "unknown"}` : null}
           {item.old_ids.length > 0 && <> · old <code>{item.old_ids.join(", ")}</code></>}
           {item.new_ids.length > 0 && <> · new <code>{item.new_ids.join(", ")}</code></>}
         </li>)}

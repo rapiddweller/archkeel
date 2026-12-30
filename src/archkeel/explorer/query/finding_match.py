@@ -44,16 +44,17 @@ class MatchResult:
     unmatched_new_ids: set[str]
 
 
-def _valid_location(item: object) -> dict[str, object] | None:
-    if (
-        not isinstance(item, dict)
-        or not isinstance(item.get("path"), str)
-        or not item["path"]
-        or type(item.get("line")) is not int
-        or item["line"] < 1
-    ):
-        return None
-    return item
+def valid_location(item: object) -> dict[str, object] | None:
+    """Return a validated `{path, line, ...}` location dict, or None if invalid."""
+    return (
+        item
+        if isinstance(item, dict)
+        and isinstance(item.get("path"), str)
+        and item["path"]
+        and type(item.get("line")) is int
+        and item["line"] >= 1
+        else None
+    )
 
 
 def _all_locations(row: Row) -> list[dict[str, object]] | None:
@@ -63,7 +64,7 @@ def _all_locations(row: Row) -> list[dict[str, object]] | None:
         return None
     validated: list[dict[str, object]] = []
     for item in locations:
-        loc = _valid_location(item)
+        loc = valid_location(item)
         if loc is None:
             return None
         validated.append(loc)
@@ -73,7 +74,7 @@ def _all_locations(row: Row) -> list[dict[str, object]] | None:
 def first_location(row: Row) -> dict[str, object] | None:
     """Return the first valid source location `{path, line, ...}` or None."""
     locs = row.get("locations")
-    return _valid_location(locs[0]) if isinstance(locs, list) and locs else None
+    return valid_location(locs[0]) if isinstance(locs, list) and locs else None
 
 
 def _location_anchor(locs: list[dict[str, object]] | None) -> tuple[tuple[object, ...], ...] | None:

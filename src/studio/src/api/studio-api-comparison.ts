@@ -1,20 +1,20 @@
 import type { Located, VerificationFinding } from "../model/verification-model.js";
 import { isCount, isRecord, isStringList } from "./studio-api-records.js";
 
-export type ComparisonLocation = Pick<Located, "path" | "line"> & {
+type ComparisonLocation = Pick<Located, "path" | "line"> & {
   column?: number | null;
   end_line?: number | null;
 };
 
-export type ComparisonExample = Pick<VerificationFinding, "rule" | "source" | "target"> & {
+type ComparisonExample = Pick<VerificationFinding, "rule" | "source" | "target"> & {
   id: string;
   location: ComparisonLocation | null;
-  locations: readonly ComparisonLocation[];
+  locations: readonly (ComparisonLocation | null)[];
   locations_count: number;
   evidence: readonly string[];
 };
 
-export type ComparisonMatch = {
+type ComparisonMatch = {
   previous_id: string;
   current_id: string;
   rule: string;
@@ -36,7 +36,7 @@ export type ComparisonMatch = {
   current_enclosing_symbols: readonly string[];
 };
 
-export type ComparisonAmbiguous = {
+type ComparisonAmbiguous = {
   reason: string;
   reasons: readonly string[];
   rule: string;
@@ -59,7 +59,7 @@ export type ComparisonAmbiguous = {
   current_rule_hold_count?: number;
 };
 
-export type AmbiguousSummary = {
+type AmbiguousSummary = {
   groups: number;
   old_only_groups: number;
   new_only_groups: number;
@@ -70,7 +70,7 @@ export type AmbiguousSummary = {
   both_sides_new_findings: number;
 };
 
-export type ComparisonGroup<T> = {
+type ComparisonGroup<T> = {
   count: number;
   examples: readonly T[];
   truncated: boolean;
@@ -118,7 +118,8 @@ function isExample(v: unknown): v is ComparisonExample {
   return isRecord(v) && typeof v.id === "string" && !!v.id &&
     typeof v.rule === "string" && typeof v.source === "string" &&
     (v.target === null || typeof v.target === "string") &&
-    isNullableLocation(v.location) && isLocationList(v.locations) &&
+    isNullableLocation(v.location) &&
+    Array.isArray(v.locations) && v.locations.every(isNullableLocation) &&
     isCount(v.locations_count) && v.locations_count === v.locations.length &&
     isStringList(v.evidence);
 }
@@ -145,9 +146,12 @@ function isAmbiguous(v: unknown): v is ComparisonAmbiguous {
     (v.target === null || typeof v.target === "string") &&
     isNullableString(v.cause) && isNullableString(v.observed_binding) &&
     isCount(v.old_count) && isCount(v.new_count) && isCount(v.extra_old) && isCount(v.extra_new) &&
-    isStringList(v.old_ids) && isStringList(v.new_ids) &&
-    Array.isArray(v.old_locations) && v.old_locations.every(isNullableLocation) &&
-    Array.isArray(v.new_locations) && v.new_locations.every(isNullableLocation) &&
+    v.extra_old === Math.max(0, v.old_count - v.new_count) &&
+    v.extra_new === Math.max(0, v.new_count - v.old_count) &&
+    isStringList(v.old_ids) && v.old_ids.length === v.old_count &&
+    isStringList(v.new_ids) && v.new_ids.length === v.new_count &&
+    Array.isArray(v.old_locations) && v.old_locations.length === v.old_count && v.old_locations.every(isNullableLocation) &&
+    Array.isArray(v.new_locations) && v.new_locations.length === v.new_count && v.new_locations.every(isNullableLocation) &&
     isNullableString(v.previous_rule_status) && isNullableString(v.current_rule_status) &&
     isNullableString(v.unknown_kind) &&
     (v.previous_rule_hold_count === undefined || isCount(v.previous_rule_hold_count)) &&
@@ -184,7 +188,8 @@ export function decodeComparison(value: unknown, snapshot: string, previous: str
       !isAmbiguousSummary(value.ambiguous_summary) ||
       !isGroup(value.newly_reported, isExample) || !isGroup(value.no_longer_reported, isExample) ||
       !isGroup(value.persisting, isExample) || !isGroup(value.moved, isMatch) ||
-      !isGroup(value.id_changed, isMatch) || !isGroup(value.ambiguous_matches, isAmbiguous)) {
+      !isGroup(value.id_changed, isMatch) || !isGroup(value.ambiguous_matches, isAmbiguous) ||
+      value.ambiguous_summary.groups !== value.ambiguous_matches.count) {
     throw new Error("Invalid comparison reply.");
   }
   return {

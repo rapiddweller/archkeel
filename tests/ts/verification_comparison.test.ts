@@ -201,3 +201,58 @@ test("decodeComparison rejects missing fields, mismatched counts, and wrong snap
   const unavailable = decodeComparison({ snapshot: "curr", previous_snapshot: "prev", status: "not_available", reason: "none" }, "curr", "prev");
   assert.deepEqual(unavailable, { status: "not_available", reason: "none" });
 });
+
+test("decodeComparison accepts null invalid location entries in examples and truncated empty groups", () => {
+  const payload = basePayload({
+    newly_reported: {
+      count: 1,
+      truncated: false,
+      examples: [{
+        id: "VIO-badloc",
+        rule: "REQUIRES",
+        source: "billing",
+        target: "orders:Order.count",
+        location: { path: "a.py", line: 5 },
+        locations: [{ path: "a.py", line: 5 }, null],
+        locations_count: 2,
+        evidence: ["EVD-b"],
+      }],
+    },
+    no_longer_reported: { count: 3, examples: [], truncated: true },
+  });
+  const decoded = decodeComparison(payload, "curr", "prev");
+  assert.equal(decoded.status, "available");
+  assert.deepEqual(decoded.newly_reported.examples[0].locations, [{ path: "a.py", line: 5 }, null]);
+  assert.equal(decoded.no_longer_reported.truncated, true);
+  assert.equal(decoded.no_longer_reported.examples.length, 0);
+
+  // Mismatched ambiguous_summary.groups vs ambiguous_matches.count is rejected.
+  assert.throws(() => decodeComparison(basePayload({
+    ambiguous_summary: { ...emptySummary, groups: 1, old_only_groups: 1, old_only_findings: 1 },
+    ambiguous_matches: emptyGroup,
+  }), "curr", "prev"), /Invalid comparison/);
+
+  // Mismatched old_ids length vs old_count is rejected.
+  assert.throws(() => decodeComparison(basePayload({
+    ambiguous_summary: { ...emptySummary, groups: 1, old_only_groups: 1, old_only_findings: 1 },
+    ambiguous_matches: {
+      count: 1,
+      truncated: false,
+      examples: [{
+        reason: "rule_unknown",
+        reasons: ["rule_unknown"],
+        rule: "REQUIRES",
+        source: "a",
+        target: null,
+        old_count: 1,
+        new_count: 0,
+        extra_old: 1,
+        extra_new: 0,
+        old_ids: [],
+        new_ids: [],
+        old_locations: [null],
+        new_locations: [],
+      }],
+    },
+  }), "curr", "prev"), /Invalid comparison/);
+});

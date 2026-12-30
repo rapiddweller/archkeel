@@ -559,9 +559,13 @@ def test_multilocation_and_typed_key_discrimination(tmp_path: Path, native_schem
         revision=rev,
         findings=[_rich_finding("n2", 5, locations=[{"path": "a.py", "line": 5}, {"path": ""}])],
     )
-    assert compare_verification(bad_loc, old_m)["ambiguous_matches"]["examples"][0]["reason"] == (
-        "missing_location"
-    )
+    bad_res = compare_verification(bad_loc, old_m)
+    assert bad_res["ambiguous_matches"]["examples"][0]["reason"] == "missing_location"
+    assert bad_res["newly_reported"]["examples"][0]["locations"] == [
+        {"path": "a.py", "line": 5},
+        None,
+    ]
+    assert bad_res["newly_reported"]["examples"][0]["locations_count"] == 2
 
     # Full-location anchoring prevents falsely pairing o1 with n1 when locations[1] differs.
     old_2 = _snapshot(

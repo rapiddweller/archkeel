@@ -18,7 +18,7 @@ from ..records.locations import Row
 from ..records.pages import ANSWER_BYTES, cursor_scope, parse_cursor
 from ..records.rows import ArtifactKind, read_artifact
 from ..snapshot.store import open_snapshot
-from .finding_match import MATCH_GROUPS, classify_unmatched, evidence_ids
+from .finding_match import MATCH_GROUPS, classify_unmatched, evidence_ids, valid_location
 from .projections import ProjectionCache
 
 _EXAMPLES = 5
@@ -235,7 +235,7 @@ def _gaps_digest(gaps: list[object]) -> str:
 
 def _finding_example(row: Row) -> Row:
     raw_locs = row.get("locations")
-    locs = [loc for loc in raw_locs if isinstance(loc, dict)] if isinstance(raw_locs, list) else []
+    locs = [valid_location(loc) for loc in raw_locs] if isinstance(raw_locs, list) else []
     first = locs[0] if locs else None
     example = {key: row.get(key) for key in ("id", "rule", "source", "target")}
     example["location"] = first
