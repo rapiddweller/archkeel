@@ -654,7 +654,8 @@ standing scan disclaimers retain their separate meanings.
   `fs/promises` have no common identity (#3087). A use of the module still gives FAIL.
 - Physical folders, filters and renderer routes prove no ownership or conformance.
   Dense layouts may warn; the verdict does not change.
-- `archkeel view check` proves structure, not runtime order: an import or a call is not an
+- Story checks (in Studio and MCP; `story`, `view`, and `trace` are not CLI commands per AD-1019)
+  prove structure, not runtime order: an import or a call is not an
   execution trace, and a step needs one direct edge. A Python snapshot records a
   `dynamic_call_limit`, so a call edge is `unknown`, never `missing`. A call through a
   re-export, such as `shop.store.OrderRepository`, proves no call edge. `from p import sub`
