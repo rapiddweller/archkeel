@@ -53,11 +53,26 @@ pub(crate) fn suppress_on_coverage(
     found: &mut Check,
     holds: &[Reason],
 ) {
-    if matches!(rule, archkeel_contract::Rule::UnusedPublic(_))
-        && (coverage_hold(holds) || crate::gap_effects::hides_static_user(model, rule))
-    {
-        found.violations.clear();
+    if !matches!(rule, archkeel_contract::Rule::UnusedPublic(_)) {
+        return;
     }
+    let rule_suppressed =
+        coverage_hold(holds) || crate::gap_effects::hides_static_user(model, rule);
+    if !rule_suppressed {
+        return;
+    }
+    // Scope suppression to each violation's originating profile so a gap in one profile cannot
+    // erase an independent unused_public FAIL from another profile with complete evidence (#3222).
+    found.violations.retain(|violation| match violation {
+        Violation::UnusedPublic(item) => match model.graph().evidence_of(&item.module) {
+            Some(graph) => {
+                !crate::proof::has_coverage_hold(model.contract(), graph)
+                    && !crate::gap_effects::graph_hides_static_user(model, rule, graph)
+            }
+            None => false,
+        },
+        _ => true,
+    });
 }
 
 fn coverage_hold(holds: &[Reason]) -> bool {

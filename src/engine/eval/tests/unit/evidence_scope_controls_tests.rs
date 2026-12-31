@@ -491,3 +491,93 @@ fn ts_unsupported_dependency_symbols_holds_ts_ports_only_never_rust_components()
     assert!(holds.iter().any(|h| h.contains("ts_a")), "got: {holds:?}");
     assert!(holds.iter().all(|h| !h.contains("rs_a")), "got: {holds:?}");
 }
+
+#[test]
+fn mixed_shared_prefix_unused_public_keeps_python_fail_on_rust_coverage_gap() {
+    let eval_with = |rs_gap: bool| {
+        let mut root = node("sys");
+        root["rules"] = json!([rule(
+            "SHARED-UNUSED",
+            "unused_public",
+            json!({"source": "shared"})
+        )]);
+        let mut py_a = node("py_a");
+        py_a["provides"] = json!([{
+            "id": "pub",
+            "operations": [{"name": "widget", "binding": "shared.py:Widget"}]
+        }]);
+        let rs = node("rs");
+        let root_bytes = root.to_string().into_bytes();
+        let built = tree(&[("", root), ("py", py_a), ("rs", rs)]).expect("tree");
+        let contract = built.comparison().clone();
+
+        let mut py_reply = base_reply(
+            Profile::Python,
+            "py",
+            &[("FILE-py", "py/mod.py", "shared.py", "shared")],
+        );
+        add_python_class(
+            &mut py_reply,
+            "SYM-widget",
+            "EVD-widget",
+            "py/mod.py",
+            "shared.py",
+            "Widget",
+        );
+        let mut rs_reply = base_reply(
+            Profile::Rust,
+            "rs",
+            &[("FILE-rs", "rs/lib.rs", "shared.rs", "shared")],
+        );
+        if rs_gap {
+            add_whole_scope_gap(&mut rs_reply, "EVD-rs-gap", "rs/lib.rs", "shared.rs");
+        }
+        let needs = Needs::from_reasons([Need::UnusedPublic]);
+        let py_ingested = archkeel_admission::ingest_typed(py_reply).expect("python reply");
+        let py_g = Graph::derive_for(
+            &py_ingested,
+            Settings::new(
+                "shared".to_owned(),
+                Some(Profile::Python.analysis_capabilities()),
+                vec![],
+            )
+            .with_roots(vec!["py".to_owned()])
+            .with_producer(Producer::Trusted)
+            .with_contract_source(CONTRACT_PATH, &root_bytes),
+            &needs,
+            TrojanHorses::default(),
+        )
+        .expect("python graph");
+        let rs_ingested = archkeel_admission::ingest_typed(rs_reply).expect("rust reply");
+        let rs_g = Graph::derive_for(
+            &rs_ingested,
+            Settings::new(
+                "shared".to_owned(),
+                Some(Profile::Rust.analysis_capabilities()),
+                vec![],
+            )
+            .with_roots(vec!["rs".to_owned()])
+            .with_producer(Producer::Trusted)
+            .with_contract_source(CONTRACT_PATH, &root_bytes),
+            &needs,
+            TrojanHorses::default(),
+        )
+        .expect("rust graph");
+        let model = Model::of_directories(
+            &contract,
+            Graph::join(vec![py_g, rs_g]).expect("join"),
+            None,
+        )
+        .map_err(|r| r.1)
+        .expect("model");
+        crate::evaluate(&model, None)
+    };
+    let clean = eval_with(false);
+    let with_rust_gap = eval_with(true);
+    let clean_out = crate::tree_tests::find(&clean, "SHARED-UNUSED").expect("clean outcome");
+    let gap_out = crate::tree_tests::find(&with_rust_gap, "SHARED-UNUSED").expect("gap outcome");
+    assert_eq!(verdict(&clean, "SHARED-UNUSED").0, "FAIL");
+    assert_eq!(verdict(&with_rust_gap, "SHARED-UNUSED").0, "FAIL");
+    assert_eq!(clean_out.violations(), gap_out.violations());
+    assert!(!gap_out.result().holds().is_empty());
+}
