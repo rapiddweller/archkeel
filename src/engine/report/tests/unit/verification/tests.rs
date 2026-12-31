@@ -14,6 +14,9 @@ use crate::assumed::{Premise, Premises};
 use crate::rule_publication::RulePublication;
 use crate::verification::{Run, Verification};
 
+static NO_REASONS: BTreeMap<String, archkeel_model::Reason> = BTreeMap::new();
+static NO_HOLDS: BTreeMap<String, Vec<archkeel_model::Reason>> = BTreeMap::new();
+
 fn decision() -> WindowDecision {
     WindowDecision {
         premise_id: "P-WINDOW".to_owned(),
@@ -51,6 +54,8 @@ fn published(with_premise: bool) -> Value {
         status: Conformity::ConditionalPass,
         scope: &RunScope::Complete,
         publication: &publication,
+        causes: &NO_REASONS,
+        holds: &NO_HOLDS,
         assumption: None,
         excluded_sources: &[],
     };
@@ -102,6 +107,8 @@ fn grouped(reasons: &[(&str, &str)]) -> Value {
         status: Conformity::Unknown,
         scope: &RunScope::Complete,
         publication: &publication,
+        causes: &NO_REASONS,
+        holds: &NO_HOLDS,
         assumption: None,
         excluded_sources: &[],
     };
@@ -160,6 +167,8 @@ fn malformed_verification_parts_return_explicit_error_and_non_verification_retur
         status: Conformity::Pass,
         scope: &RunScope::Complete,
         publication: &publication,
+        causes: &NO_REASONS,
+        holds: &NO_HOLDS,
         assumption: None,
         excluded_sources: &[],
     };
@@ -235,6 +244,8 @@ fn cycle_finding_publishes_directed_path_order_not_sorted_members() {
         status: Conformity::Fail,
         scope: &RunScope::Complete,
         publication: &publication,
+        causes: &NO_REASONS,
+        holds: &NO_HOLDS,
         assumption: None,
         excluded_sources: &[],
     };
@@ -290,6 +301,8 @@ fn published_counts_distinguish_declared_rules_builtin_checks_and_rule_origins()
         status: Conformity::Fail,
         scope: &RunScope::Complete,
         publication: &publication,
+        causes: &NO_REASONS,
+        holds: &NO_HOLDS,
         assumption: None,
         excluded_sources: &[],
     };
@@ -337,6 +350,8 @@ fn declared_rules_count_does_not_fall_back_to_evaluated_rules_len() {
         status: Conformity::Pass,
         scope: &RunScope::Complete,
         publication: &publication,
+        causes: &NO_REASONS,
+        holds: &NO_HOLDS,
         assumption: None,
         excluded_sources: &[],
     };
@@ -388,6 +403,8 @@ fn coverage_and_access_evidence_are_independent_of_rule_verdicts() {
         status: Conformity::Fail,
         scope: &RunScope::Complete,
         publication: &publication,
+        causes: &NO_REASONS,
+        holds: &NO_HOLDS,
         assumption: None,
         excluded_sources: &[],
     };
@@ -453,4 +470,109 @@ fn external_review_retains_its_own_identity_in_both_projections() {
     assert_eq!(flat[0]["premise_id"], "b".repeat(64));
     assert_eq!(flat[0]["approved_by"], "reviewer");
     assert!(flat[0]["authored_by"].is_null() && flat[0]["decided_by"].is_null());
+}
+
+#[test]
+fn unknown_guidance_preserves_exact_first_action_strings() {
+    use archkeel_facts::door::UnresolvedCause;
+    use archkeel_model::{Cause, HeldImport, Incomplete, InterfaceGap, Reason};
+
+    let site = |written_cause| HeldImport {
+        gap: InterfaceGap::UnreadBinding,
+        source: "app.a".to_owned(),
+        target: "app.b".to_owned(),
+        name: None,
+        cause: None,
+        written_cause,
+        site_id: None,
+        evidence: vec!["EVD-1".to_owned()],
+    };
+    let mut publication = RulePublication::default();
+    let causes = BTreeMap::from([
+        (
+            "WRITTEN-CAUSE".to_owned(),
+            Reason::from(Cause::WrittenSites(vec![site(Some(
+                UnresolvedCause::ClosureCall,
+            ))])),
+        ),
+        (
+            "WRITTEN-NONE".to_owned(),
+            Reason::from(Cause::WrittenSites(vec![site(None)])),
+        ),
+        (
+            "ITEM-ROUTE".to_owned(),
+            Reason::from(Cause::ItemRoute(Box::new(site(None)))),
+        ),
+        (
+            "IMPORTS".to_owned(),
+            Reason::Incomplete(Incomplete::UnknownImports(1)),
+        ),
+        (
+            "FALLBACK".to_owned(),
+            Reason::MissingInput(archkeel_model::Input::Reply),
+        ),
+    ]);
+    for rule in causes.keys() {
+        publication.rules.insert(
+            rule.clone(),
+            ("complete_requires".to_owned(), Conformity::Unknown),
+        );
+    }
+    let parts = Map::from_iter([
+        ("mode".into(), json!("verification")),
+        (
+            "explain".into(),
+            json!({
+                "blockers": [
+                    {
+                        "kind": "unresolved_import",
+                        "id": "IMP-1",
+                        "route": {"source": "a", "target": "b"},
+                        "rules": ["IMPORTS"]
+                    }
+                ]
+            }),
+        ),
+    ]);
+    let run = Run {
+        status: Conformity::Unknown,
+        scope: &RunScope::Complete,
+        publication: &publication,
+        causes: &causes,
+        holds: &NO_HOLDS,
+        assumption: None,
+        excluded_sources: &[],
+    };
+    let result = serde_json::to_value(Verification::of(&run, &parts).unwrap()).unwrap();
+    let guidance: BTreeMap<String, String> = result["unknown"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| {
+            (
+                row["rule"].as_str().unwrap().to_owned(),
+                row["guidance"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        guidance["WRITTEN-CAUSE"],
+        "Inspect the compiler binding for this written site."
+    );
+    assert_eq!(
+        guidance["WRITTEN-NONE"],
+        "Inspect the binding and the route of this written site."
+    );
+    assert_eq!(
+        guidance["ITEM-ROUTE"],
+        "Provide the missing route evidence for the import."
+    );
+    assert_eq!(
+        guidance["IMPORTS"],
+        "Provide the missing input for the referring site."
+    );
+    assert_eq!(
+        guidance["FALLBACK"],
+        "Resolve the named blocker and run the scan again."
+    );
 }

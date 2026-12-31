@@ -116,12 +116,10 @@ def test_audit_expands_all_absent_uml_symbols(release_core: Path, tmp_path: Path
     frame = json.loads(done.stdout)["frame"]
     assert frame["rules"][uml_row(frame)] == ["uml_target", "UNKNOWN"]
     assert "and 2 more" in frame["explained"][uml_row(frame)]
-    audit = frame["explain"]["audit"]
-    rows = [row for page in audit["pages"] for row in page]
-    assert len(rows) == audit["total"]
-    symbols = [row["uml"] for row in rows if row["rule"] == uml_row(frame)]
+    uml = frame["explain"]["holds"]["rules"][uml_row(frame)]["uml"]
+    symbols = uml["absent"]
     assert len(symbols) == len(names)
-    assert all(s["kind"] == "absent_symbol" and s["module"] for s in symbols)
+    assert all(s["module"] for s in symbols)
     assert [s["symbol"].rsplit(".", 2)[-2:] for s in symbols] == [name.split(".") for name in names]
 
 

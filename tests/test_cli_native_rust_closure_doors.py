@@ -54,9 +54,8 @@ def test_a_release_window_keeps_the_check_profile_gap(
     assert window["id"] in frame["rule_windows"]["REQUIRES"]["ids"]
     check_gaps = {
         (frame["locations"][site]["path"], frame["locations"][site]["line"])
-        for page in frame["explain"]["audit"]["pages"]
-        for row in page
-        if row["rule"] == "REQUIRES" and row.get("written_cause") == "closure_call"
+        for row in frame["explain"].get("blockers", [])
+        if "REQUIRES" in row.get("rules", []) and row.get("written_cause") == "closure_call"
         for site in row["evidence"]
     }
     assert check_gaps == {(window["file"], window["line"])}
@@ -80,9 +79,8 @@ def test_a_measured_local_callable_is_a_window_without_an_extra_written_dependen
     assert "REQUIRES" not in frame.get("rule_holds", {})
     assert not any(
         row.get("written_cause")
-        for page in frame["explain"]["audit"]["pages"]
-        for row in page
-        if row["rule"] == "REQUIRES"
+        for row in frame["explain"].get("blockers", [])
+        if "REQUIRES" in row.get("rules", [])
     )
     # The rules that no gap reaches keep their verdict.
     assert frame["rules"]["FIXED-RUNTIME-LOAD"][1] == "PASS"
@@ -141,5 +139,5 @@ def test_a_window_in_one_feature_configuration_keeps_another_gap(
         row["file"] == "crates/app/src/a/mod.rs" and row["line"] == 4
         for row in frame["windows"]["WINDOWS-ACCEPTED"]
     )
-    audit = [row for page in frame["explain"]["audit"]["pages"] for row in page]
-    assert any(row.get("written_cause") == "closure_call" for row in audit), audit
+    blockers = frame["explain"].get("blockers", [])
+    assert any(row.get("written_cause") == "closure_call" for row in blockers), blockers

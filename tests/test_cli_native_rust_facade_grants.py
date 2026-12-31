@@ -95,9 +95,8 @@ def test_a_parent_import_cannot_supply_a_childs_route(
         ), decisions
         assert any(
             frame["locations"][key]["line"] == 5
-            for page in frame["explain"]["audit"]["pages"]
-            for row in page
-            if row["rule"] == "REQUIRES"
+            for row in frame["explain"].get("blockers", [])
+            if "REQUIRES" in row.get("rules", [])
             for key in row["evidence"]
         )
 
@@ -374,9 +373,8 @@ def test_an_operator_violation_beside_an_unresolved_call_stays_fail(
     assert frame["rules"]["REQUIRES"][1] == expected, frame["explained"]
     held = {
         row["written_cause"]
-        for page in frame["explain"].get("audit", {}).get("pages", [])
-        for row in page
-        if row["rule"] == "REQUIRES" and row.get("written_cause")
+        for row in frame["explain"].get("blockers", [])
+        if "REQUIRES" in row.get("rules", []) and row.get("written_cause")
     }
     assert held == {"closure_call"}, held
     if expected == "FAIL":

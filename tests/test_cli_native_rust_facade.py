@@ -143,9 +143,9 @@ def test_an_unrelated_facade_does_not_authorize_an_operation(
         assert not findings
         [hold] = [
             row
-            for page in frame["explain"]["audit"]["pages"]
-            for row in page
-            if row["rule"] == "REQUIRES" and row.get("written_cause") == "cause_not_recorded"
+            for row in frame["explain"].get("blockers", [])
+            if "REQUIRES" in row.get("rules", [])
+            and row.get("written_cause") == "cause_not_recorded"
         ]
         [evidence] = hold["evidence"]
         location = frame["locations"][evidence]

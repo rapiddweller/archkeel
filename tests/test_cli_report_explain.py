@@ -73,7 +73,7 @@ def _calls(name: str, impl: str) -> str:
 def test_a_held_interface_rule_lists_every_held_import(
     release_core: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """#2233: the audit lists every held route, including those on the next page."""
+    """#2233: `explain.holds` lists every held route, and gaps keep the unresolved module."""
     names = [f"n{index}" for index in range(105)]
     library = "".join(f"def {name}(): pass\n" for name in names) + "__all__ = ['n0'] + other\n"
     consumer = f"from app.lib import {', '.join(names)}\nimport app.missing\n"
@@ -89,15 +89,11 @@ def test_a_held_interface_rule_lists_every_held_import(
     assert hold["interface"]["places"] == [
         {"class": "unreadable_export_list", "at": "app.lib", "count": len(names)}
     ]
-    audit = frame["explain"]["audit"]
-    pages = audit["pages"]
-    assert len(pages) >= 2 and all(0 < len(page) <= 100 for page in pages)
-    assert sum(map(len, pages)) == audit["total"]
-    on_rule = [row for page in pages for row in page if row["rule"] == "BOUNDARY"]
-    routes = [row for row in on_rule if "name" in row.get("route", {})]
-    assert {row["route"]["name"] for row in routes} == set(names)
-    assert len(routes) == len(names)
-    assert all(row["evidence"] and row["route"]["withheld_at"] == "app.lib" for row in routes)
-    [missing] = [row for row in on_rule if "app.missing" in row["blocker"]]
+    assert "audit" not in frame["explain"]
+    [missing] = [row for row in frame["collection_gaps"] if "app.missing" in row["reason"]]
+    assert any(
+        row["id"] == missing["id"] and "BOUNDARY" in row.get("affected_rules", [])
+        for row in frame["verification"]["gaps"]
+    )
     [site] = missing["evidence"]
     assert frame["locations"][site]["line"] == 2

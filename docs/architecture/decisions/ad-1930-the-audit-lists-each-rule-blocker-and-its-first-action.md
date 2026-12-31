@@ -1,5 +1,7 @@
 # AD-1930: The audit lists each rule blocker and its first action
 
+**Status.** Superseded by #3254 (`explain.blockers` and direct `verification.*.guidance`).
+
 ## Decision
 
 When a report has blockers, its JSON frame adds `explain.audit`. On a system, request

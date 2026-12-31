@@ -165,7 +165,7 @@ NODE_DIGEST = re.compile(r"^/windows/[^/]+\[\d+\]/component/contract_digest$")
 
 
 def _is_uml(path: str) -> bool:
-    return UML in path or path.startswith(("/explain/audit", "/rule_holds", "/explained"))
+    return UML in path or path.startswith(("/rule_holds", "/explained"))
 
 
 def _is_overall(path: str) -> bool:
@@ -222,7 +222,7 @@ def test_a_uml_target_changes_only_its_rows_and_the_identity_of_its_node(
     assert _unexplained(moved, ".archkeel.json") == set(), name
     # The measured difference is present, so the test is no vacuous equality.
     assert any(path.startswith(f"/rules/{row}") for path in moved)
-    assert any(path.startswith("/explain/audit") for path in moved)
+    assert any(path.startswith(f"/explain/holds/rules/{row}") for path in moved)
     assert (
         "/contract_digest" in moved and "/self_test/collect/contract_files/.archkeel.json" in moved
     )

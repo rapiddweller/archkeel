@@ -183,9 +183,8 @@ def test_a_compiled_omission_is_a_scoped_gap(
         if expected == "UNKNOWN":
             locations = {
                 (frame["locations"][evidence]["path"], frame["locations"][evidence]["line"])
-                for page in frame["explain"]["audit"]["pages"]
-                for row in page
-                if row["rule"] == "APP-TO-BASE"
+                for row in frame["explain"].get("blockers", [])
+                if "APP-TO-BASE" in row.get("rules", [])
                 and row.get("written_cause") == "unvisited_compiled_item"
                 for evidence in row["evidence"]
             }

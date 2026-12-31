@@ -378,11 +378,13 @@ def test_a_dispatch_through_a_factory_needs_its_own_door(
     assert verdict == ("PASS" if name in NO_DIRECT_DOOR and not dyn else "FAIL"), claims(result)
     if dyn:
         assert statuses(result)["WINDOWS-ACCEPTED"] == "FAIL", claims(result)
+        windows_by_id = {
+            row["id"]: row for rows in result["frame"]["windows"].values() for row in rows
+        }
         held = {
-            row["blocker"].split(" in ")[0]
-            for page in result["frame"]["explain"]["audit"]["pages"]
-            for row in page
-            if row["rule"] == "NO-A-TO-B"
+            windows_by_id[wid]["cause"].split(" in ")[0]
+            for wid in result["frame"]["rule_windows"]["NO-A-TO-B"]["ids"]
+            if wid in windows_by_id
         }
         assert any("Virtual" in text for text in held), held
         assert any("CallbackHandover" in text for text in held), held

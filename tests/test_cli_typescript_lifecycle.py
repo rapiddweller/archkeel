@@ -163,11 +163,9 @@ def test_audit_keeps_the_unresolved_import_site_behind_a_syntax_error(
     edit_json(root, ".archkeel.json", lambda data: data["rules"].append(layout))
 
     def unresolved(frame):
-        audit = frame["explain"]["audit"]
-        rows = [row for page in audit["pages"] for row in page]
-        assert len(rows) == audit["total"]
-        [row] = [row for row in rows if row["blocker"] == "Unresolved import"]
-        assert row["rule"] == "REQUIRES"
+        blockers = frame["explain"]["blockers"]
+        [row] = [row for row in blockers if row["kind"] == "unresolved_import"]
+        assert "REQUIRES" in row["rules"]
         assert row["route"] == {"source": "app.src.a.one_x2e_ts", "target": "./missing"}
         [site] = row["evidence"]
         assert {"path": "src/a/one.ts", "line": 3}.items() <= frame["locations"][site].items()

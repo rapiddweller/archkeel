@@ -7,10 +7,11 @@
 
 use std::collections::BTreeMap;
 
+use archkeel_model::CoverageGap;
 use serde::Serialize;
 
-use super::audit_rows::GapHolds;
 use super::interface::{InterfaceEvidence, OriginCount, UmlEvidence};
+use super::limits::MAX_RULES;
 use crate::why::WhyUnknown;
 
 /// What kind of gap holds a rule.
@@ -78,4 +79,34 @@ pub(super) struct Holds {
     /// The number of coverage gaps that hold at least one rule.
     pub(super) gaps_holding: usize,
     pub(super) gaps_truncated: bool,
+}
+
+/// One coverage gap and the rules that it holds.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
+pub(super) struct GapHolds {
+    id: String,
+    kind: String,
+    reason: String,
+    rules: Vec<String>,
+    rules_total: usize,
+    truncated: bool,
+}
+
+pub(super) fn gap_holds(
+    gaps: &[CoverageGap],
+    rules_of: &BTreeMap<String, Vec<String>>,
+) -> Vec<GapHolds> {
+    gaps.iter()
+        .filter_map(|gap| {
+            let rules = rules_of.get(&gap.id)?;
+            Some(GapHolds {
+                id: gap.id.clone(),
+                kind: gap.kind.clone(),
+                reason: gap.title.clone(),
+                rules_total: rules.len(),
+                truncated: rules.len() > MAX_RULES,
+                rules: rules.iter().take(MAX_RULES).cloned().collect(),
+            })
+        })
+        .collect()
 }

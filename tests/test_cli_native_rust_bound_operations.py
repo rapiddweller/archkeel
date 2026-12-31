@@ -82,17 +82,12 @@ def test_bound_operation_names_the_authored_trait(
         assert window["window_kind"] == "rust_dispatch"
         [site] = window["evidence"]
         assert frame["locations"][site]["line"] == 1
-        held = {
-            (row.get("written_cause"), row.get("id"), tuple(row["evidence"]))
-            for page in frame["explain"]["audit"]["pages"]
-            for row in page
-            if row["rule"] == "REQUIRES"
-        }
-        assert not any(cause for cause, _, _ in held)
-        assert {(id_, sites) for cause, id_, sites in held if not cause} == {
-            (window["id"], (site,))
-        }
-        assert all(sites == (site,) for _, _, sites in held)
+        assert not any(
+            row.get("kind") == "written_site" and "REQUIRES" in row.get("rules", [])
+            for row in frame["explain"].get("blockers", [])
+        )
+        assert frame["rule_windows"]["REQUIRES"]["ids"] == [window["id"]]
+        assert window["evidence"] == [site]
     if line is not None:
         assert any(
             frame["locations"][key]["path"] == "crates/app/src/a/mod.rs"
@@ -324,7 +319,7 @@ def test_an_associated_type_in_a_body_binds_to_its_trait(
     source = "pub fn f<T: Iterator>() {\n    let _: Option<T::Item> = None;\n}\n"
     frame = _associated(tmp_path, release_core, monkeypatch, source, None)
     assert frame["rules"]["REQUIRES"][1] == "PASS", frame["explained"]
-    rows = [row for page in frame["explain"].get("audit", {}).get("pages", []) for row in page]
+    rows = frame["explain"].get("blockers", [])
     assert not any(row.get("written_cause") for row in rows), rows
 
 

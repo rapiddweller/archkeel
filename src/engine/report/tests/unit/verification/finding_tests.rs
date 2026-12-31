@@ -31,6 +31,8 @@ fn publish_finding(rule: &str, kind: &str, violation: &archkeel_eval::Violation)
         status: Conformity::Fail,
         scope: &RunScope::Complete,
         publication: &publication,
+        causes: &NO_REASONS,
+        holds: &NO_HOLDS,
         assumption: None,
         excluded_sources: &[],
     };

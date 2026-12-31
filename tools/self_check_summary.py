@@ -100,21 +100,24 @@ def unknown_causes(frames: dict[str, dict[str, Any]]) -> list[str]:
 def written_sites(frames: dict[str, dict[str, Any]]) -> list[str]:
     """The distinct unresolved Rust written sites by cause, whatever the verdict (AD-2260).
 
-    A site uses its ID when it has no span of its own. Each rule that reads the site has its own
-    audit row.
+    A site uses its ID when it has no span of its own. Each blocker row lists every rule that
+    reads the site in `rules`.
     """
     sites: dict[tuple[tuple[str, ...], str], set[str]] = {}
     for frame in frames.values():
-        for page in ((frame.get("explain") or {}).get("audit") or {}).get("pages") or ():
-            for row in page:
-                if cause := row.get("written_cause"):
-                    identity = (
-                        (row["id"],)
-                        if row.get("id")
-                        else tuple(sorted(row.get("evidence") or [row["blocker"]]))
-                    )
-                    key = (identity, cause)
-                    sites.setdefault(key, set()).add(row["rule"])
+        for row in (frame.get("explain") or {}).get("blockers") or ():
+            if row.get("kind") != "written_site":
+                continue
+            if cause := row.get("written_cause"):
+                identity = (
+                    (row["id"],)
+                    if row.get("id")
+                    else tuple(sorted(row["evidence"]))
+                    if row.get("evidence")
+                    else (row.get("source", ""), row.get("name") or "")
+                )
+                key = (identity, cause)
+                sites.setdefault(key, set()).update(row.get("rules") or ())
     causes = Counter(cause for _, cause in sites)
     distinct = {identity for identity, _ in sites}
     rows = sum(len(rules) for rules in sites.values())
