@@ -124,7 +124,11 @@ fn collect(stream: TokenStream, depth: usize, attribute: bool, found: &mut Vec<C
                 while let Some(name) = separator_then_name(&mut tokens) {
                     names.push(name);
                 }
-                if names.len() > 1 {
+                if names.len() > 1
+                    || (metavariable
+                        && names[0] != "crate"
+                        && after_colons(&mut tokens.clone()).is_some())
+                {
                     found.push(Chain {
                         names,
                         span: first.span(),

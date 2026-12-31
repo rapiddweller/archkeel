@@ -192,6 +192,7 @@ fn a_macro_path_with_a_parameter_leaves_the_macro_and_each_call_open() {
         ("crate $(::$n)*", "fn t() { go!(b); }", true),
         ("impl From<$n::Error> for S {}", "go!(jiff);", true),
         ("use $n::Error;", "mod inner { go!(jiff); }", true),
+        ("use $n::*;", "go!(b);", true),
         ("crate::b::f($n)", "fn t() { go!(jiff); }", false),
         ("Vec::<$n>::new()", "fn t() { go!(jiff); }", false),
         ("const N: u8 = $n;", "go!(jiff);", false),
@@ -214,6 +215,26 @@ fn a_macro_path_with_a_parameter_leaves_the_macro_and_each_call_open() {
             &[]
         };
         assert_eq!(modules, expected, "{body} {call}");
+    }
+}
+
+/// Regression (#3264): trailing `::` inside a repetition group (`$($p::)+ f()`) hides the path
+/// prefix from the caller without a build and must keep both macro and caller open.
+#[test]
+fn a_macro_repetition_with_trailing_colons_leaves_the_macro_and_call_open() {
+    for body in ["$($p::)+ f()", "$($p::)* f()"] {
+        let source = format!("macro_rules! go {{ ($($p:ident),+) => {{ {body} }}; }}");
+        let files = [
+            APP_MANIFEST,
+            ("crates/app/src/lib.rs", "mod a;\nmod b;\nmod user;\n"),
+            ("crates/app/src/a.rs", source.as_str()),
+            ("crates/app/src/b.rs", "pub fn f() {}\n"),
+            ("crates/app/src/user.rs", "fn t() { go!(crate, b); }"),
+        ];
+        let gaps = run(&files, false).gaps;
+        let modules: BTreeSet<_> = gaps.iter().flat_map(|gap| &gap.subjects).collect();
+        let modules: Vec<_> = modules.into_iter().map(String::as_str).collect();
+        assert_eq!(modules, ["ns.app.a", "ns.app.user"], "{body}");
     }
 }
 
