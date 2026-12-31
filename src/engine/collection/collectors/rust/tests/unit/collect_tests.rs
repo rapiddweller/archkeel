@@ -494,3 +494,133 @@ fn not_provided_cargo_metadata_emits_unknown_gap_and_stays_incomplete() {
         .any(|g| g.contains("Cargo metadata was not provided")));
     assert!(!facts.written_sites.as_ref().is_some_and(|w| w.complete));
 }
+
+/// Regression (#3290): single-line Rust call witness with 450 leading spaces before `target();`
+/// and a single-line signature over 400 characters must keep exact `Evidence::at` text and pass
+/// producer-to-admission `claims::check` validation.
+#[test]
+fn long_single_line_call_and_signature_pass_claims_check() {
+    let spaces = " ".repeat(450);
+    let params: Vec<_> = (0..55).map(|i| format!("p{i}: i32")).collect();
+    let long_sig = format!("pub fn long_sig({}) -> i32 {{ 0 }}", params.join(", "));
+    assert!(long_sig.len() > 400 && long_sig.len() <= 4096);
+    let source = format!(
+        "pub fn target() {{}}\n\
+         {long_sig}\n\
+         pub fn caller() {{ {spaces}target(); }}\n"
+    );
+    let files = [
+        (
+            "crates/Cargo.toml",
+            "[package]\nname = \"long\"\nversion = \"0.1.0\"\n",
+        ),
+        ("crates/src/lib.rs", source.as_str()),
+    ];
+    let root = Tree::new(&files);
+    let request = RustRequest {
+        protocol_version: Version::V17,
+        source: SourceInput {
+            root: root.path(),
+            git_head: "a".repeat(40),
+            dirty: Dirty::Known(false),
+        },
+        scope: Scope {
+            roots: vec!["crates".to_owned()],
+            namespace: "ns".to_owned(),
+            exclude_test_sources: Some(false),
+        },
+        resolver: RustSettings {
+            cargo_metadata: crate::test_cargo::state_for(&root.path(), &["crates".to_owned()]),
+            ..RustSettings::default()
+        },
+    };
+    let reply = collect(
+        &request,
+        Provenance::native(Profile::Rust, ("1", "d"), ("1.88.0", "1.88")),
+        None,
+        None,
+        &[],
+    )
+    .typed(Version::V17)
+    .expect("typed");
+    let call_line = format!("pub fn caller() {{ {spaces}target(); }}");
+    assert!(
+        reply.facts.evidence.iter().any(|e| e.excerpt == call_line),
+        "exact 450-space call line witness was truncated"
+    );
+    assert!(
+        reply
+            .facts
+            .evidence
+            .iter()
+            .any(|e| e.excerpt.len() > 400 && e.excerpt.contains("p54: i32")),
+        "exact >400-char Rust signature span was truncated"
+    );
+    crate::claims::check(
+        &reply.facts,
+        Some(crate::claims::LiveScan {
+            root: &root.path(),
+            exclude_tests: false,
+            code_index: false,
+        }),
+    )
+    .expect("claims::check must accept exact long single-line Rust witnesses");
+}
+
+#[test]
+fn claims_check_rejects_truncated_rust_call_witness() {
+    let spaces = " ".repeat(450);
+    let source = format!("pub fn target() {{}}\npub fn caller() {{ {spaces}target(); }}\n");
+    let files = [
+        (
+            "crates/Cargo.toml",
+            "[package]\nname = \"trunc\"\nversion = \"0.1.0\"\n",
+        ),
+        ("crates/src/lib.rs", source.as_str()),
+    ];
+    let root = Tree::new(&files);
+    let request = RustRequest {
+        protocol_version: Version::V17,
+        source: SourceInput {
+            root: root.path(),
+            git_head: "a".repeat(40),
+            dirty: Dirty::Known(false),
+        },
+        scope: Scope {
+            roots: vec!["crates".to_owned()],
+            namespace: "ns".to_owned(),
+            exclude_test_sources: Some(false),
+        },
+        resolver: RustSettings {
+            cargo_metadata: crate::test_cargo::state_for(&root.path(), &["crates".to_owned()]),
+            ..RustSettings::default()
+        },
+    };
+    let mut reply = collect(
+        &request,
+        Provenance::native(Profile::Rust, ("1", "d"), ("1.88.0", "1.88")),
+        None,
+        None,
+        &[],
+    )
+    .typed(Version::V17)
+    .expect("typed");
+    let call_line = format!("pub fn caller() {{ {spaces}target(); }}");
+    let target = reply
+        .facts
+        .evidence
+        .iter_mut()
+        .find(|e| e.excerpt == call_line)
+        .expect("exact call line witness");
+    target.excerpt = target.excerpt.chars().take(400).collect();
+    let err = crate::claims::check(
+        &reply.facts,
+        Some(crate::claims::LiveScan {
+            root: &root.path(),
+            exclude_tests: false,
+            code_index: false,
+        }),
+    )
+    .expect_err("truncated Rust call witness must fail claims::check");
+    assert!(!err.is_empty());
+}

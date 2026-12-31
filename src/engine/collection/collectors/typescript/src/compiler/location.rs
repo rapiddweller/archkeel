@@ -61,11 +61,12 @@ fn location(source: P<SourceFile>, start: u32, end: u32, utf16: bool) -> Result<
         .text()
         .get(usize::try_from(start)?..usize::try_from(end)?)
         .ok_or("invalid compiler span")?;
+    let (byte_line, byte_col) = get_ecma_line_and_byte_offset_of_position(&*source, start);
     let (line, column) = if utf16 {
         let (line, units) = get_ecma_line_and_utf16_character_of_position(&*source, start);
         (line, units + 1)
     } else {
-        get_ecma_line_and_byte_offset_of_position(&*source, start)
+        (byte_line, byte_col)
     };
     Ok(Place {
         file: relative(source.file_name()).to_owned(),
@@ -77,6 +78,7 @@ fn location(source: P<SourceFile>, start: u32, end: u32, utf16: bool) -> Result<
         } else {
             String::new()
         },
+        anchor_byte: usize::try_from(byte_col)?,
     })
 }
 

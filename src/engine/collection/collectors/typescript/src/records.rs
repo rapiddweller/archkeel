@@ -18,6 +18,9 @@ pub(crate) struct Place {
     pub(crate) column: i64,
     pub(crate) end_line: i64,
     pub(crate) excerpt: String,
+    /// Zero-based UTF-8 byte offset on `line`, avoiding O(line_len) UTF-16 rescans.
+    #[serde(skip)]
+    pub(crate) anchor_byte: usize,
 }
 
 impl Place {
