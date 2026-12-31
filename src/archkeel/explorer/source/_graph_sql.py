@@ -74,6 +74,15 @@ EDGE = {
         )
     },
 }
+# SQLite `->` preserves JSON types on projection; `nullif` skips JSON null like coalesce.
+NODE_JSON = {
+    "evidence": "nullif({t}body->'$.declaration_evidence','null')",
+}
+EDGE_JSON = {
+    "binding": "coalesce(nullif({t}body->'$.connector.binding','null'),"
+    "nullif({t}body->'$.binding','null'))",
+    "evidence": "nullif({t}body->'$.evidence','null')",
+}
 STATIC = {
     Relationship.CALLS: "kind='call'",
     Relationship.HTTP: "kind='call' AND json_extract(body,'$.connector.kind')='http'",
