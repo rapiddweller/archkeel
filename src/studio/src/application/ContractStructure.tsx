@@ -156,6 +156,7 @@ export function InterfaceEditor({ component, document, all, stage, enforcement }
         <span title={help?.summary}>({help?.title ?? type.kind})</span>{" "}
         <code>{type.reference ?? type.binding}</code>{" "}
         {type.projection && <span>Public fields · transport: {type.projection.join(", ") || "none"}</span>}
+        {type.open_fields && <span>Selected fields only</span>}
         <button type="button" onClick={() => stage({ op: "remove_type", component, name: type.name })}>
           Remove {type.name}</button></li>;
     })}</ul>

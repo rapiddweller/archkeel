@@ -262,6 +262,91 @@ fn selected_record_symbol_site_checks_field_vs_method_kind_and_collision() {
 }
 
 #[test]
+fn selected_record_method_grant_attr_collision_and_through_override() {
+    // Positive method grant on a selected-fields record -> PASS.
+    let method_grant = evaluate_provider(
+        Profile::Python,
+        json!([{
+            "component": "provider",
+            "rationale": "Grant method compute.",
+            "through": [],
+            "uses": [{"type": "Order", "members": ["compute"]}]
+        }]),
+        false,
+        |p| selected_provider(p, &["compute"]),
+        |reply| {
+            push_python_order_fixture(reply, &[("SYM-Order-count", "count")], Some("compute"));
+            push_ref_edge(
+                reply,
+                "REF-method",
+                Some("app.provider.Order.compute"),
+                Status::Resolved,
+            );
+        },
+    );
+    assert_eq!(verdict(&method_grant, "REQ").0, "PASS");
+
+    // Both field and method declared with the same name on attribute access -> UNKNOWN.
+    let attr_collision = evaluate_provider(
+        Profile::Python,
+        json!([{
+            "component": "provider",
+            "rationale": "Grant ambiguous member reference.",
+            "through": [],
+            "uses": [{"type": "Order", "members": ["reference"]}]
+        }]),
+        false,
+        |p| selected_provider(p, &["reference"]),
+        |reply| {
+            push_python_order_fixture(
+                reply,
+                &[
+                    ("SYM-Order-reference", "reference"),
+                    ("SYM-Order-count", "count"),
+                ],
+                None,
+            );
+            push_ref_edge(
+                reply,
+                "REF-dual-attr",
+                Some("app.provider.Order.reference"),
+                Status::Resolved,
+            );
+        },
+    );
+    assert_eq!(verdict(&attr_collision, "REQ").0, "UNKNOWN");
+
+    // Collision overridden by explicit `through` operation grant for the method -> PASS.
+    let through_override = evaluate_provider(
+        Profile::Python,
+        json!([{
+            "component": "provider",
+            "rationale": "Grant method explicitly via through.",
+            "through": ["orders.call_ref"],
+            "uses": [{"type": "Order", "members": ["reference"]}]
+        }]),
+        false,
+        |p| {
+            selected_provider(p, &["reference"]);
+            p["provides"] = json!([{
+                "id": "orders",
+                "operations": [{"name": "call_ref", "binding": "app.provider.Order:reference"}]
+            }]);
+        },
+        |reply| {
+            push_python_order_fixture(reply, &[("SYM-Order-count", "count")], Some("reference"));
+            push_ref_edge(
+                reply,
+                "REF-through",
+                Some("app.provider.Order.reference"),
+                Status::Resolved,
+            );
+        },
+    );
+    assert_eq!(verdict(&through_override, "REQ").0, "PASS");
+}
+
+#[test]
 fn selected_record_written_sites_deny_ungranted_and_nested_fields() {
     let provider = {
         let mut p = node("provider");

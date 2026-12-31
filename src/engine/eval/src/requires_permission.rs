@@ -145,29 +145,24 @@ fn declared_member_permission(
             Some(true) if projected => {
                 projection::public_field(model, symbols, aliases, target, used, owner, member)
             }
-            // A named grant on a projected record can only be a method. On a selected-fields
-            // record, the member kind must match its declaration; a collision stays ambiguous.
-            Some(true) => {
-                let target_ty = model.declared_types().iter().find(|ty| {
-                    ty.component == target.label().as_text() && ty.name == used.type_name
-                });
-                match target_ty {
-                    Some(ty) if ty.kind == DeclaredTypeKind::Projection => {
-                        Some(member.kind == EntityKind::Method)
-                    }
-                    Some(ty) if ty.kind == DeclaredTypeKind::SelectedRecord => {
-                        let is_field = ty.fields.iter().any(|f| f.name == member_name);
-                        let is_method = ty.methods.iter().any(|m| m == member_name);
-                        match (is_field, is_method) {
-                            (true, true) => None,
-                            (true, false) => Some(member.kind == EntityKind::Attribute),
-                            (false, true) => Some(member.kind == EntityKind::Method),
-                            (false, false) => Some(false),
-                        }
-                    }
+            // Projection grants methods only; SelectedRecord matches its declared member kind.
+            Some(true) => model
+                .declared_types()
+                .iter()
+                .find(|t| t.component == target.label().as_text() && t.name == used.type_name)
+                .map_or(Some(true), |ty| match ty.kind {
+                    DeclaredTypeKind::Projection => Some(member.kind == EntityKind::Method),
+                    DeclaredTypeKind::SelectedRecord => match (
+                        ty.fields.iter().any(|f| f.name == member_name),
+                        ty.methods.iter().any(|m| m == member_name),
+                    ) {
+                        (true, true) => None,
+                        (true, false) => Some(member.kind == EntityKind::Attribute),
+                        (false, true) => Some(member.kind == EntityKind::Method),
+                        (false, false) => Some(false),
+                    },
                     _ => Some(true),
-                }
-            }
+                }),
             other => other,
         };
         match permitted {

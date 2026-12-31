@@ -68,7 +68,7 @@ export type NodeDocument = {
   lifecycle?: string;
   provides?: readonly { id: string; operations: readonly WrittenOperation[]; uses?: readonly MemberUse[] }[];
   requires?: readonly (GrantPermissions & { component: string; rationale?: string })[];
-  types?: readonly { name: string; kind: string; binding?: string; reference?: string; projection?: readonly string[] }[];
+  types?: readonly { name: string; kind: string; binding?: string; reference?: string; open_fields?: true; projection?: readonly string[] }[];
 };
 
 export function offeredSelectors(document: NodeDocument | undefined): readonly string[] {

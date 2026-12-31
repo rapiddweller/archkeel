@@ -80,7 +80,7 @@ pub struct DeclaredTypeSpec {
     pub binding: Option<String>,
     /// The declared type kind, including the record's shape commitment.
     pub kind: DeclaredTypeKind,
-    /// Only a record with an exact shape declares fields.
+    /// The declared fields of a closed or selected-fields record (empty for a projection).
     pub fields: Vec<DeclaredField>,
     /// The declared variants of an enumeration type (empty for opaque and record types).
     pub variants: Vec<DeclaredVariant>,

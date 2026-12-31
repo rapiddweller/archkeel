@@ -93,6 +93,23 @@ fn selected_record_checks_promised_fields_and_preserves_evidence_on_fail() {
     });
     assert_eq!(verdict(&wrong_type, "SIG").0, "FAIL");
 
+    let private_field = rust_eval(selected_order(true), |syms| {
+        syms.push(class_record(
+            "DEF-Order",
+            "Order",
+            ClassKind::Class,
+            vec![attr("FLD-ref", "reference", "private", Some("String"))],
+            None,
+            InventoryStatus::Complete,
+        ));
+    });
+    assert_eq!(verdict(&private_field, "SIG").0, "FAIL");
+    let sig = private_field.iter().find(|o| o.rule() == "SIG").unwrap();
+    assert!(matches!(
+        sig.violations(),
+        [Violation::SignatureMismatch(m)] if m.place == "field reference" && m.observed == "private"
+    ));
+
     let enum_kind = rust_eval(selected_order(true), |syms| {
         syms.push(class_record(
             "DEF-Order",

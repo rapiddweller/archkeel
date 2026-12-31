@@ -2,11 +2,11 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Record kind and field inventory comparison against a declared record or projection.
+//! Record kind and field inventory comparison against a closed, selected-fields, or projected record.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
-use archkeel_contract::{DeclaredTypeSpec, EntityKind, VisibilityKind};
+use archkeel_contract::{DeclaredTypeKind, DeclaredTypeSpec, EntityKind, VisibilityKind};
 use archkeel_model::{SymbolEntity, Symbols};
 
 use crate::signature_annotation::{annotation_of, short_name, text, Found};
@@ -34,7 +34,6 @@ pub(super) fn check_record(
     spec: &DeclaredTypeSpec,
     entity: &SymbolEntity,
     symbols: &Symbols,
-    check_extra: bool,
     found: &mut Found,
 ) {
     if !record_kind_holds(entity, found) {
@@ -57,9 +56,7 @@ pub(super) fn check_record(
         .iter()
         .map(|attr| (short_name(&attr.name), *attr))
         .collect();
-    let mut declared_names = HashSet::new();
     for field in &spec.fields {
-        declared_names.insert(field.name.as_str());
         let place = format!("field {}", field.name);
         let Some(observed) = by_name.get(field.name.as_str()).copied() else {
             if complete {
@@ -82,12 +79,12 @@ pub(super) fn check_record(
             vis => found.differ(&place, "public".to_owned(), visibility_label(vis)),
         }
     }
-    if !check_extra {
+    if spec.kind == DeclaredTypeKind::SelectedRecord {
         return;
     }
     for attr in attrs {
         let name = short_name(&attr.name);
-        if declared_names.contains(name) {
+        if spec.fields.iter().any(|field| field.name == name) {
             continue;
         }
         match attr.visibility.kind {

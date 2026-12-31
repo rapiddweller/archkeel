@@ -97,6 +97,11 @@ fn selected_record_rejects_invalid_combinations_and_projection_grants() {
         }),
         json!({
             "kind": "record", "name": "Order", "binding": "app.provider:Order",
+            "fields": [],
+            "open_fields": true
+        }),
+        json!({
+            "kind": "record", "name": "Order", "binding": "app.provider:Order",
             "fields": [{"name": "reference", "type": "text"}],
             "open_fields": false
         }),
