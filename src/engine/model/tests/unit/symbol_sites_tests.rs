@@ -483,3 +483,38 @@ fn a_call_target_is_the_function_and_not_the_module_with_its_name() {
     assert!(!resolved_call(&mut table, &[name], 1, false));
     assert!(table.edges[1].target.is_none());
 }
+
+#[test]
+fn missing_source_declaration_links_only_to_existing_module() {
+    let mut table = Symbols::default();
+    table.push(Entity::named(
+        "module:demo.reader.read".to_owned(),
+        EntityKind::Module,
+        "demo.reader.read",
+        Vec::new(),
+    ));
+    let mod_name = ModuleName::new("demo.reader.read".to_owned());
+    let id = source(
+        &mut table,
+        "S1",
+        (Some(&mod_name), "demo.reader.read"),
+        &Nullable::Null,
+    )
+    .unwrap();
+    let entity = table.get(&id).unwrap();
+    assert!(!entity.defined);
+    assert_eq!(entity.parent.as_deref(), Some("module:demo.reader.read"));
+    assert!(table
+        .ancestors(&id)
+        .contains(&"module:demo.reader.read".to_owned()));
+    assert!(!table.named("demo.reader.read").contains(&id));
+    let missing = ModuleName::new("demo.missing".to_owned());
+    let id2 = source(
+        &mut table,
+        "S2",
+        (Some(&missing), "demo.missing"),
+        &Nullable::Null,
+    )
+    .unwrap();
+    assert_eq!(table.get(&id2).unwrap().parent, None);
+}

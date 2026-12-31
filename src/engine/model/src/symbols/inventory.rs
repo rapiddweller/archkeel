@@ -168,13 +168,17 @@ fn rebind_cross_part_refs(
     deferred_refs: Vec<(Entity, bool)>,
 ) -> HashMap<String, Option<String>> {
     let mut defined_by_name: HashMap<String, Vec<String>> = HashMap::new();
-    for entity in &joined.entities {
-        // A member that only the type checker lists has an owner, but no definition.
-        if entity.defined || entity.parent.is_some() {
-            defined_by_name
-                .entry(entity.name.clone())
-                .or_default()
-                .push(entity.id.clone());
+    for (name, indices) in &joined.lookup {
+        for &index in indices {
+            let entity = &joined.entities[index];
+            // A member that only the type checker lists has an owner, but no definition.
+            // Iterating `lookup` excludes non-resolvable entities such as `refscope:`.
+            if entity.defined || entity.parent.is_some() {
+                defined_by_name
+                    .entry(name.clone())
+                    .or_default()
+                    .push(entity.id.clone());
+            }
         }
     }
     let mut remapped = HashMap::new();

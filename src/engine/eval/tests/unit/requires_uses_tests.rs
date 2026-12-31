@@ -716,3 +716,36 @@ fn rust_without_compiler_facts_holds_a_member_restriction() {
         }
     }
 }
+
+#[test]
+fn missing_source_definition_reports_module_not_package_root() {
+    let grant = json!([{"component": "provider", "rationale": "Ping it.", "through": ["api"]}]);
+    let out = eval_profile_requires(Profile::Python, grant, true, |reply| {
+        push_python_provider_symbols(reply);
+        list_members(reply, true);
+        push_ref_edge(
+            reply,
+            "REF-dec",
+            Some("app.provider.Token.raw"),
+            Status::Resolved,
+        );
+        let refs = reply.facts.sections.iter_mut().find_map(|s| match s {
+            Section::References(list) => list.last_mut(),
+            _ => None,
+        });
+        if let Some(ReferenceFact::Reference(data)) = refs.map(|r| &mut r.data) {
+            data.source_module = ModuleName::new("app.consumer".to_owned());
+            data.source_scope = "app.consumer".to_owned();
+            data.source_definition_id = Nullable::Null;
+        }
+    });
+    assert_eq!(verdict(&out, "REQ").0, "FAIL");
+    let source = out
+        .iter()
+        .flat_map(|o| o.violations())
+        .find_map(|v| match v {
+            crate::Violation::Unrequired { cited, .. } => Some(cited.source_module().to_owned()),
+            _ => None,
+        });
+    assert_eq!(source.as_deref(), Some("app.consumer"));
+}

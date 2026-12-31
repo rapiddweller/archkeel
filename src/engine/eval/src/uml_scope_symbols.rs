@@ -128,9 +128,16 @@ pub(crate) fn extra_sites(
         let Some(end) = site.target.as_deref() else {
             continue;
         };
+        // WHY (#3282): Model links a `refscope:` placeholder to its module only so that
+        // requires reports name the source module. A missing source declaration can not
+        // be listed or excluded by a module scope, so module scopes keep the earlier
+        // behaviour and skip it; the completeness check still holds the scope UNKNOWN.
         let inside = table
             .get(&site.source)
-            .is_some_and(|source| observed.holds(table, source) || observed.is_self(source));
+            .is_some_and(|source| match observed {
+                Observed::Parent(_) if source.id.starts_with("refscope:") => false,
+                _ => observed.holds(table, source) || observed.is_self(source),
+            });
         if !kinds.contains(&site.kind) || site.resolution != ResolutionKind::Resolved || !inside {
             continue;
         }
