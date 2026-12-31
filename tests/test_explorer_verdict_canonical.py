@@ -258,6 +258,7 @@ def test_real_signature_unknowns_never_empty_and_fail_matches_component_filter(
     unknowns = query(unknown_snap, root, "unknowns", {})
     assert unknowns["items"], "unknowns() must never return [] on an UNKNOWN snapshot"
     assert unknowns["total"] == len(unknowns["items"]) >= 1
+    assert unknowns["gaps_count"] == verdict["gaps"] == 0
     [sig_unknown] = [row for row in unknowns["items"] if row.get("rule") == "SIGS"]
     assert sig_unknown["kind"] == "rule_unknown"
     assert sig_unknown["basis"] == "unknown"

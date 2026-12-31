@@ -251,6 +251,39 @@ def test_shared_paginator_keeps_rule_and_gap_shapes(native_schema: str) -> None:
     assert "finding_row" not in gap
 
 
+def test_read_unknowns_reports_native_gaps_count_separately(native_schema: str) -> None:
+    db = sqlite3.connect(":memory:")
+    _new_studio_store(db, native_schema, Path("."), verified=True)
+    rows = VerdictRows(
+        "UNKNOWN",
+        1,
+        0,
+        1,
+        None,
+        {},
+        (),
+        (
+            Unknown("source_resolution_gap", "a.py", "unresolved import", None),
+            Unknown("rule_unknown", "R", "undecided rule", "R"),
+        ),
+        {},
+        rules=({"rule": "R", "status": "UNKNOWN"},),
+    )
+    _seed_verdict(db, rows)
+    db.execute("UPDATE verification_summary SET gaps_count = 1")
+    combined = read_unknowns(db, Path("."), {}, "snap", None)
+    assert combined["total"] == 2
+    assert combined["gaps_count"] == 1
+    filtered = read_unknowns(db, Path("."), {"kind": "rule_unknown"}, "snap", None)
+    assert filtered["total"] == 1
+    assert filtered["gaps_count"] == 1
+    # Null native gaps_count must stay None, never invent 0 or fall back to total.
+    db.execute("UPDATE verification_summary SET gaps_count = NULL")
+    missing = read_unknowns(db, Path("."), {}, "snap", None)
+    assert missing["total"] == 2
+    assert missing["gaps_count"] is None
+
+
 def test_http_and_mcp_share_finding_detail(tmp_path: Path, native_schema: str) -> None:
     entry = {
         "id": "VIO-1",

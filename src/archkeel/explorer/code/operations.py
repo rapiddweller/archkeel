@@ -270,8 +270,9 @@ class _CodeTools:
     ) -> Row:
         """List direct call sites and one shortest path per indirect caller or callee.
 
-        For missing_caller, use code_search with scope="calls" to see written sites.
-        Check the resolution, binding and gaps. A source candidate is not a runtime proof.
+        Check missing_caller_sites, missing_evidence_sites, and absence_proven for open routes;
+        for missing_caller, code_search with scope="calls" also lists written sites.
+        Check resolution, binding, and gaps. A source candidate is not a runtime proof.
         """
 
         def trace() -> Row:

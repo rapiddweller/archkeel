@@ -400,10 +400,13 @@ def read_unknowns(
     where = ("kind=?", (kind,)) if kind else ("1=1", ())
     stated = _scan_premise(db)
     premise = {**untrusted_text(stated or ""), "frame": stated is not None}
+    _, _, gaps_count = frame_summary(db)
 
     def shape(items: list[tuple[str, Row]]) -> Row:
         return {
             "items": [item | {"reason": untrusted_text(str(item["reason"]))} for _, item in items],
+            # Native verification.gaps_count stays separate from combined gap+unknown rule rows.
+            "gaps_count": gaps_count,
             "scope_premise": premise,
         }
 

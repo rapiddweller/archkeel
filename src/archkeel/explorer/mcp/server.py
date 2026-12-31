@@ -233,7 +233,8 @@ def _verdict_tools(
         )
 
     def unknowns(kind: str = "", cursor: str = "", limit: int = 25) -> Row:
-        """List undecided rules and coverage or contract gaps (limit 1..100, default 25)."""
+        """List undecided rules and gaps (limit 1..100, default 25).
+        gaps_count is the native gap count; total also counts undecided rules."""
         return page("unknowns", kind=kind, cursor=cursor, limit=limit)
 
     def windows(
