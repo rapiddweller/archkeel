@@ -9,13 +9,13 @@ import json
 import re
 import sqlite3
 from bisect import bisect_left
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
 from ..records.locations import Row
 from .call_evidence import DefinitionQuery, defines
-from .files import read_snapshot_bytes
+from .files import fit_gap_rows, gap_reason_fields, read_snapshot_bytes
 
 _LIST_BYTES = 2048
 # The names and signs of one listed gap, without its values: no gap needs fewer bytes.
@@ -53,26 +53,24 @@ def list_gaps(db: sqlite3.Connection) -> Row:
     if not rows:
         return {}
     items: Iterator[Row] = (
-        {"id": key, "part": part, "kind": kind, "reason": reason, "evidence": json.loads(sites)}
+        {
+            "id": key,
+            "part": part,
+            "kind": kind,
+            **(gap_reason_fields(reason) if kind == "project_gap" else {"reason": reason}),
+            "evidence": json.loads(sites),
+        }
         for key, part, kind, reason, sites in rows
     )
-    return {"collection_gaps": _fit(items), "collection_gaps_total": len(rows)}
+    shown = fit_gap_rows(items)
+    return {
+        "collection_gaps": shown,
+        "collection_gaps_total": len(rows),
+        "collection_gaps_truncated": len(shown) < len(rows),
+    }
 
 
-def _fit(items: Iterable[Row]) -> list[Row]:
-    shown: list[Row] = []
-    remaining = _LIST_BYTES
-    for item in items:
-        size = len(json.dumps(item)) + 2
-        if size <= remaining:
-            shown.append(item)
-            remaining -= size
-        if remaining <= 0:
-            break
-    return shown
-
-
-def _list_hits(db: sqlite3.Connection, hits: list[_Hit], place: str) -> list[Row]:
+def _hit_rows(db: sqlite3.Connection, hits: list[_Hit], place: str) -> Iterator[Row]:
     # More gaps than this cannot fit, and only these need their evidence.
     first = sorted(hits, key=_rank)[: _LIST_BYTES // _ITEM_BYTES]
     evidence: dict[tuple[str | None, str | None], list[str]] = {}
@@ -82,7 +80,7 @@ def _list_hits(db: sqlite3.Connection, hits: list[_Hit], place: str) -> list[Row
         (json.dumps([hit.reason for hit in first]),),
     ):
         evidence.setdefault((key, part), []).append(site)
-    return _fit(
+    return (
         {
             "id": hit.id,
             "part": hit.part,
@@ -185,7 +183,21 @@ def missing_name(
     answer: Row = {}
     if chosen:
         place = "last_part_at" if last_part else "name_at"
-        answer["collection_gaps"] = _list_hits(db, list(chosen.values()), place)
+        summary = list_gaps(db)
+        listed = summary.get("collection_gaps")
+        pinned = (
+            [g for g in listed if isinstance(g, dict) and g.get("kind") == "project_gap"]
+            if isinstance(listed, list)
+            else []
+        )
+        # Keep ranked candidates unpacked so project rows and hits share one budget pass.
+        shown = fit_gap_rows((*pinned, *_hit_rows(db, list(chosen.values()), place)))
+        answer["collection_gaps"] = shown
+        if isinstance(total := summary.get("collection_gaps_total"), int) and not isinstance(
+            total, bool
+        ):
+            answer["collection_gaps_total"] = total
+            answer["collection_gaps_truncated"] = len(shown) < total
     if last_part:
         notes.add("last_part_in_code_with_gaps")
         answer |= {"last_part": parts[-1], "collection_gaps_with_last_part": len(nested)}

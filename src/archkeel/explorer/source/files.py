@@ -11,6 +11,7 @@ import os
 import sqlite3
 import time
 from collections import Counter
+from collections.abc import Iterable
 from fnmatch import fnmatchcase
 from pathlib import Path, PureWindowsPath
 from typing import Protocol
@@ -106,7 +107,80 @@ def check_index_coverage(
     unattributed = db.execute(
         "SELECT count(*) FROM code.code_file_gap WHERE path IS NULL"
     ).fetchone()[0]
-    return {"items": items, "unlocated_gaps": unattributed, "truncated": False}
+    answer: Row = {"items": items, "unlocated_gaps": unattributed, "truncated": False}
+    if unattributed:
+        answer |= _matching_project_gaps(db, items, wanted, prefixes)
+    return answer
+
+
+_GAP_LIST_BYTES = 2048
+_GAP_REASON_CHARS = 300
+
+
+def gap_reason_fields(reason: str) -> Row:
+    """Bound a project-gap reason with machine-readable truncation metadata (AD-3023)."""
+    truncated = len(reason) > _GAP_REASON_CHARS
+    text = reason[:_GAP_REASON_CHARS] if truncated else reason
+    return {"reason": text, "reason_truncated": truncated}
+
+
+def fit_gap_rows(items: Iterable[Row]) -> list[Row]:
+    """Return as many gap rows as fit inside `_GAP_LIST_BYTES` of JSON text."""
+    shown: list[Row] = []
+    remaining = _GAP_LIST_BYTES
+    for entry in items:
+        size = len(json.dumps(entry)) + 2
+        if size <= remaining:
+            shown.append(entry)
+            remaining -= size
+        if remaining <= 0:
+            break
+    return shown
+
+
+def _matching_project_gaps(
+    db: sqlite3.Connection, items: list[Row], wanted: set[str], prefixes: tuple[str, ...]
+) -> Row:
+    rows = db.execute(
+        "SELECT json_extract(body,'$.id'), part, kind, reason, json_extract(body,'$.subjects') "
+        "FROM code.code_file_gap WHERE kind = 'project_gap' ORDER BY seq"
+    ).fetchall()
+    parts = {item.get("part") for item in items if item.get("part") is not None}
+    scoped = bool(wanted or prefixes) and "" not in prefixes
+    targets = (*wanted, *prefixes)
+    matched: list[Row] = []
+    for key, part, kind, reason, raw_subjects in rows:
+        subjects = json.loads(raw_subjects) if raw_subjects else []
+        if scoped and part not in parts and not _subject_covers(subjects, targets):
+            continue
+        matched.append({"id": key, "part": part, "kind": kind, **gap_reason_fields(reason)})
+    if not matched:
+        return {}
+    shown = fit_gap_rows(matched)
+    return {
+        "project_gaps": shown,
+        "project_gaps_total": len(matched),
+        "project_gaps_truncated": len(shown) < len(matched),
+    }
+
+
+def _subject_covers(subjects: object, targets: tuple[str, ...]) -> bool:
+    if not isinstance(subjects, list):
+        return False
+    for subject in subjects:
+        if not isinstance(subject, str):
+            continue
+        parent = Path(subject).parent.as_posix()
+        prefix = "" if parent == os.curdir else parent + "/"
+        if any(
+            t == subject
+            or t == parent
+            or t.startswith(prefix)
+            or (t.endswith("/") and subject.startswith(t))
+            for t in targets
+        ):
+            return True
+    return False
 
 
 def _symbols(db: sqlite3.Connection, items: list[Row]) -> None:

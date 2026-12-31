@@ -429,8 +429,96 @@ def test_a_part_without_call_evidence_comes_first_and_makes_the_coverage_partial
     assert rest and coverage["call_coverage_limitations_total"] == 63
     assert coverage["call_coverage_limitations_truncated"] is True
     assert coverage["collection_gaps"][0]["reason"] == limit
+    assert coverage["collection_gaps"][1] == {
+        "id": None,
+        "part": "tools",
+        "kind": "project_gap",
+        "reason": "y" * 300,
+        "reason_truncated": True,
+        "evidence": [],
+    }
     assert coverage["collection_gaps_total"] == 42
+    assert coverage["collection_gaps_truncated"] is True
     assert "partial_or_unknown_call_coverage" in answer["gaps"]
+
+
+def test_missing_name_keeps_project_gaps_beside_name_hits(native_schemas, tmp_path):
+    import hashlib
+
+    from archkeel.explorer.source.call_evidence import DefinitionQuery
+    from archkeel.explorer.source.collection_gaps import missing_name
+
+    source = b"def needle():\n    pass\n"
+    (tmp_path / "a.py").write_bytes(source)
+    digest = hashlib.sha256(source).hexdigest()
+    db = _gap_snapshot(native_schemas, 4)
+    db.execute(
+        "INSERT INTO code.code_file(path,part,status,digest) VALUES ('a.py','web','partial',?)",
+        (digest,),
+    )
+    db.execute(
+        "INSERT INTO code.code_file_gap(seq,part,kind,reason,body) "
+        "VALUES (0,'web','project_gap','64 MiB limit',?)",
+        (json.dumps({"id": None, "subjects": ["tsconfig.json"]}),),
+    )
+    db.execute(
+        "INSERT INTO code.code_file_gap(seq,part,kind,reason,path,line,end_line,body) "
+        "VALUES (1,'web','collection_gap','parse err','a.py',1,2,?)",
+        (json.dumps({"id": "G1"}),),
+    )
+    answer, notes = missing_name(db, tmp_path, DefinitionQuery(text="needle"))
+    db.close()
+    assert "name_in_code_with_gaps" in notes
+    assert answer["collection_gaps"][0]["kind"] == "project_gap"
+    assert any(g.get("id") == "G1" for g in answer["collection_gaps"])
+    assert answer["collection_gaps_total"] == 2
+    assert answer["collection_gaps_truncated"] is False
+
+
+def test_missing_name_single_budget_pass_keeps_smaller_hit_after_project_gaps(
+    native_schemas, tmp_path
+):
+    import hashlib
+
+    from archkeel.explorer.source.call_evidence import DefinitionQuery
+    from archkeel.explorer.source.collection_gaps import missing_name
+
+    source = b"\n".join(b"def needle(): pass" for _ in range(12)) + b"\n"
+    (tmp_path / "a.py").write_bytes(source)
+    digest = hashlib.sha256(source).hexdigest()
+    db = _gap_snapshot(native_schemas, 4)
+    db.execute(
+        "INSERT INTO code.code_file(path,part,status,digest) VALUES ('a.py','web','partial',?)",
+        (digest,),
+    )
+    for seq in range(4):
+        db.execute(
+            "INSERT INTO code.code_file_gap(seq,part,kind,reason,body) "
+            "VALUES (?,'web','project_gap',?,?)",
+            (seq, f"p{seq}-" + "p" * 240, json.dumps({"id": None, "subjects": ["tsconfig.json"]})),
+        )
+    # Long-span hit A ranks first and alone fits 2048 bytes, but exceeds space left after projects.
+    db.execute(
+        "INSERT INTO code.code_file_gap(seq,part,kind,reason,path,line,end_line,body) "
+        "VALUES (10,'web','collection_gap',?,'a.py',1,10,?)",
+        ("a" * 1600, json.dumps({"id": "GA"})),
+    )
+    # Shorter hit B was dropped by a separate first pass, yet fits beside all project gaps.
+    db.execute(
+        "INSERT INTO code.code_file_gap(seq,part,kind,reason,path,line,end_line,body) "
+        "VALUES (11,'web','collection_gap',?,'a.py',11,12,?)",
+        ("b" * 200, json.dumps({"id": "GB"})),
+    )
+    answer, notes = missing_name(db, tmp_path, DefinitionQuery(text="needle"))
+    db.close()
+    assert "name_in_code_with_gaps" in notes
+    kinds = [g["kind"] for g in answer["collection_gaps"]]
+    assert kinds.count("project_gap") == 4
+    ids = [g.get("id") for g in answer["collection_gaps"]]
+    assert "GA" not in ids
+    assert "GB" in ids
+    assert answer["collection_gaps_total"] == 6
+    assert answer["collection_gaps_truncated"] is True
 
 
 def test_an_omitted_navigation_reason_still_counts(native_schemas):
