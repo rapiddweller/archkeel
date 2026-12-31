@@ -46,11 +46,10 @@ def _merge_project_gaps(coverage: Row, limits: Row) -> Row:
     if not isinstance(existing, list) or not isinstance(incoming, list):
         return limits
     pinned = [g for g in existing if isinstance(g, dict) and g.get("kind") == "project_gap"]
-    if not pinned:
-        return limits
+    candidates = (*pinned, *incoming) if pinned else tuple(incoming)
     merged: list[Row] = []
     remaining = _GAP_LIST_BYTES
-    for item in (*pinned, *incoming):
+    for item in candidates:
         size = len(json.dumps(item)) + 2
         if size <= remaining:
             merged.append(item)
@@ -58,7 +57,10 @@ def _merge_project_gaps(coverage: Row, limits: Row) -> Row:
         if remaining <= 0:
             break
     total = coverage.get("collection_gaps_total")
-    truncated = isinstance(total, int) and len(merged) < total
+    if isinstance(total, int) and not isinstance(total, bool):
+        truncated = len(merged) < total
+    else:
+        truncated = bool(candidates) or bool(limits.get("collection_gaps_truncated"))
     return limits | {"collection_gaps": merged, "collection_gaps_truncated": truncated}
 
 

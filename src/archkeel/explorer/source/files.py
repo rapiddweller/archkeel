@@ -11,6 +11,7 @@ import os
 import sqlite3
 import time
 from collections import Counter
+from collections.abc import Iterable
 from fnmatch import fnmatchcase
 from pathlib import Path, PureWindowsPath
 from typing import Protocol
@@ -112,6 +113,29 @@ def check_index_coverage(
     return answer
 
 
+_GAP_LIST_BYTES = 2048
+_GAP_REASON_CHARS = 300
+
+
+def cap_gap_reason(reason: str) -> str:
+    """Keep a long project-gap reason inside the listing budget."""
+    return reason if len(reason) <= _GAP_REASON_CHARS else reason[:_GAP_REASON_CHARS] + "…"
+
+
+def fit_gap_rows(items: Iterable[Row]) -> list[Row]:
+    """Return as many gap rows as fit inside `_GAP_LIST_BYTES` of JSON text."""
+    shown: list[Row] = []
+    remaining = _GAP_LIST_BYTES
+    for entry in items:
+        size = len(json.dumps(entry)) + 2
+        if size <= remaining:
+            shown.append(entry)
+            remaining -= size
+        if remaining <= 0:
+            break
+    return shown
+
+
 def _matching_project_gaps(
     db: sqlite3.Connection, items: list[Row], wanted: set[str], prefixes: tuple[str, ...]
 ) -> Row:
@@ -127,19 +151,10 @@ def _matching_project_gaps(
         subjects = json.loads(raw_subjects) if raw_subjects else []
         if scoped and part not in parts and not _subject_covers(subjects, targets):
             continue
-        text = reason if len(reason) <= 300 else reason[:300] + "…"
-        matched.append({"id": key, "part": part, "kind": kind, "reason": text})
+        matched.append({"id": key, "part": part, "kind": kind, "reason": cap_gap_reason(reason)})
     if not matched:
         return {}
-    shown: list[Row] = []
-    remaining = 2048
-    for entry in matched:
-        size = len(json.dumps(entry)) + 2
-        if size <= remaining:
-            shown.append(entry)
-            remaining -= size
-        if remaining <= 0:
-            break
+    shown = fit_gap_rows(matched)
     return {
         "project_gaps": shown,
         "project_gaps_total": len(matched),
@@ -155,7 +170,13 @@ def _subject_covers(subjects: object, targets: tuple[str, ...]) -> bool:
             continue
         parent = Path(subject).parent.as_posix()
         prefix = "" if parent == os.curdir else parent + "/"
-        if any(t == subject or t == parent or t.startswith(prefix) for t in targets):
+        if any(
+            t == subject
+            or t == parent
+            or t.startswith(prefix)
+            or (t.endswith("/") and subject.startswith(t))
+            for t in targets
+        ):
             return True
     return False
 

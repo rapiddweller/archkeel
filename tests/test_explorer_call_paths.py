@@ -453,6 +453,21 @@ def test_merge_project_gaps_preserves_project_gaps_beside_name_hits():
     assert merged["collection_gaps"] == [proj, file_gap]
     assert merged["collection_gaps_truncated"] is True
     assert merged["name_at"] == "a.ts:1"
+    no_pin = _merge_project_gaps(
+        {"collection_gaps": [file_gap], "collection_gaps_total": 2},
+        {"collection_gaps": [file_gap], "collection_gaps_truncated": False},
+    )
+    assert no_pin["collection_gaps_truncated"] is True
+    bool_total = _merge_project_gaps(
+        {"collection_gaps": [proj], "collection_gaps_total": True},
+        {"collection_gaps": [file_gap]},
+    )
+    assert bool_total["collection_gaps_truncated"] is True
+    missing_total = _merge_project_gaps(
+        {"collection_gaps": [proj]},
+        {"collection_gaps": [file_gap]},
+    )
+    assert missing_total["collection_gaps_truncated"] is True
 
 
 def test_an_omitted_navigation_reason_still_counts(native_schemas):

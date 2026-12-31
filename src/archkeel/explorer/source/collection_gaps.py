@@ -9,16 +9,15 @@ import json
 import re
 import sqlite3
 from bisect import bisect_left
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
 from ..records.locations import Row
 from .call_evidence import DefinitionQuery, defines
-from .files import read_snapshot_bytes
+from .files import cap_gap_reason, fit_gap_rows, read_snapshot_bytes
 
 _LIST_BYTES = 2048
-_REASON_CHARS = 300
 # The names and signs of one listed gap, without its values: no gap needs fewer bytes.
 _ITEM_BYTES = 60
 # One search reads at most this many files and bytes of source text.
@@ -42,11 +41,6 @@ class _Hit:
     complete: bool = True
 
 
-def cap_reason(reason: str) -> str:
-    """Keep a long project-gap reason inside the listing budget."""
-    return reason if len(reason) <= _REASON_CHARS else reason[:_REASON_CHARS] + "…"
-
-
 def list_gaps(db: sqlite3.Connection) -> Row:
     """Show project gaps before file gaps within the byte limit, and count all."""
     rows = db.execute(
@@ -63,30 +57,17 @@ def list_gaps(db: sqlite3.Connection) -> Row:
             "id": key,
             "part": part,
             "kind": kind,
-            "reason": cap_reason(reason) if kind == "project_gap" else reason,
+            "reason": cap_gap_reason(reason) if kind == "project_gap" else reason,
             "evidence": json.loads(sites),
         }
         for key, part, kind, reason, sites in rows
     )
-    shown = _fit(items)
+    shown = fit_gap_rows(items)
     return {
         "collection_gaps": shown,
         "collection_gaps_total": len(rows),
         "collection_gaps_truncated": len(shown) < len(rows),
     }
-
-
-def _fit(items: Iterable[Row]) -> list[Row]:
-    shown: list[Row] = []
-    remaining = _LIST_BYTES
-    for item in items:
-        size = len(json.dumps(item)) + 2
-        if size <= remaining:
-            shown.append(item)
-            remaining -= size
-        if remaining <= 0:
-            break
-    return shown
 
 
 def _list_hits(db: sqlite3.Connection, hits: list[_Hit], place: str) -> list[Row]:
@@ -99,7 +80,7 @@ def _list_hits(db: sqlite3.Connection, hits: list[_Hit], place: str) -> list[Row
         (json.dumps([hit.reason for hit in first]),),
     ):
         evidence.setdefault((key, part), []).append(site)
-    return _fit(
+    return fit_gap_rows(
         {
             "id": hit.id,
             "part": hit.part,

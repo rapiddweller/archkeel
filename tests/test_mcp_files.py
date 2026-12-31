@@ -202,6 +202,17 @@ def test_check_index_coverage_surfaces_matching_project_gaps(
     assert root_hit["project_gaps"][0]["reason"] == "r" * 300 + "…"
     assert len(root_hit["project_gaps"][0]["reason"]) == 301
 
+    # Nested subproject gap matches an enclosing scope prefix, never a sibling prefix.
+    db.execute(
+        "INSERT INTO code.code_file_gap(seq,part,kind,reason,body) "
+        "VALUES (12,'nested','project_gap',?,?)",
+        ("nested project gap", json.dumps({"subjects": ["frontend/apps/web/tsconfig.json"]})),
+    )
+    nested_hit = check_index_coverage(db, tmp_path, [], ["frontend"])
+    assert "nested" in {g["part"] for g in nested_hit["project_gaps"]}
+    nested_sibling = check_index_coverage(db, tmp_path, [], ["frontend-v2"])
+    assert "nested" not in {g["part"] for g in nested_sibling.get("project_gaps", [])}
+
     # Multiple project_gap rows exceeding the 2048-byte budget set project_gaps_truncated.
     for seq in range(3, 12):
         db.execute(
