@@ -222,6 +222,19 @@ fn collect_rule_state(
     (holds, unread)
 }
 
+pub(crate) fn has_coverage_hold(contract: &Contract, graph: &Graph) -> bool {
+    profile_state(contract, graph).0.iter().any(|reason| {
+        matches!(
+            reason,
+            Reason::Incomplete(
+                archkeel_model::Incomplete::CoverageGaps { .. }
+                    | archkeel_model::Incomplete::UnknownImports(_)
+                    | archkeel_model::Incomplete::NoSourceFiles
+            )
+        )
+    })
+}
+
 fn profile_state(contract: &Contract, graph: &Graph) -> (Vec<Reason>, Vec<Part>) {
     let mut holds = Vec::new();
     let mut unread = Vec::new();

@@ -329,7 +329,7 @@ fn outcome(
     let mut unused_allowances = Vec::new();
     let mut access_decisions = Vec::new();
     let mut coverage = None;
-    let found = match rule {
+    let mut found = match rule {
         Rule::Limit(rule) => {
             let mut assessment = limit_check::assess(rule, model.file_size(id), Some(model));
             coverage = assessment.coverage.take();
@@ -386,18 +386,15 @@ fn outcome(
             None => unused_public::check(id, &public.unused),
         },
     };
+    let pre = scope_order::AssessedHolds {
+        assessed: assessed_holds,
+        written: written_holds,
+    };
+    let holds = scope_order::read_rule(model, rule, public.unused.is_empty(), scope, pre);
+    unused_public::suppress_on_coverage(model, rule, &mut found, &holds);
     let evidence = decide::RuleEvidence {
         exceptions,
-        holds: scope_order::read_rule(
-            model,
-            rule,
-            public.unused.is_empty(),
-            scope,
-            scope_order::AssessedHolds {
-                assessed: assessed_holds,
-                written: written_holds,
-            },
-        ),
+        holds,
         windows: window_effects::rule_windows(model, rule),
         premises: premises::for_rule(model, rule, public.stated_users),
     };

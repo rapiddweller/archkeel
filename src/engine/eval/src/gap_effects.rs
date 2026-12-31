@@ -133,6 +133,30 @@ pub(crate) fn effect_window_kinds(kind: RuleKind) -> impl Iterator<Item = Window
     .flatten()
 }
 
+/// True when a non-window gap effect in `graph` holding `rule` can hide a static user (`Edges`,
+/// `Modules`, or `EveryModule`). `Symbols`, `Layout`, and runtime-only `GlobalRead` leave written
+/// static import users observable and do not erase established `FAIL` findings (#3222).
+pub(crate) fn graph_hides_static_user(
+    model: &Model,
+    rule: &Rule,
+    graph: &archkeel_model::Graph,
+) -> bool {
+    let scope = Scope::Rule(model, rule);
+    graph.observed().effects().any(|(id, effect)| {
+        let can_hide = match effect {
+            GapEffect::Edges { .. } | GapEffect::Modules { .. } | GapEffect::EveryModule => true,
+            GapEffect::GlobalRead | GapEffect::Symbols { .. } | GapEffect::Layout { .. } => false,
+        };
+        can_hide && !model.graph().windows().contains_key(id) && !met(effect, scope).is_empty()
+    })
+}
+
+pub(crate) fn hides_static_user(model: &Model, rule: &Rule) -> bool {
+    crate::limits::rule_evidence(model, rule)
+        .into_iter()
+        .any(|graph| graph_hides_static_user(model, rule, graph))
+}
+
 /// The gaps with an effect that hold `rule` in `model`, if any.
 pub(crate) fn held(model: &Model, rule: &Rule, browser_reads: &BTreeSet<String>) -> Option<Scoped> {
     let evidence = crate::limits::rule_evidence(model, rule);
