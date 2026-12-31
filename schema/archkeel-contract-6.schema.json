@@ -19,7 +19,7 @@
     "SM10 A binding without a signature identifies an operation but makes no signature commitment. Eval checks active declared signatures. An explicit signature_conformity rule without a measurable subject cannot pass.",
     "SM13 an explicit binding names an item (`module.path:Name`), never a module path; no two declarations of one tree share a binding. (Structural part: ItemBinding.)",
     "SM14 CORE ONLY, needs collected facts, not run by the reference model: without a binding the derived binding must be unique (Rust: one Cargo package in the directory, the name unique in the crate root); a binding equal to the derived one is refused (SPOT); every binding and every module port names a public item or module that the collector sees.",
-    "SM15 Each uses entry names a provider type once and lists declared members or selects its record projection. A projection grants public fields only. Its record and listed transport types need active, unique local bindings. Grant types transport active, uniquely bound local types and their referenced types without members. Interface uses name active, explicitly bound local types and active, unambiguous members. An interface with no operations needs a member or projection. Grants with types, projections or whole-interface uses cannot repeat a type use or overlap an operation binding. An alias requires an explicit uses entry with an empty members list. Its target is not granted.",
+    "SM15 Each uses entry names a provider type once and lists declared members or selects its record projection. A projection grants public fields only. Its record and listed transport types need active, unique local bindings. A record with open_fields: true requires fields, forbids projection, and refuses projection: true grants; its declared fields are checked as a selected subset and extra public fields are allowed. Grant types transport active, uniquely bound local types and their referenced types without members. Interface uses name active, explicitly bound local types and active, unambiguous members. An interface with no operations needs a member or projection. Grants with types, projections or whole-interface uses cannot repeat a type use or overlap an operation binding. An alias requires an explicit uses entry with an empty members list. Its target is not granted.",
     "SM16 a grant lists only module ports that the provider declares. A port is open only when the grant lists it in `modules`; there is no default. An observed import of a closed port is a violation measured by Eval (S6).",
     "SM17 a planned component (`lifecycle: planned`) declares only planned items and no module port (component.rs:57-65). One declaration carries one lifecycle state; there is no second list.",
     "SM18 an `obligation: required` grant must reach something: an operation in `through`, a listed port or a provider type.",
@@ -451,6 +451,11 @@
               },
               "minItems": 1
             },
+            "open_fields": {
+              "description": "`true`: `fields` names a selected subset; extra public fields are allowed. Absent: closed full shape.",
+              "type": "boolean",
+              "const": true
+            },
             "projection": {
               "description": "Local transport references of an open public field surface.",
               "type": "array",
@@ -484,6 +489,11 @@
                 {
                   "required": [
                     "lifecycle"
+                  ]
+                },
+                {
+                  "required": [
+                    "open_fields"
                   ]
                 }
               ]

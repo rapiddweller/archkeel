@@ -34,6 +34,7 @@ pub(super) fn check_record(
     spec: &DeclaredTypeSpec,
     entity: &SymbolEntity,
     symbols: &Symbols,
+    check_extra: bool,
     found: &mut Found,
 ) {
     if !record_kind_holds(entity, found) {
@@ -80,6 +81,9 @@ pub(super) fn check_record(
                 .push(format!("field visibility not measured: {}", field.name)),
             vis => found.differ(&place, "public".to_owned(), visibility_label(vis)),
         }
+    }
+    if !check_extra {
+        return;
     }
     for attr in attrs {
         let name = short_name(&attr.name);

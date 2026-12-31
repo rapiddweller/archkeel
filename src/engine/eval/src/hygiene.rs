@@ -100,7 +100,10 @@ fn unretired_capabilities(
                     t.component == hold.component
                         && t.name == hold.item
                         && t.lifecycle.is_none()
-                        && t.kind == DeclaredTypeKind::Record
+                        && matches!(
+                            t.kind,
+                            DeclaredTypeKind::Record | DeclaredTypeKind::SelectedRecord
+                        )
                         && t.fields.iter().all(|f| !f.omittable)
                 })
         }

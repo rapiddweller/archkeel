@@ -97,6 +97,8 @@ export interface DesignDataType {
   referencedBy: readonly string[];
   /** The fields of a record, as declared. Absent: not stated. */
   fields?: readonly DesignField[];
+  /** `true`: `fields` names a selected subset; extra public fields are allowed. */
+  openFields?: boolean;
   projection?: readonly string[];
   /** The values of an enumeration, as declared. A value may carry fields (a sum type). */
   values?: readonly DesignEnumValue[];
@@ -278,6 +280,7 @@ export function typePresentation(type: DesignDataType) {
     `${entry.name}${entry.omittable ? "?" : ""}: ${entry.type}`;
   const members = [
     ...(type.projection ? ["All public fields", `Transport: ${type.projection.join(", ") || "none"}`] : []),
+    ...(type.openFields ? ["Selected fields only"] : []),
     ...(type.fields ?? []).map(field),
     ...(type.values ?? []).map(value => value.fields.length ? `${value.name}(${value.fields.map(field).join(", ")})` : value.name),
     ...(type.methods ?? []).map(signatureLine),

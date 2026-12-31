@@ -26,6 +26,10 @@ export type DataType =
        */
       fields?: [Field, ...Field[]];
       /**
+       * `true`: `fields` names a selected subset; extra public fields are allowed. Absent: closed full shape.
+       */
+      open_fields?: true;
+      /**
        * Local transport references of an open public field surface.
        */
       projection?: Name[];

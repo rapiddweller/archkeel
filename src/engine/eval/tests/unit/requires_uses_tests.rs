@@ -429,6 +429,9 @@ mod projection_tests;
 #[path = "requires_held_site_tests.rs"]
 mod held_site_tests;
 
+#[path = "requires_selected_record_tests.rs"]
+mod selected_record_tests;
+
 #[test]
 fn typescript_structural_symbols_without_symbol_sites_holds_unknown_for_grant_uses() {
     let direct = json!({

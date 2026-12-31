@@ -77,7 +77,9 @@ function dataTypeOf(type: DataType, interfaceId: string, referencedBy: readonly 
     methods: type.methods?.map(method => operationOf(id, method)),
   };
   if (type.kind === "record") return { ...base, kind: "record",
-    ...(type.fields ? { fields: fieldsOf(type.fields) } : { projection: type.projection }) };
+    ...(type.fields
+      ? { fields: fieldsOf(type.fields), ...(type.open_fields ? { openFields: true } : {}) }
+      : { projection: type.projection }) };
   if (type.kind === "enumeration") {
     return { ...base, kind: "enumeration", values: type.values.map(value =>
       typeof value === "string" ? { name: value, fields: [] } : { name: value.name, fields: fieldsOf(value.fields) }) };

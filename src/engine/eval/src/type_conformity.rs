@@ -305,7 +305,10 @@ fn check_type(
             record_conformity::record_kind_holds(entity, &mut found);
         }
         DeclaredTypeKind::Record => {
-            record_conformity::check_record(names, spec, entity, symbols, &mut found)
+            record_conformity::check_record(names, spec, entity, symbols, true, &mut found)
+        }
+        DeclaredTypeKind::SelectedRecord => {
+            record_conformity::check_record(names, spec, entity, symbols, false, &mut found)
         }
         DeclaredTypeKind::Enumeration => {
             let outcome =
