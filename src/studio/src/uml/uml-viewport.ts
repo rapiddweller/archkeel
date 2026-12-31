@@ -19,10 +19,25 @@ const TIGHT_MARGIN = 6;
 const VISIBLE_TOLERANCE = 1;
 const READABLE_EPSILON = 0.005;
 
+export interface AutoFitState {
+  readonly kind: "diagram" | "node";
+  readonly nodeId?: string;
+  readonly appliedClearance: number;
+  readonly userMoved: boolean;
+}
+
 export function overlayTopClearance(overlayHeight: number | null): number {
   if (overlayHeight === null) return FOCUS_MARGIN;
   if (overlayHeight <= 0) return OVERLAY_TOP_CLEARANCE;
   return Math.ceil(PANEL_TOP_INSET + overlayHeight + PANEL_CLEARANCE_GAP);
+}
+
+// Re-apply an automatic fit only while the user has not moved the viewport
+// and the measured overlay grew past what was previously reserved.
+export function needsOverlayRefit(state: AutoFitState | null, overlayHeight: number | null): number | null {
+  if (!state || state.userMoved || overlayHeight === null || overlayHeight <= 0) return null;
+  const clearance = overlayTopClearance(overlayHeight);
+  return clearance > state.appliedClearance ? clearance : null;
 }
 
 export interface DiagramFit {
@@ -125,9 +140,10 @@ export function computeFocusNodeViewport(
   const zoom = Math.max(minZoom, Math.min(maxZoom, fittedZoom));
   const centeredX = width / 2 - (bounds.x + bounds.width / 2) * zoom;
   const centeredY = topClearance + availableHeight / 2 - (bounds.y + bounds.height / 2) * zoom;
+  const centeredScreenTop = bounds.y * zoom + centeredY;
   return {
     x: bounds.width * zoom > width - FOCUS_MARGIN * 2 ? FOCUS_MARGIN - bounds.x * zoom : centeredX,
-    y: bounds.height * zoom > availableHeight || centeredY < topClearance
+    y: bounds.height * zoom > availableHeight || centeredScreenTop < topClearance
       ? topClearance - bounds.y * zoom
       : centeredY,
     zoom,

@@ -132,6 +132,8 @@ export function PlacedBoard({
   const [selectedLine, setSelectedLine] = useState<string | null>(null);
   const [dragPositions, setDragPositions] = useState<ReadonlyMap<string, XYPosition> | null>(null);
   const [overlayHeight, setOverlayHeight] = useState<number | null>(null);
+  const [userMovedVersion, setUserMovedVersion] = useState(0);
+  const markUserMoved = () => setUserMovedVersion(version => version + 1);
   const [localFit, setLocalFit] = useState<{ count: number; node?: string; parentCount: number }>({
     count: 0, node: undefined, parentCount: fitTrigger,
   });
@@ -240,6 +242,7 @@ export function PlacedBoard({
           nodesDraggable={!named && !panMode} panOnDrag={true}
           nodesConnectable={false} nodesFocusable={false} deleteKeyCode={null}
           zIndexMode="manual" minZoom={FIT_MIN_ZOOM} maxZoom={2.5} zoomOnDoubleClick={false}
+          onMoveStart={event => { if (event) markUserMoved(); }}
           onMoveEnd={(_, nextViewport) => onViewportChange?.(nextViewport)}
           onNodeClick={(_, node) => {
             const { card } = node.data;
@@ -252,9 +255,9 @@ export function PlacedBoard({
           onPaneClick={clearSelection}>
           <ViewportSync viewport={viewport} viewportRestoreKey={viewportRestoreKey}
             onViewportChange={onViewportChange} fitTrigger={activeFitTrigger} fitNode={activeFitNode} boxes={boxes}
-            overlayHeight={overlayHeight} />
+            overlayHeight={overlayHeight} userMovedVersion={userMovedVersion} />
           <Background gap={19} color="#30343b" />
-          <ReadableControls onFit={() => requestFit()} />
+          <ReadableControls onFit={() => requestFit()} onUserZoom={markUserMoved} />
           <ViewportOverlay entries={cardEntries} onHeightChange={setOverlayHeight} onJump={id => {
             const card = drawing.cards.get(id);
             if (card?.kind === "component" || card?.kind === "surface") actions.onSelect?.(card.item.id);

@@ -12,9 +12,11 @@ import {
   computeFocusNodeViewport,
   isContentCard,
   measureViewportVisibility,
+  needsOverlayRefit,
   overlayTopClearance,
   unionBounds,
   viewportStatusText,
+  type AutoFitState,
 } from "../../src/studio/src/uml/uml-viewport.js";
 import type { Rectangle } from "../../src/studio/src/uml/uml-geometry.js";
 import type { UmlCard } from "../../src/studio/src/uml/uml-layout.js";
@@ -193,4 +195,49 @@ test("tight-margin diagram fits whole at readable zoom instead of clipping unnec
   assert.ok(fit);
   assert.equal(fit.clipped, false);
   assert.equal(fit.viewport.zoom, READABLE_ZOOM);
+});
+
+test("wrapped status panel triggers automatic refit until user pans or zooms (#3233)", () => {
+  const cards = gridCards(180, 15);
+  const bounds = unionBounds(cards);
+  const initial = computeDiagramFit(bounds, LAPTOP_CANVAS.width, LAPTOP_CANVAS.height);
+  assert.ok(initial && initial.clipped);
+  let state: AutoFitState = { kind: "diagram", appliedClearance: OVERLAY_TOP_CLEARANCE, userMoved: false };
+
+  // Panel wrapped to 68px tall (extends to 15 + 68 = 83px > initial 72px reservation).
+  const refitClearance = needsOverlayRefit(state, 68);
+  assert.equal(refitClearance, PANEL_TOP_INSET + 68 + PANEL_CLEARANCE_GAP);
+  const refitted = computeDiagramFit(bounds, LAPTOP_CANVAS.width, LAPTOP_CANVAS.height, { topMargin: refitClearance });
+  assert.ok(refitted);
+  assert.ok(cards[0].y * refitted.viewport.zoom + refitted.viewport.y >= PANEL_TOP_INSET + 68);
+  state = { ...state, appliedClearance: refitClearance };
+
+  // Same or smaller overlay height does not refit again (no jitter).
+  assert.equal(needsOverlayRefit(state, 68), null);
+  assert.equal(needsOverlayRefit(state, 36), null);
+
+  // Manual pan/zoom disables subsequent automatic refits even if the panel grows taller.
+  state = { ...state, userMoved: true };
+  assert.equal(needsOverlayRefit(state, 110), null);
+
+  // Node focus also refits when the overlay grows past fallback clearance, then respects user moves.
+  const tallCard: Rectangle = { x: 100, y: 200, width: 920, height: 900 };
+  let nodeState: AutoFitState = { kind: "node", nodeId: "tall", appliedClearance: OVERLAY_TOP_CLEARANCE, userMoved: false };
+  const nodeClearance = needsOverlayRefit(nodeState, 68);
+  assert.equal(nodeClearance, PANEL_TOP_INSET + 68 + PANEL_CLEARANCE_GAP);
+  const nodeRefitted = computeFocusNodeViewport(tallCard, LAPTOP_CANVAS.width, LAPTOP_CANVAS.height, { topClearance: nodeClearance });
+  assert.ok(nodeRefitted);
+  assert.ok(tallCard.y * nodeRefitted.zoom + nodeRefitted.y >= PANEL_TOP_INSET + 68);
+  nodeState = { ...nodeState, appliedClearance: nodeClearance, userMoved: true };
+  assert.equal(needsOverlayRefit(nodeState, 110), null);
+
+  // Saved viewport (state === null) never auto-refits.
+  assert.equal(needsOverlayRefit(null, 110), null);
+
+  // A normal card with a large bounds.y stays vertically centered below the overlay.
+  const lowerCard: Rectangle = { x: 0, y: 800, width: 224, height: 112 };
+  const centered = computeFocusNodeViewport(lowerCard, LAPTOP_CANVAS.width, LAPTOP_CANVAS.height, { topClearance: 91 });
+  assert.ok(centered);
+  const screenTop = lowerCard.y * centered.zoom + centered.y;
+  assert.ok(screenTop > 91, `expected lowerCard to center below 91px, got ${screenTop}`);
 });
