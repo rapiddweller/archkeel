@@ -100,6 +100,46 @@ fn replacing_an_open_child_does_not_redirect_its_handle() {
 }
 
 #[test]
+fn child_dirs_skips_only_dot_git_and_proven_cache_tag_directories() {
+    use archkeel_source::paths::{CACHE_SIGNATURE, CACHE_TAG};
+
+    let root = scratch("contract-handle-cache-tag");
+    fs::create_dir(root.join(".git")).unwrap();
+    fs::create_dir_all(root.join(".venv/lib")).unwrap();
+    fs::write(root.join(".venv").join(CACHE_TAG), CACHE_SIGNATURE).unwrap();
+    fs::create_dir(root.join("empty_tag")).unwrap();
+    fs::write(root.join("empty_tag").join(CACHE_TAG), "").unwrap();
+    fs::create_dir(root.join("wrong_tag")).unwrap();
+    fs::write(root.join("wrong_tag").join(CACHE_TAG), "Signature: 0000\n").unwrap();
+    fs::create_dir(root.join("linked_tag")).unwrap();
+    fs::write(root.join("real.tag"), CACHE_SIGNATURE).unwrap();
+    symlink(
+        root.join("real.tag"),
+        root.join("linked_tag").join(CACHE_TAG),
+    )
+    .unwrap();
+    fs::create_dir(root.join("untagged_venv")).unwrap();
+    fs::create_dir(root.join("pyvenv_only")).unwrap();
+    fs::write(root.join("pyvenv_only/pyvenv.cfg"), "").unwrap();
+    fs::create_dir(root.join("datamimic_ee")).unwrap();
+
+    let files = ContractDirectories::new(Root::of(root.to_str().unwrap()).unwrap(), 1024).unwrap();
+    let mut dirs = files.child_dirs("").unwrap();
+    dirs.sort();
+    assert_eq!(
+        dirs,
+        vec![
+            "datamimic_ee",
+            "empty_tag",
+            "linked_tag",
+            "pyvenv_only",
+            "untagged_venv",
+            "wrong_tag",
+        ]
+    );
+}
+
+#[test]
 fn an_open_child_that_moves_outside_the_repository_before_the_rename_refuses_the_write() {
     let holder = scratch("contract-write-move");
     let root = holder.join("repo");

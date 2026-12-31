@@ -311,6 +311,9 @@ pub(crate) fn derived(frame: &Value) -> Option<&Value> {
 }
 
 #[cfg(test)]
+#[path = "../tests/unit/scan_cache_tag_tests.rs"]
+mod cache_tag_tests;
+#[cfg(test)]
 #[path = "../tests/unit/scan_listing_tests.rs"]
 mod listing_tests;
 #[cfg(test)]

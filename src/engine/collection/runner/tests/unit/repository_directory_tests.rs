@@ -57,3 +57,41 @@ fn links_are_never_returned_as_directories_or_read_as_files() {
     assert_eq!(files.read("alias/file"), Err(Escape));
     assert_eq!(files.read("link"), Err(Escape));
 }
+
+#[test]
+fn child_dirs_skips_only_dot_git_and_proven_cache_tag_directories() {
+    use archkeel_source::paths::{CACHE_SIGNATURE, CACHE_TAG};
+
+    let root = scratch("contract-dir-cache-tag");
+    fs::create_dir(root.join(".git")).unwrap();
+    fs::create_dir_all(root.join(".venv/lib")).unwrap();
+    fs::write(root.join(".venv").join(CACHE_TAG), CACHE_SIGNATURE).unwrap();
+    fs::create_dir(root.join("empty_tag")).unwrap();
+    fs::write(root.join("empty_tag").join(CACHE_TAG), "").unwrap();
+    fs::create_dir(root.join("wrong_tag")).unwrap();
+    fs::write(root.join("wrong_tag").join(CACHE_TAG), "Signature: 0000\n").unwrap();
+    fs::create_dir(root.join("pyvenv_only")).unwrap();
+    fs::write(root.join("pyvenv_only/pyvenv.cfg"), "").unwrap();
+    fs::create_dir(root.join("app")).unwrap();
+    #[cfg(unix)]
+    {
+        fs::create_dir(root.join("linked_tag")).unwrap();
+        fs::write(root.join("real.tag"), CACHE_SIGNATURE).unwrap();
+        std::os::unix::fs::symlink(
+            root.join("real.tag"),
+            root.join("linked_tag").join(CACHE_TAG),
+        )
+        .unwrap();
+    }
+
+    let files = ContractDirectories::new(Root::of(root.to_str().unwrap()).unwrap(), 1024).unwrap();
+    let mut dirs = files.child_dirs("").unwrap();
+    dirs.sort();
+    #[cfg(unix)]
+    assert_eq!(
+        dirs,
+        vec!["app", "empty_tag", "linked_tag", "pyvenv_only", "wrong_tag"]
+    );
+    #[cfg(not(unix))]
+    assert_eq!(dirs, vec!["app", "empty_tag", "pyvenv_only", "wrong_tag"]);
+}
