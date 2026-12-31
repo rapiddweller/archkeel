@@ -109,15 +109,17 @@ impl LocationIndex {
         id
     }
 
+    // Only a complete, matching line row cannot acquire other coordinates later.
     pub(crate) fn register_location(
         &mut self,
         path: &str,
         line: i64,
         end_line: Option<i64>,
         col: Option<i64>,
-    ) -> (i64, String) {
+    ) -> (i64, String, bool) {
         let file = self.register_file(path, None, None);
         let key = LocationKey::Line(file, line);
+        let complete = end_line.is_some() && col.is_some();
         if let Some((id, reference, _, _, end, column)) = self
             .locations
             .get(&key)
@@ -125,15 +127,16 @@ impl LocationIndex {
         {
             *end = end.or(end_line);
             *column = column.or(col);
-            return (*id, reference.clone());
+            let exact = complete && *end == end_line && *column == col;
+            return (*id, reference.clone(), exact);
         }
         let reference = location_reference(path, line);
         self.locations.insert(key, self.location_rows.len());
         let id = self.append_location(reference.clone(), file, line, end_line, col);
-        (id, reference)
+        (id, reference, complete)
     }
 
-    // A definition keeps its line link after a body edit. Relation evidence needs the full span.
+    // Definitions and relation evidence can have different spans on the same line.
     pub(super) fn register_site(
         &mut self,
         path: &str,
@@ -393,30 +396,39 @@ mod tests {
         let mut first = LocationIndex::new(BTreeMap::new());
         let mut second = LocationIndex::new(BTreeMap::new());
         second.register_file("first.rs", None, None);
-        let (line_id, line) = second.register_location(path, 1, None, None);
-        for (end, col) in positions.into_iter().rev() {
+        let (line_id, line, exact) = second.register_location(path, 1, None, None);
+        assert!(!exact);
+        positions.into_iter().rev().try_for_each(|(end, col)| {
             assert_ne!(second.register_site(path, 1, end, col)?, line_id);
-        }
-        for (end, col) in positions {
+            Ok::<_, String>(())
+        })?;
+        positions.into_iter().try_for_each(|(end, col)| {
             let site = first.register_site(path, 1, end, col)?;
             assert_eq!(first.register_site(path, 1, end, col)?, site);
-        }
+            Ok::<_, String>(())
+        })?;
         assert_eq!(
             second.register_location(path, 1, Some(8), Some(3)),
-            (line_id, line.clone())
+            (line_id, line.clone(), true)
         );
         assert_eq!(line, location_reference(path, 1));
         let (_, rows) = first.into_rows();
         let (_, reversed) = second.into_rows();
-        assert_eq!(rows.len(), positions.len());
-        assert_eq!(reversed.len(), positions.len() + 1);
+        assert_eq!(
+            (rows.len(), reversed.len()),
+            (positions.len(), positions.len() + 1)
+        );
         assert_eq!((reversed[0].end_line, reversed[0].col), (Some(8), Some(3)));
         for ((row, other), (end, col)) in rows.iter().zip(reversed.iter().rev()).zip(positions) {
-            assert_eq!((row.end_line, row.col), (end, col));
-            assert_eq!(row.ref_id, other.ref_id);
+            assert_eq!(
+                ((row.end_line, row.col), &row.ref_id),
+                ((end, col), &other.ref_id)
+            );
             assert_ne!(row.ref_id, line);
-            let position = json!([path, 1, end, col]);
-            assert_eq!(row.ref_id, sha256_hex(position.to_string().as_bytes()));
+            assert_eq!(
+                row.ref_id,
+                sha256_hex(json!([path, 1, end, col]).to_string().as_bytes())
+            );
         }
         Ok(())
     }

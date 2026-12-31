@@ -215,7 +215,7 @@ pub(crate) fn file_fields(
     lines: &BTreeMap<String, i64>,
     index: &mut LocationIndex,
 ) -> Result<FileFields, String> {
-    let (loc_id, ref_id) = index.register_location(path, 1, None, None);
+    let (loc_id, ref_id, _) = index.register_location(path, 1, None, None);
     let mut fields = vec![("source".to_owned(), Value::String(ref_id))];
     let file = measures.get(&(key.to_owned(), path.to_owned()));
     if let Some(test) = file.and_then(|f| f.is_test) {

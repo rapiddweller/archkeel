@@ -310,26 +310,16 @@ fn project_one_symbol(
             body.insert((*field).to_owned(), val.clone());
         }
     }
-    let (source_loc_id, anchor_ref, declaration_evidence) =
-        collect_symbol_anchor(&body, locations, index);
+    let source_loc_id = collect_symbol_anchor(&mut body, locations, index)?;
     body.insert("fact_id".to_owned(), Value::String(sym_id));
     if let Some(short) = qname.rsplit('.').next() {
         body.insert("display_name".to_owned(), Value::String(short.to_owned()));
-    }
-    if let Some(r) = anchor_ref {
-        body.insert("source".to_owned(), Value::String(r));
     }
     if let Some(lang) = language {
         body.insert("language".to_owned(), lang.clone());
     }
     if let Some(p) = scope {
         body.insert("part".to_owned(), Value::String(p.clone()));
-    }
-    if declaration_evidence.len() > 1 {
-        body.insert(
-            "declaration_evidence".to_owned(),
-            Value::Array(declaration_evidence),
-        );
     }
     let kind = text_or(sym.get("kind"), "");
     push_element(

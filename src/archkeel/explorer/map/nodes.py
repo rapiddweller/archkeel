@@ -186,7 +186,8 @@ def _is_map_node(value: object) -> TypeGuard[MapNode]:
 
 
 ELEMENT_COLS = (
-    "e.id, e.name, e.kind, e.parent, e.part, e.language, e.path, e.layer, l.ref_id, e.body"
+    "e.id, e.name, e.kind, e.parent, e.part, e.language, e.path, e.layer, "
+    "coalesce(json_extract(e.body,'$.declaration_evidence[0].reference'),l.ref_id), e.body"
 )
 ELEMENT_FROM = "element e LEFT JOIN location l ON l.loc_id=e.source_loc_id"
 RELATION_COLS = (

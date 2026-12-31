@@ -25,7 +25,8 @@ def definition_evidence(db: sqlite3.Connection, binding: str, component: str) ->
     if not separator or not module or not symbol or ":" in symbol or "*" in binding:
         return DefinitionEvidence(None, None, None)
     rows = db.execute(
-        "SELECT e.id, e.kind, e.fact_id, e.part, l.ref_id, e.body "
+        "SELECT e.id, e.kind, e.fact_id, e.part, "
+        "coalesce(json_extract(e.body,'$.declaration_evidence[0].reference'),l.ref_id), e.body "
         "FROM element e LEFT JOIN location l ON l.loc_id=e.source_loc_id "
         "WHERE e.name=? AND e.id GLOB 'definition[:@]*' LIMIT 2",
         (f"{module}.{symbol}",),
