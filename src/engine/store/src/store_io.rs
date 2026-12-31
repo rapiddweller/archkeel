@@ -413,7 +413,7 @@ fn map_build_err(conn: &Connection, layer: LayerKind, budget: u64, err: StoreErr
             .pragma_query_value(None, "page_count", |r| r.get::<_, i64>(0))
             .unwrap_or(0);
         let confirmed = u64::try_from(pages).is_ok_and(|p| p >= budget / STORE_PAGE_SIZE);
-        return StoreError::SizeLimitExceeded(layer, budget, confirmed);
+        return StoreError::SizeLimitExceeded(layer.as_str(), budget, confirmed);
     }
     err
 }

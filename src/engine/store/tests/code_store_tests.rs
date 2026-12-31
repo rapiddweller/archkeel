@@ -414,7 +414,7 @@ fn write_code_store_reports_size_limit_when_rows_exceed_max_generation_bytes() {
     assert!(
         matches!(
             err,
-            StoreError::SizeLimitExceeded(LayerKind::Code, limit_bytes, _) if limit_bytes == limit
+            StoreError::SizeLimitExceeded("code", limit_bytes, _) if limit_bytes == limit
         ),
         "unexpected error: {err:?}"
     );

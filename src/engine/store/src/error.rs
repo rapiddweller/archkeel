@@ -6,8 +6,6 @@
 
 use std::{fmt, io};
 
-use crate::schema::LayerKind;
-
 /// Failure returned by persistent Store operations.
 #[derive(Debug)]
 pub enum StoreError {
@@ -18,7 +16,7 @@ pub enum StoreError {
     /// Cache or generation size budget exhausted.
     BudgetExhausted(String),
     /// Store build hit `SQLITE_FULL` under `max_page_count`: `(layer, limit_bytes, confirmed)`.
-    SizeLimitExceeded(LayerKind, u64, bool),
+    SizeLimitExceeded(&'static str, u64, bool),
     /// Invalid store plan, path, or input field.
     InvalidInput(String),
     /// Lock remained busy past its timeout.
@@ -39,8 +37,7 @@ impl fmt::Display for StoreError {
                 let kind = [", or the disk is full", ""][usize::from(*confirmed)];
                 write!(
                     f,
-                    "the {} store reached its configured size limit of {} {s}{kind}",
-                    layer.as_str(),
+                    "the {layer} store reached its configured size limit of {} {s}{kind}",
                     limit_bytes / u
                 )
             }

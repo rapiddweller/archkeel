@@ -472,7 +472,7 @@ fn code_publication_refuses_a_source_edit_after_base_publication() -> Result<(),
 #[test]
 fn format_code_store_error_gives_actionable_limit_messages() {
     let confirmed = crate::store_publish_code::format_code_store_error(
-        archkeel_store::StoreError::SizeLimitExceeded(LayerKind::Code, 1024 << 20, true),
+        archkeel_store::StoreError::SizeLimitExceeded("code", 1024 << 20, true),
     );
     assert!(confirmed.contains("1 GiB"), "{confirmed}");
     assert!(confirmed.contains("Definitions still work"), "{confirmed}");
@@ -483,7 +483,7 @@ fn format_code_store_error_gives_actionable_limit_messages() {
     );
 
     let unconfirmed = crate::store_publish_code::format_code_store_error(
-        archkeel_store::StoreError::SizeLimitExceeded(LayerKind::Code, 1024 << 20, false),
+        archkeel_store::StoreError::SizeLimitExceeded("code", 1024 << 20, false),
     );
     assert!(unconfirmed.contains("1 GiB"), "{unconfirmed}");
     assert!(

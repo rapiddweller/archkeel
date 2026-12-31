@@ -244,7 +244,7 @@ fn failed_build_and_crash_cleanup_leave_zero_building_files() {
     assert!(
         matches!(
             err,
-            StoreError::SizeLimitExceeded(LayerKind::Base, STORE_PAGE_SIZE, true)
+            StoreError::SizeLimitExceeded("base", STORE_PAGE_SIZE, true)
         ),
         "unexpected error: {err:?}"
     );
