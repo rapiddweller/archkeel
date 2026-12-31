@@ -10,6 +10,7 @@
 
 use std::fmt::Write as _;
 
+use serde::de::{DeserializeOwned, IgnoredAny};
 use serde_json::Value;
 
 /// One navigation step from the JSON document root to the target array.
@@ -128,9 +129,7 @@ fn sep_spacing(bytes: &[u8]) -> Option<bool> {
     let mut scanner = Scanner::new(bytes);
     while let Some(&b) = scanner.bytes.get(scanner.pos) {
         match b {
-            b'"' => {
-                scanner.scan_string()?;
-            }
+            b'"' => scanner.skip_value()?,
             b':' | b',' => {
                 return Some(matches!(
                     scanner.bytes.get(scanner.pos + 1),
@@ -290,44 +289,16 @@ impl<'a> Scanner<'a> {
         }
     }
 
-    fn skip_escape(&mut self) -> Option<()> {
-        self.pos += 1;
-        let esc = *self.bytes.get(self.pos)?;
-        if esc == b'u' {
-            let hex = self.bytes.get(self.pos + 1..self.pos + 5)?;
-            if !hex.iter().all(u8::is_ascii_hexdigit) {
-                return None;
-            }
-            self.pos += 5;
-            return Some(());
-        }
-        matches!(esc, b'"' | b'\\' | b'/' | b'b' | b'f' | b'n' | b'r' | b't').then(|| self.pos += 1)
+    fn parse_value<T: DeserializeOwned>(&mut self) -> Option<T> {
+        let mut stream =
+            serde_json::Deserializer::from_slice(&self.bytes[self.pos..]).into_iter::<T>();
+        let value = stream.next()?.ok()?;
+        self.pos += stream.byte_offset();
+        Some(value)
     }
 
-    fn scan_string(&mut self) -> Option<(usize, usize)> {
-        let start = self.pos;
-        self.expect(b'"')?;
-        while let Some(&b) = self.bytes.get(self.pos) {
-            match b {
-                b'"' => {
-                    self.pos += 1;
-                    return Some((start, self.pos));
-                }
-                b'\\' => self.skip_escape()?,
-                0x00..=0x1f => return None,
-                _ => self.pos += 1,
-            }
-        }
-        None
-    }
-
-    fn decoded_eq(&self, span: (usize, usize), expected: &str) -> bool {
-        let inner = &self.bytes[span.0 + 1..span.1 - 1];
-        if !inner.contains(&b'\\') {
-            return inner == expected.as_bytes();
-        }
-        serde_json::from_slice::<String>(&self.bytes[span.0..span.1])
-            .is_ok_and(|decoded| decoded == expected)
+    fn skip_value(&mut self) -> Option<()> {
+        self.parse_value::<IgnoredAny>().map(|_| ())
     }
 
     fn enter_object_key(&mut self, target: &str) -> Option<()> {
@@ -337,11 +308,14 @@ impl<'a> Scanner<'a> {
             return None;
         }
         loop {
-            let key_span = self.scan_string()?;
+            if self.peek() != Some(b'"') {
+                return None;
+            }
+            let key: String = self.parse_value()?;
             self.skip_ws();
             self.expect(b':')?;
             self.skip_ws();
-            if self.decoded_eq(key_span, target) {
+            if key == target {
                 return Some(());
             }
             self.skip_value()?;
@@ -359,56 +333,13 @@ impl<'a> Scanner<'a> {
         }
         loop {
             let elem_start = self.pos;
-            let matched = if self.peek() == Some(b'{') {
-                self.scan_object(Some((key, value)))?.0
-            } else {
-                self.skip_value()?;
-                false
-            };
-            if matched {
+            let elem: Value = self.parse_value()?;
+            if elem.get(key).and_then(Value::as_str) == Some(value) {
                 self.pos = elem_start;
                 return Some(());
             }
             if !self.next_item(b']')? {
                 return None;
-            }
-        }
-    }
-
-    fn scan_field_value(
-        &mut self,
-        key_span: (usize, usize),
-        target: Option<(&str, &str)>,
-    ) -> Option<bool> {
-        let Some((key, value)) = target else {
-            self.skip_value()?;
-            return Some(false);
-        };
-        if self.decoded_eq(key_span, key) && self.peek() == Some(b'"') {
-            let val_span = self.scan_string()?;
-            return Some(self.decoded_eq(val_span, value));
-        }
-        self.skip_value()?;
-        Some(false)
-    }
-
-    fn scan_object(&mut self, target: Option<(&str, &str)>) -> Option<(bool, usize)> {
-        self.expect(b'{')?;
-        self.skip_ws();
-        if self.peek() == Some(b'}') {
-            self.pos += 1;
-            return Some((false, self.pos));
-        }
-        let mut matched = false;
-        loop {
-            let key_span = self.scan_string()?;
-            self.skip_ws();
-            self.expect(b':')?;
-            self.skip_ws();
-            let active = (!matched).then_some(target).flatten();
-            matched |= self.scan_field_value(key_span, active)?;
-            if !self.next_item(b'}')? {
-                return Some((matched, self.pos));
             }
         }
     }
@@ -430,58 +361,5 @@ impl<'a> Scanner<'a> {
                 return Some((open, self.pos, last_span));
             }
         }
-    }
-
-    fn skip_value(&mut self) -> Option<()> {
-        match self.peek()? {
-            b'"' => self.scan_string().map(|_| ()),
-            b'{' => self.scan_object(None).map(|_| ()),
-            b'[' => self.inspect_array().map(|_| ()),
-            b't' => self.consume_literal(b"true"),
-            b'f' => self.consume_literal(b"false"),
-            b'n' => self.consume_literal(b"null"),
-            b'-' | b'0'..=b'9' => self.skip_number(),
-            _ => None,
-        }
-    }
-
-    fn consume_literal(&mut self, literal: &[u8]) -> Option<()> {
-        (self.bytes.get(self.pos..self.pos + literal.len()) == Some(literal))
-            .then(|| self.pos += literal.len())
-    }
-
-    fn skip_number(&mut self) -> Option<()> {
-        if self.peek() == Some(b'-') {
-            self.pos += 1;
-        }
-        match self.peek()? {
-            b'0' => self.pos += 1,
-            b'1'..=b'9' => self.skip_digits(),
-            _ => return None,
-        }
-        if self.peek() == Some(b'.') {
-            self.pos += 1;
-            self.require_digits()?;
-        }
-        if matches!(self.peek(), Some(b'e' | b'E')) {
-            self.pos += 1;
-            if matches!(self.peek(), Some(b'+' | b'-')) {
-                self.pos += 1;
-            }
-            self.require_digits()?;
-        }
-        Some(())
-    }
-
-    fn skip_digits(&mut self) {
-        while self.peek().is_some_and(|b| b.is_ascii_digit()) {
-            self.pos += 1;
-        }
-    }
-
-    fn require_digits(&mut self) -> Option<()> {
-        let start = self.pos;
-        self.skip_digits();
-        (self.pos > start).then_some(())
     }
 }
