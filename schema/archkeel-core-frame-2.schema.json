@@ -6489,6 +6489,19 @@
               "type": "string",
               "const": "item_route"
             },
+            "gap": {
+              "type": "string"
+            },
+            "cause": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/RouteWithheld"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "route": {
               "$ref": "#/$defs/BlockerRoute"
             },
@@ -6502,6 +6515,7 @@
           "required": [
             "rules",
             "kind",
+            "gap",
             "route"
           ],
           "additionalProperties": false
@@ -6621,6 +6635,66 @@
         "target"
       ],
       "additionalProperties": false
+    },
+    "RouteWithheld": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "ambiguous_reexport",
+          "description": "The package body binds the name too, so it may be the attribute or the submodule."
+        },
+        {
+          "type": "string",
+          "const": "uncertain_hop",
+          "description": "A hop is not proven: not one plain statement, two targets or a cycle."
+        },
+        {
+          "type": "string",
+          "const": "unreadable_export_list",
+          "description": "The collector cannot determine the export list of a module on the route."
+        },
+        {
+          "type": "string",
+          "const": "outside_write",
+          "description": "Code outside the scan roots can write to a module on the route."
+        },
+        {
+          "type": "string",
+          "const": "escaped",
+          "description": "A use inside the scan hands a module on the route on, and the survey does not locate it."
+        },
+        {
+          "type": "string",
+          "const": "escaped_write",
+          "description": "A use inside the scan writes or deletes an attribute of a module on the route."
+        },
+        {
+          "type": "string",
+          "const": "module_bindings_access",
+          "description": "Code accesses a module's bindings, its export list or a way to change them."
+        },
+        {
+          "type": "string",
+          "const": "escaped_child_module",
+          "description": "A use inside the scan hands a child module of a module on the route on."
+        },
+        {
+          "type": "string",
+          "const": "escaped_value",
+          "description": "A use inside the scan hands the object of a module on the route on as a value."
+        },
+        {
+          "type": "string",
+          "const": "escaped_name",
+          "description": "A use inside the scan hands on a name imported from a module on the route that the\nsurvey cannot prove to be no module (a call result, a constant of unproven kind)."
+        },
+        {
+          "type": "string",
+          "const": "type_only_reexport",
+          "description": "A type-only import passes through a re-export."
+        }
+      ],
+      "description": "Why the collector withholds the publication route of an import (#2086, AD-1210)."
     },
     "SectionRow": {
       "type": "object",

@@ -54,7 +54,13 @@ pub(super) fn unknown_guidance(
     }
     let cause = run.causes.get(rule);
     if !matches!(cause, Some(Reason::NotComplete(Cause::WrittenSites(_)))) {
-        if let Some(action) = run.written.get(rule).and_then(written_first_action) {
+        if let Some(action) = run
+            .holds
+            .get(rule)
+            .into_iter()
+            .flatten()
+            .find_map(written_first_action)
+        {
             return Some(action.to_owned());
         }
     }
@@ -80,7 +86,7 @@ pub(super) fn unknown_guidance(
             }
         }
         Reason::NotComplete(Cause::WrittenSites(_)) => written_first_action(reason)?,
-        Reason::Interface(hold) if !hold.all_imports().is_empty() => {
+        Reason::Interface(hold) if hold.total() > 0 => {
             "Provide the missing route evidence for the import."
         }
         Reason::NotComplete(Cause::ItemRoute(_)) => {

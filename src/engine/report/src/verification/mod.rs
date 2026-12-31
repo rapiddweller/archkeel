@@ -139,7 +139,7 @@ pub(crate) struct Run<'a> {
     pub(crate) scope: &'a RunScope,
     pub(crate) publication: &'a RulePublication,
     pub(crate) causes: &'a BTreeMap<String, Reason>,
-    pub(crate) written: &'a BTreeMap<String, Reason>,
+    pub(crate) holds: &'a BTreeMap<String, Vec<Reason>>,
     pub(crate) assumption: Option<&'a str>,
     pub(crate) excluded_sources: &'a [String],
 }

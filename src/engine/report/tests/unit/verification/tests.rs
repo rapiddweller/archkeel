@@ -15,6 +15,7 @@ use crate::rule_publication::RulePublication;
 use crate::verification::{Run, Verification};
 
 static NO_REASONS: BTreeMap<String, archkeel_model::Reason> = BTreeMap::new();
+static NO_HOLDS: BTreeMap<String, Vec<archkeel_model::Reason>> = BTreeMap::new();
 
 fn decision() -> WindowDecision {
     WindowDecision {
@@ -54,7 +55,7 @@ fn published(with_premise: bool) -> Value {
         scope: &RunScope::Complete,
         publication: &publication,
         causes: &NO_REASONS,
-        written: &NO_REASONS,
+        holds: &NO_HOLDS,
         assumption: None,
         excluded_sources: &[],
     };
@@ -107,7 +108,7 @@ fn grouped(reasons: &[(&str, &str)]) -> Value {
         scope: &RunScope::Complete,
         publication: &publication,
         causes: &NO_REASONS,
-        written: &NO_REASONS,
+        holds: &NO_HOLDS,
         assumption: None,
         excluded_sources: &[],
     };
@@ -167,7 +168,7 @@ fn malformed_verification_parts_return_explicit_error_and_non_verification_retur
         scope: &RunScope::Complete,
         publication: &publication,
         causes: &NO_REASONS,
-        written: &NO_REASONS,
+        holds: &NO_HOLDS,
         assumption: None,
         excluded_sources: &[],
     };
@@ -244,7 +245,7 @@ fn cycle_finding_publishes_directed_path_order_not_sorted_members() {
         scope: &RunScope::Complete,
         publication: &publication,
         causes: &NO_REASONS,
-        written: &NO_REASONS,
+        holds: &NO_HOLDS,
         assumption: None,
         excluded_sources: &[],
     };
@@ -301,7 +302,7 @@ fn published_counts_distinguish_declared_rules_builtin_checks_and_rule_origins()
         scope: &RunScope::Complete,
         publication: &publication,
         causes: &NO_REASONS,
-        written: &NO_REASONS,
+        holds: &NO_HOLDS,
         assumption: None,
         excluded_sources: &[],
     };
@@ -350,7 +351,7 @@ fn declared_rules_count_does_not_fall_back_to_evaluated_rules_len() {
         scope: &RunScope::Complete,
         publication: &publication,
         causes: &NO_REASONS,
-        written: &NO_REASONS,
+        holds: &NO_HOLDS,
         assumption: None,
         excluded_sources: &[],
     };
@@ -403,7 +404,7 @@ fn coverage_and_access_evidence_are_independent_of_rule_verdicts() {
         scope: &RunScope::Complete,
         publication: &publication,
         causes: &NO_REASONS,
-        written: &NO_REASONS,
+        holds: &NO_HOLDS,
         assumption: None,
         excluded_sources: &[],
     };
@@ -538,7 +539,7 @@ fn unknown_guidance_preserves_exact_first_action_strings() {
         scope: &RunScope::Complete,
         publication: &publication,
         causes: &causes,
-        written: &NO_REASONS,
+        holds: &NO_HOLDS,
         assumption: None,
         excluded_sources: &[],
     };

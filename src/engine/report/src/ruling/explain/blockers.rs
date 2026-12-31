@@ -8,6 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_facts::door::UnresolvedCause;
+use archkeel_facts::vocab::RouteWithheld;
 use archkeel_model::{Cause, CoverageGap, HeldImport, Incomplete, Reason, UnresolvedImport};
 use serde::Serialize;
 
@@ -40,6 +41,9 @@ enum BlockerKind {
         evidence: Vec<String>,
     },
     ItemRoute {
+        gap: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        cause: Option<RouteWithheld>,
         route: BlockerRoute,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         evidence: Vec<String>,
@@ -98,6 +102,8 @@ impl BlockerKind {
 
     fn item_route(held: &HeldImport) -> Self {
         Self::ItemRoute {
+            gap: held.gap.to_string(),
+            cause: held.cause.as_ref().map(|(cause, _)| *cause),
             route: BlockerRoute {
                 source: held.source.clone(),
                 target: held.target.clone(),
@@ -162,53 +168,73 @@ fn record_gap_unresolved(
     }
 }
 
+fn record_reason(
+    merged: &mut BTreeMap<BlockerKind, BTreeSet<String>>,
+    rule: &str,
+    reason: &Reason,
+    gaps: &[CoverageGap],
+    gap_by_id: &BTreeMap<&String, &CoverageGap>,
+    unresolved_imports: &[UnresolvedImport],
+) {
+    match reason {
+        Reason::NotComplete(Cause::WrittenSites(_)) => {
+            record_written(merged, rule, reason);
+        }
+        Reason::NotComplete(Cause::ItemRoute(held)) => {
+            merged
+                .entry(BlockerKind::item_route(held))
+                .or_default()
+                .insert(rule.to_owned());
+        }
+        Reason::Incomplete(Incomplete::UnknownImports(_)) if !unresolved_imports.is_empty() => {
+            record_unresolved(merged, rule, unresolved_imports);
+        }
+        Reason::Unsupported(_)
+        | Reason::TooManyRows(_)
+        | Reason::MissingInput(_)
+        | Reason::MissingSource(_)
+        | Reason::Incomplete(_)
+        | Reason::NoSubjects
+        | Reason::UncitedChild(_)
+        | Reason::Refused(_)
+        | Reason::NotComplete(_)
+        | Reason::Interface(_)
+        | Reason::Hygiene(_)
+        | Reason::Uml(_) => {
+            record_gap_unresolved(merged, rule, reason, gaps, gap_by_id);
+        }
+    }
+}
+
 pub(super) fn collect_blockers(
     gaps: &[CoverageGap],
     unresolved_imports: &[UnresolvedImport],
     causes: &BTreeMap<String, Reason>,
-    written: &BTreeMap<String, Reason>,
+    rule_holds: &BTreeMap<String, Vec<Reason>>,
 ) -> Vec<BlockerRow> {
     let gap_by_id: BTreeMap<_, _> = gaps.iter().map(|gap| (&gap.id, gap)).collect();
-    let rules: BTreeSet<_> = causes.keys().chain(written.keys()).collect();
+    let rules: BTreeSet<_> = causes.keys().chain(rule_holds.keys()).collect();
     let mut merged: BTreeMap<BlockerKind, BTreeSet<String>> = BTreeMap::new();
     for rule in rules {
-        let cause = causes.get(rule);
-        let cause_is_written = matches!(cause, Some(Reason::NotComplete(Cause::WrittenSites(_))));
-        if !cause_is_written {
-            if let Some(held) = written.get(rule) {
-                record_written(&mut merged, rule, held);
-            }
+        if let Some(reason) = causes.get(rule) {
+            record_reason(
+                &mut merged,
+                rule,
+                reason,
+                gaps,
+                &gap_by_id,
+                unresolved_imports,
+            );
         }
-        let Some(reason) = cause else {
-            continue;
-        };
-        match reason {
-            Reason::NotComplete(Cause::WrittenSites(_)) => {
-                record_written(&mut merged, rule, reason);
-            }
-            Reason::NotComplete(Cause::ItemRoute(held)) => {
-                merged
-                    .entry(BlockerKind::item_route(held))
-                    .or_default()
-                    .insert(rule.clone());
-            }
-            Reason::Incomplete(Incomplete::UnknownImports(_)) if !unresolved_imports.is_empty() => {
-                record_unresolved(&mut merged, rule, unresolved_imports);
-            }
-            Reason::Unsupported(_)
-            | Reason::TooManyRows(_)
-            | Reason::MissingInput(_)
-            | Reason::MissingSource(_)
-            | Reason::Incomplete(_)
-            | Reason::NoSubjects
-            | Reason::UncitedChild(_)
-            | Reason::Refused(_)
-            | Reason::NotComplete(_)
-            | Reason::Interface(_)
-            | Reason::Hygiene(_)
-            | Reason::Uml(_) => {
-                record_gap_unresolved(&mut merged, rule, reason, gaps, &gap_by_id);
-            }
+        for reason in rule_holds.get(rule).into_iter().flatten() {
+            record_reason(
+                &mut merged,
+                rule,
+                reason,
+                gaps,
+                &gap_by_id,
+                unresolved_imports,
+            );
         }
     }
     into_rows(merged)
@@ -226,5 +252,5 @@ pub(super) fn join_blockers(target: &mut Vec<BlockerRow>, other: Vec<BlockerRow>
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/ruling/explain/audit_tests.rs"]
+#[path = "../../../tests/unit/ruling/explain/blockers_tests.rs"]
 mod tests;

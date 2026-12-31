@@ -18,7 +18,7 @@ use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
 use archkeel_eval::{Evaluated, Outcome, RunScope};
 use archkeel_facts::indirect_calls::{CompilerProvenance, IndirectCall, IndirectCalls};
 use archkeel_facts::reason::GapKind;
-use archkeel_model::{Cause, Model, Reason};
+use archkeel_model::{Model, Reason};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -235,7 +235,7 @@ impl Ruling {
                 scope: &self.scope,
                 publication: &self.publication,
                 causes: &self.causes,
-                written: self.explain.written_sites(),
+                holds: self.explain.rule_holds(),
                 assumption: self.premise.as_deref(),
                 excluded_sources: &self.excluded_sources,
             },
@@ -431,12 +431,7 @@ fn collect_holds(rows: &mut Rows, outcome: &Outcome, doors: &mut BTreeMap<String
     for reason in holds {
         link_door(doors, id, reason);
     }
-    if let Some(held) = holds
-        .iter()
-        .find(|hold| matches!(hold, Reason::NotComplete(Cause::WrittenSites(_))))
-    {
-        rows.explain.written(id, held.clone());
-    }
+    rows.explain.record_holds(id, holds);
 }
 
 #[cfg(test)]

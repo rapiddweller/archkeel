@@ -91,5 +91,9 @@ def test_a_held_interface_rule_lists_every_held_import(
     ]
     assert "audit" not in frame["explain"]
     [missing] = [row for row in frame["collection_gaps"] if "app.missing" in row["reason"]]
+    assert any(
+        row["id"] == missing["id"] and "BOUNDARY" in row.get("affected_rules", [])
+        for row in frame["verification"]["gaps"]
+    )
     [site] = missing["evidence"]
     assert frame["locations"][site]["line"] == 2

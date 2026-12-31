@@ -111,7 +111,10 @@ def test_a_window_does_not_displace_a_missing_input(release_core: Path, tmp_path
         for row in frame["verification"]["unknown"]
     )
     assert any(
-        row["id"] == missing["id"] and "CYCLES" in row.get("affected_rules", [])
+        row["id"] == missing["id"]
+        and "FORBID" in row.get("affected_rules", [])
+        and "CYCLES" in row.get("affected_rules", [])
+        and "ASSIGN" not in row.get("affected_rules", [])
         for row in frame["verification"]["gaps"]
     )
 

@@ -52,12 +52,13 @@ fn base_keeps_review_evidence_separate_from_published_premises() {
         ..RulePublication::default()
     };
     let empty = BTreeMap::new();
+    let empty_holds = BTreeMap::new();
     let run = Run {
         status: Conformity::ConditionalPass,
         scope: &RunScope::Complete,
         publication: &publication,
         causes: &empty,
-        written: &empty,
+        holds: &empty_holds,
         assumption: None,
         excluded_sources: &[],
     };

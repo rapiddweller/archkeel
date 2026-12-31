@@ -32,7 +32,7 @@ fn publish_finding(rule: &str, kind: &str, violation: &archkeel_eval::Violation)
         scope: &RunScope::Complete,
         publication: &publication,
         causes: &NO_REASONS,
-        written: &NO_REASONS,
+        holds: &NO_HOLDS,
         assumption: None,
         excluded_sources: &[],
     };

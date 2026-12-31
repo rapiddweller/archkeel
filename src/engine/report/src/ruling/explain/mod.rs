@@ -119,8 +119,8 @@ impl Held {
 pub(crate) struct Collected {
     rules: BTreeMap<String, RuleShape>,
     cycles: BTreeMap<String, Cycles>,
-    /// The unresolved written sites of each rule that reads them, whatever its verdict.
-    written: BTreeMap<String, Reason>,
+    /// Every hold reason recorded on each rule, regardless of its verdict.
+    holds: BTreeMap<String, Vec<Reason>>,
 }
 
 impl Collected {
@@ -174,12 +174,14 @@ impl Collected {
         }
     }
 
-    pub(crate) fn written(&mut self, rule: &str, reason: Reason) {
-        self.written.insert(rule.to_owned(), reason);
+    pub(crate) fn record_holds(&mut self, rule: &str, holds: &[Reason]) {
+        if !holds.is_empty() {
+            self.holds.insert(rule.to_owned(), holds.to_vec());
+        }
     }
 
-    pub(crate) fn written_sites(&self) -> &BTreeMap<String, Reason> {
-        &self.written
+    pub(crate) fn rule_holds(&self) -> &BTreeMap<String, Vec<Reason>> {
+        &self.holds
     }
 }
 
@@ -240,7 +242,7 @@ impl Collected {
         unresolved_imports: &[archkeel_model::UnresolvedImport],
         causes: &BTreeMap<String, Reason>,
     ) -> Explain {
-        let blockers = collect_blockers(gaps, unresolved_imports, causes, &self.written);
+        let blockers = collect_blockers(gaps, unresolved_imports, causes, &self.holds);
         let mut held_by_rule: BTreeMap<String, RuleHolds> = BTreeMap::new();
         let mut rules_of: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for (rule, reason) in causes {

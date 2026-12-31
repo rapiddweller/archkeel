@@ -112,12 +112,9 @@ def written_sites(frames: dict[str, dict[str, Any]]) -> list[str]:
                 identity = (
                     (row["id"],)
                     if row.get("id")
-                    else tuple(
-                        sorted(
-                            row.get("evidence")
-                            or [f"{row.get('source', '')}:{row.get('name', '')}"]
-                        )
-                    )
+                    else tuple(sorted(row["evidence"]))
+                    if row.get("evidence")
+                    else (row.get("source", ""), row.get("name") or "")
                 )
                 key = (identity, cause)
                 sites.setdefault(key, set()).update(row.get("rules") or ())
