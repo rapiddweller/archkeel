@@ -620,5 +620,34 @@ def test_absence_proven_rejects_every_incomplete_counterexample(native_schemas) 
     (site,) = outbound["missing_evidence_sites"]
     assert site["reason"] == "missing_definition_evidence"
     assert site["target"] == "definition:missing"
-    assert len(site["expression"]) == 301 and site["expression"].endswith("…")
+    assert len(site["expression"]) == 300 and site["expression_truncated"] is True
     db.close()
+
+
+def test_open_site_bounds_locations_and_serialized_bytes() -> None:
+    from archkeel.explorer.source.call_evidence import fit_open_sites, open_site
+
+    many_locs = [
+        {
+            "path": f"src/{'deep/' * 8}file_{i}.py",
+            "line": i + 1,
+            "end_line": i + 1,
+            "reference": f"ref-{i}",
+        }
+        for i in range(40)
+    ]
+    edge = {
+        "id": "rel-oversized",
+        "source_key": "missing",
+        "expression": "x" * 600,
+        "evidence": many_locs,
+    }
+    site = open_site(edge, "missing_caller_id")
+    assert site["locations_total"] == 40
+    assert site["locations_truncated"] is True
+    assert len(site["locations"]) < 40
+    assert len(site["expression"]) == 300 and site["expression_truncated"] is True
+    # Multiple large samples are capped by total byte budget.
+    big_entries = [site | {"relation": f"rel-{i}"} for i in range(10)]
+    shown = fit_open_sites(big_entries)
+    assert 0 < len(shown) < len(big_entries)

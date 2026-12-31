@@ -480,15 +480,17 @@ def paths(
         ),
     }
     if missing_caller_total:
+        shown_callers = call_evidence.fit_open_sites(missing_callers)
         answer |= {
-            "missing_caller_sites": missing_callers,
+            "missing_caller_sites": shown_callers,
             "missing_caller_sites_total": missing_caller_total,
-            "missing_caller_sites_truncated": len(missing_callers) < missing_caller_total,
+            "missing_caller_sites_truncated": len(shown_callers) < missing_caller_total,
         }
     if missing_evidence_total:
+        shown_evidence = call_evidence.fit_open_sites(missing_evidence)
         answer |= {
-            "missing_evidence_sites": missing_evidence,
+            "missing_evidence_sites": shown_evidence,
             "missing_evidence_sites_total": missing_evidence_total,
-            "missing_evidence_sites_truncated": len(missing_evidence) < missing_evidence_total,
+            "missing_evidence_sites_truncated": len(shown_evidence) < missing_evidence_total,
         }
     return answer

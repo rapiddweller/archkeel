@@ -214,20 +214,55 @@ def caller_reason(source_key: object) -> str:
 
 
 _EXPRESSION_CAP = 300
+_OPEN_SITE_LIST_BYTES = 2048
+_OPEN_SITE_LOCATIONS_BYTES = 512
+
+
+def _bound_locations(raw: list[Row]) -> tuple[list[Row], bool]:
+    kept: list[Row] = []
+    used = 2
+    for loc in raw:
+        size = len(json.dumps(loc).encode()) + 2
+        if used + size > _OPEN_SITE_LOCATIONS_BYTES:
+            return kept, True
+        kept.append(loc)
+        used += size
+    return kept, False
+
+
+def fit_open_sites(sites: list[Row]) -> list[Row]:
+    """Return as many open-site samples as fit inside `_OPEN_SITE_LIST_BYTES`."""
+    kept: list[Row] = []
+    used = 2
+    for entry in sites:
+        size = len(json.dumps(entry).encode()) + 2
+        if used + size > _OPEN_SITE_LIST_BYTES:
+            break
+        kept.append(entry)
+        used += size
+    return kept
 
 
 def open_site(edge: Row, reason: str) -> Row:
     """Describe one unfollowed call site without treating it as a resolved caller."""
+    all_locs = locations(edge, "evidence")
+    kept_locs, locs_truncated = _bound_locations(all_locs)
     entry: Row = {
         "relation": edge["id"],
         "reason": reason,
         "source_key": edge.get("source_key"),
-        "locations": locations(edge, "evidence"),
+        "locations": kept_locs,
     }
+    if locs_truncated:
+        entry["locations_total"] = len(all_locs)
+        entry["locations_truncated"] = True
     if reason == "missing_definition_evidence" and edge.get("target") is not None:
         entry["target"] = edge["target"]
     if isinstance(expr := edge.get("expression"), str):
-        entry["expression"] = expr if len(expr) <= _EXPRESSION_CAP else expr[:_EXPRESSION_CAP] + "…"
+        expr_truncated = len(expr) > _EXPRESSION_CAP
+        entry["expression"] = expr[:_EXPRESSION_CAP] if expr_truncated else expr
+        if expr_truncated:
+            entry["expression_truncated"] = True
     return entry
 
 
