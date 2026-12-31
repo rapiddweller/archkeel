@@ -167,7 +167,7 @@ to its owner and back. Include this gate in each task brief. Check it during des
 | Q18 | Performance traps | Check nested traversals, repeated lookups and accidental quadratic work. |
 | Q19 | Excessive permissions | Check broad architecture grants and accidental publication of internal types. |
 | Q20 | False completeness | Remove evidence and check that missing evidence cannot imply success or completeness. |
-| Q21 | Evidence loss | Trace identities, provenance, source locations, errors and coverage through each boundary. |
+| Q21 | Evidence loss | Trace identities, provenance, source locations, errors and coverage through each boundary; review every direct and indirect consumer of shared abstractions, proof witnesses, serialization and identity. |
 | Q22 | Cosmetic refactoring | Check that each file split or new layer improves the division of responsibilities. |
 | Q23 | Test slop | Find weak assertions, duplicate tests and tests that preserve obsolete behavior. |
 | Q24 | Documentation drift | Compare documentation, help, schemas and examples with the implementation. |
