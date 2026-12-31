@@ -381,3 +381,71 @@ fn a_repetition_path_in_macro_tokens_emits_an_unread_macro_gap() {
         collected.gaps
     );
 }
+
+#[test]
+fn unread_empty_or_unknown_macro_facts_veto_read_coverage() {
+    use crate::builder::Builder;
+    use crate::tree::Module;
+    use crate::type_reach_facts::Facts;
+    use serde_json::json;
+
+    let absorb = |records: &[&[&str]]| {
+        let mut facts = Facts::default();
+        let build = json!({ "test": false });
+        let mut lines = vec![r#"{"k":"str","v":["src/lib.rs"]}"#.to_owned()];
+        for found in records {
+            lines.push(
+                json!({ "k": "macro_call", "file": 0, "line": 1, "col": 15, "found": found })
+                    .to_string(),
+            );
+        }
+        lines.push(r#"{"k":"end","lines":1}"#.to_owned());
+        let refs: Vec<&str> = lines.iter().map(String::as_str).collect();
+        facts.absorb(&build, refs.into_iter()).unwrap();
+        facts
+    };
+
+    let source = "pub fn run() { define!(pub trait Bound: $($path)::+ {}); }";
+    let scan = crate::scan::scan(source, &Default::default(), false).unwrap();
+    let module = Module {
+        rel: "src/lib.rs".to_owned(),
+        module: "ns.app".to_owned(),
+        crate_index: 0,
+        target: "ns.app".to_owned(),
+        is_test: false,
+        has_children: false,
+        first_line: source.to_owned(),
+        blank: false,
+        scan,
+        gated: false,
+        gates: None,
+        test_build: false,
+    };
+
+    let has_gap = |type_reach: Vec<Facts>| {
+        let mut builder = Builder::default();
+        builder.type_reach = type_reach;
+        builder.unread_macros(std::slice::from_ref(&module));
+        builder
+            .take_gaps()
+            .iter()
+            .any(|gap| gap.title == "The scan cannot read all paths in macro define")
+    };
+
+    // Positive + unread vetoes in both orders within one Facts.
+    assert!(has_gap(vec![absorb(&[&["site"], &["unread"]])]));
+    assert!(has_gap(vec![absorb(&[&["unread"], &["site"]])]));
+    // Positive + unread vetoes in both orders across two Facts.
+    assert!(has_gap(vec![absorb(&[&["site"]]), absorb(&[&["unread"]])]));
+    assert!(has_gap(vec![absorb(&[&["unread"]]), absorb(&[&["site"]])]));
+    // Empty, not_built, and unknown sentinels veto coverage.
+    assert!(has_gap(vec![absorb(&[&[]])]));
+    assert!(has_gap(vec![absorb(&[&["not_built"]])]));
+    assert!(has_gap(vec![absorb(&[&["mystery"]])]));
+    assert!(has_gap(vec![absorb(&[&["site", "mystery"]])]));
+    // Genuinely complete positive coverage across all records suppresses the gap.
+    assert!(!has_gap(vec![
+        absorb(&[&["site", "language", "standard_library"]]),
+        absorb(&[&["outside_crate", "same_module"]]),
+    ]));
+}

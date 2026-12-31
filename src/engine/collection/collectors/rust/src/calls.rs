@@ -91,8 +91,17 @@ impl Builder {
                 self.gap(UNREAD_INCLUDE, Some(&evidence), &module.module);
             }
             let place = (module.rel.clone(), call.site.line, call.site.column);
-            let mut facts = self.type_reach.iter();
-            if facts.any(|facts| facts.read_macros.contains(&place)) {
+            let mut saw_read = false;
+            let mut vetoed = false;
+            for state in self
+                .type_reach
+                .iter()
+                .filter_map(|facts| facts.macro_states.get(&place))
+            {
+                saw_read |= *state;
+                vetoed |= !*state;
+            }
+            if saw_read && !vetoed {
                 continue;
             }
             let place = (call.site.line, call.site.column);

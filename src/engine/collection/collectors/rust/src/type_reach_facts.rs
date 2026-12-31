@@ -9,7 +9,15 @@ use archkeel_facts::door::SourceTarget;
 use archkeel_facts::type_reach::Config;
 use serde::Deserialize;
 use serde_json::Value;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+
+const READ_MACRO_OUTCOMES: [&str; 5] = [
+    "site",
+    "language",
+    "standard_library",
+    "outside_crate",
+    "same_module",
+];
 
 /// Written records for one configuration.
 #[derive(Default)]
@@ -17,8 +25,8 @@ pub(crate) struct Facts {
     pub(crate) written: Written,
     pub(crate) compiler_calls: Vec<CompilerCall>,
     pub(crate) analysis_written: Option<Written>,
-    /// The file, line and column of each macro call that the compiler expanded and read.
-    pub(crate) read_macros: BTreeSet<(String, i64, i64)>,
+    /// `true` when every `macro_call` record at `(file, line, col)` is fully read; `false` vetoes.
+    pub(crate) macro_states: BTreeMap<(String, i64, i64), bool>,
     pub(crate) configuration: Config,
 }
 
@@ -83,11 +91,16 @@ impl Facts {
                 let number = |key| record.get(key).and_then(Value::as_i64);
                 let file = names.get(usize::try_from(number("file")?).ok()?)?.clone();
                 let place = (file, number("line")?, number("col")?);
-                // A `cfg` removed the first. The compiler did not read each node of the second.
-                let open = |found: &Value| found == "not_built" || found == "unread";
-                if !record.get("found")?.as_array()?.iter().any(open) {
-                    self.read_macros.insert(place);
-                }
+                // Any empty, unread, not_built, or unknown outcome vetoes positive coverage.
+                let items = record.get("found")?.as_array()?;
+                let read = !items.is_empty()
+                    && items
+                        .iter()
+                        .all(|v| v.as_str().is_some_and(|s| READ_MACRO_OUTCOMES.contains(&s)));
+                self.macro_states
+                    .entry(place)
+                    .and_modify(|state| *state &= read)
+                    .or_insert(read);
             }
             "indirect_inventory" | "indirect_call" | "test_registration" => {}
             "end" if last => {}
