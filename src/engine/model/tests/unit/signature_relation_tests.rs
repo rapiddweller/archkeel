@@ -147,6 +147,7 @@ fn missing_definition_coverage_distinguishes_clean_scanned_module_from_gapped_or
                 fact_ids: Vec::new(),
                 data: GapFact::collection("unread macro", &mod_name),
             };
+            reply.facts.coverage.full_scope = false;
             reply.facts.coverage.gaps.push(gap.clone());
             if let Some(archkeel_facts::Section::Unknowns(records)) = reply
                 .facts
@@ -516,4 +517,205 @@ fn duplicate_symbol_ids_cannot_create_two_copies_on_model_eval_path() {
     };
     assert!(no_table("shop.src.domain.order_x2e_ts:Order"));
     assert!(no_table("shop.src.data.alias:AliasOrder"));
+}
+
+fn escaped_write_reply(
+    base: &archkeel_facts::envelope::Reply,
+    imp_target: &str,
+    imp_symbol: Option<&str>,
+    imp_evd: &str,
+    gap_kind: archkeel_facts::vocab::RouteWithheld,
+) -> archkeel_facts::envelope::Reply {
+    use archkeel_facts::data::{GapData, ImportData};
+    use archkeel_facts::envelope::{Evidence, Target};
+    use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
+    use archkeel_facts::vocab::{Area, EvidenceClass};
+    use archkeel_facts::{GapFact, ImportFact, Record, Section};
+
+    let source_mod = base.facts.files[2].module.as_str().to_owned();
+    let source_file = base.facts.files[2].rel_path.clone();
+    let evd_write = EvidenceId::new("EVD-write-1");
+    let evd_read = EvidenceId::new("EVD-read-1");
+    let imp_id = FactId::new("IMP-write-1");
+    let mut reply = base.clone();
+    for (id, line, excerpt) in [
+        (&evd_write, 2, "models.Order = bytes"),
+        (&evd_read, 3, "models.Order"),
+    ] {
+        reply.facts.evidence.push(Evidence {
+            id: id.clone(),
+            file: source_file.clone(),
+            line,
+            end_line: line,
+            column: 0,
+            excerpt: excerpt.to_owned(),
+        });
+    }
+    let mut imp =
+        ImportData::module_level(&source_mod, imp_target, PackageName::new("shop.src.domain"));
+    imp.symbol = imp_symbol.map(str::to_owned);
+    imp.symbols_known = true;
+    let imp_rec = Record::fact(
+        imp_id.clone(),
+        Area::Dependencies,
+        format!("Import {imp_target}"),
+        vec![source_mod.clone(), imp_target.to_owned()],
+        vec![EvidenceId::new(imp_evd)],
+        ImportFact::Import(imp),
+    );
+    if let Some(Section::Imports(rows)) = reply
+        .facts
+        .sections
+        .iter_mut()
+        .find(|s| matches!(s, Section::Imports(_)))
+    {
+        rows.push(imp_rec);
+    }
+    let file = if imp_target.ends_with(".repository_x2e_ts") {
+        "src/domain/repository.ts"
+    } else {
+        "src/domain/order.ts"
+    };
+    reply.facts.imports.push(Target::Local {
+        import_id: imp_id,
+        module: ModuleName::new(imp_target),
+        file: file.to_owned(),
+        runtime_file: None,
+        declaration_file: None,
+    });
+    let reason = format!("{}: module namespace can change", gap_kind.as_str());
+    let gap = Record {
+        id: FactId::new("UNKNOWN-write-1"),
+        evidence_class: EvidenceClass::Unknown,
+        area: Area::Source,
+        title: reason.clone(),
+        subjects: vec![source_mod.clone()],
+        evidence_ids: vec![evd_write],
+        fact_ids: Vec::new(),
+        data: GapFact::SourceResolutionGap(GapData::at(&reason, &source_mod)),
+    };
+    reply.facts.coverage.full_scope = false;
+    reply.facts.coverage.gaps.push(gap.clone());
+    if let Some(Section::Unknowns(rows)) = reply
+        .facts
+        .sections
+        .iter_mut()
+        .find(|s| matches!(s, Section::Unknowns(_)))
+    {
+        rows.push(gap);
+    }
+    reply
+}
+
+fn relation_label(relation: &SignatureRelation<'_>) -> String {
+    use archkeel_facts::type_shape::Unproven;
+    match relation {
+        SignatureRelation::Matched(_) => "matched".to_owned(),
+        SignatureRelation::UnprovenBinding {
+            cause: Unproven::NotSole,
+            evidence,
+            ..
+        } => format!("unproven:{}", evidence.join(",")),
+        other => format!("other:{other:?}"),
+    }
+}
+
+#[test]
+fn cross_module_escaped_write_holds_only_matching_binding() {
+    use archkeel_facts::vocab::RouteWithheld;
+
+    let base = crate::edges::tests::golden().expect("fixture reply");
+    let target_mod = "shop.src.domain.order_x2e_ts";
+    let other_mod = "shop.src.domain.repository_x2e_ts";
+    let order = format!("{target_mod}:Order");
+    let repo = format!("{other_mod}:OrderRepository");
+    let repo_method = format!("{other_mod}:OrderRepository.load");
+    let clean = model_of(graph_of(base.clone()));
+    assert_eq!(
+        relation_label(&clean.related_declaration(Some(&order))),
+        "matched"
+    );
+    assert_eq!(
+        relation_label(&clean.related_signatures(&[declared(Some(&repo_method))])[0].relation),
+        "matched"
+    );
+
+    let cases = [
+        (
+            target_mod,
+            Some("Order"),
+            "EVD-write-1",
+            RouteWithheld::EscapedWrite,
+            &order,
+            "unproven:EVD-write-1",
+        ),
+        (
+            other_mod,
+            Some("OrderRepository"),
+            "EVD-write-1",
+            RouteWithheld::EscapedWrite,
+            &repo_method,
+            "unproven:EVD-write-1",
+        ),
+        (
+            target_mod,
+            None,
+            "EVD-write-1",
+            RouteWithheld::EscapedWrite,
+            &order,
+            "unproven:EVD-write-1",
+        ),
+        (
+            target_mod,
+            Some("other"),
+            "EVD-write-1",
+            RouteWithheld::EscapedWrite,
+            &order,
+            "matched",
+        ),
+        (
+            target_mod,
+            Some("Order"),
+            "EVD-write-1",
+            RouteWithheld::EscapedWrite,
+            &repo,
+            "matched",
+        ),
+        (
+            target_mod,
+            Some("Order"),
+            "EVD-read-1",
+            RouteWithheld::EscapedWrite,
+            &order,
+            "matched",
+        ),
+        (
+            target_mod,
+            Some("Order"),
+            "EVD-write-1",
+            RouteWithheld::EscapedValue,
+            &order,
+            "matched",
+        ),
+    ];
+    for (imp_target, imp_symbol, imp_evd, gap_kind, binding, expected) in cases {
+        let model = model_of(graph_of(escaped_write_reply(
+            &base, imp_target, imp_symbol, imp_evd, gap_kind,
+        )));
+        assert_eq!(
+            relation_label(&model.related_declaration(Some(binding))),
+            expected
+        );
+    }
+    let sig_held = model_of(graph_of(escaped_write_reply(
+        &base,
+        other_mod,
+        Some("OrderRepository"),
+        "EVD-write-1",
+        RouteWithheld::EscapedWrite,
+    )));
+    assert_eq!(
+        relation_label(&sig_held.related_signatures(&[declared(Some(&repo_method))])[0].relation),
+        "unproven:EVD-write-1"
+    );
 }

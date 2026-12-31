@@ -231,10 +231,65 @@ fn relation_of<'a>(
                 evidence: ev,
             }
         }
-        [one] if !require_signature || one.signature.is_some() => SignatureRelation::Matched(one),
-        [one] => SignatureRelation::ObservedIncomplete(one),
+        [one] => {
+            if let Some(evidence) = evidence {
+                let writes = cross_module_writes(evidence, binding);
+                if !writes.is_empty() {
+                    return SignatureRelation::UnprovenBinding {
+                        cause: Unproven::NotSole,
+                        builds: Vec::new(),
+                        evidence: writes,
+                    };
+                }
+            }
+            if !require_signature || one.signature.is_some() {
+                SignatureRelation::Matched(one)
+            } else {
+                SignatureRelation::ObservedIncomplete(one)
+            }
+        }
         _ => SignatureRelation::Ambiguous(found),
     }
+}
+
+/// Evidence IDs of imports targeting `binding`'s module and top-level name (or without a symbol)
+/// at the exact site of an `EscapedWrite` gap, so cross-module replacements/deletes hold UNKNOWN.
+fn cross_module_writes(evidence: &Graph, binding: &str) -> Vec<String> {
+    let Some((module, member)) = binding.split_once(':') else {
+        return Vec::new();
+    };
+    let name = member.split('.').next().unwrap_or(member);
+    let prefix = archkeel_facts::vocab::RouteWithheld::EscapedWrite.as_str();
+    let write_evidence: std::collections::HashSet<&str> = evidence
+        .coverage_gaps()
+        .iter()
+        .filter(|gap| {
+            gap.title
+                .strip_prefix(prefix)
+                .is_some_and(|rest| rest.starts_with(':'))
+        })
+        .flat_map(|gap| gap.evidence.iter().map(String::as_str))
+        .filter(|id| !id.is_empty())
+        .collect();
+    if write_evidence.is_empty() {
+        return Vec::new();
+    }
+    let mut hits: Vec<String> = evidence
+        .imports()
+        .iter()
+        .filter(|imp| {
+            imp.target_module() == module
+                && imp.symbol().is_none_or(|sym| sym == name)
+                && imp
+                    .evidence()
+                    .iter()
+                    .any(|id| write_evidence.contains(id.as_str()))
+        })
+        .flat_map(|imp| imp.evidence().iter().cloned())
+        .collect();
+    hits.sort();
+    hits.dedup();
+    hits
 }
 
 fn find_module<'a>(graph: &'a Graph, name: &str) -> Option<&'a Module> {
