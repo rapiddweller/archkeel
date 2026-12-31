@@ -29,16 +29,14 @@ pub(super) const MANIFESTS: &[&str] = &[
     "settings.gradle",
 ];
 
-/// The build files that mark one module of a multi-module build.
-const MODULE_FILES: &[&str] = &["pom.xml", "build.gradle.kts", "build.gradle"];
 /// Globs covering standard build files and `<module>.gradle(.kts)` files (#3265).
 const MODULE_PATTERNS: &[&str] = &["pom.xml", "*.gradle.kts", "*.gradle"];
 const SOURCE_DIRS: &[&str] = &["java", "kotlin"];
 
 /// True when `name` is a Maven or Gradle module build file in `dir`, including
 /// `<module>.gradle` and `<module>.gradle.kts` (#3265).
-pub(super) fn is_module_file(dir: &str, name: &str) -> bool {
-    if MODULE_FILES.contains(&name) {
+pub(crate) fn is_module_file(dir: &str, name: &str) -> bool {
+    if matches!(name, "pom.xml" | "build.gradle.kts" | "build.gradle") {
         return true;
     }
     let Some(stem) = name

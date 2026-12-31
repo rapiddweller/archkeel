@@ -10,7 +10,7 @@ pub(crate) mod interface;
 #[path = "rust/inventory.rs"]
 pub(crate) mod inventory;
 mod java;
-mod jvm_layout;
+pub(crate) mod jvm_layout;
 mod kotlin;
 mod navigation_worker;
 pub(crate) mod project_files;
