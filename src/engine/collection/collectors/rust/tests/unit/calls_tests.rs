@@ -310,36 +310,54 @@ fn a_bare_call_through_a_glob_reexport_keeps_its_open_name() {
             ("crates/Cargo.toml", "[package]\nname = \"app\"\n"),
             (
                 "crates/src/lib.rs",
-                "pub mod caller; pub mod facade; pub mod net;",
+                "pub mod caller; pub mod facade; pub mod net; pub mod other;",
             ),
             (
                 "crates/src/caller.rs",
-                "use crate::facade::*; pub fn run() { let _ = send(); let _ = vec![send()]; }",
+                "use crate::facade::*; pub fn run() { let _ = send(); let _ = vec![send()]; let _ = send::<u8>(); let _ = vec![send::<u8>()]; }",
             ),
             ("crates/src/facade.rs", "pub use crate::net::send;"),
-            ("crates/src/net.rs", "pub fn send() -> u8 { 1 }"),
+            ("crates/src/net.rs", "pub fn send<T>() -> u8 { 1 }"),
+            ("crates/src/other.rs", "pub fn unrelated() -> u8 { 0 }"),
         ],
         false,
     );
-    let kept: Vec<_> = collected
+    let mut kept: Vec<_> = collected
         .calls
         .iter()
         .filter_map(|row| match row.payload() {
             CallFact::Calls(call)
-                if call.expression == "send"
-                    && call.open_name.as_deref() == Some("send")
+                if call.open_name.as_deref() == Some("send")
                     && call.status == Status::Unresolved =>
             {
-                Some(call.reason.as_deref())
+                Some((call.expression.as_str(), call.reason.as_deref()))
             }
             _ => None,
         })
         .collect();
-    assert_eq!(kept.len(), 2, "{:#?}", collected.calls);
-    assert!(kept.contains(&Some("A macro receives the tokens of the call")));
-    assert!(kept
-        .iter()
-        .any(|reason| *reason != Some("A macro receives the tokens of the call")));
+    kept.sort_unstable();
+    assert_eq!(
+        kept,
+        [
+            ("<call>", Some("The callee is not a simple function path")),
+            ("send", Some("A macro receives the tokens of the call")),
+            ("send", Some("A macro receives the tokens of the call")),
+            (
+                "send",
+                Some("The path does not name one unconditional function in this crate target"),
+            ),
+        ],
+        "{:#?}",
+        collected.calls
+    );
+    assert!(
+        !collected.calls.iter().any(|row| matches!(
+            row.payload(),
+            CallFact::Calls(call) if call.open_name.as_deref() == Some("unrelated")
+        )),
+        "{:#?}",
+        collected.calls
+    );
 }
 
 #[test]
