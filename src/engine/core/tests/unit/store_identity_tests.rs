@@ -468,3 +468,33 @@ fn code_publication_refuses_a_source_edit_after_base_publication() -> Result<(),
     assert!(!stale_path.exists());
     Ok(())
 }
+
+#[test]
+fn format_code_store_error_gives_actionable_limit_messages() {
+    let confirmed = crate::store_publish_code::format_code_store_error(
+        archkeel_store::StoreError::SizeLimitExceeded(LayerKind::Code, 1024 << 20, true),
+    );
+    assert!(confirmed.contains("1 GiB"), "{confirmed}");
+    assert!(confirmed.contains("Definitions still work"), "{confirmed}");
+    assert!(confirmed.contains("archkeel.toml"), "{confirmed}");
+    assert!(
+        !confirmed.contains("database or disk is full"),
+        "{confirmed}"
+    );
+
+    let unconfirmed = crate::store_publish_code::format_code_store_error(
+        archkeel_store::StoreError::SizeLimitExceeded(LayerKind::Code, 1024 << 20, false),
+    );
+    assert!(unconfirmed.contains("1 GiB"), "{unconfirmed}");
+    assert!(
+        unconfirmed.contains("Definitions still work"),
+        "{unconfirmed}"
+    );
+    assert!(unconfirmed.contains("archkeel.toml"), "{unconfirmed}");
+    assert!(unconfirmed.contains("disk is full"), "{unconfirmed}");
+
+    let other = crate::store_publish_code::format_code_store_error(
+        archkeel_store::StoreError::InvalidInput("boom".to_owned()),
+    );
+    assert_eq!(other, "invalid store input: boom");
+}
