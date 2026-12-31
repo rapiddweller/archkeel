@@ -31,7 +31,26 @@ pub(super) const MANIFESTS: &[&str] = &[
 
 /// The build files that mark one module of a multi-module build.
 const MODULE_FILES: &[&str] = &["pom.xml", "build.gradle.kts", "build.gradle"];
+/// Globs covering standard build files and `<module>.gradle(.kts)` files (#3265).
+const MODULE_PATTERNS: &[&str] = &["pom.xml", "*.gradle.kts", "*.gradle"];
 const SOURCE_DIRS: &[&str] = &["java", "kotlin"];
+
+/// True when `name` is a Maven or Gradle module build file in `dir`, including
+/// `<module>.gradle` and `<module>.gradle.kts` (#3265).
+pub(super) fn is_module_file(dir: &str, name: &str) -> bool {
+    if MODULE_FILES.contains(&name) {
+        return true;
+    }
+    let Some(stem) = name
+        .strip_suffix(".gradle.kts")
+        .or_else(|| name.strip_suffix(".gradle"))
+    else {
+        return false;
+    };
+    let module = dir.rsplit_once('/').map_or(dir, |(_, last)| last);
+    // Reject repo root ("" or ".") and `settings.gradle(.kts)` so only module scripts match.
+    !module.is_empty() && module != "." && stem == module && stem != "settings"
+}
 
 pub(super) fn candidates(root: &str) -> Result<Vec<String>, Refusal> {
     crate::git::project_files(Path::new(root), &source_patterns("")?)
@@ -68,7 +87,7 @@ pub(super) fn detect<S: SyntaxSettings>(
     let suffix = format!(".{extension}");
     let base = input.base_dir;
     let under = |name: &str| join_rel(base, &format!("**/{name}"));
-    let mut patterns: Vec<String> = MODULE_FILES.iter().map(|name| under(name)).collect();
+    let mut patterns: Vec<String> = MODULE_PATTERNS.iter().map(|name| under(name)).collect();
     patterns.extend(
         SOURCE_DIRS
             .iter()
@@ -192,7 +211,7 @@ fn module_of<'a>(base: &str, path: &'a str) -> Option<&'a str> {
     let skipped = inner
         .split('/')
         .any(|part| IGNORED_DIRS.contains(&part) || part == "fixtures");
-    (MODULE_FILES.contains(&name) && !skipped).then_some(dir)
+    (is_module_file(dir, name) && !skipped).then_some(dir)
 }
 
 /// The source root that holds `path`, `<module>/src/<set>/<java|kotlin>`, whether its set is a

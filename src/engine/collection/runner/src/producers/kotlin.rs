@@ -19,6 +19,7 @@ pub(crate) struct Kotlin;
 impl Producer for Kotlin {
     const REGISTRATION: Registration = Registration {
         manifests: jvm_layout::MANIFESTS,
+        dir_manifest: Some(jvm_layout::is_module_file),
         priority: 5,
         reads_inventory: true,
         ..Registration::EXPLICIT_ROOTS

@@ -167,11 +167,21 @@ fn probe_directory(
     let dir = if base_dir == "." { "" } else { base_dir };
     let mut found = Vec::new();
     for &profile in detectors {
-        for name in registered(profile).manifests {
-            if matches!(&purpose, Purpose::Discovery { manifests, .. } if !manifests.contains(name))
-            {
-                continue;
-            }
+        let reg = registered(profile);
+        let candidates: Vec<&str> = match &purpose {
+            Purpose::Standalone { .. } => reg.manifests.to_vec(),
+            Purpose::Discovery { manifests, .. } => reg
+                .manifests
+                .iter()
+                .copied()
+                .filter(|name| manifests.contains(name))
+                .chain(manifests.iter().copied().filter(|name| {
+                    !reg.manifests.contains(name)
+                        && reg.dir_manifest.is_some_and(|matches| matches(dir, name))
+                }))
+                .collect(),
+        };
+        for name in candidates {
             let path = join_rel(dir, name);
             if !files.is_file(&path)? {
                 continue;
@@ -224,11 +234,17 @@ pub(super) fn discovery_projects(
         .flat_map(|&profile| registered(profile).manifests)
         .copied()
         .collect();
+    let dir_matchers: Vec<_> = detectors
+        .iter()
+        .filter_map(|&profile| registered(profile).dir_manifest)
+        .collect();
     let listing = files.listing()?;
     let mut dirs: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for path in listing.paths().iter().map(String::as_str) {
         let (dir, manifest) = path.rsplit_once('/').unwrap_or((".", path));
-        if names.contains(manifest)
+        let is_manifest =
+            names.contains(manifest) || dir_matchers.iter().any(|matches| matches(dir, manifest));
+        if is_manifest
             && !dir
                 .split('/')
                 .any(|name| IGNORED_DIRS.contains(&name) || name == "fixtures")

@@ -55,6 +55,7 @@ pub(super) fn collect_parts(
 impl Producer for Java {
     const REGISTRATION: Registration = Registration {
         manifests: jvm_layout::MANIFESTS,
+        dir_manifest: Some(jvm_layout::is_module_file),
         priority: 4,
         code_tool: Some(CodeTool::Jdk),
         reads_inventory: true,
