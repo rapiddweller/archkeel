@@ -192,7 +192,7 @@ pub(super) fn check_relation_common<'a>(
                 builds.join(", "),
                 evidence.join(", ")
             ));
-            return *observed;
+            return observed.filter(|entity| entity.member_binding_static != Some(false));
         }
         SignatureRelation::BindingMissing => "binding missing",
         SignatureRelation::NoSymbolTable(missing) => {

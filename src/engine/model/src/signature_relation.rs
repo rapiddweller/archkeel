@@ -239,7 +239,7 @@ fn relation_of<'a>(
             }
         }
         [one] => {
-            if let Some(evidence) = evidence {
+            if let Some(evidence) = evidence.filter(|_| require_signature) {
                 let writes = cross_module_writes(evidence, binding);
                 if !writes.is_empty() {
                     return SignatureRelation::UnprovenBinding {

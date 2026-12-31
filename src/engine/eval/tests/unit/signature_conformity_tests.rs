@@ -240,7 +240,11 @@ fn add_escaped_write(reply: &mut archkeel_facts::envelope::Reply) {
     }
 }
 
-fn add_render_symbol(reply: &mut archkeel_facts::envelope::Reply, param_name: &str) {
+fn add_render_symbol(
+    reply: &mut archkeel_facts::envelope::Reply,
+    param_name: &str,
+    binding_static: Option<bool>,
+) {
     use archkeel_facts::data::{CallableData, Declared};
     use archkeel_facts::envelope::Evidence;
     use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
@@ -280,6 +284,7 @@ fn add_render_symbol(reply: &mut archkeel_facts::envelope::Reply, param_name: &s
         None,
     );
     fn_data.signature_complete = Some(true);
+    fn_data.source_member_binding_static = binding_static;
     fn_data.parameters = vec![Parameter {
         name: param_name.to_owned(),
         kind: "positional".to_owned(),
@@ -316,6 +321,7 @@ fn add_render_symbol(reply: &mut archkeel_facts::envelope::Reply, param_name: &s
 fn eval_write_case(
     param_name: &str,
     with_write: bool,
+    binding_static: Option<bool>,
 ) -> (crate::Conformity, Vec<Vec<String>>, Vec<String>) {
     use archkeel_contract::testing::{node, tree};
     use archkeel_facts::envelope::Profile;
@@ -351,7 +357,7 @@ fn eval_write_case(
             ("FILE-boot", "src/startup/boot.py", "app.startup", "app"),
         ],
     );
-    add_render_symbol(&mut reply, param_name);
+    add_render_symbol(&mut reply, param_name, binding_static);
     if with_write {
         add_escaped_write(&mut reply);
     }
@@ -404,26 +410,34 @@ fn cross_module_write_preserves_signature_mismatch_and_holds_match() {
     use crate::Conformity;
 
     assert_eq!(
-        eval_write_case("wanted", false),
+        eval_write_case("wanted", false, None),
         (Conformity::Pass, Vec::new(), Vec::new())
     );
 
-    let (fail_status, fail_v, fail_h) = eval_write_case("actual", false);
+    let (fail_status, fail_v, fail_h) = eval_write_case("actual", false, None);
     assert_eq!(fail_status, Conformity::Fail);
     assert_eq!(fail_v, vec![vec!["EVD-def-render".to_owned()]]);
     assert!(fail_h.is_empty());
 
-    let (unk_status, unk_v, unk_h) = eval_write_case("wanted", true);
+    let (unk_status, unk_v, unk_h) = eval_write_case("wanted", true, None);
     assert_eq!(unk_status, Conformity::Unknown);
     assert!(unk_v.is_empty());
     assert!(unk_h
         .iter()
         .any(|h| h.contains("not_sole") && h.contains("EVD-write-render")));
 
-    let (both_status, both_v, both_h) = eval_write_case("actual", true);
+    let (both_status, both_v, both_h) = eval_write_case("actual", true, None);
     assert_eq!(both_status, Conformity::Fail);
     assert_eq!(both_v, vec![vec!["EVD-def-render".to_owned()]]);
     assert!(both_h
+        .iter()
+        .any(|h| h.contains("not_sole") && h.contains("EVD-write-render")));
+
+    // Replaced owner (`member_binding_static == Some(false)`, AD-3981) stays UNKNOWN even on mismatch + write.
+    let (dyn_status, dyn_v, dyn_h) = eval_write_case("actual", true, Some(false));
+    assert_eq!(dyn_status, Conformity::Unknown);
+    assert!(dyn_v.is_empty());
+    assert!(dyn_h
         .iter()
         .any(|h| h.contains("not_sole") && h.contains("EVD-write-render")));
 }

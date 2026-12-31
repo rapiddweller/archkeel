@@ -611,6 +611,7 @@ fn relation_label(relation: &SignatureRelation<'_>) -> String {
     use archkeel_facts::type_shape::Unproven;
     match relation {
         SignatureRelation::Matched(_) => "matched".to_owned(),
+        SignatureRelation::ObservedIncomplete(_) => "incomplete".to_owned(),
         SignatureRelation::UnprovenBinding {
             cause: Unproven::NotSole,
             evidence,
@@ -643,6 +644,22 @@ fn cross_module_escaped_write_holds_only_matching_binding() {
 
     let cases = [
         (
+            other_mod,
+            Some("OrderRepository"),
+            "EVD-write-1",
+            RouteWithheld::EscapedWrite,
+            &repo_method,
+            "unproven:EVD-write-1",
+        ),
+        (
+            other_mod,
+            None,
+            "EVD-write-1",
+            RouteWithheld::EscapedWrite,
+            &repo_method,
+            "unproven:EVD-write-1",
+        ),
+        (
             target_mod,
             Some("Order"),
             "EVD-write-1",
@@ -652,26 +669,10 @@ fn cross_module_escaped_write_holds_only_matching_binding() {
         ),
         (
             other_mod,
-            Some("OrderRepository"),
-            "EVD-write-1",
-            RouteWithheld::EscapedWrite,
-            &repo_method,
-            "unproven:EVD-write-1",
-        ),
-        (
-            target_mod,
-            None,
-            "EVD-write-1",
-            RouteWithheld::EscapedWrite,
-            &order,
-            "unproven:EVD-write-1",
-        ),
-        (
-            target_mod,
             Some("other"),
             "EVD-write-1",
             RouteWithheld::EscapedWrite,
-            &order,
+            &repo_method,
             "matched",
         ),
         (
@@ -679,23 +680,23 @@ fn cross_module_escaped_write_holds_only_matching_binding() {
             Some("Order"),
             "EVD-write-1",
             RouteWithheld::EscapedWrite,
-            &repo,
+            &repo_method,
             "matched",
         ),
         (
-            target_mod,
-            Some("Order"),
+            other_mod,
+            Some("OrderRepository"),
             "EVD-read-1",
             RouteWithheld::EscapedWrite,
-            &order,
+            &repo_method,
             "matched",
         ),
         (
-            target_mod,
-            Some("Order"),
+            other_mod,
+            Some("OrderRepository"),
             "EVD-write-1",
             RouteWithheld::EscapedValue,
-            &order,
+            &repo_method,
             "matched",
         ),
     ];
@@ -704,19 +705,27 @@ fn cross_module_escaped_write_holds_only_matching_binding() {
             &base, imp_target, imp_symbol, imp_evd, gap_kind,
         )));
         assert_eq!(
-            relation_label(&model.related_declaration(Some(binding))),
-            expected
+            relation_label(&model.related_signatures(&[declared(Some(binding))])[0].relation),
+            expected,
+            "{imp_target} {imp_symbol:?} {imp_evd} {gap_kind:?} {binding}"
         );
     }
-    let sig_held = model_of(graph_of(escaped_write_reply(
-        &base,
-        other_mod,
-        Some("OrderRepository"),
-        "EVD-write-1",
-        RouteWithheld::EscapedWrite,
-    )));
-    assert_eq!(
-        relation_label(&sig_held.related_signatures(&[declared(Some(&repo_method))])[0].relation),
-        "unproven:EVD-write-1"
-    );
+
+    // Non-callable declarations (constants, method owner lookup, planned lifecycle) keep Matched.
+    for (imp_target, imp_symbol, binding) in [
+        (target_mod, Some("Order"), &order),
+        (other_mod, Some("OrderRepository"), &repo),
+    ] {
+        let model = model_of(graph_of(escaped_write_reply(
+            &base,
+            imp_target,
+            imp_symbol,
+            "EVD-write-1",
+            RouteWithheld::EscapedWrite,
+        )));
+        assert_eq!(
+            relation_label(&model.related_declaration(Some(binding))),
+            "matched"
+        );
+    }
 }
