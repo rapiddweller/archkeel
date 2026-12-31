@@ -208,8 +208,7 @@ def test_one_callable_site_scopes_written_coverage_and_runtime_window(
     assert frame["rules"]["PROVEN"][1] == "FAIL", frame["rules"]
     closure_sites = {
         (frame["locations"][site]["path"], frame["locations"][site]["line"])
-        for page in frame["explain"]["audit"]["pages"]
-        for row in page
+        for row in frame["explain"].get("blockers", [])
         if row.get("written_cause") == "closure_call"
         for site in row["evidence"]
     }

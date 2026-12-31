@@ -113,8 +113,7 @@ def test_written_callback_cycles_use_one_build(
     if not has_cycle:
         assert {
             row["written_cause"]
-            for page in frame["explain"]["audit"]["pages"]
-            for row in page
-            if row["rule"] == cycles["id"] and row.get("written_cause")
+            for row in frame["explain"].get("blockers", [])
+            if cycles["id"] in row.get("rules", []) and row.get("written_cause")
         } == {"outside_configuration"}
     assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"

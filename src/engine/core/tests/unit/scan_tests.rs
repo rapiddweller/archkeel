@@ -458,10 +458,13 @@ fn assert_derive_rules(found: &Value, status: &str, refused: bool, expanded: boo
     assert_eq!(found["status"], status, "{found}");
     assert!(!text.contains("missing_module_binding"), "{found}");
     if expanded {
-        let audit = found["explain"]["audit"]["pages"][0].as_array().unwrap();
+        let blockers = found["explain"]["blockers"].as_array().unwrap();
         for id in ["NO-CYCLES", "NO-HIDDEN"] {
             assert!(
-                audit.iter().any(|row| row["rule"] == id
+                blockers.iter().any(|row| row["kind"] == "written_site"
+                    && row["rules"]
+                        .as_array()
+                        .is_some_and(|rules| rules.iter().any(|rule| rule == id))
                     && row["written_cause"] == "macro_generated"
                     && row["evidence"][0].is_string()),
                 "{found}"

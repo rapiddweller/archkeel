@@ -129,15 +129,30 @@ def test_the_counts_equal_the_counts_of_the_result_files(tmp_path: Path) -> None
 def test_a_written_site_read_by_two_rules_counts_once(tmp_path: Path) -> None:
     inner = frame(status="FAIL")
     rows = [
-        {"rule": rule, "blocker": "w", "evidence": evidence, "written_cause": cause}
-        for rule in ("R1", "R2")
+        {
+            "kind": "written_site",
+            "rules": ["R1", "R2"],
+            "source": "app.a",
+            "evidence": evidence,
+            "written_cause": cause,
+        }
         for evidence, cause in (
             (["EVD-1"], "no_typeck"),
             (["EVD-2"], "no_typeck"),
             (["EVD-3"], "x"),
         )
     ]
-    inner["explain"] = {"audit": {"total": 7, "pages": [[*rows, {"rule": "R1", "blocker": "w"}]]}}
+    inner["explain"] = {
+        "blockers": [
+            *rows,
+            {
+                "kind": "unresolved_import",
+                "id": "IMP-1",
+                "route": {"source": "a", "target": "b"},
+                "rules": ["R1"],
+            },
+        ]
+    }
     write(tmp_path, "system", inner)
     lines = tool.summary(tmp_path / tool.RESULT, 1, "x.log")
     assert (
@@ -150,21 +165,38 @@ def test_a_written_site_read_by_two_rules_counts_once(tmp_path: Path) -> None:
 
 def test_unlocated_written_sites_can_share_module_evidence() -> None:
     rows = [
-        {"rule": "R", "id": site, "evidence": ["EVD-module"], "written_cause": "unlocated_span"}
+        {
+            "kind": "written_site",
+            "rules": ["R"],
+            "id": site,
+            "evidence": ["EVD-module"],
+            "written_cause": "unlocated_span",
+        }
         for site in ("SITE-1", "SITE-2")
     ]
-    assert tool.written_sites({"system": {"explain": {"audit": {"pages": [rows]}}}}) == [
+    assert tool.written_sites({"system": {"explain": {"blockers": rows}}}) == [
         "unresolved written sites (measured, 2 distinct): unlocated_span 2 (2 rule rows)"
     ]
 
 
 def test_unattributed_written_cause_keeps_the_site_and_rule_counts() -> None:
     rows = [
-        {"rule": "R1", "id": "S1", "evidence": ["E1"], "written_cause": "cause_not_recorded"},
-        {"rule": "R2", "id": "S1", "evidence": ["E1"], "written_cause": "cause_not_recorded"},
-        {"rule": "R1", "id": "S2", "evidence": ["E2"], "written_cause": "missing_compiler_binding"},
+        {
+            "kind": "written_site",
+            "rules": ["R1", "R2"],
+            "id": "S1",
+            "evidence": ["E1"],
+            "written_cause": "cause_not_recorded",
+        },
+        {
+            "kind": "written_site",
+            "rules": ["R1"],
+            "id": "S2",
+            "evidence": ["E2"],
+            "written_cause": "missing_compiler_binding",
+        },
     ]
-    assert tool.written_sites({"system": {"explain": {"audit": {"pages": [rows]}}}}) == [
+    assert tool.written_sites({"system": {"explain": {"blockers": rows}}}) == [
         "unresolved written sites (measured, 2 distinct): cause_not_recorded 1, "
         "missing_compiler_binding 1 (3 rule rows)"
     ]
@@ -172,10 +204,20 @@ def test_unattributed_written_cause_keeps_the_site_and_rule_counts() -> None:
 
 def test_one_written_site_with_two_causes_is_counted_once() -> None:
     rows = [
-        {"rule": "R1", "id": "S1", "written_cause": "cause_not_recorded"},
-        {"rule": "R2", "id": "S1", "written_cause": "missing_compiler_binding"},
+        {
+            "kind": "written_site",
+            "rules": ["R1"],
+            "id": "S1",
+            "written_cause": "cause_not_recorded",
+        },
+        {
+            "kind": "written_site",
+            "rules": ["R2"],
+            "id": "S1",
+            "written_cause": "missing_compiler_binding",
+        },
     ]
-    assert tool.written_sites({"system": {"explain": {"audit": {"pages": [rows]}}}}) == [
+    assert tool.written_sites({"system": {"explain": {"blockers": rows}}}) == [
         "unresolved written sites (measured, 1 distinct): cause_not_recorded 1, "
         "missing_compiler_binding 1 (2 rule rows)"
     ]

@@ -48,7 +48,7 @@
 //! declaration reference), `cause` (string), `evidence` (array of evidence ids),
 //! `locations` (array of `{path: string, line: integer, column: integer, end_line: integer}`,
 //! resolved from the frame key `locations`), `origin` (the evidence origin word),
-//! `rationale` (string or null, as in `rules`), `requires_cause` (only on `REQUIRES`: `{kind: undeclared|missing_port|denied_member}`, and `type_name` and `member` for `denied_member`; `cause` is its text), `guidance` (string or null; the `first_action` of the audit row of the finding's window, or for `REQUIRES` the contract edit that removes `requires_cause`; null where the rule kind gives none today), `from_declared_reach` (boolean), `declared_by` (array of declaration ids, from `fail_from_declared_reach`), `members` (array of string or null, the sorted members of a cycle), `path` (array of Step; empty without a cycle or a chain).
+//! `rationale` (string or null, as in `rules`), `requires_cause` (only on `REQUIRES`: `{kind: undeclared|missing_port|denied_member}`, and `type_name` and `member` for `denied_member`; `cause` is its text), `guidance` (string or null; the action of the finding's window, or for `REQUIRES` the contract edit that removes `requires_cause`; null where the rule kind gives none today), `from_declared_reach` (boolean), `declared_by` (array of declaration ids, from `fail_from_declared_reach`), `members` (array of string or null, the sorted members of a cycle), `path` (array of Step; empty without a cycle or a chain).
 //!
 //! Step: `{from, to, imports, evidence, locations, possible, declared: [{source, target, declaration}]}`; `declared` comes from `explain.cycles`.
 //!
@@ -59,7 +59,7 @@
 //!
 //! Unknown (one per UNKNOWN rule): `rule`, `why` (`scope_incomplete`, `no_receipt`, `undecided`,
 //! `ownership_blocker` or `no_decided_rule`), `missing` (string, the text of `explained`),
-//! `holds` (array of `{kind, reason, gap_ids}`), `guidance` (string or null; the `first_action` of the first audit row of the rule).
+//! `holds` (array of `{kind, reason, gap_ids}`), `guidance` (string or null; the first action for the rule's window, written sites, or primary cause).
 //!
 //! Premise (one per premise of a PASS or CONDITIONAL_PASS rule): `rule`, `kind`, `subject`,
 //! `premise_id` (string or null), `decided_by`, `authored_by`, `approved_by` (string or null,
@@ -67,17 +67,19 @@
 
 use std::collections::BTreeMap;
 
-use archkeel_eval::Conformity;
+use archkeel_eval::{Conformity, RunScope};
+use archkeel_model::Reason;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
 use crate::assumed::Premise;
 use crate::rule_publication::RulePublication;
 use crate::violation_detail::ViolationDetail;
-use archkeel_eval::RunScope;
 
 #[path = "groups.rs"]
 mod groups;
+#[path = "guidance.rs"]
+mod guidance;
 #[path = "wire.rs"]
 mod wire;
 
@@ -85,8 +87,9 @@ use groups::{
     gap_groups, missing_packages, window_rows, window_rules, GapGroup, MissingPackages, WindowRow,
     WindowRule,
 };
+use guidance::{unknown_guidance, window_actions};
 use wire::{
-    AccessConformance, AuditRow, Counts, CyclesPart, Finding, Gap, GapBreakdown, Located, Parts,
+    AccessConformance, Counts, CyclesPart, ExplainPart, Finding, Gap, GapBreakdown, Located, Parts,
     Place, PremiseRow, RuleOrigin, RuleRow, RunRevision, Step, Unknown,
 };
 
@@ -135,6 +138,8 @@ pub(crate) struct Run<'a> {
     pub(crate) status: Conformity,
     pub(crate) scope: &'a RunScope,
     pub(crate) publication: &'a RulePublication,
+    pub(crate) causes: &'a BTreeMap<String, Reason>,
+    pub(crate) written: &'a BTreeMap<String, Reason>,
     pub(crate) assumption: Option<&'a str>,
     pub(crate) excluded_sources: &'a [String],
 }
@@ -156,12 +161,7 @@ impl Verification {
         let parts: Parts = serde_json::from_value(Value::Object(parts.clone()))
             .map_err(|error| format!("malformed verification parts: {error}"))?;
         let mode = mode.to_owned();
-        let audit: Vec<&AuditRow> = parts
-            .explain
-            .iter()
-            .filter_map(|explain| explain.audit.as_ref())
-            .flat_map(|audit| audit.pages.iter().flatten())
-            .collect();
+        let window_actions = window_actions(publication);
         let (counts, declared_rules_count, builtin_checks_count, evaluated_rules_count) =
             rule_counts(publication);
         let declared = publication.premises.fail_from_declared_reach();
@@ -180,7 +180,7 @@ impl Verification {
                         places: &parts.locations,
                         sites: &sites,
                         declared,
-                        audit: &audit,
+                        window_actions: &window_actions,
                         cycles: parts.explain.as_ref().map_or(&NO_CYCLES, |e| &e.cycles),
                     },
                 )
@@ -191,7 +191,12 @@ impl Verification {
         let (access_causes, undecided_accesses, undecided_evidence_ids) =
             groups::access_causes(publication, &parts.locations);
         let premises = premises(publication.premises.by_rule());
-        let unknown = unknown_rows(publication, &audit, &parts.rule_rationales);
+        let unknown = unknown_rows(
+            run,
+            &window_actions,
+            parts.explain.as_ref(),
+            &parts.rule_rationales,
+        );
         let snapshot = parts
             .coverage
             .first()
@@ -289,7 +294,7 @@ struct Lookups<'a> {
     rationales: &'a BTreeMap<String, String>,
     places: &'a BTreeMap<String, Place>,
     declared: &'a BTreeMap<String, Vec<String>>,
-    audit: &'a [&'a AuditRow],
+    window_actions: &'a BTreeMap<&'a str, &'a str>,
     cycles: &'a BTreeMap<String, CyclesPart>,
 }
 
@@ -317,7 +322,7 @@ fn finding(rule: &str, row: &ViolationDetail, lookups: Lookups<'_>) -> Finding {
         rationales,
         places,
         declared,
-        audit,
+        window_actions,
         cycles,
     } = lookups;
     let (source_component, target_component) = row.components();
@@ -349,13 +354,9 @@ fn finding(rule: &str, row: &ViolationDetail, lookups: Lookups<'_>) -> Finding {
         origin: row.origin(),
         guidance: row
             .window_id()
-            .and_then(|window| {
-                audit
-                    .iter()
-                    .find(|row| row.id.as_deref() == Some(window))
-                    .map(|row| row.first_action.clone())
-            })
-            .or_else(|| row.fix().map(str::to_owned)),
+            .and_then(|window| window_actions.get(window).copied())
+            .or_else(|| row.fix())
+            .map(str::to_owned),
         rationale: rationales.get(rule).cloned(),
         from_declared_reach: declared.contains_key(rule),
         declared_by: declared.get(rule).cloned().unwrap_or_default(),
@@ -460,10 +461,12 @@ fn gap_rows(parts: &Parts, links: &groups::GapLinks) -> Vec<Gap> {
 }
 
 fn unknown_rows(
-    publication: &RulePublication,
-    audit: &[&AuditRow],
+    run: &Run<'_>,
+    window_actions: &BTreeMap<&str, &str>,
+    explain: Option<&ExplainPart>,
     rationales: &BTreeMap<String, String>,
 ) -> Vec<Unknown> {
+    let publication = run.publication;
     publication
         .rules
         .iter()
@@ -482,10 +485,7 @@ fn unknown_rows(
                 .flatten()
                 .filter_map(|hold| serde_json::to_value(hold).ok())
                 .collect(),
-            guidance: audit
-                .iter()
-                .find(|row| &row.rule == rule)
-                .map(|row| row.first_action.clone()),
+            guidance: unknown_guidance(rule, run, window_actions, explain),
             rationale: rationales.get(rule).cloned(),
         })
         .collect()

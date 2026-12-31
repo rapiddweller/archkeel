@@ -31,9 +31,38 @@ pub(super) struct Parts {
 #[derive(Debug, Default, Deserialize)]
 pub(super) struct ExplainPart {
     #[serde(default)]
-    pub(super) audit: Option<AuditPart>,
+    pub(super) holds: HoldsPart,
+    #[serde(default)]
+    pub(super) blockers: Vec<BlockerPart>,
     #[serde(default)]
     pub(super) cycles: BTreeMap<String, CyclesPart>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub(super) struct HoldsPart {
+    #[serde(default)]
+    pub(super) rules: BTreeMap<String, RuleHoldsPart>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub(super) struct RuleHoldsPart {
+    #[serde(default)]
+    pub(super) gaps: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum BlockerTag {
+    WrittenSite,
+    UnresolvedImport,
+    ItemRoute,
+}
+
+#[derive(Debug, Deserialize)]
+pub(super) struct BlockerPart {
+    pub(super) kind: BlockerTag,
+    #[serde(default)]
+    pub(super) rules: Vec<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -61,21 +90,6 @@ pub(super) struct DeclaredEdge {
     pub(super) source: String,
     pub(super) target: String,
     pub(super) declaration: String,
-}
-
-#[derive(Debug, Default, Deserialize)]
-pub(super) struct AuditPart {
-    #[serde(default)]
-    pub(super) pages: Vec<Vec<AuditRow>>,
-}
-
-/// The row of the rule-blocker audit that already carries the first action to take.
-#[derive(Debug, Deserialize)]
-pub(super) struct AuditRow {
-    pub(super) rule: String,
-    #[serde(default)]
-    pub(super) id: Option<String>,
-    pub(super) first_action: String,
 }
 
 #[derive(Debug, Deserialize)]

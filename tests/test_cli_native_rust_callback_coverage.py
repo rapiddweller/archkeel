@@ -54,10 +54,10 @@ def test_observed_generic_instances_do_not_close_the_callback_site(
     assert frame["rules"]["NO-S-EXEC"][1] == "UNKNOWN", frame["rules"]
     assert frame["rules"]["NO-S"][1] == "PASS", frame["rules"]
     held = {
-        row["rule"]
-        for page in frame["explain"]["audit"]["pages"]
-        for row in page
+        rule
+        for row in frame["explain"].get("blockers", [])
         if row.get("written_cause") == "generic_or_virtual"
+        for rule in row.get("rules", [])
         for site in row["evidence"]
         if frame["locations"][site]["path"] == "crates/app/src/a/mod.rs"
         and frame["locations"][site]["line"] == 2

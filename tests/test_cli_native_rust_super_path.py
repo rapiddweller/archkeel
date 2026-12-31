@@ -158,9 +158,8 @@ def test_a_name_that_the_computed_module_does_not_bind_is_unresolved_at_its_plac
     frame = result["frame"]
     [site] = [
         row
-        for page in frame["explain"]["audit"]["pages"]
-        for row in page
-        if row["rule"] == "NO-USE" and row.get("written_cause") == "unresolved_binding"
+        for row in frame["explain"].get("blockers", [])
+        if "NO-USE" in row.get("rules", []) and row.get("written_cause") == "unresolved_binding"
     ]
     [place] = [frame["locations"][evidence] for evidence in site["evidence"]]
     # The place is the written path in the body of the macro.

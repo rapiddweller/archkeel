@@ -87,30 +87,33 @@ def test_a_window_does_not_displace_a_missing_input(release_core: Path, tmp_path
     assert "the code of every module" in frame["explained"]["FORBID"]
     assert frame["rule_windows"]["FORBID"]["count"] == 1
     assert result["exit_code"] == 1
-    audit = frame["explain"]["audit"]
-    records = [row for page in audit["pages"] for row in page]
-    assert len(records) == audit["total"]
-    on_rule = [row for row in records if row["rule"] == "FORBID"]
-    window, missing, unresolved = on_rule
-    assert unresolved["blocker"] == "Unresolved import"
+    blockers = frame["explain"]["blockers"]
+    [unresolved] = [row for row in blockers if row["kind"] == "unresolved_import"]
+    [missing] = [row for row in frame["collection_gaps"] if "app.missing" in row["reason"]]
     assert unresolved["evidence"] == missing["evidence"]
     assert unresolved["id"] != missing["id"]
-    assert window["id"] == frame["rule_windows"]["FORBID"]["ids"][0]
+    assert "FORBID" in unresolved["rules"]
+    assert "CYCLES" in unresolved["rules"]
+    assert "ASSIGN" not in unresolved["rules"]
     [original] = frame["windows"][WINDOWS]
+    assert original["id"] == frame["rule_windows"]["FORBID"]["ids"][0]
     assert original["diagnosis"] == "runtime_selection"
-    assert window["first_action"] == original["action"]
     assert (
         original["action"] == "Make it a door: replace the runtime effect with written structure. "
         "Or approve it in the contract with a reason."
     )
-    assert "app.missing" in missing["blocker"]
-    assert missing["first_action"].startswith("Provide the missing input")
     [cite] = missing["evidence"]
     assert {"path": "src/app/client/__init__.py", "line": 1}.items() <= (
         frame["locations"][cite].items()
     )
-    assert any(row.get("id") == missing["id"] and row["rule"] == "CYCLES" for row in records)
-    assert all(row["rule"] != "ASSIGN" for row in records)
+    assert any(
+        row["rule"] == "FORBID" and row["guidance"] == original["action"]
+        for row in frame["verification"]["unknown"]
+    )
+    assert any(
+        row["id"] == missing["id"] and "CYCLES" in row.get("affected_rules", [])
+        for row in frame["verification"]["gaps"]
+    )
 
 
 def test_no_open_window_passes(release_core: Path, tmp_path: Path):

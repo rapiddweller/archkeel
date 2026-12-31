@@ -175,11 +175,8 @@ def test_limit_keeps_a_failure_beside_a_missing_input(core_binary: Path) -> None
         assert frame["rules"]["FILE-SIZE"][1] == "FAIL"
         assert frame["file_sizes"]["FILE-SIZE"]["unreadable"] == unreadable
         assert len(frame["rule_holds"]["FILE-SIZE"]) == len(unreadable)
-        audit = frame["explain"]["audit"]
-        assert audit["total"] == len(unreadable)
-        assert [len(page) for page in audit["pages"]] == [100, 1]
-        assert all(row["rule"] == "FILE-SIZE" for page in audit["pages"] for row in page)
-        assert "extra/test/unreadable-099.dart" in audit["pages"][-1][0]["blocker"]
+        assert "audit" not in frame["explain"]
+        assert "extra/test/unreadable-099.dart" in frame["rule_holds"]["FILE-SIZE"][-1]["reason"]
         assert {row["source"]: row["value"] for row in frame["details"]["FILE-SIZE"]} == {
             "extra/generated/site.css": 3,
             "extra/test/new.dart": 3,
