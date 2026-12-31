@@ -7,7 +7,7 @@
 use std::collections::BTreeSet;
 
 use proc_macro2::{Group, Span, TokenStream, TokenTree};
-use syn::{parse::Parser, Block, ItemMacro, Macro};
+use syn::{ItemMacro, Macro};
 
 use super::attributes::{concern, token_attributes};
 use super::state::{MacroCall, MacroDef, Walker};
@@ -33,14 +33,7 @@ pub(super) fn macro_rules(walker: &mut Walker<'_>, node: &ItemMacro) {
     let Some(ident) = &node.ident else { return };
     let tokens: Vec<_> = node.mac.tokens.clone().into_iter().collect();
     // The body is code of this file: each path that it writes is a use by this module.
-    // An opaque transcriber is not proof of absence. Never interpret substitutions.
-    let mut opaque = false;
-    let body: TokenStream = bodies(&tokens)
-        .map(|group| {
-            opaque |= Block::parse_within.parse2(group.stream()).is_err();
-            TokenTree::Group(group.clone())
-        })
-        .collect();
+    let body: TokenStream = bodies(&tokens).cloned().map(TokenTree::Group).collect();
     let mut names = BTreeSet::new();
     words(body.clone(), 0, &mut names);
     token_attributes(walker, body.clone(), 0, ident.span());
@@ -48,7 +41,7 @@ pub(super) fn macro_rules(walker: &mut Walker<'_>, node: &ItemMacro) {
     walker.out.macro_defs.push(MacroDef {
         name: plain(ident),
         site: walker.site(ident.span()),
-        unread_path: opaque || !unread.is_empty(),
+        unread_path: !unread.is_empty(),
         unread_group: unread.iter().any(|path| !path.metavariable),
         words: names,
     });

@@ -192,12 +192,10 @@ fn a_macro_path_with_a_parameter_leaves_the_macro_and_each_call_open() {
         ("crate $(::$n)*", "fn t() { go!(b); }", true),
         ("impl From<$n::Error> for S {}", "go!(jiff);", true),
         ("use $n::Error;", "mod inner { go!(jiff); }", true),
-        // `syn::Block::parse_within` rejects metavariables (`$n`, `$crate`) in macro bodies;
-        // without custom macro-expansion parsing, keep macro and caller honestly UNKNOWN.
-        ("crate::b::f($n)", "fn t() { go!(jiff); }", true),
-        ("Vec::<$n>::new()", "fn t() { go!(jiff); }", true),
-        ("const N: u8 = $n;", "go!(jiff);", true),
-        ("use $crate::b::f;", "go!(jiff);", true),
+        ("crate::b::f($n)", "fn t() { go!(jiff); }", false),
+        ("Vec::<$n>::new()", "fn t() { go!(jiff); }", false),
+        ("const N: u8 = $n;", "go!(jiff);", false),
+        ("use $crate::b::f;", "go!(jiff);", false),
     ] {
         let source = format!("macro_rules! go {{ ($n:ident) => {{ {body} }}; }}");
         let files = [

@@ -931,8 +931,7 @@ A string outside an attribute is text and no edge, as in `log!(kind = "crate::co
 defines the macro. A call of a workspace macro keeps its name. A `forbidden_dependency` rule on the module
 that declares the macro stays UNKNOWN there. The expansion of an external macro, attribute or derive holds no rule.
 
-Without compiler facts, a transcriber that syn cannot parse as statements leaves coverage open.
-For example, joining path segments with `$($path)::+` gives UNKNOWN for the defining module.
+Without compiler facts, joining path segments with `$($path)::+` leaves coverage open and gives UNKNOWN for the defining module.
 The caller that writes `bound!(crate::b::Other)` still gives FAIL for its forbidden use of `b`.
 See `tests/test_cli_native_rust_written_fail.py::test_repeated_path_keeps_the_macro_definition_open`
 and the syntax in serde 1.0.230 `src/core/ser/mod.rs:148`.
