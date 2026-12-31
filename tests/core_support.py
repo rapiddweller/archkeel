@@ -152,21 +152,32 @@ def _build(*arguments: str, timeout: int = 1200) -> None:
     assert done.returncode == 0, done.stderr
 
 
-@pytest.fixture(scope="session")
-def built(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """A private copy of the debug core; another test can relink the shared build."""
-    target = NATIVE / "target" / "shell"
-    _build("--target-dir", str(target))
-    copied = tmp_path_factory.mktemp("core-binaries")
-    with FileLock(str(NATIVE / "target" / ".pytest-native-build.lock")):
-        binary = target / "debug" / f"archkeel-core{SUFFIX}"
-        check_build_tree(binary)
-        shutil.copy2(binary, copied)
+def _copy_core(binary: Path, factory: pytest.TempPathFactory) -> Path:
+    copied = factory.mktemp("core-binaries")
+    shutil.copy2(binary, copied)
     # The core looks for its call resolver in its own directory.
     helper = NATIVE / "target" / "release" / f"pyrefly{SUFFIX}"
     if helper.is_file():
         shutil.copy2(helper, copied)
     return copied
+
+
+def _copy_built(factory: pytest.TempPathFactory) -> Path:
+    prebuilt = NATIVE / "target" / "release" / f"archkeel-core{SUFFIX}"
+    if (binary := prebuilt_core(prebuilt)) is not None:
+        return _copy_core(binary, factory)
+    target = NATIVE / "target" / "shell"
+    _build("--target-dir", str(target))
+    with FileLock(str(NATIVE / "target" / ".pytest-native-build.lock")):
+        binary = target / "debug" / f"archkeel-core{SUFFIX}"
+        check_build_tree(binary)
+        return _copy_core(binary, factory)
+
+
+@pytest.fixture(scope="session")
+def built(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """A private copy of the core; another test can relink the shared build."""
+    return _copy_built(tmp_path_factory)
 
 
 def check_build_tree(binary: Path) -> None:
