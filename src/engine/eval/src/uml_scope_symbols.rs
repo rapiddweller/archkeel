@@ -13,7 +13,7 @@ use archkeel_contract::{Entity, EntityKind, ItemId, RelationshipKind, Resolution
 
 use archkeel_model::{SymbolEntity, Symbols, UmlFacts};
 
-use crate::uml_assessment::UmlDiff;
+use crate::uml_assessment::{Assessed, UmlDiff};
 
 /// The observed scope of a closed scope.
 pub(crate) enum Observed {
@@ -100,7 +100,7 @@ pub(crate) fn extra_sites(
     target: &Target,
     (scope, observed): (&Entity, &Observed),
     kinds: &[RelationshipKind],
-) -> Result<Vec<UmlDiff>, String> {
+) -> Result<Vec<Assessed>, String> {
     let table = facts.symbols()?;
     facts.sites()?;
     let ids = |id: &ItemId| -> Vec<String> {
@@ -128,10 +128,20 @@ pub(crate) fn extra_sites(
         let Some(end) = site.target.as_deref() else {
             continue;
         };
-        let inside = table
-            .get(&site.source)
-            .is_some_and(|source| observed.holds(table, source) || observed.is_self(source));
+        let Some(source) = table.get(&site.source) else {
+            continue;
+        };
+        let inside = observed.holds(table, source) || observed.is_self(source);
         if !kinds.contains(&site.kind) || site.resolution != ResolutionKind::Resolved || !inside {
+            continue;
+        }
+        // `refscope:` placeholders represent missing source declarations inside a module; leave
+        // them UNKNOWN instead of reporting an unlisted relationship, without altering `ref:` or
+        // `member:` handling in package prefix scopes.
+        if !source.defined && source.id.starts_with("refscope:") {
+            result.push(Assessed::Unknown(
+                "closed scope holds a relationship without an identified source".to_owned(),
+            ));
             continue;
         }
         let listed = expected.iter().any(|(kind, sources, targets)| {
@@ -140,12 +150,12 @@ pub(crate) fn extra_sites(
                 && targets.iter().any(|id| id == end)
         });
         if !listed {
-            result.push(UmlDiff {
+            result.push(Assessed::Fail(UmlDiff {
                 subject: scope.id().as_text().to_owned(),
                 fact: format!("{} {} -> {end}", site.kind.word(), site.source),
                 cause: "closed scope holds an unlisted relationship",
                 evidence: site.evidence.clone(),
-            });
+            }));
         }
     }
     Ok(result)

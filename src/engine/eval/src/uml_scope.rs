@@ -96,7 +96,14 @@ pub(crate) fn scope(facts: &UmlFacts<'_>, target: &Target, item: &TargetScope) -
     }
     if !site_kinds.is_empty() {
         match crate::uml_scope_symbols::extra_sites(facts, target, scoped, &site_kinds) {
-            Ok(found) => extras.extend(found),
+            Ok(found) => {
+                for assessed in found {
+                    match assessed {
+                        Assessed::Fail(diff) => extras.push(diff),
+                        other => holds.push(other),
+                    }
+                }
+            }
             Err(cause) => holds.push(Assessed::Unknown(cause)),
         }
     }
