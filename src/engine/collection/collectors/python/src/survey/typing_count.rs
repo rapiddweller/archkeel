@@ -10,6 +10,7 @@ use ruff_text_size::{Ranged, TextSize};
 
 use super::annotation_forms::{arguments, last, typing, Arguments, MAX_FORWARD_DEPTH};
 use super::binders::Binders;
+use super::hazards::comprehension_parts;
 use super::module_scopes::{self, Kind, Scope};
 use crate::module::Module;
 
@@ -168,26 +169,24 @@ impl<'a> Visitor<'a> for Typing {
             };
             self.count += u64::from(hit);
         }
-        let scope = match expr {
-            Expr::Lambda(n) => {
-                if let Some(p) = &n.parameters {
-                    self.visit_parameters(p);
-                }
-                self.scopes
-                    .push(Scope::lambda(n.parameters.as_deref(), &n.body));
-                self.visit_expr(&n.body);
-                self.scopes.pop();
-                return;
+        if let Expr::Lambda(n) = expr {
+            if let Some(p) = &n.parameters {
+                self.visit_parameters(p);
             }
-            Expr::ListComp(n) => Some(Scope::comprehension(&n.generators)),
-            Expr::SetComp(n) => Some(Scope::comprehension(&n.generators)),
-            Expr::DictComp(n) => Some(Scope::comprehension(&n.generators)),
-            Expr::Generator(n) => Some(Scope::comprehension(&n.generators)),
-            _ => None,
-        };
-        if let Some(scope) = scope {
-            self.scopes.push(scope);
-            visitor::walk_expr(self, expr);
+            self.scopes
+                .push(Scope::lambda(n.parameters.as_deref(), &n.body));
+            self.visit_expr(&n.body);
+            self.scopes.pop();
+            return;
+        }
+        if let Some((first, rest, _, values)) = comprehension_parts(expr) {
+            self.visit_expr(&first.iter);
+            self.scopes
+                .push(Scope::comprehension(std::iter::once(first).chain(rest)));
+            self.visit_expr(&first.target);
+            first.ifs.iter().for_each(|test| self.visit_expr(test));
+            rest.iter().for_each(|item| self.visit_comprehension(item));
+            values.into_iter().for_each(|value| self.visit_expr(value));
             self.scopes.pop();
             return;
         }

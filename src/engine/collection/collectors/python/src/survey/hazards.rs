@@ -29,6 +29,7 @@ mod annotation;
 mod bind;
 #[path = "hazards_comprehension.rs"]
 mod comprehension;
+pub(super) use comprehension::parts as comprehension_parts;
 #[path = "hazards_namespace.rs"]
 mod namespace;
 /// The class of the names that an `eval` or `exec` call hands to its code (#2239), for `class_writes`.

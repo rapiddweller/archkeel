@@ -77,6 +77,10 @@ fn type_name_metadata_is_exempt_only_for_unbound_single_arg_type_call() {
         ),
         ("f = lambda err: type(err).__name__\n", 0),
         ("f = lambda type=type(1).__name__: type\n", 0),
+        (
+            "def f(err):\n    return [type for type in [type(err).__name__]]\n",
+            0,
+        ),
         ("def f(err):\n    return err._state\n", 1),
         ("def f(err):\n    return err.__secret\n", 1),
         ("def f(err):\n    return err.__class__\n", 1),
@@ -91,6 +95,18 @@ fn type_name_metadata_is_exempt_only_for_unbound_single_arg_type_call() {
         ),
         (
             "from other import *\ndef f(err):\n    return type(err).__name__\n",
+            1,
+        ),
+        (
+            "from mod import type\ndef f(err):\n    return type(err).__name__\n",
+            1,
+        ),
+        (
+            "class type:\n    pass\ndef f(err):\n    return type(err).__name__\n",
+            1,
+        ),
+        (
+            "def f(items, err):\n    for type in items:\n        return type(err).__name__\n",
             1,
         ),
         ("f = lambda type, err: type(err).__name__\n", 1),
