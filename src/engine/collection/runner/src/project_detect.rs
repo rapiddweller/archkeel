@@ -8,7 +8,7 @@
 //! use the same detectors. Only Discovery may admit independent scopes in one directory.
 
 use crate::config_scope::DeclaredScan;
-use crate::producers::interface::{DetectedProject, DetectionInput};
+use crate::producers::interface::{DetectedProject, DetectionInput, DirManifest};
 use crate::producers::project_files::{join_rel, ProjectTree, IGNORED_DIRS};
 use crate::producers::Detection;
 use crate::producers::{detect, registered};
@@ -167,11 +167,23 @@ fn probe_directory(
     let dir = if base_dir == "." { "" } else { base_dir };
     let mut found = Vec::new();
     for &profile in detectors {
-        for name in registered(profile).manifests {
-            if matches!(&purpose, Purpose::Discovery { manifests, .. } if !manifests.contains(name))
-            {
-                continue;
-            }
+        let reg = registered(profile);
+        let candidates: Vec<&str> = match &purpose {
+            Purpose::Standalone { .. } => reg.manifests.to_vec(),
+            Purpose::Discovery { manifests, .. } => reg
+                .manifests
+                .iter()
+                .copied()
+                .filter(|name| manifests.contains(name))
+                .chain(manifests.iter().copied().filter(|name| {
+                    !reg.manifests.contains(name)
+                        && reg
+                            .dir_manifest
+                            .is_some_and(|matcher| dir_matches(matcher, dir, name))
+                }))
+                .collect(),
+        };
+        for name in candidates {
             let path = join_rel(dir, name);
             if !files.is_file(&path)? {
                 continue;
@@ -208,6 +220,12 @@ fn probe_directory(
     Ok(found)
 }
 
+fn dir_matches(matcher: DirManifest, dir: &str, name: &str) -> bool {
+    match matcher {
+        DirManifest::JvmModule => crate::producers::jvm_layout::is_module_file(dir, name),
+    }
+}
+
 #[cfg(test)]
 #[path = "../tests/unit/project_detect_tests.rs"]
 mod tests;
@@ -228,7 +246,11 @@ pub(super) fn discovery_projects(
     let mut dirs: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for path in listing.paths().iter().map(String::as_str) {
         let (dir, manifest) = path.rsplit_once('/').unwrap_or((".", path));
-        if names.contains(manifest)
+        if (names.contains(manifest)
+            || detectors
+                .iter()
+                .filter_map(|&p| registered(p).dir_manifest)
+                .any(|matcher| dir_matches(matcher, dir, manifest)))
             && !dir
                 .split('/')
                 .any(|name| IGNORED_DIRS.contains(&name) || name == "fixtures")

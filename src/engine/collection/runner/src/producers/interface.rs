@@ -104,9 +104,16 @@ impl CodeTool {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum DirManifest {
+    JvmModule,
+}
+
 /// Discovery settings and accepted claims. These grant no architecture rule.
 pub(crate) struct Registration {
     pub(crate) manifests: &'static [&'static str],
+    /// Matches a manifest whose name depends on its directory, beside `manifests`.
+    pub(crate) dir_manifest: Option<DirManifest>,
     pub(crate) priority: u8,
     pub(crate) tests: Option<TestSources>,
     /// The extra input that the producer reads beside a listed file, for example its lock.
@@ -129,6 +136,7 @@ pub(crate) struct Registration {
 impl Registration {
     pub(super) const EXPLICIT_ROOTS: Self = Self {
         manifests: &[],
+        dir_manifest: None,
         priority: u8::MAX,
         tests: None,
         extra_input: None,

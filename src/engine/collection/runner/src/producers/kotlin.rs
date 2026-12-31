@@ -4,7 +4,7 @@
 
 //! Kotlin detects the standard Maven and Gradle layout and binds the live source listing.
 use super::interface::{
-    DetectedProject, Detection, DetectionInput, Files, Producer, Registration, Scan,
+    DetectedProject, Detection, DetectionInput, DirManifest, Files, Producer, Registration, Scan,
 };
 use super::jvm_layout;
 use super::project_files::ProjectTree;
@@ -19,6 +19,7 @@ pub(crate) struct Kotlin;
 impl Producer for Kotlin {
     const REGISTRATION: Registration = Registration {
         manifests: jvm_layout::MANIFESTS,
+        dir_manifest: Some(DirManifest::JvmModule),
         priority: 5,
         reads_inventory: true,
         ..Registration::EXPLICIT_ROOTS

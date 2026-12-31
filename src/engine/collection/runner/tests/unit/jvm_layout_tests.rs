@@ -329,3 +329,160 @@ fn a_detected_scan_refuses_a_production_file_outside_its_roots() {
     assert!(refusal.contains("declare scan"), "{refusal}");
     assert!(unread_production(&tracked[..5], &roots, claimed, "pom.xml", "java").is_ok());
 }
+
+#[test]
+fn gradle_modules_named_after_their_directory_are_discovered_and_scanned() {
+    let dir = project(
+        "jvm-named-gradle",
+        &[
+            (
+                "settings.gradle",
+                "include 'visible', 'hidden-core', 'nested:kts-mod'",
+            ),
+            ("build.gradle", ""),
+            ("visible/build.gradle", ""),
+            (
+                "visible/src/main/java/shop/api/Api.java",
+                "package shop.api;",
+            ),
+            (
+                "hidden-core/hidden-core.gradle",
+                "description = 'named module'",
+            ),
+            (
+                "hidden-core/src/main/java/shop/orders/Order.java",
+                "package shop.orders;",
+            ),
+            ("nested/kts-mod/kts-mod.gradle.kts", ""),
+            (
+                "nested/kts-mod/src/main/java/shop/kts/Helper.java",
+                "package shop.kts;",
+            ),
+            (
+                "nested/kts-mod/src/test/kotlin/shop/kts/HelperTest.kt",
+                "package shop.kts",
+            ),
+        ],
+    );
+    assert_eq!(
+        discovered(&dir),
+        [
+            (
+                "hidden-core".to_owned(),
+                Language::Java,
+                vec!["hidden-core/src/main/java/shop/orders".to_owned()]
+            ),
+            (
+                "nested/kts-mod".to_owned(),
+                Language::Java,
+                vec!["nested/kts-mod/src/main/java/shop/kts".to_owned()]
+            ),
+            (
+                "nested/kts-mod".to_owned(),
+                Language::Kotlin,
+                vec!["nested/kts-mod/src/test/kotlin/shop/kts".to_owned()]
+            ),
+            (
+                "visible".to_owned(),
+                Language::Java,
+                vec!["visible/src/main/java/shop/api".to_owned()]
+            ),
+        ]
+    );
+    assert_eq!(
+        standalone(&dir),
+        Ok((
+            Language::Java,
+            vec![
+                "hidden-core/src/main/java/shop".to_owned(),
+                "nested/kts-mod/src/main/java/shop".to_owned(),
+                "visible/src/main/java/shop".to_owned(),
+            ],
+            "shop".to_owned()
+        ))
+    );
+}
+
+#[test]
+fn unrelated_gradle_scripts_do_not_declare_a_module() {
+    assert!(super::is_module_file("hidden-core", "hidden-core.gradle"));
+    assert!(super::is_module_file(
+        "hidden-core",
+        "hidden-core.gradle.kts"
+    ));
+    assert!(!super::is_module_file("hidden-core", "other.gradle"));
+    assert!(!super::is_module_file("hidden-core", "other.gradle.kts"));
+    assert!(!super::is_module_file("", "root.gradle"));
+    assert!(!super::is_module_file(".", "root.gradle"));
+    assert!(!super::is_module_file("settings", "settings.gradle"));
+    assert!(!super::is_module_file("settings", "settings.gradle.kts"));
+    assert!(!super::is_module_file("hidden-core", ".gradle"));
+
+    let dir = project(
+        "jvm-unrelated-gradle",
+        &[
+            ("build.gradle", ""),
+            ("visible/build.gradle", ""),
+            (
+                "visible/src/main/java/shop/api/Api.java",
+                "package shop.api;",
+            ),
+            ("unrelated/helper.gradle", ""),
+            (
+                "unrelated/src/main/java/shop/orders/Order.java",
+                "package shop.orders;",
+            ),
+            ("unrelated-kts/script.gradle.kts", ""),
+            (
+                "unrelated-kts/src/main/java/shop/other/Other.java",
+                "package shop.other;",
+            ),
+        ],
+    );
+    assert_eq!(
+        discovered(&dir),
+        [(
+            "visible".to_owned(),
+            Language::Java,
+            vec!["visible/src/main/java/shop/api".to_owned()]
+        )]
+    );
+    let refusal = standalone(&dir).unwrap_err();
+    assert!(
+        refusal.contains("unrelated/src/main/java/shop/orders/Order.java"),
+        "{refusal}"
+    );
+    assert!(
+        refusal.contains("unrelated-kts/src/main/java/shop/other/Other.java"),
+        "{refusal}"
+    );
+}
+
+#[test]
+fn a_git_ignored_named_gradle_file_is_not_discovered() {
+    let dir = project(
+        "jvm-ignored-named-gradle",
+        &[
+            (".gitignore", "hidden-core/hidden-core.gradle\n"),
+            ("build.gradle", ""),
+            ("visible/build.gradle", ""),
+            (
+                "visible/src/main/java/shop/api/Api.java",
+                "package shop.api;",
+            ),
+            ("hidden-core/hidden-core.gradle", ""),
+            (
+                "hidden-core/src/main/java/shop/orders/Order.java",
+                "package shop.orders;",
+            ),
+        ],
+    );
+    assert_eq!(
+        discovered(&dir),
+        [(
+            "visible".to_owned(),
+            Language::Java,
+            vec!["visible/src/main/java/shop/api".to_owned()]
+        )]
+    );
+}
