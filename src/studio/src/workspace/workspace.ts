@@ -469,7 +469,7 @@ export function useWorkspace({
       if (mode === "design" && activeTree) setState(state => returnToInterfaceScope(state, activeTree));
     },
     selectInterface(id) {
-      setState(state => ({ ...state, interfaceId: id, edge: null, bundle: null, relationshipContext: null }));
+      setState(state => ({ ...state, interfaceId: id, lastInterfaceId: id, edge: null, bundle: null, relationshipContext: null }));
     },
     selectEdge(edge) {
       setState(state => {

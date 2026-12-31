@@ -62,7 +62,10 @@ interface ScopeState {
   status: Workspace["status"];
   error: string | null;
   selection: StudioItem | null;
+  /** The interface currently selected in the inspector (cleared when selecting a component). */
   interfaceId: string | null;
+  /** Last interface chosen on the current Design interface view, so leaving via a consumer still returns to it. */
+  lastInterfaceId: string | null;
   edge: MapEdge | null;
   bundle: EdgeBundle | null;
   relationshipContext: RelationshipContext | null;
@@ -95,7 +98,7 @@ export function initialScope(view: ScopeState["view"] = "system"): ScopeState {
   return {
     request: 0, target: system, scope: [system], response: null,
     view, requestedView: view,
-    status: "loading", error: null, selection: null, interfaceId: null, edge: null, bundle: null, relationshipContext: null, entity: null,
+    status: "loading", error: null, selection: null, interfaceId: null, lastInterfaceId: null, edge: null, bundle: null, relationshipContext: null, entity: null,
     after: null, lookup: 0, reveal: null, back: null, interfaceOrigin: null, revealError: null,
   };
 }
@@ -109,12 +112,13 @@ export function beginScope(
   const interfaceOrigin =
     state.status === "ready" && state.view === "interface" &&
     (requestedView === "components" || requestedView === "internal") && target.id !== state.target.id
-      ? { owner: state.target, interfaceId: state.interfaceId }
+      ? { owner: state.target, interfaceId: state.interfaceId ?? state.lastInterfaceId }
       : requestedView === "system" || requestedView === "interface" ? null : state.interfaceOrigin;
   return {
     ...state, request: state.request + 1, target, requestedView, status: "loading", error: null, after,
     ...(scopeOverride ? { scope: scopeOverride, view: requestedView } : {}),
     lookup: state.lookup + 1, reveal: null, interfaceOrigin, revealError: null, preserveSelection,
+    lastInterfaceId: requestedView === "interface" && target.id === state.target.id ? state.lastInterfaceId : null,
     restoreInterfaceId: false,
   };
 }
@@ -126,7 +130,7 @@ export function returnToInterfaceScope(state: ScopeState, tree: ArchitectureTree
   if (!owner || !owner.public?.length) return { ...state, interfaceOrigin: null };
   return {
     ...beginScope(state, owner, "interface"),
-    selection: null, interfaceId: origin.interfaceId, edge: null, bundle: null,
+    selection: null, interfaceId: origin.interfaceId, lastInterfaceId: origin.interfaceId, edge: null, bundle: null,
     relationshipContext: null, entity: null, interfaceOrigin: null, restoreInterfaceId: true,
   };
 }
@@ -167,7 +171,8 @@ export function choose(state: ScopeState, selection: StudioItem | null, patch: P
   const focus = patch.relationshipContext?.focus;
   if (focus && focus.snapshot !== state.response?.snapshot) return state;
   return {
-    ...state, selection, interfaceId: selection && state.view === "interface" ? state.interfaceId : null,
+    ...state, selection, interfaceId: null,
+    lastInterfaceId: state.view === "interface" ? (state.interfaceId ?? state.lastInterfaceId) : null,
     edge: null, bundle: null, relationshipContext: null, entity: null,
     ...(state.status === "loading" && !state.preserveSelection ? { after: selection } : {}),
     lookup: state.lookup + 1, reveal: null, revealError: null, ...patch,

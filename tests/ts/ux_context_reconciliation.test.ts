@@ -294,7 +294,8 @@ test("reconcileDesignState keeps interface view when selecting nested or top-lev
     interfaceId: "component:authoring:application",
   };
   const selectedConsumer = choose(onInterface, interfaces);
-  assert.equal(selectedConsumer.interfaceId, "component:authoring:application");
+  assert.equal(selectedConsumer.selection?.id, interfaces.id);
+  assert.equal(selectedConsumer.interfaceId, null);
   const openedContainer = beginScope(selectedConsumer, interfaces, "internal");
   assert.deepEqual(openedContainer.interfaceOrigin, { owner: authoring, interfaceId: "component:authoring:application" });
   // A second beginScope before the first finishes loading must not overwrite interfaceOrigin with the intermediate target.
