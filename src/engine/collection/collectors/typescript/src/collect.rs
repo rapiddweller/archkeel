@@ -194,7 +194,14 @@ fn positioned(
         .ok()
         .and_then(|n| lines.get(n))
         .map_or("", String::as_str);
-    let row = Evidence::at(&at.file, at.line, at.end_line, at.column, excerpt.trim());
+    let row = Evidence::diagnostic(
+        &at.file,
+        at.line,
+        at.end_line,
+        at.column,
+        excerpt,
+        at.anchor_byte,
+    );
     let mut fact = match problem.kind {
         Kind::Collection => GapFact::collection(&problem.reason, &module),
         Kind::Resolution => GapFact::resolution(&problem.reason, &module),
@@ -285,7 +292,7 @@ pub(crate) fn gather(
             module_identity(namespace, path).map_err(|_| format!("invalid module path: {path}"))?;
         let first = lines.first().map_or("", |s| s.trim_end());
         let line = i64::from(!first.is_empty());
-        let row = Evidence::at(path, line, line, 0, first);
+        let row = Evidence::diagnostic(path, line, line, 0, first, 0);
         files.push(FileFact::of(
             (path, &module),
             lines.iter().all(|l| l.trim().is_empty()),

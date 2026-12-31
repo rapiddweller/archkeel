@@ -34,6 +34,13 @@ def test_real_skill_install_creates_a_valid_example_and_preserves_edits(
     folder = tmp_path / ".archkeel" / "templates"
     template, example = folder / "story.md", folder / "example.story.json"
     assert template.is_file()
+    skill_text = (ROOT / "skills" / "archkeel" / "SKILL.md").read_text()
+    assert "/api/v1/search" in skill_text
+    assert "/api/v1/relations" in skill_text
+    assert '--data-urlencode "snapshot=SNAPSHOT"' in skill_text
+    assert "do not find a complete path" in " ".join(skill_text.split())
+    assert "writes this skill file only" not in skill_text
+    assert "writes `SKILL.md` only" not in skill_text
     spec = json.loads(example.read_text())
     validate_story_spec(spec)
     assert not (tmp_path / ".archkeel" / "stories").exists()

@@ -49,7 +49,7 @@ pub(super) fn compare(declared: &DeclaredType, found: &TypeShape, names: &Names<
             if scalar(name)
                 && (name == actual
                     || actual == "byte" && name == "integer"
-                    || actual == "numeric" && matches!(name.as_str(), "number" | "integer")) =>
+                    || actual == "numeric" && name == "number") =>
         {
             Compared::Same
         }

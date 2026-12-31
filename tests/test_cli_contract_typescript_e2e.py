@@ -101,7 +101,7 @@ def _signature_provider_node(module: str, *, include_ctor: bool = False) -> dict
         _op(
             "fetchSummary",
             f"{module}:fetchSummary",
-            [("limit", "integer")],
+            [("limit", "number")],
             "text",
             is_async=True,
         ),
@@ -559,6 +559,43 @@ def test_published_typescript_snapshot_surfaces_symbols_and_findings_in_explorer
     assert row["rule"] == "SIG" and row["source"] == "provider.api.greet"
     assert "declared text, measured number" in row["target"]
     assert "signature text compared" in row["cause"] and row["locations"]
+
+
+def test_typescript_numeric_parameter_fails_integer_contract(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """TypeScript `number` (`numeric`) must fail an `integer` parameter contract."""
+    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
+    op = _op("fetchSummary", f"{PROVIDER_TS}:fetchSummary", [("limit", "integer")], "text")
+    rules = [rule("SIG", "signature_conformity")]
+    nodes = {"src/provider": node("provider", provides=[{"id": "api", "operations": [op]}])}
+    source = "export function fetchSummary(limit: number): string { return String(limit); }\n"
+    _, code, bad = _validate_ts(
+        tmp_path, "numeric-integer", {"src/provider/api.ts": source}, rules=rules, nodes=nodes
+    )
+    assert code == 1, bad
+    frame = bad["frame"]
+    assert frame["rules"]["SIG"] == ["signature_conformity", "FAIL"]
+    assert any(
+        row["source"] == "provider.api.fetchSummary"
+        and row["target"] == "parameter limit: declared integer, measured number"
+        for row in frame["details"]["SIG"]
+    ), frame["details"]["SIG"]
+
+    _, code, missing = _validate_ts(
+        tmp_path,
+        "missing-integer",
+        {"src/provider/api.ts": source.replace("limit: number", "limit")},
+        rules=rules,
+        nodes=nodes,
+    )
+    assert code == 3, missing
+    assert missing["frame"]["rules"]["SIG"] == ["signature_conformity", "UNKNOWN"]
+    assert any(
+        hold["kind"] == "signature.unmeasured"
+        and "provider.api.fetchSummary: annotation missing: limit" in hold["reason"]
+        for hold in missing["frame"]["rule_holds"]["SIG"]
+    )
 
 
 def test_dart_remains_refused_for_symbol_level_capabilities(
