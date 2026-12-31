@@ -144,7 +144,7 @@ def test_only_a_macro_call_that_the_compiler_expanded_is_read(
     )
     frame = _frame(tmp_path, release_core, monkeypatch, source)
     reasons = {gap["reason"] for gap in frame["collection_gaps"]}
-    unread = {"The macro go writes a path that the scan cannot read"}
+    unread = {"The scan cannot read all paths in macro go"}
     assert reasons == (unread if condition else set())
     assert frame["rules"]["REQUIRES"][1] == expected
 
