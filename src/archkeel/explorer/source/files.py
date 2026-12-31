@@ -117,9 +117,11 @@ _GAP_LIST_BYTES = 2048
 _GAP_REASON_CHARS = 300
 
 
-def cap_gap_reason(reason: str) -> str:
-    """Keep a long project-gap reason inside the listing budget."""
-    return reason if len(reason) <= _GAP_REASON_CHARS else reason[:_GAP_REASON_CHARS] + "…"
+def gap_reason_fields(reason: str) -> Row:
+    """Bound a project-gap reason with machine-readable truncation metadata (AD-3023)."""
+    truncated = len(reason) > _GAP_REASON_CHARS
+    text = reason[:_GAP_REASON_CHARS] if truncated else reason
+    return {"reason": text, "reason_truncated": truncated}
 
 
 def fit_gap_rows(items: Iterable[Row]) -> list[Row]:
@@ -151,7 +153,7 @@ def _matching_project_gaps(
         subjects = json.loads(raw_subjects) if raw_subjects else []
         if scoped and part not in parts and not _subject_covers(subjects, targets):
             continue
-        matched.append({"id": key, "part": part, "kind": kind, "reason": cap_gap_reason(reason)})
+        matched.append({"id": key, "part": part, "kind": kind, **gap_reason_fields(reason)})
     if not matched:
         return {}
     shown = fit_gap_rows(matched)

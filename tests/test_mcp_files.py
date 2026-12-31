@@ -190,7 +190,7 @@ def test_check_index_coverage_surfaces_matching_project_gaps(
     assert {g["part"] for g in dot_and_path["project_gaps"]} == {"web", "orphan"}
 
     # Root-level subject (tsconfig.json) covers scoped queries elsewhere.
-    long_reason = "r" * 350
+    long_reason = "r" * 301
     db.execute(
         "INSERT INTO code.code_file_gap(seq,part,kind,reason,body) "
         "VALUES (2,'root_only','project_gap',?,?)",
@@ -198,9 +198,21 @@ def test_check_index_coverage_surfaces_matching_project_gaps(
     )
     root_hit = check_index_coverage(db, tmp_path, ["backend/app.py"], [])
     assert root_hit["project_gaps_total"] == 1
+    assert root_hit["project_gaps_truncated"] is False
     assert root_hit["project_gaps"][0]["part"] == "root_only"
-    assert root_hit["project_gaps"][0]["reason"] == "r" * 300 + "…"
-    assert len(root_hit["project_gaps"][0]["reason"]) == 301
+    assert root_hit["project_gaps"][0]["reason"] == "r" * 300
+    assert root_hit["project_gaps"][0]["reason_truncated"] is True
+
+    # Exactly 300 characters must not set reason_truncated (AD-3023 boundary).
+    db.execute(
+        "INSERT INTO code.code_file_gap(seq,part,kind,reason,body) "
+        "VALUES (11,'exact_300','project_gap',?,?)",
+        ("e" * 300, json.dumps({"subjects": ["exact300/tsconfig.json"]})),
+    )
+    exact_hit = check_index_coverage(db, tmp_path, [], ["exact300"])
+    exact_row = next(g for g in exact_hit["project_gaps"] if g["part"] == "exact_300")
+    assert exact_row["reason"] == "e" * 300
+    assert exact_row["reason_truncated"] is False
 
     # Nested subproject gap matches an enclosing scope prefix, never a sibling prefix.
     db.execute(

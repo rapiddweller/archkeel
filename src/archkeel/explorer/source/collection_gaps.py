@@ -15,7 +15,7 @@ from pathlib import Path
 
 from ..records.locations import Row
 from .call_evidence import DefinitionQuery, defines
-from .files import cap_gap_reason, fit_gap_rows, read_snapshot_bytes
+from .files import fit_gap_rows, gap_reason_fields, read_snapshot_bytes
 
 _LIST_BYTES = 2048
 # The names and signs of one listed gap, without its values: no gap needs fewer bytes.
@@ -57,7 +57,7 @@ def list_gaps(db: sqlite3.Connection) -> Row:
             "id": key,
             "part": part,
             "kind": kind,
-            "reason": cap_gap_reason(reason) if kind == "project_gap" else reason,
+            **(gap_reason_fields(reason) if kind == "project_gap" else {"reason": reason}),
             "evidence": json.loads(sites),
         }
         for key, part, kind, reason, sites in rows
