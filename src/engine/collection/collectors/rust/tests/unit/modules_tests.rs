@@ -43,6 +43,7 @@ fn edge(module: &str, symbol: Option<&str>, level: i64) -> Outcome {
         module: module.to_owned(),
         lexical: module.to_owned(),
         symbol: symbol.map(str::to_owned),
+        has_tail: false,
         level,
     })
 }
@@ -407,6 +408,7 @@ fn a_name_that_the_file_declares_hides_the_alias_or_is_unknown() {
             module: "ns.app.b".to_owned(),
             lexical: "ns.app.b.me.a".to_owned(),
             symbol: Some("f".to_owned()),
+            has_tail: false,
             level: 1,
         })
     );

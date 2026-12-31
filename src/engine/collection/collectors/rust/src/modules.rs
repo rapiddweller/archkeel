@@ -66,6 +66,7 @@ impl<'a> Index<'a> {
             module: self.file_of(parent)?.to_owned(),
             lexical: parent.to_owned(),
             symbol: Some(name.to_owned()),
+            has_tail: false,
             level: edge.level,
         })
     }

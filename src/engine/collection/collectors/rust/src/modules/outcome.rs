@@ -15,6 +15,8 @@ pub(crate) struct Edge {
     pub lexical: String,
     /// The segment after the deepest module, or `None` when the path ends at a module.
     pub symbol: Option<String>,
+    /// True when more path segments follow `symbol`.
+    pub has_tail: bool,
     /// 0 for `crate::`, 1 for `self::` and a child name, `n + 1` for `super::` n times.
     pub level: i64,
 }

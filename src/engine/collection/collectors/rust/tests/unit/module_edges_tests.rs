@@ -328,6 +328,42 @@ fn non_module_items_do_not_hide_macro_module_suffix_gaps_and_use_stays_conservat
     }
 }
 
+/// Regression (#3264): a suffix path whose final segment happens to match a non-module binding
+/// (`crate::y::http::http` beside `pub fn http() {}`) must not mask the unread-export gap,
+/// while the direct leaf `crate::y::http` is still masked.
+#[test]
+fn a_same_name_suffix_does_not_mask_unread_export_but_direct_leaf_does() {
+    for (label, cli_src, expect_gap) in [
+        ("suffix", "pub fn f() { crate::y::http::http(); }\n", true),
+        ("leaf", "pub fn f() { crate::y::http(); }\n", false),
+    ] {
+        let files = [
+            APP_MANIFEST,
+            (
+                "crates/app/src/lib.rs",
+                "#[macro_use] pub mod mac;\npub mod cli;\npub mod http;\npub mod y;\n",
+            ),
+            (
+                "crates/app/src/mac.rs",
+                "macro_rules! fill { ($name:ident) => { pub use crate::$name; }; }\n",
+            ),
+            ("crates/app/src/y.rs", "pub fn http() {}\nfill!(http);\n"),
+            ("crates/app/src/http.rs", "pub fn http() {}\n"),
+            ("crates/app/src/cli.rs", cli_src),
+        ];
+        let found = run(&files, false);
+        let has_unread = found.gaps.iter().any(|gap| {
+            gap.subjects.iter().any(|s| s == "ns.app.cli")
+                && gap.title.starts_with("Unread export in ")
+        });
+        assert_eq!(
+            has_unread, expect_gap,
+            "case={label} unexpected unread-export gap; gaps={:?}",
+            found.gaps
+        );
+    }
+}
+
 /// `include` in `src/engine/contract/src/limit.rs` is a field, no call of `include!`.
 #[test]
 fn only_a_call_of_include_in_macro_tokens_opens_a_file() {

@@ -91,7 +91,7 @@ impl Builder {
         // A non-module binding only covers a direct leaf (`crate::y::f`), never a suffix or glob.
         let masked = edge.symbol.as_ref().is_some_and(|name| {
             !matches!(r.via, Via::Glob { .. })
-                && r.names.last().map(String::as_str) == Some(name)
+                && !edge.has_tail
                 && index
                     .frame(&edge.module)
                     .is_some_and(|t| t.has_binding(&edge.lexical, name))

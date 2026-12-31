@@ -133,6 +133,7 @@ impl Index<'_> {
             module: (*module).to_owned(),
             lexical: cur,
             symbol: rest.get(used).cloned(),
+            has_tail: rest.len() > used.saturating_add(1),
             level,
         })
     }
@@ -446,6 +447,7 @@ impl Index<'_> {
                     {
                         Outcome::Edge(Edge {
                             symbol: Some(names[0].clone()),
+                            has_tail: names.len() > 1,
                             ..edge
                         })
                     }
