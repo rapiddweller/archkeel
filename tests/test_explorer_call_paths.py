@@ -575,3 +575,167 @@ def test_code_coverage_counts_only_the_code_scan_gaps(native_schemas):
     assert answer["collection_gaps_total"] == 1
     assert {gap["id"] for gap in answer["collection_gaps"]} == {"b"}
     db.close()
+
+
+def test_missing_caller_and_evidence_sites_keep_provenance(native_schemas) -> None:
+    db = _gap_snapshot(native_schemas, 4)
+    # Clean baseline: complete inventory with test definitions and resolved calls -> absence_proven.
+    db.execute(
+        "INSERT INTO code.code_file(path,part,status,calls) VALUES ('test.py','shell','complete',1)"
+    )
+    clean = paths(db, symbol=_RUN, inbound=True, depth=1)
+    assert clean["gaps"] == []
+    assert clean["absence_proven"] is True
+    assert clean["coverage"]["call_coverage_partial"] is False
+    assert "missing_caller_sites" not in clean
+    assert "missing_evidence_sites" not in clean
+
+    # Module-level and empty-source missing callers keep site details and never enter items.
+    for rel_id, src, expr in [
+        ("mod-1", "module:app", "run()"),
+        ("empty-1", "", "run()"),
+        ("mod-2", "module:app", "run(2)"),
+        ("mod-3", "module:app", "run(3)"),
+        ("mod-4", "module:app", "run(4)"),
+        ("mod-5", "module:app", "run(5)"),
+    ]:
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,part,resolution,body) "
+            "VALUES (?,?,?,'call','shell','resolved',?)",
+            (rel_id, src, _RUN, json.dumps({"expression": expr})),
+        )
+        db.execute(
+            "INSERT INTO relation_evidence(relation_id,seq,role,part,loc_id) "
+            "VALUES (?,0,'site','shell',3)",
+            (rel_id,),
+        )
+    # One call with origin_evidence_incomplete -> missing_path_evidence site detail.
+    db.execute(
+        "INSERT INTO relation(id,source,target,kind,part,resolution,body) "
+        "VALUES ('incomplete',?,?,'call','shell','resolved',?)",
+        (_TEST, _RUN, json.dumps({"expression": "run()", "origin_evidence_incomplete": True})),
+    )
+    db.execute(
+        "INSERT INTO relation_evidence(relation_id,seq,role,part,loc_id) "
+        "VALUES ('incomplete',0,'site','shell',4)"
+    )
+    # One call without any location evidence -> missing_site_evidence.
+    db.execute(
+        "INSERT INTO relation(id,source,target,kind,part,resolution,body) "
+        "VALUES ('no-loc',?,?,'call','shell','resolved',?)",
+        (_TEST, _RUN, json.dumps({"expression": "run()"})),
+    )
+
+    answer = paths(db, symbol=_RUN, inbound=True, depth=1)
+    assert answer["absence_proven"] is False
+    assert {"missing_caller", "missing_path_evidence"} <= set(answer["gaps"])
+    assert [row["symbol"]["id"] for row in answer["items"] if row["calls"]] == [_TEST]
+    assert answer["missing_caller_sites_total"] == 6
+    assert answer["missing_caller_sites_truncated"] is True
+    assert len(answer["missing_caller_sites"]) == 5
+    by_rel = {row["relation"]: row for row in answer["missing_caller_sites"]}
+    assert by_rel["empty-1"]["reason"] == "missing_caller_id"
+    assert by_rel["empty-1"]["source_key"] == ""
+    assert by_rel["empty-1"]["expression"] == "run()"
+    assert by_rel["mod-1"]["reason"] == "module_level"
+    assert by_rel["mod-1"]["source_key"] == "module:app"
+    assert by_rel["mod-1"]["locations"][0]["line"] == 3
+    assert answer["missing_evidence_sites_total"] == 2
+    assert answer["missing_evidence_sites_truncated"] is False
+    ev_by_rel = {row["relation"]: row for row in answer["missing_evidence_sites"]}
+    assert ev_by_rel["incomplete"]["reason"] == "origin_evidence_incomplete"
+    assert ev_by_rel["no-loc"]["reason"] == "missing_site_evidence"
+
+    # Partial call coverage marks call_coverage_partial=True and absence_proven=False.
+    db.execute("UPDATE code.code_coverage SET call_coverage_partial=1")
+    partial = paths(db, symbol=_RUN, inbound=True, depth=1)
+    assert partial["coverage"]["call_coverage_partial"] is True
+    assert partial["absence_proven"] is False
+    db.close()
+
+
+def test_absence_proven_rejects_every_incomplete_counterexample(native_schemas) -> None:
+    # 1. No queried starts (symbol=None, changes=()) cannot prove absence.
+    db = _gap_snapshot(native_schemas, 4)
+    db.execute(
+        "INSERT INTO code.code_file(path,part,status,calls) VALUES ('test.py','shell','complete',1)"
+    )
+    assert paths(db, symbol=None, changes=())["absence_proven"] is False
+    # 2. tests_only=True with test_coverage='partial' cannot prove absence.
+    assert paths(db, symbol=_RUN, inbound=True, tests_only=True)["absence_proven"] is False
+    # 3. Non-project_gap row in code_file_gap blocks absence_proven even when gaps is empty.
+    db.execute(
+        "INSERT INTO code.code_file_gap(seq,part,kind,reason,body) "
+        "VALUES (0,'shell','exception_gap','parse failed','{}')"
+    )
+    with_gap = paths(db, symbol=_RUN, inbound=True, depth=1)
+    assert with_gap["gaps"] == []
+    assert with_gap["coverage"]["collection_gaps_total"] == 1
+    assert with_gap["absence_proven"] is False
+    db.execute("DELETE FROM code.code_file_gap")
+    # 4. Non-empty call_coverage_limitations_json blocks absence_proven when partial=0.
+    lim = json.dumps([{"part": "shell", "reason": "dynamic dispatch skipped"}])
+    db.execute("UPDATE code.code_coverage SET call_coverage_limitations_json=?", (lim,))
+    with_lim = paths(db, symbol=_RUN, inbound=True, depth=1)
+    assert with_lim["coverage"]["call_coverage_limitations_total"] == 1
+    assert with_lim["absence_proven"] is False
+    db.execute("UPDATE code.code_coverage SET call_coverage_limitations_json='[]'")
+    # 5. Missing/None call_coverage_partial is never treated as False (schema is NOT NULL).
+    from archkeel.explorer.source.call_evidence import is_absence_proven
+
+    assert (
+        is_absence_proven(
+            set(),
+            [_RUN],
+            {"call_coverage_partial": None, "call_coverage_limitations_total": 0},
+            tests_only=False,
+        )
+        is False
+    )
+    # 6. Outbound call to an undefined target records target + missing_definition_evidence.
+    db.execute(
+        "INSERT INTO relation(id,source,target,kind,part,resolution,body) "
+        "VALUES ('bad-target',?,'definition:missing','call','shell','resolved',?)",
+        (_TEST, json.dumps({"expression": "x" * 350})),
+    )
+    db.execute(
+        "INSERT INTO relation_evidence(relation_id,seq,role,part,loc_id) "
+        "VALUES ('bad-target',0,'site','shell',3)"
+    )
+    outbound = paths(db, symbol=_TEST, inbound=False, depth=1)
+    assert outbound["absence_proven"] is False
+    assert "missing_path_evidence" in outbound["gaps"]
+    (site,) = outbound["missing_evidence_sites"]
+    assert site["reason"] == "missing_definition_evidence"
+    assert site["target"] == "definition:missing"
+    assert len(site["expression"]) == 300 and site["expression_truncated"] is True
+    db.close()
+
+
+def test_open_site_bounds_locations_and_serialized_bytes() -> None:
+    from archkeel.explorer.source.call_evidence import fit_open_sites, open_site
+
+    many_locs = [
+        {
+            "path": f"src/{'deep/' * 8}file_{i}.py",
+            "line": i + 1,
+            "end_line": i + 1,
+            "reference": f"ref-{i}",
+        }
+        for i in range(40)
+    ]
+    edge = {
+        "id": "rel-oversized",
+        "source_key": "missing",
+        "expression": "x" * 600,
+        "evidence": many_locs,
+    }
+    site = open_site(edge, "missing_caller_id")
+    assert site["locations_total"] == 40
+    assert site["locations_truncated"] is True
+    assert len(site["locations"]) < 40
+    assert len(site["expression"]) == 300 and site["expression_truncated"] is True
+    # Multiple large samples are capped by total byte budget.
+    big_entries = [site | {"relation": f"rel-{i}"} for i in range(10)]
+    shown = fit_open_sites(big_entries)
+    assert 0 < len(shown) < len(big_entries)

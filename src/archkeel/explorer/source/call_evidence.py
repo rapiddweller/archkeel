@@ -206,11 +206,87 @@ class DefinitionQuery:
     code_layer: bool = True
 
 
+def caller_reason(source_key: object) -> str:
+    """Classify why a call row has no callable caller ID."""
+    if isinstance(source_key, str) and source_key.startswith(("module:", "module@")):
+        return "module_level"
+    return "missing_caller_id"
+
+
+_EXPRESSION_CAP = 300
+_OPEN_SITE_LIST_BYTES = 2048
+_OPEN_SITE_LOCATIONS_BYTES = 512
+
+
+def _bound_locations(raw: list[Row]) -> tuple[list[Row], bool]:
+    kept: list[Row] = []
+    used = 2
+    for loc in raw:
+        size = len(json.dumps(loc).encode()) + 2
+        if used + size > _OPEN_SITE_LOCATIONS_BYTES:
+            return kept, True
+        kept.append(loc)
+        used += size
+    return kept, False
+
+
+def fit_open_sites(sites: list[Row]) -> list[Row]:
+    """Return as many open-site samples as fit inside `_OPEN_SITE_LIST_BYTES`."""
+    kept: list[Row] = []
+    used = 2
+    for entry in sites:
+        size = len(json.dumps(entry).encode()) + 2
+        if used + size > _OPEN_SITE_LIST_BYTES:
+            break
+        kept.append(entry)
+        used += size
+    return kept
+
+
+def open_site(edge: Row, reason: str) -> Row:
+    """Describe one unfollowed call site without treating it as a resolved caller."""
+    all_locs = locations(edge, "evidence")
+    kept_locs, locs_truncated = _bound_locations(all_locs)
+    entry: Row = {
+        "relation": edge["id"],
+        "reason": reason,
+        "source_key": edge.get("source_key"),
+        "locations": kept_locs,
+    }
+    if locs_truncated:
+        entry["locations_total"] = len(all_locs)
+        entry["locations_truncated"] = True
+    if reason == "missing_definition_evidence" and edge.get("target") is not None:
+        entry["target"] = edge["target"]
+    if isinstance(expr := edge.get("expression"), str):
+        expr_truncated = len(expr) > _EXPRESSION_CAP
+        entry["expression"] = expr[:_EXPRESSION_CAP] if expr_truncated else expr
+        if expr_truncated:
+            entry["expression_truncated"] = True
+    return entry
+
+
+def is_absence_proven(
+    gaps: set[str], starts: list[str], coverage: Row, *, tests_only: bool
+) -> bool:
+    """Return True only when queried starts finished with complete, gap-free coverage."""
+    return (
+        not gaps
+        and bool(starts)
+        and coverage.get("call_coverage_partial") is False
+        and not coverage.get("collection_gaps_total")
+        and coverage.get("call_coverage_limitations_total") == 0
+        and (not tests_only or coverage.get("test_coverage") == "complete")
+    )
+
+
 class _Call(TypedDict):
     id: str
     expression: str
     kind: Literal["call"]
     caller: str | None
+    caller_name: str | None
+    caller_reason: str | None
     callee: str | None
     resolution: RelationResolution | None
     reason: str | None
@@ -256,7 +332,8 @@ def read_calls(db: sqlite3.Connection, query: CallQuery, *, code_layer: bool = T
     rows = db.execute(
         f"WITH sites AS ({sites}) "
         "SELECT r.id, json_extract(r.body,'$.expression') AS expression, r.kind, "
-        "r.source AS caller, r.target AS callee, r.resolution, "
+        "r.source AS caller, r.source_name AS caller_name, r.source_key, "
+        "r.target AS callee, r.resolution, "
         "json_extract(r.body,'$.reason') AS reason, "
         "r.ref_id AS reference, r.path, r.line, r.end_line, r.col, r.part FROM sites r "
         "WHERE r.kind='call' AND instr(lower(expression),lower(:text))>0 "
@@ -270,6 +347,8 @@ def read_calls(db: sqlite3.Connection, query: CallQuery, *, code_layer: bool = T
                 expression=expression,
                 kind=kind,
                 caller=caller,
+                caller_name=caller_name if caller is not None else None,
+                caller_reason=None if caller is not None else caller_reason(source_key),
                 callee=callee if code_layer else None,
                 resolution=RelationResolution(resolution)
                 if code_layer and resolution is not None
@@ -287,6 +366,8 @@ def read_calls(db: sqlite3.Connection, query: CallQuery, *, code_layer: bool = T
                 expression,
                 kind,
                 caller,
+                caller_name,
+                source_key,
                 callee,
                 resolution,
                 reason,
