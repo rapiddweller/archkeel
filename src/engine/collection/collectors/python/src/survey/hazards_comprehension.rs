@@ -42,7 +42,7 @@ type Parts<'a> = (
 );
 
 /// The comprehension parts and its local targets; the first iterable has the enclosing scope.
-pub(super) fn parts(expr: &Expr) -> Option<Parts<'_>> {
+pub(in crate::survey) fn parts(expr: &Expr) -> Option<Parts<'_>> {
     let generators: &[Comprehension] = match expr {
         Expr::Generator(node) => &node.generators,
         Expr::DictComp(node) => &node.generators,
