@@ -54,8 +54,10 @@ human runs, shell scripting, and CI** (`archkeel validate --summary`, `archkeel 
 fail, report the concrete cause and exact recovery step from the diagnostic taxonomy:
 
 - `missing_registration`: Installing a skill (`archkeel skill install codex` or
-  `archkeel skill install claude`) writes `SKILL.md` only and does **not** register or connect
-  the MCP server. Register the command `archkeel mcp` first:
+  `archkeel skill install claude`) writes `SKILL.md` and creates missing
+  `.archkeel/templates/story.md` and `.archkeel/templates/example.story.json` files without
+  replacing existing ones. It does **not** register or connect the MCP server. Register the
+  command `archkeel mcp` first:
   `codex mcp add archkeel -- /abs/path/to/archkeel mcp --root /abs/path/to/repo`, then start a
   new client session.
 - `configured_server_not_loaded`: `archkeel` appears in client config (e.g. `codex mcp list`),

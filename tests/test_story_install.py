@@ -39,6 +39,7 @@ def test_real_skill_install_creates_a_valid_example_and_preserves_edits(
     assert "/api/v1/relations" in skill_text
     assert "do not find a complete path" in " ".join(skill_text.split())
     assert "writes this skill file only" not in skill_text
+    assert "writes `SKILL.md` only" not in skill_text
     spec = json.loads(example.read_text())
     validate_story_spec(spec)
     assert not (tmp_path / ".archkeel" / "stories").exists()
