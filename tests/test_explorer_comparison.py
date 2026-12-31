@@ -1280,3 +1280,256 @@ def test_ambiguous_matches_chunks_oversized_bucket_without_dropping_members_or_t
     res_h = compare_verification(new_h, old_h, group="ambiguous_matches", limit=50)
     assert res_h["status"] == "not_available"
     assert res_h["reason"] == "Row exceeds the answer limit."
+
+
+def test_enclosing_symbol_requires_strict_ancestor_chain(
+    tmp_path: Path, native_schema: str
+) -> None:
+    rev = {"contract_revision": "rev-same"}
+
+    def _with_elements(
+        path: Path,
+        fid: str,
+        finding_line: int,
+        rows: list[tuple[str, str, str, str, str, int, int]],
+    ) -> Path:
+        _snapshot(
+            path,
+            native_schema,
+            [fid],
+            revision=rev,
+            findings=[_rich_finding(fid, finding_line, path="lib.rs")],
+            elements=[],
+        )
+        with sqlite3.connect(path) as db:
+            db.executemany(
+                "INSERT INTO element(id,name,kind,parent,path,body_end_line,body) "
+                "VALUES (?,?,?,?,?,?,?)",
+                [
+                    (
+                        el_id,
+                        name,
+                        kind,
+                        parent,
+                        None,
+                        end,
+                        json.dumps(
+                            {
+                                "declaration_evidence": [
+                                    {"path": epath, "line": start, "end_line": end}
+                                ]
+                            }
+                        ),
+                    )
+                    for el_id, kind, name, parent, epath, start, end in rows
+                ],
+            )
+        return path
+
+    # Overlapping siblings sharing a parent: shorter span must NOT be picked.
+    sib_old = _with_elements(
+        tmp_path / "sib-old.sqlite",
+        "old-1",
+        1,
+        [
+            ("el-a", "function", "a", "mod:billing", "lib.rs", 1, 1),
+            ("el-b", "function", "b", "mod:billing", "lib.rs", 1, 2),
+        ],
+    )
+    sib_new = _with_elements(
+        tmp_path / "sib-new.sqlite",
+        "new-1",
+        1,
+        [
+            ("el-a", "function", "a", "mod:billing", "lib.rs", 1, 1),
+            ("el-b", "function", "b", "mod:billing", "lib.rs", 1, 2),
+        ],
+    )
+    sib_res = compare_verification(sib_new, sib_old)
+    assert sib_res["moved"]["count"] == 0
+    assert sib_res["id_changed"]["count"] == 0
+    assert sib_res["ambiguous_matches"]["count"] == 1
+    assert sib_res["ambiguous_matches"]["examples"][0]["reason"] == "missing_enclosing_symbol"
+
+    # Positive control (a): comment shifts finding within a single fn a -> moved.
+    single_old = _with_elements(
+        tmp_path / "single-old.sqlite",
+        "old-1",
+        5,
+        [("el-a", "function", "a", "mod:billing", "lib.rs", 3, 10)],
+    )
+    single_new = _with_elements(
+        tmp_path / "single-new.sqlite",
+        "new-1",
+        6,
+        [("el-a", "function", "a", "mod:billing", "lib.rs", 4, 11)],
+    )
+    single_res = compare_verification(single_new, single_old)
+    assert single_res["moved"]["count"] == 1
+    assert single_res["moved"]["examples"][0]["current_enclosing_symbols"] == ["function:a"]
+
+    # Positive control (b): nested class + method ancestor chain resolves innermost method.
+    nested_old = _with_elements(
+        tmp_path / "nested-old.sqlite",
+        "old-1",
+        10,
+        [
+            ("el-cls", "class", "Billing", "", "lib.rs", 1, 20),
+            ("el-m", "method", "Billing.total", "el-cls", "lib.rs", 5, 15),
+        ],
+    )
+    nested_new = _with_elements(
+        tmp_path / "nested-new.sqlite",
+        "new-1",
+        12,
+        [
+            ("el-cls", "class", "Billing", "", "lib.rs", 3, 22),
+            ("el-m", "method", "Billing.total", "el-cls", "lib.rs", 7, 17),
+        ],
+    )
+    nested_res = compare_verification(nested_new, nested_old)
+    assert nested_res["moved"]["count"] == 1
+    assert nested_res["moved"]["examples"][0]["current_enclosing_symbols"] == [
+        "method:Billing.total"
+    ]
+
+    # Same element with two declaration_evidence spans inside its parent class still resolves.
+    multi_decl_old = _snapshot(
+        tmp_path / "mdecl-old.sqlite",
+        native_schema,
+        ["old-1"],
+        revision=rev,
+        findings=[_rich_finding("old-1", 10, path="lib.rs")],
+        elements=[],
+    )
+    multi_decl_new = _snapshot(
+        tmp_path / "mdecl-new.sqlite",
+        native_schema,
+        ["new-1"],
+        revision=rev,
+        findings=[_rich_finding("new-1", 11, path="lib.rs")],
+        elements=[],
+    )
+    for db_path, shift in ((multi_decl_old, 0), (multi_decl_new, 1)):
+        with sqlite3.connect(db_path) as db:
+            db.executemany(
+                "INSERT INTO element(id,name,kind,parent,path,body_end_line,body) "
+                "VALUES (?,?,?,?,?,?,?)",
+                [
+                    (
+                        "el-cls",
+                        "Billing",
+                        "class",
+                        "",
+                        None,
+                        20 + shift,
+                        json.dumps(
+                            {
+                                "declaration_evidence": [
+                                    {"path": "lib.rs", "line": 1 + shift, "end_line": 20 + shift}
+                                ]
+                            }
+                        ),
+                    ),
+                    (
+                        "el-m",
+                        "Billing.total",
+                        "method",
+                        "el-cls",
+                        None,
+                        15 + shift,
+                        json.dumps(
+                            {
+                                "declaration_evidence": [
+                                    {"path": "lib.rs", "line": 5 + shift, "end_line": 15 + shift},
+                                    {"path": "lib.rs", "line": 6 + shift, "end_line": 14 + shift},
+                                ]
+                            }
+                        ),
+                    ),
+                ],
+            )
+    mdecl_res = compare_verification(multi_decl_new, multi_decl_old)
+    assert mdecl_res["moved"]["count"] == 1
+    assert mdecl_res["moved"]["examples"][0]["current_enclosing_symbols"] == [
+        "method:Billing.total"
+    ]
+
+
+def test_gaps_digest_ignores_projection_diagnostic_annotations(
+    tmp_path: Path, native_schema: str
+) -> None:
+    from archkeel.explorer.query.projections import _link_diagnostics
+
+    rev = {"contract_revision": "rev-same"}
+    gap_a = {"id": "g-1", "source": "a.py", "kind": "parse", "detail": "same detail"}
+    gap_b = {"id": "g-2", "source": "a.py", "kind": "parse", "detail": "same detail"}
+    old = _snapshot(
+        tmp_path / "dg-old.sqlite",
+        native_schema,
+        ["o1"],
+        revision=rev,
+        gaps_count=2,
+        gaps=[dict(gap_a), dict(gap_b)],
+        findings=[_rich_finding("o1", 5)],
+    )
+    reversed_gaps = _snapshot(
+        tmp_path / "dg-rev.sqlite",
+        native_schema,
+        ["n1"],
+        revision=rev,
+        gaps_count=2,
+        gaps=[dict(gap_b), dict(gap_a)],
+        findings=[_rich_finding("n1", 6)],
+    )
+    # Confirm _link_diagnostics flips diagnostic_group when order reverses.
+    linked_fwd = [dict(gap_a), dict(gap_b)]
+    linked_rev = [dict(gap_b), dict(gap_a)]
+    _link_diagnostics(linked_fwd)
+    _link_diagnostics(linked_rev)
+    assert linked_fwd[0]["diagnostic_group"] == "g-1"
+    assert linked_rev[0]["diagnostic_group"] == "g-2"
+
+    # Also test when diagnostic_group/diagnostic_total are already stored in published gaps.
+    same_cmp = compare_verification(reversed_gaps, old)
+    assert same_cmp["gaps_changed"] is False
+    assert same_cmp["coverage_changed"] is False
+    assert same_cmp["moved"]["count"] == 1
+
+    annotated_old = _snapshot(
+        tmp_path / "dg-ann-old.sqlite",
+        native_schema,
+        ["o1"],
+        revision=rev,
+        gaps_count=2,
+        gaps=linked_fwd,
+        findings=[_rich_finding("o1", 5)],
+    )
+    annotated_rev = _snapshot(
+        tmp_path / "dg-ann-rev.sqlite",
+        native_schema,
+        ["n1"],
+        revision=rev,
+        gaps_count=2,
+        gaps=linked_rev,
+        findings=[_rich_finding("n1", 6)],
+    )
+    ann_cmp = compare_verification(annotated_rev, annotated_old)
+    assert ann_cmp["gaps_changed"] is False
+    assert ann_cmp["coverage_changed"] is False
+    assert ann_cmp["moved"]["count"] == 1
+
+    # Changing a real gap field must still flag gaps_changed and coverage_changed.
+    changed_gap = _snapshot(
+        tmp_path / "dg-diff.sqlite",
+        native_schema,
+        ["n1"],
+        revision=rev,
+        gaps_count=2,
+        gaps=[dict(gap_a), gap_b | {"detail": "other detail"}],
+        findings=[_rich_finding("n1", 6)],
+    )
+    diff_cmp = compare_verification(changed_gap, old)
+    assert diff_cmp["gaps_changed"] is True
+    assert diff_cmp["coverage_changed"] is True
+    assert diff_cmp["moved"]["count"] == 0

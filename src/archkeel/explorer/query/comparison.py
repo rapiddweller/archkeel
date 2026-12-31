@@ -33,10 +33,54 @@ _CAUTION = (
 )
 
 
+def _ancestors(el_id: str, parents: dict[str, str]) -> set[str]:
+    seen: set[str] = set()
+    cur = parents.get(el_id)
+    while cur is not None and cur != el_id and cur not in seen:
+        seen.add(cur)
+        cur = parents.get(cur)
+    return seen
+
+
+def _resolve_enclosing_hit(
+    hits: list[tuple[int, int, str, str, str]],
+    parents: dict[str, str],
+    anc_cache: dict[str, set[str]],
+) -> str | None:
+    if not hits:
+        return None
+    by_id: dict[str, list[tuple[int, int, str, str]]] = {}
+    for begin, end, el_id, kind, name in hits:
+        by_id.setdefault(el_id, []).append((begin, end, kind, name))
+    if len(by_id) == 1:
+        el_id = next(iter(by_id))
+        _, _, kind, name = by_id[el_id][0]
+        return f"{kind}:{name}"
+    winners: list[tuple[str, str]] = []
+    for inner_id, inner_spans in by_id.items():
+        anc = anc_cache.get(inner_id)
+        if anc is None:
+            anc = _ancestors(inner_id, parents)
+            anc_cache[inner_id] = anc
+        # Require every other hit to be a strict ancestor whose span encloses inner's span.
+        if all(
+            other_id in anc
+            and all(o[0] <= i[0] and i[1] <= o[1] for i in inner_spans for o in other_spans)
+            for other_id, other_spans in by_id.items()
+            if other_id != inner_id
+        ):
+            _, _, kind, name = inner_spans[0]
+            winners.append((kind, name))
+    if len(winners) != 1:
+        return None
+    kind, name = winners[0]
+    return f"{kind}:{name}"
+
+
 def _load_enclosing_symbols(
     db: sqlite3.Connection, findings: dict[str, Row]
 ) -> dict[str, tuple[str, ...] | None]:
-    """Map each finding ID to its narrowest unique published enclosing element per location."""
+    """Map each finding ID to its unique innermost published enclosing element per location."""
     paths: set[str] = set()
     for row in findings.values():
         locs = row.get("locations")
@@ -44,14 +88,20 @@ def _load_enclosing_symbols(
             for loc in locs:
                 if isinstance(loc, dict) and isinstance(p := loc.get("path"), str) and p:
                     paths.add(p)
-    spans: dict[str, list[tuple[int, int, str, str]]] = {}
+    spans: dict[str, list[tuple[int, int, str, str, str]]] = {}
+    parents: dict[str, str] = {}
     if paths:
+        parents = {
+            str(el_id): str(parent)
+            for el_id, parent in db.execute("SELECT id, parent FROM element")
+            if isinstance(el_id, str) and isinstance(parent, str) and parent
+        }
         # Functions can store path=NULL on element while keeping spans in declaration_evidence.
-        for name, kind, body_end_line, raw_body in db.execute(
-            "SELECT name, kind, body_end_line, body FROM element "
+        for el_id, name, kind, body_end_line, raw_body in db.execute(
+            "SELECT id, name, kind, body_end_line, body FROM element "
             "WHERE kind IN ('function', 'method', 'class')"
         ):
-            if not isinstance(name, str) or not name:
+            if not isinstance(el_id, str) or not isinstance(name, str) or not name:
                 continue
             try:
                 body = json.loads(raw_body) if raw_body else {}
@@ -69,8 +119,9 @@ def _load_enclosing_symbols(
                 if type(body_end_line) is int:
                     end = max(end, body_end_line) if type(end) is int else body_end_line
                 if type(begin) is int and type(end) is int and 1 <= begin <= end:
-                    spans.setdefault(entry_path, []).append((begin, end, str(kind), name))
+                    spans.setdefault(entry_path, []).append((begin, end, el_id, str(kind), name))
     resolved: dict[str, tuple[str, ...] | None] = {}
+    anc_cache: dict[str, set[str]] = {}
     for fid, row in findings.items():
         locs = row.get("locations")
         if not isinstance(locs, list) or not locs:
@@ -87,16 +138,11 @@ def _load_enclosing_symbols(
                 ok = False
                 break
             hits = [s for s in spans.get(p, ()) if s[0] <= line <= s[1]]
-            if not hits:
+            symbol = _resolve_enclosing_hit(hits, parents, anc_cache)
+            if symbol is None:
                 ok = False
                 break
-            best = min(s[1] - s[0] for s in hits)
-            narrow = {(s[2], s[3]) for s in hits if s[1] - s[0] == best}
-            if len(narrow) != 1:
-                ok = False
-                break
-            kind, name = next(iter(narrow))
-            names.append(f"{kind}:{name}")
+            names.append(symbol)
         resolved[fid] = tuple(names) if ok else None
     return resolved
 
@@ -232,8 +278,17 @@ def _published(path: Path, cache: ProjectionCache) -> _Published | str:
 
 
 def _gaps_digest(gaps: list[object]) -> str:
-    """Hash published gap rows independent of order so equal counts cannot hide changed gaps."""
-    canonical = sorted(json.dumps(gap, sort_keys=True, separators=(",", ":")) for gap in gaps)
+    """Hash published gap rows independent of order and projection-only diagnostic annotations."""
+    canonical = sorted(
+        json.dumps(
+            {k: v for k, v in gap.items() if k not in ("diagnostic_group", "diagnostic_total")}
+            if isinstance(gap, dict)
+            else gap,
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        for gap in gaps
+    )
     return hashlib.sha256("\n".join(canonical).encode()).hexdigest()
 
 
