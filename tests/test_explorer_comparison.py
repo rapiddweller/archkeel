@@ -123,7 +123,7 @@ def _snapshot(path: Path, schema: str, ids: list[str | None], **fields: object) 
                 if isinstance(loc, dict) and isinstance(loc.get("path"), str) and loc["path"]
             }
             elements = [
-                ("function", "app.billing.pay.total", p, 1, 200) for p in sorted(seen_paths)
+                ("function", f"app.billing.pay.total.{p}", p, 1, 200) for p in sorted(seen_paths)
             ]
         if isinstance(elements, list):
             db.executemany(
@@ -1533,3 +1533,82 @@ def test_gaps_digest_ignores_projection_diagnostic_annotations(
     assert diff_cmp["gaps_changed"] is True
     assert diff_cmp["coverage_changed"] is True
     assert diff_cmp["moved"]["count"] == 0
+
+
+def test_duplicate_enclosing_symbol_names_are_ambiguous(tmp_path: Path, native_schema: str) -> None:
+    rev = {"contract_revision": "rev-same"}
+
+    def _with_methods(
+        path: Path,
+        fid: str,
+        finding_line: int,
+        rows: list[tuple[str, str, str, str, str, int, int]],
+    ) -> Path:
+        _snapshot(
+            path,
+            native_schema,
+            [fid],
+            revision=rev,
+            findings=[_rich_finding(fid, finding_line, path="Foo.java")],
+            elements=[],
+        )
+        with sqlite3.connect(path) as db:
+            db.executemany(
+                "INSERT INTO element(id,name,kind,parent,path,body_end_line,body) "
+                "VALUES (?,?,?,?,?,?,?)",
+                [
+                    (
+                        el_id,
+                        name,
+                        kind,
+                        parent,
+                        None,
+                        end,
+                        json.dumps(
+                            {
+                                "declaration_evidence": [
+                                    {"path": epath, "line": start, "end_line": end}
+                                ]
+                            }
+                        ),
+                    )
+                    for el_id, kind, name, parent, epath, start, end in rows
+                ],
+            )
+        return path
+
+    # Two distinct overloaded method IDs sharing ("method", "Foo.bar") in the same class.
+    overloads = [
+        ("el-cls", "class", "Foo", "", "Foo.java", 1, 40),
+        ("el-m1", "method", "Foo.bar", "el-cls", "Foo.java", 5, 15),
+        ("el-m2", "method", "Foo.bar", "el-cls", "Foo.java", 20, 30),
+    ]
+    old = _with_methods(tmp_path / "ov-old.sqlite", "old-1", 10, overloads)
+    new = _with_methods(tmp_path / "ov-new.sqlite", "new-1", 25, overloads)
+    res = compare_verification(new, old)
+    assert res["moved"]["count"] == 0
+    assert res["ambiguous_matches"]["count"] == 1
+    assert res["ambiguous_matches"]["examples"][0]["reason"] == "missing_enclosing_symbol"
+
+    # Positive control: uniquely named method still resolves and classifies as moved.
+    unique_old = _with_methods(
+        tmp_path / "uniq-old.sqlite",
+        "old-u",
+        10,
+        [
+            ("el-cls", "class", "Foo", "", "Foo.java", 1, 40),
+            ("el-u", "method", "Foo.baz", "el-cls", "Foo.java", 5, 15),
+        ],
+    )
+    unique_new = _with_methods(
+        tmp_path / "uniq-new.sqlite",
+        "new-u",
+        12,
+        [
+            ("el-cls", "class", "Foo", "", "Foo.java", 1, 42),
+            ("el-u", "method", "Foo.baz", "el-cls", "Foo.java", 7, 17),
+        ],
+    )
+    res_u = compare_verification(unique_new, unique_old)
+    assert res_u["moved"]["count"] == 1
+    assert res_u["moved"]["examples"][0]["current_enclosing_symbols"] == ["method:Foo.baz"]

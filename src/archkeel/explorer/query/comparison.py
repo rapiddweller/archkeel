@@ -90,6 +90,7 @@ def _load_enclosing_symbols(
                     paths.add(p)
     spans: dict[str, list[tuple[int, int, str, str, str]]] = {}
     parents: dict[str, str] = {}
+    name_counts: dict[str, int] = {}
     if paths:
         parents = {
             str(el_id): str(parent)
@@ -103,6 +104,9 @@ def _load_enclosing_symbols(
         ):
             if not isinstance(el_id, str) or not isinstance(name, str) or not name:
                 continue
+            # Count once per distinct element ID so overloads never collapse to one token.
+            sym_key = f"{kind}:{name}"
+            name_counts[sym_key] = name_counts.get(sym_key, 0) + 1
             try:
                 body = json.loads(raw_body) if raw_body else {}
             except (TypeError, ValueError):
@@ -139,7 +143,7 @@ def _load_enclosing_symbols(
                 break
             hits = [s for s in spans.get(p, ()) if s[0] <= line <= s[1]]
             symbol = _resolve_enclosing_hit(hits, parents, anc_cache)
-            if symbol is None:
+            if symbol is None or name_counts.get(symbol, 0) > 1:
                 ok = False
                 break
             names.append(symbol)
