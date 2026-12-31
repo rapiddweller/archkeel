@@ -119,7 +119,7 @@ export function beginScope(
     ...(scopeOverride ? { scope: scopeOverride, view: requestedView } : {}),
     lookup: state.lookup + 1, reveal: null, interfaceOrigin, revealError: null, preserveSelection,
     lastInterfaceId: requestedView === "interface" && target.id === state.target.id ? state.lastInterfaceId : null,
-    restoreInterfaceId: false,
+    restoreInterfaceId: state.status === "error" && target.id === state.target.id && requestedView === state.requestedView ? state.restoreInterfaceId : false,
   };
 }
 
