@@ -287,38 +287,41 @@ fn grant_targets(parts: &Parts<'_>, declared: &BTreeSet<&str>) -> Result<(), Str
 
 /// SM20 to SM22: one node per directory, with disjoint ownership beside the code.
 fn ownership(entries: &[Entry<'_>]) -> Result<(), Finding> {
-    let mut seen = BTreeMap::new();
+    let mut seen: BTreeMap<&str, (&str, &str)> = BTreeMap::new();
     let mut explicit = BTreeMap::new();
     let mut implicit = Vec::new();
+    let mut misplaced = Vec::new();
     for entry in entries {
-        let directory = entry
-            .file
-            .rsplit_once('/')
-            .map_or("", |(directory, _)| directory);
-        if let Some(first) = seen.insert(directory, entry.file) {
+        let dir = dir_of(entry.file);
+        let id = parts(entry.node).id;
+        if let Some((first, _)) = seen.insert(dir, (entry.file, id)) {
             return Err(Finding {
                 file: entry.file.to_owned(),
                 message: format!(
-                    "SM20 {first:?} and {:?} share the directory {directory:?}",
+                    "SM20 {first:?} and {:?} share the directory {dir:?}",
                     entry.file
                 ),
             });
         }
+    }
+    for entry in entries {
+        let dir = dir_of(entry.file);
         let Some(paths) = parts(entry.node).owns else {
-            implicit.push((directory, entry.file));
+            implicit.push((dir, entry.file));
             continue;
         };
-        for path in paths {
-            let path = path.as_str();
-            if matches!(entry.node, NodeDocument::Child(_))
-                && !path_within_dir(directory, path, false)
-            {
-                return Err(misplaced_ownership(entry.file, directory, path));
+        for path in paths.iter().map(|p| p.as_str()) {
+            if matches!(entry.node, NodeDocument::Child(_)) && !path_within_dir(dir, path, false) {
+                misplaced.push((entry.file, dir, path));
+                continue;
             }
             if let Some(first) = explicit.insert(path, entry.file) {
                 return Err(overlap(entry.file, path, first, path));
             }
         }
+    }
+    if !misplaced.is_empty() {
+        return Err(misplaced_ownership(misplaced, &seen));
     }
     // SM21: check all ancestors after indexing, independent of node order.
     for (path, file) in implicit
@@ -346,14 +349,57 @@ fn overlap(file: &str, path: &str, first: &str, prefix: &str) -> Finding {
     }
 }
 
-fn misplaced_ownership(file: &str, directory: &str, path: &str) -> Finding {
+fn dir_of(file: &str) -> &str {
+    file.rsplit_once('/').map_or("", |(dir, _)| dir)
+}
+
+fn misplaced_ownership(
+    mut misplaced: Vec<(&str, &str, &str)>,
+    owners: &BTreeMap<&str, (&str, &str)>,
+) -> Finding {
+    misplaced.sort_unstable();
+    let first_file = misplaced[0].0.to_owned();
+    let many = misplaced.len() > 1;
+    let lines: Vec<String> = misplaced
+        .into_iter()
+        .map(|(file, directory, path)| {
+            let detail = destination_note(path, owners);
+            let body = format!(
+                "SM22 path {path:?} is outside the contract folder {directory:?}. {detail}"
+            );
+            if many {
+                format!("{file}: {body}")
+            } else {
+                body
+            }
+        })
+        .collect();
     Finding {
-        file: file.to_owned(),
-        message: format!(
-            "SM22 path {path:?} is outside the contract folder {directory:?}. \
-             Put the contract into the folder of that code."
-        ),
+        file: first_file,
+        message: lines.join("\n"),
     }
+}
+
+fn destination_note(path: &str, owners: &BTreeMap<&str, (&str, &str)>) -> String {
+    if let Some((owner_file, owner_id)) = owners.get(path) {
+        return format!(
+            "Destination {path:?} already has contract {owner_file:?} (id {owner_id:?}); \
+             separate owners require separate code folders."
+        );
+    }
+    let parent = path.rsplit_once('/').map_or("", |(dir, _)| dir);
+    if let Some((owner_file, owner_id)) = owners.get(parent) {
+        let where_ = if parent.is_empty() {
+            "repository root".to_owned()
+        } else {
+            format!("parent folder {parent:?}")
+        };
+        return format!(
+            "The {where_} already has contract {owner_file:?} (id {owner_id:?}); \
+             if {path:?} is a file, separate owners require separate code folders."
+        );
+    }
+    "Put the contract into the folder of that code.".to_owned()
 }
 
 /// True when repository-relative `raw` stays at or inside `dir` (or strictly inside `dir/` for files).
