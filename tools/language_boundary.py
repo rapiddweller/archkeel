@@ -1,6 +1,13 @@
 """Check PR attestations and visible language decisions, not compiler semantics.
 
-A rebuilt type rule can contain no language marker. The reviewer must read the source.
+Enforcement boundary (three distinct mechanisms):
+1. Deterministic static blocking (this tool): obvious direct language, extension, and identity
+   decisions in Eval, Model, and Report (`--code-only` and PR gate).
+2. Mandatory human/agent review (Q1-Q4 + Tool/Replay): semantic completeness, custom parsing
+   inside collectors, indirect bindings, cross-file indirection, and rebuilt type rules with no
+   language marker.
+3. Executable architectural regression: ArchKeel self-check contracts, provider probes, and
+   targeted unit/E2E counterexamples.
 """
 
 import json
@@ -12,21 +19,38 @@ from pathlib import PurePosixPath
 from urllib.request import Request, urlopen
 
 COLLECTION = re.compile(r"src/engine/collection/((?:collectors/)?[^/]+)/")
-BLOCKED = {"src/engine/eval", "src/engine/model"}
+NO_IDENTITY_READ = {"src/engine/eval", "src/engine/model"}
+BLOCKED = {"src/engine/eval", "src/engine/model", "src/engine/report"}
 IDENTITY_READ = re.compile(
-    r"(?:\.|::)\s*(?:display_name|language_name|profile_name|ecosystem)\s*\("
+    r"(?:\.|::)\s*(?:display_name|language_name|profile_name|ecosystem|language|profile)\s*\("
+    r"|\b(?:Language|Profile)::"
 )
+EXTENSION_CALL = re.compile(r"\.extension\s*\(")
 SOURCE = {".rs", ".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"}
+# Only ignore a complete leading comment. Keep the diff markers and line numbers.
+COMMENT = re.compile(r"(?m)^([+-])[ \t]*/\*(?:(?!/\*|\*/)(?:[^\n]|\n\1))*\*/")
+JSON_LENGTH = re.compile(r"\bpython_spaced_json_len(?=\s*\()")
 LANGUAGE = re.compile(
-    r"(?i)(?:\b|(?<=_))(?:python|typescript|kotlin|dart|java|rust)(?:\b|_|(?=(?-i:[A-Z])))"
-    r"""|(?:\.|['"])(?:rs|py[iw]?|tsx?|[cm]ts|java|kts?|dart)\b"""
-    r"|__(?:init|all)__|\b(?:rustc|pyrefly|tsconfig|pubspec)\b"
+    r"(?i)(?:\b|(?<=_))(?:python|typescript|javascript|kotlin|dart|java|rust)(?:\b|_|(?=(?-i:[A-Z])))"
+    r"""|(?:\.|['"])(?:rs|py[iw]?|tsx?|[cm]ts|jsx?|[cm]js|java|kts?|dart)\b"""
+    r"|__(?:init|all|main)__|\b(?:rustc|pyrefly|tsconfig|pubspec|cargo|pyproject|gradle|maven)\b"
+    r"|\b(?:Cargo\.toml|package\.json|pom\.xml)\b"
     r"""|(?:starts_with|startswith|startsWith|strip_prefix)\(\s*['"]_"""
 )
 DECISION = re.compile(
     r"\b(?:if|elif|match|matches|case|ends_with|endswith|endsWith|starts_with|startswith|"
-    r"startsWith|strip_prefix|strip_suffix|extension|switch)\b|=>|===?|!==?"
+    r"startsWith|strip_prefix|strip_suffix|extension|switch)\b|\.(?:suffix|contains|has)\b|=>|===?|!==?"
 )
+
+
+def _is_report_forwarding(area: str, source: PurePosixPath, code: str) -> bool:
+    """Only a lone Rust arm arrow may accompany an opaque identity read in Report."""
+    if area != "src/engine/report" or source.suffix != ".rs":
+        return False
+    lhs, arrow, rhs = code.partition("=>")
+    return bool(arrow) and not (
+        IDENTITY_READ.search(lhs) or DECISION.search(lhs) or DECISION.search(rhs)
+    )
 
 
 def diff_evidence(
@@ -39,7 +63,8 @@ def diff_evidence(
     path = ""
     in_hunk = False
     additions = 0
-    for line in patch.split("\n"):
+    visible = COMMENT.sub(lambda m: m[1] + ("\n" + m[1]) * m[0].count("\n"), patch)
+    for line, stripped in zip(patch.split("\n"), visible.split("\n"), strict=True):
         if line.startswith("diff --git "):
             in_hunk = False
         elif not in_hunk and line.startswith(("--- ", "+++ ")) and line[4:] != "/dev/null":
@@ -75,12 +100,25 @@ def diff_evidence(
                 continue
             if path.startswith("src/studio/") and path.endswith("-validate.ts"):
                 continue  # Generated schema validators repeat the schema and the validator runtime.
-            if code.startswith(("# ", "/*", "*", "#[derive")):
+            if source.suffix == ".rs":
+                code = stripped[1:].strip()
+            elif code.startswith(("/*", "*")):
+                continue
+            if code.startswith(("# ", "#[derive", "//")):
                 continue
             depth = 3 if path.startswith("src/engine/") else 2
             area = "/".join(source.parts[:depth])
-            if (area in BLOCKED and IDENTITY_READ.search(code)) or (
-                LANGUAGE.search(code) and DECISION.search(code)
+            identity_hit = bool(IDENTITY_READ.search(code))
+            # The helper measures serialized bytes. Check the rest of the line as usual.
+            markers = JSON_LENGTH.sub("", code) if area == "src/engine/report" else code
+            lang_decision = DECISION.search(code) and (
+                LANGUAGE.search(markers)
+                or (identity_hit and not _is_report_forwarding(area, source, code))
+            )
+            if (
+                (area in NO_IDENTITY_READ and identity_hit)
+                or (area in BLOCKED and EXTENSION_CALL.search(code))
+                or lang_decision
             ):
                 if is_addition:
                     added.append((area, f"{path}:{number}", code))
@@ -155,7 +193,9 @@ def check_code(
     for _, location, code in decisions:
         print(f"{location}: {code}")
     if any(area in BLOCKED for area, _, _ in decisions):
-        raise ValueError("Move new language decisions out of Eval and Model. See the lines above.")
+        raise ValueError(
+            "Move new language decisions out of Eval, Model and Report. See the lines above."
+        )
     return collector_changes, decisions
 
 
