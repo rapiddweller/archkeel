@@ -135,3 +135,58 @@ fn a_protocol_before_8_is_not_a_compressed_reply() {
     value["protocol_version"] = json!("3.0.0");
     assert!(serde_json::from_value::<Reply>(value).is_err());
 }
+
+#[test]
+fn exact_evidence_preserves_long_line_and_newlines() {
+    let long = format!("{}target();", " ".repeat(450));
+    let exact = super::Evidence::at("a.rs", 2, 2, 450, &long);
+    assert_eq!(exact.excerpt, long);
+    let multi = "fn f(\n    a: i32,\n) {}";
+    assert_eq!(super::Evidence::at("a.rs", 1, 3, 0, multi).excerpt, multi);
+}
+
+#[test]
+fn diagnostic_keeps_short_indented_and_empty_lines() {
+    assert_eq!(
+        super::Evidence::diagnostic("a.ts", 1, 1, 0, "", 0).excerpt,
+        ""
+    );
+    let indented = "    const x = 1;";
+    let row = super::Evidence::diagnostic("a.ts", 1, 1, 4, indented, 4);
+    assert_eq!(row.excerpt, indented);
+    assert_eq!(row.id, super::Evidence::at("a.ts", 1, 1, 4, indented).id);
+}
+
+#[test]
+fn diagnostic_centers_long_line_and_bounds_repeated_sites() {
+    let line = format!("{}TARGET_CALL{}", "a".repeat(160_000), "b".repeat(60_000));
+    let window = super::Evidence::diagnostic("gen.ts", 3, 3, 160_000, &line, 160_000);
+    assert!(window.excerpt.contains("TARGET_CALL"));
+    assert!(window.excerpt.chars().count() <= 400);
+    let exact_id = super::Evidence::at("gen.ts", 3, 3, 160_000, &line).id;
+    assert_eq!(window.id, exact_id);
+
+    let mut total_bytes = 0usize;
+    let mut ids = std::collections::HashSet::new();
+    for i in 0..2_500usize {
+        let col = i * 80;
+        let row =
+            super::Evidence::diagnostic("gen.ts", 3, 3, i64::try_from(col).unwrap(), &line, col);
+        total_bytes += row.excerpt.len();
+        ids.insert(row.id);
+    }
+    assert!(total_bytes <= 2_500 * 400);
+    assert_eq!(ids.len(), 2_500);
+}
+
+#[test]
+fn diagnostic_handles_multibyte_and_eol() {
+    let line = format!("{}éTARGET{}", "x".repeat(500), "β".repeat(500));
+    let target_byte = line.find("TARGET").unwrap();
+    let inside = super::Evidence::diagnostic("a.ts", 1, 1, 0, &line, target_byte - 1);
+    assert!(inside.excerpt.contains("TARGET"));
+    assert!(inside.excerpt.chars().count() <= 400);
+    let tail = super::Evidence::diagnostic("a.ts", 1, 1, 0, &line, line.len() + 50);
+    assert!(tail.excerpt.ends_with('β'));
+    assert!(tail.excerpt.chars().count() <= 400);
+}

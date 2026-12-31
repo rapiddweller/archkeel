@@ -12,7 +12,8 @@ fn compare(declared: &T, found: &TypeShape) -> C {
     super::compare(declared, found, &Names::default())
 }
 
-// The builders write the shapes that the TypeScript collector publishes for the written forms.
+// The builders write neutral primitive shapes mirroring TypeScript's collector output
+// (plus `integer` where tests check declared/measured mismatch cases).
 
 pub(super) fn prim(name: &str) -> TypeShape {
     TypeShape::Primitive {
@@ -123,7 +124,7 @@ fn name(text: &str) -> T {
 fn builtins_and_named_types_map() {
     for (declared, found) in [
         ("bool", prim("boolean")),
-        ("integer", prim("number")),
+        ("integer", prim("integer")),
         ("number", prim("number")),
         ("text", prim("string")),
         ("bytes", prim("bytes")),
@@ -294,7 +295,7 @@ fn collections_maps_and_tuples_map() {
     // A tuple has one type for each position: it is no list.
     assert_eq!(compare(&list, &tuple(vec![prim("string")])), C::Differ);
 
-    let map = T::Map(Box::new(name("text")), Box::new(name("integer")));
+    let map = T::Map(Box::new(name("text")), Box::new(name("number")));
     assert_eq!(
         compare(&map, &record(prim("string"), prim("number"))),
         C::Same
@@ -304,7 +305,7 @@ fn collections_maps_and_tuples_map() {
         C::Differ
     );
 
-    let pair = T::Tuple(vec![name("text"), name("integer")]);
+    let pair = T::Tuple(vec![name("text"), name("number")]);
     assert_eq!(
         compare(&pair, &tuple(vec![prim("string"), prim("number")])),
         C::Same
@@ -351,6 +352,46 @@ fn conflicting_builtins_differ() {
         compare(
             &T::Tuple(vec![name("text"), name("integer")]),
             &tuple(vec![dynamic("unknown"), prim("string")])
+        ),
+        C::Differ
+    );
+}
+
+#[test]
+fn numeric_does_not_satisfy_integer_across_shapes() {
+    // A floating-point or general `numeric` value (e.g. TypeScript `number` holding 12.75)
+    // must not satisfy an `integer` contract, whether direct, in a set, or nested.
+    assert_eq!(compare(&name("integer"), &prim("number")), C::Differ);
+    assert_eq!(compare(&name("number"), &prim("number")), C::Same);
+    assert_eq!(compare(&name("integer"), &prim("integer")), C::Same);
+
+    let set_num = sequence(Family::Sequence, "set", vec![prim("number")]);
+    assert_eq!(
+        compare(&T::Set(Box::new(name("integer"))), &set_num),
+        C::Differ
+    );
+    assert_eq!(
+        compare(&T::Set(Box::new(name("number"))), &set_num),
+        C::Same
+    );
+    assert_eq!(
+        compare(
+            &T::Map(Box::new(name("text")), Box::new(name("integer"))),
+            &record(prim("string"), prim("number"))
+        ),
+        C::Differ
+    );
+    assert_eq!(
+        compare(
+            &T::Tuple(vec![name("text"), name("integer")]),
+            &tuple(vec![prim("string"), prim("number")])
+        ),
+        C::Differ
+    );
+    assert_eq!(
+        compare(
+            &T::Optional(Box::new(name("integer"))),
+            &union(vec![prim("number"), nothing()])
         ),
         C::Differ
     );

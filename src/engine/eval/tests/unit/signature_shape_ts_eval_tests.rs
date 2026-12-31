@@ -454,3 +454,33 @@ fn ts_interfaces_enums_constants_and_class_methods_pass_fail_and_unknown() {
     });
     assert_eq!(verdict(&unknown, "SIG").0, "UNKNOWN");
 }
+
+#[test]
+fn ts_parameter_and_return_reject_numeric_for_integer() {
+    let make = |param_contract: &str, ret_contract: &str| {
+        let mut provider = node("provider");
+        provider["provides"] = json!([{
+            "id": "api",
+            "operations": [{
+                "name": "scale",
+                "binding": "shop.src.api_x2e_ts:scale",
+                "signature": {
+                    "parameters": [{"name": "n", "type": param_contract}],
+                    "returns": ret_contract
+                }
+            }]
+        }]);
+        ts_eval(provider, |s| {
+            s.push(fn_rec(
+                "F1",
+                "scale",
+                false,
+                &[("n", Some("number"))],
+                Some("number"),
+            ));
+        })
+    };
+    assert_eq!(verdict(&make("integer", "number"), "SIG").0, "FAIL");
+    assert_eq!(verdict(&make("number", "integer"), "SIG").0, "FAIL");
+    assert_eq!(verdict(&make("number", "number"), "SIG").0, "PASS");
+}
