@@ -206,7 +206,7 @@ fn write_code_artifact(
             Ok(())
         },
     )
-    .map_err(|e| (2, e.to_string()))?;
+    .map_err(|e| (2, format_code_store_error(e)))?;
 
     Ok(CodeStorePublishReceipt {
         status: "built",
@@ -217,6 +217,32 @@ fn write_code_artifact(
         reclaimed_bytes: receipt.reclaimed_bytes,
         user_version: receipt.user_version,
     })
+}
+
+pub(crate) fn format_code_store_error(err: StoreError) -> String {
+    match err {
+        StoreError::SizeLimitExceeded(_, limit_bytes, true) => format!(
+            "The call index of this project is larger than the limit of {}. \
+             Definitions still work. Name fewer source folders in archkeel.toml to get callers.",
+            format_byte_limit(limit_bytes),
+        ),
+        StoreError::SizeLimitExceeded(_, limit_bytes, false) => format!(
+            "The call index of this project could not be written because it exceeds the limit of {} \
+             or the disk is full. Definitions still work. Name fewer source folders in archkeel.toml \
+             to get callers, or free disk space.",
+            format_byte_limit(limit_bytes),
+        ),
+        other => other.to_string(),
+    }
+}
+
+fn format_byte_limit(bytes: u64) -> String {
+    for (unit, label) in [(1024 << 20, "GiB"), (1 << 20, "MiB"), (1 << 10, "KiB")] {
+        if bytes >= unit && bytes.is_multiple_of(unit) {
+            return format!("{} {label}", bytes / unit);
+        }
+    }
+    format!("{bytes} bytes")
 }
 
 fn collect_code_scans(

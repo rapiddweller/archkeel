@@ -344,3 +344,81 @@ fn probe_never_serves_a_base_store_as_a_code_index() {
         ProbeOutcome::Incompatible { .. }
     ));
 }
+
+#[test]
+fn write_code_store_reports_size_limit_when_rows_exceed_max_generation_bytes() {
+    let tmp = TempRoot::new("code-limit").expect("create temp dir");
+    let repo_hash = "c".repeat(64);
+    let ev = "d".repeat(64);
+    let code = "e".repeat(64);
+    let limit = 512 * 1024;
+    let plan = StorePlan {
+        cache_root: tmp.path().to_path_buf(),
+        repo_hash: repo_hash.clone(),
+        final_path: tmp
+            .path()
+            .join(&repo_hash)
+            .join(format!("{ev}--code-{code}.sqlite3")),
+        max_cache_bytes: 16 << 20,
+        max_generation_bytes: limit,
+    };
+    let meta = SnapshotMeta {
+        artifact_kind: ArtifactKind::Discovery,
+        evidence_key: &ev,
+        decision_key: None,
+        code_key: Some(&code),
+        compiler_evidence_key: None,
+        eval_build: None,
+        root: "/repo",
+        contract_revision: None,
+        contract_digest: None,
+        built_at_head: None,
+        built_dirty: None,
+        system_id: None,
+        system_name: None,
+        limitations_recorded: true,
+        config_path: "archkeel.toml",
+        system_mode: false,
+    };
+
+    // Small payload below the same limit succeeds unchanged.
+    write_code_store(
+        &plan,
+        CodeStoreInput {
+            meta,
+            tables: &CodeTables::default(),
+        },
+        || Ok(()),
+    )
+    .expect("empty code store must fit within 512 KiB");
+
+    // Large payload exceeding max_generation_bytes fails with SizeLimitExceeded, not raw SQLITE_FULL.
+    let mut big = CodeTables::default();
+    let payload = "x".repeat(4000);
+    for seq in 0..200_i64 {
+        big.code_file_gap.push(CodeFileGapRow {
+            seq,
+            path: Some("pkg/a.java".to_owned()),
+            part: None,
+            kind: "unlinked".to_owned(),
+            reason: "unresolved".to_owned(),
+            line: Some(seq),
+            end_line: Some(seq),
+            col: None,
+            evidence_id: None,
+            body: Some(payload.clone()),
+        });
+    }
+    let err = write_code_store(&plan, CodeStoreInput { meta, tables: &big }, || Ok(()))
+        .expect_err("oversized code store must fail against max_generation_bytes");
+    assert!(
+        matches!(
+            err,
+            StoreError::SizeLimitExceeded("code", limit_bytes, _) if limit_bytes == limit
+        ),
+        "unexpected error: {err:?}"
+    );
+    let msg = err.to_string();
+    assert!(msg.contains("512 KiB"), "{msg}");
+    assert!(!msg.contains("database or disk is full"), "{msg}");
+}

@@ -241,7 +241,16 @@ fn failed_build_and_crash_cleanup_leave_zero_building_files() {
         },
     )
     .expect_err("page budget failure must abort publication");
-    assert!(matches!(err, StoreError::Sqlite(_)));
+    assert!(
+        matches!(
+            err,
+            StoreError::SizeLimitExceeded("base", STORE_PAGE_SIZE, true)
+        ),
+        "unexpected error: {err:?}"
+    );
+    let msg = err.to_string();
+    assert!(msg.contains("16 KiB"), "{msg}");
+    assert!(!msg.contains("database or disk is full"), "{msg}");
     assert!(!plan.final_path.exists());
 
     let leftover: Vec<_> = fs::read_dir(repo_dir)

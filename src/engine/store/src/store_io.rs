@@ -10,7 +10,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use rusqlite::{Connection, OpenFlags, OptionalExtension, ToSql, Transaction};
+use rusqlite::{Connection, ErrorCode, OpenFlags, OptionalExtension, ToSql, Transaction};
 
 use crate::base_types::BaseTables;
 use crate::base_write::write_base_rows;
@@ -22,8 +22,8 @@ use crate::locks::{
     READER_TIMEOUT_MS,
 };
 use crate::schema::{
-    table_ddl, LayerKind, TableSpec, BASE_INDEXES, BASE_TABLES, BUILDER_LOCK, BUILDING_PREFIX,
-    CODE_INDEXES, CODE_TABLES, CURRENT_STORE_FORMAT, PUBLISHER_LOCK, STORE_PAGE_SIZE,
+    table_ddl, LayerKind, BASE_INDEXES, BASE_TABLES, BUILDER_LOCK, BUILDING_PREFIX, CODE_INDEXES,
+    CODE_TABLES, CURRENT_STORE_FORMAT, PUBLISHER_LOCK, STORE_PAGE_SIZE,
 };
 use crate::types::{
     BaseStoreInput, ChangedInputs, CodeStoreInput, ProbeOutcome, SnapshotMeta, StoreIdentityCheck,
@@ -367,21 +367,35 @@ fn build_temp_db(
     ))?;
     let tx = conn.transaction()?;
     let layer = payload.layer();
-    match payload {
-        StorePayload::Base(tables) => {
-            apply_tables(&tx, BASE_TABLES)?;
-            write_base_rows(&tx, tables)?;
-            apply_indexes(&tx, BASE_INDEXES)?;
+    let res = (|| -> Result<(), StoreError> {
+        let indexes = match payload {
+            StorePayload::Base(t) => {
+                for spec in BASE_TABLES {
+                    tx.execute_batch(&table_ddl(*spec))?;
+                }
+                write_base_rows(&tx, t)?;
+                BASE_INDEXES
+            }
+            StorePayload::Code(t) => {
+                for spec in CODE_TABLES {
+                    tx.execute_batch(&table_ddl(*spec))?;
+                }
+                write_code_rows(&tx, t)?;
+                CODE_INDEXES
+            }
+        };
+        for index in indexes {
+            tx.execute_batch(index)?;
         }
-        StorePayload::Code(tables) => {
-            apply_tables(&tx, CODE_TABLES)?;
-            write_code_rows(&tx, tables)?;
-            apply_indexes(&tx, CODE_INDEXES)?;
-        }
+        insert_snapshot_meta(&tx, layer, meta)?;
+        tx.pragma_update(None, "user_version", CURRENT_STORE_FORMAT)?;
+        Ok(())
+    })();
+    if let Err(err) = res {
+        return Err(map_build_err(&tx, layer, budget, err));
     }
-    insert_snapshot_meta(&tx, layer, meta)?;
-    tx.pragma_update(None, "user_version", CURRENT_STORE_FORMAT)?;
-    tx.commit()?;
+    tx.commit()
+        .map_err(|e| map_build_err(&conn, layer, budget, e.into()))?;
     drop(conn);
     OpenOptions::new()
         .read(true)
@@ -391,18 +405,17 @@ fn build_temp_db(
     Ok(())
 }
 
-fn apply_tables(tx: &Transaction<'_>, tables: &[TableSpec]) -> Result<(), StoreError> {
-    for spec in tables {
-        tx.execute_batch(&table_ddl(*spec))?;
+fn map_build_err(conn: &Connection, layer: LayerKind, budget: u64, err: StoreError) -> StoreError {
+    if matches!(&err, StoreError::Sqlite(rusqlite::Error::SqliteFailure(f, _)) if f.code == ErrorCode::DiskFull)
+    {
+        // SQLite returns SQLITE_FULL for both max_page_count and ENOSPC, and auto-rolls back INSERTs.
+        let pages = conn
+            .pragma_query_value(None, "page_count", |r| r.get::<_, i64>(0))
+            .unwrap_or(0);
+        let confirmed = u64::try_from(pages).is_ok_and(|p| p >= budget / STORE_PAGE_SIZE);
+        return StoreError::SizeLimitExceeded(layer.as_str(), budget, confirmed);
     }
-    Ok(())
-}
-
-fn apply_indexes(tx: &Transaction<'_>, indexes: &[&str]) -> Result<(), StoreError> {
-    for index in indexes {
-        tx.execute_batch(index)?;
-    }
-    Ok(())
+    err
 }
 
 fn insert_snapshot_meta(
