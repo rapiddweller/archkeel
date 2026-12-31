@@ -11,7 +11,7 @@ use archkeel_facts::ids::{EvidenceId, FactId, ModuleName};
 use archkeel_facts::sections::Section;
 use archkeel_facts::vocab::ResolutionDimension;
 use archkeel_facts::{GapFact, Record, SymbolFact};
-use archkeel_model::{Graph, Model, Need, Needs, Producer, Settings, TrojanHorses};
+use archkeel_model::{Cause, Doubt, Graph, Model, Need, Needs, Producer, Settings, TrojanHorses};
 use serde_json::{json, Value};
 
 const CONTRACT_PATH: &str = ".archkeel.json";
@@ -149,29 +149,33 @@ fn coverage_hold_matches_only_missing_coverage_and_scoped_gaps() {
 }
 
 #[test]
-fn coverage_hold_filters_scoped_doubts() {
-    let scoped = |doubts: Vec<Doubt>| {
-        Reason::NotComplete(Cause::ScopedGaps(
-            archkeel_model::Scoped::of(vec!["GAP-1".to_owned()], doubts).expect("scoped"),
-        ))
-    };
-    assert!(coverage_hold(&[scoped(vec![Doubt::Edges(
-        "pyapp.b".to_owned()
-    )])]));
-    assert!(coverage_hold(&[scoped(vec![Doubt::Code(
-        "pyapp.b".to_owned()
-    )])]));
-    assert!(coverage_hold(&[scoped(vec![Doubt::EveryModule])]));
-    assert!(coverage_hold(&[scoped(vec![Doubt::GlobalRead])]));
-    assert!(!coverage_hold(&[scoped(vec![Doubt::Symbols(
-        "pyapp.b".to_owned()
-    )])]));
-    assert!(!coverage_hold(&[scoped(vec![Doubt::Layout(
-        "pyapp.b".to_owned()
-    )])]));
-    assert!(!coverage_hold(&[scoped(vec![Doubt::RuntimeLoad])]));
-    assert!(!coverage_hold(&[scoped(vec![Doubt::RuntimeEffect])]));
-    assert!(!coverage_hold(&[scoped(vec![Doubt::WindowInventory])]));
+fn edges_and_modules_gaps_suppress_unused_public_failure() {
+    for effect in [
+        GapEffect::Edges {
+            sources: vec![ModuleName::new("pyapp.b")],
+        },
+        GapEffect::Modules {
+            modules: vec![ModuleName::new("pyapp.b")],
+        },
+    ] {
+        let (verdict, holds, windows, violations) = eval_unused_with_gap(false, effect);
+        assert_eq!(verdict, Conformity::Unknown, "{holds:?}");
+        assert_eq!(violations, 0);
+        assert!(windows.is_empty());
+    }
+}
+
+#[test]
+fn global_read_gap_keeps_unused_public_failure_with_hold() {
+    let (verdict, holds, windows, violations) = eval_unused_with_gap(false, GapEffect::GlobalRead);
+    assert_eq!(verdict, Conformity::Fail, "{holds:?}");
+    assert_eq!(violations, 1);
+    assert!(windows.is_empty());
+    assert!(holds.iter().any(|reason| matches!(
+        reason,
+        Reason::NotComplete(Cause::ScopedGaps(scoped))
+            if scoped.ids() == ["GAP-3222"]
+    )));
 }
 
 #[test]

@@ -391,7 +391,7 @@ fn outcome(
         written: written_holds,
     };
     let holds = scope_order::read_rule(model, rule, public.unused.is_empty(), scope, pre);
-    unused_public::suppress_on_coverage(rule, &mut found, &holds);
+    unused_public::suppress_on_coverage(model, rule, &mut found, &holds);
     let evidence = decide::RuleEvidence {
         exceptions,
         holds,
