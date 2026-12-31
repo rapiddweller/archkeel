@@ -98,10 +98,10 @@ a trailing `/`), you can inspect calls directly:
 
 ```sh
 curl -G "$URL/api/v1/search" --data-urlencode "text=FUNCTION"
-curl -G "$URL/api/v1/relations" --data-urlencode "element=ID" -d direction=out -d kind=call
+curl -G "$URL/api/v1/relations" --data-urlencode "element=ID" -d direction=out -d kind=call --data-urlencode "snapshot=SNAPSHOT"
 ```
 
-Follow `next_cursor` with `--data-urlencode "cursor=CURSOR"` until it is null. These routes do
+Follow `next_cursor` with `--data-urlencode "cursor=CURSOR"` and `--data-urlencode "snapshot=SNAPSHOT"` until it is null. These routes do
 not find a complete path, and a candidate is not a resolved call. Missing or unresolved calls do
 not prove no runtime call.
 
