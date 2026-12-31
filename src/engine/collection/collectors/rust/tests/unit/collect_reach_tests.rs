@@ -586,3 +586,188 @@ fn an_unsupported_signature_form_links_nothing_and_passes_the_claim_check() {
         .unwrap_err()
         .contains("invalid Rust signature claim"));
 }
+
+#[cfg(unix)]
+fn collect_linked_fixture(
+    files: &[(&str, &str)],
+    symlinks: &[(&str, &str)],
+    scan_root: &str,
+    cargo_root: &str,
+    announce: impl FnOnce() -> crate::type_reach::Announced,
+) -> crate::reply::Collected {
+    let tree = Tree::new(files);
+    for (link, target) in symlinks {
+        let link_path = tree.root.join(link);
+        if let Some(parent) = link_path.parent() {
+            std::fs::create_dir_all(parent).unwrap();
+        }
+        std::os::unix::fs::symlink(target, link_path).unwrap();
+    }
+    let request = RustRequest {
+        protocol_version: Version::V17,
+        source: SourceInput {
+            root: tree.path(),
+            git_head: "a".repeat(40),
+            dirty: Dirty::Known(false),
+        },
+        scope: Scope {
+            roots: vec![scan_root.to_owned()],
+            namespace: "ns".to_owned(),
+            exclude_test_sources: Some(false),
+        },
+        resolver: RustSettings {
+            cargo_metadata: crate::test_cargo::state_for(&tree.path(), &[cargo_root.to_owned()]),
+            ..RustSettings::default()
+        },
+    };
+    let provenance = Provenance::native(Profile::Rust, ("1", "d"), ("1.88.0", "1.88"));
+    super::collect_with(&request, provenance, None, |_, _| announce())
+}
+
+#[cfg(unix)]
+fn linked_gap_titles(collected: &crate::reply::Collected) -> Vec<String> {
+    collected
+        .gaps
+        .iter()
+        .filter(|gap| {
+            gap.title
+                .contains("The compiler reports this linked file under another path")
+        })
+        .map(|gap| gap.title.clone())
+        .collect()
+}
+
+#[cfg(unix)]
+#[test]
+fn linked_module_files_hold_compiler_coverage_while_plain_files_stay_complete() {
+    let base_files = [
+        ("crates/Cargo.toml", WORKSPACE),
+        ("crates/base/Cargo.toml", BASE),
+        ("crates/base/src/lib.rs", "pub fn f() {}"),
+        ("crates/app/Cargo.toml", APP),
+        ("crates/app/src/lib.rs", "pub mod gen;"),
+    ];
+    let announce_lib = || reach("app", APP_FILE, BINDING);
+
+    // Control: a plain module file stays complete with no linked-file gap.
+    let mut plain_files = base_files.to_vec();
+    plain_files.push(("crates/app/src/gen.rs", "pub fn g() { base::f(); }"));
+    let plain = collect_linked_fixture(&plain_files, &[], "crates", "crates", announce_lib);
+    assert!(plain.written_sites.as_ref().unwrap().complete);
+    assert!(linked_gap_titles(&plain).is_empty());
+
+    // Symlinked file outside scan root (ignored or untracked-under-root target): held with gap.
+    let mut file_link = base_files.to_vec();
+    file_link.push(("gen/gen.rs", "pub fn g() { base::f(); }"));
+    let linked_file = collect_linked_fixture(
+        &file_link,
+        &[("crates/app/src/gen.rs", "../../../gen/gen.rs")],
+        "crates",
+        "crates",
+        announce_lib,
+    );
+    assert!(!linked_file.written_sites.as_ref().unwrap().complete);
+    assert_eq!(
+        linked_gap_titles(&linked_file),
+        vec!["The compiler reports this linked file under another path: crates/app/src/gen.rs"]
+    );
+
+    // Symlinked directory outside scan root: held with gap naming the module file inside it.
+    let mut dir_link = base_files.to_vec();
+    dir_link.push(("gen_dir/mod.rs", "pub fn g() { base::f(); }"));
+    let linked_dir = collect_linked_fixture(
+        &dir_link,
+        &[("crates/app/src/gen", "../../../gen_dir")],
+        "crates",
+        "crates",
+        announce_lib,
+    );
+    assert!(!linked_dir.written_sites.as_ref().unwrap().complete);
+    assert_eq!(
+        linked_gap_titles(&linked_dir),
+        vec!["The compiler reports this linked file under another path: crates/app/src/gen/mod.rs"]
+    );
+
+    // Without compiler facts, no compiler-path mismatch gap is emitted.
+    let without_facts = collect_linked_fixture(
+        &file_link,
+        &[("crates/app/src/gen.rs", "../../../gen/gen.rs")],
+        "crates",
+        "crates",
+        || None,
+    );
+    assert!(linked_gap_titles(&without_facts).is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn symlinked_member_directory_and_scan_root_report_real_vs_listed_paths() {
+    let files = [
+        ("crates/Cargo.toml", WORKSPACE),
+        ("crates/base/Cargo.toml", BASE),
+        ("crates/base/src/lib.rs", "pub fn f() {}"),
+        ("crates/app/Cargo.toml", APP),
+        ("crates/app/src/lib.rs", "pub fn g() {}"),
+    ];
+    let announce_lib = || reach("app", APP_FILE, BINDING);
+
+    // Member link sorting after its target: walk deduplicates to `crates/app/src/lib.rs`, no gap.
+    let member_link = collect_linked_fixture(
+        &files,
+        &[("crates/zapp", "app")],
+        "crates",
+        "crates",
+        announce_lib,
+    );
+    assert!(member_link.written_sites.as_ref().unwrap().complete);
+    assert!(linked_gap_titles(&member_link).is_empty());
+
+    // Symlinked subdirectory scan root: Cargo reports the real member path, so the listed files
+    // sit outside any module tree and hold compiler coverage as incomplete.
+    let root_link = collect_linked_fixture(
+        &files,
+        &[("crates_link", "crates")],
+        "crates_link",
+        "crates",
+        announce_lib,
+    );
+    assert!(!root_link.written_sites.as_ref().unwrap().complete);
+    assert!(root_link
+        .gaps
+        .iter()
+        .any(|gap| gap.title == "Source file is in no module tree: crates_link/app/src/lib.rs"));
+
+    // Member link sorting before its target: Cargo canonicalizes the path, so if the link path is
+    // walked as the module file, the mismatch holds coverage with a gap.
+    let early_member_files = [
+        (
+            "crates/Cargo.toml",
+            "[workspace]\nmembers = [\"base\", \"aapp\"]\nexclude = [\"app\"]\n\
+             [workspace.dependencies]\nbase = { path = \"base\", package = \"base-crate\" }\n",
+        ),
+        ("crates/base/Cargo.toml", BASE),
+        ("crates/base/src/lib.rs", "pub fn f() {}"),
+        ("crates/app/Cargo.toml", APP),
+        ("crates/app/src/lib.rs", "pub fn g() {}"),
+    ];
+    let early_member = collect_linked_fixture(
+        &early_member_files,
+        &[("crates/aapp", "app")],
+        "crates",
+        "crates",
+        announce_lib,
+    );
+    assert!(!early_member.written_sites.as_ref().unwrap().complete);
+    assert!(
+        early_member.gaps.iter().any(|gap| {
+            gap.title.contains("crates/aapp/src/lib.rs")
+                || gap.title.contains("crates/app/src/lib.rs")
+        }),
+        "gaps: {:?}",
+        early_member
+            .gaps
+            .iter()
+            .map(|g| &g.title)
+            .collect::<Vec<_>>()
+    );
+}

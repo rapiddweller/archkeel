@@ -119,6 +119,7 @@ pub(crate) fn collect_with(
         builder_ref.calls(&workspace, &walked.modules);
     }
     let (mut written_sites, mut platform) = builder_ref.written_sites(
+        &mut source,
         &modules_index,
         &walked.modules,
         &orphans,
