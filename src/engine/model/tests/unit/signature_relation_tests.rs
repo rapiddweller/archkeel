@@ -614,6 +614,7 @@ fn relation_label(relation: &SignatureRelation<'_>) -> String {
         SignatureRelation::UnprovenBinding {
             cause: Unproven::NotSole,
             evidence,
+            observed: Some(_),
             ..
         } => format!("unproven:{}", evidence.join(",")),
         other => format!("other:{other:?}"),

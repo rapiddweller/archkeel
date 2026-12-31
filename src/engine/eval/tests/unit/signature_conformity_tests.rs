@@ -166,3 +166,264 @@ fn missing_signatures_keep_the_source_label() {
         assert!(!text.contains("Python"), "{text}");
     }
 }
+
+fn add_escaped_write(reply: &mut archkeel_facts::envelope::Reply) {
+    use archkeel_facts::data::{GapData, ImportData};
+    use archkeel_facts::envelope::{Evidence, Target};
+    use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
+    use archkeel_facts::vocab::{Area, EvidenceClass, RouteWithheld};
+    use archkeel_facts::{GapFact, ImportFact, Record, Section};
+
+    let evd_write = EvidenceId::new("EVD-write-render");
+    reply.facts.evidence.push(Evidence {
+        id: evd_write.clone(),
+        file: "src/startup/boot.py".to_owned(),
+        line: 2,
+        end_line: 2,
+        column: 0,
+        excerpt: "models.render = bytes".to_owned(),
+    });
+    let imp_id = FactId::new("IMP-write-render");
+    let mut imp = ImportData::module_level("app.startup", "app.billing", PackageName::new("app"));
+    imp.symbol = Some("render".to_owned());
+    imp.symbols_known = true;
+    let imp_rec = Record::fact(
+        imp_id.clone(),
+        Area::Dependencies,
+        "Import app.billing.render".to_owned(),
+        vec!["app.startup".to_owned(), "app.billing".to_owned()],
+        vec![evd_write.clone()],
+        ImportFact::Import(imp),
+    );
+    if let Some(Section::Imports(rows)) = reply
+        .facts
+        .sections
+        .iter_mut()
+        .find(|s| matches!(s, Section::Imports(_)))
+    {
+        rows.push(imp_rec);
+    } else {
+        reply.facts.sections.push(Section::Imports(vec![imp_rec]));
+    }
+    reply.facts.imports.push(Target::Local {
+        import_id: imp_id,
+        module: ModuleName::new("app.billing"),
+        file: "src/billing/mod.py".to_owned(),
+        runtime_file: None,
+        declaration_file: None,
+    });
+    let reason = format!(
+        "{}: module namespace can change",
+        RouteWithheld::EscapedWrite.as_str()
+    );
+    let gap = Record {
+        id: FactId::new("UNKNOWN-write-render"),
+        evidence_class: EvidenceClass::Unknown,
+        area: Area::Source,
+        title: reason.clone(),
+        subjects: vec!["app.startup".to_owned()],
+        evidence_ids: vec![evd_write],
+        fact_ids: Vec::new(),
+        data: GapFact::SourceResolutionGap(GapData::at(&reason, "app.startup")),
+    };
+    reply.facts.coverage.full_scope = false;
+    reply.facts.coverage.gaps.push(gap.clone());
+    if let Some(Section::Unknowns(rows)) = reply
+        .facts
+        .sections
+        .iter_mut()
+        .find(|s| matches!(s, Section::Unknowns(_)))
+    {
+        rows.push(gap);
+    } else {
+        reply.facts.sections.push(Section::Unknowns(vec![gap]));
+    }
+}
+
+fn add_render_symbol(reply: &mut archkeel_facts::envelope::Reply, param_name: &str) {
+    use archkeel_facts::data::{CallableData, Declared};
+    use archkeel_facts::envelope::Evidence;
+    use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
+    use archkeel_facts::nested::{Parameter, VisibilityDetail};
+    use archkeel_facts::type_shape::TypeShape;
+    use archkeel_facts::vocab::Area;
+    use archkeel_facts::{Record, Section, SymbolFact};
+
+    let evd_def = EvidenceId::new("EVD-def-render");
+    reply.facts.evidence.push(Evidence {
+        id: evd_def.clone(),
+        file: "src/billing/mod.py".to_owned(),
+        line: 1,
+        end_line: 1,
+        column: 0,
+        excerpt: format!("def render({param_name}: str) -> str: ..."),
+    });
+    let text_shape = || TypeShape::Primitive {
+        text: "str".to_owned(),
+        name: "text".to_owned(),
+    };
+    let mut fn_data = CallableData::declared(
+        Declared {
+            module: ModuleName::new("app.billing"),
+            package: PackageName::new("app"),
+            name: "render".to_owned(),
+            qualified_name: "app.billing.render".to_owned(),
+            parent: None,
+            lexical_parent_id: None,
+            unique: true,
+            visibility: VisibilityDetail {
+                basis: "language".to_owned(),
+                kind: "public".to_owned(),
+                spelling: "public".to_owned(),
+            },
+        },
+        None,
+    );
+    fn_data.signature_complete = Some(true);
+    fn_data.parameters = vec![Parameter {
+        name: param_name.to_owned(),
+        kind: "positional".to_owned(),
+        annotation: Some("str".to_owned()),
+        annotation_evidence_id: None,
+        position_evidence_id: None,
+        default: None,
+        default_known: true,
+        omittable: Some(false),
+        shape: Some(text_shape()),
+    }];
+    fn_data.returns = Some("str".to_owned());
+    fn_data.returns_shape = Some(text_shape());
+    let sym_rec = Record::fact(
+        FactId::new("SYM-render"),
+        Area::Source,
+        "app.billing.render".to_owned(),
+        vec!["app.billing.render".to_owned()],
+        vec![evd_def],
+        SymbolFact::Function(fn_data),
+    );
+    if let Some(Section::Symbols(rows)) = reply
+        .facts
+        .sections
+        .iter_mut()
+        .find(|s| matches!(s, Section::Symbols(_)))
+    {
+        rows.push(sym_rec);
+    } else {
+        reply.facts.sections.push(Section::Symbols(vec![sym_rec]));
+    }
+}
+
+fn eval_write_case(
+    param_name: &str,
+    with_write: bool,
+) -> (crate::Conformity, Vec<Vec<String>>, Vec<String>) {
+    use archkeel_contract::testing::{node, tree};
+    use archkeel_facts::envelope::Profile;
+    use archkeel_model::{Producer, Settings};
+    use serde_json::json;
+
+    use crate::evidence_scope_tests::{base_reply, CONTRACT_PATH};
+    use crate::rule_kind_tests::rule;
+
+    let mut root = node("sys");
+    root["rules"] = json!([rule("SIG", "signature_conformity", json!({}))]);
+    let mut provider = node("provider");
+    provider["provides"] = json!([{
+        "id": "api",
+        "operations": [{
+            "name": "render",
+            "binding": "app.billing:render",
+            "signature": {"parameters": [{"name": "wanted", "type": "text"}], "returns": "text"}
+        }]
+    }]);
+    let root_bytes = root.to_string().into_bytes();
+    let built = tree(&[
+        ("", root),
+        ("src/billing", provider),
+        ("src/startup", node("caller")),
+    ])
+    .expect("tree");
+    let mut reply = base_reply(
+        Profile::Python,
+        "src",
+        &[
+            ("FILE-bill", "src/billing/mod.py", "app.billing", "app"),
+            ("FILE-boot", "src/startup/boot.py", "app.startup", "app"),
+        ],
+    );
+    add_render_symbol(&mut reply, param_name);
+    if with_write {
+        add_escaped_write(&mut reply);
+    }
+    let ingested = archkeel_admission::ingest_typed(reply).expect("reply ingests");
+    let settings = Settings::new(
+        "app".to_owned(),
+        Some(Profile::Python.analysis_capabilities()),
+        Vec::new(),
+    )
+    .with_roots(vec!["src".to_owned()])
+    .with_producer(Producer::Trusted)
+    .with_contract_source(CONTRACT_PATH, &root_bytes);
+    let graph = archkeel_model::Graph::derive_for(
+        &ingested,
+        settings,
+        &archkeel_model::Needs::from_reasons([archkeel_model::Need::SignatureConformity]),
+        archkeel_model::TrojanHorses::default(),
+    )
+    .expect("graph");
+    let model = archkeel_model::Model::of_directories(built.comparison(), graph, None)
+        .map_err(|r| r.1)
+        .expect("model");
+    let rule = &model.contract().rules()[0];
+    let checked = super::check(rule, &model);
+    let violations = checked
+        .violations
+        .iter()
+        .map(|v| match v {
+            crate::violation::Violation::SignatureMismatch(m) => m.evidence.clone(),
+            _ => Vec::new(),
+        })
+        .collect();
+    let holds = checked.holds.iter().map(ToString::to_string).collect();
+    let status = crate::decide::decide(
+        Ok(&model),
+        rule,
+        checked,
+        None,
+        None,
+        &Default::default(),
+        Default::default(),
+    )
+    .result()
+    .conformity();
+    (status, violations, holds)
+}
+
+#[test]
+fn cross_module_write_preserves_signature_mismatch_and_holds_match() {
+    use crate::Conformity;
+
+    assert_eq!(
+        eval_write_case("wanted", false),
+        (Conformity::Pass, Vec::new(), Vec::new())
+    );
+
+    let (fail_status, fail_v, fail_h) = eval_write_case("actual", false);
+    assert_eq!(fail_status, Conformity::Fail);
+    assert_eq!(fail_v, vec![vec!["EVD-def-render".to_owned()]]);
+    assert!(fail_h.is_empty());
+
+    let (unk_status, unk_v, unk_h) = eval_write_case("wanted", true);
+    assert_eq!(unk_status, Conformity::Unknown);
+    assert!(unk_v.is_empty());
+    assert!(unk_h
+        .iter()
+        .any(|h| h.contains("not_sole") && h.contains("EVD-write-render")));
+
+    let (both_status, both_v, both_h) = eval_write_case("actual", true);
+    assert_eq!(both_status, Conformity::Fail);
+    assert_eq!(both_v, vec![vec!["EVD-def-render".to_owned()]]);
+    assert!(both_h
+        .iter()
+        .any(|h| h.contains("not_sole") && h.contains("EVD-write-render")));
+}
