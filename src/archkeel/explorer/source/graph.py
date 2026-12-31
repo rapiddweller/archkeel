@@ -375,9 +375,7 @@ class _Compiler:
                 raise ValueError("ORDER BY must use a RETURN column")
             term = read.columns[name]
             sort = (
-                self._expr(term)
-                if _is_json_prop(term)
-                else str(list(read.columns).index(name) + 1)
+                self._expr(term) if _is_json_prop(term) else str(list(read.columns).index(name) + 1)
             )
             order.append(sort + (" DESC" if desc else ""))
         for i, term in enumerate(read.columns.values(), 1):
