@@ -168,6 +168,21 @@
       ]
     },
     {
+      "id": "diagnostic-evidence",
+      "operations": [],
+      "uses": [
+        {
+          "type": "Evidence",
+          "projection": true,
+          "members": ["at", "diagnostic"]
+        },
+        {
+          "type": "Coverage",
+          "members": ["scope_states", "files_parsed", "files_read", "full_scope", "gaps", "measures", "selected_files", "source_call_limitations", "of", "is_full"]
+        }
+      ]
+    },
+    {
       "id": "import-evidence",
       "operations": [],
       "uses": [
@@ -3501,6 +3516,9 @@
       "methods": [
         {
           "name": "at"
+        },
+        {
+          "name": "diagnostic"
         }
       ]
     },

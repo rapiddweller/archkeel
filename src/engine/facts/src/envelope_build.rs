@@ -59,8 +59,34 @@ impl FileFact {
     }
 }
 
+const DIAGNOSTIC_EXCERPT_CHARS: usize = 400;
+
+/// Return a borrowed slice of at most `DIAGNOSTIC_EXCERPT_CHARS` chars centered on `anchor_byte`.
+/// Complexity is O(DIAGNOSTIC_EXCERPT_CHARS) with zero allocation; callers pass a single line.
+fn bound_excerpt(line: &str, anchor_byte: usize) -> &str {
+    if line.len() <= DIAGNOSTIC_EXCERPT_CHARS {
+        return line;
+    }
+    let mut anchor = anchor_byte.min(line.len());
+    while !line.is_char_boundary(anchor) {
+        anchor -= 1;
+    }
+    let mut start = anchor;
+    for (before, (idx, _)) in line[..anchor].char_indices().rev().enumerate() {
+        start = idx;
+        if before + 1 == DIAGNOSTIC_EXCERPT_CHARS / 2 {
+            break;
+        }
+    }
+    let mut end = start;
+    for (offset, ch) in line[start..].char_indices().take(DIAGNOSTIC_EXCERPT_CHARS) {
+        end = start + offset + ch.len_utf8();
+    }
+    &line[start..end]
+}
+
 impl Evidence {
-    /// The evidence of one source location, with the text of its first line.
+    /// The exact evidence of one source location, with unmodified text for proofs and validation.
     pub fn at(file: &str, line: i64, end_line: i64, column: i64, excerpt: &str) -> Self {
         Self {
             id: EvidenceId::new(evidence_id(file, line, end_line, column)),
@@ -70,6 +96,24 @@ impl Evidence {
             column,
             excerpt: excerpt.to_owned(),
         }
+    }
+
+    /// Bounded diagnostic source context centered on `anchor_byte`; preserves exact identity.
+    pub fn diagnostic(
+        file: &str,
+        line: i64,
+        end_line: i64,
+        column: i64,
+        excerpt: &str,
+        anchor_byte: usize,
+    ) -> Self {
+        Self::at(
+            file,
+            line,
+            end_line,
+            column,
+            bound_excerpt(excerpt, anchor_byte),
+        )
     }
 }
 

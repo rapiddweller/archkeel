@@ -54,8 +54,10 @@ human runs, shell scripting, and CI** (`archkeel validate --summary`, `archkeel 
 fail, report the concrete cause and exact recovery step from the diagnostic taxonomy:
 
 - `missing_registration`: Installing a skill (`archkeel skill install codex` or
-  `archkeel skill install claude`) writes `SKILL.md` only and does **not** register or connect
-  the MCP server. Register the command `archkeel mcp` first:
+  `archkeel skill install claude`) writes `SKILL.md` and creates missing
+  `.archkeel/templates/story.md` and `.archkeel/templates/example.story.json` files without
+  replacing existing ones. It does **not** register or connect the MCP server. Register the
+  command `archkeel mcp` first:
   `codex mcp add archkeel -- /abs/path/to/archkeel mcp --root /abs/path/to/repo`, then start a
   new client session.
 - `configured_server_not_loaded`: `archkeel` appears in client config (e.g. `codex mcp list`),
@@ -90,6 +92,18 @@ and the distinct test count per side. Check both sides, the test markers,
 the limits and unresolved calls. Follow `next_cursor` before a new analysis.
 A static path cannot prove that a test ran. These queries refresh Discovery
 independently of the architecture verdict. Use `rescan` for a new verdict.
+
+Over Studio HTTP (`archkeel studio . --no-open`, with `URL` set to the printed base URL without
+a trailing `/`), you can inspect calls directly:
+
+```sh
+curl -G "$URL/api/v1/search" --data-urlencode "text=FUNCTION"
+curl -G "$URL/api/v1/relations" --data-urlencode "element=ID" -d direction=out -d kind=call --data-urlencode "snapshot=SNAPSHOT"
+```
+
+Follow `next_cursor` with `--data-urlencode "cursor=CURSOR"` and `--data-urlencode "snapshot=SNAPSHOT"` until it is null. These routes do
+not find a complete path, and a candidate is not a resolved call. Missing or unresolved calls do
+not prove no runtime call.
 
 ## 10-step MCP authoring & verification workflow
 
@@ -146,13 +160,16 @@ Only a maintainer of ArchKeel itself builds the core with `make core` in a sourc
   selector also grants the members listed in the interface's `uses`. A provider interface with no
   operations must list at least one member. `through: []` selects no operation or interface.
 - `archkeel rules --json` lists rule forms and language support (same catalog as MCP `rule_catalog`).
-- `archkeel skill install claude` or `archkeel skill install codex` writes this skill file only.
+- `archkeel skill install claude` or `archkeel skill install codex` writes this skill file and
+  creates `.archkeel/templates/story.md` and `.archkeel/templates/example.story.json` without
+  replacing existing files (AD-1115).
 - `archkeel init` (or `archkeel init --out <FOLDER>`) drafts `archkeel.toml` and the marker-6
   contract skeleton. It reads the manifests of a Cargo workspace or Python project. For TypeScript,
   Dart, Java, Kotlin and one Rust crate it runs a Discovery scan and proposes the measured folders.
   In an open MCP session, `contract_draft` gives the draft. `init` never replaces existing files or runs verification. See `docs/onboarding.md`.
 
-Unknown commands (such as `check`) and removed 4.0.1 options (such as `--baseline`, `--write-baseline`,
+Unknown commands (such as `check`, `guide`, `story`, `view`, and `trace`; use Studio or MCP for
+stories per AD-1019) and removed 4.0.1 options (such as `--baseline`, `--write-baseline`,
 `--component`, and `--write-graph`) exit 2 with `invalid_input`. Never report PASS after a refusal.
 
 ## Which projects get a verdict

@@ -253,9 +253,10 @@ See the [CLI reference](reference.md) for current commands and baselines.
   file or when a Python package divides only below its first folder.
 - The measured draft holds the folders that the verdict reads. It names each other folder with source
   files and the reason: a project of its own, test code, or not read. The manifest draft of `init`
-  does not check them and says so. The draft finds test code by path. It lists a Rust file with the name
-  `tests.rs` or `*_test.rs` as left out, although the verdict reads it as production code when the crate
-  builds it so.
+  does not check them and says so. Since #3277, the measured draft reads the file scope (`is_test`)
+  that the collector publishes, so a Rust file such as `tests.rs` or `*_test.rs` stays production
+  code when the crate builds it so. If all measured modules lack file scope, it asks to rescan.
+  Individual modules with no scope stay out of the draft (marked unread).
 - A failed draft deletes only files that still hold what it wrote. It reads each node back after the
   Writer wrote it. An edit by another program in these few milliseconds counts as the content of the
   draft, so the rollback can delete it.
@@ -654,7 +655,8 @@ standing scan disclaimers retain their separate meanings.
   `fs/promises` have no common identity (#3087). A use of the module still gives FAIL.
 - Physical folders, filters and renderer routes prove no ownership or conformance.
   Dense layouts may warn; the verdict does not change.
-- `archkeel view check` proves structure, not runtime order: an import or a call is not an
+- Story checks (in Studio and MCP; `story`, `view`, and `trace` are not CLI commands per AD-1019)
+  prove structure, not runtime order: an import or a call is not an
   execution trace, and a step needs one direct edge. A Python snapshot records a
   `dynamic_call_limit`, so a call edge is `unknown`, never `missing`. A call through a
   re-export, such as `shop.store.OrderRepository`, proves no call edge. `from p import sub`

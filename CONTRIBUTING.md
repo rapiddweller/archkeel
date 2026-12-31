@@ -50,10 +50,12 @@ Run `make native-check` for native changes. Use `make pr-gate-report` only for a
 diagnostic. `make ci-pr-check` includes a self-check and selected tests; do not run it after an
 equivalent check without a relevant change.
 
-A draft pull request runs only `build-core`, `PR base checks` and `Native: Rust checks and dependency policy`; `Draft checks` reports green when those fast checks pass and red only on a real failure, cancel or skip.
-`PR gate` does not run on a draft pull request.
+The [PR workflow](.github/workflows/check.yml) uses the [check plan](tools/select_areas.py) to select jobs for the changed paths.
+On a draft, `Draft checks` runs the code-only language boundary check and verifies the planned fast checks.
+`PR gate` does not run on a draft.
 Agents must mark a pull request ready for review only after `make native-check`, `make ci-pr-static` and the targeted tests pass locally.
-Marking a pull request ready for review starts `ready_for_review` and runs the full `PR gate`, including `wheel-e2e`.
+The `ready_for_review` event starts a new run. The full `PR gate` checks the PR text and requires all planned jobs to pass.
+The wheel job runs only if the plan selects it.
 
 Run comprehensive verification on a stable integrated candidate. Coordinate one `make self-check`
 for the candidate and reuse its frame for review when the scanned inputs match. If integration
@@ -67,7 +69,7 @@ The PR text follows [.github/pull_request_template.md](.github/pull_request_temp
 Complete the [Language boundary section](.github/pull_request_template.md#language-boundary) for every PR.
 After a correction to the PR text, rerun the failed `PR gate` job ([AD-4556](docs/architecture/decisions/ad-4556-check-the-language-boundary-before-merge.md)).
 
-Follow the [PR handoff](.github/AGENTS.md#pr-handoff). Ready starts full PR CI.
+Follow the [PR handoff](.github/AGENTS.md#pr-handoff).
 Wait for green hosted checks on the final head before merging. Respect branch protection.
 Integration, architecture acceptance and final release acceptance are separate decisions. The release
 condition below remains unchanged. A PR that deletes a whole feature states the owner's approval.
