@@ -99,6 +99,18 @@ fn collect(stream: TokenStream, depth: usize, attribute: bool, found: &mut Vec<C
                 metavariable: is_punct(&end, '$'),
             }),
             TokenTree::Group(group) => {
+                // `$($path)::+` hides path segments behind a macro repetition separator.
+                if metavariable
+                    && group.delimiter() == Delimiter::Parenthesis
+                    && after_colons(&mut tokens.clone()).is_some()
+                {
+                    found.push(Chain {
+                        names: Vec::new(),
+                        span: group.span(),
+                        absolute: false,
+                        metavariable: true,
+                    });
+                }
                 if !collect(group.stream(), depth + 1, attribute, found) {
                     return false;
                 }
@@ -194,15 +206,16 @@ fn token_call<'a>(
         .chain(&path.path.segments)
         .map(|s| plain(&s.ident))
         .collect();
+    let call = start.peek(syn::token::Paren);
     let syntax = if start.peek(syn::Token![!])
         && (start.peek2(syn::token::Paren)
             || start.peek2(syn::token::Brace)
             || start.peek2(syn::token::Bracket))
     {
         CallSyntax::Macro(names.last().cloned())
-    } else if method == 1 && start.peek(syn::token::Paren) {
+    } else if method == 1 && call {
         CallSyntax::Method(None)
-    } else if method != 1 && (names.len() > 1 || path.qself.is_some()) {
+    } else if method != 1 && (names.len() > 1 || path.qself.is_some() || call) {
         CallSyntax::Function(names.last().cloned())
     } else {
         return None;
@@ -218,14 +231,16 @@ fn skips_group(name: &proc_macro2::Ident, next: Option<&TokenTree>) -> bool {
     LINTS.contains(&plain(name).as_str()) && matches!(next, Some(TokenTree::Group(_)))
 }
 
+fn after_colons(tokens: &mut Rest) -> Option<()> {
+    let first = tokens.next()?;
+    let joint = matches!(&first, TokenTree::Punct(p) if p.spacing() == Spacing::Joint);
+    (joint && is_punct(&first, ':') && is_punct(&tokens.next()?, ':')).then_some(())
+}
+
 /// Take `::` and the identifier after it, or take nothing.
 fn separator_then_name(tokens: &mut Rest) -> Option<String> {
     let mut ahead = tokens.clone();
-    let first = ahead.next()?;
-    let joint = matches!(&first, TokenTree::Punct(punct) if punct.spacing() == Spacing::Joint);
-    if !joint || !is_punct(&first, ':') || !is_punct(&ahead.next()?, ':') {
-        return None;
-    }
+    after_colons(&mut ahead)?;
     let TokenTree::Ident(name) = ahead.next()? else {
         return None;
     };

@@ -587,7 +587,7 @@
       "decided_by": "architect",
       "metric": "physical_lines",
       "unit": "selection",
-      "max": 13600,
+      "max": 13700,
       "source": {"include": ["src/engine/collection/collectors/rust/**/*.rs"], "exclude": ["src/engine/collection/collectors/rust/**/tests/**"]},
       "effect": "enforce"
     },

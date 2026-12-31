@@ -171,6 +171,21 @@ fn macro_tokens_give_each_call_that_they_write() {
             ("path", "a::Alias::make".to_owned()),
             ("macro", "inner".to_owned()),
             ("method", "go".to_owned()),
+            ("path", "one".to_owned()),
+            ("path", "end".to_owned()),
         ]
     );
+}
+
+#[test]
+fn a_repetition_group_with_a_colon_separator_is_an_unread_path() {
+    let found = chains(stream("pub trait Bound: $($path)::+ {}"), false).unwrap();
+    assert_eq!(found.len(), 1);
+    assert!(found[0].unread());
+    assert!(found[0].names.is_empty());
+    assert!(found[0].metavariable);
+    assert!(!found[0].absolute);
+    // A non-path separator or spaced colons do not emit an unread path.
+    assert!(chains(stream("$($item),*"), false).unwrap().is_empty());
+    assert!(chains(stream("$($item): :+"), false).unwrap().is_empty());
 }

@@ -167,7 +167,8 @@ fn lexical_and_conditional_calls_do_not_get_targets() {
         .iter()
         .filter(|call| call.status == Status::Unresolved)
         .collect();
-    assert_eq!(unresolved.len(), 10);
+    // Keep the bare call inside `stringify!(local())` without a custom std-macro allowlist.
+    assert_eq!(unresolved.len(), 11);
     assert!(unresolved
         .iter()
         .any(|call| call.expression == "crate::local"
@@ -300,4 +301,57 @@ fn relative_module_calls_need_one_unshadowed_binding() {
             assert!(call.targets.is_empty());
         }
     }
+}
+
+#[test]
+fn a_bare_call_in_macro_tokens_through_a_glob_reexport_keeps_its_open_name() {
+    let collected = run(
+        &[
+            ("crates/Cargo.toml", "[package]\nname = \"app\"\n"),
+            (
+                "crates/src/lib.rs",
+                "pub mod caller; pub mod facade; pub mod net;",
+            ),
+            (
+                "crates/src/caller.rs",
+                "use crate::facade::*; pub fn run() { let _ = vec![send()]; }",
+            ),
+            ("crates/src/facade.rs", "pub use crate::net::send;"),
+            ("crates/src/net.rs", "pub fn send() -> u8 { 1 }"),
+        ],
+        false,
+    );
+    assert!(
+        collected.calls.iter().any(|row| matches!(
+            row.payload(),
+            CallFact::Calls(call)
+                if call.expression == "send"
+                    && call.open_name.as_deref() == Some("send")
+                    && call.status == Status::Unresolved
+        )),
+        "{:#?}",
+        collected.calls
+    );
+}
+
+#[test]
+fn a_repetition_path_in_macro_tokens_emits_an_unread_macro_gap() {
+    let collected = run(
+        &[
+            ("crates/Cargo.toml", "[package]\nname = \"app\"\n"),
+            (
+                "crates/src/lib.rs",
+                "pub fn run() { define!(pub trait Bound: $($path)::+ {}); }",
+            ),
+        ],
+        false,
+    );
+    assert!(
+        collected
+            .gaps
+            .iter()
+            .any(|gap| gap.title == "The scan cannot read all paths in macro define"),
+        "{:#?}",
+        collected.gaps
+    );
 }
