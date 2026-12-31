@@ -487,3 +487,14 @@
 .ak-uml-board .react-flow__node.ak-change-added::after { content: "+"; }
 .ak-uml-board .react-flow__node.ak-change-moved::after { content: "↗"; }
 .ak-uml-board .ak-link-changed .react-flow__edge-path { stroke: var(--studio-accent); stroke-width: 3px; }
+.ak-uml-viewport-status {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+  max-width: min(680px, calc(100% - 190px)); padding: 5px 9px;
+  border: 1px solid var(--uml-line); border-radius: 6px;
+  background: var(--uml-panel); color: var(--uml-muted); font-size: 11px;
+}
+.ak-uml-viewport-status select { max-width: 220px; padding: 2px 6px; }
+.ak-uml-stage .react-flow__minimap {
+  width: 150px; height: 96px; border: 1px solid var(--uml-line);
+  border-radius: 6px; background: var(--uml-panel);
+}

@@ -1,4 +1,4 @@
-import { Background, Controls, getViewportForBounds, Panel, ReactFlow, useNodesInitialized, useReactFlow, useStore, type NodeChange, type XYPosition } from "@xyflow/react";
+import { Background, Panel, ReactFlow, type NodeChange, type XYPosition } from "@xyflow/react";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import "./uml.css";
 import { isDenseRelationCount, type Placement, type Route } from "./placement.js";
@@ -10,9 +10,10 @@ import { CardActions, type BoardActions } from "./board-actions.js";
 import { boardEdgeTypes, boardNodeTypes, Legend, Markers, type BoardEdge, type BoardNode } from "./uml-elements.js";
 import { placeEdgeLabel, shiftRoute, type Rectangle } from "./uml-geometry.js";
 import { buildInterfaceLayout, buildUmlLayout, cardName, connectionsOf, ownerCoordinates, type UmlCard, type UmlDrawing, type UmlLine } from "./uml-layout.js";
+import { FIT_MIN_ZOOM, isContentCard } from "./uml-viewport.js";
+import { ReadableControls, ViewportOverlay, ViewportSync, type CardEntry } from "./ViewportControls.js";
 
 const noPositions: ReadonlyMap<string, XYPosition> = new Map();
-const fitOptions = { padding: 0.1, maxZoom: 1.15 };
 const zero = { x: 0, y: 0 };
 
 function relationDescription(line: UmlLine, source: string, target: string) {
@@ -96,63 +97,6 @@ function drawingGeometry(drawing: UmlDrawing, layout: Placement, positions: Read
   return { nodes, boxes, routes, labels, ownerOffsets };
 }
 
-function ViewportSync({
-  viewport, viewportRestoreKey = 0, onViewportChange, fitTrigger, fitNode,
-}: {
-  viewport?: BoardViewport | null;
-  viewportRestoreKey?: number;
-  onViewportChange?: (viewport: BoardViewport) => void;
-  fitTrigger: number;
-  fitNode?: string;
-}) {
-  const initialized = useNodesInitialized();
-  const { fitView, setViewport, getViewport, getNode, getNodesBounds } = useReactFlow();
-  const width = useStore(state => state.width);
-  const height = useStore(state => state.height);
-  const didInitRef = useRef(false);
-  const lastFitRef = useRef(fitTrigger);
-
-  useEffect(() => {
-    if (!initialized || !viewport || viewportRestoreKey === 0) return;
-    void setViewport(viewport);
-  }, [initialized, setViewport, viewport, viewportRestoreKey]);
-
-  useEffect(() => {
-    if (!initialized || didInitRef.current || width === 0 || height === 0) return;
-    didInitRef.current = true;
-    if (viewport) {
-      void setViewport(viewport);
-      return;
-    }
-    void fitView(fitOptions).then(() => {
-      onViewportChange?.(getViewport());
-    });
-  }, [initialized, width, height, viewport, fitView, setViewport, getViewport, onViewportChange]);
-
-  useEffect(() => {
-    if (!initialized || fitTrigger === lastFitRef.current) return;
-    lastFitRef.current = fitTrigger;
-    const node = fitNode && getNode(fitNode);
-    if (node) {
-      const bounds = getNodesBounds([node]);
-      // On a phone, start at the header and let the person pan through a tall layer.
-      const { x, y, zoom } = getViewportForBounds(bounds, width, height, 0.85, fitOptions.maxZoom, fitOptions.padding);
-      const viewport = {
-        x: bounds.width * zoom > width - 24 ? 12 - bounds.x * zoom : x,
-        y: bounds.height * zoom > height - 24 ? 12 - bounds.y * zoom : y,
-        zoom,
-      };
-      void setViewport(viewport, { duration: 150 }).then(() => onViewportChange?.(getViewport()));
-      return;
-    }
-    void fitView({ ...fitOptions, duration: 150 }).then(() => {
-      onViewportChange?.(getViewport());
-    });
-  }, [initialized, fitTrigger, fitNode, fitView, getNode, getNodesBounds, getViewport, setViewport, width, height, onViewportChange]);
-
-  return null;
-}
-
 // What a caller decides about a board: the title, which card holds the selection and the actions.
 interface BoardBehavior {
   changes?: DesignBoardProps["changes"];
@@ -187,12 +131,32 @@ export function PlacedBoard({
   const dense = isDenseRelationCount(drawing.lines.length);
   const [selectedLine, setSelectedLine] = useState<string | null>(null);
   const [dragPositions, setDragPositions] = useState<ReadonlyMap<string, XYPosition> | null>(null);
+  const [overlayHeight, setOverlayHeight] = useState<number | null>(null);
+  const [userMovedVersion, setUserMovedVersion] = useState(0);
+  const markUserMoved = () => setUserMovedVersion(version => version + 1);
+  const [localFit, setLocalFit] = useState<{ count: number; node?: string; parentCount: number }>({
+    count: 0, node: undefined, parentCount: fitTrigger,
+  });
   const activePositions = dragPositions ?? positions;
   const marker = useId();
   const labelFor = selectedLabelOnly ? selectedLine : undefined;
   const geometry = useMemo(() => drawingGeometry(drawing, layout, activePositions, named, labelFor),
     [drawing, layout, activePositions, named, labelFor]);
-  const { nodes, routes, labels } = geometry;
+  const { nodes, boxes, routes, labels } = geometry;
+  const cardEntries = useMemo<CardEntry[]>(() => {
+    const entries: CardEntry[] = [];
+    for (const [id, card] of drawing.cards) {
+      if (!isContentCard(card)) continue;
+      const box = boxes.get(id);
+      if (box) entries.push({ id, label: cardName(card), box });
+    }
+    return entries;
+  }, [drawing.cards, boxes]);
+  const activeFitTrigger = fitTrigger + localFit.count;
+  const activeFitNode = localFit.parentCount !== fitTrigger ? fitNode : localFit.node;
+  function requestFit(node?: string) {
+    setLocalFit(previous => ({ count: previous.count + 1, node, parentCount: fitTrigger }));
+  }
   function ownerPosition(id: string, position: XYPosition) {
     const offset = geometry.ownerOffsets.get(id);
     return offset ? { x: position.x + offset.x, y: position.y + offset.y } : position;
@@ -277,7 +241,8 @@ export function PlacedBoard({
           }}
           nodesDraggable={!named && !panMode} panOnDrag={true}
           nodesConnectable={false} nodesFocusable={false} deleteKeyCode={null}
-          zIndexMode="manual" minZoom={0.06} maxZoom={2.5} zoomOnDoubleClick={false}
+          zIndexMode="manual" minZoom={FIT_MIN_ZOOM} maxZoom={2.5} zoomOnDoubleClick={false}
+          onMoveStart={event => { if (event) markUserMoved(); }}
           onMoveEnd={(_, nextViewport) => onViewportChange?.(nextViewport)}
           onNodeClick={(_, node) => {
             const { card } = node.data;
@@ -289,9 +254,17 @@ export function PlacedBoard({
           onEdgeClick={(_, edge) => { if (edge.data) selectLine(edge.data.line); }}
           onPaneClick={clearSelection}>
           <ViewportSync viewport={viewport} viewportRestoreKey={viewportRestoreKey}
-            onViewportChange={onViewportChange} fitTrigger={fitTrigger} fitNode={fitNode} />
+            onViewportChange={onViewportChange} fitTrigger={activeFitTrigger} fitNode={activeFitNode} boxes={boxes}
+            overlayHeight={overlayHeight} userMovedVersion={userMovedVersion} />
           <Background gap={19} color="#30343b" />
-          <Controls showInteractive={false} fitViewOptions={fitOptions} />
+          <ReadableControls onFit={() => requestFit()} onUserZoom={markUserMoved} />
+          <ViewportOverlay entries={cardEntries} onHeightChange={setOverlayHeight} onJump={id => {
+            const card = drawing.cards.get(id);
+            if (card?.kind === "component" || card?.kind === "surface") actions.onSelect?.(card.item.id);
+            else if (card?.kind === "classifier" || card?.kind === "joint") actions.onSelectInterface?.(card.definition.id);
+            else if (card?.kind === "entity") actions.onInspectEntity?.(card.entity);
+            requestFit(id);
+          }} />
           {legend && <Panel position="bottom-right"><Legend dense={dense} /></Panel>}
           {notes}
         </ReactFlow>
@@ -467,7 +440,7 @@ export function UmlBoard(input: DesignBoardProps) {
             fit();
           }}>Auto arrange</button> : null}
         <button type="button" id="uml-fit-view" className="ak-uml-action"
-          title="Fit diagram to viewport"
+          title="Fit diagram at readable zoom (pan or jump if large)"
           onClick={() => fit()}>Fit</button>
         {!named ? <button type="button" id="uml-reset-layout" className="ak-uml-action"
           disabled={!hasSavedPositions}
