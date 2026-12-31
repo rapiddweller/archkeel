@@ -347,7 +347,7 @@ impl ContractFiles {
 }
 
 /// Whether a tag proves `directory` as a cache: a regular file, not a link, with the signature.
-fn is_cache(directory: &Path) -> bool {
+pub(crate) fn is_cache(directory: &Path) -> bool {
     let tag = directory.join(CACHE_TAG);
     let mut start = [0u8; CACHE_SIGNATURE.len()];
     fs::symlink_metadata(&tag).is_ok_and(|data| data.is_file())

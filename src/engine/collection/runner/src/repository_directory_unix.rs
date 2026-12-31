@@ -30,6 +30,8 @@ use rustix::fs::{
 };
 use rustix::io::Errno;
 
+use archkeel_source::paths::{is_cache_tag, CACHE_SIGNATURE, CACHE_TAG};
+
 use crate::repository_root::{relative, DirectoryReadError, Root, MAX_ENTRIES};
 
 use DirectoryReadError::{Changed, Escape, Leftover, Misplaced, Residue, TooMany, Unreadable};
@@ -272,10 +274,14 @@ impl UnixDirectories {
             let left = self.entries_left.get().checked_sub(1).ok_or(TooMany)?;
             self.entries_left.set(left);
             let stat = statat(&handle, name, AtFlags::SYMLINK_NOFOLLOW).map_err(|_| Unreadable)?;
-            if FileType::from_raw_mode(stat.st_mode) == FileType::Directory
-                && name.to_bytes() != b".git"
+            if FileType::from_raw_mode(stat.st_mode) != FileType::Directory
+                || name.to_bytes() == b".git"
             {
-                children.push(child_path(path, name.to_str().map_err(|_| Unreadable)?));
+                continue;
+            }
+            let dir_name = name.to_str().map_err(|_| Unreadable)?;
+            if !has_valid_cache_tag(&handle, name) {
+                children.push(child_path(path, dir_name));
             }
         }
         Ok(children)
@@ -416,6 +422,24 @@ fn directory_error(error: Errno) -> DirectoryReadError {
         Errno::LOOP | Errno::NOTDIR => Escape,
         _ => Unreadable,
     }
+}
+
+fn has_valid_cache_tag(parent: &OwnedFd, name: &std::ffi::CStr) -> bool {
+    // Open relative to `parent` with NOFOLLOW to preserve the directory-handle containment model
+    // and reuse the AD-432 cache rule (`is_cache_tag`), failing closed on any error.
+    let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC | OFlags::NONBLOCK;
+    let Ok(dir) = openat(parent, name, DIR_FLAGS, Mode::empty()) else {
+        return false;
+    };
+    let Ok(fd) = openat(&dir, CACHE_TAG, flags, Mode::empty()) else {
+        return false;
+    };
+    let mut file = File::from(fd);
+    if !file.metadata().is_ok_and(|meta| meta.is_file()) {
+        return false;
+    }
+    let mut start = [0u8; CACHE_SIGNATURE.len()];
+    file.read_exact(&mut start).is_ok() && is_cache_tag(&start)
 }
 
 fn child_path(path: &str, name: &str) -> String {
