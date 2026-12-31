@@ -66,7 +66,12 @@ rows within the five summary examples. Keep whole examples within the 16 KiB
 answer limit. Callers may pass optional `group`, `cursor` and `limit` (scoped
 to both snapshots and evaluated contract revisions) to inspect all rows of
 `newly_reported`, `no_longer_reported`, `persisting`, `moved`, `id_changed` or
-`ambiguous_matches`. Studio checks both snapshot IDs before it shows changes in
+`ambiguous_matches`. When an `ambiguous_matches` bucket exceeds the 16 KiB
+page budget, pagination splits it into consecutive member-slice chunks that
+keep all bucket metadata intact and add `bucket_index`, `chunk_index`,
+`chunks_total`, `old_offset` and `new_offset` only on split buckets, setting
+`total` to the expanded row count; a single member that still cannot fit
+returns `not_available`. Studio checks both snapshot IDs before it shows changes in
 the verification drawer.
 
 [The comparison tests](../../../tests/test_explorer_comparison.py) exercise

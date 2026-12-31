@@ -1087,3 +1087,196 @@ def test_persisting_stable_id_surfaces_changed_observation_value(
     assert p6["persisting"]["count"] == 6 and p6["persisting_changed_count"] == 1
     assert p6["persisting"]["examples"][0]["id"] == "VIO-5"
     assert p6["persisting"]["examples"][0]["changed"] is True
+
+
+def test_enclosing_symbol_uses_body_end_line_when_wider_than_declaration_end_line(
+    tmp_path: Path, native_schema: str
+) -> None:
+    rev = {"contract_revision": "rev-same"}
+
+    def _with_split_spans(
+        path: Path,
+        fid: str,
+        finding_line: int,
+        elements: list[tuple[str, str, str, int, int, int]],
+    ) -> Path:
+        _snapshot(
+            path,
+            native_schema,
+            [fid],
+            revision=rev,
+            findings=[_rich_finding(fid, finding_line, path="lib.rs")],
+            elements=[],
+        )
+        with sqlite3.connect(path) as db:
+            db.executemany(
+                "INSERT INTO element(id,name,kind,parent,path,body_end_line,body) "
+                "VALUES (?,?,?,?,?,?,?)",
+                [
+                    (
+                        f"el-{i}",
+                        name,
+                        kind,
+                        "mod:billing",
+                        None,
+                        body_end,
+                        json.dumps(
+                            {
+                                "declaration_evidence": [
+                                    {"path": epath, "line": start, "end_line": decl_end}
+                                ]
+                            }
+                        ),
+                    )
+                    for i, (kind, name, epath, start, decl_end, body_end) in enumerate(elements)
+                ],
+            )
+        return path
+
+    # Rust records ident span in declaration_evidence.end_line (10) and body in body_end_line (25).
+    old = _with_split_spans(
+        tmp_path / "rs-old.sqlite",
+        "old-1",
+        18,
+        [("function", "crate::billing::total", "lib.rs", 10, 10, 25)],
+    )
+    moved_same_fn = _with_split_spans(
+        tmp_path / "rs-moved.sqlite",
+        "new-1",
+        28,
+        [("function", "crate::billing::total", "lib.rs", 20, 20, 35)],
+    )
+    res_moved = compare_verification(moved_same_fn, old)
+    assert res_moved["moved"]["count"] == 1
+    assert res_moved["ambiguous_matches"]["count"] == 0
+    item = res_moved["moved"]["examples"][0]
+    assert item["previous_enclosing_symbols"] == ["function:crate::billing::total"]
+    assert item["current_enclosing_symbols"] == ["function:crate::billing::total"]
+
+    # Negative control: finding shifted into a different function must NOT match as moved.
+    other_fn = _with_split_spans(
+        tmp_path / "rs-other.sqlite",
+        "new-2",
+        48,
+        [
+            ("function", "crate::billing::total", "lib.rs", 10, 10, 25),
+            ("function", "crate::billing::export", "lib.rs", 40, 40, 55),
+        ],
+    )
+    res_other = compare_verification(other_fn, old)
+    assert res_other["moved"]["count"] == 0
+    assert res_other["unmatched_old_count"] == 1
+    assert res_other["unmatched_new_count"] == 1
+
+
+def test_ambiguous_matches_chunks_oversized_bucket_without_dropping_members_or_trailing_bucket(
+    tmp_path: Path, native_schema: str
+) -> None:
+    from archkeel.explorer.records.pages import ANSWER_BYTES
+
+    rev = {"contract_revision": "rev-same"}
+    old_big = [_rich_finding(f"old-{i:03d}", 10 + i, binding="order.count") for i in range(200)]
+    new_big = [_rich_finding(f"new-{i:03d}", 500 + i, binding="order.count") for i in range(200)]
+    old_small = [_rich_finding("old-z-0", 10, binding="order.zz_small")]
+    new_small = [
+        _rich_finding("new-z-0", 511, binding="order.zz_small"),
+        _rich_finding("new-z-1", 512, binding="order.zz_small"),
+    ]
+    span = [("function", "app.billing.pay.total", "billing.py", 1, 1000)]
+    old = _snapshot(
+        tmp_path / "amb-old.sqlite",
+        native_schema,
+        [str(r["id"]) for r in old_big + old_small],
+        revision=rev,
+        findings=old_big + old_small,
+        elements=span,
+    )
+    new = _snapshot(
+        tmp_path / "amb-new.sqlite",
+        native_schema,
+        [str(r["id"]) for r in new_big + new_small],
+        revision=rev,
+        findings=new_big + new_small,
+        elements=span,
+    )
+
+    # Summary invariants remain bucket-based.
+    summary = compare_verification(new, old)
+    assert summary["ambiguous_matches"]["count"] == 2
+    assert summary["ambiguous_summary"]["groups"] == 2
+
+    rows: list[dict[str, object]] = []
+    cursor = ""
+    while True:
+        page = compare_verification(new, old, group="ambiguous_matches", cursor=cursor, limit=50)
+        assert page["status"] == "available"
+        assert len(json.dumps(page).encode()) <= ANSWER_BYTES
+        rows.extend(page["items"])
+        cursor = page["next_cursor"] or ""
+        if not cursor:
+            break
+
+    chunks = [r for r in rows if r.get("observed_binding") == "order.count"]
+    trailing = [r for r in rows if r.get("observed_binding") == "order.zz_small"]
+    assert len(chunks) > 1
+    assert len(trailing) == 1
+    for key in ("bucket_index", "chunk_index", "chunks_total", "old_offset", "new_offset"):
+        assert key not in trailing[0]
+    assert trailing[0]["old_ids"] == ["old-z-0"]
+    assert trailing[0]["new_ids"] == ["new-z-0", "new-z-1"]
+
+    recovered_old_ids: list[str] = []
+    recovered_old_locs: list[object] = []
+    recovered_new_ids: list[str] = []
+    recovered_new_locs: list[object] = []
+    for idx, chunk in enumerate(chunks):
+        assert chunk["bucket_index"] == 0
+        assert chunk["chunk_index"] == idx
+        assert chunk["chunks_total"] == len(chunks)
+        assert chunk["old_count"] == 200 and chunk["new_count"] == 200
+        assert chunk["extra_old"] == 0 and chunk["extra_new"] == 0
+        assert chunk["reason"] == "ambiguous_multiplicity"
+        assert chunk["old_offset"] == len(recovered_old_ids)
+        assert chunk["new_offset"] == len(recovered_new_ids)
+        recovered_old_ids.extend(chunk["old_ids"])
+        recovered_old_locs.extend(chunk["old_locations"])
+        recovered_new_ids.extend(chunk["new_ids"])
+        recovered_new_locs.extend(chunk["new_locations"])
+
+    expected_old_ids = [f"old-{i:03d}" for i in range(200)]
+    expected_new_ids = [f"new-{i:03d}" for i in range(200)]
+    assert recovered_old_ids == expected_old_ids
+    assert recovered_new_ids == expected_new_ids
+    assert recovered_old_locs == [
+        {"path": "billing.py", "line": 10 + i, "column": 4} for i in range(200)
+    ]
+    assert recovered_new_locs == [
+        {"path": "billing.py", "line": 500 + i, "column": 4} for i in range(200)
+    ]
+
+    # Single member exceeding ANSWER_BYTES still reports honest not_available.
+    huge_old = [
+        _rich_finding("old-huge-" + "x" * 20000, 10, binding="order.huge"),
+        _rich_finding("old-small-1", 11, binding="order.huge"),
+    ]
+    huge_new = [
+        _rich_finding("new-huge-1", 20, binding="order.huge"),
+        _rich_finding("new-huge-2", 21, binding="order.huge"),
+    ]
+    old_h = _snapshot(
+        tmp_path / "amb-h-old.sqlite",
+        native_schema,
+        [str(r["id"]) for r in huge_old],
+        revision=rev,
+        findings=huge_old,
+    )
+    new_h = _snapshot(
+        tmp_path / "amb-h-new.sqlite",
+        native_schema,
+        [str(r["id"]) for r in huge_new],
+        revision=rev,
+        findings=huge_new,
+    )
+    res_h = compare_verification(new_h, old_h, group="ambiguous_matches", limit=50)
+    assert res_h["status"] == "not_available"
+    assert res_h["reason"] == "Row exceeds the answer limit."

@@ -15,14 +15,14 @@ from pathlib import Path
 from ...exchange.core_frame import Status
 from ...exchange.core_schema import frame_variants
 from ..records.locations import Row
-from ..records.pages import ANSWER_BYTES, cursor_scope, parse_cursor
+from ..records.pages import ANSWER_BYTES
 from ..records.rows import ArtifactKind, read_artifact
 from ..snapshot.store import open_snapshot
+from .comparison_pages import pack_examples, page_group
 from .finding_match import MATCH_GROUPS, classify_unmatched, evidence_ids, valid_location
 from .projections import ProjectionCache
 
 _EXAMPLES = 5
-_PAGE_DEFAULT = 50
 _PAGE_MAX = 200
 _NON_OBSERVATION_FIELDS = frozenset(("id", "rule", "status", "guidance", "rationale"))
 _VERDICTS = frame_variants("Conformity")
@@ -64,7 +64,10 @@ def _load_enclosing_symbols(
                 if not isinstance(entry, dict) or (entry_path := entry.get("path")) not in paths:
                     continue
                 begin = entry.get("line")
-                end = entry.get("end_line") if entry.get("end_line") is not None else body_end_line
+                end = entry.get("end_line")
+                # Rust stores ident span in declaration_evidence and full body in body_end_line.
+                if type(body_end_line) is int:
+                    end = max(end, body_end_line) if type(end) is int else body_end_line
                 if type(begin) is int and type(end) is int and 1 <= begin <= end:
                     spans.setdefault(entry_path, []).append((begin, end, str(kind), name))
     resolved: dict[str, tuple[str, ...] | None] = {}
@@ -292,63 +295,9 @@ def _ambiguous_summary(rows: list[Row]) -> Row:
     }
 
 
-def _pack_examples(items: list[Row], total: int, budget: int) -> Row:
-    examples: list[Row] = []
-    for example in items:
-        size = len(json.dumps(example).encode()) + 2
-        if size <= budget:
-            examples.append(example)
-            budget -= size
-    return {"count": total, "examples": examples, "truncated": len(examples) < total}
-
-
-def _page_group(
-    snapshot: str,
-    previous_snapshot: str,
-    group: str,
-    rows: list[Row],
-    cursor: str,
-    limit: int | None,
-    *,
-    before_rev: str,
-    after_rev: str,
-    coverage_changed: bool | None,
-    contract_revision_changed: bool,
-) -> Row:
-    runs: Row = {"snapshot": snapshot, "previous_snapshot": previous_snapshot}
-    page_size = _PAGE_DEFAULT if limit is None else limit
-    scope = cursor_scope(snapshot, "comparison", previous_snapshot, group, before_rev, after_rev)
-    total = len(rows)
-    offset = parse_cursor(cursor, scope, total, group)
-    base = runs | {
-        "status": "available",
-        "group": group,
-        "total": total,
-        "coverage_changed": coverage_changed,
-        "contract_revision_changed": contract_revision_changed,
-        "caution": _CAUTION,
-        "items": [],
-        "next_cursor": None,
-    }
-    remaining = ANSWER_BYTES - len(json.dumps(base).encode()) - 32
-    items: list[Row] = []
-    for item in rows[offset : offset + page_size]:
-        size = len(json.dumps(item).encode()) + 2
-        if size > remaining:
-            break
-        items.append(item)
-        remaining -= size
-    if not items and offset < total:
-        return runs | {"status": "not_available", "reason": "Row exceeds the answer limit."}
-    next_offset = offset + len(items)
-    base["items"] = items
-    base["next_cursor"] = f"{scope}:{next_offset}" if next_offset < total else None
-    return base
-
-
 def _group(ids: set[str], findings: dict[str, Row], budget: int) -> Row:
     items = [_finding_example(findings[identity]) for identity in nsmallest(_EXAMPLES, ids)]
-    return _pack_examples(items, len(ids), budget)
+    return pack_examples(items, len(ids), budget)
 
 
 def compare_verification(
@@ -430,7 +379,7 @@ def compare_verification(
             "id_changed": matched.id_changed,
             "ambiguous_matches": matched.ambiguous,
         }
-        return _page_group(
+        return page_group(
             current.stem,
             previous.stem,
             group,
@@ -441,6 +390,7 @@ def compare_verification(
             after_rev=after_rev,
             coverage_changed=changed,
             contract_revision_changed=rev_changed,
+            caution=_CAUTION,
         )
     response = runs | {
         "status": "available",
@@ -484,5 +434,5 @@ def compare_verification(
     for key, (ids, findings) in groups.items():
         response[key] = _group(ids, findings, budget)
     for key, rows in extra.items():
-        response[key] = _pack_examples(rows[:_EXAMPLES], len(rows), budget)
+        response[key] = pack_examples(rows[:_EXAMPLES], len(rows), budget)
     return response
