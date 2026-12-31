@@ -443,11 +443,19 @@ def test_a_part_without_call_evidence_comes_first_and_makes_the_coverage_partial
 
 
 def test_missing_name_keeps_project_gaps_beside_name_hits(native_schemas, tmp_path):
+    import hashlib
+
     from archkeel.explorer.source.call_evidence import DefinitionQuery
     from archkeel.explorer.source.collection_gaps import missing_name
 
-    (tmp_path / "a.py").write_text("def needle():\n    pass\n")
+    source = b"def needle():\n    pass\n"
+    (tmp_path / "a.py").write_bytes(source)
+    digest = hashlib.sha256(source).hexdigest()
     db = _gap_snapshot(native_schemas, 4)
+    db.execute(
+        "INSERT INTO code.code_file(path,part,status,digest) VALUES ('a.py','web','partial',?)",
+        (digest,),
+    )
     db.execute(
         "INSERT INTO code.code_file_gap(seq,part,kind,reason,body) "
         "VALUES (0,'web','project_gap','64 MiB limit',?)",
