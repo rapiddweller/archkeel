@@ -163,7 +163,7 @@ jobs:
         run: |
           if [[ "${RELEASE_TAG#v}" == "5.0.0" ]]; then
             make type-reach-setup
-            python3 -m tools.release_system \
+            ARCHKEEL_ALLOW_BUILD=1 python3 -m tools.release_system \
               dist/archkeel-*-py3-none-manylinux_2_17_x86_64.whl "$RELEASE_COMMIT"
           fi
 
