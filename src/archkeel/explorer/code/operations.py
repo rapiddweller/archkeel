@@ -34,34 +34,6 @@ from .impact import open_code_index
 
 _INBOUND = "in"
 _DIRECTIONS = (_INBOUND, "out")
-_GAP_LIST_BYTES = 2048
-
-
-def _merge_project_gaps(coverage: Row, limits: Row) -> Row:
-    """Keep project gaps visible when name-search gap hits replace `collection_gaps`."""
-    if "collection_gaps" not in limits or "collection_gaps" not in coverage:
-        return limits
-    existing = coverage["collection_gaps"]
-    incoming = limits["collection_gaps"]
-    if not isinstance(existing, list) or not isinstance(incoming, list):
-        return limits
-    pinned = [g for g in existing if isinstance(g, dict) and g.get("kind") == "project_gap"]
-    candidates = (*pinned, *incoming) if pinned else tuple(incoming)
-    merged: list[Row] = []
-    remaining = _GAP_LIST_BYTES
-    for item in candidates:
-        size = len(json.dumps(item)) + 2
-        if size <= remaining:
-            merged.append(item)
-            remaining -= size
-        if remaining <= 0:
-            break
-    total = coverage.get("collection_gaps_total")
-    if isinstance(total, int) and not isinstance(total, bool):
-        truncated = len(merged) < total
-    else:
-        truncated = bool(candidates) or bool(limits.get("collection_gaps_truncated"))
-    return limits | {"collection_gaps": merged, "collection_gaps_truncated": truncated}
 
 
 class SearchScope(StrEnum):
@@ -373,7 +345,7 @@ class _CodeTools:
             coverage, gaps = self._summary(db, (base_path, code_path))
             if explain is not None:
                 limits, notes = explain(db)
-                coverage |= _merge_project_gaps(coverage, limits)
+                coverage |= limits
                 gaps |= notes
             return {
                 "snapshot": self.index.handle(base_path, code_path),

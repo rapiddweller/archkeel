@@ -183,7 +183,21 @@ def missing_name(
     answer: Row = {}
     if chosen:
         place = "last_part_at" if last_part else "name_at"
-        answer["collection_gaps"] = _list_hits(db, list(chosen.values()), place)
+        hits_rows = _list_hits(db, list(chosen.values()), place)
+        summary = list_gaps(db)
+        listed = summary.get("collection_gaps")
+        pinned = (
+            [g for g in listed if isinstance(g, dict) and g.get("kind") == "project_gap"]
+            if isinstance(listed, list)
+            else []
+        )
+        shown = fit_gap_rows((*pinned, *hits_rows)) if pinned else hits_rows
+        answer["collection_gaps"] = shown
+        if isinstance(total := summary.get("collection_gaps_total"), int) and not isinstance(
+            total, bool
+        ):
+            answer["collection_gaps_total"] = total
+            answer["collection_gaps_truncated"] = len(shown) < total
     if last_part:
         notes.add("last_part_in_code_with_gaps")
         answer |= {"last_part": parts[-1], "collection_gaps_with_last_part": len(nested)}

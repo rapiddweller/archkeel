@@ -442,33 +442,29 @@ def test_a_part_without_call_evidence_comes_first_and_makes_the_coverage_partial
     assert "partial_or_unknown_call_coverage" in answer["gaps"]
 
 
-def test_merge_project_gaps_preserves_project_gaps_beside_name_hits():
-    from archkeel.explorer.code.operations import _merge_project_gaps
+def test_missing_name_keeps_project_gaps_beside_name_hits(native_schemas, tmp_path):
+    from archkeel.explorer.source.call_evidence import DefinitionQuery
+    from archkeel.explorer.source.collection_gaps import missing_name
 
-    proj = {"id": None, "part": "web", "kind": "project_gap", "reason": "64 MiB limit"}
-    file_gap = {"id": "G1", "part": "web", "kind": "collection_gap", "reason": "a.ts:1 err"}
-    merged = _merge_project_gaps(
-        {"collection_gaps": [proj, file_gap], "collection_gaps_total": 5},
-        {"collection_gaps": [file_gap], "name_at": "a.ts:1"},
+    (tmp_path / "a.py").write_text("def needle():\n    pass\n")
+    db = _gap_snapshot(native_schemas, 4)
+    db.execute(
+        "INSERT INTO code.code_file_gap(seq,part,kind,reason,body) "
+        "VALUES (0,'web','project_gap','64 MiB limit',?)",
+        (json.dumps({"id": None, "subjects": ["tsconfig.json"]}),),
     )
-    assert merged["collection_gaps"] == [proj, file_gap]
-    assert merged["collection_gaps_truncated"] is True
-    assert merged["name_at"] == "a.ts:1"
-    no_pin = _merge_project_gaps(
-        {"collection_gaps": [file_gap], "collection_gaps_total": 2},
-        {"collection_gaps": [file_gap], "collection_gaps_truncated": False},
+    db.execute(
+        "INSERT INTO code.code_file_gap(seq,part,kind,reason,path,line,end_line,body) "
+        "VALUES (1,'web','collection_gap','parse err','a.py',1,2,?)",
+        (json.dumps({"id": "G1"}),),
     )
-    assert no_pin["collection_gaps_truncated"] is True
-    bool_total = _merge_project_gaps(
-        {"collection_gaps": [proj], "collection_gaps_total": True},
-        {"collection_gaps": [file_gap]},
-    )
-    assert bool_total["collection_gaps_truncated"] is True
-    missing_total = _merge_project_gaps(
-        {"collection_gaps": [proj]},
-        {"collection_gaps": [file_gap]},
-    )
-    assert missing_total["collection_gaps_truncated"] is True
+    answer, notes = missing_name(db, tmp_path, DefinitionQuery(text="needle"))
+    db.close()
+    assert "name_in_code_with_gaps" in notes
+    assert answer["collection_gaps"][0]["kind"] == "project_gap"
+    assert any(g.get("id") == "G1" for g in answer["collection_gaps"])
+    assert answer["collection_gaps_total"] == 2
+    assert answer["collection_gaps_truncated"] is False
 
 
 def test_an_omitted_navigation_reason_still_counts(native_schemas):
