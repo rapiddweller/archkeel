@@ -10,7 +10,7 @@
 use crate::direction::item_route_hold;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::reason::GapKind;
-use archkeel_model::{Cause, Hygiene, Incomplete, PublicItem, Reason};
+use archkeel_model::{Cause, Doubt, Hygiene, Incomplete, PublicItem, Reason};
 
 use crate::published::Unused;
 use crate::violation::{Check, UnusedItem, Violation};
@@ -42,9 +42,12 @@ pub(crate) fn check(id: &str, unused: &[(&PublicItem, Unused<'_>)]) -> Check {
     found
 }
 
-/// Drop absence violations when a missing-coverage or non-window unresolved-target hold can hide
-/// a static user. Witnessed runtime loads (`exec`, `importlib`) live in `model.graph().windows()`
-/// and are excluded from `holds` by `gap_effects::held`, so they keep FAIL (#3222).
+/// Drop absence violations when missing coverage or a scoped doubt that can hide a static user
+/// holds the rule. Witnessed non-`GlobalRead` runtime windows (`exec`, `importlib`) live in
+/// `model.graph().windows()` and are excluded from `holds` by `gap_effects::held`, while
+/// `GapEffect::GlobalRead` emits `Doubt::GlobalRead` and conservatively holds to `UNKNOWN`.
+/// Symbol-only, layout, and runtime-window doubts cannot hide a static import user, so they keep
+/// established `FAIL` findings (#3222).
 pub(crate) fn suppress_on_coverage(
     rule: &archkeel_contract::Rule,
     found: &mut Check,
@@ -55,16 +58,20 @@ pub(crate) fn suppress_on_coverage(
     }
 }
 
-pub(crate) fn coverage_hold(holds: &[Reason]) -> bool {
-    holds.iter().any(|reason| {
-        matches!(
-            reason,
-            Reason::Incomplete(
-                Incomplete::CoverageGaps { .. }
-                    | Incomplete::UnknownImports(_)
-                    | Incomplete::NoSourceFiles
-            ) | Reason::NotComplete(Cause::ScopedGaps(_))
-        )
+fn coverage_hold(holds: &[Reason]) -> bool {
+    holds.iter().any(|reason| match reason {
+        Reason::Incomplete(
+            Incomplete::CoverageGaps { .. }
+            | Incomplete::UnknownImports(_)
+            | Incomplete::NoSourceFiles,
+        ) => true,
+        Reason::NotComplete(Cause::ScopedGaps(scoped)) => scoped.doubts().iter().any(|doubt| {
+            matches!(
+                doubt,
+                Doubt::Edges(_) | Doubt::Code(_) | Doubt::EveryModule | Doubt::GlobalRead
+            )
+        }),
+        _ => false,
     })
 }
 
