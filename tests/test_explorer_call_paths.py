@@ -433,7 +433,8 @@ def test_a_part_without_call_evidence_comes_first_and_makes_the_coverage_partial
         "id": None,
         "part": "tools",
         "kind": "project_gap",
-        "reason": "y" * 300 + "…",
+        "reason": "y" * 300,
+        "reason_truncated": True,
         "evidence": [],
     }
     assert coverage["collection_gaps_total"] == 42

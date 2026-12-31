@@ -206,7 +206,7 @@ def test_check_index_coverage_surfaces_matching_project_gaps(
     # Exactly 300 characters must not set reason_truncated (AD-3023 boundary).
     db.execute(
         "INSERT INTO code.code_file_gap(seq,part,kind,reason,body) "
-        "VALUES (11,'exact_300','project_gap',?,?)",
+        "VALUES (13,'exact_300','project_gap',?,?)",
         ("e" * 300, json.dumps({"subjects": ["exact300/tsconfig.json"]})),
     )
     exact_hit = check_index_coverage(db, tmp_path, [], ["exact300"])
