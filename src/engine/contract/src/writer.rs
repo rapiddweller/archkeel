@@ -37,12 +37,15 @@ pub(crate) use types::{LAYOUT_FILE, NO_CONTRACT_REVISION};
 mod edits;
 use edits::Edit;
 
+#[path = "writer_patch.rs"]
+mod patch;
+
 #[path = "writer_revision.rs"]
 mod revision_read;
 #[cfg(test)]
 use revision_read::read_revision;
 pub use revision_read::tree_revision;
-use revision_read::{revision, Overlay};
+use revision_read::{revision, revision_with_raw, Overlay};
 
 /// The file of the component with this id.
 fn file_of(documents: &BTreeMap<String, Value>, component: &str) -> Result<String, WriteError> {
@@ -79,24 +82,76 @@ fn pretty(document: &Value) -> Result<Vec<u8>, WriteError> {
     Ok(bytes)
 }
 
+fn array_append(edit: &Edit) -> Option<(Vec<patch::Step>, Value)> {
+    match edit {
+        Edit::AddResponsibility { text, .. } => {
+            Some((vec![patch::Step::Key("responsibilities")], json!(text)))
+        }
+        Edit::AddForbiddenResponsibility { text, .. } => Some((
+            vec![patch::Step::Key("forbidden_responsibilities")],
+            json!(text),
+        )),
+        Edit::AddOperation {
+            interface,
+            operation,
+            ..
+        } => Some((
+            vec![
+                patch::Step::Key("provides"),
+                patch::Step::ArrayMatch {
+                    key: "id",
+                    value: interface.clone(),
+                },
+                patch::Step::Key("operations"),
+            ],
+            operation.clone(),
+        )),
+        Edit::AddType { data_type, .. } => {
+            Some((vec![patch::Step::Key("types")], data_type.clone()))
+        }
+        Edit::AddGrant { grant, .. } => Some((vec![patch::Step::Key("requires")], grant.clone())),
+        Edit::AddRule { rule } => Some((vec![patch::Step::Key("rules")], rule.clone())),
+        _ => None,
+    }
+}
+
+fn patched_or_pretty(
+    append: Option<(Vec<patch::Step>, Value)>,
+    original: Option<&[u8]>,
+    document: &Value,
+) -> Result<Vec<u8>, WriteError> {
+    // Only splice into existing arrays; missing arrays and non-append edits keep full formatting.
+    if let (Some((path, item)), Some(original)) = (append, original) {
+        if let Some(bytes) = patch::insert_into_array(original, &path, &item) {
+            return Ok(bytes);
+        }
+    }
+    pretty(document)
+}
+
 /// Apply the edit to the documents. Return the files that change, as bytes.
 fn change(
     edit: Edit,
     documents: &BTreeMap<String, Value>,
+    raw: &BTreeMap<String, Vec<u8>>,
 ) -> Result<(String, Vec<u8>), WriteError> {
     if let Some(component) = edit.component() {
         let file = file_of(documents, component)?;
         let mut document = documents[&file].clone();
+        let append = array_append(&edit);
         edit.apply(&mut document)?;
-        return Ok((file, pretty(&document)?));
+        let bytes = patched_or_pretty(append, raw.get(&file).map(Vec::as_slice), &document)?;
+        return Ok((file, bytes));
     }
     if edit.targets_root() {
         let mut document = documents
             .get(NODE_FILE)
             .ok_or_else(|| WriteError::Invalid(format!("no root document {NODE_FILE}")))?
             .clone();
+        let append = array_append(&edit);
         edit.apply_root(&mut document)?;
-        return Ok((NODE_FILE.to_owned(), pretty(&document)?));
+        let bytes = patched_or_pretty(append, raw.get(NODE_FILE).map(Vec::as_slice), &document)?;
+        return Ok((NODE_FILE.to_owned(), bytes));
     }
     match edit {
         Edit::AddComponent {
@@ -226,14 +281,14 @@ fn apply(store: &impl ContractStore, expected: &str, edit: Edit) -> Result<Recei
         }
         other => other,
     };
-    let (current, documents) = revision(store)?;
-    if current != expected {
+    let snapshot = revision_with_raw(store)?;
+    if snapshot.revision != expected {
         return Err(WriteError::Stale {
             expected: expected.to_owned(),
-            current: Some(current),
+            current: Some(snapshot.revision),
         });
     }
-    let (file, bytes) = change(edit, &documents)?;
+    let (file, bytes) = change(edit, &snapshot.documents, &snapshot.raw)?;
     commit(store, expected, file, bytes)
 }
 
@@ -293,6 +348,9 @@ fn commit(
     })
 }
 
+#[cfg(test)]
+#[path = "../tests/unit/writer_patch_tests.rs"]
+mod patch_tests;
 #[cfg(test)]
 #[path = "../tests/unit/writer_snapshot_tests.rs"]
 mod snapshot_tests;

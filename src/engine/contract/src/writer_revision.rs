@@ -5,6 +5,7 @@
 //! The revision of a marker-6 document and the tree overlay that predicts it (AD-3405). A child of the writer:
 //! the writer owns the errors; this file owns how a revision and its documents come from one tree.
 
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 
 use serde_json::Value;
@@ -69,6 +70,34 @@ impl<S: TreeReader> TreeReader for Overlay<'_, S> {
     }
 }
 
+/// One revision snapshot together with the raw bytes read for each node file during assembly.
+pub(super) struct RevisionSnapshot {
+    pub(super) revision: String,
+    pub(super) documents: BTreeMap<String, Value>,
+    pub(super) raw: BTreeMap<String, Vec<u8>>,
+}
+
+struct RecordingReader<'a, S> {
+    inner: &'a S,
+    files: RefCell<BTreeMap<String, Vec<u8>>>,
+}
+
+impl<S: TreeReader> TreeReader for RecordingReader<'_, S> {
+    fn read(&self, path: &str) -> Result<Option<Vec<u8>>, ReadFailure> {
+        let result = self.inner.read(path)?;
+        if let Some(bytes) = &result {
+            self.files
+                .borrow_mut()
+                .insert(path.to_owned(), bytes.clone());
+        }
+        Ok(result)
+    }
+
+    fn child_dirs(&self, dir: &str) -> Result<Vec<String>, ReadFailure> {
+        self.inner.child_dirs(dir)
+    }
+}
+
 /// The revision of the document: the node files, and the layout file beside them.
 pub(super) fn revision(
     reader: &impl TreeReader,
@@ -76,6 +105,22 @@ pub(super) fn revision(
     let tree =
         assemble_directory_tree(reader).map_err(|error| WriteError::Invalid(error.to_string()))?;
     revision_of(&tree, reader)
+}
+
+/// Read the revision and capture raw bytes of each node file in the same single pass.
+pub(super) fn revision_with_raw(reader: &impl TreeReader) -> Result<RevisionSnapshot, WriteError> {
+    let recording = RecordingReader {
+        inner: reader,
+        files: RefCell::new(BTreeMap::new()),
+    };
+    let tree = assemble_directory_tree(&recording)
+        .map_err(|error| WriteError::Invalid(error.to_string()))?;
+    let (revision, documents) = revision_of(&tree, reader)?;
+    Ok(RevisionSnapshot {
+        revision,
+        documents,
+        raw: recording.files.into_inner(),
+    })
 }
 
 /// The revision of an assembled tree: its node files come from THAT tree, not from a second read, so the
