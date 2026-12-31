@@ -155,6 +155,7 @@ fn closed_scope_uml_outcome(
     sites: &[(
         &str,
         &str,
+        &str,
         archkeel_facts::nullable::Nullable<archkeel_facts::ids::FactId>,
         &str,
     )],
@@ -178,7 +179,10 @@ fn closed_scope_uml_outcome(
     let mut observed = crate::evidence_scope_tests::base_reply(
         Profile::Python,
         "app",
-        &[("FILE-m", "app/m.py", module_name, "app")],
+        &[
+            ("FILE-m", "app/m.py", module_name, "app"),
+            ("FILE-a", "app/a.py", "app.a", "app"),
+        ],
     );
     let symbols = observed
         .facts
@@ -202,10 +206,15 @@ fn closed_scope_uml_outcome(
             _ => None,
         })
         .ok_or("references section missing")?;
-    for (id, source_name, source_definition_id, target_name) in sites {
+    for (id, source_module, source_name, source_definition_id, target_name) in sites {
+        let evidence_id = if *source_module == "app.a" {
+            "EVD-FILE-a"
+        } else {
+            "EVD-FILE-m"
+        };
         let mut ref_data = ReferenceData::new(
             format!("{target_name}()"),
-            (ModuleName::new(module_name), (*source_name).to_owned()),
+            (ModuleName::new(*source_module), (*source_name).to_owned()),
             (Status::Resolved, VocabUse::Value),
             vec![format!("{module_name}.{target_name}")],
         );
@@ -216,7 +225,7 @@ fn closed_scope_uml_outcome(
             area: Area::CallHierarchy,
             title: format!("{source_name} -> {module_name}.{target_name}"),
             subjects: vec![(*source_name).to_owned()],
-            evidence_ids: vec![EvidenceId::new("EVD-FILE-m")],
+            evidence_ids: vec![EvidenceId::new(evidence_id)],
             fact_ids: Vec::new(),
             data: ReferenceFact::Reference(ref_data),
         });
@@ -248,58 +257,75 @@ fn outcome_label(outcome: &UmlOutcome) -> &'static str {
 }
 
 #[test]
-fn closed_module_scope_preserves_unknown_for_missing_source_definition_id() -> Result<(), String> {
+fn closed_module_scope_skips_refscope_and_stays_unknown() -> Result<(), String> {
     use archkeel_facts::nullable::Nullable;
-    let (outcome, holds) =
-        closed_scope_uml_outcome(false, &[("REF-1", "app.m.f", Nullable::Null, "g")])?;
-    let UmlOutcome::Unknown(archkeel_model::UmlGap::Undecided { count, kinds, .. }) = outcome
-    else {
+    for target_name in ["g", "h"] {
+        let (outcome, _) = closed_scope_uml_outcome(
+            false,
+            &[("REF-1", "app.m", "app.m.f", Nullable::Null, target_name)],
+        )?;
+        let UmlOutcome::Unknown(archkeel_model::UmlGap::Undecided { count, kinds, .. }) = outcome
+        else {
+            return Err(format!(
+                "module scope must keep refscope target={target_name} as UNKNOWN, got: {}",
+                outcome_label(&outcome)
+            ));
+        };
+        assert_eq!(count, 2, "target={target_name} kinds={kinds:?}");
+        assert_eq!(
+            kinds,
+            vec![
+                "closed scope completeness: the facts state no complete module inventory"
+                    .to_owned(),
+                "references inventory is not complete".to_owned(),
+            ],
+            "target={target_name}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn package_scope_fails_unlisted_refscope_target_with_evidence() -> Result<(), String> {
+    use archkeel_facts::nullable::Nullable;
+    let (outcome, _) =
+        closed_scope_uml_outcome(true, &[("REF-1", "app.m", "app.m.f", Nullable::Null, "h")])?;
+    let UmlOutcome::Fail(diffs) = outcome else {
         return Err(format!(
-            "missing source_definition_id for listed target g must stay UNKNOWN, got: {}",
+            "package scope must FAIL unlisted refscope target h, got: {}",
             outcome_label(&outcome)
         ));
     };
-    assert_eq!(count, 2, "kinds={kinds:?}");
-    assert_eq!(
-        kinds,
-        vec![
-            "closed scope holds a relationship without an identified source".to_owned(),
-            "references inventory is not complete".to_owned(),
-        ]
-    );
+    let found = diffs
+        .iter()
+        .find(|diff| diff.cause == "closed scope holds an unlisted relationship")
+        .ok_or_else(|| format!("missing unlisted FAIL diff: {diffs:?}"))?;
     assert!(
-        holds
-            .iter()
-            .all(|r| !r.to_string().contains("completeness")),
-        "expected no completeness fallback hold, got: {holds:?}"
+        found.evidence.iter().any(|id| id == "EVD-FILE-m"),
+        "expected EVD-FILE-m evidence, got: {found:?}"
     );
     Ok(())
 }
 
 #[test]
-fn closed_scope_fails_unlisted_target_even_with_missing_source_definition_id() -> Result<(), String>
-{
+fn package_scope_fails_cross_module_refscope_targeting_listed_symbol() -> Result<(), String> {
     use archkeel_facts::nullable::Nullable;
-    for package_scope in [false, true] {
-        let (outcome, _) =
-            closed_scope_uml_outcome(package_scope, &[("REF-1", "app.m.f", Nullable::Null, "h")])?;
-        let UmlOutcome::Fail(diffs) = outcome else {
-            return Err(format!(
-                "package_scope={package_scope}: unlisted target h with missing source_definition_id must FAIL, got: {}",
-                outcome_label(&outcome)
-            ));
-        };
-        let found = diffs
-            .iter()
-            .find(|diff| diff.cause == "closed scope holds an unlisted relationship")
-            .ok_or_else(|| {
-                format!("package_scope={package_scope}: missing FAIL diff: {diffs:?}")
-            })?;
-        assert!(
-            found.evidence.iter().any(|id| id == "EVD-FILE-m"),
-            "package_scope={package_scope}: expected EVD-FILE-m evidence, got: {found:?}"
-        );
-    }
+    let (outcome, _) =
+        closed_scope_uml_outcome(true, &[("REF-1", "app.a", "app.a", Nullable::Null, "g")])?;
+    let UmlOutcome::Fail(diffs) = outcome else {
+        return Err(format!(
+            "package scope must FAIL cross-module refscope app.a -> app.m.g, got: {}",
+            outcome_label(&outcome)
+        ));
+    };
+    let found = diffs
+        .iter()
+        .find(|diff| diff.cause == "closed scope holds an unlisted relationship")
+        .ok_or_else(|| format!("missing unlisted FAIL diff: {diffs:?}"))?;
+    assert!(
+        found.evidence.iter().any(|id| id == "EVD-FILE-a"),
+        "expected EVD-FILE-a evidence, got: {found:?}"
+    );
     Ok(())
 }
 
@@ -307,10 +333,11 @@ fn closed_scope_fails_unlisted_target_even_with_missing_source_definition_id() -
 fn closed_module_scope_accepts_listed_reference_with_identified_source() -> Result<(), String> {
     use archkeel_facts::ids::FactId;
     use archkeel_facts::nullable::Nullable;
-    let (outcome, holds) = closed_scope_uml_outcome(
+    let (outcome, _) = closed_scope_uml_outcome(
         false,
         &[(
             "REF-1",
+            "app.m",
             "app.m.f",
             Nullable::Value(FactId::new("SYM-f")),
             "g",
@@ -328,12 +355,6 @@ fn closed_module_scope_accepts_listed_reference_with_identified_source() -> Resu
         kinds,
         vec!["closed scope completeness: the facts state no complete module inventory".to_owned()]
     );
-    assert!(
-        holds
-            .iter()
-            .all(|r| !r.to_string().contains("without an identified source")),
-        "identified source must not produce missing-source hold: {holds:?}"
-    );
     Ok(())
 }
 
@@ -345,6 +366,7 @@ fn closed_module_scope_fails_unlisted_reference_with_identified_source() -> Resu
         false,
         &[(
             "REF-1",
+            "app.m",
             "app.m.f",
             Nullable::Value(FactId::new("SYM-f")),
             "h",
@@ -372,9 +394,10 @@ fn closed_module_scope_keeps_fail_over_unknown_for_mixed_sites() -> Result<(), S
     let (outcome, holds) = closed_scope_uml_outcome(
         false,
         &[
-            ("REF-missing", "app.m.f", Nullable::Null, "g"),
+            ("REF-missing", "app.m", "app.m.f", Nullable::Null, "g"),
             (
                 "REF-extra",
+                "app.m",
                 "app.m.f",
                 Nullable::Value(FactId::new("SYM-f")),
                 "h",
@@ -394,10 +417,10 @@ fn closed_module_scope_keeps_fail_over_unknown_for_mixed_sites() -> Result<(), S
         "{diffs:?}"
     );
     assert!(
-        holds
-            .iter()
-            .any(|r| r.to_string().contains("without an identified source")),
-        "missing-source hold must be preserved alongside FAIL: {holds:?}"
+        holds.iter().any(|r| r
+            .to_string()
+            .contains("references inventory is not complete")),
+        "references inventory hold must be preserved alongside FAIL: {holds:?}"
     );
     Ok(())
 }
@@ -407,7 +430,13 @@ fn package_prefix_scope_keeps_unlisted_ref_placeholder_as_fail() -> Result<(), S
     use archkeel_facts::nullable::Nullable;
     let (outcome, _) = closed_scope_uml_outcome(
         true,
-        &[("REF-ext", "app.m.unknown_caller", Nullable::Absent, "h")],
+        &[(
+            "REF-ext",
+            "app.m",
+            "app.m.unknown_caller",
+            Nullable::Absent,
+            "h",
+        )],
     )?;
     let UmlOutcome::Fail(diffs) = outcome else {
         return Err(format!(

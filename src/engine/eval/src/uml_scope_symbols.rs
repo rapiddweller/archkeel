@@ -13,7 +13,7 @@ use archkeel_contract::{Entity, EntityKind, ItemId, RelationshipKind, Resolution
 
 use archkeel_model::{SymbolEntity, Symbols, UmlFacts};
 
-use crate::uml_assessment::{Assessed, UmlDiff};
+use crate::uml_assessment::UmlDiff;
 
 /// The observed scope of a closed scope.
 pub(crate) enum Observed {
@@ -100,7 +100,7 @@ pub(crate) fn extra_sites(
     target: &Target,
     (scope, observed): (&Entity, &Observed),
     kinds: &[RelationshipKind],
-) -> Result<Vec<Assessed>, String> {
+) -> Result<Vec<UmlDiff>, String> {
     let table = facts.symbols()?;
     facts.sites()?;
     let ids = |id: &ItemId| -> Vec<String> {
@@ -128,26 +128,18 @@ pub(crate) fn extra_sites(
         let Some(end) = site.target.as_deref() else {
             continue;
         };
-        let Some(source) = table.get(&site.source) else {
-            continue;
-        };
-        let inside = observed.holds(table, source) || observed.is_self(source);
+        // WHY (#3282): Model links a `refscope:` placeholder to its module only so that
+        // requires reports name the source module. A missing source declaration can not
+        // be listed or excluded by a module scope, so module scopes keep the earlier
+        // behaviour and skip it; the completeness check still holds the scope UNKNOWN.
+        let inside = table
+            .get(&site.source)
+            .is_some_and(|source| match observed {
+                Observed::Parent(_) if source.id.starts_with("refscope:") => false,
+                _ => observed.holds(table, source) || observed.is_self(source),
+            });
         if !kinds.contains(&site.kind) || site.resolution != ResolutionKind::Resolved || !inside {
             continue;
-        }
-        // `refscope:` placeholders represent missing source declarations; leave them UNKNOWN only
-        // when a declared relationship of this kind targets `end` (so source identity could change
-        // the match). When no declared relationship targets `end`, the mismatch is proven FAIL.
-        if !source.defined && source.id.starts_with("refscope:") {
-            let could_be_listed = expected
-                .iter()
-                .any(|(kind, _, targets)| *kind == site.kind && targets.iter().any(|id| id == end));
-            if could_be_listed {
-                result.push(Assessed::Unknown(
-                    "closed scope holds a relationship without an identified source".to_owned(),
-                ));
-                continue;
-            }
         }
         let listed = expected.iter().any(|(kind, sources, targets)| {
             *kind == site.kind
@@ -155,12 +147,12 @@ pub(crate) fn extra_sites(
                 && targets.iter().any(|id| id == end)
         });
         if !listed {
-            result.push(Assessed::Fail(UmlDiff {
+            result.push(UmlDiff {
                 subject: scope.id().as_text().to_owned(),
                 fact: format!("{} {} -> {end}", site.kind.word(), site.source),
                 cause: "closed scope holds an unlisted relationship",
                 evidence: site.evidence.clone(),
-            }));
+            });
         }
     }
     Ok(result)
