@@ -70,7 +70,7 @@ def list_gaps(db: sqlite3.Connection) -> Row:
     }
 
 
-def _list_hits(db: sqlite3.Connection, hits: list[_Hit], place: str) -> list[Row]:
+def _hit_rows(db: sqlite3.Connection, hits: list[_Hit], place: str) -> Iterator[Row]:
     # More gaps than this cannot fit, and only these need their evidence.
     first = sorted(hits, key=_rank)[: _LIST_BYTES // _ITEM_BYTES]
     evidence: dict[tuple[str | None, str | None], list[str]] = {}
@@ -80,7 +80,7 @@ def _list_hits(db: sqlite3.Connection, hits: list[_Hit], place: str) -> list[Row
         (json.dumps([hit.reason for hit in first]),),
     ):
         evidence.setdefault((key, part), []).append(site)
-    return fit_gap_rows(
+    return (
         {
             "id": hit.id,
             "part": hit.part,
@@ -183,7 +183,6 @@ def missing_name(
     answer: Row = {}
     if chosen:
         place = "last_part_at" if last_part else "name_at"
-        hits_rows = _list_hits(db, list(chosen.values()), place)
         summary = list_gaps(db)
         listed = summary.get("collection_gaps")
         pinned = (
@@ -191,7 +190,8 @@ def missing_name(
             if isinstance(listed, list)
             else []
         )
-        shown = fit_gap_rows((*pinned, *hits_rows)) if pinned else hits_rows
+        # Keep ranked candidates unpacked so project rows and hits share one budget pass.
+        shown = fit_gap_rows((*pinned, *_hit_rows(db, list(chosen.values()), place)))
         answer["collection_gaps"] = shown
         if isinstance(total := summary.get("collection_gaps_total"), int) and not isinstance(
             total, bool
