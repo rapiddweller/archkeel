@@ -16,6 +16,7 @@ from archkeel.exchange.native_scan import SCAN_PROTOCOL, exchange
 from archkeel.explorer.publish.current_store import current_store
 from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.records.locations import location_reference
+from archkeel.explorer.source.call_evidence import DefinitionQuery, definition, read_definitions
 
 
 def test_language_search_uses_published_modules_in_scope(
@@ -125,3 +126,43 @@ def test_search_keeps_the_evidence_id_span_and_name_of_one_declaration(published
     assert row["declaration_evidence"] == [
         dict(span, evidence_id=evidence_id, reference=location_reference("pkg.py", 4))
     ]
+
+
+def test_call_target_keeps_its_column_and_line_link(tmp_path: Path, release_core: Path) -> None:
+    root = tmp_path / "project"
+    (root / "src").mkdir(parents=True)
+    (root / "archkeel.toml").write_text(
+        '[scan]\nlanguage="typescript"\nroots=["src"]\nnamespace="app"\ntsconfig="tsconfig.json"\n'
+    )
+    (root / "tsconfig.json").write_text('{"include":["src/**/*.ts"]}')
+    (root / "src/from.ts").write_text("export const seed = () => () => 1;\n")
+    (root / "src/use.ts").write_text(
+        'import { seed } from "./from";\nexport function use() { seed(); }\n'
+    )
+    commit_tree(root)
+    store = current_store(
+        ProjectRoot.of(root, None),
+        release_core,
+        discovery=True,
+        code_layer=True,
+        cache=tmp_path / "cache",
+    )
+    assert store.code_path is not None
+    link = location_reference("src/from.ts", 1)
+    with sqlite3.connect(store.base_path) as db:
+        db.execute("ATTACH ? AS code", (str(store.code_path),))
+        [(target, column)] = db.execute(
+            "SELECT e.id, l.col FROM code.code_relation r JOIN element e ON r.target=e.id "
+            "JOIN location l ON l.loc_id=e.source_loc_id "
+            "WHERE r.kind='call' AND e.name LIKE '%.seed'"
+        )
+        assert column == 20
+        rows = read_definitions(db, DefinitionQuery("seed"))["items"]
+        assert {row["column"] for row in rows} == {20, 26}
+        assert {row["reference"] for row in rows} == {link}
+        owner = definition(db, target)
+        assert owner is not None
+        place = owner["location"]
+        assert isinstance(place, dict) and place["column"] == 20
+    [hit] = query(store.base_path, root, "search", {"id": target})["items"]
+    assert hit["source"] == hit["declaration_evidence"][0]["reference"] == link

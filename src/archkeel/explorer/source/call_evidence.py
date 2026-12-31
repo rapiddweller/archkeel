@@ -22,26 +22,25 @@ LOCATED_DEFINITION = (
 )
 
 # Location numbers belong to the store that recorded the evidence.
-_SCAN_ELEMENTS = (
+_ELEMENT_ROWS = (
     "SELECT e.id, e.name, e.kind, e.parent, e.part, e.language, e.path, e.fact_id, "
     "e.source_loc_id, e.body_end_line, e.is_test, e.body, "
     "sf.path AS loc_path, l.line AS loc_line, l.end_line AS loc_end_line, "
-    "l.col AS loc_col, l.ref_id AS loc_ref "
-    "FROM main.element e "
-    "LEFT JOIN main.location l ON l.loc_id=e.source_loc_id "
-    "LEFT JOIN main.source_file sf ON sf.file_id=l.file_id "
+    # A legacy line row can contain a neighbouring declaration's column.
+    "CASE WHEN json_type(e.body,'$.declaration_evidence[0]') IS NULL THEN l.col "
+    "WHEN json_type(e.body,'$.declaration_evidence[0].column')='integer' "
+    "THEN json_extract(e.body,'$.declaration_evidence[0].column') "
+    "WHEN json_type(e.body,'$.declaration_evidence[0].column') IS NULL "
+    "AND json_type(e.body,'$.declaration_evidence[0].col')='integer' "
+    "THEN json_extract(e.body,'$.declaration_evidence[0].col') END AS loc_col, "
+    "coalesce(json_extract(e.body,'$.declaration_evidence[0].reference'),l.ref_id) AS loc_ref "
+    "FROM {store}.{table} e "
+    "LEFT JOIN {store}.location l ON l.loc_id=e.source_loc_id "
+    "LEFT JOIN {store}.source_file sf ON sf.file_id=l.file_id"
 )
-ALL_ELEMENTS_CTE = (
-    "all_el AS ("
-    f"{_SCAN_ELEMENTS}"
-    "UNION ALL "
-    "SELECT e.id, e.name, e.kind, e.parent, e.part, e.language, e.path, e.fact_id, "
-    "e.source_loc_id, e.body_end_line, e.is_test, e.body, "
-    "sf.path, l.line, l.end_line, l.col, l.ref_id "
-    "FROM code.code_element e "
-    "LEFT JOIN code.location l ON l.loc_id=e.source_loc_id "
-    "LEFT JOIN code.source_file sf ON sf.file_id=l.file_id)"
-)
+_SCAN_ELEMENTS = _ELEMENT_ROWS.format(store="main", table="element")
+_CODE_ELEMENTS = _ELEMENT_ROWS.format(store="code", table="code_element")
+ALL_ELEMENTS_CTE = f"all_el AS ({_SCAN_ELEMENTS} UNION ALL {_CODE_ELEMENTS})"
 _SCAN_ELEMENTS_CTE = f"all_el AS ({_SCAN_ELEMENTS})"
 
 # A module locates an unowned call. Only a callable can start a path.
@@ -167,17 +166,19 @@ def definition(db: sqlite3.Connection, key: str) -> Row | None:
     """Require a declaration location before a definition can appear in a path."""
     hit = db.execute(
         f"WITH {ALL_ELEMENTS_CTE} "
-        "SELECT name, part, is_test, loc_path, loc_line, loc_end_line, loc_ref, body "
+        "SELECT name, part, is_test, loc_path, loc_line, loc_end_line, loc_col, loc_ref, body "
         f"FROM all_el WHERE id=? AND {DEFINITION_FILTER}",
         (key,),
     ).fetchone()
     if hit is None:
         return None
-    name, part, is_test, loc_path, loc_line, loc_end_line, loc_ref, raw = hit
+    name, part, is_test, loc_path, loc_line, loc_end_line, column, loc_ref, raw = hit
     body = record_object(json.loads(raw)) if raw else {}
     places = declaration_locations(loc_path, loc_line, loc_end_line, loc_ref, part, body)
     if not places:
         return None
+    if isinstance(column, int) and places[0].get("reference") == loc_ref:
+        places[0]["column"] = column
     return {
         "id": key,
         "name": str(name),
@@ -232,6 +233,7 @@ class _Definition(TypedDict):
     path: str | None
     line: int | None
     end_line: int | None
+    column: int | None
 
 
 class CallPage(TypedDict):
@@ -317,13 +319,11 @@ def read_definitions(db: sqlite3.Connection, query: DefinitionQuery) -> Definiti
     elements = ALL_ELEMENTS_CTE if query.code_layer else _SCAN_ELEMENTS_CTE
     rows = db.execute(
         f"WITH {elements} "
-        "SELECT id, name, kind, "
-        "coalesce(loc_ref, json_extract(body,'$.declaration_evidence[0].reference')) AS reference, "
-        "is_test, part, "
+        "SELECT id, name, kind, loc_ref, is_test, part, "
         "coalesce(loc_path, json_extract(body,'$.declaration_evidence[0].path')) AS path, "
         "coalesce(loc_line, json_extract(body,'$.declaration_evidence[0].line')) AS line, "
         "coalesce(body_end_line, loc_end_line, "
-        "json_extract(body,'$.declaration_evidence[0].end_line')) AS end_line "
+        "json_extract(body,'$.declaration_evidence[0].end_line')) AS end_line, loc_col "
         f"FROM all_el WHERE {' AND '.join(clauses)} "
         "ORDER BY path, line, id LIMIT ?",
         (*params, _SEARCH_LIMIT + 1),
@@ -340,8 +340,9 @@ def read_definitions(db: sqlite3.Connection, query: DefinitionQuery) -> Definiti
                 path=path,
                 line=line,
                 end_line=end_line,
+                column=column,
             )
-            for (key, name, kind, reference, is_test, part, path, line, end_line) in rows[
+            for (key, name, kind, reference, is_test, part, path, line, end_line, column) in rows[
                 :_SEARCH_LIMIT
             ]
         ],

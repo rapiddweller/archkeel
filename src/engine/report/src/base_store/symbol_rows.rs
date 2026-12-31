@@ -27,10 +27,7 @@ pub(crate) fn build_symbols(
         let scope = opt_text(part.get("part"));
         let symbols = array_objs(part.get("symbols"));
         let files = array_objs(part.get("files"));
-        let mut counts: BTreeMap<String, usize> = BTreeMap::new();
-        for fid in attr_definition_ids(&symbols) {
-            *counts.entry(fid).or_insert(0) += 1;
-        }
+        let counts = attr_definition_counts(&symbols);
         for sym in &symbols {
             let Some(qname) = sym.get("qualified_name").and_then(Value::as_str) else {
                 continue;
@@ -45,30 +42,18 @@ pub(crate) fn build_symbols(
             let sym_id = text_or(sym.get("id"), "");
             let key = record_key("definition", &sym_id, scope.as_deref())?;
             let owner = resolve_symbol_owner(sym, module_name, scope.as_deref(), ctx)?;
-            let (source_loc_id, anchor_ref, declaration_evidence) =
-                collect_symbol_anchor(sym, &evidence_locations, index);
-
             let mut body = (*sym).clone();
+            let source_loc_id = collect_symbol_anchor(&mut body, &evidence_locations, index)?;
             body.insert("fact_id".to_owned(), Value::String(sym_id));
             if let Some(short) = qname.rsplit('.').next() {
                 body.insert("display_name".to_owned(), Value::String(short.to_owned()));
             }
             enrich_attribute_evidence(&mut body, &files, locations, &counts, index);
-            if let Some(r) = anchor_ref {
-                body.insert("source".to_owned(), Value::String(r));
-            }
             if let Some(lang) = part.get("language") {
                 body.insert("language".to_owned(), lang.clone());
             }
             if let Some(p) = &scope {
                 body.insert("part".to_owned(), Value::String(p.clone()));
-            }
-            // Locations share a row per line. Each declaration keeps its own span.
-            if !declaration_evidence.is_empty() {
-                body.insert(
-                    "declaration_evidence".to_owned(),
-                    Value::Array(declaration_evidence),
-                );
             }
 
             let kind = text_or(sym.get("kind"), "");
@@ -131,14 +116,11 @@ fn enrich_attribute_evidence(
         if counts.get(fact) != Some(&1) {
             continue;
         }
-        let Some(ids) = attr
+        let Some([Value::String(eid)]) = attr
             .get("evidence_ids")
             .and_then(Value::as_array)
-            .filter(|v| v.len() == 1)
+            .map(Vec::as_slice)
         else {
-            continue;
-        };
-        let Some(eid) = ids[0].as_str() else {
             continue;
         };
         let Some(site_val) = locations.and_then(|m| m.get(eid)) else {
@@ -146,7 +128,7 @@ fn enrich_attribute_evidence(
         };
         if let Some((spath, line, end_line, col)) = extract_site_coords(Some(site_val)) {
             if spath == path_owned && line <= i64::from(i32::MAX) {
-                let (_, ref_id) = index.register_location(&spath, line, end_line, col);
+                let (_, ref_id, _) = index.register_location(&spath, line, end_line, col);
                 let mut decl_site = site_val.as_object().cloned().unwrap_or_default();
                 decl_site.insert("evidence_id".to_owned(), Value::String(eid.to_owned()));
                 decl_site.insert("reference".to_owned(), Value::String(ref_id));
@@ -186,47 +168,62 @@ fn verified_owner_file(
     (class_site.get("path")?.as_str() == Some(path)).then(|| path.to_owned())
 }
 
-fn attr_definition_ids(symbols: &[&Map<String, Value>]) -> Vec<String> {
-    let mut ids = Vec::new();
-    for s in symbols {
-        if let Some(fid) = s.get("id").and_then(Value::as_str) {
-            ids.push(fid.to_owned());
+fn attr_definition_counts(symbols: &[&Map<String, Value>]) -> BTreeMap<String, usize> {
+    let mut counts = BTreeMap::new();
+    let mut count = |id: Option<&Value>| {
+        if let Some(fid) = id.and_then(Value::as_str) {
+            *counts.entry(fid.to_owned()).or_insert(0) += 1;
         }
+    };
+    for s in symbols {
+        count(s.get("id"));
         for attr in array_objs(s.get("attributes")) {
-            if let Some(fid) = attr.get("definition_id").and_then(Value::as_str) {
-                ids.push(fid.to_owned());
-            }
+            count(attr.get("definition_id"));
         }
     }
-    ids
+    counts
 }
 
 pub(crate) fn collect_symbol_anchor(
-    sym: &Map<String, Value>,
+    body: &mut Map<String, Value>,
     locations: &EvidenceLocations<'_>,
     index: &mut LocationIndex,
-) -> (Option<i64>, Option<String>, Vec<Value>) {
-    let Some(ev_ids) = sym.get("evidence_ids").and_then(Value::as_array) else {
-        return (None, None, Vec::new());
+) -> Result<Option<i64>, String> {
+    let Some(ev_ids) = body.get("evidence_ids").and_then(Value::as_array) else {
+        return Ok(None);
     };
     let mut source_loc_id = None;
-    let mut anchor_ref = None;
     let mut evidence = Vec::new();
     for ev in ev_ids.iter().filter_map(Value::as_str) {
         let Some((path, line, end_line, col)) = locations.coords(ev) else {
             continue;
         };
-        let (loc_id, ref_id) = index.register_location(&path, line, end_line, col);
+        let (line_id, ref_id, exact) = index.register_location(&path, line, end_line, col);
         if source_loc_id.is_none() {
-            source_loc_id = Some(loc_id);
-            anchor_ref = Some(ref_id.clone());
+            // Code reads a single complete declaration directly from its typed row.
+            if exact && ev_ids.len() == 1 && matches!(locations, EvidenceLocations::Facts(_)) {
+                return Ok(Some(line_id));
+            }
+            source_loc_id = Some(if exact {
+                line_id
+            } else {
+                index.register_site(&path, line, end_line, col)?
+            });
         }
         let mut decl_site = locations.object(ev).unwrap_or_default();
+        decl_site.remove("col");
+        match col {
+            Some(value) => decl_site.insert("column".to_owned(), Value::from(value)),
+            None => decl_site.remove("column"),
+        };
         decl_site.insert("evidence_id".to_owned(), Value::String(ev.to_owned()));
         decl_site.insert("reference".to_owned(), Value::String(ref_id));
         evidence.push(Value::Object(decl_site));
     }
-    (source_loc_id, anchor_ref, evidence)
+    if !evidence.is_empty() {
+        body.insert("declaration_evidence".to_owned(), Value::Array(evidence));
+    }
+    Ok(source_loc_id)
 }
 
 #[cfg(test)]
@@ -236,24 +233,24 @@ mod tests {
     #[test]
     fn symbol_anchor_keeps_multi_site_declaration_evidence_in_body() {
         let mut index = LocationIndex::new(BTreeMap::new());
-        let locs: Map<String, Value> = serde_json::from_value(serde_json::json!({
-            "E1": { "path": "src/a.py", "line": 3 },
-            "E2": { "path": "src/a.py", "line": 10 }
-        }))
-        .expect("locs");
+        let topology = serde_json::json!({"locations": {
+            "E1": { "path": "src/a.py", "line": 3, "end_line": 3, "column": 26 },
+            "E2": { "path": "src/a.py", "line": 10, "column": "20" },
+            "E3": { "path": "src/a.py", "line": 3, "end_line": 3, "col": 20 },
+            "E4": { "path": "src/a.py", "line": 3 }
+        }});
         let explorer_val = serde_json::json!([{
             "part": "core",
             "language": "python",
             "files": [],
             "symbols": [
                 { "id": "S1", "kind": "function", "qualified_name": "a.single", "module": "a", "evidence_ids": ["E1"] },
-                { "id": "S2", "kind": "function", "qualified_name": "a.multi", "module": "a", "evidence_ids": ["E1", "E2"] }
+                { "id": "S2", "kind": "function", "qualified_name": "a.multi", "module": "a", "evidence_ids": ["E3", "E2"] },
+                { "id": "S3", "kind": "function", "qualified_name": "a.partial", "module": "a", "evidence_ids": ["E4"] }
             ]
         }]);
-        let topo: Map<String, Value> =
-            serde_json::from_value(serde_json::json!({ "locations": locs })).expect("topo");
-        let exp_arr = explorer_val.as_array().expect("arr");
-        let exp: Vec<&Map<String, Value>> = exp_arr.iter().filter_map(Value::as_object).collect();
+        let topo = topology.as_object().expect("topology");
+        let exp = array_objs(Some(&explorer_val));
         let mut ctx = BuiltGraphContext {
             elements: Vec::new(),
             elem_meta: BTreeMap::new(),
@@ -263,13 +260,21 @@ mod tests {
                 None,
             )]),
         };
-        build_symbols(&topo, &exp, &mut index, &mut ctx).expect("symbols");
-        assert_eq!(ctx.elements.len(), 2);
+        build_symbols(topo, &exp, &mut index, &mut ctx).expect("symbols");
+        assert_eq!(ctx.elements.len(), 3);
+        let (_, sites) = index.into_rows();
+        for (element, expected) in ctx.elements.iter().zip([Some(26), Some(20), None]) {
+            let id = element.source_loc_id.expect("anchor");
+            let site = sites.iter().find(|row| row.loc_id == id).expect("site");
+            assert_eq!(site.col, expected);
+        }
         let b0: Value = serde_json::from_str(&ctx.elements[0].body).expect("b0");
         let b1: Value = serde_json::from_str(&ctx.elements[1].body).expect("b1");
         assert_eq!(b0["declaration_evidence"][0]["evidence_id"], "E1");
         assert_eq!(b0["evidence_ids"][0], "E1");
         assert_eq!(b1["declaration_evidence"].as_array().map(Vec::len), Some(2));
+        assert_eq!(b1["declaration_evidence"][0]["column"], 20);
+        assert!(b1["declaration_evidence"][1].get("column").is_none());
     }
     fn field_fixture() -> (Value, Value, Value) {
         (
@@ -291,12 +296,7 @@ mod tests {
 
     fn enrich_test_fields(body: &Value, files: &Value, locations: &Value, count: usize) -> Value {
         let mut candidate = body.as_object().expect("body").clone();
-        let file_rows = files
-            .as_array()
-            .expect("files")
-            .iter()
-            .map(|file| file.as_object().expect("file"))
-            .collect::<Vec<_>>();
+        let file_rows = array_objs(Some(files));
         let mut index = LocationIndex::new(BTreeMap::new());
         enrich_attribute_evidence(
             &mut candidate,
