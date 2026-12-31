@@ -10,7 +10,7 @@ use ruff_text_size::{Ranged, TextSize};
 
 use super::annotation_forms::{arguments, last, typing, Arguments, MAX_FORWARD_DEPTH};
 use super::binders::Binders;
-use super::module_scopes::{Kind, Scope};
+use super::module_scopes::{self, Kind, Scope};
 use crate::module::Module;
 
 pub(super) fn count(module: &Module, binders: &Binders) -> (u64, u64) {
@@ -23,52 +23,29 @@ pub(super) fn count(module: &Module, binders: &Binders) -> (u64, u64) {
         .flat_map(crate::module::import_bindings)
         .filter(|name| unique.contains(name))
         .collect();
-    let casts = module
-        .tree
-        .body
-        .iter()
-        .filter_map(|stmt| match stmt {
-            Stmt::ImportFrom(node)
-                if node
-                    .module
-                    .as_ref()
-                    .is_some_and(|name| name.as_str() == "typing")
-                    && node.level == 0 =>
-            {
-                Some(&node.names)
+    let mut casts = std::collections::HashSet::new();
+    let mut typing_modules = std::collections::HashSet::new();
+    for stmt in &module.tree.body {
+        match stmt {
+            Stmt::ImportFrom(n) if n.level == 0 && n.module.as_deref() == Some("typing") => {
+                casts.extend(
+                    n.names
+                        .iter()
+                        .filter(|a| a.name.as_str() == "cast")
+                        .map(|a| a.asname.as_ref().unwrap_or(&a.name).to_string()),
+                );
             }
-            _ => None,
-        })
-        .flatten()
-        .filter(|alias| alias.name.as_str() == "cast")
-        .map(|alias| {
-            alias
-                .asname
-                .as_ref()
-                .unwrap_or(&alias.name)
-                .as_str()
-                .to_owned()
-        })
-        .collect();
-    let typing_modules = module
-        .tree
-        .body
-        .iter()
-        .filter_map(|stmt| match stmt {
-            Stmt::Import(node) => Some(&node.names),
-            _ => None,
-        })
-        .flatten()
-        .filter(|alias| alias.name.as_str() == "typing")
-        .map(|alias| {
-            alias
-                .asname
-                .as_ref()
-                .unwrap_or(&alias.name)
-                .as_str()
-                .to_owned()
-        })
-        .collect();
+            Stmt::Import(n) => {
+                typing_modules.extend(
+                    n.names
+                        .iter()
+                        .filter(|a| a.name.as_str() == "typing")
+                        .map(|a| a.asname.as_ref().unwrap_or(&a.name).to_string()),
+                );
+            }
+            _ => {}
+        }
+    }
     let mut walk = Typing {
         scopes: vec![Scope::of(Kind::Module, &module.tree.body, None)],
         imported,
@@ -176,22 +153,43 @@ impl<'a> Visitor<'a> for Typing {
                 self.private += u64::from(self.private_read(attr));
             }
         }
-        let callee = match expr {
-            Expr::Call(call) => match &*call.func {
-                Expr::Name(name) => Some(name.id.as_str()),
-                _ => None,
-            },
+        if let Expr::Call(call) = expr {
+            let hit = match &*call.func {
+                Expr::Name(name) => {
+                    let n = name.id.as_str();
+                    matches!(n, "getattr" | "eval" | "exec") || self.casts.contains(n)
+                }
+                Expr::Attribute(attr) => {
+                    attr.attr.as_str() == "cast"
+                        && matches!(&*attr.value, Expr::Name(n)
+                            if self.typing_modules.contains(n.id.as_str()))
+                }
+                _ => false,
+            };
+            self.count += u64::from(hit);
+        }
+        let scope = match expr {
+            Expr::Lambda(n) => {
+                if let Some(p) = &n.parameters {
+                    self.visit_parameters(p);
+                }
+                self.scopes
+                    .push(Scope::lambda(n.parameters.as_deref(), &n.body));
+                self.visit_expr(&n.body);
+                self.scopes.pop();
+                return;
+            }
+            Expr::ListComp(n) => Some(Scope::comprehension(&n.generators)),
+            Expr::SetComp(n) => Some(Scope::comprehension(&n.generators)),
+            Expr::DictComp(n) => Some(Scope::comprehension(&n.generators)),
+            Expr::Generator(n) => Some(Scope::comprehension(&n.generators)),
             _ => None,
         };
-        if let Some(name) = callee {
-            self.count +=
-                u64::from(matches!(name, "getattr" | "eval" | "exec") || self.casts.contains(name));
-        }
-        if let Expr::Call(call) = expr {
-            let typing_cast = matches!(&*call.func, Expr::Attribute(attr)
-                if attr.attr.as_str() == "cast" && matches!(&*attr.value, Expr::Name(name)
-                    if self.typing_modules.contains(name.id.as_str())));
-            self.count += u64::from(typing_cast);
+        if let Some(scope) = scope {
+            self.scopes.push(scope);
+            visitor::walk_expr(self, expr);
+            self.scopes.pop();
+            return;
         }
         visitor::walk_expr(self, expr);
     }
@@ -199,11 +197,17 @@ impl<'a> Visitor<'a> for Typing {
 
 impl Typing {
     fn private_read(&self, attr: &ExprAttribute) -> bool {
-        let exempt = matches!(&*attr.value, Expr::Name(name)
+        let receiver_or_import = matches!(&*attr.value, Expr::Name(name)
             if (self.receiver.as_deref() == Some(name.id.as_str())
                 && self.method_body.is_some_and(|(start, end)| start <= attr.start() && attr.end() <= end))
             || self.imported.contains(name.id.as_str()));
-        attr.attr.as_str().starts_with('_') && !exempt
+        let type_name = attr.attr.as_str() == "__name__"
+            && matches!(&*attr.value, Expr::Call(call)
+                if matches!(&*call.func, Expr::Name(n) if n.id.as_str() == "type")
+                    && call.arguments.keywords.is_empty()
+                    && matches!(call.arguments.args.as_ref(), [arg] if !arg.is_starred_expr()))
+            && module_scopes::unbound(&self.scopes, "type");
+        attr.attr.as_str().starts_with('_') && !receiver_or_import && !type_name
     }
 }
 

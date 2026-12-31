@@ -66,3 +66,53 @@ fn quoted_builtin_and_any_annotations_are_untyped() {
     let binders = Binders::of(&module.tree);
     assert_eq!(count(&module, &binders).0, 2);
 }
+
+#[test]
+fn type_name_metadata_is_exempt_only_for_unbound_single_arg_type_call() {
+    for (source, expected) in [
+        ("def f(err):\n    return type(err).__name__\n", 0),
+        (
+            "def f(err):\n    return [type(err).__name__ for err in []]\n",
+            0,
+        ),
+        ("f = lambda err: type(err).__name__\n", 0),
+        ("f = lambda type=type(1).__name__: type\n", 0),
+        ("def f(err):\n    return err._state\n", 1),
+        ("def f(err):\n    return err.__secret\n", 1),
+        ("def f(err):\n    return err.__class__\n", 1),
+        ("def f(err):\n    return type(err).__class__\n", 1),
+        ("def f(err):\n    return type(err, (), {}).__name__\n", 1),
+        ("def f(err):\n    return type(err, x=1).__name__\n", 1),
+        ("def f(args):\n    return type(*args).__name__\n", 1),
+        ("def f(type, err):\n    return type(err).__name__\n", 1),
+        (
+            "def type(x): return x\ndef f(err):\n    return type(err).__name__\n",
+            1,
+        ),
+        (
+            "from other import *\ndef f(err):\n    return type(err).__name__\n",
+            1,
+        ),
+        ("f = lambda type, err: type(err).__name__\n", 1),
+        (
+            "def f(items, err):\n    return [type(err).__name__ for type in items]\n",
+            1,
+        ),
+        (
+            "def f(items, err):\n    return {type(err).__name__ for type in items}\n",
+            1,
+        ),
+        (
+            "def f(items, err):\n    return {type(err).__name__: 1 for type in items}\n",
+            1,
+        ),
+        (
+            "def f(items, err):\n    return (type(err).__name__ for type in items)\n",
+            1,
+        ),
+    ] {
+        let module = crate::test_module(source, 11);
+        let binders = Binders::of(&module.tree);
+        assert_eq!(count(&module, &binders).1, expected, "{source}");
+    }
+}
