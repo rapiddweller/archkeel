@@ -4,6 +4,7 @@ import io
 import json
 import os
 import subprocess
+from difflib import unified_diff
 from urllib.error import HTTPError
 
 import pytest
@@ -24,6 +25,7 @@ BODY = """## Language boundary
 COLLECTOR = "src/engine/collection/collectors/rust/src/calls.rs"
 EVAL = "src/engine/eval/src/proof.rs"
 RUNNER = "src/engine/collection/runner/src/registration.rs"
+BLOCK_MESSAGE = "Move new language decisions out of Eval, Model and Report"
 DECISION = "Some(RuntimeSiteKind::RustDispatch) => require_target(),"
 
 
@@ -59,8 +61,21 @@ def test_collector_change_requires_evidence(capsys):
 
 @pytest.mark.parametrize("line", [DECISION, "if name.starts_with('_') {", 'ends_with(".pyi")'])
 def test_new_language_decision_in_eval_blocks_the_pr(line):
-    with pytest.raises(ValueError, match="Move new language decisions out of Eval and Model"):
+    with pytest.raises(ValueError, match=BLOCK_MESSAGE):
         gate.check(BODY, patch_for(EVAL, f"+{line}"))
+
+
+@pytest.mark.parametrize(
+    "arms",
+    [
+        "None => false, Some(RuntimeSiteKind::RustDispatch) => true,",
+        "Some(RuntimeSiteKind::RustDispatch) => true, None => false,",
+    ],
+)
+def test_eval_blocks_language_decision_in_either_match_arm(arms):
+    patch = patch_for(EVAL, " match site.kind {", f"+    {arms}", "     _ => false,", " }")
+    with pytest.raises(ValueError, match="Move new language decisions"):
+        gate.check_code(patch)
 
 
 @pytest.mark.parametrize(
@@ -78,7 +93,7 @@ def test_new_language_decision_in_eval_blocks_the_pr(line):
     ],
 )
 def test_reading_a_language_identity_before_the_decision_blocks_the_pr(patch):
-    with pytest.raises(ValueError, match="Move new language decisions out of Eval and Model"):
+    with pytest.raises(ValueError, match=BLOCK_MESSAGE):
         gate.check(BODY, patch)
 
 
@@ -258,7 +273,7 @@ def test_missing_size_comparison_cannot_pass_as_a_warning():
 
 
 def test_code_only_draft_mode_blocks_eval_decisions_without_pr_body():
-    with pytest.raises(ValueError, match="Move new language decisions out of Eval and Model"):
+    with pytest.raises(ValueError, match=BLOCK_MESSAGE):
         gate.check_code(patch_for(EVAL, f"+{DECISION}"))
     # Collector changes without PR body are allowed in early code-only mode; full PR gate
     # still requires Tool and Replay attestations before merge.
@@ -326,13 +341,157 @@ def test_draft_checks_workflow_runs_code_only_boundary_gate():
     assert "fetch-depth: 0" in draft_job
 
 
-def test_indirect_suffix_constant_is_known_static_limit():
-    # Documented static limit: a constant indirection splits LANGUAGE and DECISION across lines,
-    # so independent review (not regex) owns catching it.
-    patch = patch_for(
+def test_indirect_bindings_stay_in_review_without_file_wide_tainting():
+    # Codex #5088501269: an inline-test binding must not taint an unrelated production method.
+    codex_case = patch_for(
+        "src/engine/report/src/base_store/location_index.rs",
+        '+let path = "src/größe.rs";',
+        "+if let Some(&id) = self.files.get(path) {",
+    )
+    _, decisions = gate.check_code(codex_case)
+    assert decisions == []
+
+    # Same-file indirect bindings require review (Q1-Q4/Replay), not lexical guard resolution.
+    indirect = patch_for(
         "src/engine/report/src/render.rs",
         '+const TEST_SUFFIX: &str = ".py";',
         "+if path.ends_with(TEST_SUFFIX) { mark_test(); }",
     )
-    _, decisions = gate.check_code(patch)
+    _, decisions = gate.check_code(indirect)
     assert decisions == []
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        'const select = (name: string) => [".py", ".rs"].includes(name);',
+        'const select = (name: string) => name.indexOf(".py") >= 0;',
+    ],
+)
+def test_studio_arrow_decisions_remain_visible_for_review(line):
+    path = "src/studio/src/workspace/map-scope.ts"
+    _, decisions = gate.check_code(patch_for(path, f"+{line}"))
+    assert decisions == [("src/studio", f"{path}:1", line)]
+
+
+@pytest.mark.parametrize(
+    "path", ["src/engine/model/src/graph.rs", "src/engine/report/src/render.rs"]
+)
+def test_match_arm_comparing_a_language_extension_is_blocked(path):
+    with pytest.raises(ValueError, match="Move new language decisions"):
+        gate.check_code(patch_for(path, '+Some(p) => p.eq(".py"),'))
+
+
+def test_report_extension_and_identity_decisions_blocked_while_opaque_transport_passes():
+    for line in (
+        '+if path.ends_with(".js") { return; }',
+        "+let ext = path.extension();",
+        '+if analysis.language_name() == "rust" { return; }',
+    ):
+        with pytest.raises(ValueError, match=BLOCK_MESSAGE):
+            gate.check_code(patch_for("src/engine/report/src/render.rs", line))
+
+    opaque = patch_for(
+        "src/engine/report/src/render.rs",
+        "+language: analysis.language_name(),",
+        "+Some(analysis) => Some(analysis.language_name()),",
+        "+const PYTHON_SPACED: JsonStyle = JsonStyle::Spaced;",
+        "+if file.is_test == Some(true) { count += 1; }",
+    )
+    _, decisions = gate.check_code(opaque)
+    assert decisions == []
+
+    for arm in (
+        "+Language::Rust => return,",
+        "+Some(RuntimeSiteKind::RustDispatch) => require_target(),",
+        '+Some(a) => if a.language_name() == "rust" { return; }',
+    ):
+        with pytest.raises(ValueError, match="Move new language decisions"):
+            gate.check_code(patch_for("src/engine/report/src/render.rs", arm))
+
+
+@pytest.mark.parametrize("area", ["report", "model", "eval"])
+@pytest.mark.parametrize("target", ["*flag", "* flag"])
+@pytest.mark.parametrize(
+    "expression",
+    ['path.ends_with(".py")', 'analysis.language_name() == "Rust"', "path.extension()"],
+)
+def test_dereference_does_not_hide_a_language_decision(area, target, expression):
+    path = f"src/engine/{area}/src/check.rs"
+    line = f"{target} = {expression};"
+    with pytest.raises(ValueError, match=BLOCK_MESSAGE):
+        gate.check_code(patch_for(path, f"+{line}"))
+    _, decisions = gate.check_code(
+        patch_for(path, f"+// {line}", f"+/* {line} */", f"+{target} = file.is_test;")
+    )
+    assert not decisions
+
+
+def test_eval_model_block_wider_identity_reads_and_allow_is_test():
+    for area in ("src/engine/eval/src/rule.rs", "src/engine/model/src/graph.rs"):
+        for line in (
+            "+let lang = analysis.language();",
+            "+Some(analysis) => Some(analysis.language_name()),",
+            "+let prof = caps.profile();",
+            "+if matches!(x, Language::Rust) {}",
+        ):
+            with pytest.raises(ValueError, match="Move new language decisions"):
+                gate.check_code(patch_for(area, line))
+        _, decisions = gate.check_code(patch_for(area, "+if file.is_test == Some(true) {}"))
+        assert decisions == []
+
+
+@pytest.mark.parametrize(("old", "new"), [(1, 4), (4, 1)])
+def test_moving_a_report_decision_allows_only_one_copy(old, new):
+    path = "src/engine/report/src/render.rs"
+    decision = 'if path.ends_with(".py") { mark_test(); }\n'
+    after = ["a();\n", "b();\n", "c();\n", "d();\n", "e();\n"]
+    before = after.copy()
+    before.insert(old, decision)
+    after.insert(new, decision)
+    moved = "".join(unified_diff(before, after, f"a/{path}", f"b/{path}", n=0))
+    _, decisions = gate.check_code(moved)
+    assert decisions == []
+
+    after.insert(new + 1, decision)
+    copied = "".join(unified_diff(before, after, f"a/{path}", f"b/{path}", n=0))
+    _, decisions = gate.diff_evidence(copied)
+    assert decisions == [("src/engine/report", f"{path}:{new + 2}", decision.strip())]
+    with pytest.raises(ValueError, match=BLOCK_MESSAGE):
+        gate.check_code(copied)
+
+
+def test_report_json_budget_is_not_a_language_decision():
+    path = "src/engine/report/src/base_store/finding_rows.rs"
+    for line in (
+        "if python_spaced_json_len(&holds) <= budget {",
+        "if kept.len() > 1 && python_spaced_json_len(&kept) > budget {",
+    ):
+        changed = line.replace("budget", "budget.saturating_sub(1)")
+        assert not gate.check_code(patch_for(path, "-" + line, "+" + changed))[1]
+        mixed = line.replace("if ", 'if path.ends_with(".py") && ')
+        with pytest.raises(ValueError, match=BLOCK_MESSAGE):
+            gate.check_code(patch_for(path, "+" + mixed))
+
+
+def test_rust_block_comment_is_not_a_decision():
+    path = "src/engine/report/src/render.rs"
+    comment = patch_for(path, "+/*", '+ * if path.ends_with(".py") {}', "+ */")
+    assert not gate.check_code(comment)[1]
+
+
+def test_rust_decision_after_comment_is_still_checked():
+    path = "src/engine/report/src/render.rs"
+    code = '+/* neutral */ if path.ends_with(".py") {}'
+    with pytest.raises(ValueError, match=BLOCK_MESSAGE):
+        gate.check_code(patch_for(path, code))
+
+
+def test_comment_filter_preserves_collection_evidence_and_decision_line():
+    lines = ("+/*", '+ * if path.ends_with(".py") {}', "+ */")
+    changes, _ = gate.diff_evidence(patch_for(COLLECTOR, *lines))
+    assert set.union(*changes.values()) == {f"{COLLECTOR}:{n}" for n in (1, 2, 3)}
+    path = "src/engine/report/src/render.rs"
+    decision = 'if path.ends_with(".py") {}'
+    _, found = gate.diff_evidence(patch_for(path, *lines, "+" + decision))
+    assert found == [("src/engine/report", f"{path}:4", decision)]
