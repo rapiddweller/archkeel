@@ -228,6 +228,7 @@ export function InterfacePanel({ model, onSelect, operationEvidence, onShowAcces
       {onShowAccess && provider && <button type="button" onClick={() => onShowAccess(provider, null)}>
         Review observed accesses to provider
       </button>}
+      {onShowAccess && provider && <Muted>A missing call does not prove disuse.</Muted>}
       {model.incompleteNotice && <p className="di-muted" role="status">{model.incompleteNotice}</p>}
       {model.consumers.length === 0 && !model.incompleteNotice && <Muted>No consumers published.</Muted>}
       {model.consumers.length > 0 && <ul className="di-rows">

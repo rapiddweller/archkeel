@@ -77,7 +77,7 @@ export function EngineeringReview(props: ReviewProps) {
         {tab === "Dependencies" && <DependencyMatrix workspace={workspace}
           inspectModule={id => props.inspectModule(id, close)}
           onInterfaces={provider => { close(); props.onInterfaces(provider); }}
-          onPair={(consumer, provider) => { close(); onInspect({ consumer, provider }); }} />}
+          onInspect={input => { close(); onInspect(input); }} />}
         <div className="review-question-host" hidden={tab !== "Questions"}><Guide visible={tab === "Questions"} {...props} snapshot={snapshot}
           onInspect={input => { close(); onInspect(input); }}
           onVerify={() => { close(); if (trigger.current) props.onVerify(trigger.current); }}

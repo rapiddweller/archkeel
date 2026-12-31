@@ -216,6 +216,34 @@ def test_matrix_keeps_the_published_cycle_direction_and_evidence(broken: Scan) -
         ]
         assert "shop/model/entities.py:11" in page.evaluate(f"{path}.textContent")
         assert "shop/store/repository.py:11" in page.evaluate(f"{path}.textContent")
+        # Clicking a cycle step keeps the originating finding even when pair review excludes it.
+        page.evaluate(f"{path}.closest('details').open = true")
+        page.evaluate(f"{path}.querySelector('button').click()")
+        page.wait("!document.querySelector('.engineering-review').open", timeout=5)
+        selected = "document.querySelector('[aria-label=\"Selected finding\"]')"
+        page.wait(f"{selected} !== null", timeout=10)
+        assert "dependency cycle" in page.evaluate(f"{selected}.innerText")
+        page.wait(
+            "!!document.querySelector('.inspector-review-endpoints"
+            "[data-consumer=model][data-provider=store]')",
+            timeout=10,
+        )
+        # Ordinary matrix-cell navigation stays pair-only with no selected-finding section.
+        page.evaluate("document.getElementById('engineering-review').click()")
+        page.evaluate("document.querySelector('[data-review-tab=Dependencies]').click()")
+        cell = (
+            "[...document.querySelectorAll('.matrix-cell')]"
+            ".find(b => b.getAttribute('aria-label')?.startsWith('model → store'))"
+        )
+        page.wait(f"{cell} != null", timeout=7)
+        page.evaluate(f"{cell}.click()")
+        page.wait("!document.querySelector('.engineering-review').open", timeout=5)
+        page.wait(
+            "!!document.querySelector('.inspector-review-endpoints"
+            "[data-consumer=model][data-provider=store]')",
+            timeout=10,
+        )
+        assert page.evaluate(f"{selected} === null")
 
 
 @pytest.mark.usefixtures("studio_assets")
