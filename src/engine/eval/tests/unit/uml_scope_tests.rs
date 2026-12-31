@@ -250,30 +250,54 @@ fn outcome_label(outcome: &UmlOutcome) -> &'static str {
 #[test]
 fn closed_module_scope_preserves_unknown_for_missing_source_definition_id() -> Result<(), String> {
     use archkeel_facts::nullable::Nullable;
-    for target_name in ["g", "h"] {
-        let (outcome, holds) =
-            closed_scope_uml_outcome(false, &[("REF-1", "app.m.f", Nullable::Null, target_name)])?;
-        let UmlOutcome::Unknown(archkeel_model::UmlGap::Undecided { count, kinds, .. }) = outcome
-        else {
+    let (outcome, holds) =
+        closed_scope_uml_outcome(false, &[("REF-1", "app.m.f", Nullable::Null, "g")])?;
+    let UmlOutcome::Unknown(archkeel_model::UmlGap::Undecided { count, kinds, .. }) = outcome
+    else {
+        return Err(format!(
+            "missing source_definition_id for listed target g must stay UNKNOWN, got: {}",
+            outcome_label(&outcome)
+        ));
+    };
+    assert_eq!(count, 2, "kinds={kinds:?}");
+    assert_eq!(
+        kinds,
+        vec![
+            "closed scope holds a relationship without an identified source".to_owned(),
+            "references inventory is not complete".to_owned(),
+        ]
+    );
+    assert!(
+        holds
+            .iter()
+            .all(|r| !r.to_string().contains("completeness")),
+        "expected no completeness fallback hold, got: {holds:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn closed_scope_fails_unlisted_target_even_with_missing_source_definition_id() -> Result<(), String>
+{
+    use archkeel_facts::nullable::Nullable;
+    for package_scope in [false, true] {
+        let (outcome, _) =
+            closed_scope_uml_outcome(package_scope, &[("REF-1", "app.m.f", Nullable::Null, "h")])?;
+        let UmlOutcome::Fail(diffs) = outcome else {
             return Err(format!(
-                "missing source_definition_id ({target_name}) must stay UNKNOWN, got: {}",
+                "package_scope={package_scope}: unlisted target h with missing source_definition_id must FAIL, got: {}",
                 outcome_label(&outcome)
             ));
         };
-        assert_eq!(count, 2, "target={target_name} kinds={kinds:?}");
-        assert_eq!(
-            kinds,
-            vec![
-                "closed scope holds a relationship without an identified source".to_owned(),
-                "references inventory is not complete".to_owned(),
-            ],
-            "target={target_name}"
-        );
+        let found = diffs
+            .iter()
+            .find(|diff| diff.cause == "closed scope holds an unlisted relationship")
+            .ok_or_else(|| {
+                format!("package_scope={package_scope}: missing FAIL diff: {diffs:?}")
+            })?;
         assert!(
-            holds
-                .iter()
-                .all(|r| !r.to_string().contains("completeness")),
-            "expected no completeness fallback hold, got: {holds:?}"
+            found.evidence.iter().any(|id| id == "EVD-FILE-m"),
+            "package_scope={package_scope}: expected EVD-FILE-m evidence, got: {found:?}"
         );
     }
     Ok(())

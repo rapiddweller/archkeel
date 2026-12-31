@@ -135,14 +135,19 @@ pub(crate) fn extra_sites(
         if !kinds.contains(&site.kind) || site.resolution != ResolutionKind::Resolved || !inside {
             continue;
         }
-        // `refscope:` placeholders represent missing source declarations inside a module; leave
-        // them UNKNOWN instead of reporting an unlisted relationship, without altering `ref:` or
-        // `member:` handling in package prefix scopes.
+        // `refscope:` placeholders represent missing source declarations; leave them UNKNOWN only
+        // when a declared relationship of this kind targets `end` (so source identity could change
+        // the match). When no declared relationship targets `end`, the mismatch is proven FAIL.
         if !source.defined && source.id.starts_with("refscope:") {
-            result.push(Assessed::Unknown(
-                "closed scope holds a relationship without an identified source".to_owned(),
-            ));
-            continue;
+            let could_be_listed = expected
+                .iter()
+                .any(|(kind, _, targets)| *kind == site.kind && targets.iter().any(|id| id == end));
+            if could_be_listed {
+                result.push(Assessed::Unknown(
+                    "closed scope holds a relationship without an identified source".to_owned(),
+                ));
+                continue;
+            }
         }
         let listed = expected.iter().any(|(kind, sources, targets)| {
             *kind == site.kind
