@@ -131,6 +131,7 @@ export function PlacedBoard({
   const dense = isDenseRelationCount(drawing.lines.length);
   const [selectedLine, setSelectedLine] = useState<string | null>(null);
   const [dragPositions, setDragPositions] = useState<ReadonlyMap<string, XYPosition> | null>(null);
+  const [overlayHeight, setOverlayHeight] = useState<number | null>(null);
   const [localFit, setLocalFit] = useState<{ count: number; node?: string; parentCount: number }>({
     count: 0, node: undefined, parentCount: fitTrigger,
   });
@@ -250,10 +251,11 @@ export function PlacedBoard({
           onEdgeClick={(_, edge) => { if (edge.data) selectLine(edge.data.line); }}
           onPaneClick={clearSelection}>
           <ViewportSync viewport={viewport} viewportRestoreKey={viewportRestoreKey}
-            onViewportChange={onViewportChange} fitTrigger={activeFitTrigger} fitNode={activeFitNode} boxes={boxes} />
+            onViewportChange={onViewportChange} fitTrigger={activeFitTrigger} fitNode={activeFitNode} boxes={boxes}
+            overlayHeight={overlayHeight} />
           <Background gap={19} color="#30343b" />
           <ReadableControls onFit={() => requestFit()} />
-          <ViewportOverlay entries={cardEntries} onJump={id => {
+          <ViewportOverlay entries={cardEntries} onHeightChange={setOverlayHeight} onJump={id => {
             const card = drawing.cards.get(id);
             if (card?.kind === "component" || card?.kind === "surface") actions.onSelect?.(card.item.id);
             else if (card?.kind === "classifier" || card?.kind === "joint") actions.onSelectInterface?.(card.definition.id);

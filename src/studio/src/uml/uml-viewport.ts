@@ -10,10 +10,20 @@ export const FIT_MAX_ZOOM = 1.15;
 export const FIT_MIN_ZOOM = 0.06;
 export const FIT_PADDING = 0.1;
 export const FIT_MARGIN = 24;
-export const CLIPPED_TOP_MARGIN = 56;
+export const FOCUS_MARGIN = 12;
+export const PANEL_TOP_INSET = 15;
+export const PANEL_CLEARANCE_GAP = 8;
+// Fallback clearance before ResizeObserver measures the mounted top-left status panel.
+export const OVERLAY_TOP_CLEARANCE = 72;
 const TIGHT_MARGIN = 6;
 const VISIBLE_TOLERANCE = 1;
 const READABLE_EPSILON = 0.005;
+
+export function overlayTopClearance(overlayHeight: number | null): number {
+  if (overlayHeight === null) return FOCUS_MARGIN;
+  if (overlayHeight <= 0) return OVERLAY_TOP_CLEARANCE;
+  return Math.ceil(PANEL_TOP_INSET + overlayHeight + PANEL_CLEARANCE_GAP);
+}
 
 export interface DiagramFit {
   readonly viewport: BoardViewport;
@@ -89,32 +99,37 @@ export function computeDiagramFit(
     ? (width - scaledWidth) / 2 - bounds.x * readableZoom
     : margin - bounds.x * readableZoom;
   // Reserve room for the top-left partial-visibility bar when clipped so the first row stays unobstructed.
-  const topMargin = options.topMargin ?? Math.max(margin, CLIPPED_TOP_MARGIN);
+  const topMargin = options.topMargin ?? Math.max(margin, OVERLAY_TOP_CLEARANCE);
   return {
     viewport: { x, y: topMargin - bounds.y * readableZoom, zoom: readableZoom },
     clipped: true,
   };
 }
 
-// Frame a single card or layer at readable scale; anchor at its header if taller/wider than the viewport.
+// Frame a single card or layer at readable scale; anchor below the top-left overlay if taller/wider than the pane.
 export function computeFocusNodeViewport(
   bounds: Rectangle | null,
   width: number,
   height: number,
-  options: { minZoom?: number; maxZoom?: number; padding?: number } = {},
+  options: { minZoom?: number; maxZoom?: number; padding?: number; topClearance?: number } = {},
 ): BoardViewport | null {
   if (!bounds || width <= 0 || height <= 0 || bounds.width <= 0 || bounds.height <= 0) return null;
   const minZoom = options.minZoom ?? FOCUS_READABLE_ZOOM;
   const maxZoom = options.maxZoom ?? FIT_MAX_ZOOM;
   const padding = options.padding ?? FIT_PADDING;
+  const topClearance = options.topClearance ?? FOCUS_MARGIN;
+  const availableHeight = Math.max(1, height - topClearance - FOCUS_MARGIN);
   const usableWidth = Math.max(1, width * (1 - padding * 2));
-  const usableHeight = Math.max(1, height * (1 - padding * 2));
+  const usableHeight = Math.max(1, availableHeight * (1 - padding * 2));
   const fittedZoom = Math.min(usableWidth / bounds.width, usableHeight / bounds.height);
   const zoom = Math.max(minZoom, Math.min(maxZoom, fittedZoom));
-  const centered = centerViewport(bounds, width, height, zoom);
+  const centeredX = width / 2 - (bounds.x + bounds.width / 2) * zoom;
+  const centeredY = topClearance + availableHeight / 2 - (bounds.y + bounds.height / 2) * zoom;
   return {
-    x: bounds.width * zoom > width - 24 ? 12 - bounds.x * zoom : centered.x,
-    y: bounds.height * zoom > height - 24 ? 12 - bounds.y * zoom : centered.y,
+    x: bounds.width * zoom > width - FOCUS_MARGIN * 2 ? FOCUS_MARGIN - bounds.x * zoom : centeredX,
+    y: bounds.height * zoom > availableHeight || centeredY < topClearance
+      ? topClearance - bounds.y * zoom
+      : centeredY,
     zoom,
   };
 }

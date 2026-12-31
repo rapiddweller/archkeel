@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef } from "react";
 import type { BoardViewport } from "../design-model/contracts.js";
 import type { Rectangle } from "./uml-geometry.js";
 import {
-  computeDiagramFit, computeFocusNodeViewport, measureViewportVisibility, unionBounds, viewportStatusText,
+  computeDiagramFit, computeFocusNodeViewport, measureViewportVisibility, overlayTopClearance, unionBounds, viewportStatusText,
 } from "./uml-viewport.js";
 
 export interface CardEntry {
@@ -13,7 +13,7 @@ export interface CardEntry {
 }
 
 export function ViewportSync({
-  viewport, viewportRestoreKey = 0, onViewportChange, fitTrigger, fitNode, boxes,
+  viewport, viewportRestoreKey = 0, onViewportChange, fitTrigger, fitNode, boxes, overlayHeight = null,
 }: {
   viewport?: BoardViewport | null;
   viewportRestoreKey?: number;
@@ -21,6 +21,7 @@ export function ViewportSync({
   fitTrigger: number;
   fitNode?: string;
   boxes: ReadonlyMap<string, Rectangle>;
+  overlayHeight?: number | null;
 }) {
   const initialized = useNodesInitialized();
   const { setViewport, getViewport } = useReactFlow();
@@ -52,14 +53,17 @@ export function ViewportSync({
     if (!initialized || fitTrigger === lastFitRef.current) return;
     lastFitRef.current = fitTrigger;
     const nodeBox = fitNode ? boxes.get(fitNode) ?? null : null;
+    const topClearance = overlayTopClearance(overlayHeight);
     const target = nodeBox
-      ? computeFocusNodeViewport(nodeBox, width, height)
-      : computeDiagramFit(unionBounds(boxes.values()), width, height)?.viewport ?? null;
+      ? computeFocusNodeViewport(nodeBox, width, height, { topClearance })
+      : computeDiagramFit(unionBounds(boxes.values()), width, height, {
+        ...(overlayHeight !== null ? { topMargin: topClearance } : {}),
+      })?.viewport ?? null;
     if (!target) return;
     void setViewport(target, { duration: 150 }).then(() => {
       onViewportChange?.(getViewport());
     });
-  }, [initialized, fitTrigger, fitNode, boxes, getViewport, setViewport, width, height, onViewportChange]);
+  }, [initialized, fitTrigger, fitNode, boxes, overlayHeight, getViewport, setViewport, width, height, onViewportChange]);
 
   return null;
 }
@@ -80,11 +84,13 @@ export function ReadableControls({
 }
 
 export function ViewportOverlay({
-  entries, onJump,
+  entries, onJump, onHeightChange,
 }: {
   entries: readonly CardEntry[];
   onJump(id: string): void;
+  onHeightChange?(height: number | null): void;
 }) {
+  const panelRef = useRef<HTMLDivElement | null>(null);
   const width = useStore(state => state.width);
   const height = useStore(state => state.height);
   const x = useStore(state => state.transform[0]);
@@ -100,9 +106,27 @@ export function ViewportOverlay({
     [boxes, x, y, zoom, width, height],
   );
   const status = viewportStatusText(visibility);
+  useEffect(() => {
+    if (!onHeightChange) return;
+    if (!status) {
+      onHeightChange(null);
+      return;
+    }
+    const element = panelRef.current;
+    if (!element) {
+      onHeightChange(0);
+      return;
+    }
+    const report = () => onHeightChange(Math.ceil(element.getBoundingClientRect().height));
+    report();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(report);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [status, onHeightChange]);
   if (!status) return null;
   return <>
-    <Panel position="top-left" className="ak-uml-viewport-status">
+    <Panel ref={panelRef} position="top-left" className="ak-uml-viewport-status">
       <span role="status" data-visible-cards={visibility.visible} data-total-cards={visibility.total}>
         {status}
       </span>

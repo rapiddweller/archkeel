@@ -1,14 +1,18 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  CLIPPED_TOP_MARGIN,
   FIT_MAX_ZOOM,
+  FOCUS_MARGIN,
   FOCUS_READABLE_ZOOM,
+  OVERLAY_TOP_CLEARANCE,
+  PANEL_CLEARANCE_GAP,
+  PANEL_TOP_INSET,
   READABLE_ZOOM,
   computeDiagramFit,
   computeFocusNodeViewport,
   isContentCard,
   measureViewportVisibility,
+  overlayTopClearance,
   unionBounds,
   viewportStatusText,
 } from "../../src/studio/src/uml/uml-viewport.js";
@@ -75,7 +79,7 @@ test("large 180-component diagram keeps readable scale, unobstructed first row, 
   const screenRight = screenLeft + first.width * fit.viewport.zoom;
   const screenBottom = screenTop + first.height * fit.viewport.zoom;
   assert.ok(screenLeft >= 0 && screenRight <= LAPTOP_CANVAS.width);
-  assert.ok(screenTop >= CLIPPED_TOP_MARGIN && screenBottom <= LAPTOP_CANVAS.height);
+  assert.ok(screenTop >= OVERLAY_TOP_CLEARANCE && screenBottom <= LAPTOP_CANVAS.height);
 
   const visibility = measureViewportVisibility(cards, fit.viewport, LAPTOP_CANVAS.width, LAPTOP_CANVAS.height);
   assert.ok(visibility.visible > 0 && visibility.visible < 180);
@@ -135,14 +139,38 @@ test("negative: manual zoom-out warns even when all cards fit, and partial clips
   assert.match(viewportStatusText(unmeasured) ?? "", /Showing 0 of 2/);
 });
 
-test("focusing a huge card keeps readable zoom and anchors at its top-left header", () => {
+test("focusing a huge card keeps readable zoom and anchors below the top-left overlay (#3233)", () => {
   const tallCard: Rectangle = { x: 100, y: 200, width: 920, height: 900 };
-  const vp = computeFocusNodeViewport(tallCard, LAPTOP_CANVAS.width, LAPTOP_CANVAS.height);
-  assert.ok(vp);
-  assert.equal(vp.zoom, FOCUS_READABLE_ZOOM);
-  assert.equal(vp.x, 12 - tallCard.x * FOCUS_READABLE_ZOOM);
-  assert.equal(vp.y, 12 - tallCard.y * FOCUS_READABLE_ZOOM);
+  // Without overlay: keeps compact FOCUS_MARGIN (12px).
+  const noOverlay = computeFocusNodeViewport(tallCard, LAPTOP_CANVAS.width, LAPTOP_CANVAS.height);
+  assert.ok(noOverlay);
+  assert.equal(noOverlay.zoom, FOCUS_READABLE_ZOOM);
+  assert.equal(noOverlay.x, FOCUS_MARGIN - tallCard.x * FOCUS_READABLE_ZOOM);
+  assert.equal(noOverlay.y, FOCUS_MARGIN - tallCard.y * FOCUS_READABLE_ZOOM);
+
+  // With mounted overlay (measured 36px panel at 15px inset, and wrapped 68px panel):
+  for (const measuredHeight of [0, 36, 68]) {
+    const clearance = overlayTopClearance(measuredHeight);
+    const vp = computeFocusNodeViewport(tallCard, LAPTOP_CANVAS.width, LAPTOP_CANVAS.height, { topClearance: clearance });
+    assert.ok(vp);
+    assert.equal(vp.zoom, FOCUS_READABLE_ZOOM);
+    const headerTop = tallCard.y * vp.zoom + vp.y;
+    const overlayBottom = measuredHeight > 0
+      ? PANEL_TOP_INSET + measuredHeight + PANEL_CLEARANCE_GAP
+      : OVERLAY_TOP_CLEARANCE;
+    assert.ok(headerTop >= overlayBottom, `headerTop ${headerTop} must stay below overlayBottom ${overlayBottom}`);
+    assert.equal(vp.x, FOCUS_MARGIN - tallCard.x * FOCUS_READABLE_ZOOM);
+  }
+  assert.equal(overlayTopClearance(null), FOCUS_MARGIN);
+  assert.equal(overlayTopClearance(0), OVERLAY_TOP_CLEARANCE);
   assert.equal(computeFocusNodeViewport(null, 760, 580), null);
+
+  // A short card centered in a tight pane must also stay strictly below the overlay.
+  const shortCard: Rectangle = { x: 0, y: 0, width: 224, height: 112 };
+  const clearance = overlayTopClearance(68);
+  const tightVp = computeFocusNodeViewport(shortCard, 760, 140, { topClearance: clearance });
+  assert.ok(tightVp);
+  assert.ok(shortCard.y * tightVp.zoom + tightVp.y >= clearance);
 });
 
 test("isContentCard excludes structural backdrops from visibility counts", () => {
