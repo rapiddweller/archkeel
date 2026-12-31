@@ -9,7 +9,6 @@ use std::collections::BTreeMap;
 use archkeel_model::{Cause, Incomplete, Reason, UmlGap};
 
 use super::wire::{BlockerTag, ExplainPart};
-use super::Run;
 use crate::rule_publication::RulePublication;
 
 pub(super) fn window_actions(publication: &RulePublication) -> BTreeMap<&str, &str> {
@@ -36,11 +35,14 @@ fn written_first_action(reason: &Reason) -> Option<&'static str> {
 
 pub(super) fn unknown_guidance(
     rule: &str,
-    run: &Run<'_>,
+    (publication, causes, holds): (
+        &RulePublication,
+        &BTreeMap<String, Reason>,
+        &BTreeMap<String, Vec<Reason>>,
+    ),
     window_actions: &BTreeMap<&str, &str>,
     explain: Option<&ExplainPart>,
 ) -> Option<String> {
-    let publication = run.publication;
     if let Some(window) = publication.windows.get(rule).and_then(|rows| rows.first()) {
         return Some(window.observed.action.to_owned());
     }
@@ -52,10 +54,9 @@ pub(super) fn unknown_guidance(
     }) {
         return Some(action.to_owned());
     }
-    let cause = run.causes.get(rule);
+    let cause = causes.get(rule);
     if !matches!(cause, Some(Reason::NotComplete(Cause::WrittenSites(_)))) {
-        if let Some(action) = run
-            .holds
+        if let Some(action) = holds
             .get(rule)
             .into_iter()
             .flatten()

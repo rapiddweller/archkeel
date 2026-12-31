@@ -61,7 +61,7 @@ fn shared_written_site_across_two_rules_emits_one_blocker_row_with_sorted_rules(
         Some("site"),
     )]));
     let causes = BTreeMap::from([("R2".to_owned(), reason.clone()), ("R1".to_owned(), reason)]);
-    let rows = collect_blockers(&[], &[], &causes, &BTreeMap::new());
+    let rows = collect_blockers(&[], &[], &causes, &BTreeMap::new(), |_| Vec::new());
     assert_eq!(rows.len(), 1);
     let json = serde_json::to_value(&rows[0]).unwrap();
     assert_eq!(json["kind"], "written_site");
@@ -90,7 +90,7 @@ fn item_route_distinct_gap_or_cause_never_collides() {
             )))),
         ],
     )]);
-    let rows = collect_blockers(&[], &[], &BTreeMap::new(), &holds);
+    let rows = collect_blockers(&[], &[], &BTreeMap::new(), &holds, |_| Vec::new());
     assert_eq!(rows.len(), 3);
     let values: Vec<_> = rows
         .iter()
@@ -156,7 +156,7 @@ fn secondary_and_fail_rule_holds_preserve_all_blockers() {
             vec![written_two, route, unknown_imports],
         ),
     ]);
-    let rows = collect_blockers(&[], &imports, &causes, &rule_holds);
+    let rows = collect_blockers(&[], &imports, &causes, &rule_holds, |_| Vec::new());
     let values: Vec<_> = rows
         .iter()
         .map(|row| serde_json::to_value(row).unwrap())

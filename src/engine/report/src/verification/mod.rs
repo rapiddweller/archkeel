@@ -467,6 +467,7 @@ fn unknown_rows(
     rationales: &BTreeMap<String, String>,
 ) -> Vec<Unknown> {
     let publication = run.publication;
+    let inputs = (publication, run.causes, run.holds);
     publication
         .rules
         .iter()
@@ -485,7 +486,7 @@ fn unknown_rows(
                 .flatten()
                 .filter_map(|hold| serde_json::to_value(hold).ok())
                 .collect(),
-            guidance: unknown_guidance(rule, run, window_actions, explain),
+            guidance: unknown_guidance(rule, inputs, window_actions, explain),
             rationale: rationales.get(rule).cloned(),
         })
         .collect()

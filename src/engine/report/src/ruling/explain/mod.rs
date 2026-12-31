@@ -242,7 +242,9 @@ impl Collected {
         unresolved_imports: &[archkeel_model::UnresolvedImport],
         causes: &BTreeMap<String, Reason>,
     ) -> Explain {
-        let blockers = collect_blockers(gaps, unresolved_imports, causes, &self.holds);
+        let blockers = collect_blockers(gaps, unresolved_imports, causes, &self.holds, |reason| {
+            ids_of(&Held::of(reason), gaps)
+        });
         let mut held_by_rule: BTreeMap<String, RuleHolds> = BTreeMap::new();
         let mut rules_of: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for (rule, reason) in causes {

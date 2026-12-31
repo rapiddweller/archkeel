@@ -12,8 +12,6 @@ use archkeel_facts::vocab::RouteWithheld;
 use archkeel_model::{Cause, CoverageGap, HeldImport, Incomplete, Reason, UnresolvedImport};
 use serde::Serialize;
 
-use super::{ids_of, Held};
-
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 pub(super) struct BlockerRow {
     #[serde(flatten)]
@@ -157,11 +155,10 @@ fn record_unresolved(
 fn record_gap_unresolved(
     merged: &mut BTreeMap<BlockerKind, BTreeSet<String>>,
     rule: &str,
-    reason: &Reason,
-    gaps: &[CoverageGap],
+    ids: Vec<String>,
     gap_by_id: &BTreeMap<&String, &CoverageGap>,
 ) {
-    for id in ids_of(&Held::of(reason), gaps) {
+    for id in ids {
         if let Some(gap) = gap_by_id.get(&id) {
             record_unresolved(merged, rule, &gap.unresolved_imports);
         }
@@ -172,7 +169,7 @@ fn record_reason(
     merged: &mut BTreeMap<BlockerKind, BTreeSet<String>>,
     rule: &str,
     reason: &Reason,
-    gaps: &[CoverageGap],
+    gap_ids_of: &impl Fn(&Reason) -> Vec<String>,
     gap_by_id: &BTreeMap<&String, &CoverageGap>,
     unresolved_imports: &[UnresolvedImport],
 ) {
@@ -201,7 +198,7 @@ fn record_reason(
         | Reason::Interface(_)
         | Reason::Hygiene(_)
         | Reason::Uml(_) => {
-            record_gap_unresolved(merged, rule, reason, gaps, gap_by_id);
+            record_gap_unresolved(merged, rule, gap_ids_of(reason), gap_by_id);
         }
     }
 }
@@ -211,6 +208,7 @@ pub(super) fn collect_blockers(
     unresolved_imports: &[UnresolvedImport],
     causes: &BTreeMap<String, Reason>,
     rule_holds: &BTreeMap<String, Vec<Reason>>,
+    gap_ids_of: impl Fn(&Reason) -> Vec<String>,
 ) -> Vec<BlockerRow> {
     let gap_by_id: BTreeMap<_, _> = gaps.iter().map(|gap| (&gap.id, gap)).collect();
     let rules: BTreeSet<_> = causes.keys().chain(rule_holds.keys()).collect();
@@ -221,7 +219,7 @@ pub(super) fn collect_blockers(
                 &mut merged,
                 rule,
                 reason,
-                gaps,
+                &gap_ids_of,
                 &gap_by_id,
                 unresolved_imports,
             );
@@ -231,7 +229,7 @@ pub(super) fn collect_blockers(
                 &mut merged,
                 rule,
                 reason,
-                gaps,
+                &gap_ids_of,
                 &gap_by_id,
                 unresolved_imports,
             );
