@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_facts::door::{SourceTarget, UnresolvedCause, Use, WrittenSites};
 use archkeel_facts::type_shape::{Binding, TypeShape, Unproven};
+use archkeel_source::SourceTree;
 
 use crate::builder::{Builder, PlatformSites};
 use crate::modules::Index;
@@ -19,6 +20,7 @@ use crate::type_reach_written::{
 impl Builder {
     pub(crate) fn written_sites(
         &mut self,
+        source: &mut SourceTree,
         index: &Index<'_>,
         modules: &[Module],
         orphans: &[String],
@@ -96,8 +98,34 @@ impl Builder {
                 first.sites.sort_unstable();
             }
         }
+        if !result.configurations.is_empty() {
+            self.linked_module_gaps(source, modules, &mut result);
+        }
         self.orphan_sites(modules, orphans, &mut result);
         (result, sites)
+    }
+
+    /// The compiler driver canonicalizes symlink paths while the module tree keeps the link path,
+    /// so facts for a linked module file match no scanned path (#3114).
+    fn linked_module_gaps(
+        &mut self,
+        source: &mut SourceTree,
+        modules: &[Module],
+        result: &mut WrittenSites,
+    ) {
+        for module in modules {
+            if source
+                .real(&module.rel)
+                .is_some_and(|real| real != module.rel)
+            {
+                let reason = format!(
+                    "The compiler reports this linked file under another path: {}",
+                    module.rel
+                );
+                self.gap(&reason, None, &module.module);
+                result.complete = false;
+            }
+        }
     }
 
     /// A file in no module tree: its nearest module by directory holds the rules that read it.
