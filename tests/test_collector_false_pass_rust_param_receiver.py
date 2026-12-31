@@ -289,8 +289,8 @@ def _review_sources(files: dict[str, str]) -> dict[str, str]:
 # proved (FAIL) where the old scan kept a gap. `cfg(any())` never builds in any configuration, so
 # the removed call is no edge in any build: PASS, and no gap is needed. The default is UNKNOWN.
 REVIEW_VERDICTS = {
-    "macro-use-rename": ("UNKNOWN", "FAIL"),
-    "macro-of-dep-outside-roots": ("UNKNOWN", "FAIL"),
+    "macro-use-rename": ("PASS", "FAIL"),
+    "macro-of-dep-outside-roots": ("PASS", "FAIL"),
     "proc-macro-rebinds": ("UNKNOWN", "FAIL"),
     "cfg-on-statement": ("PASS", "UNKNOWN"),
     "cfg-on-match-arm": ("PASS", "UNKNOWN"),
@@ -315,11 +315,11 @@ def test_a_form_of_the_proof_review_keeps_its_gap(
 
     to_b, to_d = REVIEW_VERDICTS.get(request.node.callspec.id, ("UNKNOWN", "UNKNOWN"))
     assert _verdict(result, "NO-A-TO-B") == to_b, claims(result)
-    if "impl" in files.get("d.rs", ""):
+    if to_d == "FAIL" or "impl" in files.get("d.rs", ""):
         assert _verdict(result, "NO-A-TO-D") == to_d, claims(result)
 
 
-def test_unread_macro_scope(
+def test_a_macro_of_an_outside_crate_holds_no_rule(
     tmp_path: Path, core_binary: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     unrelated = rule(
@@ -332,6 +332,6 @@ def test_unread_macro_scope(
     rules = (*CRATE_RULES, NO_A_TO_B, NO_A_TO_D, unrelated)
     files = _review_sources(REVIEW_PLANTS["macro-of-dep-outside-roots"])
     found = statuses(validate(repository(tmp_path, core_binary, files, rules=rules), capsys))
-    assert found["NO-A-TO-B"] == "UNKNOWN", found
+    assert found["NO-A-TO-B"] == "PASS", found
     assert found["NO-A-TO-D"] == "FAIL", found
     assert found["UNRELATED"] == "PASS", found

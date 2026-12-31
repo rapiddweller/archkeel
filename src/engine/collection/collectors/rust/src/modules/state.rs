@@ -152,6 +152,11 @@ impl<'a> Frame<'a> {
 }
 
 impl Frame<'_> {
+    pub(crate) fn has_binding(&self, at: &str, name: &str) -> bool {
+        let key = (self.scope_of(at), name.to_owned());
+        self.module.scan.module_counts.contains_key(&key)
+    }
+
     /// The lexical module of a place in the file: the file module and the enclosing inline ones.
     pub(crate) fn lexical_at(&self, scope: &[String]) -> String {
         lexical(self, scope)
@@ -197,14 +202,45 @@ impl Frame<'_> {
                     && definition.form == Form::Function
                     && definition.owner == Owner::Module
             })
-            && !scan
-                .macro_calls
-                .iter()
-                .any(|call| call.fills && call.scope == scope)
-            && !scan
-                .concerns
-                .iter()
-                .any(|concern| concern.source.as_ref().is_none_or(|source| source == scope))
+            && scan.concerns.is_empty()
+    }
+
+    /// The path of `reference` through each `use` leaf, when two or more leaves of its lexical
+    /// module are the only declarations of its first name (`cfg` alternatives, or two blocks).
+    pub(crate) fn alternatives(&self, reference: &Reference) -> Vec<Reference> {
+        let Some((first, rest)) = reference.names.split_first() else {
+            return Vec::new();
+        };
+        if reference.absolute || rest.is_empty() {
+            return Vec::new();
+        }
+        let leaves: Vec<_> = (self.bound(first).iter())
+            .filter(|leaf| leaf.scope == reference.scope)
+            .collect();
+        let key = (reference.scope.clone(), first.clone());
+        if leaves.len() < 2
+            || self.module.scan.scoped_counts.get(&key) != Some(&leaves.len())
+            || leaves.iter().any(|leaf| leaf.names.first() == Some(first))
+        {
+            return Vec::new();
+        }
+        let seen = |leaf: &&&Reference| reference.blocks.starts_with(&leaf.blocks);
+        let visible: Vec<_> = leaves.into_iter().filter(seen).collect();
+        // A `use` in an inner block can hide the outer one.
+        if visible.iter().any(|leaf| leaf.blocks != visible[0].blocks) {
+            return Vec::new();
+        }
+        let through = |leaf: &&&Reference| {
+            let names: Vec<_> = leaf.names.iter().chain(rest).cloned().collect();
+            Some(Reference {
+                root: names.first()?.clone(),
+                absolute: leaf.absolute,
+                names,
+                alternative: true,
+                ..reference.clone()
+            })
+        };
+        visible.iter().filter_map(through).collect()
     }
 
     /// The `use` leaves at module level of the lexical module `at` that bind `name`.
@@ -237,11 +273,6 @@ impl<'a> Index<'a> {
         !declared
             && !self.aliases.in_prelude(frame.root, first)
             && classify(first, frame.krate, &none, glob.absolute).is_some()
-    }
-
-    /// Each file of the walk.
-    pub(crate) fn frames(&self) -> impl Iterator<Item = &Frame<'a>> {
-        self.frames.values()
     }
 
     pub(crate) fn frame(&self, module: &str) -> Option<&Frame<'a>> {
@@ -290,9 +321,7 @@ impl Index<'_> {
         }
         let scan = &target.module.scan;
         let scope = target.scope_of(cur);
-        if scan.scoped_counts.get(&(scope, name.to_owned())).copied() != Some(1)
-            || scan.conditional_bindings.contains(name)
-        {
+        if scan.scoped_counts.get(&(scope, name.to_owned())).copied() != Some(1) {
             return None;
         }
         let leaves = target.module_leaves(name, cur);

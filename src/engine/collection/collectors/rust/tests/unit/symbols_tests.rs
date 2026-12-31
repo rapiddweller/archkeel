@@ -43,6 +43,7 @@ fn list(facts: &Collected) -> Vec<String> {
             SymbolFact::StaticConstant(data) => value("static", data),
             SymbolFact::TypeAlias(data) => value("alias", data),
             SymbolFact::Macro(data) => value("macro", data),
+            SymbolFact::DynamicBinding(data) => value("any", data),
             other => format!("unexpected {other:?}"),
         })
         .collect();
@@ -140,7 +141,7 @@ fn the_spelling_of_a_restricted_visibility_is_kept() {
 }
 
 #[test]
-fn an_inherent_impl_gives_methods_of_its_type_and_a_trait_impl_gives_none() {
+fn an_inherent_impl_binds_its_methods_and_a_trait_impl_keeps_the_written_name() {
     let source = "pub struct T;\nimpl T {\n pub fn make() -> T { T }\n fn get(&self) {}\n}\n\
         impl Clone for T { fn clone(&self) -> T { T } }\npub trait R { fn need(&self); fn all() {} }\n";
     assert_eq!(
@@ -148,12 +149,41 @@ fn an_inherent_impl_gives_methods_of_its_type_and_a_trait_impl_gives_none() {
         [
             "class ns.a.R public",
             "class ns.a.T public",
+            "method ns.a.<T as Clone>.clone private",
             "method ns.a.R.all public",
             "method ns.a.R.need public",
             "method ns.a.T.get private",
             "method ns.a.T.make public",
         ]
     );
+}
+
+#[test]
+fn a_separate_impl_file_declares_a_method_without_binding_its_type() {
+    let facts = run(
+        &[
+            ("crates/Cargo.toml", "[package]\nname = \"a\"\n"),
+            ("crates/src/lib.rs", "pub mod http;\npub mod model;"),
+            ("crates/src/model.rs", "pub struct Client;"),
+            (
+                "crates/src/http.rs",
+                "impl crate::model::Client { pub fn send(&self) {} }",
+            ),
+        ],
+        false,
+    );
+    let method = facts
+        .symbols
+        .iter()
+        .find_map(|record| match record.payload() {
+            SymbolFact::Method(method) if method.name == "send" => Some(method),
+            _ => None,
+        })
+        .expect("written method declaration");
+    assert_eq!(method.module.as_str(), "ns.a.http");
+    assert_eq!(method.lexical_parent_id, None);
+    assert_eq!(method.source_binding_unique, Some(false));
+    assert_eq!(method.signature_complete, Some(false));
 }
 
 #[test]
@@ -192,10 +222,18 @@ fn a_method_has_its_type_as_parent_and_the_type_lists_it() {
 }
 
 #[test]
-fn an_impl_of_a_type_that_the_module_does_not_define_gives_no_member() {
+fn unbound_impls_keep_the_written_method_names() {
     let source = "impl Vec<u8> { fn a(&self) {} }\nimpl other::Type { fn b() {} }\n\
         impl<T> Missing<T> { fn c() {} }\nimpl &str { fn d() {} }\n";
-    assert_eq!(rows(source, false), Vec::<String>::new());
+    assert_eq!(
+        rows(source, false),
+        [
+            "method ns.a.impl.&str.d private",
+            "method ns.a.impl.Missing<T>.c private",
+            "method ns.a.impl.Vec<u8>.a private",
+            "method ns.a.impl.other::Type.b private",
+        ]
+    );
 }
 
 #[test]
@@ -211,9 +249,9 @@ fn an_item_that_a_macro_generates_is_not_invented() {
         impl Real { make_method!(); pub fn plain() {} }\n";
     assert_eq!(
         rows(source, false),
-        // AD-718 (#1450): the call tokens hold `pub struct Generated`, which `$t` writes.
+        // AD-718 (#1450): the call tokens hold `pub`, so the module may publish an unread name.
         [
-            "class ns.a.Generated public",
+            "any ns.a.$item public",
             "class ns.a.Real public",
             "macro ns.a.make package",
             "macro ns.a.shown public",
@@ -287,12 +325,7 @@ fn a_definition_gives_no_gap_and_cites_its_name() {
         ("crates/src/lib.rs", "m! {}\npub fn named() {}\n"),
     ];
     let facts = run(&files, false);
-    // The definition gives no gap; the call of a macro that the scan does not read does (#1371).
-    let reasons: Vec<_> = facts.gaps.iter().map(|gap| gap.title.as_str()).collect();
-    assert_eq!(
-        reasons,
-        ["The macro m! is no macro_rules! of the workspace: the scan does not read its expansion"]
-    );
+    assert!(facts.gaps.is_empty(), "{:?}", facts.gaps);
     let record = &facts.symbols[0];
     let cited = facts
         .evidence

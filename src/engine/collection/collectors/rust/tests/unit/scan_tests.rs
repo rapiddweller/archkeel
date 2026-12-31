@@ -68,10 +68,10 @@ fn a_well_known_macro_body_is_read_as_expressions() {
 }
 
 #[test]
-fn another_macro_with_a_path_in_its_body_is_unknown() {
+fn an_unexpanded_macro_keeps_its_written_paths() {
     assert_eq!(
-        reasons("fn f() { lazy::make!(a::b); }"),
-        ["The macro make! holds a path that the scan cannot read"]
+        paths("fn f() { lazy::make!(a::b); }"),
+        ["a::b", "lazy::make"]
     );
     // No path in the body: the macro cannot name a crate.
     assert_eq!(
@@ -81,20 +81,26 @@ fn another_macro_with_a_path_in_its_body_is_unknown() {
 }
 
 #[test]
-fn an_exported_macro_rules_and_include_are_unknown() {
+fn macro_matchers_do_not_name_dependencies() {
+    let text = "macro_rules! match_path { (crate::hidden::name()) => { crate::used::name() }; }";
+    assert_eq!(paths(text), ["crate::used::name"]);
+}
+
+#[test]
+fn a_macro_body_gives_its_written_paths_and_an_include_is_unknown() {
+    // The path in the body is written in this file, also when other crates call the macro.
+    for text in [
+        "#[macro_export]\nmacro_rules! m { () => { a::b() }; }",
+        "macro_rules! m { () => { a::b() }; }",
+    ] {
+        assert_eq!(reasons(text), Vec::<String>::new());
+        assert_eq!(paths(text), ["a::b"]);
+    }
+    // The path of a metavariable has no written start.
     assert_eq!(
-        reasons("#[macro_export]\nmacro_rules! m { () => { a::b() }; }"),
-        ["The macro_rules! definition m is exported: it expands in other crates"]
+        paths("macro_rules! m { ($c:ident) => { $c::make(); $crate::c::go() }; }"),
+        ["crate::c::go"]
     );
-    // A macro that stays in the crate is read as code of the file: its path is a reference.
-    assert_eq!(
-        reasons("macro_rules! m { () => { a::b() }; }"),
-        Vec::<String>::new()
-    );
-    assert_eq!(paths("macro_rules! m { () => { a::b() }; }"), ["a::b"]);
-    assert!(scanned("macro_rules! m { ($c:ident) => { $c::make() }; }")
-        .mentioned
-        .contains("make"));
     assert_eq!(
         reasons("include!(concat!(env!(\"OUT_DIR\"), \"/x.rs\"));"),
         ["The macro include! adds code that the scan does not read"]
@@ -102,7 +108,7 @@ fn an_exported_macro_rules_and_include_are_unknown() {
 }
 
 #[test]
-fn an_attribute_path_is_a_reference_but_a_custom_derive_keeps_its_gap() {
+fn an_attribute_path_is_a_reference_and_its_expansion_is_no_gap() {
     let text = "#[derive(Debug, serde::Serialize)]\n\
                 #[serde(with = \"codec::wire\")]\n\
                 #[tool::wrap]\n\
@@ -112,17 +118,7 @@ fn an_attribute_path_is_a_reference_but_a_custom_derive_keeps_its_gap() {
         paths(text),
         ["serde::Serialize", "codec::wire", "tool::wrap"]
     );
-    assert_eq!(
-        reasons(text),
-        [
-            "The attribute macro derive can add code that the scan does not read",
-            "The attribute macro serde can add code that the scan does not read",
-            "The attribute macro tool::wrap can add code that the scan does not read",
-            "The attribute macro serde can add code that the scan does not read",
-            "The derive macro Debug can add code that the scan does not read",
-            "The derive macro serde::Serialize can add code that the scan does not read",
-        ]
-    );
+    assert_eq!(reasons(text), Vec::<String>::new());
 }
 
 #[test]
@@ -152,13 +148,14 @@ fn a_mod_declaration_is_a_child_and_an_inline_mod_is_walked() {
 }
 
 #[test]
-fn a_cfg_on_a_module_or_a_use_is_unknown_unless_it_is_test_or_a_declared_feature() {
+fn a_cfg_on_a_module_or_a_use_keeps_the_written_declaration() {
     let text = "#[cfg(test)] mod t;\n#[cfg(feature = \"dump\")] mod dump;\n\
                 #[cfg(unix)] mod unix;\n#[cfg(windows)] use w::x;";
-    let reasons = reasons(text);
-    assert_eq!(reasons.len(), 2);
-    assert!(reasons[0].starts_with("A cfg condition gates a module: cfg(unix)"));
-    assert!(reasons[1].starts_with("A cfg condition gates a use: cfg(windows)"));
+    assert_eq!(reasons(text), Vec::<String>::new());
+    assert_eq!(paths(text), ["w::x"]);
+    let children = scanned(text).children;
+    let names: Vec<_> = children.iter().map(|child| child.name.as_str()).collect();
+    assert_eq!(names, ["t", "dump", "unix"]);
 }
 
 #[test]
@@ -181,7 +178,7 @@ fn a_syntax_error_names_its_line() {
 fn a_stream_nested_too_deep_is_a_concern_and_not_a_crash() {
     let deep = format!("fn f() {{ m!{}a::b{}; }}", "(".repeat(200), ")".repeat(200));
     let found = reasons(&deep);
-    assert_eq!(found, ["The macro m! is nested too deep to read"]);
+    assert_eq!(found, ["A macro has tokens nested too deep to read"]);
 }
 
 #[test]
@@ -247,10 +244,7 @@ fn a_message_key_and_a_lint_hold_no_path_and_any_other_key_does() {
     );
     assert_eq!(
         reasons("#[serde(bound = \"T: (b::X\")]\nstruct S<T>(T);"),
-        [
-            "The attribute macro serde can add code that the scan does not read",
-            "A string in an attribute holds a path that the scan cannot read"
-        ]
+        ["A string in an attribute holds a path that the scan cannot read"]
     );
     // The reason of a lint is text, and a lint list holds lint names.
     assert_eq!(
@@ -265,14 +259,11 @@ fn a_message_key_and_a_lint_hold_no_path_and_any_other_key_does() {
         paths("#[cfg_attr(test, derive(c::D))]\nstruct S;"),
         ["c::D"]
     );
-    // A message is no path. An unregistered helper still has an expansion gap.
+    // A message is no path.
     let texts = "#[deprecated(note = \"use b::make\")]\n#[error(\"{}::{} failed\")]\n\
                  #[should_panic(expected = \"a::b\")]\nfn f() {}";
     assert_eq!(paths(texts), nothing);
-    assert_eq!(
-        reasons(texts),
-        ["The attribute macro error can add code that the scan does not read"]
-    );
+    assert_eq!(reasons(texts), nothing);
 }
 
 #[test]
@@ -367,28 +358,6 @@ fn a_raw_identifier_a_one_segment_string_and_an_attribute_expression_are_read() 
     );
 }
 
-#[test]
-fn the_net_collects_names_only_from_macros_attribute_streams_and_strings() {
-    let mentioned = |text: &str| scanned(text).mentioned.into_iter().collect::<Vec<_>>();
-    let none = Vec::<String>::new();
-    // Ordinary code: a local, a field, a parameter and a value cannot be a crate.
-    assert_eq!(mentioned("fn f(url: u8) { let x = url + 1; x.url; }"), none);
-    assert_eq!(mentioned("struct S { url: String }"), none);
-    assert_eq!(
-        mentioned("/// url in a doc comment\nfn f() {} // url"),
-        none
-    );
-    // A macro body, an attribute stream and a string stay.
-    assert!(mentioned("fn f() { mac!(url); }").contains(&"url".to_owned()));
-    assert!(mentioned("#[other::attr(url)]\nstruct S;").contains(&"url".to_owned()));
-    assert!(mentioned("const A: &str = \"url::x\";").contains(&"url".to_owned()));
-    // AD-614: a bare word in a string of code or of a `std` macro is a value, never a crate.
-    assert_eq!(mentioned("const A: &str = \"url\";"), none);
-    assert!(!mentioned("fn f() { assert_eq!(1, \"url\".len()); }").contains(&"url".to_owned()));
-    assert!(mentioned("fn f() { mac!(\"url\"); }").contains(&"url".to_owned()));
-    assert!(mentioned("#[serde(with = \"url\")]\nstruct S;").contains(&"url".to_owned()));
-}
-
 fn test_scoped(text: &str) -> Scan {
     scan(text, &features(), true).unwrap()
 }
@@ -405,7 +374,6 @@ fn a_test_item_gives_no_fact_when_the_request_excludes_tests() {
     let roots: Vec<&str> = kept.references.iter().map(|r| r.root.as_str()).collect();
     assert_eq!(roots, ["kept_crate"]);
     assert!(!kept.names.contains("tests") && !kept.names.contains("alone"));
-    assert!(kept.mentioned.iter().all(|name| name != "dev"));
 }
 
 #[test]
@@ -455,7 +423,6 @@ fn a_test_member_a_test_statement_and_a_test_attribute_of_a_crate_give_no_fact()
     let kept = test_scoped(text);
     let roots: Vec<&str> = kept.references.iter().map(|r| r.root.as_str()).collect();
     assert_eq!(roots, ["kept_crate", "kept_crate"]);
-    assert!(kept.mentioned.iter().all(|name| name != "dev"));
 }
 
 #[test]
@@ -470,26 +437,11 @@ fn each_extern_crate_but_self_is_listed_with_its_place() {
 }
 
 #[test]
-fn macro_rules_with_pub_crate_visibility_only_does_not_emit_relative_path_gap() {
+fn a_visibility_in_a_macro_body_is_no_path_and_a_relative_path_is_one() {
     let clean = "macro_rules! checked { ($n:ident) => { pub(crate) struct $n(String); }; }";
     assert_eq!(reasons(clean), Vec::<String>::new());
-    let unsafe_body = "macro_rules! bad { () => { pub(crate) fn f() { super::b::g(); } }; }";
-    assert_eq!(
-        reasons(unsafe_body),
-        ["The macro_rules! definition bad names crate, super or self: the scan does not know where it expands"]
-    );
-}
-
-#[test]
-fn a_qualified_macro_does_not_inherit_the_plain_name_string_exception() {
-    for name in ["other::format", "::format", "::other::format"] {
-        let text = format!(r#"fn f() {{ assert!({name}!("base_crate")); }}"#);
-        assert!(scanned(&text).mentioned.contains("base_crate"), "{name}");
-    }
-    assert!(scanned(r#"fn f() { ::format!("base_crate"); }"#)
-        .mentioned
-        .contains("base_crate"));
-    assert!(!scanned(r#"fn f() { assert!(format!("base_crate")); }"#)
-        .mentioned
-        .contains("base_crate"));
+    assert_eq!(paths(clean), Vec::<String>::new());
+    let relative = "macro_rules! near { () => { pub(crate) fn f() { super::b::g(); } }; }";
+    assert_eq!(reasons(relative), Vec::<String>::new());
+    assert_eq!(paths(relative), ["super::b::g"]);
 }

@@ -11,20 +11,12 @@ use crate::builder::{Builder, PlatformSites};
 use crate::modules::Index;
 use crate::scan::signature::{normalized, unknown};
 use crate::site::Site;
-use crate::tree::{Declared, Module};
-use crate::type_reach_macros::MacroCalls;
+use crate::tree::Module;
 use crate::type_reach_written::{
     declaration, CompilerBinding, CompilerShape, Declaration, Definitions, TypeLocation, Written,
 };
 
 impl Builder {
-    /// Only a platform row that the report shows can cover a file.
-    pub(crate) fn cover_unopened(&mut self, declared: &Declared, platform: &PlatformSites) {
-        if let Some(examined) = &mut self.examined_macros {
-            examined.unopened = unopened(declared, platform, &examined.opened());
-        }
-    }
-
     pub(crate) fn written_sites(
         &mut self,
         index: &Index<'_>,
@@ -76,9 +68,6 @@ impl Builder {
         };
         let (platform, other) = Written::unbuilt(&parsed, checked_features);
         let mut sites = PlatformSites::default();
-        for written in &parsed {
-            sites.built.extend(written.built_platform());
-        }
         for (gap, column) in platform
             .into_iter()
             .filter(|(gap, _)| selected.contains(gap.file.as_str()))
@@ -102,20 +91,11 @@ impl Builder {
                 },
             );
             if let Some(first) = result.configurations.first_mut() {
-                first.sites.push(archkeel_facts::door::Site {
-                    source: owner.module.clone(),
-                    target_kind: None,
-                    other_crate: false,
-                    evidence,
-                    identity: None,
-                    used: Use::Unresolved(UnresolvedCause::OutsideConfiguration),
-                });
+                let cause = UnresolvedCause::OutsideConfiguration;
+                first.sites.push(open_site(owner, evidence, cause));
                 first.sites.sort_unstable();
             }
         }
-        // Without a complete inventory each rule over it is held already.
-        self.examined_macros =
-            complete.then(|| MacroCalls::examine(parsed.iter().map(|one| &one.macro_calls)));
         self.orphan_sites(modules, orphans, &mut result);
         (result, sites)
     }
@@ -140,16 +120,25 @@ impl Builder {
                     excerpt: String::new(),
                 },
             );
-            first.sites.push(archkeel_facts::door::Site {
-                source: owner.module.clone(),
-                target_kind: None,
-                other_crate: false,
-                evidence,
-                identity: None,
-                used: Use::Unresolved(UnresolvedCause::OutsideModuleTree),
-            });
+            let cause = UnresolvedCause::OutsideModuleTree;
+            first.sites.push(open_site(owner, evidence, cause));
             first.sites.sort_unstable();
         }
+    }
+}
+
+fn open_site(
+    owner: &Module,
+    evidence: String,
+    cause: UnresolvedCause,
+) -> archkeel_facts::door::Site {
+    archkeel_facts::door::Site {
+        source: owner.module.clone(),
+        target_kind: None,
+        other_crate: false,
+        evidence,
+        identity: None,
+        used: Use::Unresolved(cause),
     }
 }
 
@@ -306,38 +295,6 @@ fn mark_target_uses(index: &Index<'_>, sites: &mut [archkeel_facts::door::Site])
         {
             site.other_crate = index.different_targets(&site.source, module);
         }
-    }
-}
-
-/// The files that only another platform builds (AD-2406). The row of a `mod` line states it for the module tree
-/// below the line. A file that a second line reaches needs a row for that line too. A macro or `include!` can
-/// open a file without a written line, so a file that the compiler opened is never covered.
-pub(crate) fn unopened(
-    declared: &Declared,
-    platform: &PlatformSites,
-    opened: &BTreeSet<&str>,
-) -> BTreeSet<String> {
-    let row = |parent: &str, starts: &[(i64, i64)]| {
-        (starts.iter()).any(|&(line, column)| {
-            platform
-                .excluded
-                .contains(&(parent.to_owned(), line, column))
-        })
-    };
-    let mut files = BTreeSet::new();
-    loop {
-        let covered = |lines: &[(String, Vec<(i64, i64)>)]| {
-            (lines.iter()).all(|(parent, starts)| files.contains(parent) || row(parent, starts))
-        };
-        let more: Vec<_> = (declared.iter())
-            .filter(|(file, _)| !files.contains(*file) && !opened.contains(file.as_str()))
-            .filter(|(_, lines)| covered(lines))
-            .map(|(file, _)| file.clone())
-            .collect();
-        if more.is_empty() {
-            return files;
-        }
-        files.extend(more);
     }
 }
 

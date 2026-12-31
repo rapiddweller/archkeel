@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""#3053: the result of each macro call of another crate is stated, and an unread part is a gap."""
+"""#3053: the use that each macro call of another crate states."""
 
 from __future__ import annotations
 
@@ -151,29 +151,6 @@ def test_a_macro_of_another_crate_that_names_a_third_crate(
         "EXT": {f"native.app.{name}" for name in THIRD},
         "EITHER": {"native.app.bare_lib"},
     }
-
-
-@pytest.mark.parametrize(
-    ("name", "unread"),
-    [
-        ("hold", True),
-        ("measure", True),
-        ("nothing", True),
-        ("quiet", False),
-        ("primitive", False),
-        ("own", False),
-        ("mixed", False),
-    ],
-)
-def test_a_node_that_the_walk_did_not_read_is_a_gap(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, name: str, unread: bool
-) -> None:
-    """The gap stays next to a site: `hold!` has both."""
-    use_worker_facts_cache(tmp_path, monkeypatch)
-    result = validate(_outside(tmp_path / "repo", release_core, [name]))
-    assert runtime_statuses(result)["EXT-SCOPE"] == "FAIL"
-    reasons = [gap["reason"] for gap in result["frame"]["collection_gaps"]]
-    assert any("! is no macro_rules! of the workspace" in reason for reason in reasons) == unread
 
 
 HAND = "let _ = crate::c::one() == crate::c::one();"
@@ -360,18 +337,6 @@ def test_each_caller_of_a_nested_macro_has_its_own_use(
     assert sources == {f"native.app.json_{name}" for name in governed}
 
 
-UNREAD_GAPS = ("is no macro_rules! of the workspace", "was not read completely")
-
-
-def _unread(result: dict[str, Any]) -> set[str]:
-    """The files of the gaps for a macro call that nobody read."""
-    return {
-        result["frame"]["locations"][gap["evidence"][0]]["path"]
-        for gap in result["frame"]["collection_gaps"]
-        if any(text in gap["reason"] for text in UNREAD_GAPS)
-    }
-
-
 # One crate for each way to bind the name `ext`. The outside crates `ext` and `other` have the same
 # macro. `FIRST` holds the only lookup that the compiler locates. The definition decides
 # the last call.
@@ -440,13 +405,11 @@ def test_the_row_of_a_macro_path_names_the_crate_that_defines_the_macro(
     for case, (source, _) in cases.items():
         files[f"crates/{case}/Cargo.toml"] = package.format(case) + needs[case]
         files[f"crates/{case}/src/lib.rs"] = source
-    # Without a path there is no head to bind. The scan does not know the macro: a gap.
     files["crates/app/Cargo.toml"] = package.format("app") + other
     files["crates/app/src/lib.rs"] = (
         "#[macro_use] extern crate other;\npub fn run() { let _ = same!(1u8, 1u8); }\n"
     )
-    result = validate(repository(tmp_path / "repo", release_core, files))
-    assert "crates/app/src/lib.rs" in _unread(result)
+    validate(repository(tmp_path / "repo", release_core, files))
     found = {}
     for case, (source, _) in cases.items():
         rows = []
@@ -487,18 +450,13 @@ def test_a_literal_or_a_derive_in_a_macro_is_no_gap(
     use_worker_facts_cache(tmp_path, monkeypatch)
     root = repository(tmp_path / "repo", release_core, {"crates/app/src/lib.rs": QUIET})
     gaps = [gap["reason"] for gap in validate(root)["frame"]["collection_gaps"]]
-    unread = ("is no macro_rules! of the workspace", "was not read completely")
-    assert not [gap for gap in gaps if any(text in gap for text in unread)]
+    assert gaps == []
 
 
 def test_a_macro_call_in_a_file_that_no_configuration_opened(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """AD-2406: a platform row covers the written module tree below its `mod` line.
-
-    Each `mod` line that reaches the file needs the row. Without it the call is unread. The name of
-    the macro decides nothing.
-    """
+    """AD-2406: only a platform condition gives a row. `custom_flag` gives none."""
     use_worker_facts_cache(tmp_path, monkeypatch)
     body = _run('let _ = format!("{}", 1); let _ = matches!(1, 1);')
     source = "crates/app/src"
@@ -527,7 +485,6 @@ mod second;
     result = validate(root)
     rows = [(row["file"], row["line"]) for row in result["frame"]["platform_coverage"]]
     assert rows == [(f"{source}/lib.rs", 2), (f"{source}/lib.rs", 4)]
-    assert _unread(result) == {f"{source}/uncovered.rs", f"{source}/covered/twice.rs"}
 
 
 # `parse` gives each token the span of the call: the nodes and the call have one position.
@@ -545,11 +502,9 @@ use proc_macro::TokenStream;
 """
 
 
-@pytest.mark.parametrize(
-    ("name", "unread"), [("hold", True), ("compare", False), ("module", False)]
-)
-def test_an_unread_node_at_the_position_of_its_call_is_a_gap(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, name: str, unread: bool
+@pytest.mark.parametrize("name", ["hold", "compare", "module"])
+def test_a_call_of_an_outside_macro_belongs_to_the_module_that_writes_it(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, name: str
 ) -> None:
     use_worker_facts_cache(tmp_path, monkeypatch)
     package = '[package]\nname = "{}"\nversion = "0.0.0"\nedition = "2021"\n{}'
@@ -579,7 +534,6 @@ def test_an_unread_node_at_the_position_of_its_call_is_a_gap(
     result = validate(root)
     # The call belongs to the module that writes it, not to a module that the macro writes there.
     assert {row["source"] for row in result["frame"]["details"]["PM"]} == {"native.app.case"}
-    assert _unread(result) == ({"crates/app/src/case.rs"} if unread else set())
 
 
 TEXT = """pub struct Text(String);
@@ -588,7 +542,7 @@ impl std::ops::Deref for Text { type Target = String; fn deref(&self) -> &String
 impl std::ops::DerefMut for Text { fn deref_mut(&mut self) -> &mut String { &mut self.0 } }
 """
 # The deref from `Text` to `String` has no expression: the driver does not bind it.
-UNREAD, READ = "crate::factory::text()", "String::new()"
+DEREF, NO_DEREF = "crate::factory::text()", "String::new()"
 
 
 def _write(value: str, name: str = "write") -> str:
@@ -626,40 +580,30 @@ BY_OWN_MACRO = "macro_rules! open { () => { " + COMPUTED.strip() + " }; }\nopen!
 
 
 @pytest.mark.parametrize(
-    ("user", "two", "owners"),
+    ("user", "two"),
     [
-        ('include!("../gen/x.in");\n', COMPUTED, {"user"}),
-        (COMPUTED, "", {"user"}),
-        (COMPUTED, COMPUTED, {"user", "two"}),
-        (BY_OWN_MACRO, "", set()),
+        ('include!("../gen/x.in");\n', COMPUTED),
+        (COMPUTED, ""),
+        (COMPUTED, COMPUTED),
+        (BY_OWN_MACRO, ""),
     ],
     ids=["literal", "computed", "two_computed", "by_macro"],
 )
-def test_an_unread_call_in_an_included_file_names_no_foreign_module(
+def test_an_included_file_holds_the_rule_of_its_module(
     tmp_path: Path,
     release_core: Path,
     monkeypatch: pytest.MonkeyPatch,
     user: str,
     two: str,
-    owners: set[str],
 ) -> None:
-    """Each module that can open the file holds the gap. Without one, the gap holds each rule."""
+    """The scan reads no included file, also when a macro body opens it."""
     use_worker_facts_cache(tmp_path, monkeypatch)
     files = {
         "crates/app/src/user.rs": user,
         "crates/app/src/two.rs": two,
-        "crates/app/gen/x.in": _run(_write(UNREAD)),
+        "crates/app/gen/x.in": _run(_write(DEREF)),
     }
     result = validate(_governed(tmp_path / "repo", release_core, ("user", "two"), files))
-    # The included file is no input of the scan. The gap names it, and cites the `include!` line.
-    places = result["frame"]["locations"]
-    gaps = [
-        (gap["subjects"], [places[one]["path"] for one in gap["evidence"]])
-        for gap in result["frame"]["collection_gaps"]
-        if "was not read completely: crates/app/gen/x.in:1" in gap["reason"]
-    ]
-    held = [([f"native.app.{name}"], [f"crates/app/src/{name}.rs"]) for name in sorted(owners)]
-    assert sorted(gaps) == (held or [([], [])])
     found = runtime_statuses(result)
     including = {name for name, text in (("user", user), ("two", two)) if text}
     assert {found[f"NO-{name.upper()}"] for name in including} == {"UNKNOWN"}
@@ -668,10 +612,10 @@ def test_an_unread_call_in_an_included_file_names_no_foreign_module(
 @pytest.mark.parametrize("place", ["same_module", "other_module"])
 @pytest.mark.parametrize(
     ("form", "value"),
-    [("name", UNREAD), ("name", READ), ("argument", UNREAD)],
-    ids=["unread", "read", "unread_argument"],
+    [("name", DEREF), ("name", NO_DEREF), ("argument", DEREF)],
+    ids=["deref", "no_deref", "deref_by_argument"],
 )
-def test_a_project_macro_is_a_gap_only_if_a_part_was_not_read(
+def test_a_deref_inside_an_outside_macro_is_no_written_use(
     tmp_path: Path,
     release_core: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -679,7 +623,7 @@ def test_a_project_macro_is_a_gap_only_if_a_part_was_not_read(
     form: str,
     value: str,
 ) -> None:
-    """The macro has no site in both forms. Only the part that nobody read holds the caller."""
+    """The caller writes no path to the type. The code of `write!` holds no rule (AD-4107)."""
     use_worker_facts_cache(tmp_path, monkeypatch)
     # With `$m!`, the body does not name the outside macro: only the call shows it.
     parameter, name, argument = ("", "write", "") if form == "name" else ("$m:ident", "$m", "write")
@@ -694,10 +638,8 @@ def test_a_project_macro_is_a_gap_only_if_a_part_was_not_read(
             "crates/app/src/user.rs": macro + _run(f"own!({argument});"),
         }
     result = validate(_governed(tmp_path / "repo", release_core, ("m", "user"), files))
-    unread = value == UNREAD
-    assert ("crates/app/src/user.rs" in _unread(result)) == unread
-    assert runtime_statuses(result)["NO-USER"] == ("UNKNOWN" if unread else "PASS")
-    assert unread or not result["frame"]["collection_gaps"]
+    assert runtime_statuses(result)["NO-USER"] == "PASS"
+    assert not result["frame"]["collection_gaps"]
 
 
 CONVERT_MAKE = """use std::{rc::Rc, sync::Arc};
@@ -804,10 +746,10 @@ def test_a_converted_element_has_the_result_of_the_hand_written_array(
     assert result["frame"]["collection_gaps"] == []
 
 
-def test_only_the_element_itself_needs_no_gap(
+def test_a_written_type_in_an_argument_of_vec_is_a_use(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A conversion in another place of the macro keeps the gap. The written type stays a site."""
+    """The written type stays a site in each place of the macro."""
     use_worker_facts_cache(tmp_path, monkeypatch)
     made = "Box::new(crate::ty::T)"
     held = {
@@ -839,7 +781,6 @@ def test_only_the_element_itself_needs_no_gap(
     result = validate(root)
     found = runtime_statuses(result)
     assert {found[f"{name.upper()}-TY"] for name in cases} == {"FAIL"}
-    assert _unread(result) == {f"crates/app/src/{name}.rs" for name in held}
     windows = result["frame"]["indirect_calls"]["windows"]
     files = {row["site"]["file"] for row in windows if "callback_handover" in row["kinds"]}
     assert files == {f"crates/app/src/{name}.rs" for name in ("argument", "repeat")}
@@ -869,4 +810,4 @@ pub struct Form { #[schemars(schema_with = "shape")] pub field: u8 }
             "crates/app/src/shapes.rs": shapes,
         },
     )
-    assert _unread(validate(root)) == set()
+    assert validate(root)["frame"]["collection_gaps"] == []

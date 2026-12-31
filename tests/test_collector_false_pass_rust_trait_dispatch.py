@@ -233,7 +233,7 @@ REEXPORT_CALL = "pub fn run() -> u32 { base_crate::Token::origin() }\n"
 UNUSED_REEXPORT = "macro_rules! unused { () => { base_crate::Token::origin() }; }\n"
 
 
-# AD-1048: in the two `VACUOUS` plants no import names `cc`, so the rule examined nothing: the
+# AD-1048: in the `VACUOUS` plant no import names `cc`, so the rule examined nothing: the
 # verdict was PASS before and is UNKNOWN now, and the unread package gap is not the cause.
 @pytest.mark.parametrize(
     ("bridge", "app", "direct", "answer", "expected"),
@@ -246,7 +246,7 @@ UNUSED_REEXPORT = "macro_rules! unused { () => { base_crate::Token::origin() }; 
             UNUSED_REEXPORT + "pub fn run() -> u32 { 0 }\n",
             False,
             0,
-            "VACUOUS",
+            "UNKNOWN",
         ),
         (
             "pub struct Token; impl Token { pub fn origin() -> u32 { 42 } }",
@@ -320,6 +320,7 @@ def test_an_external_reexport_can_name_an_unread_package(
         [site] = unread[0]["evidence"]
         at = result["frame"]["locations"][site]
         assert at["path"] == "crates/app/src/lib.rs"
-        assert app.splitlines()[at["line"] - 1] == REEXPORT_CALL.rstrip()
+        # The body of a macro is code of its module: the first written path holds the gap.
+        assert "base_crate::Token::origin()" in app.splitlines()[at["line"] - 1]
     else:
         assert not unread

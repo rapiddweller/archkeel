@@ -43,6 +43,7 @@ impl OpenCalls {
                 SymbolFact::Class(data) => (&data.module, &data.name),
                 SymbolFact::Function(data) | SymbolFact::Method(data) => (&data.module, &data.name),
                 SymbolFact::Macro(data) => (&data.module, &data.name),
+                SymbolFact::Constant(data) => (&data.module, &data.name),
                 _ => continue,
             };
             found

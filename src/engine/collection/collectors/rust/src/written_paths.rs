@@ -4,7 +4,7 @@
 
 //! Which unconditional function a written call path names, from the syntax alone (AD-3425).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_facts::ids::FactId;
 use archkeel_facts::nested::CallOperation;
@@ -12,7 +12,7 @@ use archkeel_facts::SymbolFact;
 
 use crate::builder::Builder;
 use crate::definitions::{Call, Definition, Form, Owner};
-use crate::resolve::{classify, Found, Named};
+use crate::resolve::{classify, Found, Named, RELATIVE};
 use crate::scan::{Site, Via};
 use crate::symbols::{id, item_name};
 use crate::tree::Module;
@@ -26,6 +26,10 @@ pub(crate) struct Function<'a> {
 }
 
 impl Function<'_> {
+    pub(crate) fn id(&self) -> FactId {
+        FactId::new(id(&self.module.module, &self.name, self.definition))
+    }
+
     /// A production build does not have this function. Another item can have its name there.
     fn test_build_only(&self) -> bool {
         self.module.test_build || self.definition.test_build
@@ -54,7 +58,7 @@ fn inherent_methods<'a>(module: &'a Module, call: &Call) -> Option<(Function<'a>
                 && def.receiver
                 && def.scope == call.scope
                 && def.site == *site
-                && matches!(&def.owner, Owner::Impl(Some(ty)) if ty == &proof.type_name)
+                && matches!(&def.owner, Owner::Impl(ty) if ty.local_name.as_ref() == Some(&proof.type_name))
         })?;
         Some(Function {
             module,
@@ -120,6 +124,19 @@ impl<'a> WrittenPaths<'a> {
 }
 
 impl<'a> ModulePaths<'a> {
+    /// The path names a type from outside the workspace. Only a trait can add a function to it.
+    pub(crate) fn outside(&self, call: &Call) -> bool {
+        let scan = &self.module.scan;
+        match origin(self.module, call, &self.uses, self.paths.workspace) {
+            Some(named) => !matches!(named, Named::Package { .. }),
+            // A name that nothing in the file can bring in is a name of the prelude.
+            None => call.path.first().is_some_and(|head| {
+                let written = scan.names.contains(head) || RELATIVE.contains(&head.as_str());
+                !written && !scan.glob && scan.module_calls.is_empty()
+            }),
+        }
+    }
+
     pub(crate) fn resolve(&self, call: &Call) -> Resolution<'a> {
         let module = self.module;
         let functions = &self.paths.functions;
@@ -178,7 +195,7 @@ impl Builder {
                 }
                 _ => None,
             })
-            .collect::<std::collections::BTreeSet<_>>();
+            .collect::<BTreeSet<_>>();
         let functions: Functions<'_> = modules
             .iter()
             .filter(|module| !module.gated)
@@ -198,38 +215,24 @@ impl Builder {
 
 fn functions_in<'m, 'a>(
     module: &'m Module,
-    unique: &'a std::collections::BTreeSet<&str>,
+    unique: &'a BTreeSet<&str>,
 ) -> impl Iterator<Item = ((usize, String, String), Function<'m>)> + 'a
 where
     'm: 'a,
 {
-    module
-        .scan
-        .definitions
-        .iter()
-        .filter_map(move |definition| {
-            if definition.form != Form::Function
-                || definition.owner != Owner::Module
-                || !module
-                    .scan
-                    .has_function(&definition.scope, &definition.name)
-            {
-                return None;
-            }
-            let name = item_name(&module.module, definition);
-            unique
-                .contains(id(&module.module, &name, definition).as_str())
-                .then(|| {
-                    (
-                        key(module, name.clone()),
-                        Function {
-                            module,
-                            definition,
-                            name,
-                        },
-                    )
-                })
+    let functions = module.scan.definitions.iter().filter(|def| {
+        def.form == Form::Function
+            && def.owner == Owner::Module
+            && module.scan.has_function(&def.scope, &def.name)
+    });
+    functions
+        .map(|definition| Function {
+            module,
+            definition,
+            name: item_name(&module.module, definition),
         })
+        .filter(|function| unique.contains(function.id().as_str()))
+        .map(|function| (key(module, function.name.clone()), function))
 }
 
 fn key(module: &Module, name: String) -> (usize, String, String) {
@@ -303,7 +306,11 @@ fn target<'a, 'm>(
             Err(Unproven::TestBuildOnly)
         }
         Some(function) => Ok(function),
-        None if through_dependency(module, call, uses, workspace) => {
+        None if matches!(
+            origin(module, call, uses, workspace),
+            Some(Named::Package { .. } | Named::Registry(_))
+        ) =>
+        {
             Err(Unproven::Syntax(CROSS_CRATE))
         }
         None => Err(Unproven::Syntax(missing)),
@@ -316,31 +323,18 @@ fn target<'a, 'm>(
 const CROSS_CRATE: &str =
     "cross_crate_target_not_proven: the target is in another crate and no compiler evidence proves it";
 
-/// Whether the call starts with a dependency of the manifest, written or reached by a `use`.
-fn through_dependency(
-    module: &Module,
-    call: &Call,
-    uses: &Uses<'_>,
-    workspace: &Workspace,
-) -> bool {
-    let Some(krate) = workspace.crates.get(module.crate_index) else {
-        return false;
-    };
-    let Some(head) = call.path.first() else {
-        return false;
-    };
+/// The crate where the path of the call starts, written or reached by a `use`.
+fn origin(module: &Module, call: &Call, uses: &Uses<'_>, workspace: &Workspace) -> Option<Named> {
+    let krate = workspace.crates.get(module.crate_index)?;
+    let head = call.path.first()?;
     let first = match uses.get(&(Vec::as_slice(&call.scope), head.as_str())) {
-        Some(Some(path)) => path.first(),
-        Some(None) => None,
-        None if call.path.len() > 1 => Some(head),
-        None => None,
+        Some(path) => path.as_ref()?.first()?,
+        None => head,
     };
-    first.is_some_and(|name| {
-        matches!(
-            classify(name, krate, &module.scan.shadows, false),
-            Some(Found::Edge(Named::Package { .. } | Named::Registry(_)))
-        )
-    })
+    match classify(first, krate, &module.scan.shadows, false)? {
+        Found::Edge(named) if call.path.len() > 1 || first != head => Some(named),
+        _ => None,
+    }
 }
 
 fn relative(module: &Module, scope: &str, call: &Call, uses: &Uses<'_>) -> Option<String> {
@@ -348,7 +342,6 @@ fn relative(module: &Module, scope: &str, call: &Call, uses: &Uses<'_>) -> Optio
         return None;
     };
     if matches!(String::as_str(head), "crate" | "self" | "super")
-        || module.scan.conditional_bindings.contains(head)
         || module
             .scan
             .module_counts
@@ -376,10 +369,7 @@ fn direct_uses(module: &Module) -> Uses<'_> {
         else {
             continue;
         };
-        if reference.absolute
-            || reference.in_macro.is_some()
-            || scan.conditional_bindings.contains(binding)
-        {
+        if reference.absolute {
             continue;
         }
         uses.entry((Vec::as_slice(&reference.scope), String::as_str(binding)))

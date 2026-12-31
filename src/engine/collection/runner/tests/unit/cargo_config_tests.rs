@@ -2,7 +2,6 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-use std::collections::BTreeSet;
 use std::fs;
 
 use super::*;
@@ -186,24 +185,6 @@ fn crates_io_replacement_and_paths_override_affect_all_packages() {
     assert_eq!(evidence.rel, ".cargo/config.toml");
     assert_eq!(evidence.line, 3);
     assert_eq!(evidence.excerpt, "\"replace-with\" = \"mirror\"");
-}
-
-#[test]
-fn lock_file_reads_supported_version_and_dependencies() {
-    let dir = scratch("cargo-lock");
-    fs::write(
-        dir.join("Cargo.lock"),
-        "version = 4\n[[package]]\nname = \"demo\"\nversion = \"0.1.0\"\ndependencies = [\"serde 1.0.0\"]\n",
-    )
-    .unwrap();
-    let root = Root::of(dir.to_str().unwrap()).unwrap();
-    let mut dirs = BTreeSet::new();
-    dirs.insert(String::new());
-    let locks = lock_files(&root, &dirs);
-    assert_eq!(locks.len(), 1);
-    assert!(locks[0].supported_version);
-    assert_eq!(locks[0].packages[0].name, "demo");
-    assert_eq!(locks[0].packages[0].dependencies, ["serde"]);
 }
 
 #[test]

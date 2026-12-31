@@ -16,16 +16,13 @@ use archkeel_facts::nested::CallOperation;
 use archkeel_facts::vocab::{Area, EvidenceClass};
 use archkeel_facts::{GapFact, ImportFact, Record, SymbolFact};
 
-use crate::modules::Edge;
-use crate::scan::{Reference, Site};
+use crate::scan::Site;
 use crate::tree::Module;
 use crate::workspace::Problem;
 
 #[path = "builder_gap_record.rs"]
 mod gap_record;
 mod written;
-#[cfg(test)]
-pub(crate) use written::unopened;
 pub(crate) use written::SignatureTypes;
 
 use gap_record::CompactPairGap;
@@ -33,14 +30,6 @@ use gap_record::CompactPairGap;
 #[derive(Default)]
 pub(crate) struct PlatformSites {
     pub(crate) excluded: BTreeSet<(String, i64, i64)>,
-    pub(crate) built: BTreeSet<(String, i64, i64)>,
-}
-
-impl PlatformSites {
-    pub(crate) fn decides(&self, file: &str, site: &Site) -> bool {
-        let at = (file.to_owned(), site.line, site.column);
-        self.excluded.contains(&at) || self.built.contains(&at)
-    }
 }
 
 /// Interned strings shared across pair gaps (#1942).
@@ -107,6 +96,7 @@ type ImportKey = (String, String, String);
 #[derive(Default)]
 pub(crate) struct Builder {
     pub(crate) gaps: BTreeMap<String, Record<GapFact>>,
+    pub(crate) incomplete_exports: BTreeSet<String>,
     strings: StringPool,
     pair_gaps: Vec<CompactPairGap>,
     pair_gap_index: HashSet<(u32, u32, u32)>,
@@ -120,20 +110,12 @@ pub(crate) struct Builder {
     pub(crate) seen: BTreeSet<ImportKey>,
     /// The manifests of the crates: each is a module that holds the declared dependencies.
     pub(crate) manifests: Vec<String>,
-    /// A proof of the scan rests on a registry identity that `Cargo.lock` records (AD-774).
-    pub(crate) lock_premise: bool,
     /// The request leaves test scope out: a dev-dependency is then no edge.
     pub(crate) exclude_tests: bool,
-    /// The modules that the body of each `macro_rules!` names from the crate root, by the module
-    /// of the file and the id of the definition in it.
-    pub(crate) macro_uses: BTreeMap<(String, usize), Vec<(Edge, Reference)>>,
-    /// The reasons why the scan cannot read the body of each `macro_rules!`, by the same key.
-    pub(crate) macro_unknowns: BTreeMap<(String, usize), Vec<String>>,
     /// The outcomes that the edges ended, for the invariant of the extraction
     /// (`edges_extracted.rs`): a running total, and the references and macro calls by file.
     pub(crate) ended: usize,
     pub(crate) ended_references: BTreeMap<String, usize>,
-    pub(crate) ended_calls: BTreeMap<String, usize>,
     /// The compiler's written records for each configuration.
     pub(crate) type_reach: Vec<crate::type_reach_facts::Facts>,
     /// The rust-analyzer navigation candidates of a code index (AD-4412).
@@ -144,8 +126,6 @@ pub(crate) struct Builder {
     pub(crate) navigation_limitations: Vec<String>,
     /// Why the scan has no compiler facts, when it has none (AD-2260 rule 14).
     pub(crate) facts_missing: Option<archkeel_facts::door::Unavailability>,
-    /// The macro calls that the compiler expanded. None without a complete inventory.
-    pub(crate) examined_macros: Option<crate::type_reach_macros::Examined>,
 }
 
 impl Builder {
@@ -184,6 +164,11 @@ impl Builder {
         self.gaps.entry(id).or_insert(record);
     }
 
+    pub(crate) fn import_gap(&mut self, reason: &str, evidence: &str, module: &str) {
+        self.gap(reason, Some(evidence), module);
+        self.ended += 1;
+    }
+
     pub(crate) fn edges_gap(&mut self, at: (&str, &str), sources: &[&str], note: Option<&str>) {
         let (reason, module) = at;
         let mut data = GapData::at(reason, module);
@@ -219,23 +204,13 @@ impl Builder {
         });
     }
 
-    /// Whether a call at this evidence has a gap already.
-    pub(crate) fn has_pair_gap(&mut self, evidence: &str) -> bool {
-        let evidence = self.strings.intern(evidence);
-        self.pair_gaps.iter().any(|gap| gap.evidence == evidence)
-    }
-
     pub(crate) fn cite(&mut self, rel: &str, site: &Site) -> String {
         site.cite(rel, &mut self.evidence)
     }
 
     pub(crate) fn cite_span(&mut self, rel: &str, site: &Site) -> EvidenceId {
-        let mut evidence = Evidence::at(rel, site.line, site.end_line, site.column, &site.excerpt);
-        let id = span_id(&evidence);
-        evidence.id = EvidenceId::new(&id);
-        let evidence_id = evidence.id.clone();
-        self.evidence.insert(id, evidence);
-        evidence_id
+        let evidence = Evidence::at(rel, site.line, site.end_line, site.column, &site.excerpt);
+        self.cite_as(EvidenceId::new(span_id(&evidence)), evidence)
     }
 
     pub(crate) fn cite_call_span(
@@ -245,12 +220,17 @@ impl Builder {
         call: &FactId,
         target: (&FactId, &ModuleName, CallOperation),
     ) -> EvidenceId {
-        let mut evidence = Evidence::at(rel, site.line, site.end_line, site.column, &site.excerpt);
-        let id = call_span_id(&evidence, call, target);
-        evidence.id = EvidenceId::new(&id);
-        let evidence_id = evidence.id.clone();
-        self.evidence.insert(id, evidence);
-        evidence_id
+        let evidence = Evidence::at(rel, site.line, site.end_line, site.column, &site.excerpt);
+        self.cite_as(
+            EvidenceId::new(call_span_id(&evidence, call, target)),
+            evidence,
+        )
+    }
+
+    fn cite_as(&mut self, id: EvidenceId, mut evidence: Evidence) -> EvidenceId {
+        evidence.id = id.clone();
+        self.evidence.insert(id.as_str().to_owned(), evidence);
+        id
     }
 
     pub(crate) fn problem(&mut self, problem: &Problem, modules: &BTreeMap<&str, &str>) {

@@ -11,7 +11,7 @@ fn stream(text: &str) -> TokenStream {
 }
 
 fn written(text: &str) -> Vec<String> {
-    chains(stream(text))
+    chains(stream(text), false)
         .unwrap()
         .iter()
         .map(|chain| chain.names.join("::"))
@@ -38,7 +38,7 @@ fn a_stream_nested_too_deep_is_cut_and_not_followed() {
         "(".repeat(MAX_DEPTH + 2),
         ")".repeat(MAX_DEPTH + 2)
     );
-    assert!(chains(stream(&deep)).is_none());
+    assert!(chains(stream(&deep), false).is_none());
 }
 
 fn string_chains(text: &str) -> Option<Vec<String>> {
@@ -139,96 +139,53 @@ fn a_string_under_any_other_key_is_read_as_a_path() {
 fn a_raw_identifier_is_the_name_without_its_prefix() {
     assert_eq!(plain(&"r#base_crate"), "base_crate");
     assert_eq!(plain(&"base_crate"), "base_crate");
-    let found = chains(stream("r#base_crate::make(); x::r#y")).unwrap();
+    let found = chains(stream("r#base_crate::make(); x::r#y"), false).unwrap();
     let names: Vec<_> = found.iter().map(|c| c.names.join("::")).collect();
     assert_eq!(names, ["base_crate::make", "x::y"]);
 }
 
 #[test]
-fn the_item_level_of_a_macro_names_each_form_that_can_write_a_use() {
-    // #1346: `macro_rules! name { ... }` holds its name between the `!` and the body.
-    let read = |text: &str| crate::macro_items::item_level(text.parse().unwrap());
-    let nested = read("() => { macro_rules! mk { () => { pub use crate::b; }; } mk!(); };");
-    assert!(nested.defines_macros && nested.writes_use);
-    let harmless = read("() => { macro_rules! mk { () => { pub struct T; }; } };");
-    assert!(harmless.defines_macros && !harmless.writes_use);
-    // A call by a path names a macro that is not the one of its last name in the crate.
-    let path = read("() => { dep::mk!(); };");
-    assert!(path.path_calls && path.calls.contains("mk"));
-    let plain = read("() => { mk!(); pub struct T; };");
-    assert!(!plain.path_calls && !plain.defines_macros && !plain.writes_use);
-}
-
-#[test]
-fn restricted_visibility_pub_crate_is_not_a_relative_module_path() {
-    assert!(!names_relative(stream(
-        "() => { pub(crate) struct S(pub(super) u8); pub(self) fn f() {} }"
-    )));
-    // Counter-examples: relative module paths, `pub(in ...)`, raw `r#pub`, and bare `crate` stay flagged.
-    for body in [
-        "() => { pub(crate) fn f() { super::b::g(); } }",
-        "() => { pub(in super::b) fn f() {} }",
-        "() => { r#pub(crate) }",
-        "() => { use crate::*; }",
-        "() => { self::b::g(); }",
-    ] {
-        assert!(names_relative(stream(body)), "{body}");
-    }
-}
-
-#[test]
-fn a_macro_definition_keeps_distinct_calls_methods_and_members() {
-    let source = "macro_rules! gen_items { ($name:ident) => {
-        fn $name() { outer!(nested!(obj.run::<T>())); obj.field; }
-        const A: u8 = 0;
-        fn r#type() {}
-    }; }";
-    let scan = crate::scan::scan(source, &BTreeSet::new(), false).unwrap();
-    let def = &scan.macro_defs[0];
-    assert_eq!(def.calls, BTreeSet::from(["outer".into(), "nested".into()]));
-    assert_eq!(def.methods, BTreeSet::from(["run".into()]));
-    assert_eq!(
-        def.members,
-        BTreeSet::from(["$".into(), "A".into(), "type".into()])
-    );
-}
-
-#[test]
-fn nested_calls_preserve_absolute_paths_and_visibility() {
-    let source = "wrap!(::a::b::make!(pub(crate) struct Hidden; pub fn run() {}));";
-    let scan = crate::scan::scan(source, &BTreeSet::new(), false).unwrap();
-    assert_eq!(scan.macro_calls.len(), 2);
-    let nested = &scan.macro_calls[0];
-    assert_eq!(nested.path, ["a", "b", "make"]);
-    assert!(nested.absolute && !nested.placed);
-    let call = &scan.macro_calls[1];
-    assert!(call.idents.contains("Hidden") && call.idents.contains("run"));
-    assert!(call.public.bare_pub);
-    assert_eq!(
-        call.public.items,
-        BTreeSet::from([("fn".into(), "run".into(), false)])
-    );
-}
-
-#[test]
-fn a_truncated_argument_does_not_prove_private_visibility() {
-    let groups = MAX_DEPTH + 1;
-    let source = format!(
-        "wrap!({}unread!(){});",
-        "(".repeat(groups),
-        ")".repeat(groups)
-    );
-    let scan = crate::scan::scan(&source, &BTreeSet::new(), false).unwrap();
-    assert_eq!(scan.macro_calls.len(), 1);
-    let call = &scan.macro_calls[0];
-    assert!(!call.idents.contains("unread"));
-    assert!(call.public.bare_pub);
-    assert!(call
-        .public
-        .items
-        .contains(&("item".into(), String::new(), false)));
-    assert!(scan
-        .concerns
+fn macro_tokens_give_each_call_that_they_write() {
+    let mut found = Vec::new();
+    written_calls(
+        stream("client.send(1), x.get::<Vec<u8>>(), a::Alias::make(), inner!(y.go()), one(), 0..end(), x.field, if a != (b) {}"),
+        0,
+        &mut found,
+    ).unwrap();
+    let read: Vec<_> = found
         .iter()
-        .any(|issue| issue.reason.contains("nested too deep")));
+        .map(|call| {
+            let form = match call.syntax {
+                CallSyntax::Function(_) => "path",
+                CallSyntax::Method(_) => "method",
+                CallSyntax::Macro(_) => "macro",
+            };
+            (form, call.names.join("::"))
+        })
+        .collect();
+    assert_eq!(
+        read,
+        [
+            ("method", "send".to_owned()),
+            ("method", "get".to_owned()),
+            ("path", "a::Alias::make".to_owned()),
+            ("macro", "inner".to_owned()),
+            ("method", "go".to_owned()),
+            ("path", "one".to_owned()),
+            ("path", "end".to_owned()),
+        ]
+    );
+}
+
+#[test]
+fn a_repetition_group_with_a_colon_separator_is_an_unread_path() {
+    let found = chains(stream("pub trait Bound: $($path)::+ {}"), false).unwrap();
+    assert_eq!(found.len(), 1);
+    assert!(found[0].unread());
+    assert!(found[0].names.is_empty());
+    assert!(found[0].metavariable);
+    assert!(!found[0].absolute);
+    // A non-path separator or spaced colons do not emit an unread path.
+    assert!(chains(stream("$($item),*"), false).unwrap().is_empty());
+    assert!(chains(stream("$($item): :+"), false).unwrap().is_empty());
 }

@@ -49,6 +49,21 @@ Status: approved by the owner on 25 December 2026. It applies to all contract mo
 - Loader forms that the collectors already recognize keep their verdicts.
 - A written Python call that can reach the forbidden module without a written import gives UNKNOWN,
   never FAIL ([AD-4522](ad-4522-hold-python-module-dependencies-for-open-call-names.md)).
+- **Rust.** `external_dependency_scope`, `complete_external_scope` and a direct `forbidden_dependency`
+  between modules decide from the written code. They need no compiler build. A path in macro tokens, in a
+  `macro_rules!` body, in an attribute or in a derive list is written. A `use` or a `mod` behind a `cfg` is
+  written too. A call without a written path to its target gives UNKNOWN if the forbidden module declares
+  its name. The expansion of an external macro, attribute or derive holds no rule. ArchKeel proves no
+  identity of a macro or a derive.
+- **Rust macros of the workspace.** A path in a macro body belongs to the module that defines the macro, and
+  a rule on that module decides. A module that calls the macro depends on the module of the macro, as with a
+  function call. The arguments that a call writes belong to the module of the call. A path that the body does
+  not finish, as `crate::$name`, leaves the module of the macro open. Limit: `cli` calls `go!()`, and the body
+  of `go` in `util` writes `crate::http::send()`. A rule that forbids `util -> http` gives FAIL. A rule that
+  forbids `cli -> http` can give PASS. It can also give PASS if `cli` gives only a part of the path, as
+  `go!(http)` for the body `crate::$name::send()`, or if it uses a module that a macro re-exports
+  (`pub use crate::$name;`). The owner accepted this limit on 27 December 2026. The code that a procedural macro of the workspace writes is generated
+  code and holds no rule.
 - `WINDOWS-ACCEPTED` covers the runtime forms that a collector recognizes. It does not state that no
   other form exists.
 

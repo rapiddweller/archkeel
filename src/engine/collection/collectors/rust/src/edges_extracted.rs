@@ -18,9 +18,7 @@ impl Builder {
         for module in modules {
             let tally = module.scan.tally;
             let references = self.ended_references.get(&module.rel).copied().unwrap_or(0);
-            let calls = self.ended_calls.get(&module.rel).copied().unwrap_or(0);
-            let ended =
-                references.saturating_sub(tally.unseen) + calls.saturating_sub(tally.hidden);
+            let ended = references.saturating_sub(tally.unseen) + module.scan.macro_calls;
             if ended == tally.expected {
                 continue;
             }

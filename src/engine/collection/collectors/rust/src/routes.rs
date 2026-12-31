@@ -10,14 +10,14 @@
 //! rules of AD-544 (`cross_outcome`): no attribute can swap the file of the module, the file
 //! declares the name once (in any namespace, at any depth), no macro call in item place can add a
 //! declaration, and the name is a definition of the module or the one module-level `use` leaf
-//! that binds it with no attribute that can remove it. A definition ends the route, and so does a
+//! that binds it. A definition ends the route, and so does a
 //! leaf into a crate outside the workspace, which the scan does not read. At any other step (a
 //! glob or a macro may give the name, a leaf that names a module, the step limit) the route stops
 //! and is not complete: a later hop may follow. An item of an inline module has no hop, because
 //! a hop names a file module.
 
 use crate::definitions::Owner;
-use crate::modules::{binds_nothing, Frame, Index, Outcome, MAX_HOPS};
+use crate::modules::{Frame, Index, Outcome, MAX_HOPS};
 use crate::resolve::{classify, Found, Named};
 use crate::scan::{Reference, Via};
 
@@ -84,10 +84,10 @@ pub(crate) fn route(index: &Index<'_>, at: &str, name: &str) -> Route {
         hops.push(format!("{at}.{name}"));
         let scan = &frame.module.scan;
         let opaque = frame.module.gated && frame.module.gates.is_none();
-        if !opaque && defined_here(index, frame, &name) {
+        if !opaque && defined_here(frame, &name) {
             return stop(hops, true);
         }
-        if opaque || scan.module_macros {
+        if opaque {
             return stop(hops, false);
         }
         if scan.counts.get(&name) != Some(&1) {
@@ -102,9 +102,7 @@ pub(crate) fn route(index: &Index<'_>, at: &str, name: &str) -> Route {
         let [leaf] = frame.bound(&name) else {
             return stop(hops, false);
         };
-        if scan.conditional_bindings.contains(&name)
-            || !matches!(leaf.via, Via::Use { block: false, .. })
-            || frame.lexical_at(&leaf.scope) != at
+        if !matches!(leaf.via, Via::Use { block: false, .. }) || frame.lexical_at(&leaf.scope) != at
         {
             return stop(hops, false);
         }
@@ -122,22 +120,15 @@ pub(crate) fn route(index: &Index<'_>, at: &str, name: &str) -> Route {
     }
 }
 
-/// Whether the name is defined in the file, so the route ends there (AD-608, AD-614). No `use`
-/// leaf, glob or `extern crate` of the file binds the name, so only a definition gives it: a written
-/// one, two under `cfg`, or one of a macro call in item place. Each call in item place is a call by
-/// its plain name of the one crate-wide `macro_rules!` of that name in the crate. The call writes
-/// no import, and the expansion writes none at item level and calls only such macros there
-/// (`macro_items::item_level`). Such a call can add a definition, never a re-export.
-fn defined_here(index: &Index<'_>, frame: &Frame<'_>, name: &str) -> bool {
+/// Whether the file declares the name and no written import can bind it, so the route ends there
+/// (AD-608, AD-614). A name that a macro gives is not declared: its route stays open.
+fn defined_here(frame: &Frame<'_>, name: &str) -> bool {
     let scan = &frame.module.scan;
-    if !frame.bound(name).is_empty()
-        || frame.globs().next().is_some()
-        || !scan.extern_crates.is_empty()
-        || !scan.self_aliases.is_empty()
-    {
-        return false;
-    }
-    binds_nothing(index, frame)
+    scan.counts.contains_key(name)
+        && frame.bound(name).is_empty()
+        && frame.globs().next().is_none()
+        && scan.extern_crates.is_empty()
+        && scan.self_aliases.is_empty()
 }
 
 /// The module and the name that a `use` leaf of `frame` names, by the rules of the edges: a

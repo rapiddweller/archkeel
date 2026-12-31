@@ -4,7 +4,7 @@
 
 //! Source declarations and their lexical parents. The inventory stays partial (AD-351).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_facts::data::{CallableData, ClassData, Declared, ValueData};
 use archkeel_facts::identity::{stable_id, Part};
@@ -22,7 +22,6 @@ use crate::definitions::{Access, Definition, Field, FieldKind, Form, Owner};
 use crate::modules::Index;
 use crate::tree::Module;
 use crate::type_reach_written::Definitions;
-use crate::workspace::Workspace;
 
 mod declarations;
 use declarations::{site_id, visibility_detail};
@@ -40,8 +39,7 @@ pub(crate) fn item_name(module: &str, def: &Definition) -> String {
     path.fold(module.to_owned(), |id, part| format!("{id}.{part}"))
 }
 
-/// The place of each definition. A member has a place only when its holder is a definition of the
-/// same module and scope: an `impl` of a type that is not found there is not read (AD-351).
+/// The place of each definition. Only a holder declared in the same scope gets a member in its inventory.
 fn place(source: &Module, definitions: &mut Definitions) -> Vec<Option<Place>> {
     let module = &source.module;
     let defs = &source.scan.definitions;
@@ -55,21 +53,28 @@ fn place(source: &Module, definitions: &mut Definitions) -> Vec<Option<Place>> {
     };
     defs.iter()
         .map(|def| {
+            let method = def.owner != Owner::Module && def.form == Form::Function;
             let parent = match &def.owner {
                 Owner::Module => None,
                 Owner::Trait(name) => Some(held(def, &[Form::Trait], name)?),
-                Owner::Impl(ty) => Some(held(
-                    def,
-                    &[Form::Struct, Form::Enum, Form::Alias],
-                    ty.as_deref()?,
-                )?),
+                Owner::Impl(ty) => {
+                    let forms = [Form::Struct, Form::Enum, Form::Alias];
+                    (ty.local_name.as_deref()).and_then(|name| held(def, &forms, name))
+                }
             };
-            let qualified = match parent {
-                Some(holder) => format!("{}.{}", item_name(module, defs.get(holder)?), def.name),
-                None => item_name(module, def),
+            let qualified = match (parent, &def.owner) {
+                (Some(holder), _) => {
+                    format!("{}.{}", item_name(module, defs.get(holder)?), def.name)
+                }
+                (None, Owner::Impl(ty)) => {
+                    let scope = def.scope.iter();
+                    let scope = scope.fold(module.clone(), |path, part| format!("{path}.{part}"));
+                    format!("{scope}.impl.{}.{}", ty.written, def.name)
+                }
+                (None, _) => item_name(module, def),
             };
             let id = FactId::new(id(module, &qualified, def));
-            if def.form != Form::Macro && !(parent.is_some() && def.form == Form::Function) {
+            if def.form != Form::Macro && !method {
                 let at = (source.rel.clone(), def.site.line, def.site.column);
                 let is_type = matches!(
                     def.form,
@@ -181,12 +186,7 @@ pub(crate) fn id(module: &str, qualified: &str, def: &Definition) -> String {
 }
 
 impl Builder {
-    pub(crate) fn symbols(
-        &mut self,
-        workspace: &Workspace,
-        index: &Index<'_>,
-        modules: &[Module],
-    ) -> Definitions {
+    pub(crate) fn symbols(&mut self, index: &Index<'_>, modules: &[Module]) -> Definitions {
         let mut definitions = Definitions::new();
         let placed: Vec<_> = modules
             .iter()
@@ -194,12 +194,7 @@ impl Builder {
             .collect();
         let types = self.signature_types(index, &definitions);
         for (module, places) in modules.iter().zip(placed) {
-            self.module_symbols(
-                module,
-                &places,
-                &types,
-                &module.proven_helper_types(workspace, index, modules),
-            );
+            self.module_symbols(module, &places, &types);
         }
         definitions
     }
@@ -211,7 +206,6 @@ impl Builder {
         module: &Module,
         places: &[Option<Place>],
         types: &SignatureTypes<'_>,
-        proven_helpers: &std::collections::BTreeSet<usize>,
     ) {
         let defs = &module.scan.definitions;
         let parents = defs.iter().zip(places).filter_map(|(def, place)| {
@@ -242,7 +236,8 @@ impl Builder {
                 qualified_name: at.qualified.clone(),
                 parent: holder.map(|held| held.qualified.clone()),
                 lexical_parent_id: holder.map(|held| held.id.clone()),
-                unique: counts.get(at.qualified.as_str()) == Some(&1),
+                unique: (at.parent.is_some() || def.owner == Owner::Module)
+                    && counts.get(at.qualified.as_str()) == Some(&1),
                 visibility: visibility_detail(&def.access, &def.name),
             };
             let signature = def
@@ -257,8 +252,7 @@ impl Builder {
                 .collect();
             let mut data = fact(
                 def,
-                def.fields_partial
-                    .filter(|_| !proven_helpers.contains(&index)),
+                def.fields_partial,
                 header,
                 attributes,
                 methods.get(&index).map_or(&[], Vec::as_slice),
@@ -373,112 +367,63 @@ impl Builder {
 }
 
 impl Builder {
-    /// #1450: the items that a module-level call of `def` publishes; another call publishes none. The arms of the macro that
-    /// the call names follow its input; an inner macro gives each of its arms.
-    pub(crate) fn macro_items(
-        &mut self,
-        module: &Module,
-        call: &crate::scan::MacroCall,
-        def: &crate::scan::MacroDef,
-        named: bool,
-    ) {
-        if !call.fills {
-            return;
+    /// A module-level call of a workspace macro can publish an item (#1450). The scan does not
+    /// expand the macro: one record without a name keeps `unused_public` open for the module.
+    pub(crate) fn macro_publications(&mut self, modules: &[Module]) {
+        let defs = || modules.iter().flat_map(|module| &module.scan.macro_defs);
+        let names: BTreeSet<&str> = defs().map(|def| def.name.as_str()).collect();
+        let mut public = BTreeSet::from(["pub"]);
+        // A macro that names a publishing macro publishes too.
+        loop {
+            let before = public.len();
+            let more = defs().filter(|def| def.words.iter().any(|w| public.contains(w.as_str())));
+            public.extend(more.map(|def| def.name.as_str()).collect::<Vec<_>>());
+            if public.len() == before {
+                break;
+            }
         }
-        let level = &def.item_level;
-        let (mut items, opaque) = match named {
-            true => crate::macro_items::published(level, &def.name, &call.public.head),
-            false => (level.public.clone(), level.opaque),
-        };
-        // An arm may write items of the call tokens, which only the call shows.
-        if opaque && call.public.bare_pub {
-            items.extend(call.public.items.iter().cloned());
+        for module in modules {
+            let publishes = |call: &&crate::scan::MacroCall| {
+                let name = call.name.as_str();
+                public.contains(name) || (call.writes_pub && names.contains(name))
+            };
+            for call in module.scan.module_calls.iter().filter(publishes) {
+                self.macro_publication(module, call);
+            }
         }
-        self.macro_symbols(module, call, &items);
     }
 
-    /// The public items that a module-level call of a `macro_rules!` of the workspace writes
-    /// (#1450, AD-718). A name that the call gives through a metavariable is not read: the record
-    /// keeps the kind and the place, and its visibility basis is `macro_call`. An inline `mod` of
-    /// the expansion holds items that are not read: an item of no kind.
-    pub(crate) fn macro_symbols(
-        &mut self,
-        module: &Module,
-        call: &crate::scan::MacroCall,
-        items: &std::collections::BTreeSet<(String, String, bool)>,
-    ) {
-        for (kind, name, from_call) in items {
-            // A `vis` metavariable is public only when the call holds a bare `pub`; then the
-            // visibility is not read.
-            if *from_call && !call.public.bare_pub {
-                continue;
-            }
-            let form = match kind.as_str() {
-                "fn" => Some(Form::Function),
-                "const" => Some(Form::Constant),
-                "static" => Some(Form::Static),
-                "struct" | "union" => Some(Form::Struct),
-                "enum" => Some(Form::Enum),
-                "trait" => Some(Form::Trait),
-                "type" => Some(Form::Alias),
-                "macro" => Some(Form::Macro),
-                _ => None,
-            };
-            let named = form.is_some() && !name.is_empty() && !name.starts_with('$') && !from_call;
-            let def = Definition {
-                form: form.unwrap_or(Form::Constant),
-                name: if name.is_empty() {
-                    format!("${kind}")
-                } else {
-                    name.clone()
-                },
-                scope: call.scope.clone(),
-                access: Access::Public,
-                owner: Owner::Module,
-                site: call.site.clone(),
-                fields: Vec::new(),
-                fields_partial: Some("Macro-generated fields are not read"),
-                annotation: None,
-                receiver: false,
-                is_async: false,
-                is_test: false,
-                test_build: false,
-                body_end_line: None,
-                signature: None,
-            };
-            let qualified = item_name(&module.module, &def);
-            let mut visibility = visibility_detail(&def.access, &def.name);
-            if !named {
-                visibility.basis = archkeel_facts::nested::VisibilityDetail::UNREAD_NAME.to_owned();
-                visibility.spelling = format!("{}!", call.name);
-            }
-            let header = Declared {
-                module: ModuleName::new(&module.module),
-                package: PackageName::new(module.package()),
-                name: def.name.clone(),
-                qualified_name: qualified.clone(),
-                parent: None,
-                lexical_parent_id: None,
-                unique: false,
-                visibility,
-            };
-            let identity = id(&module.module, &format!("{qualified}!{kind}"), &def);
-            let data = match form {
-                Some(_) => fact(&def, def.fields_partial, header, Vec::new(), &[]),
-                None => SymbolFact::DynamicBinding(ValueData::declared(header, None, None)),
-            };
-            let evidence = self.cite(&module.rel, &call.site);
-            self.symbols.push(Record {
-                id: FactId::new(identity),
-                evidence_class: EvidenceClass::Fact,
-                area: Area::Source,
-                title: format!("{qualified} declaration by {}!", call.name),
-                subjects: vec![qualified],
-                evidence_ids: vec![EvidenceId::new(evidence)],
-                fact_ids: Vec::new(),
-                data,
-            });
+    fn macro_publication(&mut self, module: &Module, call: &crate::scan::MacroCall) {
+        let scope = call.scope.iter();
+        let holder = scope.fold(module.module.clone(), |id, part| format!("{id}.{part}"));
+        let qualified = format!("{holder}.$item");
+        if self.facts_missing.is_some() {
+            self.incomplete_exports.insert(holder);
         }
+        let mut visibility = visibility_detail(&Access::Public, "$item");
+        visibility.basis = archkeel_facts::nested::VisibilityDetail::UNREAD_NAME.to_owned();
+        visibility.spelling = format!("{}!", call.name);
+        let header = Declared {
+            module: ModuleName::new(&module.module),
+            package: PackageName::new(module.package()),
+            name: "$item".to_owned(),
+            qualified_name: qualified.clone(),
+            parent: None,
+            lexical_parent_id: None,
+            unique: false,
+            visibility,
+        };
+        let evidence = self.cite(&module.rel, &call.site);
+        self.symbols.push(Record {
+            id: FactId::new(site_id(&module.module, &qualified, &call.site)),
+            evidence_class: EvidenceClass::Fact,
+            area: Area::Source,
+            title: format!("{qualified} declaration by {}!", call.name),
+            subjects: vec![qualified],
+            evidence_ids: vec![EvidenceId::new(evidence)],
+            fact_ids: Vec::new(),
+            data: SymbolFact::DynamicBinding(ValueData::declared(header, None, None)),
+        });
     }
 }
 

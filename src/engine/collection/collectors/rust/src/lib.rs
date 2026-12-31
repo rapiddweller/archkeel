@@ -19,32 +19,21 @@ mod claims;
 mod collect;
 mod declared;
 mod definitions;
-mod derive_identity;
-mod derive_imports;
 mod edges;
 mod edges_extracted;
-#[cfg(test)]
-#[path = "../tests/unit/known_derive_tests.rs"]
-mod known_derive_tests;
-mod macro_identity;
-mod macro_items;
-mod macro_public;
 mod manifest_lines;
 mod module_edges;
 mod modules;
 mod names;
 mod nesting;
-mod net;
 mod paths;
 mod plant;
-mod registry;
 mod reply;
 mod resolve;
 mod routes;
 mod scan;
 mod site;
 mod source;
-mod std_macros;
 #[cfg(test)]
 #[path = "../tests/unit/super_import_tests.rs"]
 mod super_import_tests;
@@ -57,7 +46,6 @@ mod tokens;
 mod tree;
 mod type_reach;
 mod type_reach_facts;
-mod type_reach_macros;
 mod type_reach_written;
 mod workspace;
 mod written_paths;

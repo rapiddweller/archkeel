@@ -17,7 +17,6 @@ import os
 import subprocess
 import sys
 import zlib
-from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
 
@@ -187,9 +186,7 @@ def test_the_peak_memory_of_twice_the_size_is_at_most_two_and_a_half_times(
     assert peaks[1] <= MEMORY_RATIO * peaks[0], f"{name}: {peaks[0]} then {peaks[1]} bytes"
 
 
-def test_every_shape_builds_a_crate_with_only_the_expected_expansion_gaps(
-    tmp_path: Path, collector: Path
-) -> None:
+def test_every_shape_builds_a_crate_without_a_gap(tmp_path: Path, collector: Path) -> None:
     for shape in SHAPES.values():
         _build(tmp_path, shape, 3)
         done = subprocess.run([str(collector)], input=_request(tmp_path), capture_output=True)
@@ -198,20 +195,8 @@ def test_every_shape_builds_a_crate_with_only_the_expected_expansion_gaps(
 
         facts = json.loads(zlib.decompress(done.stdout))["facts"]
         gaps = facts["coverage"]["gaps"]
-        # AD-662: the shape crate has no lock, so no registry identity proves `json!`.
-        unread = (
-            "The macro serde_json::json! is no macro_rules! of the workspace: "
-            "the scan does not read its expansion"
-        )
-        expected = {
-            "attributes": {
-                "The attribute macro serde can add code that the scan does not read": 6,
-                "The derive macro serde::Serialize can add code that the scan does not read": 3,
-            },
-            "macro-calls": {unread: 3},
-        }.get(shape.name, {})
-        assert Counter(gap["title"] for gap in gaps) == expected, shape.name
-        assert facts["coverage"]["full_scope"] == (not gaps), shape.name
+        assert gaps == [], shape.name
+        assert facts["coverage"]["full_scope"], shape.name
 
 
 def test_a_chain_past_the_depth_limit_is_cut_and_its_reply_stays_small(

@@ -125,6 +125,31 @@ def test_built_host_platform_module_keeps_its_edges(
 
 
 @needs_rustc_dev
+@pytest.mark.parametrize(("path", "argument"), [("$name", "base_crate"), ("crate::$name", "part")])
+@pytest.mark.parametrize(
+    ("condition", "expected"), [('#[cfg(target_os = "none")]', "UNKNOWN"), ("", "PASS")]
+)
+def test_only_a_macro_call_that_the_compiler_expanded_is_read(
+    path: str,
+    argument: str,
+    condition: str,
+    expected: str,
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch,
+) -> None:
+    source = (
+        f"macro_rules! go {{ ($name:ident) => {{ pub fn go() {{ {path}::make(); }} }}; }}\n"
+        f"pub mod part {{ pub fn make() {{}} }}\n{condition}\ngo!({argument});\n"
+    )
+    frame = _frame(tmp_path, release_core, monkeypatch, source)
+    reasons = {gap["reason"] for gap in frame["collection_gaps"]}
+    unread = {"The scan cannot read all paths in macro go"}
+    assert reasons == (unread if condition else set())
+    assert frame["rules"]["REQUIRES"][1] == expected
+
+
+@needs_rustc_dev
 def test_an_unbuilt_platform_item_is_listed_and_holds_no_rule(
     tmp_path: Path, release_core: Path, monkeypatch
 ) -> None:
@@ -142,7 +167,7 @@ def test_an_unbuilt_platform_item_is_listed_and_holds_no_rule(
 
 
 @pytest.mark.parametrize("module", ["mod other {}", "mod absent;"])
-def test_platform_cfg_without_compiler_evidence_keeps_the_gap(
+def test_platform_cfg_without_compiler_evidence_stays_unknown(
     tmp_path: Path, release_core: Path, monkeypatch, module: str
 ) -> None:
     monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "cache"))
@@ -156,7 +181,6 @@ def test_platform_cfg_without_compiler_evidence_keeps_the_gap(
     _, result = outcome(root, allow_build=False)
     frame = result["frame"]
     assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame["rules"]
-    assert any("cfg condition gates a module" in gap["reason"] for gap in frame["collection_gaps"])
     if module.endswith(";"):
         assert any("Module file not found" in gap["reason"] for gap in frame["collection_gaps"])
 
@@ -204,13 +228,12 @@ def test_a_platform_gap_does_not_hide_a_production_violation(
 
 
 @needs_rustc_dev
-def test_a_platform_row_does_not_hide_an_unknown_feature_on_the_same_line(
+def test_an_unknown_feature_beside_a_platform_row_stays_unknown(
     tmp_path: Path, release_core: Path, monkeypatch
 ) -> None:
     source = CLEAN + '#[cfg(not(unix))] mod other {} #[cfg(feature = "missing")] mod unknown {}\n'
     frame = _frame(tmp_path, release_core, monkeypatch, source)
     assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame["rules"]
-    assert any("feature" in gap["reason"] for gap in frame["collection_gaps"])
 
 
 @needs_rustc_dev

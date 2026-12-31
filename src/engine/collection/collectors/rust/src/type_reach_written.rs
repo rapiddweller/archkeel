@@ -9,7 +9,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::attrs::gate_needs_test;
 use crate::modules::Index;
 use crate::site::Site;
-use crate::type_reach_macros::MacroCalls;
 use archkeel_facts::door::{
     Binding, Configuration, PlatformGap, SourceTarget, UnresolvedCause, Use,
 };
@@ -29,7 +28,6 @@ pub(crate) struct Written {
     sites: BTreeSet<WrittenSite>,
     unlocated: BTreeSet<(String, String, u64)>,
     gates: BTreeMap<GateKey, Gate>,
-    pub(crate) macro_calls: MacroCalls,
     pub(crate) signature_types: Vec<TypeReceipt>,
     pub(crate) unrecognized_record: bool,
 }
@@ -265,14 +263,6 @@ impl Written {
             _ => return None,
         }
         Some(())
-    }
-
-    /// Only a compiler-built platform item can settle the syntax scan's host gate.
-    pub(crate) fn built_platform(&self) -> impl Iterator<Item = (String, i64, i64)> + '_ {
-        self.gates
-            .iter()
-            .filter(|(_, gate)| gate.built && gate.platform)
-            .map(|(key, _)| (key.file.clone(), key.line, key.column))
     }
 
     /// The gated items that no configuration builds, from the parser of the compiler (AD-2406). Test code is

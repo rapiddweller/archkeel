@@ -205,7 +205,7 @@ fn visit() {
         .symbols
         .iter()
         .filter_map(|row| match row.payload() {
-            SymbolFact::Function(data) => Some((row.fact_id(), data)),
+            SymbolFact::Function(data) | SymbolFact::Method(data) => Some((row.fact_id(), data)),
             _ => None,
         })
         .collect();
@@ -249,7 +249,16 @@ fn visit() {
         ]
     );
     let base = crate::collect::tests::run(&files, false);
-    assert!(!base.symbols.iter().any(|row| matches!(row.payload(), SymbolFact::Function(data) if data.qualified_name.contains(" as Work>.run") || data.qualified_name.contains(" as Other>.run"))));
+    let implementations: Vec<_> = base
+        .symbols
+        .iter()
+        .filter_map(|row| match row.payload() {
+            SymbolFact::Method(method) if method.parent.is_none() => Some(method),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(implementations.len(), 4);
+    assert!(implementations.iter().all(|method| method.name == "run"));
 }
 
 #[test]

@@ -28,13 +28,13 @@ pub(crate) struct Reference {
     pub names: Vec<String>,
     /// The inline modules of the file that enclose the path: its lexical module.
     pub scope: Vec<String>,
+    /// The end of each block that encloses the path, the inner block last.
+    pub blocks: Vec<(i64, i64)>,
     pub via: Via,
-    /// The name of the `macro_rules!` definition whose body holds the path.
-    pub in_macro: Option<String>,
-    /// The `MacroDef::id` of that definition, in the file of the path.
-    pub macro_id: usize,
-    /// Every build of the file compiles the path as written (`scan_plain.rs`).
-    pub plain: bool,
+    /// The path goes through one of two or more imports of its first name.
+    pub alternative: bool,
+    /// These imports give more than one target, and no compiler says which one the path names.
+    pub unclear: bool,
 }
 
 /// How a reference comes into the file.
@@ -43,8 +43,6 @@ pub(crate) enum Via {
     /// A path in code, in an attribute or in the body of a macro call.
     #[default]
     Path,
-    /// A validated derive-helper path, including a bare child-module name.
-    Helper,
     /// A leaf of a `use` item: the local name that it binds.
     Use {
         binding: Option<String>,
@@ -59,12 +57,7 @@ pub(crate) enum Via {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Concern {
     pub reason: String,
-    /// A conditional item whose compiler inventory can identify the same source site.
-    pub cfg_gate: bool,
     pub site: Site,
-    /// Known source module, relative to the file. The expansion target is unseen.
-    pub source: Option<Vec<String>>,
-    pub proof: Option<crate::attrs::model::Proof>,
 }
 
 /// A `mod name;` declaration: its file is not in this file.
@@ -83,8 +76,6 @@ pub(crate) struct Child {
     pub test_build: bool,
     /// The module keyword identifies a gated item in compiler coverage.
     pub gate_site: Site,
-    /// Line and column of each enclosing inline module and of the declaration, at the start of the item.
-    pub starts: Vec<(i64, i64)>,
     pub site: Site,
 }
 
@@ -113,13 +104,11 @@ pub(crate) struct Scan {
     pub module_counts: BTreeMap<(Vec<String>, String), usize>,
     /// The inline modules of the file, each as the names from the file down.
     pub inlines: Vec<Vec<String>>,
-    /// The inline modules that a condition can remove: another item can then bind the name.
-    pub conditional_inlines: BTreeSet<Vec<String>>,
     pub macro_defs: Vec<MacroDef>,
-    /// The calls of macros in the file, placed or not.
-    pub macro_calls: Vec<MacroCall>,
-    /// Every name that the file writes in any token, for the safety net of `collect.rs`.
-    pub mentioned: BTreeSet<String>,
+    pub macro_calls: usize,
+    /// The line and column of each macro call with a path that the scan does not read.
+    pub unread_calls: BTreeSet<(i64, i64)>,
+    pub module_calls: Vec<MacroCall>,
     /// The items, the members of the inherent `impl` blocks and the members of the traits.
     pub definitions: Vec<Definition>,
     /// The crate of each `extern crate name;` other than `self`, and its place.
@@ -132,27 +121,10 @@ pub(crate) struct Scan {
     /// The structs, enums and traits at module level that every configuration has, by their
     /// inline scope: only they anchor an impl of a macro expansion (#1374).
     pub exact_items: BTreeSet<(Vec<String>, String)>,
-    /// Definition indices keep same-name types in different scopes separate.
-    pub helper_types: Vec<(usize, Vec<Concern>)>,
     /// An inner attribute of the file may remove the module in some configuration.
     pub gated_file: bool,
-    /// Expression paths whose first name can be hidden by a generic parameter in this file.
-    pub generic_paths: BTreeSet<(i64, i64)>,
-    /// The places of the paths that every build of the file compiles as written.
-    pub plain: BTreeSet<(i64, i64)>,
-    /// A `use` may be removed or rewritten by an attribute.
-    pub conditional_use: bool,
-    /// Names that a conditional `use` may fail to bind.
-    pub conditional_bindings: BTreeSet<String>,
-    /// Conditional glob leaves, by their source position.
-    pub conditional_globs: BTreeSet<(i64, i64)>,
     /// Names bound by a use that is not public outside the crate.
     pub restricted_bindings: BTreeSet<String>,
-    /// A macro call in statement place, or in item place, that is no silent macro of `std`: it
-    /// can give any name of its block or module. The last: any macro call in such a place.
-    pub body_macros: bool,
-    pub module_macros: bool,
-    pub placed_macros: bool,
     /// The second count of the tree, for the invariant of the extraction.
     pub tally: Tally,
 }
@@ -188,110 +160,42 @@ impl Scan {
     }
 }
 
-/// A `macro_rules!` definition: the macros that its body calls, and the reasons why the scan
-/// cannot read all of its body. Each call of the macro takes these reasons as UNKNOWN.
+/// A `macro_rules!` definition and each identifier that its body writes.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct MacroDef {
     pub name: String,
-    /// The place of the definition in the macro list of its file.
-    pub id: usize,
-    pub calls: BTreeSet<String>,
-    /// The methods that the body calls: each call of the macro calls them too (#953).
-    pub methods: BTreeSet<String>,
-    /// The functions that the body defines: a call of the macro may add them as members of an
-    /// `impl` block that the scan does not see (AD-383).
-    pub members: BTreeSet<String>,
-    pub unknowns: Vec<String>,
-    /// A definition in a function body is visible only in the rest of that body.
-    pub(super) local: Option<Local>,
-    /// What its expansion writes at item level (AD-608).
-    pub item_level: crate::macro_items::ItemLevel,
-    /// An exported macro whose body names only `$crate` paths and `std` expression macros: it
-    /// expands to the same edges in each crate that calls it (AD-614).
-    pub portable: bool,
+    pub site: Site,
+    /// The body writes a path with a parameter in it, as `$name::Error` or `crate::$name`.
+    pub unread_path: bool,
+    /// The body writes a group of imports: the compiler gives them only for the callers.
+    pub unread_group: bool,
+    pub words: BTreeSet<String>,
 }
 
-/// The text where a `macro_rules!` of a block is visible: from its definition to the end of the
-/// block. A position is a line and a column.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Local {
-    pub(super) from: (i64, i64),
-    pub(super) until: (i64, i64),
-}
-
-impl Local {
-    /// Whether the call at `site` is in the text of the block after the definition.
-    fn sees(&self, site: &Site) -> bool {
-        let at = (site.line, site.column);
-        self.from < at && at <= self.until
-    }
-}
-
-impl MacroDef {
-    /// Whether a call can see the definition at this site.
-    pub(crate) fn visible_at(&self, site: &Site, same_module: bool) -> bool {
-        self.local
-            .is_none_or(|local| same_module && local.sees(site))
-    }
-
-    /// Whether the definition can be seen throughout the crate.
-    pub(crate) fn is_crate_wide(&self) -> bool {
-        self.local.is_none()
-    }
-}
-
-/// A call of a macro. A call is placed when the scan reads it in code, and the macro is named by
-/// a plain or a `crate::`, `self::` or `super::` path. A call in the tokens of another macro, or
-/// by the path of a module, is not placed: the scan does not know which macro it names.
+/// A macro call at module level, by the last name of its path.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct MacroCall {
     pub name: String,
     pub site: Site,
-    pub placed: bool,
-    /// The call is at module level: it may define a name of the module, which a glob `use` of
-    /// the module then brings in, so such a glob is UNKNOWN (`modules/filled.rs`).
-    pub fills: bool,
-    /// The tokens of the call may write an import, which the macro can pass on (AD-608).
-    pub writes_use: bool,
-    /// The path of the macro as written (`dep::m` or `m`).
-    pub path: Vec<String>,
-    /// Each identifier of the call tokens: a `fn $name` of the macro takes one of them (#1196).
-    pub idents: BTreeSet<String>,
-    /// The inline modules that enclose the call, and whether a block holds it (#1371).
     pub scope: Vec<String>,
-    pub block: bool,
-    /// No `no_implicit_prelude` holds the call: a plain name may name a macro of the prelude.
-    pub prelude: bool,
-    /// The path of the macro starts with `::`.
-    pub absolute: bool,
-    /// The call tokens hold an `impl`, which the expansion may write as an item (#1371).
-    pub writes_impl: bool,
-    /// What the call tokens tell of the public items of the expansion (#1450).
-    pub public: crate::macro_public::CallTokens,
+    /// The call tokens hold `pub`.
+    pub writes_pub: bool,
 }
 
 pub(super) struct Walker<'a> {
     pub(super) lines: Vec<&'a str>,
-    pub(super) features: &'a BTreeSet<String>,
     pub(super) scope: crate::attrs::Scope<'a>,
     pub(super) inline: Vec<String>,
-    /// The start of each of these modules.
-    pub(super) inline_starts: Vec<(i64, i64)>,
     /// The `use` item that the walk is in starts with `::`.
     pub(super) absolute_use: bool,
     /// The `use` item that the walk is in is `pub`: it re-exports.
     pub(super) public_use: bool,
-    /// The name of the `macro_rules!` definition that the walk is in.
-    pub(super) in_macro: Option<String>,
     /// The end of each block that encloses the walk, the inner block last.
     pub(super) block_ends: Vec<(i64, i64)>,
     /// What the walk is inside: it decides which members are definitions.
     pub(super) holder: Holder,
     /// What a plain `self` is at the walk (AD-383).
     pub(super) gates: Gates,
-    pub(super) helpers: crate::attrs::model::Context,
-    pub(super) tools: bool,
-    pub(super) derives: Vec<Concern>,
     pub(super) out: Scan,
 }
 
@@ -317,8 +221,6 @@ impl Walker<'_> {
                 return;
             }
             let site = self.site(span);
-            let plain =
-                self.in_macro.is_none() && self.out.plain.contains(&(site.line, site.column));
             self.out.references.push(Reference {
                 root: first.clone(),
                 path: names.join("::"),
@@ -326,19 +228,19 @@ impl Walker<'_> {
                 absolute,
                 names: names.to_vec(),
                 scope: self.inline.clone(),
+                blocks: self.block_ends.clone(),
                 via: via.clone(),
-                in_macro: self.in_macro.clone(),
-                macro_id: self.out.macro_defs.len(),
-                plain,
+                alternative: false,
+                unclear: false,
             });
         }
     }
 
-    /// The references of the chains that a scan of tokens found, each written as `via`.
-    pub(super) fn refer_chains(&mut self, found: Vec<Chain>, via: &Via) {
+    /// The references of the paths that a scan of macro or attribute tokens found.
+    pub(super) fn refer_written(&mut self, found: Vec<Chain>) {
         let before = self.out.references.len();
         for chain in found {
-            self.refer_as(&chain.names, chain.span, (chain.absolute, via));
+            self.refer_as(&chain.names, chain.span, (chain.absolute, &Via::Path));
         }
         self.out.tally.unseen += self.out.references.len() - before;
     }

@@ -15,8 +15,30 @@ pub(crate) struct Edge {
     pub lexical: String,
     /// The segment after the deepest module, or `None` when the path ends at a module.
     pub symbol: Option<String>,
+    /// True when more path segments follow `symbol`.
+    pub has_tail: bool,
     /// 0 for `crate::`, 1 for `self::` and a child name, `n + 1` for `super::` n times.
     pub level: i64,
+}
+
+/// How far the resolver follows the imports of the modules that a path names.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Reach {
+    /// It stops at the last module that the path itself writes.
+    Written,
+    /// It goes on through a re-exported module (AD-772).
+    Module,
+    /// It also takes the import of an item from this crate into another crate.
+    Import(usize),
+}
+
+impl Reach {
+    pub(super) fn origin_crate(self) -> Option<usize> {
+        match self {
+            Self::Import(origin) => Some(origin),
+            Self::Written | Self::Module => None,
+        }
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]

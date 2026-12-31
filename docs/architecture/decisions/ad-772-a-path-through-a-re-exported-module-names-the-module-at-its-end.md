@@ -34,3 +34,10 @@
 - The plain `pub extern crate base_crate;` in a module, which gave UNKNOWN, gives FAIL now. A file with `extern crate syn;` no longer gets the gap "A local name equals a crate name: syn": the item binds the name to that crate. On the frozen Serde workspace this removes 9 gaps, and the rows do not change.
 - Tests: five more forms in `tests/test_collector_false_pass_rust_root_reexports.py`.
 
+
+**Amendment (owner decision, 26 December 2026): the module that the path writes is a direct use too.**
+- `crate::http::web::send()`, where `http` has `pub use crate::inner as web`, gives an edge to `http` and an edge to `inner`. Before, only `inner` got an edge, so a direct rule on `http` gave a wrong PASS. The same holds for `use super::Duration`, where the parent module has a private `use std::time::Duration`: the path writes the parent.
+- A module between two re-exports gets no edge from the caller. The path does not write it. A rule on it gives FAIL only with `"indirect": true`.
+- An item re-export stays as in decision 2: `crate::facade::Thing` is an edge to `facade` only.
+- A parent of a written child module gets no edge: `crate::a::b::f()` is an edge to `b` only, as before.
+- Tests: `a_path_names_the_module_that_it_writes_and_no_module_between_reexports` in the unit tests of the collector.

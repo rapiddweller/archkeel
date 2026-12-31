@@ -108,19 +108,17 @@ fn select(
     let mut gaps = BTreeMap::new();
     for call in calls {
         let site = (call.site.file.clone(), call.site.line, call.site.column);
-        let Some(source) = endpoint(definitions, &call.source) else {
+        let source = endpoint(definitions, &call.source).filter(|source| {
+            // An expansion can point at the macro invocation before the generated function name.
+            let owner = &call.source.at;
+            call.site.file == owner.file
+                && (call.site.line, call.site.column) >= (owner.line, owner.column)
+                && call.site.end_line <= source.body_end
+        });
+        let Some(source) = source else {
             gaps.entry(site).or_insert(Gap::UnlinkableSpan);
             continue;
         };
-        // An expansion can point at the macro invocation before the generated function name.
-        let owner = &call.source.at;
-        if call.site.file != owner.file
-            || (call.site.line, call.site.column) < (owner.line, owner.column)
-            || call.site.end_line > source.body_end
-        {
-            gaps.entry(site).or_insert(Gap::UnlinkableSpan);
-            continue;
-        }
         let entry = at_site
             .entry((&source.id, &call.site))
             .or_insert_with(|| (call, source, BTreeMap::new(), BTreeSet::new()));
@@ -177,11 +175,10 @@ impl Builder {
             select(&calls, &self.definition_anchors())
         };
         let callers = self.caller_anchors();
-        let mut covered: BTreeSet<SiteKey<'_>> = BTreeSet::new();
-        for found in &candidates {
-            let at = &found.call.site;
-            covered.insert((&at.file, at.line, at.column));
-        }
+        let compiled = candidates.iter().map(|found| &found.call.site);
+        let covered: BTreeSet<SiteKey<'_>> = compiled
+            .map(|at| (at.file.as_str(), at.line, at.column))
+            .collect();
         let mut written = Vec::new();
         for module in modules {
             let mut open = Vec::new();
@@ -216,8 +213,6 @@ impl Builder {
                 self.written_code_call(&names, call, cause, caller);
             }
         }
-        self.calls
-            .sort_by(|left, right| left.fact_id().cmp(right.fact_id()));
     }
 
     /// The syntax proves the same direct calls as in a scan without the index. A compiler gap at
@@ -231,7 +226,7 @@ impl Builder {
     ) {
         let found = names.resolve(call);
         if cause == Gap::NoEvidence && proven_target(names, call, &found).is_some() {
-            self.call(names, call, &found);
+            self.call(names, call, &found, None);
         } else {
             let cause = match (cause, &found.target) {
                 (Gap::NoEvidence, Err(Unproven::TestBuildOnly)) => Gap::TestBuildOnly,
@@ -258,11 +253,8 @@ impl Builder {
             let (SymbolFact::Function(data) | SymbolFact::Method(data)) = row.payload() else {
                 continue;
             };
-            let Some((place_id, place)) = row
-                .evidence_ids
-                .first()
-                .and_then(|id| self.evidence.get(id.as_str()).map(|place| (id, place)))
-            else {
+            let place = row.evidence_ids.first();
+            let Some(place) = place.and_then(|id| self.evidence.get(id.as_str())) else {
                 continue;
             };
             let key = (
@@ -279,7 +271,7 @@ impl Builder {
                     module: data.module.clone(),
                     qualified: data.qualified_name.clone(),
                     body_end: data.body_end_line.unwrap_or(place.line),
-                    evidence: place_id.clone(),
+                    evidence: place.id.clone(),
                 }));
         }
         endpoints

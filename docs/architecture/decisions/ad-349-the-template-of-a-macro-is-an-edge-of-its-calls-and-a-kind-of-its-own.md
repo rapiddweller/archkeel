@@ -1,7 +1,6 @@
 # AD-349 The template of a macro is an edge of its calls and a kind of its own
 
-**Status.** Accepted. Fable 5.2 chose the combination below for issue #954, item 1. It refines
-AD-335 amendment (a).
+**Status.** Superseded by [AD-4107](ad-4107-govern-structural-boundaries.md#amendment-what-a-pass-states). A path in a `macro_rules!` body is an edge of the module that defines the macro.
 
 **Decision.**
 1. A `$crate::` path in the body of a `macro_rules!` is an `import` edge of each module that calls

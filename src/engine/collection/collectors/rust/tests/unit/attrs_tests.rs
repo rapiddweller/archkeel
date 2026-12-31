@@ -12,40 +12,7 @@ fn attrs(text: &str) -> Vec<Attribute> {
 }
 
 fn hidden(text: &str, what: &str) -> Option<String> {
-    let features = BTreeSet::from(["dump".to_owned()]);
-    hidden_by(&attrs(text), what, &features)
-}
-
-#[test]
-fn cfg_test_and_a_declared_feature_are_read() {
-    assert_eq!(hidden("#[cfg(test)]", "module"), None);
-    assert_eq!(hidden("#[cfg(feature = \"dump\")]", "use"), None);
-    // `any` and `all` of conditions that the scan knows.
-    assert_eq!(hidden("#[cfg(any(test, feature = \"dump\"))]", "use"), None);
-    assert_eq!(
-        hidden("#[cfg(all(test, feature = \"dump\"))]", "module"),
-        None
-    );
-    assert!(hidden("#[cfg(any(test, unix))]", "use").is_some());
-    assert!(hidden("#[cfg(any(test, feature = \"other\"))]", "use").is_some());
-    assert!(hidden("#[cfg(any())]", "use").is_some());
-    assert!(hidden("#[cfg(any(not(test)))]", "use").is_some());
-}
-
-#[test]
-fn another_cfg_gates_the_item() {
-    for text in [
-        "#[cfg(unix)]",
-        "#[cfg(feature = \"other\")]",
-        "#[cfg(not(test))]",
-        "#[cfg(all(test, unix))]",
-    ] {
-        let reason = hidden(text, "module").unwrap();
-        assert!(
-            reason.starts_with("A cfg condition gates a module: cfg("),
-            "{reason}"
-        );
-    }
+    hidden_by(&attrs(text), what)
 }
 
 #[test]
@@ -68,6 +35,10 @@ fn builtins_and_tools_do_not_gate_a_module() {
         "#[allow(dead_code)]",
         "#[clippy::x]",
         "/// doc",
+        // A `cfg` keeps the written declaration.
+        "#[cfg(unix)]",
+        "#[cfg(not(test))]",
+        "#[cfg(any())]",
     ] {
         assert_eq!(hidden(text, "module"), None, "{text}");
     }
@@ -118,7 +89,6 @@ fn all_alternatives_must_require_a_test_build() {
     ] {
         assert!(!production.excludes(&attrs(text)), "{text}");
     }
-    assert!(hidden(r#"#[cfg(feature = "du mp")]"#, "use").is_some());
 }
 
 #[test]

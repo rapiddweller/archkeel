@@ -18,16 +18,15 @@
 //! An item of the module (a type, a trait) ends the walk there, with its route (AD-604).
 
 use crate::resolve::classify;
-use crate::scan::Reference;
+use crate::scan::{Reference, Via};
 use alias::Aliases;
 mod alias;
-mod certain;
 mod climb;
 mod filled;
 mod outcome;
 mod state;
 mod walk;
-pub(crate) use filled::binds_nothing;
+use outcome::Reach;
 pub(crate) use outcome::{Edge, Outcome};
 use state::lexical;
 pub(crate) use state::MAX_HOPS;
@@ -52,9 +51,7 @@ impl<'a> Index<'a> {
             .file_of(parent)
             .and_then(|file| self.frames.get(file))?;
         let scan = &frame.module.scan;
-        let may = scan.counts.get(name).is_some_and(|count| *count > 1)
-            || scan.module_macros
-            || frame.globs().next().is_some();
+        let may = scan.counts.get(name).is_some_and(|count| *count > 1);
         may.then(|| {
             format!(
                 "A path that ends at the module {} may name the item {name} of {parent}",
@@ -62,37 +59,42 @@ impl<'a> Index<'a> {
             )
         })
     }
+    /// The item with the name of the module `edge`, in its parent module.
+    pub(crate) fn item_of_parent(&self, edge: &Edge) -> Option<Edge> {
+        let (parent, name) = edge.lexical.rsplit_once('.')?;
+        Some(Edge {
+            module: self.file_of(parent)?.to_owned(),
+            lexical: parent.to_owned(),
+            symbol: Some(name.to_owned()),
+            has_tail: false,
+            level: edge.level,
+        })
+    }
     /// What the path of `reference`, written in `frame`, names.
     pub(crate) fn resolve(&self, frame: &Frame<'_>, reference: &Reference) -> Outcome {
-        self.resolve_mode(frame, reference, false)
+        self.resolve_from(frame, reference, Reach::Import(frame.module.crate_index))
     }
-    fn resolve_mode(&self, frame: &Frame<'_>, reference: &Reference, types: bool) -> Outcome {
+    /// The last module that the path itself writes, before a re-export takes it on.
+    pub(crate) fn written(&self, frame: &Frame<'_>, reference: &Reference) -> Outcome {
+        self.resolve_from(frame, reference, Reach::Written)
+    }
+    /// The same for a path from the crate root `start` of another crate.
+    pub(crate) fn written_below(&self, start: &str, rest: &[String]) -> Outcome {
+        self.walk(start, 0, rest, (0, Reach::Written))
+    }
+    fn resolve_from(&self, frame: &Frame<'_>, reference: &Reference, reach: Reach) -> Outcome {
         let lexical = lexical(frame, &reference.scope);
-        let globs = matches!(
-            reference.via,
-            crate::scan::Via::Path | crate::scan::Via::Helper
-        );
-        let helper =
-            matches!(reference.via, crate::scan::Via::Helper) && reference.names.len() == 1;
-        let single = helper.then(|| vec![reference.names[0].clone(), String::new()]);
-        let outcome = self.path(
+        self.path(
             frame,
-            single.as_deref().unwrap_or(&reference.names),
+            &reference.names,
             reference.absolute,
-            (&lexical, globs, types),
-            (0, Some(frame.module.crate_index)),
-        );
-        match outcome {
-            Outcome::Edge(mut edge) if helper && edge.symbol.as_deref() == Some("") => {
-                edge.symbol = None;
-                Outcome::Edge(edge)
-            }
-            other => other,
-        }
+            (&lexical, matches!(reference.via, Via::Path)),
+            (0, reach),
+        )
     }
     /// The path that `reference` names through the `use` leaves of its file when it starts at
     /// another crate: `use dep::m; m::f()` names `dep::m::f` (AD-604). Each step needs the one
-    /// declaration of its name, with no attribute that can remove the leaf, as `bare` does.
+    /// declaration of its name, as `bare` does.
     pub(crate) fn crate_path(
         &self,
         frame: &Frame<'_>,
@@ -110,7 +112,7 @@ impl<'a> Index<'a> {
             let [leaf] = frame.bound(first) else {
                 return None;
             };
-            if scan.counts.get(first) != Some(&1) || scan.conditional_bindings.contains(first) {
+            if scan.counts.get(first) != Some(&1) {
                 return None;
             }
             let mut full = leaf.names.clone();
@@ -126,7 +128,7 @@ impl<'a> Index<'a> {
     }
     /// From the module `start`, down each segment that names a child module.
     fn follow(&self, start: &str, level: i64, rest: &[String]) -> Outcome {
-        self.walk(start, level, rest, (0, None))
+        self.walk(start, level, rest, (0, Reach::Module))
     }
 }
 

@@ -176,7 +176,7 @@ INCOMPLETE = {
             "crates/app/src/gated.rs": "pub fn g() { base_crate::make(); }\n",
         },
         "unresolved written site",
-        "A cfg condition gates a module",
+        None,
     ),
 }
 

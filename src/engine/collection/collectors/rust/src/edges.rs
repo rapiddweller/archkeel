@@ -5,8 +5,6 @@
 //! The edges of one module to other crates: the import record of each path that names another
 //! crate, the UNKNOWN record of a name that the scan cannot place, and the safety net.
 
-use std::collections::BTreeSet;
-
 use archkeel_facts::data::ImportData;
 use archkeel_facts::envelope::{Evidence, Publication, Target};
 use archkeel_facts::identity::{package_of, stable_id, Part};
@@ -14,15 +12,12 @@ use archkeel_facts::ids::{FactId, ModuleName, PackageName};
 use archkeel_facts::{ImportFact, Record};
 
 use crate::builder::{import_record, Builder, Form, Origin};
-use crate::derive_imports::Local;
 use crate::modules::{Index, Outcome};
 use crate::names::{self, glob_of, published, with_name, ImportName};
 use crate::resolve::{classify, linked, Found, Named};
-use crate::scan::{Reference, Via};
-use crate::site::Site;
+use crate::scan::Reference;
 use crate::tree::Module;
 use crate::workspace::{Crate, Root, Workspace};
-use archkeel_facts::cargo::CargoCited as Cited;
 
 impl Builder {
     pub(crate) fn module(&mut self, workspace: &Workspace, index: &Index<'_>, module: &Module) {
@@ -49,64 +44,17 @@ impl Builder {
         self.edges(workspace, index, module);
     }
 
-    pub(crate) fn concerns(
-        &mut self,
-        workspace: &Workspace,
-        index: &Index<'_>,
-        module: &Module,
-        modules: &[Module],
-        platform: &crate::builder::PlatformSites,
-    ) {
-        let local = Local::of(module);
+    pub(crate) fn concerns(&mut self, module: &Module) {
         for concern in &module.scan.concerns {
-            if concern.cfg_gate && platform.decides(&module.rel, &concern.site) {
-                continue;
-            }
-            if crate::derive_identity::proven(workspace, index, &local, concern, modules) {
-                continue;
-            }
-            if let Some(found) = crate::derive_identity::withheld(workspace, &local, concern) {
-                self.withheld(module, found);
-            }
             let evidence = self.cite(&module.rel, &concern.site);
-            if let Some(scope) = &concern.source {
-                let source = std::iter::once(module.module.as_str())
-                    .chain(scope.iter().map(String::as_str))
-                    .collect::<Vec<_>>()
-                    .join(".");
-                self.pair_gap(&concern.reason, &evidence, &source, "");
-            } else {
-                self.gap(&concern.reason, Some(&evidence), &module.module);
-            }
+            self.gap(&concern.reason, Some(&evidence), &module.module);
         }
-    }
-
-    /// A modeled registry derive whose crate a setting of the repository may build from other
-    /// code (AD-774): a gap of the module that names the setting, its file and its line.
-    fn withheld(&mut self, module: &Module, (package, cited): (&str, &Cited)) {
-        let at = match cited.line {
-            0 => cited.rel.clone(),
-            line => format!("{}:{line}", cited.rel),
-        };
-        let reason = format!(
-            "{} in {at} may build the registry crate {package} from other code than Cargo.lock records: its derive has no identity proof",
-            cited.what
-        );
-        let site = Site {
-            line: cited.line,
-            end_line: cited.line,
-            column: 0,
-            excerpt: cited.excerpt.clone(),
-        };
-        let evidence = (cited.line > 0).then(|| self.cite(&cited.rel, &site));
-        self.gap(&reason, evidence.as_deref(), &module.module);
     }
 
     fn edges(&mut self, workspace: &Workspace, index: &Index<'_>, module: &Module) {
         let Some(krate) = workspace.crates.get(module.crate_index) else {
             return;
         };
-        let mut covered = BTreeSet::new();
         let before = self.ended;
         #[cfg(feature = "dump")]
         let references = module.scan.references.iter().enumerate();
@@ -123,43 +71,28 @@ impl Builder {
             {
                 continue;
             }
-            // An alias of `extern crate self` beats a dependency and a name of the sysroot.
-            let alias = index.is_alias(&module.module, &reference.root);
-            let found = classify(
-                &reference.root,
-                krate,
-                &module.scan.shadows,
-                reference.absolute,
-            )
-            .filter(|_| !alias);
-            if found.is_some() || alias {
-                covered.insert(reference.root.clone());
+            let ended = self.ended;
+            let frame = index.frame(&module.module);
+            let mut written = frame.map_or_else(Vec::new, |frame| frame.alternatives(reference));
+            if written.is_empty() {
+                self.edge((workspace, krate), index, module, reference, _at);
+                continue;
             }
-            match found {
-                #[cfg(feature = "dump")]
-                Some(Found::Edge(_))
-                    if std::env::var("ARCHKEEL_PLANT_ARM")
-                        .is_ok_and(|value| value == format!("{}:{_at}", module.rel)) => {}
-                Some(Found::Edge(named)) => {
-                    self.import(
-                        (workspace, krate),
-                        Some(index),
-                        Origin::of(module),
-                        reference,
-                        &named,
-                    );
-                }
-                Some(Found::Shadowed) => {
-                    let reason = format!("A local name equals a crate name: {}", reference.root);
-                    let evidence = self.cite(&module.rel, &reference.site);
-                    self.import_gap(&reason, &evidence, &module.module);
-                }
-                None => self.edge_fallback((workspace, krate), index, module, reference),
+            let end = |one: &Reference| match index.resolve(frame?, one) {
+                Outcome::Edge(edge) => Some((edge.module, edge.symbol)),
+                _ => None,
+            };
+            let first = written.first().and_then(end);
+            let same = first.is_some() && written.iter().all(|one| end(one) == first);
+            for one in &mut written {
+                one.unclear = self.facts_missing.is_some() && !same;
+                self.edge((workspace, krate), index, module, one, _at);
             }
+            // The leaves give more than one edge for one written path.
+            self.ended = ended + 1;
         }
         let ended = self.ended - before;
         self.ended_references.insert(module.rel.clone(), ended);
-        self.net(krate, module, &covered);
         for (name, site) in &module.scan.extern_crates {
             if !linked(name, krate) {
                 // Only a link that a `build.rs` prints gives this crate: the collector does not read it.
@@ -167,6 +100,39 @@ impl Builder {
                 let evidence = self.cite(&module.rel, site);
                 self.gap(&reason, Some(&evidence), &module.module);
             }
+        }
+    }
+
+    fn edge(
+        &mut self,
+        (workspace, krate): (&Workspace, &Crate),
+        index: &Index<'_>,
+        module: &Module,
+        reference: &Reference,
+        _at: usize,
+    ) {
+        // An alias of `extern crate self` beats a dependency and a name of the sysroot.
+        let alias = index.is_alias(&module.module, &reference.root);
+        let found = classify(
+            &reference.root,
+            krate,
+            &module.scan.shadows,
+            reference.absolute,
+        )
+        .filter(|_| !alias);
+        match found {
+            #[cfg(feature = "dump")]
+            Some(Found::Edge(_))
+                if std::env::var("ARCHKEEL_PLANT_ARM")
+                    .is_ok_and(|value| value == format!("{}:{_at}", module.rel)) => {}
+            Some(Found::Edge(named)) => {
+                self.crate_edge((workspace, krate), index, module, reference, &named);
+            }
+            Some(Found::Shadowed) => {
+                let reason = format!("A local name equals a crate name: {}", reference.root);
+                self.unreadable(module, reference, &reason);
+            }
+            None => self.edge_fallback((workspace, krate), index, module, reference),
         }
     }
 
@@ -183,32 +149,26 @@ impl Builder {
                     .map(|named| (reference.clone(), named))
             });
         if let Some((full, named)) = crate_edge {
-            self.import(
-                (workspace, krate),
-                Some(index),
-                Origin::of(module),
-                &full,
-                &named,
-            );
+            self.crate_edge((workspace, krate), index, module, &full, &named);
         }
     }
 
-    /// The safety net: a reachable crate name that the file writes, and that no edge explains.
-    fn net(&mut self, krate: &Crate, module: &Module, covered: &BTreeSet<String>) {
-        let none = BTreeSet::new();
-        for name in &module.scan.mentioned {
-            if covered.contains(name) || classify(name, krate, &none, false).is_none() {
-                continue;
-            }
-            let reason =
-                format!("The crate name {name} appears in a place the collector does not read");
-            self.gap(&reason, None, &module.module);
+    /// The edge of a written path to another crate, unless it can name two modules of the workspace.
+    fn crate_edge(
+        &mut self,
+        scope: (&Workspace, &Crate),
+        index: &Index<'_>,
+        module: &Module,
+        path: &Reference,
+        named: &Named,
+    ) {
+        let open = path
+            .unclear
+            .then(|| member_module(scope, index, path, named));
+        match open.flatten() {
+            Some(target) => self.unclear((&module.module, &module.rel), path, &target),
+            None => self.import(scope, Some(index), Origin::of(module), path, named),
         }
-    }
-
-    fn import_gap(&mut self, reason: &str, evidence: &str, module: &str) {
-        self.gap(reason, Some(evidence), module);
-        self.ended += 1;
     }
 
     pub(crate) fn import(
@@ -219,34 +179,32 @@ impl Builder {
         reference: &Reference,
         named: &Named,
     ) {
-        let (target_module, mut key) = match named {
+        let (target_module, key) = match named {
             Named::Sysroot(name) => (name.clone(), format!("sysroot:{name}")),
             Named::Package { package, .. } | Named::Registry(package) => {
                 (package.clone(), format!("package:{package}"))
             }
         };
-        // A template cannot supply evidence for a path in ordinary code.
-        if reference.in_macro.is_some() {
-            key.insert_str(0, "template:");
-        }
         // One record for each distinct path of a file; the first use is its evidence.
         if !self
             .seen
-            .insert((from.module.to_owned(), key, reference.path.clone()))
+            .insert((from.module.to_owned(), key.clone(), reference.path.clone()))
         {
             self.ended += 1;
             return;
         }
         let site = &reference.site;
-        let identity = stable_id(
-            "IMP",
-            &[
-                Part::Text(from.module),
-                Part::Number(site.line),
-                Part::Number(site.column),
-                Part::Text(from.form.text()),
-            ],
-        );
+        let mut parts = vec![
+            Part::Text(from.module),
+            Part::Number(site.line),
+            Part::Number(site.column),
+            Part::Text(from.form.text()),
+        ];
+        // The same place names one more crate for each other import of the name.
+        if reference.alternative {
+            parts.push(Part::Text(&key));
+        }
+        let identity = stable_id("IMP", &parts);
         let evidence = self.cite(from.rel, site);
         let import_id = FactId::new(identity.as_str());
         // AD-622: a crate never names itself as a dependency, so a workspace root of
@@ -295,6 +253,13 @@ impl Builder {
                         Ok(found) => found,
                         Err(reason) => return self.import_gap(&reason, &evidence, from.module),
                     };
+                    if let Some((index, frame)) =
+                        index.and_then(|index| Some((index, index.frame(from.module)?)))
+                    {
+                        let rest = reference.names.get(1..).unwrap_or(&[]);
+                        let written = index.written_below(&root.module, rest);
+                        self.written_module(index, frame.module, reference, written, Some(&module));
+                    }
                     let glob = matches!(reference.via, crate::scan::Via::Glob { .. });
                     (
                         target,
@@ -333,7 +298,7 @@ impl Builder {
         (target, target_module, name, other_crate): (Target, String, Option<ImportName>, bool),
     ) {
         let external = name.as_ref().and_then(ImportName::external_package);
-        if let Some(package) = external.filter(|_| reference.in_macro.is_none()) {
+        if let Some(package) = external {
             self.external_origin(from.module, &evidence, package);
         }
         let record = record(
@@ -342,6 +307,8 @@ impl Builder {
             reference,
             (identity, evidence),
             (&target_module, &target),
+            // A dependency of a manifest is no import that the source writes.
+            matches!(from.form, Form::Import).then_some(true),
         );
         self.targets.push(target);
         // AD-604: an import into the workspace names its item; an external one is not read.
@@ -357,6 +324,21 @@ impl Builder {
     }
 }
 
+/// The module of another crate of the workspace that the path names. An outside crate has none.
+fn member_module(
+    (workspace, krate): (&Workspace, &Crate),
+    index: &Index<'_>,
+    reference: &Reference,
+    named: &Named,
+) -> Option<String> {
+    let Named::Package { written, .. } = named else {
+        return None;
+    };
+    let root = workspace.member_of(krate, written).ok()??;
+    let found = local_target(Some(index), root, reference, FactId::new(""));
+    found.ok().map(|(_, module, _)| module)
+}
+
 /// A path that names another crate of the workspace through a `use` leaf of its file
 /// (`use dep::m; m::f()`), as the path from that crate and its crate. Without its own record, the
 /// interface rule would not see the name that such a path uses (AD-604).
@@ -367,7 +349,7 @@ fn bound_crate_path(
     module: &Module,
     reference: &Reference,
 ) -> Option<(Reference, Named)> {
-    if reference.in_macro.is_some() || reference.names.len() < 2 {
+    if reference.names.len() < 2 {
         return None;
     }
     let names = index.crate_path(index.frame(&module.module)?, reference)?;
@@ -395,6 +377,7 @@ fn record(
     reference: &Reference,
     (identity, evidence): (&str, String),
     (target_module, target): (&str, &Target),
+    written_binding: Option<bool>,
 ) -> Record<ImportFact> {
     let source_package = index
         .and_then(|index| index.frame(module))
@@ -412,6 +395,7 @@ fn record(
         target_package: PackageName::new(target_package),
         specifier: Some(reference.path.clone()),
         module_level_import: true,
+        written_binding,
         ..ImportData::statement()
     };
     let subjects = vec![module.to_owned(), target_module.to_owned()];
@@ -434,15 +418,6 @@ pub(crate) fn local_target(
     let deepest = match index {
         None => None,
         Some(index) => match index.reach(&root.module, rest) {
-            Outcome::Edge(edge) if !matches!(reference.via, Via::Glob { .. }) => {
-                if let Some(reason) = index.module_or_item(&edge) {
-                    return Err(reason);
-                }
-                index.rel(&edge.module).map(|rel| {
-                    let named = names::item(index, &edge.lexical, edge.symbol.as_deref());
-                    (edge.module.clone(), rel.to_owned(), named)
-                })
-            }
             Outcome::Edge(edge) => index.rel(&edge.module).map(|rel| {
                 let named = names::item(index, &edge.lexical, edge.symbol.as_deref());
                 (edge.module.clone(), rel.to_owned(), named)

@@ -8,12 +8,8 @@
 
 use std::collections::BTreeSet;
 
-#[path = "cargo_lock.rs"]
-mod lock;
 #[path = "cargo_manifest_overrides.rs"]
 mod manifest_overrides;
-
-pub(crate) use lock::lock_files;
 
 use archkeel_facts::cargo::{CargoCited, CargoOverrides, CargoProblem};
 use archkeel_source::paths::join;

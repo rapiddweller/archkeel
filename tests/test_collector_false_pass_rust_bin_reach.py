@@ -219,7 +219,7 @@ def test_a_test_only_binary_module_cannot_hold_a_product_pair(
     assert "reached b" in run.stdout
     with (root / "archkeel.toml").open("a") as config:
         config.write("exclude_test_sources = true\n")
-    assert runtime_status(validate(root, allow_build=False)["frame"], "A-TO-B") == "UNKNOWN"
+    assert runtime_status(validate(root, allow_build=False)["frame"], "A-TO-B") == "PASS"
     frame = validate(root)["frame"]
     assert runtime_status(frame, "A-TO-B") == "PASS", frame["explained"]
 
@@ -289,7 +289,7 @@ def test_drop_does_not_add_a_door_in_any_active_binary_build(
         )
         assert run.stdout.splitlines() == ["reached worker"] * count
 
-    assert runtime_status(validate(root, allow_build=False)["frame"], "CONTROL") == "UNKNOWN"
+    assert runtime_status(validate(root, allow_build=False)["frame"], "CONTROL") == "PASS"
     frame = validate(root)["frame"]
     for name in ("CONTROL", "FEATURE", "SHARED"):
         assert frame["rules"][name][1] == "PASS", frame["explained"]

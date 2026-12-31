@@ -6,27 +6,30 @@
 
 use std::collections::BTreeSet;
 
-use proc_macro2::Span;
+use proc_macro2::{Span, TokenStream};
 use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
-use syn::{Expr, ImplItem, Item, PathArguments};
+use syn::{Expr, ImplItem, Item};
 
-use super::gates::{exact_path, inert, kind_of, module_inert, test_call_inert};
+use super::gates::{
+    exact_path, method_kind, module_inert, path_names, plain_self, same_receiver, test_call_inert,
+};
 use crate::attrs::{item_attributes, scoped_nodes, statement_attributes, Scope};
-use crate::definitions::{Call, Calls, Closure, SelfKind, SelfMethod};
-use crate::site::{Site, MAX_CALL_LINE_BYTES};
-use crate::tokens::plain;
+use crate::definitions::{Call, CallSyntax, Calls, Closure, SelfKind, SelfMethod};
+use crate::site::Site;
+use crate::tokens::{plain, written_calls};
 
-pub(super) fn read(lines: &[&str], filter: Scope<'_>, file: &syn::File) -> Calls {
+pub(super) fn read(lines: &[&str], filter: Scope<'_>, file: &syn::File) -> Result<Calls, String> {
     let mut reader = Reader {
         lines,
         filter,
         scope: Vec::new(),
         gated: !module_inert(&file.attrs, filter.code_index),
         out: Calls::default(),
+        error: None,
     };
     reader.items(&file.items);
-    reader.out
+    reader.error.map_or(Ok(reader.out), Err)
 }
 
 struct Reader<'a, 'text> {
@@ -35,6 +38,7 @@ struct Reader<'a, 'text> {
     scope: Vec<String>,
     gated: bool,
     out: Calls,
+    error: Option<String>,
 }
 
 impl Reader<'_, '_> {
@@ -118,6 +122,9 @@ impl Reader<'_, '_> {
         body: &Body<'_, '_>,
         inherent: Option<(&str, &syn::ImplItemFn, SelfKind, &syn::ItemImpl)>,
     ) {
+        if body.error.is_some() {
+            self.error.clone_from(&body.error);
+        }
         for block in &body.trait_impls {
             super::define::trait_bodies(
                 block,
@@ -139,7 +146,10 @@ impl Reader<'_, '_> {
             .then_some("The call is in a nested callable or item");
         for site in &body.sites {
             let self_method = inherent.and_then(|(ty, source, kind, item)| {
-                let arity = site.self_arity?;
+                let arity = match site.syntax {
+                    CallSyntax::Method(arity) => arity?,
+                    _ => return None,
+                };
                 let target = same_receiver(item, &site.expression, kind, arity)?;
                 Some(SelfMethod {
                     type_name: ty.to_owned(),
@@ -154,8 +164,13 @@ impl Reader<'_, '_> {
                     .or(impl_reason)
                     .or_else(|| body.limit(body.caller.is_some(), &site.path))
             };
-            let (anchor, callee) = site.locations(self.lines);
-            self.out.sites.push(Call {
+            let (anchor, callee) = Site::call_locations(self.lines, site.span, site.callee);
+            let sites = if site.loose {
+                &mut self.out.loose
+            } else {
+                &mut self.out.sites
+            };
+            sites.push(Call {
                 scope: self.scope.clone(),
                 owner: site.caller.as_ref().map(|caller| caller.anchor(self.lines)),
                 path: site.path.clone(),
@@ -165,6 +180,7 @@ impl Reader<'_, '_> {
                 callee,
                 reason,
                 self_method,
+                syntax: site.syntax.clone(),
             });
         }
     }
@@ -180,39 +196,6 @@ impl Reader<'_, '_> {
         self.scope.pop();
         self.gated = outer;
     }
-}
-
-fn method_kind(method: &syn::ImplItemFn) -> Option<SelfKind> {
-    if !inert(&method.attrs)
-        || !method.sig.generics.params.is_empty()
-        || method.sig.generics.where_clause.is_some()
-    {
-        return None;
-    }
-    kind_of(&method.sig)
-}
-
-fn same_receiver<'a>(
-    item: &'a syn::ItemImpl,
-    name: &str,
-    kind: SelfKind,
-    arity: usize,
-) -> Option<&'a syn::ImplItemFn> {
-    let mut candidates = item.items.iter().filter_map(|member| match member {
-        ImplItem::Fn(method) if method.sig.ident == name => Some(method),
-        _ => None,
-    });
-    let method = candidates.next()?;
-    // A match at the exact receiver step wins before further borrowing or dereferencing.
-    (candidates.next().is_none()
-        && method_kind(method) == Some(kind)
-        && method.sig.inputs.len().saturating_sub(1) == arity)
-        .then_some(method)
-}
-
-fn plain_self(expr: &Expr) -> bool {
-    matches!(expr, Expr::Path(path) if path.attrs.is_empty()
-        && path.qself.is_none() && path.path.is_ident("self"))
 }
 
 #[derive(Clone)]
@@ -240,28 +223,8 @@ struct Written {
     expression: String,
     path: Vec<String>,
     reason: Option<&'static str>,
-    self_arity: Option<usize>,
-}
-
-impl Written {
-    fn locations(&self, lines: &[&str]) -> (Site, Option<Site>) {
-        let mut anchor = Site::preview(lines, self.span);
-        let callee = self
-            .callee
-            .filter(|span| span.byte_range().len() <= MAX_CALL_LINE_BYTES)
-            .and_then(Site::exact);
-        let line = self.span.start().line.saturating_sub(1);
-        if let (Some(callee), Some(raw)) = (
-            callee,
-            lines
-                .get(line)
-                .filter(|line| line.len() <= MAX_CALL_LINE_BYTES),
-        ) {
-            anchor.excerpt = (*raw).to_owned();
-            return (anchor, Some(callee));
-        }
-        (anchor, None)
-    }
+    syntax: CallSyntax,
+    loose: bool,
 }
 
 #[derive(Default)]
@@ -270,6 +233,7 @@ struct Body<'a, 'ast> {
     trait_impls: Vec<&'ast syn::ItemImpl>,
     closures: Vec<(Caller, Span, bool)>,
     sites: Vec<Written>,
+    error: Option<String>,
     names: BTreeSet<String>,
     local_items: bool,
     impl_member: bool,
@@ -308,7 +272,7 @@ impl Body<'_, '_> {
         expression: String,
         path: Vec<String>,
         reason: Option<&'static str>,
-        self_arity: Option<usize>,
+        syntax: CallSyntax,
     ) {
         let deferred = self
             .deferred
@@ -320,8 +284,31 @@ impl Body<'_, '_> {
             expression,
             path,
             reason: reason.or(deferred),
-            self_arity: self_arity.filter(|_| !self.deferred),
+            loose: matches!((&syntax, callee), (CallSyntax::Function(_), None)),
+            syntax,
         });
+    }
+
+    /// Navigation reads expanded calls from the analyzer. A check reads the calls as written.
+    fn token_calls(&mut self, tokens: TokenStream) {
+        if self.filter.code_index {
+            return;
+        }
+        let mut found = Vec::new();
+        if let Err(why) = written_calls(tokens, 0, &mut found) {
+            self.error = Some(why.to_string());
+            return;
+        }
+        self.sites.extend(found.into_iter().map(|call| Written {
+            caller: self.caller.clone(),
+            span: call.span,
+            callee: None,
+            expression: call.names.join("::"),
+            reason: Some("A macro receives the tokens of the call"),
+            syntax: call.syntax,
+            path: call.names,
+            loose: true,
+        }));
     }
 }
 
@@ -335,7 +322,7 @@ impl<'ast> Visit<'ast> for Body<'_, 'ast> {
     }
 
     fn visit_item_impl(&mut self, item: &'ast syn::ItemImpl) {
-        if self.filter.code_index && item.trait_.is_some() {
+        if item.trait_.is_some() {
             self.trait_impls.push(item);
         }
         visit::visit_item_impl(self, item);
@@ -430,39 +417,46 @@ impl<'ast> Visit<'ast> for Body<'_, 'ast> {
     }
 
     fn visit_expr_call(&mut self, call: &'ast syn::ExprCall) {
-        let callee = match call.func.as_ref() {
-            Expr::Path(path)
-                if path.qself.is_none()
-                    && path.path.leading_colon.is_none()
-                    && path
-                        .path
-                        .segments
-                        .iter()
-                        .all(|s| matches!(s.arguments, PathArguments::None)) =>
-            {
-                let names: Vec<_> = path.path.segments.iter().map(|s| plain(&s.ident)).collect();
-                (names.join("::"), names, None)
-            }
-            _ => (
-                "<call>".to_owned(),
-                Vec::new(),
-                Some("The callee is not a simple function path"),
-            ),
+        call.attrs
+            .iter()
+            .for_each(|attr| self.visit_attribute(attr));
+        let (names, held) = if let Expr::Path(node) = call.func.as_ref() {
+            // The callee is no value: only what its path contains.
+            visit::visit_expr_path(self, node);
+            let (names, held) = path_names(node);
+            (
+                names,
+                held.or_else(|| node.path.segments.last().map(|s| plain(&s.ident))),
+            )
+        } else {
+            self.visit_expr(&call.func);
+            (None, None)
         };
         self.site(
             (
                 call.paren_token.span.join(),
                 call.func.span().join(call.paren_token.span.open()),
             ),
-            callee.0,
-            callee.1,
-            callee.2,
-            None,
+            (names.as_ref()).map_or_else(|| "<call>".to_owned(), |names| names.join("::")),
+            names.clone().unwrap_or_default(),
+            (names.is_none()).then_some("The callee is not a simple function path"),
+            CallSyntax::Function(held),
         );
-        visit::visit_expr_call(self, call);
+        call.args.iter().for_each(|arg| self.visit_expr(arg));
+    }
+
+    /// A value, as in `for_each(Type::name)`: a function that something else can call.
+    fn visit_expr_path(&mut self, node: &'ast syn::ExprPath) {
+        if let (names, Some(held)) = path_names(node) {
+            let syntax = CallSyntax::Function(Some(held.clone()));
+            let path = names.unwrap_or_default();
+            self.site((node.span(), None), held, path, None, syntax);
+        }
+        visit::visit_expr_path(self, node);
     }
 
     fn visit_expr_method_call(&mut self, call: &'ast syn::ExprMethodCall) {
+        let is_self = !self.deferred && call.turbofish.is_none() && plain_self(&call.receiver);
         self.site(
             (
                 call.method.span(),
@@ -471,7 +465,7 @@ impl<'ast> Visit<'ast> for Body<'_, 'ast> {
             plain(&call.method),
             Vec::new(),
             Some("Method dispatch is outside local function resolution"),
-            (call.turbofish.is_none() && plain_self(&call.receiver)).then_some(call.args.len()),
+            CallSyntax::Method(is_self.then_some(call.args.len())),
         );
         visit::visit_expr_method_call(self, call);
     }
@@ -479,17 +473,20 @@ impl<'ast> Visit<'ast> for Body<'_, 'ast> {
     fn visit_item_macro(&mut self, item: &'ast syn::ItemMacro) {
         if item.ident.is_none() {
             visit::visit_item_macro(self, item);
+        } else {
+            self.token_calls(item.mac.tokens.clone());
         }
     }
 
     fn visit_macro(&mut self, call: &'ast syn::Macro) {
         let path: Vec<_> = call.path.segments.iter().map(|s| plain(&s.ident)).collect();
         self.site(
-            (call.delimiter.span().join(), None),
+            (call.span(), None),
             format!("{}!", path.join("::")),
             Vec::new(),
             Some("Macro expansion can contain calls that are not read"),
-            None,
+            CallSyntax::Macro(path.last().cloned()),
         );
+        self.token_calls(call.tokens.clone());
     }
 }

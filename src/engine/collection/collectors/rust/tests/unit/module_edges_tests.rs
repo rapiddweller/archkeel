@@ -4,6 +4,8 @@
 
 // Consumer: the host reads the module edges. Each fixture is a small workspace on disk.
 
+use std::collections::BTreeSet;
+
 use super::*;
 use crate::collect::tests::{is_declared, run, APP, BASE, WORKSPACE};
 
@@ -125,7 +127,7 @@ fn a_forbidden_edge_behind_a_local_name_a_glob_and_a_path_module_is_still_an_edg
 }
 
 #[test]
-fn a_macro_call_is_an_edge_to_the_module_of_the_macro_and_to_the_modules_of_its_body() {
+fn a_macro_body_is_an_edge_of_its_own_module_and_a_call_names_the_macro() {
     let files = [
         (
             "crates/app/src/lib.rs",
@@ -140,50 +142,270 @@ fn a_macro_call_is_an_edge_to_the_module_of_the_macro_and_to_the_modules_of_its_
     ];
     let found = module_edges(&files);
     let pairs: Vec<(&str, &str)> = found.iter().map(|r| (r.1.as_str(), r.2.as_str())).collect();
-    assert_eq!(
-        pairs,
-        [
-            ("ns.app.user", "ns.app.macros"),
-            ("ns.app.user", "ns.app.util"),
-            ("ns.app.macros", "ns.app.util"),
-        ]
-    );
-    // The edge of the definition is a template: only the call has the path as an import.
-    let kinds: Vec<&str> = found.iter().map(|r| r.0).collect();
-    assert_eq!(kinds, ["import", "import", "macro_body"]);
+    assert_eq!(pairs, [("ns.app.macros", "ns.app.util")]);
+    // The call names the macro. A rule against the module that declares it reads this name.
+    let mut all = vec![APP_MANIFEST];
+    all.extend_from_slice(&files);
+    let facts = run(&all, false);
+    let calls: Vec<_> = (facts.calls.iter())
+        .filter_map(|record| match record.payload() {
+            archkeel_facts::CallFact::Calls(data) => Some(data),
+            _ => None,
+        })
+        .map(|data| (data.source_module.as_str(), data.open_name.as_deref()))
+        .collect();
+    // The macro writes `util::make`. Without compiler facts this name stays open at the macro.
+    let expected = [
+        ("ns.app.macros", Some("make")),
+        ("ns.app.user", Some("build")),
+    ];
+    assert_eq!(calls, expected);
 }
 
 #[test]
-fn a_macro_called_inside_a_macro_body_gives_the_edges_of_both_bodies_to_the_caller() {
+fn a_use_with_an_unknown_first_name_stays_open() {
+    for (source, open) in [
+        ("use missing::item;", true),
+        ("use ::missing::item;", true),
+        ("use std::fmt;", false),
+        ("use crate::b::f;", false),
+        ("enum Kind { One }\nuse Kind::One;", false),
+        ("mod inner { pub fn g() {} }\nuse inner::g;", false),
+    ] {
+        let files = [
+            APP_MANIFEST,
+            ("crates/app/src/lib.rs", "mod a;\nmod b;\n"),
+            ("crates/app/src/a.rs", source),
+            ("crates/app/src/b.rs", "pub fn f() {}\n"),
+        ];
+        let gaps = run(&files, false).gaps;
+        assert_eq!(gaps.len(), usize::from(open), "{source}");
+    }
+}
+
+/// Real places: zip 9.10.1 `src/datetime.rs:154` and rkyv 0.8.18 `src/impls/ext/hashbrown.rs:447`.
+#[test]
+fn a_macro_path_with_a_parameter_leaves_the_macro_and_each_call_open() {
+    for (body, call, open) in [
+        ("crate::$n::f()", "fn t() { go!(b); }", true),
+        ("{ $crate::b::$n() }", "fn t() { vec![go!(f)]; }", true),
+        ("crate $(::$n)*", "fn t() { go!(b); }", true),
+        ("impl From<$n::Error> for S {}", "go!(jiff);", true),
+        ("use $n::Error;", "mod inner { go!(jiff); }", true),
+        ("use $n::*;", "go!(b);", true),
+        ("crate::b::f($n)", "fn t() { go!(jiff); }", false),
+        ("Vec::<$n>::new()", "fn t() { go!(jiff); }", false),
+        ("const N: u8 = $n;", "go!(jiff);", false),
+        ("use $crate::b::f;", "go!(jiff);", false),
+    ] {
+        let source = format!("macro_rules! go {{ ($n:ident) => {{ {body} }}; }}");
+        let files = [
+            APP_MANIFEST,
+            ("crates/app/src/lib.rs", "mod a;\nmod b;\nmod user;\n"),
+            ("crates/app/src/a.rs", source.as_str()),
+            ("crates/app/src/b.rs", "pub fn f() {}\n"),
+            ("crates/app/src/user.rs", call),
+        ];
+        let gaps = run(&files, false).gaps;
+        let modules: BTreeSet<_> = gaps.iter().flat_map(|gap| &gap.subjects).collect();
+        let modules: Vec<_> = modules.into_iter().map(String::as_str).collect();
+        let expected: &[&str] = if open {
+            &["ns.app.a", "ns.app.user"]
+        } else {
+            &[]
+        };
+        assert_eq!(modules, expected, "{body} {call}");
+    }
+}
+
+/// Regression (#3264): trailing `::` inside a repetition group (`$($p::)+ f()`) hides the path
+/// prefix from the caller without a build and must keep both macro and caller open.
+#[test]
+fn a_macro_repetition_with_trailing_colons_leaves_the_macro_and_call_open() {
+    for body in ["$($p::)+ f()", "$($p::)* f()"] {
+        let source = format!("macro_rules! go {{ ($($p:ident),+) => {{ {body} }}; }}");
+        let files = [
+            APP_MANIFEST,
+            ("crates/app/src/lib.rs", "mod a;\nmod b;\nmod user;\n"),
+            ("crates/app/src/a.rs", source.as_str()),
+            ("crates/app/src/b.rs", "pub fn f() {}\n"),
+            ("crates/app/src/user.rs", "fn t() { go!(crate, b); }"),
+        ];
+        let gaps = run(&files, false).gaps;
+        let modules: BTreeSet<_> = gaps.iter().flat_map(|gap| &gap.subjects).collect();
+        let modules: Vec<_> = modules.into_iter().map(String::as_str).collect();
+        assert_eq!(modules, ["ns.app.a", "ns.app.user"], "{body}");
+    }
+}
+
+/// Regression (#3264 / #3118): a same-name function `pub fn http() {}` must not hide a
+/// written module-suffix path (`crate::y::http::COUNTER`) or an unresolved macro suffix
+/// (`crate::y::$m::COUNTER`) when `fill!(http)` is called.
+#[test]
+fn a_same_name_function_does_not_close_a_macro_module_suffix_gap() {
     let files = [
+        APP_MANIFEST,
+        ("crates/app/src/lib.rs", "mod a;\nmod y;\n"),
+        (
+            "crates/app/src/a.rs",
+            "pub fn http() {}\nmacro_rules! fill { ($m:ident) => { let _ = crate::y::$m::COUNTER; }; }\nfn run() { fill!(http); }\n",
+        ),
+        (
+            "crates/app/src/y.rs",
+            "pub mod http { pub const COUNTER: u8 = 1; }\n",
+        ),
+    ];
+    let found = run(&files, false);
+    assert!(
+        !found.gaps.is_empty(),
+        "same-name fn http() must not close the unresolved suffix gap for crate::y::$m::COUNTER"
+    );
+}
+
+/// Exact original false-PASS counterexample (#3264): `y.rs` defines `pub fn http() {}` alongside
+/// `fill!(http)` (`pub use crate::$name;`). `module_edges.rs` must not let `fn http()` suppress
+/// the unread-export gap for `crate::y::http::COUNTER` in `cli.rs`.
+#[test]
+fn a_same_name_function_does_not_mask_literal_http_macro_suffix() {
+    let files = [
+        APP_MANIFEST,
         (
             "crates/app/src/lib.rs",
-            "mod macros;\nmod user;\nmod one;\nmod two;\n",
+            "#[macro_use] pub mod mac;\npub mod cli;\npub mod http;\npub mod y;\n",
         ),
         (
-            "crates/app/src/macros.rs",
-            "macro_rules! outer { () => { $crate::one::f(); inner!() }; }\n\
-             macro_rules! inner { () => { $crate::two::g() }; }",
+            "crates/app/src/mac.rs",
+            "macro_rules! fill { ($name:ident) => { pub use crate::$name; }; }\n",
         ),
-        ("crates/app/src/one.rs", "pub fn f() {}"),
-        ("crates/app/src/two.rs", "pub fn g() {}"),
-        ("crates/app/src/user.rs", "fn t() { outer!(); }"),
+        ("crates/app/src/y.rs", "pub fn http() {}\nfill!(http);\n"),
+        ("crates/app/src/http.rs", "pub static COUNTER: u8 = 1;\n"),
+        (
+            "crates/app/src/cli.rs",
+            "pub fn f() -> u8 { crate::y::http::COUNTER }\n",
+        ),
     ];
-    let found = module_edges(&files);
-    let from_user: Vec<&str> = found
+    let found = run(&files, false);
+    let cli_gaps: Vec<_> = found
+        .gaps
         .iter()
-        .filter(|r| r.1 == "ns.app.user" && r.0 == "import")
-        .map(|r| r.2.as_str())
+        .filter(|gap| gap.subjects.iter().any(|s| s == "ns.app.cli"))
+        .map(|gap| gap.title.as_str())
         .collect();
-    assert_eq!(
-        from_user,
-        ["ns.app.macros", "ns.app.macros", "ns.app.one", "ns.app.two"],
-        "{found:?}"
+    assert!(
+        !cli_gaps.is_empty(),
+        "pub fn http() {{}} must not suppress the unread-export gap on ns.app.cli for crate::y::http::COUNTER; gaps={:?}",
+        found.gaps
     );
 }
 
+/// Namespace separation (#3264): non-module declarations (struct-associated const, enum,
+/// type alias) must not occupy `module_counts`, whereas module/use/reexport bindings stay
+/// conservative so unresolved macro suffixes remain visible without a handwritten resolver.
 #[test]
-fn a_path_in_a_serde_string_of_a_macro_body_is_an_edge_of_each_caller() {
+fn non_module_items_do_not_hide_macro_module_suffix_gaps_and_use_stays_conservative() {
+    for (label, decl, expect_gap) in [
+        (
+            "struct_assoc_const",
+            "pub struct http; impl http { pub const COUNTER: u8 = 1; }",
+            true,
+        ),
+        ("enum_member", "pub enum http { COUNTER }", true),
+        ("type_alias", "pub type http = u8;", true),
+        ("imported_module", "use crate::http;", true),
+        ("imported_function", "use crate::other::http;", true),
+        ("reexport", "pub use crate::http;", true),
+    ] {
+        let y_src = format!("{decl}\nfill!(http);\n");
+        let files = [
+            APP_MANIFEST,
+            (
+                "crates/app/src/lib.rs",
+                "#[macro_use] pub mod mac;\npub mod cli;\npub mod http;\npub mod other;\npub mod y;\n",
+            ),
+            (
+                "crates/app/src/mac.rs",
+                "macro_rules! fill { ($name:ident) => { pub use crate::$name; }; }\n",
+            ),
+            ("crates/app/src/y.rs", y_src.as_str()),
+            ("crates/app/src/http.rs", "pub static COUNTER: u8 = 1;\n"),
+            ("crates/app/src/other.rs", "pub fn http() {}\n"),
+            (
+                "crates/app/src/cli.rs",
+                "pub fn f() -> u8 { crate::y::http::COUNTER }\n",
+            ),
+        ];
+        let found = run(&files, false);
+        let has_cli_gap = found
+            .gaps
+            .iter()
+            .any(|gap| gap.subjects.iter().any(|s| s == "ns.app.cli"));
+        assert_eq!(
+            has_cli_gap, expect_gap,
+            "case={label} unexpected cli gap state; gaps={:?}",
+            found.gaps
+        );
+    }
+}
+
+/// Regression (#3264): a suffix path whose final segment happens to match a non-module binding
+/// (`crate::y::http::http` beside `pub fn http() {}`) must not mask the unread-export gap,
+/// while the direct leaf `crate::y::http` is still masked.
+#[test]
+fn a_same_name_suffix_does_not_mask_unread_export_but_direct_leaf_does() {
+    for (label, cli_src, expect_gap) in [
+        ("suffix", "pub fn f() { crate::y::http::http(); }\n", true),
+        ("leaf", "pub fn f() { crate::y::http(); }\n", false),
+    ] {
+        let files = [
+            APP_MANIFEST,
+            (
+                "crates/app/src/lib.rs",
+                "#[macro_use] pub mod mac;\npub mod cli;\npub mod http;\npub mod y;\n",
+            ),
+            (
+                "crates/app/src/mac.rs",
+                "macro_rules! fill { ($name:ident) => { pub use crate::$name; }; }\n",
+            ),
+            ("crates/app/src/y.rs", "pub fn http() {}\nfill!(http);\n"),
+            ("crates/app/src/http.rs", "pub fn http() {}\n"),
+            ("crates/app/src/cli.rs", cli_src),
+        ];
+        let found = run(&files, false);
+        let has_unread = found.gaps.iter().any(|gap| {
+            gap.subjects.iter().any(|s| s == "ns.app.cli")
+                && gap.title.starts_with("Unread export in ")
+        });
+        assert_eq!(
+            has_unread, expect_gap,
+            "case={label} unexpected unread-export gap; gaps={:?}",
+            found.gaps
+        );
+    }
+}
+
+/// `include` in `src/engine/contract/src/limit.rs` is a field, no call of `include!`.
+#[test]
+fn only_a_call_of_include_in_macro_tokens_opens_a_file() {
+    for (call, open) in [
+        (
+            "record!(pub(crate), FileSource { include: Vec<String>, });",
+            false,
+        ),
+        ("wrap! { include!(\"b.rs\"); }", true),
+        ("macro_rules! open { () => { include!(\"b.rs\"); }; }", true),
+    ] {
+        let files = [
+            APP_MANIFEST,
+            ("crates/app/src/lib.rs", "mod a;\n"),
+            ("crates/app/src/a.rs", call),
+        ];
+        let gaps = run(&files, false).gaps;
+        assert_eq!(gaps.len(), usize::from(open), "{call}");
+    }
+}
+
+#[test]
+fn a_path_in_a_serde_string_of_a_macro_body_is_an_edge_of_its_module() {
     let files = [
         (
             "crates/app/src/lib.rs",
@@ -191,60 +413,19 @@ fn a_path_in_a_serde_string_of_a_macro_body_is_an_edge_of_each_caller() {
         ),
         (
             "crates/app/src/macros.rs",
-            "macro_rules! row { () => { #[serde(default = \"crate::util::make\")] struct S; }; }",
+            "macro_rules! row { () => { #[serde(default = \"crate::util::make\")] struct S; \
+             let _kind = \"crate::user::text\"; }; }",
         ),
         ("crates/app/src/util.rs", "pub fn make() {}"),
         ("crates/app/src/user.rs", "row!();"),
     ];
     let found = module_edges(&files);
-    let kinds: Vec<(&str, &str)> = found.iter().map(|r| (r.0, r.1.as_str())).collect();
-    assert!(kinds.contains(&("import", "ns.app.user")), "{found:?}");
-    assert!(
-        found
-            .iter()
-            .any(|r| r.0 == "import" && r.2 == "ns.app.util"),
-        "{found:?}"
-    );
+    let pairs: Vec<(&str, &str)> = found.iter().map(|r| (r.1.as_str(), r.2.as_str())).collect();
+    assert_eq!(pairs, [("ns.app.macros", "ns.app.util")]);
 }
 
 #[test]
-fn a_call_that_the_scan_cannot_place_and_a_body_that_it_cannot_read_are_unknown_in_the_caller() {
-    let files = [
-        ("crates/app/src/lib.rs", "mod macros;\nmod a;\nmod b;\n"),
-        (
-            "crates/app/src/macros.rs",
-            "macro_rules! m { () => { $crate::b::f() }; }\n\
-             macro_rules! var { ($x:ident) => { $crate::$x::f() }; }",
-        ),
-        ("crates/app/src/b.rs", "pub fn f() {}"),
-        (
-            "crates/app/src/a.rs",
-            "fn t() { other::wrap! { m!(); } var!(b); }",
-        ),
-    ];
-    let mut all = vec![APP_MANIFEST];
-    all.extend_from_slice(&files);
-    let facts = run(&all, false);
-    let at_a: Vec<&str> = facts
-        .gaps
-        .iter()
-        .filter(|g| g.subjects.iter().any(|s| s == "ns.app.a"))
-        .map(|g| g.title.as_str())
-        .collect();
-    assert!(
-        at_a.iter()
-            .any(|r| r.contains("m! is called where the scan cannot place it")),
-        "{at_a:?}"
-    );
-    assert!(
-        at_a.iter()
-            .any(|r| r.contains("var! expands where the scan cannot read")),
-        "{at_a:?}"
-    );
-}
-
-#[test]
-fn a_relative_path_in_a_macro_body_and_two_macros_of_one_name_are_unknown() {
+fn a_relative_path_in_a_macro_body_starts_at_the_module_that_writes_it() {
     let files = [
         ("crates/app/src/lib.rs", "mod a;\nmod b;\nmod user;\n"),
         (
@@ -257,22 +438,10 @@ fn a_relative_path_in_a_macro_body_and_two_macros_of_one_name_are_unknown() {
             "macro_rules! twice { () => {}; }\nfn t() { twice!(); }",
         ),
     ];
-    let mut all = vec![APP_MANIFEST];
-    all.extend_from_slice(&files);
-    let facts = run(&all, false);
-    let reasons: Vec<&str> = facts.gaps.iter().map(|g| g.title.as_str()).collect();
-    assert!(
-        reasons
-            .iter()
-            .any(|r| r.contains("names crate, super or self")),
-        "{reasons:?}"
-    );
-    assert!(
-        reasons
-            .iter()
-            .any(|r| r.contains("twice! is defined more than once")),
-        "{reasons:?}"
-    );
+    assert_eq!(gap_titles(&files), Vec::<String>::new());
+    let found = module_edges(&files);
+    let pairs: Vec<(&str, &str)> = found.iter().map(|r| (r.1.as_str(), r.2.as_str())).collect();
+    assert_eq!(pairs, [("ns.app.a", "ns.app.b")]);
 }
 
 #[test]
@@ -324,43 +493,6 @@ fn a_macro_of_a_function_body_is_scoped_to_that_body_and_its_path_is_an_edge() {
     }
 }
 
-#[test]
-fn two_macros_that_one_call_sees_are_unknown_and_a_call_outside_the_body_sees_none() {
-    let both = LOCAL_MACROS.replace("fn two() {", "fn two() {\n    macro_rules! m { () => {}; }");
-    let nested = format!("{both}fn after() {{ m!(); }}\n");
-    let files = [
-        ("crates/app/src/lib.rs", "mod a;\nmod b;\nmod c;\n"),
-        ("crates/app/src/a.rs", nested.as_str()),
-        ("crates/app/src/b.rs", "macro_rules! m { () => {}; }"),
-        ("crates/app/src/c.rs", "pub fn f() {}"),
-    ];
-    let titles = gap_titles(&files);
-    // `two` sees its own definition and the one of `b`; `one` and `after` see only the crate-wide one.
-    let twice = "The macro m! is defined more than once in the crate";
-    assert_eq!(
-        titles.iter().filter(|t| *t == twice).count(),
-        2,
-        "{titles:?}"
-    );
-}
-
-#[test]
-fn a_call_before_the_macro_of_a_body_does_not_see_it() {
-    let files = [
-        ("crates/app/src/lib.rs", "mod a;\nmod b;\n"),
-        (
-            "crates/app/src/a.rs",
-            "fn t() {\n    m!();\n    macro_rules! m { () => { crate::b::f() }; }\n}\n",
-        ),
-        ("crates/app/src/b.rs", "pub fn f() {}"),
-    ];
-    let found = module_edges(&files);
-    assert!(
-        found.iter().all(|r| r.2 != "ns.app.b" || r.0 != "import"),
-        "{found:?}"
-    );
-}
-
 /// The route of each record into another module (AD-604): its true hops, and whether each step
 /// is proven to the definition.
 fn routes(files: &[(&str, &str)]) -> Vec<(String, Vec<String>, Option<bool>)> {
@@ -401,13 +533,12 @@ fn a_route_follows_each_reexport_and_ends_at_a_macro_that_writes_no_import() {
         ),
     ];
     let hops = |names: &[&str]| names.iter().map(|n| format!("ns.app{n}")).collect();
-    // A `use` in a function body of the expansion binds no name of `d`; a `use` at item level of
-    // the expansion of `pass!` may publish `Shape` in `e`, so its route is not complete (AD-608).
+    // No file declares the name that a macro gives, so its route is not complete (AD-608).
     assert_eq!(
         routes(&files),
         [
             ("*".to_owned(), Vec::new(), None),
-            ("Made".to_owned(), hops(&[".d.Made"]), Some(true)),
+            ("Made".to_owned(), hops(&[".d.Made"]), Some(false)),
             (
                 "Shape".to_owned(),
                 hops(&[".Shape", ".b.Shape", ".c.Shape"]),
@@ -455,8 +586,8 @@ fn a_declaration_of_a_child_module_is_no_name_of_its_parent() {
     );
 }
 
-/// The targets of the imports of `a` that need no compiler (#3118).
-fn certain(lib: &str, a: &str) -> Vec<String> {
+/// The targets of the written imports of `a` (#3118).
+fn written(lib: &str, a: &str) -> Vec<String> {
     let files = [
         APP_MANIFEST,
         ("crates/app/src/lib.rs", lib),
@@ -467,46 +598,225 @@ fn certain(lib: &str, a: &str) -> Vec<String> {
         ),
         ("crates/app/src/c.rs", "pub fn own() {}\n"),
     ];
-    run(&files, false)
+    let mut targets: Vec<_> = run(&files, false)
         .imports
         .iter()
         .map(|record| record.payload().data())
         .filter(|data| data.source_module.as_str() == "ns.app.a")
         .filter(|data| data.written_binding == Some(true))
         .map(|data| data.target_module.as_str().to_owned())
-        .collect()
+        .collect();
+    targets.sort();
+    targets
 }
 
 #[test]
-fn a_written_path_is_certain_only_through_the_modules_that_it_names() {
+fn each_written_path_is_a_written_edge_to_the_module_that_it_names() {
     const LIB: &str = "mod a;\nmod b;\nmod c;\n";
     for path in [
         "use crate::b::make;\n",
         "use crate::b::{self as x};\n",
         "use crate::b::*;\n",
+        "pub use crate::b::make;\n",
+        "pub(crate) use crate::b::*;\n",
         "fn f() { super::b::make() }\n",
         "fn f() { self::super::b::deep::d() }\n",
         "mod i { fn f() { super::super::b::make() } }\n",
         // The parent provides an imported name, as the compiler says (#3121).
         "fn f() { crate::b::own() }\n",
+        "fn f() { let _ = vec![crate::b::make()]; }\n",
+        "fn f() { println!(\"{:?}\", crate::b::make()); }\n",
+        "macro_rules! take { ($arg:expr) => { $arg } }\nfn f() { take!(crate::b::make()); }\n",
+        "macro_rules! take { ($arg:item) => { $arg } }\ntake!(use crate::b::make as from_b);\n",
+        "macro_rules! m { () => { crate::b::make() } }\nfn f() { m!() }\n",
+        // A known limit: `stringify!` drops the path, and the edge stays.
+        "fn f() { stringify!(crate::b::make()); }\n",
+        // A `cfg` keeps the written declaration.
+        "#[cfg(x)]\nuse crate::b::make;\n",
+        "#[cfg(x)]\nfn f() { let _ = vec![crate::b::make()]; }\n",
     ] {
-        assert_eq!(certain(LIB, path), ["ns.app.b"], "{path}");
+        assert_eq!(written(LIB, path), ["ns.app.b"], "{path}");
     }
     for path in [
-        "pub use crate::b::make;\n",
-        "pub(crate) use crate::b::*;\n",
-        "fn f() { crate::b::alias::own() }\n",
-        "#[cfg(x)]\nuse crate::b::make;\n",
-        "macro_rules! m { () => { crate::b::make() } }\nfn f() { m!() }\n",
-        "fn f() { stringify!(crate::b::make()); }\n",
+        "fn f() { println!(\"crate::b::make()\"); }\n",
+        "fn f() { println!(\"ok\" /* crate::b::make() */); }\n",
+        "fn f() { stringify!(crate : : b : : make()); }\n",
+        "macro_rules! m { (crate::b::make()) => { () } }\n",
+        "fn f() { mod b { pub fn make() {} } b::make(); }\n",
+        "fn f() { mod b { pub fn make() {} } let _ = vec![b::make()]; }\n",
     ] {
-        assert_eq!(certain(LIB, path), [""; 0], "{path}");
+        assert_eq!(written(LIB, path), [""; 0], "{path}");
     }
-    let path = "use crate::b::make;\n";
     for lib in [
         "#[cfg(x)]\nmod a;\nmod b;\nmod c;\n",
         "mod a;\n#[cfg(x)]\nmod b;\nmod c;\n",
     ] {
-        assert_eq!(certain(lib, path), [""; 0], "{lib}");
+        assert_eq!(written(lib, "use crate::b::make;\n"), ["ns.app.b"], "{lib}");
+    }
+}
+
+#[test]
+fn two_imports_of_one_name_are_edges_and_a_path_through_them_is_open() {
+    const LIB: &str = "mod a;\nmod b;\nmod c;\n";
+    // Only the two `use` items. The path `sys::own` can name each module.
+    let both = ["ns.app.b", "ns.app.c"];
+    for path in [
+        "#[cfg(x)]\nuse crate::b as sys;\n#[cfg(not(x))]\nuse crate::c as sys;\nfn f() { sys::own(); }\n",
+        "mod i {\n#[cfg(x)]\nuse crate::b as sys;\n#[cfg(not(x))]\nuse crate::c as sys;\nfn f() { sys::own(); }\n}\n",
+    ] {
+        assert_eq!(written(LIB, path), both, "{path}");
+    }
+}
+
+#[test]
+fn a_path_through_two_modules_of_another_crate_is_open_for_each_of_them() {
+    let source = "#[cfg(x)] use base::one as io;\n#[cfg(not(x))] use base::two as io;\nfn t() { io::deep::f(); }";
+    let facts = run(
+        &[
+            ("crates/Cargo.toml", WORKSPACE),
+            ("crates/base/Cargo.toml", BASE),
+            ("crates/base/src/lib.rs", "pub mod one; pub mod two;"),
+            ("crates/base/src/one.rs", "pub mod deep;"),
+            ("crates/base/src/two.rs", "pub mod deep;"),
+            ("crates/base/src/one/deep.rs", "pub fn f() {}"),
+            ("crates/base/src/two/deep.rs", "pub fn f() {}"),
+            ("crates/app/Cargo.toml", APP),
+            ("crates/app/src/lib.rs", source),
+        ],
+        false,
+    );
+    let imports = facts.imports.iter().filter(|record| !is_declared(record));
+    let targets: BTreeSet<_> = imports
+        .map(|record| record.payload().data().target_module.as_str())
+        .collect();
+    let uses = BTreeSet::from(["ns.base_crate.one", "ns.base_crate.two"]);
+    assert_eq!(targets, uses);
+    for side in uses {
+        let target = format!("it can name {side}.deep");
+        assert!(facts.gaps.iter().any(|gap| gap.title.ends_with(&target)));
+    }
+}
+
+fn reexporting(a: &'static str) -> [(&'static str, &'static str); 12] {
+    [
+            (
+                "crates/Cargo.toml",
+                "[workspace]\nmembers = [\"app\", \"base\"]\n",
+            ),
+            (
+                "crates/app/Cargo.toml",
+                "[package]\nname = \"app\"\nedition = \"2021\"\n[dependencies]\nbase = { path = \"../base\" }\n",
+            ),
+            (
+                "crates/app/src/lib.rs",
+                "mod a;\nmod facade;\nmod hub;\nmod hidden;\nmod outer;\n",
+            ),
+            ("crates/app/src/a.rs", a),
+            (
+                "crates/app/src/facade.rs",
+                "pub use crate::hub::Thing;\npub use crate::hub as web;\npub use crate::hub::door::Deep;\n",
+            ),
+            (
+                "crates/app/src/hub.rs",
+                "pub use crate::hidden::Thing;\npub use crate::hidden as door;\n",
+            ),
+            (
+                "crates/app/src/hidden.rs",
+                "pub struct Thing;\npub struct Deep;\npub fn own() {}\n",
+            ),
+            ("crates/app/src/outer.rs", "pub use crate::facade::*;\npub mod inner { pub fn f() {} }\n"),
+            (
+                "crates/base/Cargo.toml",
+                "[package]\nname = \"base\"\nedition = \"2021\"\n",
+            ),
+            (
+                "crates/base/src/lib.rs",
+                "pub mod facade;\npub mod hidden;\n",
+            ),
+            (
+                "crates/base/src/facade.rs",
+                "pub use crate::hidden::Thing;\npub use crate::hidden as web;\n",
+            ),
+            (
+                "crates/base/src/hidden.rs",
+                "pub struct Thing;\npub fn own() {}\n",
+            ),
+    ]
+}
+
+/// A module that the path writes is a direct use. A module that only a re-export passes through is
+/// none (owner, 26 December 2026). The end of a re-exported module path stays an edge (AD-772).
+#[test]
+fn a_path_names_the_module_that_it_writes_and_no_module_between_reexports() {
+    const FACADE: &[&str] = &["ns.app.facade"];
+    const BASE: &[&str] = &["ns.base.facade"];
+    for (a, expected) in [
+        ("fn f(_: crate::facade::Thing) {}\n", FACADE),
+        ("use crate::facade::Thing;\nfn f(_: Thing) {}\n", FACADE),
+        ("use crate::facade::*;\nfn f(_: Thing) {}\n", FACADE),
+        (
+            "use crate::facade::*;\nfn f() { let _ = Deep::new; }\n",
+            FACADE,
+        ),
+        ("fn f(_: base::facade::Thing) {}\n", BASE),
+        ("use base::facade::*;\nfn f(_: Thing) {}\n", BASE),
+        (
+            "use crate::facade::Thing;\nfn f() { let _ = Thing::new; }\n",
+            FACADE,
+        ),
+        (
+            "use crate::facade::*;\nfn f() { let _ = Thing::new; }\n",
+            FACADE,
+        ),
+        (
+            "use base::facade::*;\nfn f() { let _ = Thing::new; }\n",
+            BASE,
+        ),
+        // Two globs: `outer` re-exports `facade`.
+        (
+            "use crate::outer::*;\nfn f() { let _ = Thing::new; }\n",
+            &["ns.app.outer"],
+        ),
+        (
+            "use crate::facade::*;\nfn f() { web::own() }\n",
+            &["ns.app.facade", "ns.app.hub"],
+        ),
+        (
+            "fn f() { base::facade::web::own() }\n",
+            &["ns.base.facade", "ns.base.hidden"],
+        ),
+        (
+            "fn f() { crate::hub::door::own() }\n",
+            &["ns.app.hidden", "ns.app.hub"],
+        ),
+        (
+            "use crate::hub::door::own;\n",
+            &["ns.app.hidden", "ns.app.hub"],
+        ),
+        (
+            "use crate::hub as h;\nfn f() { h::door::own() }\n",
+            &["ns.app.hidden", "ns.app.hub"],
+        ),
+        (
+            "use crate::*;\nfn f() { hub::door::own() }\n",
+            &["ns.app", "ns.app.hidden", "ns.app.hub"],
+        ),
+        // `hub` is between two re-exports: the path does not write it.
+        (
+            "fn f() { crate::facade::web::door::own() }\n",
+            &["ns.app.facade", "ns.app.hidden"],
+        ),
+        ("fn f() { crate::outer::inner::f() }\n", &["ns.app.outer"]),
+    ] {
+        let mut targets: Vec<_> = run(&reexporting(a), false)
+            .imports
+            .iter()
+            .map(|record| record.payload().data())
+            .filter(|data| data.source_module.as_str() == "ns.app.a")
+            .map(|data| data.target_module.as_str().to_owned())
+            .collect();
+        targets.sort();
+        targets.dedup();
+        assert_eq!(targets, expected, "{a}");
     }
 }

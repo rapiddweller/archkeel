@@ -9,7 +9,15 @@ use archkeel_facts::door::SourceTarget;
 use archkeel_facts::type_reach::Config;
 use serde::Deserialize;
 use serde_json::Value;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+
+const READ_MACRO_OUTCOMES: [&str; 5] = [
+    "site",
+    "language",
+    "standard_library",
+    "outside_crate",
+    "same_module",
+];
 
 /// Written records for one configuration.
 #[derive(Default)]
@@ -17,6 +25,8 @@ pub(crate) struct Facts {
     pub(crate) written: Written,
     pub(crate) compiler_calls: Vec<CompilerCall>,
     pub(crate) analysis_written: Option<Written>,
+    /// `true` when every `macro_call` record at `(file, line, col)` is fully read; `false` vetoes.
+    pub(crate) macro_states: BTreeMap<(String, i64, i64), bool>,
     pub(crate) configuration: Config,
 }
 
@@ -73,10 +83,24 @@ impl Facts {
                         .read(kind, record, names, target_kind, member)?;
                 }
             }
-            "macro_call" => self.written.macro_calls.read(record, names)?,
             "signature_type" => {
                 let receipt = serde_json::from_value(record.clone()).ok()?;
                 self.written.signature_types.push(receipt);
+            }
+            "macro_call" => {
+                let number = |key| record.get(key).and_then(Value::as_i64);
+                let file = names.get(usize::try_from(number("file")?).ok()?)?.clone();
+                let place = (file, number("line")?, number("col")?);
+                // Any empty, unread, not_built, or unknown outcome vetoes positive coverage.
+                let items = record.get("found")?.as_array()?;
+                let read = !items.is_empty()
+                    && items
+                        .iter()
+                        .all(|v| v.as_str().is_some_and(|s| READ_MACRO_OUTCOMES.contains(&s)));
+                self.macro_states
+                    .entry(place)
+                    .and_modify(|state| *state &= read)
+                    .or_insert(read);
             }
             "indirect_inventory" | "indirect_call" | "test_registration" => {}
             "end" if last => {}

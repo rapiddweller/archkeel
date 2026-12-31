@@ -116,13 +116,6 @@ HIDDEN = [
     "#[other::attr(base_crate)]\npub struct S;\n",
     "#![doc = base_crate::readme!()]\n",
 ]
-NET_ONLY = [
-    "macro_rules! m { ($c:ident) => { $c::make() }; }\n"
-    "pub fn run() { other::call!(base_crate); }\n",
-    "#[other::attr(base_crate)]\npub struct S;\n",
-    "pub fn run() { mac!(base_crate); }\n",
-    'pub const A: &str = "base_crate::make";\n',
-]
 QUIET = [
     "pub fn run() { let base_crate = 1; let _ = base_crate + 1; }\n",
     "pub struct S { base_crate: String }\n",
@@ -142,28 +135,15 @@ def test_a_hidden_use_of_a_crate_name_is_an_edge_or_unknown_never_pass(
         tmp_path, core_binary, capsys, {"crates/app/src/lib.rs": source}, components=parts
     )
 
-    assert statuses(result)["REQUIRES"] == ("FAIL" if index < 2 else "UNKNOWN")
-    if index >= 2:
+    assert statuses(result)["REQUIRES"] == ("UNKNOWN" if index in (4, 5) else "FAIL")
+    if index in (4, 5):
         assert (
             "compiler facts failed (cargo_check_failed)" in result["frame"]["explained"]["REQUIRES"]
         )
 
 
-@pytest.mark.parametrize("source", NET_ONLY, ids=range(len(NET_ONLY)))
-def test_a_crate_name_in_a_place_nobody_reads_is_unknown_with_the_net_reason(
-    tmp_path: Path, core_binary: Path, capsys: Capsys, source: str
-) -> None:
-    parts = (component("base", "base_crate"), component("app", "app"))
-    result = _verdict(
-        tmp_path, core_binary, capsys, {"crates/app/src/lib.rs": source}, components=parts
-    )
-
-    reason = "The crate name base_crate appears in a place the collector does not read"
-    assert any(reason in claim for claim in claims(result))
-
-
 @pytest.mark.parametrize("source", QUIET, ids=range(len(QUIET)))
-def test_a_crate_name_in_a_comment_or_a_message_gives_no_unknown(
+def test_a_crate_name_in_a_comment_or_a_message_is_no_use(
     tmp_path: Path, core_binary: Path, capsys: Capsys, source: str
 ) -> None:
     parts = (component("base", "base_crate"), component("app", "app"))
@@ -171,7 +151,7 @@ def test_a_crate_name_in_a_comment_or_a_message_gives_no_unknown(
         tmp_path, core_binary, capsys, {"crates/app/src/lib.rs": source}, components=parts
     )
 
-    assert not any("appears in a place" in claim for claim in claims(result))
+    assert statuses(result)["REQUIRES"] == "PASS", claims(result)
 
 
 def test_a_closure_parameter_named_like_a_crate_keeps_the_edge_of_its_path(
@@ -183,6 +163,5 @@ def test_a_closure_parameter_named_like_a_crate_keeps_the_edge_of_its_path(
         tmp_path, core_binary, capsys, {"crates/app/src/lib.rs": source}, components=parts
     )
 
-    assert statuses(result)["REQUIRES"] == "UNKNOWN"
-    assert "compiler facts failed (cargo_check_failed)" in result["frame"]["explained"]["REQUIRES"]
-    assert not any("appears in a place" in claim for claim in claims(result))
+    # A closure parameter is a value. The first name of a path is a crate or a module.
+    assert statuses(result)["REQUIRES"] == "FAIL"

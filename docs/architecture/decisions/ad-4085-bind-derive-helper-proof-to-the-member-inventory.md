@@ -1,5 +1,7 @@
 # AD-4085 Bind derive helper proof to the member inventory
 
+**Status.** Superseded by [AD-4107](ad-4107-govern-structural-boundaries.md#amendment-what-a-pass-states). The scan models no derive.
+
 The Rust collector stored proven helper names but did not read them.
 A bare type name cannot distinguish two inline modules.
 

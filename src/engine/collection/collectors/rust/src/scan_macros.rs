@@ -2,241 +2,103 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! What the scan reads in a `macro_rules!` definition and in a macro call. The walker of
-//! `scan.rs` owns the facts; this file only fills them.
+//! Read the paths that macro calls and `macro_rules!` bodies write. No macro is expanded.
 
 use std::collections::BTreeSet;
 
-use proc_macro2::{Span, TokenStream, TokenTree};
+use proc_macro2::{Group, Span, TokenStream, TokenTree};
 use syn::{ItemMacro, Macro};
 
-use super::attributes::concern;
-use super::state::{Local, MacroCall, MacroDef, Via, Walker};
+use super::attributes::{concern, token_attributes};
+use super::state::{MacroCall, MacroDef, Walker};
 use crate::definitions::Holder;
-use crate::macro_items::{holds_impl, item_level, path_before};
-use crate::net;
 use crate::plant;
-use crate::std_macros;
-use crate::tokens::{
-    called, chains, definition_names, names_relative, only_dollar_crate, plain, string_paths,
-    writes_use, Chain, MAX_DEPTH,
-};
+use crate::tokens::{chains, is_punct, plain, words, Chain};
 
-/// A `macro_rules!` definition. Its expansion stays in this crate, so its body is read as code
-/// of the file: a path is an edge, and a crate name in any token is checked by the net. An
-/// exported macro expands in other crates too, and those edges are not in this file: UNKNOWN.
+const ITEMS: [&str; 8] = [
+    "const", "enum", "fn", "mod", "static", "struct", "trait", "type",
+];
+
+pub(crate) const UNREAD_INCLUDE: &str = "The macro include! adds code that the scan does not read";
+
+/// The transcriber of each arm: the group after `=>`.
+fn bodies(tokens: &[TokenTree]) -> impl Iterator<Item = &Group> {
+    tokens.windows(3).filter_map(|window| match window {
+        [eq, gt, TokenTree::Group(body)] if is_punct(eq, '=') && is_punct(gt, '>') => Some(body),
+        _ => None,
+    })
+}
+
 pub(super) fn macro_rules(walker: &mut Walker<'_>, node: &ItemMacro) {
-    let span = node
-        .mac
-        .path
-        .segments
-        .first()
-        .map_or(Span::call_site(), |s| s.ident.span());
-    let name = node.ident.as_ref().map_or(String::new(), plain);
-    let exported = node
-        .attrs
-        .iter()
-        .any(|attr| attr.path().is_ident("macro_export"));
-    // The reasons below belong to each call in this crate; an exported macro may get one more.
-    let first_unknown = walker.out.concerns.len();
-    net::walk(node.mac.tokens.clone(), &mut walker.out.mentioned);
-    let relative = names_relative(node.mac.tokens.clone());
-    if relative {
-        let reason = format!(
-            "The macro_rules! definition {name} names crate, super or self: the scan does not know where it expands"
-        );
-        concern(walker, reason, span);
-    }
-    walker.in_macro = Some(name.clone());
-    let (mut calls, mut methods) = (BTreeSet::new(), BTreeSet::new());
-    let mut members = BTreeSet::new();
-    definition_names(
-        node.mac.tokens.clone(),
-        0,
-        &mut calls,
-        &mut methods,
-        &mut members,
-    );
-    let mut found = Vec::new();
-    let strings = string_paths(node.mac.tokens.clone(), 0, &mut found);
-    let mut portable = exported
-        && !relative
-        && only_dollar_crate(node.mac.tokens.clone(), 0)
-        && calls.iter().all(|call| {
-            *call == name
-                || std_macros::has(call.as_str(), std_macros::NO_BIND)
-                || std_macros::has(call.as_str(), std_macros::PLACE_EXPRESSION)
-        });
-    match chains(node.mac.tokens.clone()).filter(|_| strings.is_some()) {
-        Some(more) => {
-            found.extend(more);
-            let from_crate = |chain: &Chain| chain.names.first().is_some_and(|n| n == "crate");
-            portable &= found.iter().all(from_crate);
-            walker.refer_chains(found, &Via::Path);
-        }
-        None => concern(
-            walker,
-            format!("The macro_rules! definition {name} is nested too deep to read"),
-            span,
-        ),
-    }
-    walker.in_macro = None;
-    let unknowns: Vec<String> = (walker.out.concerns.iter().skip(first_unknown))
-        .map(|concern| concern.reason.clone())
-        .collect();
-    // AD-614: an exported macro expands in other crates. Only a portable body names the same
-    // edges there: its calls in other crates take them. Any other one is UNKNOWN here.
-    portable &= unknowns.is_empty();
-    if exported && !portable {
-        let reason =
-            format!("The macro_rules! definition {name} is exported: it expands in other crates");
-        concern(walker, reason, span);
-    }
-    // A macro of a function body is scoped to the rest of that body. An exported one is also
-    // a path at the crate root, so it stays crate-wide.
-    let from = walker.site(span);
-    let local = walker
-        .block_ends
-        .last()
-        .filter(|_| !exported)
-        .map(|until| Local {
-            from: (from.line, from.column),
-            until: *until,
-        });
+    let Some(ident) = &node.ident else { return };
+    let tokens: Vec<_> = node.mac.tokens.clone().into_iter().collect();
+    // The body is code of this file: each path that it writes is a use by this module.
+    let body: TokenStream = bodies(&tokens).cloned().map(TokenTree::Group).collect();
+    let mut names = BTreeSet::new();
+    words(body.clone(), 0, &mut names);
+    token_attributes(walker, body.clone(), 0, ident.span());
+    let unread = written_paths(walker, body, ident.span());
     walker.out.macro_defs.push(MacroDef {
-        name,
-        id: walker.out.macro_defs.len(),
-        calls,
-        methods,
-        members,
-        unknowns,
-        local,
-        item_level: item_level(node.mac.tokens.clone()),
-        portable,
+        name: plain(ident),
+        site: walker.site(ident.span()),
+        unread_path: !unread.is_empty(),
+        unread_group: unread.iter().any(|path| !path.metavariable),
+        words: names,
     });
 }
 
-/// The facts of one macro call that the walk reads at its place.
-/// A nested call keeps its full path even when the outer call cannot be placed (#1371).
-fn read_arguments(
-    call: &mut MacroCall,
-    stream: TokenStream,
-    depth: usize,
-    paths: &mut BTreeSet<(bool, Vec<String>)>,
-) {
-    if depth > MAX_DEPTH {
-        call.public.unknown_item();
-        return;
-    }
-    let tokens: Vec<_> = stream.into_iter().collect();
-    for (at, token) in tokens.iter().enumerate() {
-        match token {
-            TokenTree::Group(group) => read_arguments(call, group.stream(), depth + 1, paths),
-            TokenTree::Ident(word) => {
-                call.idents.insert(plain(word));
-                if word == "pub" {
-                    call.public.visibility(&tokens, at);
-                }
-                if called(tokens.get(at + 1), tokens.get(at + 2)) {
-                    paths.insert(path_before(&tokens, at));
-                }
-            }
-            _ => {}
-        }
-    }
+/// The paths as written in macro tokens. A path that a metavariable starts has no written start;
+/// `$crate` names the crate of the definition. The answer: the paths that the tokens do not give.
+fn written_paths(walker: &mut Walker<'_>, tokens: TokenStream, span: Span) -> Vec<Chain> {
+    let found = chains(tokens, false).unwrap_or_else(|| {
+        let reason = "A macro has tokens nested too deep to read".to_owned();
+        concern(walker, reason, span);
+        vec![Chain {
+            names: Vec::new(),
+            span,
+            absolute: false,
+            metavariable: true,
+        }]
+    });
+    let (unread, written) = found.into_iter().partition(Chain::unread);
+    walker.refer_written(written);
+    unread
 }
 
 pub(super) fn macro_call(walker: &mut Walker<'_>, node: &Macro) {
-    let Some(name) = node.path.segments.last().map(|s| plain(&s.ident)) else {
+    let Some(first) = node.path.segments.first() else {
         return;
     };
-    let span = node
-        .path
-        .segments
-        .first()
-        .map_or(Span::call_site(), |s| s.ident.span());
-    let local = node.path.segments.len() == 1
-        || node.path.segments.first().is_some_and(|first| {
-            ["crate", "self", "super"].contains(&first.ident.to_string().as_str())
-        });
+    let span = first.ident.span();
     let site = walker.site(span);
-    let module_level = walker.blocks() == 0 && matches!(walker.holder, Holder::Module);
-    let mut call = MacroCall {
-        name: name.clone(),
-        site,
-        placed: local,
-        fills: module_level,
-        writes_use: writes_use(node.tokens.clone(), 0),
-        path: node.path.segments.iter().map(|s| plain(&s.ident)).collect(),
-        idents: BTreeSet::new(),
-        scope: walker.inline.clone(),
-        block: walker.blocks() > 0,
-        prelude: walker.tools,
-        absolute: node.path.leading_colon.is_some(),
-        writes_impl: holds_impl(node.tokens.clone()),
-        public: crate::macro_public::CallTokens {
-            head: crate::macro_public::head(node.tokens.clone()),
-            ..Default::default()
-        },
-    };
-    let mut paths = BTreeSet::new();
-    read_arguments(&mut call, node.tokens.clone(), 0, &mut paths);
-    // AD-614: a silent or expression macro of `std`, by its plain name, with only such macros in
-    // its tokens, reads no string as a path. A macro of the file of that name is not `std`.
-    let std_only = |name: &str| {
-        std_macros::has(name, std_macros::NO_BIND)
-            || std_macros::has(name, std_macros::PLACE_EXPRESSION)
-    };
-    let local = |name: &str| walker.out.macro_defs.iter().any(|def| def.name == name);
-    let plain_strings = !call.absolute
-        && call.path.len() == 1
-        && std_only(&name)
-        && !local(&name)
-        && paths.iter().all(|(absolute, path)| {
-            !absolute && matches!(path.as_slice(), [inner] if std_only(inner) && !local(inner))
-        });
-    let hidden = paths.into_iter().map(|(absolute, path)| MacroCall {
-        name: path.last().cloned().unwrap_or_default(),
-        placed: false,
-        absolute,
-        path,
-        ..call.clone()
-    });
-    let before = walker.out.macro_calls.len();
-    walker.out.macro_calls.extend(hidden);
-    let references = chains(node.tokens.clone());
-    walker.out.tally.hidden += walker.out.macro_calls.len() - before;
-    if !plant::lose("call") {
-        walker.out.macro_calls.push(call);
-    }
-    if name == "include" {
+    let place = (site.line, site.column);
+    if node.path.is_ident("include") {
         let path = node.parse_body::<syn::LitStr>().ok();
-        let site = walker.site(span);
-        (walker.out.includes).push((path.map(|path| path.value()), site));
-        concern(
-            walker,
-            "The macro include! adds code that the scan does not read".to_owned(),
-            span,
-        );
-        return;
+        let file = (path.map(|path| path.value()), site.clone());
+        walker.out.includes.push(file);
+        concern(walker, UNREAD_INCLUDE.to_owned(), span);
     }
-    if plain_strings && references.is_some() {
-        net::walk_code(node.tokens.clone(), &mut walker.out.mentioned);
-    } else {
-        net::walk(node.tokens.clone(), &mut walker.out.mentioned);
-    }
-    let Some(found) = references else {
-        concern(
-            walker,
-            format!("The macro {name}! is nested too deep to read"),
-            span,
-        );
-        return;
-    };
-    if std_macros::has(name.as_str(), std_macros::EXPRESSION_BODY) {
-        walker.refer_chains(found, &Via::Path);
-    } else if !found.is_empty() {
-        let reason = format!("The macro {name}! holds a path that the scan cannot read");
+    let mut names = BTreeSet::new();
+    words(node.tokens.clone(), 0, &mut names);
+    // The name search of the code index shows where an item that it does not list is written.
+    if walker.scope.code_index && ITEMS.iter().any(|word| names.contains(*word)) {
+        let reason = "A macro call writes an item that the scan does not list".to_owned();
         concern(walker, reason, span);
+    }
+    let module_level = walker.blocks() == 0 && matches!(walker.holder, Holder::Module);
+    if let (true, Some(last)) = (module_level, node.path.segments.last()) {
+        walker.out.module_calls.push(MacroCall {
+            name: plain(&last.ident),
+            site,
+            scope: walker.inline.clone(),
+            writes_pub: names.contains("pub"),
+        });
+    }
+    if !plant::lose("call") {
+        walker.out.macro_calls += 1;
+    }
+    token_attributes(walker, node.tokens.clone(), 0, span);
+    if !written_paths(walker, node.tokens.clone(), span).is_empty() {
+        walker.out.unread_calls.insert(place);
     }
 }

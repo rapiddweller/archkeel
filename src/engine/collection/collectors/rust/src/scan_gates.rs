@@ -7,8 +7,8 @@
 //! can add lint attributes alone.
 
 use syn::{
-    punctuated::Punctuated, Attribute, GenericArgument, GenericParam, Item, ItemImpl, Meta,
-    PathArguments, ReceiverKind, Signature, Type,
+    punctuated::Punctuated, Attribute, Expr, GenericArgument, GenericParam, ImplItem, ImplItemFn,
+    Item, ItemImpl, Meta, PathArguments, ReceiverKind, Signature, Type,
 };
 
 use crate::attrs::kinds;
@@ -78,10 +78,8 @@ pub(super) fn inert(attrs: &[Attribute]) -> bool {
 
 /// A linkage attribute changes the linker name, not the written Rust signature.
 pub(super) fn signature_inert(attrs: &[Attribute]) -> bool {
-    attrs.iter().all(|attr| match kinds::kind(attr.path()) {
-        Some(kinds::Kind::Inert) => true,
-        Some(kinds::Kind::Conditional) => conditional_lints(attr),
-        _ => false,
+    attrs.iter().all(|attr| {
+        kinds::inert(attr.path()) || attr.path().is_ident("cfg_attr") && conditional_lints(attr)
     })
 }
 
@@ -181,6 +179,51 @@ pub(super) fn exact_path(item: &ItemImpl) -> Option<Vec<String>> {
         return None;
     }
     plain_path(&item.self_ty)
+}
+
+/// The names of a simple path. Then the last name of a path with a holder, as `Type::name` and
+/// `<T as Trait>::name`: only this name of the target is sure.
+pub(super) fn path_names(node: &syn::ExprPath) -> (Option<Vec<String>>, Option<String>) {
+    let segments = &node.path.segments;
+    let plain_segments = (segments.iter()).all(|s| matches!(s.arguments, PathArguments::None));
+    let simple = node.qself.is_none() && node.path.leading_colon.is_none() && plain_segments;
+    let names: Vec<_> = segments.iter().map(|s| plain(&s.ident)).collect();
+    let held = node.qself.is_some() || names.len() > 1;
+    let last = names.last().filter(|_| held).cloned();
+    (simple.then_some(names), last)
+}
+
+pub(super) fn method_kind(method: &ImplItemFn) -> Option<SelfKind> {
+    if !inert(&method.attrs)
+        || !method.sig.generics.params.is_empty()
+        || method.sig.generics.where_clause.is_some()
+    {
+        return None;
+    }
+    kind_of(&method.sig)
+}
+
+pub(super) fn same_receiver<'a>(
+    item: &'a ItemImpl,
+    name: &str,
+    kind: SelfKind,
+    arity: usize,
+) -> Option<&'a ImplItemFn> {
+    let mut candidates = item.items.iter().filter_map(|member| match member {
+        ImplItem::Fn(method) if method.sig.ident == name => Some(method),
+        _ => None,
+    });
+    let method = candidates.next()?;
+    // A match at the exact receiver step wins before further borrowing or dereferencing.
+    (candidates.next().is_none()
+        && method_kind(method) == Some(kind)
+        && method.sig.inputs.len().saturating_sub(1) == arity)
+        .then_some(method)
+}
+
+pub(super) fn plain_self(expr: &Expr) -> bool {
+    matches!(expr, Expr::Path(path) if path.attrs.is_empty()
+        && path.qself.is_none() && path.path.is_ident("self"))
 }
 
 /// The segments of a plain relative type path: no qualified self, no leading `::`, and no type

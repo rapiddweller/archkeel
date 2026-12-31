@@ -401,7 +401,10 @@ fn cfg_alternatives_of_one_module_name_keep_both_files_under_distinct_modules() 
         ("src/b.rs", ""),
         ("src/leaf.rs", ""),
     ]);
-    assert_eq!(reasons(&found), Vec::<&str>::new());
+    // A path names `inner`, and the scan does not know which file it means: a gap on both files.
+    let reason =
+        "Two mod declarations give the module name ns.app.inner: a path to it names one of them";
+    assert_eq!(reasons(&found), [reason, reason]);
     assert_eq!(
         modules(&found),
         [

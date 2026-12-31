@@ -25,8 +25,6 @@ pub(crate) struct Tally {
     /// References that the tree does not show as nodes: paths of attributes and paths that the
     /// scan reads in the tokens of a macro or an attribute.
     pub unseen: usize,
-    /// Calls that the scan reads in the tokens of a macro call: they are no node of the tree.
-    pub hidden: usize,
 }
 
 impl Tally {

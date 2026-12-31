@@ -4,6 +4,8 @@
 
 //! The record of each written call, and the match of its written operation with its callee.
 
+use std::collections::BTreeSet;
+
 use archkeel_facts::data::CallData;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName};
@@ -13,9 +15,9 @@ use archkeel_facts::vocab::{Area, EvidenceClass, Status};
 use archkeel_facts::{CallFact, Record};
 
 use crate::builder::Builder;
-use crate::definitions::Call;
+use crate::definitions::{Call, CallSyntax, Owner};
+use crate::scan::{Site, UNREAD_INCLUDE};
 use crate::site::call_line_matches;
-use crate::symbols::id;
 use crate::tree::Module;
 use crate::workspace::Workspace;
 use crate::written_paths::{qualified, rooted, Function, ModulePaths, Resolution};
@@ -23,24 +25,113 @@ use crate::written_paths::{qualified, rooted, Function, ModulePaths, Resolution}
 impl Builder {
     pub(crate) fn calls(&mut self, workspace: &Workspace, modules: &[Module]) {
         let paths = self.written_paths(workspace, modules);
+        let defs = modules.iter().flat_map(|module| &module.scan.macro_defs);
+        let macros: BTreeSet<_> = defs.map(|def| def.name.as_str()).collect();
+        // Compiler facts decide each call that they hold: a written name stays open only without them.
+        let written = self.facts_missing.is_some();
+        let calls = modules.iter().map(|module| &module.scan.calls);
+        let bodies = calls.flat_map(|calls| &calls.trait_bodies);
+        let bodies = bodies.map(|body| body.name.as_str());
+        let defs = || modules.iter().flat_map(|module| &module.scan.definitions);
+        let members = defs().filter(|def| matches!(def.owner, Owner::Trait(_)));
+        let traits: BTreeSet<_> = bodies.chain(members.map(|def| def.name.as_str())).collect();
+        let mut named: BTreeSet<_> = defs().map(|def| def.name.as_str()).collect();
+        named.extend(macros.iter().chain(&traits).copied());
         for module in modules {
             let names = paths.of(module);
+            let open_name = |call: &'_ Call| match &call.syntax {
+                CallSyntax::Function(name) => (name.clone())
+                    .filter(|name| !names.outside(call) || traits.contains(name.as_str())),
+                CallSyntax::Method(_) => Some(call.expression.clone()),
+                CallSyntax::Macro(name) => name.clone().filter(|n| macros.contains(n.as_str())),
+            };
             for call in module.scan.call_sites() {
-                self.call(&names, call, &names.resolve(call));
+                let found = names.resolve(call);
+                let open = (written && found.target.is_err())
+                    .then(|| open_name(call))
+                    .flatten();
+                self.call(&names, call, &found, open);
+            }
+            // No call of these is sure: only a name of the workspace is evidence.
+            let unproven = |call| {
+                let open = open_name(call).filter(|name| named.contains(name.as_str()));
+                let found = names.resolve(call);
+                (found.target.is_err() && open.is_some()).then_some((call, found, open))
+            };
+            let loose = module.scan.calls.loose.iter().filter(|_| written);
+            for (call, found, open) in loose.filter_map(unproven) {
+                self.call(&names, call, &found, open);
             }
         }
-        self.calls.sort_by(|a, b| a.fact_id().cmp(b.fact_id()));
     }
 
-    pub(crate) fn call(&mut self, names: &ModulePaths<'_>, call: &Call, found: &Resolution<'_>) {
+    /// The scan cannot read a path with a parameter or a group in macro tokens. Only the compiler can,
+    /// at each call that it expanded: the module of any other call and of its macro stay open.
+    pub(crate) fn unread_macros(&mut self, modules: &[Module]) {
+        let defs = modules.iter().flat_map(|module| {
+            let defs = module.scan.macro_defs.iter();
+            defs.map(move |def| (module, def))
+        });
+        let unread: Vec<_> = defs.filter(|(_, def)| def.unread_path).collect();
+        let written = self.facts_missing.is_some();
+        for (module, def) in unread.iter().filter(|(_, def)| written || def.unread_group) {
+            self.unread_macro(&def.name, (module, &def.site), module);
+        }
+        let calls = modules.iter().flat_map(|module| {
+            let calls = module.scan.call_sites().iter();
+            let calls = calls.chain(&module.scan.calls.loose);
+            calls.map(move |call| (module, call))
+        });
+        for (module, call) in calls {
+            let CallSyntax::Macro(Some(name)) = &call.syntax else {
+                continue;
+            };
+            if name == "include" {
+                let evidence = self.cite(&module.rel, &call.site);
+                self.gap(UNREAD_INCLUDE, Some(&evidence), &module.module);
+            }
+            let place = (module.rel.clone(), call.site.line, call.site.column);
+            let mut saw_read = false;
+            let mut vetoed = false;
+            for state in self
+                .type_reach
+                .iter()
+                .filter_map(|facts| facts.macro_states.get(&place))
+            {
+                saw_read |= *state;
+                vetoed |= !*state;
+            }
+            if saw_read && !vetoed {
+                continue;
+            }
+            let place = (call.site.line, call.site.column);
+            if module.scan.unread_calls.contains(&place) {
+                self.unread_macro(name, (module, &call.site), module);
+            }
+            for (owner, _) in unread.iter().filter(|(_, def)| def.name == *name) {
+                self.unread_macro(name, (module, &call.site), owner);
+            }
+        }
+    }
+
+    fn unread_macro(&mut self, name: &str, (module, site): (&Module, &Site), owner: &Module) {
+        let reason = format!("The scan cannot read all paths in macro {name}");
+        let evidence = self.cite(&module.rel, site);
+        let sources = [module.module.as_str(), &owner.module];
+        self.edges_gap((&reason, &module.module), &sources, Some(&evidence));
+    }
+
+    pub(crate) fn call(
+        &mut self,
+        names: &ModulePaths<'_>,
+        call: &Call,
+        found: &Resolution<'_>,
+        open_name: Option<String>,
+    ) {
         let module = names.module;
-        let (status, targets, reason) = match &found.target {
-            Ok(target) => (Status::Resolved, vec![target.name.clone()], None),
-            Err(why) => (
-                Status::Unresolved,
-                Vec::new(),
-                Some(why.reason().to_owned()),
-            ),
+        let (status, targets) = match &found.target {
+            Ok(target) => (Status::Resolved, vec![target.name.clone()]),
+            Err(_) => (Status::Unresolved, Vec::new()),
         };
         let mut data = CallData::new(
             call.expression.clone(),
@@ -48,14 +139,12 @@ impl Builder {
             status,
             targets,
         );
-        data.reason = reason;
+        let open = found.target.as_ref().err();
+        data.reason = open.map(|why| why.reason().to_owned());
+        data.open_name = open_name;
         data.source_file = Some(module.rel.clone());
         if let Some(source) = &found.source {
-            data.source_definition_id = Nullable::Value(FactId::new(id(
-                &module.module,
-                &source.name,
-                source.definition,
-            )));
+            data.source_definition_id = Nullable::Value(source.id());
         }
         if let Ok(target) = &found.target {
             let evidence = self.cite(&target.module.rel, &target.definition.site);
@@ -96,8 +185,7 @@ impl Builder {
     ) -> Option<EvidenceId> {
         let callee = call.callee.as_ref()?;
         if let Some(target) = target {
-            let definition_id =
-                FactId::new(id(&target.module.module, &target.name, target.definition));
+            let definition_id = target.id();
             let source_root = ModuleName::new(&module.target);
             let expression_evidence_id = self.cite_call_span(
                 &module.rel,

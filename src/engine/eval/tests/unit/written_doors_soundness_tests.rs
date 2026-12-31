@@ -12,10 +12,11 @@
 
 use archkeel_contract::testing::{node, tree};
 use archkeel_facts::data::{GapData, GapEffect};
-use archkeel_facts::door::{Binding, Site, Use};
+use archkeel_facts::door::{Binding, Site, Unavailability, Use};
 use archkeel_facts::envelope::Profile;
 use archkeel_facts::ids::ModuleName;
 use archkeel_facts::sections::{GapFact, Section};
+use archkeel_facts::type_reach::RefusalCause;
 use archkeel_facts::Record;
 use archkeel_model::{Graph, Model, Producer, Settings};
 use serde_json::{json, Value};
@@ -497,4 +498,74 @@ fn eval_permits_auto_granted_type_bindings_and_rejects_ungranted_operations() {
     // Negative controls: ungranted operation and unrelated provider type both FAIL REQUIRES (F4).
     assert_eq!(verdict(&eval_with("denied_op"), "REQUIRES").0, "FAIL");
     assert_eq!(verdict(&eval_with("UnrelatedType"), "REQUIRES").0, "FAIL");
+}
+
+/// AD-4107: without a compiler build, a direct rule reads the written imports. Each other kind still
+/// needs the inventory, and a build that read only a part of the code keeps every hold.
+#[test]
+fn a_direct_rule_over_modules_needs_no_compiler_build() {
+    let direct = json!({
+        "source": "native.crate_a", "target": "native.crate_b", "include_type_checking": true
+    });
+    let with = |key: &str, value: Value| {
+        let mut fields = direct.clone();
+        fields[key] = value;
+        fields
+    };
+    let forbidden = |id, fields| rule(id, "forbidden_dependency", fields);
+    let mut root = node("sys");
+    root["rules"] = json!([
+        forbidden("DIRECT", direct.clone()),
+        forbidden("INDIRECT", with("indirect", json!(true))),
+        forbidden("SYMBOL", with("target_symbol", json!("secret"))),
+        rule(
+            "SIBLINGS",
+            "sibling_isolation",
+            json!({"members": ["native.crate_a", "native.crate_b"]})
+        ),
+        rule("CYCLES", "no_component_cycles", json!({})),
+        rule("REQUIRES", "complete_requires", json!({})),
+        rule("INTERFACE", "interface_boundary", json!({})),
+    ]);
+    let bytes = root.to_string().into_bytes();
+    let verdicts = |built: bool| {
+        let nodes = tree(&[("", root.clone()), ("rs", node("rs"))]).expect("tree");
+        let graph = rust_single_graph(
+            &[
+                ("FILE-rs-a", "rs/a/lib.rs", "native.crate_a", "native"),
+                ("FILE-rs-b", "rs/b/lib.rs", "native.crate_b", "native"),
+            ],
+            vec!["rs".to_owned()],
+            &bytes,
+            |reply| {
+                let doors = reply.facts.written_sites.as_mut().expect("written sites");
+                doors.complete = false;
+                if !built {
+                    doors.configurations.clear();
+                    doors.unavailable = Some(Unavailability::Failed {
+                        cause: RefusalCause::OperatorNotAllowed,
+                    });
+                }
+            },
+            Producer::Trusted,
+        );
+        let model = Model::of_directories(nodes.comparison(), graph, None)
+            .map_err(|r| r.1)
+            .expect("model");
+        let out = crate::evaluate(&model, None);
+        let ids = [
+            "DIRECT",
+            "INDIRECT",
+            "SYMBOL",
+            "SIBLINGS",
+            "CYCLES",
+            "REQUIRES",
+            "INTERFACE",
+        ];
+        ids.map(|id| verdict(&out, id).0)
+    };
+    let mut expected = ["UNKNOWN"; 7];
+    assert_eq!(verdicts(true), expected);
+    expected[0] = "PASS";
+    assert_eq!(verdicts(false), expected);
 }

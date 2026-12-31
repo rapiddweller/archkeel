@@ -1,5 +1,7 @@
 # AD-1039 Anchored macro types do not block receiver proofs
 
+**Status.** Superseded by [AD-4107](ad-4107-govern-structural-boundaries.md#amendment-what-a-pass-states). The scan expands no macro.
+
 **Decision.** In the Rust collector, `Builder::expand_methods` records a named
 method from a `macro_rules!` definition in `macro_members` only when `foreign`
 is true (`def.item_level.foreign_impl(...) || call.writes_impl`), matching the

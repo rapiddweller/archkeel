@@ -5,7 +5,7 @@
 //! Decide which missing written sites a rule reads, even with an incomplete inventory.
 
 use crate::selection::dependency_sides;
-use archkeel_contract::Rule;
+use archkeel_contract::{kind_of, Rule};
 use archkeel_facts::door::{Unavailability, UnresolvedCause};
 use archkeel_model::{
     in_scope, owner_of, Cause, Graph, Import, InterfaceGap, Model, Producer, Reason,
@@ -193,6 +193,7 @@ fn profile_holds(
         | Rule::SignatureConformity(_) => {
             let missing = || Cause::Receipt("Missing Rust written site coverage").into();
             match doors.unavailable() {
+                _ if decides_as_written(rule, doors) => {}
                 Some(Unavailability::Failed { cause }) => {
                     holds.push(Cause::FactsFailed(cause).into())
                 }
@@ -235,6 +236,16 @@ fn profile_holds(
         }
     }
     holds
+}
+
+/// Without a compiler build, the graph holds the written imports and `direction.rs` reads the open
+/// calls: a direct rule over modules decides from them (AD-4107). A partial build replaces those
+/// imports, so it keeps its hold.
+fn decides_as_written(rule: &Rule, doors: &archkeel_model::DoorInventory) -> bool {
+    doors.unavailable().is_some()
+        && crate::needed::decides_from_written_imports(kind_of(rule))
+        && !matches!(rule, Rule::ForbiddenDependency(rule)
+            if *rule.indirect() || rule.target_symbol().is_some())
 }
 
 /// Whether the rule reads only written edges, so a closure call hides nothing from it.

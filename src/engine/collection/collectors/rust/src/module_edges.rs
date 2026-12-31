@@ -6,78 +6,18 @@
 //! for each distinct path or proven dot call, and one gap for each path that the scan
 //! cannot resolve. The resolution is in `modules.rs`.
 
-use std::collections::{BTreeMap, BTreeSet};
-
 use archkeel_facts::data::ImportData;
-use archkeel_facts::door::{Use, WrittenSites};
 use archkeel_facts::envelope::Target;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{ModuleName, PackageName};
 use archkeel_facts::{ImportFact, Record};
 
 use crate::builder::{import_record, Builder};
-use crate::derive_imports::Local;
-use crate::macro_identity::CompiledMacros;
 use crate::modules::{Edge, Index, Outcome};
 use crate::names::{self, published, with_name};
-use crate::resolve::{classify, Found, Named};
-use crate::scan::{MacroCall, MacroDef, Reference, Site, Via};
+use crate::resolve::{Named, RELATIVE};
+use crate::scan::{Reference, Via};
 use crate::tree::Module;
-use crate::workspace::Workspace;
-
-/// The `macro_rules!` definitions of each crate, by name: the module, and the definition.
-type Defs<'a> = BTreeMap<(usize, &'a str), Vec<(&'a Module, &'a MacroDef)>>;
-
-/// The one portable exported definition that a call of another crate names (AD-614): by its path
-/// `dep::m!`, or by its plain name through the one `use` leaf of the file that binds it. A
-/// `#[macro_export]` macro is an item of the root of its crate.
-fn exported<'a>(
-    index: &Index<'_>,
-    defs: &Defs<'a>,
-    module: &Module,
-    call: &MacroCall,
-) -> Option<(&'a Module, &'a MacroDef)> {
-    let frame = index.frame(&module.module)?;
-    let path = match call.path.as_slice() {
-        [_] => match frame.bound(&call.name) {
-            [leaf] if module.scan.counts.get(&call.name) == Some(&1) => leaf.names.clone(),
-            _ => return None,
-        },
-        path => path.to_vec(),
-    };
-    let [first, last] = path.as_slice() else {
-        return None;
-    };
-    let krate = index.workspace().crates.get(module.crate_index)?;
-    let Some(Found::Edge(Named::Package { written, .. })) =
-        classify(first, krate, &module.scan.shadows, false)
-    else {
-        return None;
-    };
-    let root = &index.workspace().member_of(krate, &written).ok()??.module;
-    let owner = index.frame(root)?.module;
-    let found = defs.get(&(owner.crate_index, last.as_str()))?;
-    match found.as_slice() {
-        [(at, def)] if def.portable && at.module == *root && last == &call.name => {
-            Some((*at, *def))
-        }
-        _ => None,
-    }
-}
-
-/// The definitions of `name` that a call sees: each crate-wide one, and each one of a block that
-/// holds the call after the definition.
-fn visible<'a>(
-    defs: &Defs<'a>,
-    module: &Module,
-    call: &MacroCall,
-    name: &str,
-) -> Vec<(&'a Module, &'a MacroDef)> {
-    let all = defs.get(&(module.crate_index, name)).into_iter().flatten();
-    all.filter(|(owner, def)| def.visible_at(&call.site, owner.module == module.module))
-        .copied()
-        .collect()
-}
 
 impl Builder {
     pub(crate) fn module_edge(
@@ -98,11 +38,26 @@ impl Builder {
                 ..reference.clone()
             });
         }
-        match index.resolve(frame, glob.as_ref().unwrap_or(reference)) {
-            // A body path from the crate name (`::app::b`) needs `extern crate self as app`.
-            Outcome::None if reference.absolute && reference.in_macro.is_some() => {
-                let reason = "A macro_rules! body holds a path from the name of its own crate";
-                self.unreadable(module, reference, reason.to_owned());
+        let written = glob.as_ref().unwrap_or(reference);
+        let found = index.resolve(frame, written);
+        let end = match &found {
+            Outcome::Edge(edge) => Some(Some(edge.module.as_str())),
+            Outcome::Crate(_) => Some(None),
+            Outcome::None | Outcome::Unknown(_) => None,
+        };
+        if let Some(end) = end {
+            self.written_module(index, module, reference, index.written(frame, written), end);
+        }
+        match found {
+            // Without compiler facts, nothing says what an unknown first name of a `use` is.
+            Outcome::None
+                if self.facts_missing.is_some()
+                    && !matches!(reference.via, Via::Path)
+                    && !RELATIVE.contains(&reference.root.as_str())
+                    && !module.scan.shadows.contains(&reference.root) =>
+            {
+                let reason = format!("No crate or item gives the name {}", reference.root);
+                self.unreadable(module, reference, &reason);
                 None
             }
             // A path inside one crate that no module edge names: a local outcome.
@@ -110,254 +65,93 @@ impl Builder {
                 self.ended += 1;
                 None
             }
-            Outcome::Crate(named) => {
-                if reference.in_macro.is_some()
-                    && reference.names.first().map(String::as_str) != Some("crate")
-                {
-                    let reason =
-                        "A macro_rules! body holds a module path that is relative to the place of the call";
-                    self.unreadable(module, reference, reason.to_owned());
-                    return None;
-                }
-                Some(named)
-            }
+            Outcome::Crate(named) => Some(named),
             Outcome::Unknown(reason) => {
-                self.unreadable(module, reference, reason);
-                None
-            }
-            Outcome::Edge(edge) if glob.is_none() && index.module_or_item(&edge).is_some() => {
-                let reason = index.module_or_item(&edge).unwrap_or_default();
-                self.unreadable(module, reference, reason);
+                self.unreadable(module, reference, &reason);
                 None
             }
             Outcome::Edge(edge) => {
-                match &reference.in_macro {
-                    None => self.module_import(index, module, reference, &edge),
-                    Some(_) => self.macro_use(index, module, reference, edge),
-                }
+                let item =
+                    matches!(reference.via, Via::Path) && index.module_or_item(&edge).is_some();
+                let edge = item
+                    .then(|| index.item_of_parent(&edge))
+                    .flatten()
+                    .unwrap_or(edge);
+                self.unread_export(index, module, reference, &edge);
+                self.module_import(index, module, reference, &edge, false);
                 None
             }
         }
     }
 
-    /// A path in a `macro_rules!` body that starts at `crate` names the same module wherever the
-    /// macro expands, so each call of the macro gets the edge (`macro_calls`). The definition keeps
-    /// its own edge as `macro_body`, which no cycle or layer rule reads. Any other path in a body
-    /// is relative to the place of the call: the scan does not know it, and each call is UNKNOWN.
-    fn macro_use(&mut self, index: &Index<'_>, module: &Module, reference: &Reference, edge: Edge) {
-        if reference.names.first().map(String::as_str) == Some("crate") {
-            self.module_import(index, module, reference, &edge);
-            let key = (module.module.clone(), reference.macro_id);
-            self.macro_uses
-                .entry(key)
-                .or_default()
-                .push((edge, reference.clone()));
+    fn unread_export(&mut self, index: &Index<'_>, m: &Module, r: &Reference, edge: &Edge) {
+        if !self.incomplete_exports.contains(&edge.lexical) {
             return;
         }
-        let reason =
-            "A macro_rules! body holds a module path that is relative to the place of the call";
-        self.unreadable(module, reference, reason.to_owned());
+        // A non-module binding only covers a direct leaf (`crate::y::f`), never a suffix or glob.
+        let masked = edge.symbol.as_ref().is_some_and(|name| {
+            !matches!(r.via, Via::Glob { .. })
+                && !edge.has_tail
+                && index
+                    .frame(&edge.module)
+                    .is_some_and(|t| t.has_binding(&edge.lexical, name))
+        });
+        if !masked {
+            let reason = format!("Unread export in {}", edge.lexical);
+            let evidence = self.cite(&m.rel, &r.site);
+            self.edges_gap((&reason, &m.module), &[&m.module], Some(&evidence));
+        }
     }
 
-    /// A path that the scan cannot read is UNKNOWN here. In a macro body, each call is UNKNOWN too.
-    fn unreadable(&mut self, module: &Module, reference: &Reference, reason: String) {
+    /// The edge to the module that the path writes, when a re-export or an import there takes the
+    /// path on to the module `end`, or to an outside crate (`None`). The modules between them are no direct use.
+    pub(crate) fn written_module(
+        &mut self,
+        index: &Index<'_>,
+        module: &Module,
+        reference: &Reference,
+        written: Outcome,
+        end: Option<&str>,
+    ) {
+        let Outcome::Edge(edge) = written else {
+            return;
+        };
+        if Some(edge.module.as_str()) == end {
+            return;
+        }
+        self.unread_export(index, module, reference, &edge);
+        let path = Reference {
+            via: Via::Path,
+            ..reference.clone()
+        };
+        // One written path is one outcome.
+        let ended = self.ended;
+        self.module_import(index, module, &path, &edge, true);
+        self.ended = ended;
+    }
+
+    pub(crate) fn unreadable(&mut self, module: &Module, reference: &Reference, reason: &str) {
         let evidence = self.cite(&module.rel, &reference.site);
-        self.gap(&reason, Some(&evidence), &module.module);
-        self.unread_macro(module, reference, reason);
+        self.import_gap(reason, &evidence, &module.module);
+    }
+
+    /// The `use` items stay edges. A path through them is no edge: it can name each `target`.
+    pub(crate) fn unclear(&mut self, (module, rel): (&str, &str), path: &Reference, target: &str) {
+        let name = &path.path;
+        let reason =
+            format!("More than one import gives the first name of {name}: it can name {target}");
+        let evidence = self.cite(rel, &path.site);
+        self.pair_gap(&reason, &evidence, module, target);
         self.ended += 1;
     }
 
-    /// The body of a macro holds a path that the scan cannot read: each call of it is UNKNOWN.
-    fn unread_macro(&mut self, module: &Module, reference: &Reference, reason: String) {
-        if reference.in_macro.is_some() {
-            let key = (module.module.clone(), reference.macro_id);
-            self.macro_unknowns.entry(key).or_default().push(reason);
-        }
-    }
-
-    /// Each call of a macro of this crate is an edge to the module that defines it and to each
-    /// module that its body names, also through the macros that its body calls. A name that two
-    /// modules define, a call that the scan cannot place, and a body that it cannot read are
-    /// UNKNOWN in the module of the call.
-    pub(crate) fn macro_calls(
-        &mut self,
-        workspace: &Workspace,
-        index: &Index<'_>,
-        modules: &[Module],
-        written: &WrittenSites,
-    ) {
-        let compiled: CompiledMacros<'_> = written
-            .configurations
-            .iter()
-            .flat_map(|config| &config.sites)
-            .filter_map(|site| match &site.used {
-                Use::External {
-                    macro_path: Some(path),
-                    ..
-                } => Some((site.source.as_str(), site.evidence.as_str(), path.as_str())),
-                _ => None,
-            })
-            .collect();
-        let mut defs = Defs::new();
-        for module in modules {
-            for def in &module.scan.macro_defs {
-                let key = (module.crate_index, def.name.as_str());
-                defs.entry(key).or_default().push((module, def));
-            }
-        }
-        for module in modules {
-            let local = Local::of(module);
-            for call in &module.scan.macro_calls {
-                self.expand((workspace, index, modules), &defs, &local, call, &compiled);
-                *self.ended_calls.entry(module.rel.clone()).or_default() += 1;
-            }
-        }
-        self.unread_expansions(modules);
-    }
-
-    fn expand(
-        &mut self,
-        (workspace, index, modules): (&Workspace, &Index<'_>, &[Module]),
-        defs: &Defs<'_>,
-        local: &Local<'_>,
-        call: &MacroCall,
-        compiled: &CompiledMacros<'_>,
-    ) {
-        let (module, name) = (local.module, call.name.as_str());
-        if call.path.len() == 1
-            && index.frame(&module.module).is_some_and(|frame| {
-                frame
-                    .bound(name)
-                    .iter()
-                    .any(|leaf| leaf.names.last().is_some_and(|original| original != name))
-            })
-        {
-            let evidence = self.cite(&module.rel, &call.site);
-            self.gap(
-                "The scan cannot resolve a renamed macro binding",
-                Some(&evidence),
-                &module.module,
-            );
-            return;
-        }
-        let found = visible(defs, module, call, name);
-        if found.is_empty() {
-            // AD-614: a portable macro of another crate names the same edges in this module.
-            if let Some(owner_def) = exported(index, defs, module, call) {
-                self.expand_uses(index, module, call, owner_def);
-            } else {
-                self.unread_call((workspace, index, modules), local, call, compiled);
-            }
-            return;
-        }
-        let reason = match (found.len(), call.placed) {
-            (1, true) => None,
-            (1, false) => Some(format!(
-                "The macro {name}! is called where the scan cannot place it"
-            )),
-            _ => Some(format!(
-                "The macro {name}! is defined more than once in the crate"
-            )),
-        };
-        if let Some(reason) = reason {
-            let evidence = self.cite(&module.rel, &call.site);
-            self.gap(&reason, Some(&evidence), &module.module);
-            return;
-        }
-        let mut seen = BTreeSet::new();
-        let mut queue = vec![name.to_owned()];
-        while let Some(next) = queue.pop() {
-            if !seen.insert(next.clone()) {
-                continue;
-            }
-            let found = visible(defs, module, call, &next);
-            if let [(owner, def)] = found[..] {
-                queue.extend(def.calls.iter().cloned());
-                self.macro_items(module, call, def, next == name);
-                self.call_edge(index, module, owner, (&next, &call.site));
-                self.unknown_expansion(module, call, (owner, def));
-                self.expand_uses(index, module, call, (owner, def));
-            } else if found.is_empty() && next != name {
-                // A plain name in a body names a macro at the place of the call (#1371).
-                let inner = crate::macro_identity::inner(call, &next);
-                match exported(index, defs, module, &inner) {
-                    Some(owner_def) => self.expand_uses(index, module, &inner, owner_def),
-                    None => self.unread_call((workspace, index, modules), local, &inner, compiled),
-                }
-            }
-        }
-    }
-
-    /// The edges that the body of a macro names from the crate root, for the module of the call.
-    fn expand_uses(
-        &mut self,
-        index: &Index<'_>,
-        module: &Module,
-        call: &MacroCall,
-        (owner, def): (&Module, &MacroDef),
-    ) {
-        let key = (owner.module.clone(), def.id);
-        let uses = self.macro_uses.get(&key).cloned();
-        for (edge, reference) in uses.into_iter().flatten() {
-            let at = Reference {
-                site: call.site.clone(),
-                in_macro: None,
-                ..reference
-            };
-            self.module_import(index, module, &at, &edge);
-        }
-    }
-
-    /// The call is UNKNOWN for each reason why the scan cannot read the body of the macro.
-    fn unknown_expansion(
-        &mut self,
-        module: &Module,
-        call: &MacroCall,
-        (owner, def): (&Module, &MacroDef),
-    ) {
-        let key = (owner.module.clone(), def.id);
-        let found = self.macro_unknowns.get(&key).into_iter().flatten();
-        let reasons: Vec<String> = def.unknowns.iter().chain(found).cloned().collect();
-        for reason in reasons {
-            let evidence = self.cite(&module.rel, &call.site);
-            let reason = format!(
-                "The macro {}! expands where the scan cannot read: {reason}",
-                def.name
-            );
-            self.gap(&reason, Some(&evidence), &module.module);
-        }
-    }
-
-    /// The call of `name!` depends on the module that defines the macro.
-    fn call_edge(
-        &mut self,
-        index: &Index<'_>,
-        module: &Module,
-        owner: &Module,
-        (name, site): (&str, &Site),
-    ) {
-        let reference = Reference {
-            root: name.to_owned(),
-            path: format!("{name}!"),
-            site: site.clone(),
-            names: vec![name.to_owned()],
-            ..Reference::default()
-        };
-        let edge = Edge {
-            module: owner.module.clone(),
-            lexical: owner.module.clone(),
-            symbol: Some(name.to_owned()),
-            level: 1,
-        };
-        self.module_import(index, module, &reference, &edge);
-    }
-
-    pub(crate) fn module_import(
+    fn module_import(
         &mut self,
         index: &Index<'_>,
         module: &Module,
         reference: &Reference,
         edge: &Edge,
+        end_recorded: bool,
     ) {
         let Some(target_rel) = index.rel(&edge.module) else {
             return;
@@ -366,14 +160,13 @@ impl Builder {
             self.ended += 1;
             return;
         }
-        // The path of a macro body in its own definition is a template, not code (`macro_body`).
-        let (template, form) = match reference.in_macro {
-            Some(_) => ("template:", "macro_body"),
-            None => ("", "module"),
-        };
+        if reference.unclear {
+            return self.unclear((&module.module, &module.rel), reference, &edge.module);
+        }
+        let form = "module";
         let key = (
             module.module.clone(),
-            format!("{template}module:{}", edge.module),
+            format!("module:{}", edge.module),
             reference.path.clone(),
         );
         if !self.seen.insert(key) {
@@ -396,8 +189,9 @@ impl Builder {
         let local = Target::local(identity.as_str(), edge.module.as_str(), target_rel);
         self.targets.push(local);
         let named = names::named(index, edge, &reference.via);
-        let external = named.external_package();
-        if let Some(package) = external.filter(|_| reference.in_macro.is_none()) {
+        // The end of the path has its own record, so its origin is no open question here.
+        let external = named.external_package().filter(|_| !end_recorded);
+        if let Some(package) = external {
             self.external_origin(&module.module, &evidence, package);
         }
         let mut record = with_name(
@@ -430,7 +224,7 @@ fn module_record(
             block,
         } => (binding.clone(), *reexport, *block, false),
         Via::Glob { reexport, block } => (None, *reexport, *block, true),
-        Via::Path | Via::Helper => (None, false, true, false),
+        Via::Path => (None, false, true, false),
     };
     let data = ImportData {
         source_module: ModuleName::new(&module.module),
@@ -447,15 +241,15 @@ fn module_record(
         relative_level: edge.level,
         reexport,
         module_level_import: !block,
-        written_binding: index.written_route(&module.module, reference, &edge.module),
+        written_binding: Some(true),
         ..ImportData::statement()
     };
     let subjects = vec![module.module.clone(), edge.module.clone()];
     let at = (module.module.as_str(), reference.path.as_str());
-    let fact = match (&reference.in_macro, reexport) {
-        (Some(_), _) => ImportFact::MacroBody(data),
-        (None, true) => ImportFact::Reexport(data),
-        (None, false) => ImportFact::Import(data),
+    let fact = if reexport {
+        ImportFact::Reexport(data)
+    } else {
+        ImportFact::Import(data)
     };
     import_record((identity, evidence), at, subjects, fact)
 }

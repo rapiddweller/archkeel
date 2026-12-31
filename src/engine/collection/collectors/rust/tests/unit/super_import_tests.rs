@@ -5,7 +5,6 @@
 //! Tests and counter-examples for `super::` and cross-module resolution of crate vs local items.
 
 use archkeel_facts::envelope::Target;
-use archkeel_facts::ImportFact;
 
 use crate::collect::tests::{is_declared, run, APP, BASE, WORKSPACE};
 use crate::modules::{index, Outcome};
@@ -99,6 +98,12 @@ fn parent_private_std_use_resolves_super_and_type_path_to_builtin_not_local_pare
                 "std".to_owned(),
                 "super::Duration".to_owned()
             ),
+            // `use super::Duration;` writes the parent module.
+            (
+                "local".to_owned(),
+                "ns.app".to_owned(),
+                "super::Duration".to_owned()
+            ),
         ],
         "{edges:?}"
     );
@@ -134,6 +139,12 @@ fn parent_private_external_use_resolves_super_and_type_path_to_external_crate() 
             (
                 "external".to_owned(),
                 "serde_json".to_owned(),
+                "super::Value".to_owned()
+            ),
+            // `use super::Value;` writes the parent module.
+            (
+                "local".to_owned(),
+                "ns.app".to_owned(),
                 "super::Value".to_owned()
             ),
         ],
@@ -179,6 +190,12 @@ fn parent_private_workspace_crate_use_resolves_super_to_workspace_crate() {
     assert_eq!(
         edges,
         [
+            // `use super::Shape;` writes the parent module.
+            (
+                "local".to_owned(),
+                "ns.app".to_owned(),
+                "super::Shape".to_owned()
+            ),
             (
                 "local".to_owned(),
                 "ns.base_crate".to_owned(),
@@ -344,9 +361,10 @@ fn glob_and_multihop_super_respect_external_vs_local_without_infinite_loops() {
             "use super::*;\nfn f() {\n    let _ = Thing::new();\n}\n",
         ),
     ];
+    // `pub use inner::Thing;` is an item re-export: the glob names the parent module.
     assert!(matches!(
         resolve_path(&glob_local, "ns.app.child", "Thing::new"),
-        Outcome::Edge(edge) if edge.module == "ns.app.inner" && edge.symbol.as_deref() == Some("Thing")
+        Outcome::Edge(edge) if edge.module == "ns.app" && edge.symbol.as_deref() == Some("Thing")
     ));
 
     // Cyclic use chain terminates with `Unknown` (no infinite loop)
@@ -384,15 +402,16 @@ fn missing_conditional_and_shadowed_super_targets_stay_non_passing() {
         )]
     );
 
-    // Parent has macro that may fill + child references `Missing::foo`: stays Unknown gap
+    // A macro of the parent may give the name: the path still names the parent.
     let macro_super = [
         ("src/lib.rs", "mod child;\nunknown_macro!();\n"),
         ("src/child.rs", "fn f() {\n    super::Missing::foo();\n}\n"),
     ];
-    assert!(matches!(
-        resolve_path(&macro_super, "ns.app.child", "super::Missing::foo"),
-        Outcome::Unknown(_)
-    ));
+    let found = resolve_path(&macro_super, "ns.app.child", "super::Missing::foo");
+    assert!(
+        matches!(&found, Outcome::Edge(edge) if edge.module == "ns.app"),
+        "{found:?}"
+    );
 
     // Above crate root: stays Unknown gap
     let root_super = [("src/lib.rs", "use super::Missing;\n")];
@@ -400,31 +419,32 @@ fn missing_conditional_and_shadowed_super_targets_stay_non_passing() {
         resolve_path(&root_super, "ns.app", "super::Missing"),
         Outcome::Unknown(_)
     ));
+}
 
-    // Conditional `use` in parent: never silently passes as unconditional external
-    let gated = [
-        ("crates/Cargo.toml", WORKSPACE),
-        ("crates/base/Cargo.toml", BASE),
-        ("crates/base/src/lib.rs", ""),
-        ("crates/app/Cargo.toml", APP),
-        (
-            "crates/app/src/lib.rs",
-            "mod child;\n#[cfg(unix)]\nuse std::time::Duration;\n",
-        ),
-        (
-            "crates/app/src/child.rs",
-            "use super::Duration;\nfn f() {\n    let _ = Duration::ZERO;\n}\n",
-        ),
-    ];
-    let gated_facts = run(&gated, false);
-    assert!(!gated_facts.gaps.is_empty(), "{:?}", gated_facts.gaps);
-    assert!(gated_facts.imports.iter().all(|r| {
-        let d = r.payload().data();
-        !(d.source_module.as_str() == "ns.app.child"
-            && matches!(r.payload(), ImportFact::Import(_))
-            && d.target_module.as_str() == "std")
-    }));
+#[test]
+fn a_cfg_on_a_use_of_the_parent_keeps_the_written_import() {
+    let parent = |gate: &str| {
+        let lib = format!("mod child;\n{gate}use std::time::Duration;\n");
+        let files = [
+            ("crates/Cargo.toml", WORKSPACE),
+            ("crates/base/Cargo.toml", BASE),
+            ("crates/base/src/lib.rs", ""),
+            ("crates/app/Cargo.toml", APP),
+            ("crates/app/src/lib.rs", lib.as_str()),
+            (
+                "crates/app/src/child.rs",
+                "use super::Duration;\nfn f() {\n    let _ = Duration::ZERO;\n}\n",
+            ),
+        ];
+        assert!(run(&files, false).gaps.is_empty());
+        collected_edges(&files, "ns.app.child")
+    };
+    assert!(!parent("").is_empty());
+    assert_eq!(parent("#[cfg(unix)]\n"), parent(""));
+}
 
+#[test]
+fn a_shadowed_crate_name_of_the_parent_stays_unknown() {
     // Shadowed crate name in parent (`struct std;` vs `mod std {}`): never resolves to sysroot `std`
     let shadowed_item = [
         (

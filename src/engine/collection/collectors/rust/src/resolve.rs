@@ -20,7 +20,7 @@ const SYSROOT: &str = "std core alloc";
 /// The crates of the sysroot that only `extern crate` brings in.
 const EXTERN_SYSROOT: &str = "proc_macro test";
 /// First segments that never name a crate.
-const RELATIVE: [&str; 4] = ["crate", "self", "super", "Self"];
+pub(crate) const RELATIVE: [&str; 4] = ["crate", "self", "super", "Self"];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Named {

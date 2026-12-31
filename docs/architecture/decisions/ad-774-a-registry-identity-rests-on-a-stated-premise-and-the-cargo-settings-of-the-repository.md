@@ -1,6 +1,6 @@
 # AD-774 A registry identity rests on a stated premise and the Cargo settings of the repository
 
-**Status.** Accepted (lead decision on #1518: option C plus the in-repository part of option B, after the owner pattern of #1546 and AD-788). Part of #880, closes #1518. It amends AD-424 (review B2 and its open false PASS) and AD-704.
+**Status.** Superseded by [AD-4107](ad-4107-govern-structural-boundaries.md#amendment-what-a-pass-states) for derives. The scan proves no identity of a registry macro or derive.
 
 **Reason.** The models of AD-424 read `#[derive(Serialize)]` of serde 1.0.229, and the reviewed `macro_rules!` of registry crates, by the identity that `Cargo.lock` records: the crates.io source and the checksum. A `[source.crates-io] replace-with` takes the crate from another directory. Its `.cargo-checksum.json` can state the checksum of the lock, so `cargo check --locked --offline` builds it. In the plant of #1518, the replacement derive expands to `crate::b::secret()` in `a`, and `NO-A-TO-B` gave PASS. Before, any Cargo configuration below a scan root or on its path to the repository root withheld every model, whatever it held, and a replacement in `$CARGO_HOME` was not seen at all.
 

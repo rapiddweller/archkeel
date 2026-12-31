@@ -14,7 +14,9 @@ use archkeel_contract::{
     declaration_forms, head_of, kind_of, rule_forms, Contract, DeclarationForm, EntityKind,
     RelationshipKind, Rule, RuleForm, RuleKind, Target,
 };
-use archkeel_eval::{reads_direct_module_imports, rule_window_kinds, WindowKind};
+use archkeel_eval::{
+    decides_from_written_imports, reads_direct_module_imports, rule_window_kinds, WindowKind,
+};
 use archkeel_facts::language::{ImportEvidence, Language};
 use archkeel_facts::profile_traits::Layout;
 use archkeel_model::WindowDiagnosis;
@@ -106,7 +108,9 @@ impl Capability {
                     RuleSupport::DirectModuleImportsOnly
                 }
                 ImportEvidence::None | ImportEvidence::DirectModules => Refused,
-                _ if language.written_sites_required() => CompilerFactsRequired,
+                _ if language.written_sites_required() && !decides_from_written_imports(kind) => {
+                    CompilerFactsRequired
+                }
                 ImportEvidence::Modules if kind == RuleKind::ForbiddenDependency => {
                     WithoutTargetSymbol
                 }

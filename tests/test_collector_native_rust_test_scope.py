@@ -78,6 +78,4 @@ def test_a_request_keeps_test_targets_without_widening_production_cfg(
     assert [
         item["rel_path"] for item in facts["files"] if item["rel_path"].endswith(".rs")
     ] == expected
-    reasons = [gap["data"]["reason"] for gap in facts["coverage"]["gaps"]]
-    assert len(reasons) == 1
-    assert reasons[0].startswith("The macro serde_json::json! is no macro_rules!")
+    assert facts["coverage"]["gaps"] == []

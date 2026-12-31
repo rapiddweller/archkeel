@@ -191,8 +191,8 @@ fn an_excluded_test_target_leaves_no_gap_and_no_module() {
 #[test]
 fn suffix_collision_between_workspace_roots_does_not_share_a_lock_file() {
     use archkeel_facts::cargo::{
-        CargoEdition, CargoLockFile, CargoLockPackage, CargoMetadataSnapshot, CargoMetadataState,
-        CargoPackage, CargoTarget, CargoTargetKind, CargoWorkspace,
+        CargoEdition, CargoMetadataSnapshot, CargoMetadataState, CargoPackage, CargoTarget,
+        CargoTargetKind, CargoWorkspace,
     };
     let tree = Tree::new(&[
         (
@@ -224,17 +224,6 @@ fn suffix_collision_between_workspace_roots_does_not_share_a_lock_file() {
                 ..CargoPackage::default()
             }],
         }],
-        lock_files: vec![CargoLockFile {
-            dir: "crates/a".to_owned(),
-            supported_version: true,
-            packages: vec![CargoLockPackage {
-                name: "a".to_owned(),
-                version: "0.1.0".to_owned(),
-                source: None,
-                checksum: None,
-                dependencies: vec!["serde".to_owned()],
-            }],
-        }],
         ..CargoMetadataSnapshot::default()
     });
     let files = vec![
@@ -243,7 +232,6 @@ fn suffix_collision_between_workspace_roots_does_not_share_a_lock_file() {
     ];
     let ws = crate::workspace::from_cargo(&state, &mut source, &files, "ns");
     assert_eq!(ws.crates.len(), 1);
-    assert!(!ws.crates[0].registry.has_packages());
 }
 
 #[test]

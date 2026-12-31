@@ -30,7 +30,6 @@ RULE = "RESERVATION-NO-STOCK"
 SITE = ("src/reservation.rs", 5)
 USES = "use crate::stock::available as check_stock;"
 CLEAN = "use crate::has_stock as check_stock;"
-NOT_ALLOWED = "operator_not_allowed"
 
 Result = tuple[int, dict[str, Any]]
 Check = Callable[[Result], None]
@@ -90,9 +89,10 @@ def passes_without_a_hold(result: Result) -> None:
     assert _holds(result) == []
 
 
-def unknown_without_the_permission(result: Result) -> None:
-    assert (result[0], result[1].get("status"), _rule(result)) == (3, "UNKNOWN", "UNKNOWN")
-    assert any(NOT_ALLOWED in why for why in _holds(result)), _holds(result)
+def passes_from_the_written_code(result: Result) -> None:
+    # The direct rule passes. The other rules need the compiler, so the result stays UNKNOWN.
+    assert (result[0], result[1].get("status"), _rule(result)) == (3, "UNKNOWN", "PASS")
+    assert _holds(result) == []
 
 
 def raises(check: Check, result: Result) -> None:
@@ -129,18 +129,18 @@ def test_mutation_2_a_violation_is_no_pass(release_core: Path, tmp_path: Path) -
 
 
 # 3. Property: without the permission a written violation is FAIL at its site. The clean tree below
-# is its mutation: no violation, so UNKNOWN.
+# is its mutation: no violation, so PASS.
 def test_without_the_permission_a_written_violation_fails_at_its_site(
     release_core: Path, tmp_path: Path
 ) -> None:
     fails_at_its_site(run(tmp_path, release_core, violation=True, allow=False))
 
 
-# 4. Property: without the permission a clean tree is UNKNOWN with its cause.
-def test_without_the_permission_the_rule_is_unknown_with_its_cause(
+# 4. Property: without the permission the direct rule passes a clean tree.
+def test_without_the_permission_a_clean_tree_passes_the_direct_rule(
     release_core: Path, tmp_path: Path
 ) -> None:
-    unknown_without_the_permission(run(tmp_path, release_core, violation=False, allow=False))
+    passes_from_the_written_code(run(tmp_path, release_core, violation=False, allow=False))
 
 
 # Mutation 4: the permission is given, so the cause is gone and the rule is decided.
@@ -148,7 +148,7 @@ def test_mutation_4_with_the_permission_the_rule_is_decided(
     release_core: Path, tmp_path: Path
 ) -> None:
     raises(
-        unknown_without_the_permission,
+        passes_from_the_written_code,
         run(tmp_path, release_core, violation=False, allow=True),
     )
 

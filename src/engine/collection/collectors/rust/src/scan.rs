@@ -8,29 +8,26 @@
 //! The scan does not know which names are crates. It records the first segment of each qualified
 //! path, and `resolve.rs` decides which of them name a crate.
 
+#[cfg(test)]
 use std::collections::BTreeSet;
 
 use proc_macro2::Span;
-use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
-use syn::{
-    Attribute, Expr, ExprLit, Item, ItemExternCrate, ItemMacro, ItemMod, ItemUse, Lit, Macro, Meta,
-};
+use syn::{Attribute, Expr, Item, ItemExternCrate, ItemMacro, ItemMod, ItemUse, Macro, Meta};
 
-use crate::attrs::model::KNOWN;
 use crate::attrs::{
     impl_item_attributes, item_attributes, path_literal, scoped_nodes, statement_attributes,
     trait_item_attributes, Scope,
 };
 use crate::definitions::Holder;
-use crate::net;
 pub(crate) use crate::site::Site;
-use crate::tokens::{attribute_chains, plain, read_value, LINTS, MESSAGE_KEYS};
-use attributes::{attribute_strings, concern, expansion, helper_strings};
+use crate::tokens::{chains, plain, LINTS};
+use attributes::concern;
 use define::{
     define_impl_item, define_item, define_trait_item, enter_impl, enter_trait, foreign_name,
 };
 use gates::{item_name, Gates};
+pub(crate) use macros::UNREAD_INCLUDE;
 use macros::{macro_call, macro_rules};
 use use_items::{bind, extern_crate, use_item};
 
@@ -38,37 +35,26 @@ use use_items::{bind, extern_crate, use_item};
 #[cfg(test)]
 pub(crate) fn scan(
     text: &str,
-    features: &BTreeSet<String>,
+    _features: &BTreeSet<String>,
     exclude_tests: bool,
 ) -> Result<Scan, String> {
-    scan_sources(text, features, Scope::new(exclude_tests, false, None))
+    scan_sources(text, Scope::new(exclude_tests, false, None))
 }
 
-pub(crate) fn scan_sources(
-    text: &str,
-    features: &BTreeSet<String>,
-    scope: Scope<'_>,
-) -> Result<Scan, String> {
+pub(crate) fn scan_sources(text: &str, scope: Scope<'_>) -> Result<Scan, String> {
     let file = parse(text)?;
     let mut visitor = Visitor {
         walker: Walker {
             lines: text.split('\n').collect(),
-            features,
             scope,
             inline: Vec::new(),
-            inline_starts: Vec::new(),
             absolute_use: false,
             public_use: false,
-            in_macro: None,
             block_ends: Vec::new(),
             holder: Holder::default(),
             gates: Gates::default(),
-            helpers: crate::attrs::model::Context::default(),
-            tools: !crate::attrs::kinds::no_tools(&file.attrs),
-            derives: Vec::new(),
             out: Scan {
                 tally: Tally::of(&file, scope),
-                plain: plain_places::read(&file),
                 ..Scan::default()
             },
         },
@@ -76,19 +62,11 @@ pub(crate) fn scan_sources(
     visitor.walker.out.test_only = scope.excludes_file(&file.attrs);
     visitor.walker.out.test_build = crate::attrs::test_build_only(&file.attrs);
     visitor.walker.out.gated_file = !gates::module_inert(&file.attrs, scope.code_index);
-    visitor.walker.out.calls = calls::read(&visitor.walker.lines, scope, &file);
+    visitor.walker.out.calls = calls::read(&visitor.walker.lines, scope, &file)?;
     let safety = path_safety::read(&file, scope);
     visitor.walker.out.generics = safety.generics;
-    visitor.walker.out.generic_paths = safety.generic_paths;
-    visitor.walker.out.conditional_use = safety.conditional_use;
-    visitor.walker.out.conditional_bindings = safety.conditional_bindings;
-    visitor.walker.out.conditional_globs = safety.conditional_globs;
     visitor.walker.out.restricted_bindings = safety.restricted_bindings;
-    visitor.walker.out.body_macros = safety.body_macros;
-    visitor.walker.out.module_macros = safety.module_macros;
-    visitor.walker.out.placed_macros = safety.placed_macros;
     visitor.visit_file(&file);
-    attributes::finish(&mut visitor.walker);
     Ok(visitor.walker.out)
 }
 
@@ -115,14 +93,12 @@ pub(crate) fn written_calls(
         lines,
         Scope::new(exclude_tests, code_index, None),
         &parse(text)?,
-    )
+    )?
     .sites)
 }
 
 #[path = "scan_path_safety.rs"]
 mod path_safety;
-#[path = "scan_plain.rs"]
-mod plain_places;
 
 /// The walk of a file: the state that the files below fill, and the visit of the syntax tree.
 struct Visitor<'a> {
@@ -136,7 +112,6 @@ impl Visitor<'_> {
 
     /// An attribute holds paths in its name, its tokens and its strings.
     pub(super) fn attribute(&mut self, attr: &Attribute) {
-        expansion(&mut self.walker, &attr.meta, 0);
         let path = attr.path();
         // The text of a doc comment is no code. A `doc` with an expression is read below.
         let text =
@@ -159,53 +134,33 @@ impl Visitor<'_> {
         }
         // A lint attribute holds lint names and a `reason` text, not paths of the file.
         let lint = LINTS.iter().any(|lint| path.is_ident(lint));
-        if let Meta::List(list) = &attr.meta {
-            net::walk(list.tokens.clone(), &mut self.walker.out.mentioned);
-        }
         if let (Meta::List(list), false) = (&attr.meta, lint) {
-            match attribute_chains(list.tokens.clone()) {
-                Some(found) => self.walker.refer_chains(found, &Via::Path),
+            match chains(list.tokens.clone(), true) {
+                Some(found) => self.walker.refer_written(found),
                 None => concern(
                     &mut self.walker,
                     "An attribute is nested too deep".to_owned(),
                     list.delimiter.span().join(),
                 ),
             }
-            let helper = !self.walker.helpers.candidates.is_empty()
-                && KNOWN
-                    .iter()
-                    .any(|k| k.helpers.iter().any(|name| path.is_ident(name)));
-            if helper {
-                helper_strings(&mut self.walker, attr, list);
-            } else {
-                attribute_strings(&mut self.walker, list, &Via::Path);
-            }
+            let span = list.delimiter.span().join();
+            attributes::attribute_strings(&mut self.walker, list.tokens.clone(), span);
         }
         if let (Meta::NameValue(pair), false) = (&attr.meta, lint) {
-            self.name_value(&names, &pair.value);
+            match (&pair.value, names.last()) {
+                (
+                    Expr::Lit(syn::ExprLit {
+                        lit: syn::Lit::Str(text),
+                        ..
+                    }),
+                    Some(key),
+                ) => {
+                    attributes::attribute_value(&mut self.walker, key, text);
+                }
+                (Expr::Lit(_), _) => {}
+                (value, _) => self.visit_expr(value),
+            }
         }
-    }
-
-    /// The value of `key = value`. A string is read as under any key of a list; another
-    /// expression (`doc = crate_a::readme!()`) is walked like code.
-    fn name_value(&mut self, key: &[String], value: &Expr) {
-        let Expr::Lit(ExprLit { lit, .. }) = value else {
-            self.visit_expr(value);
-            return;
-        };
-        let (Lit::Str(text), Some(name)) = (lit, key.last()) else {
-            return;
-        };
-        if MESSAGE_KEYS.contains(&name.as_str()) {
-            return;
-        }
-        net::note_string(&text.value(), &mut self.walker.out.mentioned);
-        let mut found = Vec::new();
-        if read_value(&text.value(), text.span(), &mut found).is_none() {
-            let reason = "A string in an attribute holds a path that the scan cannot read";
-            concern(&mut self.walker, reason.to_owned(), text.span());
-        }
-        self.walker.refer_chains(found, &Via::Path);
     }
 }
 
@@ -216,9 +171,7 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
         if self.excludes(item_attributes(item)) {
             // Keep only the files of `mod x;` below: the tree must claim them as test scope.
             let kept = std::mem::take(&mut self.walker.out);
-            let derives = self.walker.derives.len();
             visit::visit_item(self, item);
-            self.walker.derives.truncate(derives);
             let found = std::mem::replace(&mut self.walker.out, kept).children;
             let tests = found.into_iter().map(|child| Child {
                 test: true,
@@ -230,11 +183,6 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
         if let Some(name) = item_name(item) {
             bind(&mut self.walker, name);
         }
-        let tools = self.walker.tools;
-        self.walker.tools &= !crate::attrs::kinds::no_tools(item_attributes(item));
-        let context =
-            crate::attrs::model::Context::of(item, self.walker.blocks() > 0, self.walker.tools);
-        let helpers = std::mem::replace(&mut self.walker.helpers, context);
         define_item(&mut self.walker, item);
         let outer = match item {
             Item::Impl(item) if self.walker.blocks() == 0 => {
@@ -249,8 +197,6 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
             self.walker.gates.enter_item(item_attributes(item));
         }
         visit::visit_item(self, item);
-        self.walker.helpers = helpers;
-        self.walker.tools = tools;
         if let Some(holder) = outer {
             self.walker.gates.leave();
             self.walker.holder = holder;
@@ -305,12 +251,6 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
         visit::visit_path(self, path);
     }
 
-    // AD-614: a string of code is a value. Only a path-shaped one (`name::rest`) stays in the net;
-    // a bare word (`"core"`) names no crate.
-    fn visit_lit_str(&mut self, text: &'ast syn::LitStr) {
-        net::note_path_string(&text.value(), &mut self.walker.out.mentioned);
-    }
-
     fn visit_macro(&mut self, node: &'ast Macro) {
         macro_call(&mut self.walker, node);
         visit::visit_macro(self, node);
@@ -344,8 +284,6 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
     fn visit_visibility(&mut self, _: &'ast syn::Visibility) {}
 
     fn visit_item_use(&mut self, node: &'ast ItemUse) {
-        let span = node.use_token.span;
-        attributes::gate(&mut self.walker, &node.attrs, "use", span);
         for attr in &node.attrs {
             self.attribute(attr);
         }
@@ -356,14 +294,6 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
         let span = node.mod_token.span;
         attributes::gate(&mut self.walker, &node.attrs, "module", span);
         let name = plain(&node.ident);
-        let start = match &node.vis {
-            syn::Visibility::Inherited => span,
-            visible => visible.span(),
-        }
-        .start();
-        self.walker
-            .inline_starts
-            .push((to_i64(start.line), to_i64(start.column)));
         if node.content.is_none() {
             match path_literal(&node.attrs) {
                 Ok(path) => {
@@ -382,7 +312,6 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
                         test_build: crate::attrs::test_build_only(&node.attrs)
                             || self.walker.gates.test_build(),
                         gate_site: self.walker.site(span),
-                        starts: self.walker.inline_starts.clone(),
                         site,
                     });
                 }
@@ -391,7 +320,6 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
             for attr in &node.attrs {
                 self.attribute(attr);
             }
-            self.walker.inline_starts.pop();
             return;
         }
         for attr in &node.attrs {
@@ -402,10 +330,6 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
         self.walker
             .gates
             .enter_module(&node.attrs, self.walker.scope.code_index);
-        if self.walker.gates.gated() {
-            let inline = self.walker.inline.clone();
-            self.walker.out.conditional_inlines.insert(inline);
-        }
         if let Some((_, items)) = &node.content {
             for item in items {
                 self.visit_item(item);
@@ -413,7 +337,6 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
         }
         self.walker.gates.leave();
         self.walker.inline.pop();
-        self.walker.inline_starts.pop();
     }
 }
 
@@ -424,7 +347,7 @@ mod calls;
 #[path = "scan_state.rs"]
 mod state;
 use state::{to_i64, Walker};
-pub(crate) use state::{Child, Concern, MacroCall, MacroDef, Reference, Scan, Via};
+pub(crate) use state::{Child, MacroCall, Reference, Scan, Via};
 
 /// The read of an attribute: its path, its tokens, its strings and the value of `key = value`.
 #[path = "scan_attributes.rs"]

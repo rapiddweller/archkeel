@@ -14,7 +14,7 @@ use crate::identity::{stable_id, Part};
 use crate::ids::{EvidenceId, FactId, ModuleName};
 use crate::record::Record;
 use crate::sections::GapFact;
-use crate::type_reach::{FactsRefusal, RefusalCause};
+use crate::type_reach::FactsRefusal;
 use crate::vocab::{Area, EvidenceClass, ResolutionDimension};
 
 impl GapData {
@@ -92,7 +92,7 @@ impl Record<GapFact> {
     }
 
     /// A missing set of compiler facts. Only the typed cause, subject and site identify it.
-    pub fn compiler_facts_refusal(refusal: &FactsRefusal) -> Self {
+    pub fn compiler_facts_refusal(refusal: &FactsRefusal, modules: Vec<ModuleName>) -> Self {
         let cause = refusal.cause.as_str();
         let mut parts = vec![
             Part::Text("compiler_facts_refusal"),
@@ -102,11 +102,8 @@ impl Record<GapFact> {
         parts.extend(refusal.site.as_deref().map(Part::Text));
         let id = stable_id("UNKNOWN", &parts);
         let mut data = GapData::at(cause, "");
-        // A denied build leaves module code and edges unproven. The source scan
-        // measures file layout independently and reports its own gaps (AD-4406).
-        if refusal.cause == RefusalCause::OperatorNotAllowed {
-            data.effect = Some(GapEffect::EveryModule);
-        }
+        // The source scan reads the layout and the written imports without a compiler (AD-4107).
+        data.effect = Some(GapEffect::Symbols { modules });
         let gap = GapFact::CollectionGap(data);
         let title = format!(
             "The compiler type-reach facts are unavailable: {}. Each trait-impl, destructor and receiver gap stays (AD-1047).",

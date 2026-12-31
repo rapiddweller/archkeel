@@ -239,7 +239,7 @@
       "component": "native-eval",
       "rationale": "Eval owns verification, hygiene, premise decisions and rule evidence requirements. Core checks admission and passes authenticated WindowReviews.",
       "decided_by": "agent",
-      "through": ["verification.decide_run", "verification.evaluate_verification", "hygiene.contract_hygiene", "premises.decide_reach", "premises.static_serving", "metadata.rule_window_kinds", "metadata.reads_direct_module_imports", "run-output"],
+      "through": ["verification.decide_run", "verification.evaluate_verification", "hygiene.contract_hygiene", "premises.decide_reach", "premises.static_serving", "metadata.rule_window_kinds", "metadata.reads_direct_module_imports", "metadata.decides_from_written_imports", "run-output"],
       "uses": [
         {
           "type": "WindowReviews",

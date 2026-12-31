@@ -440,16 +440,19 @@ fn assert_derive_rules(found: &Value, status: &str, refused: bool, expanded: boo
     let rows = found["rules"].as_object().unwrap();
     assert_eq!(rows.len(), 5, "{found}");
 
+    // Without compiler facts the written code decides: a derive's expansion holds no rule (AD-4107).
     let rest = if refused { "UNKNOWN" } else { "PASS" };
-    for id in ["NO-CYCLES", "NO-HIDDEN"] {
-        assert_eq!(rows[id][1], status, "{found}");
-    }
-    for id in [
-        "ASSIGNED".to_owned(),
-        FixedRuntimeLoadRule::Standalone.id(),
-        FixedRuntimeLoadRule::Standalone.windows_id(),
+    let hidden = if refused { "PASS" } else { status };
+    let windows = FixedRuntimeLoadRule::Standalone.windows_id();
+    let runtime = FixedRuntimeLoadRule::Standalone.id();
+    for (id, expected) in [
+        ("NO-CYCLES", status),
+        ("NO-HIDDEN", hidden),
+        ("ASSIGNED", "PASS"),
+        (runtime.as_str(), "PASS"),
+        (windows.as_str(), rest),
     ] {
-        assert_eq!(rows[&id][1], rest, "{found}");
+        assert_eq!(rows[id][1], expected, "{id} {found}");
     }
     assert_eq!(text.contains("cargo_check_failed"), refused, "{found}");
     assert_eq!(found["status"], status, "{found}");

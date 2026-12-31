@@ -53,6 +53,10 @@ says what a PASS states. The forms below are outside that claim, so a rule can g
 | Python: a decorator or a later assignment replaces a function, or a stub declares another place | Pyrefly names the static declaration, not the function that runs. A target outside the project decides the call. | [AD-4522](architecture/decisions/ad-4522-hold-python-module-dependencies-for-open-call-names.md) |
 | Python: code replaces a member at run time, for example `Session.run = other`, `setattr(s, "run", other)`, `m[0] = other`, `m.update(...)` or `patch.object`, or it hands the object to unknown code | `complete_requires` checks the member of the class that Pyrefly names. A granted member stays PASS and a member without a grant stays FAIL. When the code replaces the class of an object (`local.__class__ = Session`, or `Local.__new__` returns a `Session`), the check still uses `Local`. A read of a member of `Session` without a grant then gives PASS. | [AD-4522](architecture/decisions/ad-4522-hold-python-module-dependencies-for-open-call-names.md) |
 | Rust: a value whose `Drop` runs in another module, for example `let _ = c::guard();` | A rule on the module with the `Drop` gives PASS. The source text has no call. | [#3063](https://github.com/rapiddweller/archkeel/issues/3063), [AD-4107](architecture/decisions/ad-4107-govern-structural-boundaries.md#amendment-what-a-pass-states) |
+| Rust: a call of an outside macro whose argument is only the name of a crate, for example `other::call!(base_crate)` | The scan reads no path, so a direct rule can give PASS. | Owner decision, 27 December 2026: no real place in 1,078 crates |
+| Rust: a library that code loads at run time, for example `dlopen(c"libx.so".as_ptr(), 1)` | The Rust collector reports no fixed runtime load, so `FIXED-RUNTIME-LOAD` gives PASS. | Owner decision, 27 December 2026 |
+| Rust: `unused_public` on an item that a macro call writes | The rule gives UNKNOWN, also for an unused item. The scan does not list the items that a macro call writes. | Test `test_each_public_item_is_stated_or_named_as_unread` |
+| Rust: a path in code with an unknown first name, for example `missing::f()`, without compiler facts | The path gives no gap, so a rule can give PASS. Code with such a name does not compile. A `use` with an unknown first name gives UNKNOWN. | Test `a_use_with_an_unknown_first_name_stays_open` |
 | Python: code writes a property to a class attribute later, for example `K.value = property(hook)`, and then reads `K().value` | The read runs `hook` without a written call. For a plain name and for some dunder names, for example `__doc__`, the collector reports no gap, so a rule can give PASS. Other dunder names, for example `__cause__`, give an open window. A loader that is written in `hook` gives a finding or an open window. | [#2094](https://github.com/rapiddweller/archkeel/issues/2094) |
 
 ## Supported projects on main
@@ -106,8 +110,8 @@ the last two were fixed after it and are checked on main at `157dc8851`:
 - A Rust path through a re-exported name of a module gives FAIL: `crate::c::other::b::g()` where
   `c` re-exports a module, the crate root, an alias of `extern crate self`, another crate of the
   workspace, or brings the name in by a glob (also `use base::*; hidden::g()`), and an `extern crate
-  base as other;` in a module, at the crate root, or through the extern prelude (#1711). A route that a
-  macro call writes, or one over the hop limit, gives UNKNOWN. The 22 compiling fixtures are in
+  base as other;` in a module, at the crate root, or through the extern prelude (#1711). A route over the hop limit gives UNKNOWN. A name that a macro gives leaves the
+  edge to the module that the path names. The 22 compiling fixtures are in
   `tests/test_collector_false_pass_rust_root_reexports.py` (AD-772, #1517).
 - A patch of a platform prototype (`Object.defineProperty(EventTarget.prototype, …)`, a prototype
   that is passed on, `ev.target.__proto__ = …`) gives UNKNOWN with a source-resolution gap
@@ -867,6 +871,8 @@ the same facts only for files under the limit.
 
 ## Rust profile
 
+A path written in a macro call counts as a use even if the macro does not evaluate it, as with `stringify!`.
+
 A registry or git dependency named like a crate of the workspace is a pair gap from the module of
 each reference to the module that the path reaches in that crate (AD-704): a redirect in or outside
 the repository (`$CARGO_HOME/config.toml`, the `CARGO_*` environment, `--config`, a patch) or a
@@ -881,16 +887,12 @@ definitions of each module (symbols, AD-351). Calls, types and constructs are un
 stay UNKNOWN and never PASS. The linked collector names the item of each import and its
 publication route, so the core decides `interface_boundary` and symbol selectors
 ([AD-604](architecture/decisions/ad-604-the-rust-collector-states-the-item-and-route-of-each-import.md)).
-A name that a `macro_rules!` call defines ends its route when the expansion writes no import at item
-level ([AD-608](architecture/decisions/ad-608-a-crate-root-is-the-one-public-path-of-each-name-it-publishes.md)).
-A glob into another component, a name that a macro may publish further (unless a hop of its route
-is public), a method call whose receiver the scan does not know and a procedural macro are not
-read: they hold the rule. A procedural macro that adds a `use` of a defined name can only give a
-FAIL where the truth is PASS. A run through the subprocess reply states no interface. A name that a
+The route of a name that no file declares, for example a name that a macro gives, is not complete
+([AD-608](architecture/decisions/ad-608-a-crate-root-is-the-one-public-path-of-each-name-it-publishes.md)).
+A glob into another component and a method call whose receiver the scan does not know hold the rules that read them. A run through the subprocess reply states no interface. A name that a
 file declares more than once and that may name a module, a glob that the scan cannot follow, a
-`use` path that starts with a name that a glob may bring in, a `super` above the crate root, two
-`macro_rules!` of one name and a path in a `macro_rules!` body that is relative to the place of the
-call are UNKNOWN, and so is a macro call that the scan cannot place (in the tokens of another macro, or by the path of a module). A `crate::` path in a macro body is an edge of each call (AD-349). Edition 2015 (or none named
+`use` path that starts with a name that a glob may bring in, and a `super` above the crate root
+are UNKNOWN. Edition 2015 (or none named
 in the manifest): a `use` path and a `::` path start at the crate root. A method of an `impl` block
 in another module than its type is an edge when a path names it (`impl crate::c::S { fn m() }` in
 `b` and `crate::c::S::m()` in `a`: `a -> b`), when the type is exact and the member and its block
@@ -918,76 +920,69 @@ in. A generic or `dyn` callee that runs an impl which its caller hands in gets n
 is the caller's, which reaches `b`. On `native/`, `NATIVE-NO-CORE-TO-RUST` and
 `NATIVE-NO-CORE-TO-TYPESCRIPT` are UNKNOWN for this reason, because `core` reaches both collectors
 through `collect`.
-A member that a `macro_rules!` impl adds outside the file of its type gives a pair gap (AD-656); only
-a type of the same arm, or an item of the module that every configuration has, anchors it (AD-662). A
-call of a macro whose expansion the scan does not read (a procedural macro, a `macro_rules!` of a
-crate outside the scan, a macro that an import binds) gives a gap of its module with an unseen
-target, and each module that may reach an impl in the module of the call gets a pair gap (AD-662).
-A `std` macro by its prelude name or a `std`, `core` or `alloc` path, and the registry macros
-`serde_json` 1.0.157 `json!` and `schemars` 1.2.3 `json_schema!` with a proved identity, are read
-through their tokens.
 With compiler facts, an operation or a path that a macro of another crate writes is a site of the outermost
 written call: `assert_eq!` compares and `write!` calls `write_fmt` (#3053). The resolved owner decides if it is
 a door, as in hand-written code. Formatting and `vec![x; n]` hand the value to `std`, and `std` runs the impl:
-they stay with the door of the type (AD-2260 rule 2). For each macro call the driver states what it found in the
-expansion: a site, code of the toolchain or of another outside crate, code of the same module, or only literals,
-local values and built-in operators. A call that a `cfg` removed is `not_built`. A call that needs this statement
-and has none, or that holds a node that the driver did not read, gives the gap of an unread macro.
-In a file that no configuration opened, no macro call has a statement. The `platform_coverage` row of its `mod`
-line, or of an ancestor `mod` line, then covers the call, as for hand-written code (AD-2406). Without such a
-row the call gives the same gap.
-The independent token inventory remains open (#1026); it must detect tokens that a macro reader loses.
-Attribute macros and unproved derives have named expansion gaps on every scanned syntax position.
-Each gap names the source module and leaves the target unseen. It blocks affected rules through
-the existing pair-gap scope proof. Inert built-ins and `cfg`/`cfg_attr` cannot be shadowed by a `use`.
-Prelude attribute macros, including `test`, `global_allocator` and `derive`, need a namespace proof.
-An explicit binding, an unproved glob or an enclosing `extern crate` withholds that proof.
-A shadowed `derive` proves neither its listed derives nor their helper registrations.
-Tool attributes need their tool prelude. Unknown attributes and unproved prelude macros keep a gap.
-Built-in derives need a macro-namespace proof. Block-local and enum-variant globs cannot shadow
-a module-level derive. Workspace-module globs need a closed export proof; unseen macro output
-and external globs keep the gap. The native workspace has no proc-macro crate.
-A glob that can reach macro output withholds built-in derive identity; use explicit imports.
-One typed table models `serde::Serialize`, `serde::Deserialize` (1.0.230), and
-`schemars::JsonSchema` (1.2.3). File use records must prove the identity without a glob or shadow.
-The library and its derive implementation need unique crates.io registry identities in `Cargo.lock`.
-Path/git sources, workspace members and stale locks withhold this proof. Renamed registry
-dependencies are followed through the manifest. AD-774 (#1518): each `.cargo/config.toml` and
-`.cargo/config` at any level of the repository (not below build output, `.git` or `node_modules`) is
-read. A replacement of the crates.io source or a `paths` override withholds the proof of every
-registry crate; a `[patch]` entry of a configuration or a manifest, and a `[replace]` entry of a
-manifest, withhold the crate that they name. A configuration that does not parse, a `.cargo` link,
-an unreadable directory, a directory link, and a walk beyond depth 128 or one million entries
-withhold every crate. A derive that loses its proof this way is UNKNOWN, and a gap names the file and
-line of the setting. A configuration without such a setting (`[build]`, `[alias]`) keeps the proof.
-Settings outside the repository (`$CARGO_HOME`, `CARGO_*` variables, `--config`) are not read, so a
-result does not depend on the machine. A Rust scan whose proof rests on a locked registry crate
-states the premise "the Rust code compiles (rustc accepts it); registry crates are built from the
-identity that Cargo.lock records; no outside source replacement" with its verdict; a build that breaks it is outside the PASS.
-`tests/test_collector_false_pass_rust_registry_replacement.py` holds the plants: the replacement in
-the repository gives UNKNOWN, the same replacement in `$CARGO_HOME` gives PASS under the premise.
-These derives generate impl code using their own crate, written types, and documented helper paths.
-Every helper path, type and bound is read as a path use of the item's module, including bare names.
-Unknown helper keys, unsupported conditional metadata, macro values and invalid syntax keep a gap.
-The model covers written dependencies, not trait dispatch (#1004). Other versions keep a gap.
-See [AD-424](architecture/decisions/ad-424-known-registry-derives-need-identity-and-helper-proofs.md),
-the [Serde container](https://serde.rs/container-attrs.html), [field](https://serde.rs/field-attrs.html)
-and [variant](https://serde.rs/variant-attrs.html) docs, and the
-[Schemars helper docs](https://graham.cool/schemars/deriving/attributes/).
-An unclassified attribute or helper has a gap. A file with invalid UTF-8 has a named read gap.
+they stay with the door of the type (AD-2260 rule 2).
+
+**Macros, derives and attributes** ([AD-4107](architecture/decisions/ad-4107-govern-structural-boundaries.md)).
+The collector reads the text of the source and expands nothing. Each path in the tokens of a macro call,
+in an attribute, in a derive list and in a string of an attribute (`#[serde(with = "crate::codec")]`) is an
+edge of the module that writes it. This includes an attribute in the tokens of a macro call.
+A string outside an attribute is text and no edge, as in `log!(kind = "crate::codec")`. Each path in the body of a `macro_rules!` is an edge of the module that
+defines the macro. A call of a workspace macro keeps its name. A `forbidden_dependency` rule on the module
+that declares the macro stays UNKNOWN there. The expansion of an external macro, attribute or derive holds no rule.
+
+Without compiler facts, joining path segments with `$($path)::+` leaves coverage open and gives UNKNOWN for the defining module.
+The caller that writes `bound!(crate::b::Other)` still gives FAIL for its forbidden use of `b`.
+See `tests/test_cli_native_rust_written_fail.py::test_repeated_path_keeps_the_macro_definition_open`
+and the syntax in serde 1.0.230 `src/core/ser/mod.rs:148`.
+
+A reference through an unread macro publication retains its written module edge.
+Without compiler facts, a missing binding in that module leaves the origin open.
+A directly declared function in the same scope does not inherit that gap.
+
+These forms are outside the claim, and a rule can give PASS:
+
+- A caller of a workspace macro whose body names the forbidden module. The edge starts at the module of the macro.
+  Example: `cli` calls `go!()`, and the body of `go` in `util` writes `crate::http::send()`. A rule that forbids
+  `util -> http` gives FAIL. A rule that forbids `cli -> http` can give PASS.
+- The code that an external macro, attribute or derive writes, or a procedural macro of the workspace.
+- A macro with a parameter in a path, called by another name: `use go as g; g!(http)`. The module of the call can give
+  PASS. No real place known.
+- The name of such a macro as an argument: `each!(go)`, and the body of `each` writes `$m!(http)`. The module of the
+  call can give PASS. No real place known.
+- A `#[cfg(windows)]` in the body of such a macro. With a build on Linux, the call counts as read, and the path under
+  the condition can give PASS. No real place known.
+- A path under a condition that the build does not meet, as `io::udp::flush()` under `#[cfg(not(unix))]`, where a `use`
+  under the same condition gives `io`. With a build on Linux or macOS the rule can give PASS. #3263 closes this form.
+- A rule on the local name of a renamed crate, as `jiff_02` for `jiff_02 = { package = "jiff" }`. A rule must name the
+  package `jiff`. The local name matches nothing and gives PASS.
+
+The scan cannot read a path with a parameter in the body of a workspace macro, as `crate::$name::f()` or `$name::Error`.
+The same applies to a group of imports in macro tokens, as `item!(use crate::{net as api};)`.
+The module of the macro and the module of each call are UNKNOWN. Real places: zip 9.10.1 `src/datetime.rs:154` and
+rkyv 0.8.18 `src/impls/ext/hashbrown.rs:447`. A call that the compiler expanded in the build is read, and rustc gives
+the path. A call that the build does not cover, as a call under `#[cfg(windows)]` in a Linux build, stays UNKNOWN.
+
+`stringify!(crate::b::f())` drops the path, but the edge stays, so a rule can give a wrong FAIL.
+
+**Conditions** (`cfg`). A `use` or a `mod` behind a `cfg` is an edge, as without it. Two imports of one
+name give two edges. A longer path through this name, as `io::tcp`, can name a module below each of them. Without a
+build it is no edge, and a rule on such a module is UNKNOWN. Two `mod` lines that give one module name two files keep a gap on both files.
+
+A file with invalid UTF-8 has a named read gap.
 Not seen, and the verdict can be PASS:
 a path into another crate that goes through a `pub use` of its root.
 See [`forbidden_dependency`](rules.md#ownership-and-dependency-decisions) for the re-export rule in all languages.
 Rust layer and cycle rules also see the adjacent edges of named and glob re-exports
 (AD-357, `tests/test_collector_false_pass_rust_impls.py`).
-A macro call with a path in its body, an exported `macro_rules!`, `include!`, a `cfg` that gates a `mod` or
-`use` (except `cfg(test)` and a declared feature), a `path` attribute that is not a literal, an
-unmodeled attribute macro on any item, brackets nested deeper than 256 and a module deeper than 64 levels
+An `include!`, a `path` attribute that is not a literal,
+brackets nested deeper than 256 and a module deeper than 64 levels
 make the scan UNKNOWN, and so does a path whose first segment is a crate name that the file also
-declares or imports (`::` makes it the crate). A reachable crate name that appears in a macro body, an attribute stream or a string, with no edge to that crate in the file, is UNKNOWN too. A local variable or a field with that name is not. A dependency that a Cargo.toml declares (normal, dev, build, also the underscore forms and
+declares or imports (`::` makes it the crate). A dependency that a Cargo.toml declares (normal, dev, build, also the underscore forms and
 `[target.*]`) is a crate edge even when no source uses it: a crate cannot use a crate that it does
-not declare. A dependency table that the reader does not know is UNKNOWN. A `macro_rules!` that
-stays in the crate is read as code of its file, and an exported one is UNKNOWN. A planned crate
+not declare. A dependency table that the reader does not know is UNKNOWN. A planned crate
 has no component in the native contract until it has code. Verification excludes dev-dependencies.
 A `cfg(test)` or `cfg(all(test, ..))` item, module,
 impl or trait member and `let` or macro statement, a `#[test]`, `#[x::test]` or `#[rstest]` function, and the `tests/`, `benches/` and `examples/` targets
@@ -1005,13 +1000,13 @@ destructor and receiver gap stays and the scan names the cause `type reach not a
 permission, the build of the scanned repository runs without a sandbox: allow it only for a repository that you trust
 (#1999).
 
-Without compiler facts, a written import can give FAIL and never PASS. An import that a macro, a re-export or
-a condition (`cfg`) can change gives no verdict. A `requires` entry for the target also leaves the decision open,
-and `interface_boundary` stays UNKNOWN
-([AD-3426](architecture/decisions/ad-3426-one-path-for-the-compiler-evidence-of-a-rust-scan.md)).
-A path that a file writes first in one of these places and later in plain code also gives no verdict.
-A path into another crate gives no verdict: only a path that starts with `crate`, `self` or `super` can give FAIL.
-A conditional crate attribute such as `#![cfg_attr(docsrs, feature(doc_cfg))]` removes the proof for its file.
+Without compiler facts, `external_dependency_scope`, `complete_external_scope` and a direct `forbidden_dependency`
+between modules decide from the written imports. The other rules can give FAIL, but not PASS. These are
+`complete_requires`, `interface_boundary`, `sibling_isolation`, `no_component_cycles`, `unused_public`, and a
+`forbidden_dependency` with `indirect` or `target_symbol`. A `requires` entry for the target also leaves the
+decision open ([AD-3426](architecture/decisions/ad-3426-one-path-for-the-compiler-evidence-of-a-rust-scan.md)).
+A call without a written path to its target, for example `client.send()`, holds a direct rule at UNKNOWN if the
+forbidden module declares that name.
 
 Explorer resolves direct calls between unconditional module functions in the
 same crate target, including proven relative module paths. It can also
@@ -1022,14 +1017,11 @@ inventory
 ([AD-1033](architecture/decisions/ad-1033-prove-relative-rust-paths-and-inherent-self-calls.md)).
 
 - **Definitions** ([AD-351](architecture/decisions/ad-351-the-rust-collector-reports-definitions-and-never-invents-one.md)).
-  A public module-level item that a module-level call of a `macro_rules!` of the workspace writes
-  is listed, from the transcriber or from the call tokens (AD-718); one whose name or visibility the
-  call gives through a metavariable is listed with its kind and place but an unread name, so
-  `unused_public` is UNKNOWN for it. The items of an `extern` block are listed. An item that syn
-  cannot parse is a gap. An item of a procedural or foreign macro keeps the AD-662 gap. A method of an
-  `impl` block is listed only when its type is a definition of the same module, so `impl Builder`
-  in another module than `Builder`, an `impl` of a foreign type and an `impl` of a type that a macro
-  generates give no method. A gap would make the whole scan incomplete, so the report says
+  A module-level call of a workspace macro that writes `pub` is one public item without a name, so
+  `unused_public` is UNKNOWN for that module (AD-718). The items of an `extern` block are listed. An item that syn
+  cannot parse is a gap. A method of an
+  `impl` block whose type has no definition in the same module keeps its written name, and its type stays
+  open. A gap would make the whole scan incomplete, so the report says
   `partial` for the symbols of each module and for the methods of each type. A field, an
   associated type and the visibility of a `mod` are not read. A definition under a `cfg` that the
   scan does not know is read (the union of the cases).
@@ -1043,16 +1035,11 @@ inventory
   alias in a function body is read in its own file only. A file that declares the name itself, or a
   glob that may bring it in, makes the path UNKNOWN. Not seen, and the verdict can be PASS: the
   alias through a `pub use` of the root (`pub use crate::name as other;`), the same class as any
-  other path through a re-export of the root. An alias that a macro generates is a macro
-  expansion gap. An alias item with a `cfg` or `cfg_attr` is a gap, also when the condition is
+  other path through a re-export of the root. An alias item with a `cfg` or `cfg_attr` is a gap, also when the condition is
   always true.
 - **A glob import.** A glob is read only when the resolver of `use` paths takes its whole path to
-  a module of the crate that has no module-level macro call, or to an external crate. Any other
+  a module of the crate, or to an external crate. Any other
   glob that may bring in the first name of a path makes that path UNKNOWN.
-- **An attribute name in a macro body** is read as a derive helper, not as a crate name
-  ([AD-335](architecture/decisions/ad-335-archkeel-checks-the-rust-of-native-with-its-own-contract.md),
-  amendment (b)). A crate that a macro reaches through such a name is seen only when the manifest
-  declares it.
 - **`macro_use` and `cfg(any(test, feature = ...))`** are read (amendment (c)). A `macro_use` on a
   module takes the macros of that module as code of the crate. A `cfg(any(...))` with only known
   conditions is read as active or inactive; a feature set that the manifest does not list is not

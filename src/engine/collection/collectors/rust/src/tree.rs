@@ -59,9 +59,6 @@ impl Module {
     }
 }
 
-/// The written `mod` lines that reach a file: the file of each line and `Child::starts`.
-pub(crate) type Declared = BTreeMap<String, Vec<(String, Vec<(i64, i64)>)>>;
-
 pub(crate) struct Walked {
     pub modules: Vec<Module>,
     /// Navigation must use the same bytes as the syntax scan.
@@ -69,7 +66,6 @@ pub(crate) struct Walked {
     pub problems: Vec<Problem>,
     /// Source positions of module load problems for matching compiler coverage.
     pub missing_modules: BTreeMap<usize, Site>,
-    pub declared: Declared,
     /// The files that no module tree reaches are those of `files` that are not here.
     pub claimed: BTreeSet<String>,
     /// Files read for `mod x;` declarations but excluded from the checked scope.
@@ -124,7 +120,6 @@ pub(crate) fn walk_sources(
         navigation_files: BTreeMap::new(),
         problems: Vec::new(),
         missing_modules: BTreeMap::new(),
-        declared: Declared::new(),
         claimed: BTreeSet::new(),
         tests: BTreeSet::new(),
         names: BTreeSet::new(),
@@ -204,8 +199,8 @@ impl Walked {
 
     /// A module id that no other file has. Rust refuses two modules of one name in one parent,
     /// unless `cfg` leaves one of them out: so a second file for the same id is a cfg alternative
-    /// and keeps its own file and edges under a suffixed id. The `cfg` on each alternative stays a
-    /// gap, so a rule about the module is UNKNOWN: a path to the id names only the first file.
+    /// and keeps its own file and edges under a suffixed id. The caller records a gap, because a
+    /// path to the id names only the first file.
     fn distinct(&mut self, module: String) -> String {
         let mut chosen = module.clone();
         let mut number = 2;
@@ -243,7 +238,7 @@ impl Walked {
             let Some(text) = self.read(source, &file) else {
                 continue;
             };
-            let scanned = self.scanned(&file, &text, krate, test_features);
+            let scanned = self.scanned(&file, &text, test_features);
             file.test |= scanned.test_only;
             file.gated |= scanned.gated_file;
             file.test_build |= scanned.test_build;
@@ -328,7 +323,6 @@ impl Walked {
         &mut self,
         file: &Pending,
         text: &str,
-        krate: &Crate,
         test_features: Option<&BTreeSet<String>>,
     ) -> Scan {
         let failure = if too_deep(text) {
@@ -340,7 +334,6 @@ impl Walked {
             let production = self.exclude_tests && !file.test;
             match crate::scan::scan_sources(
                 text,
-                &krate.manifest.features,
                 crate::attrs::Scope::new(production, self.code_index, test_features),
             ) {
                 Ok(scanned) => return scanned,
@@ -385,10 +378,6 @@ impl Walked {
             return;
         }
         let test = self.test_scope(parent, child, &rel);
-        if !test {
-            let line = (parent.rel.clone(), child.starts.clone());
-            self.declared.entry(rel.clone()).or_default().push(line);
-        }
         // A test declaration cannot reserve the file or module name of a production alternative.
         if test {
             if self.claimed.contains(&rel) || !self.tests.insert(rel.clone()) {
@@ -414,7 +403,16 @@ impl Walked {
         for part in child.inline.iter().map(String::as_str).chain([name]) {
             module = format!("{module}.{}", part.trim_start_matches("r#"));
         }
-        let module = if test { module } else { self.distinct(module) };
+        let module = if test {
+            module
+        } else {
+            let distinct = self.distinct(module.clone());
+            if distinct != module {
+                let reason = format!("Two mod declarations give the module name {module}: a path to it names one of them");
+                self.both(&reason, &rel, &parent.rel);
+            }
+            distinct
+        };
         // A file that a `path` attribute loads owns its directory, as a `mod.rs` does.
         let mod_rs = path_loaded || rel.ends_with("/mod.rs") || rel == "mod.rs";
         let stem = rel.rsplit('/').next().unwrap_or("").trim_end_matches(".rs");

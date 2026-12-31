@@ -133,7 +133,7 @@ pub use engineering::EngineeringObservation;
 pub use gap_effects::WindowKind;
 pub use hygiene::{contract_hygiene, HygieneRows, Owners};
 pub use limit_check::FileReading;
-pub use needed::reads_direct_module_imports;
+pub use needed::{decides_from_written_imports, reads_direct_module_imports};
 pub use premises::{decide_reach, static_serving, RulePremise, WindowDecision, WindowReviews};
 pub use requires_cause::RequiresCause;
 pub use run::{

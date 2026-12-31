@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""#3118: without compiler facts, a written import can show a violation and never gives a PASS."""
+"""Without compiler facts, a direct rule decides from the written code (#3118, AD-4107)."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 from corpus_support import commit_tree
 from rust_repository import component, repository, rule, statuses, validate
+from rustc_dev_support import needs_rustc_dev
 
 pytestmark = pytest.mark.skipif(shutil.which("cargo") is None, reason="the core reads Cargo")
 
@@ -32,24 +33,24 @@ RULES = (
         include_type_checking=True,
     ),
 )
-# (name, source of the module `a`, whether the written import of `b` is proven)
+# (name, source of the module `a`, whether it writes a path to `b`)
 PLANTS = [
     ("import", "use crate::b::make;\npub fn f() { make() }\n", True),
     ("path", "pub fn f() { crate::b::make() }\n", True),
     ("path through the parent", "pub fn f() { super::b::make() }\n", True),
     ("no use", "pub fn f() {}\n", False),
-    ("re-export", "pub use crate::b::make;\n", False),
-    ("conditional import", "#[cfg(windows)]\nuse crate::b::make;\n", False),
-    ("conditional file", "#![cfg(windows)]\nuse crate::b::make;\n", False),
-    ("macro body", "macro_rules! m { () => { crate::b::make() } }\npub fn f() { m!() }\n", False),
-    ("macro argument", "pub fn f() { stringify!(crate::b::make()); }\n", False),
+    ("re-export", "pub use crate::b::make;\n", True),
+    ("conditional import", "#[cfg(windows)]\nuse crate::b::make;\n", True),
+    ("conditional file", "#![cfg(windows)]\nuse crate::b::make;\n", True),
+    ("macro body", "macro_rules! m { () => { crate::b::make() } }\npub fn f() { m!() }\n", True),
+    ("macro argument", "pub fn f() { stringify!(crate::b::make()); }\n", True),
 ]
 
 
-@pytest.mark.parametrize(("source", "proven"), [p[1:] for p in PLANTS], ids=[p[0] for p in PLANTS])
+@pytest.mark.parametrize(("source", "written"), [p[1:] for p in PLANTS], ids=[p[0] for p in PLANTS])
 @pytest.mark.parametrize("granted", [False, True])
-def test_a_written_import_can_only_fail_without_compiler_facts(
-    tmp_path: Path, core_binary: Path, source: str, proven: bool, granted: bool
+def test_a_direct_rule_decides_from_written_code_without_compiler_facts(
+    tmp_path: Path, core_binary: Path, source: str, written: bool, granted: bool
 ) -> None:
     files = {
         "crates/app/src/lib.rs": "pub mod a;\npub mod b;\n",
@@ -61,52 +62,51 @@ def test_a_written_import_can_only_fail_without_compiler_facts(
         component("a", "app.a", ("b",) if granted else ()),
     )
     root = repository(tmp_path, core_binary, files, parts, RULES)
-    verdict = "FAIL" if proven else "UNKNOWN"
+    # Only a direct rule decides PASS from the written code. The other two need the compiler.
+    no_use, others = ("FAIL", "FAIL") if written else ("PASS", "UNKNOWN")
     # A grant names an operation, and only the compiler binds the used item: no verdict.
-    requires = "UNKNOWN" if granted else verdict
+    requires = "UNKNOWN" if granted else others
     found = statuses(validate(root, allow_build=False))
     assert [found[name] for name in ("NO-USE", "REQUIRES", "SIBLINGS")] == [
-        verdict,
+        no_use,
         requires,
-        verdict,
+        others,
     ]
 
 
 X = "pub mod x { pub fn make() {} pub mod y { pub fn make() {} } }\n"
 GATE = '#[cfg(feature = "x")]\n'
 USE = '#[cfg(not(feature = "x"))]\npub use crate::c::x;\n'
-# (name, source of the module `a`, source of the module `b`, the verdict of the ban of `b`)
+# (name, source of the module `a`, source of the module `b`)
 INLINE = [
-    ("plain", "pub fn f() { crate::b::x::make() }\n", X, "FAIL"),
-    ("plain nested", "pub fn f() { crate::b::x::y::make() }\n", X, "FAIL"),
-    ("cfg", "pub fn f() { crate::b::x::make() }\n", GATE + X + USE, "UNKNOWN"),
-    ("cfg, use of the module", "use crate::b::x;\n", GATE + X + USE, "UNKNOWN"),
-    ("cfg, use of the item", "use crate::b::x::make;\n", GATE + X + USE, "UNKNOWN"),
-    ("cfg, glob", "use crate::b::x::*;\n", GATE + X + USE, "UNKNOWN"),
-    ("cfg, super", "pub fn f() { super::b::x::make() }\n", GATE + X + USE, "UNKNOWN"),
-    ("cfg without another x", "pub fn f() { crate::b::x::make() }\n", GATE + X, "UNKNOWN"),
-    ("outer cfg", "pub fn f() { crate::b::x::y::make() }\n", GATE + X + USE, "UNKNOWN"),
+    ("plain", "pub fn f() { crate::b::x::make() }\n", X),
+    ("plain nested", "pub fn f() { crate::b::x::y::make() }\n", X),
+    ("cfg", "pub fn f() { crate::b::x::make() }\n", GATE + X + USE),
+    ("cfg, use of the module", "use crate::b::x;\n", GATE + X + USE),
+    ("cfg, use of the item", "use crate::b::x::make;\n", GATE + X + USE),
+    ("cfg, glob", "use crate::b::x::*;\n", GATE + X + USE),
+    ("cfg, super", "pub fn f() { super::b::x::make() }\n", GATE + X + USE),
+    ("cfg without another x", "pub fn f() { crate::b::x::make() }\n", GATE + X),
+    ("outer cfg", "pub fn f() { crate::b::x::y::make() }\n", GATE + X + USE),
     (
         "inner cfg",
         "pub fn f() { crate::b::x::y::make() }\n",
         X.replace("pub mod y", '#[cfg(feature = "x")] pub mod y'),
-        "UNKNOWN",
     ),
     (
         "cfg_attr",
         "pub fn f() { crate::b::x::make() }\n",
         '#[cfg_attr(windows, cfg(feature = "x"))]\n' + X,
-        "UNKNOWN",
     ),
-    ("source in cfg", GATE + "mod s { pub fn f() { crate::b::make() } }\n", X, "UNKNOWN"),
+    ("source in cfg", GATE + "mod s { pub fn f() { crate::b::make() } }\n", X),
 ]
 
 
-@pytest.mark.parametrize(("a", "b", "verdict"), [p[1:] for p in INLINE], ids=[p[0] for p in INLINE])
-def test_a_conditional_inline_module_proves_no_path(
-    tmp_path: Path, core_binary: Path, a: str, b: str, verdict: str
+@pytest.mark.parametrize(("a", "b"), [p[1:] for p in INLINE], ids=[p[0] for p in INLINE])
+def test_a_written_path_into_a_conditional_inline_module_fails(
+    tmp_path: Path, core_binary: Path, a: str, b: str
 ) -> None:
-    """In another build, a `use` can bind the name of the removed module (review of #3143)."""
+    """A `cfg` does not hide a written path: one build of the source has the use."""
     files = {
         "crates/app/Cargo.toml": '[package]\nname = "app"\nversion = "0.0.0"\nedition = "2021"\n'
         "[features]\nx = []\n",
@@ -117,7 +117,7 @@ def test_a_conditional_inline_module_proves_no_path(
     }
     parts = (component("b", "app.b"), component("a", "app.a"))
     root = repository(tmp_path, core_binary, files, parts, RULES)
-    assert statuses(validate(root, allow_build=False))["NO-USE"] == verdict
+    assert statuses(validate(root, allow_build=False))["NO-USE"] == "FAIL"
 
 
 # (name, the `mod` line in `lib.rs`, other files, the path in `a`)
@@ -144,10 +144,10 @@ NO_FRAME = [
 @pytest.mark.parametrize(
     ("line", "extra", "path"), [p[1:] for p in NO_FRAME], ids=[p[0] for p in NO_FRAME]
 )
-def test_a_module_that_the_scan_does_not_know_proves_no_path(
+def test_a_written_path_to_a_module_of_another_component_fails(
     tmp_path: Path, core_binary: Path, line: str, extra: dict[str, str], path: str
 ) -> None:
-    """The edge stops at the crate root, which the path does not name (review of #3143)."""
+    """`app` declares the module, and `a` has no right to `app`."""
     files = {
         "crates/shared.rs": "pub fn make() {}\n",
         "crates/app/src/lib.rs": "pub mod a;\npub mod b;\n" + line,
@@ -164,13 +164,11 @@ def test_a_module_that_the_scan_does_not_know_proves_no_path(
     if "NOT UTF-8" in extra.values():
         (root / "crates/app/src/d.rs").write_bytes(b"pub fn make() {} // \xff\n")
         commit_tree(root)
-    assert statuses(validate(root, allow_build=False))["REQUIRES"] == "UNKNOWN"
+    assert statuses(validate(root, allow_build=False))["REQUIRES"] == "FAIL"
 
 
-def test_a_written_import_from_another_crate_gives_no_verdict(
-    tmp_path: Path, core_binary: Path
-) -> None:
-    """The first name can mean another crate, for example through `[lib] name` (review of #3143)."""
+def test_a_written_import_from_another_crate_fails(tmp_path: Path, core_binary: Path) -> None:
+    """The first name is a dependency of Cargo.toml."""
     rules = (
         rule(
             "NO-USE",
@@ -186,7 +184,7 @@ def test_a_written_import_from_another_crate_gives_no_verdict(
     parts = (component("base", "base_crate"), component("app", "app"))
     root = repository(tmp_path, core_binary, components=parts, rules=rules)
     found = statuses(validate(root, allow_build=False))
-    assert (found["NO-USE"], found["REQUIRES"]) == ("UNKNOWN", "UNKNOWN")
+    assert (found["NO-USE"], found["REQUIRES"]) == ("FAIL", "FAIL")
 
 
 @pytest.mark.parametrize(("back", "verdict"), [("super::a::f()", "FAIL"), ("", "UNKNOWN")])
@@ -201,3 +199,264 @@ def test_written_imports_close_a_cycle_without_compiler_facts(
     cycles = (rule("CYCLES", "no_component_cycles", level="module"),)
     root = repository(tmp_path, core_binary, files, rules=cycles)
     assert statuses(validate(root, allow_build=False))["CYCLES"] == verdict
+
+
+def _direct_rules(tmp_path: Path, core: Path, files: dict[str, str], *pairs: str) -> dict[str, str]:
+    """Without and with a build, the verdict of `source > target` for each pair of modules."""
+    rules = [
+        rule(
+            f"NO-{number}",
+            "forbidden_dependency",
+            source=f"native.app.{pair.split('>')[0]}",
+            target=f"native.app.{pair.split('>')[1]}",
+            include_type_checking=True,
+        )
+        for number, pair in enumerate(pairs)
+    ]
+    sources = {f"crates/app/src/{name}.rs": text + "\n" for name, text in files.items()}
+    root = repository(tmp_path, core, sources, (component("app", "app"),), rules)
+    runs = [statuses(validate(root, allow_build=build)) for build in (False, True)]
+    return {
+        pair: " ".join(found[f"NO-{number}"] for found in runs) for number, pair in enumerate(pairs)
+    }
+
+
+NET = "impl crate::model::Port { pub fn connect() {} pub fn open<T>() {}"
+NET += " pub const MAX: u8 = 1; pub fn close(_: u8) {} }\n"
+NET += "impl crate::model::Plug for u8 { fn plug() {} fn close(_: u8) {} }"
+MODEL = "pub struct Port; pub type Socket = Port; pub trait Plug { fn plug(); fn close(_: u8); }"
+
+
+@needs_rustc_dev
+@pytest.mark.parametrize(
+    "call",
+    [
+        "crate::model::Port::connect()",
+        "crate::model::Port::open::<u16>()",
+        "<crate::model::Port>::connect()",
+        "crate::model::Socket::open::<u16>()",
+        "<u8 as crate::model::Plug>::plug()",
+        "vec![crate::model::Port::connect()]",
+        "[1].map(crate::model::Port::close)",
+        "[1].map(<u8 as crate::model::Plug>::close)",
+        "vec![crate::model::Port::close]",
+        "crate::model::Port::MAX",
+    ],
+)
+def test_an_associated_call_stays_open_for_a_module_that_declares_the_name(
+    tmp_path: Path, core_binary: Path, call: str
+) -> None:
+    files = {"lib": "pub mod cli; pub mod model; pub mod net; pub mod other;", "model": MODEL}
+    files |= {"net": NET, "other": "pub fn unused() {}"}
+    files["cli"] = f"pub fn run() {{ let _ = {call}; let _ = Vec::<u8>::new(); }}"
+    assert _direct_rules(tmp_path, core_binary, files, "cli>net", "cli>other") == {
+        "cli>net": "UNKNOWN FAIL",
+        "cli>other": "PASS PASS",
+    }
+
+
+@needs_rustc_dev
+def test_a_use_in_a_block_counts_only_in_this_block(tmp_path: Path, core_binary: Path) -> None:
+    files = {
+        "lib": "pub mod cli; pub mod left; pub mod right;",
+        "cli": "pub fn a() { use crate::left as io; io::tcp::send(); }\n"
+        "pub fn b() { use crate::right as io; io::udp::flush(); }",
+    }
+    for side in ("left", "right"):
+        files[side] = "pub mod tcp; pub mod udp;"
+        files[f"{side}/tcp"] = "pub fn send() {}"
+        files[f"{side}/udp"] = "pub fn flush() {}"
+    pairs = ("cli>left.tcp", "cli>right.udp", "cli>left.udp", "cli>right.tcp")
+    found = _direct_rules(tmp_path, core_binary, files, *pairs)
+    # The path `io::udp` is not in the block of `left`. Its call name keeps the rule open.
+    assert found == {
+        "cli>left.tcp": "FAIL FAIL",
+        "cli>right.udp": "FAIL FAIL",
+        "cli>left.udp": "UNKNOWN PASS",
+        "cli>right.tcp": "UNKNOWN PASS",
+    }
+
+
+@needs_rustc_dev
+def test_a_group_of_imports_in_macro_tokens_is_not_read(tmp_path: Path, core_binary: Path) -> None:
+    route = "macro_rules! route { ($n:ident) => {{ use crate::{$n as api}; api::send() }}; }"
+    item = "macro_rules! item { ($i:item) => { $i } }\nitem!(use crate::{net as api};);\n"
+    files = {
+        "lib": "#[macro_use] pub mod mac;\npub mod arg; pub mod cli; pub mod cold; pub mod net;",
+        "mac": route,
+        "arg": item + "pub fn f() { api::send(); }",
+        "cli": "pub fn f() { route!(net); }",
+        "cold": '#[cfg(target_os = "none")]\npub fn f() { route!(net); }',
+        "net": "pub fn send() {}",
+    }
+    assert _direct_rules(
+        tmp_path, core_binary, files, "arg>net", "cli>net", "cold>net", "mac>net"
+    ) == {
+        "arg>net": "UNKNOWN FAIL",
+        "cli>net": "UNKNOWN FAIL",
+        "cold>net": "UNKNOWN UNKNOWN",
+        "mac>net": "UNKNOWN UNKNOWN",
+    }
+
+
+@needs_rustc_dev
+@pytest.mark.parametrize(
+    ("body_a", "body_b"),
+    [
+        ("pub fn a() { io::tcp::send(); }", "pub fn b() { io::udp::flush(); }"),
+        ("pub fn a(_: io::tcp::In) {}", "pub fn b(_: io::udp::Out) {}"),
+    ],
+)
+def test_a_path_through_two_imports_of_one_name_is_not_clear(
+    tmp_path: Path, core_binary: Path, body_a: str, body_b: str
+) -> None:
+    files = {
+        "lib": "pub mod cli; pub mod left; pub mod right;",
+        "cli": "#[cfg(unix)] use crate::left as io;\n#[cfg(not(unix))] use crate::right as io;\n"
+        f"#[cfg(unix)] {body_a}\n#[cfg(not(unix))] {body_b}",
+    }
+    for side in ("left", "right"):
+        files[side] = "pub mod tcp; pub mod udp;"
+        files[f"{side}/tcp"] = "pub struct In; pub fn send() {}"
+        files[f"{side}/udp"] = "pub struct Out; pub fn flush() {}"
+    pairs = ("cli>left.tcp", "cli>right.udp", "cli>left.udp", "cli>right.tcp")
+    found = _direct_rules(tmp_path, core_binary, files, "cli>left", "cli>right", *pairs)
+    without = {pair: verdicts.split()[0] for pair, verdicts in found.items()}
+    assert without == {"cli>left": "FAIL", "cli>right": "FAIL"} | dict.fromkeys(pairs, "UNKNOWN")
+    # The build reads only the code of this platform (#3263).
+    assert [found[pair].split()[1] for pair in pairs] == ["FAIL", "PASS", "PASS", "PASS"]
+
+
+def test_two_imports_of_one_target_stay_one_edge(tmp_path: Path, core_binary: Path) -> None:
+    files = {
+        "lib": "pub mod cli; pub mod left; pub mod hub;",
+        "hub": "pub use crate::left;",
+        "left": "pub mod tcp;",
+        "left/tcp": "pub fn send() {}",
+        "cli": "#[cfg(unix)] use crate::left as io;\n"
+        "#[cfg(not(unix))] use crate::hub::left as io;\n"
+        "pub fn a() { io::tcp::send(); }",
+    }
+    found = _direct_rules(tmp_path, core_binary, files, "cli>left.tcp")
+    assert found["cli>left.tcp"].split()[0] == "FAIL"
+
+
+@pytest.mark.parametrize(
+    ("tokens", "expected"),
+    [
+        (
+            'pub struct A { #[serde(deserialize_with = "crate::http::present")] pub a: u8 }',
+            "FAIL",
+        ),
+        ('"crate::http::present"', "PASS"),
+        ('kind = "crate::http::present"', "PASS"),
+    ],
+    ids=["attribute", "argument", "named argument"],
+)
+def test_a_path_in_an_attribute_string_of_a_macro_call_is_an_edge(
+    tmp_path: Path, core_binary: Path, tokens: str, expected: str
+) -> None:
+    files = {
+        "lib": "#[macro_use] pub mod mac;\npub mod cli; pub mod http;",
+        "mac": "macro_rules! object { ($($token:tt)*) => {}; }",
+        "http": "pub fn present() {}",
+        "cli": f"object! {{ {tokens} }}",
+    }
+    found = _direct_rules(tmp_path, core_binary, files, "cli>http")
+    assert found["cli>http"].split()[0] == expected
+
+
+def test_a_static_of_a_module_that_a_macro_reexports_is_no_pass(
+    tmp_path: Path, core_binary: Path
+) -> None:
+    files = {
+        "lib": "#[macro_use] pub mod mac;\npub mod cli; pub mod http; pub mod y;",
+        "mac": "macro_rules! fill { ($name:ident) => { pub use crate::$name; }; }",
+        "y": "fill!(http);",
+        "http": "pub static COUNTER: u8 = 1;",
+        "cli": "pub fn f() -> u8 { crate::y::http::COUNTER }",
+    }
+    found = _direct_rules(tmp_path, core_binary, files, "cli>http")
+    assert found["cli>http"].split()[0] == "UNKNOWN"
+
+
+def test_an_unread_export_does_not_hide_a_declared_function(
+    tmp_path: Path, core_binary: Path
+) -> None:
+    files = {
+        "lib": "#[macro_use] pub mod mac;\npub mod cli; pub mod http; pub mod y;",
+        "mac": "macro_rules! fill { ($name:ident) => { pub use crate::$name; }; }",
+        "y": "fill!(http); pub fn concrete() {}",
+        "http": "pub static COUNTER: u8 = 1;",
+        "cli": "pub fn f() { crate::y::concrete() }",
+    }
+    found = _direct_rules(tmp_path, core_binary, files, "cli>http", "cli>y")
+    assert found["cli>http"].split()[0] == "PASS"
+    assert found["cli>y"].split()[0] == "FAIL"
+
+
+@pytest.mark.parametrize(
+    ("expression", "expected"),
+    [
+        ("Port::connect()", "UNKNOWN"),
+        ("Port::<u8>::connect()", "UNKNOWN"),
+        ("Port::<fn() -> u8>::connect()", "UNKNOWN"),
+        ("<Port<u8>>::connect()", "UNKNOWN"),
+        ("Port::<Vec<u8>>::connect()", "UNKNOWN"),
+        ("Port::<u8>::other()", "PASS"),
+        ("Vec::<u8>::new()", "PASS"),
+    ],
+)
+def test_macro_call_keeps_the_open_name_across_a_generic_holder(
+    tmp_path: Path, core_binary: Path, expression: str, expected: str
+) -> None:
+    # salsa 0.28.7, src/interned.rs:345. The impl lives outside the type's module.
+    result = "Vec<u8>" if expression == "Port::connect()" else "_"
+    files = {
+        "crates/app/src/lib.rs": "pub mod a; pub mod b; pub mod model;\n",
+        "crates/app/src/a.rs": (
+            f"use crate::model::Port;\npub fn run() {{ let _: {result} = vec![{expression}]; }}\n"
+        ),
+        "crates/app/src/model.rs": (
+            "pub struct Port<T = u8>(pub T);\nimpl<T> Port<T> { pub fn other() -> u8 { 0 } }\n"
+        ),
+        "crates/app/src/b.rs": (
+            "use crate::model::Port;\n"
+            "impl<T> Port<T> { pub fn connect() -> T { panic!() } }\n"
+            "pub fn new() {}\n"
+        ),
+    }
+    parts = tuple(component(name, f"app.{name}") for name in ("a", "b", "model"))
+    root = repository(tmp_path, core_binary, files, parts, RULES)
+    assert statuses(validate(root, allow_build=False))["NO-USE"] == expected
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("caller", "FAIL"),
+        ("a", "UNKNOWN"),
+    ],
+)
+def test_repeated_path_keeps_the_macro_definition_open(
+    tmp_path: Path, core_binary: Path, source: str, expected: str
+) -> None:
+    # serde 1.0.230 src/core/ser/mod.rs:148 uses this separator in a supertrait bound.
+    files = {
+        "crates/app/src/lib.rs": "#[macro_use] pub mod a; pub mod b; pub mod caller;\n",
+        "crates/app/src/a.rs": (
+            "macro_rules! bound { ($($path:ident)::+) => { pub trait Bound: $($path)::+ {} }; }\n"
+        ),
+        "crates/app/src/b.rs": "pub trait Other {}\n",
+        "crates/app/src/caller.rs": "bound!(crate::b::Other);\n",
+    }
+    direct = rule(
+        "NO-USE",
+        "forbidden_dependency",
+        source=f"native.app.{source}",
+        target="native.app.b",
+        include_type_checking=True,
+    )
+    root = repository(tmp_path, core_binary, files, (component("app", "app"),), [direct])
+    actual = statuses(validate(root, allow_build=False))["NO-USE"]
+    assert actual == expected

@@ -56,44 +56,29 @@ fn the_functions_and_statics_of_an_extern_block_are_items() {
 }
 
 #[test]
-fn a_macro_call_publishes_the_items_of_its_expansion() {
+fn a_macro_that_writes_pub_gives_one_record_without_a_name_for_each_call() {
     let literal = "macro_rules! mk {\n    () => {\n        pub fn made() {}\n        pub const C: u8 = 1;\n    };\n}\nmk!();\n";
-    assert_eq!(
-        public(literal),
-        ["constant C declared", "function made declared"]
-    );
-    // The call gives the name: the kind and the place are stated, the name is not read.
+    assert_eq!(public(literal), ["any $item macro_call"]);
     let named =
         "macro_rules! mk {\n    ($n:ident) => {\n        pub fn $n() {}\n    };\n}\nmk!(made);\n";
-    assert_eq!(public(named), ["function $n macro_call"]);
-    // An inline module of the expansion holds items that are not read; an exported macro is one.
+    assert_eq!(public(named), ["any $item macro_call"]);
     let module = "macro_rules! mk {\n    () => {\n        pub mod inner {\n            pub fn f() {}\n        }\n        #[macro_export]\n        macro_rules! made {\n            () => {};\n        }\n    };\n}\nmk!();\n";
-    assert_eq!(
-        public(module),
-        ["any inner macro_call", "macro made declared"]
-    );
+    assert_eq!(public(module), ["any $item macro_call"]);
     let private = "macro_rules! mk {\n    () => {\n        mod inner {\n            pub fn f() {}\n        }\n    };\n}\nmk!();\n";
-    assert_eq!(public(private), ["any inner macro_call"]);
+    assert_eq!(public(private), ["any $item macro_call"]);
 }
 
 #[test]
-fn a_visibility_that_the_call_gives_is_public_only_with_a_bare_pub() {
+fn a_visibility_that_the_call_gives_keeps_the_record() {
     let rules = "macro_rules! mk {\n    ($v:vis) => {\n        $v fn made() {}\n    };\n}\n";
-    assert_eq!(
-        public(&format!("{rules}mk!(pub(crate));\n")),
-        Vec::<String>::new()
-    );
-    assert_eq!(
-        public(&format!("{rules}mk!(pub);\n")),
-        ["function made macro_call"]
-    );
-}
-
-#[test]
-fn an_arm_that_the_call_cannot_match_publishes_nothing() {
-    // The accessor arm is reached only from inside an `impl` body: its `pub fn` is a member.
-    let source = "pub struct S;\nmacro_rules! mk {\n    (@accessor $f:ident) => {\n        pub fn $f(&self) {}\n    };\n    ($t:ident, $f:ident) => {\n        impl $t {\n            mk!(@accessor $f);\n        }\n    };\n}\nmk!(S, get);\n";
-    assert_eq!(public(source), ["class S declared"]);
+    // The scan does not match the arms: each `pub` in the call tokens keeps the record.
+    for call in ["mk!(pub(crate));", "mk!(pub);"] {
+        assert_eq!(
+            public(&format!("{rules}{call}\n")),
+            ["any $item macro_call"]
+        );
+    }
+    assert_eq!(public(&format!("{rules}mk!();\n")), Vec::<String>::new());
 }
 
 #[test]

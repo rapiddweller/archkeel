@@ -37,10 +37,14 @@ pub(crate) enum Access {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Owner {
     Module,
-    /// An inherent `impl`: the name of its type when it is one plain name. The type must be a
-    /// definition of the same module and scope, or the members are not read.
-    Impl(Option<String>),
+    Impl(ImplType),
     Trait(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ImplType {
+    pub(crate) local_name: Option<String>,
+    pub(crate) written: String,
 }
 
 /// A member of the attribute inventory of a struct or enum.
@@ -105,7 +109,7 @@ pub(crate) struct Annotation {
 pub(crate) enum Holder {
     #[default]
     Module,
-    Impl(Option<String>),
+    Impl(ImplType),
     Trait(String, Access),
     /// `impl Trait for T`: the trait declares the members, so the block defines nothing.
     TraitImpl,
@@ -139,10 +143,23 @@ pub(crate) struct Call {
     pub(crate) callee: Option<Site>,
     pub(crate) reason: Option<&'static str>,
     pub(crate) self_method: Option<SelfMethod>,
+    pub(crate) syntax: CallSyntax,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) enum CallSyntax {
+    /// The last name of a path with a holder.
+    Function(Option<String>),
+    /// The number of arguments when the receiver is `self`.
+    Method(Option<usize>),
+    /// The last name of the macro path.
+    Macro(Option<String>),
 }
 
 #[derive(Debug, Default)]
 pub(crate) struct Calls {
+    /// The paths of values and the calls in macro tokens. No call of them is sure.
+    pub(crate) loose: Vec<Call>,
     pub(crate) functions: BTreeSet<(Vec<String>, String)>,
     pub(crate) sites: Vec<Call>,
     pub(crate) closures: Vec<Closure>,
@@ -164,4 +181,5 @@ pub(crate) struct TraitBody {
     pub(crate) label: String,
     pub(crate) site: Site,
     pub(crate) is_async: bool,
+    pub(crate) receiver: bool,
 }
