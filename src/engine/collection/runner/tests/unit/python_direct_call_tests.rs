@@ -134,6 +134,28 @@ fn assert_saved_keeps_call(
         .contains(baseline));
 }
 
+fn find_read_option_site(clean: &archkeel_facts::envelope::Facts) -> String {
+    use archkeel_facts::{sections::Section, CallFact};
+    // Locate the written `read_option` call by its expression, target, and evidence rather than a
+    // pinned SITE hash, since #3299 keys SITE ids on (module.rel, span, title).
+    clean
+        .sections
+        .iter()
+        .find_map(|section| {
+            let Section::Calls(rows) = section else {
+                return None;
+            };
+            rows.iter().find_map(|row| {
+                matches!(row.payload(), CallFact::Calls(call)
+                    if call.expression == "read_option"
+                        && call.targets == ["shop.app.catalog.read_option"]
+                        && row.evidence_ids.iter().any(|id| id.as_str() == "EVD-72b6050eb4f2c075"))
+                .then(|| row.fact_id().as_str().to_owned())
+            })
+        })
+        .unwrap()
+}
+
 #[test]
 fn a_shop_direct_call_needs_its_binding_and_not_whole_scan_coverage() {
     use archkeel_facts::{envelope::CollectionState, CallFact, Section};
@@ -160,7 +182,7 @@ fn a_shop_direct_call_needs_its_binding_and_not_whole_scan_coverage() {
         clean.coverage.scope_states.unwrap().source_calls,
         CollectionState::Complete
     );
-    let site = "SITE-6c685729409452dc";
+    let site = find_read_option_site(clean);
     let baseline = clean
         .direct_calls
         .as_ref()
