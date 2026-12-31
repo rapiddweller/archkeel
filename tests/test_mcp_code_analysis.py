@@ -417,7 +417,8 @@ def test_hook():
             result = (await client.call_tool("call_paths", query)).structured_content
             tests = [row for row in result["items"] if row["symbol"]["is_test"]]
             # `Hook.__getattribute__` acts at run time only. The static link names `Base.run`.
-            assert [row["symbol"]["name"] for row in tests] == [
+            # `call_paths` yields rows in SITE-id SQL order without a specified name order (#3299).
+            assert sorted(row["symbol"]["name"] for row in tests) == [
                 "tests.test_logic.test_good",
                 "tests.test_logic.test_hook",
             ]

@@ -423,9 +423,13 @@ fn a_real_import_id_cannot_be_substituted_for_another_alias_of_the_same_class() 
     let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
     serde_json::to_writer(&mut encoder, &forged).unwrap();
     let archived = archkeel_admission::ingest_reply(&encoder.finish().unwrap(), 1 << 20).unwrap();
+    // `crate::run::check` reports the first invalid binding in SITE-id order; #3299 keys SITE ids
+    // on (module.rel, span, title), so line 5 (`Second`) now precedes line 4 (`First`).
     assert_eq!(
         crate::run::check(archived.facts()).err().as_deref(),
-        Some("invalid source navigation binding: src/app/client.py:4: `First` to `app.api.Output`")
+        Some(
+            "invalid source navigation binding: src/app/client.py:5: `Second` to `app.api.Output`"
+        )
     );
 }
 
