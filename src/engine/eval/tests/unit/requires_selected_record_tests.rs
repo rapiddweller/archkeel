@@ -429,3 +429,141 @@ fn selected_record_written_sites_deny_ungranted_and_nested_fields() {
         );
     }
 }
+
+#[test]
+fn selected_record_factory_only_grant_denies_fields_and_holds_missing_evidence() {
+    // Factory operation with omitted signature, no `uses`, and no `types`.
+    let factory_grant = json!([{
+        "component": "provider",
+        "rationale": "Call factory only.",
+        "through": ["factory"]
+    }]);
+    let factory_provider = |p: &mut Value| {
+        selected_provider(p, &[]);
+        p["provides"] = json!([{
+            "id": "factory",
+            "operations": [{"name": "make_order", "binding": "app.provider:make_order"}]
+        }]);
+    };
+
+    for (member, expected) in [("extra", "FAIL"), ("reference", "FAIL")] {
+        let out = evaluate_provider(
+            Profile::Python,
+            factory_grant.clone(),
+            false,
+            factory_provider,
+            |reply| {
+                push_python_order_fixture(
+                    reply,
+                    &[
+                        ("SYM-Order-reference", "reference"),
+                        ("SYM-Order-extra", "extra"),
+                    ],
+                    None,
+                );
+                push_ref_edge(
+                    reply,
+                    "REF-factory-field",
+                    Some(&format!("app.provider.Order.{member}")),
+                    Status::Resolved,
+                );
+            },
+        );
+        assert_eq!(verdict(&out, "REQ").0, expected, "symbol Order.{member}");
+    }
+
+    // Explicitly granting `reference` permits `reference` while still denying `extra`.
+    let explicit_ref = json!([{
+        "component": "provider",
+        "rationale": "Call factory and read reference.",
+        "through": ["factory"],
+        "uses": [{"type": "Order", "members": ["reference"]}]
+    }]);
+    for (member, expected) in [("reference", "PASS"), ("extra", "FAIL")] {
+        let out = evaluate_provider(
+            Profile::Python,
+            explicit_ref.clone(),
+            false,
+            factory_provider,
+            |reply| {
+                push_python_order_fixture(
+                    reply,
+                    &[
+                        ("SYM-Order-reference", "reference"),
+                        ("SYM-Order-extra", "extra"),
+                    ],
+                    None,
+                );
+                push_ref_edge(
+                    reply,
+                    "REF-factory-field",
+                    Some(&format!("app.provider.Order.{member}")),
+                    Status::Resolved,
+                );
+            },
+        );
+        let (status, reason) = verdict(&out, "REQ");
+        assert_eq!(status, expected, "explicit Order.{member}: {reason:?}");
+    }
+
+    // Missing decisive member evidence (Rust without written_sites) with factory-only grant stays UNKNOWN.
+    let missing_evidence = evaluate_with(
+        &Needs::from_reasons([Need::SignatureConformity]),
+        (Profile::Rust, Producer::Trusted, false),
+        factory_grant,
+        factory_provider,
+        |reply| reply.facts.written_sites = None,
+    );
+    assert_eq!(verdict(&missing_evidence, "REQ").0, "UNKNOWN");
+}
+
+#[test]
+fn selected_record_factory_only_written_sites_deny_fields() {
+    // Written-site control: factory-only grant denies Order.extra and Order.reference.
+    let mut provider = node("provider");
+    provider["types"] = json!([{
+        "kind": "record",
+        "name": "Order",
+        "binding": "native.provider:Order",
+        "open_fields": true,
+        "fields": [{"name": "reference", "type": "text"}]
+    }]);
+    provider["provides"] = json!([{
+        "id": "factory",
+        "operations": [{"name": "make_order", "binding": "native.provider:make_order"}]
+    }]);
+    for member_name in ["extra", "reference"] {
+        let mut root = node("sys");
+        root["contract_mode"] = json!("static_structure");
+        root["rules"] = json!([rule("REQ", "complete_requires", json!({}))]);
+        let mut consumer = node("consumer");
+        consumer["requires"] = json!([{
+            "component": "provider",
+            "rationale": "Call factory only.",
+            "through": ["factory"]
+        }]);
+        let mut reply = order_reply("EVD-entry", true);
+        let cfg = &mut reply.facts.written_sites.as_mut().unwrap().configurations[0];
+        cfg.sites.truncate(1);
+        cfg.bindings[0].name = "Order".to_owned();
+        if let Use::Operation {
+            name,
+            member,
+            field,
+            field_public,
+            ..
+        } = &mut cfg.sites[0].used
+        {
+            *name = "Order".to_owned();
+            *member = Some(member_name.to_owned());
+            *field = true;
+            *field_public = Some(true);
+        }
+        let out = evaluate_reply(root, provider.clone(), consumer, reply);
+        assert_eq!(
+            verdict(&out, "REQ").0,
+            "FAIL",
+            "written Order.{member_name}"
+        );
+    }
+}

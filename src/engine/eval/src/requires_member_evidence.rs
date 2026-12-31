@@ -154,7 +154,9 @@ fn restricts_own_member(model: &Model, graph: &Graph, owner: &Component) -> bool
                 && ty.binding.is_some()
                 && matches!(
                     ty.kind,
-                    DeclaredTypeKind::Opaque | DeclaredTypeKind::Projection
+                    DeclaredTypeKind::Opaque
+                        | DeclaredTypeKind::Projection
+                        | DeclaredTypeKind::SelectedRecord
                 )
         })
 }

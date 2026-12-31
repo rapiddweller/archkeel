@@ -8,6 +8,7 @@ use crate::requires::requires_aliases::ReexportAliases;
 use archkeel_contract::{Component, DeclaredTypeKind, EntityKind, MemberUse, VisibilityKind};
 use archkeel_model::{owner_of, Model, SymbolEntity, Symbols};
 
+/// True when `owner` is a projection or a selected-fields record of `target`.
 pub(super) fn owner(
     model: &Model,
     target: &Component,
@@ -18,7 +19,10 @@ pub(super) fn owner(
         .declared_types()
         .iter()
         .filter(|ty| {
-            ty.kind == DeclaredTypeKind::Projection && ty.component == target.label().as_text()
+            matches!(
+                ty.kind,
+                DeclaredTypeKind::Projection | DeclaredTypeKind::SelectedRecord
+            ) && ty.component == target.label().as_text()
         })
         .filter_map(|ty| ty.binding.as_ref().map(|b| b.replacen(':', ".", 1)));
     aliases.any_equivalent(projections, &owner.name)
