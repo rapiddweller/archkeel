@@ -837,3 +837,56 @@ fn a_call_that_pyrefly_skips_takes_the_name_of_its_plain_import() {
     ];
     assert_eq!(status(&files), open);
 }
+
+#[test]
+fn lambda_written_site_keeps_same_id_across_base_and_code() {
+    let text = "def run(): pass
+def outer():
+    return lambda: run()
+";
+    let base = collect(text, false);
+    let code = collect(text, true);
+    assert_eq!(base.calls.len(), 1);
+    assert_eq!(code.calls.len(), 1);
+    assert_eq!(base.calls[0].fact_id(), code.calls[0].fact_id());
+}
+
+#[test]
+fn nested_lambda_written_sites_keep_same_ids_across_base_and_code() {
+    let text = "def run(): pass
+def outer():
+    return lambda: (lambda: run())
+";
+    let base = collect(text, false);
+    let code = collect(text, true);
+    assert_eq!(base.calls.len(), 1);
+    assert_eq!(code.calls.len(), 1);
+    assert_eq!(base.calls[0].fact_id(), code.calls[0].fact_id());
+}
+
+#[test]
+fn same_line_calls_stay_distinct_and_match_across_base_and_code() {
+    let text = "def f(x=None): return f
+def outer(a, b):
+    f(a); f(b); f()()
+    return lambda: (f(a), f(b), f()())
+";
+    let base = collect(text, false);
+    let code = collect(text, true);
+    let sorted_ids = |found: &Survey| {
+        let mut ids: Vec<_> = found.calls.iter().map(|r| r.fact_id().clone()).collect();
+        ids.sort();
+        ids
+    };
+    let base_ids = sorted_ids(&base);
+    let code_ids = sorted_ids(&code);
+    // In `outer`, sites.rs records all 4 calls in both base and code.
+    // In the lambda, open_calls.rs skips outer `f()()` because `callee_range` is None.
+    assert_eq!(base_ids.len(), 7);
+    assert_eq!(code_ids.len(), 8);
+    let base_set: std::collections::HashSet<_> = base_ids.iter().collect();
+    let code_set: std::collections::HashSet<_> = code_ids.iter().collect();
+    assert_eq!(base_set.len(), 7);
+    assert_eq!(code_set.len(), 8);
+    assert!(base_set.is_subset(&code_set));
+}

@@ -67,17 +67,18 @@ pub(super) fn result_binding(
 
 pub(super) fn written_site<D>(
     reader: &mut Reader<'_, '_>,
-    (source_id, qualname): (&str, &str),
+    (_, qualname): (&str, &str),
     node: &impl Ranged,
     (title, data): (String, D),
 ) -> Site<D> {
     let module = reader.module;
+    // Key on the file and span, not source_id, so base and code agree on nested sites.
     // The span, not the start: `f()()` and `f()` start at the same place.
     let (start, end) = (node.start().to_usize(), node.end().to_usize());
     let id = stable_id(
         "SITE",
         &[
-            Part::Text(source_id),
+            Part::Text(&module.rel),
             Part::Number(i64::try_from(start).unwrap_or(i64::MAX)),
             Part::Number(i64::try_from(end).unwrap_or(i64::MAX)),
             Part::Text(&title),
