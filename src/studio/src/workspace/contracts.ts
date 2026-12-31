@@ -155,6 +155,9 @@ export interface Workspace {
   positions: CardPositions;
   /** The item to return to after a type definition opened, while that definition is selected. */
   back: StudioItem | null;
+  /** The Design interface view left when opening another component's diagram. */
+  interfaceOrigin: { owner: StudioItem; interfaceId: string | null } | null;
+  returnToInterface(): void;
   /** Why the last request to open an item failed, for the selected item. */
   revealError: string | null;
   /** Non-intrusive status message when a contract/source change reconciled or removed a prior selection. */

@@ -51,6 +51,11 @@ export function ScopeBar({
   const publishedChain = design && owner && tree ? tree.chain(owner.id) : [];
   const chain = publishedChain.length ? publishedChain : scope;
   const interfaceLabel = design && shownView === "interface" && owner;
+  const origin = design && shownView !== "interface" && shownView !== "system" ? workspace.interfaceOrigin : null;
+  const resolvedOrigin = origin
+    ? (origin.owner.id === tree?.root.id ? tree.root : tree?.items.get(origin.owner.id))
+    : undefined;
+  const interfaceReturn = resolvedOrigin?.public?.length ? resolvedOrigin : null;
 
   const verification = workspace.verificationSummary;
   const revShort = verification?.contractRevision?.replace(/^sha256:/, "").slice(0, 8) ?? null;
@@ -74,6 +79,10 @@ export function ScopeBar({
         })}
         {interfaceLabel ? <><span aria-hidden="true">/</span>
           <strong aria-current="page">{itemLabel(interfaceLabel)} interface</strong></> : null}
+        {interfaceReturn ? <button type="button" className="studio-crumb-return"
+          onClick={() => workspace.returnToInterface()}>
+          ← Back to {itemLabel(interfaceReturn)} interface
+        </button> : null}
       </nav>
       <h1 title={owner?.path ?? undefined}>{!design && owner?.kind === "module" && owner.path
         ? owner.path.split("/").at(-1) : owner ? itemLabel(owner) : "Architecture"}</h1>

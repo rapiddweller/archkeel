@@ -6,6 +6,9 @@ import { buildTree } from "../../src/studio/src/workspace/architecture-tree.js";
 import {
   collectDeclaredLayoutPositions, reconcileDesignState, reconcileExploreState,
 } from "../../src/studio/src/workspace/context-persistence.js";
+import { beginScope, choose, initialScope, readyScopeState, returnToInterfaceScope } from "../../src/studio/src/workspace/workspace-state.js";
+import { scopeFromPublished } from "../../src/studio/src/design-interface/design-scope.js";
+import { resolveSelection } from "../../src/studio/src/inspector/design/view-model.js";
 
 const comp = (id: string, parent = "system", extra: Partial<StudioItem> = {}): StudioItem => ({
   id: `component:${id}`, name: id, display_name: id, kind: "component", parent, ...extra,
@@ -190,4 +193,135 @@ test("typeKindExplanation provides plain-language descriptions for Opaque, Recor
   assert.ok(record && /fields/i.test(record.summary));
   assert.ok(enumeration && /variants/i.test(enumeration.summary));
   assert.equal(typeKindExplanation("unknown"), null);
+});
+
+test("reconcileDesignState keeps interface view when selecting nested or top-level consumers (#3232)", () => {
+  const authoring = comp("authoring", "system", { public: ["application.save"] });
+  const authoringChild = comp("authoring-sub", "component:authoring");
+  const interfaces = comp("interfaces", "system", { has_children: true });
+  const interfacesMcp = comp("interfaces-mcp", "component:interfaces");
+  const topConsumer = comp("cli", "system");
+  const otherProvider = comp("billing", "system", { public: ["billing.charge"] });
+  const tree = buildTree(
+    { id: "system", name: "System", kind: "system" },
+    [[authoring, interfaces, topConsumer, otherProvider], [authoringChild, interfacesMcp]],
+  );
+
+  // Nested consumer without `public` keeps provider interface view even when provider has children.
+  const nestedKeep = reconcileDesignState({
+    tree, target: authoring, scope: [tree.root, authoring], view: "interface",
+    selection: interfacesMcp, interfaceId: null, edge: null, designScope: null,
+  });
+  assert.equal(nestedKeep.target.id, authoring.id);
+  assert.equal(nestedKeep.view, "interface");
+  assert.equal(nestedKeep.selection?.id, interfacesMcp.id);
+  assert.equal(nestedKeep.notice, null);
+
+  // Nested consumer is published in interface scope.context and resolves as component (not missing).
+  const contracts = new Map([[authoring.id, { path: "authoring/.archkeel.json", node: { id: "authoring" } }]]);
+  const ifaceScope = scopeFromPublished("interface", authoring, [authoring], tree.items, [
+    edge("interfaces-mcp", "authoring"), edge("cli", "authoring"),
+  ], contracts).scope;
+  assert.equal(resolveSelection(ifaceScope, interfacesMcp.id, null, null).kind, "component");
+  assert.equal(resolveSelection(ifaceScope, topConsumer.id, null, null).kind, "component");
+
+  // Top-level consumer without `public` and consumer WITH `public` both keep provider interface view.
+  for (const picked of [topConsumer, otherProvider]) {
+    const res = reconcileDesignState({
+      tree, target: authoring, scope: [tree.root, authoring], view: "interface",
+      selection: picked, interfaceId: null, edge: null, designScope: null,
+    });
+    assert.equal(res.target.id, authoring.id);
+    assert.equal(res.view, "interface");
+    assert.equal(res.selection?.id, picked.id);
+    assert.equal(res.notice, null);
+  }
+
+  // Leaf provider also stays on interface view when a nested consumer is selected.
+  const leafProvider = comp("leaf-api", "system", { public: ["api.run"] });
+  const leafTree = buildTree(
+    { id: "system", name: "System", kind: "system" },
+    [[leafProvider, interfaces, topConsumer, otherProvider], [interfacesMcp]],
+  );
+  const leafKeep = reconcileDesignState({
+    tree: leafTree, target: leafProvider, scope: [leafTree.root, leafProvider], view: "interface",
+    selection: interfacesMcp, interfaceId: null, edge: null, designScope: null,
+  });
+  assert.equal(leafKeep.target.id, leafProvider.id);
+  assert.equal(leafKeep.view, "interface");
+  assert.equal(leafKeep.selection?.id, interfacesMcp.id);
+
+  // Negative: provider losing its last `public` exits interface even when selected consumer has `public`.
+  const noPublicLeaf = comp("leaf-api", "system");
+  const lostLeafTree = buildTree(
+    { id: "system", name: "System", kind: "system" },
+    [[noPublicLeaf, otherProvider]],
+  );
+  const exitedLeaf = reconcileDesignState({
+    tree: lostLeafTree, target: leafProvider, scope: [lostLeafTree.root, leafProvider], view: "interface",
+    selection: otherProvider, interfaceId: null, edge: null, designScope: null,
+  });
+  assert.equal(exitedLeaf.view, "system");
+  assert.equal(exitedLeaf.target.id, "system");
+
+  const noPublicParent = comp("authoring", "system");
+  const lostParentTree = buildTree(
+    { id: "system", name: "System", kind: "system" },
+    [[noPublicParent, otherProvider], [authoringChild]],
+  );
+  const exitedParent = reconcileDesignState({
+    tree: lostParentTree, target: authoring, scope: [lostParentTree.root, authoring], view: "interface",
+    selection: otherProvider, interfaceId: null, edge: null, designScope: null,
+  });
+  assert.equal(exitedParent.view, "components");
+  assert.equal(exitedParent.target.id, authoring.id);
+
+  // Negative: `internal` target losing its last child exits even when selection has children.
+  const emptyAuthoringTree = buildTree(
+    { id: "system", name: "System", kind: "system" },
+    [[noPublicParent, interfaces], [interfacesMcp]],
+  );
+  const exitedInternal = reconcileDesignState({
+    tree: emptyAuthoringTree, target: authoring, scope: [emptyAuthoringTree.root, authoring], view: "internal",
+    selection: interfaces, interfaceId: null, edge: null, designScope: null,
+  });
+  assert.equal(exitedInternal.view, "system");
+  assert.equal(exitedInternal.target.id, "system");
+
+  // Return link from a component diagram opened from an interface view (#3232).
+  const onInterface = {
+    ...readyScopeState(beginScope(initialScope("interface"), authoring, "interface"), 1, authoring, [tree.root, authoring]),
+    interfaceId: "component:authoring:application",
+  };
+  const selectedConsumer = choose(onInterface, interfaces);
+  assert.equal(selectedConsumer.selection?.id, interfaces.id);
+  assert.equal(selectedConsumer.interfaceId, null);
+  const openedContainer = beginScope(selectedConsumer, interfaces, "internal");
+  assert.deepEqual(openedContainer.interfaceOrigin, { owner: authoring, interfaceId: "component:authoring:application" });
+  // A second beginScope before the first finishes loading must not overwrite interfaceOrigin with the intermediate target.
+  const openedWhileLoading = beginScope(openedContainer, authoringChild, "internal");
+  assert.deepEqual(openedWhileLoading.interfaceOrigin, { owner: authoring, interfaceId: "component:authoring:application" });
+  const containerReady = readyScopeState(openedContainer, openedContainer.request, interfaces, [tree.root, interfaces]);
+  assert.deepEqual(containerReady.interfaceOrigin, { owner: authoring, interfaceId: "component:authoring:application" });
+  const returned = returnToInterfaceScope(containerReady, tree);
+  assert.equal(returned.target.id, authoring.id);
+  assert.equal(returned.requestedView, "interface");
+  assert.equal(returned.interfaceId, "component:authoring:application");
+  assert.equal(returned.preserveSelection, false);
+  assert.equal(returned.restoreInterfaceId, true);
+  assert.equal(returned.interfaceOrigin, null);
+  const cancelledReturn = beginScope(returned, interfaces, "components");
+  assert.equal(cancelledReturn.restoreInterfaceId, false);
+  const returnedReady = readyScopeState(returned, returned.request, authoring, [tree.root, authoring]);
+  assert.equal(returnedReady.view, "interface");
+  assert.equal(returnedReady.interfaceId, "component:authoring:application");
+  assert.equal(returnedReady.restoreInterfaceId, false);
+
+  // Navigating to system or another interface clears interfaceOrigin; lost `public` clears it safely.
+  assert.equal(beginScope(containerReady, tree.root, "system").interfaceOrigin, null);
+  assert.equal(beginScope(containerReady, otherProvider, "interface").interfaceOrigin, null);
+  assert.equal(beginScope(onInterface, authoring, "components").interfaceOrigin, null);
+  const clearedStale = returnToInterfaceScope(containerReady, lostParentTree);
+  assert.equal(clearedStale.interfaceOrigin, null);
+  assert.equal(clearedStale.target.id, interfaces.id);
 });

@@ -13,7 +13,7 @@ export { collectDeclaredLayoutPositions, loadPersistedContext, projectStorageKey
 export { loadTheme, saveTheme } from "./context-persistence.js";
 export { useExploreHistory } from "./map-scope.js";
 export { componentKeyOf } from "./relationship-context.js";
-import { modeFor, modeRefusal, viewOwner } from "./design-navigation.js";
+import { designOpenView, modeFor, modeRefusal, viewOwner } from "./design-navigation.js";
 import { useDesignData } from "./design-data.js";
 import { loadMapScope, useMapContents, useTestFilter, useNeighborFocus } from "./map-scope.js";
 import {
@@ -24,7 +24,7 @@ import { useReviewState } from "./review-state.js";
 import { useVerificationState } from "./verification-state.js";
 import {
   applyReveal, beginScope, canOpenScope, choose, facets, failReveal, failScope, finishLookup,
-  finishScope, initialScope, readyScopeState, startLookup, system, relationshipOptions,
+  finishScope, initialScope, readyScopeState, returnToInterfaceScope, startLookup, system, relationshipOptions,
 } from "./workspace-state.js";
 
 const definitionFailed = "Could not open the published type definition.";
@@ -68,7 +68,7 @@ export function useWorkspace({
   const refreshMapOnRescanRef = useRef(false);
   const {
     request, lookup, target, view, scope, status, error, selection, interfaceId, edge, bundle,
-    relationshipContext, entity, reveal, back, revealError,
+    relationshipContext, entity, reveal, back, interfaceOrigin, revealError,
   } = state;
   const [hideTests, setHideTests] = useTestFilter(kind);
   const { contents, levels } = useMapContents(state.response, selection, kind, hideTests);
@@ -328,7 +328,7 @@ export function useWorkspace({
   return {
     artifact: kind, revision, verificationSummary, verification, mode, view, tree: activeTree, treeError, scope, response: mode === "explore" ? contents : response, status, error,
     selection, interfaceId, edge, bundle, relationshipContext, matchesBundle, neighborFocus, neighborAnchor, neighborRefusal, review, entity, design, positions,
-    back: back && selection?.id === back.to ? back.from : null,
+    back: back && selection?.id === back.to ? back.from : null, interfaceOrigin,
     revealError: revealError && revealError.item === selection?.id ? revealError.text : null,
     reconciliationNotice,
     dismissReconciliationNotice() { setReconciliationNotice(null); },
@@ -345,11 +345,8 @@ export function useWorkspace({
     },
     open(item) {
       if (mode === "design" && activeTree) {
-        if (item.id === activeTree.root.id) setState(state => beginScope(state, item, "system"));
-        else if (activeTree.children.get(item.id)?.length) {
-          setState(state => beginScope(state, item, view === "system" ? "components" : "internal"));
-        } else if (item.public?.length) setState(state => beginScope(state, item, "interface"));
-        else setState(state => choose(state, item));
+        const nextView = designOpenView(activeTree, view, item);
+        setState(state => nextView ? beginScope(state, item, nextView) : choose(state, item));
         return;
       }
       const target = designTree && item.id === designTree.root.id && tree?.items.has(item.id) === false ? system : item;
@@ -468,8 +465,11 @@ export function useWorkspace({
     goBack() {
       if (back) setState(state => choose(state, back.from));
     },
+    returnToInterface() {
+      if (mode === "design" && activeTree) setState(state => returnToInterfaceScope(state, activeTree));
+    },
     selectInterface(id) {
-      setState(state => ({ ...state, interfaceId: id, edge: null, bundle: null, relationshipContext: null }));
+      setState(state => ({ ...state, interfaceId: id, lastInterfaceId: id ?? state.lastInterfaceId, edge: null, bundle: null, relationshipContext: null }));
     },
     selectEdge(edge) {
       setState(state => {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildTree, contractsFromSnapshot, treeFromContract } from "../../src/studio/src/workspace/architecture-tree.js";
-import { modeFor, modeRefusal, viewOwner } from "../../src/studio/src/workspace/design-navigation.js";
+import { designOpenView, modeFor, modeRefusal, viewOwner } from "../../src/studio/src/workspace/design-navigation.js";
 import { contractExport, projectSystemContainerDependencies, relationsFromContracts, scopeFromPublished } from "../../src/studio/src/design-interface/design-scope.js";
 
 // The design shell uses only the published records. This ran as an inline probe on the unbundled generated
@@ -34,6 +34,16 @@ test("the design shell uses only published records", () => {
   assert.equal(viewOwner("internal", tree, root, model), model);
   assert.equal(viewOwner("interface", tree, root, leaf), null);
   assert.equal(viewOwner("interface", tree, root, model), model);
+  assert.equal(viewOwner("interface", tree, model, leaf), model);
+  assert.equal(viewOwner("interface", tree, model, null), model);
+  assert.equal(designOpenView(tree, "system", root), "system");
+  assert.equal(designOpenView(tree, "system", core), "components");
+  assert.equal(designOpenView(tree, "interface", core), "internal");
+  assert.equal(designOpenView(tree, "components", model), "internal");
+  assert.equal(designOpenView(tree, "system", leaf), null);
+  const soloProvider = item("component:solo", root.id, { public: ["serve"] });
+  const soloTree = buildTree(system, [[root, core, soloProvider], [model, leaf, other]]);
+  assert.equal(designOpenView(soloTree, "system", soloProvider), "interface");
 
   const requires = (id, source, target, extra = {}) => ({
     id, source, target, kind: "requires", resolution: "declared", ...extra,
