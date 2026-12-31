@@ -251,6 +251,75 @@ def test_shared_paginator_keeps_rule_and_gap_shapes(native_schema: str) -> None:
     assert "finding_row" not in gap
 
 
+def test_read_unknowns_reports_native_gaps_count_separately(native_schema: str) -> None:
+    db = sqlite3.connect(":memory:")
+    _new_studio_store(db, native_schema, Path("."), verified=True)
+    rows = VerdictRows(
+        "UNKNOWN",
+        1,
+        0,
+        1,
+        None,
+        {},
+        (),
+        (
+            Unknown("source_resolution_gap", "a.py", "unresolved import", None),
+            Unknown("rule_unknown", "R", "undecided rule", "R"),
+        ),
+        {},
+        rules=({"rule": "R", "status": "UNKNOWN"},),
+    )
+    _seed_verdict(db, rows)
+    db.execute("UPDATE verification_summary SET gaps_count = 1")
+    combined = read_unknowns(db, Path("."), {}, "snap", None)
+    assert combined["total"] == 2
+    assert combined["gaps_count"] == 1
+    filtered = read_unknowns(db, Path("."), {"kind": "rule_unknown"}, "snap", None)
+    assert filtered["total"] == 1
+    assert filtered["gaps_count"] == 1
+
+
+def test_read_unknowns_preserves_null_gaps_count() -> None:
+    """Keep null native gaps_count as None without inventing 0 or copying total."""
+    db = sqlite3.connect(":memory:")
+    db.executescript(
+        "CREATE TABLE snapshot_meta(complete INTEGER, artifact_kind TEXT, "
+        "contract_revision TEXT, contract_digest TEXT, built_at_head TEXT, "
+        "decision_key TEXT, evidence_key TEXT);"
+        "INSERT INTO snapshot_meta VALUES (1, 'verification', 'rev', 'dig', 'h', 'd', 'e');"
+        "CREATE TABLE verification_summary(status TEXT, exit_code INTEGER, "
+        "rules_violated INTEGER, unknown_rules INTEGER, contract_digest TEXT, "
+        "gaps_count INTEGER, premise TEXT);"
+        "INSERT INTO verification_summary VALUES ('UNKNOWN', 3, 0, 1, 'dig', NULL, 'p');"
+        "CREATE TABLE gap(id TEXT PRIMARY KEY, kind TEXT, rule TEXT, subject TEXT, "
+        "reason TEXT, at TEXT, part TEXT, body_json TEXT);"
+    )
+    db.executemany(
+        "INSERT INTO gap VALUES (?, ?, ?, ?, ?, NULL, NULL, ?)",
+        [
+            (
+                "0",
+                "source_resolution_gap",
+                None,
+                "a.py",
+                "unresolved import",
+                json.dumps({"kind": "source_resolution_gap", "reason": "unresolved import"}),
+            ),
+            (
+                "1",
+                "rule_unknown",
+                "R",
+                "R",
+                "undecided rule",
+                json.dumps({"kind": "rule_unknown", "rule": "R", "reason": "undecided rule"}),
+            ),
+        ],
+    )
+    missing = read_unknowns(db, Path("."), {}, "snap", None)
+    assert missing["total"] == 2
+    assert missing["gaps_count"] is None
+
+
 def test_http_and_mcp_share_finding_detail(tmp_path: Path, native_schema: str) -> None:
     entry = {
         "id": "VIO-1",
