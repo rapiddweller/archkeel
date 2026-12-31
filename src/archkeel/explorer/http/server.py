@@ -451,9 +451,21 @@ def query_response(
     if operation == "callers":
         return callers_response(state.callers, state.confirm, state.snapshot, arguments)
     if operation == _COMPARISON:
-        if arguments:
-            raise ValueError("comparison takes no arguments")
-        return state.comparison()
+        allowed = {"group", "cursor", "limit"}
+        if extra := set(arguments) - allowed:
+            raise ValueError(f"unsupported comparison arguments: {', '.join(sorted(extra))}")
+        group = arguments.get("group")
+        cursor = arguments.get("cursor", "")
+        limit = arguments.get("limit")
+        if group is not None and not isinstance(group, str):
+            raise ValueError("group must be a string")
+        if not isinstance(cursor, str):
+            raise ValueError("cursor must be a string")
+        if isinstance(limit, str) and limit.isascii() and limit.isdecimal() and len(limit) <= 10:
+            limit = int(limit)
+        if limit is not None and type(limit) is not int:
+            raise ValueError("limit must be an integer")
+        return state.comparison(group=group, cursor=cursor, limit=limit)
     if operation != "verification":
         generation = state.current()
         answer = query(

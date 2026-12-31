@@ -23,7 +23,7 @@ from self_check_gate import EXIT_OF, one
 
 from archkeel.delivery.words import plain
 from archkeel.exchange.core_frame import Status
-from archkeel.explorer.query.comparison import compare_selection_sizes
+from archkeel.explorer.query.selection_comparison import compare_selection_sizes
 
 MAX_LINES = 40
 LISTED = 5

@@ -5,6 +5,7 @@ import type {
 } from "../model/studio-model.js";
 import type { CanonicalFindingsPage, GroupedFindingsPage, ReviewFinding } from "../model/review-model.js";
 import type { CheckedStory, StorySummary } from "../model/story-model.js";
+import { decodeComparison, type ComparisonResult } from "./studio-api-comparison.js";
 import { decodeLimitations } from "./studio-api-limitations.js";
 export type { Limitation, LimitationPage } from "./studio-api-limitations.js";
 import { decodeSource } from "./studio-api-source.js";
@@ -18,7 +19,7 @@ import { isLaterVerificationPage, isVerificationPage, joinRowParts } from "./stu
 export { fetchCallers, type CallerList, type CallerSite } from "./studio-api-callers.js";
 export { draftContract, EditRejected, isEditAnswer, readContract, readContractRevision, rescanViews, sendEdit, type DraftPlan } from "./studio-api-contract.js";
 export { fetchReview, type ReviewQueryArgs } from "./studio-api-review.js";
-import type { Located, VerificationFinding, VerificationPage } from "../model/verification-model.js";
+import type { VerificationPage } from "../model/verification-model.js";
 
 export interface Page<T> {
   items: T[];
@@ -286,40 +287,9 @@ export async function fetchVerification(cursor?: string, previous = false, snaps
   return value;
 }
 
-type ComparisonExample = Pick<VerificationFinding, "rule" | "source" | "target"> & {
-  id: string;
-  location: Pick<Located, "path" | "line"> | null;
-};
-
-type ComparisonGroup = { count: number; examples: readonly ComparisonExample[]; truncated: boolean };
-
-function isComparisonGroup(group: unknown): group is ComparisonGroup {
-  return isRecord(group) && isCount(group.count) && Array.isArray(group.examples) &&
-    group.examples.length <= group.count && group.truncated === (group.examples.length < group.count) &&
-    group.examples.every((item: unknown) => isRecord(item) && typeof item.id === "string" && item.id &&
-      typeof item.rule === "string" && typeof item.source === "string" &&
-      (item.target === null || typeof item.target === "string") &&
-      (item.location === null || (isRecord(item.location) && typeof item.location.path === "string" &&
-        isCount(item.location.line))));
-}
-
 // A rescan can move either end of the pair while the drawer is open.
-export async function fetchComparison(snapshot: string, previous: string) {
-  const value = await request("comparison");
-  if (!isRecord(value) || value.snapshot !== snapshot || value.previous_snapshot !== previous) {
-    throw new Error("The run pair changed. Reload the verification results.");
-  }
-  if (value.status === "not_available" && typeof value.reason === "string") {
-    return { status: value.status, reason: value.reason } as const;
-  }
-  if (value.status !== "available" || typeof value.caution !== "string" ||
-      !(value.coverage_changed === null || typeof value.coverage_changed === "boolean") ||
-      !isComparisonGroup(value.newly_reported) || !isComparisonGroup(value.no_longer_reported) ||
-      !isComparisonGroup(value.persisting)) throw new Error("Invalid comparison reply.");
-  return {
-    status: value.status, caution: value.caution, coverage_changed: value.coverage_changed,
-    newly_reported: value.newly_reported, no_longer_reported: value.no_longer_reported, persisting: value.persisting,
-  } as const;
+export async function fetchComparison(snapshot: string, previous: string): Promise<ComparisonResult> {
+  return decodeComparison(await request("comparison"), snapshot, previous);
 }
 
 // The run before the current one, kept by the server: null when there is none.

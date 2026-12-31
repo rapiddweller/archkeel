@@ -114,7 +114,9 @@ class SnapshotSession:
             answer["previous_snapshot"] = runs[-2].path.stem
         return answer
 
-    def comparison(self) -> Row:
+    def comparison(
+        self, group: str | None = None, cursor: str = "", limit: int | None = None
+    ) -> Row:
         """Compare findings and coverage before and after a rescan of this session.
 
         A missing finding does not prove a fix. Inspect both stored revisions and coverage.
@@ -123,7 +125,14 @@ class SnapshotSession:
             generation = self.current()
             runs = generation.runs
             previous = runs[-2].path if len(runs) >= 2 else None
-            return compare_verification(generation.path, previous, cache=generation.cache)
+            return compare_verification(
+                generation.path,
+                previous,
+                cache=generation.cache,
+                group=group,
+                cursor=cursor,
+                limit=limit,
+            )
 
     def set_rescan(
         self,

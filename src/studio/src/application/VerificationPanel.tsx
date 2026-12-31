@@ -1,13 +1,14 @@
 import { useRulePages } from "./studio-hooks.js";
 import { FindingPath } from "./DependencyMatrix.js";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { fetchComparison, fetchItem } from "../api/studio-api.js";
+import { fetchItem } from "../api/studio-api.js";
 import type { StudioItem } from "../model/studio-model.js";
-import { fileLimitLabel, selectFindings, shownStatus, type Verification, type VerificationFinding, type VerdictWord } from "../model/verification-model.js";
+import { fileLimitLabel, selectFindings, shownStatus, type VerificationFinding, type VerdictWord } from "../model/verification-model.js";
 import type { VerificationState, VerificationSummary, Workspace } from "../workspace/contracts.js";
 import { canOpenScope } from "../workspace/workspace-state.js";
 import { Source } from "../inspector/index.js";
 import { GroupedFindings } from "./GroupedFindings.js";
+import { VerificationComparison } from "./VerificationComparison.js";
 
 const WORDS: readonly VerdictWord[] = ["PASS", "CONDITIONAL_PASS", "UNKNOWN", "FAIL"];
 const label = (word: VerdictWord) => word.replace("_", " ");
@@ -25,50 +26,6 @@ function Target({ name, element, onGo }: { name: string; element: string | null;
 const SECTIONS = {
   findings: ["FAIL"], unknown: ["UNKNOWN"], gaps: ["UNKNOWN"], premises: ["PASS", "CONDITIONAL_PASS"],
 } as const;
-
-const CHANGES = [
-  ["newly_reported", "Newly reported"],
-  ["persisting", "Still reported"],
-  ["no_longer_reported", "No longer reported"],
-] as const;
-
-function Comparison({ snapshot, previous, before, after }: {
-  snapshot: string; previous: string; before: Verification; after: Verification;
-}) {
-  const [result, setResult] = useState<Awaited<ReturnType<typeof fetchComparison>> | null>(null);
-  useEffect(() => {
-    let active = true;
-    void fetchComparison(snapshot, previous).then(
-      value => { if (active) setResult(value); },
-      (error: unknown) => {
-        if (active) setResult({ status: "not_available", reason: error instanceof Error ? error.message : "Request failed." });
-      },
-    );
-    return () => { active = false; };
-  }, [snapshot, previous]);
-
-  if (!result) return <p role="status">Comparing saved runs…</p>;
-  if (result.status === "not_available") return <p role="status">Comparison unavailable. {result.reason}</p>;
-  return <section id="verification-comparison" aria-label="Changes since the previous run">
-    <div className="verification-comparison-groups">
-      {CHANGES.map(([key, name]) => {
-        const { count, examples, truncated } = result[key];
-        const title = <><strong>{count}</strong> {name}</>;
-        return examples.length ? <details data-change={key} key={key}>
-          <summary>{title}</summary>
-          {truncated && <p>Showing {examples.length} of {count} findings.</p>}
-          <ul>{examples.map(({ id, rule, source, target, location }) =>
-            <li key={id}><strong>{rule}</strong> · {source}{target && ` → ${target}`}
-              {location && <> · <code>{location.path}:{location.line}</code></>} · <code>{id}</code></li>)}</ul>
-        </details> : <span data-change={key} key={key}>{title}{truncated && " · examples omitted"}</span>;
-      })}
-    </div>
-    <p>{result.coverage_changed === null ? "Stream coverage unknown" :
-      result.coverage_changed ? "Scope or stream coverage changed" : "Same scope and stream states"}
-      {` · Gaps ${before.gaps_count} → ${after.gaps_count} · UNKNOWN rules ${before.counts.UNKNOWN} → ${after.counts.UNKNOWN}`}</p>
-    <p>{result.caution}</p>
-  </section>;
-}
 
 const MIN_DRAWER_HEIGHT = 96;
 const MAX_DRAWER_RATIO = 0.7;
@@ -239,7 +196,7 @@ export function VerificationPanel({
         {KIND_TEXT[shownKind]}{freshness !== "fresh" ? ` · ${freshness}` : ""}{freshnessNote ? ` · ${freshnessNote}` : ""}
       </p> : null}
       {open && !rescanning && head?.snapshot && verification && previous?.snapshot && previous.verification ?
-        <Comparison key={JSON.stringify([head.snapshot, previous.snapshot])} snapshot={head.snapshot}
+        <VerificationComparison key={JSON.stringify([head.snapshot, previous.snapshot])} snapshot={head.snapshot}
           previous={previous.snapshot} before={previous.verification} after={verification} /> : null}
       {changedInputs.length > 2 ? <details className="verification-changed">
         <summary>

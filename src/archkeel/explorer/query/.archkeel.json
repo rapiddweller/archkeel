@@ -82,6 +82,7 @@
         "selection.cursor_scope",
         "selection.hide_test_paths",
         "selection.number_arg",
+        "selection.parse_cursor",
         "selection.text_arg"
       ],
       "uses": [
