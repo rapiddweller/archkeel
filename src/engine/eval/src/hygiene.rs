@@ -77,6 +77,11 @@ fn unretired_capabilities(
     };
     let types = contract.declared_types();
     let constants = contract.declared_constants();
+    let active_type = |hold: &Hold| {
+        types
+            .iter()
+            .find(|t| t.component == hold.component && t.name == hold.item && t.lifecycle.is_none())
+    };
     let retired = |hold: &Hold| match hold.field {
         "Operation.signature" | "Operation.async" => {
             (sig_covered || measured) && hold.capability == SIGNATURE_CAPABILITY && signed(hold)
@@ -86,31 +91,22 @@ fn unretired_capabilities(
             crate::selection::static_structure(contract)
                 && measured
                 && req_covered
-                && types.iter().any(|t| {
-                    t.component == hold.component
-                        && t.name == hold.item
-                        && t.lifecycle.is_none()
-                        && t.kind == DeclaredTypeKind::Opaque
-                        && t.binding.is_some()
-                })
+                && active_type(hold)
+                    .is_some_and(|t| t.kind == DeclaredTypeKind::Opaque && t.binding.is_some())
         }
         "DataType.fields" => {
             (sig_covered || measured)
-                && types.iter().any(|t| {
-                    t.component == hold.component
-                        && t.name == hold.item
-                        && t.lifecycle.is_none()
-                        && t.kind == DeclaredTypeKind::Record
-                        && t.fields.iter().all(|f| !f.omittable)
+                && active_type(hold).is_some_and(|t| {
+                    matches!(
+                        t.kind,
+                        DeclaredTypeKind::Record | DeclaredTypeKind::SelectedRecord
+                    ) && t.fields.iter().all(|f| !f.omittable)
                 })
         }
         "DataType.values" => {
             (sig_covered || measured)
-                && types.iter().any(|t| {
-                    t.component == hold.component
-                        && t.name == hold.item
-                        && t.lifecycle.is_none()
-                        && t.kind == DeclaredTypeKind::Enumeration
+                && active_type(hold).is_some_and(|t| {
+                    t.kind == DeclaredTypeKind::Enumeration
                         && t.variants
                             .iter()
                             .all(|v| v.fields.iter().all(|f| !f.omittable))

@@ -8,20 +8,30 @@ use crate::requires::requires_aliases::ReexportAliases;
 use archkeel_contract::{Component, DeclaredTypeKind, EntityKind, MemberUse, VisibilityKind};
 use archkeel_model::{owner_of, Model, SymbolEntity, Symbols};
 
+/// True when `owner` is a projection or selected-fields record of `target`.
+/// Returns `None` when an active selected-fields record lacks a binding.
 pub(super) fn owner(
     model: &Model,
     target: &Component,
     owner: &SymbolEntity,
     aliases: &ReexportAliases,
 ) -> Option<bool> {
-    let projections = model
-        .declared_types()
-        .iter()
-        .filter(|ty| {
-            ty.kind == DeclaredTypeKind::Projection && ty.component == target.label().as_text()
-        })
-        .filter_map(|ty| ty.binding.as_ref().map(|b| b.replacen(':', ".", 1)));
-    aliases.any_equivalent(projections, &owner.name)
+    let label = target.label().as_text();
+    let mut unbound = false;
+    let bindings = model.declared_types().iter().filter_map(|ty| {
+        let active = ty.component == label && ty.lifecycle.is_none();
+        let selected = ty.kind == DeclaredTypeKind::SelectedRecord;
+        if !active || (!selected && ty.kind != DeclaredTypeKind::Projection) {
+            return None;
+        }
+        unbound |= selected && ty.binding.is_none();
+        ty.binding.as_ref().map(|b| b.replacen(':', ".", 1))
+    });
+    match aliases.any_equivalent(bindings, &owner.name) {
+        Some(true) => Some(true),
+        _ if unbound => None,
+        other => other,
+    }
 }
 
 pub(super) fn public_field(

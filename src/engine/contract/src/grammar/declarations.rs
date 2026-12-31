@@ -39,8 +39,10 @@ pub enum DeclaredTypeKind {
     Opaque,
     /// A foreign identity. The declaring component does not own it.
     External,
-    /// A record type with named fields.
+    /// A record type with named fields (closed full shape).
     Record,
+    /// A record type whose declared fields are a selected subset; extra public fields are allowed.
+    SelectedRecord,
     /// A record without a field shape commitment.
     Projection,
     /// An enumeration type with plain or field-carrying variants.
@@ -78,7 +80,7 @@ pub struct DeclaredTypeSpec {
     pub binding: Option<String>,
     /// The declared type kind, including the record's shape commitment.
     pub kind: DeclaredTypeKind,
-    /// Only a record with an exact shape declares fields.
+    /// The declared fields of a closed or selected-fields record (empty for a projection).
     pub fields: Vec<DeclaredField>,
     /// The declared variants of an enumeration type (empty for opaque and record types).
     pub variants: Vec<DeclaredVariant>,
@@ -106,7 +108,9 @@ impl DeclaredTypeSpec {
         self.lifecycle.is_none()
             && (matches!(
                 self.kind,
-                DeclaredTypeKind::Record | DeclaredTypeKind::Enumeration
+                DeclaredTypeKind::Record
+                    | DeclaredTypeKind::SelectedRecord
+                    | DeclaredTypeKind::Enumeration
             ) || !self.methods.is_empty())
     }
 }
@@ -129,6 +133,10 @@ pub struct DeclaredConstant {
 #[cfg(test)]
 #[path = "../../tests/unit/grammar/record_projection_tests.rs"]
 mod record_projection_tests;
+
+#[cfg(test)]
+#[path = "../../tests/unit/grammar/selected_record_tests.rs"]
+mod selected_record_tests;
 
 #[cfg(test)]
 #[path = "../../tests/unit/grammar/declarations_tests.rs"]

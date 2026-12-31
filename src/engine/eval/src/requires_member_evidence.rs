@@ -151,11 +151,12 @@ fn restricts_own_member(model: &Model, graph: &Graph, owner: &Component) -> bool
         || model.declared_types().iter().any(|ty| {
             ty.component == label
                 && ty.lifecycle.is_none()
-                && ty.binding.is_some()
-                && matches!(
-                    ty.kind,
-                    DeclaredTypeKind::Opaque | DeclaredTypeKind::Projection
-                )
+                && (ty.kind == DeclaredTypeKind::SelectedRecord
+                    || (ty.binding.is_some()
+                        && matches!(
+                            ty.kind,
+                            DeclaredTypeKind::Opaque | DeclaredTypeKind::Projection
+                        )))
         })
 }
 

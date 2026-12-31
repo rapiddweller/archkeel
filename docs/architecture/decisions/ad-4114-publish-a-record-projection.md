@@ -76,3 +76,26 @@ Keep those references once at the provider, not once per consumer.
 - Check both Eval paths, schema and Writer round trips, topology and access evidence.
   Compare the full sets of bindings and member rights before and after the migration.
   Run the system self-check. A PASS alone cannot show that no permission grew.
+
+## Amendment (2026-12-31, issue #3298): selected record fields (`open_fields: true`)
+
+Status: Approved by the owner (Alex), 2026-12-31, for ArchKeel 5.0.
+
+A record now has three explicit modes:
+
+1. **Closed record** (default: `fields`, no `open_fields`, no `projection`): exact field set; an added public field fails.
+2. **Selected-fields record** (`fields`, `open_fields: true`, no `projection`): `fields` states a selected subset. Mapped to `DeclaredTypeKind::SelectedRecord`.
+3. **Projection record** (`projection`, no `fields`, no `open_fields`, no `lifecycle`): grants all public fields as a unit under the rules above.
+
+Rules for `open_fields: true`:
+
+- Require `fields`. Forbid `projection`. Reject `open_fields: false`. Do not overload `projection`.
+- Reject `Use.projection: true` on a selected-fields record. Reuse `Use { type, members }` and `MemberUse` unchanged.
+- In Eval `type_conformity`, check record kind, complete attribute inventory, static binding, and existence, public visibility, and type annotation of each declared field. Skip undeclared attributes (including unselected fields with unknown visibility).
+- In Eval `requires_uses` and `requires_written`, deny any ungranted field, including transport-only grants and nested types. On symbol sites, require the member kind to match the declaration (field vs. method); a collision stays `UNKNOWN`.
+- In `hygiene.rs`, retire `DataType.fields` for `SelectedRecord` under the same conditions as `Record` (measured or `signature_conformity`, and no `omittable: true` field).
+
+Limits:
+
+- No collector changes and no new language semantics.
+- Existing closed `Record` and `Projection` meanings stay unchanged.

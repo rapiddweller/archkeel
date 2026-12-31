@@ -149,7 +149,9 @@ impl Usable {
             spec.lifecycle.is_none()
                 && matches!(
                     spec.kind,
-                    DeclaredTypeKind::Opaque | DeclaredTypeKind::Projection
+                    DeclaredTypeKind::Opaque
+                        | DeclaredTypeKind::Projection
+                        | DeclaredTypeKind::SelectedRecord
                 )
         })
     }

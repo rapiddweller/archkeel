@@ -23,6 +23,9 @@ use crate::window_approval::WindowApprovals;
 #[path = "type_conformity_method_const_tests.rs"]
 mod method_const_tests;
 
+#[path = "selected_record_tests.rs"]
+mod selected_record_tests;
+
 pub(super) fn rust_eval(
     provider_json: Value,
     build_symbols: impl FnOnce(&mut Vec<Record<SymbolFact>>),

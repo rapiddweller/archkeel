@@ -339,7 +339,10 @@ fn uses(parts: &Parts<'_>, declared: &Declared<'_>) -> Result<(), String> {
         .ok_or_else(|| format!("SM15 no types indexed for {:?}", parts.id))?;
     for data in parts.types {
         let DataType::Record {
-            fields, projection, ..
+            fields,
+            projection,
+            open_fields,
+            ..
         } = data
         else {
             continue;
@@ -347,6 +350,18 @@ fn uses(parts: &Parts<'_>, declared: &Declared<'_>) -> Result<(), String> {
         if fields.is_some() == projection.is_some() {
             return Err(format!(
                 "SM15 record {:?} requires either fields or projection",
+                data.name()
+            ));
+        }
+        if *open_fields == Some(false) {
+            return Err(format!(
+                "SM15 record {:?}: open_fields must be true when stated",
+                data.name()
+            ));
+        }
+        if open_fields.is_some() && (projection.is_some() || fields.is_none()) {
+            return Err(format!(
+                "SM15 record {:?}: open_fields requires fields and forbids projection",
                 data.name()
             ));
         }

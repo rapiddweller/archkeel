@@ -2,8 +2,8 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Conformity of declared `DataType` (`Record`, `Enumeration`, `Opaque`) and `Constant` specs
-//! against measured symbol tables (F2).
+//! Conformity of declared `DataType` (`Record`, `SelectedRecord`, `Projection`, `Enumeration`,
+//! `Opaque`) and `Constant` specs against measured symbol tables (F2).
 
 use archkeel_contract::{
     DeclaredConstant, DeclaredTypeKind, DeclaredTypeSpec, EntityKind, VisibilityKind,
@@ -72,7 +72,17 @@ pub(super) fn push_found(emit: Emit<'_>, found: Found, check: &mut Check) {
         )));
     }
     if !found.unmeasured.is_empty() {
-        let prefix = unmeasured_prefix(emit.model, emit.binding);
+        let prefix = emit
+            .binding
+            .and_then(|value| binding_module(emit.model.graph(), value))
+            .and_then(|module| emit.model.graph().analysis_of(module))
+            .or_else(|| {
+                (!emit.model.graph().is_mixed()).then(|| emit.model.graph().observed().analysis())
+            })
+            .map_or_else(
+                || "Signature text not compared".to_owned(),
+                |analysis| analysis.signature_gap(),
+            );
         let detail = format!(
             "{prefix} for {}.{}: {}{}",
             emit.component,
@@ -99,23 +109,6 @@ fn binding_module<'a>(graph: &'a Graph, binding: &str) -> Option<&'a str> {
         .map(|(_, row)| row.name())
         .filter(|name| left.strip_prefix(name).is_some_and(|r| r.starts_with('.')))
         .max_by_key(|name| name.len())
-}
-
-fn binding_analysis<'a>(
-    model: &'a Model,
-    binding: Option<&str>,
-) -> Option<&'a archkeel_facts::profile_traits::AnalysisCapabilities> {
-    binding
-        .and_then(|value| binding_module(model.graph(), value))
-        .and_then(|module| model.graph().analysis_of(module))
-        .or_else(|| (!model.graph().is_mixed()).then(|| model.graph().observed().analysis()))
-}
-
-fn unmeasured_prefix(model: &Model, binding: Option<&str>) -> String {
-    match binding_analysis(model, binding) {
-        Some(analysis) => analysis.signature_gap(),
-        None => "Signature text not compared".to_owned(),
-    }
 }
 
 pub(super) fn check_into(
@@ -189,11 +182,12 @@ pub(super) fn check_relation_common<'a>(
             builds,
             evidence,
         } => {
-            let cause = cause.as_str();
-            let builds = builds.join(", ");
-            let evidence = evidence.join(", ");
-            let detail = format!("{cause}: builds [{builds}], evidence [{evidence}]");
-            found.unmeasured.push(detail);
+            found.unmeasured.push(format!(
+                "{}: builds [{}], evidence [{}]",
+                cause.as_str(),
+                builds.join(", "),
+                evidence.join(", ")
+            ));
             return None;
         }
         SignatureRelation::BindingMissing => "binding missing",
@@ -274,8 +268,9 @@ fn check_type(
             return found;
         }
         None => {
-            let why = "no scanned module owns the binding";
-            found.unmeasured.push(why.to_owned());
+            found
+                .unmeasured
+                .push("no scanned module owns the binding".to_owned());
             return found;
         }
     };
@@ -304,7 +299,7 @@ fn check_type(
         DeclaredTypeKind::Projection => {
             record_conformity::record_kind_holds(entity, &mut found);
         }
-        DeclaredTypeKind::Record => {
+        DeclaredTypeKind::Record | DeclaredTypeKind::SelectedRecord => {
             record_conformity::check_record(names, spec, entity, symbols, &mut found)
         }
         DeclaredTypeKind::Enumeration => {

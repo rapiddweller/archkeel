@@ -4,7 +4,7 @@
 
 //! Compare the complete inventory of an enumeration and each measured payload.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use archkeel_contract::{DeclaredVariant, EntityKind};
 use archkeel_facts::type_shape::{Family, TypeShape};
@@ -42,9 +42,7 @@ pub(super) fn check_enum_variants(
         .iter()
         .map(|variant| (short_name(&variant.name), *variant))
         .collect();
-    let mut declared_names = HashSet::new();
     for variant in variants {
-        declared_names.insert(variant.name.as_str());
         let Some(obs) = by_name.get(variant.name.as_str()) else {
             out.differ(
                 &format!("variant {}", variant.name),
@@ -57,7 +55,7 @@ pub(super) fn check_enum_variants(
     }
     for variant in observed {
         let name = short_name(&variant.name);
-        if !declared_names.contains(name) {
+        if !variants.iter().any(|v| v.name == name) {
             out.differ(
                 &format!("variant {name}"),
                 "absent".to_owned(),
