@@ -36,9 +36,12 @@ pub(super) struct Emit<'a> {
 
 pub(super) fn push_found(emit: Emit<'_>, found: Found, check: &mut Check) {
     let mut evidence = match emit.relation {
-        SignatureRelation::Matched(entity) | SignatureRelation::ObservedIncomplete(entity) => {
-            entity.evidence.clone()
-        }
+        SignatureRelation::Matched(entity)
+        | SignatureRelation::ObservedIncomplete(entity)
+        | SignatureRelation::UnprovenBinding {
+            observed: Some(entity),
+            ..
+        } => entity.evidence.clone(),
         SignatureRelation::NoObserved { evidence, .. } => evidence.clone(),
         _ => Vec::new(),
     };
@@ -181,6 +184,7 @@ pub(super) fn check_relation_common<'a>(
             cause,
             builds,
             evidence,
+            observed,
         } => {
             found.unmeasured.push(format!(
                 "{}: builds [{}], evidence [{}]",
@@ -188,7 +192,7 @@ pub(super) fn check_relation_common<'a>(
                 builds.join(", "),
                 evidence.join(", ")
             ));
-            return None;
+            return observed.filter(|entity| entity.member_binding_static != Some(false));
         }
         SignatureRelation::BindingMissing => "binding missing",
         SignatureRelation::NoSymbolTable(missing) => {

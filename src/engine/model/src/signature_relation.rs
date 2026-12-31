@@ -23,14 +23,18 @@ pub enum SignatureRelation<'a> {
     BindingMissing,
     /// The reply has no usable symbol table, for this reason.
     NoSymbolTable(MissingSymbols<'a>),
-    /// Compiler configurations do not prove one declaration.
+    /// A binding is not solely proven (compiler configurations conflict, or a cross-module write
+    /// matches the binding). `observed` carries the written definition when one exists so Eval can
+    /// still report any mismatch (`FAIL > UNKNOWN`).
     UnprovenBinding {
-        /// Why the compiler evidence is insufficient.
+        /// Why the binding evidence is insufficient.
         cause: Unproven,
         /// Configurations that contributed to this comparison.
         builds: Vec<String>,
-        /// Source evidence for the competing declarations or unbuilt items.
+        /// Source evidence for the competing declarations, unbuilt items, or writes.
         evidence: Vec<String>,
+        /// The sole written definition when one exists alongside write uncertainty.
+        observed: Option<&'a Entity>,
     },
     /// No defined entity has the qualified name of the binding.
     /// `complete_coverage` is true only when the target module was cleanly scanned with usable
@@ -199,6 +203,7 @@ fn relation_of<'a>(
                         cause: conflict.cause,
                         builds: conflict.builds.clone(),
                         evidence,
+                        observed: None,
                     };
                 }
             };
@@ -207,6 +212,7 @@ fn relation_of<'a>(
                     cause: Unproven::MissingDefinition,
                     builds: Vec::new(),
                     evidence: Vec::new(),
+                    observed: None,
                 };
             };
             if !found.iter().any(|local| local.id == entity.id) {
@@ -218,6 +224,7 @@ fn relation_of<'a>(
                 cause: Unproven::MissingCompilerEvidence,
                 builds: Vec::new(),
                 evidence: ids.clone(),
+                observed: None,
             };
         }
     }
@@ -231,10 +238,61 @@ fn relation_of<'a>(
                 evidence: ev,
             }
         }
-        [one] if !require_signature || one.signature.is_some() => SignatureRelation::Matched(one),
-        [one] => SignatureRelation::ObservedIncomplete(one),
+        [one] => {
+            if let Some(evidence) = evidence.filter(|_| require_signature) {
+                let writes = cross_module_writes(evidence, binding);
+                if !writes.is_empty() {
+                    return SignatureRelation::UnprovenBinding {
+                        cause: Unproven::NotSole,
+                        builds: Vec::new(),
+                        evidence: writes,
+                        observed: Some(one),
+                    };
+                }
+            }
+            if !require_signature || one.signature.is_some() {
+                SignatureRelation::Matched(one)
+            } else {
+                SignatureRelation::ObservedIncomplete(one)
+            }
+        }
         _ => SignatureRelation::Ambiguous(found),
     }
+}
+
+/// Evidence IDs of imports targeting `binding`'s module and top-level name (or without a symbol)
+/// at the exact site of an `EscapedWrite` gap, so cross-module replacements/deletes hold UNKNOWN.
+fn cross_module_writes(evidence: &Graph, binding: &str) -> Vec<String> {
+    let Some((module, member)) = binding.split_once(':') else {
+        return Vec::new();
+    };
+    let name = member.split('.').next().unwrap_or(member);
+    let prefix = archkeel_facts::vocab::RouteWithheld::EscapedWrite.as_str();
+    let write_evidence: std::collections::HashSet<&str> = evidence
+        .coverage_gaps()
+        .iter()
+        .filter(|gap| {
+            gap.title
+                .strip_prefix(prefix)
+                .is_some_and(|rest| rest.starts_with(':'))
+        })
+        .flat_map(|gap| gap.evidence.iter().map(String::as_str))
+        .filter(|id| !id.is_empty())
+        .collect();
+    if write_evidence.is_empty() {
+        return Vec::new();
+    }
+    let mut hits: Vec<String> = evidence
+        .imports()
+        .iter()
+        .filter(|imp| imp.target_module() == module && imp.symbol().is_none_or(|sym| sym == name))
+        .flat_map(|imp| imp.evidence().iter())
+        .filter(|id| write_evidence.contains(id.as_str()))
+        .cloned()
+        .collect();
+    hits.sort();
+    hits.dedup();
+    hits
 }
 
 fn find_module<'a>(graph: &'a Graph, name: &str) -> Option<&'a Module> {
