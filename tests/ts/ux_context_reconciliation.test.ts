@@ -6,7 +6,7 @@ import { buildTree } from "../../src/studio/src/workspace/architecture-tree.js";
 import {
   collectDeclaredLayoutPositions, reconcileDesignState, reconcileExploreState,
 } from "../../src/studio/src/workspace/context-persistence.js";
-import { beginScope, initialScope, readyScopeState, returnToInterfaceScope } from "../../src/studio/src/workspace/workspace-state.js";
+import { beginScope, choose, initialScope, readyScopeState, returnToInterfaceScope } from "../../src/studio/src/workspace/workspace-state.js";
 import { scopeFromPublished } from "../../src/studio/src/design-interface/design-scope.js";
 import { resolveSelection } from "../../src/studio/src/inspector/design/view-model.js";
 
@@ -293,7 +293,9 @@ test("reconcileDesignState keeps interface view when selecting nested or top-lev
     ...readyScopeState(beginScope(initialScope("interface"), authoring, "interface"), 1, authoring, [tree.root, authoring]),
     interfaceId: "component:authoring:application",
   };
-  const openedContainer = beginScope(onInterface, interfaces, "internal");
+  const selectedConsumer = choose(onInterface, interfaces);
+  assert.equal(selectedConsumer.interfaceId, "component:authoring:application");
+  const openedContainer = beginScope(selectedConsumer, interfaces, "internal");
   assert.deepEqual(openedContainer.interfaceOrigin, { owner: authoring, interfaceId: "component:authoring:application" });
   // A second beginScope before the first finishes loading must not overwrite interfaceOrigin with the intermediate target.
   const openedWhileLoading = beginScope(openedContainer, authoringChild, "internal");

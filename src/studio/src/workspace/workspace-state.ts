@@ -167,7 +167,8 @@ export function choose(state: ScopeState, selection: StudioItem | null, patch: P
   const focus = patch.relationshipContext?.focus;
   if (focus && focus.snapshot !== state.response?.snapshot) return state;
   return {
-    ...state, selection, interfaceId: null, edge: null, bundle: null, relationshipContext: null, entity: null,
+    ...state, selection, interfaceId: selection && state.view === "interface" ? state.interfaceId : null,
+    edge: null, bundle: null, relationshipContext: null, entity: null,
     ...(state.status === "loading" && !state.preserveSelection ? { after: selection } : {}),
     lookup: state.lookup + 1, reveal: null, revealError: null, ...patch,
   };
