@@ -77,21 +77,29 @@ impl Builder {
                     .then(|| index.item_of_parent(&edge))
                     .flatten()
                     .unwrap_or(edge);
-                if self.incomplete_exports.contains(&edge.lexical)
-                    && edge.symbol.as_ref().is_some_and(|name| {
-                        index
-                            .frame(&edge.module)
-                            .is_some_and(|target| !target.has_binding(&edge.lexical, name))
-                    })
-                {
-                    let reason = format!("Unread export in {}", edge.lexical);
-                    let evidence = self.cite(&module.rel, &reference.site);
-                    let source = module.module.as_str();
-                    self.edges_gap((&reason, source), &[source], Some(&evidence));
-                }
+                self.unread_export(index, module, reference, &edge);
                 self.module_import(index, module, reference, &edge, false);
                 None
             }
+        }
+    }
+
+    fn unread_export(&mut self, index: &Index<'_>, m: &Module, r: &Reference, edge: &Edge) {
+        if !self.incomplete_exports.contains(&edge.lexical) {
+            return;
+        }
+        // A non-module binding only covers a direct leaf (`crate::y::f`), never a suffix or glob.
+        let masked = edge.symbol.as_ref().is_some_and(|name| {
+            !matches!(r.via, Via::Glob { .. })
+                && r.names.last().map(String::as_str) == Some(name)
+                && index
+                    .frame(&edge.module)
+                    .is_some_and(|t| t.has_binding(&edge.lexical, name))
+        });
+        if !masked {
+            let reason = format!("Unread export in {}", edge.lexical);
+            let evidence = self.cite(&m.rel, &r.site);
+            self.edges_gap((&reason, &m.module), &[&m.module], Some(&evidence));
         }
     }
 
@@ -111,6 +119,7 @@ impl Builder {
         if Some(edge.module.as_str()) == end {
             return;
         }
+        self.unread_export(index, module, reference, &edge);
         let path = Reference {
             via: Via::Path,
             ..reference.clone()

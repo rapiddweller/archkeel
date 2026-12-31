@@ -127,7 +127,7 @@ impl Observed {
 
     /// An explicitly incomplete compiler inventory of indirect calls.
     pub fn indirect_inventory_incomplete(&self) -> bool {
-        self.rust_indirect_calls
+        self.indirect_calls
             .as_ref()
             .is_some_and(|inventory| !inventory.complete)
     }
@@ -164,7 +164,7 @@ pub struct Observed {
     /// What the producers could not state. Evidence only: no verdict reads it (AD-4421).
     pub(crate) limitations: crate::limitations::Limitations,
     pub(crate) page_loads: Option<Vec<archkeel_facts::page_load::PageLoad>>,
-    pub(crate) rust_indirect_calls: Option<archkeel_facts::indirect_calls::IndirectCalls>,
+    pub(crate) indirect_calls: Option<archkeel_facts::indirect_calls::IndirectCalls>,
     pub(crate) excluded_sources: Vec<ExcludedSource>,
     pub(crate) namespace_packages: Vec<String>,
     /// Each pair's source, target, dispatch flag, two scope proofs and gap identity.
@@ -270,7 +270,7 @@ pub(crate) fn observed(
         scope_premise: facts.scope_premise.clone(),
         limitations: crate::limitations::Limitations::of(facts),
         page_loads: facts.page_loads.clone(),
-        rust_indirect_calls: facts.indirect_calls.clone(),
+        indirect_calls: facts.indirect_calls.clone(),
         excluded_sources: facts.excluded_sources.clone(),
         namespace_packages: facts.namespace_packages.clone(),
         pair_gaps: pair_gaps(facts, classes),

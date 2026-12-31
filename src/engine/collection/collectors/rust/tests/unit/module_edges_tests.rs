@@ -192,10 +192,12 @@ fn a_macro_path_with_a_parameter_leaves_the_macro_and_each_call_open() {
         ("crate $(::$n)*", "fn t() { go!(b); }", true),
         ("impl From<$n::Error> for S {}", "go!(jiff);", true),
         ("use $n::Error;", "mod inner { go!(jiff); }", true),
-        ("crate::b::f($n)", "fn t() { go!(jiff); }", false),
-        ("Vec::<$n>::new()", "fn t() { go!(jiff); }", false),
-        ("const N: u8 = $n;", "go!(jiff);", false),
-        ("use $crate::b::f;", "go!(jiff);", false),
+        // `syn::Block::parse_within` rejects metavariables (`$n`, `$crate`) in macro bodies;
+        // without custom macro-expansion parsing, keep macro and caller honestly UNKNOWN.
+        ("crate::b::f($n)", "fn t() { go!(jiff); }", true),
+        ("Vec::<$n>::new()", "fn t() { go!(jiff); }", true),
+        ("const N: u8 = $n;", "go!(jiff);", true),
+        ("use $crate::b::f;", "go!(jiff);", true),
     ] {
         let source = format!("macro_rules! go {{ ($n:ident) => {{ {body} }}; }}");
         let files = [
@@ -214,6 +216,115 @@ fn a_macro_path_with_a_parameter_leaves_the_macro_and_each_call_open() {
             &[]
         };
         assert_eq!(modules, expected, "{body} {call}");
+    }
+}
+
+/// Regression (#3264 / #3118): a same-name function `pub fn http() {}` must not hide a
+/// written module-suffix path (`crate::y::http::COUNTER`) or an unresolved macro suffix
+/// (`crate::y::$m::COUNTER`) when `fill!(http)` is called.
+#[test]
+fn a_same_name_function_does_not_close_a_macro_module_suffix_gap() {
+    let files = [
+        APP_MANIFEST,
+        ("crates/app/src/lib.rs", "mod a;\nmod y;\n"),
+        (
+            "crates/app/src/a.rs",
+            "pub fn http() {}\nmacro_rules! fill { ($m:ident) => { let _ = crate::y::$m::COUNTER; }; }\nfn run() { fill!(http); }\n",
+        ),
+        (
+            "crates/app/src/y.rs",
+            "pub mod http { pub const COUNTER: u8 = 1; }\n",
+        ),
+    ];
+    let found = run(&files, false);
+    assert!(
+        !found.gaps.is_empty(),
+        "same-name fn http() must not close the unresolved suffix gap for crate::y::$m::COUNTER"
+    );
+}
+
+/// Exact original false-PASS counterexample (#3264): `y.rs` defines `pub fn http() {}` alongside
+/// `fill!(http)` (`pub use crate::$name;`). `module_edges.rs` must not let `fn http()` suppress
+/// the unread-export gap for `crate::y::http::COUNTER` in `cli.rs`.
+#[test]
+fn a_same_name_function_does_not_mask_literal_http_macro_suffix() {
+    let files = [
+        APP_MANIFEST,
+        (
+            "crates/app/src/lib.rs",
+            "#[macro_use] pub mod mac;\npub mod cli;\npub mod http;\npub mod y;\n",
+        ),
+        (
+            "crates/app/src/mac.rs",
+            "macro_rules! fill { ($name:ident) => { pub use crate::$name; }; }\n",
+        ),
+        ("crates/app/src/y.rs", "pub fn http() {}\nfill!(http);\n"),
+        ("crates/app/src/http.rs", "pub static COUNTER: u8 = 1;\n"),
+        (
+            "crates/app/src/cli.rs",
+            "pub fn f() -> u8 { crate::y::http::COUNTER }\n",
+        ),
+    ];
+    let found = run(&files, false);
+    let cli_gaps: Vec<_> = found
+        .gaps
+        .iter()
+        .filter(|gap| gap.subjects.iter().any(|s| s == "ns.app.cli"))
+        .map(|gap| gap.title.as_str())
+        .collect();
+    assert!(
+        !cli_gaps.is_empty(),
+        "pub fn http() {{}} must not suppress the unread-export gap on ns.app.cli for crate::y::http::COUNTER; gaps={:?}",
+        found.gaps
+    );
+}
+
+/// Namespace separation (#3264): non-module declarations (struct-associated const, enum,
+/// type alias) must not occupy `module_counts`, whereas module/use/reexport bindings stay
+/// conservative so unresolved macro suffixes remain visible without a handwritten resolver.
+#[test]
+fn non_module_items_do_not_hide_macro_module_suffix_gaps_and_use_stays_conservative() {
+    for (label, decl, expect_gap) in [
+        (
+            "struct_assoc_const",
+            "pub struct http; impl http { pub const COUNTER: u8 = 1; }",
+            true,
+        ),
+        ("enum_member", "pub enum http { COUNTER }", true),
+        ("type_alias", "pub type http = u8;", true),
+        ("imported_module", "use crate::http;", true),
+        ("imported_function", "use crate::other::http;", true),
+        ("reexport", "pub use crate::http;", true),
+    ] {
+        let y_src = format!("{decl}\nfill!(http);\n");
+        let files = [
+            APP_MANIFEST,
+            (
+                "crates/app/src/lib.rs",
+                "#[macro_use] pub mod mac;\npub mod cli;\npub mod http;\npub mod other;\npub mod y;\n",
+            ),
+            (
+                "crates/app/src/mac.rs",
+                "macro_rules! fill { ($name:ident) => { pub use crate::$name; }; }\n",
+            ),
+            ("crates/app/src/y.rs", y_src.as_str()),
+            ("crates/app/src/http.rs", "pub static COUNTER: u8 = 1;\n"),
+            ("crates/app/src/other.rs", "pub fn http() {}\n"),
+            (
+                "crates/app/src/cli.rs",
+                "pub fn f() -> u8 { crate::y::http::COUNTER }\n",
+            ),
+        ];
+        let found = run(&files, false);
+        let has_cli_gap = found
+            .gaps
+            .iter()
+            .any(|gap| gap.subjects.iter().any(|s| s == "ns.app.cli"));
+        assert_eq!(
+            has_cli_gap, expect_gap,
+            "case={label} unexpected cli gap state; gaps={:?}",
+            found.gaps
+        );
     }
 }
 

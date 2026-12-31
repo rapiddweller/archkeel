@@ -154,7 +154,7 @@ def test_a_dyn_call_keeps_its_window_where_the_target_is_unknown(
     frame = _scan(tmp_path, release_core, _app(OPEN_VALUE_FORMS["dyn"]))
     assert frame["rules"]["NO-A-TO-B"][1] == "PASS", frame["explained"]
     assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame["rules"]
-    windows = frame["rust_indirect_calls"]["windows"]
+    windows = frame["indirect_calls"]["windows"]
     assert any(
         row["site"]["file"] == "crates/app/src/a.rs"
         and row["site"]["line"] == 2

@@ -216,7 +216,6 @@ pub(crate) fn code_index_sources(
     part_dir: &str,
     project_dirs: &std::collections::BTreeSet<String>,
     listing: &GitListing,
-    producer: &mut crate::producers::Plan,
 ) -> Result<Vec<String>, Refusal> {
     let Some(tests) = crate::producers::registered(config.profile).tests else {
         return Ok(Vec::new());
@@ -251,6 +250,5 @@ pub(crate) fn code_index_sources(
         .cloned()
         .collect();
     roots.extend(additional);
-    producer.keep_listing(listing.clone());
     Ok(sources)
 }

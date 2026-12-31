@@ -7,7 +7,7 @@
 from enum import StrEnum
 from typing import Final
 
-CURRENT_STORE_FORMAT: Final[int] = 35
+CURRENT_STORE_FORMAT: Final[int] = 36
 STORE_PAGE_SIZE: Final[int] = 16384
 BUILDER_LOCK: Final[str] = ".builder"
 PUBLISHER_LOCK: Final[str] = ".publisher"
@@ -189,7 +189,7 @@ BASE_TABLES: Final[dict[str, tuple[str, ...]]] = {
     "window_inventory": ("rule", "body_json"),
     "rule_premise": ("rule", "seq", "premise_id", "kind", "body_json"),
     "engineering_observation": ("id", "rule", "effect", "complete", "body_json"),
-    "rust_indirect_call": ("seq", "part", "site_id", "body_json"),
+    "indirect_call": ("seq", "part", "site_id", "body_json"),
     "collection_gap": ("seq", "id", "part", "kind", "reason", "evidence_json", "body_json"),
     "coverage_part": (
         "part",

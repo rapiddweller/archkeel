@@ -20,6 +20,7 @@ impl Producer for Kotlin {
     const REGISTRATION: Registration = Registration {
         manifests: jvm_layout::MANIFESTS,
         priority: 5,
+        reads_inventory: true,
         ..Registration::EXPLICIT_ROOTS
     };
 
@@ -40,7 +41,12 @@ impl Producer for Kotlin {
         let request = request.syntax::<KotlinSettings>()?;
         let candidates =
             jvm_layout::candidates(&request.source.root).map_err(|why| why.to_string())?;
-        let reply = archkeel_kotlin_collector::typed_reply(request, candidates, &inputs.excluded)?;
+        let reply = archkeel_kotlin_collector::typed_reply(
+            request,
+            candidates,
+            &inputs.excluded,
+            super::java::inventory_of(&inputs.scope),
+        )?;
         Ok(Observations::new(
             reply,
             CollectionState::Unsupported,

@@ -781,7 +781,8 @@ def test_a_written_type_in_an_argument_of_vec_is_a_use(
     result = validate(root)
     found = runtime_statuses(result)
     assert {found[f"{name.upper()}-TY"] for name in cases} == {"FAIL"}
-    windows = result["frame"]["rust_indirect_calls"]["windows"]
+    assert _unread(result) == {f"crates/app/src/{name}.rs" for name in held}
+    windows = result["frame"]["indirect_calls"]["windows"]
     files = {row["site"]["file"] for row in windows if "callback_handover" in row["kinds"]}
     assert files == {f"crates/app/src/{name}.rs" for name in ("argument", "repeat")}
 

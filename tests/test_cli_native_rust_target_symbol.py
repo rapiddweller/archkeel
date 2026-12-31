@@ -342,7 +342,7 @@ def test_a_pass_without_a_door_rests_on_the_compiler_facts(
     base, app, vocab = NO_DOOR[name]
     status, frame = _decide(core_binary, tmp_path / "with", base, app, vocab)
     assert status == "PASS", frame["details"]
-    assert frame["rust_indirect_calls"]["complete"] is True
+    assert frame["indirect_calls"]["complete"] is True
     assert frame["window_inventory"]["WINDOWS-ACCEPTED"] == {"count": 0, "complete": True}
     # Mutation: without the permission to build, the compiler facts are absent: UNKNOWN, never PASS.
     status, _ = _decide(core_binary, tmp_path / "without", base, app, vocab, allow_build=False)

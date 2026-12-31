@@ -494,3 +494,218 @@ def test_undirected_gap_lookup_stays_in_budget(graph: sqlite3.Connection) -> Non
     query = GraphQuery("MATCH (f:File)-[r:HAS_GAP]-(g:Gap) RETURN r.id")
     page = query_graph(graph, query)
     assert not page["truncated"] and len(page["items"]) == 500
+
+
+def test_late_file_callers_use_endpoint_index_within_budget(graph: sqlite3.Connection) -> None:
+    """#3283: late CALLS targeting one file must not scan relation_kind_res across every edge."""
+    n_el, n_rel, n_late = 10_000, 60_000, 13
+    graph.executemany(
+        "INSERT OR IGNORE INTO source_file(file_id,path) VALUES (?,?)",
+        [(i + 10, f"pkg/mod_{i}.py") for i in range(500)] + [(999, "example/operations.py")],
+    )
+    graph.executemany(
+        "INSERT INTO location(loc_id,ref_id,file_id,line,end_line,col) VALUES (?,?,?,?,?,?)",
+        [(i + 10, f"bulk:{i}", (i % 500) + 10, (i % 200) + 1, None, None) for i in range(n_el)]
+        + [(n_el + 10, "bulk:target", 999, 10, None, None)],
+    )
+    graph.executemany(
+        "INSERT INTO element(id,name,kind,parent,part,language,source_loc_id,is_test,body) "
+        "VALUES (?,?, 'function', 'module:bulk', 'demo', 'python', ?, 0, ?)",
+        [
+            (f"definition@bulk_{i}", f"bulk_{i}", i + 10, json.dumps({"display_name": f"bulk_{i}"}))
+            for i in range(n_el)
+        ]
+        + [("definition@target_op", "target_op", n_el + 10, '{"display_name":"target_op"}')],
+    )
+    rels = [
+        (
+            f"relation:call:bulk:{i}",
+            f"definition@bulk_{i % n_el}",
+            f"definition@bulk_{(i * 7) % n_el}",
+            "call",
+            "demo",
+            "source_candidate",
+            f"b{i}",
+            (i % n_el) + 10,
+            1,
+            '{"expression":"bulk"}',
+        )
+        for i in range(n_rel - n_late)
+    ] + [
+        (
+            f"relation:call:late:{i}",
+            f"definition@bulk_{i % n_el}",
+            "definition@target_op",
+            "call",
+            "demo",
+            "source_candidate",
+            f"l{i}",
+            (i % n_el) + 10,
+            1,
+            '{"expression":"target_op"}',
+        )
+        for i in range(n_late)
+    ]
+    graph.executemany(
+        "INSERT INTO relation(id,source,target,kind,part,resolution,fact_id,loc_id,"
+        "evidence_count,body) VALUES (?,?,?,?,?,?,?,?,?,?)",
+        rels,
+    )
+    graph.executemany(
+        "INSERT INTO relation_evidence VALUES (?,0,?,NULL,'demo',?)",
+        [(r[0], r[7], r[6]) for r in rels],
+    )
+
+    count_q = (
+        "MATCH (a)-[r:CALLS]->(b) WHERE b.path = 'example/operations.py' "
+        "RETURN b.name, COUNT(r) AS calls ORDER BY calls DESC LIMIT 25"
+    )
+    list_q = (
+        "MATCH (a)-[r:CALLS]->(b) WHERE b.path = 'example/operations.py' "
+        "RETURN a.path, b.name LIMIT 10"
+    )
+    count_page = query_graph(graph, GraphQuery(count_q))
+    assert count_page == {"items": [{"b.name": "target_op", "calls": 13}], "truncated": False}
+    list_page = query_graph(graph, GraphQuery(list_q))
+    assert not list_page["truncated"] and len(list_page["items"]) == 10
+    assert all(row["b.name"] == "target_op" and row["a.path"] for row in list_page["items"])
+
+    ev_page = query_graph(
+        graph,
+        GraphQuery(
+            "MATCH (a)-[r:CALLS]->(b) WHERE b.path = 'example/operations.py' "
+            "AND r.resolution = 'source_candidate' RETURN a.name, r.line, r.evidence LIMIT 10"
+        ),
+    )
+    assert not ev_page["truncated"] and len(ev_page["items"]) == 10
+    assert all(row["r.line"] and row["r.evidence"] for row in ev_page["items"])
+
+    point_page = query_graph(
+        graph,
+        GraphQuery(
+            "MATCH (a)-[r:CALLS]->(b) WHERE r.id = 'relation:call:late:0' "
+            "RETURN a.name, b.name, r.line"
+        ),
+    )
+    assert len(point_page["items"]) == 1 and point_page["items"][0]["b.name"] == "target_op"
+
+    zero_page = query_graph(
+        graph,
+        GraphQuery(
+            "MATCH (a)-[r:CALLS]->(b) WHERE b.path = 'nonexistent/file.py' "
+            "RETURN a.path, b.name LIMIT 10"
+        ),
+    )
+    assert zero_page == {"items": [], "truncated": False}
+
+    both_page = query_graph(
+        graph,
+        GraphQuery(
+            "MATCH (a)-[r:CALLS]->(b) WHERE a.id IS NOT NULL AND b.id IS NOT NULL "
+            "RETURN COUNT(r) AS n"
+        ),
+    )
+    assert both_page == {"items": [{"n": n_rel + 4}], "truncated": False}
+
+    both_selective = query_graph(
+        graph,
+        GraphQuery(
+            "MATCH (a)-[r:CALLS]->(b) WHERE a.name = 'bulk_0' AND b.path = 'example/operations.py' "
+            "RETURN a.name, b.name"
+        ),
+    )
+    assert both_selective == {
+        "items": [{"a.name": "bulk_0", "b.name": "target_op"}],
+        "truncated": False,
+    }
+
+    # Check the compiled query plan locks endpoint lookup before relation scanning.
+    from archkeel.explorer.source._cypher import parse
+    from archkeel.explorer.source.graph import _Compiler
+
+    compiler = _Compiler({})
+    sql = compiler.compile(parse(list_q))
+    plan = " | ".join(r[-1] for r in graph.execute("EXPLAIN QUERY PLAN " + sql, compiler.values))
+    assert "inbound (target=?)" in plan and "relation_kind_res" not in plan
+
+    # A relationship ID lookup must not materialize broad node predicates first.
+    id_q = (
+        "MATCH (a)-[r:CALLS]->(b) WHERE r.id = 'relation:call:late:0' AND b.kind = 'function' "
+        "RETURN a.id, b.id"
+    )
+    id_page = query_graph(graph, GraphQuery(id_q))
+    assert len(id_page["items"]) == 1
+    id_comp = _Compiler({})
+    id_sql = id_comp.compile(parse(id_q))
+    id_plan = " | ".join(
+        r[-1] for r in graph.execute("EXPLAIN QUERY PLAN " + id_sql, id_comp.values)
+    )
+    assert "MATERIALIZE" not in id_plan and "sqlite_autoindex_relation_1 (id=?)" in id_plan
+
+    # A non-selective r.id guard must keep endpoint pushdown on the selective b.path query.
+    guard_q = (
+        "MATCH (a)-[r:CALLS]->(b) WHERE b.path = 'example/operations.py' AND r.id IS NOT NULL "
+        "RETURN a.path, b.name LIMIT 10"
+    )
+    guard_page = query_graph(graph, GraphQuery(guard_q))
+    assert len(guard_page["items"]) == 10 and not guard_page["truncated"]
+    guard_comp = _Compiler({})
+    guard_sql = guard_comp.compile(parse(guard_q))
+    guard_plan = " | ".join(
+        r[-1] for r in graph.execute("EXPLAIN QUERY PLAN " + guard_sql, guard_comp.values)
+    )
+    assert "inbound (target=?" in guard_plan and "relation_kind_res" not in guard_plan
+
+    # A negated r.id comparison must also keep endpoint pushdown on the selective b.path query.
+    neq_q = (
+        "MATCH (a)-[r:CALLS]->(b) WHERE b.path = 'example/operations.py' "
+        "AND NOT (r.id = 'excluded') RETURN a.path, b.name LIMIT 10"
+    )
+    neq_page = query_graph(graph, GraphQuery(neq_q))
+    assert len(neq_page["items"]) == 10 and not neq_page["truncated"]
+    neq_comp = _Compiler({})
+    neq_sql = neq_comp.compile(parse(neq_q))
+    neq_plan = " | ".join(
+        r[-1] for r in graph.execute("EXPLAIN QUERY PLAN " + neq_sql, neq_comp.values)
+    )
+    assert "inbound (target=?" in neq_plan and "relation_kind_res" not in neq_plan
+
+    # A node-only LIMIT query must stream without materializing every node.
+    node_q = "MATCH (a) WHERE a.id IS NOT NULL RETURN a.id LIMIT 10"
+    node_page = query_graph(graph, GraphQuery(node_q))
+    assert len(node_page["items"]) == 10 and not node_page["truncated"]
+    node_comp = _Compiler({})
+    node_sql = node_comp.compile(parse(node_q))
+    node_plan = " | ".join(
+        r[-1] for r in graph.execute("EXPLAIN QUERY PLAN " + node_sql, node_comp.values)
+    )
+    assert "MATERIALIZE" not in node_plan
+
+
+def test_has_gap_with_filtered_file_keeps_automatic_index(graph: sqlite3.Connection) -> None:
+    """CODEX-5084455874: synthetic HAS_GAP has no endpoint index so unary + must not disable it."""
+    count = 3_000
+    q = "MATCH (f:File)-[r:HAS_GAP]->(g:Gap) WHERE f.status = 'partial' RETURN COUNT(r) AS n"
+    before = query_graph(graph, GraphQuery(q))["items"][0]["n"]
+    graph.executemany(
+        "INSERT INTO code.code_file("
+        "path,part,language,digest,status,reason,source_state,source_calls_state,"
+        "definitions,imports,calls,tests,unlinked_calls) "
+        "VALUES (?,'demo','python','d','partial',NULL,'complete','complete',0,0,0,0,0)",
+        [(f"pkg/gap_{i}.py",) for i in range(count)],
+    )
+    graph.executemany(
+        "INSERT INTO code.code_file_gap("
+        "path,part,seq,kind,reason,line,end_line,col,evidence_id,body) "
+        "VALUES (?,'demo',?,'unparsed','syntax',1,1,0,'ev','{}')",
+        [(f"pkg/gap_{i}.py", i + 10) for i in range(count)],
+    )
+    page = query_graph(graph, GraphQuery(q))
+    assert page == {"items": [{"n": before + count}], "truncated": False}
+    from archkeel.explorer.source._cypher import parse
+    from archkeel.explorer.source.graph import _Compiler
+
+    comp = _Compiler({})
+    sql = comp.compile(parse(q))
+    plan = " | ".join(r[-1] for r in graph.execute("EXPLAIN QUERY PLAN " + sql, comp.values))
+    assert "AUTOMATIC" in plan and "INDEX" in plan, plan

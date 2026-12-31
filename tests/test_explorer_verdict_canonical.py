@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 from test_explorer_identity import _store
-from test_explorer_verdict import _plants, _scan
+from test_explorer_verdict import BROKEN_RULES, _plants, _scan
 
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.explorer.http.server import StudioServer
@@ -120,7 +120,7 @@ def test_findings_and_verification_expose_identical_canonical_fields_on_real_sca
             if cursor is None:
                 break
         assert isinstance(finding_items, list) and isinstance(verif_items, list)
-        assert len(finding_items) == len(verif_items) == 4
+        assert len(finding_items) == len(verif_items) == len(BROKEN_RULES)
         assert [_canonical_slice(row) for row in finding_items] == [
             _canonical_slice(row) for row in verif_items
         ]

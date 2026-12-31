@@ -10,10 +10,10 @@
 2. Held pairs. The `pairs` of the rule have an `origin`, and `origins` counts the pairs of each
    origin: `dispatch`, `not_execution_only`, `unowned_end`, `unobserved_module` or `named_site`.
 
-The Python collector states the cause when it withholds a route. The cause is a word of the closed
-vocabulary `RouteWithheld` (`ambiguous_reexport`, `uncertain_hop`, `unread_all`, `outside_write`,
-`escaped`, `type_checking_reexport`) in the live field `ImportData.route_withheld`, with the hop or
-the module that it names in `route_withheld_at`. Neither is on the wire. A cause that the collector
+The Python collector states the `RouteWithheld` cause in the live field `ImportData.route_withheld`.
+It names the hop or module in `route_withheld_at`. Causes include `unreadable_export_list`,
+`module_bindings_access` and `type_only_reexport`. The measurements below retain the original names.
+Neither field is on the wire. A cause that the collector
 does not state is `not_stated`. In the frame, `cause` is `{kind, at}`. The cause decides nothing:
 the route is withheld in the same cases as before and no verdict changes. The core and the report
 project the typed value. The shell decodes it (`core_explain.py`) and holds no rule.

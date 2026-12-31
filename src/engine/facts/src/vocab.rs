@@ -393,16 +393,16 @@ closed! {
         AmbiguousReexport = "ambiguous_reexport",
         /// A hop is not proven: not one plain statement, two targets or a cycle.
         UncertainHop = "uncertain_hop",
-        /// A module on the route has an `__all__` that is not one literal list.
-        UnreadAll = "unread_all",
+        /// The collector cannot determine the export list of a module on the route.
+        UnreadableExportList = "unreadable_export_list",
         /// Code outside the scan roots can write to a module on the route.
         OutsideWrite = "outside_write",
         /// A use inside the scan hands a module on the route on, and the survey does not locate it.
         Escaped = "escaped",
         /// A use inside the scan writes or deletes an attribute of a module on the route.
         EscapedWrite = "escaped_write",
-        /// A use inside the scan reads the namespace of a module on the route (`__dict__`).
-        EscapedNamespace = "escaped_namespace",
+        /// Code accesses a module's bindings, its export list or a way to change them.
+        ModuleBindingsAccess = "module_bindings_access",
         /// A use inside the scan hands a child module of a module on the route on.
         EscapedChildModule = "escaped_child_module",
         /// A use inside the scan hands the object of a module on the route on as a value.
@@ -410,8 +410,8 @@ closed! {
         /// A use inside the scan hands on a name imported from a module on the route that the
         /// survey cannot prove to be no module (a call result, a constant of unproven kind).
         EscapedName = "escaped_name",
-        /// The import sits under `TYPE_CHECKING` and passes a re-export.
-        TypeCheckingReexport = "type_checking_reexport",
+        /// A type-only import passes through a re-export.
+        TypeOnlyReexport = "type_only_reexport",
     }
 }
 

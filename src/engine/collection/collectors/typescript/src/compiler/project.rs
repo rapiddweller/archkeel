@@ -111,6 +111,11 @@ fn errors(
                 Some(gaps) => gaps.push(Gap::tolerated(d)),
                 None => refused.push(diagnostic(d)),
             },
+            // An `extends` file: its options decide each resolution, so there is no partial result.
+            5083 => refused.push(format!(
+                "{} The Git inventory does not list it (missing, or ignored by Git). If Git ignores it, track it with `git add -f`",
+                diagnostic(d)
+            )),
             _ => refused.push(diagnostic(d)),
         }
     }
@@ -122,7 +127,7 @@ fn errors(
 
 pub(super) fn compile<'a>(
     context: &'a Context,
-    request: &mut Request,
+    request: &Request,
     gaps: &mut Vec<Gap>,
 ) -> Result<(Project<'a>, BTreeSet<String>)> {
     let input = Arc::new(Inputs::new(request)?);

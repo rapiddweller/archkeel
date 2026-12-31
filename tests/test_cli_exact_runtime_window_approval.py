@@ -398,7 +398,7 @@ def test_rust_approval_binds_the_expression_and_its_witness(
     def call(result: dict) -> dict:
         [dispatch] = [
             row
-            for row in result["rust_indirect_calls"]["windows"]
+            for row in result["indirect_calls"]["windows"]
             if row["kinds"] != ["callback_handover"]
         ]
         return dispatch

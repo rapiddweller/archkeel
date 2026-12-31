@@ -11,8 +11,8 @@ use crate::base_graph_types::{
 use crate::base_verdict_types::{
     AccessConformanceRow, CollectionGapRow, ContractRevisionRow, CoveragePartRow,
     DeclaredDocumentRow, DeclaredLayersRow, EngineeringObservationRow, GapLocationRow, GapRow,
-    LimitationRow, RationaleRow, RuleHoldRow, RulePremiseRow, RuleVerdictRow, RuleWindowRow,
-    RustIndirectCallRow, SourceRow, VerificationSummaryRow, VerificationWindowRow, ViolationRow,
+    IndirectCallRow, LimitationRow, RationaleRow, RuleHoldRow, RulePremiseRow, RuleVerdictRow,
+    RuleWindowRow, SourceRow, VerificationSummaryRow, VerificationWindowRow, ViolationRow,
     WindowInventoryRow, WindowPatternRow,
 };
 
@@ -58,8 +58,8 @@ pub struct BaseTables {
     pub rule_premise: Vec<RulePremiseRow>,
     /// Rows for `engineering_observation`.
     pub engineering_observation: Vec<EngineeringObservationRow>,
-    /// Rows for `rust_indirect_call`.
-    pub rust_indirect_call: Vec<RustIndirectCallRow>,
+    /// Rows for `indirect_call`.
+    pub indirect_call: Vec<IndirectCallRow>,
     /// Rows for `collection_gap`.
     pub collection_gap: Vec<CollectionGapRow>,
     /// Rows for `coverage_part`.

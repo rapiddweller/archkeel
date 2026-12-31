@@ -538,7 +538,7 @@ sequenceDiagram
 | `rule_windows`, `window_patterns` | Rule links and expected/accepted pattern coverage (`src/native/report/src/ruling_rows.rs:46–76,195–215`). |
 | `premises`, `premise`, `assuming` | Applied rule premises; a collector scope premise; prose about premises (`src/native/report/src/assumed.rs:19–44,74–127`; `src/native/report/src/ruling.rs:265–266,328–332`). |
 | `trojan_horse_reach`, `fail_from_declared_reach` | Applied declarations and the basis links for failures (`src/native/report/src/assumed.rs:78–84,197–255`). |
-| `rust_indirect_calls`, `platform_coverage` | Rust compiler inventory and coverage for other platforms. The separate indirect report always sets its `approval` field to `None` (`src/native/report/src/ruling.rs:145–177,316–321`). |
+| `rust_indirect_calls`, `platform_coverage` | Compiler inventory and coverage for other platforms at `324580dcd`. In 5.0, `indirect_calls` includes the matching window decision when available. |
 | `explained`, `unknown_kinds`, `beyond` | Rule reasons, reason classes and historical comparison context (`src/native/report/src/ruling.rs:108–116,323–327`; `src/native/report/src/ruling_rows.rs:96–102,219–230`). |
 | `scope`, `scope_holds`, `excluded_sources` | Run scope, specific holds and excluded paths (`src/native/report/src/ruling.rs:120–130,328–332`). |
 | `notes`, `rule_rationales`, `explain` | Run notes, contract rationales, and structured reason and audit rows (`src/native/report/src/assumed.rs:74–79,98–105`; `src/native/core/src/dual_run.rs:310–311,335–346`; `src/native/report/src/explain.rs:207–217,233–258`). |

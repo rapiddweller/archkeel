@@ -25,7 +25,10 @@ export function mapEdge(bundle: EdgeBundle, route: Route | undefined, focused: b
   const metric = imports ? bundle.source.import_targets
     : bundle.kind === "requires" ? bundle.target.declared_interfaces : undefined;
   const hint = metric && metric.level !== "unknown" && metric.count > 0 ? metric : undefined;
-  const color = violation ? "var(--fail)" : hint ? metricColors[hint.level] : base;
+  const line = violation ? "var(--fail)" : hint ? metricColors[hint.level] : base;
+  // A proven violation never fades. A mixed colour, not opacity: the browser composites each translucent line on its own.
+  const faded = muted && !violation;
+  const color = faded ? `color-mix(in srgb, ${line} 21%, var(--wb-canvas))` : line;
   const review = hint && `${metricLabel(hint, imports ? "import target" : "interface")} · ${hint.level}`;
   const [relation] = bundle.relations;
   const projected = relation.source !== bundle.source.id || relation.target !== bundle.target.id;
@@ -53,22 +56,22 @@ export function mapEdge(bundle: EdgeBundle, route: Route | undefined, focused: b
       },
     },
     markerEnd: { type: marker, color, width: 14, height: 14 },
+    // React Flow defines only the arrow heads that an edge names. RoutedEdge shows this one at the end, on hover and focus.
+    markerStart: { type: marker, color: line, width: 14, height: 14 },
     // An inline stroke beats the style sheet: a proven violation sets its own colour and width here.
-    style: violation
-      ? { stroke: color, strokeWidth: 3, strokeDasharray: dash }
-      : { stroke: color, strokeDasharray: dash },
+    style: { color: line, stroke: color, strokeWidth: violation ? 3 : undefined, strokeDasharray: dash },
     className: [
       violation ? "ak-wb-edge-violation" : "",
       neighborDirection === "in" ? "ak-wb-edge-inbound" : neighborDirection === "out" ? "ak-wb-edge-outbound" : "",
-      muted ? "ak-wb-edge-muted" : focused ? "ak-wb-edge-focused" : "",
+      faded ? "ak-wb-edge-muted" : focused ? "ak-wb-edge-focused" : "",
     ].filter(Boolean).join(" ") || undefined,
     data: { bundle, route },
-    zIndex: focused ? 4 : 1,
+    zIndex: focused ? 4 : violation ? 2 : 1,
   };
 }
 
 function RoutedEdge(props: EdgeProps<RelationEdge>) {
-  const { id, data, markerEnd, label, style, source, target } = props;
+  const { id, data, markerEnd, markerStart, label, style, source, target } = props;
   const route = data?.route;
   let [path, labelX, labelY] = route ? ["", 0, 0] : getSmoothStepPath({
     sourceX: props.sourceX, sourceY: props.sourceY, sourcePosition: props.sourcePosition,
@@ -88,8 +91,9 @@ function RoutedEdge(props: EdgeProps<RelationEdge>) {
       }
     }
   }
+  const fullArrow = { "--wb-full-arrow": markerStart };
   // The ends that React Flow got. They make the direction of a relation readable in the page.
-  return <BaseEdge id={id} path={path} markerEnd={markerEnd} style={style} label={label} data-source={source} data-target={target}
+  return <BaseEdge id={id} path={path} markerEnd={markerEnd} style={{ ...style, ...fullArrow }} label={label} data-source={source} data-target={target}
     labelX={labelX} labelY={labelY - 9} labelShowBg labelBgPadding={[4, 3]} />;
 }
 
@@ -103,5 +107,6 @@ export function RelationLegend() {
         <path d="M19 2L25 6L19 10" stroke={color} fill={marker === MarkerType.Arrow ? "none" : color} />
       </svg>{label}
     </li>)}
+    <li>A large diagram draws every line solid.</li>
   </ul>;
 }

@@ -313,9 +313,9 @@ pub struct EngineeringObservationRow {
     pub body_json: String,
 }
 
-/// Row in `rust_indirect_call`.
+/// Row in `indirect_call`.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct RustIndirectCallRow {
+pub struct IndirectCallRow {
     /// Zero-based sequence index.
     pub seq: i64,
     /// Optional collector part identifier.

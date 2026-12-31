@@ -97,6 +97,7 @@ jobs:
     timeout-minutes: 20
     outputs:
       native_tree: ${{ steps.native.outputs.hash }}
+      core_cache_hit: ${{ steps.ready.outputs.hit }}
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -250,7 +251,14 @@ jobs:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0  # Scout may be on any PR commit.
           persist-credentials: false
+
+      - name: Check the language boundary (code-only)
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        env:
+          PR_BASE: HEAD^1
+        run: python3 tools/language_boundary.py --code-only
 
       - name: Collect failures
         if: ${{ !cancelled() }}
@@ -298,15 +306,8 @@ jobs:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 2
+          fetch-depth: 0  # Scout may be on any PR commit.
           persist-credentials: false
-
-      - name: Report job durations
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" --jq '.jobs[]' | python3 tools/ci_budget.py --summary "$GITHUB_STEP_SUMMARY"
 
       - name: Collect failures
         if: ${{ !cancelled() }}
@@ -314,6 +315,28 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 tools/ci_failure_collection.py >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Compare collection and component sizes
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.plan.outputs.run_base == 'true' && needs.tests.result == 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          base=$(git rev-parse HEAD^1)
+          work=$(mktemp -d)
+          trap 'echo "::error::Selection comparison incomplete. Check both self-check frames and rerun PR gate."' ERR
+          run=$(gh run list --workflow ci.yml --event push --commit "$base" --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          test -n "$run"
+          gh run download "$run" -n selfcheck-frame -D "$work/base"
+          gh run download "$GITHUB_RUN_ID" -n selfcheck-frame -D "$work/head"
+          PYTHONPATH=src python3 tools/self_check_summary.py --status 0 --log "Base checks" \
+            --repo . --base-sha "$base" --head-sha "$GITHUB_SHA" \
+            --base-result "$work/base/result.json" --result "$work/head/result.json" > "$work/report"
+          sed 's/^/    /' "$work/report" >> "$GITHUB_STEP_SUMMARY"
+          if grep -Eq '^selection sizes .*, [1-9][0-9]* growth warnings' "$work/report"; then
+            echo "::warning::Code grew in a measured selection. Review the job summary."
+          fi
+          grep -Eq '^selection sizes .*, 0 incomplete, 0 incompatible$' "$work/report"
 
       - name: Check the language boundary
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
@@ -361,3 +384,25 @@ jobs:
               exit 1
             fi
           done
+
+      - name: Report job durations
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          CORE_CACHE: ${{ needs.build.outputs.core_cache_hit }}
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_RUN_ATTEMPT:-1}" -gt 1 ]; then
+            start_at="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT" --jq '.run_started_at')"
+          else
+            start_at="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq '.created_at')"
+          fi
+          cache_state="skipped"
+          if [ "$CORE_CACHE" = "true" ]; then cache_state="hit"; elif [ "$CORE_CACHE" = "false" ]; then cache_state="miss"; fi
+          args=(--summary "$GITHUB_STEP_SUMMARY" --run-created-at "$start_at" --cache-state "$cache_state" --budget-minutes 15)
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            args+=(--enforce)
+          fi
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" --jq '.jobs[]' \
+            | python3 tools/ci_budget.py "${args[@]}"

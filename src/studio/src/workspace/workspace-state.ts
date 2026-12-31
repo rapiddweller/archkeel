@@ -104,7 +104,7 @@ export function beginScope(
   // scope loads, nor after the scope change failed.
   return {
     ...state, request: state.request + 1, target, requestedView, status: "loading", error: null, after,
-    ...(scopeOverride ? { scope: scopeOverride } : {}),
+    ...(scopeOverride ? { scope: scopeOverride, view: requestedView } : {}),
     lookup: state.lookup + 1, reveal: null, revealError: null, preserveSelection,
   };
 }

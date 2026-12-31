@@ -208,7 +208,7 @@ impl WrittenTarget<'_> {
         }
         let Some(resolved) = resolved else {
             return Ok(self.asset(project, resolver, specifier).map_or_else(
-                || self.unresolved_module(specifier, gaps),
+                || self.unresolved_project_module(project, specifier, gaps),
                 |package| Target::External { package },
             ));
         };
@@ -362,11 +362,7 @@ impl WrittenTarget<'_> {
         let original = program.options();
         let specifier = literal.text();
         if original.module_resolution != ModuleResolutionKind::BUNDLER
-            || !tsrs_module::match_pattern_or_exact(
-                &tsrs_module::try_parse_patterns(original.paths.as_deref()),
-                specifier,
-            )
-            .is_valid()
+            || !path_alias(program, specifier)
         {
             return Ok(false);
         }
@@ -428,9 +424,43 @@ impl WrittenTarget<'_> {
         Target::Unresolved { reason }
     }
 
+    /// The project itself names the target. The scan never looks for a file that Git does not
+    /// list, so a missing and an ignored file give one text with both causes (#3013).
+    fn unresolved_project_module(
+        &self,
+        project: &Project<'_>,
+        specifier: &str,
+        gaps: &mut Vec<Gap>,
+    ) -> Target {
+        let named = if written_relative(specifier) {
+            relative(&self.path(specifier)).to_owned()
+        } else if specifier.starts_with('#') {
+            "the package.json that defines this name, or its target".to_owned()
+        } else if path_alias(project.program, specifier) {
+            "the target of this tsconfig path".to_owned()
+        } else {
+            return self.unresolved_module(specifier, gaps);
+        };
+        let reason = format!("Unresolved module: {specifier}");
+        let mut gap = Gap::resolution(reason.clone(), Some(self.site.clone()));
+        gap.detail = Some(format!(
+            "The Git inventory does not list {named} (missing, or ignored by Git). \
+             If Git ignores the file, track it with `git add -f`"
+        ));
+        gaps.push(gap);
+        Target::Unresolved { reason }
+    }
+
     fn unresolved_module(&self, specifier: &str, gaps: &mut Vec<Gap>) -> Target {
         self.unresolved(format!("Unresolved module: {specifier}"), gaps)
     }
+}
+
+/// Whether `paths` of the tsconfig maps the specifier.
+fn path_alias(program: &Program, specifier: &str) -> bool {
+    let options = program.options();
+    let patterns = tsrs_module::try_parse_patterns(options.paths.as_deref());
+    tsrs_module::match_pattern_or_exact(&patterns, specifier).is_valid()
 }
 
 fn written_relative(specifier: &str) -> bool {

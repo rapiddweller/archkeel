@@ -3,9 +3,10 @@
 # SPDX-License-Identifier: MIT
 """Summarize file sizes from the self-check frame (AD-1870)."""
 
-from typing import Literal, NotRequired, TypedDict
+from typing import Any, Literal, NotRequired, TypedDict
 
 AT_LIMIT_LISTED = 30
+SELECTION_LISTED = 14
 
 
 class FileSizes(TypedDict):
@@ -23,7 +24,11 @@ def sizes(
 ) -> list[str]:
     """Show the counts from the self-contracts, which use the same limit."""
     # Older frames omit the unit and contain only file limits.
-    inventory = {rule: row for rule, row in inventory.items() if row.get("unit", "file") == "file"}
+    inventory = {
+        rule: row
+        for rule, row in inventory.items()
+        if isinstance(row, dict) and row.get("unit", "file") == "file"
+    }
     limits = {row["max_lines"] for row in inventory.values()}
     if len(limits) != 1:
         return ["size (measured): unavailable", "  next: read the file size rules in the frame."]
@@ -58,4 +63,48 @@ def sizes(
         lines.append("  next: look for a responsibility boundary in each file over the budget.")
     else:
         lines.append("  next: review each file at the budget before adding code.")
+    return lines
+
+
+def render_selection_comparison(
+    comparison: dict[str, Any], *, max_lines: int | None = None
+) -> list[str]:
+    """Render the single comparison owner's selection-delta report without recomputing metrics."""
+    rows: list[dict[str, Any]] = list(comparison.get("rules") or [])
+    if not rows:
+        return []
+    growth = int(comparison.get("growth_warnings") or 0)
+    incomplete = int(comparison.get("incomplete") or 0)
+    incompatible = int(comparison.get("incompatible") or 0)
+    header = (
+        f"selection sizes (base vs head): {len(rows)} rules, "
+        f"{growth} growth warnings, {incomplete} incomplete, {incompatible} incompatible"
+    )
+    if max_lines is not None and max_lines <= 0:
+        return []
+    if max_lines is not None and max_lines == 1:
+        return [header]
+    row_limit = SELECTION_LISTED
+    if max_lines is not None:
+        # Reserve one line for header and, when rows remain hidden, one for `and N more`.
+        available = max_lines - 1
+        row_limit = min(row_limit, available if len(rows) <= available else max(0, available - 1))
+    lines = [header]
+    for row in rows[:row_limit]:
+        rule = row["rule"]
+        status = row["status"]
+        if status in ("incomplete", "incompatible"):
+            lines.append(f"  {rule}: {status.upper()} ({row.get('reason', 'unspecified')})")
+            continue
+        marker = " GROWTH WARNING" if status == "growth" else ""
+        gross = ""
+        if "gross_added" in row:
+            renames = row.get("pure_renames", 0)
+            gross = f" gross +{row['gross_added']}/-{row['gross_deleted']} (renames {renames})"
+        lines.append(
+            f"  {rule}: {row['base_total']} -> {row['head_total']} "
+            f"(net {row['net_delta']:+d}, headroom {row['headroom']:+d}){gross}{marker}"
+        )
+    if len(rows) > row_limit:
+        lines.append(f"  and {len(rows) - row_limit} more")
     return lines

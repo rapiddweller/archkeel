@@ -2,6 +2,19 @@
 
 Follow the [goal](../AGENTS.md#goal) and the [decision rules](../AGENTS.md#who-decides).
 The gate enforces Eval's binding decisions. Never turn engineering observation counts into a second gate.
+Keep the Macroscope architecture review independent of the PR author. Follow the
+[language boundary](pull_request_template.md#language-boundary) for all shared code.
+A green PR gate cannot clear a confirmed ownership violation. Before relying on
+Macroscope, verify a completed review of the current head. A skipped, neutral,
+cancelled or stale result provides no clearance. Inspect changes to the check
+definition against the base policy. Never let a PR weaken its own review.
+
+PR CI has a 15-minute end-to-end budget. Measure from the triggering PR event
+through completion of all required checks on that head, including queueing,
+preparation, builds and the final gate. Report an incomplete run as unverified.
+Main, nightly and release pipelines have separate budgets. Preserve all required
+tests, assertions, coverage and platform guarantees. A timeout is not a speedup.
+
 Reuse one verified frame for identical inputs. Coordinate Cargo builds and reuse the shared compiler cache.
 
 A job has no condition that
@@ -11,7 +24,7 @@ a tag push drafts, a published release uploads (AD-4401), and the platform selec
 with `scope: pr` (the PR gate) the macOS job skips and the Linux job builds and accepts only the
 manylinux x86_64 wheel (AD-4420); with `scope: main` (main merges, B3) only manylinux x86_64 and
 macOS arm64 run; nightly and release runs use `scope: all` for all five non-Windows wheels (#2911), and the plan of `check.yml` (the one PR pipeline, #3024): the job `plan` selects the jobs from
-`tools/areas.py` `PLAN_RULES`, and a job that the plan does not select skips. The aggregate `PR gate`
+`tools/select_areas.py` `PLAN_RULES`, and a job that the plan does not select skips. The aggregate `PR gate`
 fails when a selected job does not succeed or a job that the plan did not select runs. On a draft PR
 (C3), `Draft checks` replaces `PR gate` and checks only the planned fast checks. Do not add temporary or diagnostic workflows;
 use existing Make targets or dispatch Full verification. A new workflow file needs the owner's

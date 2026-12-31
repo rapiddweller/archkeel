@@ -8,7 +8,7 @@
 //! error. For the dirty state and the file inventory, call the fixed Git executable without `PATH`.
 
 use crate::refusal::{refused, Refusal, RefusalKind};
-use archkeel_facts::identity::inside;
+use crate::repository_root::{relative, MAX_ENTRIES};
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -154,7 +154,9 @@ const DRAFT_PATH: &str = ".archkeel.draft.json";
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GitListing {
     paths: Arc<BTreeSet<String>>,
+    pub(crate) installed: std::collections::BTreeMap<&'static str, Arc<BTreeSet<String>>>,
     warning: Option<Arc<str>>,
+    diagnostics: Arc<[u8]>,
 }
 
 impl GitListing {
@@ -162,13 +164,36 @@ impl GitListing {
     pub(crate) fn from_paths(paths: BTreeSet<String>) -> Self {
         Self {
             paths: Arc::new(paths),
+            installed: Default::default(),
             warning: None,
+            diagnostics: Arc::default(),
         }
     }
 
     /// The listed paths, shared without a copy.
     pub(crate) fn shared(&self) -> Arc<BTreeSet<String>> {
         Arc::clone(&self.paths)
+    }
+
+    /// Only ignored files. Tracked and ordinary untracked files already have a digest.
+    pub(crate) fn installed(&self, root: &Path, directory: &str) -> Result<Vec<String>, Refusal> {
+        let output = work_tree(root)
+            .args(["ls-files", "--others", "--ignored", "--exclude-standard"])
+            .args(["-z", "--", &format!(":(glob)**/{directory}/**")])
+            .output();
+        let paths = listed(output, &self.diagnostics)?;
+        if paths.len() > MAX_ENTRIES || !paths.iter().all(|p| relative(p)) {
+            return Err(refused("collector", "invalid installed file inventory"));
+        }
+        Ok(paths)
+    }
+
+    pub(crate) fn extended(&self, extra: Vec<String>) -> Arc<BTreeSet<String>> {
+        let mut paths = self.shared();
+        if !extra.is_empty() {
+            Arc::make_mut(&mut paths).extend(extra);
+        }
+        paths
     }
 
     /// The listed repository-relative paths, sorted.
@@ -216,7 +241,7 @@ pub(crate) fn listing(root: &Path) -> Result<GitListing, Refusal> {
     {
         let text = std::str::from_utf8(raw)
             .map_err(|_| refused("collector", "a Git source path is not UTF-8"))?;
-        if !is_safe_relative(text) {
+        if !relative(text) {
             return Err(refused(
                 "collector",
                 format!("snapshot path leaves the project root: {text}"),
@@ -228,7 +253,9 @@ pub(crate) fn listing(root: &Path) -> Result<GitListing, Refusal> {
     }
     Ok(GitListing {
         paths: Arc::new(paths),
+        installed: Default::default(),
         warning: listing_warning(&listing.stderr),
+        diagnostics: listing.stderr.into(),
     })
 }
 
@@ -270,20 +297,16 @@ fn unread_directory(stderr: &[u8]) -> Option<String> {
     })
 }
 
-pub(crate) fn is_safe_relative(path: &str) -> bool {
-    !path.is_empty()
-        && inside(path)
-        && !path.contains('\0')
-        && path
-            .split('/')
-            .all(|seg| !seg.is_empty() && seg != "." && seg != "..")
-}
-
 /// The same tracked and unignored project paths for discovery and collection.
 pub(crate) fn project_files(root: &Path, paths: &[String]) -> Result<Vec<String>, Refusal> {
-    let listing = files(root, paths, &[])
-        .map_err(|why| refused("config", format!("cannot list project files: {why}")))?;
-    if !listing.status.success() || !listing.stderr.is_empty() {
+    listed(files(root, paths, &[]), &[])
+}
+
+fn listed(output: std::io::Result<Output>, known: &[u8]) -> Result<Vec<String>, Refusal> {
+    let listing =
+        output.map_err(|why| refused("config", format!("cannot list project files: {why}")))?;
+    // Only the canonical listing can carry a warning into the collection gaps.
+    if !listing.status.success() || (!listing.stderr.is_empty() && listing.stderr != known) {
         return Err(refused("config", "cannot list project files with Git"));
     }
     let names = std::str::from_utf8(&listing.stdout)

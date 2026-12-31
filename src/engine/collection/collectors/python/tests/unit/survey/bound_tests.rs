@@ -11,7 +11,9 @@ use ruff_text_size::Ranged;
 use super::*;
 
 fn bound(source: &str) -> (Bound, Vec<ruff_python_ast::Stmt>) {
-    let tree = crate::test_tree(source, 13).expect("valid source");
+    let tree = crate::test_tree(source, 13)
+        .expect("valid source")
+        .into_syntax();
     (Bound::of(&tree.body), tree.body.to_vec())
 }
 

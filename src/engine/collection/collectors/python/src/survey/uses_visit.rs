@@ -146,7 +146,7 @@ impl Uses<'_, '_> {
         let key = (
             self.module.name.clone(),
             id,
-            RouteWithheld::EscapedNamespace,
+            RouteWithheld::ModuleBindingsAccess,
         );
         let Some(site) = self.found.sites.get_mut(&key) else {
             return;
@@ -164,7 +164,7 @@ impl Uses<'_, '_> {
         let child = self.denotes(expr);
         if !load {
             let kind = if node.ctx.is_load() {
-                RouteWithheld::EscapedNamespace
+                RouteWithheld::ModuleBindingsAccess
             } else {
                 RouteWithheld::EscapedWrite
             };

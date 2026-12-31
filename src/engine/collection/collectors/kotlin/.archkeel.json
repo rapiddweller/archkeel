@@ -6,6 +6,7 @@
     "Map Kotlin syntax to declaration spans and gaps for a typed reply (AD-4453)."
   ],
   "forbidden_responsibilities": [
+    "Resolving an import target, selecting an overload or inferring dispatch from syntax alone.",
     "Reading files, starting a JVM or executing project builds.",
     "Inferring a resolved call target or runtime caller from a written name.",
     "Deciding rule outcomes or admitting evidence."

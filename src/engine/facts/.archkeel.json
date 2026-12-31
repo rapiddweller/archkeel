@@ -4056,6 +4056,12 @@
           "type": "bool"
         },
         {
+          "name": "is_test",
+          "type": {
+            "optional": "bool"
+          }
+        },
+        {
           "name": "physical_lines",
           "type": {
             "optional": "integer"
@@ -5215,6 +5221,15 @@
             {
               "name": "evidence",
               "type": "EvidenceId"
+            }
+          ]
+        },
+        {
+          "name": "Analyzer",
+          "fields": [
+            {
+              "name": "producer",
+              "type": "text"
             }
           ]
         }

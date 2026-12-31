@@ -208,11 +208,11 @@
 }
 .ak-wb-card:has(.ak-wb-internal) .ak-wb-card-button { height: auto; }
 
-.ak-wb-edge-muted .react-flow__edge-path { opacity: 0.21; }
 .ak-wb-edge-muted:not(:hover, :focus-within, .selected) .react-flow__edge-textwrapper { opacity: 0.5; }
 .ak-wb .react-flow__edge:is(:hover, :focus-within, .selected, .ak-wb-edge-focused) .react-flow__edge-path {
+  stroke: currentcolor !important; /* A muted line has its mixed colour inline. */
+  marker-end: var(--wb-full-arrow);
   stroke-width: 2.4;
-  opacity: 1;
 }
 .ak-wb-edge-inbound .react-flow__edge-path { stroke-linecap: round; }
 .ak-wb-edge-outbound .react-flow__edge-path { stroke-dasharray: 8 3; }
@@ -259,7 +259,6 @@
 }
 .ak-wb-uml-selection strong { display: block; margin-top: 5px; }
 .ak-wb-definitions { position: absolute; }
-.ak-wb .react-flow__edge.ak-wb-edge-violation .react-flow__edge-path { stroke: var(--fail); stroke-width: 3; opacity: 1; }
 
 .ak-connection-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 12px; color: var(--studio-muted); background: var(--studio-panel); font-size: 12px; }
 .ak-connection-toolbar label { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; }

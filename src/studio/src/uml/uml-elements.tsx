@@ -1,4 +1,4 @@
-import { BaseEdge, Handle, Position, type Edge, type EdgeProps, type Node, type NodeProps } from "@xyflow/react";
+import { BaseEdge, Handle, Position, useStore, type Edge, type EdgeProps, type Node, type NodeProps } from "@xyflow/react";
 import { useContext, type CSSProperties } from "react";
 import type { Route } from "./placement.js";
 import { CardActions } from "./board-actions.js";
@@ -188,6 +188,8 @@ export function Markers({ id }: { id: string }) {
 }
 
 function Line({ id, data, selected }: EdgeProps<BoardEdge>) {
+  // The selected line stays about 2.5 px wide on screen, also when a large diagram is zoomed out.
+  const selectedWidth = useStore(state => selected ? Math.max(2.2, 2.5 / state.transform[2]) : undefined);
   if (!data) return null;
   const { line, route, labelBox, marker } = data;
   const solid = line.kind === "provided" || line.kind === "socket";
@@ -199,7 +201,7 @@ function Line({ id, data, selected }: EdgeProps<BoardEdge>) {
     `${index ? "L" : "M"}${x},${y}`).join(" ")).join(" ");
   return <>
     <BaseEdge id={id} path={path} markerEnd={markerEnd} interactionWidth={16}
-      style={declared ? { stroke: "#a088d3", strokeDasharray: "6 4" } : undefined}
+      style={{ strokeWidth: selectedWidth, ...(declared && { stroke: "#a088d3", strokeDasharray: "6 4" }) }}
       className={solid ? "ak-uml-connector" : undefined} />
     {labelBox && <g className="ak-uml-edge-label" aria-hidden="true">
       <rect {...labelBox} rx="3" />
@@ -212,11 +214,11 @@ function Line({ id, data, selected }: EdgeProps<BoardEdge>) {
 export const boardNodeTypes = { umlCard: Card };
 export const boardEdgeTypes = { umlLine: Line };
 
-export function Legend() {
+export function Legend({ dense }: { dense: boolean }) {
   return <ul className="ak-uml-legend" aria-label="UML legend">
     <li><svg width="26" height="12" viewBox="0 0 26 12" aria-hidden="true">
-      <path d="M1 6H25" strokeDasharray="4 3" /><path d="M19 2L25 6L19 10" />
-    </svg>Dependency → supplier</li>
+      <path d="M1 6H25" strokeDasharray={dense ? undefined : "4 3"} /><path d="M19 2L25 6L19 10" />
+    </svg>{dense ? "Dependency (drawn solid on a large diagram)" : "Dependency → supplier"}</li>
     <li><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 2L11 11H1Z" /></svg>
       Realization</li>
     <li><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="2" width="10" height="8" /></svg>

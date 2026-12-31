@@ -111,6 +111,8 @@ pub(crate) struct Registration {
     pub(crate) tests: Option<TestSources>,
     /// The extra input that the producer reads beside a listed file, for example its lock.
     pub(crate) extra_input: Option<ExtraInput>,
+    /// Installed files visible to this producer outside the project listing.
+    pub(crate) installed: Option<&'static str>,
     /// The tool outside the repository that a code index of this producer reads.
     pub(super) code_tool: Option<CodeTool>,
     /// The collector reads only the Git inventory of the run (#3013). A collector without it still
@@ -130,6 +132,7 @@ impl Registration {
         priority: u8::MAX,
         tests: None,
         extra_input: None,
+        installed: None,
         code_tool: None,
         reads_inventory: false,
         features: &[],

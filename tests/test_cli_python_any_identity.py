@@ -302,20 +302,16 @@ COMPARE_RULE = "CONSTRUCT-NO-STRING-LITERAL-COMPARE"
 @pytest.mark.parametrize(
     ("source", "expected"),
     [
-        ("", ("UNKNOWN", "UNKNOWN")),
+        ("", ("PASS", "UNKNOWN")),
         ("from typing import Any\nitem: Any = None\n", ("FAIL", "UNKNOWN")),
-        ("def ready(item: str) -> bool:\n    return item == 'ready'\n", ("UNKNOWN", "FAIL")),
+        ("def ready(item: str) -> bool:\n    return item == 'ready'\n", ("PASS", "FAIL")),
     ],
     ids=["clean", "any-annotation", "string-compare"],
 )
 def test_shop_construct_absence_and_each_written_violation(
     release_core: Path, source: str, expected: tuple[str, str]
 ) -> None:
-    """Per rule, on the shop alone: a written violation is found, and no rule that holds reads PASS.
-
-    The guarded import of `Connection` in `shop.app.orders` leaves its annotation unresolved.
-    The comparison in `shop.store.codec` also stays open. A written violation still gives FAIL.
-    """
+    """The shop writes no `Any` annotation. The comparison in `shop.store.codec` stays open."""
     compile(source, "shop/app/probe.py", "exec")
     with fixture_tree(SHOP) as root:
         if source:

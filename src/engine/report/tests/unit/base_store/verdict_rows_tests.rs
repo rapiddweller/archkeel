@@ -146,6 +146,21 @@ fn target_holds_link_only_unambiguous_part_qualified_evidence() {
 }
 
 #[test]
+fn incomplete_indirect_inventory_keeps_the_observed_window() {
+    let window = json!({"window_id": "W1", "site": {"caller": "app.run"}, "approval": null});
+    let doc = json!({
+        "verification": {"status": "UNKNOWN", "findings": []},
+        "topology": {},
+        "indirect_calls": {"complete": false, "windows": [window]}
+    });
+    let tables =
+        build_verification_tables(doc.as_object().unwrap(), &BaseStoreContext::default()).unwrap();
+    assert_eq!(tables.indirect_call.len(), 1);
+    let body: Value = serde_json::from_str(&tables.indirect_call[0].body_json).unwrap();
+    assert_eq!(body, window);
+}
+
+#[test]
 fn scope_inventory_keeps_all_causes_and_its_own_completeness() {
     for (second, complete) in [("B", true), ("C", true), ("C", false)] {
         let doc = json!({

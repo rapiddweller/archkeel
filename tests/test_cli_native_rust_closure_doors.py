@@ -69,7 +69,7 @@ def test_a_measured_local_callable_is_a_window_without_an_extra_written_dependen
     frame = _generic(tmp_path, release_core, monkeypatch, source, [])
     assert frame["rules"]["REQUIRES"][1] == "PASS", frame["explained"]
     assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame["rules"]
-    assert frame["rust_indirect_calls"]["windows"] == []
+    assert frame["indirect_calls"]["windows"] == []
     [window] = frame["windows"]["WINDOWS-ACCEPTED"]
     assert window["window_kind"] == "rust_dispatch"
     assert window["origin"] == {"kind": "gap", "id": window["id"]}
@@ -93,7 +93,7 @@ def test_an_erased_receiver_handed_to_downcast_ref_is_a_window(
 ) -> None:
     frame = _generic(tmp_path, release_core, monkeypatch, ERASED, [])
     assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame["rules"]
-    [window] = frame["rust_indirect_calls"]["windows"]
+    [window] = frame["indirect_calls"]["windows"]
     assert window["kinds"] == ["callback_handover"], window
 
 
@@ -103,7 +103,7 @@ def test_a_statically_bound_callable_leaves_no_gap_and_no_window(
 ) -> None:
     frame = _generic(tmp_path, release_core, monkeypatch, source, [])
     assert frame["rules"]["REQUIRES"][1] == "PASS", frame["explained"]
-    assert frame["rust_indirect_calls"]["windows"] == []
+    assert frame["indirect_calls"]["windows"] == []
 
 
 def test_a_window_in_one_feature_configuration_keeps_another_gap(

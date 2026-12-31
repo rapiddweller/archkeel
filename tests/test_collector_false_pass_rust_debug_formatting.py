@@ -125,8 +125,7 @@ pub fn marker() -> u32 { 8 }
 
 def _windows(frame: dict) -> list[tuple[str, tuple[str, ...]]]:
     return [
-        (row["site"]["file"], tuple(row["kinds"]))
-        for row in frame["rust_indirect_calls"]["windows"]
+        (row["site"]["file"], tuple(row["kinds"])) for row in frame["indirect_calls"]["windows"]
     ]
 
 
@@ -156,7 +155,7 @@ def test_an_erased_formatter_is_a_window(tmp_path, release_core, monkeypatch, ca
     assert (
         "crates/app/src/caller.rs",
         (ERASED[case],),
-    ) in _windows(frame), frame["rust_indirect_calls"]
+    ) in _windows(frame), frame["indirect_calls"]
     assert frame["status"] not in {"PASS", "CONDITIONAL_PASS"}
 
 

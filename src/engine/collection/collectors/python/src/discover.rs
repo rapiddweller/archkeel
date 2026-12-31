@@ -49,6 +49,7 @@ impl Unseen {
 /// The selected files of the roots, sorted by their parts, and what the walk cannot see.
 pub(crate) struct Scope {
     pub selected: Vec<String>,
+    pub tests: HashSet<String>,
     pub excluded: Vec<String>,
     pub unseen: Vec<Unseen>,
     /// The stub and compiled module files below the roots: the survey cannot read them as
@@ -110,17 +111,30 @@ pub(crate) fn scope(
             );
         }
     }
-    let mut excluded: Vec<String> = found
-        .iter()
-        .filter(|rel| {
-            keep(source_tree, rel, false, &[])
-                && !keep(source_tree, rel, exclude_tests, excluded_paths)
-        })
-        .cloned()
-        .collect();
+    let mut excluded = Vec::new();
+    let mut tests = HashSet::new();
+    found.retain(|rel| {
+        let Some(real) = source_tree.real(rel) else {
+            return false;
+        };
+        if in_cache(rel) {
+            return false;
+        }
+        let Some(test) = file_scope(rel, &real, excluded_paths) else {
+            excluded.push(rel.clone());
+            return false;
+        };
+        if test && exclude_tests {
+            excluded.push(rel.clone());
+            return false;
+        }
+        if test {
+            tests.insert(rel.clone());
+        }
+        true
+    });
     excluded.sort();
     excluded.dedup();
-    found.retain(|rel| keep(source_tree, rel, exclude_tests, excluded_paths));
     foreign.retain(|rel| keep(source_tree, rel, exclude_tests, excluded_paths));
     for item in &unseen {
         if let Unseen::Missing(rel) = item {
@@ -145,6 +159,7 @@ pub(crate) fn scope(
     linked.sort();
     Scope {
         selected: found,
+        tests,
         excluded,
         unseen,
         foreign,
@@ -221,16 +236,18 @@ fn keep(
     exclude_tests: bool,
     excluded_paths: &[String],
 ) -> bool {
-    if in_cache(rel) || is_excluded_path(rel, excluded_paths) {
-        return false;
+    !in_cache(rel)
+        && source_tree
+            .real(rel)
+            .and_then(|real| file_scope(rel, &real, excluded_paths))
+            .is_some_and(|test| !exclude_tests || !test)
+}
+
+fn file_scope(rel: &str, real: &str, excluded_paths: &[String]) -> Option<bool> {
+    if is_excluded_path(rel, excluded_paths) || is_excluded_path(real, excluded_paths) {
+        return None;
     }
-    let Some(real) = source_tree.real(rel) else {
-        return false;
-    };
-    if is_excluded_path(&real, excluded_paths) {
-        return false;
-    }
-    !(exclude_tests && (test_in_scope(rel, excluded_paths) || test_in_scope(&real, excluded_paths)))
+    Some(test_in_scope(rel, excluded_paths) || test_in_scope(real, excluded_paths))
 }
 
 /// Match repository-relative path `rel` against configured `scan.exclude` entries or globs.

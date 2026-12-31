@@ -57,3 +57,54 @@ def test_the_tool_never_fails_and_writes_the_summary(
         monkeypatch.setattr("sys.stdin", io.StringIO("\n".join(lines)))
         assert main(["--summary", str(summary)]) == 0
     assert summary.read_text().count("| Job | Run (min) | Queue (min) |") == 1
+
+
+def test_end_to_end_budget_reports_wall_time_cache_and_enforces(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    created = "2026-11-09T09:59:00Z"
+    measured = "2026-11-09T10:12:00Z"
+    monkeypatch.setattr("sys.stdin", io.StringIO("\n".join(LINES)))
+    assert (
+        main(
+            [
+                "--run-created-at",
+                created,
+                "--measured-at",
+                measured,
+                "--budget-minutes",
+                "15",
+                "--cache-state",
+                "hit",
+                "--enforce",
+            ]
+        )
+        == 0
+    )
+    out = capsys.readouterr().out
+    assert "Wall time (incl. queue): 13.0 min." in out
+    assert "Core cache: hit." in out
+    assert "Budget: 15.0 min (PASS)." in out
+
+    # Gate queue/check delay after dependency jobs push wall time past budget.
+    monkeypatch.setattr("sys.stdin", io.StringIO("\n".join(LINES)))
+    assert (
+        main(
+            [
+                "--run-created-at",
+                created,
+                "--measured-at",
+                "2026-11-09T10:19:00Z",
+                "--budget-minutes",
+                "15",
+                "--cache-state",
+                "miss",
+                "--enforce",
+            ]
+        )
+        == 1
+    )
+    assert "OVER BUDGET" in capsys.readouterr().out
+
+    monkeypatch.setattr("sys.stdin", io.StringIO("\n".join(LINES)))
+    assert main(["--budget-minutes", "15", "--enforce"]) == 1

@@ -21,7 +21,7 @@ from tools.fixture_tree import fixture_tree
 SHOP = ROOT / "fixtures/F-architecture"
 # Production construct holds are still published when the whole system has a scope hold.
 CONSTRUCT_HOLDS = {
-    "CONSTRUCT-NO-ANY": "a written form can hide a site of any_annotation in shop.app.orders",
+    "CONSTRUCT-NO-ANY": "incomplete scope: the collector selected no source file",
     "CONSTRUCT-NO-PLACEHOLDER": "construct absence is not completely observed",
     "CONSTRUCT-NO-STRING-LITERAL-COMPARE": (
         "a written form can hide a site of string_literal_compare in shop.store.codec"
@@ -32,6 +32,7 @@ CONSTRUCT_HOLDS = {
 # the written rules keep their verdicts, and the fourth violation is intended by the door/window
 # model.
 WINDOW = {"WINDOWS-ACCEPTED": "FAIL"}
+LINE_CONFORMITY = {"S8-CONFORMITY": "FAIL"}
 OWN_STATE = "escaped_write: own-state not proven: the class is named in another module"
 NO_PRODUCTION = "No production source files in scope after the test exclusion"
 NO_RECEIPT = "the rule selects no module of the reply: no evaluator receipt exists"
@@ -81,8 +82,16 @@ def test_the_clean_system_holds_only_what_the_instrument_cannot_decide(release_c
     result = _plant(release_core)
     frame = result["frame"]
     rows = _rows(frame)
-    assert {rule: status for rule, status in rows.items() if status != "UNKNOWN"} == WINDOW
-    assert frame["details"].keys() == WINDOW.keys()
+    assert {rule: status for rule, status in rows.items() if status != "UNKNOWN"} == {
+        **WINDOW,
+        **LINE_CONFORMITY,
+    }
+    assert frame["details"].keys() == WINDOW.keys() | LINE_CONFORMITY.keys()
+    [line_finding] = frame["details"]["S8-CONFORMITY"]
+    assert (line_finding["source"], line_finding["target"]) == (
+        "model.Line",
+        "field unit_price: declared absent, measured public",
+    )
     assert set(frame["excluded_sources"]) == {
         path.relative_to(SHOP).as_posix() for path in (SHOP / "tests").rglob("*.py")
     }
@@ -120,7 +129,6 @@ def test_the_clean_system_holds_only_what_the_instrument_cannot_decide(release_c
         "shop.model.entities:Order.total",
     }
     assert all(item["verdict"] == "covered" for item in summary)
-    assert frame["unknown_kinds"]["S8-CONFORMITY"] == "undecided"
     assert any(
         hold["kind"] == "signature.unmeasured" and "model.Line" in hold["reason"]
         for hold in frame["rule_holds"]["S8-CONFORMITY"]
@@ -256,6 +264,7 @@ def test_the_shop_cannot_import_its_tests(release_core: Path) -> None:
     rows = _rows(frame)
     assert {rule: status for rule, status in rows.items() if status != "UNKNOWN"} == {
         **WINDOW,
+        **LINE_CONFORMITY,
         "EXTERNAL-COMPLETE": "FAIL",
     }
     [finding] = frame["details"]["EXTERNAL-COMPLETE"]

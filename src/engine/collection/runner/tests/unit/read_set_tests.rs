@@ -36,7 +36,10 @@ fn a_collector_that_reads_the_inventory_reads_exactly_the_key_inputs() {
                 let extra: Vec<_> = registration.extra_input.into_iter().collect();
                 assert_eq!(*paths, key_inputs(listed.paths(), &extra), "{profile:?}");
             }
-            ReadScope::Whole => assert!(!registration.reads_inventory, "{profile:?}"),
+            other => {
+                assert_eq!(other, ReadScope::Whole, "{profile:?}");
+                assert!(!registration.reads_inventory, "{profile:?}");
+            }
         }
     }
 }

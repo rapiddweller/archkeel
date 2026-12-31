@@ -150,8 +150,8 @@ def assert_runtime_window(frame: dict[str, Any], file: str, line: int) -> None:
     assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame["rules"]
     assert any(
         row["site"]["file"] == file and row["site"]["line"] == line
-        for row in frame["rust_indirect_calls"]["windows"]
-    ), frame["rust_indirect_calls"]
+        for row in frame["indirect_calls"]["windows"]
+    ), frame["indirect_calls"]
 
 
 def _hit0_scan(

@@ -33,6 +33,7 @@ impl Builder {
         self.file(
             (&module.rel, &module.module, module.package()),
             module.blank,
+            Some(module.is_test),
             cited,
             if library_root {
                 Publication::PublicItems

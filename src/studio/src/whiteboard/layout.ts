@@ -2,6 +2,7 @@ import type { ElkNode } from "elkjs";
 import type { EdgeBundle, NeighborFocus } from "../workspace/contracts.js";
 import type { MapResponse, StudioItem } from "../model/studio-model.js";
 import { cardDetails, isOperation } from "./card-details.js";
+import { isDenseRelationCount } from "../uml/placement.js";
 import { bundleId } from "./relations.js";
 
 type MapPage = Pick<MapResponse, "parent" | "groups" | "items" | "stubs">;
@@ -19,8 +20,6 @@ const orthogonal = {
   "elk.spacing.edgeEdge": "4",
   "elk.layered.spacing.edgeEdgeBetweenLayers": "4",
 };
-
-export const denseRelationLimit = 32;
 
 // Shared lanes leave more space for cards in dense scopes.
 const denseSpacing = {
@@ -119,7 +118,7 @@ export function buildLayoutGraph(page: MapPage, relations: readonly EdgeBundle[]
   const entries = pageItems(page);
   const outside = new Set(page.stubs.map(item => item.id));
   const compact = collapsed.size > 0 || outside.size > 1;
-  const dense = relations.length > denseRelationLimit ? denseSpacing : {};
+  const dense = isDenseRelationCount(relations.length) ? denseSpacing : {};
   function visualParent(item: StudioItem | undefined) {
     return item?.layer_group ?? item?.parent;
   }

@@ -7,6 +7,7 @@
     "Ask the embedded java-analyzer library, in a worker process, for the target of each written call. Give it the supplied sources and the class image of one JDK of this machine. Return its answers for navigation only (AD-4465)."
   ],
   "forbidden_responsibilities": [
+    "Reconstructing a Java call target from written names or treating a navigation link as verification evidence.",
     "Reading project files, starting a JVM or executing project builds.",
     "Resolving a call with own logic, deciding coverage for an entire project or issuing architecture verdicts."
   ],

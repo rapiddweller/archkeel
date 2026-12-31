@@ -8,6 +8,7 @@
     "Allow an exact provider and declared interface operation selector on relationship_review so bounded results can be completed without guessing; return the same snapshot definition evidence and preserve existing access pagination."
   ],
   "forbidden_responsibilities": [
+    "Resolve access targets from candidate names, their order or display labels. Only snapshot endpoints establish target ownership.",
     "Infer a runtime implementation or authorize a grant.",
     "Decide a verdict, a rule result or a status: Eval owns every verdict and Report publishes it; the Shell only delivers and shows it."
   ],

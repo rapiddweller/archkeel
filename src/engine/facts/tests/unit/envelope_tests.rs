@@ -31,6 +31,7 @@ fn an_older_file_without_a_class_receipt_remains_unread() {
     let file = FileFact::of(
         ("src/a.py", "app.a"),
         false,
+        None,
         "E-1".to_owned(),
         crate::envelope::Publication::ModuleExports,
     );
