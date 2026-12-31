@@ -300,6 +300,58 @@ def test_the_prebuilt_fixture_accepts_the_core_alone(
     assert prebuilt_core(binary) == binary
 
 
+def test_built_fixture_reuses_prebuilt_core_without_cargo(
+    tmp_path: Path,
+    tmp_path_factory: pytest.TempPathFactory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import core_support
+
+    native = tmp_path / "src" / "engine"
+    release_dir = native / "target" / "release"
+    release_dir.mkdir(parents=True)
+    binary = release_dir / f"archkeel-core{SUFFIX}"
+    binary.write_bytes(b"core-stub")
+    helper = release_dir / f"pyrefly{SUFFIX}"
+    helper.write_bytes(b"pyrefly-stub")
+    monkeypatch.setattr(core_support, "NATIVE", native)
+    monkeypatch.setenv("ARCHKEEL_REQUIRE_PREBUILT", "1")
+    checked: list[Path] = []
+    monkeypatch.setattr(core_support, "check_build_tree", checked.append)
+    monkeypatch.setattr(
+        core_support,
+        "_build",
+        lambda *_a, **_k: pytest.fail("built must not invoke cargo when prebuilt core is required"),
+    )
+
+    copied = core_support._copy_built(tmp_path_factory)
+    assert checked == [binary]
+    assert copied != release_dir
+    assert (copied / binary.name).read_bytes() == binary.read_bytes()
+    assert (copied / helper.name).read_bytes() == helper.read_bytes()
+
+
+def test_built_fixture_fails_closed_when_prebuilt_core_missing(
+    tmp_path: Path,
+    tmp_path_factory: pytest.TempPathFactory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import core_support
+
+    native = tmp_path / "src" / "engine"
+    (native / "target" / "release").mkdir(parents=True)
+    monkeypatch.setattr(core_support, "NATIVE", native)
+    monkeypatch.setenv("ARCHKEEL_REQUIRE_PREBUILT", "1")
+    monkeypatch.setattr(
+        core_support,
+        "_build",
+        lambda *_a, **_k: pytest.fail("missing prebuilt core must fail closed without cargo"),
+    )
+
+    with pytest.raises(pytest.fail.Exception, match="is missing"):
+        core_support._copy_built(tmp_path_factory)
+
+
 @pytest.mark.parametrize(
     ("profile_arg", "profile_env", "expected"),
     [
