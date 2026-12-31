@@ -44,7 +44,7 @@ export function FindingPath({
 type MatrixProps = {
   inspectModule(id: string): React.ReactNode;
   workspace: Workspace;
-  onPair(consumer: string, provider: string): void;
+  onInspect: Workspace["selectRelationship"];
   onInterfaces(provider: string): void;
 };
 
@@ -65,7 +65,7 @@ function SnapshotMatrix({ snapshot, ...props }: MatrixProps & { snapshot: string
   if (!data.components.length && !data.overview_imports?.length) return <p className="dependency-matrix" role="status">
     No component ownership or recorded local import pairs in this view.
   </p>;
-  return <Matrix data={data} {...props} />;
+  return <Matrix snapshot={snapshot} data={data} {...props} />;
 }
 
 const pageSize = 24;
@@ -89,7 +89,7 @@ function useAxis(components: readonly Axis[], axis: string) {
   };
 }
 
-function Matrix({ workspace, onPair, onInterfaces, inspectModule, data }: MatrixProps & { data: AtlasData }) {
+function Matrix({ snapshot, workspace, onInspect, onInterfaces, inspectModule, data }: MatrixProps & { snapshot: string; data: AtlasData }) {
   const observed = !data.components.length;
   const [pair, setPair] = useState<Preview>();
   function componentId(item: Axis) {
@@ -161,7 +161,7 @@ function Matrix({ workspace, onPair, onInterfaces, inspectModule, data }: Matrix
         style={info.intensity ? { backgroundColor: `color-mix(in srgb, var(--matrix-high) ${info.intensity}, var(--matrix-low))` } : undefined}
         onFocus={() => setFocused(preview)} onBlur={() => setFocused(undefined)}
         onPointerEnter={() => setHovered(preview)} onPointerLeave={() => setHovered(undefined)}
-        disabled={!consumer || !provider} onClick={() => observed ? setPair(preview) : consumer && provider && onPair(consumer, provider)}>
+        disabled={!consumer || !provider} onClick={() => observed ? setPair(preview) : consumer && provider && onInspect({ consumer, provider })}>
         {route?.count ?? "—"}
         {grant && <span className="matrix-flag grant">G</span>}
         {finding && <span className="matrix-flag">!</span>}
@@ -223,7 +223,8 @@ function Matrix({ workspace, onPair, onInterfaces, inspectModule, data }: Matrix
       <summary>Published paths in loaded findings · {summary?.kind} snapshot</summary>
       {paths.map((row, i) => <section key={row.id ?? i}>
         {row.id ? <><code>{row.id}</code> · </> : null}<b>{row.rule}</b> · {row.cause}
-        <FindingPath finding={row} onStep={observed ? undefined : onPair}
+        <FindingPath finding={row}
+          onStep={observed ? undefined : (from, to) => onInspect({ consumer: from, provider: to, snapshot, finding: row })}
           canStep={observed ? undefined : (from, to) => canInspectComponentStep(componentKeys, from, to)} />
       </section>)}
     </details>}

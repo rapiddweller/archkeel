@@ -119,14 +119,23 @@ export function relationshipContextFromPair(
   contracts?: ReadonlyMap<string, ContractNodeView>,
   scopeId?: string | null,
 ): RelationshipContext {
-  const consumer = input.finding ? input.finding.source_component ?? "" : input.consumer;
-  const provider = input.finding ? input.finding.target_component ?? "" : input.provider;
-  const sourceElementId = input.finding?.source_element;
-  const targetElementId = input.finding?.target_element;
+  const focus = input.finding ? { snapshot: input.snapshot, finding: input.finding } : undefined;
+  const hasPair = input.consumer !== undefined && input.provider !== undefined;
+  const consumer = hasPair ? input.consumer : (focus?.finding.source_component ?? "");
+  const provider = hasPair ? input.provider : (focus?.finding.target_component ?? "");
+  // Keep finding element IDs only for matching endpoints so a step hop never pairs the wrong element.
+  const sourceElementId =
+    focus && (!hasPair || consumer === focus.finding.source_component)
+      ? focus.finding.source_element
+      : undefined;
+  const targetElementId =
+    focus && (!hasPair || provider === focus.finding.target_component)
+      ? focus.finding.target_element
+      : undefined;
   const srcComp = (sourceElementId ? items.get(sourceElementId) : null) ?? findComponentByKey(consumer, items, contracts);
   const dstComp = (targetElementId ? items.get(targetElementId) : null) ?? findComponentByKey(provider, items, contracts);
   return {
-    focus: input.finding ? input : undefined,
+    focus,
     sourceId: sourceElementId ?? srcComp?.id ?? (consumer ? `component:${consumer}` : ""),
     targetId: targetElementId ?? dstComp?.id ?? (provider ? `component:${provider}` : null),
     sourceComponentId: srcComp?.id ?? (consumer ? `component:${consumer}` : null),

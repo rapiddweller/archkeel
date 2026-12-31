@@ -9,7 +9,12 @@ import {
   pairKey,
   pathsForPair,
 } from "../../src/studio/src/application/dependency-matrix-model.js";
+import type { MapResponse, StudioItem } from "../../src/studio/src/model/studio-model.js";
 import type { VerificationFinding } from "../../src/studio/src/model/verification-model.js";
+import { relationshipContextFromPair } from "../../src/studio/src/workspace/relationship-context.js";
+import {
+  beginScope, choose, finishScope, initialScope, system,
+} from "../../src/studio/src/workspace/workspace-state.js";
 
 const axis = (id: string, declared?: { count: number; lower_bound: boolean }) => ({
   id: `component:${id}`,
@@ -178,4 +183,140 @@ test("decodeAtlas validates snapshot, endpoints, and zero-count routes strictly"
   assert.throws(() => decodeAtlas({ ...base, currents: [{ source: "c:a", target: "c:b", count: 0, covered: 0, undecided: 0 }] }, "snap-1"), /Invalid Atlas route/);
   assert.throws(() => decodeAtlas({ ...base, overview_imports: [{ source: "g:a", target: "g:missing", count: 1 }] }, "snap-1"), /Invalid overview endpoint/);
   assert.throws(() => decodeAtlas({ ...base, module_imports: [{ source: "m:a", target: "m:missing", count: 1 }] }, "snap-1"), /Invalid module import endpoint/);
+});
+
+const mapReply = (snapshot: string): MapResponse => ({
+  snapshot, parent: "system", view: "components", items: [], groups: [], scope_chain: [], stubs: [], edges: [],
+  scope_counts: {
+    internal: { drawn: 0, underlying: 0, not_drawn: 0 }, boundary: { drawn: 0, underlying: 0, not_drawn: 0 },
+    external: { drawn: 0, underlying: 0, not_drawn: 0 }, untargeted: { drawn: 0, underlying: 0, not_drawn: 0 },
+  },
+  next_cursor: null, total: 0, group_total: 0, stub_total: 0, edge_total: 0, scope_complete: true,
+});
+
+const studioItems = new Map<string, StudioItem>([
+  ["component:model", { id: "component:model", name: "model", kind: "component", parent: "system" }],
+  ["component:store", { id: "component:store", name: "store", kind: "component", parent: "system" }],
+  ["component:cli", { id: "component:cli", name: "cli", kind: "component", parent: "system" }],
+]);
+
+test("component-cycle path step keeps originating finding and snapshot alongside step endpoints", () => {
+  const cycleRow: VerificationFinding = {
+    id: "F-CYCLE-1",
+    rule: "CYCLES",
+    status: "FAIL",
+    source_component: null,
+    target_component: null,
+    source_element: null,
+    target_element: null,
+    source_module_element: null,
+    source: "model -> store",
+    target: "model",
+    cause: "dependency cycle",
+    evidence: ["EVD-CYCLE"],
+    locations: [],
+    guidance: "Break the cycle.",
+    from_declared_reach: false,
+    path: [
+      { from: "model", to: "store", imports: 2, locations: [{ path: "src/model.rs", line: 10 }] },
+      { from: "store", to: "model", possible: true, imports: 1 },
+    ],
+  };
+
+  const ctx = relationshipContextFromPair(
+    { consumer: "model", provider: "store", snapshot: "s1", finding: cycleRow },
+    studioItems,
+  );
+  assert.equal(ctx.consumer, "model");
+  assert.equal(ctx.provider, "store");
+  assert.equal(ctx.sourceComponentId, "component:model");
+  assert.equal(ctx.targetComponentId, "component:store");
+  assert.deepEqual(ctx.focus, { snapshot: "s1", finding: cycleRow });
+  assert.deepEqual(Object.keys(ctx.focus ?? {}).sort(), ["finding", "snapshot"]);
+
+  const ready = finishScope(beginScope(initialScope(), system), 1, mapReply("s1"));
+  const chosen = choose(ready, null, { relationshipContext: ctx });
+  assert.deepEqual(chosen.relationshipContext?.focus, { snapshot: "s1", finding: cycleRow });
+
+  // Indirect finding hop must not leak the finding's unrelated endpoint element ID onto the clicked step.
+  const indirect: VerificationFinding = {
+    ...cycleRow,
+    id: "F-INDIRECT-1",
+    rule: "FORBIDDEN",
+    source_component: "cli",
+    target_component: "store",
+    source_element: "component:cli",
+    target_element: "component:store",
+    source: "cli",
+    target: "store",
+    cause: "indirect forbidden dependency",
+    path: [{ from: "cli", to: "model" }, { from: "model", to: "store" }],
+  };
+  const hopCtx = relationshipContextFromPair(
+    { consumer: "cli", provider: "model", snapshot: "s1", finding: indirect },
+    studioItems,
+  );
+  assert.equal(hopCtx.consumer, "cli");
+  assert.equal(hopCtx.provider, "model");
+  assert.equal(hopCtx.sourceId, "component:cli");
+  assert.equal(hopCtx.targetId, "component:model");
+  assert.equal(hopCtx.focus?.finding, indirect);
+});
+
+test("ordinary matrix-cell selection stays pair-only", () => {
+  const ctx = relationshipContextFromPair({ consumer: "model", provider: "store" }, studioItems);
+  assert.equal(ctx.consumer, "model");
+  assert.equal(ctx.provider, "store");
+  assert.equal(ctx.focus, undefined);
+});
+
+test("two findings sharing a pair keep distinct identities and snapshot changes clear focus", () => {
+  const first: VerificationFinding = {
+    id: "F-PAIR-A",
+    rule: "CYCLES",
+    status: "FAIL",
+    source_component: null,
+    target_component: null,
+    source_element: null,
+    target_element: null,
+    source_module_element: null,
+    source: "model -> store",
+    target: "model",
+    cause: "dependency cycle",
+    evidence: ["EVD-A"],
+    locations: [],
+    guidance: null,
+    from_declared_reach: false,
+    path: [{ from: "model", to: "store" }],
+  };
+  const second: VerificationFinding = {
+    ...first,
+    id: null,
+    rule: "FORBIDDEN",
+    cause: "second finding on same step",
+    evidence: ["EVD-B"],
+  };
+
+  const ctxA = relationshipContextFromPair(
+    { consumer: "model", provider: "store", snapshot: "s1", finding: first },
+    studioItems,
+  );
+  const ctxB = relationshipContextFromPair(
+    { consumer: "model", provider: "store", snapshot: "s1", finding: second },
+    studioItems,
+  );
+  const ready = finishScope(beginScope(initialScope(), system), 1, mapReply("s1"));
+  const chosenA = choose(ready, null, { relationshipContext: ctxA });
+  const chosenB = choose(chosenA, null, { relationshipContext: ctxB });
+
+  assert.equal(chosenA.relationshipContext?.focus?.finding, first);
+  assert.equal(chosenB.relationshipContext?.focus?.finding, second);
+  assert.notEqual(chosenA.relationshipContext?.focus?.finding, chosenB.relationshipContext?.focus?.finding);
+
+  // Changing snapshot clears workspace focus and drops late clicks from the older snapshot.
+  const rescan = beginScope(chosenB, system, undefined, null, true);
+  assert.equal(finishScope(rescan, rescan.request, mapReply("s1")).relationshipContext, ctxB);
+  const nextSnapshot = finishScope(rescan, rescan.request, mapReply("s2"));
+  assert.equal(nextSnapshot.relationshipContext, null);
+  assert.equal(choose(nextSnapshot, null, { relationshipContext: ctxB }), nextSnapshot);
 });

@@ -47,8 +47,9 @@ export interface RelationshipContext {
 }
 
 export type RelationshipSelection =
-  | { consumer: string; provider: string; finding?: never }
-  | NonNullable<RelationshipContext["focus"]>;
+  | { consumer: string; provider: string; finding?: never; snapshot?: never }
+  | (NonNullable<RelationshipContext["focus"]> & { consumer?: never; provider?: never })
+  | (NonNullable<RelationshipContext["focus"]> & { consumer: string; provider: string });
 
 export interface InterfaceAccessScope {
   provider: string;
