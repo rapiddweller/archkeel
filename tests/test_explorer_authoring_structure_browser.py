@@ -13,6 +13,7 @@ import json
 from pathlib import Path
 
 import pytest
+from corpus_support import commit_tree
 from explorer_authoring import git_diff_files, studio_editor
 from test_explorer_verification_view_browser import _clean_project, _explore_scan
 
@@ -273,7 +274,16 @@ def test_changing_only_the_binding_keeps_every_other_property_of_the_operation(
 
     Studio changes only the binding: the file differs in the binding line and nowhere else."""
     monkeypatch.setattr("archkeel.exchange.core_binary.locate_core", lambda: release_core)
-    with _explore_scan(release_core, tmp_path / "cache", _clean_project(tmp_path / "p")) as scan:
+    root = _clean_project(tmp_path / "p")
+    # Start with pretty JSON so add_operation (which preserves formatting) and set_operation
+    # (which writes pretty JSON) share the same baseline layout.
+    node_path = root / B
+    node_path.write_text(
+        json.dumps(json.loads(node_path.read_text(encoding="utf-8")), indent=2) + "\n",
+        encoding="utf-8",
+    )
+    commit_tree(root)
+    with _explore_scan(release_core, tmp_path / "cache", root) as scan:
         tools = _mcp_tools(scan.root)
         revision = tools["contract_revision"]()["revision"]
         done = tools["contract_edit"](

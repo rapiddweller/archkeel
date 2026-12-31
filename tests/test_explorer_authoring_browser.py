@@ -49,7 +49,13 @@ def test_an_inspector_edit_of_a_component_is_saved_to_the_tree_and_reloaded(
             assert editor.pending().startswith("0 pending")
             assert editor.text("ce-revision") != first
             assert git_diff_files(scan.root) == [B]
-            assert '+    "Hold the value."' in git_diff(scan.root)
+            added = [
+                line
+                for line in git_diff(scan.root).splitlines()
+                if line.startswith("+") and not line.startswith("+++")
+            ]
+            assert len(added) == 1
+            assert '"responsibilities": ["Own this directory.", "Hold the value."]' in added[0]
             assert editor.text("ce-responsibilities").count("Hold the value.") == 1
             editor.tab("changes")
             assert "b: add responsibility" in editor.text("changes-applied")
