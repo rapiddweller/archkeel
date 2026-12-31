@@ -436,7 +436,7 @@ impl<'ast> Visit<'ast> for Body<'_, 'ast> {
             (names.as_ref()).map_or_else(|| "<call>".to_owned(), |names| names.join("::")),
             names.clone().unwrap_or_default(),
             (names.is_none()).then_some("The callee is not a simple function path"),
-            CallSyntax::Function(held),
+            CallSyntax::Function(held.or_else(|| names.as_ref().and_then(|n| n.last()).cloned())),
         );
         call.args.iter().for_each(|arg| self.visit_expr(arg));
     }

@@ -304,7 +304,7 @@ fn relative_module_calls_need_one_unshadowed_binding() {
 }
 
 #[test]
-fn a_bare_call_in_macro_tokens_through_a_glob_reexport_keeps_its_open_name() {
+fn a_bare_call_through_a_glob_reexport_keeps_its_open_name() {
     let collected = run(
         &[
             ("crates/Cargo.toml", "[package]\nname = \"app\"\n"),
@@ -314,24 +314,32 @@ fn a_bare_call_in_macro_tokens_through_a_glob_reexport_keeps_its_open_name() {
             ),
             (
                 "crates/src/caller.rs",
-                "use crate::facade::*; pub fn run() { let _ = vec![send()]; }",
+                "use crate::facade::*; pub fn run() { let _ = send(); let _ = vec![send()]; }",
             ),
             ("crates/src/facade.rs", "pub use crate::net::send;"),
             ("crates/src/net.rs", "pub fn send() -> u8 { 1 }"),
         ],
         false,
     );
-    assert!(
-        collected.calls.iter().any(|row| matches!(
-            row.payload(),
+    let kept: Vec<_> = collected
+        .calls
+        .iter()
+        .filter_map(|row| match row.payload() {
             CallFact::Calls(call)
                 if call.expression == "send"
                     && call.open_name.as_deref() == Some("send")
-                    && call.status == Status::Unresolved
-        )),
-        "{:#?}",
-        collected.calls
-    );
+                    && call.status == Status::Unresolved =>
+            {
+                Some(call.reason.as_deref())
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(kept.len(), 2, "{:#?}", collected.calls);
+    assert!(kept.contains(&Some("A macro receives the tokens of the call")));
+    assert!(kept
+        .iter()
+        .any(|reason| *reason != Some("A macro receives the tokens of the call")));
 }
 
 #[test]
