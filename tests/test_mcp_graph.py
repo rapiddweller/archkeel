@@ -755,3 +755,27 @@ def test_graph_binding_preserves_json_types(
             assert filtered == {"items": [{"r.binding": "direct"}], "truncated": False}
     finally:
         graph.execute("DELETE FROM code.code_relation WHERE id = ?", (rel_id,))
+
+
+def test_graph_binding_order_by_keeps_numeric_order(graph: sqlite3.Connection) -> None:
+    """Issue #3018: ORDER BY on JSON-projected numeric bindings sorts numerically, not as text."""
+    src, dst = graph.execute("SELECT id FROM element LIMIT 2").fetchall()
+    ids = []
+    for val in (10, 2):
+        rel_id = f"binding-order-{val}"
+        ids.append(rel_id)
+        graph.execute(
+            "INSERT INTO code.code_relation("
+            "id, part, fact_id, kind, source, target, resolution, body"
+            ") VALUES (?, 'demo', ?, 'call', ?, ?, 'source_candidate', ?)",
+            (rel_id, rel_id, src[0], dst[0], json.dumps({"binding": val})),
+        )
+    try:
+        q = (
+            "MATCH ()-[r:CALLS]->() WHERE r.id STARTS WITH 'binding-order-' "
+            "RETURN r.binding AS b ORDER BY b LIMIT 1"
+        )
+        assert query_graph(graph, GraphQuery(q))["items"] == [{"b": 2}]
+    finally:
+        for rel_id in ids:
+            graph.execute("DELETE FROM code.code_relation WHERE id = ?", (rel_id,))

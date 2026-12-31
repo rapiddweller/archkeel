@@ -108,6 +108,15 @@ def graph_schema() -> GraphSchema:
     }
 
 
+def _is_json_prop(term: Term) -> bool:
+    return (
+        term.kind is Rule.PROPERTY
+        and len(term.args) == 3
+        and term.args[0].kind is Rule.SYMBOL
+        and term.args[2].text in _JSON
+    )
+
+
 @dataclass
 class _Compiler:
     """Only trusted graph fields and generated aliases contribute SQL identifiers."""
@@ -303,12 +312,7 @@ class _Compiler:
                 columns = ("id", "kind", "name", "parent")
             fields = ",".join(f"'$.{key}',{alias}.{key}" for key in columns)
             return f"json_set({alias}.body,{fields})", False
-        if (
-            term.kind is Rule.PROPERTY
-            and len(term.args) == 3
-            and term.args[0].kind is Rule.SYMBOL
-            and term.args[2].text in _JSON
-        ):
+        if _is_json_prop(term):
             return self._property(term.args[0].text, term.args[2].text, as_json=True), False
         return self._expr(term), False
 
@@ -369,8 +373,16 @@ class _Compiler:
         for name, desc in read.order:
             if name not in read.columns:
                 raise ValueError("ORDER BY must use a RETURN column")
-            order.append(str(list(read.columns).index(name) + 1) + (" DESC" if desc else ""))
-        order.extend(str(i) for i in range(1, len(columns) + 1))
+            term = read.columns[name]
+            sort = (
+                self._expr(term)
+                if _is_json_prop(term)
+                else str(list(read.columns).index(name) + 1)
+            )
+            order.append(sort + (" DESC" if desc else ""))
+        for i, term in enumerate(read.columns.values(), 1):
+            # Sort JSON-projected columns with their typed extraction expression, not raw JSON text.
+            order.append(self._expr(term) if _is_json_prop(term) else str(i))
         limit = min(read.limit if read.limit is not None else _MAX_ROWS + 1, _MAX_ROWS + 1)
         return sql + " ORDER BY " + ",".join(order) + f" LIMIT {limit}"
 
