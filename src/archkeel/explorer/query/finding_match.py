@@ -78,14 +78,13 @@ def first_location(row: Row) -> dict[str, object] | None:
 
 
 def _location_anchor(locs: list[dict[str, object]] | None) -> tuple[tuple[object, ...], ...] | None:
-    return (
-        None
-        if locs is None
-        else tuple(
-            (loc["path"], loc["line"], col if type(col := loc.get("column")) is int else None)
-            for loc in locs
-        )
-    )
+    if locs is None:
+        return None
+
+    def _n(loc: dict[str, object], key: str) -> int | None:
+        return val if type(val := loc.get(key)) is int else None
+
+    return tuple((loc["path"], loc["line"], _n(loc, "column"), _n(loc, "end_line")) for loc in locs)
 
 
 def _freeze(value: object) -> object:

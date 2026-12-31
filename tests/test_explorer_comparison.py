@@ -1612,3 +1612,57 @@ def test_duplicate_enclosing_symbol_names_are_ambiguous(tmp_path: Path, native_s
     res_u = compare_verification(unique_new, unique_old)
     assert res_u["moved"]["count"] == 1
     assert res_u["moved"]["examples"][0]["current_enclosing_symbols"] == ["method:Foo.baz"]
+
+
+def test_location_anchor_includes_end_line(tmp_path: Path, native_schema: str) -> None:
+    rev = {"contract_revision": "rev-same"}
+
+    def _loc(line: int, end_line: int) -> list[dict[str, object]]:
+        return [{"path": "billing.py", "line": line, "column": 4, "end_line": end_line}]
+
+    old = _snapshot(
+        tmp_path / "end-old.sqlite",
+        native_schema,
+        ["A", "B"],
+        revision=rev,
+        findings=[
+            _rich_finding("A", 10, locations=_loc(10, 12)),
+            _rich_finding("B", 20, locations=_loc(20, 22)),
+        ],
+    )
+    # Counter-example: C has end_line=13 (differs from A's 12), so A->C must NOT anchor.
+    new_diff = _snapshot(
+        tmp_path / "end-new-diff.sqlite",
+        native_schema,
+        ["C", "D"],
+        revision=rev,
+        findings=[
+            _rich_finding("C", 10, locations=_loc(10, 13)),
+            _rich_finding("D", 40, locations=_loc(40, 42)),
+        ],
+    )
+    res_diff = compare_verification(new_diff, old)
+    assert res_diff["moved"]["count"] == 0
+    assert res_diff["id_changed"]["count"] == 0
+    assert res_diff["ambiguous_matches"]["count"] == 1
+    assert res_diff["ambiguous_matches"]["examples"][0]["reason"] == "ambiguous_multiplicity"
+
+    # Positive control: C matches A's full span (10..12), anchoring A->C and pairing B->D.
+    new_same = _snapshot(
+        tmp_path / "end-new-same.sqlite",
+        native_schema,
+        ["C", "D"],
+        revision=rev,
+        findings=[
+            _rich_finding("C", 10, locations=_loc(10, 12)),
+            _rich_finding("D", 40, locations=_loc(40, 42)),
+        ],
+    )
+    res_same = compare_verification(new_same, old)
+    assert res_same["ambiguous_matches"]["count"] == 0
+    assert res_same["id_changed"]["count"] == 1
+    assert res_same["id_changed"]["examples"][0]["previous_id"] == "A"
+    assert res_same["id_changed"]["examples"][0]["current_id"] == "C"
+    assert res_same["moved"]["count"] == 1
+    assert res_same["moved"]["examples"][0]["previous_id"] == "B"
+    assert res_same["moved"]["examples"][0]["current_id"] == "D"
