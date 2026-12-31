@@ -14,6 +14,13 @@ use super::hazards::comprehension_parts;
 use super::module_scopes::{self, Kind, Scope};
 use crate::module::Module;
 
+struct State {
+    public: bool,
+    class: bool,
+    receiver: Option<String>,
+    body: Option<(TextSize, TextSize)>,
+}
+
 pub(super) fn count(module: &Module, binders: &Binders) -> (u64, u64) {
     let unique = binders.unique();
     let imported: std::collections::HashSet<String> = module
@@ -29,21 +36,9 @@ pub(super) fn count(module: &Module, binders: &Binders) -> (u64, u64) {
     for stmt in &module.tree.body {
         match stmt {
             Stmt::ImportFrom(n) if n.level == 0 && n.module.as_deref() == Some("typing") => {
-                casts.extend(
-                    n.names
-                        .iter()
-                        .filter(|a| a.name.as_str() == "cast")
-                        .map(|a| a.asname.as_ref().unwrap_or(&a.name).to_string()),
-                );
+                casts.extend(alias_of(&n.names, "cast"));
             }
-            Stmt::Import(n) => {
-                typing_modules.extend(
-                    n.names
-                        .iter()
-                        .filter(|a| a.name.as_str() == "typing")
-                        .map(|a| a.asname.as_ref().unwrap_or(&a.name).to_string()),
-                );
-            }
+            Stmt::Import(n) => typing_modules.extend(alias_of(&n.names, "typing")),
             _ => {}
         }
     }
@@ -54,11 +49,12 @@ pub(super) fn count(module: &Module, binders: &Binders) -> (u64, u64) {
         typing_modules,
         count: 0,
         private: 0,
-        public: true,
-        class: false,
-        method: false,
-        receiver: None,
-        method_body: None,
+        state: State {
+            public: true,
+            class: false,
+            receiver: None,
+            body: None,
+        },
     };
     walk.visit_body(&module.tree.body);
     (walk.count, walk.private)
@@ -71,81 +67,71 @@ struct Typing {
     typing_modules: std::collections::HashSet<String>,
     count: u64,
     private: u64,
-    public: bool,
-    class: bool,
-    method: bool,
-    receiver: Option<String>,
-    method_body: Option<(TextSize, TextSize)>,
+    state: State,
 }
 
 impl<'a> Visitor<'a> for Typing {
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
-        let before = self.public;
-        let old_class = self.class;
-        let old_method = self.method;
-        let old_receiver = self.receiver.clone();
-        let old_body = self.method_body;
         match stmt {
             Stmt::FunctionDef(node) => {
-                self.method = self.class;
-                self.class = false;
-                self.receiver = node
+                let method = self.state.class;
+                let receiver = node
                     .parameters
                     .posonlyargs
                     .first()
                     .or_else(|| node.parameters.args.first())
                     .map(|arg| arg.parameter.name.as_str())
-                    .filter(|name| {
-                        self.method
-                            && node.decorator_list.is_empty()
-                            && matches!(*name, "self" | "cls")
+                    .filter(|n| {
+                        method && node.decorator_list.is_empty() && matches!(*n, "self" | "cls")
                     })
                     .map(str::to_owned);
-                self.method_body = node
+                let method_body = node
                     .body
                     .first()
                     .zip(node.body.last())
-                    .map(|(first, last)| (first.start(), last.end()));
-                self.public &= !node.name.as_str().starts_with('_');
-                let all = node.parameters.iter().map(|arg| arg.as_parameter());
-                let receiver = self.receiver.clone();
-                for (_, parameter) in all.enumerate().filter(|(index, parameter)| {
-                    !(*index == 0 && receiver.as_deref() == Some(parameter.name.as_str()))
-                }) {
-                    self.count +=
-                        position(parameter.annotation.as_deref(), self.public, &self.scopes);
+                    .map(|(a, b)| (a.start(), b.end()));
+                let public = self.state.public && !node.name.as_str().starts_with('_');
+                for (_, parameter) in node
+                    .parameters
+                    .iter()
+                    .map(|a| a.as_parameter())
+                    .enumerate()
+                    .filter(|(i, p)| !(*i == 0 && receiver.as_deref() == Some(p.name.as_str())))
+                {
+                    self.count += position(parameter.annotation.as_deref(), public, &self.scopes);
                 }
-                self.count += position(node.returns.as_deref(), self.public, &self.scopes);
-                self.scopes.push(Scope::of(
-                    Kind::Function,
-                    &node.body,
-                    Some(&node.parameters),
-                ));
+                self.count += position(node.returns.as_deref(), public, &self.scopes);
+                // Visit header defaults and decorators in the enclosing scope before pushing the body scope.
+                if let Some((scope, body)) = module_scopes::definition(self, stmt) {
+                    let next = State {
+                        public,
+                        class: false,
+                        receiver,
+                        body: method_body,
+                    };
+                    self.enter_scope(scope, body, next);
+                }
             }
             Stmt::ClassDef(node) => {
-                self.public &= !node.name.as_str().starts_with('_');
-                self.scopes.push(Scope::of(Kind::Class, &node.body, None));
-                self.class = true;
-                self.method = false;
-                self.receiver = None;
-                self.method_body = None;
+                if let Some((scope, body)) = module_scopes::definition(self, stmt) {
+                    let public = self.state.public && !node.name.as_str().starts_with('_');
+                    let next = State {
+                        public,
+                        class: true,
+                        receiver: None,
+                        body: None,
+                    };
+                    self.enter_scope(scope, body, next);
+                }
             }
             Stmt::AugAssign(node) => {
                 if let Expr::Attribute(attr) = &*node.target {
                     self.private += u64::from(self.private_read(attr));
                 }
+                visitor::walk_stmt(self, stmt);
             }
-            _ => {}
+            _ => visitor::walk_stmt(self, stmt),
         }
-        visitor::walk_stmt(self, stmt);
-        if matches!(stmt, Stmt::FunctionDef(_) | Stmt::ClassDef(_)) {
-            self.scopes.pop();
-        }
-        self.public = before;
-        self.class = old_class;
-        self.method = old_method;
-        self.receiver = old_receiver;
-        self.method_body = old_body;
     }
 
     fn visit_expr(&mut self, expr: &'a Expr) {
@@ -195,10 +181,18 @@ impl<'a> Visitor<'a> for Typing {
 }
 
 impl Typing {
+    fn enter_scope(&mut self, scope: Scope, body: &[Stmt], next: State) {
+        let saved = std::mem::replace(&mut self.state, next);
+        self.scopes.push(scope);
+        body.iter().for_each(|stmt| self.visit_stmt(stmt));
+        self.scopes.pop();
+        self.state = saved;
+    }
+
     fn private_read(&self, attr: &ExprAttribute) -> bool {
         let receiver_or_import = matches!(&*attr.value, Expr::Name(name)
-            if (self.receiver.as_deref() == Some(name.id.as_str())
-                && self.method_body.is_some_and(|(start, end)| start <= attr.start() && attr.end() <= end))
+            if (self.state.receiver.as_deref() == Some(name.id.as_str())
+                && self.state.body.is_some_and(|(start, end)| start <= attr.start() && attr.end() <= end))
             || self.imported.contains(name.id.as_str()));
         let type_name = attr.attr.as_str() == "__name__"
             && matches!(&*attr.value, Expr::Call(call)
@@ -208,6 +202,16 @@ impl Typing {
             && module_scopes::unbound(&self.scopes, "type");
         attr.attr.as_str().starts_with('_') && !receiver_or_import && !type_name
     }
+}
+
+fn alias_of<'a>(
+    names: &'a [ruff_python_ast::Alias],
+    target: &'a str,
+) -> impl Iterator<Item = String> + 'a {
+    names
+        .iter()
+        .filter(move |a| a.name.as_str() == target)
+        .map(|a| a.asname.as_ref().unwrap_or(&a.name).to_string())
 }
 
 fn position(annotation: Option<&Expr>, public: bool, scopes: &[Scope]) -> u64 {

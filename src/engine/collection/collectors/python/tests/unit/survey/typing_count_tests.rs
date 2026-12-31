@@ -126,6 +126,18 @@ fn type_name_metadata_is_exempt_only_for_unbound_single_arg_type_call() {
             "def f(items, err):\n    return (type(err).__name__ for type in items)\n",
             1,
         ),
+        (
+            "from other import factory\n\nclass C:\n    type = factory\n    def f(self, value=type(0).__name__):\n        pass\n",
+            1,
+        ),
+        (
+            "from other import factory\n\nclass Outer:\n    type = factory\n    class Inner(type(0).__name__):\n        pass\n",
+            1,
+        ),
+        (
+            "from other import factory\n\nclass C:\n    type = factory\n    @dec(type(0).__name__)\n    def f(self):\n        pass\n",
+            1,
+        ),
     ] {
         let module = crate::test_module(source, 11);
         let binders = Binders::of(&module.tree);
