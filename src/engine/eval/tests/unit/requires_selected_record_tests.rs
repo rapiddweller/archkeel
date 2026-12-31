@@ -567,3 +567,56 @@ fn selected_record_factory_only_written_sites_deny_fields() {
         );
     }
 }
+
+#[test]
+fn unbound_selected_record_factory_only_grant_stays_unknown() {
+    let factory_grant = json!([{
+        "component": "provider",
+        "rationale": "Call factory only.",
+        "through": ["factory"]
+    }]);
+    let unbound_provider = |p: &mut Value| {
+        p["types"] = json!([{
+            "kind": "record",
+            "name": "Order",
+            "open_fields": true,
+            "fields": [{"name": "reference", "type": "text"}]
+        }]);
+        p["provides"] = json!([{
+            "id": "factory",
+            "operations": [{"name": "make_order", "binding": "app.provider:make_order"}]
+        }]);
+    };
+    let symbol_out = evaluate_provider(
+        Profile::Python,
+        factory_grant.clone(),
+        false,
+        unbound_provider,
+        |reply| {
+            push_python_order_fixture(
+                reply,
+                &[
+                    ("SYM-Order-reference", "reference"),
+                    ("SYM-Order-extra", "extra"),
+                ],
+                None,
+            );
+            push_ref_edge(
+                reply,
+                "REF-unbound-extra",
+                Some("app.provider.Order.extra"),
+                Status::Resolved,
+            );
+        },
+    );
+    assert_eq!(verdict(&symbol_out, "REQ").0, "UNKNOWN");
+
+    let missing_evidence = evaluate_with(
+        &Needs::from_reasons([Need::SignatureConformity]),
+        (Profile::Rust, Producer::Trusted, false),
+        factory_grant,
+        unbound_provider,
+        |reply| reply.facts.written_sites = None,
+    );
+    assert_eq!(verdict(&missing_evidence, "REQ").0, "UNKNOWN");
+}
