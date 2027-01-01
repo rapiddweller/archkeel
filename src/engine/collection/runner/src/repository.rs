@@ -138,9 +138,31 @@ impl ContractDirectories {
     /// List immediate real directories as repository-relative paths. `""` names the root.
     pub fn child_dirs(&self, path: &str) -> Result<Vec<String>, DirectoryReadError> {
         #[cfg(unix)]
-        return self.unix.child_dirs(path);
+        let children = self.unix.child_dirs(path)?;
         #[cfg(not(unix))]
-        return self.fallback.child_dirs(path);
+        let children = self.fallback.child_dirs(path)?;
+        // In a Git work tree, skip directories that hold no tracked or unignored file so ignored
+        // build copies (e.g. `build/lib/` without `CACHEDIR.TAG`) cannot supply stale nodes (#2442).
+        // Non-Git roots and warnings keep the directory walk so unreadable ignore rules fail closed.
+        let listing = match self.listing() {
+            Ok(listing) if listing.warning().is_none() => listing,
+            Ok(_) => return Ok(children),
+            Err(err) if err.kind == crate::refusal::RefusalKind::GitHeadUnavailable => {
+                return Ok(children);
+            }
+            Err(_) => return Err(DirectoryReadError::Unreadable),
+        };
+        Ok(children
+            .into_iter()
+            .filter(|dir| {
+                let prefix = format!("{dir}/");
+                listing
+                    .paths()
+                    .range(prefix.clone()..)
+                    .next()
+                    .is_some_and(|listed| listed.starts_with(&prefix))
+            })
+            .collect())
     }
 }
 

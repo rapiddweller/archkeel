@@ -89,11 +89,6 @@ impl FallbackDirectories {
     pub(crate) fn child_dirs(&self, dir: &str) -> Result<Vec<String>, DirectoryReadError> {
         let path = self.directory(dir)?;
         let mut children = Vec::new();
-        let prefix = if dir.is_empty() {
-            String::new()
-        } else {
-            format!("{dir}/")
-        };
         for entry in fs::read_dir(&path).map_err(|_| Unreadable)? {
             let left = self.entries_left.get().checked_sub(1).ok_or(TooMany)?;
             self.entries_left.set(left);
@@ -101,7 +96,7 @@ impl FallbackDirectories {
             if entry.file_type().map_err(|_| Unreadable)?.is_dir() && entry.file_name() != ".git" {
                 let name = entry.file_name().into_string().map_err(|_| Unreadable)?;
                 if !crate::repository::is_cache(&path.join(&name)) {
-                    children.push(format!("{prefix}{name}"));
+                    children.push(archkeel_source::paths::join(dir, &name));
                 }
             }
         }

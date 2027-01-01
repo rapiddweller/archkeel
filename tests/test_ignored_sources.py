@@ -827,3 +827,78 @@ def test_java_tracked_symlink_uses_full_git_inventory_not_only_java_candidates(
     after, fresh = scan(release_core, ign_root, warm), scan(release_core, ign_root, cold)
     assert (after.verdicts, after.gaps) == (fresh.verdicts, fresh.gaps)
     assert verdict(before, LIMIT) == verdict(fresh, LIMIT)
+
+
+def test_ignored_build_lib_stale_contract_does_not_refuse_scan(
+    release_core: Path, tmp_path: Path
+) -> None:
+    """#2442: ignored build/lib/.archkeel.json copies must not enter contract discovery."""
+    root = tmp_path / "repo"
+    root.mkdir()
+    stale = "build/lib/shop/authoring/.archkeel.json"
+    seed(
+        root,
+        "build/",
+        {
+            "build/lib/shop/__init__.py": "",
+            "build/lib/shop/domain/__init__.py": BAD,
+            stale: json.dumps(
+                {
+                    "schema": "archkeel-contract-6",
+                    "id": "stale-authoring",
+                    "responsibilities": ["Stale wheel build copy."],
+                    "requires": [
+                        {
+                            "component": "removed-provider",
+                            "rationale": "Only present in stale build copy.",
+                            "through": [],
+                        }
+                    ],
+                }
+            ),
+        },
+    )
+    found = scan(release_core, root, tmp_path / "cache")
+    assert verdict(found, RULE) == "PASS"
+    assert verdict(found, LIMIT) == "PASS"
+    assert found.gaps == []
+
+    # A force-tracked contract node inside an ignored directory is still discovered.
+    tracked_node = "build/lib/tracked/.archkeel.json"
+    target = root / tracked_node
+    target.parent.mkdir(parents=True)
+    target.write_text(
+        json.dumps(
+            {
+                "schema": "archkeel-contract-6",
+                "id": "tracked-inside-ignored",
+                "responsibilities": ["Tracked node."],
+                "requires": [
+                    {
+                        "component": "missing-provider",
+                        "rationale": "Must still be discovered when tracked.",
+                        "through": [],
+                    }
+                ],
+            }
+        )
+    )
+    git(root, "add", "-f", tracked_node)
+    git(root, "commit", "-qm", "track node")
+    req = {
+        "protocol": "archkeel-core-scan-2",
+        "root": str(root.resolve()),
+        "config": "archkeel.toml",
+        "mode": "verification",
+    }
+    refused = subprocess.run(
+        [str(release_core), "scan", "--store", str((tmp_path / "cache2").resolve())],
+        input=json.dumps(req).encode(),
+        capture_output=True,
+        env={**os.environ, "ARCHKEEL_ALLOW_BUILD": "0"},
+        check=False,
+    )
+    assert refused.returncode == 2
+    err = refused.stderr.decode()
+    assert "tracked-inside-ignored" in err
+    assert "stale-authoring" not in err

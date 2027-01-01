@@ -281,7 +281,7 @@ impl UnixDirectories {
             }
             let dir_name = name.to_str().map_err(|_| Unreadable)?;
             if !has_valid_cache_tag(&handle, name) {
-                children.push(child_path(path, dir_name));
+                children.push(archkeel_source::paths::join(path, dir_name));
             }
         }
         Ok(children)
@@ -440,14 +440,6 @@ fn has_valid_cache_tag(parent: &OwnedFd, name: &std::ffi::CStr) -> bool {
     }
     let mut start = [0u8; CACHE_SIGNATURE.len()];
     file.read_exact(&mut start).is_ok() && is_cache_tag(&start)
-}
-
-fn child_path(path: &str, name: &str) -> String {
-    if path.is_empty() {
-        name.to_owned()
-    } else {
-        format!("{path}/{name}")
-    }
 }
 
 #[cfg(test)]

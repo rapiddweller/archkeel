@@ -170,13 +170,13 @@ impl CargoMetadata {
             }
             let ws = cached.workspace.clone();
             if let Some(rel) = ws.rel_dir.as_deref() {
-                manifest_rels.insert(join_rel(rel, "Cargo.toml"));
+                manifest_rels.insert(archkeel_source::paths::join(rel, "Cargo.toml"));
             }
             manifest_rels.extend(
                 ws.packages
                     .iter()
                     .filter_map(|p| p.dir.as_deref())
-                    .map(|d| join_rel(d, "Cargo.toml")),
+                    .map(|d| archkeel_source::paths::join(d, "Cargo.toml")),
             );
             workspaces.push(ws);
         }
@@ -207,7 +207,7 @@ impl CargoMetadata {
         for ws in &workspaces {
             if ws.rel_dir.is_none() {
                 overrides.all.get_or_insert_with(|| CargoCited {
-                    rel: join_rel(&ws.root_dir, "Cargo.toml"),
+                    rel: archkeel_source::paths::join(&ws.root_dir, "Cargo.toml"),
                     line: 1,
                     excerpt: String::new(),
                     what: "A workspace manifest outside the scan root".to_owned(),
@@ -438,14 +438,6 @@ fn query_manifest_cmd(
         value,
         workspace: raw_ws.into_workspace(repo_root),
     })
-}
-
-fn join_rel(dir: &str, name: &str) -> String {
-    if dir.is_empty() {
-        name.to_owned()
-    } else {
-        format!("{dir}/{name}")
-    }
 }
 
 #[cfg(test)]
