@@ -223,13 +223,17 @@ impl<'a> Types<'a> {
             if module.is_none() {
                 types.classes.outside.insert(row.module_id);
             }
-            if let (Some(module), Some(file)) = (module, row.info_filename) {
-                let part = |name: &str| directory.join(name).join(&file);
-                let written = |at: &str| Some(bases.lookup(place(module, at)?));
-                types.classes.define(json(&part("definitions"))?, written);
-                types.add_values(module, json(&part("type_of_expressions"))?, &values);
-                types.add_methods(module, json(&part("call_graphs"))?, &accesses);
-            }
+            let (Some(module), Some(file)) = (module, row.info_filename) else {
+                continue;
+            };
+            let part = |name: &str| directory.join(name).join(&file);
+            let written = |at: &str| {
+                place(module, at)
+                    .map(|key| (bases.counts.get(&key).copied(), bases.slots.get(&key)))
+            };
+            types.classes.define(json(&part("definitions"))?, written);
+            types.add_values(module, json(&part("type_of_expressions"))?, &values);
+            types.add_methods(module, json(&part("call_graphs"))?, &accesses);
         }
         Ok(types)
     }

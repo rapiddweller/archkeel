@@ -356,13 +356,10 @@ impl<'a> Visitor<'a> for Walk {
 
     fn visit_expr(&mut self, expr: &'a Expr) {
         if let Expr::Call(call) = expr {
-            let name = match &*call.func {
-                Expr::Name(name) => Some(name.id.as_str()),
-                Expr::Attribute(attr) => Some(attr.attr.as_str()),
-                _ => None,
-            };
-            let helper = matches!(name, Some("setattr" | "delattr"));
-            if helper {
+            if matches!(
+                crate::survey::annotation_forms::last(&call.func),
+                Some("setattr" | "delattr")
+            ) {
                 self.bound.foreign_writes.push(expr.range());
             }
         }

@@ -27,7 +27,7 @@ use ruff_text_size::Ranged;
 use self::bases::WrittenBases;
 use self::classes::ClassMembers;
 use self::scip::{anchor, Anchor, Document, Index, Symbol};
-use super::declared::found::{callee_range, place, CallIndex, Sites};
+use super::declared::found::{callee_range, place, CallIndex, ClassSlots, Sites};
 use super::declared::Site;
 use crate::claims::{WrittenBindings, PYREFLY_PRODUCER};
 use crate::module::definition::Def;
@@ -259,7 +259,7 @@ pub(super) fn collect<'a>(
     pending: Result<Run, String>,
     modules: &'a [Module],
     calls: &CallIndex<'_>,
-    symbols: impl Iterator<Item = &'a Record<SymbolFact>>,
+    (symbols, slots): (impl Iterator<Item = &'a Record<SymbolFact>>, ClassSlots<'a>),
     written: &WrittenBindings<'_>,
     coverage: &mut Coverage,
 ) -> Links {
@@ -282,7 +282,7 @@ pub(super) fn collect<'a>(
     let mut plain = HashSet::new();
     let mut libraries = HashMap::new();
     let external: HashSet<_> = index.external_symbols().collect();
-    let mut bases = WrittenBases::default();
+    let mut bases = WrittenBases::with_slots(slots);
     let attributes = calls.sites.attributes();
     let mut links = Links {
         covered: documents

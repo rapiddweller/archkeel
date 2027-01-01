@@ -44,6 +44,11 @@ pub(in crate::survey::declared) fn qualified_name(expr: &Expr) -> Option<String>
     }
 }
 
+fn split_path(path: &str) -> (&str, Option<&str>) {
+    path.split_once('.')
+        .map_or((path, None), |(head, tail)| (head, Some(tail)))
+}
+
 type Imports = HashMap<String, HashMap<String, Imported>>;
 type Bindings = HashMap<String, HashMap<String, ModuleBinding>>;
 
@@ -216,9 +221,7 @@ impl<'a> Context<'a> {
     /// name the class of a value in that module, so it says nothing about a longer path.
     /// Upstream: <https://github.com/rapiddweller/archkeel/issues/3253>.
     pub(super) fn outside(&self, path: &str, module: &str) -> Option<String> {
-        let (head, tail) = path
-            .split_once('.')
-            .map_or((path, None), |(head, tail)| (head, Some(tail)));
+        let (head, tail) = split_path(path);
         match (self.module_bindings.get(module)?.get(head)?, tail) {
             (ModuleBinding::ExternalModule(owner), Some(tail)) if !tail.contains('.') => {
                 Some(format!("{owner}.{tail}"))
@@ -264,9 +267,7 @@ impl<'a> Context<'a> {
         let mut path = name;
         let mut missing = AliasGap::MissingName;
         loop {
-            let (head, tail) = path
-                .split_once('.')
-                .map_or((path, None), |(head, tail)| (head, Some(tail)));
+            let (head, tail) = split_path(path);
             let binding = self
                 .module_bindings
                 .get(scope)
@@ -301,9 +302,7 @@ impl<'a> Context<'a> {
                 _ => return Err(AliasGap::Opaque),
             }
         }
-        let (head, tail) = path
-            .split_once('.')
-            .map_or((path, None), |(head, tail)| (head, Some(tail)));
+        let (head, tail) = split_path(path);
         let Some((target, symbol)) = self.resolve(head, scope, &HashSet::new()) else {
             let builtin = builtin_roles::named(Role::VALUE_CALL).any(|builtin| builtin == name);
             return (builtin

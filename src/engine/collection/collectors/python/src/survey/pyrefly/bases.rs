@@ -36,7 +36,8 @@ impl<'a> Visitor<'a> for WrittenBases<'a> {
                 !self.unlisted.contains(&place(self.file, form.range()))
             });
             let class = place(self.file, node.name.range());
-            self.slots.insert(class, slots(&node.body));
+            // Reuse slots already extracted during declaration collection.
+            self.slots.entry(class).or_insert_with(|| slots(&node.body));
             // Nobody knows how many bases `*bases` writes.
             if !node.bases().iter().any(Expr::is_starred_expr) {
                 self.counts.insert(class, listed.count());
@@ -47,6 +48,13 @@ impl<'a> Visitor<'a> for WrittenBases<'a> {
 }
 
 impl<'a> WrittenBases<'a> {
+    pub(super) fn with_slots(slots: HashMap<Anchor<'a>, Option<HashSet<String>>>) -> Self {
+        Self {
+            slots,
+            ..Self::default()
+        }
+    }
+
     pub(super) fn read(&mut self, modules: &'a [Module]) {
         for module in modules {
             self.file = &module.rel;
@@ -59,13 +67,5 @@ impl<'a> WrittenBases<'a> {
         if let "typing.Generic" | "typing.Protocol" | "typing_extensions.Protocol" = name {
             self.unlisted.insert(base);
         }
-    }
-
-    /// Written base count and `__slots__` entry for the class at `key`.
-    pub(super) fn lookup(
-        &self,
-        key: Anchor<'a>,
-    ) -> (Option<usize>, Option<&Option<HashSet<String>>>) {
-        (self.counts.get(&key).copied(), self.slots.get(&key))
     }
 }

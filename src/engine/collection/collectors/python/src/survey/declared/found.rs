@@ -52,6 +52,9 @@ pub(super) struct Alias<'m> {
     pub value: &'m Expr,
 }
 
+pub(in crate::survey) type ClassSlots<'a> =
+    HashMap<(&'a str, usize, usize), Option<HashSet<String>>>;
+
 /// What one module declares: its records and the sources of its sites.
 #[derive(Default)]
 pub(crate) struct Found<'m> {
@@ -61,6 +64,7 @@ pub(crate) struct Found<'m> {
     pub sources: Vec<Source<'m>>,
     pub(in crate::survey) code: Option<CodeBodies>,
     pub(super) aliases: Vec<Alias<'m>>,
+    pub(in crate::survey) slots: ClassSlots<'m>,
 }
 
 /// Keep navigation-only bodies out of the verified declaration and member indexes.
@@ -111,11 +115,7 @@ pub(in crate::survey) struct CallIndex<'a> {
 }
 
 pub(super) fn written_name(call: &ExprCall) -> Option<String> {
-    match call.func.as_ref() {
-        Expr::Name(name) => Some(name.id.to_string()),
-        Expr::Attribute(attr) => Some(attr.attr.to_string()),
-        _ => None,
-    }
+    crate::survey::annotation_forms::last(&call.func).map(str::to_owned)
 }
 
 pub(in crate::survey) fn callee_range(call: &ExprCall) -> Option<TextRange> {

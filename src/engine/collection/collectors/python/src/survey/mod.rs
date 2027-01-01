@@ -347,13 +347,21 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         &mut evidence,
     );
     let links = pending_navigation.map_or_else(pyrefly::Links::default, |pending| {
+        let slots = std::mem::take(&mut symbols.slots);
         let index = symbols.sites.index(&symbols.code);
         let symbols = symbols.records.iter().chain(&symbols.code.symbols);
         let written = crate::claims::WrittenBindings::new(
             symbols.clone().map(Record::payload),
             imports.iter().map(Record::payload),
         );
-        pyrefly::collect(pending, modules, &index, symbols, &written, &mut coverage)
+        pyrefly::collect(
+            pending,
+            modules,
+            &index,
+            (symbols, slots),
+            &written,
+            &mut coverage,
+        )
     });
     if prepared.verification {
         links.verify(&mut symbols.sites);

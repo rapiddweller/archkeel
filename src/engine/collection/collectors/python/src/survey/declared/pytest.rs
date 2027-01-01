@@ -181,10 +181,7 @@ fn written_attribute_root(expr: &Expr) -> Option<&str> {
     while let Expr::Attribute(attr) = root {
         root = &attr.value;
     }
-    match root {
-        Expr::Name(name) => Some(name.id.as_str()),
-        _ => None,
-    }
+    crate::module::plain_name(root)
 }
 
 /// A single callable argument makes pytest apply the mark immediately and return that callable.
