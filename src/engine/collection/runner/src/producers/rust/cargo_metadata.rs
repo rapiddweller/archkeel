@@ -109,9 +109,12 @@ impl CargoMetadata {
         scan_roots: &[String],
         excluded: &[String],
     ) -> CargoMetadataState {
-        let real_root = root.path();
-        match paths::select(real_root, scan_roots, excluded) {
-            Ok(files) => self.snapshot(root, real_root, files),
+        let real_root = root
+            .path()
+            .canonicalize()
+            .unwrap_or_else(|_| root.path().to_owned());
+        match paths::select(&real_root, scan_roots, excluded) {
+            Ok(files) => self.snapshot(root, &real_root, files),
             Err(error) => CargoMetadataState::Unavailable {
                 cause: error.reason,
                 next_action: "Check the Git file inventory and re-run the scan.".to_owned(),
@@ -345,9 +348,7 @@ fn format_cargo_stderr(stderr: &str) -> String {
     while let Some(line) = lines.next() {
         if let Some(rest) = line.strip_prefix("Caused by:") {
             let rest = rest.trim();
-            if !rest.is_empty() {
-                causes.push(rest);
-            } else if let Some(detail) = lines.next() {
+            if let Some(detail) = (!rest.is_empty()).then_some(rest).or_else(|| lines.next()) {
                 causes.push(detail);
             }
         }
