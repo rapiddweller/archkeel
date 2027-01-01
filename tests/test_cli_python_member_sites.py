@@ -475,6 +475,28 @@ def test_subclass_inherits_slots_from_a_builtin_base_parent(
     assert all("the scan has no record of the member" in row for row in found[2])
 
 
+@MODES
+@pytest.mark.parametrize(
+    "slots",
+    ['__slots__ = ("get",)', "__slots__ = names()"],
+    ids=["literal", "computed"],
+)
+def test_super_skips_own_slot_gap_and_fails_on_denied_base_method(
+    release_core: Path, tmp_path: Path, slots: str, static: bool
+) -> None:
+    read = (
+        "from app.store.vault import Vault\n"
+        "def names(): return ('get',)\n"
+        "class View(Vault):\n"
+        f"    {slots}\n"
+        "    def get(self): return super().get()\n"
+    )
+    more = {"src/app/store/vault.py": OWN.format("Vault")}
+    verdict, denied, held = requires(release_core, tmp_path, static, read, store=GET, more=more)
+    assert verdict == "FAIL", held
+    assert denied == [("app.store.vault:planned:Vault.get", f"{VIEW}:5")]
+
+
 OVERLOAD = """\
 from typing import overload
 @overload

@@ -130,10 +130,10 @@ pub(super) struct Classes {
     declared: BTreeMap<(u32, u32), Declared>,
     /// The class of each written method.
     methods: HashMap<(u32, String), u32>,
-    /// The classes with a written base or computed `__slots__` that the report does not list.
+    /// The classes with a written base that the report does not list.
     partial: HashSet<(u32, u32)>,
-    /// Written literal `__slots__` names omitted by the report: provider gaps, never members.
-    unlisted_slots: HashMap<(u32, u32), HashSet<String>>,
+    /// Written `__slots__` omitted by the report (`None` if computed): provider gaps, never members.
+    unlisted_slots: HashMap<(u32, u32), Option<HashSet<String>>>,
     /// The modules that the report places outside the project.
     pub(super) outside: HashSet<u32>,
 }
@@ -177,12 +177,12 @@ impl Classes {
             let listed = class.bases.len();
             let (count, slots) = written(&class.name_location).unwrap_or((None, None));
             let synthesized = class.is_synthesized && listed > 0;
-            if !count.map_or(synthesized, |c| c == listed) || matches!(slots, Some(None)) {
+            if !count.map_or(synthesized, |c| c == listed) {
                 self.partial.insert((found.module_id, id));
             }
-            if let Some(names) = slots.and_then(Option::as_ref).filter(|n| !n.is_empty()) {
+            if let Some(slot_set) = slots.filter(|s| s.as_ref().is_none_or(|n| !n.is_empty())) {
                 self.unlisted_slots
-                    .insert((found.module_id, id), names.clone());
+                    .insert((found.module_id, id), slot_set.clone());
             }
             let mut members = members.remove(&id).unwrap_or_default();
             let fields = class.fields.into_iter();
@@ -235,14 +235,12 @@ impl Classes {
                 let generated = *kind == Kind::Unwritten && !named.is_empty();
                 return (known && (!outside || reached)).then_some((member, !generated));
             }
-            known &= !self.partial.contains(&key);
-            if self
-                .unlisted_slots
-                .get(&key)
-                .is_some_and(|names| names.contains(name))
-            {
-                known = false;
-            }
+            let slot_gap = !(index == 0 && up)
+                && self
+                    .unlisted_slots
+                    .get(&key)
+                    .is_some_and(|s| s.as_ref().is_none_or(|n| n.contains(name)));
+            known &= !self.partial.contains(&key) && !slot_gap;
             if row.is_none() {
                 // The base outside can have the member. A later base can also have it.
                 holder = Some(candidate).filter(|row| self.outside.contains(&row.module_id))?;
