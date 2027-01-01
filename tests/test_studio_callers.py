@@ -479,3 +479,317 @@ def test_show_more_keeps_the_focus_and_a_stopped_search_says_so(tmp_path: Path) 
         )
         page.wait(f"{sites}.length === 50", 20)
         page.wait(f"{sites}.indexOf(document.activeElement) === 25", 5)
+
+
+def _memory_evidence_db():
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    db.executescript("""
+        ATTACH ':memory:' AS code;
+        CREATE TABLE element(id, part, fact_id, name);
+        CREATE TABLE code.code_element(id, part, fact_id, name);
+        CREATE TABLE relation(id, kind, part, fact_id, body);
+        CREATE TABLE code.code_relation AS SELECT * FROM relation;
+        CREATE TABLE code.code_superseded_relation(id);
+    """)
+    return db
+
+
+def test_declaration_links_keep_scan_and_index_evidence_separate() -> None:
+    from archkeel.explorer.code.callers import _mark_declarations
+    from archkeel.explorer.query.projections import attach_declarations
+    from archkeel.explorer.records.locations import Row
+
+    db = _memory_evidence_db()
+    try:
+        db.executescript("""
+            INSERT INTO element VALUES ('a', 'lib', 'sym', 'orders.get'),
+                ('b', 'app', 'sym', 'other.get'),
+                ('c', 'lib', 'sym_c', 'orders.other');
+            INSERT INTO code.code_element VALUES ('d', 'lib', 'sym_d', 'orders.delta');
+            INSERT INTO relation VALUES
+                ('one', 'call', 'lib', 'site1', '{}'),
+                ('two', 'call', 'lib', 'site2', '{}'),
+                ('three', 'call', 'lib', 'site3', '{}'),
+                ('four', 'call', 'lib', 'site4', '{}'),
+                ('five', 'call', 'lib', 'site5', '{}'),
+                ('six', 'call', 'lib', 'site6', '{}'),
+                ('hint', 'source_call', 'lib', NULL,
+                 '{"call_id":"site1","declaration_id":"sym","trust":"linked"}'),
+                ('other', 'source_call', 'app', NULL,
+                 '{"call_id":"site3","declaration_id":"sym","trust":"linked"}'),
+                ('amb_a', 'source_call', 'lib', NULL,
+                 '{"call_id":"site4","declaration_id":"sym","trust":"linked"}'),
+                ('amb_c', 'source_call', 'lib', NULL,
+                 '{"call_id":"site4","declaration_id":"sym_c","trust":"linked"}'),
+                ('mix_ok', 'source_call', 'lib', NULL,
+                 '{"call_id":"site5","declaration_id":"sym","trust":"linked"}'),
+                ('mix_bad', 'source_call', 'lib', NULL,
+                 '{"call_id":"site5","declaration_id":"sym","trust":"unverified"}');
+            INSERT INTO code.code_relation VALUES
+                ('extra', 'source_call', 'lib', NULL,
+                 '{"call_id":"site2","declaration_id":"sym","trust":"linked"}'),
+                ('delta_hint', 'source_call', 'lib', NULL,
+                 '{"call_id":"site6","declaration_id":"sym_d","trust":"linked"}');
+        """)
+        items: list[Row] = [
+            {"relation": r, "resolution": "source_candidate"}
+            for r in ("one", "two", "three", "four", "five")
+        ]
+        _mark_declarations(db, "a", items, same_page=True)
+        assert [(s.get("declaration_id"), s.get("declaration_origin")) for s in items] == [
+            ("a", "snapshot"),
+            ("a", "index"),
+            (None, None),
+            (None, None),
+            (None, None),
+        ]
+        delta_item: list[Row] = [{"relation": "six", "resolution": "source_candidate"}]
+        _mark_declarations(db, "d", delta_item, same_page=True)
+        assert (delta_item[0].get("declaration_id"), delta_item[0].get("declaration_origin")) == (
+            "d",
+            "index",
+        )
+        live: list[Row] = [{"relation": "one", "resolution": "source_candidate"}]
+        _mark_declarations(db, "a", live, same_page=False)
+        assert live[0]["declaration_origin"] == "index"
+
+        edges: list[Row] = [
+            {
+                "id": r,
+                "kind": "call",
+                "resolution": "unresolved",
+                "target": None,
+                "part": "lib",
+                "fact_id": f"site{i}",
+            }
+            for i, r in enumerate(("one", "two", "three", "four", "five"), 1)
+        ]
+        # Resolved or already-targeted calls must never receive a declaration hint.
+        resolved_edge: Row = {
+            "id": "res",
+            "kind": "call",
+            "resolution": "resolved",
+            "target": "a",
+            "part": "lib",
+            "fact_id": "site1",
+        }
+        partial_edge: Row = {
+            "id": "part",
+            "kind": "call",
+            "resolution": "partially_resolved",
+            "target": "a",
+            "part": "lib",
+            "fact_id": "site1",
+        }
+        dup_edge: Row = dict(edges[0], id="one-dup")
+        attach_declarations(db, [*edges, resolved_edge, partial_edge, dup_edge])
+        assert [edge.get("declaration_target") for edge in edges] == [
+            {"id": "a", "name": "orders.get"},
+            None,
+            None,
+            None,
+            None,
+        ]
+        assert dup_edge.get("declaration_target") == {"id": "a", "name": "orders.get"}
+        assert "declaration_target" not in resolved_edge
+        assert "declaration_target" not in partial_edge
+        assert all(e["resolution"] == "unresolved" and e["target"] is None for e in edges)
+
+        # Superseded source_call links must not be projected.
+        db.execute("INSERT INTO code.code_superseded_relation VALUES ('hint')")
+        stale: list[Row] = [{"relation": "one", "resolution": "source_candidate"}]
+        _mark_declarations(db, "a", stale, same_page=True)
+        assert "declaration_id" not in stale[0]
+
+        # Duplicate element identity must keep both caller and relation views open.
+        db.execute("DELETE FROM code.code_superseded_relation")
+        db.execute("INSERT INTO element VALUES ('duplicate','lib','sym','orders.other')")
+        ambiguous_site: list[Row] = [{"relation": "one", "resolution": "source_candidate"}]
+        _mark_declarations(db, "a", ambiguous_site, same_page=True)
+        assert "declaration_id" not in ambiguous_site[0]
+        ambiguous_edge = [dict(edges[0])]
+        ambiguous_edge[0].pop("declaration_target", None)
+        attach_declarations(db, ambiguous_edge)
+        assert "declaration_target" not in ambiguous_edge[0]
+    finally:
+        db.close()
+
+
+def test_evidence_reference_cases_and_negative_controls(tmp_path: Path) -> None:
+    """Verify 193-site split, 2 resolved + 5 hints, same-line calls, zero-result, and rejections."""
+    from unittest.mock import patch
+
+    from archkeel.explorer.code.callers import read_callers
+    from archkeel.explorer.query.projections import attach_declarations
+    from archkeel.explorer.records.locations import Row
+
+    page_path = tmp_path / "snap.sqlite"
+    db = _memory_evidence_db()
+    try:
+        db.execute("INSERT INTO element VALUES ('target', 'pkg', 'tgt', 'pkg.target')")
+        total_sites, scan_sites, file_count = 193, 179, 76
+        fake_rows: list[Row] = [
+            {"role": "seed", "symbol": {"id": "target", "name": "pkg.target"}, "calls": []}
+        ]
+        for idx in range(total_sites):
+            rel_id = f"call:{idx:03d}"
+            fact_id = f"site:{idx:03d}"
+            file_path = f"src/mod_{idx % file_count:02d}.py"
+            line = 10 if idx in (0, 76) else 20 + idx
+            db.execute("INSERT INTO relation VALUES (?, 'call', 'pkg', ?, '{}')", (rel_id, fact_id))
+            link = f'{{"call_id":"{fact_id}","declaration_id":"tgt","trust":"linked"}}'
+            if idx < scan_sites:
+                db.execute(
+                    "INSERT INTO relation VALUES (?, 'source_call', 'pkg', NULL, ?)",
+                    (f"sc:{idx:03d}", link),
+                )
+            else:
+                db.execute(
+                    "INSERT INTO code.code_relation VALUES (?, 'source_call', 'pkg', NULL, ?)",
+                    (f"ix:{idx:03d}", link),
+                )
+            fake_rows.append(
+                {
+                    "role": "caller",
+                    "symbol": {"id": f"def:{idx:03d}", "name": f"pkg.f{idx}", "is_test": False},
+                    "calls": [
+                        {
+                            "relation": rel_id,
+                            "resolution": "source_candidate",
+                            "locations": [
+                                {"path": file_path, "line": line, "reference": f"ref:{idx:03d}"}
+                            ],
+                        }
+                    ],
+                }
+            )
+        summary: tuple[Row, frozenset[str]] = (
+            {"call_coverage_limitations": [], "call_coverage_limitations_total": 0},
+            frozenset(),
+        )
+        all_items: list[Row] = []
+        cursor = ""
+        with (
+            patch("archkeel.explorer.code.callers.open_snapshot"),
+            patch("archkeel.explorer.code.callers._same_definition", return_value=True),
+            patch(
+                "archkeel.explorer.code.callers.paths",
+                return_value={
+                    "items": fake_rows,
+                    "gaps": ["no_test_definitions_observed"],
+                    "coverage": summary[0],
+                },
+            ),
+            patch(
+                "archkeel.explorer.code.callers._unlinked",
+                return_value={"total": 0, "truncated": False, "items": []},
+            ),
+        ):
+            while True:
+                reply = read_callers(
+                    db,
+                    "target",
+                    "idx-1",
+                    page_path,
+                    cursor,
+                    summary,
+                    lambda refs: {ref: f"target({ref})" for ref in refs},
+                    same_page=True,
+                )
+                assert reply["total"] == total_sites
+                all_items.extend(reply["items"])
+                if reply["next_cursor"] is None:
+                    break
+                assert reply["next_cursor"] != cursor
+                cursor = str(reply["next_cursor"])
+
+            assert len(all_items) == 193
+            assert len({item["relation"] for item in all_items}) == 193
+            assert len({item["path"] for item in all_items}) == 76
+            origins = [item["declaration_origin"] for item in all_items]
+            assert origins.count("snapshot") == 179
+            assert origins.count("index") == 14
+            assert all(item["resolution"] == "source_candidate" for item in all_items)
+            # Distinct calls on the same file and line keep separate IDs and text.
+            same_line = [item for item in all_items if item["line"] == 10]
+            assert len(same_line) == 2
+            assert same_line[0]["path"] == same_line[1]["path"] == "src/mod_00.py"
+            assert same_line[0]["relation"] != same_line[1]["relation"]
+            assert same_line[0]["text"] != same_line[1]["text"]
+
+            # Zero-result case keeps coverage gaps visible.
+            with patch(
+                "archkeel.explorer.code.callers.paths",
+                return_value={
+                    "items": fake_rows[:1],
+                    "gaps": ["no_test_definitions_observed"],
+                    "coverage": summary[0],
+                },
+            ):
+                empty = read_callers(
+                    db, "target", "idx-1", page_path, "", summary, lambda _: {}, same_page=True
+                )
+                assert empty["total"] == 0 and empty["items"] == [] and empty["gaps"]
+
+            # Duplicate site identity must be rejected.
+            with (
+                patch(
+                    "archkeel.explorer.code.callers.paths",
+                    return_value={
+                        "items": [fake_rows[0], fake_rows[1], fake_rows[1]],
+                        "gaps": [],
+                        "coverage": summary[0],
+                    },
+                ),
+                pytest.raises(ValueError, match="duplicate call site identity"),
+            ):
+                read_callers(
+                    db, "target", "idx-1", page_path, "", summary, lambda _: {}, same_page=True
+                )
+
+            # Stale index cursor must be rejected.
+            with pytest.raises(ValueError, match="files changed"):
+                read_callers(
+                    db,
+                    "target",
+                    "idx-2",
+                    page_path,
+                    "idx-1:25",
+                    summary,
+                    lambda _: {},
+                    same_page=True,
+                )
+
+        # Second reference case: 2 resolved outgoing targets + 5 declaration hints.
+        outgoing: list[Row] = [
+            {
+                "id": f"out-res-{i}",
+                "kind": "call",
+                "resolution": "resolved",
+                "target": f"def:res:{i}",
+                "part": "pkg",
+                "fact_id": f"out_res:{i}",
+            }
+            for i in range(2)
+        ] + [
+            {
+                "id": f"out-hint-{i}",
+                "kind": "call",
+                "resolution": "unresolved",
+                "target": None,
+                "part": "pkg",
+                "fact_id": f"site:{i:03d}",
+            }
+            for i in range(5)
+        ]
+        attach_declarations(db, outgoing)
+        resolved = [e for e in outgoing if e["resolution"] == "resolved"]
+        hinted = [e for e in outgoing if e.get("declaration_target")]
+        assert len(resolved) == 2 and all("declaration_target" not in e for e in resolved)
+        assert len(hinted) == 5 and all(
+            e["resolution"] == "unresolved" and e["target"] is None for e in hinted
+        )
+    finally:
+        db.close()

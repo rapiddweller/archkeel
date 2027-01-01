@@ -16,8 +16,8 @@ def test_studio_client_operation_boundaries() -> None:
     script = r"""
 import assert from "node:assert/strict";
 import {
-  fetchAggregate, fetchArtifact, fetchChildren, fetchLimitations, fetchMapPage, fetchRules,
-  fetchSearch, fetchStories, fetchStory, draftStory,
+  fetchAggregate, fetchArtifact, fetchCallers, fetchChildren, fetchLimitations, fetchMapPage,
+  fetchRules, fetchSearch, fetchStories, fetchStory, draftStory,
 } from "./src/archkeel/cli/assets/api/studio-api.js";
 import { fetchContractNode } from "./src/archkeel/cli/assets/api/contract-overview.js";
 
@@ -313,6 +313,60 @@ await rejects(() => fetchMapPage("system", "components", null, 2), {
 await rejects(() => fetchAggregate("a", 1), {
   items: [{ ...edge, provenance: declared.provenance }], next_cursor: null, origin_counts: [],
 });
+// Aggregate rejects duplicate IDs and repeating the cursor item.
+await rejects(() => fetchAggregate("a", 2), {
+  items: [edge, edge], next_cursor: null, origin_counts: [],
+});
+await rejects(() => fetchAggregate("a", 1, edge.id), {
+  items: [edge], next_cursor: null, origin_counts: [],
+});
+// declaration_target only fits open calls without a target and with non-empty fields.
+const hintEdge = { ...edge, declaration_target: { id: "d1", name: "orders.get" } };
+assert.deepEqual(
+  (await accepts(() => fetchAggregate("a", 1), {
+    items: [hintEdge], next_cursor: null, origin_counts: [],
+  })).items[0].declaration_target,
+  hintEdge.declaration_target,
+);
+for (const badHint of [
+  { ...hintEdge, resolution: "resolved" },
+  { ...hintEdge, resolution: "partially_resolved" },
+  { ...hintEdge, target: "d1" },
+  { ...hintEdge, kind: "import_site" },
+  { ...hintEdge, declaration_target: { id: "", name: "orders.get" } },
+  { ...hintEdge, declaration_target: { id: "d1", name: "" } },
+]) {
+  await rejects(() => fetchAggregate("a", 1), {
+    items: [badHint], next_cursor: null, origin_counts: [],
+  });
+}
+// Caller decoder rejects wrong declaration targets, contradictions, duplicates, and bad pages.
+const callerSite = {
+  relation: "call:1", caller: "c1", caller_name: "pay", on_page: true, path: "a.py", line: 3,
+  declaration_id: "el1", declaration_origin: "snapshot", resolution: "source_candidate",
+  detail: null, text: "f()", text_cut: false,
+};
+const callerReply = {
+  index_state: "complete", index: "i1", snapshot: "s1", checked_at: "2027-01-01T00:00:00Z",
+  page_change: null, reason: null, items: [callerSite], total: 1, next_cursor: null,
+  gaps: [], limitations: [], limitations_total: 0,
+};
+const getCallers = () => fetchCallers("el1", {}, new AbortController().signal);
+assert.equal((await accepts(getCallers, callerReply)).state, "complete");
+for (const badReply of [
+  { ...callerReply, items: [{ ...callerSite, declaration_id: "other" }] },
+  { ...callerReply, items: [{ ...callerSite, declaration_origin: undefined }] },
+  { ...callerReply, items: [{ ...callerSite, declaration_id: undefined }] },
+  { ...callerReply, items: [{ ...callerSite, resolution: "resolved" }] },
+  { ...callerReply, items: [{ ...callerSite, resolution: "partially_resolved" }] },
+  { ...callerReply, items: [{ ...callerSite, relation: "" }] },
+  { ...callerReply, items: [callerSite, callerSite], total: 2 },
+  { ...callerReply, total: 0 },
+  { ...callerReply, next_cursor: "" },
+  { ...callerReply, items: [], total: 1, next_cursor: "i1:0" },
+]) {
+  await rejects(getCallers, badReply);
+}
 assert.equal((await accepts(() => fetchMapPage("system", "hierarchy", null, 2), {
   ...map, view: "hierarchy", total: null, coverage: { total: null },
 })).total, null);
