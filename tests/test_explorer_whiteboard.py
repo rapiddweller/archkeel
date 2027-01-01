@@ -524,6 +524,56 @@ const invHtml = renderToStaticMarkup(createElement(StructureInventory, {
   onSelect: noop,
 }));
 assert.match(invHtml, /1 shown · 1 direct · 4 in subtree/);
+
+// (e) A module-only component (levels: null) preserves the same presentation in Direct and
+// All descendants depth, while a truly empty component still reports no descendant components.
+const leafComponent = {
+  id: "component:leaf",
+  name: "Leaf",
+  kind: "component",
+  direct_module_count: 1,
+  module_count: 1,
+  direct_child_count: 0,
+};
+const leafMod = {
+  id: "module:leaf",
+  name: "app.leaf",
+  kind: "module",
+  path: "app/leaf.py",
+};
+const leafResp = makeResponse(leafComponent, [leafMod]);
+for (const extra of [{}, { presentation: { mode: "list", change: noop } }]) {
+  const directHtml = renderWb(leafResp, { depth: "direct", ...extra });
+  const descHtml = renderWb(leafResp, {
+    depth: "descendants",
+    descendants: { status: "ready", items: [] },
+    ...extra,
+  });
+  const loadingHtml = renderWb(leafResp, {
+    depth: "descendants",
+    descendants: { status: "loading" },
+    ...extra,
+  });
+  assert.equal(descHtml, directHtml);
+  assert.equal(loadingHtml, directHtml);
+  assert.doesNotMatch(descHtml, /All descendants/);
+  assert.doesNotMatch(descHtml, /No descendant components in this scope/);
+  assert.doesNotMatch(loadingHtml, /Loading descendant components/);
+  assert.match(descHtml, extra.presentation ? /leaf\.py/ : /ak-map-content/);
+}
+const emptyComponent = {
+  id: "component:empty",
+  name: "Empty",
+  kind: "component",
+  direct_module_count: 0,
+  module_count: 0,
+  direct_child_count: 0,
+};
+const emptyDescHtml = renderWb(makeResponse(emptyComponent, []), {
+  depth: "descendants",
+  descendants: { status: "ready", items: [] },
+});
+assert.match(emptyDescHtml, /No descendant components in this scope\./);
 """.replace("__WB__", str(root / "src/studio/src/whiteboard/index.tsx")).replace(
             "__INV__", str(root / "src/studio/src/whiteboard/StructureInventory.tsx")
         ),

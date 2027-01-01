@@ -24,7 +24,10 @@ export function Whiteboard(props: WhiteboardProps) {
   const discovery = props.levels?.kind === "discovery" ? props.levels : null;
   const structure = props.facet === "structure";
   const owner = response.scope_chain.find(item => item.id === response.parent);
-  const showDescendants = props.depth === "descendants" && !levels?.files &&
+  const inventory = response.items.length > 0 && response.items.every(item =>
+    item.kind === "module" || item.kind === "directory" || item.kind === "file_group");
+  // Module-only scopes omit level tabs (levels === null); keep their inventory visible in descendants depth.
+  const showDescendants = props.depth === "descendants" && !levels?.files && !inventory &&
     (owner?.kind === "system" || owner?.kind === "part" || owner?.kind === "component");
   const descendants = showDescendants ? props.descendants : undefined;
   const [view, setView] = useState<View>("map");
@@ -37,8 +40,6 @@ export function Whiteboard(props: WhiteboardProps) {
     id === "map" || hasDeclaredCards(uml, id)) : [], [uml]);
   const active = structure && available.some(entry => entry.id === view) ? view : "map";
   const symbols = structure && response.items.length > 0 && response.items.every(item => !!item.module);
-  const inventory = response.items.length > 0 && response.items.every(item =>
-    item.kind === "module" || item.kind === "directory" || item.kind === "file_group");
   const switchable = response.items.length > 0 && (!!discovery || !response.items.every(item => item.kind === "file_group"));
   const folders = artifact === "discovery" && inventory;
   const mode = switchable && props.presentation ? props.presentation.mode :
