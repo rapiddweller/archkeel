@@ -12,7 +12,7 @@ use std::collections::BTreeSet;
 mod manifest_overrides;
 
 use archkeel_facts::cargo::{CargoCited, CargoOverrides, CargoProblem};
-use archkeel_source::paths::{dirname, join};
+use archkeel_source::paths::join;
 
 use crate::repository::Root;
 
@@ -48,9 +48,9 @@ pub(crate) fn ancestor_configs(
 ) -> (CargoOverrides, Vec<CargoProblem>, BTreeSet<String>) {
     let mut dirs = BTreeSet::new();
     for file in manifests {
-        let mut at = dirname(file).to_owned();
+        let mut at = file.rsplit_once('/').map_or("", |(d, _)| d).to_owned();
         while dirs.insert(at.clone()) && !at.is_empty() {
-            at = dirname(&at).to_owned();
+            at = at.rsplit_once('/').map_or("", |(d, _)| d).to_owned();
         }
     }
     let (mut found, mut problems, mut seen) =
