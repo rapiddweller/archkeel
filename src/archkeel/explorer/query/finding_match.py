@@ -464,6 +464,11 @@ def classify_unmatched(
                 (left_o.extend if has_leftover and n_none else unmatched_old.update)(rem_o)
             elif len(rem_o) == 1 and len(rem_n) == 1:
                 _pair(rem_o[0], rem_n[0])
+            elif has_leftover and (
+                (len(rem_o) > len(rem_n) and n_none) or (len(rem_n) > len(rem_o) and o_none)
+            ):
+                left_o.extend(rem_o)
+                left_n.extend(rem_n)
             else:
                 reasons = [*base_reasons, "ambiguous_multiplicity"]
                 ambiguous.append(

@@ -594,3 +594,34 @@ def test_gap2_excess_rows_in_shared_symbol_keep_none_uncertainty(
     rev_amb = _examples(rev_ans, "ambiguous_matches")[0]
     assert rev_amb["reason"] == "missing_enclosing_symbol"
     assert rev_amb["old_ids"] == ["n20"] and rev_amb["new_ids"] == ["o20"]
+
+    # Unanchored shifted twin: a.f@10, a.f@20 vs a.f@11, None@21 -> single 2->2 ambiguous group.
+    sh_old = _snapshot(
+        tmp_path / "sh-old.sqlite",
+        native_schema,
+        ["o10", "o20"],
+        revision=rev,
+        findings=[_rich_finding("o10", 10, path="a.py"), _rich_finding("o20", 20, path="a.py")],
+        elements=[("function", "a.f", "a.py", 5, 25)],
+    )
+    sh_new = _snapshot(
+        tmp_path / "sh-new.sqlite",
+        native_schema,
+        ["n11", "n21"],
+        revision=rev,
+        findings=[_rich_finding("n11", 11, path="a.py"), _rich_finding("n21", 21, path="a.py")],
+        elements=[("function", "a.f", "a.py", 6, 16)],
+    )
+    sh_ans = compare_verification(sh_new, sh_old)
+    assert sh_ans["unmatched_old_count"] == 0 and sh_ans["unmatched_new_count"] == 0
+    assert _count(sh_ans, "ambiguous_matches") == 1
+    sh_amb = _examples(sh_ans, "ambiguous_matches")[0]
+    assert sh_amb["reason"] == "ambiguous_multiplicity"
+    assert sh_amb["old_ids"] == ["o10", "o20"] and sh_amb["new_ids"] == ["n21", "n11"]
+
+    sh_rev = compare_verification(sh_old, sh_new)
+    assert sh_rev["unmatched_old_count"] == 0 and sh_rev["unmatched_new_count"] == 0
+    assert _count(sh_rev, "ambiguous_matches") == 1
+    sh_rev_amb = _examples(sh_rev, "ambiguous_matches")[0]
+    assert sh_rev_amb["reason"] == "ambiguous_multiplicity"
+    assert sh_rev_amb["old_ids"] == ["n21", "n11"] and sh_rev_amb["new_ids"] == ["o10", "o20"]
