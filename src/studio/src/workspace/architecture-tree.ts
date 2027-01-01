@@ -325,6 +325,7 @@ export function createLazyTreeController(onChange: (state: LazyTreeSnapshot) => 
   let loadingRoot = false;
   let lastPath: readonly string[] = [];
   let resumingPath = false;
+  let pendingResume = false;
   const inflight = new Map<string, Promise<void>>();
   const failedParents = new Map<string, string>();
 
@@ -365,9 +366,12 @@ export function createLazyTreeController(onChange: (state: LazyTreeSnapshot) => 
       } finally {
         if (myEpoch === epoch) { inflight.delete(parentId); emit(); }
       }
-      if (merged && myEpoch === epoch && !resumingPath && lastPath.includes(parentId)) {
+      if (merged && myEpoch === epoch && lastPath.includes(parentId)) {
+        if (resumingPath) { pendingResume = true; return; }
         resumingPath = true;
-        try { await ensurePath(lastPath); } finally { resumingPath = false; }
+        try {
+          do { pendingResume = false; await ensurePath(lastPath); } while (pendingResume && myEpoch === epoch);
+        } finally { resumingPath = false; }
       }
     })();
     inflight.set(parentId, task);
@@ -394,6 +398,7 @@ export function createLazyTreeController(onChange: (state: LazyTreeSnapshot) => 
       loadingRoot = true;
       treeError = null;
       lastPath = [];
+      pendingResume = false;
       inflight.clear();
       failedParents.clear();
       emit();
@@ -419,7 +424,7 @@ export function createLazyTreeController(onChange: (state: LazyTreeSnapshot) => 
     ensureChildren,
     ensurePath,
     invalidate() { loadedKey = null; treeError = null; },
-    dispose() { epoch += 1; lastPath = []; inflight.clear(); },
+    dispose() { epoch += 1; lastPath = []; pendingResume = false; inflight.clear(); },
   };
 }
 

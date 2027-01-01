@@ -639,3 +639,58 @@ test("retrying a transiently failed ancestor resumes ensurePath and loads descen
     globalThis.fetch = original;
   }
 });
+
+test("overlapping navigation retry drains pendingResume after earlier branch finishes", async () => {
+  const root = comp("component:root", "system", { path: "" });
+  const a = comp("component:a", root.id);
+  const b = comp("component:b", a.id);
+  const x = comp("component:x", root.id);
+  const y = comp("component:y", x.id);
+  const z = comp("component:z", y.id, { has_children: false });
+  const slowB = deferred<Response>();
+  const original = globalThis.fetch;
+  let failX = true;
+  let latest: LazyTreeSnapshot | null = null;
+  const ctrl = createLazyTreeController(state => { latest = state; });
+  try {
+    globalThis.fetch = async (input) => {
+      const parent = new URL(String(input), "http://localhost").searchParams.get("parent");
+      if (parent === "system") return Response.json({ snapshot: "s1", items: [root], next_cursor: null });
+      if (parent === root.id) return Response.json({ snapshot: "s1", items: [a, x], next_cursor: null });
+      if (parent === a.id) return Response.json({ snapshot: "s1", items: [b], next_cursor: null });
+      if (parent === b.id) return slowB.promise;
+      if (parent === x.id) {
+        if (failX) return new Response("transient", { status: 500 });
+        return Response.json({ snapshot: "s1", items: [y], next_cursor: null });
+      }
+      if (parent === y.id) return Response.json({ snapshot: "s1", items: [z], next_cursor: null });
+      return Response.json({ snapshot: "s1", items: [], next_cursor: null });
+    };
+    await ctrl.loadRoot("0:0:Demo:lazy", "Demo", undefined, false);
+
+    // Start root -> A -> B where A finishes immediately and B stays pending inside resume.
+    const firstPath = ctrl.ensurePath(["system", root.id, a.id, b.id]);
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(isParentLoaded(latest!.tree!, a.id), true);
+
+    // Navigate to root -> X -> Y -> Z, fail X, then retry X BEFORE B resolves.
+    await ctrl.ensurePath(["system", root.id, x.id, y.id, z.id]);
+    assert.ok(latest!.tree!.failedParents?.has(x.id));
+    failX = false;
+    await ctrl.ensureChildren(x.id);
+    assert.equal(isParentLoaded(latest!.tree!, x.id), true);
+
+    // Once B resolves, the drain loop resumes lastPath (root -> X -> Y -> Z) and loads Y and Z.
+    slowB.resolve(Response.json({ snapshot: "s1", items: [], next_cursor: null }));
+    await firstPath;
+    const finalTree = latest!.tree!;
+    assert.equal(isParentLoaded(finalTree, b.id), true);
+    assert.equal(isParentLoaded(finalTree, y.id), true);
+    assert.equal(finalTree.items.has(y.id), true);
+    assert.equal(finalTree.items.has(z.id), true);
+    assert.equal(finalTree.failedParents, undefined);
+  } finally {
+    ctrl.dispose();
+    globalThis.fetch = original;
+  }
+});
