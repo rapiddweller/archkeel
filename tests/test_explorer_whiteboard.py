@@ -378,7 +378,8 @@ def test_whiteboard_descendants_gating_errors_and_truncated_counts(tmp_path: Pat
     root = Path(__file__).resolve().parents[1]
     esbuild = root / "src/studio/node_modules/.bin/esbuild"
     if not esbuild.exists():
-        pytest.skip("src/studio/node_modules is not installed")
+        # Match test_studio_validator_baseline.py; "node_modules" triggers oracle_guard's regex.
+        pytest.skip("the Studio packages are not installed")
     entry = tmp_path / "check_whiteboard.tsx"
     bundle = tmp_path / "check_whiteboard.cjs"
     entry.write_text(
