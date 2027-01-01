@@ -109,12 +109,9 @@ impl CargoMetadata {
         scan_roots: &[String],
         excluded: &[String],
     ) -> CargoMetadataState {
-        let real_root = root
-            .path()
-            .canonicalize()
-            .unwrap_or_else(|_| root.path().to_owned());
-        match paths::select(&real_root, scan_roots, excluded) {
-            Ok(files) => self.snapshot(root, &real_root, files),
+        let real_root = root.path();
+        match paths::select(real_root, scan_roots, excluded) {
+            Ok(files) => self.snapshot(root, real_root, files),
             Err(error) => CargoMetadataState::Unavailable {
                 cause: error.reason,
                 next_action: "Check the Git file inventory and re-run the scan.".to_owned(),
@@ -170,13 +167,13 @@ impl CargoMetadata {
             }
             let ws = cached.workspace.clone();
             if let Some(rel) = ws.rel_dir.as_deref() {
-                manifest_rels.insert(join_rel(rel, "Cargo.toml"));
+                manifest_rels.insert(archkeel_source::paths::join(rel, "Cargo.toml"));
             }
             manifest_rels.extend(
                 ws.packages
                     .iter()
                     .filter_map(|p| p.dir.as_deref())
-                    .map(|d| join_rel(d, "Cargo.toml")),
+                    .map(|d| archkeel_source::paths::join(d, "Cargo.toml")),
             );
             workspaces.push(ws);
         }
@@ -192,22 +189,20 @@ impl CargoMetadata {
         }
         let manifest_list: Vec<String> = manifest_rels.into_iter().collect();
         let mut overrides = cargo_config::overrides(root, &manifest_list, &mut unread_configs);
-        if workspaces.is_empty() {
-            if let Some(next_action) = next_action {
-                return CargoMetadataState::Unavailable {
-                    cause: unread_configs
-                        .into_iter()
-                        .map(|p| p.reason)
-                        .collect::<Vec<_>>()
-                        .join("; "),
-                    next_action,
-                };
-            }
+        if let Some(next_action) = next_action.filter(|_| workspaces.is_empty()) {
+            return CargoMetadataState::Unavailable {
+                cause: unread_configs
+                    .into_iter()
+                    .map(|p| p.reason)
+                    .collect::<Vec<_>>()
+                    .join("; "),
+                next_action,
+            };
         }
         for ws in &workspaces {
             if ws.rel_dir.is_none() {
                 overrides.all.get_or_insert_with(|| CargoCited {
-                    rel: join_rel(&ws.root_dir, "Cargo.toml"),
+                    rel: archkeel_source::paths::join(&ws.root_dir, "Cargo.toml"),
                     line: 1,
                     excerpt: String::new(),
                     what: "A workspace manifest outside the scan root".to_owned(),
@@ -244,15 +239,9 @@ pub(crate) fn resolve_metadata(root: &Path) -> Option<Value> {
     if configs.contains("env") || configs.contains('\\') {
         return None;
     }
-    let mut cmd = sealed_cargo_cmd(std::ffi::OsStr::new("cargo"), root);
-    cmd.args(["metadata", "--offline", "--locked"])
-        .args(["--config", "build.rustc-wrapper=\"\""])
-        .args(["--config", "build.rustc=\"rustc\""])
-        .args(["--config", "build.rustc-workspace-wrapper=\"\""])
+    let mut cmd = sealed_cargo("metadata", root);
+    cmd.env("RUSTFLAGS", "")
         .args(["--format-version", "1", "--all-features"]);
-    if let Some(name) = active_toolchain() {
-        cmd.env("RUSTUP_TOOLCHAIN", name);
-    }
     let out = cmd.output().ok()?;
     out.status.success().then_some(())?;
     serde_json::from_slice(&out.stdout).ok()
@@ -278,14 +267,35 @@ pub(crate) fn private_temp_dir() -> Result<tempfile::TempDir, std::io::Error> {
     tempfile::Builder::new().prefix("archkeel-cargo-").tempdir()
 }
 
-fn sealed_cargo_cmd(cargo_bin: &std::ffi::OsStr, cwd: &Path) -> Command {
-    let mut cmd = Command::new(cargo_bin);
-    cmd.current_dir(cwd).env_clear().env("RUSTFLAGS", "");
+/// Clean-environment Cargo command: string `--config` flags override repo config so it cannot
+/// replace `rustc`, while array flags like `build.rustflags` stay merged by Cargo.
+pub(crate) fn sealed_cargo(subcommand: &str, cwd: &Path) -> Command {
+    let mut cmd = Command::new("cargo");
+    cmd.arg(subcommand).args(["--offline", "--locked"]);
+    cmd.args(["--config", "build.rustc-wrapper=\"\""]);
+    cmd.args(["--config", "build.rustc=\"rustc\""]);
+    // Cargo runs the workspace wrapper while it probes rustc, also for `cargo metadata`.
+    cmd.args(["--config", "build.rustc-workspace-wrapper=\"\""]);
+    cmd.current_dir(cwd).env_clear();
+    apply_kept_env(&mut cmd);
+    if let Some(name) = active_toolchain() {
+        cmd.env("RUSTUP_TOOLCHAIN", name);
+    }
+    cmd
+}
+
+pub(crate) fn apply_kept_env(cmd: &mut Command) {
     for name in KEPT_ENV {
         if let Some(value) = std::env::var_os(name) {
             cmd.env(name, value);
         }
     }
+}
+
+fn sealed_cargo_cmd(cargo_bin: &std::ffi::OsStr, cwd: &Path) -> Command {
+    let mut cmd = Command::new(cargo_bin);
+    cmd.current_dir(cwd).env_clear().env("RUSTFLAGS", "");
+    apply_kept_env(&mut cmd);
     cmd
 }
 
@@ -380,6 +390,10 @@ fn query_manifest_cmd(
         cause: format!("could not create private temp dir for cargo metadata: {why}"),
         next_action: "Ensure the system temporary directory is writable and re-run.".to_owned(),
     })?;
+    let install_err = |cause| CargoMetadataError {
+        cause,
+        next_action: INSTALL_CARGO_ACTION.to_owned(),
+    };
     let out = sealed_cargo_cmd(cargo_bin, temp.path())
         .args(prefix_args)
         .args([
@@ -394,13 +408,12 @@ fn query_manifest_cmd(
         .arg("--manifest-path")
         .arg(manifest)
         .output()
-        .map_err(|why| CargoMetadataError {
-            cause: if why.kind() == ErrorKind::NotFound {
+        .map_err(|why| {
+            install_err(if why.kind() == ErrorKind::NotFound {
                 "cargo executable was not found on PATH".to_owned()
             } else {
                 format!("cargo metadata did not start: {why}")
-            },
-            next_action: INSTALL_CARGO_ACTION.to_owned(),
+            })
         })?;
     if !out.status.success() {
         let stderr = String::from_utf8_lossy(&out.stderr);
@@ -420,32 +433,16 @@ fn query_manifest_cmd(
                 .to_owned(),
         });
     }
-    let value: Value = serde_json::from_slice(&out.stdout).map_err(|why| CargoMetadataError {
-        cause: format!(
-            "cargo metadata of {} returned invalid JSON: {why}",
-            manifest.display()
-        ),
-        next_action: INSTALL_CARGO_ACTION.to_owned(),
-    })?;
-    let raw_ws = RawWorkspace::deserialize(&value).map_err(|why| CargoMetadataError {
-        cause: format!(
-            "cargo metadata of {} returned incomplete JSON: {why}",
-            manifest.display()
-        ),
-        next_action: INSTALL_CARGO_ACTION.to_owned(),
-    })?;
+    let shown = manifest.display();
+    let bad = |kind, why| install_err(format!("cargo metadata of {shown} returned {kind}: {why}"));
+    let value: Value =
+        serde_json::from_slice(&out.stdout).map_err(|why| bad("invalid JSON", why.to_string()))?;
+    let raw_ws =
+        RawWorkspace::deserialize(&value).map_err(|why| bad("incomplete JSON", why.to_string()))?;
     Ok(CachedMetadata {
         value,
         workspace: raw_ws.into_workspace(repo_root),
     })
-}
-
-fn join_rel(dir: &str, name: &str) -> String {
-    if dir.is_empty() {
-        name.to_owned()
-    } else {
-        format!("{dir}/{name}")
-    }
 }
 
 #[cfg(test)]

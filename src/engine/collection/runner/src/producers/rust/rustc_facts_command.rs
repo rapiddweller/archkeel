@@ -7,8 +7,7 @@
 use std::path::Path;
 use std::process::Command;
 
-/// The variables that a sealed Cargo command can inherit without changing its compiler settings.
-pub(crate) use crate::cargo_metadata::KEPT_ENV;
+use crate::cargo_metadata::apply_kept_env;
 
 /// An empty `RUSTFLAGS` beats flags in the repository's Cargo configuration.
 pub(super) fn sealed(rustup: &Path, channel: &str, subcommand: &str) -> Command {
@@ -19,35 +18,7 @@ pub(super) fn sealed(rustup: &Path, channel: &str, subcommand: &str) -> Command 
     cmd.args(["--config", "build.rustc=\"rustc\""]);
     cmd.args(["--config", "build.incremental=false"]);
     cmd.env_clear().env("RUSTFLAGS", "");
-    for name in KEPT_ENV {
-        if let Some(value) = std::env::var_os(name) {
-            cmd.env(name, value);
-        }
-    }
-    cmd
-}
-
-/// A Cargo command with a clean environment. The `--config` flags beat a config file for a string key, so a config of the
-/// repository cannot name the compiler (`build.rustc`, `build.rustc-wrapper`), but its `[patch]` stays. An array key
-/// (`build.rustflags`) is not replaced: Cargo appends the arrays of all sources, so the `--cfg` flags of the repository
-/// still apply. The dep-info proof allows for this (`has_cfg`).
-/// `RUSTUP_TOOLCHAIN` is the default toolchain: a `rust-toolchain.toml` of the repository cannot install another one.
-fn sealed_cargo(subcommand: &str, cwd: &Path) -> Command {
-    let mut cmd = Command::new("cargo");
-    cmd.arg(subcommand).args(["--offline", "--locked"]);
-    cmd.args(["--config", "build.rustc-wrapper=\"\""]);
-    cmd.args(["--config", "build.rustc=\"rustc\""]);
-    // Cargo runs the workspace wrapper while it probes rustc, also for `cargo metadata`.
-    cmd.args(["--config", "build.rustc-workspace-wrapper=\"\""]);
-    cmd.current_dir(cwd).env_clear();
-    for name in KEPT_ENV {
-        if let Some(value) = std::env::var_os(name) {
-            cmd.env(name, value);
-        }
-    }
-    if let Some(name) = crate::cargo_metadata::active_toolchain() {
-        cmd.env("RUSTUP_TOOLCHAIN", name);
-    }
+    apply_kept_env(&mut cmd);
     cmd
 }
 
@@ -59,7 +30,7 @@ pub(super) fn check_json(
     target: &Path,
     release: bool,
 ) -> Option<String> {
-    let mut cmd = sealed_cargo("check", root);
+    let mut cmd = crate::cargo_metadata::sealed_cargo("check", root);
     cmd.arg("--message-format=json")
         .args(release.then_some("--release"))
         .env("CARGO_TARGET_DIR", target);

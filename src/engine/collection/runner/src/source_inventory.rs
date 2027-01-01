@@ -90,19 +90,23 @@ pub(crate) struct ExtraInput {
 impl ExtraInput {
     /// Whether `listed` is a `next_to` file.
     pub(crate) fn is_next_to(&self, listed: &str) -> bool {
-        split(listed).1 == self.next_to
+        archkeel_source::paths::basename(listed) == self.next_to
     }
 
     /// The paths of these inputs for all `listed` files.
     pub(crate) fn of<'a>(&self, listed: impl Iterator<Item = &'a String>) -> BTreeSet<String> {
         let mut dirs = BTreeSet::new();
         for path in listed {
-            let (dir, name) = split(path);
+            let (dir, name) = (
+                archkeel_source::paths::dirname(path),
+                archkeel_source::paths::basename(path),
+            );
             if self.is_next_to(path) {
                 dirs.insert(dir);
             }
             if self.above.is_some() && Path::new(name).extension() == self.above.map(OsStr::new) {
-                let parent = |dir: &&'a str| (!dir.is_empty()).then(|| split(dir).0);
+                let parent =
+                    |dir: &&'a str| (!dir.is_empty()).then(|| archkeel_source::paths::dirname(dir));
                 dirs.extend(successors(Some(dir), parent));
             }
         }
@@ -110,10 +114,6 @@ impl ExtraInput {
             .flat_map(|dir| self.paths.iter().map(|path| join(dir, path)))
             .collect()
     }
-}
-
-fn split(path: &str) -> (&str, &str) {
-    path.rsplit_once('/').unwrap_or(("", path))
 }
 
 /// One single-location definition span for body digest calculation.

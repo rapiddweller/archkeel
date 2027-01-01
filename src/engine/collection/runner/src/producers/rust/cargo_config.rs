@@ -12,7 +12,7 @@ use std::collections::BTreeSet;
 mod manifest_overrides;
 
 use archkeel_facts::cargo::{CargoCited, CargoOverrides, CargoProblem};
-use archkeel_source::paths::join;
+use archkeel_source::paths::{dirname, join};
 
 use crate::repository::Root;
 
@@ -22,10 +22,6 @@ const SKIPPED: [&str; 2] = [".git", "node_modules"];
 const MAX_CONFIG_BYTES: u64 = 1 << 20;
 const MAX_DEPTH: usize = 128;
 const MAX_ENTRIES: usize = 1_000_000;
-
-fn dirname(path: &str) -> &str {
-    path.rsplit_once('/').map_or("", |(dir, _)| dir)
-}
 
 fn cited(rel: &str, line: i64, excerpt: &str, what: &str) -> CargoCited {
     CargoCited {
@@ -131,11 +127,7 @@ fn walk_configs(root: &Root, found: &mut CargoOverrides, seen: &BTreeSet<String>
                 .get_or_insert(hidden(&dir, "is beyond the limits of the walk"));
             break;
         }
-        let abs = if dir.is_empty() {
-            root.path().to_owned()
-        } else {
-            root.path().join(&dir)
-        };
+        let abs = root.path().join(&dir);
         let Ok(Ok(entries)) = std::fs::read_dir(&abs).map(|r| r.collect::<Result<Vec<_>, _>>())
         else {
             found.all.get_or_insert(hidden(&dir, "cannot be listed"));

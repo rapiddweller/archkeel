@@ -200,11 +200,7 @@ fn record_package_bins(
     if scope.is_some_and(|base| !archkeel_source::paths::within(base, dir)) {
         return;
     }
-    let manifest_rel = if dir.is_empty() {
-        "Cargo.toml".to_owned()
-    } else {
-        format!("{dir}/Cargo.toml")
-    };
+    let manifest_rel = archkeel_source::paths::join(dir, "Cargo.toml");
     if seen_manifests.insert(manifest_rel.clone()) {
         record_manifest_digest(root, &manifest_rel, found);
     }
