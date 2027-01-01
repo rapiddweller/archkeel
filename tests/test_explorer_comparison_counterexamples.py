@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from pathlib import Path
 
@@ -286,3 +287,169 @@ def test_ce1_real_core_comment_before_violation_reports_moved_and_zero_net(
     assert answer["unmatched_old_count"] == 0
     assert answer["unmatched_new_count"] == 0
     assert _count(answer, "moved") == 1
+
+
+def _single_root_project(
+    root: Path, rule: dict[str, object], provides: list[dict[str, object]]
+) -> None:
+    (root / "src/app").mkdir(parents=True)
+    (root / "AD-1.md").write_text("# AD-1\n", encoding="utf-8")
+    (root / "archkeel.toml").write_text(
+        '[scan]\nlanguage = "python"\nroots = ["src"]\nnamespace = "app"\n',
+        encoding="utf-8",
+    )
+    (root / ".archkeel.json").write_text(
+        json.dumps(
+            {
+                "schema": "archkeel-contract-6",
+                "id": "app",
+                "decided_by": "architect",
+                "responsibilities": ["Root."],
+                "forbidden_responsibilities": ["None."],
+                "provides": provides,
+                "rules": [rule],
+            }
+        ),
+        encoding="utf-8",
+    )
+    (root / "src/app/__init__.py").write_text("", encoding="utf-8")
+
+
+def test_real_core_limit_value_change_stays_persisting_changed(
+    tmp_path: Path, release_core: Path
+) -> None:
+    root = tmp_path / "limit-repo"
+    rule: dict[str, object] = {
+        "id": "FILE-SIZE",
+        "kind": "limit",
+        "metric": "physical_lines",
+        "unit": "file",
+        "max": 3,
+        "source": {"include": ["src/**/*.py"]},
+        "rationale": "Keep files short.",
+        "decided_by": "architect",
+        "provenance": ["AD-1.md"],
+    }
+    _single_root_project(root, rule, [])
+    (root / "src/app/big.py").write_text("a = 1\nb = 2\nc = 3\nd = 4\n", encoding="utf-8")
+    commit_tree(root)
+    cache = tmp_path / "cache"
+    before = current_store(
+        ProjectRoot.of(root, None), release_core, discovery=False, cache=cache
+    ).base_path
+    (root / "src/app/big.py").write_text(
+        "a = 1\nb = 2\nc = 3\nd = 4\ne = 5\nf = 6\n", encoding="utf-8"
+    )
+    after = current_store(
+        ProjectRoot.of(root, None), release_core, discovery=False, cache=cache
+    ).base_path
+    answer = compare_verification(after, before)
+    assert _count(answer, "moved") == 0
+    assert _count(answer, "persisting") == 1
+    assert answer["persisting_changed_count"] == 1
+    example = _examples(answer, "persisting")[0]
+    assert example["changed"] is True
+    assert example["changed_fields"] == ["value"]
+    assert example["previous_values"] == {"value": 4}
+    assert example["current_values"] == {"value": 6}
+
+
+def test_real_core_signature_shift_and_type_change_stays_persisting_changed(
+    tmp_path: Path, release_core: Path
+) -> None:
+    root = tmp_path / "sig-repo"
+    rule: dict[str, object] = {
+        "id": "SIG-CHECK",
+        "kind": "signature_conformity",
+        "rationale": "Match declared signature.",
+        "decided_by": "architect",
+        "provenance": ["AD-1.md"],
+    }
+    provides: list[dict[str, object]] = [
+        {
+            "id": "api",
+            "operations": [
+                {
+                    "name": "compute",
+                    "binding": "app.svc:compute",
+                    "signature": {"parameters": [], "returns": "integer"},
+                }
+            ],
+        }
+    ]
+    _single_root_project(root, rule, provides)
+    (root / "src/app/svc.py").write_text("def compute() -> str:\n    return 'x'\n")
+    commit_tree(root)
+    cache = tmp_path / "cache"
+    before = current_store(
+        ProjectRoot.of(root, None), release_core, discovery=False, cache=cache
+    ).base_path
+    (root / "src/app/svc.py").write_text("# shifted\ndef compute() -> bool:\n    return True\n")
+    after = current_store(
+        ProjectRoot.of(root, None), release_core, discovery=False, cache=cache
+    ).base_path
+    answer = compare_verification(after, before)
+    assert _count(answer, "moved") == 0
+    assert _count(answer, "persisting") == 1
+    assert answer["persisting_changed_count"] == 1
+    example = _examples(answer, "persisting")[0]
+    assert example["changed_fields"] == ["evidence", "locations", "target"]
+
+
+def test_rule_hold_isolation_and_multi_evidence_and_pagination(
+    tmp_path: Path, native_schema: str
+) -> None:
+    rev = {"contract_revision": "rev-same"}
+    r1_old = _rich_finding("r1-o", 5, path="a.py", binding="x") | {"rule": "R1"}
+    r2_old = _rich_finding("r2-o", 5, path="b.py", binding="y") | {"rule": "R2"}
+    h_old = _snapshot(
+        tmp_path / "h-old.sqlite",
+        native_schema,
+        ["r1-o", "r2-o"],
+        revision=rev,
+        findings=[r1_old, r2_old],
+    )
+    h_new = _snapshot(tmp_path / "h-new.sqlite", native_schema, [], revision=rev, findings=[])
+    with sqlite3.connect(h_new) as db:
+        db.execute(
+            "INSERT INTO rule_hold VALUES ('R1', 0, 'unmeasured', 'detail', '[\"GAP-1\"]', 1)"
+        )
+    hr = compare_verification(h_new, h_old)
+    assert hr["unmatched_old_count"] == 1
+    assert _count(hr, "ambiguous_matches") == 1
+    assert _examples(hr, "ambiguous_matches")[0]["rule"] == "R1"
+    assert _examples(hr, "ambiguous_matches")[0]["reason"] == "rule_hold_changed"
+
+    # Multi-evidence moved finding preserves both evidence lists and respects 16 KiB paging.
+    ids_o = [f"o-{i}" for i in range(12)]
+    ids_n = [f"n-{i}" for i in range(12)]
+    fo = [
+        _rich_finding(fid, 10 + i, path=f"m{i}.py", binding=f"b{i}")
+        | {"evidence": [f"EV-o{i}a", f"EV-o{i}b"]}
+        for i, fid in enumerate(ids_o)
+    ]
+    fn = [
+        _rich_finding(fid, 20 + i, path=f"m{i}.py", binding=f"b{i}")
+        | {"evidence": [f"EV-n{i}a", f"EV-n{i}b"]}
+        for i, fid in enumerate(ids_n)
+    ]
+    elems_o = [("function", f"m{i}.f", f"m{i}.py", 8 + i, 15 + i) for i in range(12)]
+    elems_n = [("function", f"m{i}.f", f"m{i}.py", 18 + i, 25 + i) for i in range(12)]
+    p_o = _snapshot(
+        tmp_path / "p-o.sqlite", native_schema, ids_o, revision=rev, findings=fo, elements=elems_o
+    )
+    p_n = _snapshot(
+        tmp_path / "p-n.sqlite", native_schema, ids_n, revision=rev, findings=fn, elements=elems_n
+    )
+    summary = compare_verification(p_n, p_o)
+    assert len(json.dumps(summary).encode()) <= 16_384
+    assert _count(summary, "moved") == 12
+    assert 1 <= len(_examples(summary, "moved")) <= 5
+    first_moved = _examples(summary, "moved")[0]
+    assert len(first_moved["previous_evidence"]) == 2  # type: ignore[arg-type]
+    assert len(first_moved["current_evidence"]) == 2  # type: ignore[arg-type]
+    pg1 = compare_verification(p_n, p_o, group="moved", limit=5)
+    pg2 = compare_verification(p_n, p_o, group="moved", limit=5, cursor=str(pg1["next_cursor"]))
+    pg3 = compare_verification(p_n, p_o, group="moved", limit=5, cursor=str(pg2["next_cursor"]))
+    assert [len(pg1["items"]), len(pg2["items"]), len(pg3["items"])] == [5, 5, 2]  # type: ignore[arg-type]
+    assert pg3["next_cursor"] is None
