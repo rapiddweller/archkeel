@@ -8,7 +8,6 @@ from __future__ import annotations
 import re
 import sqlite3
 from collections.abc import Callable
-from contextlib import suppress
 from enum import StrEnum
 from pathlib import Path
 
@@ -19,8 +18,6 @@ from ..source.call_evidence import CallQuery, read_calls
 from ..source.call_paths import paths
 
 _PAGE = 25
-#: The source query starts three lines before the call.
-_EXCERPT_LINES = 4
 _CALLER = "caller"
 #: The longest source text of one call in an answer. A generated call chain can be very long.
 _TEXT = 320
@@ -43,7 +40,10 @@ def read_callers(
     page: Path,
     cursor: str,
     summary: tuple[Row, frozenset[str]],
-    source: Callable[[object], Row],
+    source: Callable[[dict[str, int]], Row],
+    *,
+    same_page: bool,
+    limit: int | None = None,
 ) -> Row:
     """Page the call sites of `symbol` in the index `index`.
 
@@ -66,8 +66,18 @@ def read_callers(
         if not rows:
             return {"index": index, "reason": NoCallers.NOT_INDEXED}
         sites = [row for row in rows if row["role"] == _CALLER]
-        shown = sites[offset : offset + _PAGE]
-        items = [_site(row, db, shown_page, source) for row in shown]
+        shown = sites[offset : offset + (_PAGE if limit is None else limit)]
+        items = [_site(row, db, shown_page) for row in shown]
+        references = {
+            str(item["reference"]): line for item in items if isinstance(line := item["line"], int)
+        }
+        texts = source(references) if references else {}
+        for item in items:
+            text = texts.get(str(item.pop("reference")))
+            item["text"], item["text_cut"] = (
+                _cut(text.strip()) if isinstance(text, str) else (None, False)
+            )
+        _mark_declarations(db, symbol, items, same_page=same_page)
     end = offset + len(shown)
     gaps, coverage = traced["gaps"], record_object(traced["coverage"])
     if isinstance(gaps, list):
@@ -98,21 +108,10 @@ def _cut(text: str) -> tuple[str, bool]:
     return text[:_TEXT], len(text) > _TEXT
 
 
-def _site(
-    row: Row, db: sqlite3.Connection, page: sqlite3.Connection, source: Callable[[object], Row]
-) -> Row:
+def _site(row: Row, db: sqlite3.Connection, page: sqlite3.Connection) -> Row:
     caller = record_object(row["symbol"])
     [call] = row_iter(row["calls"])
     place = next(row_iter(call["locations"]))
-    text: str | None = None
-    cut = False
-    # The file can change after the index check. The site stays, without its text.
-    with suppress(ValueError):
-        excerpt = source(place["reference"])
-        start, lines, line = excerpt["start"], excerpt["lines"], place["line"]
-        if isinstance(start, int) and isinstance(line, int) and isinstance(lines, list):
-            # Only the line of the call: more lines show a neighbour function that is no caller.
-            text, cut = _cut(str(lines[line - start]).strip())
     return {
         "relation": call["relation"],
         "caller": caller["id"],
@@ -123,9 +122,37 @@ def _site(
         "line": place["line"],
         "resolution": call["resolution"],
         "detail": call.get("reason"),
-        "text": text,
-        "text_cut": cut,
+        "reference": place["reference"],
     }
+
+
+def _mark_declarations(
+    db: sqlite3.Connection, symbol: str, items: list[Row], *, same_page: bool
+) -> None:
+    """Keep the live index and the displayed scan distinct, even for the same site ID."""
+    page = {item["relation"]: item for item in items if item["resolution"] == "source_candidate"}
+    if not page:
+        return
+    marks = ",".join("?" * len(page))
+    # A code call can supersede an unresolved call while keeping the scan's declaration.
+    rows = db.execute(
+        f"WITH calls AS (SELECT r.id,r.part,r.fact_id FROM relation r WHERE r.id IN ({marks}) "
+        "AND NOT EXISTS (SELECT 1 FROM code.code_superseded_relation s WHERE s.id=r.id) "
+        f"UNION ALL SELECT id,part,fact_id FROM code.code_relation WHERE id IN ({marks})), "
+        "links AS (SELECT r.part,r.body,1 scanned FROM relation r "
+        "WHERE r.kind='source_call' AND NOT EXISTS "
+        "(SELECT 1 FROM code.code_superseded_relation s WHERE s.id=r.id) "
+        "UNION ALL SELECT part,body,0 FROM code.code_relation WHERE kind='source_call') "
+        "SELECT c.id,max(h.scanned) FROM calls c JOIN links h ON c.part IS h.part "
+        "AND c.fact_id=json_extract(h.body,'$.call_id') "
+        "JOIN element e ON e.part IS h.part AND e.fact_id=json_extract(h.body,'$.declaration_id') "
+        "WHERE e.id=? AND json_extract(h.body,'$.trust')='linked' GROUP BY c.id",
+        (*page, *page, symbol),
+    )
+    for key, scanned in rows:
+        item = page[key]
+        item["declaration_id"] = symbol
+        item["declaration_origin"] = "snapshot" if same_page and scanned else "index"
 
 
 def _unlinked(db: sqlite3.Connection, name: str) -> Row:
@@ -151,8 +178,3 @@ def _unlinked(db: sqlite3.Connection, name: str) -> Row:
             }
         )
     return {"total": len(sites), "truncated": found["truncated"], "items": items}
-
-
-def excerpt_arguments(reference: object) -> Row:
-    """The bounded read that holds the line of a call."""
-    return {"reference": reference, "limit": _EXCERPT_LINES}

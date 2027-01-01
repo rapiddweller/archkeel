@@ -296,3 +296,15 @@ The editor stages an explicit `uses` entry with no members. The permission
 covers only the alias binding (AD-3524). A signature alone grants no alias.
 An external type describes a signature without declaring a local owner
 or a member permission (AD-3614). The native writer checks each edit.
+
+## Explore without a contract
+
+Choose **Folders** to inspect modules by language, part and path. The file
+arrow opens its members. Choose a function or method and open **Call map**.
+Select a folder or **All sites** to read callers. Select a call on the right
+to inspect its target. **Back** returns to the previous definition.
+
+A scan declaration is a link published by the scan. An index declaration
+comes from the code index. Both identify possible targets. Only a resolved
+call has a confirmed static target. Check **Incomplete coverage** for limits
+and for same-name calls with no linked target.

@@ -20,7 +20,7 @@ pytestmark = pytest.mark.usefixtures("studio_assets")
 
 def _calls_text(tmp_path: Path, native_schema: str, located: bool) -> str:
     file = "src/a/main.py"
-    source = "def f():\n    pass\n    dynamic()\n"
+    source = "def f():\n    action = f\n    dynamic()\n    action()\n"
     (tmp_path / file).parent.mkdir(parents=True)
     (tmp_path / file).write_text(source)
     snapshot = tmp_path / "calls.sqlite"
@@ -49,6 +49,13 @@ def _calls_text(tmp_path: Path, native_schema: str, located: bool) -> str:
                 int(located),
                 '{"expression":"dynamic()","candidates":[],"candidates_truncated":false}',
             ),
+        )
+        db.execute(
+            "INSERT INTO relation"
+            "(id,source,target,kind,resolution,fact_id,source_name,target_name,body) "
+            "VALUES ('call:maybe','definition:function','definition:function','call',"
+            "'partially_resolved','maybe','a.main.f','a.main.f',?)",
+            ('{"expression":"action()"}',),
         )
         if located:
             db.execute(
@@ -87,7 +94,18 @@ def _calls_text(tmp_path: Path, native_schema: str, located: bool) -> str:
                         f".filter(s => s.textContent.includes({pattern!r})).forEach(s => s.click())"
                     )
                     page.wait("new Promise(resolve => setTimeout(() => resolve(true), 1200))")
-                return str(page.evaluate("document.querySelector('#selection-details').innerText"))
+                text = str(page.evaluate("document.querySelector('#selection-details').innerText"))
+                page.evaluate("document.querySelector('.open-call-map').click()")
+                target = "document.querySelector('.call-out button[data-proof=partial]')"
+                page.wait(f"{target} !== null", 10)
+                page.evaluate(f"{target}.click()")
+                details = "document.querySelector('.call-detail')"
+                page.wait(f"{details} !== null", 10)
+                label = page.evaluate(f"{details}.innerText")
+                assert "Open possible target" in label and "Open resolved target" not in label, (
+                    label
+                )
+                return text
         finally:
             server.shutdown()
             running.result(timeout=5)
@@ -97,6 +115,7 @@ def test_an_unresolved_call_row_shows_the_expression_and_the_site(
     tmp_path: Path, native_schema: str
 ) -> None:
     text = _calls_text(tmp_path, native_schema, located=True)
+    assert "Known resolved targets (0)" in text, text
     assert "dynamic()" in text, text
     assert "src/a/main.py:3" in text, text
 

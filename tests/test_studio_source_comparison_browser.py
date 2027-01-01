@@ -269,3 +269,32 @@ def test_a_caller_from_another_component_reads_its_own_owner(
         assert "Owner component: alpha" in _text(_column("A"), page)
 
     _compare(tmp_path, release_core, monkeypatch, (STRICT, INCLUSIVE), check)
+
+
+def test_call_map_keeps_the_selected_definition_and_its_sites(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two functions have the same name. Only the second caller belongs in this map."""
+
+    def check(page: Browser) -> None:
+        show = "document.querySelector('#selection-details .open-call-map')"
+        assert page.evaluate(f"!!{show}"), "A function needs a call map"
+        page.evaluate(f"{show}.click()")
+        panel = "document.querySelector('dialog.call-map[open]')"
+        page.wait(f"{panel}?.innerText.includes('check_import')", 20)
+        assert "check_order" not in _text(panel, page)
+        point = page.wait("""(() => {
+            const button = document.querySelector("dialog.call-map .call-in button");
+            if (!button) return false;
+            const r = button.getBoundingClientRect();
+            const x = r.x + r.width / 2, y = r.y + r.height / 2;
+            return button.contains(document.elementFromPoint(x, y)) && {x, y};
+        })()""")
+        for kind in ("mousePressed", "mouseReleased"):
+            page.send("Input.dispatchMouseEvent", type=kind, button="left", clickCount=1, **point)
+        page.wait(f"{panel}?.innerText.includes('return second(value)')", 10)
+        page.evaluate(f"{panel}.querySelector('[aria-label=\"Close call map\"]').click()")
+        page.wait(f"!{panel}")
+        _assert_context(page)
+
+    _compare(tmp_path, release_core, monkeypatch, (STRICT, INCLUSIVE), check)

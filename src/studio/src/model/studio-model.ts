@@ -119,6 +119,7 @@ export interface StudioEdge {
   candidate_count?: number | null;
   candidates_truncated?: boolean;
   declaration?: string;
+  declaration_target?: { id: string; name: string };
   // The server sends null for a relation that needs no reason, such as a resolved call.
   reason?: string | null;
   rationale?: string;

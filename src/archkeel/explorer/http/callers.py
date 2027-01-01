@@ -8,10 +8,10 @@ from pathlib import Path
 
 from ...exchange.core_json import CoreError
 
-#: The element, the snapshot of the page, the cursor and the retry of a failed build.
-ReadCallers = Callable[[str, Path, str, bool], dict[str, object]]
+#: The element, the snapshot of the page, the cursor, retry and optional page size.
+ReadCallers = Callable[[str, Path, str, bool, int | None], dict[str, object]]
 
-_FIELDS = frozenset({"element", "cursor", "retry"})
+_FIELDS = frozenset({"element", "cursor", "retry", "limit"})
 
 
 def callers_response(
@@ -26,8 +26,13 @@ def callers_response(
         raise ValueError("expected an element")
     if read is None:
         raise ValueError("this Studio has no code index")
+    limit = arguments.get("limit")
+    if isinstance(limit, str) and limit.isascii() and limit.isdecimal() and len(limit) <= 3:
+        limit = int(limit)
+    if limit is not None and (type(limit) is not int or not 1 <= limit <= 250):
+        raise ValueError("invalid limit: expected 1..250")
     try:
-        answer = read(element, page, cursor, arguments.get("retry") == "1")
+        answer = read(element, page, cursor, arguments.get("retry") == "1", limit)
     except CoreError as error:
         raise ValueError(str(error)) from error
     change = None

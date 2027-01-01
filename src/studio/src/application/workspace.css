@@ -100,6 +100,12 @@
 
 .studio-shell[data-relationship-workspace=true] .studio-right { position: absolute; z-index: 7; inset: 9px 9px 9px auto; width: min(380px,88%); border: 1px solid var(--studio-line); border-radius: 10px; box-shadow: var(--studio-lift); }
 
+@media (min-width: 901px) {
+  .studio-shell[data-relationship-workspace=true] .studio-work-area:has(.ak-folders) > .studio-right {
+    position: relative; inset: auto; margin: 9px;
+  }
+}
+
 .ak-language-marks { display: inline-flex; flex: none; white-space: nowrap; overflow-wrap: normal; gap: 3px; align-items: center; }
 .ak-language-marks:empty { display: none; }
 .ak-language-marks > span { display: inline-grid; place-items: center; min-width: 20px; height: 18px; padding: 0 2px; border-radius: 4px; background: var(--studio-active); color: var(--studio-text); font: 650 11px/1 system-ui,sans-serif; }

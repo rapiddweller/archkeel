@@ -4,6 +4,7 @@ import { isLineNumber } from "./studio-api-source.js";
 /** One written call of the definition, with its line of source when the file is unchanged. */
 export interface CallerSite {
   relation: string; caller: string; caller_name: string; on_page: boolean; path: string; line: number;
+  declaration_id?: string; declaration_origin?: "snapshot" | "index";
   resolution: string; detail: string | null; text: string | null; text_cut: boolean;
 }
 
@@ -36,8 +37,11 @@ const isText = (value: unknown): value is string => typeof value === "string";
 const isTextOrNull = (value: unknown): value is string | null => value === null || isText(value);
 
 function isSite(value: unknown): value is CallerSite {
-  return isRecord(value) && isText(value.relation) && isText(value.caller) && isText(value.caller_name) &&
+  return isRecord(value) && isText(value.relation) && !!value.relation && isText(value.caller) && isText(value.caller_name) &&
     typeof value.on_page === "boolean" && isText(value.path) && isLineNumber(value.line) && isText(value.resolution) &&
+    ((value.declaration_id === undefined && value.declaration_origin === undefined) ||
+      (isText(value.declaration_id) && value.declaration_id.length > 0 &&
+        (value.declaration_origin === "snapshot" || value.declaration_origin === "index"))) &&
     isTextOrNull(value.detail) && isTextOrNull(value.text) && typeof value.text_cut === "boolean";
 }
 
@@ -72,7 +76,7 @@ export function decodeCallers(value: unknown): Callers {
           limitations: [], limitations_total: 0, unlinked: null };
       }
       if (value.reason === null && Array.isArray(value.items) && value.items.every(isSite) && isCount(value.total) &&
-          isTextOrNull(value.next_cursor) && isStringList(value.gaps) &&
+          (value.next_cursor === null || (isText(value.next_cursor) && !!value.next_cursor)) && isStringList(value.gaps) &&
           Array.isArray(value.limitations) && value.limitations.every(isLimitation) && isCount(value.limitations_total)) {
         return { ...known, indexed: true, items: value.items, total: value.total, next_cursor: value.next_cursor,
           gaps: value.gaps, limitations: value.limitations, limitations_total: value.limitations_total, unlinked: unlinkedCalls(value.unlinked) };
@@ -84,12 +88,18 @@ export function decodeCallers(value: unknown): Callers {
 
 /** Ask for the callers of one element. The first request can start the code index build. */
 export async function fetchCallers(
-  element: string, options: { cursor?: string; retry?: boolean }, signal: AbortSignal,
+  element: string, options: { cursor?: string; retry?: boolean; limit?: number }, signal: AbortSignal,
 ): Promise<Callers> {
   const query = new URLSearchParams({ element });
   if (options.cursor) query.set("cursor", options.cursor);
+  if (options.limit) query.set("limit", String(options.limit));
   if (options.retry) query.set("retry", "1");
   const response = await fetch(`/api/v1/callers?${query}`, { signal });
   if (!response.ok) throw new Error(await response.text());
-  return decodeCallers(await response.json());
+  const answer = decodeCallers(await response.json());
+  if (answer.state === "complete" && answer.items.some(site =>
+    site.declaration_id !== undefined && site.declaration_id !== element)) {
+    throw new Error("The call sites refer to a different declaration.");
+  }
+  return answer;
 }
