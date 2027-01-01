@@ -444,16 +444,16 @@ export function useWorkspace({
       positionsRef.current = next;
       setPositions(next);
       savePositionsStore(layoutKey, next);
-      onPersistLayout(next, false);
+      if (!page.startsWith("explore:")) onPersistLayout(next, false);
     },
-    resetPositions(page) {
+    resetPositions(page, persist = true) {
       const previous = positionsRef.current;
       const next = page ? new Map(previous) : new Map<string, ReadonlyMap<string, { x: number; y: number }>>();
       if (page) next.delete(page);
       positionsRef.current = next;
       setPositions(next);
       savePositionsStore(layoutKey, next);
-      onPersistLayout(next, true);
+      if (persist && !page?.startsWith("explore:")) onPersistLayout(next, true);
     },
     getViewport(scopeKey) {
       return viewportsRef.current[scopeKey] ?? null;

@@ -440,7 +440,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
               onSelect={item => { setDetail(null); workspace.select(item); onTab("inspector"); setShowInspector(Boolean(item)); }} onOpen={open}
               onSelectEdge={edge => { setDetail(null); workspace.selectEdge(edge); setShowInspector(true); }}
               onSelectBundle={next => { setDetail(null); workspace.selectBundle(next); setShowInspector(true); }}
-              positions={workspace.positions} onMove={workspace.movePosition} onResetPositions={workspace.resetPositions}
+              positions={workspace.positions} onMove={workspace.movePosition} onResetPositions={page => workspace.resetPositions(page, false)}
               scopeExpansion={workspace.scopeExpansion} exploreView={exploreView}
               getViewport={() => workspace.getViewport(exploreViewportKey)} viewportRestoreKey={viewportRestoreKey}
               onViewportChange={vp => workspace.setViewport(exploreViewportKey, vp)} />) : null}

@@ -217,7 +217,7 @@ export interface Workspace {
   setDepth(depth: ScopeDepth): void;
   select(item: StudioItem | null): void;
   movePosition(page: string, card: string, point: Point): void;
-  resetPositions(page?: string): void;
+  resetPositions(page?: string, persist?: boolean): void;
   getViewport(scopeKey: string): { x: number; y: number; zoom: number } | null;
   setViewport(scopeKey: string, viewport: { x: number; y: number; zoom: number }): void;
   clearViewport(scopeKey: string): void;

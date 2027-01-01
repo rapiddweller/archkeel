@@ -142,17 +142,24 @@ export function MapDiagram(props: DiagramPageProps & { inventory: boolean }) {
     const local = new Set(page.items.map(item => item.id));
     return candidates.filter(({ item }) => local.has(item.id));
   }, [dense, fileFocus, lines, page.items]);
+  const ownerKind = response.scope_chain.find(item => item.id === response.parent)?.kind;
+  const directoryScope = ownerKind === "directory";
   // Selecting a card for Inspector or Fit Selected must never collapse a file/folder diagram into single-file focus.
+  // Directory scopes open on their full file canvas; component/range inventories default to their focused anchor.
   const explicitFocus = activeFocusId ?? (discovery ? discovery.focus : chosenAnchor);
   const explicitAnchor = [explicitFocus, ...(!fileFocus ? [props.selectedId] : [])]
     .find(id => id != null && anchors.some(({ item }) => item.id === id)) ?? null;
-  const anchor = explicitAnchor ?? (!fileFocus && denseLinks
+  const defaultFileAnchor = fileFocus && !directoryScope && !wholeMap;
+  const anchor = explicitAnchor ?? ((defaultFileAnchor || (!fileFocus && denseLinks))
     ? anchors.find(({ item }) => !item.stub)?.item.id ?? anchors[0]?.item.id ?? null : null);
   const anchorItem = anchor ? entries.get(anchor) : undefined;
   const reading = dense && (fileFocus || !wholeMap) && !!anchor;
   function chooseAnchor(id: string | null) {
     if (discovery) discovery.focusFile(id);
-    else setChosenAnchorState({ scopeKey, id });
+    else {
+      setChosenAnchorState({ scopeKey, id });
+      if (fileFocus && !directoryScope) setWholeMap(id === null);
+    }
     setChunk({ anchor: id ?? "", offset: 0 });
     props.onSelect(null);
   }

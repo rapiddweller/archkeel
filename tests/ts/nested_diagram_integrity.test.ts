@@ -288,3 +288,181 @@ test("N5: canExpandInPlace, layout component card height, and parentFileCounts n
   assert.equal(parentFileCounts({ id: "c2", name: "c2", kind: "component", direct_module_count: 2, module_count: null }), "2 direct · subtree: not measured");
   assert.equal(parentFileCounts({ id: "c3", name: "c3", kind: "component", direct_module_count: null, module_count: null }), null);
 });
+
+test("PR #3370 B1 (Q21): mergeExpandedScopes replaces parent self-rollups with finer child edges without double-counting", () => {
+  // Modeled on tests/test_explorer_map_packages.py:32-91: `_projected()` reuses representative edge.id across scopes.
+  const base = makePage("part:shell", {
+    items: [
+      { id: "component:top", name: "Top", kind: "component", parent: "part:shell" },
+      { id: "component:store", name: "Store", kind: "component", parent: "part:shell" },
+    ],
+    edges: [
+      {
+        id: "call-internal",
+        relation_id: "call-internal",
+        aggregate_id: '["part:shell","components","","component:top","component:top","call","resolved",false]',
+        source: "component:top",
+        target: "component:top",
+        kind: "call",
+        resolution: "resolved",
+        origin: "observed_static",
+        scope_class: "internal",
+        drawn: false,
+        aggregate: true,
+        count: 1,
+      },
+      {
+        id: "call-cross",
+        relation_id: "call-cross",
+        aggregate_id: '["part:shell","components","","component:top","component:store","call","resolved",false]',
+        source: "component:top",
+        target: "component:store",
+        kind: "call",
+        resolution: "resolved",
+        origin: "observed_static",
+        scope_class: "internal",
+        drawn: true,
+        aggregate: true,
+        count: 1,
+      },
+    ],
+  });
+  const topChild = makePage("component:top", {
+    view: "contents",
+    items: [
+      { id: "component:cli", name: "CLI", kind: "component", parent: "component:top" },
+      { id: "component:api", name: "API", kind: "component", parent: "component:top" },
+    ],
+    stubs: [
+      { id: "definition:save", name: "frame.c.save", kind: "function", parent: "module@frame.c", stub: true },
+    ],
+    edges: [
+      {
+        id: "call-internal",
+        relation_id: "call-internal",
+        aggregate_id: '["component:top","contents","","component:cli","component:api","call","resolved",false]',
+        source: "component:cli",
+        target: "component:api",
+        kind: "call",
+        resolution: "resolved",
+        origin: "observed_static",
+        scope_class: "internal",
+        drawn: true,
+        aggregate: true,
+        count: 1,
+      },
+      {
+        id: "call-cross",
+        relation_id: "call-cross",
+        aggregate_id: '["component:top","contents","","component:cli","definition:save","call","resolved",false]',
+        source: "component:cli",
+        target: "definition:save",
+        kind: "call",
+        resolution: "resolved",
+        origin: "observed_static",
+        scope_class: "boundary",
+        drawn: true,
+        aggregate: true,
+        count: 1,
+      },
+    ],
+  });
+
+  const merged = mergeExpandedScopes(base, ["component:top"], new Map([["component:top", topChild]]));
+  // Finer drawn internal edge replaces undrawn top -> top rollup with exact evidence identity.
+  const internalCall = merged.edges.find(e => e.source === "component:cli" && e.target === "component:api");
+  assert.ok(internalCall, "expanded child must retain finer drawn cli -> api edge");
+  assert.equal(internalCall.id, "call-internal");
+  assert.equal(internalCall.drawn, true);
+  assert.equal(internalCall.count, 1);
+  assert.equal(internalCall.aggregate_id, topChild.edges[0].aggregate_id);
+  assert.equal(
+    merged.edges.some(e => e.source === "component:top" && e.target === "component:top"),
+    false,
+    "superseded parent self-projection must not remain alongside finer child projection",
+  );
+  // Cross-sibling edge stays attached to visible sibling `component:store` without spawning phantom `definition:save` stub.
+  const crossCalls = merged.edges.filter(e => e.id === "call-cross");
+  assert.equal(crossCalls.length, 1);
+  assert.equal(crossCalls[0].source, "component:top");
+  assert.equal(crossCalls[0].target, "component:store");
+  assert.equal(merged.stubs.length, 0);
+  // Total underlying call count across the merged page matches base (1 internal + 1 cross = 2).
+  assert.equal(merged.edges.reduce((sum, e) => sum + (e.count ?? 1), 0), 2);
+
+  // Multi-edge internal rollup + outside stub refinement + mixed sibling rollup (no double counting or lost counts).
+  const multiBase = makePage("system", {
+    items: [
+      { id: "component:core", name: "core", kind: "component", parent: "system" },
+      { id: "component:ui", name: "ui", kind: "component", parent: "system" },
+    ],
+    stubs: [{ id: "component:ext", name: "ext", kind: "component", parent: "external", stub: true }],
+    edges: [
+      {
+        id: "c1", source: "component:core", target: "component:core",
+        kind: "call", resolution: "resolved", origin: "observed_static", scope_class: "internal", drawn: false, count: 6,
+      },
+      {
+        id: "ext1", source: "component:core", target: "component:ext",
+        kind: "requires", resolution: "declared", origin: "declared", scope_class: "boundary", drawn: true, count: 1,
+      },
+      {
+        id: "mix1", source: "component:core", target: "component:ui",
+        kind: "import", resolution: "resolved", origin: "observed_static", scope_class: "internal", drawn: true, count: 2,
+      },
+    ],
+  });
+  const multiChild = makePage("component:core", {
+    view: "contents",
+    items: [
+      { id: "component:core.a", name: "a", kind: "component", parent: "component:core" },
+      { id: "component:core.b", name: "b", kind: "component", parent: "component:core" },
+    ],
+    stubs: [
+      { id: "component:ext", name: "ext", kind: "component", parent: "external", stub: true },
+      { id: "component:ui", name: "ui", kind: "component", parent: "system", stub: true },
+      { id: "module:ui.lib", name: "ui.lib", kind: "module", parent: "component:ui", stub: true },
+    ],
+    edges: [
+      { id: "c1", source: "component:core.a", target: "component:core.b", kind: "call", resolution: "resolved", origin: "observed_static", scope_class: "internal", drawn: true, count: 2 },
+      { id: "c2", source: "component:core.b", target: "component:core.a", kind: "call", resolution: "resolved", origin: "observed_static", scope_class: "internal", drawn: true, count: 3 },
+      { id: "c3", source: "component:core.a", target: "component:core.a", kind: "call", resolution: "resolved", origin: "observed_static", scope_class: "internal", drawn: false, count: 1 },
+      { id: "ext1", source: "component:core.a", target: "component:ext", kind: "requires", resolution: "declared", origin: "declared", scope_class: "boundary", drawn: true, count: 1 },
+      { id: "mix1", source: "component:core.a", target: "component:ui", kind: "import", resolution: "resolved", origin: "observed_static", scope_class: "boundary", drawn: true, count: 1 },
+      { id: "mix2", source: "component:core.b", target: "module:ui.lib", kind: "import", resolution: "resolved", origin: "observed_static", scope_class: "boundary", drawn: true, count: 1 },
+    ],
+  });
+  const multiMerged = mergeExpandedScopes(multiBase, ["component:core"], new Map([["component:core", multiChild]]));
+  assert.equal(multiMerged.edges.filter(e => e.kind === "call").reduce((s, e) => s + (e.count ?? 1), 0), 6);
+  const extEdge = multiMerged.edges.find(e => e.kind === "requires");
+  assert.equal(extEdge?.source, "component:core.a");
+  assert.equal(extEdge?.target, "component:ext");
+  // Mixed direct+descendant sibling rollup stays at count 2 on core -> ui without spawning module:ui.lib stub.
+  const uiImports = multiMerged.edges.filter(e => e.kind === "import");
+  assert.equal(uiImports.length, 1);
+  assert.equal(uiImports[0].source, "component:core");
+  assert.equal(uiImports[0].target, "component:ui");
+  assert.equal(uiImports[0].count, 2);
+  assert.deepEqual(multiMerged.stubs.map(s => s.id), ["component:ext"]);
+
+  // 3-level expansion: a module-only child scope publishes owner -> ext as drawn:false because the
+  // owner is off-canvas when opened alone, so merging must keep the already-drawn parent edge.
+  const parserModulesChild = makePage("component:core.a", {
+    view: "contents",
+    items: [{ id: "module:core.a.lex", name: "lex.py", kind: "module", parent: "component:core.a" }],
+    stubs: [{ id: "component:ext", name: "ext", kind: "component", parent: "external", stub: true }],
+    edges: [
+      { id: "ext1", source: "component:core.a", target: "component:ext", kind: "requires", resolution: "declared", origin: "declared", scope_class: "boundary", drawn: false, count: 1 },
+    ],
+  });
+  const deepMerged = mergeExpandedScopes(
+    multiBase,
+    ["component:core", "component:core.a"],
+    new Map([["component:core", multiChild], ["component:core.a", parserModulesChild]]),
+  );
+  const deepExt = deepMerged.edges.find(e => e.kind === "requires");
+  assert.equal(deepExt?.source, "component:core.a");
+  assert.equal(deepExt?.target, "component:ext");
+  assert.equal(deepExt?.drawn, true);
+  assert.deepEqual(deepMerged.stubs.map(s => s.id), ["component:ext"]);
+});

@@ -136,7 +136,8 @@ export function collectDeclaredLayoutPositions(
   declaredIds: ReadonlySet<string>,
 ): { id: string; x: number; y: number }[] {
   const collected = new Map<string, { id: string; x: number; y: number }>();
-  for (const [, cards] of positions) {
+  for (const [page, cards] of positions) {
+    if (page.startsWith("explore:")) continue;
     for (const [cardId, point] of cards) {
       const stripped = cardId.startsWith("component-card:component:")
         ? cardId.slice("component-card:component:".length)

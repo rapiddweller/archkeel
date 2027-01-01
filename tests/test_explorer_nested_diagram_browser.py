@@ -7,13 +7,17 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
 import pytest
-from explorer_support import Browser
+from explorer_support import Browser, browser
 from studio_dataset import _new_studio_store, layered_snapshot, open_studio, studio
+from test_explorer_review_query import make_repo, provider_ops, req, scan_repo
 
+from archkeel.exchange.core_contract import apply_edit, read_tree
+from archkeel.explorer.http.server import StudioServer
 from archkeel.explorer.records.rows import record_key
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
@@ -1089,3 +1093,308 @@ def test_explore_history_restores_component_modules_facet_clean_prefs_and_viewpo
         vp_imports = _viewport_transform(page)
         assert vp_imports["zoom"] <= 1.16, (vp_back, vp_imports)
         assert abs(vp_imports["zoom"] - vp_back["zoom"]) > 0.25, (vp_back, vp_imports)
+
+
+def test_expand_vs_open_preserves_refined_internal_calls_without_double_counting(
+    tmp_path: Path, native_schema: str
+) -> None:
+    """PR #3370 B1 (Q21): Expand matches Open on refined internal call, count, and evidence ID."""
+    snapshot = tmp_path / "calls_expand_open.sqlite"
+    with sqlite3.connect(snapshot) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        db.execute("UPDATE verification_summary SET complete=1,truncated=0")
+        db.execute(
+            "INSERT INTO element(id,name,kind,parent,body) "
+            "VALUES ('part:shell','Shell','part','system','{}')"
+        )
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,part,body) "
+            "VALUES (?,?,'component',?,'shell','{}')",
+            [
+                ("component:top", "Top", "part:shell"),
+                ("component:cli", "CLI", "component:top"),
+                ("component:api", "API", "component:top"),
+                ("component:store", "Store", "part:shell"),
+            ],
+        )
+        for name, rel_path, owner, definition in (
+            ("shell.a", "src/shell/a.py", "cli", "run"),
+            ("shell.b", "src/shell/b.py", "api", "handle"),
+            ("frame.c", "src/frame/c.py", "store", "save"),
+        ):
+            twin = f"module@{name}"
+            db.executemany(
+                "INSERT INTO element(id,name,kind,parent,part,path,language,body) "
+                "VALUES (?,?,'module',?,'shell',?,'python','{}')",
+                [
+                    (f"module:{name}", name, f"component:{owner}", rel_path),
+                    (twin, name, "system", rel_path),
+                ],
+            )
+            db.execute(
+                "INSERT INTO element(id,name,kind,parent,part,body) "
+                "VALUES (?,?,'function',?,'shell','{}')",
+                (f"definition:{definition}", f"{name}.{definition}", twin),
+            )
+        db.executemany(
+            "INSERT INTO relation(id,source,target,kind,part,resolution,body) "
+            "VALUES (?,'definition:run',?,'call','shell','resolved','{}')",
+            [("call-internal", "definition:handle"), ("call-cross", "definition:save")],
+        )
+
+    def _edge_pairs(page: Browser) -> list[list[str]]:
+        raw = page.evaluate(
+            "[...document.querySelectorAll('.react-flow__edge path[data-source]')]"
+            ".map(p => [p.dataset.source, p.dataset.target]).sort()"
+        )
+        assert isinstance(raw, list), raw
+        return raw
+
+    def _read_cli_api_preview(page: Browser) -> dict[str, Any]:
+        page.evaluate(
+            "document.querySelector("
+            '\'.react-flow__edge path[data-source="component:cli"][data-target="component:api"]\''
+            ").closest('.react-flow__edge')"
+            ".dispatchEvent(new MouseEvent('click', { bubbles: true }))"
+        )
+        page.wait("document.querySelector('.ak-link-preview') !== null", 15)
+        info = page.evaluate(
+            """(() => {
+                const panel = document.querySelector('.ak-link-preview');
+                const btn = panel.querySelector('[data-relation-id]');
+                const codes = [...panel.querySelectorAll('details code')].map(c => c.textContent);
+                return {
+                    relationId: btn?.dataset.relationId ?? null,
+                    buttonText: btn?.textContent ?? '',
+                    codes,
+                };
+            })()"""
+        )
+        assert isinstance(info, dict), info
+        page.evaluate("document.querySelector('.ak-link-close')?.click()")
+        page.wait("document.querySelector('.ak-link-preview') === null", 10)
+        return info
+
+    with studio(tmp_path, snapshot, width=1280, height=760) as (page, url):
+        open_studio(page, url)
+        page.wait(f"document.querySelector({json.dumps(_node('part:shell'))}) !== null", 20)
+        _pointer_click(page, _node("part:shell", ' button[aria-label="Open Shell"]'))
+        page.wait(f"document.querySelector({json.dumps(_node('component:top'))}) !== null", 20)
+        page.facet("calls")
+        page.wait("document.querySelectorAll('.react-flow__edge').length === 1", 20)
+        assert _edge_pairs(page) == [["component:top", "component:store"]]
+
+        # Expand Top: finer drawn cli -> api replaces undrawn top -> top without phantom stub.
+        _pointer_click(page, _node("component:top", ' button[aria-label="Expand Top in place"]'))
+        page.wait(f"document.querySelector({json.dumps(_group('component:top'))}) !== null", 20)
+        page.wait(
+            "document.querySelector("
+            '\'.react-flow__edge path[data-source="component:cli"][data-target="component:api"]\''
+            ") !== null",
+            20,
+        )
+        assert _edge_pairs(page) == [
+            ["component:cli", "component:api"],
+            ["component:top", "component:store"],
+        ]
+        assert page.evaluate("document.querySelector('[data-id=\"definition:save\"]') === null")
+        expanded_preview = _read_cli_api_preview(page)
+        assert expanded_preview["relationId"] == "call-internal", expanded_preview
+        assert "1 underlying" in expanded_preview["buttonText"], expanded_preview
+
+        # Open Top directly and compare internal connection, count, and evidence identity.
+        _pointer_click(page, "button[aria-label='Fit entire visible scope']")
+        _pointer_click(page, _node("component:top", ' button[aria-label="Open Top"]'))
+        page.wait(
+            "document.querySelector('#scope-breadcrumbs [aria-current]')?.textContent === 'Top'",
+            20,
+        )
+        page.facet("calls")
+        page.wait(
+            "document.querySelector("
+            '\'.react-flow__edge path[data-source="component:cli"][data-target="component:api"]\''
+            ") !== null",
+            20,
+        )
+        opened_preview = _read_cli_api_preview(page)
+        assert expanded_preview == opened_preview, (expanded_preview, opened_preview)
+
+
+def test_collapse_outer_directory_in_three_level_hierarchy_keeps_layout_and_evidence(
+    tmp_path: Path, native_schema: str
+) -> None:
+    """PR #3370 B2 (Q21): collapsing outer directory in outer -> inner -> module keeps layout."""
+    snapshot = tmp_path / "three_level_dirs.sqlite"
+    with sqlite3.connect(snapshot) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        db.execute("UPDATE verification_summary SET complete=1,truncated=0")
+        db.execute(
+            "INSERT INTO element(id,name,kind,parent,body) "
+            "VALUES ('component:app','App','component','system','{}')"
+        )
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,path,language,body) "
+            "VALUES (?,?,'module','component:app',?,'python','{}')",
+            [
+                ("module:outer.inner.mod", "outer.inner.mod", "src/outer/inner/mod.py"),
+                ("module:outer.inner.helper", "outer.inner.helper", "src/outer/inner/helper.py"),
+                ("module:peer.side", "peer.side", "src/peer/side.py"),
+            ],
+        )
+        db.executemany(
+            "INSERT INTO relation(id,source,target,kind,resolution,source_name,target_name,body) "
+            "VALUES (?,'module:outer.inner.mod',?,'import','resolved','outer.inner.mod',?,'{}')",
+            [
+                ("imp-cross", "module:peer.side", "peer.side"),
+                ("imp-internal", "module:outer.inner.helper", "outer.inner.helper"),
+            ],
+        )
+
+    def _dir_group(node_id: str, extra: str = "") -> str:
+        return f".react-flow__node-scopeGroup[data-id='{node_id}']{extra}"
+
+    outer_id = '["directory","component:app","src/outer"]'
+    inner_id = '["directory","component:app","src/outer/inner"]'
+    with studio(tmp_path, snapshot, width=1280, height=760) as (page, url):
+        open_studio(page, url)
+        page.wait(f"document.querySelector({json.dumps(_node('component:app'))}) !== null", 20)
+        _pointer_click(page, _node("component:app", ' button[aria-label="Open App"]'))
+        page.wait(
+            f"document.querySelector({json.dumps(_dir_group(inner_id))}) !== null",
+            20,
+        )
+        page.wait("document.querySelectorAll('.react-flow__edge').length === 2", 20)
+
+        # Collapse `outer`: `inner` and its modules hide, and cross-boundary edge remaps to `outer`.
+        _pointer_click(page, "button[aria-label='Fit entire visible scope']")
+        _pointer_click(page, _dir_group(outer_id, ' button[aria-label="Collapse outer"]'))
+        page.wait(f"document.querySelector({json.dumps(_dir_group(inner_id))}) === null", 20)
+        outer_collapsed = _dir_group(outer_id, ' .ak-wb-group[data-collapsed="true"]')
+        page.wait(f"document.querySelector({json.dumps(outer_collapsed)}) !== null", 20)
+        assert (
+            page.evaluate(
+                "document.querySelector('.ak-wb-stage')?.innerText.includes('layout failed')"
+            )
+            is False
+        )
+        # Every edge endpoint on the canvas must match an existing rendered React Flow node.
+        check = page.evaluate(
+            """(() => {
+                const nodes = new Set(
+                    [...document.querySelectorAll('.react-flow__node')].map(n => n.dataset.id)
+                );
+                const edges = [...document.querySelectorAll('.react-flow__edge path[data-source]')]
+                    .map(p => [p.dataset.source, p.dataset.target]);
+                const allValid = edges.length > 0
+                    && edges.every(([s, t]) => nodes.has(s) && nodes.has(t));
+                return { edges, allValid };
+            })()"""
+        )
+        assert check["allValid"], check
+        assert check["edges"] == [[outer_id, "module:peer.side"]], check
+        # Remapped cross-boundary edge keeps published relation evidence reachable.
+        page.evaluate(
+            "document.querySelector('.react-flow__edge')"
+            ".dispatchEvent(new MouseEvent('click', { bubbles: true }))"
+        )
+        page.wait(
+            "document.querySelector('.ak-link-preview [data-relation-id=\"imp-cross\"]') !== null",
+            15,
+        )
+        page.evaluate("document.querySelector('.ak-link-close')?.click()")
+        # Internal relation inside collapsed `outer` stays inspectable as an internal badge.
+        internal_btn = _dir_group(outer_id, " .ak-wb-internal button")
+        page.wait(f"document.querySelector({json.dumps(internal_btn)}) !== null", 10)
+        assert "1 internal relation" in _eval_text(page, internal_btn)
+
+        # Re-expand `outer`: 3-level hierarchy and both drawn edges return cleanly.
+        _pointer_click(page, _dir_group(outer_id, ' button[aria-label="Expand outer in place"]'))
+        page.wait(f"document.querySelector({json.dumps(_dir_group(inner_id))}) !== null", 20)
+        page.wait("document.querySelectorAll('.react-flow__edge').length === 2", 20)
+
+
+def test_explore_orientation_switch_preserves_saved_design_layout_file(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """PR #3370 B3 (Q14/Q21): Explore orientation changes never overwrite .archkeel.layout.json."""
+    root = tmp_path / "orientation_layout"
+    make_repo(
+        root,
+        "from app.provider.api import allowed_op\ndef run() -> int:\n    return allowed_op()\n",
+        "def allowed_op() -> int:\n    return 1\n",
+        provider_ops(("allowed_op", None)),
+        req(["api.allowed_op"]),
+    )
+    snap, fp = scan_repo(root, tmp_path / "cache", release_core, monkeypatch)
+    rev0 = read_tree(root, release_core)["revision"]
+    apply_edit(
+        root,
+        release_core,
+        rev0,
+        {
+            "op": "set_layout",
+            "positions": [
+                {"id": "consumer", "x": 111.5, "y": 222.25},
+                {"id": "provider", "x": 444.5, "y": 333.75},
+            ],
+        },
+    )
+    layout_file = root / ".archkeel.layout.json"
+    before_bytes = layout_file.read_bytes()
+    assert b"111.5" in before_bytes and b"444.5" in before_bytes
+
+    server = StudioServer(snap, root, 0, fingerprint=fp, core=lambda: release_core)
+    with server, ThreadPoolExecutor() as pool:
+        running = pool.submit(server.serve_forever)
+        try:
+            url = f"http://127.0.0.1:{server.server_port}/"
+            with browser(tmp_path / "profile", width=1280, height=760) as page:
+                page.send(
+                    "Page.addScriptToEvaluateOnNewDocument",
+                    source="""(() => {
+                      const orig = window.fetch;
+                      window.__akContractCalls = [];
+                      window.fetch = async (input, init) => {
+                        const u = new URL(input, location.href);
+                        const res = await orig(input, init);
+                        if (
+                          u.pathname === '/api/v1/contract'
+                          || u.pathname.startsWith('/api/v1/contract/')
+                        ) {
+                          window.__akContractCalls.push({
+                            method: init?.method || 'GET',
+                            path: u.pathname,
+                            status: res.status,
+                          });
+                        }
+                        return res;
+                      };
+                    })()""",
+                )
+                open_studio(page, url)
+                page.wait("document.querySelectorAll('.react-flow__node-card').length >= 1", 20)
+                # Wait until live contract tree loads in Explore (precondition for the old bug).
+                page.wait(
+                    "window.__akContractCalls.some("
+                    "c => c.path === '/api/v1/contract' && c.status === 200)",
+                    20,
+                )
+                for target_orientation in ("tb", "lr", "auto"):
+                    _pointer_click(
+                        page,
+                        f'.ak-orientation-group button[data-orientation="{target_orientation}"]',
+                    )
+                    exp = json.dumps(target_orientation)
+                    page.wait(
+                        f"document.querySelector('.ak-wb-stage')?.dataset.orientation === {exp}",
+                        15,
+                    )
+                page.evaluate("new Promise(r => setTimeout(r, 300))")
+                edit_posts = page.evaluate(
+                    "window.__akContractCalls.filter(c => c.path === '/api/v1/contract/edit')"
+                )
+                assert edit_posts == [], edit_posts
+        finally:
+            server.shutdown()
+            running.result(timeout=5)
+    assert layout_file.read_bytes() == before_bytes
