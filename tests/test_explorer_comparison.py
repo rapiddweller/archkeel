@@ -78,9 +78,15 @@ def _snapshot(path: Path, schema: str, ids: list[str | None], **fields: object) 
         db.executescript(schema)
         db.execute(
             "INSERT INTO snapshot_meta(format_version,layer,artifact_kind,evidence_key,"
-            "decision_key,root,contract_revision,complete) "
-            "VALUES (?,'base',?,'source','policy',?,?,1)",
-            (CURRENT_STORE_FORMAT, mode, str(path.parent), revision.get("contract_revision")),
+            "decision_key,root,contract_revision,eval_build,complete) "
+            "VALUES (?,'base',?,'source','policy',?,?,?,1)",
+            (
+                CURRENT_STORE_FORMAT,
+                mode,
+                str(path.parent),
+                revision.get("contract_revision"),
+                fields.get("eval_build", "test-engine"),
+            ),
         )
         db.execute(
             "INSERT INTO verification_summary"
