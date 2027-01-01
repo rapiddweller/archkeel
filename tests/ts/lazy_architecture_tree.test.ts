@@ -4,6 +4,8 @@ import {
   buildTree, createLazyTreeController, isParentLoaded, loadArchitectureTree, mergeTreeChildren,
   type LazyTreeSnapshot,
 } from "../../src/studio/src/workspace/architecture-tree.js";
+import { needsExploreRestoreLookup, resolveExploreRestore } from "../../src/studio/src/workspace/context-persistence.js";
+import { resolveExploreModeTarget } from "../../src/studio/src/workspace/relationship-context.js";
 import type { MapResponse, StudioItem } from "../../src/studio/src/model/studio-model.js";
 import { system } from "../../src/studio/src/workspace/workspace-state.js";
 
@@ -315,4 +317,78 @@ test("mergeTreeChildren rejects snapshot mismatches, missing parents, and duplic
   assert.throws(() => mergeTreeChildren(base, system, "component:a", [], "s2"), /snapshot/);
   assert.throws(() => mergeTreeChildren(base, system, "component:missing", [], "s1"), /parent/);
   assert.throws(() => mergeTreeChildren(base, system, "component:a", [comp("component:a", "component:a")], "s1"), /repeats/);
+});
+
+test("deep Explore reload restores unloaded depth >= 3 target and selection via exact lookup", async () => {
+  const root = comp("component:root", "system", { path: "" });
+  const l2 = comp("component:l2", root.id);
+  const l3 = comp("component:l3", l2.id);
+  const l4 = comp("component:l4", l3.id, { has_children: false });
+  const lazyTree = {
+    ...buildTree(system, [[root], [l2]]),
+    snapshot: "s1",
+    loadedParents: new Set(["system", root.id]),
+  };
+  const lookedUp: string[] = [];
+  const lookup = async (id: string, snapshot?: string | null) => {
+    assert.equal(snapshot, "s1");
+    lookedUp.push(id);
+    if (id === l3.id) return l3;
+    if (id === l4.id) return l4;
+    return undefined;
+  };
+  assert.equal(needsExploreRestoreLookup(lazyTree, { targetId: l2.id }), false);
+  assert.equal(needsExploreRestoreLookup(lazyTree, { targetId: l3.id, selectionId: l4.id }), true);
+
+  const restored = await resolveExploreRestore(lazyTree, { targetId: l3.id, selectionId: l4.id }, "s1", lookup);
+  assert.equal(restored.target.id, l3.id);
+  assert.equal(restored.selection?.id, l4.id);
+  assert.equal(restored.notice, null);
+  assert.deepEqual(lookedUp, [l3.id, l4.id]);
+
+  // Missing target falls back to root; lookup error reports an explicit notice.
+  const missing = await resolveExploreRestore(lazyTree, { targetId: "component:deleted" }, "s1", lookup);
+  assert.equal(missing.target.id, root.id);
+  assert.equal(missing.notice, null);
+
+  const failed = await resolveExploreRestore(
+    lazyTree, { targetId: l3.id }, "s1", async () => { throw new Error("offline"); },
+  );
+  assert.equal(failed.target.id, root.id);
+  assert.match(failed.notice ?? "", /Could not restore saved scope/);
+});
+
+test("Design -> Explore mode switch preserves unloaded depth >= 3 measured components and skips planned nodes", async () => {
+  const root = comp("component:root", "system", { path: "" });
+  const l2 = comp("component:l2", root.id);
+  const l3 = comp("component:l3", l2.id);
+  const planned = comp("component:planned", l3.id, { is_planned: true });
+  const lazyTree = {
+    ...buildTree(system, [[root], [l2]]),
+    snapshot: "s1",
+    loadedParents: new Set(["system", root.id]),
+  };
+  const lookedUp: string[] = [];
+  const lookup = async (id: string, snapshot?: string | null) => {
+    assert.equal(snapshot, "s1");
+    lookedUp.push(id);
+    return id === l3.id ? l3 : undefined;
+  };
+
+  // Measured depth >= 3 component is resolved directly instead of bouncing to l2.
+  const deep = await resolveExploreModeTarget(l3, lazyTree, system, [root, l2, l3], "s1", lookup);
+  assert.equal(deep.id, l3.id);
+  assert.deepEqual(lookedUp, [l3.id]);
+
+  // Planned Design-only child is skipped without lookup and resolves to its measured parent l3.
+  lookedUp.length = 0;
+  const fromPlanned = await resolveExploreModeTarget(planned, lazyTree, system, [root, l2, l3, planned], "s1", lookup);
+  assert.equal(fromPlanned.id, l3.id);
+  assert.deepEqual(lookedUp, [l3.id]);
+
+  // Lookup failure falls back cleanly to the deepest loaded ancestor (l2).
+  const onError = await resolveExploreModeTarget(
+    l3, lazyTree, system, [root, l2, l3], "s1", async () => { throw new Error("offline"); },
+  );
+  assert.equal(onError.id, l2.id);
 });

@@ -298,6 +298,71 @@ export function reconcileDesignState(input: {
   };
 }
 
+export function hasSavedContext(saved: PersistedContext): boolean {
+  return Boolean(saved.targetId || saved.selectionId || saved.interfaceId || saved.edgeRef || saved.relationshipContext);
+}
+
+export function needsExploreRestoreLookup(
+  tree: ArchitectureTree,
+  saved: Pick<PersistedContext, "targetId" | "selectionId">,
+): boolean {
+  if (tree.loadedParents === undefined) return false;
+  const unloaded = (id: string | null | undefined) =>
+    Boolean(id && id !== system.id && id !== tree.root.id && !tree.items.has(id));
+  return unloaded(saved.targetId) || unloaded(saved.selectionId);
+}
+
+export function restoreDesignSnapshot(
+  tree: ArchitectureTree,
+  target: StudioItem,
+  saved: PersistedContext,
+  fallbackView: UmlView,
+  selection: StudioItem | null,
+): ReconciledDesign {
+  return reconcileDesignState({
+    tree, target, scope: tree.chain(target.id), view: saved.view ?? fallbackView,
+    selection, interfaceId: saved.interfaceId ?? null,
+    edge: saved.edgeRef ? {
+      id: saved.edgeRef.id, source: saved.edgeRef.source, target: saved.edgeRef.target,
+      kind: saved.edgeRef.kind, resolution: "declared", scope_class: "internal", origin: "declared", drawn: true,
+    } : null,
+    designScope: null,
+  });
+}
+
+export interface ResolvedExploreRestore {
+  readonly target: StudioItem;
+  readonly selection: StudioItem | null;
+  readonly notice: string | null;
+}
+
+/** Resolve persisted Explore target/selection against a lazy tree without falling back for unloaded branches. */
+export async function resolveExploreRestore(
+  tree: ArchitectureTree,
+  saved: Pick<PersistedContext, "targetId" | "selectionId">,
+  snapshotId: string | null,
+  lookup: (id: string, snapshot?: string | null) => Promise<StudioItem | undefined>,
+): Promise<ResolvedExploreRestore> {
+  const notices: string[] = [];
+  async function find(id: string | null | undefined, label: string): Promise<StudioItem | null> {
+    if (!id) return null;
+    if (id === system.id || id === tree.root.id) return tree.root;
+    const loaded = tree.items.get(id);
+    if (loaded) return loaded;
+    if (tree.loadedParents === undefined) return null;
+  try {
+    const found = await lookup(id, snapshotId);
+    return found ?? null;
+  } catch {
+    notices.push(`Could not restore saved ${label}; showing ${itemName(tree.root)}.`);
+    return null;
+  }
+  }
+  const target = (await find(saved.targetId, "scope")) ?? tree.root;
+  const selection = await find(saved.selectionId, "selection");
+  return { target, selection, notice: notices.length > 0 ? notices.join(" ") : null };
+}
+
 export interface ReconciledExplore {
   readonly selection: StudioItem | null;
   readonly edge: MapEdge | null;

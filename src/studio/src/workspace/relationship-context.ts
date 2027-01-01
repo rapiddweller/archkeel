@@ -251,3 +251,44 @@ export function exploreScopeForMode(
   if (nextTarget.id === systemRoot.id) return [exploreRoot];
   return exploreTree?.items.has(nextTarget.id) ? exploreTree.chain(nextTarget.id) : [exploreRoot, nextTarget];
 }
+
+/** Return the Explore target synchronously when no lazy lookup is needed, else null. */
+export function exploreModeTargetSync(
+  tree: ArchitectureTree | null,
+  currentTarget: StudioItem,
+  currentScope: readonly StudioItem[],
+  systemRoot: StudioItem,
+): StudioItem | null {
+  if (!tree || tree.loadedParents === undefined || currentTarget.id === systemRoot.id ||
+      currentTarget.id === tree.root.id || tree.items.has(currentTarget.id)) {
+    return exploreTargetForMode(currentTarget, tree, systemRoot, currentScope);
+  }
+  return null;
+}
+
+/** Resolve a Design -> Explore target across lazy trees without bouncing loaded-but-unexpanded depth >= 3 components. */
+export async function resolveExploreModeTarget(
+  currentTarget: StudioItem,
+  exploreTree: ArchitectureTree | null,
+  systemRoot: StudioItem,
+  currentScope: readonly StudioItem[],
+  snapshotId: string | null,
+  lookup: (id: string, snapshot?: string | null) => Promise<StudioItem | undefined>,
+): Promise<StudioItem> {
+  if (!exploreTree || exploreTree.loadedParents === undefined) {
+    return exploreTargetForMode(currentTarget, exploreTree, systemRoot, currentScope);
+  }
+  for (const candidate of [currentTarget, ...currentScope.slice().reverse()]) {
+    if (candidate.id === exploreTree.root.id || candidate.id === systemRoot.id) return systemRoot;
+    const loaded = exploreTree.items.get(candidate.id);
+    if (loaded) return loaded;
+    if (candidate.is_planned === true) continue;
+    try {
+      const found = await lookup(candidate.id, snapshotId);
+      if (found) return found;
+    } catch {
+      return exploreTargetForMode(currentTarget, exploreTree, systemRoot, currentScope);
+    }
+  }
+  return systemRoot;
+}

@@ -147,7 +147,7 @@ export function ArchitectureTree({ workspace, context, kind, revision, hiddenOnS
                 onKeyDown={event => navigate(event, row, index)}>{name}</button>
             </div>
             {row.open && row.loading ? <p role="status" style={{ paddingInlineStart: row.level * 11 }}>Loading…</p> : null}
-            {row.open && row.error ? <p role="alert" style={{ paddingInlineStart: row.level * 11 }}>
+            {row.error ? <p role="alert" style={{ paddingInlineStart: row.level * 11 }}>
               {row.error} <button type="button" onClick={() => workspace.loadTreeChildren?.(item.id)}>Retry</button>
             </p> : null}
           </Fragment>;
