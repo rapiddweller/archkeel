@@ -1,14 +1,18 @@
 import { EngineeringReview } from "./EngineeringReview.js";
 import { useEffect, useRef, useState } from "react";
 import type { NeighborFocus, Workspace } from "../workspace/contracts.js";
+import { system } from "../workspace/workspace-state.js";
 import type { ContractDraft, LiveRefreshStatus } from "./useContractDraft.js";
 import { draftContract, fetchItem, type DraftPlan, type ScanProgress } from "../api/studio-api.js";
 
 export function TestPaths({ workspace }: { workspace: Workspace }) {
   if (workspace.artifact !== "discovery" || workspace.mode !== "explore") return null;
-  return <label className="studio-control" title="Include test folders and file names in maps, search and Atlas. Inline tests can remain.">
+  // Preserve current scope and selection when toggling test paths; workspace falls back to an included ancestor if excluded.
+  const currentScope = workspace.scope.length ? workspace.scope : [system];
+  return <label className="studio-control" data-code-scope={workspace.hideTests ? "production" : "all"}
+    title="Include test folders and file names in maps, search and Atlas. Inline tests can remain.">
     <input type="checkbox" checked={!workspace.hideTests} disabled={workspace.status === "loading"}
-      onChange={event => workspace.restoreExplore(workspace.scope.slice(0, 1), null, workspace.facet, !event.target.checked)} />
+      onChange={event => workspace.restoreExplore(currentScope, workspace.selection, workspace.facet, !event.target.checked)} />
     Show tests
   </label>;
 }
@@ -81,9 +85,9 @@ export function ThemeButton({ theme, change }: {
 
 const NEIGHBOR_FILTERS: readonly { id: NeighborFocus; label: string; title: string }[] = [
   { id: "all", label: "All", title: "Show all drawn relationships in this scope" },
-  { id: "both", label: "Neighbors: In + Out", title: "Focus inbound and outbound relationships of the selected card" },
-  { id: "in", label: "Inbound", title: "Show only inbound edges" },
-  { id: "out", label: "Outbound", title: "Show only outbound edges" },
+  { id: "both", label: "Both (In + Out)", title: "Focus incoming and outgoing relationships of the selected card" },
+  { id: "in", label: "Incoming", title: "Show only incoming relationships" },
+  { id: "out", label: "Outgoing", title: "Show only outgoing relationships" },
 ];
 
 function liveRefreshLabel(status: LiveRefreshStatus): string {
@@ -193,6 +197,15 @@ export function ExploreControls({ workspace, observedOnly, interfaces, onInterfa
       </label>}
       {dependencyView && <small>{blocked ?? workspace.neighborAnchor?.display_name ?? workspace.neighborAnchor?.name}</small>}
     </div>}
+    {!interfaces && workspace.artifact === "discovery" && workspace.hideTests && workspace.response && (
+      workspace.response.items.length === 0 || (dependencyView && !workspace.response.edges.some(edge => edge.drawn))
+    ) && <button type="button" className="studio-control studio-include-tests" data-empty-action="include_tests"
+      onClick={() => workspace.restoreExplore(
+        workspace.scope.length ? workspace.scope : [system],
+        workspace.selection,
+        workspace.facet,
+        false,
+      )}>Include tests</button>}
   </nav>;
 }
 

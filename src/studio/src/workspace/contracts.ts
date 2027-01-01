@@ -173,7 +173,7 @@ export interface Workspace {
   status: "loading" | "ready" | "error";
   error: string | null;
   levels: { kind: "component"; modules: number; components: number; files: boolean; showFiles(value: boolean): void }
-    | { kind: "discovery"; files: boolean; inventory: MapResponse | null; error: string | null;
+    | { kind: "discovery"; files: boolean; inventory: MapResponse | null; loading: boolean; error: string | null;
         load(): void; focus: string | null; focusFile(id: string | null): void } | null;
   facet: FacetId;
   hideTests: boolean;
@@ -253,6 +253,9 @@ export interface WhiteboardProps {
   matchesBundle?: Workspace["matchesBundle"];
   neighborFocus?: NeighborFocus;
   neighborAnchor?: StudioItem | null;
+  hideTests?: boolean;
+  onIncludeTests?(): void;
+  onNeighborFocusChange?(focus: NeighborFocus): void;
   entity: DeclaredEntity | null;
   onSelect(item: StudioItem | null): void;
   onSelectEntity(entity: DeclaredEntity | null): void;

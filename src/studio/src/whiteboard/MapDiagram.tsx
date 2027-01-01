@@ -14,7 +14,7 @@ import {
 } from "./layout.js";
 import { isDenseRelationCount, type Placement } from "../uml/placement.js";
 import { usePlacement } from "../uml/use-placement.js";
-import { bundleRelations, emptyFacetInfo, selectRelations } from "./relations.js";
+import { bundleRelations, drawableEndpointIds, emptyFacetInfo, selectRelations } from "./relations.js";
 
 type DiagramViewPrefs = NonNullable<WhiteboardProps["exploreView"]>["prefs"];
 
@@ -36,9 +36,9 @@ export function MapDiagram(props: DiagramPageProps & { inventory: boolean }) {
   const { response: scope, facet, exploreView, scopeExpansion, onResetPositions } = props;
   const response = useMemo(() => {
     const owner = scope.scope_chain.find(item => item.id === scope.parent);
-    if (!owner || facet !== "declared" || !scope.edges.some(edge => edge.drawn && edge.kind === "requires" &&
-      (edge.source === owner.id || edge.target === owner.id))) return scope;
-    return { ...scope, items: [owner, ...scope.items] };
+    if (!owner || [...scope.items, ...scope.groups, ...scope.stubs].some(item => item.id === owner.id)) return scope;
+    return drawableEndpointIds(scope, scope.edges, facet).has(owner.id)
+      ? { ...scope, items: [owner, ...scope.items] } : scope;
   }, [scope, facet]);
   const [narrow, setNarrow] = useState(() => matchMedia("(max-width: 600px)").matches);
   useEffect(() => {

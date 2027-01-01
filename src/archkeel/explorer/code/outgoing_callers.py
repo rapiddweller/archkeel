@@ -7,7 +7,8 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
+from contextlib import nullcontext
 from pathlib import Path
 
 from ..records.locations import Row
@@ -145,8 +146,9 @@ def read_outgoing(
     source: Callable[[dict[str, int]], Row],
     *,
     same_page: bool,
-    definition_row: Callable[
-        [sqlite3.Connection, sqlite3.Connection, str], tuple[str, str, str | None] | None
+    definition_rows: Callable[
+        [sqlite3.Connection, sqlite3.Connection, Iterable[str]],
+        dict[str, tuple[str, str, str | None]],
     ],
     cut: Callable[[str], tuple[str, bool]],
     not_indexed_reason: str,
@@ -154,8 +156,8 @@ def read_outgoing(
 ) -> Row:
     """Page the outgoing calls of `symbol` across Base and Code stores without name joins."""
     coverage, observed_gaps = summary
-    with open_snapshot(page) as shown_page:
-        selected = definition_row(db, shown_page, symbol)
+    with nullcontext(db) if same_page else open_snapshot(page) as shown_page:
+        selected = definition_rows(db, shown_page, (symbol,)).get(symbol)
         if selected is None:
             return {"index": index, "direction": "out", "reason": not_indexed_reason}
         selected_name, _, selected_part = selected
@@ -215,6 +217,8 @@ def read_outgoing(
         ev_by_rel = _outgoing_evidence(db, rel_ids)
         missing_names = [str(row[2]) for row in shown if row[2] is not None and not row[7]]
         fallback_names = _element_names(db, missing_names, selected_part)
+        target_ids = [str(row[2]) for row in shown if row[2] is not None]
+        on_page_targets = set(definition_rows(db, shown_page, target_ids))
         references: dict[str, int] = {}
         items: list[Row] = []
         for row in shown:
@@ -252,9 +256,7 @@ def read_outgoing(
                 "caller_name": str(row[6]) if isinstance(row[6], str) and row[6] else selected_name,
                 "callee": target,
                 "callee_name": callee_name,
-                "on_page": definition_row(db, shown_page, target) is not None
-                if target is not None
-                else False,
+                "on_page": target in on_page_targets if target is not None else False,
                 "path": path,
                 "line": line,
                 "resolution": resolution,

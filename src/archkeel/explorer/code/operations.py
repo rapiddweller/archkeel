@@ -81,6 +81,7 @@ class _CodeTools:
         self._peer = compare_root
         self.index = open_code_index(project, binary, system, dependency, lease)
         self._lock = Lock()
+        self._cache_lock = Lock()
         self._key = ""
         self._args: tuple[object, ...] = ()
         self._result: Row = {}
@@ -217,33 +218,34 @@ class _CodeTools:
         """List the direct call sites for Studio. Start a missing index and do not wait for it."""
         if direction not in _DIRECTIONS:
             raise ValueError("invalid direction")
-        with self._lock:
-            check = self.index.check()
-            status = self.index.first.start(check, retry)
-            answer: Row = {
-                "index_state": status["state"],
-                "error": status["error"],
-                "checked_at": check.checked_at,
-            }
-            if status["state"] != IndexState.COMPLETE:
-                return answer
-            pair = self.index.current(check)
-            root = self.index.project.path
-            with open_code_store(*pair) as db:
-                return answer | read_callers(
-                    db,
-                    symbol,
-                    self.index.handle(*pair),
-                    page,
-                    cursor,
-                    self._summary(db, pair),
-                    lambda lines: query(
-                        pair[0], root, "source", {}, code_path=pair[1], code_lines=lines
-                    ),
-                    same_page=pair[0].resolve() == page.resolve(),
-                    direction=direction,
-                    limit=limit,
-                )
+        page_changes: list[str | None] = []
+        check = self.index.check(confirm_page=page, on_page_change=page_changes.append)
+        status = self.index.first.start(check, retry)
+        answer: Row = {
+            "index_state": status["state"],
+            "error": status["error"],
+            "checked_at": check.checked_at,
+        }
+        if page_changes:
+            answer["page_change"] = page_changes[0]
+        if status["state"] != IndexState.COMPLETE:
+            return answer
+        root = self.index.project.path
+        with self.index.pin_current(check) as pair, open_code_store(*pair) as db:
+            return answer | read_callers(
+                db,
+                symbol,
+                self.index.handle(*pair),
+                page,
+                cursor,
+                self._summary(db, pair),
+                lambda lines: query(
+                    pair[0], root, "source", {}, code_path=pair[1], code_lines=lines, connection=db
+                ),
+                same_page=pair[0].resolve() == page.resolve(),
+                direction=direction,
+                limit=limit,
+            )
 
     def index_state(self) -> IndexStatus:
         """The state of the code index of this connection, for session_info."""
@@ -255,22 +257,22 @@ class _CodeTools:
         """Read a hash-checked excerpt using a reference from code_search or call_paths."""
         with self._lock:
             check = self.index.check()
-            base_path, code_path = self.index.current(check)
-            if snapshot != self.index.handle(base_path, code_path):
-                raise ValueError("code snapshot changed; search again")
-            args: Row = {"reference": reference, "limit": limit}
-            if start is not None:
-                args["start"] = start
-            result = query(
-                base_path, self.index.project.path, "source", args, code_path=code_path
-            ) | {
-                "freshness_checked_at": check.checked_at,
-                "untrusted": True,
-                "snapshot": snapshot,
-            }
-            if len(json.dumps(result).encode()) > ANSWER_BYTES:
-                raise ValueError("excerpt exceeds the MCP byte limit; reduce limit")
-            return result
+            with self.index.pin_current(check) as (base_path, code_path):
+                if snapshot != self.index.handle(base_path, code_path):
+                    raise ValueError("code snapshot changed; search again")
+                args: Row = {"reference": reference, "limit": limit}
+                if start is not None:
+                    args["start"] = start
+                result = query(
+                    base_path, self.index.project.path, "source", args, code_path=code_path
+                ) | {
+                    "freshness_checked_at": check.checked_at,
+                    "untrusted": True,
+                    "snapshot": snapshot,
+                }
+                if len(json.dumps(result).encode()) > ANSWER_BYTES:
+                    raise ValueError("excerpt exceeds the MCP byte limit; reduce limit")
+                return result
 
     def call_paths(
         self,
@@ -292,10 +294,12 @@ class _CodeTools:
             if direction not in _DIRECTIONS or not symbol:
                 raise ValueError("use a definition ID and direction in or out")
             check = self.index.check()
-            base_path, code_path = self.index.current(check)
-            if snapshot != self.index.handle(base_path, code_path):
-                raise ValueError("code snapshot changed; search again")
-            with open_code_store(base_path, code_path) as db:
+            with (
+                self.index.pin_current(check) as (base_path, code_path),
+                open_code_store(base_path, code_path) as db,
+            ):
+                if snapshot != self.index.handle(base_path, code_path):
+                    raise ValueError("code snapshot changed; search again")
                 return {
                     "snapshot": snapshot,
                     "freshness_checked_at": check.checked_at,
@@ -340,11 +344,15 @@ class _CodeTools:
     def _summary(
         self, db: sqlite3.Connection, pair: tuple[Path, Path]
     ) -> tuple[Row, frozenset[str]]:
-        if self._inventory is None or self._inventory[0] != pair:
+        with self._cache_lock:
+            cached = self._inventory
+        if cached is None or cached[0] != pair:
             gaps: set[str] = set()
             coverage = inventory(db, gaps)
-            self._inventory = pair, coverage, frozenset(gaps)
-        _, coverage, observed = self._inventory
+            cached = pair, coverage, frozenset(gaps)
+            with self._cache_lock:
+                self._inventory = cached
+        _, coverage, observed = cached
         return deepcopy(coverage), observed
 
     def _live(
@@ -353,8 +361,10 @@ class _CodeTools:
         operation: Callable[[sqlite3.Connection], Row],
         explain: Callable[[sqlite3.Connection], tuple[Row, set[str]]] | None = None,
     ) -> Row:
-        base_path, code_path = self.index.current(check)
-        with open_code_store(base_path, code_path) as db:
+        with (
+            self.index.pin_current(check) as (base_path, code_path),
+            open_code_store(base_path, code_path) as db,
+        ):
             result = operation(db)
             coverage, gaps = self._summary(db, (base_path, code_path))
             if explain is not None:

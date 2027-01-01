@@ -114,6 +114,7 @@ function useDiscoveryInventory(page: MapResponse | null, hideTests: boolean) {
   return {
     kind: "discovery" as const,
     inventory,
+    loading,
     error: current?.error ?? null,
     files: !!focus && !!inventory,
     focus,

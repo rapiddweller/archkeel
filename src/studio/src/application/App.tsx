@@ -24,7 +24,7 @@ import { Limitations } from "./Limitations.js";
 import { useDesignAuthoring, useVerificationDrawerFocus } from "./studio-hooks.js";
 import { signatureEnforcement, violatingPairs, type VerdictWord } from "../model/verification-model.js";
 import { ViolationContext } from "../workspace/violation-context.js";
-import { canOpenScope } from "../workspace/workspace-state.js";
+import { canOpenScope, system } from "../workspace/workspace-state.js";
 import {
   collectDeclaredLayoutPositions, loadPersistedContext, loadTheme, projectStorageKey, savePersistedContext, saveTheme, useExploreHistory, useWorkspace,
 } from "../workspace/workspace.js";
@@ -435,9 +435,9 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
             : response ? ((facet === "structure" ? sourceForLeaf(response, dependency && (() => workspace.setFacet(dependency.id))) : null) ?? <Whiteboard key={`${response.snapshot}:${response.parent}`} response={response}
               artifact={artifact.kind} presentation={presentation} levels={workspace.levels} depth={workspace.depth} descendants={workspace.descendants} facet={facet} selectedId={selection?.id ?? null}
               edge={edge} bundle={bundle} matchesBundle={workspace.matchesBundle}
-              neighborFocus={workspace.neighborFocus} neighborAnchor={workspace.neighborAnchor} entity={workspace.entity} onSelectEntity={selectEntity}
-              onSelect={item => { setDetail(null); workspace.select(item); onTab("inspector"); setShowInspector(Boolean(item)); }}
-              onOpen={open}
+              neighborFocus={workspace.neighborFocus} neighborAnchor={workspace.neighborAnchor} onNeighborFocusChange={workspace.setNeighborFocus}
+              hideTests={workspace.hideTests} onIncludeTests={artifact.kind === "discovery" ? () => workspace.restoreExplore(scope.length ? scope : [system], selection, facet, false) : undefined} entity={workspace.entity} onSelectEntity={selectEntity}
+              onSelect={item => { setDetail(null); workspace.select(item); onTab("inspector"); setShowInspector(Boolean(item)); }} onOpen={open}
               onSelectEdge={edge => { setDetail(null); workspace.selectEdge(edge); setShowInspector(true); }}
               onSelectBundle={next => { setDetail(null); workspace.selectBundle(next); setShowInspector(true); }}
               positions={workspace.positions} onMove={workspace.movePosition} onResetPositions={workspace.resetPositions}

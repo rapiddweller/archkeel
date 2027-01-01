@@ -28,7 +28,7 @@ import { useReviewState } from "./review-state.js";
 import { useVerificationState } from "./verification-state.js";
 import {
   applyReveal, beginScope, canOpenScope, choose, facets, failReveal, failScope, finishLookup,
-  finishScope, initialScope, readyScopeState, returnToInterfaceScope, startLookup, system,
+  finishScope, initialScope, loadMapWithAncestorRecovery, readyScopeState, returnToInterfaceScope, startLookup, system,
 } from "./workspace-state.js";
 
 const definitionFailed = "Could not open the published type definition.";
@@ -151,8 +151,10 @@ export function useWorkspace({
           }
           return;
         }
-        let page = await loadMapScope(target, () => current, kind === "discovery", hideTests);
-        let owner = target;
+        let { page, owner, recovered, notice } = await loadMapWithAncestorRecovery(
+          target, state.scope, Boolean(state.recoverExcludedScope && hideTests),
+          item => loadMapScope(item, () => current, kind === "discovery", hideTests),
+        );
         if (page && mode === "design" && target.id === system.id) {
           owner = publishedRoot(page.items);
           if (owner.id !== system.id) page = await loadMapScope(owner, () => current);
@@ -169,10 +171,11 @@ export function useWorkspace({
             ? await resolveRescanSelection(pendingSel, completed, activeTreeRef.current, completed.snapshot, fetchItem)
             : null;
           if (!current) return;
+          if (notice) setReconciliationNotice(notice);
           setState(previous => {
             const hadPreserve = previous.preserveSelection === true && previous.after === null;
             const prevSelection = previous.selection;
-            const finished = finishScope(previous, request, completed, owner);
+            const finished = finishScope(recovered ? { ...previous, after: null } : previous, request, completed, owner);
             if (!hadPreserve || finished.status !== "ready" || !finished.response) return finished;
             const reconciled = reconcileExploreState({
               response: finished.response, tree: activeTreeRef.current, scope: finished.scope, selection: prevSelection,
@@ -344,7 +347,7 @@ export function useWorkspace({
       setHideTests(filtered);
       setState(previous => filtered === hideTests && previous.status === "ready" && previous.target.id === owner.id
         ? choose(previous, item)
-        : beginScope(previous, owner, undefined, item, false, chain));
+        : { ...beginScope(previous, owner, undefined, item, false, chain), recoverExcludedScope: filtered });
     },
     open(item) {
       cancelPending();

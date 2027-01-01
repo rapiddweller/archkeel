@@ -156,6 +156,7 @@ fn ident_req(root: &Path, cache_root: Option<&Path>) -> CheckIdentityRequest {
         expected_code_key: None,
         compare_snapshot: None,
         timings: false,
+        include_verification: false,
     }
 }
 
@@ -497,4 +498,43 @@ fn format_code_store_error_gives_actionable_limit_messages() {
         archkeel_store::StoreError::InvalidInput("boom".to_owned()),
     );
     assert_eq!(other, "invalid store input: boom");
+}
+
+#[test]
+fn discovery_verification_identity_matches_standalone_in_polyglot_repo() {
+    let repo = TempRepo::new("polyglot-verif-id");
+    let r = repo.path();
+    git_cmd(r, &["init", "-q"]);
+    write_python_fixture(r, 500, "pkg.b", "Polyglot check.", "pkg/*.py");
+    fs::write(
+        r.join("pyproject.toml"),
+        "[project]\nname = \"pkg\"\nversion = \"0.1.0\"\nrequires-python = \">=3.11\"\n",
+    )
+    .unwrap();
+    fs::create_dir_all(r.join("src")).unwrap();
+    fs::write(
+        r.join("Cargo.toml"),
+        "[package]\nname = \"rust_side\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+    )
+    .unwrap();
+    fs::write(r.join("src/lib.rs"), "pub fn answer() -> u32 { 42 }\n").unwrap();
+    commit(r, "polyglot init");
+
+    let standalone = compute(&ident_req(r, None)).unwrap();
+    let mut disc_req = ident_req(r, None);
+    disc_req.discovery = true;
+    disc_req.include_verification = true;
+    let discovery = compute(&disc_req).unwrap();
+
+    // Discovery sees both Rust and Python, while verification selects Python only.
+    assert_ne!(discovery.evidence_key, standalone.evidence_key);
+    let derived = discovery
+        .verification_identity
+        .expect("discovery with include_verification must derive single-project verification keys");
+    assert_eq!(
+        derived.evidence_key, standalone.evidence_key,
+        "discovery Rust toolchain mutation must not pollute non-Rust verification evidence_key"
+    );
+    assert_eq!(derived.decision_key, standalone.decision_key);
+    assert_eq!(derived.git_head, standalone.git_head);
 }

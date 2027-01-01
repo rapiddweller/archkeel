@@ -9,6 +9,19 @@ interface EmptyFacetInfo {
   actionLabel?: string;
 }
 
+export function withinCardRelations(
+  edges: readonly MapEdge[],
+  facet: FacetId,
+): { readonly edges: readonly MapEdge[]; readonly sites: number } {
+  const kinds = facets.find(({ id }) => id === facet)?.kinds ?? [];
+  const matched = edges.filter(edge =>
+    (kinds.length === 0 || kinds.includes(edge.kind)) &&
+    edge.source === edge.target &&
+    !edge.drawn);
+  const sites = matched.reduce((total, edge) => total + (edge.count ?? 1), 0);
+  return { edges: matched, sites };
+}
+
 export function emptyFacetInfo(
   facet: FacetId,
   response: Pick<MapResponse, "parent" | "items" | "edges" | "scope_chain" | "scope_complete" | "coverage">,
@@ -69,11 +82,10 @@ export function emptyFacetInfo(
     return { reason: "no local edges", detail: "none declared between visible components in this scope" };
   }
   if (facet === "calls") {
-    const withinCard = response.edges.filter(edge => kinds.includes(edge.kind) && edge.source === edge.target && !edge.drawn)
-      .reduce((total, edge) => total + (edge.count ?? 1), 0);
+    const { sites: withinCard } = withinCardRelations(response.edges, facet);
     return {
       reason: (untargetedSites > 0 || truncatedScope) ? "evidence missing or truncated" : "no local edges",
-      detail: `no calls drawn between cards · ${withinCard.toLocaleString()} sites within one card`,
+      detail: `no calls drawn between cards · ${withinCard.toLocaleString()} ${withinCard === 1 ? "site" : "sites"} within one card`,
       actionTarget: boundaryFacetCount > 0 ? parentTarget : undefined,
       actionLabel: boundaryFacetCount > 0 && parentTarget ? `Open ${parentLabel}` : undefined,
     };
@@ -86,6 +98,15 @@ export function emptyFacetInfo(
       actionLabel: `Open ${parentLabel}`,
     };
   }
+  const { sites: withinCard } = withinCardRelations(response.edges, facet);
+  if (withinCard > 0) {
+    return {
+      reason: "no local edges",
+      detail: `no ${facet} drawn between cards · ${withinCard.toLocaleString()} ${withinCard === 1 ? "site" : "sites"} within one card`,
+      actionTarget: boundaryFacetCount > 0 ? parentTarget : undefined,
+      actionLabel: boundaryFacetCount > 0 && parentTarget ? `Open ${parentLabel}` : undefined,
+    };
+  }
   return { reason: "no local edges", detail: "none recorded between visible items in this scope" };
 }
 
@@ -93,6 +114,30 @@ type DrawnRelation = MapEdge & { target: string };
 
 function hasTarget(edge: MapEdge): edge is DrawnRelation {
   return edge.target !== null;
+}
+
+/**
+ * Return the drawable endpoint IDs for `selectRelations` on a map page.
+ * Matches `MapDiagram`: on the `declared` facet, include the scope owner from `scope_chain`
+ * when a drawn `requires` relationship connects the owner to items in this scope.
+ */
+export function drawableEndpointIds(
+  scope: Pick<MapResponse, "parent" | "items" | "groups" | "stubs" | "scope_chain">,
+  edges: readonly MapEdge[],
+  facet: FacetId,
+): Set<string> {
+  const ids = new Set([...scope.items, ...scope.groups, ...scope.stubs].map(item => item.id));
+  if (facet === "declared") {
+    const owner = scope.scope_chain.find(item => item.id === scope.parent);
+    if (
+      owner &&
+      edges.some(edge => edge.drawn === true && edge.kind === "requires" &&
+        (edge.source === owner.id || edge.target === owner.id))
+    ) {
+      ids.add(owner.id);
+    }
+  }
+  return ids;
 }
 
 export function selectRelations(edges: readonly MapEdge[], facet: FacetId, ids: ReadonlySet<string>) {

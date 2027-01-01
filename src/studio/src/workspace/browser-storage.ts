@@ -31,7 +31,6 @@ export function saveTheme(theme: Theme): void {
     // The selection still applies to this page.
   }
 }
-
 export function loadSavedOrientation(scopeId: string): DiagramOrientation {
   try {
     const raw = safeStorage("session")?.getItem(`${ORIENTATION_KEY}:${scopeId}`);

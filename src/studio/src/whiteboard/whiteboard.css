@@ -310,7 +310,13 @@
 .ak-wb-layer .ak-wb-group-head {
   flex-direction: column;
   align-items: flex-start;
-  gap: 5px;
+  padding: 4px 8px;
+  gap: 2px;
+}
+/* Column direction turns flex-basis into height; reset so layer titles do not push tools outside the card. */
+.ak-wb-layer .ak-wb-group-name {
+  flex: 0 0 auto;
+  width: 100%;
 }
 .ak-wb-layer .ak-wb-group-tools {
   column-gap: 6px;
@@ -319,7 +325,6 @@
   font-size: 11px;
 }
 .ak-wb-layer { background: var(--wb-card); }
-.ak-wb-layer .ak-wb-group-head { padding: 4px 8px; gap: 2px; }
 .ak-wb-layer .ak-wb-group-tools span:first-child { font-weight: 600; }
 .ak-wb-internal { padding: 0 6px; }
 .ak-wb-internal button {

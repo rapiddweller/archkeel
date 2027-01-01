@@ -48,7 +48,6 @@ export function parentFileCounts(item: StudioItem): string | null {
   }
   return parts.length ? parts.join(" · ") : null;
 }
-
 export function componentCountDetails(item: StudioItem): string[] {
   const { direct_module_count: direct, module_count: subtree, direct_child_count: children } = item;
   if (direct === undefined && children === undefined) {
