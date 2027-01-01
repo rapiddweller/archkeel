@@ -1573,3 +1573,268 @@ def test_expanded_both_siblings_weight_one_and_internal_only_filter(
         )
         preview_btn = _eval_text(page, '.ak-link-preview [data-relation-id="imp-mod"]')
         assert "1 underlying" in preview_btn, preview_btn
+
+
+def test_component_level_switch_resets_expanded_children_without_orphans(
+    tmp_path: Path, native_schema: str
+) -> None:
+    """PR #3370 Fix 1 (Q21): switching Components -> Modules -> Components resets expansion."""
+    snapshot = tmp_path / "component_level_switch.sqlite"
+    _build_hierarchy_snapshot(snapshot, native_schema)
+    with sqlite3.connect(snapshot) as db:
+        db.executemany(
+            "INSERT INTO relation(id,source,target,kind,part,resolution,fact_id,"
+            "source_name,target_name,body) VALUES (?,?,?,'import_site','rs-ui','local',?,?,?,'{}')",
+            [
+                (
+                    "rel:draw-theme",
+                    "module:ui.render.draw",
+                    "module:ui.render.theme",
+                    "rel:draw-theme",
+                    "ui.render.draw",
+                    "ui.render.theme",
+                ),
+                (
+                    "rel:draw-core",
+                    "module:ui.render.draw",
+                    "module:core.parser.lex",
+                    "rel:draw-core",
+                    "ui.render.draw",
+                    "core.parser.lex",
+                ),
+                (
+                    "rel:init-core",
+                    "module:ui.__init__",
+                    "module:core.parser.lex",
+                    "rel:init-core",
+                    "ui.lib",
+                    "core.parser.lex",
+                ),
+            ],
+        )
+
+    def _canvas_state(page: Browser) -> dict[str, Any]:
+        raw = page.evaluate(
+            """(() => {
+                const cards = [...document.querySelectorAll('.react-flow__node-card')]
+                    .filter(n => !n.querySelector('.ak-wb-stub'))
+                    .map(n => n.dataset.id).sort();
+                const groups = [...document.querySelectorAll('.react-flow__node-scopeGroup')]
+                    .map(n => n.dataset.id).sort();
+                const nodes = new Set(
+                    [...document.querySelectorAll('.react-flow__node')].map(n => n.dataset.id)
+                );
+                const edges = [...document.querySelectorAll('.react-flow__edge path[data-source]')]
+                    .map(p => [p.dataset.source, p.dataset.target]).sort();
+                const allValid = edges.length > 0
+                    && edges.every(([s, t]) => nodes.has(s) && nodes.has(t));
+                return { cards, groups, edges, allValid };
+            })()"""
+        )
+        assert isinstance(raw, dict), raw
+        return raw
+
+    components_btn = (
+        "[...document.querySelectorAll('.ak-levels button')]"
+        ".find(b => b.textContent.startsWith('Subcomponents'))"
+    )
+    modules_btn = (
+        "[...document.querySelectorAll('.ak-levels button')]"
+        ".find(b => b.textContent.startsWith('Modules'))"
+    )
+
+    with studio(tmp_path, snapshot, width=1280, height=760) as (page, url):
+        open_studio(page, url)
+        page.wait(f"document.querySelector({json.dumps(_node('component:ui'))}) !== null", 20)
+        _pointer_click(page, _node("component:ui", ' button[aria-label="Open ui"]'))
+        page.wait(
+            "document.querySelector('#scope-breadcrumbs [aria-current]')?.textContent === 'ui'",
+            20,
+        )
+        page.wait(f"({components_btn})?.getAttribute('aria-pressed') === 'true'", 15)
+        assert "1" in str(page.evaluate(f"({components_btn}).textContent"))
+        assert "1" in str(page.evaluate(f"({modules_btn}).textContent"))
+        page.facet("imports")
+        page.wait("document.querySelector('#map-facets select')?.value === 'imports'", 15)
+        page.wait(
+            f"document.querySelector({json.dumps(_node('component:ui.render'))}) !== null", 20
+        )
+
+        # Expand child `ui.render` in Components tab -> container + child modules + valid edges.
+        _pointer_click(
+            page,
+            _node("component:ui.render", ' button[aria-label="Expand render in place"]'),
+        )
+        page.wait(
+            f"document.querySelector({json.dumps(_group('component:ui.render'))}) !== null", 20
+        )
+        page.wait(
+            "document.querySelector("
+            '\'.react-flow__edge path[data-source="module:ui.render.draw"]'
+            '[data-target="module:ui.render.theme"]\''
+            ") !== null",
+            20,
+        )
+        render_header = _eval_text(page, _node("component:ui.render", " .ak-wb-group-head"))
+        assert "2 direct · 2 including children" in render_header, render_header
+        expanded_state = _canvas_state(page)
+        assert expanded_state["groups"] == ["component:ui.render"], expanded_state
+        assert expanded_state["cards"] == [
+            "module:ui.render.draw",
+            "module:ui.render.theme",
+        ], expanded_state
+        assert expanded_state["allValid"], expanded_state
+        assert ["module:ui.render.draw", "module:ui.render.theme"] in expanded_state["edges"]
+
+        # Switch Components -> Modules: expansion resets; NO orphaned child modules at page root.
+        page.evaluate(f"({modules_btn}).click()")
+        page.wait(f"({modules_btn})?.getAttribute('aria-pressed') === 'true'", 15)
+        page.wait(f"document.querySelector({json.dumps(_node('module:ui.__init__'))}) !== null", 20)
+        page.wait(
+            f"document.querySelector({json.dumps(_node('module:ui.render.draw'))}) === null", 15
+        )
+        page.wait(
+            "document.querySelector("
+            "'.react-flow__edge path[data-source=\"module:ui.__init__\"]'"
+            ") !== null",
+            20,
+        )
+        modules_state = _canvas_state(page)
+        assert modules_state["groups"] == [], modules_state
+        assert modules_state["cards"] == ["module:ui.__init__"], modules_state
+        assert modules_state["allValid"], modules_state
+        assert all("ui.render" not in s and "ui.render" not in t for s, t in modules_state["edges"])
+        assert any(s == "module:ui.__init__" for s, _ in modules_state["edges"]), modules_state
+
+        # Switch Modules -> Components: clean unexpanded component card, counts, and edges.
+        page.evaluate(f"({components_btn}).click()")
+        page.wait(f"({components_btn})?.getAttribute('aria-pressed') === 'true'", 15)
+        page.wait(
+            f"document.querySelector({json.dumps(_node('component:ui.render'))}) !== null", 20
+        )
+        page.wait(
+            "document.querySelector("
+            "'.react-flow__edge path[data-source=\"component:ui.render\"]'"
+            ") !== null",
+            20,
+        )
+        components_state = _canvas_state(page)
+        assert components_state["groups"] == [], components_state
+        assert components_state["cards"] == ["component:ui.render"], components_state
+        assert components_state["allValid"], components_state
+        assert any(s == "component:ui.render" for s, _ in components_state["edges"]), (
+            components_state
+        )
+        render_card_text = _eval_text(page, _node("component:ui.render"))
+        assert "2 direct · 2 subtree" in render_card_text, render_card_text
+
+
+def test_same_scope_pan_only_survives_back_forward_history(
+    tmp_path: Path, native_schema: str
+) -> None:
+    """PR #3370 Fix 2 (Q14): pan-only without selection change survives Back -> Forward."""
+    snapshot = tmp_path / "same_scope_pan_history.sqlite"
+    _build_hierarchy_snapshot(snapshot, native_schema)
+    with studio(tmp_path, snapshot, width=1280, height=760) as (page, url):
+        open_studio(page, url)
+        page.wait("document.querySelectorAll('.react-flow__node-card').length === 3", 20)
+        page.wait("typeof history.state === 'string'", 15)
+        state_v1 = str(page.evaluate("history.state"))
+        vp_v1 = _viewport_transform(page)
+
+        # Create a second visit on the SAME scope (`system`) by selecting `component:core`.
+        page.evaluate(
+            f"document.querySelector({json.dumps(_node('component:core', ' .ak-wb-card-button'))})"
+            ".focus()"
+        )
+        _press_key(page, " ", "Space", 32)
+        page.wait("document.querySelector('#selection-details')?.innerText.includes('core')", 15)
+        page.wait(f"history.state !== {json.dumps(state_v1)}", 15)
+        state_v2 = str(page.evaluate("history.state"))
+
+        # Find an empty point on `.react-flow__pane` and drag-pan without changing selection.
+        start_pt = page.wait(
+            """(() => {
+                const pane = document.querySelector('.react-flow__pane');
+                if (!pane) return false;
+                const r = pane.getBoundingClientRect();
+                for (const fx of [0.12, 0.85, 0.5, 0.2, 0.8]) {
+                    for (const fy of [0.82, 0.18, 0.72, 0.3]) {
+                        const x = r.left + r.width * fx;
+                        const y = r.top + r.height * fy;
+                        const top = document.elementFromPoint(x, y);
+                        if (top === pane) return { x, y };
+                    }
+                }
+                return false;
+            })()""",
+            timeout=15,
+        )
+        sx, sy = float(start_pt["x"]), float(start_pt["y"])
+        dx, dy = 140.0, 90.0
+        page.send("Input.dispatchMouseEvent", type="mousePressed", button="left", x=sx, y=sy)
+        for step in range(1, 7):
+            page.send(
+                "Input.dispatchMouseEvent",
+                type="mouseMoved",
+                button="left",
+                buttons=1,
+                x=sx + dx * step / 6.0,
+                y=sy + dy * step / 6.0,
+            )
+        page.send(
+            "Input.dispatchMouseEvent",
+            type="mouseReleased",
+            button="left",
+            x=sx + dx,
+            y=sy + dy,
+        )
+        page.wait(
+            f"""(() => {{
+                const vp = document.querySelector('.react-flow__viewport');
+                if (!vp) return false;
+                const m = new DOMMatrix(getComputedStyle(vp).transform);
+                return Math.abs(m.e - {vp_v1["x"]}) > 60 && Math.abs(m.f - {vp_v1["y"]}) > 40;
+            }})()""",
+            timeout=15,
+        )
+        vp_panned = _viewport_transform(page)
+        assert str(page.evaluate("history.state")) == state_v2
+        assert "core" in _eval_text(page, "#selection-details")
+
+        # Back to Visit 1 restores Visit 1's viewport while capturing Visit 2's panned viewport.
+        page.evaluate("history.back()")
+        page.wait(f"history.state === {json.dumps(state_v1)}", 15)
+        page.wait(
+            f"""(() => {{
+                const vp = document.querySelector('.react-flow__viewport');
+                if (!vp) return false;
+                const m = new DOMMatrix(getComputedStyle(vp).transform);
+                return Math.abs(m.e - {vp_v1["x"]}) < 15 && Math.abs(m.f - {vp_v1["y"]}) < 15;
+            }})()""",
+            timeout=15,
+        )
+        vp_back = _viewport_transform(page)
+        assert abs(vp_back["x"] - vp_v1["x"]) < 15, (vp_v1, vp_back)
+        assert abs(vp_back["y"] - vp_v1["y"]) < 15, (vp_v1, vp_back)
+        assert abs(vp_back["zoom"] - vp_v1["zoom"]) < 0.05, (vp_v1, vp_back)
+
+        # Forward to Visit 2 restores BOTH pan (x, y) and zoom accurately.
+        page.evaluate("history.forward()")
+        page.wait(f"history.state === {json.dumps(state_v2)}", 15)
+        page.wait("document.querySelector('#selection-details')?.innerText.includes('core')", 15)
+        page.wait(
+            f"""(() => {{
+                const vp = document.querySelector('.react-flow__viewport');
+                if (!vp) return false;
+                const m = new DOMMatrix(getComputedStyle(vp).transform);
+                return Math.abs(m.e - {vp_panned["x"]}) < 15
+                    && Math.abs(m.f - {vp_panned["y"]}) < 15
+                    && Math.abs(m.a - {vp_panned["zoom"]}) < 0.05;
+            }})()""",
+            timeout=15,
+        )
+        vp_forward = _viewport_transform(page)
+        assert abs(vp_forward["x"] - vp_panned["x"]) < 15, (vp_panned, vp_forward)
+        assert abs(vp_forward["y"] - vp_panned["y"]) < 15, (vp_panned, vp_forward)
+        assert abs(vp_forward["zoom"] - vp_panned["zoom"]) < 0.05, (vp_panned, vp_forward)

@@ -442,3 +442,47 @@ test("Codex P2 5119225969: explicit lr/tb reverses ELK unlinked direction while 
   assert.equal(buildLayoutGraph(unlinkedPage, [linkedEdge], new Set(), false, false, "lr").graph.layoutOptions?.["elk.direction"], "RIGHT");
   assert.equal(buildLayoutGraph(unlinkedPage, [linkedEdge], new Set(), false, false, "tb").graph.layoutOptions?.["elk.direction"], "DOWN");
 });
+
+test("Fix 1 (Q21): createExpansionController isolates expansion across component files level switches", async () => {
+  const renderItem: StudioItem = { id: "component:ui.render", name: "render", kind: "component", parent: "component:ui" };
+  const directMod: StudioItem = { id: "module:ui.__init__", name: "ui.lib", kind: "module", parent: "component:ui" };
+  const componentsPage = makePage("component:ui", { items: [renderItem], total: 1 });
+  const modulesPage = makePage("component:ui", { items: [directMod], total: 1 });
+  const expandedRender = makePage("component:ui", {
+    groups: [renderItem],
+    items: [
+      directMod,
+      { id: "module:ui.render.draw", name: "draw", kind: "module", parent: "component:ui.render" },
+    ],
+    total: 2,
+    group_total: 1,
+  });
+
+  const loadScope: LoadExpandedScopeFn = async () => expandedRender;
+  let latest: ScopeExpandRecord | null = null;
+  const controller = createExpansionController(loadScope, next => { latest = next; });
+
+  controller.syncScope(componentsPage, "verification", false, false);
+  controller.expand(renderItem);
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.deepEqual(latest?.expanded, ["component:ui.render"]);
+  assert.equal(latest?.response, expandedRender);
+
+  // Switching Components -> Modules must reset expansion cleanly (no orphaned descendants).
+  controller.syncScope(modulesPage, "verification", false, true);
+  assert.deepEqual(latest?.expanded, []);
+  assert.equal(latest?.response, null);
+  assert.match(latest?.scopeKey ?? "", /:true$/);
+
+  // Switching Modules -> Components starts unexpanded and allows clean re-expand.
+  controller.syncScope(componentsPage, "verification", false, false);
+  assert.deepEqual(latest?.expanded, []);
+  assert.equal(latest?.response, null);
+  assert.match(latest?.scopeKey ?? "", /:false$/);
+  controller.expand(renderItem);
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.deepEqual(latest?.expanded, ["component:ui.render"]);
+  assert.equal(latest?.response, expandedRender);
+});

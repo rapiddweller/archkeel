@@ -90,6 +90,7 @@ export function useExploreHistory<T>(workspace: Workspace, active: boolean) {
   const expandingCount = scopeExpansion.loading.length;
 
   const focusSelectorRef = useRef<string | null>(null);
+  const activeVisitKeyRef = useRef<string | null>(null);
   const restoreTokenRef = useRef(0);
   const expandRestoreJumpRef = useRef(0);
   // A jump can arrive between a commit and the effects of that commit. The ref is the newest jump, at once.
@@ -101,6 +102,7 @@ export function useExploreHistory<T>(workspace: Workspace, active: boolean) {
   useEffect(() => {
     restoring.current = null;
     expandRestoreJumpRef.current = 0;
+    activeVisitKeyRef.current = null;
   }, [visits]);
 
   const updatePrefs = useEffectEvent((updater: DiagramViewPrefs | ((prev: DiagramViewPrefs) => DiagramViewPrefs)) => {
@@ -134,8 +136,26 @@ export function useExploreHistory<T>(workspace: Workspace, active: boolean) {
   });
 
   const restore = useEffectEvent((event: PopStateEvent) => {
-    const visit = typeof event.state === "string" && visits.get(event.state);
-    if (!visit) return;
+    const nextKey = typeof event.state === "string" ? event.state : null;
+    const visit = nextKey ? visits.get(nextKey) : undefined;
+    if (!visit || !nextKey) return;
+    // Capture the outgoing visit's live viewport before switching so pan-only edits
+    // survive Back -> Forward even between same-scope visits that share a viewport key.
+    const outgoingKey = activeVisitKeyRef.current;
+    if (outgoingKey && outgoingKey !== nextKey && !restoring.current) {
+      const outgoing = visits.get(outgoingKey);
+      if (outgoing) {
+        const outgoingParent = outgoing.scope.at(-1)?.id;
+        const outgoingViewport = workspace.getViewport(
+          viewportKeyFor(outgoingParent, outgoing.facet, outgoing.files),
+        );
+        if (outgoingViewport) outgoing.viewport = outgoingViewport;
+        if (focusSelectorRef.current && outgoingParent === parent) {
+          outgoing.focusSelector = focusSelectorRef.current;
+        }
+      }
+    }
+    activeVisitKeyRef.current = nextKey;
     restoring.current = visit;
     latestJump.current += 1;
     setShownJump(latestJump.current);
@@ -212,6 +232,7 @@ export function useExploreHistory<T>(workspace: Workspace, active: boolean) {
       current.hideTests === hideTests &&
       sameIds(current.expanded, expandedIds)
     ) {
+      if (typeof history.state === "string") activeVisitKeyRef.current = history.state;
       if (liveViewport) current.viewport = liveViewport;
       return;
     }
@@ -235,6 +256,7 @@ export function useExploreHistory<T>(workspace: Workspace, active: boolean) {
     const key = crypto.randomUUID();
     if (current) history.pushState(key, "");
     else history.replaceState(key, "");
+    activeVisitKeyRef.current = key;
     visits.set(key, {
       scope,
       selection,

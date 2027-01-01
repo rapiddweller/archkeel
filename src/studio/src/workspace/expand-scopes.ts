@@ -95,7 +95,7 @@ function cacheKeyFor(page: MapResponse, hideTests: boolean, ids: readonly string
 
 export interface ExpansionController {
   getState(): ScopeExpandRecord;
-  syncScope(page: MapResponse | null, kind: ArtifactKind, hideTests: boolean): void;
+  syncScope(page: MapResponse | null, kind: ArtifactKind, hideTests: boolean, files?: boolean): void;
   expand(item: StudioItem): void;
   collapse(id: string): void;
   collapseAll(): void;
@@ -205,9 +205,11 @@ export function createExpansionController(
 
   return {
     getState: () => state,
-    syncScope(nextPage, nextKind, nextHideTests) {
+    syncScope(nextPage, nextKind, nextHideTests, nextFiles = false) {
       const nextSnap = nextPage?.snapshot ?? "";
-      const nextKey = nextPage ? `${nextPage.snapshot}:${nextPage.parent}:${nextPage.view}:${nextHideTests}` : "";
+      const nextKey = nextPage
+        ? `${nextPage.snapshot}:${nextPage.parent}:${nextPage.view}:${nextHideTests}:${nextFiles}`
+        : "";
       if (nextSnap !== snapshot) {
         snapshot = nextSnap;
         cache.clear();
@@ -253,8 +255,11 @@ export function useExpandedScopes(
   kind: ArtifactKind,
   hideTests: boolean,
   loadScope: LoadExpandedScopeFn,
+  files = false,
 ): { merged: MapResponse | null; expansion: ScopeExpansion } {
-  const scopeKey = page ? `${page.snapshot}:${page.parent}:${page.view}:${hideTests}` : "";
+  const scopeKey = page
+    ? `${page.snapshot}:${page.parent}:${page.view}:${hideTests}:${files}`
+    : "";
   const [state, setState] = useState<ScopeExpandRecord>(() => EMPTY_RECORD(scopeKey));
   const loadRef = useRef(loadScope);
   loadRef.current = loadScope;
@@ -268,8 +273,8 @@ export function useExpandedScopes(
   const controller = controllerRef.current;
 
   useEffect(() => {
-    controller.syncScope(page, kind, hideTests);
-  }, [controller, page, kind, hideTests]);
+    controller.syncScope(page, kind, hideTests, files);
+  }, [controller, page, kind, hideTests, files]);
 
   const current = state.scopeKey === scopeKey ? state : EMPTY_RECORD(scopeKey);
   const expand = useEffectEvent((item: StudioItem) => controller.expand(item));

@@ -149,7 +149,7 @@ export function useMapContents(
   );
   const [choice, setChoice] = useState<{ parent: string; snapshot: string; files: boolean } | null>(null);
   const files =
-    selection && isFile(selection)
+    selection && isFile(selection) && !!page && [...page.items, ...page.groups].some(item => item.id === selection.id)
       ? true
       : !!choice && choice.parent === page?.parent && choice.snapshot === page.snapshot && choice.files;
   const scope = useMemo(() => {
@@ -171,18 +171,20 @@ export function useMapContents(
       },
     };
   }, [page, files]);
+  const componentFiles = Boolean(scope.levels?.files);
   const baseContents = discovery ? (discovery.files ? discovery.inventory : page) : scope.contents;
   const { merged: rawMerged, expansion } = useExpandedScopes(
     discovery?.files ? null : baseContents,
     kind,
     hideTests,
     loadMapScope,
+    componentFiles,
   );
   const merged = useMemo(() => (
     rawMerged && rawMerged !== baseContents && scope.excluded
-      ? filterLevelItems(rawMerged, scope.excluded, files)
+      ? filterLevelItems(rawMerged, scope.excluded, componentFiles)
       : rawMerged
-  ), [rawMerged, baseContents, scope.excluded, files]);
+  ), [rawMerged, baseContents, scope.excluded, componentFiles]);
   return discovery
     ? { contents: discovery.files ? discovery.inventory : merged, levels: discovery, scopeExpansion: expansion }
     : { contents: merged, levels: scope.levels, scopeExpansion: expansion };
