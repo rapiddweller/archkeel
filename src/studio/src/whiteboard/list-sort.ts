@@ -224,28 +224,31 @@ export function extractItemMetrics(
     : "Lower bound (call coverage unknown)";
   const partialEdgeCoverage = partialScope || callPartial;
   const allowsImportTargets = activeKinds === null || [...IMPORT_KINDS].some(kind => activeKinds.has(kind));
+  const importsOnly = activeKinds !== null && activeKinds.size > 0 &&
+    [...activeKinds].every(kind => IMPORT_KINDS.has(kind));
   const boundaryFilter = ctx.boundaryFilter ?? "all";
   const directionFilter = ctx.directionFilter ?? "all";
   const filteredByScope = ctx.filteredByScope === true || boundaryFilter !== "all" || directionFilter !== "all";
-  // Use unfiltered item.import_targets only when imports are active and no boundary/direction filter narrows them.
-  const canUseImportTargets = allowsImportTargets && !filteredByScope;
+  // Choose one counting unit strictly from selected kinds and scope filters, never from unrelated page edges (Q21):
+  // unfiltered imports-only uses distinct `import_targets` across all modules;
+  // mixed, non-import, or scope-filtered selections always use projected relationship sites (`out`).
+  const useImportTargetsUnit = importsOnly && !filteredByScope;
   // Map projection omits external/builtin import_site rows unless the active filter already excludes them.
   const omitsExternalImports = allowsImportTargets && boundaryFilter !== "internal" && directionFilter !== "in";
-  const hasNonImportEdges = filteredEdges.some(edge => !IMPORT_KINDS.has(edge.kind));
   const coverageIncompleteForImportTargets = ctx.coverageComplete === false ||
     ctx.coverageComplete === null || ctx.coverageTruncated === true;
   const pairCounts = buildViolationPairCounts(ctx.violatingPairs);
 
-  const importTargetMetric = (item: StudioItem, extraLowerBound: boolean, extraNote?: string): ItemMetric => {
-    const { count, level, lower_bound } = item.import_targets!;
-    const lower = lower_bound || coverageIncompleteForImportTargets || extraLowerBound;
+  const importTargetMetric = (targets: NonNullable<StudioItem["import_targets"]>): ItemMetric => {
+    const { count, level, lower_bound } = targets;
+    const lower = lower_bound || coverageIncompleteForImportTargets;
     return {
       value: count,
       availability: lower ? "lower_bound" : "measured",
       unit: count === 1 && !lower ? "import target" : "import targets",
       classification: "indicator",
       level,
-      note: lower ? (extraNote ?? "Lower bound") : undefined,
+      note: lower ? "Lower bound" : undefined,
     };
   };
 
@@ -280,53 +283,60 @@ export function extractItemMetrics(
       outgoing = unavailableMetric("outgoing", "indicator", "No source scan");
     } else if (item.kind === "file_group" && !outgoingCounts.has(item.id)) {
       outgoing = unavailableMetric("outgoing", "indicator", "Inventory range");
-    } else if (canUseImportTargets && item.import_targets && !hasNonImportEdges) {
-      // Map projection drops non-local `import_site` rows (views.py), so `item.import_targets`
-      // is the consistent per-module counting unit across both complete and incomplete coverage.
-      outgoing = importTargetMetric(item, false);
-    } else if (filteredEdges.length > 0) {
+    } else if (useImportTargetsUnit && item.kind === "module") {
+      // Map projection drops non-local `import_site` rows (views.py), so unfiltered imports-only
+      // uses `item.import_targets` consistently across every module row.
+      outgoing = item.import_targets
+        ? importTargetMetric(item.import_targets)
+        : unavailableMetric("outgoing", "indicator", "Import targets not published");
+    } else {
       const projected = outgoingCounts.get(item.id) ?? 0;
       const missingUnprojectedImports = omitsExternalImports && item.kind === "module" && (
         item.import_targets == null
-          ? filteredByScope
-          : item.import_targets.count > (localImportTargetIds.get(item.id)?.size ?? 0)
+          ? true
+          : item.import_targets.lower_bound ||
+            item.import_targets.count > (localImportTargetIds.get(item.id)?.size ?? 0)
       );
-      if (projected === 0 && canUseImportTargets && item.import_targets && item.import_targets.count > 0) {
-        outgoing = importTargetMetric(
-          item,
-          callPartial,
-          callPartial ? callPartialLowerNote : undefined,
+      if (filteredEdges.length > 0) {
+        if (projected === 0 && missingUnprojectedImports) {
+          outgoing = unavailableMetric(
+            "outgoing",
+            "indicator",
+            callPartial ? callPartialLabel
+              : item.import_targets == null && !filteredByScope
+                ? "Import targets not published"
+                : "External/builtin imports omitted from map edges",
+          );
+        } else {
+          const lower = partialEdgeCoverage || outgoingUnresolved.has(item.id) || missingUnprojectedImports;
+          outgoing = {
+            value: projected,
+            availability: lower ? "lower_bound" : "measured",
+            unit: "out",
+            classification: "indicator",
+            note: callPartial && !partialScope ? callPartialLowerNote
+              : partialScope ? "Lower bound (incomplete scope)"
+              : missingUnprojectedImports ? "Lower bound (external/builtin imports omitted from map edges)"
+              : outgoingUnresolved.has(item.id) ? "Includes unresolved targets" : undefined,
+          };
+        }
+      } else if (callPartial) {
+        outgoing = unavailableMetric("outgoing", "indicator", callPartialLabel);
+      } else if (partialScope) {
+        outgoing = unavailableMetric("outgoing", "indicator", "Relationships not measured");
+      } else if (missingUnprojectedImports) {
+        // Without published non-lower-bound zero `import_targets`, empty projected edges cannot prove
+        // 0 outgoing imports because map projection omits external and builtin `import_site` records.
+        outgoing = unavailableMetric(
+          "outgoing",
+          "indicator",
+          item.import_targets == null && !filteredByScope
+            ? "Import targets not published"
+            : "External/builtin imports omitted from map edges",
         );
       } else {
-        const lower = partialEdgeCoverage || outgoingUnresolved.has(item.id) || missingUnprojectedImports;
-        outgoing = {
-          value: projected,
-          availability: lower ? "lower_bound" : "measured",
-          unit: "out",
-          classification: "indicator",
-          note: callPartial && !partialScope ? callPartialLowerNote
-            : partialScope ? "Lower bound (incomplete scope)"
-            : missingUnprojectedImports ? "Lower bound (external/builtin imports omitted from map edges)"
-            : outgoingUnresolved.has(item.id) ? "Includes unresolved targets" : undefined,
-        };
+        outgoing = { value: 0, availability: "measured", unit: "out", classification: "indicator" };
       }
-    } else if (callPartial) {
-      outgoing = unavailableMetric("outgoing", "indicator", callPartialLabel);
-    } else if (partialScope) {
-      outgoing = unavailableMetric("outgoing", "indicator", "Relationships not measured");
-    } else if (
-      omitsExternalImports && item.kind === "module" &&
-      !(item.import_targets && item.import_targets.count === 0 && !item.import_targets.lower_bound)
-    ) {
-      // Without published zero `import_targets`, empty projected edges cannot prove 0 imports
-      // because map projection omits external and builtin `import_site` records.
-      outgoing = unavailableMetric(
-        "outgoing",
-        "indicator",
-        filteredByScope ? "External/builtin imports omitted from map edges" : "Import targets not published",
-      );
-    } else {
-      outgoing = { value: 0, availability: "measured", unit: "out", classification: "indicator" };
     }
 
     result.set(item.id, {

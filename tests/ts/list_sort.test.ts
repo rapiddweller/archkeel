@@ -494,23 +494,27 @@ test("extractItemMetrics preserves import_targets for external-only modules cons
     count: 1,
   });
 
-  // External-only module alone with empty projected edges under complete coverage MUST NOT become measured 0 out.
+  const importsOnly = new Set(["import", "import_site"] as const);
+
+  // External-only module alone with empty projected edges under imports-only MUST NOT become measured 0 out.
   const extOnlyComplete = extractItemMetrics([extComplete], {
     edges: [],
     artifact: "verification",
     scopeComplete: true,
     coverageComplete: true,
+    activeKinds: importsOnly,
   });
   assert.equal(extOnlyComplete.get("ext")?.outgoing.value, 1);
   assert.equal(extOnlyComplete.get("ext")?.outgoing.availability, "measured");
   assert.equal(extOnlyComplete.get("ext")?.outgoing.unit, "import target");
 
-  // External-only module alongside a local-import control under complete coverage uses the same unit and value.
+  // External-only module alongside a local-import control under imports-only uses the same unit and value.
   const pairedComplete = extractItemMetrics([extComplete, localComplete, helperComplete], {
     edges: [localEdge],
     artifact: "verification",
     scopeComplete: true,
     coverageComplete: true,
+    activeKinds: importsOnly,
   });
   assert.equal(pairedComplete.get("ext")?.outgoing.value, 1);
   assert.equal(pairedComplete.get("ext")?.outgoing.availability, "measured");
@@ -533,6 +537,7 @@ test("extractItemMetrics preserves import_targets for external-only modules cons
     artifact: "verification",
     scopeComplete: true,
     coverageComplete: false,
+    activeKinds: importsOnly,
   });
   assert.equal(extOnlyIncomplete.get("ext")?.outgoing.value, 1);
   assert.equal(extOnlyIncomplete.get("ext")?.outgoing.availability, "lower_bound");
@@ -543,6 +548,7 @@ test("extractItemMetrics preserves import_targets for external-only modules cons
     artifact: "verification",
     scopeComplete: true,
     coverageComplete: false,
+    activeKinds: importsOnly,
   });
   assert.equal(pairedIncomplete.get("ext")?.outgoing.value, 1);
   assert.equal(pairedIncomplete.get("ext")?.outgoing.availability, "lower_bound");
@@ -558,11 +564,14 @@ test("extractItemMetrics preserves import_targets for external-only modules cons
     artifact: "verification",
     scopeComplete: true,
     coverageComplete: true,
+    activeKinds: importsOnly,
   });
   assert.equal(unpubComplete.get("unpub")?.outgoing.value, null);
   assert.equal(unpubComplete.get("unpub")?.outgoing.availability, "unavailable");
 
-  // Mixed call + import edges preserve positive import_targets for an external-only module instead of 0 out.
+  // Mixed call + import selection keeps one consistent `out` unit across rows:
+  // never mixes `import target` on an external-only row with `out` sites on a caller row,
+  // and never misreports the external-only module as measured 0 out.
   const caller = makeItem("caller", {
     import_targets: { count: 2, level: "normal", lower_bound: false },
   });
@@ -573,9 +582,137 @@ test("extractItemMetrics preserves import_targets for external-only modules cons
     coverageComplete: true,
     callCoveragePartial: false,
   });
-  assert.equal(mixed.get("ext")?.outgoing.value, 1);
-  assert.equal(mixed.get("ext")?.outgoing.unit, "import target");
+  assert.equal(mixed.get("ext")?.outgoing.value, null);
+  assert.equal(mixed.get("ext")?.outgoing.availability, "unavailable");
+  assert.match(mixed.get("ext")?.outgoing.note ?? "", /external\/builtin imports omitted/i);
+  assert.equal(mixed.get("caller")?.outgoing.value, 1);
+  assert.equal(mixed.get("caller")?.outgoing.unit, "out");
   assert.equal(mixed.get("caller")?.outgoing.availability, "lower_bound");
+});
+
+test("outgoing counting unit and hotspot ranking stay invariant when adding an unrelated call edge", () => {
+  // Module A: 3 import sites -> 1 distinct target; Module B: 2 import sites -> 2 distinct targets;
+  // Module E: external-only import (1 distinct target, 0 projected local edges).
+  const modA = makeItem("a", {
+    import_targets: { count: 1, level: "normal", lower_bound: false },
+  });
+  const modB = makeItem("b", {
+    import_targets: { count: 2, level: "normal", lower_bound: false },
+  });
+  const modE = makeItem("e", {
+    import_targets: { count: 1, level: "normal", lower_bound: false },
+  });
+  const modX = makeItem("x", {
+    import_targets: { count: 0, level: "normal", lower_bound: false },
+  });
+  const modY = makeItem("y", {
+    import_targets: { count: 0, level: "normal", lower_bound: false },
+  });
+  const modC = makeItem("c", {
+    import_targets: { count: 0, level: "normal", lower_bound: false },
+  });
+  const modD = makeItem("d", {
+    import_targets: { count: 0, level: "normal", lower_bound: false },
+  });
+  const items = [modA, modB, modE, modX, modY, modC, modD];
+
+  const importEdges: MapEdge[] = [
+    makeEdge("a-to-x", { source: "a", target: "x", kind: "import_site", count: 3 }),
+    makeEdge("b-to-x", { source: "b", target: "x", kind: "import_site", count: 1 }),
+    makeEdge("b-to-y", { source: "b", target: "y", kind: "import_site", count: 1 }),
+  ];
+  const unrelatedCall = makeEdge("c-calls-d", {
+    source: "c",
+    target: "d",
+    kind: "call",
+    resolution: "resolved",
+    count: 1,
+  });
+  const withUnrelatedCall = [...importEdges, unrelatedCall];
+
+  // 1. Imports-only: distinct `import_targets` consistently across all modules; B (2) > A (1).
+  // Adding unrelated C -> D call changes neither A/B/E metrics nor relative ranking.
+  const importsOnlyKinds = new Set(["import", "import_site"] as const);
+  const impBefore = extractItemMetrics(items, {
+    edges: importEdges,
+    artifact: "verification",
+    scopeComplete: true,
+    coverageComplete: true,
+    callCoveragePartial: false,
+    activeKinds: importsOnlyKinds,
+  });
+  const impAfter = extractItemMetrics(items, {
+    edges: withUnrelatedCall,
+    artifact: "verification",
+    scopeComplete: true,
+    coverageComplete: true,
+    callCoveragePartial: false,
+    activeKinds: importsOnlyKinds,
+  });
+  assert.deepEqual(impAfter.get("a")?.outgoing, impBefore.get("a")?.outgoing);
+  assert.deepEqual(impAfter.get("b")?.outgoing, impBefore.get("b")?.outgoing);
+  assert.deepEqual(impAfter.get("e")?.outgoing, impBefore.get("e")?.outgoing);
+  assert.equal(impBefore.get("a")?.outgoing.value, 1);
+  assert.equal(impBefore.get("a")?.outgoing.unit, "import target");
+  assert.equal(impBefore.get("b")?.outgoing.value, 2);
+  assert.equal(impBefore.get("b")?.outgoing.unit, "import targets");
+  assert.equal(impBefore.get("e")?.outgoing.value, 1);
+  assert.equal(impBefore.get("e")?.outgoing.unit, "import target");
+  const impRankBefore = sortInventoryItems([modA, modB], "outgoing", "desc", impBefore).map(item => item.id);
+  const impRankAfter = sortInventoryItems([modA, modB], "outgoing", "desc", impAfter).map(item => item.id);
+  assert.deepEqual(impRankBefore, ["b", "a"]);
+  assert.deepEqual(impRankAfter, impRankBefore);
+
+  // 2. Mixed kinds (`imports + calls` and `all` / activeKinds omitted):
+  // relationship-site counts (`out`) consistently across all rows; A (3 out) > B (2 out), E unavailable.
+  // Adding unrelated C -> D call changes neither A/B/E metrics nor relative ranking,
+  // and never mixes `import target(s)` with `out` in the same sort.
+  const mixedSelections: ReadonlyArray<ReadonlySet<"import" | "import_site" | "call" | "source_call"> | undefined> = [
+    new Set(["import", "import_site", "call", "source_call"]),
+    undefined,
+  ];
+  for (const activeKinds of mixedSelections) {
+    const before = extractItemMetrics(items, {
+      edges: importEdges,
+      artifact: "verification",
+      scopeComplete: true,
+      coverageComplete: true,
+      callCoveragePartial: false,
+      activeKinds,
+    });
+    const after = extractItemMetrics(items, {
+      edges: withUnrelatedCall,
+      artifact: "verification",
+      scopeComplete: true,
+      coverageComplete: true,
+      callCoveragePartial: false,
+      activeKinds,
+    });
+    assert.deepEqual(after.get("a")?.outgoing, before.get("a")?.outgoing);
+    assert.deepEqual(after.get("b")?.outgoing, before.get("b")?.outgoing);
+    assert.deepEqual(after.get("e")?.outgoing, before.get("e")?.outgoing);
+    assert.equal(before.get("a")?.outgoing.value, 3);
+    assert.equal(before.get("a")?.outgoing.unit, "out");
+    assert.equal(before.get("a")?.outgoing.availability, "measured");
+    assert.equal(before.get("b")?.outgoing.value, 2);
+    assert.equal(before.get("b")?.outgoing.unit, "out");
+    assert.equal(before.get("b")?.outgoing.availability, "measured");
+    assert.equal(before.get("e")?.outgoing.value, null);
+    assert.equal(before.get("e")?.outgoing.availability, "unavailable");
+
+    for (const map of [before, after]) {
+      for (const entry of map.values()) {
+        if (entry.outgoing.value !== null) {
+          assert.equal(entry.outgoing.unit, "out");
+        }
+      }
+    }
+
+    const rankBefore = sortInventoryItems([modA, modB, modE], "outgoing", "desc", before).map(item => item.id);
+    const rankAfter = sortInventoryItems([modA, modB, modE], "outgoing", "desc", after).map(item => item.id);
+    assert.deepEqual(rankBefore, ["a", "b", "e"]);
+    assert.deepEqual(rankAfter, rankBefore);
+  }
 });
 
 test("extractItemMetrics respects callCoveragePartial even when coverageComplete is true", () => {

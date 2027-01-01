@@ -881,8 +881,9 @@ def test_external_import_targets_and_partial_call_coverage_in_list_sorting(
         """)
         return {row["id"]: row for row in rows}
 
-    # 1. External-only module with completely empty map edges under complete coverage:
-    #    must show `1 import target` (measured), NEVER `0 out`.
+    # 1. External-only module with completely empty map edges under complete coverage (all kinds):
+    #    must show Unknown (unavailable, external/builtin imports omitted), NEVER `0 out`,
+    #    while the card itself still renders the published `1 import target` measure.
     ext_only_complete = _import_targets_snapshot(
         tmp_path, native_schema, name="ext_only_complete", complete=1, include_local_control=False
     )
@@ -890,8 +891,9 @@ def test_external_import_targets_and_partial_call_coverage_in_list_sorting(
         open_studio(page, url)
         badges = open_cards_and_sort(page, "outgoing")
         ext_badge = next(v for k, v in badges.items() if "app.ext_only" in k)
-        assert ext_badge["text"] == "1 import target"
-        assert ext_badge["avail"] == "measured"
+        assert ext_badge["text"] == "Unknown"
+        assert ext_badge["avail"] == "unavailable"
+        assert "1 import target" in page.evaluate("document.body.innerText")
 
     # 2. External-only module vs local-import control under BOTH complete and incomplete coverage:
     #    both use the exact same counting unit and value.
@@ -916,9 +918,9 @@ def test_external_import_targets_and_partial_call_coverage_in_list_sorting(
             assert expected_sub in ext_badge["text"]
             assert expected_sub in local_badge["text"]
 
-    # 3. Complete snapshot with call_coverage_partial=true and empty edges:
-    #    incoming must show Unknown (unavailable), NEVER measured 0 in;
-    #    and a module without published import_targets must show Unknown for outgoing too.
+    # 3. Complete snapshot with call_coverage_partial=true and empty edges (all kinds active):
+    #    both incoming and outgoing stay Unknown (unavailable), NEVER claiming measured counts
+    #    while call coverage is partial.
     partial_calls = _import_targets_snapshot(
         tmp_path,
         native_schema,
@@ -952,8 +954,8 @@ def test_external_import_targets_and_partial_call_coverage_in_list_sorting(
         assert unmeasured_out["avail"] == "unavailable"
         assert unmeasured_out["text"] == "Unknown"
         ext_out = next(v for k, v in outgoing_badges.items() if "app.ext_only" in k)
-        assert ext_out["avail"] == "measured"
-        assert ext_out["text"] == "1 import target"
+        assert ext_out["avail"] == "unavailable"
+        assert ext_out["text"] == "Unknown"
 
 
 def test_declared_owner_to_child_requires_has_no_false_missing_endpoint_notice(
