@@ -9,6 +9,19 @@ interface EmptyFacetInfo {
   actionLabel?: string;
 }
 
+export function withinCardRelations(
+  edges: readonly MapEdge[],
+  facet: FacetId,
+): { readonly edges: readonly MapEdge[]; readonly sites: number } {
+  const kinds = facets.find(({ id }) => id === facet)?.kinds ?? [];
+  const matched = edges.filter(edge =>
+    (kinds.length === 0 || kinds.includes(edge.kind)) &&
+    edge.source === edge.target &&
+    !edge.drawn);
+  const sites = matched.reduce((total, edge) => total + (edge.count ?? 1), 0);
+  return { edges: matched, sites };
+}
+
 export function emptyFacetInfo(
   facet: FacetId,
   response: Pick<MapResponse, "parent" | "items" | "edges" | "scope_chain" | "scope_complete" | "coverage">,
@@ -69,11 +82,10 @@ export function emptyFacetInfo(
     return { reason: "no local edges", detail: "none declared between visible components in this scope" };
   }
   if (facet === "calls") {
-    const withinCard = response.edges.filter(edge => kinds.includes(edge.kind) && edge.source === edge.target && !edge.drawn)
-      .reduce((total, edge) => total + (edge.count ?? 1), 0);
+    const { sites: withinCard } = withinCardRelations(response.edges, facet);
     return {
       reason: (untargetedSites > 0 || truncatedScope) ? "evidence missing or truncated" : "no local edges",
-      detail: `no calls drawn between cards · ${withinCard.toLocaleString()} sites within one card`,
+      detail: `no calls drawn between cards · ${withinCard.toLocaleString()} ${withinCard === 1 ? "site" : "sites"} within one card`,
       actionTarget: boundaryFacetCount > 0 ? parentTarget : undefined,
       actionLabel: boundaryFacetCount > 0 && parentTarget ? `Open ${parentLabel}` : undefined,
     };
@@ -84,6 +96,15 @@ export function emptyFacetInfo(
       detail: `${boundaryFacetCount.toLocaleString()} edge(s) cross this boundary (${notDrawnPublisher.toLocaleString()} undrawn)`,
       actionTarget: parentTarget,
       actionLabel: `Open ${parentLabel}`,
+    };
+  }
+  const { sites: withinCard } = withinCardRelations(response.edges, facet);
+  if (withinCard > 0) {
+    return {
+      reason: "no local edges",
+      detail: `no ${facet} drawn between cards · ${withinCard.toLocaleString()} ${withinCard === 1 ? "site" : "sites"} within one card`,
+      actionTarget: boundaryFacetCount > 0 ? parentTarget : undefined,
+      actionLabel: boundaryFacetCount > 0 && parentTarget ? `Open ${parentLabel}` : undefined,
     };
   }
   return { reason: "no local edges", detail: "none recorded between visible items in this scope" };

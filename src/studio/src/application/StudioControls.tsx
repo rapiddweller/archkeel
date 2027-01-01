@@ -7,7 +7,7 @@ import { draftContract, fetchItem, type DraftPlan, type ScanProgress } from "../
 
 export function TestPaths({ workspace }: { workspace: Workspace }) {
   if (workspace.artifact !== "discovery" || workspace.mode !== "explore") return null;
-  // Preserve current scope and selection when toggling test paths instead of resetting to root.
+  // Preserve current scope and selection when toggling test paths; workspace falls back to an included ancestor if excluded.
   const currentScope = workspace.scope.length ? workspace.scope : [system];
   return <label className="studio-control" data-code-scope={workspace.hideTests ? "production" : "all"}
     title="Include test folders and file names in maps, search and Atlas. Inline tests can remain.">

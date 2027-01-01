@@ -2,6 +2,7 @@ import type { FacetId, NeighborFocus } from "../workspace/contracts.js";
 import { facets } from "../workspace/workspace-state.js";
 import type { MapEdge, MapResponse, RelationKind, StudioItem } from "../model/studio-model.js";
 import { isWithin, pageItems } from "./layout.js";
+import { withinCardRelations } from "./relations.js";
 
 export type ContainmentPage = Pick<MapResponse, "parent" | "groups" | "items" | "stubs">;
 
@@ -35,7 +36,8 @@ export type EmptyStateReason =
   | "unavailable_analysis"
   | "external_only"
   | "unloaded_results"
-  | "missing_endpoint";
+  | "missing_endpoint"
+  | "within_card_only";
 
 export type ContinuationKind =
   | "reset_filters"
@@ -207,6 +209,7 @@ export function diagnoseEmptyState(input: EmptyStateInput): EmptyStateDiagnosis 
   const hiddenByFilters = input.hiddenByFilters ?? 0;
   const kinds = facets.find(({ id }) => id === facet)?.kinds ?? [];
   const facetEdges = kinds.length > 0 ? response.edges.filter(edge => kinds.includes(edge.kind)) : response.edges;
+  const withinCard = mode === "relations" ? withinCardRelations(response.edges, facet) : { edges: [], sites: 0 };
   const pageTruncated = !response.scope_complete || response.scope_truncated === true ||
     response.coverage?.truncated === true || response.next_cursor != null;
   // Require explicit call_coverage_partial === false before proving 0 observed calls (Q20/Q21).
@@ -247,14 +250,26 @@ export function diagnoseEmptyState(input: EmptyStateInput): EmptyStateDiagnosis 
   if (pageTruncated || coverageIncomplete) {
     const actions: EmptyStateAction[] = [];
     if (input.canLoadMore) actions.push({ kind: "load_remaining", label: "Load remaining" });
+    if (withinCard.sites > 0 && (withinCard.edges[0] || ownerTarget)) {
+      actions.push({
+        kind: "inspect_evidence",
+        label: "Inspect within-card evidence",
+        edge: withinCard.edges[0],
+        target: ownerTarget,
+      });
+    }
     if (hideTests === true) actions.push({ kind: "include_tests", label: "Include tests" });
     if (parentAction) actions.push(parentAction);
+    const baseDetail = pageTruncated
+      ? "This scope response is incomplete or truncated; additional records are not loaded."
+      : "Snapshot coverage is incomplete or unknown; absence of records in this scope cannot be proven.";
+    const withinNote = withinCard.sites > 0
+      ? ` ${withinCard.sites.toLocaleString()} ${withinCard.sites === 1 ? "site" : "sites"} recorded within one card.`
+      : "";
     return {
       reason: "unloaded_results",
       title: "Unloaded or truncated results",
-      detail: pageTruncated
-        ? "This scope response is incomplete or truncated; additional records are not loaded."
-        : "Snapshot coverage is incomplete or unknown; absence of records in this scope cannot be proven.",
+      detail: `${baseDetail}${withinNote}`,
       actions,
     };
   }
@@ -307,6 +322,27 @@ export function diagnoseEmptyState(input: EmptyStateInput): EmptyStateDiagnosis 
           : []),
         ...(parentAction ? [parentAction] : []),
       ],
+    };
+  }
+  if (mode === "relations" && withinCard.sites > 0) {
+    const facetLabel = facets.find(({ id }) => id === facet)?.label.toLowerCase() ?? facet;
+    const siteWord = withinCard.sites === 1 ? "site" : "sites";
+    const actions: EmptyStateAction[] = [];
+    if (withinCard.edges[0] || ownerTarget) {
+      actions.push({
+        kind: "inspect_evidence",
+        label: "Inspect within-card evidence",
+        edge: withinCard.edges[0],
+        target: ownerTarget,
+      });
+    }
+    if (hideTests === true) actions.push({ kind: "include_tests", label: "Include tests" });
+    if (parentAction) actions.push(parentAction);
+    return {
+      reason: "within_card_only",
+      title: `No ${facetLabel} drawn between cards`,
+      detail: `${withinCard.sites.toLocaleString()} ${siteWord} within one card; open a card or inspect evidence to view them.`,
+      actions,
     };
   }
   if (hideTests === true) {

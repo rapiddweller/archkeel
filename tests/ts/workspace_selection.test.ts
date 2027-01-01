@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fetchItem } from "../../src/studio/src/api/studio-api.js";
 import {
-  applyReveal, beginScope, choose, failReveal, failScope, finishLookup, finishScope, initialScope, readyScopeState, startLookup, system,
+  applyReveal, beginScope, choose, failReveal, failScope, finishLookup, finishScope, initialScope,
+  loadMapWithAncestorRecovery, readyScopeState, startLookup, system,
 } from "../../src/studio/src/workspace/workspace-state.js";
 import { buildTree, loadArchitectureTree, treeMatchesSnapshot } from "../../src/studio/src/workspace/architecture-tree.js";
 import { relationshipContextFromPair } from "../../src/studio/src/workspace/relationship-context.js";
@@ -365,4 +366,52 @@ test("an owner reply that is still current opens the owner and keeps the result 
   assert.equal(opened.target.id, "owner");
   assert.equal(opened.after?.id, "A");
   assert.equal(finishLookup(started, started.lookup, undefined, item("A")).selection?.id, "A");
+});
+
+test("loadMapWithAncestorRecovery walks to the nearest included ancestor only when hiding tests excludes the scope", async () => {
+  const srcDir: StudioItem = { id: '["directory","system","src"]', name: "src", kind: "directory", parent: "system" };
+  const testsDir: StudioItem = { id: '["directory","system","src/tests"]', name: "tests", kind: "directory", parent: srcDir.id };
+  const testMod: StudioItem = { id: 'module:["app","src.tests.test_a"]', name: "test_a", kind: "module", parent: testsDir.id };
+  const testCls: StudioItem = { id: 'definition:["app","cls-test"]', name: "TestA", kind: "class", parent: testMod.id };
+  const scope = [system, srcDir, testsDir, testMod, testCls];
+  const excluded = new Set([testCls.id, testMod.id, testsDir.id]);
+  const visited: string[] = [];
+
+  // 1. Disabling Show tests on a nested test class walks up through excluded test module & test dir to included `src`.
+  const recovered = await loadMapWithAncestorRecovery(testCls, scope, true, async candidate => {
+    visited.push(candidate.id);
+    if (excluded.has(candidate.id)) throw new Error("Explorer map: unknown map parent.");
+    return { ...reply("s1"), parent: candidate.id, scope_chain: [system, candidate] };
+  });
+  assert.deepEqual(visited, [testCls.id, testMod.id, testsDir.id, srcDir.id]);
+  assert.equal(recovered.recovered, true);
+  assert.equal(recovered.owner.id, srcDir.id);
+  assert.equal(recovered.page?.parent, srcDir.id);
+  assert.match(recovered.notice ?? "", /TestA.*excluded.*src/);
+
+  // 2. When the current scope remains included, it is preserved untouched without touching ancestors.
+  const prodMod: StudioItem = { id: 'module:["app","src.app"]', name: "app", kind: "module", parent: srcDir.id };
+  const keptVisited: string[] = [];
+  const kept = await loadMapWithAncestorRecovery(prodMod, [system, srcDir, prodMod], true, async candidate => {
+    keptVisited.push(candidate.id);
+    return { ...reply("s1"), parent: candidate.id, scope_chain: [system, srcDir, candidate] };
+  });
+  assert.deepEqual(keptVisited, [prodMod.id]);
+  assert.equal(kept.recovered, false);
+  assert.equal(kept.owner.id, prodMod.id);
+  assert.equal(kept.notice, null);
+
+  // 3. Unrelated errors or disabled recovery propagate instead of silently falling back.
+  await assert.rejects(
+    loadMapWithAncestorRecovery(testMod, [system, testMod], true, async () => {
+      throw new Error("HTTP 500 Internal Server Error");
+    }),
+    /HTTP 500/,
+  );
+  await assert.rejects(
+    loadMapWithAncestorRecovery(testMod, [system, testMod], false, async () => {
+      throw new Error("Explorer map: unknown map parent.");
+    }),
+    /unknown map parent/,
+  );
 });

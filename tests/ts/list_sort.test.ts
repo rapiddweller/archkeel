@@ -946,3 +946,78 @@ test("drawableEndpointIds matches MapDiagram owner-inclusive rule for declared r
   const importSel = selectRelations([importFromOwner], "imports", importIds);
   assert.equal(importSel.notDrawn.missingEndpoint, 1);
 });
+
+test("diagnoseEmptyState preserves within-card calls before declaring zero observed and agrees with emptyFacetInfo", () => {
+  const completeCalls = { complete: true, truncated: false, observed_only: false, call_coverage_partial: false } as const;
+  const withinCardCall = makeEdge("call-within", {
+    source: "component:a",
+    target: "component:a",
+    kind: "call",
+    resolution: "resolved",
+    scope_class: "internal",
+    drawn: false,
+    count: 6,
+  });
+
+  // 1. Complete, tests-included response with 6 resolved within-card calls must NOT claim zero_observed.
+  const withCallsPage = makePage({
+    edges: [withinCardCall],
+    scope_complete: true,
+    coverage: completeCalls,
+  });
+  const withCallsDiag = diagnoseEmptyState({
+    facet: "calls",
+    response: withCallsPage,
+    hasScan: true,
+    hideTests: false,
+  });
+  const withCallsInfo = emptyFacetInfo("calls", withCallsPage, true, 0, 1);
+  assert.equal(withCallsDiag.reason, "within_card_only");
+  assert.notEqual(withCallsDiag.title, "Zero observed relationships");
+  assert.match(withCallsDiag.detail, /6 sites within one card/);
+  assert.match(withCallsInfo?.detail ?? "", /6 sites within one card/);
+  const inspect = withCallsDiag.actions.find(action => action.kind === "inspect_evidence");
+  assert.equal(inspect?.edge?.id, "call-within");
+
+  // 2. Zero-calls control (same complete, tests-included response with 0 calls) reports Zero observed relationships.
+  const zeroCallsPage = makePage({
+    edges: [],
+    scope_complete: true,
+    coverage: completeCalls,
+  });
+  const zeroCallsDiag = diagnoseEmptyState({
+    facet: "calls",
+    response: zeroCallsPage,
+    hasScan: true,
+    hideTests: false,
+  });
+  assert.equal(zeroCallsDiag.reason, "zero_observed");
+  assert.equal(zeroCallsDiag.title, "Zero observed relationships");
+
+  // 3. Production-only (hideTests: true) still surfaces observed within-card calls and offers both actions.
+  const prodWithinDiag = diagnoseEmptyState({
+    facet: "calls",
+    response: withCallsPage,
+    hasScan: true,
+    hideTests: true,
+  });
+  assert.equal(prodWithinDiag.reason, "within_card_only");
+  assert.ok(prodWithinDiag.actions.some(action => action.kind === "inspect_evidence"));
+  assert.ok(prodWithinDiag.actions.some(action => action.kind === "include_tests"));
+
+  // 4. Incomplete coverage keeps reason unloaded_results while still preserving the 6 within-card sites.
+  const incompletePage = makePage({
+    edges: [withinCardCall],
+    scope_complete: false,
+    coverage: completeCalls,
+  });
+  const incompleteDiag = diagnoseEmptyState({
+    facet: "calls",
+    response: incompletePage,
+    hasScan: true,
+    hideTests: false,
+  });
+  assert.equal(incompleteDiag.reason, "unloaded_results");
+  assert.match(incompleteDiag.detail, /6 sites recorded within one card/);
+  assert.equal(incompleteDiag.actions.find(action => action.kind === "inspect_evidence")?.edge?.id, "call-within");
+});

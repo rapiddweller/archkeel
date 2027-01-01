@@ -35,6 +35,7 @@ const REASON_TAGS: Readonly<Record<EmptyStateDiagnosis["reason"], string>> = {
   external_only: "External / boundary",
   unloaded_results: "Incomplete / unloaded",
   missing_endpoint: "Missing endpoint",
+  within_card_only: "Within one card",
 };
 
 export interface FilterControlsProps {

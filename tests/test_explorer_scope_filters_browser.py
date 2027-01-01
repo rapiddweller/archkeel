@@ -1247,3 +1247,266 @@ def test_parent_group_direction_filter_retains_descendant_edges(
         page.wait("!document.querySelector('.ak-empty-notice')")
         out_badges = _open_list_and_sort(page, "outgoing")
         assert "1 out" in out_badges["component:app-1"]["text"]
+
+
+def _within_card_calls_snapshot(
+    tmp_path: Path, native_schema: str, *, name: str, within_calls: int
+) -> Path:
+    """Seed a complete Discovery snapshot with 0 or N resolved calls aggregated within one card."""
+    path = tmp_path / f"{name}.sqlite"
+    part = "app"
+    a_id = record_key("module", "app.a", part)
+    b_id = record_key("module", "app.b", part)
+    fn_a1 = record_key("definition", "fn-a1", part)
+    fn_a2 = record_key("definition", "fn-a2", part)
+    with sqlite3.connect(path) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=False)
+        db.execute("UPDATE verification_summary SET complete=1,truncated=0")
+        db.execute(
+            "INSERT INTO coverage_part(part,language,state_source_calls,files_indexed,"
+            "files_with_symbols,files_with_calls,symbols_count,calls_count,imports_count) "
+            "VALUES ('app','python','complete',2,?,?,?,?,1)",
+            (
+                1 if within_calls else 0,
+                1 if within_calls else 0,
+                2 if within_calls else 0,
+                within_calls,
+            ),
+        )
+        for loc_id, file_path in ((1, "app/a.py"), (2, "app/b.py")):
+            db.execute("INSERT INTO source_file(file_id,path) VALUES (?,?)", (loc_id, file_path))
+            db.execute(
+                "INSERT INTO location(loc_id,ref_id,file_id,line) VALUES (?,?,?,1)",
+                (loc_id, location_reference(file_path, 1), loc_id),
+            )
+        db.executemany(
+            "INSERT INTO element"
+            "(id,name,kind,parent,part,language,path,source_loc_id,ownership,is_test,body) "
+            "VALUES (?,?,'module','system','app','python',?,?,'unknown',0,'{}')",
+            [(a_id, "app.a", "app/a.py", 1), (b_id, "app.b", "app/b.py", 2)],
+        )
+        imp_id = 'relation:import_site:["app","imp-ab"]'
+        db.execute(
+            "INSERT INTO relation"
+            "(id,source,target,kind,part,resolution,fact_id,source_name,target_name,body) "
+            "VALUES (?,?,?,'import_site','app','local','imp-ab','app.a','app.b',?)",
+            (
+                imp_id,
+                a_id,
+                b_id,
+                json.dumps(
+                    {"source_module": "app.a", "target_module": "app.b", "evidence_class": "FACT"}
+                ),
+            ),
+        )
+        db.execute(
+            "INSERT INTO system_map_edge"
+            "(seq,source,target,kind,resolution,count,aggregate,"
+            "relation_id,aggregate_id,origin,target_name) "
+            "VALUES (0,?,?,'import_site','local',1,1,?,?,'observed_static','app.b')",
+            (
+                a_id,
+                b_id,
+                imp_id,
+                json.dumps(
+                    ["system", "components", "", a_id, b_id, "import_site", "local", False],
+                    separators=(",", ":"),
+                ),
+            ),
+        )
+        if within_calls > 0:
+            db.executemany(
+                "INSERT INTO element(id,name,kind,parent,part,language,fact_id,body) "
+                "VALUES (?,?,'function',?,'app','python',?,?)",
+                [
+                    (fn_a1, "app.a.entry", a_id, "fn-a1", json.dumps({"module": "app.a"})),
+                    (fn_a2, "app.a.helper", a_id, "fn-a2", json.dumps({"module": "app.a"})),
+                ],
+            )
+            for idx in range(1, within_calls + 1):
+                call_id = f'relation:call:["app","call-within-{idx}"]'
+                db.execute(
+                    "INSERT INTO relation"
+                    "(id,source,target,kind,part,resolution,fact_id,source_name,target_name,body) "
+                    "VALUES (?,?,?,'call','app','resolved',?,'app.a.entry','app.a.helper',?)",
+                    (
+                        call_id,
+                        fn_a1,
+                        fn_a2,
+                        f"call-within-{idx}",
+                        json.dumps(
+                            {
+                                "source_module": "app.a",
+                                "target_definition_id": "fn-a2",
+                                "expression": "helper()",
+                                "targets": ["app.a.helper"],
+                                "status": "resolved",
+                                "candidates_truncated": False,
+                                "candidates": ["app.a.helper"],
+                            }
+                        ),
+                    ),
+                )
+            db.execute(
+                "INSERT INTO system_map_edge"
+                "(seq,source,target,kind,resolution,count,aggregate,"
+                "relation_id,aggregate_id,origin,target_name) "
+                "VALUES (1,?,?,'call','resolved',?,1,?,?,'observed_static','app.a.helper')",
+                (
+                    a_id,
+                    a_id,
+                    within_calls,
+                    'relation:call:["app","call-within-1"]',
+                    json.dumps(
+                        ["system", "components", "", a_id, a_id, "call", "resolved", False],
+                        separators=(",", ":"),
+                    ),
+                ),
+            )
+    return path
+
+
+def test_within_card_calls_preserved_vs_zero_calls_control(
+    tmp_path: Path, native_schema: str
+) -> None:
+    test_box = 'label.studio-control[data-code-scope] input[type="checkbox"]'
+
+    # 1. Complete, tests-included snapshot with 6 resolved calls aggregated within app.a:
+    #    must report within_card_only (never zero_observed), agree with emptyFacetInfo,
+    #    and provide a working inspect_evidence action.
+    with_calls = _within_card_calls_snapshot(
+        tmp_path, native_schema, name="within_card_6_calls", within_calls=6
+    )
+    with studio(tmp_path, with_calls, width=1280, height=760) as (page, url):
+        open_studio(page, url)
+        _pointer_click(page, test_box)
+        page.wait(f"document.querySelector({json.dumps(test_box)}).checked")
+        page.wait("!!document.querySelector('#map-facets select option[value=\"calls\"]')")
+        page.evaluate("""(() => {
+            const select = document.querySelector('#map-facets select');
+            select.value = 'calls';
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+        })()""")
+        page.wait(
+            "document.querySelector('.ak-empty-notice')?.dataset.emptyReason === 'within_card_only'"
+        )
+        notice_text = page.evaluate("document.querySelector('.ak-empty-notice').innerText")
+        assert "6 sites within one card" in notice_text
+        assert "zero observed relationships" not in notice_text.lower()
+        # Agreement with emptyFacetInfo rendered in UndrawnEvidence.
+        assert "6 sites within one card" in page.evaluate("document.body.innerText")
+        _pointer_click(page, '.ak-empty-notice [data-empty-action="inspect_evidence"]')
+        page.wait("document.querySelector('#selection-details')?.innerText.includes('app.a')")
+
+    # 2. Zero-calls control (same complete, tests-included setup with 0 calls):
+    #    no Calls facet or within_card_only notice; empty scope reports zero_observed.
+    zero_calls = _within_card_calls_snapshot(
+        tmp_path, native_schema, name="within_card_0_calls", within_calls=0
+    )
+    with studio(tmp_path, zero_calls, width=1280, height=760) as (page, url):
+        open_studio(page, url)
+        _pointer_click(page, test_box)
+        page.wait(f"document.querySelector({json.dumps(test_box)}).checked")
+        assert (
+            page.evaluate("!!document.querySelector('#map-facets select option[value=\"calls\"]')")
+            is False
+        )
+        assert page.evaluate("document.querySelector('.ak-empty-notice')") is None
+
+
+def test_disabling_show_tests_from_test_module_recovers_to_included_ancestor(
+    tmp_path: Path, native_schema: str
+) -> None:
+    snapshot = _discovery_filter_snapshot(tmp_path, native_schema)
+    part = "app"
+    test_mod_id = record_key("module", "tests.test_big", part)
+    test_cls_id = record_key("definition", "cls-test-big", part)
+    test_fn_id = record_key("definition", "fn-test-big", part)
+    with sqlite3.connect(snapshot) as db:
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,part,language,fact_id,body) "
+            "VALUES (?,?,?,?,'app','python',?,?)",
+            [
+                (
+                    test_cls_id,
+                    "tests.test_big.TestBig",
+                    "class",
+                    test_mod_id,
+                    "cls-test-big",
+                    json.dumps({"module": "tests.test_big"}),
+                ),
+                (
+                    test_fn_id,
+                    "tests.test_big.TestBig.test_run",
+                    "function",
+                    test_cls_id,
+                    "fn-test-big",
+                    json.dumps({"module": "tests.test_big"}),
+                ),
+            ],
+        )
+
+    test_box = 'label.studio-control[data-code-scope] input[type="checkbox"]'
+    with studio(tmp_path, snapshot, width=1280, height=760) as (page, url):
+        open_studio(page, url)
+
+        # 1. Enable Show tests, open test module tests.test_big, then open TestBig inside it.
+        _pointer_click(page, test_box)
+        page.wait(f"document.querySelector({json.dumps(test_box)}).checked")
+        page.evaluate("""(() => {
+            const btn = [...document.querySelectorAll('.ak-scope-views button')]
+              .find(b => b.innerText === 'Cards' || b.innerText.startsWith('List'));
+            if (btn && btn.getAttribute('aria-pressed') !== 'true') btn.click();
+        })()""")
+        crumb_js = "document.querySelector('#scope-breadcrumbs [aria-current]')?.textContent || ''"
+        test_row_sel = f".ak-inventory-section li[data-id={json.dumps(test_mod_id)}]"
+        page.wait(f"!!document.querySelector({json.dumps(test_row_sel)})")
+        test_card = f"{test_row_sel} .ak-wb-card-button"
+        page.evaluate(f"document.querySelector({json.dumps(test_card)}).click()")
+        page.wait(f"({crumb_js}) !== 'System' && ({crumb_js}).toLowerCase().includes('test')")
+        mod_crumb = page.evaluate(crumb_js)
+        # Open the class definition inside the test module.
+        page.wait("!!document.querySelector('.ak-member-source')")
+        _pointer_click(page, ".ak-member-source")
+        page.wait(f"({crumb_js}) !== {json.dumps(mod_crumb)}")
+        cls_crumb = page.evaluate(crumb_js)
+        assert cls_crumb != "System"
+        assert "test" in cls_crumb.lower()
+
+        # 2. Disable Show tests while inside TestBig: must recover cleanly to System with NO error.
+        _pointer_click(page, test_box)
+        page.wait(f"!document.querySelector({json.dumps(test_box)}).checked")
+        page.wait(
+            "document.querySelector('#architecture-notice')?.dataset.scopeState === 'complete'"
+        )
+        notice_js = "document.querySelector('#architecture-notice')?.innerText || ''"
+        notice_text = page.evaluate(notice_js)
+        assert "unknown map parent" not in notice_text.lower()
+        assert page.evaluate(crumb_js) == "System"
+        reconcile_text = page.evaluate(
+            "document.querySelector('#studio-reconcile-notice')?.innerText || ''"
+        )
+        assert "excluded when tests are hidden" in reconcile_text.lower()
+
+        # 3. Control: enable Show tests, open production module app.big, disable Show tests ->
+        #    production scope MUST remain intact without bouncing to System.
+        _pointer_click(page, test_box)
+        page.wait(f"document.querySelector({json.dumps(test_box)}).checked")
+        big_id = record_key("module", "app.big", part)
+        page.evaluate("""(() => {
+            const btn = [...document.querySelectorAll('.ak-scope-views button')]
+              .find(b => b.innerText === 'Cards' || b.innerText.startsWith('List'));
+            if (btn && btn.getAttribute('aria-pressed') !== 'true') btn.click();
+        })()""")
+        big_row_sel = f".ak-inventory-section li[data-id={json.dumps(big_id)}]"
+        page.wait(f"!!document.querySelector({json.dumps(big_row_sel)})")
+        big_card = f"{big_row_sel} .ak-wb-card-button"
+        page.evaluate(f"document.querySelector({json.dumps(big_card)}).click()")
+        page.wait(f"({crumb_js}).toLowerCase().includes('big')")
+        _pointer_click(page, test_box)
+        page.wait(f"!document.querySelector({json.dumps(test_box)}).checked")
+        page.wait(
+            "document.querySelector('#architecture-notice')?.dataset.scopeState === 'complete'"
+        )
+        assert "big" in page.evaluate(crumb_js)
+        assert "unknown map parent" not in page.evaluate(notice_js).lower()
