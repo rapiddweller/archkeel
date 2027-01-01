@@ -269,3 +269,79 @@ def test_a_caller_from_another_component_reads_its_own_owner(
         assert "Owner component: alpha" in _text(_column("A"), page)
 
     _compare(tmp_path, release_core, monkeypatch, (STRICT, INCLUSIVE), check)
+
+
+def test_call_map_keeps_the_selected_definition_and_its_sites(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Real pointer clicks, zoom, and layered Escape work at 1024x680 and 1280x760."""
+
+    def click_real(page: Browser, selector: str) -> None:
+        # Wait for layout to settle so zoom changes cannot shift the target mid-click.
+        point = page.wait(
+            f"""(() => {{
+            const el = document.querySelector({selector!r});
+            if (!el) return false;
+            el.scrollIntoView({{ block: 'center', inline: 'center' }});
+            const r = el.getBoundingClientRect();
+            const x = r.x + r.width / 2, y = r.y + r.height / 2;
+            const key = `${{Math.round(x)}},${{Math.round(y)}}`;
+            const stable = window.__akLastPt?.[0] === {selector!r}
+                && window.__akLastPt?.[1] === key;
+            window.__akLastPt = [{selector!r}, key];
+            const top = document.elementFromPoint(x, y);
+            return stable && (el === top || el.contains(top)) && {{ x, y }};
+        }})()""",
+            15,
+        )
+        for kind in ("mousePressed", "mouseReleased"):
+            page.send("Input.dispatchMouseEvent", type=kind, button="left", clickCount=1, **point)
+
+    def press_escape(page: Browser) -> None:
+        for kind in ("keyDown", "keyUp"):
+            page.send(
+                "Input.dispatchKeyEvent",
+                type=kind,
+                key="Escape",
+                code="Escape",
+                windowsVirtualKeyCode=27,
+            )
+
+    def check(page: Browser) -> None:
+        panel = "document.querySelector('dialog.call-map[open]')"
+        for width, height in ((1280, 760), (1024, 680)):
+            page.send(
+                "Emulation.setDeviceMetricsOverride",
+                width=width,
+                height=height,
+                deviceScaleFactor=1,
+                mobile=False,
+            )
+            click_real(page, "#selection-details .open-call-map")
+            page.wait(f"{panel}?.innerText.includes('check_import')", 20)
+            assert "check_order" not in _text(panel, page)
+            click_real(page, "dialog.call-map .call-in button")
+            page.wait(f"{panel}?.innerText.includes('return second(value)')", 10)
+            page.wait(
+                "document.querySelector('dialog.call-map .call-in button[aria-pressed=true]')"
+                "?.innerText.includes('Selected')",
+                10,
+            )
+            click_real(page, "dialog.call-map button[aria-label='Zoom in call map']")
+            expected_zoom = "115%" if width == 1280 else "130%"
+            page.wait(
+                "document.querySelector('dialog.call-map .call-zoom')"
+                f"?.innerText.includes({expected_zoom!r})",
+                10,
+            )
+            # First Escape closes the View source sub-view only, keeping CallMap open.
+            click_real(page, "dialog.call-map .call-focus-top button")
+            page.wait(f"{panel}?.innerText.includes('Hide source')", 10)
+            press_escape(page)
+            page.wait(f"!!{panel} && {panel}.innerText.includes('View source')", 10)
+            # Second Escape closes CallMap only, never the surrounding workspace/inspector.
+            press_escape(page)
+            page.wait(f"!{panel}", 10)
+            _assert_context(page)
+
+    _compare(tmp_path, release_core, monkeypatch, (STRICT, INCLUSIVE), check)

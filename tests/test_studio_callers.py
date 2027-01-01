@@ -272,7 +272,18 @@ def test_pages_belong_to_one_index_and_two_tabs_do_not_mix(tmp_path: Path) -> No
 def test_the_route_takes_an_id_only_and_keeps_the_host_check(tmp_path: Path) -> None:
     root = _project(tmp_path / "shop", PROJECTS["python"])
     with _studio(root, tmp_path / "cache") as port:
-        for query in ("", "element=", "element=x&path=shop/price.py", "element=x&text=total"):
+        for query in (
+            "",
+            "element=",
+            "element=x&path=shop/price.py",
+            "element=x&text=total",
+            "element=x&limit=0",
+            "element=x&limit=251",
+            "element=x&limit=2.5",
+            "element=x&limit=-1",
+            "element=x&limit=0001",
+            "element=x&limit=abc",
+        ):
             api = HTTPConnection("127.0.0.1", port, timeout=30)
             api.request("GET", f"/api/v1/callers?{query}")
             assert api.getresponse().status == 400, query
@@ -355,7 +366,14 @@ def test_a_finished_build_is_not_started_again(
 def test_only_retry_1_is_a_retry(tmp_path: Path, arguments: dict[str, object], retry: bool) -> None:
     asked = []
 
-    def read(_element: str, _page: Path, _cursor: str, again: bool) -> dict[str, object]:
+    def read(
+        _element: str,
+        _page: Path,
+        _cursor: str,
+        again: bool,
+        _direction: str = "in",
+        _limit: int | None = None,
+    ) -> dict[str, object]:
         asked.append(again)
         return {}
 
@@ -479,6 +497,15 @@ def test_show_more_keeps_the_focus_and_a_stopped_search_says_so(tmp_path: Path) 
         )
         page.wait(f"{sites}.length === 50", 20)
         page.wait(f"{sites}.indexOf(document.activeElement) === 25", 5)
+        page.evaluate("document.querySelector('.open-call-map').click()")
+        panel = "document.querySelector('dialog.call-map[open]')"
+        page.wait(f"{panel}?.innerText.includes('60 of 60 indexed')", 20)
+        assert "unlinked search incomplete" in page.evaluate(f"{panel}.innerText")
+        assert "The search stopped at its limit" in page.evaluate(f"{panel}.textContent")
+        page.press("Escape")
+        page.wait(f"!{panel}", 5)
+        assert page.evaluate(f"{callers}.offsetWidth > 0")
+        assert page.evaluate(f"{sites}.length") == 60
 
 
 def _memory_evidence_db():

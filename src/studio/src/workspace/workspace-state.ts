@@ -77,8 +77,8 @@ interface ScopeState {
   lookup: number;
   /** A request to select an item that the page does not hold. A new command cancels it. */
   reveal: Reveal | null;
-  /** The item to return to after `reveal` opened a type definition. */
-  back: { from: StudioItem; to: string } | null;
+  /** The item to return to after `reveal` opened a definition or related item. */
+  back: BackEntry | null;
   /** The Design interface view left when opening another component's diagram. */
   interfaceOrigin: { owner: StudioItem; interfaceId: string | null } | null;
   revealError: { item: string; text: string } | null;
@@ -86,6 +86,12 @@ interface ScopeState {
   preserveSelection?: boolean;
   /** When true, readyScopeState preserves interfaceId across a return-to-interface load without rescan semantics. */
   restoreInterfaceId?: boolean;
+}
+
+interface BackEntry {
+  from: StudioItem;
+  to: string;
+  previous?: BackEntry | null;
 }
 
 interface Reveal {
@@ -197,7 +203,17 @@ export function finishLookup(
 export function applyReveal(
   state: ScopeState, reveal: Reveal, found: StudioItem, back: ScopeState["back"],
 ): ScopeState {
-  return state.reveal === reveal ? choose(state, found, { back }) : state;
+  if (state.reveal !== reveal) return state;
+  // Preserve existing back history on self-loop reveals without introducing a cycle.
+  if (reveal.from.id === found.id) {
+    const kept = state.back && state.back.to === found.id
+      ? { ...state.back, previous: state.back.previous ?? null }
+      : null;
+    return choose(state, found, { back: kept });
+  }
+  const previous = state.back && state.back.to === reveal.from.id ? state.back : null;
+  const nextBack = back ? { ...back, previous: back.previous === undefined ? previous : back.previous } : null;
+  return choose(state, found, { back: nextBack });
 }
 
 export function failReveal(state: ScopeState, reveal: Reveal, text: string): ScopeState {

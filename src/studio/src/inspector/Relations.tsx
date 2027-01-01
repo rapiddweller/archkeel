@@ -6,11 +6,13 @@ import { Relation } from "./Edge.js";
 import { groupConnections, PAGE_SIZE, sectionState } from "./view-model.js";
 
 type Kind = "requires" | "import" | "call" | "interface";
-export function Relations({ item, kind, direction, title, onOpenRelated, parts, complete, artifact, projected, snapshot }: {
-  item: StudioItem; kind: Kind; direction: "in" | "out"; title: string;
-  onOpenRelated(id: string): void; parts: StudioCoverage["parts"]; complete: boolean; artifact: ArtifactKind;
-  projected?: StudioEdge[]; snapshot: string;
-}) {
+function matchesKind(edge: StudioEdge, kind: Kind) {
+  const declared = kind === "requires" || kind === "interface";
+  return (edge.kind === kind || (kind === "import" && edge.kind === "import_site")) &&
+    (declared ? edge.resolution === "declared" : edge.resolution !== "declared");
+}
+
+export function useRelationPage(item: StudioItem, kind: Kind, direction: "in" | "out", snapshot: string) {
   const [edges, setEdges] = useState<StudioEdge[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -20,14 +22,6 @@ export function Relations({ item, kind, direction, title, onOpenRelated, parts, 
   const [request, setRequest] = useState<{ cursor?: string } | null>(null);
   const edgesRef = useRef<StudioEdge[]>([]);
   edgesRef.current = edges;
-  const declared = kind === "requires" || kind === "interface";
-  const matches = (edge: StudioEdge) => (edge.kind === kind || (kind === "import" && edge.kind === "import_site")) &&
-    (declared ? edge.resolution === "declared" : edge.resolution !== "declared");
-  const mapEdges = projected?.filter(matches);
-  const onMap = Boolean(mapEdges?.length);
-  const observed = artifact !== "target" && !declared;
-  const initiallyOpen = item.kind !== "component" && item.kind !== "part" &&
-    (onMap || (item.kind === "module" && observed && kind === "import" && direction === "out"));
   const load = (next?: string) => {
     if (!next) { setEdges([]); setCursor(null); setLoaded(false); }
     setLoading(true); setError(null);
@@ -41,7 +35,7 @@ export function Relations({ item, kind, direction, title, onOpenRelated, parts, 
       if (request.cursor !== undefined && page.next_cursor === request.cursor) {
         throw new Error("Incomplete relation page.");
       }
-      const selected = page.items.filter(matches);
+      const selected = page.items.filter(edge => matchesKind(edge, kind));
       const merged = request.cursor ? [...edgesRef.current, ...selected] : selected;
       if (new Set(merged.map(edge => edge.id)).size !== merged.length) {
         throw new Error("Duplicate relation identity.");
@@ -56,9 +50,32 @@ export function Relations({ item, kind, direction, title, onOpenRelated, parts, 
     });
     return () => { active = false; };
   }, [request, item.id, kind, direction, snapshot]);
+  return { edges, cursor, loaded, loading, error, load };
+}
+
+export function Relations({ item, kind, direction, title, onOpenRelated, parts, complete, artifact, projected, snapshot, initiallyOpened = false }: {
+  item: StudioItem; kind: Kind; direction: "in" | "out"; title: string;
+  onOpenRelated(id: string): void; parts: StudioCoverage["parts"]; complete: boolean; artifact: ArtifactKind;
+  projected?: StudioEdge[]; snapshot: string; initiallyOpened?: boolean;
+}) {
+  const { edges, cursor, loaded, loading, error, load } = useRelationPage(item, kind, direction, snapshot);
+  const declared = kind === "requires" || kind === "interface";
+  const mapEdges = projected?.filter(edge => matchesKind(edge, kind));
+  const onMap = Boolean(mapEdges?.length);
+  const observed = artifact !== "target" && !declared;
+  const initiallyOpen = initiallyOpened || (item.kind !== "component" && item.kind !== "part" &&
+    (onMap || (item.kind === "module" && observed && kind === "import" && direction === "out")));
+  useEffect(() => {
+    if (initiallyOpened && !onMap && (declared || observed) && !loaded && !loading && !error) load();
+  }, [initiallyOpened, onMap, declared, observed, loaded, loading, error, load]);
   const listed = mapEdges?.length ? mapEdges : edges;
   const knownCallTargets = kind === "call" ? listed.filter(e => outgoingEvidence(e) === "direct") : [];
-  const unresolved = kind === "call" ? listed.filter(e => outgoingEvidence(e) !== "direct") : [];
+  const candidateCalls = kind === "call" ? listed.filter(e => outgoingEvidence(e) === "candidate") : [];
+  const unresolved = kind === "call" ? listed.filter(e => {
+    const proof = outgoingEvidence(e);
+    return proof !== "direct" && proof !== "candidate";
+  }) : [];
+  const nonDirectCount = candidateCalls.length + unresolved.length;
   const state = sectionState({ loaded: onMap || loaded, loading, failed: error !== null, count: listed.length,
     hasMore: cursor !== null, complete,
     reason: artifact === "target" && kind !== "requires" && kind !== "interface" ? "Target has no source verification." :
@@ -96,7 +113,7 @@ export function Relations({ item, kind, direction, title, onOpenRelated, parts, 
   }}>
     <summary>{title}{listed.length > 0 && ` (${listed.length.toLocaleString()} ${onMap ? "drawn on map" : "loaded"})`}</summary>
     <p className="inspector-muted">{state.label}{state.reason && `: ${state.reason}`}</p>
-    {unresolved.length > 0 && (
+    {nonDirectCount > 0 && (
       <div className="inspector-call-split" role="region" aria-label="Known targets vs unresolved call sites">
         <p className="inspector-muted">
           Known resolved targets ({knownCallTargets.length.toLocaleString()}):{" "}
@@ -104,6 +121,11 @@ export function Relations({ item, kind, direction, title, onOpenRelated, parts, 
             ? knownCallTargets.map(e => e.target_display_name ?? e.target_name ?? e.target).filter(Boolean).slice(0, 6).join(", ")
             : "none"}
         </p>
+        {candidateCalls.length > 0 && (
+          <p className="inspector-muted">
+            Candidate (possible targets): {candidateCalls.reduce((sum, e) => sum + (e.count ?? 1), 0).toLocaleString()}
+          </p>
+        )}
         <p className="inspector-muted">Unresolved sites: {unresolved.reduce((sum, e) => sum + (e.count ?? 1), 0).toLocaleString()} (includes partial results)</p>
       </div>
     )}

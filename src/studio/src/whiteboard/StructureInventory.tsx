@@ -9,7 +9,7 @@ import { LanguageMarks, publishedLanguages } from "./LanguageMarks.js";
 
 type Props = Pick<WhiteboardProps, "response" | "selectedId" | "onOpen" | "onSelect" | "onSelectBundle">;
 
-function matchesItem(item: StudioItem, filter: string) {
+export function matchesItem(item: StudioItem, filter: string) {
   return !filter || [item.name, item.display_name, item.path].some(value => value?.toLowerCase().includes(filter)) ||
     publishedLanguages(item).some(value => value.toLowerCase() === filter);
 }
@@ -195,6 +195,12 @@ export function UndrawnEvidence({ empty, label, records, entries, onSelectEdge, 
   </details>;
 }
 
+export function incompleteInventory(response: Props["response"]) {
+  const coverage = response.coverage;
+  return !response.scope_complete || response.scope_truncated || coverage?.truncated || !!coverage?.gaps?.length ||
+    coverage?.complete === false || (response.total != null && response.items.length < response.total);
+}
+
 export function DiscoveryOverview({ response, onFocus, children, levels }: Pick<Props, "response"> & {
   onFocus(id: string): void; children: ReactNode; levels: Extract<WhiteboardProps["levels"], { kind: "discovery" }>;
 }) {
@@ -202,8 +208,7 @@ export function DiscoveryOverview({ response, onFocus, children, levels }: Pick<
   const filter = query.trim().toLowerCase();
   const matches = filter ? levels.inventory?.items.filter(item => matchesItem(item, filter)) : [];
   const coverage = response.coverage;
-  const incomplete = !response.scope_complete || response.scope_truncated || coverage?.truncated || !!coverage?.gaps?.length ||
-    coverage?.complete === false || (response.total != null && response.items.length < response.total);
+  const incomplete = incompleteInventory(response);
   return <section className="ak-discovery" aria-label="System overview">
     <header>
       <b>{response.module_total == null ? "Module count unknown" : `${response.module_total.toLocaleString()} indexed modules`}</b>
