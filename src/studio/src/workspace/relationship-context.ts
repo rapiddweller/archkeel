@@ -203,6 +203,13 @@ export function findMatchingMapEdge(
   );
 }
 
+function hasComponentChildren(tree: ArchitectureTree | null, item: StudioItem): boolean {
+  if (!tree) return false;
+  if ((tree.children.get(item.id)?.length ?? 0) > 0) return true;
+  // On a lazy tree (Explore -> Design with contractFailed), do not classify an unloaded parent as a leaf.
+  return tree.loadedParents !== undefined && !tree.loadedParents.has(item.id) && item.has_children !== false;
+}
+
 export function designTargetForMode(
   currentTarget: StudioItem,
   designTree: ArchitectureTree | null,
@@ -215,11 +222,11 @@ export function designTargetForMode(
     if (candidate.id === "system" || candidate.id === fallbackRoot.id) continue;
     const found = designTree?.items.get(candidate.id);
     if (!found) continue;
-    if ((designTree?.children.get(found.id)?.length ?? 0) > 0) {
+    if (hasComponentChildren(designTree, found)) {
       return { target: found, view: "components", select: selected && selected.id !== found.id ? selected : null };
     }
     const parent = found.parent ? designTree?.items.get(found.parent) : undefined;
-    if (parent && parent.id !== fallbackRoot.id && (designTree?.children.get(parent.id)?.length ?? 0) > 0) {
+    if (parent && parent.id !== fallbackRoot.id && hasComponentChildren(designTree, parent)) {
       return { target: parent, view: "components", select: found };
     }
     return { target: fallbackRoot, view: "system", select: found };

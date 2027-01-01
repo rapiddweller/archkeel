@@ -394,6 +394,21 @@ export interface ReconciledExplore {
   readonly notice: string | null;
 }
 
+export type RescanSelectionLookup = { readonly status: "found"; readonly item: StudioItem } | { readonly status: "missing" | "unknown" };
+
+/** Look up a deep Explore selection missing from a lazy tree before reporting it removed on rescan. */
+export async function resolveRescanSelection(
+  selection: StudioItem | null, response: MapResponse, tree: ArchitectureTree | null,
+  snapshot: string, lookup: (id: string, snapshot?: string | null) => Promise<StudioItem | undefined>,
+): Promise<RescanSelectionLookup | null> {
+  if (!selection || !tree || tree.loadedParents === undefined || tree.items.has(selection.id)) return null;
+  if ([...response.items, ...response.groups, ...response.stubs, ...response.scope_chain].some(item => item.id === selection.id)) return null;
+  try {
+    const found = await lookup(selection.id, snapshot);
+    return found ? { status: "found", item: found } : { status: "missing" };
+  } catch { return { status: "unknown" }; }
+}
+
 // Reconcile Explore mode selection after a source rescan without losing valid context (UX-01).
 export function reconcileExploreState(input: {
   response: MapResponse;
@@ -403,8 +418,9 @@ export function reconcileExploreState(input: {
   edge: MapEdge | null;
   bundle: EdgeBundle | null;
   entity: DeclaredEntity | null;
+  resolvedSelection?: RescanSelectionLookup | null;
 }): ReconciledExplore {
-  const { response, tree, scope, selection, edge, bundle, entity } = input;
+  const { response, tree, scope, selection, edge, bundle, entity, resolvedSelection } = input;
   const known = [...response.items, ...response.groups, ...response.stubs, ...response.scope_chain];
   const byId = new Map(known.map(item => [item.id, item]));
   const owner = response.scope_chain.at(-1) ?? scope.at(-1) ?? system;
@@ -412,9 +428,13 @@ export function reconcileExploreState(input: {
 
   let nextSelection = selection;
   if (selection) {
-    const refreshed = byId.get(selection.id) ?? tree?.items.get(selection.id);
+    const refreshed = byId.get(selection.id) ?? tree?.items.get(selection.id) ??
+      (resolvedSelection?.status === "found" && resolvedSelection.item.id === selection.id
+        ? resolvedSelection.item : undefined);
     if (refreshed) {
       nextSelection = refreshed;
+    } else if (resolvedSelection?.status === "unknown") {
+      notices.push(`Could not verify whether ${itemName(selection)} still exists after rescan.`);
     } else {
       const fallback = nearestValidParent(selection, scope, tree, owner);
       nextSelection = fallback.id === system.id ? null : fallback;

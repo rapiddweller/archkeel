@@ -7,8 +7,8 @@ import { publishedRoot, treeFromContract, treeMatchesSnapshot, useArchitectureTr
 import {
   collectDeclaredLayoutPositions, createPendingGuard, hasSavedContext, layoutStorageKey, loadPersistedContext,
   loadSavedPositions, nearestValidParent, needsExploreRestoreLookup, projectStorageKey, reconcileDesignState,
-  reconcileExploreState, resolveExploreRestore, restoreDesignSnapshot, savePersistedContext, savePositionsStore,
-  type ViewportState,
+  reconcileExploreState, resolveExploreRestore, resolveRescanSelection, restoreDesignSnapshot, savePersistedContext,
+  savePositionsStore, type ViewportState,
 } from "./context-persistence.js";
 export { collectDeclaredLayoutPositions, loadPersistedContext, projectStorageKey, savePersistedContext };
 export { loadTheme, saveTheme } from "./context-persistence.js";
@@ -152,31 +152,23 @@ export function useWorkspace({
           }
           refreshMapOnRescanRef.current = false;
           const completed = page;
+          const pendingSel = state.preserveSelection && state.after === null ? state.selection : null;
+          const resolvedSel = mode === "explore"
+            ? await resolveRescanSelection(pendingSel, completed, activeTree, completed.snapshot, fetchItem)
+            : null;
+          if (!current) return;
           setState(previous => {
             const hadPreserve = previous.preserveSelection === true && previous.after === null;
             const prevSelection = previous.selection;
-            const prevEdge = previous.edge;
-            const prevBundle = previous.bundle;
-            const prevEntity = previous.entity;
             const finished = finishScope(previous, request, completed, owner);
             if (!hadPreserve || finished.status !== "ready" || !finished.response) return finished;
             const reconciled = reconcileExploreState({
-              response: finished.response,
-              tree: activeTree,
-              scope: finished.scope,
-              selection: prevSelection,
-              edge: prevEdge,
-              bundle: prevBundle,
-              entity: prevEntity,
+              response: finished.response, tree: activeTree, scope: finished.scope, selection: prevSelection,
+              edge: previous.edge, bundle: previous.bundle, entity: previous.entity,
+              resolvedSelection: prevSelection?.id === pendingSel?.id ? resolvedSel : null,
             });
             if (reconciled.notice) setReconciliationNotice(reconciled.notice);
-            return {
-              ...finished,
-              selection: reconciled.selection,
-              edge: reconciled.edge,
-              bundle: reconciled.bundle,
-              entity: reconciled.entity,
-            };
+            return { ...finished, selection: reconciled.selection, edge: reconciled.edge, bundle: reconciled.bundle, entity: reconciled.entity };
           });
         }
       } catch (error) {

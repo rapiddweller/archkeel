@@ -4,8 +4,10 @@ import {
   buildTree, createLazyTreeController, isParentLoaded, loadArchitectureTree, mergeTreeChildren,
   type LazyTreeSnapshot,
 } from "../../src/studio/src/workspace/architecture-tree.js";
-import { createPendingGuard, needsExploreRestoreLookup, resolveExploreRestore } from "../../src/studio/src/workspace/context-persistence.js";
-import { resolveExploreModeTarget } from "../../src/studio/src/workspace/relationship-context.js";
+import {
+  createPendingGuard, needsExploreRestoreLookup, reconcileExploreState, resolveExploreRestore, resolveRescanSelection,
+} from "../../src/studio/src/workspace/context-persistence.js";
+import { designTargetForMode, resolveExploreModeTarget } from "../../src/studio/src/workspace/relationship-context.js";
 import type { MapResponse, StudioItem } from "../../src/studio/src/model/studio-model.js";
 import { system } from "../../src/studio/src/workspace/workspace-state.js";
 
@@ -431,6 +433,106 @@ test("pending mode-switch guard cancels async Explore switch when Design is chos
   // User chooses Design (or navigates) before lookup resolves.
   switchGuard.cancel();
   mode = "design";
+  pending.resolve(comp("component:l3", "component:l2"));
+  await task;
+
+  assert.equal(mode, "design");
+  assert.deepEqual(applied, []);
+});
+
+test("rescan preserves surviving edge-free deep selection B and still reports deleted B or lookup failure", async () => {
+  const root = comp("component:root", "system", { path: "" });
+  const a = comp("component:a", root.id);
+  const b = comp("component:b", a.id, { has_children: false });
+  const lazyS2 = {
+    ...buildTree(system, [[root], [a]]),
+    snapshot: "s2",
+    loadedParents: new Set(["system", root.id]),
+  };
+  const systemMapS2: MapResponse = {
+    snapshot: "s2", parent: "system", view: "components",
+    items: [root], groups: [], scope_chain: [system], stubs: [], edges: [],
+    scope_counts: {
+      internal: { drawn: 0, underlying: 0, not_drawn: 0 }, boundary: { drawn: 0, underlying: 0, not_drawn: 0 },
+      external: { drawn: 0, underlying: 0, not_drawn: 0 }, untargeted: { drawn: 0, underlying: 0, not_drawn: 0 },
+    },
+    next_cursor: null, total: 1, module_total: 1, group_total: 0, stub_total: 0, edge_total: 0, scope_complete: true,
+  };
+
+  // Surviving deep selection B is verified via exact lookup and preserved with no removal notice.
+  const surviving = await resolveRescanSelection(b, systemMapS2, lazyS2, "s2", async (id, snap) => {
+    assert.equal(snap, "s2");
+    return id === b.id ? b : undefined;
+  });
+  const kept = reconcileExploreState({
+    response: systemMapS2, tree: lazyS2, scope: [system], selection: b,
+    edge: null, bundle: null, entity: null, resolvedSelection: surviving,
+  });
+  assert.equal(kept.selection?.id, b.id);
+  assert.equal(kept.notice, null);
+
+  // Genuinely deleted B still reports removal.
+  const deleted = await resolveRescanSelection(b, systemMapS2, lazyS2, "s2", async () => undefined);
+  const removed = reconcileExploreState({
+    response: systemMapS2, tree: lazyS2, scope: [system], selection: b,
+    edge: null, bundle: null, entity: null, resolvedSelection: deleted,
+  });
+  assert.equal(removed.selection?.id, a.id);
+  assert.match(removed.notice ?? "", /no longer exists after rescan/);
+
+  // Lookup failure keeps B and reports uncertainty instead of falsely claiming deletion.
+  const unknown = await resolveRescanSelection(b, systemMapS2, lazyS2, "s2", async () => { throw new Error("offline"); });
+  const keptUnknown = reconcileExploreState({
+    response: systemMapS2, tree: lazyS2, scope: [system], selection: b,
+    edge: null, bundle: null, entity: null, resolvedSelection: unknown,
+  });
+  assert.equal(keptUnknown.selection?.id, b.id);
+  assert.match(keptUnknown.notice ?? "", /Could not verify whether/);
+});
+
+test("Explore -> Design with failed contract keeps unloaded parent A as components, not leaf", () => {
+  const root = comp("component:root", "system", { path: "" });
+  const a = comp("component:a", root.id, { has_children: true });
+  const leaf = comp("component:leaf", root.id, { has_children: false });
+  const lazyTree = {
+    ...buildTree(system, [[root], [a, leaf]]),
+    snapshot: "s1",
+    loadedParents: new Set(["system", root.id]),
+  };
+
+  // Unloaded parent A is not misclassified as a leaf.
+  const fromA = designTargetForMode(a, lazyTree, root, [root, a], null);
+  assert.equal(fromA.target.id, a.id);
+  assert.equal(fromA.view, "components");
+
+  // True leaf still falls back to root system view with leaf selected.
+  const fromLeaf = designTargetForMode(leaf, lazyTree, root, [root, leaf], null);
+  assert.equal(fromLeaf.target.id, root.id);
+  assert.equal(fromLeaf.view, "system");
+  assert.equal(fromLeaf.select?.id, leaf.id);
+});
+
+test("clicking current mode Design cancels a pending async Explore switch", async () => {
+  const pending = deferred<StudioItem | undefined>();
+  const guard = createPendingGuard(false);
+  let mode: "design" | "explore" = "design";
+  const applied: string[] = [];
+
+  // Replicate workspace.ts setMode ordering: cancelPending runs before `if (next === mode) return`.
+  function setMode(next: "design" | "explore") {
+    guard.cancel();
+    if (next === mode) return;
+    const token = guard.claim();
+    void pending.promise.then(item => {
+      if (item && guard.settle(token)) { mode = next; applied.push(item.id); }
+    });
+  }
+
+  const exploreToken = guard.claim();
+  const task = pending.promise.then(item => {
+    if (item && guard.settle(exploreToken)) { mode = "explore"; applied.push(item.id); }
+  });
+  setMode("design");
   pending.resolve(comp("component:l3", "component:l2"));
   await task;
 
