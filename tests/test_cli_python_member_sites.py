@@ -426,6 +426,18 @@ def test_a_member_that_no_class_of_the_base_order_has(
             [("app.store.vault:opaque:Box.token", f"{VIEW}:3")],
         ),
         ('class Box(Exception):\n    __slots__ = ("token",)\n', "v.args", "PASS", []),
+        (
+            'class Box(Exception):\n    __slots__ = ("args",)\n',
+            "v.args",
+            "FAIL",
+            [("app.store.vault:opaque:Box.args", f"{VIEW}:3")],
+        ),
+        (
+            "def names(): return ('args',)\nclass Box(Exception):\n    __slots__ = names()\n",
+            "v.args",
+            "UNKNOWN",
+            [],
+        ),
         ("class Box(dict):\n    __slots__ = ()\n", "v.keys()", "PASS", []),
         (
             "def names(): return ('secret',)\nclass Box(dict):\n    __slots__ = names()\n",
@@ -457,6 +469,7 @@ def test_slots_on_a_class_with_a_builtin_base_hold_slot_reads(
     assert (found[0], found[1]) == (expected, denied)
     if expected == "UNKNOWN":
         assert [row.split()[0] for row in found[2]] == [f"{VIEW}:3"]
+        assert all("the scan has no record of the member" in row for row in found[2])
 
 
 @MODES
