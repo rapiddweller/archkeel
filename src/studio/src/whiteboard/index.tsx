@@ -1,12 +1,18 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import "./whiteboard.css";
-import type { WhiteboardProps } from "../workspace/contracts.js";
+import type { FacetId, NeighborFocus, WhiteboardProps } from "../workspace/contracts.js";
 import { classifierLabel, componentCountDetails, itemName, scopeModuleSummary } from "./card-details.js";
 import { MapDiagram } from "./MapDiagram.js";
 import { FolderOverview, type FolderViewState } from "./FolderOverview.js";
+import { EmptyStateNotice, FilterControls } from "./filter-controls.js";
 import { StructureInventory } from "./StructureInventory.js";
 import { RelationLegend } from "./edges.js";
-import { relationSummary } from "./relations.js";
+import { drawableEndpointIds, relationSummary, selectRelations } from "./relations.js";
+import {
+  applyRelationshipFilters, availableEvidenceKinds, diagnoseEmptyState, hasMultiHopEvidence,
+  relationKindsForToggles,
+  type BoundaryFilter, type DistanceFilter, type EmptyStateAction, type EvidenceKindToggle,
+} from "./scope-filters.js";
 import { DeclaredUmlDiagram } from "./DeclaredUml.js";
 import { hasDeclaredCards, type DeclaredView } from "../uml/declared-drawing.js";
 
@@ -18,6 +24,10 @@ const views: { id: View; text: string }[] = [
   { id: "classes", text: "UML classes" },
 ];
 
+function isEvidenceKind(facet: FacetId): facet is EvidenceKindToggle {
+  return facet === "imports" || facet === "calls" || facet === "declared" || facet === "interfaces";
+}
+
 export function Whiteboard(props: WhiteboardProps) {
   const { response, artifact } = props;
   const levels = props.levels?.kind === "component" ? props.levels : null;
@@ -28,13 +38,34 @@ export function Whiteboard(props: WhiteboardProps) {
     item.kind === "module" || item.kind === "directory" || item.kind === "file_group");
   // Module-only scopes omit level tabs (levels === null); keep their inventory visible in descendants depth.
   // Keep relationship facets (declared, imports, calls, interfaces) on the map/evidence stage.
-  const showDescendants = structure && props.depth === "descendants" && !levels?.files && !inventory &&
+  const supportsDepth = !levels?.files && !inventory &&
     (owner?.kind === "system" || owner?.kind === "part" || owner?.kind === "component");
+  const showDescendants = structure && props.depth === "descendants" && supportsDepth;
   const descendants = showDescendants ? props.descendants : undefined;
   const [view, setView] = useState<View>("map");
   const folderStatesRef = useRef(new Map<string, FolderViewState>());
   const folderKey = `${response.snapshot}:${response.parent}`;
   const [choice, setChoice] = useState<{ facet: WhiteboardProps["facet"]; mode: Presentation } | null>(null);
+  const [boundary, setBoundary] = useState<BoundaryFilter>("all");
+  const [kindOverride, setKindOverride] = useState<ReadonlySet<EvidenceKindToggle> | null>(null);
+  const [localDirection, setLocalDirection] = useState<NeighborFocus | null>(null);
+  const [distance, setDistance] = useState<DistanceFilter>("direct");
+
+  useEffect(() => {
+    setBoundary("all");
+    setKindOverride(null);
+    setLocalDirection(null);
+    setDistance("direct");
+  }, [response.snapshot, response.parent]);
+
+  useEffect(() => {
+    setKindOverride(null);
+  }, [props.facet]);
+
+  useEffect(() => {
+    setLocalDirection(null);
+  }, [props.neighborFocus]);
+
   const { scope_counts: counts, declared_uml: uml } = response;
   const { outside, publisherNotDrawn } = relationSummary(counts);
   const available = useMemo(() => uml ? views.filter(({ id }) =>
@@ -54,6 +85,7 @@ export function Whiteboard(props: WhiteboardProps) {
     }
   }
   const listPage = discovery ? discovery.inventory : response;
+  const activePage = contentsList && listPage ? listPage : response;
   const diagram = !contentsList && !symbols;
   const empty = structure && !response.items.length && !response.groups.length;
   const back = response.scope_chain.at(-2);
@@ -64,6 +96,137 @@ export function Whiteboard(props: WhiteboardProps) {
   }
   const truncated = !response.scope_complete || response.scope_truncated === true || response.coverage?.truncated === true;
   const observed = artifact === "discovery" || response.coverage?.observed_only === true;
+  const hasScan = artifact !== "target";
+  const availableKinds = useMemo(
+    () => availableEvidenceKinds(activePage.edges, hasScan, observed),
+    [activePage.edges, hasScan, observed],
+  );
+  const defaultKinds = useMemo<ReadonlySet<EvidenceKindToggle>>(() => {
+    if (isEvidenceKind(props.facet)) return new Set([props.facet]);
+    return new Set(availableKinds);
+  }, [availableKinds, props.facet]);
+  const selectedKinds = kindOverride ?? defaultKinds;
+  const anchorItem = useMemo(() => {
+    if (props.neighborAnchor) return props.neighborAnchor;
+    if (!props.selectedId) return null;
+    return [...activePage.items, ...activePage.groups, ...activePage.stubs]
+      .find(item => item.id === props.selectedId) ?? null;
+  }, [activePage.groups, activePage.items, activePage.stubs, props.neighborAnchor, props.selectedId]);
+  const effectiveDirection: NeighborFocus = anchorItem ? (localDirection ?? props.neighborFocus ?? "all") : "all";
+  const multiHopAvailable = useMemo(() => hasMultiHopEvidence(activePage), [activePage]);
+  const filterResult = useMemo(() => applyRelationshipFilters(
+    activePage.edges,
+    { direction: effectiveDirection, kinds: selectedKinds, baselineKinds: defaultKinds, distance, boundary },
+    anchorItem?.id ?? null,
+    activePage,
+  ), [activePage, anchorItem?.id, boundary, defaultKinds, distance, effectiveDirection, selectedKinds]);
+  const diagramResponse = useMemo(() => {
+    if (boundary === "all" && kindOverride === null) return activePage;
+    // MapDiagram owns neighborFocus filtering via focusMap (with group-aware isWithin and omitted counts).
+    const diagramFiltered = applyRelationshipFilters(
+      activePage.edges,
+      { direction: "all", kinds: selectedKinds, baselineKinds: defaultKinds, distance, boundary },
+      null,
+    );
+    return { ...activePage, edges: [...diagramFiltered.visible] };
+  }, [activePage, boundary, defaultKinds, distance, kindOverride, selectedKinds]);
+  const hasActiveOverrides = boundary !== "all" || kindOverride !== null || effectiveDirection !== "all";
+  const effectiveResponse = useMemo(() => (
+    hasActiveOverrides ? { ...activePage, edges: [...filterResult.visible] } : activePage
+  ), [activePage, filterResult.visible, hasActiveOverrides]);
+  const effectiveFacet: FacetId = useMemo(() => {
+    if (kindOverride === null) return props.facet;
+    if (kindOverride.size === 1) return [...kindOverride][0];
+    if (kindOverride.size === 0) return props.facet;
+    return isEvidenceKind(props.facet) && kindOverride.has(props.facet) ? props.facet : [...kindOverride][0];
+  }, [kindOverride, props.facet]);
+  const activeRelationKinds = useMemo(() => {
+    // When structure has zero projected edges and no explicit kind override, keep all scope kinds
+    // active (undefined) so empty projected edges do not mimic "all kinds disabled".
+    if (kindOverride === null && !isEvidenceKind(props.facet) && selectedKinds.size === 0) {
+      return hasScan ? undefined : relationKindsForToggles(new Set(["declared", "interfaces"]));
+    }
+    return relationKindsForToggles(selectedKinds);
+  }, [hasScan, kindOverride, props.facet, selectedKinds]);
+
+  function toggleKind(kind: EvidenceKindToggle) {
+    const next = new Set(selectedKinds);
+    if (next.has(kind)) next.delete(kind);
+    else next.add(kind);
+    const matchesDefault = next.size === defaultKinds.size && [...next].every(entry => defaultKinds.has(entry));
+    setKindOverride(matchesDefault ? null : next);
+  }
+  function changeDirection(next: NeighborFocus) {
+    setLocalDirection(next === "all" ? null : next);
+    props.onNeighborFocusChange?.(next);
+  }
+  function resetFilters() {
+    setBoundary("all");
+    setKindOverride(null);
+    setLocalDirection(null);
+    setDistance("direct");
+    props.onNeighborFocusChange?.("all");
+  }
+  function handleEmptyAction(action: EmptyStateAction) {
+    switch (action.kind) {
+      case "reset_filters":
+        resetFilters();
+        break;
+      case "include_tests":
+        props.onIncludeTests?.();
+        break;
+      case "show_external":
+        setBoundary("all");
+        break;
+      case "open_parent":
+        if (action.target) props.onOpen(action.target);
+        break;
+      case "load_remaining":
+        discovery?.load();
+        break;
+      case "inspect_evidence":
+        if (action.edge) props.onSelectEdge(action.edge);
+        else if (action.target) props.onSelect(action.target);
+        else if (owner) props.onSelect(owner);
+        break;
+      default:
+        break;
+    }
+  }
+
+  const showFilterBar = !empty && !showDescendants && (activePage.edges.length > 0 || !structure || contentsList);
+  const pageNodeIds = useMemo(
+    () => drawableEndpointIds(activePage, effectiveResponse.edges, effectiveFacet),
+    [activePage, effectiveFacet, effectiveResponse.edges],
+  );
+  const visibleSelection = useMemo(
+    () => selectRelations(effectiveResponse.edges, effectiveFacet, pageNodeIds),
+    [effectiveFacet, effectiveResponse.edges, pageNodeIds],
+  );
+  const relationEmptyDiagnosis = useMemo(() => {
+    if (!diagram || showDescendants || empty || effectiveFacet === "structure") return null;
+    if (visibleSelection.drawn.length > 0) return null;
+    return diagnoseEmptyState({
+      facet: effectiveFacet,
+      response: activePage,
+      hasScan,
+      hideTests: props.hideTests,
+      hiddenByFilters: filterResult.hiddenTotal,
+      activeFilterLabels: filterResult.activeFilters,
+      boundaryFilter: boundary,
+      missingEndpointCount: visibleSelection.notDrawn.missingEndpoint,
+      canLoadMore: Boolean(discovery),
+      mode: "relations",
+    });
+  }, [activePage, boundary, diagram, discovery, effectiveFacet, empty, filterResult, hasScan, props.hideTests, showDescendants, visibleSelection]);
+  const emptyScopeDiagnosis = useMemo(() => empty ? diagnoseEmptyState({
+    facet: "structure",
+    response,
+    hasScan,
+    hideTests: props.hideTests,
+    canLoadMore: Boolean(discovery),
+    mode: "items",
+  }) : null, [discovery, empty, hasScan, props.hideTests, response]);
   const format = (count: number) => count.toLocaleString();
   return <section className="ak-wb" aria-label="Architecture whiteboard" data-artifact={artifact}>
     {available.length > 1 && structure && <nav className="ak-wb-views" aria-label="Declared UML views">
@@ -158,6 +321,29 @@ export function Whiteboard(props: WhiteboardProps) {
           <strong className="ak-wb-incomplete">Incomplete / truncated scope{!response.scope_complete && response.next_cursor ? " · more pages" : ""}</strong>}
       </div></details>}
       </div>
+      {showFilterBar && <FilterControls
+        artifact={artifact}
+        availableKinds={availableKinds}
+        selectedKinds={selectedKinds}
+        onToggleKind={toggleKind}
+        direction={effectiveDirection}
+        onDirectionChange={changeDirection}
+        anchorItem={anchorItem}
+        boundary={boundary}
+        onBoundaryChange={setBoundary}
+        distance={distance}
+        multiHopAvailable={multiHopAvailable}
+        onDistanceChange={setDistance}
+        supportsDepth={structure && supportsDepth}
+        depth={props.depth}
+        hideTests={props.hideTests}
+        edges={activePage.edges}
+        result={filterResult}
+        hasActiveOverrides={hasActiveOverrides}
+        onReset={resetFilters}
+        multiKindDiagramNote={diagram && kindOverride !== null && kindOverride.size > 1}
+      />}
+      {relationEmptyDiagnosis && <EmptyStateNotice diagnosis={relationEmptyDiagnosis} onAction={handleEmptyAction} />}
       {showDescendants ? (
         descendants?.status === "ready" ? null
           : descendants?.status === "error"
@@ -168,18 +354,31 @@ export function Whiteboard(props: WhiteboardProps) {
         {owner?.responsibilities?.map((text, i) => <p key={i}>{text}</p>)}
         {owner?.layer && <p>Layer · {owner.layer}</p>}
         <p>{owner?.is_planned ? "This component is planned." : "This snapshot publishes no children here."}</p>
+        {emptyScopeDiagnosis && <EmptyStateNotice diagnosis={emptyScopeDiagnosis} onAction={handleEmptyAction} />}
         {owner && <button onClick={() => props.onSelect(owner)}>Inspect {itemName(owner)}</button>}
         {back && <button onClick={() => props.onOpen(back)}>Back to {itemName(back)}</button>}
       </article></div> : <>
-        {diagram && <MapDiagram {...props} inventory={inventory} onOpen={item => item.module ? props.onSelect(item) :
+        {diagram && <MapDiagram {...props} response={diagramResponse} facet={effectiveFacet}
+          neighborFocus={effectiveDirection} inventory={inventory} onOpen={item => item.module ? props.onSelect(item) :
           item.id === response.parent && levels ? showFiles(true) : props.onOpen(item)} observed={observed}
-          hasScan={artifact !== "target"} />}
+          hasScan={hasScan} />}
         {(contentsList || symbols) && (listPage
           ? folders && mode === "folders"
             ? <FolderOverview key={folderKey} {...props} response={listPage}
                 savedState={folderStatesRef.current.get(folderKey)}
                 onStateChange={state => folderStatesRef.current.set(folderKey, state)} />
-            : <StructureInventory key={contentsList ? "list" : "symbols"} {...props} response={listPage} observed={observed} cards={inventory || (symbols && !contentsList)} />
+            : <StructureInventory key={contentsList ? "list" : "symbols"} {...props}
+                response={effectiveResponse} observed={observed} artifact={artifact}
+                activeKinds={activeRelationKinds}
+                boundaryFilter={boundary}
+                directionFilter={effectiveDirection}
+                hideTests={props.hideTests}
+                onSelectEdge={props.onSelectEdge}
+                onResetFilters={hasActiveOverrides ? resetFilters : undefined}
+                onIncludeTests={props.onIncludeTests}
+                onShowExternal={boundary === "internal" ? () => setBoundary("all") : undefined}
+                onLoadRemaining={discovery ? discovery.load : undefined}
+                cards={inventory || (symbols && !contentsList)} />
           : discovery?.error ? <p role="alert">{discovery.error} <button type="button" onClick={discovery.load}>Retry</button></p>
           : <p role="status">Loading modules…</p>)}
       </>}

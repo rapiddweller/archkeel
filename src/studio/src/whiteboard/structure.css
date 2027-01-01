@@ -231,3 +231,179 @@ li > .ak-inventory-open span { margin-left: 4px; }
   .ak-inventory-item { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 4px 8px; }
   .ak-inventory-item small { grid-column: 2 / -1; margin: 0; }
 }
+
+.ak-filter-bar {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 6px 16px;
+  background: var(--wb-bar);
+  border-bottom: 1px solid var(--wb-divider);
+  font-size: 12px;
+}
+.ak-filter-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.ak-filter-label {
+  color: var(--wb-muted);
+  font-weight: 600;
+  margin-inline-end: 2px;
+}
+.ak-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border: 1px solid var(--wb-divider);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--wb-text);
+  font-size: 12px;
+  cursor: pointer;
+}
+.ak-filter-btn[aria-pressed="true"] {
+  border-color: var(--wb-focus);
+  background: var(--wb-group-head);
+  color: var(--wb-focus);
+  font-weight: 600;
+  box-shadow: inset 0 -2px var(--wb-focus);
+}
+.ak-filter-btn:disabled {
+  border-style: dashed;
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+.ak-filter-btn:focus-visible,
+.ak-filter-reset:focus-visible,
+.ak-empty-action:focus-visible,
+.ak-sort-dir:focus-visible {
+  outline: 2px solid var(--wb-focus);
+  outline-offset: 2px;
+}
+.ak-filter-count {
+  color: var(--wb-muted);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+}
+.ak-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border: 1px solid var(--wb-divider);
+  border-radius: 5px;
+  color: var(--wb-muted);
+  font-size: 11px;
+}
+.ak-filter-status {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+.ak-filter-badge {
+  padding: 2px 8px;
+  border: 1px solid var(--wb-warn);
+  border-inline-start-width: 3px;
+  border-radius: 4px;
+  color: var(--wb-warn);
+  font-weight: 600;
+  font-size: 11px;
+}
+.ak-filter-hint { color: var(--wb-muted); font-size: 11px; }
+.ak-filter-reset, .ak-empty-action {
+  padding: 4px 10px;
+  border: 1px solid var(--wb-focus);
+  border-radius: 5px;
+  background: var(--wb-group-head);
+  color: var(--wb-focus);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ak-empty-notice {
+  margin: 10px 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--wb-divider);
+  border-inline-start: 4px solid var(--wb-warn);
+  border-radius: 8px;
+  background: var(--wb-card);
+}
+.ak-empty-notice-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.ak-empty-tag {
+  padding: 2px 7px;
+  border: 1px solid var(--wb-divider);
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.ak-empty-notice p { margin: 4px 0 0; color: var(--wb-muted); }
+.ak-empty-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+
+.ak-sort-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.ak-sort-controls label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.ak-sort-controls select { padding: 5px 8px; font-size: 12px; }
+.ak-sort-note {
+  padding: 2px 7px;
+  border: 1px solid var(--wb-divider);
+  border-radius: 4px;
+  font-size: 11px;
+}
+.ak-sort-note[data-metric-kind="violation"] {
+  border-inline-start: 3px solid var(--fail-text, var(--wb-warn));
+  font-weight: 600;
+}
+.ak-sort-note[data-metric-kind="indicator"] {
+  border-style: dotted;
+}
+
+.ak-metric-badge {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  padding: 2px 7px;
+  border: 1px solid var(--wb-divider);
+  border-radius: 4px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ak-metric-badge[data-metric-kind="violation"] {
+  border-inline-start: 3px solid var(--fail-text, var(--wb-warn));
+  font-weight: 650;
+}
+.ak-metric-badge[data-metric-kind="indicator"] {
+  border-style: dotted;
+}
+.ak-metric-badge[data-availability="unavailable"] {
+  border-style: dashed;
+  color: var(--wb-muted);
+  font-weight: 450;
+}
+.ak-metric-badge[data-availability="lower_bound"] {
+  font-style: italic;
+}

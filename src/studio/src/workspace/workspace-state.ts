@@ -86,6 +86,8 @@ interface ScopeState {
   preserveSelection?: boolean;
   /** When true, readyScopeState preserves interfaceId across a return-to-interface load without rescan semantics. */
   restoreInterfaceId?: boolean;
+  /** When true, an `unknown map parent` error under hideTests recovers to the nearest included ancestor. */
+  recoverExcludedScope?: boolean;
 }
 
 interface BackEntry {
@@ -126,6 +128,7 @@ export function beginScope(
     lookup: state.lookup + 1, reveal: null, interfaceOrigin, revealError: null, preserveSelection,
     lastInterfaceId: requestedView === "interface" && target.id === state.target.id ? state.lastInterfaceId : null,
     restoreInterfaceId: state.status === "error" && target.id === state.target.id && requestedView === state.requestedView ? state.restoreInterfaceId : false,
+    recoverExcludedScope: false,
   };
 }
 
@@ -256,5 +259,46 @@ export function readyScopeState(
     revealError: null,
     preserveSelection: false,
     restoreInterfaceId: false,
+    recoverExcludedScope: false,
   };
+}
+
+export function isUnknownMapParent(error: unknown): boolean {
+  return error instanceof Error && /unknown map parent/i.test(error.message);
+}
+
+/**
+ * Load a map scope, walking up `scope` to the nearest included ancestor when hiding tests
+ * excludes the current owner (`unknown map parent`). Other errors propagate unchanged.
+ */
+export async function loadMapWithAncestorRecovery(
+  target: StudioItem,
+  scope: readonly StudioItem[],
+  allowRecovery: boolean,
+  load: (item: StudioItem) => Promise<MapResponse | null>,
+): Promise<{ page: MapResponse | null; owner: StudioItem; recovered: boolean; notice: string | null }> {
+  try {
+    return { page: await load(target), owner: target, recovered: false, notice: null };
+  } catch (error) {
+    if (!allowRecovery || target.id === system.id || !isUnknownMapParent(error)) throw error;
+    const index = scope.findIndex(item => item.id === target.id);
+    const prefix = index > 0 ? scope.slice(0, index) : scope.filter(item => item.id !== target.id);
+    const ancestors = [...(prefix[0]?.id === system.id ? prefix : [system, ...prefix])].reverse();
+    const targetName = target.display_name ?? target.name;
+    for (const ancestor of ancestors) {
+      try {
+        const page = await load(ancestor);
+        const ancestorName = ancestor.display_name ?? ancestor.name;
+        return {
+          page,
+          owner: ancestor,
+          recovered: true,
+          notice: `${targetName} is excluded when tests are hidden; showing ${ancestorName}.`,
+        };
+      } catch (ancestorError) {
+        if (ancestor.id === system.id || !isUnknownMapParent(ancestorError)) throw ancestorError;
+      }
+    }
+    throw error;
+  }
 }

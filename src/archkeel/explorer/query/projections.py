@@ -122,8 +122,10 @@ def read_coverage(db: sqlite3.Connection) -> Row | None:
         "parts": states_list,
         "external_imports": {"packages": ext_pkgs[:12], "total": len(ext_pkgs)},
     }
-    if observed_only and call_partial:
-        coverage["call_coverage_partial"] = True
+    # Publish authoritative call_coverage_partial whenever coverage_part rows exist
+    # (for both Discovery and Verification); omit when no parts exist so consumers fail closed.
+    if parts:
+        coverage["call_coverage_partial"] = call_partial
     if source_call_lims:
         coverage["call_coverage_limitations"] = source_call_lims
     return coverage
