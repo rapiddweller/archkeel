@@ -596,3 +596,46 @@ test("lazy child loads keep snapshot identity stable so rescan effect dependenci
     globalThis.fetch = original;
   }
 });
+
+test("retrying a transiently failed ancestor resumes ensurePath and loads descendants B and C", async () => {
+  const root = comp("component:root", "system", { path: "" });
+  const a = comp("component:a", root.id);
+  const b = comp("component:b", a.id);
+  const c = comp("component:c", b.id, { has_children: false });
+  const original = globalThis.fetch;
+  let failA = true;
+  let latest: LazyTreeSnapshot | null = null;
+  const ctrl = createLazyTreeController(state => { latest = state; });
+  try {
+    globalThis.fetch = async (input) => {
+      const parent = new URL(String(input), "http://localhost").searchParams.get("parent");
+      if (parent === "system") return Response.json({ snapshot: "s1", items: [root], next_cursor: null });
+      if (parent === root.id) return Response.json({ snapshot: "s1", items: [a], next_cursor: null });
+      if (parent === a.id) {
+        if (failA) return new Response("transient", { status: 500 });
+        return Response.json({ snapshot: "s1", items: [b], next_cursor: null });
+      }
+      if (parent === b.id) return Response.json({ snapshot: "s1", items: [c], next_cursor: null });
+      return Response.json({ snapshot: "s1", items: [], next_cursor: null });
+    };
+    await ctrl.loadRoot("0:0:Demo:lazy", "Demo", undefined, false);
+    await ctrl.ensurePath(["system", root.id, a.id, b.id, c.id]);
+    assert.equal(isParentLoaded(latest!.tree!, a.id), false);
+    assert.equal(latest!.tree!.items.has(b.id), false);
+    assert.equal(latest!.tree!.items.has(c.id), false);
+    assert.ok(latest!.tree!.failedParents?.has(a.id));
+
+    // Retrying A succeeds and automatically resumes ensurePath to load B and C.
+    failA = false;
+    await ctrl.ensureChildren(a.id);
+    const recovered = latest!.tree!;
+    assert.equal(isParentLoaded(recovered, a.id), true);
+    assert.equal(isParentLoaded(recovered, b.id), true);
+    assert.equal(recovered.items.has(b.id), true);
+    assert.equal(recovered.items.has(c.id), true);
+    assert.equal(recovered.failedParents, undefined);
+  } finally {
+    ctrl.dispose();
+    globalThis.fetch = original;
+  }
+});

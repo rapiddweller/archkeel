@@ -323,6 +323,8 @@ export function createLazyTreeController(onChange: (state: LazyTreeSnapshot) => 
   let loadedKey: string | null = null;
   let failedKey: string | null = null;
   let loadingRoot = false;
+  let lastPath: readonly string[] = [];
+  let resumingPath = false;
   const inflight = new Map<string, Promise<void>>();
   const failedParents = new Map<string, string>();
 
@@ -350,24 +352,38 @@ export function createLazyTreeController(onChange: (state: LazyTreeSnapshot) => 
     const expectedSnapshot = rawTree.snapshot;
     failedParents.delete(parentId);
     const task = (async () => {
+      let merged = false;
       try {
         const result = await readParentChildren(parentId, () => myEpoch === epoch, expectedSnapshot);
         if (!result || myEpoch !== epoch || !rawTree || rawTree.snapshot !== expectedSnapshot) return;
         rawTree = mergeTreeChildren(rawTree, base, parentId, result.items, result.snapshot);
         failedParents.delete(parentId);
+        merged = true;
       } catch (error) {
         if (myEpoch !== epoch || !rawTree || rawTree.snapshot !== expectedSnapshot) return;
         failedParents.set(parentId, errorMessage(error));
       } finally {
-        if (myEpoch === epoch) {
-          inflight.delete(parentId);
-          emit();
-        }
+        if (myEpoch === epoch) { inflight.delete(parentId); emit(); }
+      }
+      if (merged && myEpoch === epoch && !resumingPath && lastPath.includes(parentId)) {
+        resumingPath = true;
+        try { await ensurePath(lastPath); } finally { resumingPath = false; }
       }
     })();
     inflight.set(parentId, task);
     emit();
     return task;
+  }
+
+  async function ensurePath(ids: readonly string[]) {
+    lastPath = ids;
+    const myEpoch = epoch;
+    for (const id of ids) {
+      if (myEpoch !== epoch || loadingRoot || !rawTree) return;
+      const item = rawTree.items.get(id);
+      if (!item || !isComponent(item) || item.has_children === false) continue;
+      if (!isParentLoaded(rawTree, id) && !failedParents.has(id)) await ensureChildren(id);
+    }
   }
 
   return {
@@ -377,6 +393,7 @@ export function createLazyTreeController(onChange: (state: LazyTreeSnapshot) => 
       base = systemName ? { ...system, name: systemName, display_name: systemName } : system;
       loadingRoot = true;
       treeError = null;
+      lastPath = [];
       inflight.clear();
       failedParents.clear();
       emit();
@@ -400,25 +417,9 @@ export function createLazyTreeController(onChange: (state: LazyTreeSnapshot) => 
       }
     },
     ensureChildren,
-    async ensurePath(ids) {
-      const myEpoch = epoch;
-      for (const id of ids) {
-        if (myEpoch !== epoch || loadingRoot || !rawTree) return;
-        const item = rawTree.items.get(id);
-        if (!item || !isComponent(item) || item.has_children === false) continue;
-        if (!isParentLoaded(rawTree, id) && !failedParents.has(id)) {
-          await ensureChildren(id);
-        }
-      }
-    },
-    invalidate() {
-      loadedKey = null;
-      treeError = null;
-    },
-    dispose() {
-      epoch += 1;
-      inflight.clear();
-    },
+    ensurePath,
+    invalidate() { loadedKey = null; treeError = null; },
+    dispose() { epoch += 1; lastPath = []; inflight.clear(); },
   };
 }
 
