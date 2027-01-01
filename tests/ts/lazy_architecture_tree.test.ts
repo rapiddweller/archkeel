@@ -1,0 +1,318 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  buildTree, createLazyTreeController, isParentLoaded, loadArchitectureTree, mergeTreeChildren,
+  type LazyTreeSnapshot,
+} from "../../src/studio/src/workspace/architecture-tree.js";
+import type { MapResponse, StudioItem } from "../../src/studio/src/model/studio-model.js";
+import { system } from "../../src/studio/src/workspace/workspace-state.js";
+
+function comp(id: string, parent: string, extra: Partial<StudioItem> = {}): StudioItem {
+  return { id, name: id, display_name: id, kind: "component", parent, has_children: true, ...extra };
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
+  return { promise, resolve, reject };
+}
+
+/** Build a synthetic 4-level tree whose eager BFS requires exactly 263 `/children` pages. */
+function makeLargeFixture(snapshot = "s1") {
+  const byParent = new Map<string, StudioItem[]>();
+  const root = comp("component:root", "system", { path: "" });
+  byParent.set("system", [root]);
+  // 1 (system) + 1 (root) + 10 (l2) + 50 (l3) + 201 (l4 with has_children: true) = 263 parent pages.
+  const l2 = Array.from({ length: 10 }, (_, i) => comp(`component:l2_${i}`, root.id));
+  byParent.set(root.id, l2);
+  const l3All: StudioItem[] = [];
+  for (const [i, parent] of l2.entries()) {
+    const kids = Array.from({ length: 5 }, (_, j) => comp(`component:l3_${i}_${j}`, parent.id));
+    byParent.set(parent.id, kids);
+    l3All.push(...kids);
+  }
+  let l4Count = 0;
+  for (const [i, parent] of l3All.entries()) {
+    const count = i === 0 ? 5 : 4; // 5 + 49*4 = 201
+    const kids = Array.from({ length: count }, (_, j) =>
+      comp(`component:l4_${l4Count + j}`, parent.id, { has_children: true }));
+    l4Count += count;
+    byParent.set(parent.id, kids);
+    for (const leaf of kids) {
+      byParent.set(leaf.id, [{ id: `module:${leaf.id}`, name: "mod", kind: "module", parent: leaf.id }]);
+    }
+  }
+  return {
+    root, l2, byParent,
+    serve(url: string): { body: string; response: Response } {
+      const parent = new URL(url, "http://localhost").searchParams.get("parent") ?? "system";
+      const items = byParent.get(parent) ?? [];
+      const body = JSON.stringify({ snapshot, items, next_cursor: null });
+      return { body, response: new Response(body) };
+    },
+  };
+}
+
+test("benchmark: lazy startup eliminates eager 263-page BFS fan-out", async () => {
+  const fixture = makeLargeFixture("s1");
+  const original = globalThis.fetch;
+  let requests = 0;
+  let bytes = 0;
+  try {
+    globalThis.fetch = async (input) => {
+      requests += 1;
+      const { body, response } = fixture.serve(String(input));
+      bytes += body.length;
+      return response;
+    };
+    const eagerTree = await loadArchitectureTree(() => true, "Demo", undefined, true);
+    const eagerRequests = requests;
+    const eagerBytes = bytes;
+    assert.equal(eagerTree?.items.size, 263); // system + root + 10 + 50 + 201
+    assert.equal(eagerRequests, 263);
+
+    requests = 0;
+    bytes = 0;
+    const lazyTree = await loadArchitectureTree(() => true, "Demo", undefined, false);
+    const lazyRequests = requests;
+    const lazyBytes = bytes;
+    assert.ok(lazyTree);
+    assert.equal(lazyRequests, 2); // system -> root -> direct top-level components only
+    assert.equal(lazyTree.root.id, fixture.root.id);
+    assert.equal(lazyTree.children.get(fixture.root.id)?.length, 10);
+    assert.ok(lazyBytes < eagerBytes / 10);
+    assert.equal(isParentLoaded(lazyTree, "system"), true);
+    assert.equal(isParentLoaded(lazyTree, fixture.root.id), true);
+    assert.equal(isParentLoaded(lazyTree, fixture.l2[0].id), false);
+    console.log(
+      `BENCHMARK tree_startup: eager=${eagerRequests} req (${eagerBytes} B), lazy=${lazyRequests} req (${lazyBytes} B)`,
+    );
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("multi-root lazy startup fetches only system children (1 request)", async () => {
+  const original = globalThis.fetch;
+  const asked: string[] = [];
+  try {
+    globalThis.fetch = async (input) => {
+      const parent = new URL(String(input), "http://localhost").searchParams.get("parent") ?? "";
+      asked.push(parent);
+      return Response.json({
+        snapshot: "s1",
+        items: [comp("component:a", "system"), comp("component:b", "system", { has_children: false })],
+        next_cursor: null,
+      });
+    };
+    const tree = await loadArchitectureTree(() => true, "Multi", undefined, false);
+    assert.ok(tree);
+    assert.deepEqual(asked, ["system"]);
+    assert.equal(isParentLoaded(tree, "system"), true);
+    assert.equal(isParentLoaded(tree, "component:a"), false);
+    assert.equal(isParentLoaded(tree, "component:b"), true); // leaf with has_children: false
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("module-only discovery skips /children requests completely", async () => {
+  const original = globalThis.fetch;
+  let calls = 0;
+  try {
+    globalThis.fetch = async () => { calls += 1; throw new Error("unexpected fetch"); };
+    const discovery: MapResponse = {
+      snapshot: "s1", parent: "system", view: "hierarchy",
+      items: [{ id: "module:a", name: "a", kind: "module", parent: "system" }],
+      groups: [], scope_chain: [], stubs: [], edges: [],
+      scope_counts: {
+        internal: { drawn: 0, underlying: 0, not_drawn: 0 }, boundary: { drawn: 0, underlying: 0, not_drawn: 0 },
+        external: { drawn: 0, underlying: 0, not_drawn: 0 }, untargeted: { drawn: 0, underlying: 0, not_drawn: 0 },
+      },
+      next_cursor: null, total: 1, module_total: 1, group_total: 0, stub_total: 0, edge_total: 0, scope_complete: true,
+    };
+    const tree = await loadArchitectureTree(() => true, "ModOnly", discovery, false);
+    assert.ok(tree);
+    assert.equal(calls, 0);
+    assert.equal(tree.snapshot, "s1");
+    assert.equal(isParentLoaded(tree, "system"), true);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("lazy expansion caches per snapshot, deduplicates concurrent opens, and builds exact breadcrumbs", async () => {
+  const fixture = makeLargeFixture("s1");
+  const original = globalThis.fetch;
+  const counts = new Map<string, number>();
+  let latest: LazyTreeSnapshot | null = null;
+  const ctrl = createLazyTreeController(state => { latest = state; });
+  try {
+    globalThis.fetch = async (input) => {
+      const params = new URL(String(input), "http://localhost").searchParams;
+      const parent = params.get("parent") ?? "system";
+      counts.set(parent, (counts.get(parent) ?? 0) + 1);
+      if (parent !== "system" && parent !== fixture.root.id) {
+        assert.equal(params.get("snapshot"), null); // snapshot verified client-side by fetchChildren
+      }
+      return fixture.serve(String(input)).response;
+    };
+    await ctrl.loadRoot("0:0:Demo:lazy", "Demo", undefined, false);
+    assert.equal(counts.get("system"), 1);
+    assert.equal(counts.get(fixture.root.id), 1);
+    assert.equal(counts.get(fixture.l2[0].id), undefined);
+
+    // Concurrent expand of same parent issues only 1 request.
+    await Promise.all([ctrl.ensureChildren(fixture.l2[0].id), ctrl.ensureChildren(fixture.l2[0].id)]);
+    assert.equal(counts.get(fixture.l2[0].id), 1);
+
+    // Repeat open hits cache with 0 extra requests.
+    await ctrl.ensureChildren(fixture.l2[0].id);
+    assert.equal(counts.get(fixture.l2[0].id), 1);
+
+    // Ensure deeper path loads only ancestors along the branch and gives exact breadcrumb chain.
+    const l3Id = "component:l3_0_0";
+    await ctrl.ensurePath(["system", fixture.root.id, fixture.l2[0].id, l3Id]);
+    assert.equal(counts.get(l3Id), 1);
+    assert.equal(counts.get(fixture.l2[1].id), undefined);
+    const tree = latest!.tree!;
+    assert.deepEqual(
+      tree.chain("component:l4_0").map(item => item.id),
+      [fixture.root.id, fixture.l2[0].id, l3Id, "component:l4_0"],
+    );
+  } finally {
+    ctrl.dispose();
+    globalThis.fetch = original;
+  }
+});
+
+test("stale root and child responses from a replaced snapshot are dropped", async () => {
+  const original = globalThis.fetch;
+  const ctrl = createLazyTreeController(() => {});
+  const slowRootV1 = deferred<Response>();
+  const slowChildS1 = deferred<Response>();
+  try {
+    let phase = "v1-root";
+    globalThis.fetch = async (input) => {
+      const parent = new URL(String(input), "http://localhost").searchParams.get("parent");
+      if (phase === "v1-root") return slowRootV1.promise;
+      if (phase === "s1-root") {
+        return Response.json({
+          snapshot: "s1",
+          items: [comp("component:a", "system")],
+          next_cursor: null,
+        });
+      }
+      if (phase === "s1-child" && parent === "component:a") return slowChildS1.promise;
+      return Response.json({
+        snapshot: "s2",
+        items: [comp("component:b", "system")],
+        next_cursor: null,
+      });
+    };
+
+    // Rapid root switch v1 -> s1 drops v1.
+    const r1 = ctrl.loadRoot("0:0:Demo:lazy", "Demo", undefined, false);
+    phase = "s1-root";
+    await ctrl.loadRoot("1:0:Demo:lazy", "Demo", undefined, false);
+    slowRootV1.resolve(Response.json({
+      snapshot: "old",
+      items: [comp("component:stale_root", "system")],
+      next_cursor: null,
+    }));
+    assert.equal(await r1, null);
+    assert.equal(ctrl.getState().tree?.snapshot, "s1");
+    assert.equal(ctrl.getState().tree?.items.has("component:stale_root"), false);
+
+    // Rapid snapshot switch s1 -> s2 while child fetch is in flight drops stale child.
+    phase = "s1-child";
+    const childTask = ctrl.ensureChildren("component:a");
+    phase = "s2-root";
+    await ctrl.loadRoot("2:0:Demo:lazy", "Demo", undefined, false);
+    slowChildS1.resolve(Response.json({
+      snapshot: "s1",
+      items: [comp("component:stale_child", "component:a")],
+      next_cursor: null,
+    }));
+    await childTask;
+    const finalTree = ctrl.getState().tree!;
+    assert.equal(finalTree.snapshot, "s2");
+    assert.equal(finalTree.items.has("component:b"), true);
+    assert.equal(finalTree.items.has("component:stale_child"), false);
+    assert.equal(finalTree.failedParents, undefined);
+  } finally {
+    ctrl.dispose();
+    globalThis.fetch = original;
+  }
+});
+
+test("snapshot mismatch, duplicate cursor, wrong parent, and fetch errors stay unloaded and retryable", async () => {
+  const original = globalThis.fetch;
+  const ctrl = createLazyTreeController(() => {});
+  let mode: "mismatch" | "dup-cursor" | "wrong-parent" | "dup-item" | "ok" = "mismatch";
+  try {
+    globalThis.fetch = async (input) => {
+      const params = new URL(String(input), "http://localhost").searchParams;
+      const parent = params.get("parent");
+      const cursor = params.get("cursor");
+      if (parent === "system") {
+        return Response.json({ snapshot: "s1", items: [comp("component:a", "system")], next_cursor: null });
+      }
+      if (mode === "mismatch") {
+        return Response.json({ snapshot: "s2", items: [], next_cursor: null });
+      }
+      if (mode === "dup-cursor") {
+        const id = "component:c1";
+        if (!cursor) {
+          return Response.json({ snapshot: "s1", items: [comp(id, "component:a")], next_cursor: id });
+        }
+        return Response.json({ snapshot: "s1", items: [comp("component:c2", "component:a")], next_cursor: id });
+      }
+      if (mode === "wrong-parent") {
+        return Response.json({ snapshot: "s1", items: [comp("component:c1", "component:other")], next_cursor: null });
+      }
+      if (mode === "dup-item") {
+        return Response.json({ snapshot: "s1", items: [comp("component:a", "component:a")], next_cursor: null });
+      }
+      return Response.json({
+        snapshot: "s1",
+        items: [comp("component:c1", "component:a", { has_children: false })],
+        next_cursor: null,
+      });
+    };
+
+    await ctrl.loadRoot("0:0:Demo:lazy", "Demo", undefined, false);
+
+    for (const [nextMode, pattern] of [
+      ["mismatch", /Invalid item page|snapshot/],
+      ["dup-cursor", /Invalid item page|cursor/],
+      ["wrong-parent", /different parent/],
+      ["dup-item", /repeats a component/],
+    ] as const) {
+      mode = nextMode;
+      await ctrl.ensureChildren("component:a");
+      const tree = ctrl.getState().tree!;
+      assert.equal(isParentLoaded(tree, "component:a"), false, nextMode);
+      assert.match(tree.failedParents?.get("component:a") ?? "", pattern, nextMode);
+    }
+
+    // Retry succeeds cleanly and clears error.
+    mode = "ok";
+    await ctrl.ensureChildren("component:a");
+    const recovered = ctrl.getState().tree!;
+    assert.equal(isParentLoaded(recovered, "component:a"), true);
+    assert.equal(recovered.failedParents, undefined);
+    assert.equal(recovered.children.get("component:a")?.[0]?.id, "component:c1");
+  } finally {
+    ctrl.dispose();
+    globalThis.fetch = original;
+  }
+});
+
+test("mergeTreeChildren rejects snapshot mismatches, missing parents, and duplicate IDs", () => {
+  const base = { ...buildTree(system, [[comp("component:a", "system")]]), snapshot: "s1", loadedParents: new Set(["system"]) };
+  assert.throws(() => mergeTreeChildren(base, system, "component:a", [], "s2"), /snapshot/);
+  assert.throws(() => mergeTreeChildren(base, system, "component:missing", [], "s1"), /parent/);
+  assert.throws(() => mergeTreeChildren(base, system, "component:a", [comp("component:a", "component:a")], "s1"), /repeats/);
+});

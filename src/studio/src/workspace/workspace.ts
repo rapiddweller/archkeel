@@ -58,18 +58,20 @@ export function useWorkspace({
     return saved && !modeRefusal(saved, kind) ? saved : modeFor(kind);
   });
   const handledArtifactVersionRef = useRef(artifactVersion);
-  const { tree, treeError, treeCurrent, treeFailed, retryTree } =
+  const {
+    request, lookup, target, view, scope, status, error, selection, interfaceId, edge, bundle,
+    relationshipContext, entity, reveal, back, interfaceOrigin, revealError,
+  } = state;
+  const exploreOwner = relationshipContext?.targetComponentId ?? (selection?.kind === "component" ? selection.id : undefined);
+  const { tree, treeError, treeCurrent, treeFailed, loadTreeChildren, retryTree } =
     useArchitectureTree(active, artifactVersion, artifact.identity?.system_name ?? null,
-      kind === "discovery" && artifactVersion === handledArtifactVersionRef.current && !state.preserveSelection ? state.response : undefined);
+      kind === "discovery" && artifactVersion === handledArtifactVersionRef.current && !state.preserveSelection ? state.response : undefined,
+      { eager: mode === "design" && (kind === "target" || contractFailed), scope, exploreOwner });
   const [positions, setPositions] = useState<CardPositions>(() => loadSavedPositions(layoutKey));
   const positionsRef = useRef<CardPositions>(positions);
   positionsRef.current = positions;
   const [reconciliationNotice, setReconciliationNotice] = useState<string | null>(null);
   const refreshMapOnRescanRef = useRef(false);
-  const {
-    request, lookup, target, view, scope, status, error, selection, interfaceId, edge, bundle,
-    relationshipContext, entity, reveal, back, interfaceOrigin, revealError,
-  } = state;
   const [hideTests, setHideTests] = useTestFilter(kind);
   const { contents, levels } = useMapContents(state.response, selection, kind, hideTests);
   const response = levels?.kind === "discovery" ? contents : state.response;
@@ -206,7 +208,7 @@ export function useWorkspace({
   }, [reveal, response, snapshotId]);
   const design = useDesignData({
     artifact: kind, mode, response, scope, tree: mode === "design" ? activeTree : designTree, treeError, view, revision, contractSnapshot,
-    exploreOwner: relationshipContext?.targetComponentId ?? (selection?.kind === "component" ? selection.id : undefined),
+    exploreOwner,
     verificationSummary, contractIssues, interfaceProvider,
     contractFailed: contractFailed || checkedRevision === null || (!verification.head && !!verification.error),
   });
@@ -492,9 +494,7 @@ export function useWorkspace({
       });
     },
     selectEntity(entity) { setState(state => choose(state, null, { entity })); },
-    retry() {
-      setState(state => beginScope(state, state.target));
-    },
-    retryTree,
+    retry() { setState(state => beginScope(state, state.target)); },
+    retryTree, loadTreeChildren,
   };
 }
