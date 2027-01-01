@@ -36,6 +36,7 @@ export interface ArchitectureTree {
 // One facet selects published relation kinds. It never computes a relation.
 export type FacetId = "structure" | "declared" | "imports" | "calls" | "interfaces";
 export type StudioMode = "explore" | "design";
+export type ScopeDepth = "direct" | "descendants";
 export type NeighborFocus = "all" | "both" | "in" | "out";
 
 // Addressable directional relationship identity preserved across Explore facets, Design, and Verification.
@@ -129,6 +130,8 @@ export interface Workspace {
   verificationSummary: VerificationSummary | null;
   verification: VerificationState;
   mode: StudioMode;
+  depth: ScopeDepth;
+  descendants?: readonly StudioItem[];
   view: UmlView;
   tree: ArchitectureTree | null;
   treeError: string | null;
@@ -178,6 +181,7 @@ export interface Workspace {
   setNeighborFocus(focus: NeighborFocus): void;
   setView(view: UmlView): void;
   setMode(mode: StudioMode): void;
+  setDepth(depth: ScopeDepth): void;
   select(item: StudioItem | null): void;
   movePosition(page: string, card: string, point: Point): void;
   resetPositions(page?: string): void;
@@ -204,6 +208,8 @@ export interface Workspace {
 export interface WhiteboardProps {
   presentation?: { mode: "diagram" | "list" | "folders"; change(mode: "diagram" | "list" | "folders"): void };
   levels: Workspace["levels"];
+  depth?: ScopeDepth;
+  descendants?: readonly StudioItem[];
   response: MapResponse;
   artifact: ArtifactKind;
   facet: FacetId;

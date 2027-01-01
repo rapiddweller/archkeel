@@ -16,7 +16,7 @@ from ...delivery.words import readable
 from ...exchange.store_schema import RelationKind
 from ..records.filters import hide_test_paths
 from ..records.rows import unmeasured_nodes
-from .elements import add_signature_links
+from .elements import add_signature_links, count_component_modules
 from .hierarchy import scoped_module_filter
 from .layers import layer_orders
 from .layout import focus_projection, map_layout
@@ -25,7 +25,6 @@ from .nodes import (
     MapLayout,
     MapNode,
     MapView,
-    StructuralKind,
     attach_relation_evidence,
     display_group,
     map_edge_row,
@@ -284,59 +283,6 @@ def _count_calls(layout: MapLayout, edges: list[_MapEdge]) -> None:
             key = item.get("layer_group", item["parent"])
 
 
-def _count_modules(db: sqlite3.Connection, items: list[MapNode]) -> None:
-    owners = [item["id"] for item in items if item["kind"] is StructuralKind.COMPONENT]
-    if not owners:
-        return
-    marks = ",".join("?" for _ in owners)
-    counts = dict(
-        db.execute(
-            "WITH RECURSIVE children(owner,id,kind) AS ("
-            f"SELECT id,id,kind FROM element WHERE id IN ({marks}) UNION "
-            "SELECT children.owner,element.id,element.kind FROM children JOIN element "
-            "ON element.parent=children.id WHERE children.kind='component') "
-            "SELECT owner,count(*) FROM children WHERE kind='module' GROUP BY owner",
-            owners,
-        )
-    )
-    # Only components in scanned parts have a measured 0 count; unscanned parts stay None.
-    scanned_parts: set[str] = {
-        str(row[0])
-        for row in db.execute(
-            "SELECT DISTINCT part FROM coverage_part WHERE part IS NOT NULL AND part!=''"
-        )
-    }
-    scanned_parts.update(
-        str(row[0])
-        for row in db.execute(
-            "SELECT DISTINCT part FROM element WHERE kind='module' AND part IS NOT NULL"
-        )
-    )
-    owner_parts: dict[str, str] = {}
-    if scanned_parts:
-        for owner, part in db.execute(
-            "WITH RECURSIVE ancestors(owner,id,parent,kind,part) AS ("
-            f"SELECT id,id,parent,kind,part FROM element WHERE id IN ({marks}) "
-            "UNION "
-            "SELECT ancestors.owner,element.id,element.parent,element.kind,element.part "
-            "FROM ancestors JOIN element ON element.id=ancestors.parent "
-            "WHERE ancestors.kind!='part') "
-            "SELECT owner,coalesce(part, CASE WHEN kind='part' THEN substr(id,6) END) "
-            "FROM ancestors WHERE part IS NOT NULL OR kind='part'",
-            owners,
-        ):
-            if isinstance(owner, str) and isinstance(part, str) and owner not in owner_parts:
-                owner_parts[owner] = part
-    for item in items:
-        if item["kind"] is StructuralKind.COMPONENT:
-            if item["id"] in counts:
-                item["module_count"] = counts[item["id"]]
-            elif scanned_parts and owner_parts.get(item["id"]) not in scanned_parts:
-                item["module_count"] = None
-            else:
-                item["module_count"] = 0
-
-
 def decorate_elements(db: sqlite3.Connection, items: list[MapNode]) -> None:
     """Add display metadata to map elements."""
     parents = {
@@ -387,7 +333,7 @@ def map_project(
     scoped, counts = classify_edges(
         edges, {item["id"] for item in [*items, *groups]}, parent, {stub["id"] for stub in stubs}
     )
-    _count_modules(db, [item for item in items if "module_count" not in item])
+    count_component_modules(db, items)
     if not focus:
         _count_calls(layout, edges)
     decorate_elements(db, [*items, *groups, *stubs])
@@ -425,6 +371,8 @@ def map_view(
     )
     layout, stubs, edges, counts = projection
     complete = end >= projection.length
+    chain = _scope_chain(db, parent)
+    count_component_modules(db, chain)
     page: dict[str, object] = dict(layout) | {
         "items": [publish_fields(node, MapNode) for node in layout["items"][offset:end]],
         "groups": [publish_fields(node, MapNode) for node in layout["groups"][offset:end]],
@@ -434,7 +382,7 @@ def map_view(
         "stub_total": len(stubs),
         "edge_total": len(edges),
         "scope_counts": counts,
-        "scope_chain": [publish_fields(node, MapNode) for node in _scope_chain(db, parent)],
+        "scope_chain": [publish_fields(node, MapNode) for node in chain],
         "next_cursor": None if complete else f"{scope}:{end}",
         "scope_complete": complete,
     }
@@ -449,6 +397,9 @@ def map_view(
         ):
             page[key] = copies = [publish_fields(node, MapNode) for node in nodes[offset:end]]
             unmeasured_nodes(copies)
+        chain_copies = [publish_fields(node, MapNode) for node in chain]
+        unmeasured_nodes(chain_copies)
+        page["scope_chain"] = chain_copies
     return page
 
 

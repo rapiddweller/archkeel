@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { StudioItem } from "../model/studio-model.js";
 import type { WhiteboardProps } from "../workspace/contracts.js";
 import { canOpenScope } from "../workspace/workspace-state.js";
-import { classifierLabel, fileLabel, folderPath, itemName, languageName } from "./card-details.js";
+import { classifierLabel, componentCountDetails, fileLabel, folderPath, itemName, languageName } from "./card-details.js";
 import { ItemCard, NodeActions } from "./nodes.js";
 import "./structure.css";
 import { LanguageMarks, publishedLanguages } from "./LanguageMarks.js";
@@ -74,6 +74,7 @@ export function StructureInventory({ response, selectedId, onOpen, onSelect, car
         title={itemName(item)} onClick={() => onSelect(item)}>
         <ItemIcon folder={folder} /><span className="ak-inventory-name">{name}</span><LanguageMarks item={item} />
         {site ? <small>{site.path}:{site.line}</small>
+          : item.kind === "component" && componentCountDetails(item).length > 0 ? <small>{componentCountDetails(item).join(" · ")}</small>
           : item.responsibilities?.length ? <small>{item.responsibilities[0]}</small>
           : path && path !== name && <small>{path}</small>}
       </button>
@@ -119,8 +120,12 @@ export function StructureInventory({ response, selectedId, onOpen, onSelect, car
           (a.declaration_evidence?.[0]?.line ?? Infinity) - (b.declaration_evidence?.[0]?.line ?? Infinity) ||
           itemName(a).localeCompare(itemName(b)));
         const initializer = kind === "module" && entries.find(item => item.language === "python" && item.path?.endsWith("/__init__.py"));
+        const subtreeHint = kind === "module" && id === response.parent && owner?.kind === "component" &&
+          owner.module_count != null && owner.module_count !== entries.length
+          ? `direct (${owner.module_count.toLocaleString()} in subtree)` : null;
         return <section key={kind} aria-label={title} className="ak-inventory-section">
           <h3>{title} <span>{entries.length.toLocaleString()}</span>
+            {subtreeHint && <span>{subtreeHint}</span>}
             {initializer && id === response.parent && <span>Python package · {initializer.name}</span>}</h3>
           {cards && kind !== "file_group" ? <ul className="ak-card-stack">{entries.map(item =>
             <li key={item.id} data-id={item.id}>

@@ -194,7 +194,12 @@ def snapshot_identity(connection: sqlite3.Connection, artifact: _Artifact) -> Ro
 def unmeasured_nodes(rows: list[Row]) -> None:
     """Mark node measurements as unavailable."""
     for row in rows:
-        row.update(module_count=None, recorded_calls=None, unresolved_calls=None)
+        row.update(
+            module_count=None,
+            direct_module_count=None,
+            recorded_calls=None,
+            unresolved_calls=None,
+        )
 
 
 def story_step(db: sqlite3.Connection, args: Row) -> Row:

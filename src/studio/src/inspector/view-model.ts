@@ -72,6 +72,24 @@ export function groupConnections<T extends StudioEdge>(edges: T[]) {
   }));
 }
 
+export function ownershipRows(item: StudioItem): { label: string; value: string }[] {
+  const rows: { label: string; value: string }[] = [];
+  if (item.kind !== "component") {
+    if (item.module_count !== undefined) rows.push({ label: "Modules", value: count(item.module_count) });
+    return rows;
+  }
+  if (item.direct_module_count !== undefined) {
+    rows.push({ label: "Direct modules", value: count(item.direct_module_count) });
+  }
+  if (item.module_count !== undefined) {
+    rows.push({ label: "Subtree modules", value: count(item.module_count) });
+  }
+  if (item.direct_child_count !== undefined) {
+    rows.push({ label: "Direct subcomponents", value: count(item.direct_child_count) });
+  }
+  return rows;
+}
+
 export function identity(item: StudioItem) {
   const rows: { label: string; value: string; monospace?: boolean }[] = [
     { label: "Kind", value: item.kind },
@@ -84,7 +102,7 @@ export function identity(item: StudioItem) {
   if (item.path) rows.push({ label: "Path", value: item.path }); else missing.push("path");
   if (item.is_planned || item.planned === true) rows.push({ label: "Status", value: "planned" });
   else missing.push("status");
-  if (item.module_count !== undefined) rows.push({ label: "Modules", value: count(item.module_count) });
+  rows.push(...ownershipRows(item));
   return { rows, missing };
 }
 

@@ -42,6 +42,8 @@ export interface StudioItem {
   collapsed?: boolean;
   // null means not measured: a Target has no source scan
   module_count?: number | null;
+  direct_module_count?: number | null;
+  direct_child_count?: number | null;
   physical_lines?: MapMetric;
   import_targets?: MapMetric;
   declared_interfaces?: MapMetric;

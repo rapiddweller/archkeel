@@ -433,7 +433,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
               onAutoArrange: resetLayout, onResetLayout: resetLayout,
             }} />
             : response ? ((facet === "structure" ? sourceForLeaf(response, dependency && (() => workspace.setFacet(dependency.id))) : null) ?? <Whiteboard key={`${response.snapshot}:${response.parent}`} response={response}
-              artifact={artifact.kind} presentation={presentation} levels={workspace.levels} facet={facet} selectedId={selection?.id ?? null}
+              artifact={artifact.kind} presentation={presentation} levels={workspace.levels} depth={workspace.depth} descendants={workspace.descendants} facet={facet} selectedId={selection?.id ?? null}
               edge={edge} bundle={bundle} matchesBundle={workspace.matchesBundle}
               neighborFocus={workspace.neighborFocus} neighborAnchor={workspace.neighborAnchor} entity={workspace.entity} onSelectEntity={selectEntity}
               onSelect={item => { setDetail(null); workspace.select(item); onTab("inspector"); setShowInspector(Boolean(item)); }}

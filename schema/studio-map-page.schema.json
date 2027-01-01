@@ -293,6 +293,18 @@
             "null"
           ]
         },
+        "direct_module_count": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "direct_child_count": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "recorded_calls": {
           "type": [
             "integer",

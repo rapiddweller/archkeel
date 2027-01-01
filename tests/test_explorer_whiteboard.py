@@ -86,6 +86,19 @@ assert.deepEqual(cardDetails(a), ["1 public", "1 planned"]);
 assert.deepEqual(cardDetails({ ...a, public_names: undefined }), ["1 public", "1 planned"]);
 assert.deepEqual(cardDetails({ ...b, module_count: null }), ["not measured"]);
 assert.deepEqual(cardDetails({ ...b, module_count: undefined }), []);
+assert.deepEqual(cardDetails({ ...b, module_count: 5 }), ["5 subtree"]);
+assert.deepEqual(
+  cardDetails({ ...b, direct_module_count: 1, module_count: 4, direct_child_count: 2 }),
+  ["1 direct", "4 subtree", "2 subcomponents"],
+);
+assert.deepEqual(
+  cardDetails({ ...b, direct_module_count: 0, module_count: 2, direct_child_count: 2 }),
+  ["0 direct", "2 subtree", "2 subcomponents"],
+);
+assert.deepEqual(
+  cardDetails({ ...b, direct_module_count: null, module_count: null, direct_child_count: 1 }),
+  ["direct: not measured", "subtree: not measured", "1 subcomponent"],
+);
 assert.deepEqual(cardDetails({ kind: "method", parameters: [{ name: "arg", annotation: "T" }],
   returns: "R", signature_complete: false }), ["(arg: T) → R · incomplete"]);
 assert.deepEqual(cardDetails({ kind: "function" }), ["Signature not available"]);

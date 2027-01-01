@@ -41,6 +41,20 @@ const published = identity({ id: "f", name: "f", kind: "method", layer: "core", 
 assert.deepEqual(published.missing, ["language"]);
 assert.equal(published.rows.find(row => row.label === "Modules").value, "not measured");
 assert.equal(published.rows.find(row => row.label === "Status").value, "planned");
+const adapter = identity({ id: "component:adapter", name: "Adapter", kind: "component",
+  direct_module_count: 1, module_count: 4, direct_child_count: 2 });
+assert.equal(adapter.rows.find(row => row.label === "Direct modules").value, "1");
+assert.equal(adapter.rows.find(row => row.label === "Subtree modules").value, "4");
+assert.equal(adapter.rows.find(row => row.label === "Direct subcomponents").value, "2");
+const unknownComponent = identity({ id: "component:skip", name: "Skip", kind: "component",
+  direct_module_count: null, module_count: null, direct_child_count: 0 });
+assert.equal(
+  unknownComponent.rows.find(row => row.label === "Direct modules").value, "not measured"
+);
+assert.equal(
+  unknownComponent.rows.find(row => row.label === "Subtree modules").value, "not measured"
+);
+assert.equal(unknownComponent.rows.find(row => row.label === "Direct subcomponents").value, "0");
 const state = { loaded: true, loading: false, failed: false, count: 0,
   hasMore: false, complete: true, reason: null };
 assert.equal(sectionState({ ...state, loaded: false }).label, "Not loaded");

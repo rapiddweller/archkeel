@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import "./whiteboard.css";
 import type { WhiteboardProps } from "../workspace/contracts.js";
-import { classifierLabel, itemName } from "./card-details.js";
+import { classifierLabel, componentCountDetails, itemName } from "./card-details.js";
 import { MapDiagram } from "./MapDiagram.js";
 import { FolderOverview, type FolderViewState } from "./FolderOverview.js";
 import { StructureInventory } from "./StructureInventory.js";
@@ -69,10 +69,34 @@ export function Whiteboard(props: WhiteboardProps) {
     {active === "map" || !uml ? <>
       {levels && <nav className="ak-levels" aria-label="Component contents">
         <button type="button" aria-pressed={!levels.files} onClick={() => showFiles(false)}>
-          Subcomponents ({levels.components})</button>
+          Direct subcomponents ({levels.components})</button>
         <button type="button" aria-pressed={levels.files} onClick={() => showFiles(true)}>
-          Modules ({levels.modules})</button>
+          Direct modules ({levels.modules})</button>
+        {owner?.kind === "component" && owner.module_count != null && owner.module_count !== levels.modules && (
+          <span className="ak-wb-depth-note">Subtree total: {owner.module_count.toLocaleString()} modules</span>
+        )}
       </nav>}
+      {props.depth === "descendants" && props.descendants && (
+        <section className="ak-inventory" aria-label="All descendant components">
+          <header>
+            <strong>All descendants ({props.descendants.length.toLocaleString()})</strong>
+            {owner && <span>under {itemName(owner)}</span>}
+          </header>
+          {props.descendants.length === 0 ? <p>No descendant components in this scope.</p> : (
+            <ul>{props.descendants.map(item => (
+              <li key={item.id} data-id={item.id}>
+                <button type="button" className="ak-inventory-item" aria-pressed={props.selectedId === item.id}
+                  onClick={() => props.onSelect(item)}>
+                  <span className="ak-inventory-name">{itemName(item)}</span>
+                  {componentCountDetails(item).length > 0 && <small>{componentCountDetails(item).join(" · ")}</small>}
+                </button>
+                <button type="button" className="ak-inventory-open" aria-label={`Open ${itemName(item)}`}
+                  onClick={() => props.onOpen(item)}>Open <span aria-hidden="true">›</span></button>
+              </li>
+            ))}</ul>
+          )}
+        </section>
+      )}
       <div className="ak-scope-toolbar">
       {switchable && <div className="ak-scope-views" role="group" aria-label="Architecture presentation">
         <button type="button" aria-pressed={!contentsList} onClick={() => change("diagram")}>{symbols ? "UML" : "Diagram"}</button>
@@ -127,7 +151,7 @@ export function Whiteboard(props: WhiteboardProps) {
           <strong className="ak-wb-incomplete">Incomplete / truncated scope{!response.scope_complete && response.next_cursor ? " · more pages" : ""}</strong>}
       </div></details>}
       </div>
-      {empty ? <div className="ak-wb-stage"><article className="ak-scope-empty ak-wb-state">
+      {props.depth === "descendants" && props.descendants ? null : empty ? <div className="ak-wb-stage"><article className="ak-scope-empty ak-wb-state">
         <h2>{owner ? itemName(owner) : "System"}</h2>
         {owner?.responsibilities?.map((text, i) => <p key={i}>{text}</p>)}
         {owner?.layer && <p>Layer · {owner.layer}</p>}

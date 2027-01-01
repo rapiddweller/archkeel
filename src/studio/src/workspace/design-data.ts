@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { forEachPublished, isParentLoaded } from "./architecture-tree.js";
 import { contractsFromSnapshot, matchesEvaluatedContract, validContractDocuments } from "./contract-tree.js";
 import { fetchContractNode } from "../api/contract-overview.js";
-import type { ArchitectureTree, DesignData, StudioMode, VerificationSummary } from "./contracts.js";
+import type { ArchitectureTree, DesignData, ScopeDepth, StudioMode, VerificationSummary } from "./contracts.js";
+import { scopeMembersForDepth } from "./scope-depth.js";
 import type { ContractDocumentSnapshot, ContractNodeView, UmlView } from "../design-model/contracts.js";
 import { fetchRelations } from "../api/studio-api.js";
 import type { ArtifactKind, MapResponse, StudioEdge, StudioItem } from "../model/studio-model.js";
@@ -19,7 +20,7 @@ const noComponents: readonly StudioItem[] = [];
 // In Verification mode, Design reads live v6 contract documents directly so switching modes or reloading never triggers a source scan.
 export function useDesignData(input: {
   artifact: ArtifactKind;
-  mode: StudioMode; response: MapResponse | null; scope: readonly StudioItem[];
+  mode: StudioMode; depth?: ScopeDepth; response: MapResponse | null; scope: readonly StudioItem[];
   tree: ArchitectureTree | null; treeError: string | null; view: UmlView; revision: string | undefined;
   contractSnapshot: ContractDocumentSnapshot | null;
   exploreOwner?: string;
@@ -28,7 +29,7 @@ export function useDesignData(input: {
   contractIssues: readonly unknown[];
   interfaceProvider: string | null;
 }): DesignData {
-  const { artifact, mode, response, scope, tree, treeError, revision, contractSnapshot,
+  const { artifact, mode, depth = "direct", response, scope, tree, treeError, revision, contractSnapshot,
     exploreOwner, verificationSummary, contractIssues, interfaceProvider, contractFailed } = input;
   const evaluated = verificationSummary?.contractRevision;
   const changed = verificationSummary?.contractChanged;
@@ -38,7 +39,7 @@ export function useDesignData(input: {
   const [fetchedContracts, setFetchedContracts] = useState<Contracts | null>(null);
   const [contractError, setContractError] = useState<string | null>(null);
   const [result, setResult] = useState<{
-    response: MapResponse; view: UmlView; projection: PublishedScope;
+    response: MapResponse; view: UmlView; depth: ScopeDepth; projection: PublishedScope;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [request, setRequest] = useState(0);
@@ -71,6 +72,7 @@ export function useDesignData(input: {
   useEffect(() => {
     if (mode !== "design" || liveOnly || !response || !owner || !tree) return;
     const members = view === "interface" ? [owner]
+      : depth === "descendants" ? scopeMembersForDepth(tree, owner.id, depth)
       : response.items.filter(item => item.kind === "component" && item.parent === owner.id);
     const subjects = [owner, ...members.filter(item => item.id !== owner.id)].filter(item => item.kind === "component");
     const pages = new Map<string, StudioEdge[]>();
@@ -82,7 +84,7 @@ export function useDesignData(input: {
       () => {
         if (!active) return;
         const relations = subjects.flatMap(item => pages.get(item.id) ?? []);
-        setResult({ response, view, projection: scopeFromPublished(view, owner, members, tree.items, relations, noContracts) });
+        setResult({ response, view, depth, projection: scopeFromPublished(view, owner, members, tree.items, relations, noContracts) });
       },
       (error: unknown) => {
         if (active) setError(error instanceof Error ? error.message : "The design scope request failed.");
@@ -90,7 +92,7 @@ export function useDesignData(input: {
       },
     );
     return () => { active = false; };
-  }, [mode, liveOnly, response, owner, tree, view, request]);
+  }, [mode, depth, liveOnly, response, owner, tree, view, request]);
 
   // Only a matching evaluated revision can supply declarations in Explore.
   const ownerId = exploreOwner ?? [...scope].reverse().find(item => item.kind === "component" || item.kind === "system")?.id;
@@ -132,11 +134,11 @@ export function useDesignData(input: {
   const liveProjection = useMemo<PublishedScope | null>(() => {
     if (!liveOnly || !liveContracts || !tree || !resolved) return null;
     const members = view === "interface" ? [resolved]
-      : (tree.children.get(resolved.id) ?? []).filter(item => item.kind === "component");
+      : scopeMembersForDepth(tree, resolved.id, depth);
     const subjects = [resolved, ...members.filter(item => item.id !== resolved.id)];
     const relations = relationsFromContracts(subjects, tree.items, liveContracts);
     return scopeFromPublished(view, resolved, members, tree.items, relations, liveContracts);
-  }, [liveOnly, liveContracts, tree, resolved, view]);
+  }, [liveOnly, liveContracts, tree, resolved, view, depth]);
 
   const projection = liveOnly ? liveProjection : mode === "design" ? result?.projection : null;
   // Contract nodes name the components in the declared UML, so interfaces and cross-container projections wait for them.
@@ -164,7 +166,7 @@ export function useDesignData(input: {
     loading: mode === "design" && !error && !treeError && (
       liveOnly
         ? liveProjection === null
-        : (!result || result.response !== response || result.view !== view)
+        : (!result || result.response !== response || result.view !== view || result.depth !== depth)
     ),
     error, contractError,
     exported,

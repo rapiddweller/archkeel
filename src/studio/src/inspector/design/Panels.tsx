@@ -90,6 +90,27 @@ function ProvidedInterfaceDisclosures({ details }: { details: readonly Interface
   </div>;
 }
 
+function ownershipLabel(value: number | null): string {
+  return value === null ? "not measured" : String(value);
+}
+
+function OwnershipCounts({ item }: { item: ComponentModel["item"] }) {
+  if (
+    item.direct_module_count === undefined &&
+    item.module_count === undefined &&
+    item.direct_child_count === undefined
+  ) {
+    return null;
+  }
+  return <Section title="Ownership and scope">
+    <dl className="di-rows">
+      {item.direct_module_count !== undefined ? <div className="di-row"><dt className="di-sublabel">Direct modules</dt><dd>{ownershipLabel(item.direct_module_count)}</dd></div> : null}
+      {item.module_count !== undefined ? <div className="di-row"><dt className="di-sublabel">Subtree modules</dt><dd>{ownershipLabel(item.module_count)}</dd></div> : null}
+      {item.direct_child_count !== undefined ? <div className="di-row"><dt className="di-sublabel">Direct subcomponents</dt><dd>{ownershipLabel(item.direct_child_count)}</dd></div> : null}
+    </dl>
+  </Section>;
+}
+
 export function ComponentPanel({
   model, onSelect, onSelectInterface, artifact, review,
 }: InterfaceSelectProps & { model: ComponentModel }) {
@@ -99,6 +120,7 @@ export function ComponentPanel({
   const shownResp = hasLongResp && resp ? [resp[0]] : resp;
   const reviewData = artifact !== "target" && review?.data?.verification_evidence_present ? review.data : null;
   return <>
+    <OwnershipCounts item={model.item} />
     <Section title="Purpose">
       {shownResp === null ? <Muted>Not published.</Muted>
         : shownResp.length ? <TextList lines={shownResp} /> : <Muted>None declared</Muted>}

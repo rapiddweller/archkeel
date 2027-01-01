@@ -25,6 +25,27 @@ export function publicCount(item: StudioItem) {
   return item.public_names?.length ?? item.public?.length;
 }
 
+export function componentCountDetails(item: StudioItem): string[] {
+  const { direct_module_count: direct, module_count: subtree, direct_child_count: children } = item;
+  if (direct === undefined && children === undefined) {
+    if (subtree === null) return ["not measured"];
+    if (subtree === undefined) return [];
+    return [`${subtree} subtree`];
+  }
+  const parts: string[] = [];
+  if (direct !== undefined) {
+    parts.push(direct === null ? "direct: not measured" : `${direct} direct`);
+  }
+  if (subtree !== undefined) {
+    parts.push(subtree === null ? "subtree: not measured" : `${subtree} subtree`);
+  }
+  if (children !== undefined) {
+    parts.push(children === null ? "subcomponents: not measured"
+      : `${children} ${children === 1 ? "subcomponent" : "subcomponents"}`);
+  }
+  return parts;
+}
+
 export function cardDetails(item: StudioItem, observed = false): string[] {
   switch (item.kind) {
     case "component": {
@@ -33,9 +54,7 @@ export function cardDetails(item: StudioItem, observed = false): string[] {
       return [
         ...(published === undefined ? [] : [`${published} ${observed ? "observed pub" : "public"}`]),
         ...(planned ? [`${planned} planned`] : []),
-        ...(item.module_count === null ? ["not measured"]
-          : item.module_count === undefined ? []
-          : [`${item.module_count} ${item.module_count === 1 ? "module" : "modules"}`]),
+        ...componentCountDetails(item),
       ];
     }
     case "class": {

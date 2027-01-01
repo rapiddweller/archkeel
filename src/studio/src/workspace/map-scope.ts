@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { FacetId, NeighborFocus, WhiteboardProps, Workspace } from "./contracts.js";
 import { fetchMapPage } from "../api/studio-api.js";
 import type { ArtifactKind, MapResponse, StudioItem } from "../model/studio-model.js";
-import { facets, mapScope, system } from "./workspace-state.js";
+import { facets, mapScope, relationshipOptions, system } from "./workspace-state.js";
 
 type Presentation = NonNullable<WhiteboardProps["presentation"]>["mode"];
 
@@ -208,4 +208,21 @@ export function useNeighborFocus(
     ? "No drawn relationships in this facet." : null;
   const neighborFocus: NeighborFocus = refusal ? "all" : direction;
   return { neighborAnchor: anchor, neighborFocus, neighborRefusal: refusal, setNeighborFocus: setDirection };
+}
+
+export function useFacetSelection(
+  contents: MapResponse | null,
+  kind: ArtifactKind,
+  choice: { parent: string; facet: FacetId; files: boolean } | null,
+  files: boolean,
+) {
+  const relationships = useMemo(() => contents ? relationshipOptions(contents, kind) : [], [contents, kind]);
+  const chosenFacet = choice && choice.parent === contents?.parent && choice.files === files ? choice.facet : undefined;
+  const automatic = contents?.items.some(item => item.kind === "component")
+    ? relationships.find(entry => entry.count && (entry.id === "declared" || entry.id === "imports"))?.id
+    : contents?.items.some(item => item.kind === "module" || item.kind === "directory" || item.kind === "file_group")
+      ? relationships.find(entry => entry.count && (entry.id === "imports" || entry.id === "calls"))?.id : undefined;
+  const activeFacet: FacetId = chosenFacet === "structure" || (chosenFacet && relationships.some(entry => entry.id === chosenFacet))
+    ? chosenFacet : automatic ?? "structure";
+  return { relationships, chosenFacet, activeFacet };
 }

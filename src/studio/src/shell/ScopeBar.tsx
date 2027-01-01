@@ -87,6 +87,13 @@ export function ScopeBar({
       <h1 title={owner?.path ?? undefined}>{!design && owner?.kind === "module" && owner.path
         ? owner.path.split("/").at(-1) : owner ? itemLabel(owner) : "Architecture"}</h1>
       </div>
+      {owner && (owner.kind === "system" || owner.kind === "part" || owner.kind === "component") ? <div className="studio-seg studio-depth" role="group" aria-label="Scope depth">
+        <span>Depth</span>
+        <button type="button" aria-pressed={workspace.depth === "direct"}
+          onClick={() => workspace.setDepth("direct")}>Direct</button>
+        <button type="button" aria-pressed={workspace.depth === "descendants"}
+          onClick={() => workspace.setDepth("descendants")}>All descendants</button>
+      </div> : null}
       {design ? <div className="studio-seg" role="group" aria-label="UML diagrams">
         <span>UML diagrams</span>
         {views.map(({ id, label, refusal }) => {
