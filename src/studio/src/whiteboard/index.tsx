@@ -363,7 +363,9 @@ export function Whiteboard(props: WhiteboardProps) {
         {back && <button onClick={() => props.onOpen(back)}>Back to {itemName(back)}</button>}
       </article></div> : <>
         {diagram && <MapDiagram {...props} response={diagramResponse} facet={effectiveFacet}
-          neighborFocus={effectiveDirection} inventory={inventory} onOpen={item => item.module ? props.onSelect(item) :
+          neighborFocus={effectiveDirection}
+          onNeighborFocusChange={next => { setLocalDirection(null); props.onNeighborFocusChange?.(next); }}
+          inventory={inventory} onOpen={item => item.module ? props.onSelect(item) :
           item.id === response.parent && levels ? showFiles(true) : props.onOpen(item)} observed={observed}
           hasScan={hasScan} />}
         {(contentsList || symbols) && (listPage

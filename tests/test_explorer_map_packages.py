@@ -317,9 +317,12 @@ def test_expanded_map_one_import_control_both_siblings_no_double_counting(
         assert len({e["id"] for e in page["edges"]}) == len(page["edges"])
         agg = query(snap, tmp_path, "relations", {"aggregate": imports[0]["aggregate_id"]})
         assert agg["count"] == 1
-        if expanded:
-            assert agg["total"] == 1
-            assert [item["id"] for item in agg["items"]] == ["imp-mod"]
+        assert agg["total"] == 2
+        assert {item["id"] for item in agg["items"]} == {"imp-mod", "imp-comp"}
+        assert {row["source_kind"]: row["count"] for row in agg["origin_counts"]} == {
+            "component": 1,
+            "module": 1,
+        }
 
     parsed = parse_api_args(
         "map",
@@ -531,3 +534,59 @@ def test_expanded_collapsed_directory_drops_stale_aliases_without_duplicating_ed
     assert [(e["source"], e["target"], e["count"]) for e in imports] == [
         ("module:io.clients.mod_0", exporters_dir["id"], 1)
     ]
+
+
+def test_expanding_synthetic_layer_group_preserves_architectural_parent(
+    tmp_path: Path, native_schema: str
+) -> None:
+    """Q03/Q21: expanding a layer card keeps component C's architectural parent == part:p."""
+    snap = tmp_path / "layer_expand_parent.sqlite"
+    with sqlite3.connect(snap) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        db.execute(
+            "INSERT INTO element(id,name,kind,parent,body) "
+            "VALUES ('part:p','P','part','system','{}')"
+        )
+        db.execute("INSERT INTO declared_layers(seq,part,layers_json) VALUES (1,'p','[\"core\"]')")
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,part,layer,body) "
+            "VALUES (?,?,'component',?,?,?,'{}')",
+            [
+                ("component:C", "C", "part:p", "p", "core"),
+                ("component:C.sub", "sub", "component:C", "p", None),
+            ],
+        )
+        _modules(db, [("p.c.sub", "p.c.sub", "src/p/c/sub.py", "component:C.sub", "python")], "p")
+
+    layer_id = '["layer","part:p","core"]'
+
+    # 1. Before layer expansion: C retains architectural parent == "part:p" and visual layer_group.
+    before = query(snap, tmp_path, "map", {"parent": "part:p", "view": "components"})
+    comp_before = next(item for item in before["items"] if item["id"] == "component:C")
+    assert comp_before["parent"] == "part:p"
+    assert comp_before["layer_group"] == layer_id
+
+    # 2. Expanding the synthetic layer card in hierarchy view keeps C's parent == "part:p".
+    layer_expanded = query(
+        snap,
+        tmp_path,
+        "map",
+        {"parent": "part:p", "view": "hierarchy", "expanded": [layer_id]},
+    )
+    assert any(group["id"] == layer_id for group in layer_expanded["groups"])
+    comp_after_layer = next(item for item in layer_expanded["items"] if item["id"] == "component:C")
+    assert comp_after_layer["parent"] == "part:p"
+    assert comp_after_layer["layer_group"] == layer_id
+
+    # 3. Subsequently expanding C keeps C's parent == "part:p" and C.sub's parent == "component:C".
+    both_expanded = query(
+        snap,
+        tmp_path,
+        "map",
+        {"parent": "part:p", "view": "hierarchy", "expanded": [layer_id, "component:C"]},
+    )
+    comp_group = next(group for group in both_expanded["groups"] if group["id"] == "component:C")
+    assert comp_group["parent"] == "part:p"
+    assert comp_group["layer_group"] == layer_id
+    child_sub = next(item for item in both_expanded["items"] if item["id"] == "component:C.sub")
+    assert child_sub["parent"] == "component:C"

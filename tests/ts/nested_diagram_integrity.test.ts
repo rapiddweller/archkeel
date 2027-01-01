@@ -8,7 +8,7 @@ import {
   type ScopeExpandRecord,
 } from "../../src/studio/src/workspace/expand-scopes.js";
 import { canExpandInPlace, parentFileCounts } from "../../src/studio/src/whiteboard/card-details.js";
-import { buildLayoutGraph, searchScopeMatches } from "../../src/studio/src/whiteboard/layout.js";
+import { buildLayoutGraph, planSearchReveal, searchScopeMatches } from "../../src/studio/src/whiteboard/layout.js";
 import { buildMapNodes } from "../../src/studio/src/whiteboard/nodes.tsx";
 
 const EMPTY_COUNTS = {
@@ -321,6 +321,49 @@ test("B5c: searchScopeMatches keeps direct.length <= total across groups and emp
   assert.equal(res2.direct.length, 1);
   assert.equal(res2.total, 1);
   assert.ok(res2.direct.length <= res2.total);
+});
+
+test("Codex P2 5119119033: full-scope search finds matches inside collapsed groups and outside focus slice", () => {
+  const layerGroup: StudioItem = { id: '["layer","system","Core"]', name: "Core", kind: "layer", parent: "system" };
+  const nestedGroup: StudioItem = {
+    id: "component:core", name: "core", kind: "component", parent: "system", layer_group: layerGroup.id,
+  };
+  const hiddenMod: StudioItem = {
+    id: "module:core.secret", name: "secret.py", kind: "module", parent: "component:core",
+  };
+  const visibleMod: StudioItem = { id: "module:ui.home", name: "home.py", kind: "module", parent: "system" };
+  const fullPage = {
+    parent: "system",
+    groups: [layerGroup, nestedGroup],
+    items: [hiddenMod, visibleMod],
+    stubs: [],
+  };
+  const entries = new Map([layerGroup, nestedGroup, hiddenMod, visibleMod].map(item => [item.id, item]));
+
+  // 1) Item hidden inside collapsed layer + collapsed nested component group.
+  const collapsedVisible = { parent: "system", groups: [layerGroup], items: [visibleMod], stubs: [] };
+  const collapsedMatch = searchScopeMatches(fullPage, entries, "secret.py");
+  assert.deepEqual(collapsedMatch.direct, [hiddenMod.id]);
+  assert.equal(collapsedMatch.total, 4);
+  assert.ok(collapsedMatch.matched.has(layerGroup.id), "collapsed layer ancestor must highlight");
+  const collapsedPlan = planSearchReveal(
+    fullPage, collapsedVisible, entries, collapsedMatch.direct,
+    new Set([layerGroup.id, nestedGroup.id]), false,
+  );
+  assert.equal(collapsedPlan.visibleMatches, 0);
+  assert.equal(collapsedPlan.hiddenMatches, 1);
+  assert.deepEqual(new Set(collapsedPlan.expandGroups), new Set([layerGroup.id, nestedGroup.id]));
+  assert.equal(collapsedPlan.exitFocus, false);
+
+  // 2) Item loaded in scope but outside the active connection-focus / file-focus neighborhood.
+  const focusedVisible = { parent: "system", groups: [], items: [visibleMod], stubs: [] };
+  const focusPlan = planSearchReveal(
+    fullPage, focusedVisible, entries, collapsedMatch.direct, new Set(), true,
+  );
+  assert.equal(focusPlan.visibleMatches, 0);
+  assert.equal(focusPlan.hiddenMatches, 1);
+  assert.deepEqual(focusPlan.expandGroups, []);
+  assert.equal(focusPlan.exitFocus, true);
 });
 
 test("N5: canExpandInPlace, layout component card height, and parentFileCounts null halves", () => {

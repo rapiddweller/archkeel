@@ -20,6 +20,7 @@ from .elements import add_signature_links, count_component_modules
 from .hierarchy import scoped_module_filter
 from .layers import layer_orders
 from .layout import (
+    contributors_cte,
     expand_layout,
     expanded_covers,
     focus_projection,
@@ -186,18 +187,6 @@ def _projection(
             (json.dumps([*((item, item) for item in visible), *aliases]), parent),
         )
         db.execute("CREATE INDEX temp._map_owners_id ON _map_owners(id,visible)")
-        rollup_guard = (
-            " AND NOT (priority=1 AND EXISTS (SELECT 1 FROM sites f WHERE f.priority=0 "
-            "AND f.origin_kind='import' AND f.status=sites.status "
-            "AND (f.source=sites.source OR EXISTS ("
-            "SELECT 1 FROM temp._map_covers c "
-            "WHERE c.ancestor=sites.source AND c.member=f.source)) "
-            "AND (f.target IS sites.target OR EXISTS ("
-            "SELECT 1 FROM temp._map_covers c "
-            "WHERE c.ancestor=sites.target AND c.member=f.target))))"
-            if covers
-            else ""
-        )
         yield (
             "WITH selected(id) AS MATERIALIZED ("
             "SELECT relation.id FROM temp._map_owners o JOIN relation ON relation.source=o.id "
@@ -214,9 +203,7 @@ def _projection(
             "FROM selected JOIN relation USING(id) "
             "LEFT JOIN temp._map_owners a ON a.id=relation.source "
             "LEFT JOIN temp._map_owners b ON b.id=relation.target "
-            "LEFT JOIN element s ON s.id=relation.source), "
-            "contributors AS (SELECT *,origin_kind AS kind,status AS resolution "
-            "FROM sites WHERE (origin_kind!='import_site' OR status='local')" + rollup_guard + ")"
+            "LEFT JOIN element s ON s.id=relation.source), " + contributors_cte(bool(covers))
         )
     finally:
         db.execute("DROP TABLE IF EXISTS temp._map_owners")

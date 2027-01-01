@@ -726,7 +726,17 @@ def test_layer_group_omits_dead_open_button(tmp_path: Path, native_schema: str) 
         open_studio(page, url)
         page.wait("document.querySelectorAll('.ak-wb-layer').length >= 2", 20)
         assert page.evaluate("document.querySelector('.ak-wb-layer .ak-card-open') === null")
-        _pointer_click(page, ".ak-wb-layer .ak-group-toggle")
+        # Codex P2 (5119119033): searching for an item inside a collapsed layer must find it
+        # and expand its collapsed ancestor layer on Fit matches.
+        _type_into(page, "input[aria-label='Search in scope']", "core-43")
+        page.wait(
+            "document.querySelector('.ak-search-status')?.innerText.includes('1 of')",
+            10,
+        )
+        assert "No matches" not in _eval_text(page, ".ak-search-status")
+        _pointer_click(page, "button[aria-label='Fit search matches']")
+        page.wait(f"document.querySelector({json.dumps(_node('component:core-43'))}) !== null", 20)
+        _pointer_click(page, "button[aria-label='Clear scope search']")
         page.wait("document.querySelector('.ak-wb-layer[data-expanded=\"true\"]') !== null", 15)
         assert page.evaluate("document.querySelector('.ak-wb-layer .ak-card-open') === null")
         # B3: expandedLayers survives navigating into a child component and pressing Back.
@@ -889,6 +899,33 @@ def test_five_and_fifty_modules_orientation_clipped_count_and_multi_viewport(
         )
         page.wait("document.querySelectorAll('.react-flow__node-card').length === 50", 20)
         assert page.evaluate("document.querySelector('.ak-focus-card') === null")
+
+        # Codex P2 (5119119033): searching for a loaded item outside single-file focus must
+        # report the match (never "No matches in scope") and reveal/fit it on Fit matches.
+        _pointer_click(page, ".ak-file-nav summary")
+        _pointer_click(page, '.ak-file-nav button[title="pkg/m05.py"]')
+        page.wait("document.querySelector('.ak-focus-card')?.innerText.includes('m05.py')", 15)
+        _type_into(page, "input[aria-label='Search in scope']", "m42.py")
+        page.wait(
+            "document.querySelector('.ak-search-status')?.innerText.includes('1 of 50 matching')",
+            10,
+        )
+        assert "No matches" not in _eval_text(page, ".ak-search-status")
+        _pointer_click(page, "button[aria-label='Fit search matches']")
+        page.wait("document.querySelectorAll('.react-flow__node-card').length === 50", 20)
+        assert page.evaluate("document.querySelector('.ak-focus-card') === null")
+        page.wait(
+            """(() => {
+                const el = document.querySelector('.react-flow__node[data-id*="m42"]');
+                if (!el) return false;
+                const r = el.getBoundingClientRect();
+                const stage = document.querySelector('.ak-wb-stage').getBoundingClientRect();
+                return r.left >= stage.left - 5 && r.right <= stage.right + 5
+                    && r.top >= stage.top - 5 && r.bottom <= stage.bottom + 5;
+            })()""",
+            timeout=15,
+        )
+        _pointer_click(page, "button[aria-label='Clear scope search']")
 
         _type_into(page, "input[aria-label='Search in scope']", "m42.py")
         page.wait("document.querySelector('.ak-search-status')?.innerText.includes('1 of 50')", 10)

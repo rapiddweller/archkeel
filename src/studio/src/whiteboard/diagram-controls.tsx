@@ -73,14 +73,16 @@ export function countVisibleCards(
 }
 
 export function InitialView({
-  viewport, viewportRestoreKey = 0, historyRestoreKey = 0, focusId, fitRequest, orientationFitReady = true, onViewportChange,
+  viewport, viewportRestoreKey = 0, historyRestoreKey = 0, focusId, fitRequest, fitReady = true,
+  onFitApplied, onViewportChange,
 }: {
   viewport?: { x: number; y: number; zoom: number } | null;
   viewportRestoreKey?: number;
   historyRestoreKey?: number;
   focusId?: string | null;
   fitRequest: FitRequest | null;
-  orientationFitReady?: boolean;
+  fitReady?: boolean;
+  onFitApplied?: (seq: number) => void;
   onViewportChange?: (viewport: { x: number; y: number; zoom: number }) => void;
 }) {
   const initialized = useNodesInitialized();
@@ -104,8 +106,10 @@ export function InitialView({
 
   useEffect(() => {
     if (!initialized || !fitRequest || fitRequest.seq === appliedFitSeq.current || width === 0 || height === 0) return;
-    if (fitRequest.kind === "orientation" && !orientationFitReady) return;
+    if ((fitRequest.kind === "orientation" || fitRequest.kind === "matches") && !fitReady) return;
     appliedFitSeq.current = fitRequest.seq;
+    fittedSize.current = { width, height };
+    onFitApplied?.(fitRequest.seq);
     const allNodes = getNodes();
     if (!allNodes.length) return;
     if (fitRequest.kind === "scope") {
@@ -138,10 +142,11 @@ export function InitialView({
     if (targets.length) {
       void fitView({ ...fitViewOptions, duration: 180, nodes: targets }).then(() => onViewportChange?.(getViewport()));
     }
-  }, [fitRequest, fitView, getNodes, getViewport, height, initialized, onViewportChange, orientationFitReady, setViewport, width]);
+  }, [fitReady, fitRequest, fitView, getNodes, getViewport, height, initialized, onFitApplied, onViewportChange, setViewport, width]);
 
   useEffect(() => {
     if (!initialized || width === 0 || height === 0) return;
+    if (fitRequest && fitRequest.seq !== appliedFitSeq.current) return;
     const previous = fittedSize.current;
     if (previous && (!focusId || (previous.width === width && previous.height === height))) return;
     const top = getNodes().filter(node => !node.parentId);
@@ -174,7 +179,7 @@ export function InitialView({
       : VIEW_MARGIN - bounds.x * READABLE_ZOOM;
     void setViewport({ x, y: VIEW_MARGIN - bounds.y * READABLE_ZOOM, zoom: READABLE_ZOOM })
       .then(() => onViewportChange?.(getViewport()));
-  }, [boundsOf, focusId, getNodes, getViewport, height, initialized, onViewportChange, setViewport, viewport, width]);
+  }, [boundsOf, fitRequest, focusId, getNodes, getViewport, height, initialized, onViewportChange, setViewport, viewport, width]);
   return null;
 }
 
@@ -213,6 +218,7 @@ export interface DiagramControlsProps {
   search: string;
   onSearchChange(next: string): void;
   matchCount: number;
+  hiddenMatchCount?: number;
   totalItems: number;
   onFitMatches(): void;
   visibility: CardVisibility;
@@ -221,7 +227,7 @@ export interface DiagramControlsProps {
 export function DiagramControls({
   orientation, onOrientationChange, hasSelection, onFitScope, onFitSelected,
   canCollapseAll, canExpandAll, onCollapseAll, onExpandAll,
-  search, onSearchChange, matchCount, totalItems, onFitMatches, visibility,
+  search, onSearchChange, matchCount, hiddenMatchCount = 0, totalItems, onFitMatches, visibility,
 }: DiagramControlsProps) {
   const hasQuery = search.trim().length > 0;
   return <div className="ak-diagram-controls" role="toolbar" aria-label="Diagram controls">
@@ -256,7 +262,11 @@ export function DiagramControls({
         }} />
       {hasQuery && <>
         <span className="ak-search-status" role="status">
-          {matchCount > 0 ? `${matchCount} of ${totalItems} matching` : "No matches in scope"}
+          {matchCount > 0
+            ? hiddenMatchCount > 0
+              ? `${matchCount} of ${totalItems} matching (${hiddenMatchCount} hidden)`
+              : `${matchCount} of ${totalItems} matching`
+            : "No matches in scope"}
         </span>
         {matchCount > 0 && <button type="button" className="ak-fit-matches" aria-label="Fit search matches"
           onClick={onFitMatches}>Fit matches</button>}

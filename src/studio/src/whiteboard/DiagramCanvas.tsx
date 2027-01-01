@@ -20,7 +20,7 @@ export function DiagramCanvas({
   collapsedSet, loadingIds, expandErrors, selectedId, onOpen, onSelect, onSelectEdge, onSelectBundle,
   onToggleExpand, observed, vertical, positions, onMove, edge, bundle, matchesBundle,
   neighborFocus = "all", onFitGroup, getViewport, viewportRestoreKey, historyRestoreKey,
-  restoredViewport, onViewportChange, focusId, fitRequest, matchingIds, hasSearch, onVisibilityChange,
+  restoredViewport, onViewportChange, focusId, fitRequest, onFitApplied, matchingIds, hasSearch, onVisibilityChange,
 }: DiagramPageProps & {
   layout: Placement;
   layoutOrientation: LayoutOrientation;
@@ -38,6 +38,7 @@ export function DiagramCanvas({
   historyRestoreKey: number;
   restoredViewport: { x: number; y: number; zoom: number } | null;
   fitRequest: FitRequest | null;
+  onFitApplied?: (seq: number) => void;
   matchingIds: ReadonlySet<string>;
   hasSearch: boolean;
   onVisibilityChange(v: CardVisibility): void;
@@ -141,9 +142,12 @@ export function DiagramCanvas({
     void fitView({ ...fitViewOptions, duration: 180, nodes: nodes.filter(({ id }) => ids.has(id)) });
   };
   const effectiveViewport = getViewport ? getViewport() : (historyRestoreKey > 0 ? restoredViewport : null);
-  const orientationFitReady =
-    fitRequest?.kind !== "orientation"
-    || (layoutFresh && committedLayout.layout === layout && committedLayout.orientation === fitRequest.targetOrientation);
+  const fitReady =
+    fitRequest?.kind === "orientation"
+      ? layoutFresh && committedLayout.layout === layout && committedLayout.orientation === fitRequest.targetOrientation
+      : fitRequest?.kind === "matches"
+        ? layoutFresh && committedLayout.layout === layout
+        : true;
   return <NodeActions.Provider value={actions}>
     <ReactFlow nodes={shownNodes} edges={edges} onNodesChange={onNodesChange} nodeTypes={mapNodeTypes} edgeTypes={mapEdgeTypes}
       className={isDenseRelationCount(relations.length) ? "ak-dense-lines" : undefined}
@@ -180,7 +184,8 @@ export function DiagramCanvas({
         viewportRestoreKey={viewportRestoreKey ?? 0}
         historyRestoreKey={historyRestoreKey}
         fitRequest={fitRequest}
-        orientationFitReady={orientationFitReady}
+        fitReady={fitReady}
+        onFitApplied={onFitApplied}
         onViewportChange={neighborFocus === "all" ? onViewportChange : undefined} />
       <VisibilityTracker nodes={shownNodes} onChange={onVisibilityChange} />
       <Background gap={20} color="var(--wb-dot)" />

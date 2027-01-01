@@ -10,7 +10,7 @@ import { DiagramCanvas, type DiagramPageProps } from "./DiagramCanvas.js";
 import { layerOverview, layerPage } from "./layers.js";
 import {
   buildLayoutGraph, connectionAnchors, filterCollapsedPage, focusMap, folderSection,
-  pageItems, searchScopeMatches, type LayoutOrientation,
+  pageItems, planSearchReveal, searchScopeMatches, type LayoutOrientation,
 } from "./layout.js";
 import { isDenseRelationCount, type Placement } from "../uml/placement.js";
 import { usePlacement } from "../uml/use-placement.js";
@@ -75,7 +75,11 @@ export function MapDiagram(props: DiagramPageProps & { inventory: boolean }) {
   const expandedSet = useMemo(() => new Set(scopeExpansion?.expanded ?? []), [scopeExpansion?.expanded]);
   const loadingSet = useMemo(() => new Set(scopeExpansion?.loading ?? []), [scopeExpansion?.loading]);
   const expandErrors = scopeExpansion?.errors ?? EMPTY_ERRORS;
-  const [fitRequest, setFitRequest] = useState<FitRequest | null>(null);
+  const [fitRequestState, setFitRequestState] = useState<{ viewKey: string; value: FitRequest | null }>(
+    () => ({ viewKey, value: null }),
+  );
+  const fitRequest = fitRequestState.viewKey === viewKey ? fitRequestState.value : null;
+  const fitSeqRef = useRef(0);
   const [visibilityState, setVisibilityState] = useState<{ viewKey: string; value: CardVisibility }>(
     () => ({ viewKey, value: ZERO_VISIBILITY }),
   );
@@ -201,9 +205,24 @@ export function MapDiagram(props: DiagramPageProps & { inventory: boolean }) {
   const activeVertical = useStable ? stable.vertical : vertical;
   const activeLayoutOrientation = useStable ? stable.orientation : orientation;
   const [fitGroup, setFitGroup] = useState<((id: string) => void) | null>(null);
+  // Search the full loaded scope (including collapsed groups and items outside the focus slice).
+  const searchUniverse = useMemo(() => {
+    if (!stubs.length) return response;
+    const stubIds = new Set(response.stubs.map(item => item.id));
+    const extra = stubs.filter(item => !stubIds.has(item.id));
+    return extra.length ? { ...response, stubs: [...response.stubs, ...extra] } : response;
+  }, [response, stubs]);
+  const searchEntries = useMemo(() => pageItems(searchUniverse), [searchUniverse]);
   const { matched: matchingIds, direct: directMatchIds, total: searchableTotal } = useMemo(
-    () => searchScopeMatches(activeFocused.page, entries, search),
-    [activeFocused.page, entries, search],
+    () => searchScopeMatches(searchUniverse, searchEntries, search),
+    [searchEntries, searchUniverse, search],
+  );
+  const searchReveal = useMemo(
+    () => planSearchReveal(
+      searchUniverse, activeFocused.page, searchEntries, directMatchIds,
+      collapsed, reading || focusMode !== "all",
+    ),
+    [activeFocused.page, collapsed, directMatchIds, focusMode, reading, searchEntries, searchUniverse],
   );
 
   const onToggleExpand = useCallback((item: StudioItem, expand: boolean) => {
@@ -220,8 +239,38 @@ export function MapDiagram(props: DiagramPageProps & { inventory: boolean }) {
   }, [expandedSet, layers, response.groups, scopeExpansion, updatePrefs]);
 
   const requestFit = useCallback((kind: FitRequest["kind"], ids?: readonly string[], targetOrientation?: LayoutOrientation) => {
-    setFitRequest(prev => ({ seq: (prev?.seq ?? 0) + 1, kind, ids, targetOrientation }));
+    fitSeqRef.current += 1;
+    setFitRequestState({ viewKey, value: { seq: fitSeqRef.current, kind, ids, targetOrientation } });
+  }, [viewKey]);
+  const handleFitApplied = useCallback((seq: number) => {
+    setFitRequestState(prev => (prev.value?.seq === seq ? { viewKey: prev.viewKey, value: null } : prev));
   }, []);
+  function handleFitMatches() {
+    if (!directMatchIds.length) return;
+    if (searchReveal.expandGroups.length > 0) {
+      const toExpand = new Set(searchReveal.expandGroups);
+      updatePrefs(prev => ({
+        ...prev,
+        collapsedGroups: prev.collapsedGroups.filter(id => !toExpand.has(id)),
+        expandedLayers: layers
+          ? [...new Set([...prev.expandedLayers, ...searchReveal.expandGroups.filter(id => layers.has(id))])]
+          : prev.expandedLayers,
+      }));
+    }
+    if (searchReveal.exitFocus) {
+      if (discovery && reading) {
+        const matchAnchor = directMatchIds.find(id => anchors.some(({ item }) => item.id === id));
+        if (matchAnchor) chooseAnchor(matchAnchor);
+      } else {
+        if (reading) {
+          if (fileFocus) chooseAnchor(null);
+          else setWholeMap(true);
+        }
+        if (focusMode !== "all") props.onNeighborFocusChange?.("all");
+      }
+    }
+    requestFit("matches", directMatchIds);
+  }
   const canCollapseAll = expandedSet.size > 0 || expandedLayers.size > 0
     || response.groups.some(group => !collapsed.has(group.id));
   const grouped = layers !== null || lines.length !== drawn.length;
@@ -257,7 +306,8 @@ export function MapDiagram(props: DiagramPageProps & { inventory: boolean }) {
         onFitGroup={(fit) => setFitGroup(() => fit)}
         historyRestoreKey={exploreView?.viewportRestoreKey ?? 0}
         restoredViewport={exploreView?.restoredViewport ?? null}
-        fitRequest={fitRequest} matchingIds={matchingIds} hasSearch={search.trim().length > 0}
+        fitRequest={fitRequest} onFitApplied={handleFitApplied}
+        matchingIds={matchingIds} hasSearch={search.trim().length > 0}
         onVisibilityChange={handleVisibilityChange} />
       : <p className="ak-wb-state" role="alert">The diagram layout failed.</p>}
   </div>;
@@ -286,8 +336,9 @@ export function MapDiagram(props: DiagramPageProps & { inventory: boolean }) {
       search={search}
       onSearchChange={next => updatePrefs(prev => ({ ...prev, search: next }))}
       matchCount={directMatchIds.length}
+      hiddenMatchCount={searchReveal.hiddenMatches}
       totalItems={searchableTotal}
-      onFitMatches={() => { if (directMatchIds.length) requestFit("matches", directMatchIds); }}
+      onFitMatches={handleFitMatches}
       visibility={activeVisibility}
     />}
     {(dense && (reading || !fileFocus || discovery)) && <ConnectionToolbar

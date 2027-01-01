@@ -191,6 +191,51 @@ export function searchScopeMatches(
   return { matched, direct, total };
 }
 
+export interface SearchRevealPlan {
+  readonly visibleMatches: number;
+  readonly hiddenMatches: number;
+  readonly expandGroups: readonly string[];
+  readonly exitFocus: boolean;
+}
+
+// Compute which collapsed ancestors and focus slices hide matched items already loaded in scope.
+export function planSearchReveal(
+  fullPage: MapPage,
+  visiblePage: MapPage,
+  entries: ReadonlyMap<string, StudioItem>,
+  directIds: readonly string[],
+  collapsed: ReadonlySet<string>,
+  focusedSlice: boolean,
+): SearchRevealPlan {
+  const visibleIds = new Set<string>(
+    [...visiblePage.items, ...visiblePage.groups, ...visiblePage.stubs].map(item => item.id),
+  );
+  const groupSet = new Set(fullPage.groups.map(group => group.id));
+  const expandSet = new Set<string>();
+  let visibleMatches = 0;
+  let hiddenMatches = 0;
+  for (const id of directIds) {
+    if (visibleIds.has(id)) {
+      visibleMatches += 1;
+      continue;
+    }
+    hiddenMatches += 1;
+    let current = entries.get(id)?.layer_group ?? entries.get(id)?.parent;
+    const seen = new Set<string>([id]);
+    while (current && groupSet.has(current) && !seen.has(current)) {
+      if (collapsed.has(current)) expandSet.add(current);
+      seen.add(current);
+      current = entries.get(current)?.layer_group ?? entries.get(current)?.parent;
+    }
+  }
+  return {
+    visibleMatches,
+    hiddenMatches,
+    expandGroups: [...expandSet],
+    exitFocus: focusedSlice && hiddenMatches > 0,
+  };
+}
+
 export function buildLayoutGraph(page: MapPage, relations: readonly EdgeBundle[],
   collapsed: ReadonlySet<string> = new Set(), narrow = false, overview = false,
   orientation: LayoutOrientation = "auto"): { graph: ElkNode; vertical: boolean } {

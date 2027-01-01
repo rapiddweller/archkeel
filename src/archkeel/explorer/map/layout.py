@@ -219,6 +219,7 @@ def expand_layout(
                 child_layout, child_aliases = map_layout(db, host_id, child_view, orders)
             except ValueError:
                 continue
+            host_is_layer = structural_kind(host["kind"]) is StructuralKind.LAYER
             del item_map[host_id]
             host_group = host.copy()
             host_group.pop("collapsed", None)
@@ -235,7 +236,13 @@ def expand_layout(
                     continue
                 item_map.pop(sub_id, None)
                 entry = sub.copy()
-                if entry["parent"] not in valid_parents:
+                if host_is_layer:
+                    if (
+                        entry.get("layer_group") not in valid_parents
+                        and entry["parent"] not in valid_parents
+                    ):
+                        entry["layer_group"] = host_id
+                elif entry["parent"] not in valid_parents:
                     entry["parent"] = host_id
                 groups.append(entry)
                 group_ids.add(sub_id)
@@ -244,7 +251,11 @@ def expand_layout(
                 if item_id in group_ids or item_id in item_map:
                     continue
                 entry = item.copy()
-                if entry["parent"] not in group_ids:
+                if host_is_layer:
+                    # Keep architectural `parent`; record visual layer containment separately.
+                    if entry.get("layer_group") not in group_ids:
+                        entry["layer_group"] = host_id
+                elif entry["parent"] not in group_ids:
                     entry["parent"] = host_id
                 item_map[item_id] = entry
             seen_aliases = set(merged_aliases)
@@ -290,6 +301,45 @@ def expanded_covers(layout: MapLayout) -> list[tuple[str, str]]:
                 covers.append((owner, node_id))
             owner = groups[owner].get("layer_group", groups[owner]["parent"])
     return covers
+
+
+def contributors_cte(has_covers: bool) -> str:
+    """Return the SQL CTE suffix that builds `contributors` from `sites`.
+
+    When expanded groups cover finer `priority=0` imports, re-project covered `priority=1`
+    component rollups onto those finer `(source, target)` pairs instead of dropping them:
+    display weight stays suppressed by `_SITE_WEIGHT` while `aggregate_relations` keeps
+    both original evidence IDs and origin counts.
+    """
+    if not has_covers:
+        return (
+            "contributors AS (SELECT *,origin_kind AS kind,status AS resolution "
+            "FROM sites WHERE (origin_kind!='import_site' OR status='local'))"
+        )
+    return (
+        "fine_imports(source,target,status) AS MATERIALIZED ("
+        "SELECT DISTINCT source,target,status FROM sites "
+        "WHERE priority=0 AND origin_kind='import'), "
+        "rollup_links(id,source,target) AS MATERIALIZED ("
+        "SELECT r.id,f.source,f.target FROM sites r "
+        "JOIN fine_imports f ON f.status=r.status "
+        "AND (r.source IS r.target OR f.source IS NOT f.target) "
+        "AND (f.source=r.source OR EXISTS ("
+        "SELECT 1 FROM temp._map_covers c "
+        "WHERE c.ancestor=r.source AND c.member=f.source)) "
+        "AND (f.target IS r.target OR EXISTS ("
+        "SELECT 1 FROM temp._map_covers c "
+        "WHERE c.ancestor=r.target AND c.member=f.target)) "
+        "WHERE r.priority=1), "
+        "contributors AS ("
+        "SELECT s.id,coalesce(l.source,s.source) AS source,"
+        "coalesce(l.target,s.target) AS target,s.origin_kind,s.source_kind,s.part,"
+        "s.status,s.weight,"
+        "CASE WHEN l.id IS NOT NULL THEN 1 ELSE s.projected END AS projected,"
+        "s.priority,s.origin_kind AS kind,s.status AS resolution "
+        "FROM sites s LEFT JOIN rollup_links l ON l.id=s.id "
+        "WHERE (s.origin_kind!='import_site' OR s.status='local'))"
+    )
 
 
 def focus_projection(
