@@ -411,39 +411,22 @@ def test_a_member_that_no_class_of_the_base_order_has(
 
 @MODES
 @pytest.mark.parametrize(
-    ("header", "read", "expected", "denied"),
+    ("header", "read", "expected"),
     [
-        (
-            'class Box(dict):\n    __slots__ = ("secret",)\n',
-            "v.secret",
-            "FAIL",
-            [("app.store.vault:opaque:Box.secret", f"{VIEW}:3")],
-        ),
-        (
-            'class Box(Exception):\n    __slots__ = ("token",)\n',
-            "v.token",
-            "FAIL",
-            [("app.store.vault:opaque:Box.token", f"{VIEW}:3")],
-        ),
-        ('class Box(Exception):\n    __slots__ = ("token",)\n', "v.args", "PASS", []),
-        (
-            'class Box(Exception):\n    __slots__ = ("args",)\n',
-            "v.args",
-            "FAIL",
-            [("app.store.vault:opaque:Box.args", f"{VIEW}:3")],
-        ),
+        ('class Box(dict):\n    __slots__ = ("secret",)\n', "v.secret", "UNKNOWN"),
+        ('class Box(Exception):\n    __slots__ = ("token",)\n', "v.token", "UNKNOWN"),
+        ('class Box(Exception):\n    __slots__ = ("token",)\n', "v.args", "PASS"),
+        ('class Box(Exception):\n    __slots__ = ("args",)\n', "v.args", "UNKNOWN"),
         (
             "def names(): return ('args',)\nclass Box(Exception):\n    __slots__ = names()\n",
             "v.args",
             "UNKNOWN",
-            [],
         ),
-        ("class Box(dict):\n    __slots__ = ()\n", "v.keys()", "PASS", []),
+        ("class Box(dict):\n    __slots__ = ()\n", "v.keys()", "PASS"),
         (
             "def names(): return ('secret',)\nclass Box(dict):\n    __slots__ = names()\n",
             "v.secret",
             "UNKNOWN",
-            [],
         ),
     ],
 )
@@ -453,7 +436,6 @@ def test_slots_on_a_class_with_a_builtin_base_hold_slot_reads(
     header: str,
     read: str,
     expected: str,
-    denied: list[tuple[str, str]],
     static: bool,
 ) -> None:
     text = f"from app.store.vault import Box\ndef show(v: Box):\n    return {read}\n"
@@ -466,28 +448,31 @@ def test_slots_on_a_class_with_a_builtin_base_hold_slot_reads(
         store={"types": [box]},
         more={"src/app/store/vault.py": header},
     )
-    assert (found[0], found[1]) == (expected, denied)
+    assert (found[0], found[1]) == (expected, [])
     if expected == "UNKNOWN":
         assert [row.split()[0] for row in found[2]] == [f"{VIEW}:3"]
         assert all("the scan has no record of the member" in row for row in found[2])
 
 
 @MODES
+@pytest.mark.parametrize("opaque", ["Box", "Child"])
 def test_subclass_inherits_slots_from_a_builtin_base_parent(
-    release_core: Path, tmp_path: Path, static: bool
+    release_core: Path, tmp_path: Path, opaque: str, static: bool
 ) -> None:
     vault = 'class Box(dict):\n    __slots__ = ("secret",)\nclass Child(Box):\n    pass\n'
     text = "from app.store.vault import Child\ndef show(v: Child):\n    return v.secret\n"
-    box = {"kind": "opaque", "name": "Box", "binding": "app.store.vault:Box"}
+    ty = {"kind": "opaque", "name": opaque, "binding": f"app.store.vault:{opaque}"}
     found = requires(
         release_core,
         tmp_path,
         static,
         text,
-        store={"types": [box]},
+        store={"types": [ty]},
         more={"src/app/store/vault.py": vault},
     )
-    assert found == ("FAIL", [("app.store.vault:opaque:Box.secret", f"{VIEW}:3")], [])
+    assert (found[0], found[1]) == ("UNKNOWN", [])
+    assert [row.split()[0] for row in found[2]] == [f"{VIEW}:3"]
+    assert all("the scan has no record of the member" in row for row in found[2])
 
 
 OVERLOAD = """\

@@ -130,8 +130,10 @@ pub(super) struct Classes {
     declared: BTreeMap<(u32, u32), Declared>,
     /// The class of each written method.
     methods: HashMap<(u32, String), u32>,
-    /// The classes with a written base that the report does not list.
+    /// The classes with a written base or computed `__slots__` that the report does not list.
     partial: HashSet<(u32, u32)>,
+    /// Written literal `__slots__` names omitted by the report: provider gaps, never members.
+    unlisted_slots: HashMap<(u32, u32), HashSet<String>>,
     /// The modules that the report places outside the project.
     pub(super) outside: HashSet<u32>,
 }
@@ -143,7 +145,7 @@ impl Classes {
         found: Definitions,
         written: impl Fn(&str) -> Option<(Option<usize>, Option<&'b Option<HashSet<String>>>)>,
     ) {
-        let mut fn_members: HashMap<u32, HashMap<_, _>> = HashMap::new();
+        let mut members: HashMap<u32, HashMap<_, _>> = HashMap::new();
         for (id, function) in found.function_definitions {
             let Parent::Class { class_id } = function.parent else {
                 continue;
@@ -155,7 +157,7 @@ impl Classes {
             } else {
                 Kind::Method
             };
-            let row = fn_members.entry(class_id).or_default();
+            let row = members.entry(class_id).or_default();
             let known = row.entry(function.name).or_insert(kind);
             *known = kind.max(*known);
             if kind != Kind::Unwritten {
@@ -178,12 +180,14 @@ impl Classes {
             if !count.map_or(synthesized, |c| c == listed) || matches!(slots, Some(None)) {
                 self.partial.insert((found.module_id, id));
             }
-            let own = slots.into_iter().flatten().flatten();
-            let mut members: HashMap<_, _> = own.map(|n| (n.clone(), Kind::Field)).collect();
+            if let Some(names) = slots.and_then(Option::as_ref).filter(|n| !n.is_empty()) {
+                self.unlisted_slots
+                    .insert((found.module_id, id), names.clone());
+            }
+            let mut members = members.remove(&id).unwrap_or_default();
             let fields = class.fields.into_iter();
             let fields = fields.filter(|(_, field)| field.declaration_kind.is_some());
             members.extend(fields.map(|(name, _)| (name, Kind::Field)));
-            members.extend(fn_members.remove(&id).unwrap_or_default());
             let path = format!("{}.{path}", found.module_name);
             let declared = Declared { path, members, mro };
             self.declared.insert((found.module_id, id), declared);
@@ -232,6 +236,13 @@ impl Classes {
                 return (known && (!outside || reached)).then_some((member, !generated));
             }
             known &= !self.partial.contains(&key);
+            if self
+                .unlisted_slots
+                .get(&key)
+                .is_some_and(|names| names.contains(name))
+            {
+                known = false;
+            }
             if row.is_none() {
                 // The base outside can have the member. A later base can also have it.
                 holder = Some(candidate).filter(|row| self.outside.contains(&row.module_id))?;
