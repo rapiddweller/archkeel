@@ -1,150 +1,86 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import {
-  Background, Controls, getNodesBounds, getViewportForBounds, MiniMap, Panel, ReactFlow, useNodesInitialized,
-  useNodesState, useReactFlow, useStore, type ReactFlowInstance,
-} from "@xyflow/react";
+import { Background, Controls, MiniMap, ReactFlow, useNodesState, type ReactFlowInstance } from "@xyflow/react";
 import type { EdgeBundle, WhiteboardProps } from "../workspace/contracts.js";
-import { facets, system } from "../workspace/workspace-state.js";
+import type { StudioItem } from "../model/studio-model.js";
+import { facets } from "../workspace/workspace-state.js";
 import { ViolationContext } from "../workspace/violation-context.js";
 import { DiscoveryOverview, ModuleNavigator, UndrawnEvidence } from "./StructureInventory.js";
-import { fileLabel, itemName, moduleLabels } from "./card-details.js";
+import {
+  ConnectionToolbar, DiagramControls, fitViewOptions, InitialView, LinkPreviewPanel, loadSavedOrientation,
+  PageCountBar, saveOrientation, VisibilityTracker, type CardVisibility, type FitRequest,
+} from "./diagram-controls.js";
 import { mapEdge, mapEdgeTypes } from "./edges.js";
 import { layerOverview, layerPage } from "./layers.js";
-import { buildLayoutGraph, connectionAnchors, focusMap, folderSection, isWithin, pageItems } from "./layout.js";
+import {
+  buildLayoutGraph, connectionAnchors, filterCollapsedPage, focusMap, folderSection, isWithin,
+  pageItems, searchScopeMatches, type LayoutOrientation,
+} from "./layout.js";
 import { isDenseRelationCount, type Placement } from "../uml/placement.js";
 import { usePlacement } from "../uml/use-placement.js";
-import { mapNodeTypes, NodeActions, type MapNode } from "./nodes.js";
+import { buildMapNodes, mapNodeTypes, NodeActions, type MapNode } from "./nodes.js";
 import { bundleId, bundleRelations, emptyFacetInfo, selectRelations } from "./relations.js";
 
 type PageProps = Omit<WhiteboardProps, "artifact"> & { observed: boolean; hasScan: boolean };
 type Layout = Placement;
-// A fit never shrinks a card name below about 10 px (13 px at zoom 0.8): a large system is panned, not squeezed.
-// The person can still zoom out to 0.06.
-const READABLE_ZOOM = 0.8;
-const fitViewOptions = { padding: 0.13, minZoom: READABLE_ZOOM, maxZoom: 1.15 };
-const VIEW_MARGIN = 24;
 
-// The first view of a page. A scope that fits at the readable zoom is centred at the largest zoom that shows it.
-// A larger scope keeps the readable zoom and starts at its top-left corner, the root of the layout, so that nothing
-// is cut off from the start: the rest is reached by pan, zoom or the minimap.
-function InitialView({
-  viewport,
-  viewportRestoreKey = 0,
-  focusId, onViewportChange,
-}: {
-  viewport?: { x: number; y: number; zoom: number } | null;
-  viewportRestoreKey?: number;
-  focusId?: string | null;
-  onViewportChange?: (viewport: { x: number; y: number; zoom: number }) => void;
-}) {
-  const initialized = useNodesInitialized();
-  const { getNodes, getNodesBounds: boundsOf, setViewport, getViewport } = useReactFlow();
-  const width = useStore(state => state.width);
-  const height = useStore(state => state.height);
-  const fittedSize = useRef<{ width: number; height: number } | null>(null);
-  useEffect(() => {
-    if (!initialized || !viewport || viewportRestoreKey === 0) return;
-    void setViewport(viewport);
-  }, [initialized, setViewport, viewport, viewportRestoreKey]);
-  useEffect(() => {
-    if (!initialized || width === 0 || height === 0) return;
-    // A focused diagram adapts to a moving divider. Preserve a saved free-pan view.
-    const previous = fittedSize.current;
-    if (previous && (!focusId || (previous.width === width && previous.height === height))) return;
-    const top = getNodes().filter(node => !node.parentId);
-    if (!top.length) return;
-    fittedSize.current = { width, height };
-    if (viewport) {
-      void setViewport(viewport);
-      return;
-    }
-    const bounds = getNodesBounds(top);
-    // Give up the outer margin before clipping a readable diagram.
-    const scale = Math.min(width / bounds.width, height / bounds.height);
-    const padding = scale < 1 ? "6px" : fitViewOptions.padding;
-    const fitted = getViewportForBounds(bounds, width, height, 0.06, fitViewOptions.maxZoom, padding);
-    if (fitted.zoom >= READABLE_ZOOM) {
-      void setViewport(fitted).then(() => onViewportChange?.(getViewport()));
-      return;
-    }
-    if (focusId && getNodes().some(node => node.id === focusId)) {
-      const anchor = boundsOf([focusId]);
-      void setViewport({ x: width / 2 - (anchor.x + anchor.width / 2) * READABLE_ZOOM,
-        y: height / 2 - (anchor.y + anchor.height / 2) * READABLE_ZOOM, zoom: READABLE_ZOOM });
-      return;
-    }
-    const scaledWidth = bounds.width * READABLE_ZOOM;
-    const x = scaledWidth <= width - 2 * VIEW_MARGIN
-      ? (width - scaledWidth) / 2 - bounds.x * READABLE_ZOOM
-      : VIEW_MARGIN - bounds.x * READABLE_ZOOM;
-    void setViewport({ x, y: VIEW_MARGIN - bounds.y * READABLE_ZOOM, zoom: READABLE_ZOOM })
-      .then(() => onViewportChange?.(getViewport()));
-  }, [boundsOf, focusId, getNodes, getViewport, height, initialized, onViewportChange, setViewport, viewport, width]);
-  return null;
+interface ExpandStateEvent {
+  readonly snapshot: string;
+  readonly parent: string;
+  readonly expanded: readonly string[];
+  readonly loading: readonly string[];
+  readonly errors: Readonly<Record<string, string>>;
+}
+
+interface HistoryRestoreEvent {
+  readonly snapshot: string;
+  readonly parent: string;
+  readonly viewport: { x: number; y: number; zoom: number } | null;
+  readonly orientation: LayoutOrientation;
+  readonly search: string;
+  readonly collapsedGroups: readonly string[];
+  readonly restoreToken: number;
 }
 
 function Diagram({
-  layout, response, facet, relations, internal, layers, selectedId, onOpen, onSelect, onSelectEdge, onSelectBundle, observed, vertical,
-  positions, onMove, edge, bundle, matchesBundle, neighborFocus = "all", onFitGroup, getViewport, viewportRestoreKey, onViewportChange, focusId,
+  layout, response, facet, levels, relations, internal, layers, collapsedSet, loadingIds, expandErrors,
+  selectedId, onOpen, onSelect, onSelectEdge, onSelectBundle, onToggleExpand, observed, vertical,
+  positions, onMove, edge, bundle, matchesBundle, neighborFocus = "all", onFitGroup, getViewport,
+  viewportRestoreKey, historyRestoreKey, restoredViewport, onViewportChange, focusId, fitRequest,
+  matchingIds, hasSearch, onVisibilityChange,
 }: PageProps & {
   layout: Layout; relations: readonly EdgeBundle[];
   internal: ReadonlyMap<string, readonly EdgeBundle[]>;
   layers: ReturnType<typeof layerOverview>;
+  collapsedSet: ReadonlySet<string>;
+  loadingIds: ReadonlySet<string>;
+  expandErrors: Readonly<Record<string, string>>;
   vertical: boolean; focusId: string | null;
+  onToggleExpand: (item: StudioItem, expand: boolean) => void;
   onFitGroup: (fit: ((id: string) => void) | null) => void;
+  historyRestoreKey: number;
+  restoredViewport: { x: number; y: number; zoom: number } | null;
+  fitRequest: FitRequest | null;
+  matchingIds: ReadonlySet<string>;
+  hasSearch: boolean;
+  onVisibilityChange(v: CardVisibility): void;
 }) {
   const key = `${response.snapshot}:${response.parent}`;
   const layoutKey = `explore:${response.parent}`;
   const items = useMemo(() => pageItems(response), [response]);
   const reading = neighborFocus !== "all";
-  const initial = useMemo(() => {
-    const groups = new Set(response.groups.map((group) => group.id));
-    const outside = new Set(response.stubs.map(item => item.id));
-    const labels = moduleLabels([...items.values()].filter(item => !item.path), reading);
-    const placed = new Map(layout.nodes.map((node) => [node.id, node]));
-    const childCounts = new Map<string, number>();
-    for (const { id, parentId } of layout.nodes) {
-      if (parentId && !groups.has(id)) childCounts.set(parentId, (childCounts.get(parentId) ?? 0) + 1);
-    }
-    return layout.nodes.flatMap(({ id, parentId, position, width, height }): MapNode[] => {
-      const item = items.get(id);
-      if (!item) return [];
-      const group = groups.has(id);
-      const layer = layers?.get(id);
-      const saved = neighborFocus === "all" ? positions.get(layoutKey)?.get(id) : undefined;
-      const holder = parentId === undefined ? undefined : placed.get(parentId);
-      const bounded = saved && holder ? {
-        x: Math.max(0, Math.min(holder.width - width, saved.x)),
-        y: Math.max(0, Math.min(holder.height - height, saved.y)),
-      } : saved;
-      const node = {
-        id, parentId, position: bounded ?? position, style: { width, height },
-        width, height, zIndex: group ? 0 : 5,
-      };
-      return group
-        ? [{ ...node, type: "scopeGroup", dragHandle: ".ak-wb-group-head", data: {
-          item, observed, vertical, count: layer?.count ?? childCounts.get(id) ?? 0, countLabel: item.kind === "layer" ? "Components" : "Items",
-          layer,
-          internal: internal.get(id),
-        } }]
-        : [{ ...node, type: "card", extent: parentId ? "parent" : undefined, data: {
-          item, observed, vertical, outside: outside.has(id), internal: internal.get(id),
-          label: item.kind === "module" && item.path ? fileLabel(item) : labels.get(id),
-        } }];
-    });
-  }, [internal, items, layoutKey, layers, layout, reading, neighborFocus, observed, positions, response.groups, response.stubs, vertical]);
+  const initial = useMemo(() => buildMapNodes({
+    layout, response, items, internal, layers, collapsedSet, loadingIds, expandErrors,
+    positions, layoutKey, neighborFocus, observed, vertical, reading, matchingIds, hasSearch,
+  }), [collapsedSet, expandErrors, hasSearch, internal, items, layout, layoutKey, layers, loadingIds, matchingIds, neighborFocus, observed, positions, reading, response, vertical]);
   const [nodes, setNodes, onNodesChange] = useNodesState<MapNode>(initial);
-  useEffect(() => {
-    setNodes(initial);
-  }, [initial, setNodes]);
+  useEffect(() => { setNodes(initial); }, [initial, setNodes]);
   const [hovered, setHovered] = useState<string | null>(null);
   const [showMiniMap, setShowMiniMap] = useState(false);
-  // The Workspace owns the selected relation. A single-relation line has the id of its relation.
   const [previewId, setPreviewId] = useState<string | null>(null);
   const preview = previewId ? relations.find(line => bundleId(line) === previewId) : undefined;
   const selectedEdge = preview ? bundleId(preview) : bundle ? bundleId(bundle) : edge?.id ?? null;
   const [fitView, setFitView] = useState<ReactFlowInstance<MapNode>["fitView"]>();
-  const actions = useMemo(() => ({ onOpen, onSelect, onSelectBundle }), [onOpen, onSelect, onSelectBundle]);
+  const actions = useMemo(() => ({ onOpen, onSelect, onSelectBundle, onToggleExpand }), [onOpen, onSelect, onSelectBundle, onToggleExpand]);
   const matching = useMemo(() => matchesBundle ? new Set(relations.filter(matchesBundle)) : null, [matchesBundle, relations]);
   const highlighted = useMemo(() => {
     const active = selectedId ?? hovered;
@@ -162,10 +98,10 @@ function Diagram({
   }, [hovered, items, relations, matching, response.groups, selectedEdge, selectedId]);
   const shownNodes = useMemo<MapNode[]>(() => nodes.map(node => ({
     ...node, selected: node.id === selectedId,
-    className: reading && node.id === focusId ? "ak-focus-card" : highlighted && node.type !== "scopeGroup" && !highlighted.has(node.id) ? "ak-wb-context-card" : undefined,
+    className: reading && node.id === focusId ? "ak-focus-card"
+      : highlighted && node.type !== "scopeGroup" && !highlighted.has(node.id) ? "ak-wb-context-card" : undefined,
   })), [focusId, highlighted, nodes, reading, selectedId]);
-  const byId = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes]);
-  // The Inspector can cover the second click or move the card when the map refocuses.
+  const byId = useMemo(() => new Map(nodes.map(node => [node.id, node])), [nodes]);
   const pendingClick = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(pendingClick.current), [key, facet, selectedId]);
   const inspect = useCallback((line: EdgeBundle) => {
@@ -198,18 +134,15 @@ function Diagram({
       if (current?.x !== position.x || current?.y !== position.y || (parentId && moved.has(parentId))) moved.add(id);
     }
     const active = selectedId ?? hovered;
-    return relations.map(bundle => {
-      const { source, target } = bundle;
-      const id = bundleId(bundle);
-      const matchesContext = Boolean(matching?.has(bundle));
+    return relations.map(line => {
+      const { source, target } = line;
+      const id = bundleId(line);
+      const matchesContext = Boolean(matching?.has(line));
       const focused = id === selectedEdge || matchesContext || source.id === active || target.id === active;
       let route = layout.routes.get(id);
       if (moved.has(source.id) || moved.has(target.id)) route = undefined;
       const muted = !focused && (highlighted !== null || (!layers && isDenseRelationCount(relations.length)));
-      return mapEdge(
-        bundle, route, focused, muted, inspect,
-        violations.has(`${source.id}\u0000${target.id}`), directionFor(bundle),
-      );
+      return mapEdge(line, route, focused, muted, inspect, violations.has(`${source.id}\u0000${target.id}`), directionFor(line));
     });
   }, [byId, directionFor, highlighted, hovered, inspect, layers, layout, matching, selectedEdge, selectedId, violations, relations]);
   const selected = selectedId === null ? undefined : byId.get(selectedId);
@@ -221,6 +154,8 @@ function Diagram({
     const ids = new Set(visible);
     void fitView({ ...fitViewOptions, duration: 180, nodes: nodes.filter(({ id }) => ids.has(id)) });
   };
+  const effectiveRestoreKey = (viewportRestoreKey ?? 0) + historyRestoreKey * 1000;
+  const effectiveViewport = historyRestoreKey > 0 && restoredViewport ? restoredViewport : getViewport?.();
   return <NodeActions.Provider value={actions}>
     <ReactFlow nodes={shownNodes} edges={edges} onNodesChange={onNodesChange} nodeTypes={mapNodeTypes} edgeTypes={mapEdgeTypes}
       className={isDenseRelationCount(relations.length) ? "ak-dense-lines" : undefined}
@@ -233,8 +168,7 @@ function Diagram({
         });
       }}
       nodesConnectable={false} nodesFocusable={false} disableKeyboardA11y deleteKeyCode={null}
-      zIndexMode="manual"
-      minZoom={0.06} maxZoom={2.5} zoomOnDoubleClick={false}
+      zIndexMode="manual" minZoom={0.06} maxZoom={2.5} zoomOnDoubleClick={false}
       onNodeClick={(event, node) => {
         clearTimeout(pendingClick.current);
         setPreviewId(null);
@@ -247,34 +181,17 @@ function Diagram({
       onNodeMouseEnter={(_, node) => setHovered(node.id)}
       onNodeMouseLeave={() => setHovered(null)}
       onNodeDragStop={(_, node) => { if (neighborFocus === "all") onMove(layoutKey, node.id, node.position); }}
-      // onMoveEnd arrives one task after the draw. A view that the panel saves in that gap would be the older one.
       onMove={(_, nextViewport) => { if (neighborFocus === "all") onViewportChange?.(nextViewport); }}
       onPaneClick={() => { clearTimeout(pendingClick.current); setPreviewId(null); onSelect(null); }}
       onEdgeClick={(_, edge) => { if (edge.data) inspect(edge.data.bundle); }}>
-      {preview && <Panel position="top-right" className="ak-link-preview nodrag nopan nowheel">
-        <section role="dialog" aria-label="Published relationship" onKeyDown={event => {
-          if (event.key === "Escape") { event.stopPropagation(); closePreview(); }
-        }}>
-          <button type="button" className="ak-link-close" aria-label="Close relationship" autoFocus onClick={closePreview}>×</button>
-          <h3>{itemName(preview.source)} → {itemName(preview.target)}</h3>
-          <p>{preview.kind} · {preview.relations.length} published {preview.relations.length === 1 ? "record" : "records"}
-            </p>
-          <p>{response.scope_chain.at(-1)?.name ?? response.parent} · snapshot {response.snapshot.slice(0, 8)}
-            {(!response.scope_complete || response.coverage?.complete !== true || response.coverage?.truncated) && " · incomplete"}</p>
-          <ul>{preview.relations.map(record => <li key={record.id}>
-            <button type="button" data-relation-id={record.id} onClick={() => { setPreviewId(null); onSelectEdge(record); }}>
-              {record.kind} · {record.resolution} · {record.count ?? 1} underlying <span>Inspect evidence →</span>
-            </button>
-            <details><summary>Published IDs</summary><code>{record.id}</code>
-              {record.aggregate_id && <p>Aggregate <code>{record.aggregate_id}</code></p>}</details>
-          </li>)}</ul>
-          {preview.relations.length > 1 && <button type="button" onClick={() => { setPreviewId(null); onSelectBundle(preview); }}>
-            Inspect all records
-          </button>}
-        </section>
-      </Panel>}
-      <InitialView focusId={neighborFocus === "all" ? null : focusId} key={`${key}:${facet}:${layout.nodes.length}`} viewport={neighborFocus === "all" ? getViewport?.() : null}
-        viewportRestoreKey={viewportRestoreKey} onViewportChange={neighborFocus === "all" ? onViewportChange : undefined} />
+      {preview && <LinkPreviewPanel preview={preview} response={response} onClose={closePreview}
+        onSelectEdge={record => { setPreviewId(null); onSelectEdge(record); }}
+        onSelectBundle={next => { setPreviewId(null); onSelectBundle(next); }} />}
+      <InitialView focusId={neighborFocus === "all" ? null : focusId} key={`${key}:${facet}:${levels?.files ? "files" : "items"}`}
+        viewport={neighborFocus === "all" ? effectiveViewport : null}
+        viewportRestoreKey={effectiveRestoreKey} fitRequest={fitRequest}
+        onViewportChange={neighborFocus === "all" ? onViewportChange : undefined} />
+      <VisibilityTracker nodes={shownNodes} onChange={onVisibilityChange} />
       <Background gap={20} color="var(--wb-dot)" />
       <Controls showInteractive={false} fitViewOptions={fitViewOptions}>
         {selected && <button className="react-flow__controls-button" type="button" onClick={focusSelected}
@@ -307,22 +224,93 @@ export function MapDiagram(props: PageProps & { inventory: boolean }) {
     media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);
   }, []);
+
+  const scopeKey = `${response.snapshot}:${response.parent}`;
+  const [orientation, setOrientation] = useState<LayoutOrientation>(() => loadSavedOrientation(response.parent));
+  const [search, setSearch] = useState("");
+  const [localCollapsed, setLocalCollapsed] = useState<Set<string>>(() => new Set());
+  const [expandedLayers, setExpandedLayers] = useState<Set<string>>(() => new Set());
+  const [expandState, setExpandState] = useState<{ expanded: Set<string>; loading: Set<string>; errors: Record<string, string> }>(
+    () => ({ expanded: new Set(), loading: new Set(), errors: {} }),
+  );
+  const [fitRequest, setFitRequest] = useState<FitRequest | null>(null);
+  const [historyRestore, setHistoryRestore] = useState<{ token: number; viewport: { x: number; y: number; zoom: number } | null }>({ token: 0, viewport: null });
+  const [visibility, setVisibility] = useState<CardVisibility>({ visible: 0, total: 0, clipped: 0 });
+  const prevScopeRef = useRef(scopeKey);
+  useEffect(() => {
+    if (prevScopeRef.current !== scopeKey) {
+      prevScopeRef.current = scopeKey;
+      setOrientation(loadSavedOrientation(response.parent));
+      setSearch("");
+      setLocalCollapsed(new Set());
+      setExpandedLayers(new Set());
+      setExpandState({ expanded: new Set(), loading: new Set(), errors: {} });
+    }
+  }, [response.parent, scopeKey]);
+
+  useEffect(() => {
+    const onExpand = (event: Event) => {
+      const detail = (event as CustomEvent<ExpandStateEvent>).detail;
+      if (!detail || detail.snapshot !== response.snapshot || detail.parent !== response.parent) return;
+      setExpandState(prev => {
+        const sameExp = prev.expanded.size === detail.expanded.length && detail.expanded.every(id => prev.expanded.has(id));
+        const sameLoad = prev.loading.size === detail.loading.length && detail.loading.every(id => prev.loading.has(id));
+        const prevErr = Object.entries(prev.errors);
+        const nextErr = Object.entries(detail.errors);
+        const sameErr = prevErr.length === nextErr.length && nextErr.every(([k, v]) => prev.errors[k] === v);
+        if (sameExp && sameLoad && sameErr) return prev;
+        return { expanded: new Set(detail.expanded), loading: new Set(detail.loading), errors: detail.errors };
+      });
+    };
+    const onRestore = (event: Event) => {
+      const detail = (event as CustomEvent<HistoryRestoreEvent>).detail;
+      if (!detail || detail.snapshot !== response.snapshot || detail.parent !== response.parent) return;
+      setOrientation(detail.orientation);
+      setSearch(detail.search);
+      setLocalCollapsed(new Set(detail.collapsedGroups));
+      if (detail.viewport) setHistoryRestore({ token: detail.restoreToken, viewport: detail.viewport });
+    };
+    window.addEventListener("ak:explore-expand-state", onExpand);
+    window.addEventListener("ak:explore-history-restore", onRestore);
+    window.dispatchEvent(new CustomEvent("ak:explore-sync-request"));
+    return () => {
+      window.removeEventListener("ak:explore-expand-state", onExpand);
+      window.removeEventListener("ak:explore-history-restore", onRestore);
+    };
+  }, [response.parent, response.snapshot]);
+
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent("ak:explore-diagram-prefs", {
+      detail: { snapshot: response.snapshot, parent: response.parent, orientation, search, collapsedGroups: [...localCollapsed] },
+    }));
+  }, [localCollapsed, orientation, response.parent, response.snapshot, search]);
+
   const entries = useMemo(() => pageItems(response), [response]);
   const { drawn, notDrawn, undrawnReasons } = useMemo(() =>
     selectRelations(response.edges, facet, new Set(entries.keys())), [entries, facet, response.edges]);
   const layers = useMemo(() => layerOverview(response), [response]);
-  const collapsed = useMemo(() => new Set(layers?.keys()), [layers]);
+  const collapsed = useMemo(() => {
+    const next = new Set<string>(localCollapsed);
+    if (layers) {
+      for (const id of layers.keys()) {
+        if (!expandedLayers.has(id)) next.add(id);
+      }
+    }
+    return next;
+  }, [expandedLayers, layers, localCollapsed]);
   const { lines, internal, stubs } = useMemo(() => {
     const bundles = bundleRelations(entries, response, drawn, collapsed);
     if (props.inventory && bundles.stubs.length) {
-      // Keep local collaborators on the first page. Outside links remain inspectable.
       const outside = new Set(bundles.stubs.map(item => item.id));
       const boundary = (line: EdgeBundle) => Number(outside.has(line.source.id) || outside.has(line.target.id));
       bundles.lines.sort((a, b) => boundary(a) - boundary(b));
     }
     return bundles;
   }, [collapsed, drawn, entries, props.inventory, response]);
-  const page = useMemo(() => ({ ...(layers ? layerPage(response, layers) : response), stubs }), [layers, response, stubs]);
+  const page = useMemo(() => {
+    const base = layers ? layerPage(response, new Map([...layers].filter(([id]) => collapsed.has(id)))) : response;
+    return { ...filterCollapsedPage(base, collapsed, entries), stubs };
+  }, [collapsed, entries, layers, response, stubs]);
   const focusMode = facet === "structure" ? "all" : props.neighborFocus ?? "all";
   const focusId = props.neighborAnchor?.id ?? null;
   const activeFocusId = focusMode === "all" ? null : focusId;
@@ -336,14 +324,14 @@ export function MapDiagram(props: PageProps & { inventory: boolean }) {
   useEffect(() => {
     if (overview || !props.inventory || !stage.current) return;
     const observer = new ResizeObserver(([entry]) => {
-      // Allow for the folder header and gutters at readable zoom.
       const { width, height } = entry.contentRect;
       setCapacity(Math.max(1, Math.min(width < 760 ? 2 : 5, Math.floor((height - 72) / 96))));
     });
     observer.observe(stage.current);
     return () => observer.disconnect();
   }, [props.inventory, overview]);
-  const dense = fileFocus || (!overview && isDenseRelationCount(lines.length) && !layers && internal.size === 0);
+  const denseLinks = !overview && isDenseRelationCount(lines.length) && !layers && internal.size === 0;
+  const dense = fileFocus || denseLinks;
   const [wholeMap, setWholeMap] = useState(false);
   const anchors = useMemo(() => {
     if (!dense) return [];
@@ -352,8 +340,11 @@ export function MapDiagram(props: PageProps & { inventory: boolean }) {
     const local = new Set(page.items.map(item => item.id));
     return candidates.filter(({ item }) => local.has(item.id));
   }, [dense, fileFocus, lines, page.items]);
-  const anchor = activeFocusId ?? [props.selectedId, discovery?.focus ?? chosenAnchor].find(id => anchors.some(({ item }) => item.id === id))
-    ?? anchors.find(({ item }) => !item.stub)?.item.id ?? anchors[0]?.item.id ?? null;
+  // Stop arbitrary child auto-selection: only focus an explicitly chosen anchor in file/folder scopes.
+  const explicitAnchor = activeFocusId ?? [props.selectedId, discovery?.focus ?? chosenAnchor]
+    .find(id => anchors.some(({ item }) => item.id === id)) ?? null;
+  const anchor = explicitAnchor ?? (!fileFocus && denseLinks
+    ? anchors.find(({ item }) => !item.stub)?.item.id ?? anchors[0]?.item.id ?? null : null);
   const anchorItem = anchor ? entries.get(anchor) : undefined;
   const reading = dense && (fileFocus || !wholeMap) && !!anchor;
   function chooseAnchor(id: string | null) {
@@ -375,115 +366,129 @@ export function MapDiagram(props: PageProps & { inventory: boolean }) {
     }
     return focusMap(page, anchored.lines.slice(offset, offset + chunkSize), internal, mode, anchor);
   }, [anchor, anchored, chunkSize, fileFocus, internal, lines, mode, offset, page, reading]);
-  const { graph: input, vertical } = useMemo(() => buildLayoutGraph(focused.page, focused.lines, collapsed, narrow, overview),
-    [collapsed, focused, narrow, overview]);
+  const { graph: input, vertical } = useMemo(() => buildLayoutGraph(focused.page, focused.lines, collapsed, narrow, overview, orientation),
+    [collapsed, focused, narrow, orientation, overview]);
   const empty = !input.children?.length;
   const evidenceOnly = facet !== "structure" && !drawn.length;
   const layout = usePlacement(empty ? null : input);
+  // Keep last resolved layout for the same scope+level+facet so incremental expand/collapse/orientation updates never flicker.
+  const levelKey = props.levels?.files ? "files" : "items";
+  const stableKey = `${scopeKey}:${levelKey}:${facet}:${reading ? `c:${anchor}:${mode}:${offset}` : focusMode}`;
+  const stableRef = useRef<{ key: string; layout: Layout; focused: typeof focused; vertical: boolean } | null>(null);
+  if (layout && !empty) stableRef.current = { key: stableKey, layout, focused, vertical };
+  const activeLayout = layout ?? (layout === undefined && !empty && stableRef.current?.key === stableKey ? stableRef.current.layout : layout);
+  const activeFocused = layout ? focused : (stableRef.current?.key === stableKey ? stableRef.current.focused : focused);
+  const activeVertical = layout ? vertical : (stableRef.current?.key === stableKey ? stableRef.current.vertical : vertical);
   const [fitGroup, setFitGroup] = useState<((id: string) => void) | null>(null);
+  const { matched: matchingIds, direct: directMatchIds } = useMemo(
+    () => searchScopeMatches(activeFocused.page, entries, search),
+    [activeFocused.page, entries, search],
+  );
+
+  const onToggleExpand = useCallback((item: StudioItem, expand: boolean) => {
+    if (layers?.has(item.id)) {
+      setExpandedLayers(prev => { const next = new Set(prev); if (expand) next.add(item.id); else next.delete(item.id); return next; });
+      return;
+    }
+    if (expandState.expanded.has(item.id) || !response.groups.some(group => group.id === item.id)) {
+      window.dispatchEvent(new CustomEvent("ak:explore-expand-request", {
+        detail: { snapshot: response.snapshot, parent: response.parent, action: expand ? "expand" : "collapse", item },
+      }));
+      return;
+    }
+    setLocalCollapsed(prev => { const next = new Set(prev); if (expand) next.delete(item.id); else next.add(item.id); return next; });
+  }, [expandState.expanded, layers, response.groups, response.parent, response.snapshot]);
+
+  const requestFit = useCallback((kind: FitRequest["kind"], ids?: readonly string[]) => {
+    setFitRequest(prev => ({ seq: (prev?.seq ?? 0) + 1, kind, ids }));
+  }, []);
+  const canCollapseAll = expandState.expanded.size > 0 || expandedLayers.size > 0
+    || response.groups.some(group => !collapsed.has(group.id));
   const grouped = layers !== null || lines.length !== drawn.length;
   const showFitGroup = !fileFocus && page.groups.length > 1 && (facet === "structure" || layers || isDenseRelationCount(lines.length));
   const activeFacet = facets.find(entry => entry.id === facet);
   const facetLabel = activeFacet?.label ?? facet;
   const underlyingSites = drawn.reduce((total, edge) => total + (edge.count ?? 1), 0);
   const untargetedSites = response.edges.reduce((total, edge) => (
-    edge.target === null && activeFacet?.kinds.includes(edge.kind)
-      ? total + (edge.count ?? 1)
-      : total
+    edge.target === null && activeFacet?.kinds.includes(edge.kind) ? total + (edge.count ?? 1) : total
   ), 0);
-  const emptyInfo = drawn.length === 0
-    ? emptyFacetInfo(facet, response, props.hasScan, untargetedSites, notDrawn.publisher)
-    : null;
-  const zeroHint = drawn.length > 0 ? null
-    : emptyInfo ? `${emptyInfo.reason} (${emptyInfo.detail})`
-    : "no local edges";
+  const emptyInfo = drawn.length === 0 ? emptyFacetInfo(facet, response, props.hasScan, untargetedSites, notDrawn.publisher) : null;
+  const zeroHint = drawn.length > 0 ? null : emptyInfo ? `${emptyInfo.reason} (${emptyInfo.detail})` : "no local edges";
   const truncatedScope = !response.scope_complete || response.scope_truncated === true || response.coverage?.complete === false || response.coverage?.truncated === true;
-  const omittedByFilter = lines.length - anchored.lines.length;
-  const internalCount = [...internal.values()].reduce((total, bundles) => total + bundles.length, 0);
-  const shownInternal = [...focused.internal.values()].reduce((total, bundles) => total + bundles.length, 0);
   const target = emptyInfo?.actionTarget;
   const action = target && emptyInfo.actionLabel && <button type="button" className="ak-wb-facet-link"
     onClick={() => props.onOpen(target)}>{emptyInfo.actionLabel}</button>;
   const evidence = (evidenceOnly || (overview && notDrawn.publisher > 0)) && activeFacet &&
     <UndrawnEvidence key={facet} empty={empty} label={facetLabel} entries={entries}
-    records={response.edges.filter(edge => activeFacet.kinds.includes(edge.kind) && (evidenceOnly || !edge.drawn))} onSelectEdge={props.onSelectEdge}>
-    {zeroHint}{action}
-  </UndrawnEvidence>;
-  const stageView = <div ref={stage} className="ak-wb-stage" data-connection-focus={reading || undefined}>
+      records={response.edges.filter(edge => activeFacet.kinds.includes(edge.kind) && (evidenceOnly || !edge.drawn))}
+      onSelectEdge={props.onSelectEdge}>{zeroHint}{action}</UndrawnEvidence>;
+  const stageView = <div ref={stage} className="ak-wb-stage" data-connection-focus={reading || undefined} data-orientation={orientation}>
     {empty ? <p className="ak-wb-state">{truncatedScope ? "No items published for this incomplete scope." : "No items in this scope."}</p>
-      : layout === undefined ? <p className="ak-wb-state" role="status">Arranging the diagram…</p>
-      : layout ? <Diagram key={reading ? `connections:${anchor}:${mode}:${offset}:${chunkSize}` : focusMode === "all" ? "all" : `${focusMode}:${focusId ?? "boundary"}`} {...props} response={focused.page} layout={layout}
+      : activeLayout === undefined ? <p className="ak-wb-state" role="status">Arranging the diagram…</p>
+      : activeLayout ? <Diagram
+        key={reading ? `connections:${anchor}:${mode}:${offset}:${chunkSize}` : focusMode === "all" ? "all" : `${focusMode}:${focusId ?? "boundary"}`}
+        {...props} response={activeFocused.page} layout={activeLayout}
         onOpen={item => overview && item.kind === "module" && !item.stub ? chooseAnchor(item.id) : props.onOpen(item)}
-        relations={focused.lines} internal={focused.internal} layers={layers} focusId={reading ? anchor : focusId} neighborFocus={mode}
-        vertical={vertical} onFitGroup={(fit) => setFitGroup(() => fit)} />
+        onToggleExpand={onToggleExpand}
+        relations={activeFocused.lines} internal={activeFocused.internal} layers={layers}
+        collapsedSet={collapsed} loadingIds={expandState.loading} expandErrors={expandState.errors}
+        focusId={reading ? anchor : focusId} neighborFocus={mode} vertical={activeVertical}
+        onFitGroup={(fit) => setFitGroup(() => fit)}
+        historyRestoreKey={historyRestore.token} restoredViewport={historyRestore.viewport}
+        fitRequest={fitRequest} matchingIds={matchingIds} hasSearch={search.trim().length > 0}
+        onVisibilityChange={setVisibility} />
       : <p className="ak-wb-state" role="alert">The diagram layout failed.</p>}
   </div>;
   return <>
     {evidence}
-    {dense && <div className="ak-connection-toolbar" role="group" aria-label="Connection view">
-      {discovery && <button type="button" onClick={() => chooseAnchor(null)}>Back to System overview</button>}
-      {reading && <>
-        {fileFocus ? <strong>{anchorItem ? fileLabel(anchorItem) : null}</strong>
-          : <label>Focus <select aria-label="Connection anchor" value={anchor ?? ""} onChange={event => {
-          const item = anchors.find(({ item }) => item.id === event.currentTarget.value)?.item;
-          if (item) chooseAnchor(item.id);
-        }}>{anchors.map(({ item, count }) => <option key={item.id} value={item.id}>{itemName(item)} ({count})</option>)}</select></label>}
-        {fileFocus && !anchored.lines.length ? <span>{facet === "structure" ? "Folder contents" : "No visible links for this file"}</span> : <span aria-live="polite">{anchored.lines.length ? `${offset + 1}–${offset + focused.lines.length}` : "0"} of {anchored.lines.length} connections</span>}
-        {anchored.lines.length > chunkSize && <>
-          <button type="button" aria-label="Previous connections" disabled={offset === 0} onClick={() => setChunk({ anchor: anchor!, offset: Math.max(0, offset - chunkSize) })}>←</button>
-          <button type="button" aria-label="Next connections" disabled={offset + chunkSize >= anchored.lines.length} onClick={() => setChunk({ anchor: anchor!, offset: offset + chunkSize })}>→</button>
-        </>}
-      </>}
-      {!fileFocus && <button type="button" onClick={() => setWholeMap(value => !value)}>{wholeMap ? "Focus connections" : focusMode === "all" ? `Full diagram (${lines.length})` : `All filtered connections (${anchored.lines.length})`}</button>}
-    </div>}
-    {!evidenceOnly && (facet !== "structure" || showFitGroup) && <div className="ak-wb-page-count">
-      {facet !== "structure" && <details className="ak-relation-counts">
-        <summary>{focused.lines.length} {focusMode === "all" && !reading ? "lines" : `of ${lines.length} lines`}
-          {truncatedScope ? " · incomplete scope" : ""}</summary><span>
-        {facetLabel} facet ({response.parent === system.id ? "system scope" : "component scope"}): {zeroHint ?? <>
-          {focusMode !== "all" ? `${lines.length.toLocaleString()} lines on the full page`
-            : facet === "imports"
-            ? `${lines.length.toLocaleString()} ${reading ? "scope relationships" : "drawn relationships"} (${drawn.length.toLocaleString()} published import records)`
-            : <>
-              {drawn.length.toLocaleString()} {grouped
-                ? facet === "declared" ? "permitted dependencies" : "drawn relationships"
-                : layout || empty ? "drawn relationships" : "in this facet"}
-              {` (${underlyingSites.toLocaleString()} underlying sites)`}
-              {grouped && layout && ` (${lines.length.toLocaleString()} ${lines.length === 1 ? "line" : "lines"})`}
-            </>}
-        </>}
-        {reading ? ` · ${focused.lines.length} on this page · ${anchored.lines.length - focused.lines.length} on other pages · ${omittedByFilter} outside ${focusMode === "all" ? "this neighborhood" : "the selected direction and anchor"}`
-          : focusMode !== "all" && ` · ${focused.lines.length.toLocaleString()} visible lines · ${omittedByFilter.toLocaleString()} hidden by ${focusMode} filter`}
-        {focusMode !== "all" && internalCount > 0 && ` · ${shownInternal.toLocaleString()} visible internal bundles · ${(internalCount - shownInternal).toLocaleString()} hidden`}
-        {" · "}{notDrawn.otherFacet.toLocaleString()} in other facets
-        {notDrawn.missingEndpoint > 0 && ` · ${notDrawn.missingEndpoint.toLocaleString()} omitted (endpoint off page)`}
-        {untargetedSites > 0 && ` · ${untargetedSites.toLocaleString()} sites without a linked target`}
-        {truncatedScope && " · truncated"}
-      </span></details>}
-      {action}
-      {!overview && notDrawn.publisher > 0 && <details className="ak-wb-outside ak-wb-undrawn">
-        <summary>{notDrawn.publisher.toLocaleString()} not drawn in this facet</summary>
-        <dl>{Array.from(undrawnReasons, ([reason, count]) => <div key={reason}>
-          <dt>{reason}</dt><dd>{count.toLocaleString()}</dd>
-        </div>)}</dl>
-      </details>}
-      {showFitGroup && <select className="ak-wb-fit-group" aria-label="Fit group"
-        value={page.groups.some(group => group.id === props.selectedId) ? (props.selectedId ?? "") : ""}
-        onChange={(event) => {
-          const id = event.currentTarget.value;
-          const group = page.groups.find(candidate => candidate.id === id);
-          if (!group) return;
-          props.onSelect(group);
-          fitGroup?.(id);
-        }}>
-        <option value="" disabled>Fit group</option>
-        {page.groups.map(group => <option key={group.id} value={group.id}>{itemName(group)}</option>)}
-      </select>}
-    </div>}
+    {!empty && <DiagramControls
+      orientation={orientation}
+      onOrientationChange={next => { setOrientation(next); saveOrientation(response.parent, next); requestFit("orientation"); }}
+      hasSelection={Boolean(props.selectedId && [...activeFocused.page.items, ...activeFocused.page.groups, ...activeFocused.page.stubs].some(i => i.id === props.selectedId))}
+      onFitScope={() => requestFit("scope")}
+      onFitSelected={() => { if (props.selectedId) requestFit("selected", [props.selectedId]); }}
+      canCollapseAll={canCollapseAll}
+      canExpandAll={collapsed.size > 0}
+      onCollapseAll={() => {
+        setExpandedLayers(new Set());
+        setLocalCollapsed(new Set(response.groups.filter(g => !expandState.expanded.has(g.id)).map(g => g.id)));
+        if (expandState.expanded.size > 0) {
+          window.dispatchEvent(new CustomEvent("ak:explore-expand-request", {
+            detail: { snapshot: response.snapshot, parent: response.parent, action: "collapse-all" },
+          }));
+        }
+      }}
+      onExpandAll={() => { setLocalCollapsed(new Set()); if (layers) setExpandedLayers(new Set(layers.keys())); }}
+      search={search} onSearchChange={setSearch} matchCount={directMatchIds.length}
+      totalItems={activeFocused.page.items.length + activeFocused.page.stubs.length}
+      onFitMatches={() => { if (directMatchIds.length) requestFit("matches", directMatchIds); }}
+      visibility={visibility}
+    />}
+    {(dense && (reading || !fileFocus || discovery)) && <ConnectionToolbar
+      discovery={Boolean(discovery)} reading={reading} fileFocus={fileFocus} facet={facet}
+      anchor={anchor} anchorItem={anchorItem} anchors={anchors}
+      anchoredCount={anchored.lines.length} focusedCount={focused.lines.length}
+      offset={offset} chunkSize={chunkSize} wholeMap={wholeMap} focusMode={focusMode} totalLines={lines.length}
+      onChooseAnchor={chooseAnchor} onChunkChange={setChunk} onToggleWholeMap={() => setWholeMap(v => !v)}
+    />}
+    {!evidenceOnly && (facet !== "structure" || showFitGroup) && <PageCountBar
+      facet={facet} facetLabel={facetLabel} response={response} pageGroups={page.groups}
+      selectedId={props.selectedId} focusMode={focusMode} reading={reading}
+      focusedLines={focused.lines.length} anchoredLines={anchored.lines.length} totalLines={lines.length}
+      drawnCount={drawn.length} underlyingSites={underlyingSites} grouped={grouped}
+      hasLayout={Boolean(activeLayout)} empty={empty} zeroHint={zeroHint} truncatedScope={truncatedScope}
+      omittedByFilter={lines.length - anchored.lines.length}
+      internalCount={[...internal.values()].reduce((total, bundles) => total + bundles.length, 0)}
+      shownInternal={[...focused.internal.values()].reduce((total, bundles) => total + bundles.length, 0)}
+      notDrawn={notDrawn} untargetedSites={untargetedSites} undrawnReasons={undrawnReasons}
+      overview={overview} showFitGroup={Boolean(showFitGroup)} action={action}
+      onSelectGroup={group => { props.onSelect(group); fitGroup?.(group.id); }}
+    />}
     {overview && discovery ? <DiscoveryOverview response={scope} levels={discovery} onFocus={chooseAnchor}>
       {stageView}
     </DiscoveryOverview> : <div className="ak-map-content">
-    {fileFocus && anchor && <ModuleNavigator items={page.items} anchor={anchor} onFocus={chooseAnchor} />}
-    {stageView}</div>}
+      {fileFocus && <ModuleNavigator items={page.items} anchor={anchor ?? ""} onFocus={chooseAnchor} />}
+      {stageView}
+    </div>}
   </>;
 }

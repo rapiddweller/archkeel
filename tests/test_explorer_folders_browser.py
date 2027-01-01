@@ -86,9 +86,9 @@ def test_folders_preserve_module_identity_and_history(tmp_path: Path, native_sch
         page.wait(f"{files}[0].getAttribute('aria-pressed') === 'true'")
         page.wait("document.querySelector('.ak-folder-selected')?.innerText === 'Selected'")
 
-        # With inspector ALREADY OPEN, real pointer clicks reach folders and files
-        # at both 1280x760 and 1024x680.
-        for width, height in ((1280, 760), (1024, 680)):
+        # With inspector ALREADY OPEN, real pointer clicks reach folders, bulk expand/collapse,
+        # and files across all four viewports (1024x680, 1280x760, 1440x900, 1920x1080).
+        for width, height in ((1024, 680), (1280, 760), (1440, 900), (1920, 1080)):
             page.send(
                 "Emulation.setDeviceMetricsOverride",
                 width=width,
@@ -106,6 +106,10 @@ def test_folders_preserve_module_identity_and_history(tmp_path: Path, native_sch
                 input.dispatchEvent(new Event('input', { bubbles: true }));
             })()""")
             page.wait(f"{files}.length === 205")
+            _pointer_click(page, "button[aria-label='Collapse all folders']")
+            page.wait("!document.querySelector(\"details.ak-folder[data-path='db']\").open")
+            _pointer_click(page, "button[aria-label='Expand all folders']")
+            page.wait("document.querySelector(\"details.ak-folder[data-path='db']\").open")
             _pointer_click(page, "details.ak-folder[data-path='db'] > summary")
             page.wait("!document.querySelector(\"details.ak-folder[data-path='db']\").open")
             _pointer_click(page, "details.ak-folder[data-path='db'] > summary")

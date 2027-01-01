@@ -6,7 +6,11 @@
   --wb-divider: var(--studio-line);
   --wb-bar-border: var(--line);
   --wb-group-bg: color-mix(in srgb, var(--accent-subtle) 48%, transparent);
+  --wb-group-depth-0: color-mix(in srgb, var(--accent-subtle) 36%, var(--studio-panel));
+  --wb-group-depth-1: color-mix(in srgb, var(--accent-subtle) 58%, var(--studio-bg));
+  --wb-group-depth-2: color-mix(in srgb, var(--accent) 16%, var(--studio-panel));
   --wb-group-head: color-mix(in srgb, var(--accent) 13%, var(--studio-panel));
+  --wb-stub-bg: color-mix(in srgb, var(--studio-bg) 72%, var(--studio-panel));
   --wb-control-border: color-mix(in srgb, var(--accent-text) 40%, var(--studio-line));
   --wb-hover: var(--surface-3);
   --wb-dot: var(--line);
@@ -114,6 +118,16 @@
 }
 .ak-wb-card, .ak-wb-group { height: 100%; }
 .ak-wb-card.ak-wb-planned, .ak-wb-card.ak-wb-stub { border-style: dashed; }
+.ak-wb-card.ak-wb-stub {
+  background: var(--wb-stub-bg);
+  border-color: color-mix(in srgb, var(--wb-muted) 65%, var(--wb-border));
+}
+.ak-wb-card.ak-wb-search-match, .ak-wb-group.ak-wb-search-match {
+  border-color: var(--wb-focus);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--wb-focus) 45%, transparent);
+}
+.ak-wb-card.ak-wb-search-dimmed { opacity: 0.32; }
+.ak-wb-group.ak-wb-search-dimmed { opacity: 0.55; }
 .ak-wb .react-flow__node.selected :is(.ak-wb-card, .ak-wb-group) {
   border-color: var(--wb-focus);
   box-shadow: 0 0 0 1px var(--wb-focus);
@@ -154,23 +168,124 @@
   font: 11px/16px ui-monospace, monospace;
 }
 
-.ak-wb-group { background: var(--wb-group-bg); }
+.ak-wb-group {
+  background: var(--wb-group-depth-0);
+  border: 1.5px solid var(--wb-control-border);
+  border-radius: 8px;
+}
+.ak-wb-group[data-depth="1"] { background: var(--wb-group-depth-1); }
+.ak-wb-group[data-depth="2"] { background: var(--wb-group-depth-2); }
+.ak-wb-group[data-collapsed="true"] { border-style: solid; background: var(--wb-card); }
 .ak-wb-group-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 7px 10px;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding: 6px 10px;
   color: var(--wb-text);
   background: var(--wb-group-head);
-  border-radius: 3px 3px 0 0;
+  border-bottom: 1px solid var(--wb-divider);
+  border-radius: 7px 7px 0 0;
 }
-.ak-wb-group-name { min-width: 0; }
+.ak-wb-group-name { min-width: 0; flex: 1 1 110px; }
 .ak-wb-group-tools {
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px;
   color: var(--wb-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.ak-group-counts { font-variant-numeric: tabular-nums; }
+.ak-group-empty {
+  margin: 12px 14px;
+  color: var(--wb-muted);
+  font-size: 12px;
+  font-style: italic;
+}
+.ak-expand-error {
+  display: block;
+  margin: 4px 8px;
+  color: var(--fail-text, var(--wb-warn));
+  font-size: 11px;
+}
+.ak-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px 6px;
+}
+.ak-card-expand, .ak-group-toggle {
+  padding: 2px 7px;
+  background: var(--wb-canvas);
+  color: var(--wb-text);
+  border: 1px solid var(--wb-control-border);
+  border-radius: 4px;
+  font-size: 11px;
+}
+.ak-card-expand:hover, .ak-group-toggle:hover { border-color: var(--wb-focus); }
+.ak-card-expand:disabled, .ak-group-toggle:disabled { opacity: 0.55; cursor: wait; }
+.ak-wb-card:has(.ak-card-actions) .ak-wb-card-button { height: auto; }
+
+.ak-diagram-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 6px 12px;
+  background: var(--wb-card);
+  border-bottom: 1px solid var(--wb-divider);
+  font-size: 12px;
+}
+.ak-control-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.ak-diagram-controls button {
+  padding: 3px 8px;
+  background: var(--wb-canvas);
+  color: var(--wb-text);
+  border: 1px solid var(--wb-control-border);
+  border-radius: 4px;
+  font-size: 12px;
+}
+.ak-diagram-controls button[aria-pressed="true"] {
+  background: var(--wb-group-head);
+  border-color: var(--wb-focus);
+  font-weight: 600;
+}
+.ak-diagram-controls button:disabled { opacity: 0.45; cursor: default; }
+.ak-diagram-search-box {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+  flex: 1 1 160px;
+  max-width: 360px;
+}
+.ak-diagram-search {
+  flex: 1 1 130px;
+  min-width: 110px;
+  padding: 3px 7px;
+  background: var(--wb-canvas);
+  color: var(--wb-text);
+  border: 1px solid var(--wb-border);
+  border-radius: 4px;
+  font: inherit;
+}
+.ak-search-status { color: var(--wb-muted); font-size: 11px; white-space: nowrap; }
+.ak-wb-clipped-count {
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--wb-warn) 14%, var(--wb-canvas));
+  color: var(--wb-warn);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .ak-wb-group-tools button, .ak-wb-views button, .ak-wb-uml-selection button, .ak-wb-fit-group, .ak-wb-facet-link {

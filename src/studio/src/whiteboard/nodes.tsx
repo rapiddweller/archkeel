@@ -3,20 +3,77 @@ import { createContext, useContext, useId, type KeyboardEvent } from "react";
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 import type { EdgeBundle, WhiteboardProps } from "../workspace/contracts.js";
 import { inventoryStatus, memberInventory, type StudioItem } from "../model/studio-model.js";
-import { cardDetails, cardKind, classifierLabel, folderPath, isOperation, itemName, metricColors, metricLabel } from "./card-details.js";
+import { cardDetails, cardKind, classifierLabel, fileLabel, folderPath, isOperation, itemName, metricColors, metricLabel, moduleLabels } from "./card-details.js";
+import type { Placement } from "../uml/placement.js";
+import type { CardPositions, MapResponse } from "../model/studio-model.js";
+import { groupDepthMap } from "./layout.js";
 import { relationStyle } from "./edges.js";
 import { bundleId } from "./relations.js";
 
-type CardNode = Node<{ item: StudioItem; observed: boolean; vertical: boolean; outside: boolean; label?: string; internal?: readonly EdgeBundle[] }, "card">;
+type CardNode = Node<{
+  item: StudioItem;
+  observed: boolean;
+  vertical: boolean;
+  outside: boolean;
+  label?: string;
+  internal?: readonly EdgeBundle[];
+  expandable?: boolean;
+  expanding?: boolean;
+  expandError?: string;
+  searchMatch?: boolean;
+  searchDimmed?: boolean;
+}, "card">;
+
 type GroupNode = Node<{
-  item: StudioItem; observed: boolean; vertical: boolean; count: number; countLabel: string;
+  item: StudioItem;
+  observed: boolean;
+  vertical: boolean;
+  count: number;
+  countLabel: string;
   layer?: { publicCount: number };
   internal?: readonly EdgeBundle[];
+  depth?: number;
+  collapsed?: boolean;
+  collapsible?: boolean;
+  expanding?: boolean;
+  expandError?: string;
+  searchMatch?: boolean;
+  searchDimmed?: boolean;
 }, "scopeGroup">;
+
 export type MapNode = CardNode | GroupNode;
 
-type Actions = Pick<WhiteboardProps, "onOpen" | "onSelect" | "onSelectBundle">;
+type Actions = Pick<WhiteboardProps, "onOpen" | "onSelect" | "onSelectBundle"> & {
+  onToggleExpand?: (item: StudioItem, expand: boolean) => void;
+};
 export const NodeActions = createContext<Actions | null>(null);
+
+export function canExpandInPlace(item: StudioItem, outside: boolean): boolean {
+  if (outside) return false;
+  if (item.kind !== "component" && item.kind !== "part" && item.kind !== "directory") return false;
+  return item.has_children === true
+    || (item.direct_child_count ?? 0) > 0
+    || (item.module_count ?? 0) > 0
+    || (item.direct_module_count ?? 0) > 0
+    || item.collapsed === true;
+}
+
+export function parentFileCounts(item: StudioItem): string | null {
+  const direct = item.direct_module_count;
+  const total = item.module_count;
+  if (direct != null && total != null) {
+    return `${direct.toLocaleString()} direct · ${total.toLocaleString()} including children`;
+  }
+  if (direct != null) return `${direct.toLocaleString()} direct`;
+  if (total != null) return `${total.toLocaleString()} including children`;
+  return null;
+}
+
+function itemLanguageAttr(item: StudioItem): string | undefined {
+  if (item.language) return item.language;
+  if (item.languages?.length) return item.languages.join(",");
+  return undefined;
+}
 
 function useItemActions(item: StudioItem) {
   const actions = useContext(NodeActions);
@@ -29,9 +86,12 @@ function useItemActions(item: StudioItem) {
   }
   const title = item.kind === "component" ? `${itemName(item)} · Click to inspect. Double-click or press Enter to open.`
     : `Open ${item.path ?? itemName(item)} · Shift-click or Space to select`;
-  const open = item.kind === "component" && <button type="button" className="ak-card-open nodrag nopan"
-    aria-label={`Open ${itemName(item)}`} onClick={event => { event.stopPropagation(); actions?.onOpen(item); }}>Open</button>;
-  return { onKeyDown, title, open };
+  const navigable = item.kind === "component" || item.kind === "part" || item.kind === "directory";
+  const open = navigable && <button type="button" className="ak-card-open nodrag nopan"
+    aria-label={`Open ${itemName(item)}`}
+    onClick={event => { event.stopPropagation(); actions?.onOpen(item); }}
+    onDoubleClick={event => event.stopPropagation()}>Open</button>;
+  return { actions, onKeyDown, title, open };
 }
 
 function CardHandles({ vertical = false }: { vertical?: boolean }) {
@@ -87,14 +147,22 @@ export function Measure({ value, unit }: { value?: StudioItem["physical_lines"];
   </span>;
 }
 
-function MapCard({ parentId, data: { item, observed, vertical, outside, internal, label }, selected }: NodeProps<CardNode>) {
+function MapCard({
+  parentId,
+  data: { item, observed, vertical, outside, internal, label, expandable, expanding, expandError, searchMatch, searchDimmed },
+  selected,
+}: NodeProps<CardNode>) {
   return <ItemCard item={item} observed={observed} outside={outside} selected={selected}
-    grouped={!!parentId} vertical={vertical} internal={internal} label={label} />;
+    grouped={!!parentId} vertical={vertical} internal={internal} label={label}
+    expandable={expandable} expanding={expanding} expandError={expandError}
+    searchMatch={searchMatch} searchDimmed={searchDimmed} />;
 }
 
-export function ItemCard({ item, observed, outside, selected, vertical, internal, label, grouped, onClick }:
-  CardNode["data"] & { selected?: boolean; grouped?: boolean; onClick?: React.MouseEventHandler<HTMLButtonElement> }) {
-  const { onKeyDown, title, open } = useItemActions(item);
+export function ItemCard({
+  item, observed, outside, selected, vertical, internal, label, grouped, onClick,
+  expandable, expanding, expandError, searchMatch, searchDimmed,
+}: CardNode["data"] & { selected?: boolean; grouped?: boolean; onClick?: React.MouseEventHandler<HTMLButtonElement> }) {
+  const { actions, onKeyDown, title, open } = useItemActions(item);
   const memberId = useId();
   const fileCard = onClick && !item.module;
   const folder = !grouped && !onClick && item.kind === "module" ? folderPath(item) : undefined;
@@ -110,15 +178,33 @@ export function ItemCard({ item, observed, outside, selected, vertical, internal
       ? "Observed public symbols read from source (not a declared contract API)"
       : "Declared public bindings (operations and types in the contract); open Inspector for observed pub")
     : undefined;
-  return <div data-component-card={component || undefined} data-kind={item.kind} data-symbol={item.module ? classifierLabel(item) : undefined} className={`ak-wb-card${item.is_planned ? " ak-wb-planned" : ""}${outside ? " ak-wb-stub" : ""}`}>
+  const showExpand = !onClick && Boolean(expandable && actions?.onToggleExpand);
+  const classes = [
+    "ak-wb-card",
+    item.is_planned ? "ak-wb-planned" : "",
+    outside ? "ak-wb-stub" : "",
+    searchMatch ? "ak-wb-search-match" : "",
+    searchDimmed ? "ak-wb-search-dimmed" : "",
+  ].filter(Boolean).join(" ");
+  return <div
+    data-component-card={component || undefined}
+    data-kind={item.kind}
+    data-outside={outside || undefined}
+    data-language={itemLanguageAttr(item)}
+    data-search-match={searchMatch || undefined}
+    data-symbol={item.module ? classifierLabel(item) : undefined}
+    className={classes}
+  >
     {!onClick && <CardHandles vertical={vertical} />}
-    <button onClick={onClick} className={fileCard ? "ak-wb-card-button ak-inventory-open" : "ak-wb-card-button"} type="button" aria-label={`${name}, ${classifierLabel(item)}${part ? `, ${part}` : ""}`} aria-describedby={classCard || metrics ? memberId : undefined}
+    <button onClick={onClick} className={fileCard ? "ak-wb-card-button ak-inventory-open" : "ak-wb-card-button"} type="button"
+      aria-label={`${name}, ${classifierLabel(item)}${part ? `, ${part}` : ""}`}
+      aria-describedby={classCard || metrics ? memberId : undefined}
       aria-pressed={selected} title={title} onKeyDown={onKeyDown}>
       <span className="ak-wb-stereotype">{cardKind(item, observed)}{item.is_planned ? " · planned" : ""}{outside ? " · outside" : ""}</span>
       <strong className={fileCard ? "ak-wb-name ak-inventory-name" : "ak-wb-name"}>{label ?? name}</strong>
       {folder && <span className="ak-file-location" title={folder}>{folder}</span>}
       {item.module && item.declaration_evidence?.[0] && <small className="ak-symbol-line">L{item.declaration_evidence[0].line}</small>}
-      {(item.kind === "component" || item.kind === "part" || item.kind === "module") && <LanguageMarks item={item} />}
+      {(item.kind === "component" || item.kind === "part" || item.kind === "module" || item.kind === "directory") && <LanguageMarks item={item} />}
       {component && item.responsibilities?.[0] && <span className="ak-wb-purpose"
         title={item.responsibilities[0]}>{item.responsibilities[0]}</span>}
       {!!metrics && <span className="ak-measures" id={memberId}>
@@ -131,19 +217,48 @@ export function ItemCard({ item, observed, outside, selected, vertical, internal
         className={`ak-wb-compartment${isOperation(item) || item.annotation !== undefined ? " ak-wb-signature" : ""}`}>
         {details.join(" · ")}
         {!!names?.length && <span className="ak-public-preview">
-          {names.map(name => <code key={name.identity} title={name.display_name}><bdi>{name.display_name}</bdi></code>)}
+          {names.map(entry => <code key={entry.identity} title={entry.display_name}><bdi>{entry.display_name}</bdi></code>)}
         </span>}
       </span>}
     </button>
-    {component && open}
+    {showExpand ? <div className="ak-card-actions nodrag nopan">
+      <button type="button" className="ak-card-expand nodrag nopan"
+        aria-expanded={false} disabled={expanding}
+        aria-label={expanding ? `Loading ${name}` : `Expand ${name} in place`}
+        onClick={event => { event.stopPropagation(); actions?.onToggleExpand?.(item, true); }}
+        onDoubleClick={event => event.stopPropagation()}>
+        {expanding ? "Loading…" : "Expand"}
+      </button>
+      {open}
+    </div> : component && open}
+    {expandError && <span className="ak-expand-error" role="alert">{expandError}</span>}
     {internal && <InternalRelations bundles={internal} />}
   </div>;
 }
 
-function GroupCard({ data: { item, observed, vertical, count, countLabel, layer, internal }, selected }: NodeProps<GroupNode>) {
-  const { onKeyDown, title, open } = useItemActions(item);
+function GroupCard({
+  data: { item, observed, vertical, count, countLabel, layer, internal, depth = 0, collapsed = false, collapsible = false, expanding, expandError, searchMatch, searchDimmed },
+  selected,
+}: NodeProps<GroupNode>) {
+  const { actions, onKeyDown, title, open } = useItemActions(item);
   const name = itemName(item);
-  return <div className={`ak-wb-group${layer ? " ak-wb-layer" : ""}`}>
+  const fileCounts = !layer ? parentFileCounts(item) : null;
+  const classes = [
+    "ak-wb-group",
+    layer ? "ak-wb-layer" : "",
+    collapsed ? "ak-wb-group-collapsed" : "ak-wb-group-expanded",
+    searchMatch ? "ak-wb-search-match" : "",
+    searchDimmed ? "ak-wb-search-dimmed" : "",
+  ].filter(Boolean).join(" ");
+  return <div
+    className={classes}
+    data-depth={Math.min(depth, 2)}
+    data-kind={item.kind}
+    data-collapsed={collapsed || undefined}
+    data-expanded={!collapsed || undefined}
+    data-language={itemLanguageAttr(item)}
+    data-search-match={searchMatch || undefined}
+  >
     <CardHandles vertical={vertical} />
     <div className="ak-wb-group-head">
       <button className="ak-wb-group-name" type="button" aria-label={`${name}, ${item.kind}`}
@@ -151,14 +266,91 @@ function GroupCard({ data: { item, observed, vertical, count, countLabel, layer,
         <span className="ak-wb-stereotype">{cardKind(item, observed)}</span>
         <strong className="ak-wb-name">{item.kind === "directory" ? item.path ?? name : name}</strong>
       </button>
-      {open}
       <div className="ak-wb-group-tools">
-        <span>{countLabel} › {count.toLocaleString()}</span>
+        {fileCounts
+          ? <span className="ak-group-counts">{fileCounts}</span>
+          : <span>{countLabel} › {count.toLocaleString()}</span>}
         {layer && <span>{layer.publicCount.toLocaleString()} {observed ? "observed pub" : "declared public"} in total</span>}
+        {collapsible && actions?.onToggleExpand && <button type="button" className="ak-group-toggle nodrag nopan"
+          aria-expanded={!collapsed} disabled={expanding}
+          aria-label={collapsed ? `Expand ${name} in place` : `Collapse ${name}`}
+          onClick={event => { event.stopPropagation(); actions.onToggleExpand?.(item, collapsed); }}
+          onDoubleClick={event => event.stopPropagation()}>
+          {expanding ? "Loading…" : collapsed ? "Expand" : "Collapse"}
+        </button>}
+        {item.kind !== "layer" && open}
       </div>
     </div>
+    {!collapsed && count === 0 && !layer && <p className="ak-group-empty">No child items in this scope</p>}
+    {expandError && <p className="ak-expand-error" role="alert">{expandError}</p>}
     {internal && <InternalRelations bundles={internal} />}
   </div>;
+}
+
+export function buildMapNodes(args: {
+  layout: Placement;
+  response: Pick<MapResponse, "parent" | "groups" | "stubs">;
+  items: ReadonlyMap<string, StudioItem>;
+  internal: ReadonlyMap<string, readonly EdgeBundle[]>;
+  layers: ReadonlyMap<string, { count: number; publicCount: number }> | null;
+  collapsedSet: ReadonlySet<string>;
+  loadingIds: ReadonlySet<string>;
+  expandErrors: Readonly<Record<string, string>>;
+  positions: CardPositions;
+  layoutKey: string;
+  neighborFocus: string;
+  observed: boolean;
+  vertical: boolean;
+  reading: boolean;
+  matchingIds: ReadonlySet<string>;
+  hasSearch: boolean;
+}): MapNode[] {
+  const {
+    layout, response, items, internal, layers, collapsedSet, loadingIds, expandErrors,
+    positions, layoutKey, neighborFocus, observed, vertical, reading, matchingIds, hasSearch,
+  } = args;
+  const groups = new Set(response.groups.map(group => group.id));
+  const outside = new Set(response.stubs.map(item => item.id));
+  const labels = moduleLabels([...items.values()].filter(item => !item.path), reading);
+  const placed = new Map(layout.nodes.map(node => [node.id, node]));
+  const depths = groupDepthMap(response.groups, response.parent);
+  const childCounts = new Map<string, number>();
+  for (const { id, parentId } of layout.nodes) {
+    if (parentId && !groups.has(id)) childCounts.set(parentId, (childCounts.get(parentId) ?? 0) + 1);
+  }
+  return layout.nodes.flatMap(({ id, parentId, position, width, height }): MapNode[] => {
+    const item = items.get(id);
+    if (!item) return [];
+    const group = groups.has(id);
+    const layer = layers?.get(id);
+    const saved = neighborFocus === "all" ? positions.get(layoutKey)?.get(id) : undefined;
+    const holder = parentId === undefined ? undefined : placed.get(parentId);
+    const bounded = saved && holder ? {
+      x: Math.max(0, Math.min(holder.width - width, saved.x)),
+      y: Math.max(0, Math.min(holder.height - height, saved.y)),
+    } : saved;
+    const depth = depths.get(id) ?? 0;
+    // ELK sizes cards and groups; keep React Flow nodes measured across updates so edges never flash off.
+    const node = {
+      id, parentId, position: bounded ?? position, style: { width, height },
+      width, height, measured: { width, height }, zIndex: group ? depth : 10,
+    };
+    const searchMatch = hasSearch && matchingIds.has(id);
+    const searchDimmed = hasSearch && !matchingIds.has(id);
+    return group
+      ? [{ ...node, type: "scopeGroup", dragHandle: ".ak-wb-group-head", data: {
+        item, observed, vertical, count: layer?.count ?? childCounts.get(id) ?? 0,
+        countLabel: item.kind === "layer" ? "Components" : "Items",
+        layer, internal: internal.get(id), depth, collapsed: collapsedSet.has(id), collapsible: true,
+        expanding: loadingIds.has(id), expandError: expandErrors[id], searchMatch, searchDimmed,
+      } }]
+      : [{ ...node, type: "card", extent: parentId ? "parent" : undefined, data: {
+        item, observed, vertical, outside: outside.has(id), internal: internal.get(id),
+        label: item.kind === "module" && item.path ? fileLabel(item) : labels.get(id),
+        expandable: canExpandInPlace(item, outside.has(id)),
+        expanding: loadingIds.has(id), expandError: expandErrors[id], searchMatch, searchDimmed,
+      } }];
+  });
 }
 
 export const mapNodeTypes = { card: MapCard, scopeGroup: GroupCard };

@@ -1,0 +1,650 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""M3-B (#3343 + #3340): nested parent backgrounds, diagram controls, and multi-viewport proof."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from pathlib import Path
+from typing import Any
+
+import pytest
+from explorer_support import Browser
+from studio_dataset import _new_studio_store, open_studio, studio
+
+from archkeel.explorer.records.rows import record_key
+
+pytestmark = pytest.mark.usefixtures("studio_assets")
+
+VIEWPORTS: tuple[tuple[int, int], ...] = (
+    (1024, 680),
+    (1280, 760),
+    (1440, 900),
+    (1920, 1080),
+)
+
+
+def _node(node_id: str, extra: str = "") -> str:
+    return f'.react-flow__node[data-id="{node_id}"]{extra}'
+
+
+def _group(node_id: str, extra: str = "") -> str:
+    return f'.react-flow__node-scopeGroup[data-id="{node_id}"]{extra}'
+
+
+def _set_viewport(page: Browser, width: int, height: int) -> None:
+    page.send(
+        "Emulation.setDeviceMetricsOverride",
+        width=width,
+        height=height,
+        deviceScaleFactor=1,
+        mobile=False,
+    )
+
+
+def _pointer_click(page: Browser, selector: str, *, timeout: float = 20.0) -> None:
+    """Click the center of `selector` with real CDP mouse events after layout settles."""
+    sel_js = json.dumps(selector)
+    point = page.wait(
+        f"""(() => {{
+            const el = document.querySelector({sel_js});
+            if (!el) return false;
+            if (!el.closest('.react-flow')) {{
+                el.scrollIntoView({{ block: 'center', inline: 'center' }});
+            }}
+            const r = el.getBoundingClientRect();
+            if (r.width === 0 || r.height === 0) return false;
+            const x = r.x + r.width / 2, y = r.y + r.height / 2;
+            const key = `${{Math.round(x)}},${{Math.round(y)}}`;
+            const stable = window.__akNestedPt?.[0] === {sel_js}
+                && window.__akNestedPt?.[1] === key;
+            window.__akNestedPt = [{sel_js}, key];
+            const top = document.elementFromPoint(x, y);
+            return stable && (el === top || el.contains(top)) && {{ x, y }};
+        }})()""",
+        timeout=timeout,
+    )
+    for event_type in ("mousePressed", "mouseReleased"):
+        page.send("Input.dispatchMouseEvent", type=event_type, button="left", clickCount=1, **point)
+
+
+def _press_key(page: Browser, key: str, code: str, key_code: int) -> None:
+    text = "\r" if key == "Enter" else " " if key == " " else ""
+    page.send(
+        "Input.dispatchKeyEvent",
+        type="keyDown",
+        key=key,
+        code=code,
+        text=text,
+        unmodifiedText=text,
+        windowsVirtualKeyCode=key_code,
+    )
+    page.send(
+        "Input.dispatchKeyEvent", type="keyUp", key=key, code=code, windowsVirtualKeyCode=key_code
+    )
+
+
+def _type_into(page: Browser, selector: str, text: str) -> None:
+    """Focus `selector` via real pointer click, select all, and insert `text` via CDP input."""
+    _pointer_click(page, selector)
+    for modifiers in (4, 2):
+        page.send(
+            "Input.dispatchKeyEvent", type="keyDown", key="a", code="KeyA", modifiers=modifiers
+        )
+        page.send("Input.dispatchKeyEvent", type="keyUp", key="a", code="KeyA", modifiers=modifiers)
+    _press_key(page, "Backspace", "Backspace", 8)
+    if text:
+        page.send("Input.insertText", text=text)
+
+
+def _viewport_transform(page: Browser) -> dict[str, float]:
+    raw = page.evaluate(
+        """(() => {
+            const vp = document.querySelector('.react-flow__viewport');
+            if (!vp) return null;
+            const m = new DOMMatrix(getComputedStyle(vp).transform);
+            return { x: m.e, y: m.f, zoom: m.a };
+        })()"""
+    )
+    assert isinstance(raw, dict), raw
+    return {k: float(v) for k, v in raw.items()}
+
+
+def _node_box(page: Browser, node_id: str) -> dict[str, float]:
+    raw = page.wait(
+        f"""(() => {{
+            const sel = '.react-flow__node[data-id="' + CSS.escape({json.dumps(node_id)}) + '"]';
+            const el = document.querySelector(sel);
+            if (!el) return false;
+            const r = el.getBoundingClientRect();
+            return r.width > 0 && r.height > 0 && {{ x: r.x, y: r.y, w: r.width, h: r.height }};
+        }})()""",
+        timeout=15,
+    )
+    assert isinstance(raw, dict), raw
+    return {k: float(v) for k, v in raw.items()}
+
+
+def _build_hierarchy_snapshot(path: Path, schema: str) -> None:
+    """3 hierarchy levels, zero-direct parent, one-initializer parent, missing-count parent,
+    external neighbor, and mixed Python + Rust components."""
+    with sqlite3.connect(path) as db:
+        _new_studio_store(db, schema, path.parent, verified=True)
+        db.execute("UPDATE verification_summary SET complete=1")
+        db.executemany(
+            "INSERT INTO coverage_part(part,language,files_indexed) VALUES (?,?,?)",
+            [("py-core", "python", 5), ("rs-ui", "rust", 3)],
+        )
+        rows: list[
+            tuple[str, str, str, str, str | None, str | None, str | None, dict[str, Any]]
+        ] = [
+            (
+                "component:core",
+                "core",
+                "component",
+                "system",
+                "py-core",
+                None,
+                "python",
+                {
+                    "direct_module_count": 0,
+                    "module_count": 4,
+                    "direct_child_count": 2,
+                    "has_children": True,
+                    "languages": ["python"],
+                    "responsibilities": ["Orchestrate parsing and evaluation."],
+                },
+            ),
+            (
+                "component:ui",
+                "ui",
+                "component",
+                "system",
+                "rs-ui",
+                None,
+                "rust",
+                {
+                    "direct_module_count": 1,
+                    "module_count": 3,
+                    "direct_child_count": 1,
+                    "has_children": True,
+                    "languages": ["rust"],
+                    "responsibilities": ["Render native bridge."],
+                },
+            ),
+            (
+                "component:legacy",
+                "legacy",
+                "component",
+                "system",
+                "py-core",
+                None,
+                "python",
+                {"has_children": False, "languages": ["python"]},
+            ),
+            (
+                "component:core.parser",
+                "parser",
+                "component",
+                "component:core",
+                "py-core",
+                None,
+                "python",
+                {
+                    "direct_module_count": 2,
+                    "module_count": 2,
+                    "direct_child_count": 0,
+                    "has_children": True,
+                    "languages": ["python"],
+                },
+            ),
+            (
+                "component:core.eval",
+                "eval",
+                "component",
+                "component:core",
+                "py-core",
+                None,
+                "python",
+                {
+                    "direct_module_count": 2,
+                    "module_count": 2,
+                    "direct_child_count": 0,
+                    "has_children": True,
+                    "languages": ["python"],
+                },
+            ),
+            (
+                "module:core.parser.lex",
+                "core.parser.lex",
+                "module",
+                "component:core.parser",
+                "py-core",
+                "core/parser/lex.py",
+                "python",
+                {},
+            ),
+            (
+                "module:core.parser.ast",
+                "core.parser.ast",
+                "module",
+                "component:core.parser",
+                "py-core",
+                "core/parser/ast.py",
+                "python",
+                {},
+            ),
+            (
+                "module:core.eval.run",
+                "core.eval.run",
+                "module",
+                "component:core.eval",
+                "py-core",
+                "core/eval/run.py",
+                "python",
+                {},
+            ),
+            (
+                "module:core.eval.check",
+                "core.eval.check",
+                "module",
+                "component:core.eval",
+                "py-core",
+                "core/eval/check.py",
+                "python",
+                {},
+            ),
+            (
+                "module:ui.__init__",
+                "ui.lib",
+                "module",
+                "component:ui",
+                "rs-ui",
+                "ui/src/lib.rs",
+                "rust",
+                {},
+            ),
+            (
+                "component:ui.render",
+                "render",
+                "component",
+                "component:ui",
+                "rs-ui",
+                None,
+                "rust",
+                {
+                    "direct_module_count": 2,
+                    "module_count": 2,
+                    "direct_child_count": 0,
+                    "has_children": True,
+                    "languages": ["rust"],
+                },
+            ),
+            (
+                "module:ui.render.draw",
+                "ui.render.draw",
+                "module",
+                "component:ui.render",
+                "rs-ui",
+                "ui/src/render/draw.rs",
+                "rust",
+                {},
+            ),
+            (
+                "module:ui.render.theme",
+                "ui.render.theme",
+                "module",
+                "component:ui.render",
+                "rs-ui",
+                "ui/src/render/theme.rs",
+                "rust",
+                {},
+            ),
+            (
+                "component:ext_store",
+                "ext_store",
+                "component",
+                "external",
+                None,
+                None,
+                "rust",
+                {"stub": True},
+            ),
+        ]
+        for eid, name, kind, parent, part, fpath, lang, body in rows:
+            db.execute(
+                "INSERT INTO element(id,name,kind,parent,part,language,path,ownership,body) "
+                "VALUES (?,?,?,?,?,?,?,'owned',?)",
+                (eid, name, kind, parent, part, lang, fpath, json.dumps(body)),
+            )
+        # Declared links across siblings, children, and external neighbor stub.
+        rels = [
+            ("rel:ui-core", "component:ui", "component:core"),
+            ("rel:eval-parser", "component:core.eval", "component:core.parser"),
+            ("rel:parser-ext", "component:core.parser", "component:ext_store"),
+        ]
+        for rid, src, dst in rels:
+            db.execute(
+                "INSERT INTO relation(id,source,target,kind,resolution,fact_id,body) "
+                "VALUES (?,?,?,'requires','declared',?,?)",
+                (rid, src, dst, rid, json.dumps({"origin": "declared"})),
+            )
+
+
+def _build_modules_snapshot(
+    path: Path, schema: str, count: int, *, include_rust: bool = False
+) -> None:
+    """Discovery snapshot (no contract) with N neighboring Python (and optional Rust) modules."""
+    with sqlite3.connect(path) as db:
+        _new_studio_store(db, schema, path.parent, verified=False)
+        db.execute("UPDATE verification_summary SET complete=1,truncated=0")
+        db.execute(
+            "INSERT INTO coverage_part(part,language,files_indexed) VALUES ('app','python',?)",
+            (count,),
+        )
+        if include_rust:
+            db.execute(
+                "INSERT INTO coverage_part(part,language,files_indexed) VALUES ('native','rust',3)"
+            )
+        for i in range(count):
+            name = f"app.m{i:02d}"
+            db.execute(
+                "INSERT INTO element(id,name,kind,parent,part,language,path,ownership,body) "
+                "VALUES (?,?,'module','system','app','python',?,'unknown','{}')",
+                (record_key("module", name, "app"), name, f"pkg/m{i:02d}.py"),
+            )
+        if include_rust:
+            for rname in ("engine", "graph", "bridge"):
+                mod = f"native.{rname}"
+                db.execute(
+                    "INSERT INTO element(id,name,kind,parent,part,language,path,ownership,body) "
+                    "VALUES (?,?,'module','system','native','rust',?,'unknown','{}')",
+                    (record_key("module", mod, "native"), mod, f"crates/{rname}.rs"),
+                )
+        if count >= 4:
+            for idx in range(min(count - 1, 4)):
+                src_name = f"app.m{idx:02d}"
+                dst_name = f"app.m{idx + 1:02d}"
+                src = record_key("module", src_name, "app")
+                dst = record_key("module", dst_name, "app")
+                rid = f"relation:import_site:e{idx}"
+                db.execute(
+                    "INSERT INTO relation(id,source,target,kind,part,resolution,fact_id,"
+                    "source_name,target_name,body) "
+                    "VALUES (?,?,?,'import_site','app','local',?,?,?,?)",
+                    (rid, src, dst, f"e{idx}", src_name, dst_name, "{}"),
+                )
+
+
+def _eval_text(page: Browser, selector: str) -> str:
+    return str(page.evaluate(f"document.querySelector({json.dumps(selector)}).innerText"))
+
+
+def _eval_attr(page: Browser, selector: str, prop: str) -> Any:
+    return page.evaluate(f"document.querySelector({json.dumps(selector)})?.{prop}")
+
+
+def test_nested_parent_expand_in_place_3_levels_and_history(
+    tmp_path: Path, native_schema: str
+) -> None:
+    """#3343 + #3340: 3-level nested expand, counts, external stub, orientation, and history."""
+    snapshot = tmp_path / "hierarchy.sqlite"
+    _build_hierarchy_snapshot(snapshot, native_schema)
+    with studio(tmp_path, snapshot, width=1280, height=760) as (page, url):
+        page.send(
+            "Page.addScriptToEvaluateOnNewDocument",
+            source="""(() => {
+              const orig = window.fetch;
+              window.__akFetches = [];
+              window.fetch = async (input, init) => {
+                const u = new URL(input, location.href);
+                window.__akFetches.push({
+                  method: init?.method || 'GET',
+                  path: u.pathname,
+                  parent: u.searchParams.get('parent'),
+                });
+                const res = await orig(input, init);
+                if (u.pathname === '/api/v1/map' && u.searchParams.get('parent') === 'system') {
+                  const data = await res.clone().json();
+                  for (const item of data.items || []) {
+                    if (item.id === 'component:legacy') {
+                      item.direct_module_count = null;
+                      item.module_count = null;
+                      item.direct_child_count = null;
+                    }
+                  }
+                  return Response.json(data);
+                }
+                return res;
+              };
+            })()""",
+        )
+        open_studio(page, url)
+        page.wait("document.querySelectorAll('.react-flow__node-card').length === 3", 20)
+
+        # Lazy loading proof: no descendant scopes fetched before clicking Expand.
+        map_parents = page.evaluate(
+            "window.__akFetches.filter(f => f.path === '/api/v1/map').map(f => f.parent)"
+        )
+        assert map_parents == ["system"], map_parents
+
+        # Zero arbitrary child auto-selection on initial open.
+        assert page.evaluate("document.querySelector('.ak-focus-card') === null")
+        assert _eval_attr(page, "#selection-details", "offsetParent") is None
+
+        # Missing counts on `legacy` MUST NOT invent 0.
+        legacy_text = _eval_text(page, _node("component:legacy"))
+        assert "0 direct" not in legacy_text and "0 including children" not in legacy_text, (
+            legacy_text
+        )
+
+        # Mixed Python + Rust separation visible via language attributes on level 1 cards.
+        assert _eval_attr(page, _node("component:core", " .ak-wb-card"), "dataset.language") == (
+            "python"
+        )
+        assert _eval_attr(page, _node("component:ui", " .ak-wb-card"), "dataset.language") == "rust"
+
+        # Capture user zoom before expanding `core` to prove no unrequested viewport reset.
+        _pointer_click(page, "button[aria-label='Zoom In']")
+        vp_before = _viewport_transform(page)
+
+        # Level 1 -> Level 2: Expand `core` (zero direct files, 4 including children) in place.
+        _pointer_click(page, _node("component:core", ' button[aria-label="Expand core in place"]'))
+        page.wait(f"document.querySelector({json.dumps(_group('component:core'))}) !== null", 20)
+        page.wait(
+            f"document.querySelector({json.dumps(_node('component:core.parser'))}) !== null", 20
+        )
+        assert _eval_attr(page, _node("component:ui"), "dataset.id") == "component:ui"
+        assert _eval_attr(page, _node("component:legacy"), "dataset.id") == "component:legacy"
+        core_header = _eval_text(page, _node("component:core", " .ak-wb-group-head"))
+        assert "0 direct · 4 including children" in core_header, core_header
+        vp_after_expand = _viewport_transform(page)
+        assert abs(vp_after_expand["zoom"] - vp_before["zoom"]) < 0.05, (
+            vp_before,
+            vp_after_expand,
+        )
+
+        # Frame expanded parent, then Level 2 -> Level 3: Expand `core.parser` inside `core`.
+        _pointer_click(page, "button[aria-label='Fit entire visible scope']")
+        _pointer_click(
+            page,
+            _node("component:core.parser", ' button[aria-label="Expand parser in place"]'),
+        )
+        page.wait(
+            f"document.querySelector({json.dumps(_group('component:core.parser'))}) !== null", 20
+        )
+        page.wait(
+            f"document.querySelector({json.dumps(_node('module:core.parser.lex'))}) !== null", 20
+        )
+        assert _eval_attr(page, _node("component:core", " .ak-wb-group"), "dataset.depth") == "0"
+        assert (
+            _eval_attr(page, _node("component:core.parser", " .ak-wb-group"), "dataset.depth")
+            == "1"
+        )
+
+        # Switch to Declared facet and verify external neighbor stub is clearly distinguishable.
+        page.facet("declared")
+        ext_stub = _node("component:ext_store", " .ak-wb-stub")
+        page.wait(f"document.querySelector({json.dumps(ext_stub)}) !== null", 20)
+        assert _eval_attr(page, ext_stub, "dataset.outside") == "true"
+        page.facet("structure")
+        page.wait(
+            f"document.querySelector({json.dumps(_group('component:core.parser'))}) !== null", 20
+        )
+
+        # Also expand `ui` (1 direct initializer + 1 subcomponent) cleanly.
+        _pointer_click(page, "button[aria-label='Fit entire visible scope']")
+        _pointer_click(page, _node("component:ui", ' button[aria-label="Expand ui in place"]'))
+        page.wait(f"document.querySelector({json.dumps(_group('component:ui'))}) !== null", 20)
+        page.wait(f"document.querySelector({json.dumps(_node('module:ui.__init__'))}) !== null", 20)
+        ui_header = _eval_text(page, _node("component:ui", " .ak-wb-group-head"))
+        assert "1 direct · 3 including children" in ui_header, ui_header
+
+        # Orientation controls: Auto -> TB -> LR -> Fit scope.
+        _pointer_click(page, '.ak-orientation-group button[data-orientation="tb"]')
+        page.wait("document.querySelector('.ak-wb-stage')?.dataset.orientation === 'tb'", 10)
+        _pointer_click(page, '.ak-orientation-group button[data-orientation="lr"]')
+        page.wait("document.querySelector('.ak-wb-stage')?.dataset.orientation === 'lr'", 10)
+        _pointer_click(page, "button[aria-label='Fit entire visible scope']")
+
+        # In-scope search highlights match and preserves ancestor backgrounds.
+        _type_into(page, "input[aria-label='Search in scope']", "lex.py")
+        page.wait("document.querySelector('.ak-search-status')?.innerText.includes('matching')", 10)
+        lex_card = json.dumps(_node("module:core.parser.lex", " .ak-wb-card"))
+        core_grp = json.dumps(_node("component:core", " .ak-wb-group"))
+        page.wait(f"document.querySelector({lex_card})?.dataset.searchMatch === 'true'", 10)
+        page.wait(f"document.querySelector({core_grp})?.dataset.searchMatch === 'true'", 10)
+        _pointer_click(page, "button[aria-label='Fit search matches']")
+        _pointer_click(page, "button[aria-label='Clear scope search']")
+        _pointer_click(page, "button[aria-label='Fit entire visible scope']")
+
+        # Select `ui` and exercise Fit selected component.
+        _pointer_click(page, _node("component:ui", " .ak-wb-group-name"))
+        fit_sel = json.dumps('button[aria-label="Fit selected component"]')
+        page.wait(f"document.querySelector({fit_sel})?.disabled === false", 10)
+        _pointer_click(page, "button[aria-label='Fit selected component']")
+        vp_before_open = _viewport_transform(page)
+
+        # Keyboard-navigate into `core` via Open button (separate from Expand in place).
+        open_core = json.dumps(_node("component:core", ' button[aria-label="Open core"]'))
+        page.evaluate(f"document.querySelector({open_core}).focus()")
+        _press_key(page, "Enter", "Enter", 13)
+        page.wait(
+            "document.querySelector('#scope-breadcrumbs [aria-current]')?.textContent === 'core'",
+            20,
+        )
+
+        # Back restores scope, expanded groups, orientation, viewport, and keyboard focus.
+        page.evaluate("history.back()")
+        page.wait(f"document.querySelector({json.dumps(_group('component:core'))}) !== null", 20)
+        page.wait("document.querySelector('.ak-wb-stage')?.dataset.orientation === 'lr'", 10)
+        page.wait("document.activeElement?.getAttribute('aria-label') === 'Open core'", 10)
+        vp_restored = _viewport_transform(page)
+        assert abs(vp_restored["zoom"] - vp_before_open["zoom"]) < 0.15, (
+            vp_before_open,
+            vp_restored,
+        )
+        page.evaluate("history.forward()")
+        page.wait(
+            "document.querySelector('#scope-breadcrumbs [aria-current]')?.textContent === 'core'",
+            20,
+        )
+
+        # Exploration preferences stay strictly outside architecture contracts.
+        mutating = page.evaluate("window.__akFetches.filter(f => f.method !== 'GET')")
+        assert mutating == [], mutating
+
+
+def test_five_and_fifty_modules_orientation_clipped_count_and_multi_viewport(
+    tmp_path: Path, native_schema: str
+) -> None:
+    """#3343 + #3340: 5 modules, 50 modules, no arbitrary auto-selection, clipped count,
+    mixed Python+Rust, missing contract, and all 4 viewports with Inspector open."""
+    # 1) 5 neighboring modules (missing contract / discovery)
+    s5_dir = tmp_path / "s5"
+    s5_dir.mkdir()
+    snap5 = s5_dir / "five.sqlite"
+    _build_modules_snapshot(snap5, native_schema, 5)
+    with studio(s5_dir, snap5, width=1280, height=760) as (page, url):
+        open_studio(page, url)
+        page.wait("document.querySelectorAll('.react-flow__node-card').length === 5", 20)
+        assert page.evaluate("document.querySelector('.ak-focus-card') === null")
+        _pointer_click(page, '.ak-orientation-group button[data-orientation="lr"]')
+        page.wait("document.querySelector('.ak-wb-stage')?.dataset.orientation === 'lr'", 10)
+        first_id = str(_eval_attr(page, '.react-flow__node-card[data-id*="m00"]', "dataset.id"))
+        last_id = str(_eval_attr(page, '.react-flow__node-card[data-id*="m04"]', "dataset.id"))
+        lr_first, lr_last = _node_box(page, first_id), _node_box(page, last_id)
+        _pointer_click(page, '.ak-orientation-group button[data-orientation="tb"]')
+        page.wait("document.querySelector('.ak-wb-stage')?.dataset.orientation === 'tb'", 10)
+        page.wait(
+            f"""(() => {{
+                const a = document.querySelector(
+                    '.react-flow__node[data-id="' + CSS.escape({json.dumps(first_id)}) + '"]'
+                ).getBoundingClientRect();
+                const b = document.querySelector(
+                    '.react-flow__node[data-id="' + CSS.escape({json.dumps(last_id)}) + '"]'
+                ).getBoundingClientRect();
+                return Math.abs(b.y - a.y) > Math.abs(b.x - a.x);
+            }})()""",
+            timeout=15,
+        )
+        tb_first, tb_last = _node_box(page, first_id), _node_box(page, last_id)
+        assert abs(lr_last["x"] - lr_first["x"]) > abs(lr_last["y"] - lr_first["y"]), (
+            lr_first,
+            lr_last,
+        )
+        assert abs(tb_last["y"] - tb_first["y"]) > abs(tb_last["x"] - tb_first["x"]), (
+            tb_first,
+            tb_last,
+        )
+
+    # 2) 50 neighboring Python + 3 Rust modules across all 4 viewports with Inspector open
+    s50_dir = tmp_path / "s50"
+    s50_dir.mkdir()
+    snap50 = s50_dir / "fifty.sqlite"
+    _build_modules_snapshot(snap50, native_schema, 50, include_rust=True)
+    with studio(s50_dir, snap50, width=1024, height=680) as (page, url):
+        open_studio(page, url)
+        page.wait("document.querySelectorAll('.react-flow__node').length >= 2", 20)
+        langs = page.evaluate(
+            "[...document.querySelectorAll('.ak-wb-card')].map(el => el.dataset.language)"
+        )
+        assert "python" in langs and "rust" in langs, langs
+
+        _pointer_click(page, '.react-flow__node[data-id*="pkg"] button[aria-label^="Open"]')
+        page.wait("document.querySelectorAll('.react-flow__node-card').length === 50", 25)
+        assert page.evaluate("document.querySelector('.ak-focus-card') === null")
+        page.wait("document.querySelector('.ak-wb-clipped-count')?.dataset.clipped === 'true'", 15)
+        clipped_text = _eval_text(page, ".ak-wb-clipped-count")
+        assert "of 50 cards" in clipped_text, clipped_text
+
+        _type_into(page, "input[aria-label='Search in scope']", "m42.py")
+        page.wait("document.querySelector('.ak-search-status')?.innerText.includes('1 of 50')", 10)
+        _press_key(page, "Enter", "Enter", 13)
+        page.wait(
+            """(() => {
+                const el = document.querySelector('.react-flow__node[data-id*="m42"]');
+                if (!el) return false;
+                const r = el.getBoundingClientRect();
+                const stage = document.querySelector('.ak-wb-stage').getBoundingClientRect();
+                return r.left >= stage.left - 5 && r.right <= stage.right + 5
+                    && r.top >= stage.top - 5 && r.bottom <= stage.bottom + 5;
+            })()""",
+            timeout=15,
+        )
+        _pointer_click(page, "button[aria-label='Clear scope search']")
+        _pointer_click(page, "#inspector-toggle")
+        page.wait(
+            "document.querySelector('#inspector-toggle')?.getAttribute('aria-pressed') === 'true'",
+            10,
+        )
+
+        # Multi-viewport reachability across 1024x680, 1280x760, 1440x900, 1920x1080.
+        for width, height in VIEWPORTS:
+            _set_viewport(page, width, height)
+            page.wait("document.querySelector('.ak-diagram-controls') !== null", 10)
+            _pointer_click(page, "button[aria-label='Fit entire visible scope']")
+            page.wait("document.querySelector('.ak-wb-clipped-count') === null", 15)
+            _pointer_click(page, '.ak-orientation-group button[data-orientation="auto"]')
