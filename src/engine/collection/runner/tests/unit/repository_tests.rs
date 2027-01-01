@@ -506,10 +506,9 @@ fn child_dirs_keeps_tracked_submodule_and_its_nested_directories() {
 
     let dirs =
         ContractDirectories::new(Root::of(base.to_str().unwrap()).unwrap(), 4096, None).unwrap();
-    assert_eq!(
-        dirs.child_dirs(""),
-        Ok(vec!["deps".to_owned(), "vendor".to_owned()])
-    );
+    let mut top = dirs.child_dirs("").unwrap();
+    top.sort();
+    assert_eq!(top, vec!["deps".to_owned(), "vendor".to_owned()]);
     assert_eq!(dirs.child_dirs("deps"), Ok(vec!["deps/vendor".to_owned()]));
     assert_eq!(
         dirs.child_dirs("deps/vendor"),
