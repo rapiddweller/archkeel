@@ -95,7 +95,7 @@ impl FallbackDirectories {
             let entry = entry.map_err(|_| Unreadable)?;
             if entry.file_type().map_err(|_| Unreadable)?.is_dir() && entry.file_name() != ".git" {
                 let name = entry.file_name().into_string().map_err(|_| Unreadable)?;
-                if !crate::repository::is_cache(&path.join(&name)) {
+                if !crate::repository_root::is_cache(&path.join(&name)) {
                     children.push(archkeel_source::paths::join(dir, &name));
                 }
             }
