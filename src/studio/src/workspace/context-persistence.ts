@@ -409,6 +409,11 @@ export async function resolveRescanSelection(
   } catch { return { status: "unknown" }; }
 }
 
+/** Keep a lookup result only for the selection it checked; mark a changed selection unknown. */
+export function rescanLookupFor(selection: StudioItem | null, checked: StudioItem | null, resolved: RescanSelectionLookup | null): RescanSelectionLookup | null {
+  return selection?.id === checked?.id ? resolved : { status: "unknown" };
+}
+
 // Reconcile Explore mode selection after a source rescan without losing valid context (UX-01).
 export function reconcileExploreState(input: {
   response: MapResponse;

@@ -7,7 +7,7 @@ import { publishedRoot, treeFromContract, treeMatchesSnapshot, useArchitectureTr
 import {
   collectDeclaredLayoutPositions, createPendingGuard, hasSavedContext, layoutStorageKey, loadPersistedContext,
   loadSavedPositions, nearestValidParent, needsExploreRestoreLookup, projectStorageKey, reconcileDesignState,
-  reconcileExploreState, resolveExploreRestore, resolveRescanSelection, restoreDesignSnapshot, savePersistedContext,
+  reconcileExploreState, rescanLookupFor, resolveExploreRestore, resolveRescanSelection, restoreDesignSnapshot, savePersistedContext,
   savePositionsStore, type ViewportState,
 } from "./context-persistence.js";
 export { collectDeclaredLayoutPositions, loadPersistedContext, projectStorageKey, savePersistedContext };
@@ -170,7 +170,7 @@ export function useWorkspace({
             const reconciled = reconcileExploreState({
               response: finished.response, tree: activeTreeRef.current, scope: finished.scope, selection: prevSelection,
               edge: previous.edge, bundle: previous.bundle, entity: previous.entity,
-              resolvedSelection: prevSelection?.id === pendingSel?.id ? resolvedSel : null,
+              resolvedSelection: rescanLookupFor(prevSelection, pendingSel, resolvedSel),
             });
             if (reconciled.notice) setReconciliationNotice(reconciled.notice);
             return { ...finished, selection: reconciled.selection, edge: reconciled.edge, bundle: reconciled.bundle, entity: reconciled.entity };

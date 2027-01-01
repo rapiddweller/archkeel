@@ -5,7 +5,7 @@ import {
   type LazyTreeSnapshot,
 } from "../../src/studio/src/workspace/architecture-tree.js";
 import {
-  createPendingGuard, needsExploreRestoreLookup, reconcileExploreState, resolveExploreRestore, resolveRescanSelection,
+  createPendingGuard, needsExploreRestoreLookup, reconcileExploreState, rescanLookupFor, resolveExploreRestore, resolveRescanSelection,
 } from "../../src/studio/src/workspace/context-persistence.js";
 import { snapshotOpenMap, visibleRows } from "../../src/studio/src/shell/ArchitectureTree.js";
 import { designTargetForMode, resolveExploreModeTarget } from "../../src/studio/src/workspace/relationship-context.js";
@@ -693,4 +693,130 @@ test("overlapping navigation retry drains pendingResume after earlier branch fin
     ctrl.dispose();
     globalThis.fetch = original;
   }
+});
+
+test("previous snapshot pending path resume cannot suppress or clear replacement snapshot retry", async () => {
+  const root = comp("component:root", "system", { path: "" });
+  const a = comp("component:a", root.id);
+  const b = comp("component:b", a.id);
+  const x = comp("component:x", root.id);
+  const y = comp("component:y", x.id);
+  const z = comp("component:z", y.id, { has_children: false });
+  const slowB = deferred<Response>();
+  const slowY = deferred<Response>();
+  const original = globalThis.fetch;
+  let currentSnap = "s1";
+  let failX = true;
+  let latest: LazyTreeSnapshot | null = null;
+  const ctrl = createLazyTreeController(state => { latest = state; });
+  try {
+    globalThis.fetch = async (input) => {
+      const url = new URL(String(input), "http://localhost");
+      const parent = url.searchParams.get("parent");
+      const snap = currentSnap;
+      if (snap === "s1") {
+        if (parent === "system") return Response.json({ snapshot: "s1", items: [root], next_cursor: null });
+        if (parent === root.id) return Response.json({ snapshot: "s1", items: [a], next_cursor: null });
+        if (parent === a.id) return Response.json({ snapshot: "s1", items: [b], next_cursor: null });
+        if (parent === b.id) return slowB.promise;
+      } else {
+        if (parent === "system") return Response.json({ snapshot: "s2", items: [root], next_cursor: null });
+        if (parent === root.id) return Response.json({ snapshot: "s2", items: [x], next_cursor: null });
+        if (parent === x.id) {
+          if (failX) return new Response("transient", { status: 500 });
+          return Response.json({ snapshot: "s2", items: [y], next_cursor: null });
+        }
+        if (parent === y.id) return slowY.promise;
+      }
+      return Response.json({ snapshot: snap, items: [], next_cursor: null });
+    };
+
+    // Start S1 path root -> A -> B so A finishes and B stays pending inside S1's resume.
+    await ctrl.loadRoot("0:0:Demo:lazy", "Demo", undefined, false);
+    const s1Path = ctrl.ensurePath(["system", root.id, a.id, b.id]);
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(isParentLoaded(latest!.tree!, a.id), true);
+
+    // Rescan to S2 while S1's B is still in flight; fail X, then retry X BEFORE B resolves.
+    currentSnap = "s2";
+    await ctrl.loadRoot("1:0:Demo:lazy", "Demo", undefined, false);
+    await ctrl.ensurePath(["system", root.id, x.id, y.id, z.id]);
+    assert.ok(latest!.tree!.failedParents?.has(x.id));
+    failX = false;
+    const retryX = ctrl.ensureChildren(x.id);
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(isParentLoaded(latest!.tree!, x.id), true);
+    assert.equal(latest!.tree!.items.has(y.id), true);
+
+    // Resolving stale S1's B must not interfere with S2's active resume waiting on Y.
+    slowB.resolve(Response.json({ snapshot: "s1", items: [], next_cursor: null }));
+    await s1Path;
+
+    // Resolving S2's Y finishes loading Z.
+    slowY.resolve(Response.json({ snapshot: "s2", items: [z], next_cursor: null }));
+    await retryX;
+    const finalTree = latest!.tree!;
+    assert.equal(finalTree.snapshot, "s2");
+    assert.equal(isParentLoaded(finalTree, x.id), true);
+    assert.equal(isParentLoaded(finalTree, y.id), true);
+    assert.equal(finalTree.items.has(z.id), true);
+    assert.equal(finalTree.failedParents, undefined);
+  } finally {
+    ctrl.dispose();
+    globalThis.fetch = original;
+  }
+});
+
+test("changed selection during deferred rescan lookup stays unverified instead of falsely deleted", async () => {
+  const root = comp("component:root", "system", { path: "" });
+  const a = comp("component:a", root.id);
+  const b = comp("component:b", a.id, { has_children: false });
+  const c = comp("component:c", a.id, { has_children: false });
+  const lazyS2 = {
+    ...buildTree(system, [[root]]),
+    snapshot: "s2",
+    loadedParents: new Set(["system"]),
+  };
+  const scopeMapS2: MapResponse = {
+    snapshot: "s2", parent: root.id, view: "contents",
+    items: [], groups: [], scope_chain: [system, root], stubs: [], edges: [],
+    scope_counts: {
+      internal: { drawn: 0, underlying: 0, not_drawn: 0 }, boundary: { drawn: 0, underlying: 0, not_drawn: 0 },
+      external: { drawn: 0, underlying: 0, not_drawn: 0 }, untargeted: { drawn: 0, underlying: 0, not_drawn: 0 },
+    },
+    next_cursor: null, total: 0, module_total: 0, group_total: 0, stub_total: 0, edge_total: 0, scope_complete: true,
+  };
+  const lookupB = deferred<StudioItem | undefined>();
+  const resolvedPromise = resolveRescanSelection(b, scopeMapS2, lazyS2, "s2", () => lookupB.promise);
+  lookupB.resolve(b);
+  const resolvedForB = await resolvedPromise;
+
+  // Unchanged B uses the lookup result and is preserved cleanly.
+  const keptB = reconcileExploreState({
+    response: scopeMapS2, tree: lazyS2, scope: [system, root], selection: b,
+    edge: null, bundle: null, entity: null,
+    resolvedSelection: rescanLookupFor(b, b, resolvedForB),
+  });
+  assert.equal(keptB.selection?.id, b.id);
+  assert.equal(keptB.notice, null);
+
+  // User switches selection to surviving deep C while B's lookup is pending -> C stays unverified, never deleted.
+  const keptC = reconcileExploreState({
+    response: scopeMapS2, tree: lazyS2, scope: [system, root], selection: c,
+    edge: null, bundle: null, entity: null,
+    resolvedSelection: rescanLookupFor(c, b, resolvedForB),
+  });
+  assert.equal(keptC.selection?.id, c.id);
+  assert.match(keptC.notice ?? "", /Could not verify whether/);
+  assert.doesNotMatch(keptC.notice ?? "", /no longer exists/);
+
+  // If C is already present in the replacement map, it refreshes cleanly even with the mismatched lookup.
+  const withC = { ...scopeMapS2, items: [c], total: 1, module_total: 1 };
+  const refreshedC = reconcileExploreState({
+    response: withC, tree: lazyS2, scope: [system, root], selection: c,
+    edge: null, bundle: null, entity: null,
+    resolvedSelection: rescanLookupFor(c, b, resolvedForB),
+  });
+  assert.equal(refreshedC.selection?.id, c.id);
+  assert.equal(refreshedC.notice, null);
 });
