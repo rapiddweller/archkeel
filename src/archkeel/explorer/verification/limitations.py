@@ -43,7 +43,7 @@ def read_limitations(
     identity: tuple[object, ...] = () if meta is None else tuple(meta[1:])
     scope = cursor_scope(snap, "limitations", identity, cause)
     after = _after(cursor, scope)
-    header = {"snapshot": snap, **snapshot_freshness(db, root, current, digests)}
+    header = {"snapshot": snap, **snapshot_freshness(db, root, current, digests, saved=identity)}
     if meta is None or meta[0] is None:
         return bounded(
             header

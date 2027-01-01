@@ -7,13 +7,17 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
+from archkeel.explorer.snapshot.store import SnapshotIdentity
 from archkeel.explorer.verification.finding_pages import finding_detail, snapshot_meta_identity
 from archkeel.explorer.verification.limitations import read_limitations
-from archkeel.explorer.verification.results import grouped_findings
+from archkeel.explorer.verification.projection import VerificationProjection
+from archkeel.explorer.verification.results import grouped_findings, read_verification
+from archkeel.explorer.verification.verdict import read_findings, snapshot_freshness
 
 
 def _db() -> sqlite3.Connection:
@@ -125,3 +129,123 @@ def test_finding_detail_and_limitations_cursors_bind_snapshot_identity() -> None
     db.execute("UPDATE snapshot_meta SET built_at_head='head2'")
     with pytest.raises(ValueError, match="cursor"):
         finding_detail(db, "snap", "v:1", f"{old_scope}:1")
+
+
+def _trace_meta_reads(db: sqlite3.Connection, call: object) -> tuple[int, dict[str, object]]:
+    assert callable(call)
+    queries: list[str] = []
+    db.set_trace_callback(queries.append)
+    try:
+        answer = call()
+    finally:
+        db.set_trace_callback(None)
+    reads = sum("FROM snapshot_meta WHERE complete=1" in q for q in queries)
+    assert isinstance(answer, dict)
+    return reads, answer
+
+
+def _add_verification_tables(db: sqlite3.Connection) -> None:
+    db.execute("ALTER TABLE verification_summary ADD COLUMN contract_digest TEXT")
+    db.execute("UPDATE verification_summary SET contract_digest='dig1'")
+    db.execute("ALTER TABLE snapshot_meta ADD COLUMN contract_revision TEXT")
+    db.execute("UPDATE snapshot_meta SET contract_revision='rev1'")
+    db.execute("CREATE TABLE source (path TEXT, digest TEXT)")
+    db.execute(
+        "CREATE TABLE topology_target_hold (seq INTEGER PRIMARY KEY, fact_id TEXT, source TEXT, "
+        "part TEXT, evidence_total INTEGER, evidence_truncated INTEGER, evidence_json TEXT)"
+    )
+    db.execute(
+        "CREATE TABLE access_conformance (id INTEGER PRIMARY KEY, rule TEXT, "
+        "source_component TEXT, target_component TEXT, verdict TEXT, fact_id TEXT, "
+        "observed_binding TEXT, contract_declaration TEXT, granted_operation TEXT, "
+        "reason TEXT, evidence_json TEXT)"
+    )
+
+
+def test_four_paths_read_snapshot_meta_once_and_preserve_key_order() -> None:
+    db = _db()
+    _add_verification_tables(db)
+    matching = SnapshotIdentity(revision="head1", contract="dec1", source="ev1")
+    swapped = SnapshotIdentity(revision="head1", contract="ev1", source="dec1")
+    proj = VerificationProjection({"status": "FAIL", "findings": [], "gaps": []}, None)
+
+    calls: dict[str, Callable[[str], Callable[[], dict[str, object]]]] = {
+        "verification": lambda cur: (
+            lambda: read_verification(
+                db, Path("."), {"limit": 1, "cursor": cur}, "snap", matching, projection=proj
+            )
+        ),
+        "grouped_findings": lambda cur: (
+            lambda: grouped_findings(
+                db,
+                Path("."),
+                {"group_by": "pair_cause", "limit": 1, "cursor": cur},
+                "snap",
+                matching,
+            )
+        ),
+        "findings": lambda cur: (
+            lambda: read_findings(db, Path("."), {"limit": 1, "cursor": cur}, "snap", matching)
+        ),
+        "limitations": lambda cur: (
+            lambda: read_limitations(db, Path("."), {"limit": 1, "cursor": cur}, "snap", matching)
+        ),
+    }
+    for name, fn in calls.items():
+        reads, first = _trace_meta_reads(db, fn(""))
+        assert reads == 1, (name, reads)
+        assert first["freshness"] == "fresh", (name, first)
+
+    # Swapped (evidence_key, decision_key) must never compare equal as fresh.
+    assert (
+        snapshot_freshness(db, Path("."), matching, saved=("head1", "ev1", "dec1"))["freshness"]
+        == "fresh"
+    )
+    assert (
+        snapshot_freshness(db, Path("."), swapped, saved=("head1", "ev1", "dec1"))["freshness"]
+        == "stale"
+    )
+
+    # Empty keys or missing row passed as `saved` yield UNKNOWN with zero SQL queries.
+    for empty_saved in ((), ("head1", "", "dec1"), ("head1", "ev1", ""), ("head1", None, "dec1")):
+        reads, unk = _trace_meta_reads(
+            db, lambda s=empty_saved: snapshot_freshness(db, Path("."), matching, saved=s)
+        )
+        assert reads == 0
+        assert unk["freshness"] == "unknown"
+
+
+@pytest.mark.parametrize(
+    ("column", "value"),
+    [
+        ("built_at_head", "head2"),
+        ("evidence_key", "ev2"),
+        ("decision_key", "dec2"),
+    ],
+)
+def test_all_four_paths_reject_old_cursor_after_identity_switch(column: str, value: str) -> None:
+    db = _db()
+    _add_verification_tables(db)
+    matching = SnapshotIdentity(revision="head1", contract="dec1", source="ev1")
+    proj = VerificationProjection(
+        {"status": "FAIL", "findings": [{"id": "v:1"}, {"id": "v:2"}], "gaps": []}, None
+    )
+    builders: dict[str, Callable[[str], dict[str, object]]] = {
+        "verification": lambda cur: read_verification(
+            db, Path("."), {"limit": 1, "cursor": cur}, "snap", matching, projection=proj
+        ),
+        "grouped_findings": lambda cur: grouped_findings(
+            db, Path("."), {"group_by": "pair_cause", "limit": 1, "cursor": cur}, "snap", matching
+        ),
+        "findings": lambda cur: read_findings(
+            db, Path("."), {"limit": 1, "cursor": cur}, "snap", matching
+        ),
+        "limitations": lambda cur: read_limitations(
+            db, Path("."), {"limit": 1, "cursor": cur}, "snap", matching
+        ),
+    }
+    cursors = {name: str(fn("")["next_cursor"]) for name, fn in builders.items()}
+    db.execute(f"UPDATE snapshot_meta SET {column}=?", (value,))
+    for name, fn in builders.items():
+        with pytest.raises(ValueError, match="cursor"):
+            fn(cursors[name])
