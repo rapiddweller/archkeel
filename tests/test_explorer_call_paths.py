@@ -739,3 +739,43 @@ def test_open_site_bounds_locations_and_serialized_bytes() -> None:
     big_entries = [site | {"relation": f"rel-{i}"} for i in range(10)]
     shown = fit_open_sites(big_entries)
     assert 0 < len(shown) < len(big_entries)
+
+
+def test_single_symbol_path_budget_keeps_exact_max_paths_callers(
+    native_schemas, monkeypatch
+) -> None:
+    """Single-symbol queries emit row 0 as `seed`; the budget applies to caller/callee sites."""
+    monkeypatch.setattr("archkeel.explorer.source.call_paths._MAX_PATHS", 5)
+    db = _call_db(native_schemas)
+    db.execute("INSERT INTO source_file(file_id,path,digest) VALUES (1,'a.py','d1')")
+    db.execute("INSERT INTO location(loc_id,ref_id,file_id,line,end_line) VALUES (1,'r0',1,1,1)")
+    db.execute(
+        "INSERT INTO element(id,name,kind,parent,part,source_loc_id,is_test,body) "
+        "VALUES ('definition:target','app.target','function','module:a','shell',1,0,'{}')"
+    )
+    for i in range(5):
+        loc_id = i + 2
+        db.execute(
+            "INSERT INTO location(loc_id,ref_id,file_id,line,end_line) VALUES (?,?,1,?,?)",
+            (loc_id, f"r{loc_id}", loc_id, loc_id),
+        )
+        db.execute(
+            "INSERT INTO element(id,name,kind,parent,part,source_loc_id,is_test,body) "
+            "VALUES (?,?,'function','module:a','shell',?,0,'{}')",
+            (f"definition:c{i}", f"app.c{i}", loc_id),
+        )
+        _call(db, f"call:{i}", f"definition:c{i}", "definition:target", loc_id)
+    exact = paths(db, symbol="definition:target", depth=1, stop_at_depth=True)
+    callers = [row for row in exact["items"] if row["role"] == "caller"]
+    assert len(callers) == 5 and "path_budget" not in exact["gaps"]
+    # Adding a 6th caller hits the budget at 5 callers without dropping the seed row.
+    db.execute("INSERT INTO location(loc_id,ref_id,file_id,line,end_line) VALUES (7,'r7',1,7,7)")
+    db.execute(
+        "INSERT INTO element(id,name,kind,parent,part,source_loc_id,is_test,body) "
+        "VALUES ('definition:c5','app.c5','function','module:a','shell',7,0,'{}')"
+    )
+    _call(db, "call:5", "definition:c5", "definition:target", 7)
+    over = paths(db, symbol="definition:target", depth=1, stop_at_depth=True)
+    callers_over = [row for row in over["items"] if row["role"] == "caller"]
+    assert len(callers_over) == 5 and "path_budget" in over["gaps"]
+    db.close()

@@ -700,7 +700,10 @@ def test_evidence_reference_cases_and_negative_controls(tmp_path: Path) -> None:
         cursor = ""
         with (
             patch("archkeel.explorer.code.callers.open_snapshot"),
-            patch("archkeel.explorer.code.callers._same_definition", return_value=True),
+            patch(
+                "archkeel.explorer.code.callers._definition_rows",
+                side_effect=lambda _db, _page, keys: {k: (k, "function", None) for k in keys},
+            ),
             patch(
                 "archkeel.explorer.code.callers.paths",
                 return_value={

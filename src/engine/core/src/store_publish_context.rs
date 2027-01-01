@@ -247,6 +247,7 @@ pub(super) fn identity_request(request: &ScanRequest, discovery: bool) -> CheckI
         expected_code_key: None,
         compare_snapshot: None,
         timings: false,
+        include_verification: false,
     }
 }
 

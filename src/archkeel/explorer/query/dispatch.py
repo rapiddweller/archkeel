@@ -6,6 +6,7 @@
 import json
 import sqlite3
 from collections.abc import Callable, Mapping
+from contextlib import nullcontext
 from enum import Enum
 from pathlib import Path
 
@@ -137,7 +138,10 @@ def _hydrate_relations(db: sqlite3.Connection, items: list[dict[str, object]]) -
 def _caller_lines(db: sqlite3.Connection, root: Path, sites: Mapping[str, int]) -> Row:
     """Share one checked store and per-page file digest cache. An edit loses only its file."""
     texts: Row = {}
+    if not sites:
+        return texts
     checked_files: dict[tuple[str, str], tuple[dict[int, tuple[str, bool]], int] | str] = {}
+    location_cache: dict[str, tuple[str, int, str | None] | None] = {}
     cache_lines = frozenset(sites.values())
     for reference, line in sites.items():
         try:
@@ -148,6 +152,8 @@ def _caller_lines(db: sqlite3.Connection, root: Path, sites: Mapping[str, int]) 
                 include_code=True,
                 checked_files=checked_files,
                 cache_lines=cache_lines,
+                location_cache=location_cache,
+                batch_refs=sites.keys(),
             )
         except ValueError:
             continue
@@ -169,13 +175,19 @@ def query(
     verification_cache: ProjectionCache | None = None,
     code_path: Path | None = None,
     code_lines: Mapping[str, int] | None = None,
+    connection: sqlite3.Connection | None = None,
 ) -> Row:
     """Serve one bounded operation against an immutable published Base store."""
     if "snapshot" in args and text_arg(args, "snapshot") != path.stem:
         raise ValueError("snapshot changed; refresh the evidence")
     if code_path is not None and operation != _Operation.SOURCE.value:
         raise ValueError("only source excerpts accept a Code store")
-    with open_snapshot(path) if code_path is None else open_code_store(path, code_path) as db:
+    store = (
+        nullcontext(connection)
+        if connection is not None and code_path is not None and code_lines is not None
+        else (open_snapshot(path) if code_path is None else open_code_store(path, code_path))
+    )
+    with store as db:
         meta_row = db.execute("SELECT root FROM snapshot_meta WHERE complete=1").fetchone()
         if meta_row is None or Path(str(meta_row[0])) != root.resolve():
             raise ValueError("snapshot belongs to another repository")

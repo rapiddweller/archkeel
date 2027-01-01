@@ -7,11 +7,12 @@ from __future__ import annotations
 
 import hashlib
 import sqlite3
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Lock
 
 from ...exchange.core_binding import ProjectRoot
 from ..publish.current_store import CodeIdentity, InputCheck, probe_identity
@@ -122,6 +123,7 @@ class _CodeAnalysis:
         self._active: tuple[CodeIdentity, _PublishedIndex] | None = None
         self._issued: dict[str, tuple[Path, Path] | None] = {}
         self._lease = ExitStack()
+        self._state_lock = Lock()
         self.first = open_first_answer(
             project, binary, system, self._publish_ahead, self._published
         )
@@ -129,12 +131,26 @@ class _CodeAnalysis:
     def close(self) -> None:
         """Stop a background build and its core process, then release the active code index."""
         self.first.close()
-        self._lease.close()
-        self._issued.clear()
+        with self._state_lock:
+            lease = self._lease
+            self._lease = ExitStack()
+            self._issued.clear()
+        lease.close()
 
-    def check(self) -> InputCheck:
+    def check(
+        self,
+        *,
+        confirm_page: Path | None = None,
+        on_page_change: Callable[[str | None], None] | None = None,
+    ) -> InputCheck:
         """Check the inputs of the worktree. A query does this once, at its start."""
-        return probe_identity(self.project, self.binary, system=self.system)
+        return probe_identity(
+            self.project,
+            self.binary,
+            system=self.system,
+            confirm_page=confirm_page,
+            on_page_change=on_page_change,
+        )
 
     def _staged_index(
         self,
@@ -169,7 +185,8 @@ class _CodeAnalysis:
         return self._current_index(check).files
 
     def _published(self) -> CodeIdentity | None:
-        return None if self._active is None else self._active[0]
+        with self._state_lock:
+            return None if self._active is None else self._active[0]
 
     def _publish_ahead(self, check: InputCheck) -> None:
         """Publish the code index before the query that reads it, as that query would."""
@@ -179,22 +196,28 @@ class _CodeAnalysis:
         """Reuse only an index whose inputs still match the selected worktree."""
         # A background build can publish the index that this query reads.
         self.first.settle(check.identity())
-        if self._active is not None and self._active[0] == check.identity():
-            return self._active[1]
+        with self._state_lock:
+            if self._active is not None and self._active[0] == check.identity():
+                return self._active[1]
         return self._publish(check)
 
     def _publish(self, check: InputCheck) -> _PublishedIndex:
+        previous: ExitStack | None = None
         with ExitStack() as lease:
             base_path, code_path, built = prepare_code_index(
                 self.project, self.binary, check, lease, cache=None, system=self.system
             )
-            previous = self._lease
-            self._lease = lease.pop_all()
             index = _PublishedIndex((base_path, code_path), built)
-            self._active = check.identity(), index
-            self._issue(base_path, code_path)
+            with self._state_lock:
+                if self._active is not None and self._active[0] == check.identity():
+                    return self._active[1]
+                previous = self._lease
+                self._lease = lease.pop_all()
+                self._active = check.identity(), index
+                self._issue_locked(base_path, code_path)
+        if previous is not None:
             previous.close()
-            return index
+        return index
 
     @contextmanager
     def _diff(
@@ -269,7 +292,7 @@ class _CodeAnalysis:
         pair = f"{base_path.parent.name}:{base_path.stem}:{code_path.stem}"
         return hashlib.sha256(pair.encode()).hexdigest()
 
-    def _issue(self, base_path: Path, code_path: Path) -> None:
+    def _issue_locked(self, base_path: Path, code_path: Path) -> None:
         handle = self.handle(base_path, code_path)
         pair = base_path, code_path
         if handle not in self._issued:
@@ -277,8 +300,13 @@ class _CodeAnalysis:
         elif self._issued[handle] != pair:
             self._issued[handle] = None
 
+    def _issue(self, base_path: Path, code_path: Path) -> None:
+        with self._state_lock:
+            self._issue_locked(base_path, code_path)
+
     def _bound(self, handle: str) -> tuple[Path, Path]:
-        pair = self._issued.get(handle)
+        with self._state_lock:
+            pair = self._issued.get(handle)
         if pair is None or not all(path.is_file() for path in pair):
             raise ValueError("unknown or expired code snapshot")
         return pair

@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import sqlite3
+from collections.abc import Iterable
 from collections.abc import Set as AbstractSet
 from enum import Enum
 from pathlib import Path
@@ -92,6 +93,40 @@ def _slice_excerpt(
     }
 
 
+def _batch_locations(
+    db: sqlite3.Connection,
+    references: Iterable[str],
+    *,
+    include_code: bool = False,
+) -> dict[str, tuple[str, int, str | None]]:
+    """Batch-load `(path, line, digest)` by `ref_id` preserving `main` before `code` precedence."""
+    unique = list(dict.fromkeys(references))
+    if not unique:
+        return {}
+    found: dict[str, tuple[str, int, str | None]] = {}
+    for start in range(0, len(unique), 900):
+        chunk = unique[start : start + 900]
+        marks = ",".join("?" * len(chunk))
+        sql = (
+            "SELECT l.ref_id, sf.path, l.line, sf.digest, 0 AS src "
+            "FROM main.location l JOIN main.source_file sf ON sf.file_id=l.file_id "
+            f"WHERE l.ref_id IN ({marks})"
+        )
+        params: list[str] = list(chunk)
+        if include_code:
+            sql += (
+                " UNION ALL SELECT l.ref_id, sf.path, l.line, sf.digest, 1 AS src "
+                "FROM code.location l JOIN code.source_file sf ON sf.file_id=l.file_id "
+                f"WHERE l.ref_id IN ({marks})"
+            )
+            params.extend(chunk)
+        for ref_id, path, line, digest, _ in db.execute(f"{sql} ORDER BY src", params):
+            key = str(ref_id)
+            if key not in found:
+                found[key] = (str(path), int(line), None if digest is None else str(digest))
+    return found
+
+
 def source_excerpt(
     db: sqlite3.Connection,
     root: Path,
@@ -100,6 +135,8 @@ def source_excerpt(
     include_code: bool = False,
     checked_files: dict[tuple[str, str], _CheckedFile] | None = None,
     cache_lines: AbstractSet[int] | None = None,
+    location_cache: dict[str, tuple[str, int, str | None] | None] | None = None,
+    batch_refs: Iterable[str] | None = None,
 ) -> _SourceExcerpt:
     """Read the bounded excerpt for a snapshot reference.
 
@@ -107,16 +144,24 @@ def source_excerpt(
     `_CHECKED_FILE_MAX_BYTES` is opened and SHA-256 verified at most once within that batch.
     When `cache_lines` is also given, only those line numbers are decoded and retained.
     """
-    sql = (
-        "SELECT sf.path, l.line, sf.digest FROM main.location l "
-        "JOIN main.source_file sf ON sf.file_id=l.file_id WHERE l.ref_id=?1"
-    )
-    if include_code:
-        sql += (
-            " UNION ALL SELECT sf.path, l.line, sf.digest FROM code.location l "
-            "JOIN code.source_file sf ON sf.file_id=l.file_id WHERE l.ref_id=?1"
+    reference = text_arg(args, "reference")
+    if location_cache is not None:
+        if not location_cache and batch_refs is not None:
+            found = _batch_locations(db, batch_refs, include_code=include_code)
+            for ref in batch_refs:
+                location_cache[ref] = found.get(ref)
+        row: tuple[str, int, str | None] | None = location_cache.get(reference)
+    else:
+        sql = (
+            "SELECT sf.path, l.line, sf.digest FROM main.location l "
+            "JOIN main.source_file sf ON sf.file_id=l.file_id WHERE l.ref_id=?1"
         )
-    row = db.execute(sql, (text_arg(args, "reference"),)).fetchone()
+        if include_code:
+            sql += (
+                " UNION ALL SELECT sf.path, l.line, sf.digest FROM code.location l "
+                "JOIN code.source_file sf ON sf.file_id=l.file_id WHERE l.ref_id=?1"
+            )
+        row = db.execute(sql, (reference,)).fetchone()
     if row is None:
         raise ValueError("unknown source reference")
     name, anchor, digest = row

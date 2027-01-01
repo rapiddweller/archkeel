@@ -81,6 +81,7 @@ class _CodeTools:
         self._peer = compare_root
         self.index = open_code_index(project, binary, system, dependency, lease)
         self._lock = Lock()
+        self._cache_lock = Lock()
         self._key = ""
         self._args: tuple[object, ...] = ()
         self._result: Row = {}
@@ -217,33 +218,35 @@ class _CodeTools:
         """List the direct call sites for Studio. Start a missing index and do not wait for it."""
         if direction not in _DIRECTIONS:
             raise ValueError("invalid direction")
-        with self._lock:
-            check = self.index.check()
-            status = self.index.first.start(check, retry)
-            answer: Row = {
-                "index_state": status["state"],
-                "error": status["error"],
-                "checked_at": check.checked_at,
-            }
-            if status["state"] != IndexState.COMPLETE:
-                return answer
-            pair = self.index.current(check)
-            root = self.index.project.path
-            with open_code_store(*pair) as db:
-                return answer | read_callers(
-                    db,
-                    symbol,
-                    self.index.handle(*pair),
-                    page,
-                    cursor,
-                    self._summary(db, pair),
-                    lambda lines: query(
-                        pair[0], root, "source", {}, code_path=pair[1], code_lines=lines
-                    ),
-                    same_page=pair[0].resolve() == page.resolve(),
-                    direction=direction,
-                    limit=limit,
-                )
+        page_changes: list[str | None] = []
+        check = self.index.check(confirm_page=page, on_page_change=page_changes.append)
+        status = self.index.first.start(check, retry)
+        answer: Row = {
+            "index_state": status["state"],
+            "error": status["error"],
+            "checked_at": check.checked_at,
+        }
+        if page_changes:
+            answer["page_change"] = page_changes[0]
+        if status["state"] != IndexState.COMPLETE:
+            return answer
+        pair = self.index.current(check)
+        root = self.index.project.path
+        with open_code_store(*pair) as db:
+            return answer | read_callers(
+                db,
+                symbol,
+                self.index.handle(*pair),
+                page,
+                cursor,
+                self._summary(db, pair),
+                lambda lines: query(
+                    pair[0], root, "source", {}, code_path=pair[1], code_lines=lines, connection=db
+                ),
+                same_page=pair[0].resolve() == page.resolve(),
+                direction=direction,
+                limit=limit,
+            )
 
     def index_state(self) -> IndexStatus:
         """The state of the code index of this connection, for session_info."""
@@ -340,11 +343,15 @@ class _CodeTools:
     def _summary(
         self, db: sqlite3.Connection, pair: tuple[Path, Path]
     ) -> tuple[Row, frozenset[str]]:
-        if self._inventory is None or self._inventory[0] != pair:
+        with self._cache_lock:
+            cached = self._inventory
+        if cached is None or cached[0] != pair:
             gaps: set[str] = set()
             coverage = inventory(db, gaps)
-            self._inventory = pair, coverage, frozenset(gaps)
-        _, coverage, observed = self._inventory
+            cached = pair, coverage, frozenset(gaps)
+            with self._cache_lock:
+                self._inventory = cached
+        _, coverage, observed = cached
         return deepcopy(coverage), observed
 
     def _live(

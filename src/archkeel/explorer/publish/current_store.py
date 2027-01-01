@@ -9,6 +9,7 @@ import json
 import os
 import signal
 import sqlite3
+from collections.abc import Callable
 from contextlib import ExitStack
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -21,8 +22,16 @@ from ...exchange.core_json import CoreError, as_count, as_object, as_text, uniqu
 from ...exchange.native_scan import SCAN_PROTOCOL, exchange
 from ..query.startup import ScanPhase, SnapshotSession
 from ..snapshot.store import SnapshotIdentity, open_snapshot, read_snapshot_context, snapshot_lease
+from ._page_confirm import (
+    emit_page_change,
+    needs_verification_identity,
+    parse_verification_identity,
+    pin_existing_store,
+    read_page_context,
+    snapshot_identity_of,
+)
 from .store_timings import store_selection
-from .target_refusal import Issue, TargetRefused
+from .target_refusal import TargetRefused, parse_refusal_issues
 
 _STORE_RESPONSE_BYTES = 64 << 20
 # The built store does not belong to the checked inputs.
@@ -161,6 +170,8 @@ def _call_check_identity(
     cache_root: Path,
     compare_snapshot: Path | None = None,
     allow_build: bool = False,
+    include_verification: bool = False,
+    verification_out: list[SnapshotIdentity] | None = None,
 ) -> InputCheck:
     root = project.path.resolve()
     req: dict[str, object] = {
@@ -173,6 +184,8 @@ def _call_check_identity(
         "cache_root": str(cache_root),
         "timings": True,
     }
+    if include_verification and discovery and not system:
+        req["include_verification"] = True
     if compare_snapshot is not None:
         req["compare_snapshot"] = str(compare_snapshot.resolve())
     confirm(binary)
@@ -200,6 +213,10 @@ def _call_check_identity(
         if count < 1:
             raise CoreError("invalid changed input summary")
         changes = ChangedInputs(first, count)
+    if verification_out is not None:
+        verif_id = parse_verification_identity(data, _required_text)
+        if verif_id is not None:
+            verification_out.append(verif_id)
     return InputCheck(
         changes=changes,
         base_state=_probe_state(base_probe),
@@ -244,21 +261,7 @@ def publish_rust_store(
     if startup is not None:
         startup.phase = ScanPhase.PUBLISH
     if receipt.get("status") == "refused":
-        raw_issues = receipt.get("issues")
-        if not isinstance(raw_issues, list):
-            raise CoreError("the Core refused the contract tree without structured issues")
-        issues: tuple[Issue, ...] = tuple(
-            {
-                "kind": _required_text(row, "kind"),
-                "path": as_text(row.get("path"), "issue.path"),
-                "component_id": as_text(cid, "issue.component_id")
-                if (cid := row.get("component_id")) is not None
-                else None,
-                "message": _required_text(row, "message"),
-            }
-            for row in (as_object(item, "issue") for item in raw_issues)
-        )
-        raise TargetRefused(issues)
+        raise TargetRefused(parse_refusal_issues(receipt.get("issues")))
     base_path = _published_path(receipt)
     code_path = None
     if request.get("code_index") is True or "code_store" in receipt:
@@ -275,7 +278,11 @@ def publish_rust_store(
             )
         ):
             raise CoreError(_INDEX_CHANGED)
-    return base_path, code_path, _snapshot_identity(base_path, code_path, lease)
+    return (
+        base_path,
+        code_path,
+        snapshot_identity_of(base_path, code_path, lease, lease_fn=snapshot_lease),
+    )
 
 
 def _published_path(receipt: dict[str, object]) -> Path:
@@ -284,52 +291,42 @@ def _published_path(receipt: dict[str, object]) -> Path:
     return Path(_required_text(receipt, "store_path"))
 
 
-def _pin_existing_store(
-    path: Path, code_path: Path | None, lease: ExitStack | None
-) -> SnapshotIdentity | None:
-    """Pin an existing store before checking presence so concurrent eviction cannot race."""
-    if not path.is_file() or (code_path is not None and not code_path.is_file()):
-        return None
-    with ExitStack() as pinned:
-        pinned.enter_context(snapshot_lease(path))
-        if code_path is not None:
-            pinned.enter_context(snapshot_lease(code_path))
-        if not path.is_file() or (code_path is not None and not code_path.is_file()):
-            return None
-        with open_snapshot(path) as db:
-            context = read_snapshot_context(db)
-        if context is None:
-            return None
-        if lease is not None:
-            lease.enter_context(pinned.pop_all())
-        return context.identity
-
-
-def _snapshot_identity(
-    path: Path, code_path: Path | None, lease: ExitStack | None
-) -> SnapshotIdentity:
-    if lease is not None:
-        lease.enter_context(snapshot_lease(path))
-        if code_path is not None:
-            lease.enter_context(snapshot_lease(code_path))
-    with open_snapshot(path) as db:
-        context = read_snapshot_context(db)
-    if context is None:
-        raise CoreError("incomplete Rust store snapshot")
-    return context.identity
-
-
 def probe_identity(
-    project: ProjectRoot, binary: Path, *, system: bool, cache: Path | None = None
+    project: ProjectRoot,
+    binary: Path,
+    *,
+    system: bool,
+    cache: Path | None = None,
+    confirm_page: Path | None = None,
+    on_page_change: Callable[[str | None], None] | None = None,
 ) -> InputCheck:
     """Measure live inputs and the state of the stores in `cache` without publishing."""
-    return _call_check_identity(
+    page_ctx = read_page_context(confirm_page) if confirm_page is not None else None
+    need_verif = needs_verification_identity(page_ctx, system=system)
+    verif_out: list[SnapshotIdentity] = []
+    check = _call_check_identity(
         project,
         binary,
         discovery=not system,
         system=system,
         cache_root=cache or _cache_root(project.path),
+        include_verification=need_verif,
+        verification_out=verif_out if need_verif else None,
     )
+    if confirm_page is not None:
+        emit_page_change(
+            page_ctx,
+            check.identity().base,
+            verif_out[0] if verif_out else None,
+            system=system,
+            on_page_change=on_page_change,
+            fallback_check=lambda: (
+                None
+                if (probed := check_store_identity(confirm_page, project.path, binary)) is None
+                else probed.identity()
+            ),
+        )
+    return check
 
 
 def current_store(
@@ -375,7 +372,7 @@ def current_store(
         if base_state is StoreState.FRESH and (
             not code_layer or entry.code_state is StoreState.FRESH
         ):
-            published = _pin_existing_store(base_path, code_path, lease)
+            published = pin_existing_store(base_path, code_path, lease, lease_fn=snapshot_lease)
         if published is None:
             request: dict[str, object] = {
                 "protocol": SCAN_PROTOCOL,
@@ -445,29 +442,27 @@ def check_store_identity(
         project = ProjectRoot.of(root, context.config_path)
         core = binary or locate_core()
         cache_root = _cache_root(root)
-        entry = _call_check_identity(
-            project,
-            core,
-            discovery=context.discovery,
-            system=context.system_mode,
-            cache_root=cache_root,
-            compare_snapshot=snapshot if describe_changes else None,
-        )
+        compare = snapshot if describe_changes else None
+
+        def probe(*, allow_build: bool = False) -> InputCheck:
+            return _call_check_identity(
+                project,
+                core,
+                discovery=context.discovery,
+                system=context.system_mode,
+                cache_root=cache_root,
+                compare_snapshot=compare,
+                allow_build=allow_build,
+            )
+
+        entry = probe()
         if (
             not context.discovery
             and context.identity.source == entry.evidence_key
             and context.identity.contract != entry.decision_key
             and _explicit_collection_allowed()
         ):
-            enabled = _call_check_identity(
-                project,
-                core,
-                discovery=False,
-                system=context.system_mode,
-                cache_root=cache_root,
-                compare_snapshot=snapshot if describe_changes else None,
-                allow_build=True,
-            )
+            enabled = probe(allow_build=True)
             if context.identity.contract == enabled.decision_key:
                 entry = enabled
         # The supplied snapshot can be a copy outside the probed cache.

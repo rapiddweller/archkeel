@@ -7,7 +7,8 @@ from __future__ import annotations
 
 import re
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
+from contextlib import nullcontext
 from enum import StrEnum
 from pathlib import Path
 
@@ -25,8 +26,6 @@ _CALLER = "caller"
 _TEXT = 320
 #: `paths` reports this for the callers of a caller. The list of the direct callers is complete.
 _DEEPER = "depth_limit"
-_NAMED = "SELECT name, kind, part FROM main.element WHERE id=:id"
-_NAMED_IN_INDEX = f"{_NAMED} UNION ALL SELECT name, kind, part FROM code.code_element WHERE id=:id"
 
 
 class NoCallers(StrEnum):
@@ -79,29 +78,32 @@ def read_callers(
             summary,
             source,
             same_page=same_page,
-            definition_row=_definition_row,
+            definition_rows=_definition_rows,
             cut=_cut,
             not_indexed_reason=NoCallers.NOT_INDEXED,
             deeper_gap=_DEEPER,
         )
     if direction != "in":
         raise ValueError("invalid direction")
-    with open_snapshot(page) as shown_page:
+    with nullcontext(db) if same_page else open_snapshot(page) as shown_page:
         if not _same_definition(db, shown_page, symbol):
             return {"index": index, "reason": NoCallers.NOT_INDEXED}
-        traced = paths(db, symbol=symbol, depth=1, summary=summary)
+        traced = paths(db, symbol=symbol, depth=1, summary=summary, stop_at_depth=True)
         rows = list(row_iter(traced["items"]))
         if not rows:
             return {"index": index, "reason": NoCallers.NOT_INDEXED}
         sites = [row for row in rows if row["role"] == _CALLER]
         shown = sites[offset : offset + page_size]
-        items = [_site(row, db, shown_page) for row in shown]
+        caller_ids = [str(record_object(row["symbol"])["id"]) for row in shown]
+        on_page_ids = set(_definition_rows(db, shown_page, caller_ids))
+        items = [_site(row, on_page_ids) for row in shown]
         if len({item["relation"] for item in items}) != len(items):
             raise ValueError("duplicate call site identity")
         references = {
             str(item["reference"]): line for item in items if isinstance(line := item["line"], int)
         }
         texts = source(references) if references else {}
+        off_page: list[tuple[Row, str]] = []
         for item in items:
             ref = str(item.pop("reference"))
             text = texts.get(ref)
@@ -109,7 +111,9 @@ def read_callers(
                 _cut(text.strip()) if isinstance(text, str) else (None, False)
             )
             if not item["on_page"]:
-                _attach_unavailable_context(db, shown_page, item, ref)
+                off_page.append((item, ref))
+        if off_page:
+            _attach_unavailable_contexts(db, shown_page, off_page)
         _mark_declarations(db, symbol, items, same_page=same_page)
     end = offset + len(shown)
     gaps, coverage = traced["gaps"], record_object(traced["coverage"])
@@ -131,100 +135,172 @@ def read_callers(
     return answer
 
 
-def _definition_row(
-    db: sqlite3.Connection, page: sqlite3.Connection, key: str
-) -> tuple[str, str, str | None] | None:
-    """A Java or Kotlin ID holds a path and an offset, so an edit can give it to another name."""
-    shown = page.execute(_NAMED, {"id": key}).fetchone()
-    if shown is None:
-        return None
-    indexed = db.execute(_NAMED_IN_INDEX, {"id": key}).fetchall()
-    if len(indexed) != 1 or tuple(shown) != tuple(indexed[0]):
-        return None
-    name, kind, part = indexed[0]
-    return (str(name), str(kind), None if part is None else str(part))
+def _definition_rows(
+    db: sqlite3.Connection, page: sqlite3.Connection, keys: Iterable[str]
+) -> dict[str, tuple[str, str, str | None]]:
+    """Batch-verify `(name, kind, part)` matches between the displayed page and the live index."""
+    unique = list(dict.fromkeys(keys))
+    if not unique:
+        return {}
+    matched: dict[str, tuple[str, str, str | None]] = {}
+    for start in range(0, len(unique), 900):
+        chunk = unique[start : start + 900]
+        marks = ",".join("?" * len(chunk))
+        shown = {
+            str(r[0]): (r[1], r[2], r[3])
+            for r in page.execute(
+                f"SELECT id, name, kind, part FROM main.element WHERE id IN ({marks})", chunk
+            )
+        }
+        if not shown:
+            continue
+        indexed: dict[str, list[tuple[object, object, object]]] = {}
+        for r in db.execute(
+            f"SELECT id, name, kind, part FROM main.element WHERE id IN ({marks}) "
+            f"UNION ALL SELECT id, name, kind, part FROM code.code_element WHERE id IN ({marks})",
+            (*chunk, *chunk),
+        ):
+            indexed.setdefault(str(r[0]), []).append((r[1], r[2], r[3]))
+        for key, shown_row in shown.items():
+            rows = indexed.get(key)
+            if rows is not None and len(rows) == 1 and rows[0] == shown_row:
+                name, kind, part = rows[0]
+                matched[key] = (str(name), str(kind), None if part is None else str(part))
+    return matched
 
 
 def _same_definition(db: sqlite3.Connection, page: sqlite3.Connection, key: str) -> bool:
-    return _definition_row(db, page, key) is not None
+    return key in _definition_rows(db, page, (key,))
 
 
 def _attach_unavailable_context(
     db: sqlite3.Connection, page: sqlite3.Connection, item: Row, ref: str
 ) -> None:
     """Explain why an off-page caller is unselectable and link only verified snapshot source."""
-    caller_id = str(item["caller"])
-    if page.execute("SELECT 1 FROM main.element WHERE id=?", (caller_id,)).fetchone() is not None:
-        item["unavailable_reason"] = "changed_since_scan"
-    elif db.execute("SELECT 1 FROM code.code_element WHERE id=?", (caller_id,)).fetchone():
-        item["unavailable_reason"] = "missing_from_scan"
-    else:
-        item["unavailable_reason"] = "not_on_page"
-    # Resolve the caller's parent from the same store (code first when present) to match outer name.
-    code_parent = db.execute(
-        "SELECT parent FROM code.code_element WHERE id=?", (caller_id,)
-    ).fetchone()
-    from_code = code_parent is not None
-    parent_row = (
-        code_parent
-        if from_code
-        else db.execute("SELECT parent FROM main.element WHERE id=?", (caller_id,)).fetchone()
-    )
-    if (
-        parent_row is not None
-        and isinstance(parent_id := parent_row[0], str)
-        and parent_id.startswith(("definition:", "definition@"))
-    ):
-        order = (
-            "SELECT name FROM code.code_element WHERE id=:id "
-            "UNION ALL SELECT name FROM main.element WHERE id=:id LIMIT 1"
-            if from_code
-            else "SELECT name FROM main.element WHERE id=:id "
-            "UNION ALL SELECT name FROM code.code_element WHERE id=:id LIMIT 1"
+    _attach_unavailable_contexts(db, page, [(item, ref)])
+
+
+def _attach_unavailable_contexts(
+    db: sqlite3.Connection, page: sqlite3.Connection, entries: list[tuple[Row, str]]
+) -> None:
+    """Batch-attach unavailability reasons, enclosing names, and verified snapshot source state."""
+    caller_ids = list(dict.fromkeys(str(item["caller"]) for item, _ in entries))
+    page_ids: set[str] = set()
+    code_parents: dict[str, str | None] = {}
+    main_parents: dict[str, str | None] = {}
+    for start in range(0, len(caller_ids), 900):
+        chunk = caller_ids[start : start + 900]
+        marks = ",".join("?" * len(chunk))
+        page_ids.update(
+            str(r[0])
+            for r in page.execute(f"SELECT id FROM main.element WHERE id IN ({marks})", chunk)
         )
-        enclosing = db.execute(order, {"id": parent_id}).fetchone()
-        if enclosing is not None and isinstance(enclosing[0], str) and enclosing[0]:
-            item["enclosing_name"] = enclosing[0]
-    if item["text"] is None:
-        item["source_state"] = "file_changed"
-        return
-    path, line = item.get("path"), item.get("line")
-    if not isinstance(path, str) or not isinstance(line, int):
-        item["source_state"] = "index_only"
-        return
-    page_loc = page.execute(
-        "SELECT sf.digest FROM main.location l "
-        "JOIN main.source_file sf ON sf.file_id=l.file_id "
-        "WHERE l.ref_id=? AND sf.path=? AND l.line=?",
-        (ref, path, line),
-    ).fetchone()
-    if page_loc is None or not isinstance(page_loc[0], str) or not page_loc[0]:
-        item["source_state"] = "index_only"
-        return
-    index_loc = db.execute(
-        "SELECT sf.digest FROM main.location l "
-        "JOIN main.source_file sf ON sf.file_id=l.file_id "
-        "WHERE l.ref_id=? AND sf.path=? AND l.line=? "
-        "UNION ALL "
-        "SELECT sf.digest FROM code.location l "
-        "JOIN code.source_file sf ON sf.file_id=l.file_id "
-        "WHERE l.ref_id=? AND sf.path=? AND l.line=?",
-        (ref, path, line, ref, path, line),
-    ).fetchall()
-    # Reject stale snapshot source if the live index recorded a different file digest.
-    digests = {str(row[0]) for row in index_loc if row[0]}
-    if not digests or page_loc[0] not in digests:
-        item["source_state"] = "file_changed"
-        return
-    item["source_state"] = "snapshot"
-    item["source_reference"] = ref
+        for r in db.execute(
+            f"SELECT id, parent FROM code.code_element WHERE id IN ({marks})", chunk
+        ):
+            code_parents[str(r[0])] = r[1] if isinstance(r[1], str) else None
+        missing_code = [cid for cid in chunk if cid not in code_parents]
+        if missing_code:
+            m_marks = ",".join("?" * len(missing_code))
+            for r in db.execute(
+                f"SELECT id, parent FROM main.element WHERE id IN ({m_marks})", missing_code
+            ):
+                main_parents[str(r[0])] = r[1] if isinstance(r[1], str) else None
+    parent_ids = list(
+        dict.fromkeys(
+            pid
+            for cid in caller_ids
+            if isinstance(
+                pid := code_parents[cid] if cid in code_parents else main_parents.get(cid), str
+            )
+            and pid.startswith(("definition:", "definition@"))
+        )
+    )
+    code_names: dict[str, str] = {}
+    main_names: dict[str, str] = {}
+    for start in range(0, len(parent_ids), 900):
+        chunk = parent_ids[start : start + 900]
+        marks = ",".join("?" * len(chunk))
+        for r in db.execute(f"SELECT id, name FROM code.code_element WHERE id IN ({marks})", chunk):
+            if isinstance(r[1], str) and r[1]:
+                code_names.setdefault(str(r[0]), r[1])
+        for r in db.execute(f"SELECT id, name FROM main.element WHERE id IN ({marks})", chunk):
+            if isinstance(r[1], str) and r[1]:
+                main_names.setdefault(str(r[0]), r[1])
+    source_refs = list(
+        dict.fromkeys(
+            ref
+            for item, ref in entries
+            if item["text"] is not None
+            and isinstance(item.get("path"), str)
+            and isinstance(item.get("line"), int)
+        )
+    )
+    page_digests: dict[tuple[str, str, int], str] = {}
+    index_digests: dict[tuple[str, str, int], set[str]] = {}
+    for start in range(0, len(source_refs), 900):
+        chunk = source_refs[start : start + 900]
+        marks = ",".join("?" * len(chunk))
+        for ref_id, path, line, digest in page.execute(
+            "SELECT l.ref_id, sf.path, l.line, sf.digest FROM main.location l "
+            f"JOIN main.source_file sf ON sf.file_id=l.file_id WHERE l.ref_id IN ({marks})",
+            chunk,
+        ):
+            if isinstance(digest, str) and digest:
+                page_digests.setdefault((str(ref_id), str(path), int(line)), digest)
+        for ref_id, path, line, digest in db.execute(
+            "SELECT l.ref_id, sf.path, l.line, sf.digest FROM main.location l "
+            f"JOIN main.source_file sf ON sf.file_id=l.file_id WHERE l.ref_id IN ({marks}) "
+            "UNION ALL "
+            "SELECT l.ref_id, sf.path, l.line, sf.digest FROM code.location l "
+            f"JOIN code.source_file sf ON sf.file_id=l.file_id WHERE l.ref_id IN ({marks})",
+            (*chunk, *chunk),
+        ):
+            if isinstance(digest, str) and digest:
+                index_digests.setdefault((str(ref_id), str(path), int(line)), set()).add(digest)
+    for item, ref in entries:
+        caller_id = str(item["caller"])
+        if caller_id in page_ids:
+            item["unavailable_reason"] = "changed_since_scan"
+        elif caller_id in code_parents:
+            item["unavailable_reason"] = "missing_from_scan"
+        else:
+            item["unavailable_reason"] = "not_on_page"
+        from_code = caller_id in code_parents
+        parent_id = code_parents[caller_id] if from_code else main_parents.get(caller_id)
+        if isinstance(parent_id, str) and parent_id.startswith(("definition:", "definition@")):
+            enclosing = (
+                code_names.get(parent_id) or main_names.get(parent_id)
+                if from_code
+                else main_names.get(parent_id) or code_names.get(parent_id)
+            )
+            if enclosing:
+                item["enclosing_name"] = enclosing
+        if item["text"] is None:
+            item["source_state"] = "file_changed"
+            continue
+        path, line = item.get("path"), item.get("line")
+        if not isinstance(path, str) or not isinstance(line, int):
+            item["source_state"] = "index_only"
+            continue
+        key = (ref, path, line)
+        page_digest = page_digests.get(key)
+        if not page_digest:
+            item["source_state"] = "index_only"
+            continue
+        digests = index_digests.get(key)
+        if not digests or page_digest not in digests:
+            item["source_state"] = "file_changed"
+            continue
+        item["source_state"] = "snapshot"
+        item["source_reference"] = ref
 
 
 def _cut(text: str) -> tuple[str, bool]:
     return text[:_TEXT], len(text) > _TEXT
 
 
-def _site(row: Row, db: sqlite3.Connection, page: sqlite3.Connection) -> Row:
+def _site(row: Row, on_page_ids: set[str]) -> Row:
     caller = record_object(row["symbol"])
     [call] = row_iter(row["calls"])
     place = next(row_iter(call["locations"]))
@@ -232,7 +308,7 @@ def _site(row: Row, db: sqlite3.Connection, page: sqlite3.Connection) -> Row:
         "relation": call["relation"],
         "caller": caller["id"],
         "caller_name": caller["name"],
-        "on_page": _same_definition(db, page, str(caller["id"])),
+        "on_page": str(caller["id"]) in on_page_ids,
         "is_test": caller["is_test"],
         "path": place["path"],
         "line": place["line"],

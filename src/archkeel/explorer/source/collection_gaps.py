@@ -14,9 +14,12 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..records.locations import Row
+from ..records.rows import record_object
 from .call_evidence import DefinitionQuery, defines
 from .files import fit_gap_rows, gap_reason_fields, read_snapshot_bytes
 
+# A compiler message can fill the whole list. The start names the cause.
+_REASON = 300
 _LIST_BYTES = 2048
 # The names and signs of one listed gap, without its values: no gap needs fewer bytes.
 _ITEM_BYTES = 60
@@ -39,6 +42,54 @@ class _Hit:
     lines: int
     # Each part of a qualified name is in the gap.
     complete: bool = True
+
+
+def parts_without_calls(db: sqlite3.Connection) -> list[Row]:
+    """The parts without calls that are linked to a target, each with the stored reason.
+
+    The core records limitations only for a part with facts. A part whose code scan failed has no
+    facts, only a `project_gap`.
+    """
+    failed = db.execute(
+        "SELECT part, reason FROM code.code_file_gap WHERE kind='project_gap' ORDER BY seq"
+    ).fetchall()
+    silent = db.execute(
+        "SELECT DISTINCT part, "
+        "'the collector does not link calls to their targets: '||source_calls_state "
+        "FROM code.code_file WHERE source_calls_state IN ('unsupported','not_requested') "
+        "ORDER BY part"
+    ).fetchall()
+    return [
+        {"part": part, "reason": reason if len(reason) <= _REASON else reason[:_REASON] + "…"}
+        for part, reason in (*failed, *silent)
+    ]
+
+
+def call_limitations(missing: list[Row], raw: str | None) -> Row:
+    """The parts without linked calls come first: a reader must not miss them."""
+    recorded = json.loads(raw) if raw is not None else []
+    if not isinstance(recorded, list):
+        raise ValueError("invalid call coverage limitations")
+    items = [*missing, *recorded]
+    shown: list[Row] = []
+    remaining = 2048
+    for item in items:
+        entry = record_object(item)
+        if (
+            "part" not in entry
+            or not isinstance(entry["part"], str | None)
+            or not isinstance(entry.get("reason"), str)
+        ):
+            raise ValueError("invalid call coverage limitation")
+        remaining -= len(json.dumps(entry)) + 2
+        if remaining < 0:
+            break
+        shown.append(entry)
+    return {
+        "call_coverage_limitations": shown,
+        "call_coverage_limitations_total": len(items),
+        "call_coverage_limitations_truncated": len(shown) < len(items),
+    }
 
 
 def list_gaps(db: sqlite3.Connection) -> Row:

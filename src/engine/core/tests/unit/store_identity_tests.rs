@@ -156,6 +156,7 @@ fn ident_req(root: &Path, cache_root: Option<&Path>) -> CheckIdentityRequest {
         expected_code_key: None,
         compare_snapshot: None,
         timings: false,
+        include_verification: false,
     }
 }
 
