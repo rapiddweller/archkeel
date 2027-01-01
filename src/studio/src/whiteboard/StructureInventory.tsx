@@ -1,13 +1,32 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { StudioItem } from "../model/studio-model.js";
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { ArtifactKind, RelationKind, StudioItem } from "../model/studio-model.js";
 import type { WhiteboardProps } from "../workspace/contracts.js";
+import { ViolationContext } from "../workspace/violation-context.js";
 import { canOpenScope } from "../workspace/workspace-state.js";
 import { classifierLabel, componentCountDetails, fileLabel, folderPath, itemName, languageName, scopeModuleSummary } from "./card-details.js";
+import { EmptyStateNotice } from "./filter-controls.js";
+import {
+  defaultSortDirection, extractItemMetrics, formatMetricBadge, LIST_SORT_OPTIONS, sortInventoryItems,
+  type ItemMetric, type ListSortField, type SortDirection,
+} from "./list-sort.js";
 import { ItemCard, NodeActions } from "./nodes.js";
+import { diagnoseEmptyState, type EmptyStateAction } from "./relations.js";
 import "./structure.css";
 import { LanguageMarks, publishedLanguages } from "./LanguageMarks.js";
 
 type Props = Pick<WhiteboardProps, "response" | "selectedId" | "onOpen" | "onSelect" | "onSelectBundle">;
+
+export interface StructureInventoryOptions {
+  readonly cards: boolean;
+  readonly observed: boolean;
+  readonly artifact?: ArtifactKind;
+  readonly activeKinds?: ReadonlySet<RelationKind>;
+  readonly hideTests?: boolean;
+  readonly onResetFilters?: () => void;
+  readonly onIncludeTests?: () => void;
+  readonly onShowExternal?: () => void;
+  readonly onLoadRemaining?: () => void;
+}
 
 export function matchesItem(item: StudioItem, filter: string) {
   return !filter || [item.name, item.display_name, item.path].some(value => value?.toLowerCase().includes(filter)) ||
@@ -29,11 +48,42 @@ const headings = new Map([
   ["static constant", "Static constants"], ["binding", "Bindings"], ["constant", "Constants"], ["method", "Methods"], ["variable", "Variables"],
 ]);
 
-export function StructureInventory({ response, selectedId, onOpen, onSelect, cards, observed, onSelectBundle }:
-  Props & { cards: boolean; observed: boolean }) {
+function MetricBadge({ metric }: { readonly metric: ItemMetric }) {
+  const badge = formatMetricBadge(metric);
+  return <span
+    className="ak-metric-badge"
+    data-metric-kind={badge.classification}
+    data-availability={metric.availability}
+    data-level={badge.level}
+    title={badge.title}>
+    {badge.text}
+  </span>;
+}
+
+export function StructureInventory({
+  response,
+  selectedId,
+  onOpen,
+  onSelect,
+  cards,
+  observed,
+  onSelectBundle,
+  artifact,
+  activeKinds,
+  hideTests,
+  onResetFilters,
+  onIncludeTests,
+  onShowExternal,
+  onLoadRemaining,
+}: Props & StructureInventoryOptions) {
   const owner = response.scope_chain.at(-1);
+  const violations = useContext(ViolationContext);
   const [query, setQuery] = useState("");
+  const [sortField, setSortField] = useState<ListSortField>("name");
+  const [sortDir, setSortDir] = useState<SortDirection>("asc");
+  const [sortTouched, setSortTouched] = useState(false);
   const filter = query.trim().toLowerCase();
+  const effectiveArtifact = artifact ?? (observed ? "discovery" : "verification");
   const groups = new Map(response.groups.map(group => [group.id, group]));
   const children = new Map<string, StudioItem[]>();
   const [selectedKind, setKind] = useState<string | null>(null);
@@ -43,6 +93,19 @@ export function StructureInventory({ response, selectedId, onOpen, onSelect, car
     if (cards && item.module) kinds.set(kind, (kinds.get(kind) ?? 0) + 1);
     return (!selectedKind || kind === selectedKind) && (matchesItem(item, filter) || kind.toLowerCase().includes(filter));
   });
+  const metrics = useMemo(() => extractItemMetrics(response.items, {
+    edges: response.edges,
+    artifact: effectiveArtifact,
+    observedOnly: observed || response.coverage?.observed_only === true,
+    scopeComplete: response.scope_complete,
+    scopeTruncated: response.scope_truncated,
+    coverageComplete: response.coverage?.complete,
+    coverageTruncated: response.coverage?.truncated,
+    verdict: response.coverage?.verdict,
+    violatingPairs: violations,
+    activeKinds,
+  }), [activeKinds, effectiveArtifact, observed, response, violations]);
+
   for (const item of [...response.groups, ...matches]) {
     const parent = item.layer_group ?? item.parent;
     const key = parent && groups.has(parent) ? parent : response.parent;
@@ -54,6 +117,42 @@ export function StructureInventory({ response, selectedId, onOpen, onSelect, car
     if (item.module) onSelect(item);
     else onOpen(item);
   }
+  function changeSortField(next: ListSortField) {
+    setSortField(next);
+    setSortDir(defaultSortDirection(next));
+    setSortTouched(true);
+  }
+  function toggleSortDir() {
+    setSortDir(current => current === "asc" ? "desc" : "asc");
+    setSortTouched(true);
+  }
+  function handleEmptyAction(action: EmptyStateAction) {
+    switch (action.kind) {
+      case "reset_filters":
+        setKind(null);
+        setQuery("");
+        onResetFilters?.();
+        break;
+      case "include_tests":
+        onIncludeTests?.();
+        break;
+      case "show_external":
+        onShowExternal?.();
+        break;
+      case "open_parent":
+        if (action.target) onOpen(action.target);
+        break;
+      case "load_remaining":
+        onLoadRemaining?.();
+        break;
+      default:
+        break;
+    }
+  }
+  function activeMetricFor(item: StudioItem): ItemMetric | null {
+    if (sortField === "name") return null;
+    return metrics.get(item.id)?.[sortField] ?? null;
+  }
   function row(item: StudioItem, index: number) {
     const name = fileLabel(item);
     const folder = item.kind === "directory" || item.kind === "file_group";
@@ -62,17 +161,20 @@ export function StructureInventory({ response, selectedId, onOpen, onSelect, car
     const base = (item.parent && groups.get(item.parent)?.path) || owner?.path;
     const path = item.path && base && item.path.startsWith(base + "/")
       ? item.path.slice(base.length + 1) : item.path;
+    const activeMetric = activeMetricFor(item);
     if (item.kind === "file_group") return <li key={item.id} data-id={item.id}>
       <button className="ak-inventory-item ak-range-row" type="button" title={name}
         onKeyDown={event => { if (event.key === " ") { event.preventDefault(); onSelect(item); } }}
         aria-pressed={selectedId === item.id} onClick={event => event.shiftKey ? onSelect(item) : onOpen(item)}>
         <strong>Page {index + 1}</strong><span>{name}</span>
-        {item.module_count != null && <small>{item.module_count} modules</small>}
+        {activeMetric ? <MetricBadge metric={activeMetric} />
+          : item.module_count != null && <small>{item.module_count} modules</small>}
       </button></li>;
     return <li key={item.id} data-id={item.id} className={selectedId === item.id ? "is-selected" : undefined}>
       <button type="button" className="ak-inventory-item" aria-pressed={selectedId === item.id}
         title={itemName(item)} onClick={() => onSelect(item)}>
         <ItemIcon folder={folder} /><span className="ak-inventory-name">{name}</span><LanguageMarks item={item} />
+        {activeMetric && <MetricBadge metric={activeMetric} />}
         {site ? <small>{site.path}:{site.line}</small>
           : item.kind === "component" && componentCountDetails(item).length > 0 ? <small>{componentCountDetails(item).join(" · ")}</small>
           : item.responsibilities?.length ? <small>{item.responsibilities[0]}</small>
@@ -114,11 +216,13 @@ export function StructureInventory({ response, selectedId, onOpen, onSelect, car
     if (!sections.size && !subgroups.some(Boolean)) return null;
     return <>
       {subgroups}
-      {Array.from(sections, ([kind, entries]) => {
+      {Array.from(sections, ([kind, rawEntries]) => {
         const title = headings.get(kind) ?? kind;
-        if (entries[0]?.module) entries.sort((a, b) =>
-          (a.declaration_evidence?.[0]?.line ?? Infinity) - (b.declaration_evidence?.[0]?.line ?? Infinity) ||
-          itemName(a).localeCompare(itemName(b)));
+        const entries = !sortTouched && rawEntries[0]?.module
+          ? [...rawEntries].sort((a, b) =>
+            (a.declaration_evidence?.[0]?.line ?? Infinity) - (b.declaration_evidence?.[0]?.line ?? Infinity) ||
+            itemName(a).localeCompare(itemName(b)))
+          : sortInventoryItems(rawEntries, sortField, sortDir, metrics);
         const initializer = kind === "module" && entries.find(item => item.language === "python" && item.path?.endsWith("/__init__.py"));
         const moduleSummary = kind === "module" && id === response.parent
           ? scopeModuleSummary(owner, entries.length, {
@@ -129,34 +233,68 @@ export function StructureInventory({ response, selectedId, onOpen, onSelect, car
           <h3>{title} <span>{entries.length.toLocaleString()}</span>
             {moduleSummary && <span>{moduleSummary}</span>}
             {initializer && id === response.parent && <span>Python package · {initializer.name}</span>}</h3>
-          {cards && kind !== "file_group" ? <ul className="ak-card-stack">{entries.map(item =>
-            <li key={item.id} data-id={item.id}>
+          {cards && kind !== "file_group" ? <ul className="ak-card-stack">{entries.map(item => {
+            const activeMetric = activeMetricFor(item);
+            return <li key={item.id} data-id={item.id}>
               <ItemCard item={item} selected={selectedId === item.id} observed={observed} outside={false} vertical={false}
                 label={fileLabel(item)}
                 onClick={event => event.shiftKey ? onSelect(item) : openCard(item)} />
+              {activeMetric && <MetricBadge metric={activeMetric} />}
               {item.module ? item.has_children && <button type="button" className="ak-member-source"
                 onClick={() => onOpen(item)}>Members ›</button> :
                 <button type="button" className="ak-inventory-item" aria-pressed={selectedId === item.id}
                   aria-label={`Inspect ${itemName(item)}`} onClick={() => onSelect(item)}>Inspect</button>}
-            </li>)}</ul> : <ul>{entries.map(row)}</ul>}
+            </li>;
+          })}</ul> : <ul>{entries.map(row)}</ul>}
         </section>;
       })}
     </>;
   }
+  const activeFilterLabels = [
+    ...(filter ? [`Search: "${query.trim()}"`] : []),
+    ...(selectedKind ? [`Kind: ${headings.get(selectedKind) ?? selectedKind}`] : []),
+  ];
+  const emptyDiagnosis = !matches.length ? diagnoseEmptyState({
+    facet: "structure",
+    response,
+    hasScan: effectiveArtifact !== "target",
+    hideTests,
+    hiddenByFilters: activeFilterLabels.length > 0 ? response.items.length : 0,
+    activeFilterLabels,
+    canLoadMore: Boolean(onLoadRemaining),
+    mode: "items",
+  }) : null;
+
   return <NodeActions.Provider value={{ onOpen: openCard, onSelect, onSelectBundle }}>
     <section className="ak-inventory" aria-label="Scope contents">
-      {response.items.length > 10 && <header>
+      {response.items.length > 0 && <header>
         {kinds.size > 1 && <nav aria-label="Symbol kinds">
           <button type="button" aria-pressed={!selectedKind} onClick={() => setKind(null)}>All</button>
           {Array.from(kinds, ([kind, count]) => <button key={kind} type="button"
             aria-pressed={kind === selectedKind} onClick={() => setKind(kind)}>
             {headings.get(kind) ?? kind} ({count})</button>)}
         </nav>}
+        <div className="ak-sort-controls" role="group" aria-label="Sort scope list">
+          <label>Sort by <select aria-label="Sort list by" value={sortField}
+            onChange={event => changeSortField(event.currentTarget.value as ListSortField)}>
+            {LIST_SORT_OPTIONS.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+          </select></label>
+          <button type="button" className="ak-sort-dir" aria-label="Sort direction"
+            aria-pressed={sortDir === "desc"} onClick={toggleSortDir}>
+            {sortDir === "desc" ? "Desc ↓" : "Asc ↑"}
+          </button>
+          {sortField !== "name" && <span className="ak-sort-note"
+            data-metric-kind={sortField === "violations" ? "violation" : "indicator"}>
+            {sortField === "violations"
+              ? "Binding rule violations · Unknown sorted last"
+              : "Architectural indicator (non-binding) · Unknown sorted last"}
+          </span>}
+        </div>
         <input type="search" aria-label="Filter this scope" placeholder="Name, kind, path or language"
           value={query} onChange={event => setQuery(event.currentTarget.value)} />
         <span aria-live="polite">{matches.length} of {response.items.length}</span>
       </header>}
-      {filter && !matches.length ? <p>No matches in this scope. <button onClick={() => { setKind(null); setQuery(""); }}>Clear filter</button></p>
+      {emptyDiagnosis ? <EmptyStateNotice diagnosis={emptyDiagnosis} onAction={handleEmptyAction} />
         : branch(response.parent)}
     </section>
   </NodeActions.Provider>;
