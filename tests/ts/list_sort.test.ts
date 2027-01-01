@@ -1209,3 +1209,65 @@ test("diagnoseEmptyState preserves within-card calls before declaring zero obser
   assert.match(incompleteDiag.detail, /6 sites recorded within one card/);
   assert.equal(incompleteDiag.actions.find(action => action.kind === "inspect_evidence")?.edge?.id, "call-within");
 });
+
+test("extractItemMetrics reconciles overlapping import and import_site records for both internal and boundary edges", () => {
+  const modA = makeItem("a", {
+    import_targets: { count: 1, level: "normal", lower_bound: false },
+  });
+  const modB = makeItem("b", {
+    import_targets: { count: 0, level: "normal", lower_bound: false },
+  });
+  const items = [modA, modB];
+
+  // Internal A -> B (`import` + `import_site`, weight 1 each) counts as 1.
+  const internalOverlap = extractItemMetrics(items, {
+    edges: [
+      makeEdge("int-import", { source: "a", target: "b", kind: "import", scope_class: "internal", count: 1 }),
+      makeEdge("int-site", { source: "a", target: "b", kind: "import_site", scope_class: "internal", count: 1 }),
+    ],
+    artifact: "discovery",
+    observedOnly: true,
+    scopeComplete: true,
+    coverageComplete: true,
+    activeKinds: new Set(["import", "import_site"]),
+    boundaryFilter: "internal",
+  });
+  assert.equal(internalOverlap.get("a")?.outgoing.value, 1);
+  assert.equal(internalOverlap.get("b")?.incoming.value, 1);
+  assert.equal(internalOverlap.get("a")?.outgoing.availability, "measured");
+  assert.equal(internalOverlap.get("b")?.incoming.availability, "measured");
+
+  // Boundary A -> B (`import` + `import_site`, weight 1 each) counts as 1 (NOT 2).
+  const boundaryOverlap = extractItemMetrics(items, {
+    edges: [
+      makeEdge("bnd-import", { source: "a", target: "b", kind: "import", scope_class: "boundary", count: 1 }),
+      makeEdge("bnd-site", { source: "a", target: "b", kind: "import_site", scope_class: "boundary", count: 1 }),
+    ],
+    artifact: "discovery",
+    observedOnly: true,
+    scopeComplete: true,
+    coverageComplete: true,
+    activeKinds: new Set(["import", "import_site"]),
+    boundaryFilter: "crossing",
+  });
+  assert.equal(boundaryOverlap.get("a")?.outgoing.value, 1);
+  assert.equal(boundaryOverlap.get("b")?.incoming.value, 1);
+  assert.equal(boundaryOverlap.get("a")?.outgoing.availability, "measured");
+  assert.equal(boundaryOverlap.get("b")?.incoming.availability, "measured");
+
+  // Two genuinely distinct boundary import sites (weight 2) alongside aggregate (weight 1) count as 2.
+  const boundaryDistinctSites = extractItemMetrics(items, {
+    edges: [
+      makeEdge("bnd-import", { source: "a", target: "b", kind: "import", scope_class: "boundary", count: 1 }),
+      makeEdge("bnd-sites", { source: "a", target: "b", kind: "import_site", scope_class: "boundary", count: 2 }),
+    ],
+    artifact: "discovery",
+    observedOnly: true,
+    scopeComplete: true,
+    coverageComplete: true,
+    activeKinds: new Set(["import", "import_site"]),
+    boundaryFilter: "crossing",
+  });
+  assert.equal(boundaryDistinctSites.get("a")?.outgoing.value, 2);
+  assert.equal(boundaryDistinctSites.get("b")?.incoming.value, 2);
+});

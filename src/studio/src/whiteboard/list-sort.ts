@@ -191,8 +191,8 @@ export function extractItemMetrics(
   const outgoingCounts = new Map<string, number>();
   const outgoingUnresolved = new Set<string>();
   const localImportTargetIds = new Map<string, Set<string>>();
-  // Internal observed_static `import` and `import_site` records can describe the same directed link.
-  // Combine overlapping pairs with max instead of summing both counts.
+  // Observed static `import` and `import_site` records can describe the same directed link
+  // (internal or boundary). Combine overlapping pairs with max instead of summing both counts.
   const localImports = new Map<string, { source: string; target: string; importWeight: number; siteWeight: number }>();
   for (const edge of nonCallEdges) {
     const weight = edge.count ?? 1;
@@ -203,7 +203,7 @@ export function extractItemMetrics(
         localImportTargetIds.set(edge.source, targets);
       }
       if (
-        edge.origin === "observed_static" && edge.scope_class === "internal" &&
+        edge.origin === "observed_static" &&
         (edge.kind === "import" || edge.kind === "import_site")
       ) {
         const key = `${edge.source}\u0000${edge.target}`;
