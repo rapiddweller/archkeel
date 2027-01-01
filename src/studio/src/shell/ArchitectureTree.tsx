@@ -31,7 +31,22 @@ function isExpandable(tree: PublishedTree, item: StudioItem, children: readonly 
     !isParentLoaded(tree, item.id);
 }
 
-function visibleRows(tree: PublishedTree, open: ReadonlyMap<string, boolean>, text: string): TreeRow[] {
+export interface TreeOpenState {
+  readonly snapshot: string | undefined;
+  readonly map: ReadonlyMap<string, boolean>;
+}
+
+/** Discard manual expand flags from older snapshots while preserving toggles within the active snapshot. */
+export function snapshotOpenMap(state: TreeOpenState, treeSnapshot: string | undefined): ReadonlyMap<string, boolean> {
+  return state.snapshot === treeSnapshot ? state.map : new Map();
+}
+
+export function visibleRows(
+  tree: PublishedTree,
+  open: ReadonlyMap<string, boolean>,
+  text: string,
+  activeIds: ReadonlySet<string> = new Set(),
+): TreeRow[] {
   const visible = new Set<string>();
   const filter = text.trim().toLowerCase();
   if (filter) {
@@ -52,7 +67,7 @@ function visibleRows(tree: PublishedTree, open: ReadonlyMap<string, boolean>, te
     const error = tree.failedParents?.get(item.id) ?? null;
     const expanded = filter !== ""
       ? children.length > 0
-      : expandable && (open.get(item.id) ?? (loaded && level < 3 && children.length > 0));
+      : expandable && (open.get(item.id) ?? (loaded && children.length > 0 && (level < 3 || activeIds.has(item.id))));
     rows.push({ item, level, children, expandable, open: expanded, loading, error });
     if (expanded) for (const child of children) add(child, level + 1);
   }
@@ -67,17 +82,23 @@ export function ArchitectureTree({ workspace, context, kind, revision, hiddenOnS
   const { tree, mode, selection, scope } = workspace;
   const design = mode === "design";
   const [query, setQuery] = useState("");
-  const [expanded, setExpanded] = useState<ReadonlyMap<string, boolean>>(() => new Map());
+  const [expanded, setExpanded] = useState<TreeOpenState>(() => ({ snapshot: undefined, map: new Map() }));
   const [focused, setFocused] = useState<string | null>(null);
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const current = selection?.id ?? scope.at(-1)?.id;
-  const rows = tree ? visibleRows(tree, expanded, query) : [];
+  const openMap = snapshotOpenMap(expanded, tree?.snapshot);
+  const activeIds = new Set(scope.map(item => item.id));
+  const rows = tree ? visibleRows(tree, openMap, query, activeIds) : [];
   const focusId = rows.some(row => row.item.id === focused) ? focused
     : rows.some(row => row.item.id === current) ? current : rows[0]?.item.id;
 
   function expand(row: TreeRow, open: boolean) {
     if (!query.trim()) {
-      setExpanded(previous => new Map(previous).set(row.item.id, open));
+      setExpanded(previous => {
+        const next = new Map(snapshotOpenMap(previous, tree?.snapshot));
+        next.set(row.item.id, open);
+        return { snapshot: tree?.snapshot, map: next };
+      });
       if (open && tree && !isParentLoaded(tree, row.item.id)) workspace.loadTreeChildren?.(row.item.id);
     }
   }

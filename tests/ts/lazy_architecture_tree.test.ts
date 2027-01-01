@@ -7,6 +7,7 @@ import {
 import {
   createPendingGuard, needsExploreRestoreLookup, reconcileExploreState, resolveExploreRestore, resolveRescanSelection,
 } from "../../src/studio/src/workspace/context-persistence.js";
+import { snapshotOpenMap, visibleRows } from "../../src/studio/src/shell/ArchitectureTree.js";
 import { designTargetForMode, resolveExploreModeTarget } from "../../src/studio/src/workspace/relationship-context.js";
 import type { MapResponse, StudioItem } from "../../src/studio/src/model/studio-model.js";
 import { system } from "../../src/studio/src/workspace/workspace-state.js";
@@ -538,4 +539,60 @@ test("clicking current mode Design cancels a pending async Explore switch", asyn
 
   assert.equal(mode, "design");
   assert.deepEqual(applied, []);
+});
+
+test("snapshot change clears stale manual expanded state while keeping active-path auto-expand", () => {
+  const root = comp("component:root", "system", { path: "" });
+  const a = comp("component:a", root.id);
+  const b = comp("component:b", a.id);
+  const c = comp("component:c", b.id, { has_children: false });
+
+  // Within s1, manual toggle on `a` is kept across lazy child loads.
+  const openState = { snapshot: "s1", map: new Map([[a.id, true]]) };
+  assert.equal(snapshotOpenMap(openState, "s1").get(a.id), true);
+
+  // On rescan to s2, stale manual expand flags from s1 are cleared so unloaded `a` is NOT open & empty.
+  const s2Unloaded = { ...buildTree(system, [[root], [a]]), snapshot: "s2", loadedParents: new Set(["system", root.id]) };
+  const s2Open = snapshotOpenMap(openState, "s2");
+  assert.equal(s2Open.size, 0);
+  const rowsUnloaded = visibleRows(s2Unloaded, s2Open, "", new Set([root.id, a.id]));
+  assert.equal(rowsUnloaded.find(r => r.item.id === a.id)?.open, false);
+
+  // Once active branch `a -> b -> c` finishes loading in s2, activeIds auto-expands even at level >= 3.
+  const s2Loaded = {
+    ...buildTree(system, [[root], [a], [b], [c]]),
+    snapshot: "s2",
+    loadedParents: new Set(["system", root.id, a.id, b.id]),
+  };
+  const rowsLoaded = visibleRows(s2Loaded, s2Open, "", new Set([root.id, a.id, b.id]));
+  assert.equal(rowsLoaded.find(r => r.item.id === a.id)?.open, true);
+  assert.equal(rowsLoaded.find(r => r.item.id === b.id)?.open, true);
+  assert.equal(rowsLoaded.some(r => r.item.id === c.id), true);
+
+  // Explicit manual collapse within s2 overrides active-path auto-expand.
+  const collapsed = snapshotOpenMap({ snapshot: "s2", map: new Map([[b.id, false]]) }, "s2");
+  const rowsCollapsed = visibleRows(s2Loaded, collapsed, "", new Set([root.id, a.id, b.id]));
+  assert.equal(rowsCollapsed.find(r => r.item.id === b.id)?.open, false);
+});
+
+test("lazy child loads keep snapshot identity stable so rescan effect dependencies do not change", async () => {
+  const fixture = makeLargeFixture("s2");
+  const original = globalThis.fetch;
+  let latest: LazyTreeSnapshot | null = null;
+  const ctrl = createLazyTreeController(state => { latest = state; });
+  try {
+    globalThis.fetch = async (input) => fixture.serve(String(input)).response;
+    await ctrl.loadRoot("1:0:Demo:lazy", "Demo", undefined, false);
+    const snapBefore = latest!.tree?.snapshot ?? null;
+    const treeBefore = latest!.tree;
+    await ctrl.ensureChildren(fixture.l2[0].id);
+    const snapAfter = latest!.tree?.snapshot ?? null;
+    const treeAfter = latest!.tree;
+    assert.notEqual(treeAfter, treeBefore);
+    assert.equal(snapAfter, snapBefore);
+    assert.equal(snapAfter, "s2");
+  } finally {
+    ctrl.dispose();
+    globalThis.fetch = original;
+  }
 });

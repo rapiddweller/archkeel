@@ -101,6 +101,11 @@ export function useWorkspace({
   const designTree = useMemo(() => contractSnapshot ? treeFromContract(contractSnapshot, tree) : null, [contractSnapshot, tree]);
   const designSourceTree = designTree ?? (contractFailed ? tree : null);
   const activeTree = mode === "design" ? (designSourceTree ?? tree) : tree;
+  const treeRef = useRef(tree);
+  treeRef.current = tree;
+  const activeTreeRef = useRef(activeTree);
+  activeTreeRef.current = activeTree;
+  const rescanTreeSnapshot = state.preserveSelection ? (tree?.snapshot ?? null) : null;
 
   useEffect(() => {
     if (!active || !loading) return;
@@ -146,7 +151,7 @@ export function useWorkspace({
           if (owner.id !== system.id) page = await loadMapScope(owner, () => current);
         }
         if (page && current) {
-          if (state.preserveSelection && mode === "explore" && !treeMatchesSnapshot(tree, page.snapshot)) {
+          if (state.preserveSelection && mode === "explore" && !treeMatchesSnapshot(treeRef.current, page.snapshot)) {
             setState(previous => failScope(previous, request, "The architecture tree and map describe different snapshots."));
             return;
           }
@@ -154,7 +159,7 @@ export function useWorkspace({
           const completed = page;
           const pendingSel = state.preserveSelection && state.after === null ? state.selection : null;
           const resolvedSel = mode === "explore"
-            ? await resolveRescanSelection(pendingSel, completed, activeTree, completed.snapshot, fetchItem)
+            ? await resolveRescanSelection(pendingSel, completed, activeTreeRef.current, completed.snapshot, fetchItem)
             : null;
           if (!current) return;
           setState(previous => {
@@ -163,7 +168,7 @@ export function useWorkspace({
             const finished = finishScope(previous, request, completed, owner);
             if (!hadPreserve || finished.status !== "ready" || !finished.response) return finished;
             const reconciled = reconcileExploreState({
-              response: finished.response, tree: activeTree, scope: finished.scope, selection: prevSelection,
+              response: finished.response, tree: activeTreeRef.current, scope: finished.scope, selection: prevSelection,
               edge: previous.edge, bundle: previous.bundle, entity: previous.entity,
               resolvedSelection: prevSelection?.id === pendingSel?.id ? resolvedSel : null,
             });
@@ -175,7 +180,7 @@ export function useWorkspace({
         if (current) {
           setState(previous => {
             if (previous.preserveSelection && previous.target.id !== system.id) {
-              const fallback = nearestValidParent(previous.target, previous.scope, activeTree, system);
+              const fallback = nearestValidParent(previous.target, previous.scope, activeTreeRef.current, system);
               const name = previous.target.display_name ?? previous.target.name;
               const fallbackName = fallback.display_name ?? fallback.name;
               setReconciliationNotice(`${name} is no longer available after rescan; showing ${fallbackName}.`);
@@ -190,9 +195,9 @@ export function useWorkspace({
     }
     void readScope();
     return () => { current = false; };
-    // A tree that this run does not read must not restart it: each restart repeats the map request.
+    // Key rescan reloads by snapshot identity, not tree reference, so lazy branch loads never restart readScope.
   }, [active, loading, mode, kind, hideTests, mode === "design" ? designSourceTree : null, request, target, state.preserveSelection,
-    ...(state.preserveSelection ? [activeTree, tree, treeCurrent, treeFailed] : [null, null, null, null])]);
+    ...(state.preserveSelection ? [rescanTreeSnapshot, treeCurrent, treeFailed] : [null, null, null])]);
 
   useEffect(() => {
     if (!reveal) return;
