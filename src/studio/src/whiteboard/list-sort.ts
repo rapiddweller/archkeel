@@ -1,5 +1,7 @@
 import type { ArtifactKind, MapEdge, RelationKind, StudioItem } from "../model/studio-model.js";
+import type { NeighborFocus } from "../workspace/contracts.js";
 import { fileLabel } from "./card-details.js";
+import type { BoundaryFilter } from "./scope-filters.js";
 
 export type ListSortField = "name" | "lines" | "incoming" | "outgoing" | "violations";
 export type SortDirection = "asc" | "desc";
@@ -26,13 +28,18 @@ export interface ItemMetricsContext {
   readonly coverageComplete?: boolean | null;
   readonly coverageTruncated?: boolean | null;
   readonly callCoveragePartial?: boolean | null;
-  readonly verdict?: string | null;
   /** Published pairwise violation keys `${source}\0${target}` from ViolationContext. */
   readonly violatingPairs?: ReadonlySet<string>;
   /** Optional explicit per-item violation counts when published directly. */
   readonly violationCounts?: ReadonlyMap<string, { readonly count: number; readonly lowerBound?: boolean }>;
-  /** Active relation kinds for incoming/outgoing counting; empty or omitted counts all edges in `edges`. */
+  /** Active relation kinds for incoming/outgoing counting; omitted counts all edges in `edges`, empty Set counts none. */
   readonly activeKinds?: ReadonlySet<RelationKind>;
+  /** Active boundary filter narrowing `edges`; defaults to `"all"` (unfiltered). */
+  readonly boundaryFilter?: BoundaryFilter;
+  /** Active direction filter narrowing `edges`; defaults to `"all"` (unfiltered). */
+  readonly directionFilter?: NeighborFocus;
+  /** Explicit override indicating `edges` is narrowed by boundary/direction filters. */
+  readonly filteredByScope?: boolean;
 }
 
 export interface FormattedMetricBadge {
@@ -154,14 +161,7 @@ function violationMetric(
       note: "Lower bound (pair findings)",
     };
   }
-  if (ctx.verdict === "PASS") {
-    return {
-      value: 0,
-      availability: "measured",
-      unit: "violations",
-      classification: "violation",
-    };
-  }
+  // Never derive per-item measured 0 violations from a run-level PASS verdict (Q15/Q20).
   return unavailableMetric("violations", "violation", "Not published per item");
 }
 
@@ -169,8 +169,10 @@ export function extractItemMetrics(
   items: readonly StudioItem[],
   ctx: ItemMetricsContext,
 ): Map<string, ItemMetrics> {
-  const activeKinds = ctx.activeKinds && ctx.activeKinds.size > 0 ? ctx.activeKinds : null;
-  const observedKindsOnly = activeKinds !== null && [...activeKinds].every(kind => OBSERVED_KINDS.has(kind));
+  // Preserve explicit empty Set() so disabling all kinds never falls back to all kinds or import_targets.
+  const activeKinds = ctx.activeKinds ?? null;
+  const observedKindsOnly = activeKinds !== null && activeKinds.size > 0 &&
+    [...activeKinds].every(kind => OBSERVED_KINDS.has(kind));
   const scanMissing = ctx.artifact === "target" && observedKindsOnly;
   const filteredEdges = activeKinds ? ctx.edges.filter(edge => activeKinds.has(edge.kind)) : ctx.edges;
   const incomingCounts = new Map<string, number>();
@@ -214,9 +216,21 @@ export function extractItemMetrics(
   const partialScope = ctx.scopeComplete === false || ctx.scopeTruncated === true ||
     ctx.coverageTruncated === true || ctx.coverageComplete !== true;
   const includesCalls = activeKinds === null || [...CALL_KINDS].some(kind => activeKinds.has(kind));
-  const callPartial = ctx.callCoveragePartial === true && includesCalls;
+  // Require explicit callCoveragePartial === false before proving 0 calls (Q20/Q21).
+  const callPartial = ctx.callCoveragePartial !== false && includesCalls;
+  const callPartialLabel = ctx.callCoveragePartial === true ? "Partial call coverage" : "Call coverage unknown";
+  const callPartialLowerNote = ctx.callCoveragePartial === true
+    ? "Lower bound (partial call coverage)"
+    : "Lower bound (call coverage unknown)";
   const partialEdgeCoverage = partialScope || callPartial;
   const allowsImportTargets = activeKinds === null || [...IMPORT_KINDS].some(kind => activeKinds.has(kind));
+  const boundaryFilter = ctx.boundaryFilter ?? "all";
+  const directionFilter = ctx.directionFilter ?? "all";
+  const filteredByScope = ctx.filteredByScope === true || boundaryFilter !== "all" || directionFilter !== "all";
+  // Use unfiltered item.import_targets only when imports are active and no boundary/direction filter narrows them.
+  const canUseImportTargets = allowsImportTargets && !filteredByScope;
+  // Map projection omits external/builtin import_site rows unless the active filter already excludes them.
+  const omitsExternalImports = allowsImportTargets && boundaryFilter !== "internal" && directionFilter !== "in";
   const hasNonImportEdges = filteredEdges.some(edge => !IMPORT_KINDS.has(edge.kind));
   const coverageIncompleteForImportTargets = ctx.coverageComplete === false ||
     ctx.coverageComplete === null || ctx.coverageTruncated === true;
@@ -244,7 +258,7 @@ export function extractItemMetrics(
       incoming = unavailableMetric("incoming", "indicator", "Inventory range");
     } else if (filteredEdges.length === 0) {
       if (callPartial) {
-        incoming = unavailableMetric("incoming", "indicator", "Partial call coverage");
+        incoming = unavailableMetric("incoming", "indicator", callPartialLabel);
       } else if (partialScope) {
         incoming = unavailableMetric("incoming", "indicator", "Relationships not measured");
       } else {
@@ -256,7 +270,7 @@ export function extractItemMetrics(
         availability: partialEdgeCoverage ? "lower_bound" : "measured",
         unit: "in",
         classification: "indicator",
-        note: callPartial && !partialScope ? "Lower bound (partial call coverage)"
+        note: callPartial && !partialScope ? callPartialLowerNote
           : partialScope ? "Lower bound (incomplete scope)" : undefined,
       };
     }
@@ -266,19 +280,22 @@ export function extractItemMetrics(
       outgoing = unavailableMetric("outgoing", "indicator", "No source scan");
     } else if (item.kind === "file_group" && !outgoingCounts.has(item.id)) {
       outgoing = unavailableMetric("outgoing", "indicator", "Inventory range");
-    } else if (allowsImportTargets && item.import_targets && !hasNonImportEdges) {
+    } else if (canUseImportTargets && item.import_targets && !hasNonImportEdges) {
       // Map projection drops non-local `import_site` rows (views.py), so `item.import_targets`
       // is the consistent per-module counting unit across both complete and incomplete coverage.
       outgoing = importTargetMetric(item, false);
     } else if (filteredEdges.length > 0) {
       const projected = outgoingCounts.get(item.id) ?? 0;
-      const missingUnprojectedImports = allowsImportTargets && item.import_targets != null &&
-        item.import_targets.count > (localImportTargetIds.get(item.id)?.size ?? 0);
-      if (projected === 0 && allowsImportTargets && item.import_targets && item.import_targets.count > 0) {
+      const missingUnprojectedImports = omitsExternalImports && item.kind === "module" && (
+        item.import_targets == null
+          ? filteredByScope
+          : item.import_targets.count > (localImportTargetIds.get(item.id)?.size ?? 0)
+      );
+      if (projected === 0 && canUseImportTargets && item.import_targets && item.import_targets.count > 0) {
         outgoing = importTargetMetric(
           item,
           callPartial,
-          callPartial ? "Lower bound (partial call coverage)" : undefined,
+          callPartial ? callPartialLowerNote : undefined,
         );
       } else {
         const lower = partialEdgeCoverage || outgoingUnresolved.has(item.id) || missingUnprojectedImports;
@@ -287,20 +304,27 @@ export function extractItemMetrics(
           availability: lower ? "lower_bound" : "measured",
           unit: "out",
           classification: "indicator",
-          note: callPartial && !partialScope ? "Lower bound (partial call coverage)"
+          note: callPartial && !partialScope ? callPartialLowerNote
             : partialScope ? "Lower bound (incomplete scope)"
             : missingUnprojectedImports ? "Lower bound (external/builtin imports omitted from map edges)"
             : outgoingUnresolved.has(item.id) ? "Includes unresolved targets" : undefined,
         };
       }
     } else if (callPartial) {
-      outgoing = unavailableMetric("outgoing", "indicator", "Partial call coverage");
+      outgoing = unavailableMetric("outgoing", "indicator", callPartialLabel);
     } else if (partialScope) {
       outgoing = unavailableMetric("outgoing", "indicator", "Relationships not measured");
-    } else if (allowsImportTargets && item.kind === "module") {
-      // Without published `import_targets`, empty projected edges cannot prove 0 imports for a module
+    } else if (
+      omitsExternalImports && item.kind === "module" &&
+      !(item.import_targets && item.import_targets.count === 0 && !item.import_targets.lower_bound)
+    ) {
+      // Without published zero `import_targets`, empty projected edges cannot prove 0 imports
       // because map projection omits external and builtin `import_site` records.
-      outgoing = unavailableMetric("outgoing", "indicator", "Import targets not published");
+      outgoing = unavailableMetric(
+        "outgoing",
+        "indicator",
+        filteredByScope ? "External/builtin imports omitted from map edges" : "Import targets not published",
+      );
     } else {
       outgoing = { value: 0, availability: "measured", unit: "out", classification: "indicator" };
     }

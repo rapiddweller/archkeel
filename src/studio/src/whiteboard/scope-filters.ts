@@ -1,6 +1,9 @@
 import type { FacetId, NeighborFocus } from "../workspace/contracts.js";
 import { facets } from "../workspace/workspace-state.js";
 import type { MapEdge, MapResponse, RelationKind, StudioItem } from "../model/studio-model.js";
+import { isWithin, pageItems } from "./layout.js";
+
+export type ContainmentPage = Pick<MapResponse, "parent" | "groups" | "items" | "stubs">;
 
 export type BoundaryFilter = "all" | "internal" | "crossing";
 export type DistanceFilter = "direct" | "multi_hop";
@@ -130,8 +133,18 @@ export function applyRelationshipFilters(
   edges: readonly MapEdge[],
   filters: RelationshipFilterState,
   anchorId: string | null,
+  page?: ContainmentPage,
 ): FilterCompositionResult {
   const baseline = filters.baselineKinds;
+  const containment = page && anchorId !== null
+    ? { entries: pageItems(page), groups: new Set(page.groups.map(group => group.id)) }
+    : null;
+  // Match layout.ts focusMap group containment so selecting a parent group retains descendant links.
+  const withinAnchor = (endpointId: string | null): boolean => {
+    if (endpointId === null || anchorId === null) return false;
+    if (endpointId === anchorId) return true;
+    return containment !== null && isWithin(containment.entries, containment.groups, endpointId, anchorId);
+  };
   let totalInScope = 0;
   let hiddenByKind = 0;
   let hiddenByBoundary = 0;
@@ -157,8 +170,8 @@ export function applyRelationshipFilters(
       continue;
     }
     if (filters.direction !== "all" && anchorId !== null) {
-      const inbound = edge.target === anchorId;
-      const outbound = edge.source === anchorId;
+      const inbound = withinAnchor(edge.target);
+      const outbound = withinAnchor(edge.source);
       const matches = filters.direction === "in" ? inbound
         : filters.direction === "out" ? outbound
         : inbound || outbound;
@@ -196,8 +209,9 @@ export function diagnoseEmptyState(input: EmptyStateInput): EmptyStateDiagnosis 
   const facetEdges = kinds.length > 0 ? response.edges.filter(edge => kinds.includes(edge.kind)) : response.edges;
   const pageTruncated = !response.scope_complete || response.scope_truncated === true ||
     response.coverage?.truncated === true || response.next_cursor != null;
+  // Require explicit call_coverage_partial === false before proving 0 observed calls (Q20/Q21).
   const coverageIncomplete = response.coverage == null || response.coverage.complete !== true ||
-    (facet === "calls" && response.coverage.call_coverage_partial === true);
+    (facet === "calls" && response.coverage.call_coverage_partial !== false);
 
   if ((facet === "imports" || facet === "calls") && !hasScan) {
     return {

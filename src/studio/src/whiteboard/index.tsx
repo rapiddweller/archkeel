@@ -118,7 +118,8 @@ export function Whiteboard(props: WhiteboardProps) {
     activePage.edges,
     { direction: effectiveDirection, kinds: selectedKinds, baselineKinds: defaultKinds, distance, boundary },
     anchorItem?.id ?? null,
-  ), [activePage.edges, anchorItem?.id, boundary, defaultKinds, distance, effectiveDirection, selectedKinds]);
+    activePage,
+  ), [activePage, anchorItem?.id, boundary, defaultKinds, distance, effectiveDirection, selectedKinds]);
   const diagramResponse = useMemo(() => {
     if (boundary === "all" && kindOverride === null) return activePage;
     // MapDiagram owns neighborFocus filtering via focusMap (with group-aware isWithin and omitted counts).
@@ -139,7 +140,14 @@ export function Whiteboard(props: WhiteboardProps) {
     if (kindOverride.size === 0) return props.facet;
     return isEvidenceKind(props.facet) && kindOverride.has(props.facet) ? props.facet : [...kindOverride][0];
   }, [kindOverride, props.facet]);
-  const activeRelationKinds = useMemo(() => relationKindsForToggles(selectedKinds), [selectedKinds]);
+  const activeRelationKinds = useMemo(() => {
+    // When structure has zero projected edges and no explicit kind override, keep all scope kinds
+    // active (undefined) so empty projected edges do not mimic "all kinds disabled".
+    if (kindOverride === null && !isEvidenceKind(props.facet) && selectedKinds.size === 0) {
+      return hasScan ? undefined : relationKindsForToggles(new Set(["declared", "interfaces"]));
+    }
+    return relationKindsForToggles(selectedKinds);
+  }, [hasScan, kindOverride, props.facet, selectedKinds]);
 
   function toggleKind(kind: EvidenceKindToggle) {
     const next = new Set(selectedKinds);
@@ -362,6 +370,8 @@ export function Whiteboard(props: WhiteboardProps) {
             : <StructureInventory key={contentsList ? "list" : "symbols"} {...props}
                 response={effectiveResponse} observed={observed} artifact={artifact}
                 activeKinds={activeRelationKinds}
+                boundaryFilter={boundary}
+                directionFilter={effectiveDirection}
                 hideTests={props.hideTests}
                 onSelectEdge={props.onSelectEdge}
                 onResetFilters={hasActiveOverrides ? resetFilters : undefined}

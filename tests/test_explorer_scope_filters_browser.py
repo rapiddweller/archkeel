@@ -12,7 +12,7 @@ from pathlib import Path
 
 from corpus_support import commit_tree
 from explorer_support import browser
-from studio_dataset import _new_studio_store, open_studio, studio
+from studio_dataset import _new_studio_store, layered_snapshot, open_studio, studio
 
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.explorer.http.server import StudioServer
@@ -977,3 +977,273 @@ def test_declared_owner_to_child_requires_has_no_false_missing_endpoint_notice(
         })()""")
         page.wait("document.querySelectorAll('.react-flow__edge').length === 1")
         assert page.evaluate("document.querySelector('.ak-empty-notice')") is None
+
+
+def _open_list_and_sort(page, sort_field: str) -> dict[str, dict[str, str]]:
+    page.evaluate("""(() => {
+        const btn = [...document.querySelectorAll('.ak-scope-views button')]
+          .find(b => b.innerText === 'Cards' || b.innerText.startsWith('List'));
+        if (btn && btn.getAttribute('aria-pressed') !== 'true') btn.click();
+    })()""")
+    page.wait("!!document.querySelector('select[aria-label=\"Sort list by\"]')")
+    page.evaluate(
+        f"""(() => {{
+            const select = document.querySelector('select[aria-label="Sort list by"]');
+            select.value = {json.dumps(sort_field)};
+            select.dispatchEvent(new Event('change', {{ bubbles: true }}));
+        }})()"""
+    )
+    page.wait("document.querySelectorAll('.ak-metric-badge').length > 0")
+    rows = page.evaluate("""
+        [...document.querySelectorAll('.ak-inventory-section li[data-id]')].map(li => {
+            const badge = li.querySelector('.ak-metric-badge');
+            return {
+                id: li.dataset.id,
+                text: badge?.innerText ?? '',
+                avail: badge?.dataset.availability ?? '',
+            };
+        })
+    """)
+    return {row["id"]: row for row in rows}
+
+
+def _verification_call_coverage_snapshot(
+    tmp_path: Path,
+    native_schema: str,
+    *,
+    name: str,
+    call_state: str | None,
+    with_call_edge: bool = False,
+) -> Path:
+    """Seed a PASS verification snapshot with complete, partial, or omitted call coverage."""
+    path = tmp_path / f"{name}.sqlite"
+    with sqlite3.connect(path) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        db.execute("UPDATE verification_summary SET status='PASS',complete=1,truncated=0")
+        if call_state is not None:
+            db.execute(
+                "INSERT INTO coverage_part(part,language,state_source_calls,files_indexed) "
+                "VALUES ('app','python',?,2)",
+                (call_state,),
+            )
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,'component','system','{}')",
+            [("component:alpha", "Alpha"), ("component:beta", "Beta")],
+        )
+        if with_call_edge:
+            db.execute(
+                "INSERT INTO relation"
+                "(id,source,target,kind,resolution,source_name,target_name,body) "
+                "VALUES ('rel:call-1','component:alpha','component:beta','call','resolved',"
+                "'Alpha','Beta','{}')"
+            )
+            db.execute(
+                "INSERT INTO system_map_edge"
+                "(seq,source,target,kind,resolution,count,aggregate,"
+                "relation_id,aggregate_id,origin,target_name) "
+                "VALUES (0,'component:alpha','component:beta','call','resolved',1,1,"
+                "'rel:call-1','agg:call-1','observed_static','Beta')"
+            )
+    return path
+
+
+def test_pass_verdict_violations_and_verification_call_coverage_states(
+    tmp_path: Path, native_schema: str
+) -> None:
+    # 1. PASS verification snapshot with complete call coverage (call_coverage_partial=false):
+    #    - Violations stay Binding: Unavailable for BOTH selected and unselected items (never 0).
+    #    - Calls facet with empty edges proves measured 0 in / 0 out.
+    complete_snap = _verification_call_coverage_snapshot(
+        tmp_path, native_schema, name="verif_pass_complete", call_state="complete"
+    )
+    with studio(tmp_path, complete_snap, width=1280, height=760) as (page, url):
+        open_studio(page, url)
+        viol_badges = _open_list_and_sort(page, "violations")
+        # Select alpha, leave beta unselected; both must report Binding: Unavailable.
+        _pointer_click(
+            page,
+            '.ak-inventory-section li[data-id="component:alpha"] .ak-inventory-item',
+        )
+        page.wait("document.querySelector('#selection-details')?.innerText.includes('Alpha')")
+        viol_badges = _open_list_and_sort(page, "violations")
+        for comp_id in ("component:alpha", "component:beta"):
+            assert viol_badges[comp_id]["avail"] == "unavailable"
+            assert "Binding: Unavailable" in viol_badges[comp_id]["text"]
+            assert "0 violations" not in viol_badges[comp_id]["text"]
+
+        # Empty-edges complete snapshot with call_coverage_partial=false proves measured 0 in/out.
+        in_badges = _open_list_and_sort(page, "incoming")
+        assert in_badges["component:alpha"]["avail"] == "measured"
+        assert in_badges["component:alpha"]["text"] == "0 in"
+        out_badges = _open_list_and_sort(page, "outgoing")
+        assert out_badges["component:alpha"]["avail"] == "measured"
+        assert out_badges["component:alpha"]["text"] == "0 out"
+
+    # 2. Verification snapshots with partial (true) vs omitted (undefined) call coverage:
+    #    - Empty call edges stay Unknown (unavailable), NEVER measured 0 in / 0 out.
+    #    - Observed call edges are marked lower_bound, NEVER measured.
+    for state_name, call_state in (("partial", "partial"), ("omitted", None)):
+        empty_snap = _verification_call_coverage_snapshot(
+            tmp_path,
+            native_schema,
+            name=f"verif_empty_{state_name}",
+            call_state=call_state,
+            with_call_edge=False,
+        )
+        with studio(tmp_path, empty_snap, width=1280, height=760) as (page, url):
+            open_studio(page, url)
+            in_badges = _open_list_and_sort(page, "incoming")
+            assert in_badges["component:alpha"]["avail"] == "unavailable"
+            assert in_badges["component:alpha"]["text"] == "Unknown"
+            out_badges = _open_list_and_sort(page, "outgoing")
+            assert out_badges["component:alpha"]["avail"] == "unavailable"
+            assert out_badges["component:alpha"]["text"] == "Unknown"
+
+        observed_snap = _verification_call_coverage_snapshot(
+            tmp_path,
+            native_schema,
+            name=f"verif_obs_{state_name}",
+            call_state=call_state,
+            with_call_edge=True,
+        )
+        with studio(tmp_path, observed_snap, width=1280, height=760) as (page, url):
+            open_studio(page, url)
+            page.wait("!!document.querySelector('#map-facets select')")
+            page.evaluate("""(() => {
+                const select = document.querySelector('#map-facets select');
+                select.value = 'calls';
+                select.dispatchEvent(new Event('change', { bubbles: true }));
+            })()""")
+            out_badges = _open_list_and_sort(page, "outgoing")
+            assert out_badges["component:alpha"]["avail"] == "lower_bound"
+            assert "≥1 out" in out_badges["component:alpha"]["text"]
+            in_badges = _open_list_and_sort(page, "incoming")
+            assert in_badges["component:beta"]["avail"] == "lower_bound"
+            assert "≥1 in" in in_badges["component:beta"]["text"]
+
+
+def test_disabled_kinds_and_scope_filters_do_not_leak_unfiltered_import_targets(
+    tmp_path: Path, native_schema: str
+) -> None:
+    snap = _import_targets_snapshot(
+        tmp_path,
+        native_schema,
+        name="filters_vs_import_targets",
+        complete=1,
+        include_local_control=True,
+        call_state="complete",
+    )
+    with studio(tmp_path, snap, width=1280, height=760) as (page, url):
+        open_studio(page, url)
+        # 1. Default (Imports enabled): local_mod shows 1 import target (measured).
+        badges = _open_list_and_sort(page, "outgoing")
+        local_id = next(k for k in badges if "app.local_mod" in k)
+        assert badges[local_id]["text"] == "1 import target"
+        assert badges[local_id]["avail"] == "measured"
+
+        # 2. Disable all kinds (uncheck Imports): must show 0 out, never import_targets.
+        _pointer_click(page, '[data-filter-kind="imports"]')
+        page.wait(
+            "document.querySelector('[data-filter-kind=\"imports\"]')"
+            ".getAttribute('aria-pressed') === 'false'"
+        )
+        badges_disabled = _open_list_and_sort(page, "outgoing")
+        assert badges_disabled[local_id]["text"] == "0 out"
+        assert badges_disabled[local_id]["avail"] == "measured"
+
+        # Re-enable Imports via Reset filters.
+        _pointer_click(page, ".ak-filter-reset")
+        page.wait(
+            "document.querySelector('[data-filter-kind=\"imports\"]')"
+            ".getAttribute('aria-pressed') === 'true'"
+        )
+
+        # 3. Select local_mod and apply Incoming direction filter:
+        #    outgoing must drop to 0 out (never keep unfiltered 1 import target).
+        _pointer_click(
+            page,
+            f".ak-inventory-section li[data-id={json.dumps(local_id)}] .ak-inventory-item",
+        )
+        page.wait("document.querySelector('[data-filter-direction=\"in\"]').disabled === false")
+        _pointer_click(page, '[data-filter-direction="in"]')
+        page.wait(
+            "document.querySelector('[data-filter-direction=\"in\"]')"
+            ".getAttribute('aria-pressed') === 'true'"
+        )
+        badges_in = _open_list_and_sort(page, "outgoing")
+        assert badges_in[local_id]["text"] == "0 out"
+        assert "import target" not in badges_in[local_id]["text"]
+
+        # 4. Reset direction to All and apply Crossing / External boundary filter:
+        #    must NOT leak unfiltered 1 import target and must stay Unknown (unavailable).
+        _pointer_click(page, '[data-filter-direction="all"]')
+        _pointer_click(page, '[data-filter-boundary="crossing"]')
+        page.wait(
+            "document.querySelector('[data-filter-boundary=\"crossing\"]')"
+            ".getAttribute('aria-pressed') === 'true'"
+        )
+        badges_crossing = _open_list_and_sort(page, "outgoing")
+        assert badges_crossing[local_id]["avail"] == "unavailable"
+        assert badges_crossing[local_id]["text"] == "Unknown"
+
+
+def test_parent_group_direction_filter_retains_descendant_edges(
+    tmp_path: Path, native_schema: str
+) -> None:
+    snap = layered_snapshot(
+        tmp_path, native_schema, ["Core", "App"], per_layer=1, part=True, requires=True
+    )
+    with studio(tmp_path, snap, width=1280, height=760) as (page, url):
+        open_studio(page, url)
+        # Open part:main so layer groups App (containing app-1) and Core (containing core-0) show.
+        page.wait("!!document.querySelector('.react-flow__node[data-id=\"part:main\"]')")
+        page.evaluate(
+            "document.querySelector('.react-flow__node[data-id=\"part:main\"]')"
+            ".dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))"
+        )
+        page.wait(
+            "document.querySelector('#scope-breadcrumbs [aria-current]')?.textContent === 'main'"
+        )
+        page.wait("!!document.querySelector('#map-facets select')")
+        page.evaluate("""(() => {
+            const select = document.querySelector('#map-facets select');
+            select.value = 'declared';
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+        })()""")
+        page.wait("document.querySelectorAll('.react-flow__edge').length === 1")
+
+        # Select the parent layer group `App` via Space on its group-name button (onSelect).
+        page.wait("!!document.querySelector('.ak-wb-group-name[aria-label=\"App, layer\"]')")
+        page.evaluate(
+            "document.querySelector('.ak-wb-group-name[aria-label=\"App, layer\"]').focus()"
+        )
+        _press_key(page, " ", "Space", 32)
+        page.wait("document.querySelector('[data-filter-direction=\"out\"]').disabled === false")
+
+        # Outgoing on parent layer `App` retains descendant edge app-1 -> core-0 with 0 hidden.
+        _pointer_click(page, '[data-filter-direction="out"]')
+        page.wait(
+            "document.querySelector('[data-filter-direction=\"out\"]')"
+            ".getAttribute('aria-pressed') === 'true'"
+        )
+        page.wait("document.querySelectorAll('.react-flow__edge').length === 1")
+        assert page.evaluate("document.querySelector('.ak-empty-notice')") is None
+        assert (
+            page.evaluate("document.querySelector('.ak-filter-badge[data-state=\"filtered\"]')")
+            is None
+        )
+
+        # Incoming on parent layer `App` hides app-1 -> core-0 and shows filtered_out notice.
+        _pointer_click(page, '[data-filter-direction="in"]')
+        page.wait(
+            "document.querySelector('.ak-empty-notice')?.dataset.emptyReason === 'filtered_out'"
+        )
+        assert "1 relationship hidden" in page.evaluate(
+            "document.querySelector('.ak-empty-notice').innerText"
+        )
+
+        # Switch back to Outgoing and check List view metrics reflect the retained descendant edge.
+        _pointer_click(page, '[data-filter-direction="out"]')
+        page.wait("!document.querySelector('.ak-empty-notice')")
+        out_badges = _open_list_and_sort(page, "outgoing")
+        assert "1 out" in out_badges["component:app-1"]["text"]

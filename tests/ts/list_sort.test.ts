@@ -54,7 +54,7 @@ function makePage(overrides: Partial<MapResponse> = {}): MapResponse {
     stub_total: 0,
     edge_total: 0,
     scope_complete: true,
-    coverage: { complete: true, truncated: false, observed_only: false },
+    coverage: { complete: true, truncated: false, observed_only: false, call_coverage_partial: false },
     module_overview: false,
     module_total: 2,
     ...overrides,
@@ -93,7 +93,6 @@ test("hotspot sorting never coerces unavailable line or violation counts to zero
     artifact: "verification",
     scopeComplete: true,
     coverageComplete: true,
-    verdict: "FAIL",
     violatingPairs: new Set(["big\u0000mid"]),
   });
 
@@ -147,27 +146,41 @@ test("hotspot sorting never coerces unavailable line or violation counts to zero
   assert.equal(unavailableViolBadge.text, "Binding: Unavailable");
 });
 
-test("verification PASS verdict reports proven zero violations, while discovery marks violations unavailable", () => {
-  const item = makeItem("a");
-  const passMetrics = extractItemMetrics([item], {
+test("verification never derives per-item zero violations from run-level PASS; explicit zero and discovery stay distinct", () => {
+  const selected = makeItem("selected");
+  const unselected = makeItem("unselected");
+  const pairHit = makeItem("pair-hit");
+  const explicitZero = makeItem("explicit-zero");
+
+  // Even on a complete verification snapshot (e.g. run-level PASS), items without published
+  // per-item violation counts stay unavailable (never coerced to measured 0).
+  const verifMetrics = extractItemMetrics([selected, unselected, pairHit, explicitZero], {
     edges: [],
     artifact: "verification",
     scopeComplete: true,
     coverageComplete: true,
-    verdict: "PASS",
+    callCoveragePartial: false,
+    violatingPairs: new Set(["pair-hit\u0000other"]),
+    violationCounts: new Map([["explicit-zero", { count: 0, lowerBound: false }]]),
   });
-  assert.equal(passMetrics.get("a")?.violations.value, 0);
-  assert.equal(passMetrics.get("a")?.violations.availability, "measured");
+  assert.equal(verifMetrics.get("selected")?.violations.value, null);
+  assert.equal(verifMetrics.get("selected")?.violations.availability, "unavailable");
+  assert.equal(verifMetrics.get("unselected")?.violations.value, null);
+  assert.equal(verifMetrics.get("unselected")?.violations.availability, "unavailable");
+  assert.equal(verifMetrics.get("pair-hit")?.violations.value, 1);
+  assert.equal(verifMetrics.get("pair-hit")?.violations.availability, "lower_bound");
+  assert.equal(verifMetrics.get("explicit-zero")?.violations.value, 0);
+  assert.equal(verifMetrics.get("explicit-zero")?.violations.availability, "measured");
 
-  const discoveryMetrics = extractItemMetrics([item], {
+  const discoveryMetrics = extractItemMetrics([selected], {
     edges: [],
     artifact: "discovery",
     observedOnly: true,
     scopeComplete: true,
     coverageComplete: true,
   });
-  assert.equal(discoveryMetrics.get("a")?.violations.value, null);
-  assert.equal(discoveryMetrics.get("a")?.violations.availability, "unavailable");
+  assert.equal(discoveryMetrics.get("selected")?.violations.value, null);
+  assert.equal(discoveryMetrics.get("selected")?.violations.availability, "unavailable");
 });
 
 test("target artifact marks observed incoming/outgoing unavailable when filtered to observed kinds", () => {
@@ -398,11 +411,24 @@ test("diagnoseEmptyState never masks unavailable analysis or incomplete coverage
   });
   assert.equal(partialCalls.reason, "unloaded_results");
 
-  // Single-facet diagnosis ignores all-facet scope_counts from other facets.
+  // Omitted call_coverage_partial (undefined) must fail closed on calls facet (never zero_observed).
+  const omittedCalls = diagnoseEmptyState({
+    facet: "calls",
+    response: makePage({
+      edges: [],
+      coverage: { complete: true, truncated: false, observed_only: false },
+    }),
+    hasScan: true,
+    hideTests: false,
+  });
+  assert.equal(omittedCalls.reason, "unloaded_results");
+
+  // Single-facet diagnosis ignores all-facet scope_counts from other facets when call coverage is complete (false).
   const callsWithExternalImports = diagnoseEmptyState({
     facet: "calls",
     response: makePage({
       edges: [makeEdge("imp-ext", { kind: "import_site", scope_class: "external", drawn: false, count: 4 })],
+      coverage: { complete: true, truncated: false, observed_only: false, call_coverage_partial: false },
       scope_counts: {
         ...emptyCounts,
         external: { drawn: 0, underlying: 4, not_drawn: 4 },
@@ -545,6 +571,7 @@ test("extractItemMetrics preserves import_targets for external-only modules cons
     artifact: "verification",
     scopeComplete: true,
     coverageComplete: true,
+    callCoveragePartial: false,
   });
   assert.equal(mixed.get("ext")?.outgoing.value, 1);
   assert.equal(mixed.get("ext")?.outgoing.unit, "import target");
@@ -603,6 +630,245 @@ test("extractItemMetrics respects callCoveragePartial even when coverageComplete
   assert.equal(importsOnly.get("a")?.outgoing.availability, "measured");
   assert.equal(importsOnly.get("a")?.incoming.value, 0);
   assert.equal(importsOnly.get("a")?.incoming.availability, "measured");
+
+  // Verification snapshots require explicit callCoveragePartial === false to prove 0 calls;
+  // both true (partial) and undefined (omitted) fail closed as unavailable / lower_bound.
+  const verifCallEdge = [makeEdge("vc1", { source: "a", target: "b", kind: "call", count: 2 })];
+  const verifCompleteEmpty = extractItemMetrics([modA, modB], {
+    edges: [],
+    artifact: "verification",
+    scopeComplete: true,
+    coverageComplete: true,
+    callCoveragePartial: false,
+    activeKinds: new Set(["call", "source_call"]),
+  });
+  assert.equal(verifCompleteEmpty.get("a")?.incoming.value, 0);
+  assert.equal(verifCompleteEmpty.get("a")?.incoming.availability, "measured");
+  assert.equal(verifCompleteEmpty.get("a")?.outgoing.value, 0);
+  assert.equal(verifCompleteEmpty.get("a")?.outgoing.availability, "measured");
+
+  const verifCompleteObserved = extractItemMetrics([modA, modB], {
+    edges: verifCallEdge,
+    artifact: "verification",
+    scopeComplete: true,
+    coverageComplete: true,
+    callCoveragePartial: false,
+    activeKinds: new Set(["call", "source_call"]),
+  });
+  assert.equal(verifCompleteObserved.get("a")?.outgoing.value, 2);
+  assert.equal(verifCompleteObserved.get("a")?.outgoing.availability, "measured");
+  assert.equal(verifCompleteObserved.get("b")?.incoming.value, 2);
+  assert.equal(verifCompleteObserved.get("b")?.incoming.availability, "measured");
+
+  for (const callPartialState of [true, undefined] as const) {
+    const verifEmpty = extractItemMetrics([modA, modB], {
+      edges: [],
+      artifact: "verification",
+      scopeComplete: true,
+      coverageComplete: true,
+      callCoveragePartial: callPartialState,
+      activeKinds: new Set(["call", "source_call"]),
+    });
+    assert.equal(verifEmpty.get("a")?.incoming.value, null);
+    assert.equal(verifEmpty.get("a")?.incoming.availability, "unavailable");
+    assert.equal(verifEmpty.get("a")?.outgoing.value, null);
+    assert.equal(verifEmpty.get("a")?.outgoing.availability, "unavailable");
+
+    const verifObs = extractItemMetrics([modA, modB], {
+      edges: verifCallEdge,
+      artifact: "verification",
+      scopeComplete: true,
+      coverageComplete: true,
+      callCoveragePartial: callPartialState,
+      activeKinds: new Set(["call", "source_call"]),
+    });
+    assert.equal(verifObs.get("a")?.outgoing.value, 2);
+    assert.equal(verifObs.get("a")?.outgoing.availability, "lower_bound");
+    assert.equal(verifObs.get("b")?.incoming.value, 2);
+    assert.equal(verifObs.get("b")?.incoming.availability, "lower_bound");
+  }
+});
+
+test("explicit empty activeKinds never collapses to all kinds or falls back to import_targets", () => {
+  const mod = makeItem("a", {
+    import_targets: { count: 3, level: "normal", lower_bound: false },
+  });
+  const helper = makeItem("b");
+  const edge = makeEdge("imp-1", { source: "a", target: "b", kind: "import_site", count: 1 });
+
+  const importsEnabled = extractItemMetrics([mod, helper], {
+    edges: [edge],
+    artifact: "discovery",
+    observedOnly: true,
+    scopeComplete: true,
+    coverageComplete: true,
+    callCoveragePartial: false,
+    activeKinds: new Set(["import", "import_site"]),
+  });
+  assert.equal(importsEnabled.get("a")?.outgoing.value, 3);
+  assert.equal(importsEnabled.get("a")?.outgoing.unit, "import targets");
+
+  const allDisabled = extractItemMetrics([mod, helper], {
+    edges: [edge],
+    artifact: "discovery",
+    observedOnly: true,
+    scopeComplete: true,
+    coverageComplete: true,
+    callCoveragePartial: false,
+    activeKinds: new Set(),
+  });
+  assert.equal(allDisabled.get("a")?.outgoing.value, 0);
+  assert.equal(allDisabled.get("a")?.outgoing.unit, "out");
+  assert.equal(allDisabled.get("a")?.outgoing.availability, "measured");
+  assert.equal(allDisabled.get("b")?.incoming.value, 0);
+  assert.equal(allDisabled.get("b")?.incoming.availability, "measured");
+
+  // Target artifact with empty activeKinds must not trigger vacuous observedKindsOnly ("No source scan").
+  const targetEmptyKinds = extractItemMetrics([mod], {
+    edges: [],
+    artifact: "target",
+    scopeComplete: true,
+    coverageComplete: true,
+    activeKinds: new Set(),
+  });
+  assert.equal(targetEmptyKinds.get("a")?.outgoing.value, 0);
+  assert.equal(targetEmptyKinds.get("a")?.outgoing.availability, "measured");
+});
+
+test("boundary and direction filters prevent unfiltered import_targets aggregate from leaking into outgoing", () => {
+  const modA = makeItem("a", {
+    import_targets: { count: 2, level: "normal", lower_bound: false },
+  });
+  const modB = makeItem("b");
+  const modC = makeItem("c");
+  const incomingEdge = makeEdge("c-to-a", {
+    source: "c",
+    target: "a",
+    kind: "import_site",
+    scope_class: "internal",
+    count: 1,
+  });
+  const outgoingEdge = makeEdge("a-to-b", {
+    source: "a",
+    target: "b",
+    kind: "import_site",
+    scope_class: "internal",
+    count: 1,
+  });
+
+  // Unfiltered: uses published import_targets aggregate (2 import targets).
+  const unfiltered = extractItemMetrics([modA, modB, modC], {
+    edges: [incomingEdge, outgoingEdge],
+    artifact: "discovery",
+    observedOnly: true,
+    scopeComplete: true,
+    coverageComplete: true,
+    callCoveragePartial: false,
+    activeKinds: new Set(["import", "import_site"]),
+    boundaryFilter: "all",
+    directionFilter: "all",
+  });
+  assert.equal(unfiltered.get("a")?.outgoing.value, 2);
+  assert.equal(unfiltered.get("a")?.outgoing.unit, "import targets");
+
+  // Direction = Incoming (edges filtered to c -> a): modA has 0 outgoing in the filtered view,
+  // NEVER the unfiltered 2 import targets!
+  const incomingOnly = extractItemMetrics([modA, modB, modC], {
+    edges: [incomingEdge],
+    artifact: "discovery",
+    observedOnly: true,
+    scopeComplete: true,
+    coverageComplete: true,
+    callCoveragePartial: false,
+    activeKinds: new Set(["import", "import_site"]),
+    boundaryFilter: "all",
+    directionFilter: "in",
+  });
+  assert.equal(incomingOnly.get("a")?.incoming.value, 1);
+  assert.equal(incomingOnly.get("a")?.outgoing.value, 0);
+  assert.equal(incomingOnly.get("a")?.outgoing.unit, "out");
+  assert.equal(incomingOnly.get("a")?.outgoing.availability, "measured");
+
+  // Boundary = Crossing (all internal edges filtered out -> empty edges):
+  // must NEVER leak unfiltered 2 import targets AND must NEVER falsely claim measured 0 out
+  // because external/builtin import_site records are omitted from map edges.
+  const crossingEmpty = extractItemMetrics([modA, modB, modC], {
+    edges: [],
+    artifact: "discovery",
+    observedOnly: true,
+    scopeComplete: true,
+    coverageComplete: true,
+    callCoveragePartial: false,
+    activeKinds: new Set(["import", "import_site"]),
+    boundaryFilter: "crossing",
+    directionFilter: "all",
+  });
+  assert.equal(crossingEmpty.get("a")?.outgoing.value, null);
+  assert.equal(crossingEmpty.get("a")?.outgoing.availability, "unavailable");
+
+  // Boundary = Internal (internal local edges are projected): uses filtered count (1 out), not 2 import targets.
+  const internalOnly = extractItemMetrics([modA, modB, modC], {
+    edges: [incomingEdge, outgoingEdge],
+    artifact: "discovery",
+    observedOnly: true,
+    scopeComplete: true,
+    coverageComplete: true,
+    callCoveragePartial: false,
+    activeKinds: new Set(["import", "import_site"]),
+    boundaryFilter: "internal",
+    directionFilter: "all",
+  });
+  assert.equal(internalOnly.get("a")?.outgoing.value, 1);
+  assert.equal(internalOnly.get("a")?.outgoing.unit, "out");
+  assert.equal(internalOnly.get("a")?.outgoing.availability, "measured");
+});
+
+test("applyRelationshipFilters handles group-aware direction filtering matching layout isWithin", () => {
+  const layerDelivery: StudioItem = { id: "layer:delivery", name: "delivery", kind: "layer", parent: "system" };
+  const dirApi: StudioItem = { id: "dir:api", name: "api", kind: "directory", parent: "system", layer_group: "layer:delivery" };
+  const dirCore: StudioItem = { id: "dir:core", name: "core", kind: "directory", parent: "system" };
+  const modA = makeItem("a", { parent: "dir:api" });
+  const modB = makeItem("b", { parent: "dir:core" });
+  const modC = makeItem("c", { parent: "dir:core" });
+  const edgeAB = makeEdge("a-to-b", { source: "a", target: "b", kind: "import_site" });
+  const edgeCA = makeEdge("c-to-a", { source: "c", target: "a", kind: "import_site" });
+  const page = makePage({
+    parent: "system",
+    groups: [layerDelivery, dirApi, dirCore],
+    items: [modA, modB, modC],
+    edges: [edgeAB, edgeCA],
+  });
+
+  // Selecting directory group dir:api with Outgoing retains descendant edge a -> b and hides c -> a.
+  const dirOut = applyRelationshipFilters(
+    page.edges,
+    { direction: "out", kinds: new Set(["imports"]), baselineKinds: new Set(["imports"]), distance: "direct", boundary: "all" },
+    "dir:api",
+    page,
+  );
+  assert.deepEqual(dirOut.visible.map(edge => edge.id), ["a-to-b"]);
+  assert.equal(dirOut.hiddenByDirection, 1);
+  assert.equal(dirOut.hiddenTotal, 1);
+
+  // Selecting directory group dir:api with Incoming retains c -> a and hides a -> b.
+  const dirIn = applyRelationshipFilters(
+    page.edges,
+    { direction: "in", kinds: new Set(["imports"]), baselineKinds: new Set(["imports"]), distance: "direct", boundary: "all" },
+    "dir:api",
+    page,
+  );
+  assert.deepEqual(dirIn.visible.map(edge => edge.id), ["c-to-a"]);
+  assert.equal(dirIn.hiddenByDirection, 1);
+
+  // Nested group containment: selecting outer layer:delivery retains a -> b under Outgoing.
+  const layerOut = applyRelationshipFilters(
+    page.edges,
+    { direction: "out", kinds: new Set(["imports"]), baselineKinds: new Set(["imports"]), distance: "direct", boundary: "all" },
+    "layer:delivery",
+    page,
+  );
+  assert.deepEqual(layerOut.visible.map(edge => edge.id), ["a-to-b"]);
+  assert.equal(layerOut.hiddenByDirection, 1);
 });
 
 test("drawableEndpointIds matches MapDiagram owner-inclusive rule for declared requires edges", () => {

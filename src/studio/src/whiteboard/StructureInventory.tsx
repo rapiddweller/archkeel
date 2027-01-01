@@ -1,6 +1,6 @@
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ArtifactKind, RelationKind, StudioItem } from "../model/studio-model.js";
-import type { WhiteboardProps } from "../workspace/contracts.js";
+import type { NeighborFocus, WhiteboardProps } from "../workspace/contracts.js";
 import { ViolationContext } from "../workspace/violation-context.js";
 import { canOpenScope } from "../workspace/workspace-state.js";
 import { classifierLabel, componentCountDetails, fileLabel, folderPath, itemName, languageName, scopeModuleSummary } from "./card-details.js";
@@ -10,7 +10,7 @@ import {
   type ItemMetric, type ListSortField, type SortDirection,
 } from "./list-sort.js";
 import { ItemCard, NodeActions } from "./nodes.js";
-import { diagnoseEmptyState, type EmptyStateAction } from "./scope-filters.js";
+import { diagnoseEmptyState, type BoundaryFilter, type EmptyStateAction } from "./scope-filters.js";
 import "./structure.css";
 import { LanguageMarks, publishedLanguages } from "./LanguageMarks.js";
 
@@ -21,6 +21,8 @@ export interface StructureInventoryOptions {
   readonly observed: boolean;
   readonly artifact?: ArtifactKind;
   readonly activeKinds?: ReadonlySet<RelationKind>;
+  readonly boundaryFilter?: BoundaryFilter;
+  readonly directionFilter?: NeighborFocus;
   readonly hideTests?: boolean;
   readonly onSelectEdge?: WhiteboardProps["onSelectEdge"];
   readonly onResetFilters?: () => void;
@@ -71,6 +73,8 @@ export function StructureInventory({
   onSelectBundle,
   artifact,
   activeKinds,
+  boundaryFilter,
+  directionFilter,
   hideTests,
   onSelectEdge,
   onResetFilters,
@@ -104,10 +108,11 @@ export function StructureInventory({
     coverageComplete: response.coverage?.complete,
     coverageTruncated: response.coverage?.truncated,
     callCoveragePartial: response.coverage?.call_coverage_partial,
-    verdict: response.coverage?.verdict,
     violatingPairs: violations,
     activeKinds,
-  }), [activeKinds, effectiveArtifact, observed, response, violations]);
+    boundaryFilter,
+    directionFilter,
+  }), [activeKinds, boundaryFilter, directionFilter, effectiveArtifact, observed, response, violations]);
 
   for (const item of [...response.groups, ...matches]) {
     const parent = item.layer_group ?? item.parent;

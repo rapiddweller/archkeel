@@ -452,3 +452,34 @@ def test_query_refuses_a_legacy_snapshot(tmp_path: Path) -> None:
         db.execute("INSERT INTO element VALUES ('app','app','module','system','{}')")
     with pytest.raises(ValueError, match="unsupported Explorer snapshot format"):
         query(legacy, tmp_path, "overview", {})
+
+
+@pytest.mark.parametrize("verified", [False, True])
+@pytest.mark.parametrize(
+    ("call_state", "expected"),
+    [("complete", False), ("partial", True), (None, True), ("__omit__", None)],
+)
+def test_read_coverage_publishes_authoritative_call_coverage_partial(
+    tmp_path: Path,
+    native_schema: str,
+    verified: bool,
+    call_state: str | None,
+    expected: bool | None,
+) -> None:
+    """Both Discovery and Verification publish call_coverage_partial when parts exist."""
+    path = tmp_path / f"cov_{verified}_{call_state}.sqlite"
+    with sqlite3.connect(path) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=verified)
+        db.execute("UPDATE verification_summary SET complete=1,truncated=0")
+        if call_state != "__omit__":
+            db.execute(
+                "INSERT INTO coverage_part(part,language,state_source_calls,files_indexed) "
+                "VALUES ('app','python',?,1)",
+                (call_state,),
+            )
+    coverage = query(path, tmp_path, "map", {"parent": "system", "limit": "50"})["coverage"]
+    assert coverage is not None
+    if expected is None:
+        assert "call_coverage_partial" not in coverage
+    else:
+        assert coverage["call_coverage_partial"] is expected
