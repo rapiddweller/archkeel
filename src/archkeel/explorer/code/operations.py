@@ -28,7 +28,7 @@ from ..source.collection_gaps import missing_name
 from ..source.files import check_index_coverage, search_code
 from ..source.graph import GraphQuery, graph_schema, query_graph
 from ..source.impact_git import ImpactMode
-from .callers import excerpt_arguments, read_callers
+from .callers import read_callers
 from .first_answer import IndexState, IndexStatus
 from .impact import open_code_index
 
@@ -205,7 +205,9 @@ class _CodeTools:
 
         return self._page(("code_search", text, file, scope), run, cursor, limit)
 
-    def callers(self, symbol: str, page: Path, cursor: str, retry: bool) -> Row:
+    def callers(
+        self, symbol: str, page: Path, cursor: str, retry: bool, limit: int | None = None
+    ) -> Row:
         """List the direct call sites for Studio. Start a missing index and do not wait for it."""
         with self._lock:
             check = self.index.check()
@@ -227,9 +229,11 @@ class _CodeTools:
                     page,
                     cursor,
                     self._summary(db, pair),
-                    lambda reference: query(
-                        pair[0], root, "source", excerpt_arguments(reference), code_path=pair[1]
+                    lambda lines: query(
+                        pair[0], root, "source", {}, code_path=pair[1], code_lines=lines
                     ),
+                    same_page=pair[0] == page,
+                    limit=limit,
                 )
 
     def index_state(self) -> IndexStatus:

@@ -59,6 +59,9 @@ export function isEdge(value: unknown): value is StudioEdge {
       typeof value.source !== "string" || (value.target !== null && typeof value.target !== "string") ||
       !isRelationKind(value.kind) || !isResolution(value.resolution)) return false;
   return optionalString(value.fact_id) && optionalString(value.title) && optionalString(value.expression) &&
+    (value.declaration_target === undefined || (value.kind === "call" && isRecord(value.declaration_target) &&
+      typeof value.declaration_target.id === "string" && value.declaration_target.id.length > 0 &&
+      typeof value.declaration_target.name === "string" && value.declaration_target.name.length > 0)) &&
     optionalString(value.declaration) && (value.reason === null || optionalString(value.reason)) && optionalString(value.rationale) &&
     optionalString(value.schema) && optionalString(value.aggregate_id) && optionalString(value.evidence_class) &&
     (value.provenance === undefined || value.provenance === "observed" || (value.kind === "interface" &&

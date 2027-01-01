@@ -5,11 +5,13 @@ import { Relation } from "./Edge.js";
 import { groupConnections, PAGE_SIZE, sectionState } from "./view-model.js";
 
 type Kind = "requires" | "import" | "call" | "interface";
-export function Relations({ item, kind, direction, title, onOpenRelated, parts, complete, artifact, projected, snapshot }: {
-  item: StudioItem; kind: Kind; direction: "in" | "out"; title: string;
-  onOpenRelated(id: string): void; parts: StudioCoverage["parts"]; complete: boolean; artifact: ArtifactKind;
-  projected?: StudioEdge[]; snapshot: string;
-}) {
+function matches(edge: StudioEdge, kind: Kind) {
+  const declared = kind === "requires" || kind === "interface";
+  return (edge.kind === kind || (kind === "import" && edge.kind === "import_site")) &&
+    (declared ? edge.resolution === "declared" : edge.resolution !== "declared");
+}
+
+export function useRelationPage(item: StudioItem, kind: Kind, direction: "in" | "out", snapshot: string) {
   const [edges, setEdges] = useState<StudioEdge[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -17,14 +19,6 @@ export function Relations({ item, kind, direction, title, onOpenRelated, parts, 
   const [error, setError] = useState<string | null>(null);
   // The page to read. A new request replaces the one in flight, and the effect drops the old reply.
   const [request, setRequest] = useState<{ cursor?: string } | null>(null);
-  const declared = kind === "requires" || kind === "interface";
-  const matches = (edge: StudioEdge) => (edge.kind === kind || (kind === "import" && edge.kind === "import_site")) &&
-    (declared ? edge.resolution === "declared" : edge.resolution !== "declared");
-  const mapEdges = projected?.filter(matches);
-  const onMap = Boolean(mapEdges?.length);
-  const observed = artifact !== "target" && !declared;
-  const initiallyOpen = item.kind !== "component" && item.kind !== "part" &&
-    (onMap || (item.kind === "module" && observed && kind === "import" && direction === "out"));
   const load = (next?: string) => {
     setLoading(true); setError(null);
     setRequest({ cursor: next });
@@ -34,14 +28,29 @@ export function Relations({ item, kind, direction, title, onOpenRelated, parts, 
     let active = true;
     fetchRelations({ element: item.id, kind: kind === "import" ? undefined : kind, direction, limit: PAGE_SIZE, cursor: request.cursor }, snapshot).then(page => {
       if (!active) return;
-      const selected = page.items.filter(matches);
+      const selected = page.items.filter(edge => matches(edge, kind));
       setEdges(previous => request.cursor ? [...previous, ...selected] : selected);
       setCursor(page.next_cursor); setLoaded(true); setLoading(false);
     }).catch(() => {
       if (active) { setError("Could not load relations."); setLoading(false); }
     });
     return () => { active = false; };
-  }, [request]);
+  }, [request, item.id, kind, direction, snapshot]);
+  return { edges, cursor, loaded, loading, error, load };
+}
+
+export function Relations({ item, kind, direction, title, onOpenRelated, parts, complete, artifact, projected, snapshot }: {
+  item: StudioItem; kind: Kind; direction: "in" | "out"; title: string;
+  onOpenRelated(id: string): void; parts: StudioCoverage["parts"]; complete: boolean; artifact: ArtifactKind;
+  projected?: StudioEdge[]; snapshot: string;
+}) {
+  const { edges, cursor, loaded, loading, error, load } = useRelationPage(item, kind, direction, snapshot);
+  const declared = kind === "requires" || kind === "interface";
+  const mapEdges = projected?.filter(edge => matches(edge, kind));
+  const onMap = Boolean(mapEdges?.length);
+  const observed = artifact !== "target" && !declared;
+  const initiallyOpen = item.kind !== "component" && item.kind !== "part" &&
+    (onMap || (item.kind === "module" && observed && kind === "import" && direction === "out"));
   const listed = mapEdges?.length ? mapEdges : edges;
   const partialOrUnresolvedCalls = kind === "call"
     ? listed.filter(e => e.resolution === "partially_resolved" || e.resolution === "unresolved" || e.resolution === "unknown" || e.target === null)
@@ -63,6 +72,7 @@ export function Relations({ item, kind, direction, title, onOpenRelated, parts, 
       kind === "call" && (!item.language || !parts?.some(part => part.language === item.language && part.facts?.calls != null)) ?
         "Call coverage is not published." : null });
   function relatedItem(edge: StudioEdge) {
+    const declaration = edge.declaration_target;
     const id = direction === "in" ? edge.source : edge.target;
     const name = (direction === "in" ? (edge.source_display_name ?? edge.source_name) : (edge.target_display_name ?? edge.target_name)) ?? id;
     return <>
@@ -73,6 +83,10 @@ export function Relations({ item, kind, direction, title, onOpenRelated, parts, 
           {edge.candidate_count != null ? ` · Unresolved/candidate sites: ${edge.candidate_count}` : " · Contains unresolved sites"}
         </div>
       )}
+      {kind === "call" && direction === "out" && declaration &&
+        <button type="button" onClick={() => onOpenRelated(declaration.id)}>
+          Open declaration · {declaration.name}
+        </button>}
       {kind === "call" && direction === "out" && edge.reason && <div className="inspector-muted">{edge.reason}</div>}
       {kind === "call" && direction === "in" && <>
         <CallSites edge={edge} missing="Caller location is not published." />

@@ -43,9 +43,12 @@ export function Inspector({
   item, edge, bundle, relationshipContext, review, entity, artifact, response, backTo, revealError,
   onOpen, onSelect, onSelectEntity, onOpenDefinition, onOpenRelated, onBack,
 }: InspectorProps) {
-  // Location A stays pinned while the selection changes, and only within one snapshot.
+  const [mapSnapshot, setMapSnapshot] = useState<string | null>(null);
   const [pinned, setPinned] = useState<SourceLocation | null>(null);
   const pin = pinned?.snapshot === response.snapshot ? pinned : null;
+  const callable = item ? isCallable(item) : false;
+  const allowMap = callable && !entity && !edge && !bundle && !relationshipContext && artifact !== "target";
+  if (mapSnapshot && (!allowMap || mapSnapshot !== response.snapshot)) setMapSnapshot(null);
   if (!item && !edge && !bundle && !relationshipContext && !entity) {
     return <aside aria-label="Inspector">Select an item or relation.</aside>;
   }
@@ -53,7 +56,6 @@ export function Inspector({
   const source = item?.source;
   const definition = !!item?.module;
   const moduleSource = item?.kind === "module" && item.id === response.parent;
-  const callable = item ? isCallable(item) : false;
   const typeDefinition = item ? isTypeDefinition(item) : false;
   const error = errorType(item?.returns_shape, item?.returns_error_index);
   const known = [...response.items, ...response.groups, ...response.stubs, ...response.scope_chain];
@@ -95,6 +97,9 @@ export function Inspector({
           : item && classifierLabel(item)}
       </strong>
       <h2>{entity ? entity.qualified_name : relTitle ?? item?.display_name ?? item?.name}</h2>
+      {allowMap && <button className="open-call-map" type="button" onClick={() => setMapSnapshot(response.snapshot)}>
+        Call map
+      </button>}
     </header>
     {!entity && !isRelationship && item?.module && item.has_children && <button type="button"
       onClick={() => onOpen(item)}>Explore members</button>}
@@ -168,7 +173,11 @@ export function Inspector({
         {typeDefinition ? <>
           <p className="inspector-muted">Unknown: type uses are not published</p>
           <p>Owning module: <code>{item.module ?? "not published"}</code></p>
-        </> : <Callers item={item} snapshot={response.snapshot} onOpenRelated={onOpenRelated} />}
+        </> : <Callers item={item} snapshot={response.snapshot} onOpenRelated={onOpenRelated}
+          map={mapSnapshot === response.snapshot ? {
+            close: () => setMapSnapshot(null), open: onOpenDefinition, back: backTo ? onBack : undefined, revealError,
+            incomplete: !complete || !response.scope_complete || !!coverage?.gaps?.length || !!coverage?.call_coverage_partial,
+          } : undefined} />}
       </section> : null}
       {!definition ? <section aria-label="Purpose"><h3>Purpose</h3>
         {item.kind === "component" && <p className="inspector-muted">Responsibilities describe design intent.

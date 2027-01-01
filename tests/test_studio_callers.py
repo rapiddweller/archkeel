@@ -257,6 +257,15 @@ def test_pages_belong_to_one_index_and_two_tabs_do_not_mix(tmp_path: Path) -> No
         with ThreadPoolExecutor() as pool:
             tabs = list(pool.map(read_all, range(2)))
         assert tabs[0] == tabs[1] and len(set(tabs[0])) == 60
+        batch = _callers(port, total, limit="250")
+        assert batch["next_cursor"] is None
+        assert [site["relation"] for site in batch["items"]] == tabs[0]
+        assert batch["items"][:25] == first["items"]
+        assert {site["text"] for site in batch["items"]} == {
+            f"return total({n})" for n in range(60)
+        }
+        assert batch["gaps"] == first["gaps"]
+        assert batch["unlinked"] == first["unlinked"]
 
         with (root / "shop/cart.py").open("a") as cart:
             cart.write("# changed\n")
@@ -269,10 +278,39 @@ def test_pages_belong_to_one_index_and_two_tabs_do_not_mix(tmp_path: Path) -> No
 
 
 @pytest.mark.usefixtures("release_core")
+def test_large_map_continues_after_the_first_batch(tmp_path: Path) -> None:
+    # Each source line has a distinct site, including the last one beyond the map budget.
+    calls = "from shop.price import total\n\ndef pay():\n" + "".join(
+        f"    total({i})\n" for i in range(251)
+    )
+    root = _project(tmp_path / "shop", PROJECTS["python"] | {"shop/cart.py": calls})
+    with _studio(root, tmp_path / "cache") as port:
+        total = _element(port, "total")
+        first = _callers(port, total, limit="250")
+        assert first["total"] == 251 and len(first["items"]) == 250
+        assert first["next_cursor"]
+        last = _callers(port, total, limit="250", cursor=first["next_cursor"])
+        assert last["next_cursor"] is None and len(last["items"]) == 1
+        sites = first["items"] + last["items"]
+        assert len({site["relation"] for site in sites}) == 251
+        assert {site["line"]: site["text"] for site in sites} == {
+            n + 4: f"total({n})" for n in range(251)
+        }
+
+
+@pytest.mark.usefixtures("release_core")
 def test_the_route_takes_an_id_only_and_keeps_the_host_check(tmp_path: Path) -> None:
     root = _project(tmp_path / "shop", PROJECTS["python"])
     with _studio(root, tmp_path / "cache") as port:
-        for query in ("", "element=", "element=x&path=shop/price.py", "element=x&text=total"):
+        for query in (
+            "",
+            "element=",
+            "element=x&path=shop/price.py",
+            "element=x&text=total",
+            "element=x&limit=0",
+            "element=x&limit=251",
+            "element=x&limit=2.5",
+        ):
             api = HTTPConnection("127.0.0.1", port, timeout=30)
             api.request("GET", f"/api/v1/callers?{query}")
             assert api.getresponse().status == 400, query
@@ -355,7 +393,9 @@ def test_a_finished_build_is_not_started_again(
 def test_only_retry_1_is_a_retry(tmp_path: Path, arguments: dict[str, object], retry: bool) -> None:
     asked = []
 
-    def read(_element: str, _page: Path, _cursor: str, again: bool) -> dict[str, object]:
+    def read(
+        _element: str, _page: Path, _cursor: str, again: bool, _limit: int | None
+    ) -> dict[str, object]:
         asked.append(again)
         return {}
 
@@ -479,3 +519,80 @@ def test_show_more_keeps_the_focus_and_a_stopped_search_says_so(tmp_path: Path) 
         )
         page.wait(f"{sites}.length === 50", 20)
         page.wait(f"{sites}.indexOf(document.activeElement) === 25", 5)
+        page.evaluate("document.querySelector('.open-call-map').click()")
+        panel = "document.querySelector('dialog.call-map[open]')"
+        page.wait(f"{panel}?.innerText.includes('60 of 60 indexed')", 20)
+        assert "unlinked search incomplete" in page.evaluate(f"{panel}.innerText")
+        assert "The search stopped at its limit" in page.evaluate(f"{panel}.textContent")
+        page.press("Escape")
+        page.wait(f"!{panel}", 5)
+        assert page.evaluate(f"{callers}.offsetWidth > 0")
+        assert page.evaluate(f"{sites}.length") == 60
+
+
+def test_declaration_links_keep_scan_and_index_evidence_separate() -> None:
+    import sqlite3
+
+    from archkeel.explorer.code.callers import _mark_declarations
+    from archkeel.explorer.query.projections import attach_declarations
+    from archkeel.explorer.records.locations import Row
+
+    db = sqlite3.connect(":memory:")
+    db.executescript("""
+        ATTACH ':memory:' AS code;
+        CREATE TABLE element(id, part, fact_id, name);
+        INSERT INTO element VALUES ('a', 'lib', 'sym', 'orders.get'),
+            ('b', 'app', 'sym', 'other.get');
+        CREATE TABLE relation(id, kind, part, fact_id, body);
+        CREATE TABLE code.code_relation AS SELECT * FROM relation;
+        CREATE TABLE code.code_superseded_relation(id);
+        INSERT INTO relation VALUES ('one', 'call', 'lib', 'site1', '{}'),
+            ('two', 'call', 'lib', 'site2', '{}'), ('three', 'call', 'lib', 'site3', '{}'),
+            ('hint', 'source_call', 'lib', NULL,
+             '{"call_id":"site1","declaration_id":"sym","trust":"linked"}'),
+            ('other', 'source_call', 'app', NULL,
+             '{"call_id":"site3","declaration_id":"sym","trust":"linked"}');
+        INSERT INTO code.code_relation VALUES
+            ('extra', 'source_call', 'lib', NULL,
+             '{"call_id":"site2","declaration_id":"sym","trust":"linked"}');
+    """)
+    items: list[Row] = [
+        {"relation": r, "resolution": "source_candidate"} for r in ("one", "two", "three")
+    ]
+    _mark_declarations(db, "a", items, same_page=True)
+    assert [(s.get("declaration_id"), s.get("declaration_origin")) for s in items] == [
+        ("a", "snapshot"),
+        ("a", "index"),
+        (None, None),
+    ]
+    live: list[Row] = [{"relation": "one", "resolution": "source_candidate"}]
+    _mark_declarations(db, "a", live, same_page=False)
+    assert live[0]["declaration_origin"] == "index"
+    edges: list[Row] = [
+        {
+            "id": r,
+            "kind": "call",
+            "resolution": "unresolved",
+            "target": None,
+            "part": "lib",
+            "fact_id": f"site{i}",
+        }
+        for i, r in enumerate(("one", "two", "three"), 1)
+    ]
+    attach_declarations(db, edges)
+    assert [edge.get("declaration_target") for edge in edges] == [
+        {"id": "a", "name": "orders.get"},
+        None,
+        None,
+    ]
+    assert all(e["resolution"] == "unresolved" and e["target"] is None for e in edges)
+    db.execute("INSERT INTO code.code_superseded_relation VALUES ('hint')")
+    stale: list[Row] = [{"relation": "one", "resolution": "source_candidate"}]
+    _mark_declarations(db, "a", stale, same_page=True)
+    assert "declaration_id" not in stale[0]
+    db.execute("INSERT INTO element VALUES ('duplicate','lib','sym','orders.other')")
+    ambiguous = [dict(edges[0])]
+    del ambiguous[0]["declaration_target"]
+    attach_declarations(db, ambiguous)
+    assert "declaration_target" not in ambiguous[0]
+    db.close()

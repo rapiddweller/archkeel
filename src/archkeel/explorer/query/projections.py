@@ -288,3 +288,30 @@ class ProjectionCache:
             else:
                 self._entries.move_to_end(key)
             return entry
+
+
+def attach_declarations(db: sqlite3.Connection, items: list[Row]) -> None:
+    """Project a unique published hint without resolving an open call."""
+    sites = {
+        (item.get("part"), item["fact_id"]): item
+        for item in items
+        if item.get("kind") == "call"
+        and item.get("fact_id")
+        and item.get("resolution") == "unresolved"
+    }
+    if not sites:
+        return
+    rows = db.execute(
+        "WITH links AS MATERIALIZED ("
+        "SELECT part,json_extract(body,'$.call_id') AS site,"
+        "json_extract(body,'$.declaration_id') AS symbol FROM relation "
+        "WHERE kind='source_call' AND json_extract(body,'$.trust')='linked' "
+        "AND json_extract(body,'$.call_id') IN (SELECT value FROM json_each(?))) "
+        "SELECT h.part,h.site,min(e.id),min(e.name) FROM links h "
+        "LEFT JOIN element e ON e.part IS h.part AND e.fact_id=h.symbol "
+        "GROUP BY h.part,h.site HAVING count(DISTINCT e.id)=1 AND count(*)=count(e.id)",
+        (json.dumps([key[1] for key in sites]),),
+    )
+    for part, site, key, name in rows:
+        if item := sites.get((part, site)):
+            item["declaration_target"] = {"id": key, "name": name}
