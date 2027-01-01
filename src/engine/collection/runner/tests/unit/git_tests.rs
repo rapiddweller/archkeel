@@ -111,3 +111,9 @@ fn a_git_warning_that_drops_no_file_keeps_the_listing() {
         "{paths:?}"
     );
 }
+
+#[test]
+fn ignored_fails_closed_when_git_cannot_prove_unignored() {
+    let base = crate::repository::tests::scratch("git-ignored-fail-closed");
+    assert!(ignored(&base.join("does-not-exist"), "a/.archkeel.json"));
+}

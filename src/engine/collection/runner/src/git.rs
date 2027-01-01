@@ -342,7 +342,7 @@ pub(crate) fn ignored(root: &Path, path: &str) -> bool {
         .args(["check-ignore", "-q", "--no-index", "--"])
         .arg(path)
         .status()
-        .is_ok_and(|status| status.code() != Some(1))
+        .map_or(true, |status| status.code() != Some(1))
 }
 
 pub(crate) fn is_contract_node(path: &str) -> bool {
