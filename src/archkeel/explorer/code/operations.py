@@ -230,9 +230,8 @@ class _CodeTools:
             answer["page_change"] = page_changes[0]
         if status["state"] != IndexState.COMPLETE:
             return answer
-        pair = self.index.current(check)
         root = self.index.project.path
-        with open_code_store(*pair) as db:
+        with self.index.pin_current(check) as pair, open_code_store(*pair) as db:
             return answer | read_callers(
                 db,
                 symbol,
@@ -258,22 +257,22 @@ class _CodeTools:
         """Read a hash-checked excerpt using a reference from code_search or call_paths."""
         with self._lock:
             check = self.index.check()
-            base_path, code_path = self.index.current(check)
-            if snapshot != self.index.handle(base_path, code_path):
-                raise ValueError("code snapshot changed; search again")
-            args: Row = {"reference": reference, "limit": limit}
-            if start is not None:
-                args["start"] = start
-            result = query(
-                base_path, self.index.project.path, "source", args, code_path=code_path
-            ) | {
-                "freshness_checked_at": check.checked_at,
-                "untrusted": True,
-                "snapshot": snapshot,
-            }
-            if len(json.dumps(result).encode()) > ANSWER_BYTES:
-                raise ValueError("excerpt exceeds the MCP byte limit; reduce limit")
-            return result
+            with self.index.pin_current(check) as (base_path, code_path):
+                if snapshot != self.index.handle(base_path, code_path):
+                    raise ValueError("code snapshot changed; search again")
+                args: Row = {"reference": reference, "limit": limit}
+                if start is not None:
+                    args["start"] = start
+                result = query(
+                    base_path, self.index.project.path, "source", args, code_path=code_path
+                ) | {
+                    "freshness_checked_at": check.checked_at,
+                    "untrusted": True,
+                    "snapshot": snapshot,
+                }
+                if len(json.dumps(result).encode()) > ANSWER_BYTES:
+                    raise ValueError("excerpt exceeds the MCP byte limit; reduce limit")
+                return result
 
     def call_paths(
         self,
@@ -295,10 +294,12 @@ class _CodeTools:
             if direction not in _DIRECTIONS or not symbol:
                 raise ValueError("use a definition ID and direction in or out")
             check = self.index.check()
-            base_path, code_path = self.index.current(check)
-            if snapshot != self.index.handle(base_path, code_path):
-                raise ValueError("code snapshot changed; search again")
-            with open_code_store(base_path, code_path) as db:
+            with (
+                self.index.pin_current(check) as (base_path, code_path),
+                open_code_store(base_path, code_path) as db,
+            ):
+                if snapshot != self.index.handle(base_path, code_path):
+                    raise ValueError("code snapshot changed; search again")
                 return {
                     "snapshot": snapshot,
                     "freshness_checked_at": check.checked_at,
@@ -360,8 +361,10 @@ class _CodeTools:
         operation: Callable[[sqlite3.Connection], Row],
         explain: Callable[[sqlite3.Connection], tuple[Row, set[str]]] | None = None,
     ) -> Row:
-        base_path, code_path = self.index.current(check)
-        with open_code_store(base_path, code_path) as db:
+        with (
+            self.index.pin_current(check) as (base_path, code_path),
+            open_code_store(base_path, code_path) as db,
+        ):
             result = operation(db)
             coverage, gaps = self._summary(db, (base_path, code_path))
             if explain is not None:

@@ -302,7 +302,7 @@ def probe_identity(
 ) -> InputCheck:
     """Measure live inputs and the state of the stores in `cache` without publishing."""
     page_ctx = read_page_context(confirm_page) if confirm_page is not None else None
-    need_verif = needs_verification_identity(page_ctx, system=system)
+    need_verif = needs_verification_identity(page_ctx, system=system, config_path=project.config)
     verif_out: list[SnapshotIdentity] = []
     check = _call_check_identity(
         project,
@@ -319,6 +319,7 @@ def probe_identity(
             check.identity().base,
             verif_out[0] if verif_out else None,
             system=system,
+            config_path=project.config,
             on_page_change=on_page_change,
             fallback_check=lambda: (
                 None

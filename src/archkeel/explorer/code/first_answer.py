@@ -81,6 +81,7 @@ class _FirstAnswer:
         self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="archkeel-code")
         self._lock = Lock()
         self._build: _Build | None = None
+        self._closed = False
 
     def answer(self, request: DefinitionQuery | CallQuery, check: InputCheck) -> Row | None:
         """Hits from the project scan store, or None: the request waits.
@@ -93,8 +94,15 @@ class _FirstAnswer:
         if check.code_state is StoreState.FRESH:
             return None
         with self._lock:
+            if self._closed:
+                return None
             build = self._build
-        if build is not None and build.identity == identity and build.result.done():
+        if (
+            build is not None
+            and build.identity == identity
+            and not build.stop.is_set()
+            and build.result.done()
+        ):
             return None
         with ExitStack() as lease:
             with store_selection(self._project.path):
@@ -103,6 +111,8 @@ class _FirstAnswer:
                     self._stop(build)
                     path = self._prepare(check, lease)
                     with self._lock:
+                        if self._closed:
+                            return None
                         if self._build is None or self._build.identity != identity:
                             self._submit(check)
                 else:
@@ -141,8 +151,10 @@ class _FirstAnswer:
         identity = check.identity()
         while True:
             with self._lock:
+                if self._closed:
+                    return {"state": None, "error": None}
                 build = self._build
-                if build is not None and build.identity == identity:
+                if build is not None and build.identity == identity and not build.stop.is_set():
                     if not build.result.done():
                         return {"state": IndexState.BUILDING, "error": None}
                     error = build.result.exception()
@@ -161,6 +173,8 @@ class _FirstAnswer:
     def settle(self, identity: CodeIdentity | None = None) -> None:
         """Wait until no background build runs. A build for other inputs stops first."""
         with self._lock:
+            if self._closed:
+                return
             build = self._build
         if build is None or build.result.done():
             return
@@ -176,6 +190,8 @@ class _FirstAnswer:
         holds the build when the state leaves "building".
         """
         with self._lock:
+            if self._closed:
+                return {"state": None, "error": None}
             build = self._build
         if build is not None and not build.result.done():
             return {"state": IndexState.BUILDING, "error": None}
@@ -194,7 +210,9 @@ class _FirstAnswer:
     def close(self) -> None:
         """Stop the running build and its core process."""
         with self._lock:
+            self._closed = True
             build = self._build
+            self._build = None
         if build is not None:
             build.stop.set()
         self._worker.shutdown(cancel_futures=True)
@@ -206,11 +224,16 @@ class _FirstAnswer:
         return prepare_scan_store(self._project, self._binary, check, lease, system=self._system)
 
     def _submit(self, check: InputCheck) -> None:
+        # Cancel any replaced build under `_lock` so `close()` can never hang on an orphan.
+        if self._build is not None:
+            self._build.stop.set()
         stop = Event()
         result = self._worker.submit(self._run, check, stop)
         self._build = _Build(check.identity(), result, stop)
 
     def _run(self, check: InputCheck, stop: Event) -> None:
+        if stop.is_set():
+            return
         with cancel_on_shutdown(stop):
             self._publish(check)
 

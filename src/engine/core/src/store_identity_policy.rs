@@ -54,6 +54,7 @@ pub(super) struct CollectionPolicy<'a> {
 
 pub(super) struct ComputedInputs<'a> {
     pub inventory: SourceInventory,
+    pub raw_digest: String,
     pub collection_policy: CollectionPolicy<'a>,
     pub contract_revision: Option<String>,
     pub provenance_digest: String,
@@ -127,8 +128,10 @@ pub(super) fn compute_discovery_inputs<'a>(
         })
         .collect();
     parts.sort_by(|a, b| (&a.part_id, &a.part_dir).cmp(&(&b.part_id, &b.part_dir)));
+    let raw_digest = inventory.digest.clone();
     Ok(ComputedInputs {
         inventory,
+        raw_digest,
         collection_policy: CollectionPolicy {
             mode: "discovery",
             system: query.system,
@@ -169,8 +172,10 @@ pub(super) fn finish_verification_inputs<'a>(
             query.config_optional,
         )?]
     };
+    let raw_digest = inventory.digest.clone();
     Ok(ComputedInputs {
         inventory,
+        raw_digest,
         collection_policy: CollectionPolicy {
             mode: "verification",
             system: query.system,
@@ -256,6 +261,8 @@ pub(super) fn derive_verification_identity(
     let v_tools = if same {
         tools
     } else {
+        // Restore the pre-toolchain digest so discovery's Rust toolchain never pollutes verification.
+        v.inventory.digest = computed.raw_digest.clone();
         alt = scope_toolchain_identity(
             v.collection_policy.parts.iter().map(|p| &p.policy),
             &mut v.inventory,

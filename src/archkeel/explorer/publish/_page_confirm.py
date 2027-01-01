@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import sqlite3
+import stat
 from collections.abc import Callable
 from contextlib import AbstractContextManager, ExitStack
 from pathlib import Path
@@ -21,7 +22,8 @@ from ..snapshot.store import (
 )
 
 _PAGE_CHANGED = "the project changed after the Explorer scan; run explore again"
-_PAGE_CONTEXTS: dict[Path, SnapshotContext | None] = {}
+_PageKey = tuple[Path, int, int, int, int]
+_PAGE_CONTEXTS: dict[_PageKey, SnapshotContext] = {}
 _PAGE_CONTEXTS_LOCK = Lock()
 _LeaseFn = Callable[[Path], AbstractContextManager[object]]
 
@@ -70,29 +72,56 @@ def snapshot_identity_of(
     return context.identity
 
 
+def _page_key(resolved: Path) -> _PageKey | None:
+    try:
+        st = resolved.stat()
+    except OSError:
+        return None
+    if not stat.S_ISREG(st.st_mode):
+        return None
+    return (resolved, st.st_dev, st.st_ino, st.st_mtime_ns, st.st_size)
+
+
 def read_page_context(page: Path) -> SnapshotContext | None:
     """Return cached immutable `SnapshotContext` for `page`, or None if `page` is not a snapshot."""
-    if not page.is_file():
+    try:
+        resolved = page.resolve()
+    except OSError:
         return None
-    resolved = page.resolve()
+    key = _page_key(resolved)
+    if key is None:
+        return None
     with _PAGE_CONTEXTS_LOCK:
-        if resolved in _PAGE_CONTEXTS:
-            return _PAGE_CONTEXTS[resolved]
+        cached = _PAGE_CONTEXTS.get(key)
+    if cached is not None:
+        return cached
     try:
         with open_snapshot(resolved) as db:
             context = read_snapshot_context(db)
     except (OSError, ValueError, sqlite3.Error):
-        context = None
-    with _PAGE_CONTEXTS_LOCK:
-        if len(_PAGE_CONTEXTS) >= 16:
-            _PAGE_CONTEXTS.clear()
-        _PAGE_CONTEXTS[resolved] = context
+        return None
+    if context is None:
+        return None
+    # Only cache when the file metadata stayed stable across the read.
+    if _page_key(resolved) == key:
+        with _PAGE_CONTEXTS_LOCK:
+            if len(_PAGE_CONTEXTS) >= 16:
+                _PAGE_CONTEXTS.clear()
+            _PAGE_CONTEXTS[key] = context
     return context
 
 
-def needs_verification_identity(context: SnapshotContext | None, *, system: bool) -> bool:
+def needs_verification_identity(
+    context: SnapshotContext | None, *, system: bool, config_path: str
+) -> bool:
     """Return True when a single-project verification snapshot can reuse the discovery check."""
-    return context is not None and not context.discovery and not context.system_mode and not system
+    return (
+        context is not None
+        and not context.discovery
+        and not context.system_mode
+        and not system
+        and context.config_path == config_path
+    )
 
 
 def parse_verification_identity(
@@ -115,6 +144,7 @@ def emit_page_change(
     live_verification: SnapshotIdentity | None,
     *,
     system: bool,
+    config_path: str,
     on_page_change: Callable[[str | None], None] | None,
     fallback_check: Callable[[], SnapshotIdentity | None],
 ) -> None:
@@ -127,6 +157,7 @@ def emit_page_change(
             live_discovery,
             live_verification,
             system=system,
+            config_path=config_path,
             fallback_check=fallback_check,
         )
     )
@@ -138,9 +169,13 @@ def confirm_page_change(
     live_verification: SnapshotIdentity | None,
     *,
     system: bool,
+    config_path: str,
     fallback_check: Callable[[], SnapshotIdentity | None],
 ) -> str | None:
     """Compare `context` against the live identities measured by the single `check-identity`."""
+    if context.config_path != config_path:
+        probed = fallback_check()
+        return None if probed == context.identity else _PAGE_CHANGED
     if context.discovery == (not system) and context.system_mode == system:
         live: SnapshotIdentity | None = live_discovery
     elif not context.discovery and not context.system_mode and not system:

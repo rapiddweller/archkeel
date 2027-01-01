@@ -143,8 +143,9 @@ def _definition_rows(
     if not unique:
         return {}
     matched: dict[str, tuple[str, str, str | None]] = {}
-    for start in range(0, len(unique), 900):
-        chunk = unique[start : start + 900]
+    # Bind chunks of 450 because each ID list is passed twice (900 parameters total).
+    for start in range(0, len(unique), 450):
+        chunk = unique[start : start + 450]
         marks = ",".join("?" * len(chunk))
         shown = {
             str(r[0]): (r[1], r[2], r[3])
@@ -238,8 +239,9 @@ def _attach_unavailable_contexts(
     )
     page_digests: dict[tuple[str, str, int], str] = {}
     index_digests: dict[tuple[str, str, int], set[str]] = {}
-    for start in range(0, len(source_refs), 900):
-        chunk = source_refs[start : start + 900]
+    # Bind chunks of 450 because each ref list is passed twice (900 parameters total).
+    for start in range(0, len(source_refs), 450):
+        chunk = source_refs[start : start + 450]
         marks = ",".join("?" * len(chunk))
         for ref_id, path, line, digest in page.execute(
             "SELECT l.ref_id, sf.path, l.line, sf.digest FROM main.location l "

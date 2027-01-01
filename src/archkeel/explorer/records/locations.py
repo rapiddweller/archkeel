@@ -104,8 +104,9 @@ def _batch_locations(
     if not unique:
         return {}
     found: dict[str, tuple[str, int, str | None]] = {}
-    for start in range(0, len(unique), 900):
-        chunk = unique[start : start + 900]
+    # Bind chunks of 450 because `include_code=True` passes each chunk twice (<= 900 parameters).
+    for start in range(0, len(unique), 450):
+        chunk = unique[start : start + 450]
         marks = ",".join("?" * len(chunk))
         sql = (
             "SELECT l.ref_id, sf.path, l.line, sf.digest, 0 AS src "
