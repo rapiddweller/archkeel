@@ -403,7 +403,8 @@ def compare_verification(
         if before.eval_build is not None and after.eval_build is not None
         else None
     )
-    engine_one_sided_unknown = (before.eval_build is None) != (after.eval_build is None)
+    # Fail closed (Q20) whenever eval_build is missing in either or both snapshots.
+    engine_unknown = before.eval_build is None or after.eval_build is None
     before_rev = before.contract_revision
     after_rev = after.contract_revision
     rev_changed = before_rev != after_rev
@@ -417,7 +418,7 @@ def compare_verification(
         contract_revision_changed=rev_changed,
         coverage_changed=changed,
         engine_changed=engine_changed,
-        engine_one_sided_unknown=engine_one_sided_unknown,
+        engine_unknown=engine_unknown,
         before_rule_statuses=before.rule_statuses,
         after_rule_statuses=after.rule_statuses,
         before_unknown_kinds=before.unknown_kinds,
@@ -462,6 +463,7 @@ def compare_verification(
         "contract_revision_changed": rev_changed,
         "unmatched_new_count": len(matched.unmatched_new_ids),
         "unmatched_old_count": len(matched.unmatched_old_ids),
+        "net_delta": len(new_only) - len(old_only),
         "persisting_changed_count": persisting_changed_count,
         "ambiguous_summary": _ambiguous_summary(matched.ambiguous),
         "caution": _CAUTION,

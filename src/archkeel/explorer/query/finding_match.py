@@ -165,7 +165,7 @@ def _uncertainty_reasons(
     contract_revision_changed: bool,
     coverage_changed: bool | None,
     engine_changed: bool | None,
-    engine_one_sided_unknown: bool,
+    engine_unknown: bool,
 ) -> list[str]:
     reasons: list[str] = []
     if contract_revision_changed:
@@ -176,7 +176,7 @@ def _uncertainty_reasons(
         reasons.append("coverage_unknown")
     if engine_changed is True:
         reasons.append("engine_changed")
-    elif engine_one_sided_unknown:
+    elif engine_unknown:
         reasons.append("engine_unknown")
     return reasons
 
@@ -221,12 +221,7 @@ def _ambiguous_entry(
     new_ids: list[str],
     old_findings: dict[str, Row],
     new_findings: dict[str, Row],
-    *,
-    previous_rule_status: str | None = None,
-    current_rule_status: str | None = None,
-    unknown_kind: str | None = None,
-    previous_rule_hold_count: int | None = None,
-    current_rule_hold_count: int | None = None,
+    extra: Row | None = None,
 ) -> Row:
     sample = new_findings[new_ids[0]] if new_ids else old_findings[old_ids[0]]
     entry: Row = {
@@ -246,14 +241,8 @@ def _ambiguous_entry(
         "old_locations": [first_location(old_findings[i]) for i in old_ids],
         "new_locations": [first_location(new_findings[i]) for i in new_ids],
     }
-    if previous_rule_status is not None or current_rule_status is not None:
-        entry["previous_rule_status"] = previous_rule_status
-        entry["current_rule_status"] = current_rule_status
-    if unknown_kind is not None:
-        entry["unknown_kind"] = unknown_kind
-    if previous_rule_hold_count is not None or current_rule_hold_count is not None:
-        entry["previous_rule_hold_count"] = previous_rule_hold_count
-        entry["current_rule_hold_count"] = current_rule_hold_count
+    if extra:
+        entry.update(extra)
     return entry
 
 
@@ -289,6 +278,9 @@ def _flag_unpaired(
             curr_st = (
                 (ctx.after_states.get(rule) or "UNKNOWN") if is_old else ctx.after_states.get(rule)
             )
+            extra: Row = {"previous_rule_status": prev_st, "current_rule_status": curr_st}
+            if (kind := target_kinds.get(rule)) is not None:
+                extra["unknown_kind"] = kind
             ambiguous.append(
                 _ambiguous_entry(
                     reason_unk,
@@ -297,13 +289,15 @@ def _flag_unpaired(
                     nids,
                     old_findings,
                     new_findings,
-                    previous_rule_status=prev_st,
-                    current_rule_status=curr_st,
-                    unknown_kind=target_kinds.get(rule),
+                    extra,
                 )
             )
         elif target_holds.get(rule) and ctx.before_holds.get(rule) != ctx.after_holds.get(rule):
             unmatched.remove(fid)
+            extra = {
+                "previous_rule_hold_count": len(ctx.before_holds.get(rule, ())),
+                "current_rule_hold_count": len(ctx.after_holds.get(rule, ())),
+            }
             ambiguous.append(
                 _ambiguous_entry(
                     "rule_hold_changed",
@@ -312,8 +306,7 @@ def _flag_unpaired(
                     nids,
                     old_findings,
                     new_findings,
-                    previous_rule_hold_count=len(ctx.before_holds.get(rule, ())),
-                    current_rule_hold_count=len(ctx.after_holds.get(rule, ())),
+                    extra,
                 )
             )
         elif base_reasons:
@@ -327,13 +320,15 @@ def _flag_unpaired(
 
 def _group_by_symbol(
     ids: list[str], syms: Mapping[str, tuple[str, ...] | None]
-) -> dict[tuple[str, ...], list[str]]:
+) -> tuple[dict[tuple[str, ...], list[str]], list[str]]:
     groups: dict[tuple[str, ...], list[str]] = defaultdict(list)
+    missing: list[str] = []
     for fid in ids:
-        sym = syms[fid]
-        assert sym is not None
-        groups[sym].append(fid)
-    return groups
+        if (sym := syms.get(fid)) is not None:
+            groups[sym].append(fid)
+        else:
+            missing.append(fid)
+    return groups, missing
 
 
 def classify_unmatched(
@@ -345,7 +340,7 @@ def classify_unmatched(
     contract_revision_changed: bool,
     coverage_changed: bool | None,
     engine_changed: bool | None = None,
-    engine_one_sided_unknown: bool = False,
+    engine_unknown: bool = False,
     before_rule_statuses: Mapping[str, str] | None = None,
     after_rule_statuses: Mapping[str, str] | None = None,
     before_unknown_kinds: Mapping[str, str] | None = None,
@@ -360,7 +355,7 @@ def classify_unmatched(
         contract_revision_changed=contract_revision_changed,
         coverage_changed=coverage_changed,
         engine_changed=engine_changed,
-        engine_one_sided_unknown=engine_one_sided_unknown,
+        engine_unknown=engine_unknown,
     )
     old_syms = old_enclosing or {}
     new_syms = new_enclosing or {}
@@ -419,20 +414,21 @@ def classify_unmatched(
         if not n_ids:
             unmatched_old.update(o_ids)
             continue
-        # When every row has a proven enclosing symbol, never pair across different symbols.
-        if all(old_syms.get(i) is not None for i in o_ids) and all(
-            new_syms.get(i) is not None for i in n_ids
-        ):
-            o_by_sym, n_by_sym = (
-                _group_by_symbol(o_ids, old_syms),
-                _group_by_symbol(n_ids, new_syms),
-            )
+        # Pair symbols proven on both sides so a sibling None-symbol row cannot poison them.
+        o_by_sym, o_none = _group_by_symbol(o_ids, old_syms)
+        n_by_sym, n_none = _group_by_symbol(n_ids, new_syms)
+        if not o_none and not n_none:
             subgroups = [
                 (o_by_sym.get(sym, []), n_by_sym.get(sym, []))
                 for sym in sorted(o_by_sym.keys() | n_by_sym.keys())
             ]
         else:
-            subgroups = [(o_ids, n_ids)]
+            shared = sorted(o_by_sym.keys() & n_by_sym.keys())
+            subgroups = [(o_by_sym[sym], n_by_sym[sym]) for sym in shared]
+            left_o = o_none + [i for s, ids in o_by_sym.items() if s not in shared for i in ids]
+            left_n = n_none + [i for s, ids in n_by_sym.items() if s not in shared for i in ids]
+            if left_o or left_n:
+                subgroups.append((left_o, left_n))
         for sub_o, sub_n in subgroups:
             if not sub_o:
                 unmatched_new.update(sub_n)
