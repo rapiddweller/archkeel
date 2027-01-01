@@ -284,6 +284,27 @@ def _published_path(receipt: dict[str, object]) -> Path:
     return Path(_required_text(receipt, "store_path"))
 
 
+def _pin_existing_store(
+    path: Path, code_path: Path | None, lease: ExitStack | None
+) -> SnapshotIdentity | None:
+    """Pin an existing store before checking presence so concurrent eviction cannot race."""
+    if not path.is_file() or (code_path is not None and not code_path.is_file()):
+        return None
+    with ExitStack() as pinned:
+        pinned.enter_context(snapshot_lease(path))
+        if code_path is not None:
+            pinned.enter_context(snapshot_lease(code_path))
+        if not path.is_file() or (code_path is not None and not code_path.is_file()):
+            return None
+        with open_snapshot(path) as db:
+            context = read_snapshot_context(db)
+        if context is None:
+            return None
+        if lease is not None:
+            lease.enter_context(pinned.pop_all())
+        return context.identity
+
+
 def _snapshot_identity(
     path: Path, code_path: Path | None, lease: ExitStack | None
 ) -> SnapshotIdentity:
@@ -350,14 +371,12 @@ def current_store(
         code_path = entry.code_path if code_layer else None
         if verify_revision and entry.built_at_head != entry.git_head:
             base_state = StoreState.STALE
-        if (
-            base_state is not StoreState.FRESH
-            or not base_path.is_file()
-            or (
-                code_layer
-                and (entry.code_state is not StoreState.FRESH or not entry.code_path.is_file())
-            )
+        published: SnapshotIdentity | None = None
+        if base_state is StoreState.FRESH and (
+            not code_layer or entry.code_state is StoreState.FRESH
         ):
+            published = _pin_existing_store(base_path, code_path, lease)
+        if published is None:
             request: dict[str, object] = {
                 "protocol": SCAN_PROTOCOL,
                 "mode": "discovery" if discovery else "verification",
@@ -383,8 +402,6 @@ def current_store(
                 allow_build=collect_compiler_facts,
                 probe=entry,
             )
-        else:
-            published = _snapshot_identity(base_path, code_path, lease)
         # A content cache hit can still carry the HEAD of an earlier evaluation.
         if (published.contract, published.source) != (entry.decision_key, entry.evidence_key) or (
             (verify_revision or base_state is not StoreState.FRESH)
