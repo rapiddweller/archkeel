@@ -18,7 +18,7 @@ export { componentKeyOf } from "./relationship-context.js";
 import { designOpenView, modeFor, modeRefusal, viewOwner } from "./design-navigation.js";
 import { useDesignData } from "./design-data.js";
 import { loadMapScope, useFacetSelection, useMapContents, useTestFilter, useNeighborFocus } from "./map-scope.js";
-import { isSubtreeLoaded, scopeMembersForDepth, supportsScopeDepth, useScopeDepth } from "./scope-depth.js";
+import { resolveDescendantsState, useScopeDepth } from "./scope-depth.js";
 import {
   designTargetForMode, exploreModeTargetSync, exploreScopeForMode, findMatchingDependency, findMatchingMapEdge,
   knownItemsMap, matchesRelationship, relationshipContextFromBundle, relationshipContextFromEdge,
@@ -322,13 +322,10 @@ export function useWorkspace({
   const descendantsOwnerId = response?.parent ?? target.id;
   const descendantsOwner = response?.scope_chain.find(item => item.id === descendantsOwnerId)
     ?? activeTree?.items.get(descendantsOwnerId) ?? (descendantsOwnerId === target.id ? target : undefined);
-  const descendants = useMemo<DescendantsState | undefined>(() => {
-    if (depth !== "descendants" || mode !== "explore" || files || !supportsScopeDepth(descendantsOwner?.kind)) return undefined;
-    if (activeTree && isSubtreeLoaded(activeTree, descendantsOwnerId)) {
-      return { status: "ready", items: scopeMembersForDepth(activeTree, descendantsOwnerId, "descendants") };
-    }
-    return treeError ? { status: "error", error: treeError, retry: retryTree } : { status: "loading" };
-  }, [depth, mode, files, descendantsOwner?.kind, activeTree, descendantsOwnerId, treeError, retryTree]);
+  const descendants = useMemo<DescendantsState | undefined>(() => resolveDescendantsState({
+    depth, mode, files, ownerId: descendantsOwnerId, ownerKind: descendantsOwner?.kind,
+    responseSnapshot: snapshotId, tree: activeTree, treeCurrent, treeFailed, treeError, retryTree,
+  }), [depth, mode, files, descendantsOwnerId, descendantsOwner?.kind, snapshotId, activeTree, treeCurrent, treeFailed, treeError, retryTree]);
   return {
     artifact: kind, revision, verificationSummary, verification, mode, depth, setDepth, descendants, view, tree: activeTree, treeError, scope, response: mode === "explore" ? contents : response, status, error,
     selection, interfaceId, edge, bundle, relationshipContext, matchesBundle, neighborFocus, neighborAnchor, neighborRefusal, review, entity, design, positions,

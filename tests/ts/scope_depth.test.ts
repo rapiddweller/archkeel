@@ -6,8 +6,8 @@ import { buildTree } from "../../src/studio/src/workspace/architecture-tree.js";
 import { loadPersistedContext, savePersistedContext } from "../../src/studio/src/workspace/context-persistence.js";
 import { designTargetForMode, exploreTargetForMode } from "../../src/studio/src/workspace/relationship-context.js";
 import {
-  collectDescendantComponents, isSubtreeLoaded, resolveScopeDepth, scopeDepthLabel, scopeMembersForDepth,
-  supportsScopeDepth,
+  collectDescendantComponents, isSubtreeLoaded, resolveDescendantsState, resolveScopeDepth, scopeDepthLabel,
+  scopeMembersForDepth, supportsScopeDepth,
 } from "../../src/studio/src/workspace/scope-depth.js";
 import { system } from "../../src/studio/src/workspace/workspace-state.js";
 
@@ -189,4 +189,49 @@ test("isItem validates direct_module_count and direct_child_count", () => {
   assert.equal(isItem({ ...adapter, direct_module_count: "1" }), false);
   assert.equal(isItem({ ...adapter, direct_child_count: -1 }), false);
   assert.equal(isItem({ ...adapter, direct_child_count: 1.5 }), false);
+});
+
+test("resolveDescendantsState gates ready output on matching snapshot and owner presence", () => {
+  const retry = () => {};
+  const treeB = { ...buildTree(system, [[adapter, childA, childB, grandchild]]), snapshot: "snap-B" };
+  const base = {
+    depth: "descendants" as const,
+    mode: "explore" as const,
+    files: false,
+    ownerId: adapter.id,
+    ownerKind: adapter.kind,
+    responseSnapshot: "snap-A",
+    tree: treeB,
+    treeCurrent: false,
+    treeFailed: false,
+    treeError: null,
+    retryTree: retry,
+  };
+
+  // Mismatched snapshot while the new tree is still loading stays loading and never leaks snap-B counts.
+  assert.deepEqual(resolveDescendantsState(base), { status: "loading" });
+
+  // Mismatched snapshot after the tree finished loading or failed surfaces an error with retry.
+  const mismatchError = resolveDescendantsState({ ...base, treeCurrent: true });
+  assert.equal(mismatchError?.status, "error");
+  assert.equal(mismatchError?.status === "error" ? mismatchError.retry : null, retry);
+  assert.equal(resolveDescendantsState({ ...base, treeFailed: true })?.status, "error");
+
+  // Matching snapshot without the owner never emits a false empty ready state.
+  const treeMissingOwner = { ...buildTree(system, []), snapshot: "snap-A" };
+  assert.equal(resolveDescendantsState({ ...base, tree: treeMissingOwner, treeCurrent: true })?.status, "error");
+  const lazyMissingOwner = { ...treeMissingOwner, loadedParents: new Set([system.id]) };
+  assert.deepEqual(resolveDescendantsState({ ...base, tree: lazyMissingOwner, treeCurrent: true }), { status: "loading" });
+
+  // Missing map snapshot never publishes ready descendants.
+  assert.deepEqual(resolveDescendantsState({ ...base, responseSnapshot: null }), { status: "loading" });
+
+  // Matching snapshot with owner present and loaded subtree returns ready descendants.
+  const treeA = { ...buildTree(system, [[adapter, childA, childB, grandchild]]), snapshot: "snap-A" };
+  const ready = resolveDescendantsState({ ...base, tree: treeA, treeCurrent: true });
+  assert.equal(ready?.status, "ready");
+  assert.deepEqual(
+    ready?.status === "ready" ? ready.items.map(item => item.id) : [],
+    [childA.id, childB.id, grandchild.id],
+  );
 });

@@ -27,7 +27,8 @@ export function Whiteboard(props: WhiteboardProps) {
   const inventory = response.items.length > 0 && response.items.every(item =>
     item.kind === "module" || item.kind === "directory" || item.kind === "file_group");
   // Module-only scopes omit level tabs (levels === null); keep their inventory visible in descendants depth.
-  const showDescendants = props.depth === "descendants" && !levels?.files && !inventory &&
+  // Keep relationship facets (declared, imports, calls, interfaces) on the map/evidence stage.
+  const showDescendants = structure && props.depth === "descendants" && !levels?.files && !inventory &&
     (owner?.kind === "system" || owner?.kind === "part" || owner?.kind === "component");
   const descendants = showDescendants ? props.descendants : undefined;
   const [view, setView] = useState<View>("map");

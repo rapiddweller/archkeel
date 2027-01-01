@@ -574,6 +574,45 @@ const emptyDescHtml = renderWb(makeResponse(emptyComponent, []), {
   descendants: { status: "ready", items: [] },
 });
 assert.match(emptyDescHtml, /No descendant components in this scope\./);
+
+// (f) Relationship facets remain on the map/evidence stage when depth="descendants";
+// only the structure facet renders the descendant components inventory.
+const childComponent = {
+  id: "component:child",
+  name: "Child",
+  kind: "component",
+  parent: adapter.id,
+};
+const mixedResp = makeResponse(adapter, [childComponent], {
+  edges: [
+    {
+      id: "edge:req-1",
+      source: adapter.id,
+      target: childComponent.id,
+      kind: "requires",
+      origin: "declared",
+      resolution: "declared",
+      drawn: true,
+      scope_class: "internal",
+    },
+  ],
+});
+const structureDescHtml = renderWb(mixedResp, {
+  facet: "structure",
+  depth: "descendants",
+  descendants: { status: "ready", items: [childComponent] },
+});
+assert.match(structureDescHtml, /All descendants \(1\)/);
+for (const facet of ["declared", "imports", "calls"]) {
+  const relDescHtml = renderWb(mixedResp, {
+    facet,
+    depth: "descendants",
+    descendants: { status: "ready", items: [childComponent] },
+  });
+  assert.doesNotMatch(relDescHtml, /All descendants/);
+  assert.doesNotMatch(relDescHtml, /Loading descendant components/);
+  assert.match(relDescHtml, /ak-wb-stage/);
+}
 """.replace("__WB__", str(root / "src/studio/src/whiteboard/index.tsx")).replace(
             "__INV__", str(root / "src/studio/src/whiteboard/StructureInventory.tsx")
         ),
