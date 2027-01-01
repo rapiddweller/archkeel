@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ContractDocumentSnapshot } from "../design-model/contracts.js";
 import type { CardPositions, StudioArtifact, StudioItem } from "../model/studio-model.js";
-import type { FacetId, InterfaceAccessScope, Workspace } from "./contracts.js";
+import type { DescendantsState, FacetId, InterfaceAccessScope, Workspace } from "./contracts.js";
 import { fetchItem } from "../api/studio-api.js";
 import { publishedRoot, treeMatchesSnapshot, useArchitectureTree } from "./architecture-tree.js";
 import { treeFromContract } from "./contract-tree.js";
@@ -12,12 +12,13 @@ import {
   savePositionsStore, type ViewportState,
 } from "./context-persistence.js";
 export { collectDeclaredLayoutPositions, loadPersistedContext, projectStorageKey, savePersistedContext };
-export { loadTheme, saveTheme } from "./context-persistence.js";
+export { loadTheme, saveTheme } from "./browser-storage.js";
 export { useExploreHistory } from "./map-scope.js";
 export { componentKeyOf } from "./relationship-context.js";
 import { designOpenView, modeFor, modeRefusal, viewOwner } from "./design-navigation.js";
 import { useDesignData } from "./design-data.js";
-import { loadMapScope, useMapContents, useTestFilter, useNeighborFocus } from "./map-scope.js";
+import { loadMapScope, useFacetSelection, useMapContents, useTestFilter, useNeighborFocus } from "./map-scope.js";
+import { resolveDescendantsState, useScopeDepth } from "./scope-depth.js";
 import {
   designTargetForMode, exploreModeTargetSync, exploreScopeForMode, findMatchingDependency, findMatchingMapEdge,
   knownItemsMap, matchesRelationship, relationshipContextFromBundle, relationshipContextFromEdge,
@@ -27,7 +28,7 @@ import { useReviewState } from "./review-state.js";
 import { useVerificationState } from "./verification-state.js";
 import {
   applyReveal, beginScope, canOpenScope, choose, facets, failReveal, failScope, finishLookup,
-  finishScope, initialScope, readyScopeState, returnToInterfaceScope, startLookup, system, relationshipOptions,
+  finishScope, initialScope, readyScopeState, returnToInterfaceScope, startLookup, system,
 } from "./workspace-state.js";
 
 const definitionFailed = "Could not open the published type definition.";
@@ -57,6 +58,7 @@ export function useWorkspace({
   const cancelPending = () => { restoreGuard.cancel(); modeSwitchRef.current += 1; };
   const viewportsRef = useRef<Readonly<Record<string, ViewportState>>>(persisted.viewports ?? {});
   const [state, setState] = useState(() => initialScope(persisted.view));
+  const { depth, setDepth } = useScopeDepth(persisted.depth, projectKey);
   const [choice, setChoice] = useState<{ parent: string; facet: FacetId; files: boolean } | null>(() =>
     persisted.facet && persisted.targetId ? { parent: persisted.targetId, facet: persisted.facet, files: false } : null);
   const [mode, setMode] = useState(() => {
@@ -78,7 +80,7 @@ export function useWorkspace({
   const { tree, treeError, treeCurrent, treeFailed, loadTreeChildren, retryTree } =
     useArchitectureTree(active, artifactVersion, artifact.identity?.system_name ?? null,
       kind === "discovery" && artifactVersion === handledArtifactVersionRef.current && !state.preserveSelection ? state.response : undefined,
-      { eager: mode === "design" && (kind === "target" || contractFailed),
+      { eager: (mode === "design" && (kind === "target" || contractFailed)) || (mode === "explore" && depth === "descendants"),
         scope: ensureExplore ? scope : undefined, exploreOwner: ensureOwner });
   const [positions, setPositions] = useState<CardPositions>(() => loadSavedPositions(layoutKey));
   const positionsRef = useRef<CardPositions>(positions);
@@ -217,20 +219,13 @@ export function useWorkspace({
     );
   }, [reveal, response, snapshotId]);
   const design = useDesignData({
-    artifact: kind, mode, response, scope, tree: mode === "design" ? activeTree : designTree, treeError, view, revision, contractSnapshot,
+    artifact: kind, mode, depth, response, scope, tree: mode === "design" ? activeTree : designTree, treeError, view, revision, contractSnapshot,
     exploreOwner,
     verificationSummary, contractIssues, interfaceProvider,
     contractFailed: contractFailed || checkedRevision === null || (!verification.head && !!verification.error),
   });
-  const relationships = useMemo(() => contents ? relationshipOptions(contents, kind) : [], [contents, kind]);
   const files = levels?.kind === "component" && levels.files;
-  const chosenFacet = choice && choice.parent === response?.parent && choice.files === files ? choice.facet : undefined;
-  const automatic = contents?.items.some(item => item.kind === "component")
-    ? relationships.find(entry => entry.count && (entry.id === "declared" || entry.id === "imports"))?.id
-    : contents?.items.some(item => item.kind === "module" || item.kind === "directory" || item.kind === "file_group")
-      ? relationships.find(entry => entry.count && (entry.id === "imports" || entry.id === "calls"))?.id : undefined;
-  const activeFacet = chosenFacet === "structure" || (chosenFacet && relationships.some(entry => entry.id === chosenFacet))
-    ? chosenFacet : automatic ?? "structure";
+  const { relationships, chosenFacet, activeFacet } = useFacetSelection(contents, kind, choice, files);
   const { neighborAnchor, neighborFocus, neighborRefusal, setNeighborFocus } = useNeighborFocus(persisted.neighborFocus ?? "all", contents, activeFacet, selection, !!(edge || bundle));
   const review = useReviewState({
     active: active && (mode === "design" || !!interfaceProvider || !!relationshipContext || !!edge || !!bundle ||
@@ -324,8 +319,15 @@ export function useWorkspace({
     });
   }, [chosenFacet, edge, interfaceId, mode, neighborFocus, projectKey, relationshipContext, selection, status, target.id, view]);
 
+  const descendantsOwnerId = response?.parent ?? target.id;
+  const descendantsOwner = response?.scope_chain.find(item => item.id === descendantsOwnerId)
+    ?? activeTree?.items.get(descendantsOwnerId) ?? (descendantsOwnerId === target.id ? target : undefined);
+  const descendants = useMemo<DescendantsState | undefined>(() => resolveDescendantsState({
+    depth, mode, files, ownerId: descendantsOwnerId, ownerKind: descendantsOwner?.kind,
+    responseSnapshot: snapshotId, tree: activeTree, treeCurrent, treeFailed, treeError, retryTree,
+  }), [depth, mode, files, descendantsOwnerId, descendantsOwner?.kind, snapshotId, activeTree, treeCurrent, treeFailed, treeError, retryTree]);
   return {
-    artifact: kind, revision, verificationSummary, verification, mode, view, tree: activeTree, treeError, scope, response: mode === "explore" ? contents : response, status, error,
+    artifact: kind, revision, verificationSummary, verification, mode, depth, setDepth, descendants, view, tree: activeTree, treeError, scope, response: mode === "explore" ? contents : response, status, error,
     selection, interfaceId, edge, bundle, relationshipContext, matchesBundle, neighborFocus, neighborAnchor, neighborRefusal, review, entity, design, positions,
     back: back && selection?.id === back.to ? back.from : null, interfaceOrigin,
     revealError: revealError && revealError.item === selection?.id ? revealError.text : null,

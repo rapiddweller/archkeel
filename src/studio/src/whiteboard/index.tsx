@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import "./whiteboard.css";
 import type { WhiteboardProps } from "../workspace/contracts.js";
-import { classifierLabel, itemName } from "./card-details.js";
+import { classifierLabel, componentCountDetails, itemName, scopeModuleSummary } from "./card-details.js";
 import { MapDiagram } from "./MapDiagram.js";
 import { FolderOverview, type FolderViewState } from "./FolderOverview.js";
 import { StructureInventory } from "./StructureInventory.js";
@@ -24,6 +24,13 @@ export function Whiteboard(props: WhiteboardProps) {
   const discovery = props.levels?.kind === "discovery" ? props.levels : null;
   const structure = props.facet === "structure";
   const owner = response.scope_chain.find(item => item.id === response.parent);
+  const inventory = response.items.length > 0 && response.items.every(item =>
+    item.kind === "module" || item.kind === "directory" || item.kind === "file_group");
+  // Module-only scopes omit level tabs (levels === null); keep their inventory visible in descendants depth.
+  // Keep relationship facets (declared, imports, calls, interfaces) on the map/evidence stage.
+  const showDescendants = structure && props.depth === "descendants" && !levels?.files && !inventory &&
+    (owner?.kind === "system" || owner?.kind === "part" || owner?.kind === "component");
+  const descendants = showDescendants ? props.descendants : undefined;
   const [view, setView] = useState<View>("map");
   const folderStatesRef = useRef(new Map<string, FolderViewState>());
   const folderKey = `${response.snapshot}:${response.parent}`;
@@ -34,8 +41,6 @@ export function Whiteboard(props: WhiteboardProps) {
     id === "map" || hasDeclaredCards(uml, id)) : [], [uml]);
   const active = structure && available.some(entry => entry.id === view) ? view : "map";
   const symbols = structure && response.items.length > 0 && response.items.every(item => !!item.module);
-  const inventory = response.items.length > 0 && response.items.every(item =>
-    item.kind === "module" || item.kind === "directory" || item.kind === "file_group");
   const switchable = response.items.length > 0 && (!!discovery || !response.items.every(item => item.kind === "file_group"));
   const folders = artifact === "discovery" && inventory;
   const mode = switchable && props.presentation ? props.presentation.mode :
@@ -67,12 +72,38 @@ export function Whiteboard(props: WhiteboardProps) {
       <span>Declared UML · whole contract</span>
     </nav>}
     {active === "map" || !uml ? <>
-      {levels && <nav className="ak-levels" aria-label="Component contents">
-        <button type="button" aria-pressed={!levels.files} onClick={() => showFiles(false)}>
-          Subcomponents ({levels.components})</button>
-        <button type="button" aria-pressed={levels.files} onClick={() => showFiles(true)}>
-          Modules ({levels.modules})</button>
-      </nav>}
+      {levels && (() => {
+        const partial = truncated || (owner?.direct_module_count != null && owner.direct_module_count !== levels.modules);
+        const summary = scopeModuleSummary(owner, levels.modules, { complete: !truncated, filtered: partial });
+        return <nav className="ak-levels" aria-label="Component contents">
+          <button type="button" aria-pressed={!levels.files} onClick={() => showFiles(false)}>
+            Subcomponents ({levels.components}{truncated ? " shown" : ""})</button>
+          <button type="button" aria-pressed={levels.files} onClick={() => showFiles(true)}>
+            Modules ({levels.modules}{partial ? " shown" : ""})</button>
+          {summary && <span className="ak-wb-depth-note">{summary}</span>}
+        </nav>;
+      })()}
+      {descendants?.status === "ready" && (
+        <section className="ak-inventory" aria-label="All descendant components">
+          <header>
+            <strong>All descendants ({descendants.items.length.toLocaleString()})</strong>
+            {owner && <span>under {itemName(owner)}</span>}
+          </header>
+          {descendants.items.length === 0 ? <p>No descendant components in this scope.</p> : (
+            <ul>{descendants.items.map(item => (
+              <li key={item.id} data-id={item.id}>
+                <button type="button" className="ak-inventory-item" aria-pressed={props.selectedId === item.id}
+                  onClick={() => props.onSelect(item)}>
+                  <span className="ak-inventory-name">{itemName(item)}</span>
+                  {componentCountDetails(item).length > 0 && <small>{componentCountDetails(item).join(" · ")}</small>}
+                </button>
+                <button type="button" className="ak-inventory-open" aria-label={`Open ${itemName(item)}`}
+                  onClick={() => props.onOpen(item)}>Open <span aria-hidden="true">›</span></button>
+              </li>
+            ))}</ul>
+          )}
+        </section>
+      )}
       <div className="ak-scope-toolbar">
       {switchable && <div className="ak-scope-views" role="group" aria-label="Architecture presentation">
         <button type="button" aria-pressed={!contentsList} onClick={() => change("diagram")}>{symbols ? "UML" : "Diagram"}</button>
@@ -127,7 +158,12 @@ export function Whiteboard(props: WhiteboardProps) {
           <strong className="ak-wb-incomplete">Incomplete / truncated scope{!response.scope_complete && response.next_cursor ? " · more pages" : ""}</strong>}
       </div></details>}
       </div>
-      {empty ? <div className="ak-wb-stage"><article className="ak-scope-empty ak-wb-state">
+      {showDescendants ? (
+        descendants?.status === "ready" ? null
+          : descendants?.status === "error"
+            ? <p role="alert">{descendants.error} <button type="button" onClick={descendants.retry}>Retry</button></p>
+            : <p role="status">Loading descendant components…</p>
+      ) : empty ? <div className="ak-wb-stage"><article className="ak-scope-empty ak-wb-state">
         <h2>{owner ? itemName(owner) : "System"}</h2>
         {owner?.responsibilities?.map((text, i) => <p key={i}>{text}</p>)}
         {owner?.layer && <p>Layer · {owner.layer}</p>}

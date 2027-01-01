@@ -90,6 +90,27 @@ function ProvidedInterfaceDisclosures({ details }: { details: readonly Interface
   </div>;
 }
 
+function ownershipLabel(value: number | null): string {
+  return value === null ? "not measured" : String(value);
+}
+
+function OwnershipCounts({ item }: { item: ComponentModel["item"] }) {
+  if (
+    item.direct_module_count === undefined &&
+    item.module_count === undefined &&
+    item.direct_child_count === undefined
+  ) {
+    return null;
+  }
+  return <Section title="Ownership and scope">
+    <dl className="di-rows">
+      {item.direct_module_count !== undefined ? <div className="di-row"><dt className="di-sublabel">Direct modules</dt><dd>{ownershipLabel(item.direct_module_count)}</dd></div> : null}
+      {item.module_count !== undefined ? <div className="di-row"><dt className="di-sublabel">Subtree modules</dt><dd>{ownershipLabel(item.module_count)}</dd></div> : null}
+      {item.direct_child_count !== undefined ? <div className="di-row"><dt className="di-sublabel">Direct subcomponents</dt><dd>{ownershipLabel(item.direct_child_count)}</dd></div> : null}
+    </dl>
+  </Section>;
+}
+
 export function ComponentPanel({
   model, onSelect, onSelectInterface, artifact, review,
 }: InterfaceSelectProps & { model: ComponentModel }) {
@@ -137,6 +158,7 @@ export function ComponentPanel({
       <LinkRows links={model.providers} onSelect={onSelect} empty="No declared dependencies." />
       <OutsideView count={model.providersOutsideView} />
     </Section>
+    <OwnershipCounts item={model.item} />
     {reviewData ? (
       <Section title="Relevant verification findings">
         {reviewData.component_boundary ? (

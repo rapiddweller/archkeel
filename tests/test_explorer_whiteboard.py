@@ -26,7 +26,7 @@ def test_whiteboard_page() -> None:
         r"""
 import assert from "node:assert/strict";
 import {
-  cardDetails, cardKind, moduleLabels,
+  cardDetails, cardKind, moduleLabels, scopeModuleSummary,
 } from "./src/archkeel/cli/assets/whiteboard/card-details.js";
 import {
   bundleRelations, selectRelations, relationSummary,
@@ -86,6 +86,52 @@ assert.deepEqual(cardDetails(a), ["1 public", "1 planned"]);
 assert.deepEqual(cardDetails({ ...a, public_names: undefined }), ["1 public", "1 planned"]);
 assert.deepEqual(cardDetails({ ...b, module_count: null }), ["not measured"]);
 assert.deepEqual(cardDetails({ ...b, module_count: undefined }), []);
+assert.deepEqual(cardDetails({ ...b, module_count: 5 }), ["5 subtree"]);
+assert.deepEqual(
+  cardDetails({ ...b, direct_module_count: 1, module_count: 4, direct_child_count: 2 }),
+  ["1 direct", "4 subtree", "2 subcomponents"],
+);
+assert.deepEqual(
+  cardDetails({ ...b, direct_module_count: 0, module_count: 2, direct_child_count: 2 }),
+  ["0 direct", "2 subtree", "2 subcomponents"],
+);
+assert.deepEqual(
+  cardDetails({ ...b, direct_module_count: null, module_count: null, direct_child_count: 1 }),
+  ["direct: not measured", "subtree: not measured", "1 subcomponent"],
+);
+const adapterOwner = { ...b, direct_module_count: 1, module_count: 4, direct_child_count: 2 };
+assert.equal(
+  scopeModuleSummary(adapterOwner, 1, { complete: true }),
+  "1 direct · 4 in subtree",
+);
+assert.equal(
+  scopeModuleSummary(adapterOwner, 0, { complete: false }),
+  "0 shown · 1 direct · 4 in subtree",
+);
+assert.equal(
+  scopeModuleSummary(adapterOwner, 0, { complete: true, filtered: true }),
+  "0 shown · 1 direct · 4 in subtree",
+);
+assert.equal(
+  scopeModuleSummary(
+    { ...b, direct_module_count: null, module_count: null }, 0, { complete: true },
+  ),
+  "direct: not measured · subtree: not measured",
+);
+assert.equal(
+  scopeModuleSummary({ ...b, module_count: 4 }, 1, { complete: true }),
+  "4 in subtree",
+);
+const emptyOwner = { ...b, direct_module_count: 0, module_count: 2, direct_child_count: 2 };
+assert.equal(
+  scopeModuleSummary(emptyOwner, 0, { complete: true }),
+  "0 direct · 2 in subtree",
+);
+assert.equal(
+  scopeModuleSummary(emptyOwner, 0, { complete: false }),
+  "0 shown · 0 direct · 2 in subtree",
+);
+assert.equal(scopeModuleSummary(b, 1, { complete: true }), null);
 assert.deepEqual(cardDetails({ kind: "method", parameters: [{ name: "arg", annotation: "T" }],
   returns: "R", signature_complete: false }), ["(arg: T) → R · incomplete"]);
 assert.deepEqual(cardDetails({ kind: "function" }), ["Signature not available"]);
@@ -326,3 +372,267 @@ for (const [source, target] of [["component", "component"], ["module", "director
 }
 """
     )
+
+
+def test_whiteboard_descendants_gating_errors_and_truncated_counts(tmp_path: Path) -> None:
+    root = Path(__file__).resolve().parents[1]
+    esbuild = root / "src/studio/node_modules/.bin/esbuild"
+    if not esbuild.exists():
+        # Match test_studio_validator_baseline.py; "node_modules" triggers oracle_guard's regex.
+        pytest.skip("the Studio packages are not installed")
+    entry = tmp_path / "check_whiteboard.tsx"
+    bundle = tmp_path / "check_whiteboard.cjs"
+    entry.write_text(
+        r"""
+import assert from "node:assert/strict";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { Whiteboard } from "__WB__";
+import { StructureInventory } from "__INV__";
+
+globalThis.matchMedia ??= () => ({ matches: false });
+
+const emptyCounts = {
+  internal: { drawn: 0, underlying: 0, not_drawn: 0 },
+  boundary: { drawn: 0, underlying: 0, not_drawn: 0 },
+  external: { drawn: 0, underlying: 0, not_drawn: 0 },
+  untargeted: { drawn: 0, underlying: 0, not_drawn: 0 },
+};
+
+function makeResponse(owner, items, overrides = {}) {
+  return {
+    snapshot: "snap-1",
+    parent: owner.id,
+    items,
+    groups: [],
+    stubs: [],
+    edges: [],
+    scope_chain: [owner],
+    scope_counts: emptyCounts,
+    scope_complete: true,
+    scope_truncated: false,
+    next_cursor: null,
+    ...overrides,
+  };
+}
+
+const noop = () => {};
+function renderWb(response, extra = {}) {
+  return renderToStaticMarkup(createElement(Whiteboard, {
+    response,
+    artifact: "verification",
+    facet: "structure",
+    selectedId: null,
+    edge: null,
+    bundle: null,
+    entity: null,
+    levels: null,
+    positions: new Map(),
+    onSelect: noop,
+    onSelectEntity: noop,
+    onOpen: noop,
+    onSelectEdge: noop,
+    onSelectBundle: noop,
+    onMove: noop,
+    ...extra,
+  }));
+}
+
+// (a) Opening a module, directory, or layer while depth="descendants" must render contents,
+// never trapping the user in "All descendants" or "Loading descendant components…".
+for (const [kind, item, presentation] of [
+  [
+    "module",
+    { id: "definition:fn", name: "do_work", kind: "function", module: "mod:a" },
+    undefined,
+  ],
+  [
+    "directory",
+    { id: "module:a.py", name: "a.py", kind: "module", path: "src/a.py" },
+    { mode: "list", change: noop },
+  ],
+  ["layer", { id: "component:x", name: "X", kind: "component" }, { mode: "list", change: noop }],
+]) {
+  const owner = { id: `${kind}:owner`, name: "Owner", kind };
+  const html = renderWb(makeResponse(owner, [item]), {
+    depth: "descendants",
+    descendants: { status: "ready", items: [] },
+    presentation,
+  });
+  assert.doesNotMatch(html, /All descendants/);
+  assert.doesNotMatch(html, /Loading descendant components/);
+  assert.match(html, new RegExp(item.name));
+}
+
+// (b) Clicking Modules (N) on a mixed component shows its module list/diagram in descendants depth.
+const adapter = {
+  id: "component:adapter",
+  name: "Adapter",
+  kind: "component",
+  direct_module_count: 1,
+  module_count: 4,
+  direct_child_count: 2,
+};
+const adapterMod = {
+  id: "module:adapter",
+  name: "app.adapter",
+  kind: "module",
+  path: "app/adapter.py",
+};
+const modulesDiagramHtml = renderWb(makeResponse(adapter, [adapterMod]), {
+  depth: "descendants",
+  descendants: { status: "ready", items: [] },
+  levels: { kind: "component", modules: 1, components: 2, files: true, showFiles: noop },
+});
+assert.doesNotMatch(modulesDiagramHtml, /All descendants/);
+assert.match(modulesDiagramHtml, /ak-map-content/);
+const modulesTabHtml = renderWb(makeResponse(adapter, [adapterMod]), {
+  depth: "descendants",
+  descendants: { status: "ready", items: [] },
+  levels: { kind: "component", modules: 1, components: 2, files: true, showFiles: noop },
+  presentation: { mode: "list", change: noop },
+});
+assert.doesNotMatch(modulesTabHtml, /All descendants/);
+assert.match(modulesTabHtml, /adapter\.py/);
+
+// (c) Descendants error renders the error alert and Retry button instead of infinite loading.
+const errorHtml = renderWb(makeResponse(adapter, []), {
+  depth: "descendants",
+  descendants: { status: "error", error: "Tree load failed", retry: noop },
+});
+assert.match(errorHtml, /role="alert"/);
+assert.match(errorHtml, /Tree load failed/);
+assert.match(errorHtml, />Retry</);
+assert.doesNotMatch(errorHtml, /Loading descendant components/);
+
+// (d) Truncated coverage annotates Subcomponents (N shown) and StructureInventory summary.
+const truncatedResp = makeResponse(adapter, [adapterMod], {
+  scope_complete: true,
+  scope_truncated: false,
+  coverage: { truncated: true },
+});
+const truncatedWbHtml = renderWb(truncatedResp, {
+  levels: { kind: "component", modules: 1, components: 1, files: false, showFiles: noop },
+});
+assert.match(truncatedWbHtml, /Subcomponents \(1 shown\)/);
+const invHtml = renderToStaticMarkup(createElement(StructureInventory, {
+  response: truncatedResp,
+  selectedId: null,
+  cards: false,
+  observed: false,
+  onOpen: noop,
+  onSelect: noop,
+}));
+assert.match(invHtml, /1 shown · 1 direct · 4 in subtree/);
+
+// (e) A module-only component (levels: null) preserves the same presentation in Direct and
+// All descendants depth, while a truly empty component still reports no descendant components.
+const leafComponent = {
+  id: "component:leaf",
+  name: "Leaf",
+  kind: "component",
+  direct_module_count: 1,
+  module_count: 1,
+  direct_child_count: 0,
+};
+const leafMod = {
+  id: "module:leaf",
+  name: "app.leaf",
+  kind: "module",
+  path: "app/leaf.py",
+};
+const leafResp = makeResponse(leafComponent, [leafMod]);
+for (const extra of [{}, { presentation: { mode: "list", change: noop } }]) {
+  const directHtml = renderWb(leafResp, { depth: "direct", ...extra });
+  const descHtml = renderWb(leafResp, {
+    depth: "descendants",
+    descendants: { status: "ready", items: [] },
+    ...extra,
+  });
+  const loadingHtml = renderWb(leafResp, {
+    depth: "descendants",
+    descendants: { status: "loading" },
+    ...extra,
+  });
+  assert.equal(descHtml, directHtml);
+  assert.equal(loadingHtml, directHtml);
+  assert.doesNotMatch(descHtml, /All descendants/);
+  assert.doesNotMatch(descHtml, /No descendant components in this scope/);
+  assert.doesNotMatch(loadingHtml, /Loading descendant components/);
+  assert.match(descHtml, extra.presentation ? /leaf\.py/ : /ak-map-content/);
+}
+const emptyComponent = {
+  id: "component:empty",
+  name: "Empty",
+  kind: "component",
+  direct_module_count: 0,
+  module_count: 0,
+  direct_child_count: 0,
+};
+const emptyDescHtml = renderWb(makeResponse(emptyComponent, []), {
+  depth: "descendants",
+  descendants: { status: "ready", items: [] },
+});
+assert.match(emptyDescHtml, /No descendant components in this scope\./);
+
+// (f) Relationship facets remain on the map/evidence stage when depth="descendants";
+// only the structure facet renders the descendant components inventory.
+const childComponent = {
+  id: "component:child",
+  name: "Child",
+  kind: "component",
+  parent: adapter.id,
+};
+const mixedResp = makeResponse(adapter, [childComponent], {
+  edges: [
+    {
+      id: "edge:req-1",
+      source: adapter.id,
+      target: childComponent.id,
+      kind: "requires",
+      origin: "declared",
+      resolution: "declared",
+      drawn: true,
+      scope_class: "internal",
+    },
+  ],
+});
+const structureDescHtml = renderWb(mixedResp, {
+  facet: "structure",
+  depth: "descendants",
+  descendants: { status: "ready", items: [childComponent] },
+});
+assert.match(structureDescHtml, /All descendants \(1\)/);
+for (const facet of ["declared", "imports", "calls"]) {
+  const relDescHtml = renderWb(mixedResp, {
+    facet,
+    depth: "descendants",
+    descendants: { status: "ready", items: [childComponent] },
+  });
+  assert.doesNotMatch(relDescHtml, /All descendants/);
+  assert.doesNotMatch(relDescHtml, /Loading descendant components/);
+  assert.match(relDescHtml, /ak-wb-stage/);
+}
+""".replace("__WB__", str(root / "src/studio/src/whiteboard/index.tsx")).replace(
+            "__INV__", str(root / "src/studio/src/whiteboard/StructureInventory.tsx")
+        ),
+        encoding="utf-8",
+    )
+    import os
+
+    env = os.environ | {"NODE_PATH": str(root / "src/studio/node_modules")}
+    subprocess.run(
+        [
+            str(esbuild),
+            str(entry),
+            "--bundle",
+            "--platform=node",
+            "--format=cjs",
+            "--loader:.css=empty",
+            f"--outfile={bundle}",
+        ],
+        check=True,
+        env=env,
+        timeout=30,
+    )
+    subprocess.run(["node", str(bundle)], cwd=root, check=True, timeout=30)

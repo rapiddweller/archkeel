@@ -2,7 +2,8 @@ import { interfaceItems, type DesignScope, type UmlView } from "../design-model/
 import type {
   CardPositions, DeclaredEntity, MapEdge, MapResponse, Point, RelationKind, StudioArtifact, StudioItem,
 } from "../model/studio-model.js";
-import type { ArchitectureTree, EdgeBundle, FacetId, NeighborFocus, RelationshipContext, StudioMode, VerdictKey } from "./contracts.js";
+import type { ArchitectureTree, EdgeBundle, FacetId, NeighborFocus, RelationshipContext, ScopeDepth, StudioMode, VerdictKey } from "./contracts.js";
+import { safeStorage } from "./browser-storage.js";
 import { viewOwner } from "./design-navigation.js";
 import { system } from "./workspace-state.js";
 
@@ -21,6 +22,7 @@ export interface PersistedEdgeRef {
 
 export interface PersistedContext {
   readonly mode?: StudioMode;
+  readonly depth?: ScopeDepth;
   readonly view?: UmlView;
   readonly facet?: FacetId;
   readonly targetId?: string;
@@ -51,36 +53,6 @@ export function layoutStorageKey(artifact: Pick<StudioArtifact, "identity">): st
   const id = artifact.identity?.system_id ?? artifact.identity?.system_name ?? "default";
   const path = typeof location !== "undefined" ? location.pathname : "/";
   return `${id}:${path}`;
-}
-
-function safeStorage(kind: "session" | "local"): Storage | null {
-  try {
-    if (typeof window === "undefined") return null;
-    return kind === "session" ? window.sessionStorage : window.localStorage;
-  } catch {
-    return null;
-  }
-}
-
-const THEME_KEY = "archkeel.studio.theme";
-type Theme = "dark" | "light";
-
-export function loadTheme(): Theme {
-  try {
-    const saved = safeStorage("local")?.getItem(THEME_KEY);
-    if (saved === "dark" || saved === "light") return saved;
-  } catch {
-    // Storage can be blocked even when the browser exposes it.
-  }
-  return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-}
-
-export function saveTheme(theme: Theme): void {
-  try {
-    safeStorage("local")?.setItem(THEME_KEY, theme);
-  } catch {
-    // The selection still applies to this page.
-  }
 }
 
 export function loadPersistedContext(projectKey: string): PersistedContext {

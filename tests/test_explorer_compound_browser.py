@@ -170,7 +170,9 @@ def test_compound_diagram_follows_published_layers(
                     # No declared order: the published names are drawn without a rank.
                     assert sorted(layout["layers"]) == sorted(set(published))
                 assert layout["ranks"] == sorted(layout["ranks"])
-                assert layout["port"].startswith("1 public · 0 modules")
+                assert layout["port"].startswith(
+                    "1 public · 0 direct · 0 subtree · 0 subcomponents"
+                )
                 assert page.evaluate(bell + ".querySelector('.ak-public-preview').innerText") == (
                     "Door:open"
                 )

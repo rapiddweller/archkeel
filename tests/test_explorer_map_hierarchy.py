@@ -454,5 +454,273 @@ def test_unscanned_part_components_have_null_module_count(
     scanned_scene = query(path, tmp_path, "map", {"parent": "part:scanned"})
     scanned_counts = {item["id"]: item["module_count"] for item in scanned_scene["items"]}
     assert scanned_counts == {"component:used": 1, "component:empty": 0}
+    scanned_direct = {item["id"]: item["direct_module_count"] for item in scanned_scene["items"]}
+    assert scanned_direct == {"component:used": 1, "component:empty": 0}
     unscanned_scene = query(path, tmp_path, "map", {"parent": "part:unscanned"})
     assert unscanned_scene["items"][0]["module_count"] is None
+    assert unscanned_scene["items"][0]["direct_module_count"] is None
+    assert unscanned_scene["items"][0]["direct_child_count"] == 0
+
+
+def test_adapter_direct_vs_subtree_and_child_counts(tmp_path: Path, native_schema: str) -> None:
+    """Issue #3338 fixture: 1 adapter, 2 child packages, and 1 grandchild."""
+    path = tmp_path / "adapter.sqlite"
+    with sqlite3.connect(path) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        db.execute(
+            "INSERT INTO element(id,name,kind,parent,body) "
+            "VALUES ('part:app','App','part','system','{}')"
+        )
+        _components(
+            db,
+            [
+                ("adapter", "Adapter", "part:app", None),
+                ("child_a", "Child A", "component:adapter", None),
+                ("child_b", "Child B", "component:adapter", None),
+                ("grandchild", "Grandchild", "component:child_a", None),
+                ("empty_parent", "Empty Parent", "part:app", None),
+                ("leaf_x", "Leaf X", "component:empty_parent", None),
+                ("leaf_y", "Leaf Y", "component:empty_parent", None),
+            ],
+            "app",
+        )
+        _modules(
+            db,
+            [
+                ("app.adapter", "app/adapter.py", "adapter", None),
+                ("app.child_a", "app/child_a/__init__.py", "child_a", None),
+                ("app.child_b", "app/child_b/__init__.py", "child_b", None),
+                ("app.child_a.grandchild", "app/child_a/grandchild.py", "grandchild", None),
+                ("app.leaf_x", "app/leaf_x.py", "leaf_x", None),
+                ("app.leaf_y", "app/leaf_y.py", "leaf_y", None),
+            ],
+            "app",
+        )
+        db.execute("INSERT INTO coverage_part(part,language) VALUES ('app','python')")
+
+    root_scene = query(path, tmp_path, "map", {"parent": "part:app", "view": "components"})
+    by_id = {item["id"]: item for item in root_scene["items"]}
+    adapter = by_id["component:adapter"]
+    assert adapter["direct_module_count"] == 1
+    assert adapter["module_count"] == 4
+    assert adapter["direct_child_count"] == 2
+    empty_parent = by_id["component:empty_parent"]
+    assert empty_parent["direct_module_count"] == 0
+    assert empty_parent["module_count"] == 2
+    assert empty_parent["direct_child_count"] == 2
+
+    adapter_contents = query(
+        path, tmp_path, "map", {"parent": "component:adapter", "view": "contents"}
+    )
+    direct_mods = [item for item in adapter_contents["items"] if item["kind"] == "module"]
+    assert [item["path"] for item in direct_mods] == ["app/adapter.py"]
+    chain_adapter = next(
+        item for item in adapter_contents["scope_chain"] if item["id"] == "component:adapter"
+    )
+    assert (
+        chain_adapter["direct_module_count"],
+        chain_adapter["module_count"],
+        chain_adapter["direct_child_count"],
+    ) == (1, 4, 2)
+    children = {
+        item["id"]: (item["direct_module_count"], item["module_count"], item["direct_child_count"])
+        for item in adapter_contents["items"]
+        if item["kind"] == "component"
+    }
+    assert children == {
+        "component:child_a": (1, 2, 1),
+        "component:child_b": (1, 1, 0),
+    }
+
+    # Verify `children` query (used by architecture tree & DesignInspector) carries the same counts.
+    tree_children = query(path, tmp_path, "children", {"parent": "component:adapter"})
+    assert {
+        item["id"]: (item["direct_module_count"], item["module_count"], item["direct_child_count"])
+        for item in tree_children["items"]
+        if item["kind"] == "component"
+    } == {
+        "component:child_a": (1, 2, 1),
+        "component:child_b": (1, 1, 0),
+    }
+
+    # Verify each file appears once across all component owners in recursive module view.
+    all_modules = query(path, tmp_path, "map", {"parent": "component:adapter", "view": "modules"})
+    mod_paths = [item["path"] for item in all_modules["items"] if item["kind"] == "module"]
+    assert len(mod_paths) == len(set(mod_paths)) == 4
+    assert all_modules["module_total"] == 4
+
+
+def test_target_map_marks_direct_module_count_none_and_keeps_scope_chain_on_page_two(
+    tmp_path: Path, native_schema: str
+) -> None:
+    from test_explorer_identity import _store
+
+    path = tmp_path / "target_counts.sqlite"
+    with sqlite3.connect(path) as db:
+        _store(db, native_schema, kind="target", revision="digest", root=tmp_path)
+        _components(
+            db,
+            [
+                ("adapter", "Adapter", "system", None),
+                ("child_a", "Child A", "component:adapter", None),
+                ("child_b", "Child B", "component:adapter", None),
+            ],
+            "app",
+        )
+    page1 = query(path, tmp_path, "map", {"parent": "component:adapter", "limit": "1"})
+    assert page1["items"][0]["direct_module_count"] is None
+    assert page1["items"][0]["module_count"] is None
+    assert page1["next_cursor"]
+    page2 = query(
+        path,
+        tmp_path,
+        "map",
+        {"parent": "component:adapter", "limit": "1", "cursor": page1["next_cursor"]},
+    )
+    chain_ids = [item["id"] for item in page2["scope_chain"]]
+    assert "component:adapter" in chain_ids
+    chain_adapter = next(item for item in page2["scope_chain"] if item["id"] == "component:adapter")
+    assert chain_adapter["direct_module_count"] is None
+    assert chain_adapter["module_count"] is None
+    assert chain_adapter["direct_child_count"] == 2
+
+    # Target `children` query must keep source module counts None and publish declared child counts.
+    target_children = query(path, tmp_path, "children", {"parent": "system"})
+    target_adapter = next(
+        item for item in target_children["items"] if item["id"] == "component:adapter"
+    )
+    assert target_adapter["direct_module_count"] is None
+    assert target_adapter["module_count"] is None
+    assert target_adapter["direct_child_count"] == 2
+
+
+def test_cached_map_page_two_hide_tests_excludes_test_modules_from_scope_chain_counts(
+    tmp_path: Path, native_schema: str
+) -> None:
+    """Page 2 of a cached MapScopePages read with hide_tests=True re-applies hide_test_paths."""
+    from archkeel.explorer.map.views import MapScopePages, map_view
+
+    path = tmp_path / "hide_tests_pages.sqlite"
+    with sqlite3.connect(path) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        _components(
+            db,
+            [
+                ("adapter", "Adapter", "system", None),
+                ("child_a", "Child A", "component:adapter", None),
+                ("child_b", "Child B", "component:adapter", None),
+            ],
+            "app",
+        )
+        _modules(
+            db,
+            [
+                ("app.adapter", "app/adapter.py", "adapter", "python"),
+                ("app.test_adapter", "app/test_adapter.py", "adapter", "python"),
+            ],
+            "app",
+        )
+        db.execute("UPDATE element SET is_test=1 WHERE id='module:app.test_adapter'")
+        db.execute("INSERT INTO coverage_part(part,language) VALUES ('app','python')")
+
+    pages = MapScopePages()
+    with sqlite3.connect(path) as db1:
+        page1 = map_view(
+            db1,
+            "snap-1",
+            "component:adapter",
+            "components",
+            "",
+            1,
+            pages=pages,
+            hide_tests=True,
+        )
+    assert page1["next_cursor"]
+    chain1 = next(item for item in page1["scope_chain"] if item["id"] == "component:adapter")
+    assert (chain1["direct_module_count"], chain1["module_count"]) == (1, 1)
+
+    # Fresh connection simulates a second HTTP/MCP request hitting the cached projection.
+    with sqlite3.connect(path) as db2:
+        page2 = map_view(
+            db2,
+            "snap-1",
+            "component:adapter",
+            "components",
+            str(page1["next_cursor"]),
+            1,
+            pages=pages,
+            hide_tests=True,
+        )
+    chain2 = next(item for item in page2["scope_chain"] if item["id"] == "component:adapter")
+    assert (chain2["direct_module_count"], chain2["module_count"]) == (1, 1)
+
+
+def test_initializer_parent_with_multiple_descendants_counts_each_file_once(
+    tmp_path: Path, native_schema: str
+) -> None:
+    """Parent with one __init__.py directly owned and multiple descendants."""
+    path = tmp_path / "pkg_init.sqlite"
+    with sqlite3.connect(path) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        db.execute(
+            "INSERT INTO element(id,name,kind,parent,body) "
+            "VALUES ('part:app','App','part','system','{}')"
+        )
+        _components(
+            db,
+            [
+                ("pkg_init", "Pkg Init", "part:app", None),
+                ("sub_a", "Sub A", "component:pkg_init", None),
+                ("sub_b", "Sub B", "component:pkg_init", None),
+                ("sub_a_leaf", "Sub A Leaf", "component:sub_a", None),
+            ],
+            "app",
+        )
+        _modules(
+            db,
+            [
+                ("app.pkg_init", "app/pkg_init/__init__.py", "pkg_init", None),
+                ("app.pkg_init.sub_a", "app/pkg_init/sub_a.py", "sub_a", None),
+                ("app.pkg_init.sub_b", "app/pkg_init/sub_b.py", "sub_b", None),
+                ("app.pkg_init.sub_a.leaf", "app/pkg_init/sub_a/leaf.py", "sub_a_leaf", None),
+            ],
+            "app",
+        )
+        db.execute("INSERT INTO coverage_part(part,language) VALUES ('app','python')")
+
+    root = query(path, tmp_path, "map", {"parent": "part:app", "view": "components"})
+    pkg = next(item for item in root["items"] if item["id"] == "component:pkg_init")
+    assert (pkg["direct_module_count"], pkg["module_count"], pkg["direct_child_count"]) == (1, 4, 2)
+
+    sub_scene = query(path, tmp_path, "map", {"parent": "component:pkg_init", "view": "components"})
+    sub_a_scene = query(path, tmp_path, "map", {"parent": "component:sub_a", "view": "components"})
+    descendants = [
+        *(item for item in sub_scene["items"] if item["kind"] == "component"),
+        *(item for item in sub_a_scene["items"] if item["kind"] == "component"),
+    ]
+    assert sum(item["direct_module_count"] for item in [pkg, *descendants]) == pkg["module_count"]
+
+    all_mods = query(path, tmp_path, "map", {"parent": "component:pkg_init", "view": "modules"})
+    mod_paths = [item["path"] for item in all_mods["items"] if item["kind"] == "module"]
+    assert len(mod_paths) == len(set(mod_paths)) == 4
+
+
+def test_map_node_row_accepts_null_component_counts() -> None:
+    from archkeel.explorer.map.nodes import map_node_row
+
+    row = (
+        "component:unscanned",
+        "Unscanned",
+        "component",
+        "system",
+        "app",
+        None,
+        None,
+        None,
+        None,
+        '{"module_count": null, "direct_module_count": null, "direct_child_count": null}',
+    )
+    node = map_node_row(row)
+    assert node["module_count"] is None
+    assert node["direct_module_count"] is None
+    assert node["direct_child_count"] is None

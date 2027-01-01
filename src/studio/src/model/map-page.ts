@@ -76,6 +76,8 @@ export interface MapItem {
   source?: string | null;
   owner?: string;
   module_count?: number | null;
+  direct_module_count?: number | null;
+  direct_child_count?: number | null;
   recorded_calls?: number | null;
   unresolved_calls?: number | null;
   collapsed?: boolean;

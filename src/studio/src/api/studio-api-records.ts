@@ -171,7 +171,7 @@ export function isItem(value: unknown): value is StudioItem {
     "collapsed", "members_complete", "signature_complete"]) {
     if (value[key] !== undefined && typeof value[key] !== "boolean") return false;
   }
-  for (const key of ["layer_rank", "module_count", "recorded_calls", "unresolved_calls"]) {
+  for (const key of ["layer_rank", "module_count", "direct_module_count", "direct_child_count", "recorded_calls", "unresolved_calls"]) {
     if (value[key] !== undefined && value[key] !== null && !isCount(value[key])) return false;
   }
   for (const key of ["languages", "responsibilities", "forbidden_responsibilities", "public", "property_names",

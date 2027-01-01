@@ -16,7 +16,7 @@ import { SignatureType } from "./SignatureType.js";
 import { Planned, Surface } from "./Surface.js";
 import { useOperationEvidence, Source } from "./Source.js";
 import { SourceComparison, type SourceLocation } from "./SourceComparison.js";
-import { count, identity, mapConnections, unpublished } from "./view-model.js";
+import { count, identity, mapConnections, ownershipRows, unpublished } from "./view-model.js";
 
 export { InterfaceAccesses, useOperationEvidence, RelationshipReview, Source };
 
@@ -246,6 +246,11 @@ export function Inspector({
             savedState: itemKey ? callMapStateRef.current.get(itemKey) : undefined,
             onStateChange: state => { if (itemKey) callMapStateRef.current.set(itemKey, state); },
           } : undefined} />}
+      </section> : null}
+      {!definition && item.kind === "component" && ownershipRows(item).length > 0 ? <section aria-label="Ownership and scope"><h3>Ownership and scope</h3>
+        <dl className="inspector-identity">
+          {ownershipRows(item).map(row => <div key={row.label}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}
+        </dl>
       </section> : null}
       {!definition ? <section aria-label="Purpose"><h3>Purpose</h3>
         {item.kind === "component" && <p className="inspector-muted">Responsibilities describe design intent.
