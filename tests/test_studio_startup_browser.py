@@ -111,7 +111,7 @@ def test_studio_shows_the_first_scan_before_publication(
     collect, publish = Event(), Event()
     serve = StudioServer.serve_forever
     real_exchange = current_store.exchange
-    snapshot_identity = current_store._snapshot_identity
+    snapshot_identity = current_store.snapshot_identity_of
 
     def serving(server):
         servers.put(server)
@@ -127,14 +127,18 @@ def test_studio_shows_the_first_scan_before_publication(
         return real_exchange(binary_path, command, payload, **kwargs)
 
     def gated_identity(
-        path: Path, code_path: Path | None, lease: ExitStack | None
+        path: Path,
+        code_path: Path | None,
+        lease: ExitStack | None,
+        *,
+        lease_fn=current_store.snapshot_lease,
     ) -> SnapshotIdentity:
         assert publish.wait(30)
-        return snapshot_identity(path, code_path, lease)
+        return snapshot_identity(path, code_path, lease, lease_fn=lease_fn)
 
     monkeypatch.setattr(StudioServer, "serve_forever", serving)
     monkeypatch.setattr(current_store, "exchange", gated_exchange)
-    monkeypatch.setattr(current_store, "_snapshot_identity", gated_identity)
+    monkeypatch.setattr(current_store, "snapshot_identity_of", gated_identity)
     with ThreadPoolExecutor() as pool:
         running = pool.submit(
             core_explorer.launch,
