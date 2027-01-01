@@ -211,6 +211,15 @@
   color: var(--fail-text, var(--wb-warn));
   font-size: 11px;
 }
+.ak-wb-group > .ak-expand-error {
+  position: relative;
+  z-index: 2;
+  margin: 4px 10px 0;
+  padding: 2px 6px;
+  background: var(--wb-card);
+  border: 1px solid color-mix(in srgb, var(--fail-text, var(--wb-warn)) 45%, var(--wb-border));
+  border-radius: 4px;
+}
 .ak-card-actions {
   display: flex;
   align-items: center;

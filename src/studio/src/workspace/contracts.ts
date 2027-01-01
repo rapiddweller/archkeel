@@ -35,6 +35,34 @@ export interface ArchitectureTree {
 
 // One facet selects published relation kinds. It never computes a relation.
 export type FacetId = "structure" | "declared" | "imports" | "calls" | "interfaces";
+export type DiagramOrientation = "auto" | "lr" | "tb";
+
+export interface DiagramViewPrefs {
+  readonly orientation: DiagramOrientation;
+  readonly search: string;
+  readonly collapsedGroups: readonly string[];
+  readonly expandedLayers: readonly string[];
+}
+
+export interface ScopeExpansion {
+  readonly expanded: readonly string[];
+  readonly loading: readonly string[];
+  readonly errors: Readonly<Record<string, string>>;
+  expand(item: StudioItem): void;
+  collapse(id: string): void;
+  collapseAll(): void;
+  restore(ids: readonly string[]): void;
+}
+
+export interface ExploreViewControl {
+  readonly prefs: DiagramViewPrefs;
+  readonly viewportRestoreKey: number;
+  readonly restoredViewport: { x: number; y: number; zoom: number } | null;
+  readonly restoreFocusToken: number;
+  readonly restoredFocusTarget: string | null;
+  updatePrefs(updater: DiagramViewPrefs | ((prev: DiagramViewPrefs) => DiagramViewPrefs)): void;
+  recordFocusTarget(target: string | null): void;
+}
 export type StudioMode = "explore" | "design";
 export type ScopeDepth = "direct" | "descendants";
 export type DescendantsState =
@@ -149,7 +177,8 @@ export interface Workspace {
         load(): void; focus: string | null; focusFile(id: string | null): void } | null;
   facet: FacetId;
   hideTests: boolean;
-  restoreExplore(scope: readonly StudioItem[], selection: StudioItem | null, facet: FacetId, hideTests: boolean): void;
+  scopeExpansion: ScopeExpansion;
+  restoreExplore(scope: readonly StudioItem[], selection: StudioItem | null, facet: FacetId, hideTests: boolean, files?: boolean): void;
   relationships: readonly { id: FacetId; label: string; count: number }[];
   selection: StudioItem | null;
   /** The selected interface, apart from `selection`. Only the Design mode sets it. */
@@ -232,6 +261,9 @@ export interface WhiteboardProps {
   onSelectBundle(bundle: EdgeBundle): void;
   positions: CardPositions;
   onMove(page: string, card: string, point: Point): void;
+  onResetPositions?(page?: string): void;
+  scopeExpansion?: ScopeExpansion;
+  exploreView?: ExploreViewControl;
   getViewport?(): { x: number; y: number; zoom: number } | null;
   viewportRestoreKey?: number;
   onViewportChange?(viewport: { x: number; y: number; zoom: number }): void;

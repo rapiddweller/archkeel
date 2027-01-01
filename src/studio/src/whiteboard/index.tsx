@@ -8,6 +8,7 @@ import { StructureInventory } from "./StructureInventory.js";
 import { RelationLegend } from "./edges.js";
 import { relationSummary } from "./relations.js";
 import { DeclaredUmlDiagram } from "./DeclaredUml.js";
+import { useWhiteboardFocusMemory } from "./focus-memory.js";
 import { hasDeclaredCards, type DeclaredView } from "../uml/declared-drawing.js";
 
 type Presentation = NonNullable<WhiteboardProps["presentation"]>["mode"];
@@ -32,6 +33,8 @@ export function Whiteboard(props: WhiteboardProps) {
     (owner?.kind === "system" || owner?.kind === "part" || owner?.kind === "component");
   const descendants = showDescendants ? props.descendants : undefined;
   const [view, setView] = useState<View>("map");
+  const rootRef = useRef<HTMLElement>(null);
+  useWhiteboardFocusMemory(rootRef, props.exploreView);
   const folderStatesRef = useRef(new Map<string, FolderViewState>());
   const folderKey = `${response.snapshot}:${response.parent}`;
   const [choice, setChoice] = useState<{ facet: WhiteboardProps["facet"]; mode: Presentation } | null>(null);
@@ -65,7 +68,7 @@ export function Whiteboard(props: WhiteboardProps) {
   const truncated = !response.scope_complete || response.scope_truncated === true || response.coverage?.truncated === true;
   const observed = artifact === "discovery" || response.coverage?.observed_only === true;
   const format = (count: number) => count.toLocaleString();
-  return <section className="ak-wb" aria-label="Architecture whiteboard" data-artifact={artifact}>
+  return <section ref={rootRef} className="ak-wb" aria-label="Architecture whiteboard" data-artifact={artifact}>
     {available.length > 1 && structure && <nav className="ak-wb-views" aria-label="Declared UML views">
       {available.map(({ id, text }) =>
         <button key={id} type="button" aria-pressed={active === id} onClick={() => setView(id)}>{text}</button>)}

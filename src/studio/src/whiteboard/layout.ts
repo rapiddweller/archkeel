@@ -1,7 +1,7 @@
 import type { ElkNode } from "elkjs";
 import type { EdgeBundle, NeighborFocus } from "../workspace/contracts.js";
 import type { MapResponse, StudioItem } from "../model/studio-model.js";
-import { cardDetails, isOperation } from "./card-details.js";
+import { canExpandInPlace, cardDetails, isOperation } from "./card-details.js";
 import { isDenseRelationCount } from "../uml/placement.js";
 import { bundleId } from "./relations.js";
 
@@ -162,16 +162,21 @@ export function searchScopeMatches(
   page: MapPage,
   entries: ReadonlyMap<string, StudioItem>,
   query: string,
-): { matched: Set<string>; direct: string[] } {
+): { matched: Set<string>; direct: string[]; total: number } {
   const matched = new Set<string>();
   const direct: string[] = [];
+  const searchable = new Map<string, StudioItem>();
+  for (const item of [...page.items, ...page.stubs, ...page.groups]) {
+    searchable.set(item.id, item);
+  }
+  const total = searchable.size;
   const filter = query.trim().toLowerCase();
-  if (!filter) return { matched, direct };
+  if (!filter) return { matched, direct, total };
   const groupSet = new Set(page.groups.map(group => group.id));
   const matches = (item: StudioItem) =>
     [item.name, item.display_name, item.path, item.kind, item.language, ...(item.languages ?? [])]
       .some(value => value?.toLowerCase().includes(filter));
-  for (const item of [...page.items, ...page.stubs, ...page.groups]) {
+  for (const item of searchable.values()) {
     if (!matches(item)) continue;
     direct.push(item.id);
     matched.add(item.id);
@@ -183,7 +188,7 @@ export function searchScopeMatches(
       current = entries.get(current)?.layer_group ?? entries.get(current)?.parent;
     }
   }
-  return { matched, direct };
+  return { matched, direct, total };
 }
 
 export function buildLayoutGraph(page: MapPage, relations: readonly EdgeBundle[],
@@ -257,7 +262,7 @@ export function buildLayoutGraph(page: MapPage, relations: readonly EdgeBundle[]
         const children = isCollapsed ? [] : branch(item.id);
         // ELK reads a compound node's minimum size before it rotates the layout.
         const minimum = vertical && children.length ? `(${height},${width})` : `(${width},${height})`;
-        const top = isCollapsed ? height : isLayer ? (vertical ? 50 : 61) : 76;
+        const top = isCollapsed ? height : isLayer ? (vertical ? 50 : 61) : 92;
         const bottom = vertical ? 14 : 24;
         const groupDirection = forcedDirection ? { "elk.direction": forcedDirection } : {};
         return {
@@ -276,18 +281,21 @@ export function buildLayoutGraph(page: MapPage, relations: readonly EdgeBundle[]
         };
       }
       if (item.kind === "component" && outside.has(item.id)) return { id: item.id, width: 210, height: 82, layoutOptions: partition };
+      const expandableCard = canExpandInPlace(item, outside.has(item.id));
       if (item.kind === "component") {
         const height = item.responsibilities?.length ? 162
           : item.is_planned || (item.public_names?.length ?? 0) > 1 ? 108 : 88;
-        return { id: item.id, width: narrow ? 232 : 284,
-          height: height + (item.declared_interfaces?.count ? 18 : 0), layoutOptions: partition };
+        return {
+          id: item.id,
+          width: narrow ? 232 : 284,
+          height: height + (item.declared_interfaces?.count ? 18 : 0) + (expandableCard ? 24 : 0),
+          layoutOptions: partition,
+        };
       }
       const detail = cardDetails(item).join(" · ");
       const wide = isOperation(item) || item.annotation !== undefined;
       if (item.module && !outside.has(item.id)) return { id: item.id, width: narrow ? 190 : 234,
         height: item.kind === "class" ? 138 : wide || detail ? 90 : 68, layoutOptions: partition };
-      const expandableCard = !outside.has(item.id) && (item.kind === "part" || item.kind === "directory")
-        && (item.has_children === true || (item.direct_child_count ?? 0) > 0 || (item.module_count ?? 0) > 0 || item.collapsed === true);
       if (item.kind === "module" || item.kind === "directory" || item.kind === "file_group") {
         const measured = !outside.has(item.id) && (item.physical_lines || item.import_targets);
         if (overview) return { id: item.id, width: expandableCard ? 196 : 176, height: (measured ? 94 : 72) + (expandableCard ? 24 : 0) };

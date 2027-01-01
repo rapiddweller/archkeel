@@ -195,7 +195,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
     [verification, workspace.verification.rows],
   );
   const { mode, response, scope, status, error, facet, selection, edge, bundle, design } = workspace;
-  const { atlas, setAtlas, presentation } = useExploreHistory<AtlasView>(workspace, !storyActive && !rescanning);
+  const { atlas, setAtlas, presentation, exploreView } = useExploreHistory<AtlasView>(workspace, !storyActive && !rescanning);
   const target = mode === "design";
   const kind = kindLabel[artifact.kind];
   const coverage = response?.coverage;
@@ -440,9 +440,9 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
               onOpen={open}
               onSelectEdge={edge => { setDetail(null); workspace.selectEdge(edge); setShowInspector(true); }}
               onSelectBundle={next => { setDetail(null); workspace.selectBundle(next); setShowInspector(true); }}
-              positions={workspace.positions} onMove={workspace.movePosition}
-              getViewport={() => workspace.getViewport(exploreViewportKey)}
-              viewportRestoreKey={viewportRestoreKey}
+              positions={workspace.positions} onMove={workspace.movePosition} onResetPositions={workspace.resetPositions}
+              scopeExpansion={workspace.scopeExpansion} exploreView={exploreView}
+              getViewport={() => workspace.getViewport(exploreViewportKey)} viewportRestoreKey={viewportRestoreKey}
               onViewportChange={vp => workspace.setViewport(exploreViewportKey, vp)} />) : null}
         </section>
         <InspectorPanel treeOpen={showTree} design={target} tab={tab} onTab={onTab} hiddenOnSmallScreen={!showInspector}

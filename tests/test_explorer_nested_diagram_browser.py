@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 from explorer_support import Browser
-from studio_dataset import _new_studio_store, open_studio, studio
+from studio_dataset import _new_studio_store, layered_snapshot, open_studio, studio
 
 from archkeel.explorer.records.rows import record_key
 
@@ -536,7 +536,7 @@ def test_nested_parent_expand_in_place_3_levels_and_history(
             20,
         )
 
-        # Back restores scope, expanded groups, orientation, viewport, and keyboard focus.
+        # Back restores scope, expanded groups, orientation, viewport (pan+zoom), and focus.
         page.evaluate("history.back()")
         page.wait(f"document.querySelector({json.dumps(_group('component:core'))}) !== null", 20)
         page.wait("document.querySelector('.ak-wb-stage')?.dataset.orientation === 'lr'", 10)
@@ -546,6 +546,8 @@ def test_nested_parent_expand_in_place_3_levels_and_history(
             vp_before_open,
             vp_restored,
         )
+        assert abs(vp_restored["x"] - vp_before_open["x"]) < 30, (vp_before_open, vp_restored)
+        assert abs(vp_restored["y"] - vp_before_open["y"]) < 30, (vp_before_open, vp_restored)
         page.evaluate("history.forward()")
         page.wait(
             "document.querySelector('#scope-breadcrumbs [aria-current]')?.textContent === 'core'",
@@ -555,6 +557,201 @@ def test_nested_parent_expand_in_place_3_levels_and_history(
         # Exploration preferences stay strictly outside architecture contracts.
         mutating = page.evaluate("window.__akFetches.filter(f => f.method !== 'GET')")
         assert mutating == [], mutating
+
+
+def test_collapse_reexpand_history_prefs_and_snapshot_mismatch(
+    tmp_path: Path, native_schema: str
+) -> None:
+    """Regressions for B1, B2, B3, B5b, B5d, and #2533."""
+    snapshot = tmp_path / "hierarchy_reg.sqlite"
+    _build_hierarchy_snapshot(snapshot, native_schema)
+    with studio(tmp_path, snapshot, width=1280, height=760) as (page, url):
+        page.send(
+            "Page.addScriptToEvaluateOnNewDocument",
+            source="""(() => {
+              const orig = window.fetch;
+              window.__akMismatchOnce = true;
+              window.fetch = async (input, init) => {
+                const u = new URL(input, location.href);
+                const res = await orig(input, init);
+                if (
+                  window.__akMismatchOnce
+                  && u.pathname === '/api/v1/map'
+                  && u.searchParams.get('parent') === 'component:ui'
+                ) {
+                  window.__akMismatchOnce = false;
+                  const data = await res.clone().json();
+                  data.snapshot = 'stale-snapshot-id';
+                  return Response.json(data);
+                }
+                return res;
+              };
+            })()""",
+        )
+        open_studio(page, url)
+        page.wait("document.querySelectorAll('.react-flow__node-card').length === 3", 20)
+
+        # B5d: snapshot mismatch clears Loading and displays an explicit error alert.
+        _pointer_click(page, _node("component:ui", ' button[aria-label="Expand ui in place"]'))
+        ui_error = _node("component:ui", ' .ak-expand-error[role="alert"]')
+        page.wait(f"document.querySelector({json.dumps(ui_error)}) !== null", 15)
+        ui_btn = _node("component:ui", " button.ak-card-expand")
+        assert _eval_attr(page, ui_btn, "disabled") is False
+        assert _eval_text(page, ui_btn).strip() == "Expand"
+
+        # B1 + B5b: Expand core -> parser & eval -> no false empty text -> Collapse -> re-Expand.
+        _pointer_click(page, _node("component:core", ' button[aria-label="Expand core in place"]'))
+        page.wait(f"document.querySelector({json.dumps(_group('component:core'))}) !== null", 20)
+        _pointer_click(page, "button[aria-label='Fit entire visible scope']")
+        _pointer_click(
+            page,
+            _node("component:core.parser", ' button[aria-label="Expand parser in place"]'),
+        )
+        page.wait(
+            f"document.querySelector({json.dumps(_group('component:core.parser'))}) !== null", 20
+        )
+        _pointer_click(page, "button[aria-label='Fit entire visible scope']")
+        _pointer_click(
+            page,
+            _node("component:core.eval", ' button[aria-label="Expand eval in place"]'),
+        )
+        page.wait(
+            f"document.querySelector({json.dumps(_group('component:core.eval'))}) !== null", 20
+        )
+        core_empty = _node("component:core", " > .ak-wb-group > .ak-group-empty")
+        assert page.evaluate(f"document.querySelector({json.dumps(core_empty)}) === null")
+
+        # Collapse core prunes nested parser/eval so Collapse all hides and re-expanding works.
+        _pointer_click(page, "button[aria-label='Fit entire visible scope']")
+        _pointer_click(page, _node("component:core", ' button[aria-label="Collapse core"]'))
+        page.wait(f"document.querySelector({json.dumps(_group('component:core'))}) === null", 20)
+        page.wait(
+            "document.querySelector('button[aria-label=\"Collapse all groups\"]') === null", 10
+        )
+        _pointer_click(page, _node("component:core", ' button[aria-label="Expand core in place"]'))
+        page.wait(f"document.querySelector({json.dumps(_group('component:core'))}) !== null", 20)
+        _pointer_click(page, "button[aria-label='Fit entire visible scope']")
+        _pointer_click(
+            page,
+            _node("component:core.parser", ' button[aria-label="Expand parser in place"]'),
+        )
+        page.wait(
+            f"document.querySelector({json.dumps(_group('component:core.parser'))}) !== null", 20
+        )
+        page.wait(
+            f"document.querySelector({json.dumps(_node('module:core.parser.lex'))}) !== null", 20
+        )
+
+        # B2 Counterexample A (same-scope Back): Collapse -> Back restores core + parser.
+        _pointer_click(page, "button[aria-label='Fit entire visible scope']")
+        _pointer_click(page, _node("component:core", ' button[aria-label="Collapse core"]'))
+        page.wait(f"document.querySelector({json.dumps(_group('component:core'))}) === null", 20)
+        page.evaluate("history.back()")
+        page.wait(
+            f"document.querySelector({json.dumps(_group('component:core.parser'))}) !== null", 20
+        )
+
+        # B2 Counterexample B + B3: search + non-sessionStorage orientation + cross-scope expand.
+        _pointer_click(page, '.ak-orientation-group button[data-orientation="tb"]')
+        page.wait("document.querySelector('.ak-wb-stage')?.dataset.orientation === 'tb'", 10)
+        _type_into(page, "input[aria-label='Search in scope']", "lex.py")
+        page.wait("document.querySelector('.ak-search-status')?.innerText.includes('matching')", 10)
+        _pointer_click(page, "button[aria-label='Fit entire visible scope']")
+        _pointer_click(page, _node("component:core", ' button[aria-label="Open core"]'))
+        page.wait(
+            "document.querySelector('#scope-breadcrumbs [aria-current]')?.textContent === 'core'",
+            20,
+        )
+        _pointer_click(
+            page,
+            _node("component:core.parser", ' button[aria-label="Expand parser in place"]'),
+        )
+        page.wait(
+            f"document.querySelector({json.dumps(_group('component:core.parser'))}) !== null", 20
+        )
+        # Mutate sessionStorage so a clobbered restore would load 'lr' instead of saved 'tb'.
+        page.evaluate("sessionStorage.setItem('archkeel:explore-orientation:system', 'lr')")
+        page.evaluate("history.go(-2)")
+        page.wait(
+            "document.querySelector('#scope-breadcrumbs [aria-current]')?.textContent === 'System'",
+            20,
+        )
+        page.wait(f"document.querySelector({json.dumps(_group('component:core'))}) !== null", 20)
+        page.wait(
+            f"document.querySelector({json.dumps(_group('component:core.parser'))}) !== null", 20
+        )
+        page.wait("document.querySelector('.ak-wb-stage')?.dataset.orientation === 'tb'", 10)
+        assert _eval_attr(page, "input[aria-label='Search in scope']", "value") == "lex.py"
+        # Forward stack must remain intact (no spurious pushState during restore).
+        page.evaluate("history.forward()")
+        page.wait(
+            "document.querySelector('#scope-breadcrumbs [aria-current]')?.textContent === 'core'",
+            20,
+        )
+
+
+def test_layer_group_omits_dead_open_button(tmp_path: Path, native_schema: str) -> None:
+    """#2533 & B3: <<layer>> groups omit dead Open buttons and preserve expansion across Back."""
+    snapshot = layered_snapshot(tmp_path, native_schema, ["Edge", "Core"], 22, part=False)
+    with studio(tmp_path, snapshot, width=1280, height=760) as (page, url):
+        open_studio(page, url)
+        page.wait("document.querySelectorAll('.ak-wb-layer').length >= 2", 20)
+        assert page.evaluate("document.querySelector('.ak-wb-layer .ak-card-open') === null")
+        _pointer_click(page, ".ak-wb-layer .ak-group-toggle")
+        page.wait("document.querySelector('.ak-wb-layer[data-expanded=\"true\"]') !== null", 15)
+        assert page.evaluate("document.querySelector('.ak-wb-layer .ak-card-open') === null")
+        # B3: expandedLayers survives navigating into a child component and pressing Back.
+        _pointer_click(page, "button[aria-label='Fit entire visible scope']")
+        page.wait("document.querySelector('.react-flow__node-card .ak-card-open') !== null", 15)
+        page.evaluate("document.querySelector('.react-flow__node-card .ak-card-open').click()")
+        page.wait(
+            "document.querySelector('#scope-breadcrumbs [aria-current]')?.textContent !== 'System'",
+            20,
+        )
+        page.evaluate("history.back()")
+        page.wait(
+            "document.querySelector('#scope-breadcrumbs [aria-current]')?.textContent === 'System'",
+            20,
+        )
+        page.wait("document.querySelector('.ak-wb-layer[data-expanded=\"true\"]') !== null", 15)
+
+
+def test_folder_overview_shows_nested_direct_and_subtree_counts(
+    tmp_path: Path, native_schema: str
+) -> None:
+    """N7g: FolderOverview distinguishes direct files from subtree totals on nested folders."""
+    snap_dir = tmp_path / "nested_folders"
+    snap_dir.mkdir()
+    snapshot = snap_dir / "nested.sqlite"
+    with sqlite3.connect(snapshot) as db:
+        _new_studio_store(db, native_schema, snap_dir, verified=False)
+        db.execute("UPDATE verification_summary SET complete=1,truncated=0")
+        db.execute(
+            "INSERT INTO coverage_part(part,language,files_indexed) VALUES ('app','python',3)"
+        )
+        for mod_name, rel_path in (
+            ("pkg.init", "pkg/__init__.py"),
+            ("pkg.sub.a", "pkg/sub/a.py"),
+            ("pkg.sub.b", "pkg/sub/b.py"),
+        ):
+            db.execute(
+                "INSERT INTO element(id,name,kind,parent,part,language,path,ownership,body) "
+                "VALUES (?,?,'module','system','app','python',?,'unknown','{}')",
+                (record_key("module", mod_name, "app"), mod_name, rel_path),
+            )
+    with studio(snap_dir, snapshot, width=1280, height=760) as (page, url):
+        open_studio(page, url)
+        toggle = (
+            "[...document.querySelectorAll('.ak-scope-views button')]"
+            ".find(b => b.innerText === 'Folders')"
+        )
+        page.wait(f"!!({toggle})", 20)
+        page.evaluate(f"({toggle}).click()")
+        page.wait(
+            "document.querySelector('details.ak-folder[data-path=\"pkg\"] > summary') !== null", 20
+        )
+        summary = _eval_text(page, 'details.ak-folder[data-path="pkg"] > summary')
+        assert "1 direct · 3 including children" in summary, summary
 
 
 def test_five_and_fifty_modules_orientation_clipped_count_and_multi_viewport(
@@ -599,6 +796,21 @@ def test_five_and_fifty_modules_orientation_clipped_count_and_multi_viewport(
             tb_first,
             tb_last,
         )
+        # B7: orientation switch auto-fits after the rotated TB layout commits (re-centering
+        # the narrow vertical column rather than keeping the stale LR left-edge viewport).
+        page.wait(
+            f"""(() => {{
+                const stage = document.querySelector('.ak-wb-stage').getBoundingClientRect();
+                const a = document.querySelector(
+                    '.react-flow__node[data-id="' + CSS.escape({json.dumps(first_id)}) + '"]'
+                ).getBoundingClientRect();
+                const stageMid = stage.left + stage.width / 2;
+                const cardMid = a.left + a.width / 2;
+                return a.top >= stage.top && a.top <= stage.top + 80
+                    && Math.abs(cardMid - stageMid) < 60;
+            }})()""",
+            timeout=15,
+        )
 
     # 2) 50 neighboring Python + 3 Rust modules across all 4 viewports with Inspector open
     s50_dir = tmp_path / "s50"
@@ -619,6 +831,35 @@ def test_five_and_fifty_modules_orientation_clipped_count_and_multi_viewport(
         page.wait("document.querySelector('.ak-wb-clipped-count')?.dataset.clipped === 'true'", 15)
         clipped_text = _eval_text(page, ".ak-wb-clipped-count")
         assert "of 50 cards" in clipped_text, clipped_text
+
+        # B6: selecting a module card must NOT collapse the 50-card diagram into single-file focus.
+        page.evaluate(
+            """(() => {
+                const sel = '.react-flow__node-card[data-id*="m05"] .ak-wb-card-button';
+                document.querySelector(sel).focus();
+            })()"""
+        )
+        _press_key(page, " ", "Space", 32)
+        page.wait("document.querySelector('#selection-details')?.innerText.includes('m05')", 10)
+        assert page.evaluate("document.querySelectorAll('.react-flow__node-card').length === 50")
+        assert page.evaluate("document.querySelector('.ak-focus-card') === null")
+        assert _eval_attr(page, 'button[aria-label="Fit selected component"]', "disabled") is False
+
+        # B6: ModuleNavigator enters single-file focus and offers a visible Full diagram exit.
+        _pointer_click(page, ".ak-file-nav summary")
+        _pointer_click(page, '.ak-file-nav button[title="pkg/m05.py"]')
+        page.wait("document.querySelector('.ak-focus-card')?.innerText.includes('m05.py')", 15)
+        page.wait(
+            "[...document.querySelectorAll('.ak-connection-toolbar button')]"
+            ".some(b => b.innerText === 'Full diagram')",
+            10,
+        )
+        page.evaluate(
+            "[...document.querySelectorAll('.ak-connection-toolbar button')]"
+            ".find(b => b.innerText === 'Full diagram').click()"
+        )
+        page.wait("document.querySelectorAll('.react-flow__node-card').length === 50", 20)
+        assert page.evaluate("document.querySelector('.ak-focus-card') === null")
 
         _type_into(page, "input[aria-label='Search in scope']", "m42.py")
         page.wait("document.querySelector('.ak-search-status')?.innerText.includes('1 of 50')", 10)

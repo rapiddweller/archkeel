@@ -3,7 +3,8 @@ import { createContext, useContext, useId, type KeyboardEvent } from "react";
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 import type { EdgeBundle, WhiteboardProps } from "../workspace/contracts.js";
 import { inventoryStatus, memberInventory, type StudioItem } from "../model/studio-model.js";
-import { cardDetails, cardKind, classifierLabel, fileLabel, folderPath, isOperation, itemName, metricColors, metricLabel, moduleLabels } from "./card-details.js";
+import { canExpandInPlace, cardDetails, cardKind, classifierLabel, fileLabel, folderPath, isOperation, itemName, metricColors, metricLabel, moduleLabels, parentFileCounts } from "./card-details.js";
+export { canExpandInPlace, parentFileCounts };
 import type { Placement } from "../uml/placement.js";
 import type { CardPositions, MapResponse } from "../model/studio-model.js";
 import { groupDepthMap } from "./layout.js";
@@ -35,6 +36,7 @@ type GroupNode = Node<{
   depth?: number;
   collapsed?: boolean;
   collapsible?: boolean;
+  scopeComplete?: boolean;
   expanding?: boolean;
   expandError?: string;
   searchMatch?: boolean;
@@ -47,27 +49,6 @@ type Actions = Pick<WhiteboardProps, "onOpen" | "onSelect" | "onSelectBundle"> &
   onToggleExpand?: (item: StudioItem, expand: boolean) => void;
 };
 export const NodeActions = createContext<Actions | null>(null);
-
-export function canExpandInPlace(item: StudioItem, outside: boolean): boolean {
-  if (outside) return false;
-  if (item.kind !== "component" && item.kind !== "part" && item.kind !== "directory") return false;
-  return item.has_children === true
-    || (item.direct_child_count ?? 0) > 0
-    || (item.module_count ?? 0) > 0
-    || (item.direct_module_count ?? 0) > 0
-    || item.collapsed === true;
-}
-
-export function parentFileCounts(item: StudioItem): string | null {
-  const direct = item.direct_module_count;
-  const total = item.module_count;
-  if (direct != null && total != null) {
-    return `${direct.toLocaleString()} direct · ${total.toLocaleString()} including children`;
-  }
-  if (direct != null) return `${direct.toLocaleString()} direct`;
-  if (total != null) return `${total.toLocaleString()} including children`;
-  return null;
-}
 
 function itemLanguageAttr(item: StudioItem): string | undefined {
   if (item.language) return item.language;
@@ -237,7 +218,7 @@ export function ItemCard({
 }
 
 function GroupCard({
-  data: { item, observed, vertical, count, countLabel, layer, internal, depth = 0, collapsed = false, collapsible = false, expanding, expandError, searchMatch, searchDimmed },
+  data: { item, observed, vertical, count, countLabel, layer, internal, depth = 0, collapsed = false, collapsible = false, scopeComplete = true, expanding, expandError, searchMatch, searchDimmed },
   selected,
 }: NodeProps<GroupNode>) {
   const { actions, onKeyDown, title, open } = useItemActions(item);
@@ -281,7 +262,11 @@ function GroupCard({
         {item.kind !== "layer" && open}
       </div>
     </div>
-    {!collapsed && count === 0 && !layer && <p className="ak-group-empty">No child items in this scope</p>}
+    {!collapsed && count === 0 && !layer && (
+      <p className="ak-group-empty">
+        {scopeComplete ? "No child items in this scope" : "No child items published for this incomplete scope"}
+      </p>
+    )}
     {expandError && <p className="ak-expand-error" role="alert">{expandError}</p>}
     {internal && <InternalRelations bundles={internal} />}
   </div>;
@@ -289,7 +274,7 @@ function GroupCard({
 
 export function buildMapNodes(args: {
   layout: Placement;
-  response: Pick<MapResponse, "parent" | "groups" | "stubs">;
+  response: Pick<MapResponse, "parent" | "groups" | "stubs" | "scope_complete" | "scope_truncated" | "coverage">;
   items: ReadonlyMap<string, StudioItem>;
   internal: ReadonlyMap<string, readonly EdgeBundle[]>;
   layers: ReadonlyMap<string, { count: number; publicCount: number }> | null;
@@ -314,9 +299,15 @@ export function buildMapNodes(args: {
   const labels = moduleLabels([...items.values()].filter(item => !item.path), reading);
   const placed = new Map(layout.nodes.map(node => [node.id, node]));
   const depths = groupDepthMap(response.groups, response.parent);
+  const maxGroupDepth = depths.size ? Math.max(...depths.values()) : 0;
+  const cardZIndex = maxGroupDepth + 2;
+  const scopeComplete = response.scope_complete
+    && response.scope_truncated !== true
+    && response.coverage?.complete !== false
+    && response.coverage?.truncated !== true;
   const childCounts = new Map<string, number>();
-  for (const { id, parentId } of layout.nodes) {
-    if (parentId && !groups.has(id)) childCounts.set(parentId, (childCounts.get(parentId) ?? 0) + 1);
+  for (const { parentId } of layout.nodes) {
+    if (parentId) childCounts.set(parentId, (childCounts.get(parentId) ?? 0) + 1);
   }
   return layout.nodes.flatMap(({ id, parentId, position, width, height }): MapNode[] => {
     const item = items.get(id);
@@ -333,7 +324,7 @@ export function buildMapNodes(args: {
     // ELK sizes cards and groups; keep React Flow nodes measured across updates so edges never flash off.
     const node = {
       id, parentId, position: bounded ?? position, style: { width, height },
-      width, height, measured: { width, height }, zIndex: group ? depth : 10,
+      width, height, measured: { width, height }, zIndex: group ? depth : cardZIndex,
     };
     const searchMatch = hasSearch && matchingIds.has(id);
     const searchDimmed = hasSearch && !matchingIds.has(id);
@@ -342,7 +333,7 @@ export function buildMapNodes(args: {
         item, observed, vertical, count: layer?.count ?? childCounts.get(id) ?? 0,
         countLabel: item.kind === "layer" ? "Components" : "Items",
         layer, internal: internal.get(id), depth, collapsed: collapsedSet.has(id), collapsible: true,
-        expanding: loadingIds.has(id), expandError: expandErrors[id], searchMatch, searchDimmed,
+        scopeComplete, expanding: loadingIds.has(id), expandError: expandErrors[id], searchMatch, searchDimmed,
       } }]
       : [{ ...node, type: "card", extent: parentId ? "parent" : undefined, data: {
         item, observed, vertical, outside: outside.has(id), internal: internal.get(id),

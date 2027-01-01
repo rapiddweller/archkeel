@@ -13,32 +13,18 @@ import type { MapNode } from "./nodes.js";
 export const READABLE_ZOOM = 0.8;
 export const fitViewOptions = { padding: 0.13, minZoom: READABLE_ZOOM, maxZoom: 1.15 };
 const VIEW_MARGIN = 24;
-const ORIENTATION_KEY = "archkeel:explore-orientation";
 
 export interface FitRequest {
   readonly seq: number;
   readonly kind: "scope" | "selected" | "matches" | "group" | "orientation";
   readonly ids?: readonly string[];
+  readonly targetOrientation?: LayoutOrientation;
 }
 
 export interface CardVisibility {
   readonly visible: number;
   readonly total: number;
   readonly clipped: number;
-}
-
-export function loadSavedOrientation(scopeId: string): LayoutOrientation {
-  try {
-    const raw = sessionStorage.getItem(`${ORIENTATION_KEY}:${scopeId}`);
-    if (raw === "auto" || raw === "lr" || raw === "tb") return raw;
-  } catch { /* ignore storage errors */ }
-  return "auto";
-}
-
-export function saveOrientation(scopeId: string, orientation: LayoutOrientation) {
-  try {
-    sessionStorage.setItem(`${ORIENTATION_KEY}:${scopeId}`, orientation);
-  } catch { /* ignore storage errors */ }
 }
 
 export function countVisibleCards(
@@ -87,12 +73,13 @@ export function countVisibleCards(
 }
 
 export function InitialView({
-  viewport, viewportRestoreKey = 0, focusId, fitRequest, onViewportChange,
+  viewport, viewportRestoreKey = 0, focusId, fitRequest, orientationFitReady = true, onViewportChange,
 }: {
   viewport?: { x: number; y: number; zoom: number } | null;
   viewportRestoreKey?: number;
   focusId?: string | null;
   fitRequest: FitRequest | null;
+  orientationFitReady?: boolean;
   onViewportChange?: (viewport: { x: number; y: number; zoom: number }) => void;
 }) {
   const initialized = useNodesInitialized();
@@ -111,6 +98,7 @@ export function InitialView({
 
   useEffect(() => {
     if (!initialized || !fitRequest || fitRequest.seq === appliedFitSeq.current || width === 0 || height === 0) return;
+    if (fitRequest.kind === "orientation" && !orientationFitReady) return;
     appliedFitSeq.current = fitRequest.seq;
     const allNodes = getNodes();
     if (!allNodes.length) return;
@@ -128,8 +116,12 @@ export function InitialView({
       if (fitted.zoom >= READABLE_ZOOM) {
         void setViewport(fitted, { duration: 180 }).then(() => onViewportChange?.(getViewport()));
       } else {
+        const scaledWidth = bounds.width * READABLE_ZOOM;
+        const x = scaledWidth <= width - 2 * VIEW_MARGIN
+          ? (width - scaledWidth) / 2 - bounds.x * READABLE_ZOOM
+          : VIEW_MARGIN - bounds.x * READABLE_ZOOM;
         void setViewport(
-          { x: VIEW_MARGIN - bounds.x * READABLE_ZOOM, y: VIEW_MARGIN - bounds.y * READABLE_ZOOM, zoom: READABLE_ZOOM },
+          { x, y: VIEW_MARGIN - bounds.y * READABLE_ZOOM, zoom: READABLE_ZOOM },
           { duration: 180 },
         ).then(() => onViewportChange?.(getViewport()));
       }
@@ -140,7 +132,7 @@ export function InitialView({
     if (targets.length) {
       void fitView({ ...fitViewOptions, duration: 180, nodes: targets }).then(() => onViewportChange?.(getViewport()));
     }
-  }, [fitRequest, fitView, getNodes, getViewport, height, initialized, onViewportChange, setViewport, width]);
+  }, [fitRequest, fitView, getNodes, getViewport, height, initialized, onViewportChange, orientationFitReady, setViewport, width]);
 
   useEffect(() => {
     if (!initialized || width === 0 || height === 0) return;
@@ -301,6 +293,9 @@ export function ConnectionToolbar({
           onClick={() => onChunkChange({ anchor, offset: offset + chunkSize })}>→</button>
       </>}
     </>}
+    {!discovery && fileFocus && reading && (
+      <button type="button" onClick={() => onChooseAnchor(null)}>Full diagram</button>
+    )}
     {!fileFocus && <button type="button" onClick={onToggleWholeMap}>
       {wholeMap ? "Focus connections" : focusMode === "all" ? `Full diagram (${totalLines})` : `All filtered connections (${anchoredCount})`}
     </button>}
