@@ -385,3 +385,60 @@ test("N5: canExpandInPlace, layout component card height, and parentFileCounts n
   assert.equal(parentFileCounts({ id: "c2", name: "c2", kind: "component", direct_module_count: 2, module_count: null }), "2 direct · subtree: not measured");
   assert.equal(parentFileCounts({ id: "c3", name: "c3", kind: "component", direct_module_count: null, module_count: null }), null);
 });
+
+test("Codex P2 5119225969: explicit lr/tb reverses ELK unlinked direction while preserving auto and linked graphs", () => {
+  const modules: StudioItem[] = Array.from({ length: 5 }, (_, idx) => ({
+    id: `module:m${idx}`,
+    name: `m${idx}.py`,
+    kind: "module",
+    parent: "component:core",
+  }));
+  const unlinkedPage = { parent: "component:core", groups: [], items: modules, stubs: [] };
+
+  const lr = buildLayoutGraph(unlinkedPage, [], new Set(), false, false, "lr");
+  assert.equal(lr.vertical, false);
+  assert.equal(lr.graph.layoutOptions?.["elk.direction"], "DOWN");
+
+  const tb = buildLayoutGraph(unlinkedPage, [], new Set(), false, false, "tb");
+  assert.equal(tb.vertical, true);
+  assert.equal(tb.graph.layoutOptions?.["elk.direction"], "RIGHT");
+
+  // Auto behavior stays unchanged: 5 unlinked modules read vertically (RIGHT), <= 4 read across (DOWN).
+  const autoFive = buildLayoutGraph(unlinkedPage, [], new Set(), false, false, "auto");
+  assert.equal(autoFive.graph.layoutOptions?.["elk.direction"], "RIGHT");
+  const autoFour = buildLayoutGraph(
+    { parent: "component:core", groups: [], items: modules.slice(0, 4), stubs: [] },
+    [],
+    new Set(),
+    false,
+    false,
+    "auto",
+  );
+  assert.equal(autoFour.graph.layoutOptions?.["elk.direction"], "DOWN");
+
+  // Compound unlinked groups also translate explicit lr/tb cleanly.
+  const group: StudioItem = { id: "component:sub", name: "sub", kind: "component", parent: "component:core" };
+  const groupedPage = {
+    parent: "component:core",
+    groups: [group],
+    items: modules.map(item => ({ ...item, parent: group.id })),
+    stubs: [],
+  };
+  const groupedLr = buildLayoutGraph(groupedPage, [], new Set(), false, false, "lr");
+  assert.equal(groupedLr.graph.layoutOptions?.["elk.direction"], "DOWN");
+  assert.equal(groupedLr.graph.children?.[0]?.layoutOptions?.["elk.direction"], "DOWN");
+  const groupedTb = buildLayoutGraph(groupedPage, [], new Set(), false, false, "tb");
+  assert.equal(groupedTb.graph.layoutOptions?.["elk.direction"], "RIGHT");
+  assert.equal(groupedTb.graph.children?.[0]?.layoutOptions?.["elk.direction"], "RIGHT");
+
+  // Linked graphs keep standard flow directions: lr -> RIGHT, tb -> DOWN.
+  const linkedEdge = {
+    source: modules[0],
+    target: modules[1],
+    kind: "import" as const,
+    count: 1,
+    relations: [{ id: "imp-1", source: modules[0].id, target: modules[1].id, kind: "import" as const, resolution: "resolved" }],
+  };
+  assert.equal(buildLayoutGraph(unlinkedPage, [linkedEdge], new Set(), false, false, "lr").graph.layoutOptions?.["elk.direction"], "RIGHT");
+  assert.equal(buildLayoutGraph(unlinkedPage, [linkedEdge], new Set(), false, false, "tb").graph.layoutOptions?.["elk.direction"], "DOWN");
+});

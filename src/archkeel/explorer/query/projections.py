@@ -38,20 +38,37 @@ def attach_target_scene(db: sqlite3.Connection, scene: dict[str, object]) -> Non
         scene["declared_hold"] = holds
 
 
+# Reserve 32 of `state.py`'s 64 map query-param slots for cursor, parent, view, focus, limit, etc.
+MAX_EXPANDED_IDS = 32
+# Keep URL-encoded `/api/v1/relations?aggregate=<token>` strictly below the 4096-char HTTP cap
+# even under worst-case 3x percent-encoding alongside refined endpoints.
+MAX_EXPANDED_JSON_CHARS = 600
+
+
 def expanded_arg(args: Mapping[str, object]) -> tuple[str, ...]:
-    """Read deduplicated expanded scope IDs while preserving request order."""
+    """Read deduplicated expanded scope IDs within the HTTP and aggregate-URL transport budget."""
     raw = args.get("expanded")
     if raw is None:
         return ()
     items = [raw] if isinstance(raw, str) else raw
-    if not isinstance(items, (list, tuple)) or len(items) > 64:
+    if not isinstance(items, (list, tuple)):
         raise ValueError("invalid expanded")
+    if len(items) > MAX_EXPANDED_IDS:
+        raise ValueError(f"too many expanded scopes (maximum {MAX_EXPANDED_IDS})")
     seen: list[str] = []
     for item in items:
-        if not isinstance(item, str) or not item or len(item) > 4096:
+        if not isinstance(item, str) or not item:
             raise ValueError("invalid expanded")
+        if len(item) > MAX_EXPANDED_JSON_CHARS:
+            raise ValueError(
+                f"expanded payload exceeds transport budget ({MAX_EXPANDED_JSON_CHARS} chars)"
+            )
         if item not in seen:
             seen.append(item)
+    if len(json.dumps(seen, separators=(",", ":"))) > MAX_EXPANDED_JSON_CHARS:
+        raise ValueError(
+            f"expanded payload exceeds transport budget ({MAX_EXPANDED_JSON_CHARS} chars)"
+        )
     return tuple(seen)
 
 

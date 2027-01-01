@@ -590,3 +590,224 @@ def test_expanding_synthetic_layer_group_preserves_architectural_parent(
     assert comp_group["layer_group"] == layer_id
     child_sub = next(item for item in both_expanded["items"] if item["id"] == "component:C.sub")
     assert child_sub["parent"] == "component:C"
+
+
+def test_expanded_map_budget_reserves_cursor_slots_within_http_limit(
+    tmp_path: Path, native_schema: str
+) -> None:
+    """Macroscope Blocker 1: max expanded request + continuation cursor stays within 64 fields."""
+    from concurrent.futures import ThreadPoolExecutor
+    from urllib.error import HTTPError
+    from urllib.parse import urlencode
+    from urllib.request import urlopen
+
+    from archkeel.explorer.http.server import StudioServer
+    from archkeel.explorer.http.state import parse_api_args
+    from archkeel.explorer.query.projections import (
+        MAX_EXPANDED_IDS,
+        MAX_EXPANDED_JSON_CHARS,
+        expanded_arg,
+    )
+
+    assert MAX_EXPANDED_IDS == 32
+    assert MAX_EXPANDED_JSON_CHARS == 600
+
+    snap = tmp_path / "expanded_cursor_budget.sqlite"
+    with sqlite3.connect(snap) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        for i in range(MAX_EXPANDED_IDS + 1):
+            db.execute(
+                "INSERT INTO element(id,name,kind,parent,body) "
+                "VALUES (?,?,'component','system','{}')",
+                (f"c:{i:02d}", f"c{i:02d}"),
+            )
+            db.execute(
+                "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,'component',?,'{}')",
+                (f"c:{i:02d}.x", f"x{i:02d}", f"c:{i:02d}"),
+            )
+
+    max_ids = [f"c:{i:02d}" for i in range(MAX_EXPANDED_IDS)]
+    assert len(json.dumps(max_ids, separators=(",", ":"))) <= MAX_EXPANDED_JSON_CHARS
+    full_params: list[tuple[str, str]] = [
+        ("parent", "system"),
+        ("view", "components"),
+        ("focus", ""),
+        ("cursor", "0" * 64 + ":5"),
+        ("limit", "5"),
+        ("hide_tests", "0"),
+        ("snapshot", snap.stem),
+        *[("expanded", scope_id) for scope_id in max_ids],
+    ]
+    assert len(full_params) < 64
+    parsed = parse_api_args("map", urlencode(full_params))
+    assert expanded_arg(parsed) == tuple(max_ids)
+
+    too_many = [*max_ids, f"c:{MAX_EXPANDED_IDS:02d}"]
+    with pytest.raises(ValueError, match="maximum 32"):
+        expanded_arg({"expanded": too_many})
+    with pytest.raises(ValueError, match="maximum 32"):
+        query(
+            snap, tmp_path, "map", {"parent": "system", "view": "components", "expanded": too_many}
+        )
+
+    # Live HTTP pagination with max expanded IDs + cursor returns 200; 33 IDs returns 400.
+    with StudioServer(snap, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
+        running = pool.submit(server.serve_forever)
+        url = f"http://127.0.0.1:{server.server_port}"
+        try:
+            page1_query = urlencode(
+                [
+                    ("parent", "system"),
+                    ("view", "components"),
+                    ("limit", "5"),
+                    *[("expanded", scope_id) for scope_id in max_ids],
+                ]
+            )
+            with urlopen(f"{url}/api/v1/map?{page1_query}") as resp1:
+                assert resp1.status == 200
+                page1 = json.loads(resp1.read())
+            cursor = page1["next_cursor"]
+            assert isinstance(cursor, str) and cursor
+
+            page2_query = urlencode(
+                [
+                    ("parent", "system"),
+                    ("view", "components"),
+                    ("limit", "5"),
+                    ("cursor", cursor),
+                    *[("expanded", scope_id) for scope_id in max_ids],
+                ]
+            )
+            with urlopen(f"{url}/api/v1/map?{page2_query}") as resp2:
+                assert resp2.status == 200
+                page2 = json.loads(resp2.read())
+            assert len(page2["items"]) == 5
+
+            over_query = urlencode(
+                [
+                    ("parent", "system"),
+                    ("view", "components"),
+                    *[("expanded", scope_id) for scope_id in too_many],
+                ]
+            )
+            with pytest.raises(HTTPError) as exc_info:
+                urlopen(f"{url}/api/v1/map?{over_query}")
+            assert exc_info.value.code == 400
+        finally:
+            server.shutdown()
+            running.result()
+
+
+def test_expanded_map_aggregate_url_stays_under_4096_and_rejects_oversized_payloads(
+    tmp_path: Path, native_schema: str
+) -> None:
+    """Macroscope Blocker 2: emitted aggregate URL stays < 4096 chars; oversized fails cleanly."""
+    from concurrent.futures import ThreadPoolExecutor
+    from urllib.error import HTTPError
+    from urllib.parse import urlencode
+    from urllib.request import urlopen
+
+    from archkeel.explorer.http.server import StudioServer
+    from archkeel.explorer.query.projections import (
+        MAX_EXPANDED_JSON_CHARS,
+        expanded_arg,
+    )
+
+    snap = tmp_path / "expanded_aggregate_budget.sqlite"
+    # Craft expanded IDs with percent-encoded punctuation (`:`, `/`, `[`, `]`, `"`) at 600 chars.
+    heavy_ids = [f'["dir","component:pkg/sub/{i:02d}"]' for i in range(15)]
+    heavy_json = json.dumps(heavy_ids, separators=(",", ":"))
+    assert len(heavy_json) <= MAX_EXPANDED_JSON_CHARS
+    # Pad the last entry so serialized JSON sits at the exact 600-char boundary.
+    slack = MAX_EXPANDED_JSON_CHARS - len(heavy_json)
+    exact_max_ids = [*heavy_ids[:-1], heavy_ids[-1] + ("/" * slack)]
+    assert len(json.dumps(exact_max_ids, separators=(",", ":"))) == MAX_EXPANDED_JSON_CHARS
+    one_over_ids = [*exact_max_ids[:-1], exact_max_ids[-1] + "/"]
+    assert len(json.dumps(one_over_ids, separators=(",", ":"))) == MAX_EXPANDED_JSON_CHARS + 1
+
+    with sqlite3.connect(snap) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,'component',?,'{}')",
+            [
+                (exact_max_ids[0], "A", "system"),
+                (f"{exact_max_ids[0]}.child", "A.child", exact_max_ids[0]),
+                ("component:target/service:v2", "B", "system"),
+            ],
+        )
+        _modules(
+            db,
+            [
+                (
+                    "module:pkg/sub/a_mod",
+                    "pkg.sub.a_mod",
+                    "src/pkg/sub/a_mod.py",
+                    f"{exact_max_ids[0]}.child",
+                    "python",
+                ),
+                (
+                    "module:target/service/b_mod",
+                    "target.service.b_mod",
+                    "src/target/service/b_mod.py",
+                    "component:target/service:v2",
+                    "python",
+                ),
+            ],
+        )
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,resolution,count,body) "
+            "VALUES ('imp-heavy','module:pkg/sub/a_mod','module:target/service/b_mod',"
+            "'import','resolved',1,'{}')"
+        )
+
+    assert expanded_arg({"expanded": exact_max_ids}) == tuple(exact_max_ids)
+    with pytest.raises(ValueError, match="transport budget"):
+        expanded_arg({"expanded": one_over_ids})
+    with pytest.raises(ValueError, match="transport budget"):
+        query(
+            snap,
+            tmp_path,
+            "map",
+            {"parent": "system", "view": "components", "expanded": one_over_ids},
+        )
+    with pytest.raises(ValueError, match="transport budget"):
+        expanded_arg({"expanded": ["x" * (MAX_EXPANDED_JSON_CHARS + 1)]})
+
+    with StudioServer(snap, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
+        running = pool.submit(server.serve_forever)
+        url = f"http://127.0.0.1:{server.server_port}"
+        try:
+            ok_query = urlencode(
+                [
+                    ("parent", "system"),
+                    ("view", "components"),
+                    *[("expanded", scope_id) for scope_id in exact_max_ids],
+                ]
+            )
+            with urlopen(f"{url}/api/v1/map?{ok_query}") as resp:
+                assert resp.status == 200
+                page = json.loads(resp.read())
+            (edge,) = [e for e in page["edges"] if e["kind"] == "import"]
+            rel_path = "/api/v1/relations?" + urlencode(
+                {"aggregate": edge["aggregate_id"], "limit": "200"}
+            )
+            assert len(rel_path) < 4096, f"aggregate URL reached {len(rel_path)} chars"
+            with urlopen(f"{url}{rel_path}") as agg_resp:
+                assert agg_resp.status == 200
+                agg = json.loads(agg_resp.read())
+            assert agg["count"] == 1
+            assert [item["id"] for item in agg["items"]] == ["imp-heavy"]
+
+            over_query = urlencode(
+                [
+                    ("parent", "system"),
+                    ("view", "components"),
+                    *[("expanded", scope_id) for scope_id in one_over_ids],
+                ]
+            )
+            with pytest.raises(HTTPError) as exc_info:
+                urlopen(f"{url}/api/v1/map?{over_query}")
+            assert exc_info.value.code == 400
+        finally:
+            server.shutdown()
+            running.result()

@@ -41,6 +41,7 @@ class StudioState(SnapshotSession):
 
 def parse_api_args(operation: str, query_string: str) -> dict[str, object]:
     """Parse HTTP query parameters, allowing repeated `expanded` only on `map`."""
+    # `expanded_arg` caps `expanded` at 32 IDs, reserving the other 32 slots for cursor and filters.
     limit = 64 if operation == "map" else 12
     pairs = parse_qsl(query_string, keep_blank_values=True, max_num_fields=limit)
     arguments: dict[str, object] = {}

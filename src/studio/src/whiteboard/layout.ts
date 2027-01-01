@@ -272,6 +272,9 @@ export function buildLayoutGraph(page: MapPage, relations: readonly EdgeBundle[]
   const autoVertical = ranked.length > 0;
   const vertical = orientation === "tb" ? true : orientation === "lr" ? false : autoVertical;
   const forcedDirection = orientation === "tb" ? "DOWN" : orientation === "lr" ? "RIGHT" : null;
+  // Without edges, ELK places all siblings on one rank perpendicular to `elk.direction`
+  // (`DOWN` arranges a horizontal row; `RIGHT` arranges a vertical column).
+  const unlinkedDirection = orientation === "lr" ? "DOWN" : orientation === "tb" ? "RIGHT" : null;
   const partitioned = ranked.length > 0;
   const partitions = new Map(ranked.map((item, index) => [item.id, index]));
   // Wrap unranked root items into rows of 4 so a wide unlayered footer never pushes the ranked layers off-screen.
@@ -285,10 +288,10 @@ export function buildLayoutGraph(page: MapPage, relations: readonly EdgeBundle[]
     }
   }
   // With no links, ELK puts siblings on one rank. A small system reads across,
-  // larger scopes read down. Explicit LR/TB overrides the automatic direction.
+  // larger scopes read down. Explicit LR/TB translates to ELK's perpendicular unlinked rank.
   const unlinked = {
     ...orthogonal,
-    "elk.direction": forcedDirection ?? (!narrow && rootItems.length <= 4 && !groups.size ? "DOWN" : "RIGHT"),
+    "elk.direction": unlinkedDirection ?? (!narrow && rootItems.length <= 4 && !groups.size ? "DOWN" : "RIGHT"),
     "elk.separateConnectedComponents": "false",
     "elk.layered.considerModelOrder.strategy": "NODES_AND_EDGES",
     "elk.spacing.nodeNode": "40",
@@ -309,7 +312,8 @@ export function buildLayoutGraph(page: MapPage, relations: readonly EdgeBundle[]
         const minimum = vertical && children.length ? `(${height},${width})` : `(${width},${height})`;
         const top = isCollapsed ? height : isLayer ? (vertical ? 50 : 61) : 92;
         const bottom = vertical ? 14 : 24;
-        const groupDirection = forcedDirection ? { "elk.direction": forcedDirection } : {};
+        const effectiveGroupDirection = relations.length || partitioned ? forcedDirection : unlinkedDirection;
+        const groupDirection = effectiveGroupDirection ? { "elk.direction": effectiveGroupDirection } : {};
         return {
           id: item.id, width, height, children,
           layoutOptions: {
