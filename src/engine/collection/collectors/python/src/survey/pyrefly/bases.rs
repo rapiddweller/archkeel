@@ -16,14 +16,16 @@ use ruff_text_size::Ranged;
 use super::scip::Anchor;
 use crate::module::Module;
 use crate::survey::declared::found::place;
+use crate::survey::declared::members::slots;
 
 #[derive(Default)]
 pub(super) struct WrittenBases<'a> {
     file: &'a str,
     /// The places of the resolved bases that Pyrefly never lists.
     unlisted: HashSet<Anchor<'a>>,
-    /// The number of the other bases, by the place of the class name.
+    /// Base counts and literal `__slots__` names (`None` if computed), by class name place.
     pub(super) counts: HashMap<Anchor<'a>, usize>,
+    pub(super) slots: HashMap<Anchor<'a>, Option<HashSet<String>>>,
 }
 
 impl<'a> Visitor<'a> for WrittenBases<'a> {
@@ -33,9 +35,11 @@ impl<'a> Visitor<'a> for WrittenBases<'a> {
                 let form = base.as_subscript_expr().map_or(*base, |base| &base.value);
                 !self.unlisted.contains(&place(self.file, form.range()))
             });
+            let class = place(self.file, node.name.range());
+            // Reuse slots already extracted during declaration collection.
+            self.slots.entry(class).or_insert_with(|| slots(&node.body));
             // Nobody knows how many bases `*bases` writes.
             if !node.bases().iter().any(Expr::is_starred_expr) {
-                let class = place(self.file, node.name.range());
                 self.counts.insert(class, listed.count());
             }
         }
@@ -44,6 +48,13 @@ impl<'a> Visitor<'a> for WrittenBases<'a> {
 }
 
 impl<'a> WrittenBases<'a> {
+    pub(super) fn with_slots(slots: HashMap<Anchor<'a>, Option<HashSet<String>>>) -> Self {
+        Self {
+            slots,
+            ..Self::default()
+        }
+    }
+
     pub(super) fn read(&mut self, modules: &'a [Module]) {
         for module in modules {
             self.file = &module.rel;

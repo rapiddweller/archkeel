@@ -5,8 +5,9 @@
 //! What the survey sees of each written construct (AD-737). A `forbidden_construct` rule passes on
 //! the absence of a construct only when the reply states the construct `supported` (the model
 //! reads `ConstructSupport`). The survey starts each construct `supported`, and each form that can
-//! hide the construct downgrades it to `partial` in its module. A construct of `PER_MODULE` leaves
-//! the run `supported` and names each such module in an `unseen_form` record (#1537).
+//! hide the construct downgrades it to `partial` in its module. Every construct except
+//! `placeholder_body` leaves the run `supported` and names each such module in an `unseen_form`
+//! record (#1537).
 
 use std::collections::BTreeMap;
 
@@ -46,27 +47,6 @@ impl Construct {
         Construct::Cast,
         Construct::TypeIgnore,
         Construct::Placeholder,
-        Construct::Hasattr,
-        Construct::Setattr,
-        Construct::Delattr,
-        Construct::Eval,
-        Construct::Exec,
-    ];
-
-    /// The constructs whose hidden forms the survey places in one module (#1537). The reply states
-    /// them `supported`, and a module with a form that can hide a site gets an `unseen_form` record, so
-    /// only a rule that judges that module is held. `placeholder_body` has its own coverage.
-    pub(crate) const PER_MODULE: [Construct; 15] = [
-        Construct::Assert,
-        Construct::BroadExcept,
-        Construct::DunderDict,
-        Construct::Vars,
-        Construct::StringLiteralCompare,
-        Construct::Getattr,
-        Construct::AnyAnnotation,
-        Construct::DynamicImport,
-        Construct::Cast,
-        Construct::TypeIgnore,
         Construct::Hasattr,
         Construct::Setattr,
         Construct::Delattr,
@@ -143,10 +123,13 @@ impl Support {
         self.0.insert(construct, Seen::Partial);
     }
 
-    /// The run states each construct of `PER_MODULE` `supported`: its modules carry the gaps.
+    /// The run states each construct except `placeholder_body` `supported`: its modules carry the
+    /// gaps (#1537).
     pub(crate) fn settle(&mut self) {
-        for construct in Construct::PER_MODULE {
-            self.0.insert(construct, Seen::Supported);
+        for construct in Construct::ALL {
+            if construct != Construct::Placeholder {
+                self.0.insert(construct, Seen::Supported);
+            }
         }
     }
 

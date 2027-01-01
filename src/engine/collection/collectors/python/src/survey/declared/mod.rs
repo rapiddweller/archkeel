@@ -8,7 +8,7 @@
 //! cannot write give no record: the model then reads the name as absent, which decides nothing
 //! (AD-512).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use archkeel_facts::data::{ClassData, Declared};
 use archkeel_facts::identity::{stable_id, Part};
@@ -36,7 +36,7 @@ mod dataclass;
 pub(super) mod found;
 mod kind;
 mod literals;
-mod members;
+pub(super) mod members;
 mod operands;
 mod parameters;
 pub(in crate::survey) mod placeholder;
@@ -83,6 +83,7 @@ pub(crate) fn records<'m>(
         out: Vec::new(),
         aliases: Vec::new(),
         sources: Vec::new(),
+        slots: HashMap::new(),
     };
     let done = writer.run();
     let Writer {
@@ -90,6 +91,7 @@ pub(crate) fn records<'m>(
         code,
         sources,
         aliases,
+        slots,
         ..
     } = writer;
     if done.is_err() {
@@ -103,6 +105,7 @@ pub(crate) fn records<'m>(
         code,
         sources,
         aliases,
+        slots,
     }
 }
 
@@ -118,6 +121,7 @@ struct Writer<'m, 'b> {
     out: Vec<Record<SymbolFact>>,
     sources: Vec<Source<'m>>,
     aliases: Vec<found::Alias<'m>>,
+    slots: found::ClassSlots<'m>,
 }
 
 impl<'m> Writer<'m, '_> {
@@ -286,13 +290,13 @@ impl<'m> Writer<'m, '_> {
         let qualname = format!("{holder}.{name}");
         let id = definition_id(module, Def::Class(node), &qualname);
         let bound = Bound::of(&node.body);
+        let slots = members::slots(&node.body);
         let attributes = members::attributes(
             &mut self.scan,
             &self.shaper,
             node,
             &bound,
-            class_kind,
-            self.postponed,
+            (class_kind, self.postponed, slots.as_ref()),
         )?;
         let test_class =
             self.tests.is_some() && owner.is_none() && pytest::test_class(node, &bound);
@@ -304,9 +308,22 @@ impl<'m> Writer<'m, '_> {
         if let Some(code) = &mut self.code {
             code.method_headers(&mut self.scan, (&qualname, &id), node);
         }
-        let methods = self.methods(node, &bound, (&qualname, &id), test_class, plain_owner);
+        let methods = self.methods(
+            node,
+            (&bound, slots.as_ref()),
+            (&qualname, &id),
+            (test_class, plain_owner),
+        );
         let closed = (plain_owner || self.project.enum_owners.contains(&qualname))
-            && members::closed(node, &attributes, methods.len(), self.postponed);
+            && members::closed(
+                node,
+                &attributes,
+                methods.len(),
+                self.postponed,
+                slots.as_ref(),
+            );
+        self.slots
+            .insert(found::place(&module.rel, node.name.range()), slots);
         let parent = owner.map(|frame| (frame.qualname.as_str(), frame.id.as_str()));
         let header = self.header(name, holder, parent);
         let word = match class_kind {
@@ -404,13 +421,11 @@ impl<'m> Writer<'m, '_> {
     fn methods(
         &mut self,
         node: &'m StmtClassDef,
-        bound: &Bound,
+        (bound, slots): (&Bound, Option<&HashSet<String>>),
         (qualname, id): (&str, &str),
-        test_class: bool,
-        plain_owner: bool,
+        (test_class, plain_owner): (bool, bool),
     ) -> Vec<Record<SymbolFact>> {
         let mut found = Vec::new();
-        let slots = members::slots(&node.body);
         for statement in &node.body {
             let Stmt::FunctionDef(function) = statement else {
                 self.compound_functions(statement, Some((qualname, id)));
@@ -438,7 +453,7 @@ impl<'m> Writer<'m, '_> {
             };
             let header = self.header(name, qualname, Some((qualname, id)));
             let is_test = test_class && name.starts_with("test_");
-            let mut hidden = self.shaper.class_scope(bound, slots.as_ref());
+            let mut hidden = self.shaper.class_scope(bound, slots);
             hidden.names.extend(scope::type_names(function));
             let mut fact = self.scan.callable(
                 &self.shaper,

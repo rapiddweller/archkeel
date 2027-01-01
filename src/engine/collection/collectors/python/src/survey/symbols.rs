@@ -20,6 +20,7 @@ pub(super) struct Symbols<'a> {
     pub(super) records: Vec<Record<SymbolFact>>,
     pub(super) sites: declared::found::Sites,
     pub(super) code: declared::found::CodeBodies,
+    pub(super) slots: declared::found::ClassSlots<'a>,
 }
 
 impl Symbols<'_> {
@@ -74,7 +75,9 @@ pub(super) fn declarations<'a>(
     declared::classify_aliases(&mut found, &context, modules, bounds);
     let mut sites = declared::found::Sites::default();
     let mut code = declared::found::CodeBodies::default();
+    let mut slots = declared::found::ClassSlots::new();
     for item in &mut found {
+        slots.extend(std::mem::take(&mut item.slots));
         sites.extend(declared::site_records(
             (&modules[item.index], &binders[item.index]),
             &item.sources,
@@ -93,5 +96,6 @@ pub(super) fn declarations<'a>(
         sites,
         code,
         context,
+        slots,
     }
 }

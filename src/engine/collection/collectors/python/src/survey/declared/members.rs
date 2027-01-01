@@ -9,6 +9,7 @@
 //! (`if`, `for`, `del`, a walrus, `global`) makes `Bound::sole` false for that name, so a name is
 //! never written when anything else can bind it.
 
+use crate::module::plain_name;
 use crate::survey::annotation_forms::inert_annotation;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId};
@@ -47,12 +48,10 @@ pub(super) fn attributes(
     shaper: &super::shapes::Shaper<'_>,
     node: &StmtClassDef,
     bound: &Bound,
-    kind: Kind,
-    postponed: bool,
+    (kind, postponed, slots): (Kind, bool, Option<&HashSet<String>>),
 ) -> Result<Attributes, Unwritable> {
     let enumeration = kind == Kind::Enum;
-    let slots = slots(&node.body);
-    let hidden = shaper.class_scope(bound, slots.as_ref());
+    let hidden = shaper.class_scope(bound, slots);
     let mut found = Vec::new();
     let mut keys = HashSet::new();
     for statement in &node.body {
@@ -73,7 +72,7 @@ pub(super) fn attributes(
                     if matches!(&*assign.annotation, Expr::Name(annotation)
                         if builtin_roles::named(Role::ANNOTATION).any(|builtin| builtin == annotation.id.as_str())
                         && bound.unbound(annotation.id.as_str())
-                        && slots.as_ref().is_some_and(|names| !names.contains(annotation.id.as_str()))) =>
+                        && slots.is_some_and(|names| !names.contains(annotation.id.as_str()))) =>
                 {
                     let annotation = scan.text(Some(&assign.annotation)).unwrap_or(None);
                     (vec![name.id.as_str()], annotation)
@@ -224,13 +223,6 @@ pub(super) fn mangled(name: &str) -> bool {
     name.starts_with("__") && !name.ends_with("__")
 }
 
-fn plain_name(target: &Expr) -> Option<&str> {
-    match target {
-        Expr::Name(name) => Some(name.id.as_str()),
-        _ => None,
-    }
-}
-
 /// Only evaluated expressions can bind extra names in the class namespace.
 fn inert(statement: &Stmt, postponed: bool) -> bool {
     match statement {
@@ -328,7 +320,7 @@ pub(super) fn method_kind(node: &StmtFunctionDef, binders: &Binders) -> Option<M
 /// The `__slots__` entries of a class body (#1523): each string of a literal string, tuple, list,
 /// set or dict key. `None` when the body binds `__slots__` in any other form: a slot gets a member
 /// in the class namespace, so a computed list can hold any name.
-pub(super) fn slots(body: &[Stmt]) -> Option<HashSet<String>> {
+pub(in crate::survey) fn slots(body: &[Stmt]) -> Option<HashSet<String>> {
     let mut found = HashSet::new();
     for stmt in body {
         let parts = match stmt {
@@ -338,8 +330,7 @@ pub(super) fn slots(body: &[Stmt]) -> Option<HashSet<String>> {
         let Some((targets, value)) = parts else {
             continue;
         };
-        let named =
-            |target: &&Expr| matches!(target, Expr::Name(name) if name.id.as_str() == "__slots__");
+        let named = |target: &&Expr| plain_name(target) == Some("__slots__");
         if !targets.iter().any(named) {
             continue;
         }
@@ -363,10 +354,7 @@ fn slot_names(value: &Expr) -> Option<Vec<String>> {
     };
     items
         .into_iter()
-        .map(|item| match item {
-            Expr::StringLiteral(text) => Some(text.value.to_str().to_owned()),
-            _ => None,
-        })
+        .map(|item| Some(item.as_string_literal_expr()?.value.to_str().to_owned()))
         .collect()
 }
 
@@ -376,9 +364,10 @@ pub(super) fn closed(
     attributes: &Attributes,
     methods: usize,
     postponed: bool,
+    slots: Option<&HashSet<String>>,
 ) -> bool {
     if attributes.unresolved
-        || !slots(&node.body).is_some_and(|names| names.is_empty())
+        || !slots.is_some_and(HashSet::is_empty)
         || !node.keywords().is_empty()
         || !node.decorator_list.is_empty()
         || node.type_params.is_some()

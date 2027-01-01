@@ -21,7 +21,7 @@ use super::found::{Alias, Found};
 use super::kind::{imported, Reading, ROUNDS};
 use super::reader::{header, Reader};
 use super::sites::{qualified_name, Context};
-use crate::module::Module;
+use crate::module::{plain_name, Module};
 use crate::survey::bound::Bound;
 
 /// Record each occurrence after indexing. A facade keeps its own site and the origin's gap.
@@ -176,13 +176,6 @@ fn enum_literal(item: &Expr, reading: &Reading<'_>, stated: &[Record<SymbolFact>
 
 /// The names of an admitted assignment, its category and its alias text.
 type Admitted<'s> = (Vec<&'s str>, Option<SymbolCategory>, Option<String>, bool);
-
-fn plain_name(target: &Expr) -> Option<&str> {
-    match target {
-        Expr::Name(name) => Some(name.id.as_str()),
-        _ => None,
-    }
-}
 
 /// The annotation is `TypeAlias` of `typing`, read through its one plain import.
 fn type_alias(annotation: &Expr, reading: &Reading<'_>) -> bool {

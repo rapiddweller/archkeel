@@ -306,21 +306,11 @@ impl<'a> Visitor<'a> for Uses<'_, '_> {
 
     fn visit_expr(&mut self, expr: &'a Expr) {
         match expr {
-            Expr::ListComp(node) => {
-                self.comprehension(&node.generators, [Some(&node.elt), None]);
-                return;
-            }
-            Expr::SetComp(node) => {
-                self.comprehension(&node.generators, [Some(&node.elt), None]);
-                return;
-            }
-            Expr::Generator(node) => {
-                self.comprehension(&node.generators, [Some(&node.elt), None]);
-                return;
-            }
-            Expr::DictComp(node) => {
-                self.comprehension(&node.generators, [node.key.as_deref(), Some(&node.value)]);
-                return;
+            Expr::ListComp(n) => return self.comprehension(&n.generators, [Some(&n.elt), None]),
+            Expr::SetComp(n) => return self.comprehension(&n.generators, [Some(&n.elt), None]),
+            Expr::Generator(n) => return self.comprehension(&n.generators, [Some(&n.elt), None]),
+            Expr::DictComp(n) => {
+                return self.comprehension(&n.generators, [n.key.as_deref(), Some(&n.value)]);
             }
             _ => {}
         }

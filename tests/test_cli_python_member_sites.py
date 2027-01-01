@@ -409,6 +409,94 @@ def test_a_member_that_no_class_of_the_base_order_has(
     assert (found[0], found[1]) == (expected, [])
 
 
+@MODES
+@pytest.mark.parametrize(
+    ("header", "read", "expected"),
+    [
+        ('class Box(dict):\n    __slots__ = ("secret",)\n', "v.secret", "UNKNOWN"),
+        ('class Box(Exception):\n    __slots__ = ("token",)\n', "v.token", "UNKNOWN"),
+        ('class Box(Exception):\n    __slots__ = ("token",)\n', "v.args", "PASS"),
+        ('class Box(Exception):\n    __slots__ = ("args",)\n', "v.args", "UNKNOWN"),
+        (
+            "def names(): return ('args',)\nclass Box(Exception):\n    __slots__ = names()\n",
+            "v.args",
+            "UNKNOWN",
+        ),
+        ("class Box(dict):\n    __slots__ = ()\n", "v.keys()", "PASS"),
+        (
+            "def names(): return ('secret',)\nclass Box(dict):\n    __slots__ = names()\n",
+            "v.secret",
+            "UNKNOWN",
+        ),
+    ],
+)
+def test_slots_on_a_class_with_a_builtin_base_hold_slot_reads(
+    release_core: Path,
+    tmp_path: Path,
+    header: str,
+    read: str,
+    expected: str,
+    static: bool,
+) -> None:
+    text = f"from app.store.vault import Box\ndef show(v: Box):\n    return {read}\n"
+    box = {"kind": "opaque", "name": "Box", "binding": "app.store.vault:Box"}
+    found = requires(
+        release_core,
+        tmp_path,
+        static,
+        text,
+        store={"types": [box]},
+        more={"src/app/store/vault.py": header},
+    )
+    assert (found[0], found[1]) == (expected, [])
+    if expected == "UNKNOWN":
+        assert [row.split()[0] for row in found[2]] == [f"{VIEW}:3"]
+        assert all("the scan has no record of the member" in row for row in found[2])
+
+
+@MODES
+@pytest.mark.parametrize("opaque", ["Box", "Child"])
+def test_subclass_inherits_slots_from_a_builtin_base_parent(
+    release_core: Path, tmp_path: Path, opaque: str, static: bool
+) -> None:
+    vault = 'class Box(dict):\n    __slots__ = ("secret",)\nclass Child(Box):\n    pass\n'
+    text = "from app.store.vault import Child\ndef show(v: Child):\n    return v.secret\n"
+    ty = {"kind": "opaque", "name": opaque, "binding": f"app.store.vault:{opaque}"}
+    found = requires(
+        release_core,
+        tmp_path,
+        static,
+        text,
+        store={"types": [ty]},
+        more={"src/app/store/vault.py": vault},
+    )
+    assert (found[0], found[1]) == ("UNKNOWN", [])
+    assert [row.split()[0] for row in found[2]] == [f"{VIEW}:3"]
+    assert all("the scan has no record of the member" in row for row in found[2])
+
+
+@MODES
+@pytest.mark.parametrize(
+    "slots",
+    ['__slots__ = ("get",)', "__slots__ = names()"],
+    ids=["literal", "computed"],
+)
+def test_super_skips_own_slot_gap_and_fails_on_denied_base_method(
+    release_core: Path, tmp_path: Path, slots: str, static: bool
+) -> None:
+    read = (
+        "from app.store.vault import Vault\n"
+        "def names(): return ('get',)\n"
+        "class View(Vault):\n"
+        f"    {slots}\n"
+        "    def get(self): return super().get()\n"
+    )
+    more = {"src/app/store/vault.py": OWN.format("Vault")}
+    verdict, denied, held = requires(release_core, tmp_path, static, read, store=GET, more=more)
+    assert verdict == "FAIL", held
+    assert denied == [("app.store.vault:planned:Vault.get", f"{VIEW}:5")]
+
+
 OVERLOAD = """\
 from typing import overload
 @overload

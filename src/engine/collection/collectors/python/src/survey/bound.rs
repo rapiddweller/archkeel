@@ -47,8 +47,6 @@ pub(super) struct Bound {
     pub(super) opaque: bool,
     /// A top-level `__getattr__` can give any attribute.
     pub(super) getattr: bool,
-    /// A namespace write through a runtime attribute helper can change a binding.
-    pub(super) attribute_write: bool,
     /// Attribute writes that can change a module of the scan.
     pub(super) foreign_writes: Vec<TextRange>,
 }
@@ -358,14 +356,10 @@ impl<'a> Visitor<'a> for Walk {
 
     fn visit_expr(&mut self, expr: &'a Expr) {
         if let Expr::Call(call) = expr {
-            let name = match &*call.func {
-                Expr::Name(name) => Some(name.id.as_str()),
-                Expr::Attribute(attr) => Some(attr.attr.as_str()),
-                _ => None,
-            };
-            let helper = matches!(name, Some("setattr" | "delattr"));
-            self.bound.attribute_write |= helper;
-            if helper {
+            if matches!(
+                crate::survey::annotation_forms::last(&call.func),
+                Some("setattr" | "delattr")
+            ) {
                 self.bound.foreign_writes.push(expr.range());
             }
         }

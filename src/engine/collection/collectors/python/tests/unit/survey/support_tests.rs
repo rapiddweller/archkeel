@@ -48,9 +48,9 @@ fn downgrade_and_meet_keep_the_worse_support_of_each_construct() {
         right.meet(&Support::start());
         assert_eq!(left, right);
         assert_eq!(left.of(construct), Seen::Partial);
-        let others = Construct::PER_MODULE
-            .iter()
-            .filter(|c| **c != construct && **c != Construct::Assert);
+        let others = Construct::ALL.iter().filter(|c| {
+            **c != Construct::Placeholder && **c != construct && **c != Construct::Assert
+        });
         assert!(others.into_iter().all(|c| left.of(*c) == Seen::Supported));
     }
 }
