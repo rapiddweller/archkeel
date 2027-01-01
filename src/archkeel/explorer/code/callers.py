@@ -16,7 +16,7 @@ from ..records.rows import record_object, row_iter
 from ..snapshot.store import open_snapshot
 from ..source.call_evidence import CallQuery, read_calls
 from ..source.call_paths import paths
-from .outgoing_callers import read_outgoing
+from .outgoing_callers import linked_declarations, read_outgoing
 
 _PAGE = 25
 _MAX_PAGE = 250
@@ -246,40 +246,18 @@ def _mark_declarations(
     db: sqlite3.Connection, symbol: str, items: list[Row], *, same_page: bool
 ) -> None:
     """Keep the live index and the displayed scan distinct, even for the same site ID."""
-    page = {item["relation"]: item for item in items if item["resolution"] == "source_candidate"}
+    page = {
+        str(item["relation"]): item for item in items if item["resolution"] == "source_candidate"
+    }
     if not page:
         return
-    marks = ",".join("?" * len(page))
-    # A code call can supersede an unresolved call while keeping the scan's declaration.
-    # Match navigation.rs: duplicate, unverified, dangling or ambiguous links stay open.
-    rows = db.execute(
-        "WITH calls AS MATERIALIZED ("
-        f"SELECT r.id, r.part, r.fact_id FROM main.relation r WHERE r.id IN ({marks}) "
-        "AND NOT EXISTS (SELECT 1 FROM code.code_superseded_relation s WHERE s.id=r.id) "
-        f"UNION ALL SELECT id, part, fact_id FROM code.code_relation WHERE id IN ({marks})), "
-        "links AS ("
-        "SELECT r.part, r.body, 1 AS scanned FROM main.relation r "
-        "WHERE r.kind='source_call' AND NOT EXISTS "
-        "(SELECT 1 FROM code.code_superseded_relation s WHERE s.id=r.id) "
-        "UNION ALL SELECT part, body, 0 AS scanned FROM code.code_relation "
-        "WHERE kind='source_call'), "
-        "elements AS ("
-        "SELECT id, part, fact_id FROM main.element "
-        "UNION ALL SELECT id, part, fact_id FROM code.code_element) "
-        "SELECT c.id, max(h.scanned) FROM calls c "
-        "JOIN links h ON c.part IS h.part AND c.fact_id=json_extract(h.body,'$.call_id') "
-        "LEFT JOIN elements e ON e.part IS h.part "
-        "AND e.fact_id=json_extract(h.body,'$.declaration_id') "
-        "WHERE c.fact_id IS NOT NULL AND c.fact_id!='' "
-        "GROUP BY c.id "
-        "HAVING count(*)=1 AND count(e.id)=1 AND min(e.id)=? "
-        "AND min(coalesce(json_extract(h.body,'$.trust'),''))='linked'",
-        (*page, *page, symbol),
-    )
-    for key, scanned in rows:
-        item = page[key]
-        item["declaration_id"] = symbol
-        item["declaration_origin"] = "snapshot" if same_page and scanned else "index"
+    for key, (decl_id, _, origin) in linked_declarations(
+        db, list(page), same_page=same_page
+    ).items():
+        if decl_id == symbol:
+            item = page[key]
+            item["declaration_id"] = symbol
+            item["declaration_origin"] = origin
 
 
 def _unlinked(db: sqlite3.Connection, name: str) -> Row:

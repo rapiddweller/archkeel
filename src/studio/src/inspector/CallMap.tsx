@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { CallerList } from "../api/studio-api.js";
+import { fetchCallers, type CallerList, type CallerSite } from "../api/studio-api.js";
 import type { StudioEdge, StudioItem } from "../model/studio-model.js";
 import { CallDiagram, type Card } from "./CallDiagram.js";
-import { evidenceLabel, incomingEvidence, outgoingEvidence, type Evidence } from "./call-evidence.js";
+import { evidenceLabel, incomingEvidence, outgoingEvidence, outgoingSiteEvidence, type Evidence } from "./call-evidence.js";
 import { groupSites, hasSiteLocation, type IncomingCallerSite } from "./call-groups.js";
 import { useRelationPage } from "./Relations.js";
 import { Source } from "./Source.js";
 import "./call-map.css";
+
+export const MAP_PAGE = 250;
+const POLL_MS = 750;
 
 export interface CallMapViewState {
   query: string;
@@ -17,7 +20,7 @@ export interface CallMapViewState {
   left: number;
   right: number;
   zoomIndex: number;
-  selection: { kind: "site"; id: string } | { kind: "edge"; id: string } | { kind: "source" } | null;
+  selection: { kind: "site"; id: string } | { kind: "outSite"; id: string } | { kind: "edge"; id: string } | { kind: "source" } | null;
   focusSelector: string | null;
 }
 
@@ -31,7 +34,7 @@ export interface MapControls {
   onStateChange?(state: CallMapViewState): void;
 }
 
-type Selection = { site: IncomingCallerSite } | { edge: StudioEdge } | "source" | null;
+type Selection = { site: IncomingCallerSite } | { outSite: CallerSite } | { edge: StudioEdge } | "source" | null;
 const pageSize = 6;
 const ZOOM_STEPS = [0.85, 1, 1.15, 1.3];
 const evidence: Evidence[] = ["direct", "partial", "snapshot", "index", "candidate", "unknown"];
@@ -77,6 +80,38 @@ function Details({ selection, item, snapshot, open }: {
         : <p>This caller has no selectable definition in the scan.</p>}
     </section>;
   }
+  if ("outSite" in selection) {
+    const { outSite } = selection;
+    const proof = outgoingSiteEvidence(outSite);
+    const targetLabel = outSite.callee_name ?? outSite.callee;
+    const location = outSite.path !== null && outSite.line !== null ? `${outSite.path}:${outSite.line}` : "No location";
+    return <section className="call-detail" data-proof={proof}>
+      <b>{evidenceLabel[proof]}</b>{proof === "candidate" && <span> (possible target)</span>}
+      <p>{location}</p>
+      <strong>{targetLabel ?? outSite.expression ?? "Unresolved target"}</strong>
+      {outSite.expression && <p><code>{outSite.expression}</code></p>}
+      {outSite.path !== null && outSite.line !== null && (
+        outSite.text !== null ? <pre>{outSite.text}{outSite.text_cut && " … (cut)"}</pre>
+          : <p>Source unavailable after an edit.</p>
+      )}
+      {outSite.detail && <p>{outSite.detail}</p>}
+      {outSite.declaration_id && outSite.declaration_name && <>
+        <p>{outSite.declaration_name}</p>
+        <button type="button" onClick={() => open(outSite.declaration_id!)}>Open declaration →</button>
+        {outSite.declaration_origin && (
+          <small>Declaration link from {outSite.declaration_origin === "snapshot" ? "displayed scan" : "live index"}</small>
+        )}
+      </>}
+      {outSite.callee && (proof === "direct" || proof === "partial" || proof === "candidate") && (
+        outSite.on_page
+          ? <button type="button" onClick={() => open(outSite.callee!)}>
+              {proof === "direct" ? "Open resolved target" : proof === "partial" ? "Open possible target" : "Open candidate target"} →
+            </button>
+          : <p>This target has no selectable definition in the scan.</p>
+      )}
+      <details><summary>Site identifier</summary><code>{outSite.relation}</code></details>
+    </section>;
+  }
   const { edge } = selection;
   const target = edge.declaration_target;
   const proof = outgoingEvidence(edge);
@@ -97,8 +132,76 @@ function Details({ selection, item, snapshot, open }: {
 function serializeSelection(selection: Selection): CallMapViewState["selection"] {
   if (selection === "source") return { kind: "source" };
   if (selection && "site" in selection) return { kind: "site", id: selection.site.relation };
+  if (selection && "outSite" in selection) return { kind: "outSite", id: selection.outSite.relation };
   if (selection && "edge" in selection) return { kind: "edge", id: selection.edge.id };
   return null;
+}
+
+type OutgoingView =
+  | { kind: "idle" }
+  | { kind: "loading" }
+  | { kind: "building" }
+  | { kind: "error"; message: string; retry: boolean };
+
+function useIndexedOutgoing(elementId: string) {
+  const [list, setList] = useState<CallerList | null>(null);
+  const [view, setView] = useState<OutgoingView>({ kind: "loading" });
+  const [unavailable, setUnavailable] = useState(false);
+  const [request, setRequest] = useState<{ cursor?: string; retry?: boolean }>({});
+  const listRef = useRef<CallerList | null>(null);
+  listRef.current = list;
+  useEffect(() => {
+    const stop = new AbortController();
+    let timer = 0;
+    const read = async (retry: boolean) => {
+      try {
+        const reply = await fetchCallers(
+          elementId,
+          { direction: "out", cursor: request.cursor, limit: MAP_PAGE, retry },
+          stop.signal,
+        );
+        if (stop.signal.aborted) return;
+        if (reply.state === "unavailable") {
+          setList(null);
+          setUnavailable(true);
+          setView({ kind: "idle" });
+        } else if (reply.state === "building") {
+          setView({ kind: "building" });
+          timer = window.setTimeout(() => void read(false), POLL_MS);
+        } else if (reply.state === "failed") {
+          setList(null);
+          setView({ kind: "error", message: `The code index failed: ${reply.error}`, retry: true });
+        } else {
+          const previous = request.cursor ? listRef.current : null;
+          const items = previous ? previous.items.concat(reply.items) : reply.items;
+          if ((request.cursor && (!previous || !previous.indexed || !reply.indexed ||
+              reply.snapshot !== previous.snapshot || reply.index !== previous.index ||
+              reply.total !== previous.total || reply.next_cursor === request.cursor)) ||
+              new Set(items.map(site => site.relation)).size !== items.length ||
+              (reply.next_cursor === null ? items.length !== reply.total : !reply.items.length || items.length >= reply.total)) {
+            throw new Error("The outgoing call page changed or is incomplete. Load the calls again.");
+          }
+          setUnavailable(false);
+          setList(previous ? { ...reply, items } : reply);
+          setView({ kind: "idle" });
+        }
+      } catch (cause) {
+        if (!stop.signal.aborted) {
+          setList(null);
+          setView({ kind: "error", message: cause instanceof Error ? cause.message : "Could not load outgoing calls.", retry: false });
+        }
+      }
+    };
+    void read(request.retry === true);
+    return () => { stop.abort(); window.clearTimeout(timer); };
+  }, [request, elementId]);
+  const load = (next: { cursor?: string; retry?: boolean } = {}) => {
+    if (!next.cursor) setList(null);
+    setUnavailable(false);
+    setView({ kind: "loading" });
+    setRequest(next);
+  };
+  return { list, view, unavailable, load };
 }
 
 export function CallMap({ item, snapshot, list, controls, openList, coverage, view, reload, more }: {
@@ -109,7 +212,9 @@ export function CallMap({ item, snapshot, list, controls, openList, coverage, vi
   const panel = useRef<HTMLDialogElement>(null);
   const onStateChangeRef = useRef(controls.onStateChange);
   onStateChangeRef.current = controls.onStateChange;
-  const outgoing = useRelationPage(item, "call", "out", snapshot);
+  const outgoingIndex = useIndexedOutgoing(item.id);
+  const outgoingScan = useRelationPage(item, "call", "out", snapshot);
+  const useScanFallback = outgoingIndex.unavailable;
   const [query, search] = useState(saved?.query ?? "");
   const [filter, setFilter] = useState<Evidence | null>(saved?.filter ?? null);
   const [path, setPath] = useState(saved?.path ?? "");
@@ -122,8 +227,11 @@ export function CallMap({ item, snapshot, list, controls, openList, coverage, vi
   const [focusSelector, setFocusSelector] = useState<string | null>(saved?.focusSelector ?? null);
   const restoredFocus = useRef(false);
   const current = list?.snapshot === snapshot && list.indexed ? list : null;
+  const currentOut = !useScanFallback && outgoingIndex.list?.snapshot === snapshot && outgoingIndex.list.indexed
+    ? outgoingIndex.list : null;
   const sites = (current?.items ?? []).filter(hasSiteLocation);
-  const edgeList = outgoing.edges;
+  const outSites = currentOut?.items ?? [];
+  const edgeList = outgoingScan.edges;
 
   const selection: Selection = pendingSelection?.kind === "source"
     ? "source"
@@ -132,6 +240,11 @@ export function CallMap({ item, snapshot, list, controls, openList, coverage, vi
           const site = sites.find(entry => entry.relation === pendingSelection.id);
           return site ? { site } : null;
         })()
+      : pendingSelection?.kind === "outSite"
+        ? (() => {
+            const outSite = outSites.find(entry => entry.relation === pendingSelection.id);
+            return outSite ? { outSite } : null;
+          })()
       : pendingSelection?.kind === "edge"
         ? (() => {
             const edge = edgeList.find(entry => entry.id === pendingSelection.id);
@@ -145,9 +258,13 @@ export function CallMap({ item, snapshot, list, controls, openList, coverage, vi
   useEffect(() => {
     const el = panel.current;
     el?.showModal();
-    outgoing.load();
     return () => el?.close();
   }, []);
+
+  // Fall back to scan-only relations strictly when the code index reports unavailable.
+  useEffect(() => {
+    if (useScanFallback) outgoingScan.load();
+  }, [useScanFallback]);
 
   useEffect(() => {
     onStateChangeRef.current?.({
@@ -158,14 +275,14 @@ export function CallMap({ item, snapshot, list, controls, openList, coverage, vi
   useEffect(() => {
     if (restoredFocus.current || !focusSelector || !panel.current) return;
     const needsSites = focusSelector.includes("data-relation-id") || focusSelector.includes("data-folder-path");
-    const needsEdges = focusSelector.includes("data-edge-id");
-    if ((needsSites && sites.length === 0) || (needsEdges && edgeList.length === 0)) return;
+    const needsEdges = focusSelector.includes("data-edge-id") || focusSelector.includes("data-out-relation-id");
+    if ((needsSites && sites.length === 0) || (needsEdges && outSites.length === 0 && edgeList.length === 0)) return;
     const target = panel.current.querySelector<HTMLElement>(focusSelector);
     if (target) {
       target.focus();
       restoredFocus.current = true;
     }
-  }, [focusSelector, sites.length, edgeList.length]);
+  }, [focusSelector, sites.length, outSites.length, edgeList.length]);
 
   const unlinked = current?.unlinked;
   const limited = current && (current.gaps.length > 0 || current.limitations_total > 0 ||
@@ -208,20 +325,37 @@ export function CallMap({ item, snapshot, list, controls, openList, coverage, vi
         <b>{evidenceLabel[proof]}{pressed ? " · Selected" : ""}</b>
     </button> };
   });
-  const targets: Card[] = edgeList.slice(right, right + pageSize).map(edge => {
-    const proof = outgoingEvidence(edge);
-    const site = edge.evidence?.[0];
-    const label = edge.target_display_name ?? edge.target_name ?? edge.declaration_target?.name ?? edge.expression;
-    const pressed = !!selection && selection !== "source" && "edge" in selection && selection.edge === edge;
-    return { id: edge.id, evidence: proof, content: <button type="button" data-proof={proof}
-      data-edge-id={edge.id}
-      title={label} aria-pressed={pressed}
-      onFocus={() => setFocusSelector(`[data-edge-id="${CSS.escape(edge.id)}"]`)}
-      onClick={() => select({ edge })}>
-      <span>{label ? shortName(label) : "Target unknown"}</span><small>{site ? `Line ${site.line}` : "No location"}</small>
-      <b>{evidenceLabel[proof]}{pressed ? " · Selected" : ""}</b>
-    </button> };
-  });
+  const outTotal = useScanFallback ? edgeList.length : outSites.length;
+  const rightFirst = Math.min(right, Math.max(0, Math.floor((outTotal - 1) / pageSize) * pageSize));
+  const targets: Card[] = useScanFallback
+    ? edgeList.slice(rightFirst, rightFirst + pageSize).map(edge => {
+        const proof = outgoingEvidence(edge);
+        const site = edge.evidence?.[0];
+        const label = edge.target_display_name ?? edge.target_name ?? edge.declaration_target?.name ?? edge.expression;
+        const pressed = !!selection && selection !== "source" && "edge" in selection && selection.edge === edge;
+        return { id: edge.id, evidence: proof, content: <button type="button" data-proof={proof}
+          data-edge-id={edge.id}
+          title={label} aria-pressed={pressed}
+          onFocus={() => setFocusSelector(`[data-edge-id="${CSS.escape(edge.id)}"]`)}
+          onClick={() => select({ edge })}>
+          <span>{label ? shortName(label) : "Target unknown"}</span><small>{site ? `Line ${site.line}` : "No location"}</small>
+          <b>{evidenceLabel[proof]}{pressed ? " · Selected" : ""}</b>
+        </button> };
+      })
+    : outSites.slice(rightFirst, rightFirst + pageSize).map(outSite => {
+        const proof = outgoingSiteEvidence(outSite);
+        const label = outSite.callee_name ?? outSite.declaration_name ?? outSite.expression ?? outSite.callee;
+        const pressed = !!selection && selection !== "source" && "outSite" in selection && selection.outSite.relation === outSite.relation;
+        return { id: outSite.relation, evidence: proof, content: <button type="button" data-proof={proof}
+          data-out-relation-id={outSite.relation} data-path={outSite.path ?? undefined} data-line={outSite.line ?? undefined}
+          title={label ?? "Target unknown"} aria-pressed={pressed}
+          onFocus={() => setFocusSelector(`[data-out-relation-id="${CSS.escape(outSite.relation)}"]`)}
+          onClick={() => select({ outSite })}>
+          <span>{label ? shortName(label) : "Target unknown"}</span>
+          <small>{outSite.path !== null && outSite.line !== null ? place(outSite.path, outSite.line) : "No location"}</small>
+          <b>{evidenceLabel[proof]}{pressed ? " · Selected" : ""}</b>
+        </button> };
+      });
   const origin = item.declaration_evidence?.[0];
   const focus = <div className="call-focus-body nowheel">
     <div className="call-focus-top"><small>{item.kind}{origin && ` · ${place(origin.path, origin.line)}`}</small>
@@ -271,7 +405,9 @@ export function CallMap({ item, snapshot, list, controls, openList, coverage, vi
     <div className="call-columns">
       <div><b>Incoming sites</b> {current ? `${sites.length} of ${current.total} indexed` : "· Unknown"}</div>
       <div>{filter || needle || path ? `${scoped.length} match the filter` : "Selected definition"}</div>
-      <div><b>Outgoing calls</b> {outgoing.loaded ? `${edgeList.length}${outgoing.cursor ? " loaded" : " in scan"}` : "· Unknown"}</div>
+      <div><b>Outgoing calls</b> {useScanFallback
+        ? (outgoingScan.loaded ? `${edgeList.length}${outgoingScan.cursor ? " loaded" : " in scan"}` : "· Unknown")
+        : (currentOut ? `${outSites.length} of ${currentOut.total} indexed` : "· Unknown")}</div>
     </div>
     <div className="call-columns call-navigation">
       <div>{path && <button type="button" onClick={() => drill("")}>All folders</button>}
@@ -279,17 +415,29 @@ export function CallMap({ item, snapshot, list, controls, openList, coverage, vi
         <Pager title="incoming" start={first} total={grouped ? groups.length : scoped.length} move={setLeft} /></div>
       <div>{!current && view.kind !== "error" && !list && <span role="status">Reading the code index…</span>}
         {current && (view.kind === "loading" || view.kind === "building") && <span role="status">Loading more sites…</span>}
+        {!useScanFallback && currentOut && (outgoingIndex.view.kind === "loading" || outgoingIndex.view.kind === "building") &&
+          <span role="status">Loading more calls…</span>}
         {current && view.kind === "idle" && current.next_cursor && <button type="button" onClick={more}>Load more sites</button>}
-        {outgoing.cursor && !outgoing.loading && <button type="button" onClick={() => outgoing.load(outgoing.cursor ?? undefined)}>Load more calls</button>}</div>
-      <div><span>{outgoing.loaded && `${edgeList.filter(e => outgoingEvidence(e) === "direct").length} resolved`}</span>
-        <Pager title="outgoing" start={right} total={edgeList.length} move={setRight} /></div>
+        {!useScanFallback && currentOut && outgoingIndex.view.kind === "idle" && currentOut.next_cursor &&
+          <button type="button" onClick={() => outgoingIndex.load({ cursor: currentOut.next_cursor ?? undefined })}>Load more calls</button>}
+        {useScanFallback && outgoingScan.cursor && !outgoingScan.loading &&
+          <button type="button" onClick={() => outgoingScan.load(outgoingScan.cursor ?? undefined)}>Load more calls</button>}</div>
+      <div><span className="call-mix" aria-label="Outgoing call evidence counts">{useScanFallback
+        ? (outgoingScan.loaded && `${edgeList.filter(e => outgoingEvidence(e) === "direct").length} resolved`)
+        : currentOut?.counts && (currentOut.total === 0 ? "0 calls" : evidence.map(key =>
+            currentOut.counts![key] > 0 && <span key={key} data-proof={key}>{currentOut.counts![key]} {evidenceLabel[key]}</span>))}</span>
+        <Pager title="outgoing" start={rightFirst} total={outTotal} move={setRight} /></div>
     </div>
     <CallDiagram incoming={incoming} outgoing={targets} focus={focus} zoom={zoom} />
     <div className="call-notes">
       {list && !current && <strong role="alert">This definition is unavailable for this scan. Reload the page.</strong>}
+      {!useScanFallback && outgoingIndex.list && !currentOut && <strong role="alert">Outgoing calls unavailable for this scan. Reload the page.</strong>}
       {view.kind === "error" && <span role="alert">{view.message} <button type="button" onClick={() => { reset(); setFilter(null); search(""); reload(); }}>Retry</button></span>}
-      {outgoing.error && <span role="alert">{outgoing.error} <button type="button" onClick={() => outgoing.load()}>Retry calls</button></span>}
-      {current?.changed && <span>Index and scan differ. Check the source before editing.</span>}
+      {!useScanFallback && outgoingIndex.view.kind === "error" && <span role="alert">{outgoingIndex.view.message}{" "}
+        <button type="button" onClick={() => outgoingIndex.load({ retry: outgoingIndex.view.kind === "error" && outgoingIndex.view.retry })}>Retry calls</button></span>}
+      {useScanFallback && outgoingScan.error && <span role="alert">{outgoingScan.error} <button type="button" onClick={() => outgoingScan.load()}>Retry calls</button></span>}
+      {useScanFallback && <span>Code index unavailable. Showing scan outgoing calls only.</span>}
+      {(current?.changed || currentOut?.changed) && <span>Index and scan differ. Check the source before editing.</span>}
       {limited ? <details className="call-coverage">
         <summary>Incomplete coverage{unlinked && (unlinked.total > 0 || unlinked.truncated) &&
           (unlinked.total === 0 ? " · unlinked search incomplete" :

@@ -344,10 +344,13 @@ def test_list_to_map_cursor_reaches_all_251_sites_and_tabs_stay_isolated(tmp_pat
             )
             page.wait(f"{panel}?.innerText.includes('251 of 251 indexed')", 20)
             urls = page.evaluate("window.__akCallerUrls")
-            assert len(urls) == 3, urls
-            assert "limit=" not in urls[0], urls[0]
-            assert "limit=225" in urls[1] and "cursor=" in urls[1], urls[1]
-            assert "limit=250" in urls[2] and "cursor=" in urls[2], urls[2]
+            in_urls = [u for u in urls if "direction=out" not in u]
+            out_urls = [u for u in urls if "direction=out" in u]
+            assert len(in_urls) == 3, urls
+            assert len(out_urls) == 1 and "limit=250" in out_urls[0], out_urls
+            assert "limit=" not in in_urls[0], in_urls[0]
+            assert "limit=225" in in_urls[1] and "cursor=" in in_urls[1], in_urls[1]
+            assert "limit=250" in in_urls[2] and "cursor=" in in_urls[2], in_urls[2]
             # Exact uniqueness in the caller list after switching back.
             page.press("Escape")
             page.wait(f"!{panel}", 5)
@@ -380,7 +383,7 @@ def test_list_to_map_cursor_reaches_all_251_sites_and_tabs_stay_isolated(tmp_pat
             )
             page.evaluate("document.querySelector('.open-call-map').click()")
             page.wait(f"{panel} !== null", 10)
-            page.wait("Boolean(window.__akCallerUrls.length === 3)", 5)
+            page.wait("Boolean(window.__akCallerUrls.length === 4)", 5)
             # Close modal while pay_0's request is still pending, then switch to pay_30 via search.
             page.press("Escape")
             page.wait(f"!{panel}", 5)

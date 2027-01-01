@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { fetchCallers, type CallerList, type CallerSite } from "../api/studio-api.js";
 import type { StudioItem } from "../model/studio-model.js";
-import { CallMap, type MapControls } from "./CallMap.js";
+import { CallMap, MAP_PAGE, type MapControls } from "./CallMap.js";
 import { evidenceLabel, incomingEvidence } from "./call-evidence.js";
 import { Source } from "./Source.js";
 
 const POLL_MS = 750;
 const MAX_LIMITATIONS = 5;
-const MAP_PAGE = 250;
 
 const unavailableText = {
   missing_from_scan: "Not selectable: this caller definition is missing from the scan snapshot.",

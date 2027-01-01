@@ -75,7 +75,13 @@ def _outgoing(port: int, element: str, **more: str) -> dict:
         time.sleep(0.05)
 
 
-def _select_and_open_outgoing(port: int, profile: Path, query: str) -> tuple[str, list[dict]]:
+def _select_and_open_outgoing(
+    port: int,
+    profile: Path,
+    query: str,
+    *,
+    check_callmap: bool = False,
+) -> tuple[str, list[dict]]:
     with browser(profile) as page:
         page.send("Page.navigate", url=f"http://127.0.0.1:{port}/")
         page.wait("document.getElementById('search') !== null", 30)
@@ -100,6 +106,61 @@ def _select_and_open_outgoing(port: int, profile: Path, query: str) -> tuple[str
             f"[...{section}.querySelectorAll('.inspector-relation')].map(el => ("
             "{id: el.dataset.relationId, proof: el.dataset.proof, text: el.innerText}))"
         )
+        if check_callmap:
+            page.evaluate(
+                "(() => {"
+                "  window.__akOutUrls = [];"
+                "  const orig = window.fetch;"
+                "  window.fetch = (u, o) => {"
+                "    const s = String(u);"
+                "    if (s.includes('/api/v1/callers') || s.includes('/api/v1/relations'))"
+                "      window.__akOutUrls.push(s);"
+                "    return orig(u, o);"
+                "  };"
+                "})()"
+            )
+            page.evaluate("document.querySelector('#selection-details .open-call-map').click()")
+            panel = "document.querySelector('dialog.call-map[open]')"
+            page.wait(
+                f"{panel}?.innerText.includes('{len(rows)} of {len(rows)} indexed')"
+                f" && {panel}.querySelectorAll('.call-out button').length === {len(rows)}",
+                30,
+            )
+            urls = page.evaluate("window.__akOutUrls")
+            assert any("direction=out" in u and "limit=250" in u for u in urls), urls
+            assert not any("/api/v1/relations" in u and "direction=out" in u for u in urls), urls
+            map_text = str(page.evaluate(f"{panel}.innerText"))
+            out_cards = page.evaluate(
+                f"[...{panel}.querySelectorAll('.call-out button')].map(el => ("
+                "{id: el.dataset.outRelationId, proof: el.dataset.proof,"
+                " title: el.getAttribute('title'), text: el.innerText}))"
+            )
+            assert {c["id"] for c in out_cards} == {r["id"] for r in rows}, (out_cards, rows)
+            assert {c["proof"] for c in out_cards} == {r["proof"] for r in rows}, (out_cards, rows)
+            page.wait(f"{panel}.querySelectorAll('.react-flow__edge').length >= {len(rows)}", 10)
+            edge_ids = page.evaluate(
+                f"[...{panel}.querySelectorAll('.react-flow__edge')].map(el => el.dataset.id)"
+            )
+            for card in out_cards:
+                assert f"out-{card['id']}" in edge_ids, edge_ids
+            page.evaluate(f"{panel}.querySelector('.call-out button').click()")
+            page.wait(f"{panel}.querySelector('.call-detail') !== null", 10)
+            detail_proof = str(
+                page.evaluate(f"{panel}.querySelector('.call-detail').dataset.proof")
+            )
+            detail_text = str(page.evaluate(f"{panel}.querySelector('.call-detail').innerText"))
+            assert detail_proof == out_cards[0]["proof"]
+            assert map_text
+            # Attach map details so callers can assert exact labels and counts.
+            rows[0]["callmap_text"] = map_text
+            rows[0]["callmap_counts"] = str(
+                page.evaluate(
+                    f"{panel}.querySelector('[aria-label=\"Outgoing call evidence counts\"]')"
+                    "?.innerText ?? ''"
+                )
+            )
+            rows[0]["callmap_detail"] = detail_text
+            rows[0]["callmap_cards"] = out_cards
         return text, rows
 
 
@@ -208,7 +269,7 @@ def test_ts_signature_candidate_shown_in_outgoing_view(
         assert "partial_or_unknown_call_coverage" in answer["gaps"]
 
         text, rows = _select_and_open_outgoing(
-            port, tmp_path / "profile", "shop.src.cart_x2e_ts.invoke"
+            port, tmp_path / "profile", "shop.src.cart_x2e_ts.invoke", check_callmap=True
         )
         assert "1 call site · 1 candidate" in text, text
         assert "Resolved: 0" in text, text
@@ -221,6 +282,17 @@ def test_ts_signature_candidate_shown_in_outgoing_view(
         assert "Candidate (possible target)" in rows[0]["text"]
         assert "src/cart.ts:3" in rows[0]["text"]
         assert "x.run()" in rows[0]["text"]
+        # CallMap outgoing column, diagram, counts, and details match OutgoingCalls list.
+        assert "1 of 1 indexed" in rows[0]["callmap_text"], rows[0]["callmap_text"]
+        assert rows[0]["callmap_counts"] == "1 Candidate", rows[0]["callmap_counts"]
+        assert "1 Resolved" not in rows[0]["callmap_text"], rows[0]["callmap_text"]
+        assert "Base.run" in (rows[0]["callmap_cards"][0]["title"] or ""), rows[0]["callmap_cards"]
+        assert "Candidate" in rows[0]["callmap_cards"][0]["text"], rows[0]["callmap_cards"]
+        assert "Base.run" in rows[0]["callmap_detail"], rows[0]["callmap_detail"]
+        assert "Candidate" in rows[0]["callmap_detail"], rows[0]["callmap_detail"]
+        assert "(possible target)" in rows[0]["callmap_detail"], rows[0]["callmap_detail"]
+        assert "src/cart.ts:3" in rows[0]["callmap_detail"], rows[0]["callmap_detail"]
+        assert "x.run()" in rows[0]["callmap_detail"], rows[0]["callmap_detail"]
 
 
 @pytest.mark.usefixtures("release_core", "studio_assets")
@@ -233,9 +305,13 @@ def test_direct_call_stays_resolved_and_same_line_sites_stay_separate(tmp_path: 
         assert answer["counts"]["direct"] == 1 and answer["counts"]["candidate"] == 0
         [site] = answer["items"]
         assert site["resolution"] == "resolved" and site["callee_name"] == "shop.price.total"
-        text, rows = _select_and_open_outgoing(port, tmp_path / "py-profile", "shop.cart.pay")
+        text, rows = _select_and_open_outgoing(
+            port, tmp_path / "py-profile", "shop.cart.pay", check_callmap=True
+        )
         assert "Resolved: 1" in text and "Candidate" not in text, text
         assert len(rows) == 1 and rows[0]["proof"] == "direct"
+        assert rows[0]["callmap_counts"] == "1 Resolved", rows[0]["callmap_counts"]
+        assert "Candidate" not in rows[0]["callmap_detail"], rows[0]["callmap_detail"]
 
     ts_root = _project(tmp_path / "ts", TS_TWO_ON_ONE_LINE)
     with _studio(ts_root, tmp_path / "ts-cache") as port:

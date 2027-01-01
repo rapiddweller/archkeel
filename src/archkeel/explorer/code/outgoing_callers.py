@@ -30,20 +30,24 @@ def _outgoing_evidence_state(
     return "candidate" if resolution in ("source_candidate", "candidate") else "unknown"
 
 
-def _outgoing_declarations(
+def linked_declarations(
     db: sqlite3.Connection,
     rel_ids: list[str],
     *,
     same_page: bool,
 ) -> dict[str, tuple[str, str, str]]:
-    """Return unique linked declaration targets keyed by relation ID."""
+    """Return unique linked declaration targets keyed by relation ID.
+
+    A code call can supersede an unresolved call while keeping the scan's declaration.
+    Match navigation.rs: duplicate, unverified, dangling, ambiguous or cross-part links stay open.
+    """
     if not rel_ids:
         return {}
     found: dict[str, tuple[str, str, str]] = {}
-    for start in range(0, len(rel_ids), 900):
-        chunk = rel_ids[start : start + 900]
+    # Bind chunks of 450 because each relation ID list is passed twice (900 parameters total).
+    for start in range(0, len(rel_ids), 450):
+        chunk = rel_ids[start : start + 450]
         marks = ",".join("?" * len(chunk))
-        # Match navigation.rs: duplicate, unverified, dangling or cross-part links stay open.
         rows = db.execute(
             "WITH calls AS MATERIALIZED ("
             f"SELECT r.id, r.part, r.fact_id FROM main.relation r WHERE r.id IN ({marks}) "
@@ -69,9 +73,10 @@ def _outgoing_declarations(
             (*chunk, *chunk),
         )
         for rel_id, decl_id, decl_name, scanned in rows:
-            if isinstance(decl_id, str) and decl_id and isinstance(decl_name, str) and decl_name:
+            if isinstance(decl_id, str) and decl_id:
                 origin = "snapshot" if same_page and scanned else "index"
-                found[str(rel_id)] = (decl_id, decl_name, origin)
+                name = decl_name if isinstance(decl_name, str) else ""
+                found[str(rel_id)] = (decl_id, name, origin)
     return found
 
 
@@ -183,7 +188,13 @@ def read_outgoing(
             for row in rows
             if row[2] is None and str(row[4] or "") in _OPEN_CALL_RESOLUTIONS
         ]
-        declarations = _outgoing_declarations(db, open_ids, same_page=same_page)
+        declarations = {
+            rel_id: (decl_id, decl_name, origin)
+            for rel_id, (decl_id, decl_name, origin) in linked_declarations(
+                db, open_ids, same_page=same_page
+            ).items()
+            if decl_name
+        }
         counts = {
             "direct": 0,
             "partial": 0,
