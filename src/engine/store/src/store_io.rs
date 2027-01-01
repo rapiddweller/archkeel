@@ -63,6 +63,7 @@ pub fn probe_store(
     let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
     let conn = match Connection::open_with_flags(&plan.final_path, flags) {
         Ok(conn) => conn,
+        Err(_) if !plan.final_path.exists() => return Ok(ProbeOutcome::Missing),
         Err(err) => return Ok(incompat(format!("unreadable SQLite file: {err}"))),
     };
     let version = match conn.pragma_query_value(None, "user_version", |r| r.get::<_, u32>(0)) {
@@ -294,7 +295,6 @@ fn publish_store(
     }
     let cache_root = &plan.cache_root;
     let parent = cache_root.join(&plan.repo_hash);
-    fs::create_dir_all(cache_root)?;
     fs::create_dir_all(&parent)?;
     let _builder = SqlLock::acquire(&parent.join(BUILDER_LOCK), true, EXCL_TIMEOUT_MS)?;
     for entry in fs::read_dir(&parent)? {
@@ -307,6 +307,7 @@ fn publish_store(
             let _ = fs::remove_file(entry.path());
         }
     }
+    let layer = payload.layer();
     let nonce = BUILD_NONCE.fetch_add(1, Ordering::Relaxed);
     let temp = parent.join(format!(
         "{BUILDING_PREFIX}{}-{nonce}.sqlite3",
@@ -323,6 +324,16 @@ fn publish_store(
         Err(err) if err.kind() == ErrorKind::NotFound => 0,
         Err(err) => return Err(err.into()),
     };
+    // Reuse a valid immutable store already published by a concurrent builder without taking an
+    // exclusive lease lock that would block on active readers.
+    if existing_size > 0 && existing_size <= budget && matches_existing_store(plan, meta, layer)? {
+        return Ok(StoreReceipt {
+            path: plan.final_path.clone(),
+            bytes: existing_size,
+            reclaimed_bytes: 0,
+            user_version: CURRENT_STORE_FORMAT,
+        });
+    }
     let needed = cache_usage(cache_root)?
         .saturating_sub(existing_size)
         .saturating_add(temp_size)
@@ -337,12 +348,12 @@ fn publish_store(
             "needed {needed} bytes, reclaimed {reclaimed}"
         )));
     }
-    if plan.final_path.exists() {
-        let _target = SqlLock::acquire(&lease_path(&plan.final_path)?, true, EXCL_TIMEOUT_MS)?;
-        fs::rename(&temp, &plan.final_path)?;
-    } else {
-        fs::rename(&temp, &plan.final_path)?;
-    }
+    let _target = plan
+        .final_path
+        .exists()
+        .then(|| SqlLock::acquire(&lease_path(&plan.final_path)?, true, EXCL_TIMEOUT_MS))
+        .transpose()?;
+    fs::rename(&temp, &plan.final_path)?;
     guard.0 = None;
     Ok(StoreReceipt {
         path: plan.final_path.clone(),
@@ -350,6 +361,34 @@ fn publish_store(
         reclaimed_bytes: reclaimed,
         user_version: CURRENT_STORE_FORMAT,
     })
+}
+
+fn matches_existing_store(
+    plan: &StorePlan,
+    meta: &SnapshotMeta<'_>,
+    layer: LayerKind,
+) -> Result<bool, StoreError> {
+    let Some(secondary_key) = (match layer {
+        LayerKind::Base => meta.decision_key,
+        LayerKind::Code => meta.code_key,
+    }) else {
+        return Ok(false);
+    };
+    let check = StoreIdentityCheck {
+        canonical_root: meta.root,
+        layer,
+        evidence_key: meta.evidence_key,
+        secondary_key,
+        eval_build: meta.eval_build,
+    };
+    Ok(matches!(
+        probe_store(plan, &check)?,
+        ProbeOutcome::Hit {
+            built_at_head,
+            built_dirty,
+            ..
+        } if built_at_head.as_deref() == meta.built_at_head && built_dirty == meta.built_dirty
+    ))
 }
 
 fn build_temp_db(

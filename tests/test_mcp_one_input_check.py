@@ -334,6 +334,57 @@ def test_two_sessions_answer_at_the_same_time(root: Path, release_core: Path) ->
             assert [names(answer) for answer in found] == [[name], [name]]
 
 
+def test_two_sessions_complete_answer_at_the_same_time(root: Path, release_core: Path) -> None:
+    """Issue #3362: concurrent complete searches must not block on each other's store lease."""
+    with ExitStack() as first, ExitStack() as second, ThreadPoolExecutor(2) as pool:
+        sessions = [
+            open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
+            for lease in (first, second)
+        ]
+        for name in ("alpha", "beta", "gamma", "delta"):
+            add(root, name)
+            found = pool.map(
+                lambda api, name=name: api.code_search(name, answer="complete"), sessions
+            )
+            assert [names(answer) for answer in found] == [[name], [name]]
+
+
+def test_store_evicted_before_pinning_rebuilds_cleanly(
+    root: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A store evicted between probe and lease acquisition falls back to publication."""
+    project = ProjectRoot.of(root, None)
+    with ExitStack() as warm:
+        first = current_store.current_store(
+            project, release_core, discovery=True, code_layer=True, lease=warm
+        )
+        assert first.code_path is not None
+        code_path = first.code_path
+
+    check = current_store.probe_identity(project, release_core, system=False)
+    assert check.base_state is current_store.StoreState.FRESH
+    assert check.code_state is current_store.StoreState.FRESH
+
+    real_lease = current_store.snapshot_lease
+    evicted = False
+
+    def evict_before_pin(path: Path):
+        nonlocal evicted
+        if not evicted and path == code_path and code_path.is_file():
+            code_path.unlink()
+            evicted = True
+        return real_lease(path)
+
+    monkeypatch.setattr(current_store, "snapshot_lease", evict_before_pin)
+    with ExitStack() as lease:
+        rebuilt = current_store.current_store(
+            project, release_core, discovery=True, code_layer=True, check=check, lease=lease
+        )
+        assert evicted
+        assert rebuilt.code_path == code_path
+        assert code_path.is_file()
+
+
 @pytest.mark.skipif(os.name == "nt", reason="Windows locks a running binary")
 def test_a_core_that_changes_during_a_session_is_refused(
     root: Path, release_core: Path, tmp_path: Path

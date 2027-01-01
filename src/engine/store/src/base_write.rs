@@ -4,10 +4,10 @@
 
 //! SQLite batch writers for Base-layer verification, window, coverage, and declaration tables.
 
-use rusqlite::{ToSql, Transaction};
+use rusqlite::{params, Transaction};
 
 use crate::base_graph_write::write_graph_rows;
-use crate::base_types::BaseTables;
+use crate::base_types::{BaseTables, IndexedJsonRow};
 use crate::error::StoreError;
 
 /// Insert all Base-layer rows excluding `snapshot_meta`.
@@ -31,40 +31,33 @@ fn write_summary_and_verdicts(tx: &Transaction<'_>, tables: &BaseTables) -> Resu
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, \
              ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25)",
         )?;
-        let scope_holds = s.scope_holds.map(i64::from);
-        let complete = s.complete.map(i64::from);
-        let truncated = s.truncated.map(i64::from);
-        let observed_only = s.observed_only.map(i64::from);
-        stmt.execute(
-            [
-                &s.kind as &dyn ToSql,
-                &s.mode,
-                &s.status,
-                &s.exit_code,
-                &s.scope,
-                &scope_holds,
-                &s.premise,
-                &s.engineering_unavailable,
-                &s.declared_rules_count,
-                &s.builtin_checks_count,
-                &s.evaluated_rules_count,
-                &s.rules_violated,
-                &s.unknown_rules,
-                &s.findings_count,
-                &s.gaps_count,
-                &s.count_pass,
-                &s.count_fail,
-                &s.count_unknown,
-                &s.count_conditional_pass,
-                &complete,
-                &truncated,
-                &s.total,
-                &observed_only,
-                &s.missing_packages_json,
-                &s.verdict_view_json,
-            ]
-            .as_slice(),
-        )?;
+        stmt.execute(params![
+            s.kind,
+            s.mode,
+            s.status,
+            s.exit_code,
+            s.scope,
+            s.scope_holds.map(i64::from),
+            s.premise,
+            s.engineering_unavailable,
+            s.declared_rules_count,
+            s.builtin_checks_count,
+            s.evaluated_rules_count,
+            s.rules_violated,
+            s.unknown_rules,
+            s.findings_count,
+            s.gaps_count,
+            s.count_pass,
+            s.count_fail,
+            s.count_unknown,
+            s.count_conditional_pass,
+            s.complete.map(i64::from),
+            s.truncated.map(i64::from),
+            s.total,
+            s.observed_only.map(i64::from),
+            s.missing_packages_json,
+            s.verdict_view_json,
+        ])?;
     }
     write_rationale_and_rules(tx, tables)?;
     write_findings(tx, tables)?;
@@ -74,7 +67,7 @@ fn write_summary_and_verdicts(tx: &Transaction<'_>, tables: &BaseTables) -> Resu
 fn write_rationale_and_rules(tx: &Transaction<'_>, tables: &BaseTables) -> Result<(), StoreError> {
     let mut stmt = tx.prepare("INSERT INTO rationale (rule, text) VALUES (?1, ?2)")?;
     for row in &tables.rationale {
-        stmt.execute([&row.rule as &dyn ToSql, &row.text].as_slice())?;
+        stmt.execute(params![row.rule, row.text])?;
     }
 
     let mut stmt = tx.prepare(
@@ -82,18 +75,15 @@ fn write_rationale_and_rules(tx: &Transaction<'_>, tables: &BaseTables) -> Resul
          fail_from_declared_reach_json, body_json) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
     )?;
     for row in &tables.rule_verdict {
-        stmt.execute(
-            [
-                &row.id as &dyn ToSql,
-                &row.kind,
-                &row.status,
-                &row.reason,
-                &row.why_undecided,
-                &row.fail_from_declared_reach_json,
-                &row.body_json,
-            ]
-            .as_slice(),
-        )?;
+        stmt.execute(params![
+            row.id,
+            row.kind,
+            row.status,
+            row.reason,
+            row.why_undecided,
+            row.fail_from_declared_reach_json,
+            row.body_json,
+        ])?;
     }
 
     let mut stmt = tx.prepare(
@@ -101,17 +91,14 @@ fn write_rationale_and_rules(tx: &Transaction<'_>, tables: &BaseTables) -> Resul
          VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
     )?;
     for row in &tables.rule_hold {
-        stmt.execute(
-            [
-                &row.rule as &dyn ToSql,
-                &row.seq,
-                &row.cause,
-                &row.detail,
-                &row.gap_ids_json,
-                &row.gap_ids_total,
-            ]
-            .as_slice(),
-        )?;
+        stmt.execute(params![
+            row.rule,
+            row.seq,
+            row.cause,
+            row.detail,
+            row.gap_ids_json,
+            row.gap_ids_total,
+        ])?;
     }
     Ok(())
 }
@@ -123,25 +110,22 @@ fn write_findings(tx: &Transaction<'_>, tables: &BaseTables) -> Result<(), Store
          body_json) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
     )?;
     for row in &tables.violation {
-        stmt.execute(
-            [
-                &row.id as &dyn ToSql,
-                &row.rule,
-                &row.finding_id,
-                &row.kind,
-                &row.status,
-                &row.source_component,
-                &row.target_component,
-                &row.source,
-                &row.target,
-                &row.cause,
-                &row.observed_binding,
-                &row.contract_declaration,
-                &row.at,
-                &row.body_json,
-            ]
-            .as_slice(),
-        )?;
+        stmt.execute(params![
+            row.id,
+            row.rule,
+            row.finding_id,
+            row.kind,
+            row.status,
+            row.source_component,
+            row.target_component,
+            row.source,
+            row.target,
+            row.cause,
+            row.observed_binding,
+            row.contract_declaration,
+            row.at,
+            row.body_json,
+        ])?;
     }
 
     let mut stmt = tx.prepare(
@@ -149,19 +133,16 @@ fn write_findings(tx: &Transaction<'_>, tables: &BaseTables) -> Result<(), Store
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
     )?;
     for row in &tables.gap {
-        stmt.execute(
-            [
-                &row.id as &dyn ToSql,
-                &row.kind,
-                &row.rule,
-                &row.subject,
-                &row.reason,
-                &row.at,
-                &row.part,
-                &row.body_json,
-            ]
-            .as_slice(),
-        )?;
+        stmt.execute(params![
+            row.id,
+            row.kind,
+            row.rule,
+            row.subject,
+            row.reason,
+            row.at,
+            row.part,
+            row.body_json,
+        ])?;
     }
 
     let mut stmt = tx.prepare(
@@ -169,17 +150,14 @@ fn write_findings(tx: &Transaction<'_>, tables: &BaseTables) -> Result<(), Store
          VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
     )?;
     for row in &tables.gap_location {
-        stmt.execute(
-            [
-                &row.gap_id as &dyn ToSql,
-                &row.seq,
-                &row.path,
-                &row.line,
-                &row.end_line,
-                &row.col,
-            ]
-            .as_slice(),
-        )?;
+        stmt.execute(params![
+            row.gap_id,
+            row.seq,
+            row.path,
+            row.line,
+            row.end_line,
+            row.col,
+        ])?;
     }
 
     let mut stmt = tx.prepare(
@@ -187,21 +165,18 @@ fn write_findings(tx: &Transaction<'_>, tables: &BaseTables) -> Result<(), Store
          line, col, evidence_ids_json) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
     )?;
     for row in &tables.limitation {
-        stmt.execute(
-            [
-                &row.seq as &dyn ToSql,
-                &row.producer,
-                &row.cause,
-                &row.producer_version,
-                &row.reason,
-                &row.code,
-                &row.file,
-                &row.line,
-                &row.col,
-                &row.evidence_ids_json,
-            ]
-            .as_slice(),
-        )?;
+        stmt.execute(params![
+            row.seq,
+            row.producer,
+            row.cause,
+            row.producer_version,
+            row.reason,
+            row.code,
+            row.file,
+            row.line,
+            row.col,
+            row.evidence_ids_json,
+        ])?;
     }
 
     Ok(())
@@ -214,22 +189,19 @@ fn write_access_conformance(tx: &Transaction<'_>, tables: &BaseTables) -> Result
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
     )?;
     for row in &tables.access_conformance {
-        stmt.execute(
-            [
-                &row.id as &dyn ToSql,
-                &row.rule,
-                &row.source_component,
-                &row.target_component,
-                &row.verdict,
-                &row.fact_id,
-                &row.observed_binding,
-                &row.contract_declaration,
-                &row.granted_operation,
-                &row.reason,
-                &row.evidence_json,
-            ]
-            .as_slice(),
-        )?;
+        stmt.execute(params![
+            row.id,
+            row.rule,
+            row.source_component,
+            row.target_component,
+            row.verdict,
+            row.fact_id,
+            row.observed_binding,
+            row.contract_declaration,
+            row.granted_operation,
+            row.reason,
+            row.evidence_json,
+        ])?;
     }
     Ok(())
 }
@@ -243,47 +215,35 @@ fn write_windows_and_observations(
          file, line, approved, body_json) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
     )?;
     for row in &tables.verification_window {
-        let approved = i64::from(row.approved);
-        stmt.execute(
-            [
-                &row.rule as &dyn ToSql,
-                &row.id,
-                &row.window_kind,
-                &row.component_kind,
-                &row.component_id,
-                &row.file,
-                &row.line,
-                &approved,
-                &row.body_json,
-            ]
-            .as_slice(),
-        )?;
+        stmt.execute(params![
+            row.rule,
+            row.id,
+            row.window_kind,
+            row.component_kind,
+            row.component_id,
+            row.file,
+            row.line,
+            i64::from(row.approved),
+            row.body_json,
+        ])?;
     }
 
     let mut stmt =
         tx.prepare("INSERT INTO rule_window (rule, ids_json, body_json) VALUES (?1, ?2, ?3)")?;
     for row in &tables.rule_window {
-        stmt.execute([&row.rule as &dyn ToSql, &row.ids_json, &row.body_json].as_slice())?;
+        stmt.execute(params![row.rule, row.ids_json, row.body_json])?;
     }
 
     let mut stmt = tx.prepare(
         "INSERT INTO window_pattern (rule, seq, pattern_id, body_json) VALUES (?1, ?2, ?3, ?4)",
     )?;
     for row in &tables.window_pattern {
-        stmt.execute(
-            [
-                &row.rule as &dyn ToSql,
-                &row.seq,
-                &row.pattern_id,
-                &row.body_json,
-            ]
-            .as_slice(),
-        )?;
+        stmt.execute(params![row.rule, row.seq, row.pattern_id, row.body_json])?;
     }
 
     let mut stmt = tx.prepare("INSERT INTO window_inventory (rule, body_json) VALUES (?1, ?2)")?;
     for row in &tables.window_inventory {
-        stmt.execute([&row.rule as &dyn ToSql, &row.body_json].as_slice())?;
+        stmt.execute(params![row.rule, row.body_json])?;
     }
 
     write_premises_and_engineering(tx, tables)
@@ -298,16 +258,13 @@ fn write_premises_and_engineering(
          VALUES (?1, ?2, ?3, ?4, ?5)",
     )?;
     for row in &tables.rule_premise {
-        stmt.execute(
-            [
-                &row.rule as &dyn ToSql,
-                &row.seq,
-                &row.premise_id,
-                &row.kind,
-                &row.body_json,
-            ]
-            .as_slice(),
-        )?;
+        stmt.execute(params![
+            row.rule,
+            row.seq,
+            row.premise_id,
+            row.kind,
+            row.body_json,
+        ])?;
     }
 
     let mut stmt = tx.prepare(
@@ -315,32 +272,20 @@ fn write_premises_and_engineering(
          VALUES (?1, ?2, ?3, ?4, ?5)",
     )?;
     for row in &tables.engineering_observation {
-        let complete = i64::from(row.complete);
-        stmt.execute(
-            [
-                &row.id as &dyn ToSql,
-                &row.rule,
-                &row.effect,
-                &complete,
-                &row.body_json,
-            ]
-            .as_slice(),
-        )?;
+        stmt.execute(params![
+            row.id,
+            row.rule,
+            row.effect,
+            i64::from(row.complete),
+            row.body_json,
+        ])?;
     }
 
     let mut stmt = tx.prepare(
         "INSERT INTO indirect_call (seq, part, site_id, body_json) VALUES (?1, ?2, ?3, ?4)",
     )?;
     for row in &tables.indirect_call {
-        stmt.execute(
-            [
-                &row.seq as &dyn ToSql,
-                &row.part,
-                &row.site_id,
-                &row.body_json,
-            ]
-            .as_slice(),
-        )?;
+        stmt.execute(params![row.seq, row.part, row.site_id, row.body_json])?;
     }
 
     let mut stmt = tx.prepare(
@@ -348,18 +293,15 @@ fn write_premises_and_engineering(
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
     )?;
     for row in &tables.collection_gap {
-        stmt.execute(
-            [
-                &row.seq as &dyn ToSql,
-                &row.id,
-                &row.part,
-                &row.kind,
-                &row.reason,
-                &row.evidence_json,
-                &row.body_json,
-            ]
-            .as_slice(),
-        )?;
+        stmt.execute(params![
+            row.seq,
+            row.id,
+            row.part,
+            row.kind,
+            row.reason,
+            row.evidence_json,
+            row.body_json,
+        ])?;
     }
     Ok(())
 }
@@ -374,41 +316,51 @@ fn write_coverage_and_sources(tx: &Transaction<'_>, tables: &BaseTables) -> Resu
          ?17, ?18, ?19)",
     )?;
     for row in &tables.coverage_part {
-        let dirty = row.built_dirty.map(i64::from);
-        stmt.execute(
-            [
-                &row.part as &dyn ToSql,
-                &row.language,
-                &row.built_at_head,
-                &dirty,
-                &row.source_digest,
-                &row.state_source,
-                &row.state_windows,
-                &row.state_source_calls,
-                &row.files_indexed,
-                &row.files_with_symbols,
-                &row.files_with_calls,
-                &row.symbols_count,
-                &row.calls_count,
-                &row.imports_count,
-                &row.entry_points_json,
-                &row.selected_files_json,
-                &row.source_call_limitations_json,
-                &row.inputs_count,
-                &row.gap_ids_json,
-            ]
-            .as_slice(),
-        )?;
+        stmt.execute(params![
+            row.part,
+            row.language,
+            row.built_at_head,
+            row.built_dirty.map(i64::from),
+            row.source_digest,
+            row.state_source,
+            row.state_windows,
+            row.state_source_calls,
+            row.files_indexed,
+            row.files_with_symbols,
+            row.files_with_calls,
+            row.symbols_count,
+            row.calls_count,
+            row.imports_count,
+            row.entry_points_json,
+            row.selected_files_json,
+            row.source_call_limitations_json,
+            row.inputs_count,
+            row.gap_ids_json,
+        ])?;
     }
 
     let mut stmt = tx.prepare("INSERT INTO source (path, digest) VALUES (?1, ?2)")?;
     for row in &tables.source {
-        stmt.execute([&row.path as &dyn ToSql, &row.digest].as_slice())?;
+        stmt.execute(params![row.path, row.digest])?;
     }
 
     let mut stmt = tx.prepare("INSERT INTO excluded (path) VALUES (?1)")?;
     for path in &tables.excluded {
-        stmt.execute([path as &dyn ToSql].as_slice())?;
+        stmt.execute(params![path])?;
+    }
+    Ok(())
+}
+
+fn write_indexed_json(
+    tx: &Transaction<'_>,
+    table: &str,
+    rows: &[IndexedJsonRow],
+) -> Result<(), StoreError> {
+    let mut stmt = tx.prepare(&format!(
+        "INSERT INTO {table} (seq, body_json) VALUES (?1, ?2)"
+    ))?;
+    for row in rows {
+        stmt.execute(params![row.seq, row.body_json])?;
     }
     Ok(())
 }
@@ -419,47 +371,29 @@ fn write_declared_rows(tx: &Transaction<'_>, tables: &BaseTables) -> Result<(), 
             "INSERT INTO contract_revision (digest, files_json, rules_json, declarations_json) \
              VALUES (?1, ?2, ?3, ?4)",
         )?;
-        stmt.execute(
-            [
-                &rev.digest as &dyn ToSql,
-                &rev.files_json,
-                &rev.rules_json,
-                &rev.declarations_json,
-            ]
-            .as_slice(),
-        )?;
+        stmt.execute(params![
+            rev.digest,
+            rev.files_json,
+            rev.rules_json,
+            rev.declarations_json,
+        ])?;
     }
 
     let mut stmt = tx.prepare(
         "INSERT INTO declared_layers (seq, part, layers_json, body_json) VALUES (?1, ?2, ?3, ?4)",
     )?;
     for row in &tables.declared_layers {
-        stmt.execute(
-            [
-                &row.seq as &dyn ToSql,
-                &row.part,
-                &row.layers_json,
-                &row.body_json,
-            ]
-            .as_slice(),
-        )?;
+        stmt.execute(params![row.seq, row.part, row.layers_json, row.body_json,])?;
     }
 
-    let mut stmt = tx.prepare("INSERT INTO declared_uml (seq, body_json) VALUES (?1, ?2)")?;
-    for row in &tables.declared_uml {
-        stmt.execute([&row.seq as &dyn ToSql, &row.body_json].as_slice())?;
-    }
+    write_indexed_json(tx, "declared_uml", &tables.declared_uml)?;
 
     let mut stmt = tx.prepare(
         "INSERT INTO declared_document (path, component_id, body_json) VALUES (?1, ?2, ?3)",
     )?;
     for row in &tables.declared_document {
-        stmt.execute([&row.path as &dyn ToSql, &row.component_id, &row.body_json].as_slice())?;
+        stmt.execute(params![row.path, row.component_id, row.body_json])?;
     }
 
-    let mut stmt = tx.prepare("INSERT INTO declared_hold (seq, body_json) VALUES (?1, ?2)")?;
-    for row in &tables.declared_hold {
-        stmt.execute([&row.seq as &dyn ToSql, &row.body_json].as_slice())?;
-    }
-    Ok(())
+    write_indexed_json(tx, "declared_hold", &tables.declared_hold)
 }

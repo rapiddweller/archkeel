@@ -8,12 +8,14 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
+use std::time::{Duration, Instant};
 
 use archkeel_facts::identity::sha256_hex;
 use archkeel_store::{
-    lease_path, probe_store, write_base_store, ArtifactKind, BaseStoreInput, BaseTables, LayerKind,
-    ProbeOutcome, SnapshotMeta, StoreError, StoreIdentityCheck, StorePlan, StoreReceipt,
-    BUILDING_PREFIX, CURRENT_STORE_FORMAT, STORE_PAGE_SIZE,
+    lease_path, probe_store, write_base_store, write_code_store, ArtifactKind, BaseStoreInput,
+    BaseTables, CodeStoreInput, CodeTables, LayerKind, ProbeOutcome, SnapshotMeta, StoreError,
+    StoreIdentityCheck, StorePlan, StoreReceipt, BUILDING_PREFIX, CURRENT_STORE_FORMAT,
+    STORE_PAGE_SIZE,
 };
 use rusqlite::Connection;
 
@@ -489,4 +491,94 @@ fn eviction_budget_exhausted_does_not_delete_earlier_unleased_stores() {
     );
     assert!(plan_b.final_path.exists());
     assert!(!plan_c.final_path.exists());
+}
+
+#[test]
+fn republishing_identical_leased_base_and_code_stores_reuses_without_blocking() {
+    let tmp = TempRoot::new("reuse-leased").expect("create temp dir");
+    let repo_hash = "d".repeat(64);
+    let ev = "1".repeat(64);
+    let dec = "2".repeat(64);
+    let code_key = "3".repeat(64);
+
+    let base_plan = plan_for(tmp.path(), &repo_hash, &format!("{dec}.sqlite3"), 16 << 20);
+    let first_base = write_empty_base(&base_plan, &ev, Some(&dec)).expect("write base");
+    let _base_lease =
+        acquire_shared_lease(&base_plan.final_path).expect("hold shared lease on base store");
+
+    // A concurrent builder publishing the identical immutable Base store must reuse it
+    // without blocking on the active reader lease.
+    let started = Instant::now();
+    let second_base = write_empty_base(&base_plan, &ev, Some(&dec))
+        .expect("republishing identical leased base store must succeed");
+    assert!(
+        started.elapsed() < Duration::from_secs(2),
+        "republishing identical leased base store took {:?}",
+        started.elapsed()
+    );
+    assert_eq!(second_base.path, first_base.path);
+    assert_eq!(second_base.bytes, first_base.bytes);
+    assert_eq!(second_base.reclaimed_bytes, 0);
+
+    let code_plan = plan_for(
+        tmp.path(),
+        &repo_hash,
+        &format!("{ev}--code-{code_key}.sqlite3"),
+        16 << 20,
+    );
+    let code_meta = sample_meta(&ev, None, Some(&code_key));
+    let empty_code = CodeTables::default();
+    let first_code = write_code_store(
+        &code_plan,
+        CodeStoreInput {
+            meta: code_meta,
+            tables: &empty_code,
+        },
+        || Ok(()),
+    )
+    .expect("write code");
+    let _code_lease =
+        acquire_shared_lease(&code_plan.final_path).expect("hold shared lease on code store");
+
+    let started = Instant::now();
+    let second_code = write_code_store(
+        &code_plan,
+        CodeStoreInput {
+            meta: code_meta,
+            tables: &empty_code,
+        },
+        || Ok(()),
+    )
+    .expect("republishing identical leased code store must succeed");
+    assert!(
+        started.elapsed() < Duration::from_secs(2),
+        "republishing identical leased code store took {:?}",
+        started.elapsed()
+    );
+    assert_eq!(second_code.path, first_code.path);
+    assert_eq!(second_code.bytes, first_code.bytes);
+    assert_eq!(second_code.reclaimed_bytes, 0);
+
+    // Precheck failure still aborts publication even when a matching store already exists.
+    let err = write_code_store(
+        &code_plan,
+        CodeStoreInput {
+            meta: code_meta,
+            tables: &empty_code,
+        },
+        || Err(StoreError::InvalidInput("inputs changed".to_owned())),
+    )
+    .expect_err("failing precheck must still abort");
+    assert!(matches!(err, StoreError::InvalidInput(_)));
+
+    let repo_dir = base_plan.final_path.parent().expect("repo dir");
+    let leftover: Vec<_> = fs::read_dir(repo_dir)
+        .expect("read repo dir")
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().starts_with(BUILDING_PREFIX))
+        .collect();
+    assert!(
+        leftover.is_empty(),
+        "found leftover .building-* files after reuse: {leftover:?}"
+    );
 }
