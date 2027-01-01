@@ -23,10 +23,6 @@ const MAX_CONFIG_BYTES: u64 = 1 << 20;
 const MAX_DEPTH: usize = 128;
 const MAX_ENTRIES: usize = 1_000_000;
 
-fn dirname(path: &str) -> &str {
-    path.rsplit_once('/').map_or("", |(dir, _)| dir)
-}
-
 fn cited(rel: &str, line: i64, excerpt: &str, what: &str) -> CargoCited {
     CargoCited {
         rel: rel.to_owned(),
@@ -52,9 +48,9 @@ pub(crate) fn ancestor_configs(
 ) -> (CargoOverrides, Vec<CargoProblem>, BTreeSet<String>) {
     let mut dirs = BTreeSet::new();
     for file in manifests {
-        let mut at = dirname(file).to_owned();
+        let mut at = file.rsplit_once('/').map_or("", |(d, _)| d).to_owned();
         while dirs.insert(at.clone()) && !at.is_empty() {
-            at = dirname(&at).to_owned();
+            at = at.rsplit_once('/').map_or("", |(d, _)| d).to_owned();
         }
     }
     let (mut found, mut problems, mut seen) =
@@ -131,11 +127,7 @@ fn walk_configs(root: &Root, found: &mut CargoOverrides, seen: &BTreeSet<String>
                 .get_or_insert(hidden(&dir, "is beyond the limits of the walk"));
             break;
         }
-        let abs = if dir.is_empty() {
-            root.path().to_owned()
-        } else {
-            root.path().join(&dir)
-        };
+        let abs = root.path().join(&dir);
         let Ok(Ok(entries)) = std::fs::read_dir(&abs).map(|r| r.collect::<Result<Vec<_>, _>>())
         else {
             found.all.get_or_insert(hidden(&dir, "cannot be listed"));

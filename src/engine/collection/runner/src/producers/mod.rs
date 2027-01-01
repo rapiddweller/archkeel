@@ -114,25 +114,19 @@ pub(crate) fn registered(profile: Profile) -> Registration {
     select(profile, ReadRegistration)
 }
 
-struct ReadEntryPoints<'a> {
-    root: &'a Root,
-    manifest: Option<&'a str>,
-    files: &'a [ScannedFile<'a>],
-    resolver: Option<&'a Resolver>,
-    scope: &'a archkeel_source::ReadScope,
-}
+struct ReadEntryPoints<'a>(
+    &'a Root,
+    Option<&'a str>,
+    &'a [ScannedFile<'a>],
+    Option<&'a Resolver>,
+    &'a archkeel_source::ReadScope,
+);
 
 impl Operation for ReadEntryPoints<'_> {
     type Output = Option<EntryPoints>;
 
     fn apply<P: Producer>(self) -> Self::Output {
-        P::entry_points(
-            self.root,
-            self.manifest,
-            self.files,
-            self.resolver,
-            self.scope,
-        )
+        P::entry_points(self.0, self.1, self.2, self.3, self.4)
     }
 }
 
@@ -146,27 +140,21 @@ pub(crate) fn entry_points(
 ) -> Option<EntryPoints> {
     select(
         profile,
-        ReadEntryPoints {
-            root,
-            manifest,
-            files,
-            resolver,
-            scope,
-        },
+        ReadEntryPoints(root, manifest, files, resolver, scope),
     )
 }
 
-struct DetectProject<'a, 'root> {
-    root: &'a mut project_files::ProjectTree<'root>,
-    state: &'a mut Detection,
-    input: DetectionInput<'a>,
-}
+struct DetectProject<'a, 'root>(
+    &'a mut project_files::ProjectTree<'root>,
+    &'a mut Detection,
+    DetectionInput<'a>,
+);
 
 impl Operation for DetectProject<'_, '_> {
     type Output = Result<Option<DetectedProject>, Refusal>;
 
     fn apply<P: Producer>(self) -> Self::Output {
-        P::detect(self.root, self.state, self.input)
+        P::detect(self.0, self.1, self.2)
     }
 }
 
@@ -176,7 +164,7 @@ pub(crate) fn detect(
     state: &mut Detection,
     input: DetectionInput<'_>,
 ) -> Result<Option<DetectedProject>, Refusal> {
-    select(profile, DetectProject { root, state, input })
+    select(profile, DetectProject(root, state, input))
 }
 
 struct Configure<'a>(&'a Config);
@@ -193,17 +181,13 @@ pub(crate) fn configure(config: &Config) -> (Version, Resolver) {
     select(config.profile, Configure(config))
 }
 
-struct BindInputs<'a> {
-    root: &'a Root,
-    scope: &'a archkeel_source::ReadScope,
-    reply: &'a Reply,
-}
+struct BindInputs<'a>(&'a Root, &'a archkeel_source::ReadScope, &'a Reply);
 
 impl Operation for BindInputs<'_> {
     type Output = Result<(), Refusal>;
 
     fn apply<P: Producer>(self) -> Self::Output {
-        P::bind(self.root, self.scope, self.reply)
+        P::bind(self.0, self.1, self.2)
     }
 }
 
@@ -213,7 +197,7 @@ pub(crate) fn bind(
     scope: &archkeel_source::ReadScope,
     reply: &Reply,
 ) -> Result<(), Refusal> {
-    select(profile, BindInputs { root, scope, reply })
+    select(profile, BindInputs(root, scope, reply))
 }
 pub(crate) fn test_features() -> &'static [&'static str] {
     Profile::ALL
@@ -424,20 +408,16 @@ pub fn check(facts: &Facts) -> Result<(), String> {
 }
 
 pub(crate) fn check_at(facts: &Facts, scanned: Option<Scan<'_>>) -> Result<(), ClaimFailure> {
-    select(facts.profile, CheckClaims { facts, scanned })
+    select(facts.profile, CheckClaims(facts, scanned))
 }
 
-struct CheckClaims<'a> {
-    facts: &'a Facts,
-    scanned: Option<Scan<'a>>,
-}
+struct CheckClaims<'a>(&'a Facts, Option<Scan<'a>>);
 
 impl Operation for CheckClaims<'_> {
     type Output = Result<(), ClaimFailure>;
 
     fn apply<P: Producer>(self) -> Self::Output {
-        let facts = self.facts;
-        let permissions = P::REGISTRATION;
+        let (facts, permissions) = (self.0, P::REGISTRATION);
         if (!permissions.http_get_routes && !facts.http_get_routes.is_empty())
             || (!permissions.process_launches && !facts.process_launches.is_empty())
             || (!permissions.http_gets && !facts.http_gets.is_empty())
@@ -454,7 +434,7 @@ impl Operation for CheckClaims<'_> {
         {
             return Err(ClaimFailure::UnregisteredWrittenTarget);
         }
-        P::check(facts, self.scanned)
+        P::check(facts, self.1)
     }
 }
 fn mark_ambiguity(facts: &mut Facts) -> bool {

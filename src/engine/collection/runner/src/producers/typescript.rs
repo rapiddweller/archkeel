@@ -299,11 +299,7 @@ fn each_manifest(
     }
     let mut manifests = 0;
     for dir in dirs {
-        let path = if dir.is_empty() {
-            name.to_owned()
-        } else {
-            format!("{dir}/{name}")
-        };
+        let path = archkeel_source::paths::join(dir, name);
         if !tree.is_file(&path) {
             continue;
         }
