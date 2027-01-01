@@ -220,7 +220,7 @@ impl GitListing {
                 .paths
                 .range(pfx.clone()..)
                 .take_while(|p| p.starts_with(&pfx))
-                .any(|p| crate::source_inventory::is_contract_node(p))
+                .any(|p| is_contract_node(p))
     }
 
     /// A bounded summary of Git's diagnostics when it lists files.
@@ -343,6 +343,10 @@ pub(crate) fn ignored(root: &Path, path: &str) -> bool {
         .arg(path)
         .status()
         .is_ok_and(|status| status.code() != Some(1))
+}
+
+pub(crate) fn is_contract_node(path: &str) -> bool {
+    path == ".archkeel.json" || path.ends_with("/.archkeel.json")
 }
 
 /// The same tracked and unignored project paths for discovery and collection.

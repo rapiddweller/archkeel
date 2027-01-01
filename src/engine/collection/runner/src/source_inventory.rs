@@ -168,7 +168,7 @@ pub(crate) fn snapshot_digests(
             let Some(digest) = hashed.remove(&path) else {
                 continue;
             };
-            if !is_contract_node(&path) {
+            if !git::is_contract_node(&path) {
                 entries.insert(path, digest);
             }
         }
@@ -277,10 +277,6 @@ fn body_digest(
         .get(span.end_line)
         .map_or(bytes.len(), |next| next - 1);
     Ok(sha256_hex(&bytes[start..end]))
-}
-
-pub(crate) fn is_contract_node(path: &str) -> bool {
-    path == ".archkeel.json" || path.ends_with("/.archkeel.json")
 }
 
 fn with_extra_paths(
