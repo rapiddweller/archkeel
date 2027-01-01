@@ -68,8 +68,10 @@ function Details({ selection, item, snapshot, open }: {
     <p>{edge.expression ?? edge.target_name}</p>
     {edge.reason && <p>{edge.reason}</p>}
     {target && <><p>{target.name}</p><button type="button" onClick={() => open(target.id)}>Open declaration →</button></>}
-    {proof === "partial" && <p>Other targets remain unresolved.</p>}
-    {(proof === "direct" || proof === "partial") && edge.target && <button type="button" onClick={() => edge.target && open(edge.target)}>Open resolved target →</button>}
+    {(proof === "direct" || proof === "partial") && edge.target &&
+      <button type="button" onClick={() => edge.target && open(edge.target)}>
+        {proof === "partial" ? "Open possible target" : "Open resolved target"} →
+      </button>}
     {edge.evidence?.map((site, i) => <Source key={i} path={site.path} line={site.line} reference={site.reference}
       label={site.path + ":" + site.line} snapshot={snapshot} language={item.language} />)}
   </section>;
@@ -176,7 +178,7 @@ export function CallMap({ item, snapshot, list, controls, openList, coverage, vi
     <div className="call-columns">
       <div><b>Incoming sites</b> {current ? sites.length + " of " + current.total + " indexed" : "· Unknown"}</div>
       <div>{filter || needle || path ? scoped.length + " match the filter" : "Selected definition"}</div>
-      <div><b>Outgoing calls</b> {outgoing.loaded ? edgeList.length + (outgoing.cursor ? " loaded" : "") : "· Unknown"}</div>
+      <div><b>Outgoing calls</b> {outgoing.loaded ? edgeList.length + (outgoing.cursor ? " loaded" : " in scan") : "· Unknown"}</div>
     </div>
     <div className="call-columns call-navigation">
       <div>{path && <button type="button" onClick={() => drill("")}>All folders</button>}
