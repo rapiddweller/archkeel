@@ -5,7 +5,7 @@ import { interfaceItems, type DesignDependency, type DesignInterface, type Desig
 import type { StudioItem } from "../src/studio/src/model/studio-model.js";
 import { signatureLine } from "../src/studio/src/design-model/contracts.js";
 import * as vm from "../src/studio/src/inspector/design/view-model.js";
-import { matchesEvaluatedContract, validContractDocuments } from "../src/studio/src/workspace/architecture-tree.js";
+import { matchesEvaluatedContract, validContractDocuments } from "../src/studio/src/workspace/contract-tree.js";
 import { CORE, MODEL, SYSTEM, evaluationScope, item, modelSurfaceScope } from "./design_inspector_scope.js";
 
 const names = (links: readonly vm.DependencyLink[]) => links.map(link => vm.itemName(link.item));
