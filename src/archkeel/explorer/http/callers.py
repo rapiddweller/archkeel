@@ -64,9 +64,12 @@ def callers_response(
             answer = read(element, page, cursor, retry, direction, limit)
     except CoreError as error:
         raise ValueError(str(error)) from error
-    change = None
-    # Check the page after the index: an edit between both can only add this notice.
-    if confirm is not None:
+    checked_page = "page_change" in answer
+    change = answer.pop("page_change") if checked_page else None
+    if confirm is None:
+        change = None
+    elif not checked_page:
+        # Check the page after the index: an edit between both can only add this notice.
         try:
             confirm()
         except CoreError as error:

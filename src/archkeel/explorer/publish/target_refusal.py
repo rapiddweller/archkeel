@@ -5,7 +5,7 @@
 
 from typing import TypedDict
 
-from ...exchange.core_json import CoreError
+from ...exchange.core_json import CoreError, as_object, as_text
 
 
 class Issue(TypedDict):
@@ -15,6 +15,31 @@ class Issue(TypedDict):
     path: str
     component_id: str | None
     message: str
+
+
+def parse_refusal_issues(raw_issues: object) -> tuple[Issue, ...]:
+    """Decode structured refusal issues returned by `archkeel-core scan --store`."""
+    if not isinstance(raw_issues, list):
+        raise CoreError("the Core refused the contract tree without structured issues")
+    issues: list[Issue] = []
+    for item in raw_issues:
+        row = as_object(item, "issue")
+        kind = as_text(row.get("kind"), "kind")
+        message = as_text(row.get("message"), "message")
+        if not kind:
+            raise CoreError("empty kind")
+        if not message:
+            raise CoreError("empty message")
+        cid = row.get("component_id")
+        issues.append(
+            {
+                "kind": kind,
+                "path": as_text(row.get("path"), "issue.path"),
+                "component_id": as_text(cid, "issue.component_id") if cid is not None else None,
+                "message": message,
+            }
+        )
+    return tuple(issues)
 
 
 class TargetRefused(CoreError):

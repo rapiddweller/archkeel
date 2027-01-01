@@ -5,9 +5,8 @@
 
 from __future__ import annotations
 
-import hashlib
 import sqlite3
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -26,7 +25,14 @@ from ..source.compare import compare
 from ..source.impact_dependency import DependencyImpact, SourcePath, dependency_impact
 from ..source.impact_git import FileChange, ImpactMode, ImpactSnapshot, prepare_impact
 from .first_answer import open_first_answer
-from .impact_scope import prepare_code_index, stage_local_lock
+from .impact_scope import (
+    LeasedSlot,
+    PublishedIndex,
+    code_handle,
+    open_active_lease,
+    prepare_code_index,
+    stage_local_lock,
+)
 
 _RENAMED = "renamed"
 _BEFORE = "before"
@@ -80,15 +86,9 @@ def _same_inputs(saved: CodeIdentity, live: CodeIdentity) -> bool:
 
 
 @dataclass(frozen=True)
-class _PublishedIndex:
-    files: tuple[Path, Path]
-    identity: CodeIdentity
-
-
-@dataclass(frozen=True)
 class _Side:
     revision: str
-    index: _PublishedIndex
+    index: PublishedIndex
     db: sqlite3.Connection
 
 
@@ -118,23 +118,31 @@ class _CodeAnalysis:
         self.dependency = dependency
         # Ephemeral worktree copies must not compete with pinned Studio history.
         self._cache = cache
-        self._comparison: dict[str, tuple[str, str, _PublishedIndex]] = {}
-        self._active: tuple[CodeIdentity, _PublishedIndex] | None = None
-        self._issued: dict[str, tuple[Path, Path] | None] = {}
-        self._lease = ExitStack()
+        self._comparison: dict[str, tuple[str, str, PublishedIndex]] = {}
+        self._leases = open_active_lease()
         self.first = open_first_answer(
             project, binary, system, self._publish_ahead, self._published
         )
 
     def close(self) -> None:
         """Stop a background build and its core process, then release the active code index."""
+        self._leases.close()
         self.first.close()
-        self._lease.close()
-        self._issued.clear()
 
-    def check(self) -> InputCheck:
+    def check(
+        self,
+        *,
+        confirm_page: Path | None = None,
+        on_page_change: Callable[[str | None], None] | None = None,
+    ) -> InputCheck:
         """Check the inputs of the worktree. A query does this once, at its start."""
-        return probe_identity(self.project, self.binary, system=self.system)
+        return probe_identity(
+            self.project,
+            self.binary,
+            system=self.system,
+            confirm_page=confirm_page,
+            on_page_change=on_page_change,
+        )
 
     def _staged_index(
         self,
@@ -144,7 +152,7 @@ class _CodeAnalysis:
         side: str,
         mode: str,
         revision: str,
-    ) -> _PublishedIndex:
+    ) -> PublishedIndex:
         check = probe_identity(project, self.binary, system=system, cache=self._cache)
         previous = self._comparison.get(side)
         if previous is not None:
@@ -160,41 +168,52 @@ class _CodeAnalysis:
         base_path, code_path, built = prepare_code_index(
             project, self.binary, check, lease, cache=self._cache, system=system
         )
-        index = _PublishedIndex((base_path, code_path), built)
+        index = PublishedIndex((base_path, code_path), built)
         self._comparison[side] = mode, revision, index
         return index
 
     def current(self, check: InputCheck) -> tuple[Path, Path]:
         """Return the files of the code index for the checked inputs."""
-        return self._current_index(check).files
+        return self._current_slot(check, retain=False).index.files
+
+    @contextmanager
+    def pin_current(self, check: InputCheck) -> Iterator[tuple[Path, Path]]:
+        """Keep the checked code index leased until the caller finishes opening it."""
+        with self._pin_index(check) as index:
+            yield index.files
+
+    @contextmanager
+    def _pin_index(self, check: InputCheck) -> Iterator[PublishedIndex]:
+        slot = self._current_slot(check, retain=True)
+        try:
+            yield slot.index
+        finally:
+            self._leases.release(slot)
 
     def _published(self) -> CodeIdentity | None:
-        return None if self._active is None else self._active[0]
+        return self._leases.published()
 
     def _publish_ahead(self, check: InputCheck) -> None:
         """Publish the code index before the query that reads it, as that query would."""
-        self._publish(check)
+        self._publish(check, retain=False)
 
-    def _current_index(self, check: InputCheck) -> _PublishedIndex:
+    def _current_slot(self, check: InputCheck, *, retain: bool) -> LeasedSlot:
         """Reuse only an index whose inputs still match the selected worktree."""
         # A background build can publish the index that this query reads.
         self.first.settle(check.identity())
-        if self._active is not None and self._active[0] == check.identity():
-            return self._active[1]
-        return self._publish(check)
+        slot = self._leases.get_active(check.identity(), retain=retain)
+        if slot is not None:
+            return slot
+        return self._publish(check, retain=retain)
 
-    def _publish(self, check: InputCheck) -> _PublishedIndex:
-        with ExitStack() as lease:
-            base_path, code_path, built = prepare_code_index(
+    def _publish(self, check: InputCheck, *, retain: bool = False) -> LeasedSlot:
+        return self._leases.publish(
+            check,
+            lambda lease: prepare_code_index(
                 self.project, self.binary, check, lease, cache=None, system=self.system
-            )
-            previous = self._lease
-            self._lease = lease.pop_all()
-            index = _PublishedIndex((base_path, code_path), built)
-            self._active = check.identity(), index
-            self._issue(base_path, code_path)
-            previous.close()
-            return index
+            ),
+            retain=retain,
+        )
 
     @contextmanager
     def _diff(
@@ -235,7 +254,7 @@ class _CodeAnalysis:
                 ("after", diff.after_root, diff.after_id),
             ):
                 if start is not None and root == self.project.path:
-                    index = self._current_index(start)
+                    index = lease.enter_context(self._pin_index(start))
                 else:
                     combined = isinstance(diff, DependencyImpact)
                     config = (
@@ -266,22 +285,13 @@ class _CodeAnalysis:
 
     @staticmethod
     def handle(base_path: Path, code_path: Path) -> str:
-        pair = f"{base_path.parent.name}:{base_path.stem}:{code_path.stem}"
-        return hashlib.sha256(pair.encode()).hexdigest()
+        return code_handle(base_path, code_path)
 
     def _issue(self, base_path: Path, code_path: Path) -> None:
-        handle = self.handle(base_path, code_path)
-        pair = base_path, code_path
-        if handle not in self._issued:
-            self._issued[handle] = pair
-        elif self._issued[handle] != pair:
-            self._issued[handle] = None
+        self._leases.issue(base_path, code_path)
 
     def _bound(self, handle: str) -> tuple[Path, Path]:
-        pair = self._issued.get(handle)
-        if pair is None or not all(path.is_file() for path in pair):
-            raise ValueError("unknown or expired code snapshot")
-        return pair
+        return self._leases.bound(handle)
 
     def compare_graphs(
         self,
@@ -318,7 +328,7 @@ class _CodeAnalysis:
                     system=self.system,
                 )
                 left_pair = (l_base, l_code)
-                right_pair = self.current(worktree_before)
+                right_pair = lease.enter_context(self.pin_current(worktree_before))
             else:
                 args: tuple[str | None, str | None, str | None]
                 if mode == ImpactMode.MR:
@@ -433,8 +443,7 @@ class _CodeAnalysis:
                     "revision": entry.revision,
                     "source_digest": entry.index.identity.base.source,
                     "snapshot": self.handle(*entry.index.files),
-                    "code_source_available": self._active is not None
-                    and entry.index == self._active[1],
+                    "code_source_available": self._leases.is_active(entry.index),
                     "coverage": result["coverage"],
                     "gaps": result["gaps"],
                     "affected_tests": len(tests),

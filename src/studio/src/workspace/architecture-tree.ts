@@ -263,7 +263,7 @@ export function createLazyTreeController(onChange: (state: LazyTreeSnapshot) => 
     onChange(state());
   }
 
-  async function ensureChildren(parentId: string): Promise<void> {
+  async function ensureChildren(parentId: string, resume = true): Promise<void> {
     if (loadingRoot || !rawTree || !rawTree.snapshot) return;
     if (isParentLoaded(rawTree, parentId)) return;
     if (!rawTree.items.has(parentId)) return;
@@ -286,7 +286,7 @@ export function createLazyTreeController(onChange: (state: LazyTreeSnapshot) => 
       } finally {
         if (myEpoch === epoch) { inflight.delete(parentId); emit(); }
       }
-      if (merged && myEpoch === epoch && lastPath.includes(parentId)) {
+      if (resume && merged && myEpoch === epoch && lastPath.includes(parentId)) {
         if (resumingEpoch === myEpoch) { pendingResume = true; return; }
         resumingEpoch = myEpoch;
         try {
@@ -325,7 +325,7 @@ export function createLazyTreeController(onChange: (state: LazyTreeSnapshot) => 
         continue;
       }
       if (!isComponent(item) || item.has_children === false) continue;
-      if (!isParentLoaded(rawTree, id) && !failedParents.has(id)) await ensureChildren(id);
+      if (!isParentLoaded(rawTree, id) && !failedParents.has(id)) await ensureChildren(id, false);
     }
   }
 
@@ -388,8 +388,10 @@ export function useArchitectureTree(
   const hasCompleteTree = !!snapshot.tree && snapshot.tree.loadedParents === undefined &&
     snapshot.loadedKey?.startsWith(basePrefix) === true;
   const key = `${basePrefix}${eager ? "eager" : "lazy"}`;
+  // Only components, parts and system exist in the architecture tree; modules and definitions
+  // cannot be loaded into it and would otherwise trigger repeated /api/v1/search?id= lookups.
   const ensureKey = [
-    ...(options?.scope?.map(item => item.id) ?? []),
+    ...(options?.scope?.filter(item => item.id === system.id || isComponent(item)).map(item => item.id) ?? []),
     ...(options?.exploreOwner ? [options.exploreOwner] : []),
   ].join("\0");
 

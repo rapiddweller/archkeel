@@ -217,7 +217,10 @@ def test_read_callers_bounds_and_completes_all_scenarios(tmp_path: Path, total_s
         )
         with (
             patch("archkeel.explorer.code.callers.open_snapshot"),
-            patch("archkeel.explorer.code.callers._same_definition", return_value=True),
+            patch(
+                "archkeel.explorer.code.callers._definition_rows",
+                side_effect=lambda _db, _page, keys: {k: (k, "function", None) for k in keys},
+            ),
             patch(
                 "archkeel.explorer.code.callers.paths",
                 return_value={"items": rows, "gaps": [], "coverage": summary[0]},
@@ -408,3 +411,113 @@ def test_list_to_map_cursor_reaches_all_251_sites_and_tabs_stay_isolated(tmp_pat
             assert "pay_0" not in page.evaluate(
                 "document.querySelector('#selection-details').innerText"
             )
+
+
+@pytest.mark.usefixtures("release_core")
+def test_callers_uses_single_check_identity_and_parallel_directions(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, release_core: Path
+) -> None:
+    """Verification Studio checks identity once per callers request and runs in/out in parallel."""
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+    from contextlib import ExitStack
+    from threading import Barrier
+
+    from archkeel.exchange.core_binding import ProjectRoot
+    from archkeel.exchange.scan import ScanOptions
+    from archkeel.explorer.code.operations import open_code_tools
+    from archkeel.explorer.http.callers import callers_response
+    from archkeel.explorer.publish import current_store
+    from archkeel.explorer.publish.prepare import prepare_live
+
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    contract = (
+        '{"schema":"archkeel-contract-6","id":"shop","responsibilities":["Shop"],'
+        '"rules":[{"kind":"no_component_cycles","id":"NO-CYCLES","rationale":"Acyclic",'
+        '"provenance":["README.md"],"decided_by":"agent"}]}\n'
+    )
+    root = _project(
+        tmp_path / "shop",
+        {
+            "README.md": "# Shop\n",
+            "pyproject.toml": (
+                '[project]\nname = "shop"\nversion = "1"\nrequires-python = ">=3.11"\n'
+            ),
+            ".archkeel.json": contract,
+            "shop/__init__.py": "",
+            "shop/price.py": "def total(n: int) -> int:\n    return n\n",
+            "shop/cart.py": "from shop.price import total\n\n\n"
+            "def pay() -> int:\n    return total(1)\n",
+        },
+    )
+    project = ProjectRoot.of(root, None)
+    with ExitStack() as lease:
+        page, _ = prepare_live(project, release_core, ScanOptions(), {}, lease=lease)
+        tools = open_code_tools(project, release_core, False, None, lease)
+        with sqlite3.connect(page) as db:
+            row = db.execute(
+                "SELECT id FROM element WHERE name LIKE '%.total' AND kind='function'"
+            ).fetchone()
+            assert row is not None
+            total_id = str(row[0])
+
+        # Warm the code index first.
+        def poll(direction: str = "in") -> dict[str, object]:
+            end = time.monotonic() + 60
+            while True:
+                ans = callers_response(
+                    tools.callers,
+                    lambda: (_ for _ in ()).throw(AssertionError("confirm() must not re-run")),
+                    page,
+                    {"element": total_id, "direction": direction, "limit": "25"},
+                )
+                if ans.get("index_state") != "building":
+                    return ans
+                assert time.monotonic() < end
+                time.sleep(0.05)
+
+        warm = poll("in")
+        assert warm["index_state"] == "complete" and warm["page_change"] is None, warm
+
+        # 1. Single check-identity subprocess on warm Verification Studio callers request.
+        calls: list[dict[str, object]] = []
+        orig_check = current_store._call_check_identity
+
+        def spy_check(*args: object, **kwargs: object) -> current_store.InputCheck:
+            calls.append(dict(kwargs))
+            return orig_check(*args, **kwargs)  # type: ignore[arg-type]
+
+        monkeypatch.setattr(current_store, "_call_check_identity", spy_check)
+        ans = poll("in")
+        assert ans["page_change"] is None and ans["total"] == 1
+        assert len(calls) == 1 and calls[0].get("include_verification") is True, calls
+
+        # 2. Parallel `in` + `out` callers requests execute check-identity concurrently.
+        barrier = Barrier(2, timeout=10)
+
+        def concurrent_check(*args: object, **kwargs: object) -> current_store.InputCheck:
+            barrier.wait()
+            return orig_check(*args, **kwargs)  # type: ignore[arg-type]
+
+        monkeypatch.setattr(current_store, "_call_check_identity", concurrent_check)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            f_in = pool.submit(poll, "in")
+            f_out = pool.submit(poll, "out")
+            res_in, res_out = f_in.result(), f_out.result()
+        assert res_in["total"] == 1 and res_out["total"] == 0
+
+        # 3. Contract edit is still detected via the single check-identity call.
+        monkeypatch.setattr(current_store, "_call_check_identity", orig_check)
+        (root / ".archkeel.json").write_text(
+            contract.replace("Acyclic", "Acyclic updated"), encoding="utf-8"
+        )
+        after_contract = poll("in")
+        assert after_contract["page_change"] is not None, after_contract
+
+        # 4. Source edit is still detected via the single check-identity call.
+        (root / ".archkeel.json").write_text(contract, encoding="utf-8")
+        assert poll("in")["page_change"] is None
+        with (root / "shop/cart.py").open("a", encoding="utf-8") as fh:
+            fh.write("\n# edited\n")
+        after_source = poll("in")
+        assert after_source["page_change"] is not None, after_source

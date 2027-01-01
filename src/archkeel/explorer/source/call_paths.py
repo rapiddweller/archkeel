@@ -15,11 +15,9 @@ from ..records.filters import number_arg, text_arg
 from ..records.locations import Row
 from ..records.rows import record_object
 from . import call_evidence
-from .collection_gaps import list_gaps
+from .collection_gaps import call_limitations, list_gaps, parts_without_calls
 from .impact_git import FileChange
 
-# A compiler message can fill the whole list. The start names the cause.
-_REASON = 300
 _Ranges = tuple[tuple[int, int], ...]
 _MAX_EDGES = 10000
 RESOLVED = "resolved"
@@ -218,65 +216,17 @@ def _steps(db: sqlite3.Connection, symbol: str, inbound: bool) -> Iterator[Row]:
             source_name=source_name,
             target_name=target_name,
         )
-        if target is not None:
-            body["target"] = str(target)
-        if part is not None:
-            body["part"] = str(part)
-        if resolution is not None:
-            body["resolution"] = str(resolution)
-        if fact_id is not None:
-            body["fact_id"] = str(fact_id)
+        for field, value in (
+            ("target", target),
+            ("part", part),
+            ("resolution", resolution),
+            ("fact_id", fact_id),
+        ):
+            if value is not None:
+                body[field] = str(value)
         if ev := ev_by_rel.get(str(rel_id)):
             body["evidence"] = ev
         yield body
-
-
-def _parts_without_calls(db: sqlite3.Connection) -> list[Row]:
-    """The parts without calls that are linked to a target, each with the stored reason.
-
-    The core records limitations only for a part with facts. A part whose code scan failed has no
-    facts, only a `project_gap`.
-    """
-    failed = db.execute(
-        "SELECT part, reason FROM code.code_file_gap WHERE kind='project_gap' ORDER BY seq"
-    ).fetchall()
-    silent = db.execute(
-        "SELECT DISTINCT part, "
-        "'the collector does not link calls to their targets: '||source_calls_state "
-        "FROM code.code_file WHERE source_calls_state IN ('unsupported','not_requested') "
-        "ORDER BY part"
-    ).fetchall()
-    return [
-        {"part": part, "reason": reason if len(reason) <= _REASON else reason[:_REASON] + "…"}
-        for part, reason in (*failed, *silent)
-    ]
-
-
-def _call_limitations(missing: list[Row], raw: str | None) -> Row:
-    """The parts without linked calls come first: a reader must not miss them."""
-    recorded = json.loads(raw) if raw is not None else []
-    if not isinstance(recorded, list):
-        raise ValueError("invalid call coverage limitations")
-    items = [*missing, *recorded]
-    shown: list[Row] = []
-    remaining = 2048
-    for item in items:
-        entry = record_object(item)
-        if (
-            "part" not in entry
-            or not isinstance(entry["part"], str | None)
-            or not isinstance(entry.get("reason"), str)
-        ):
-            raise ValueError("invalid call coverage limitation")
-        remaining -= len(json.dumps(entry)) + 2
-        if remaining < 0:
-            break
-        shown.append(entry)
-    return {
-        "call_coverage_limitations": shown,
-        "call_coverage_limitations_total": len(items),
-        "call_coverage_limitations_truncated": len(shown) < len(items),
-    }
 
 
 def inventory(db: sqlite3.Connection, gaps: set[str]) -> Row:
@@ -289,7 +239,7 @@ def inventory(db: sqlite3.Connection, gaps: set[str]) -> Row:
     if cov_row is None:
         raise ValueError("the snapshot has no observed source")
     tests, unlinked, candidates, static_calls, call_partial, limitations = cov_row
-    without_calls = _parts_without_calls(db)
+    without_calls = parts_without_calls(db)
     call_partial = call_partial is None or bool(call_partial) or bool(without_calls)
     # Base can omit calls that the Code scan requested. Only Code knows their coverage.
     part_count, missing_calls = db.execute(
@@ -310,7 +260,7 @@ def inventory(db: sqlite3.Connection, gaps: set[str]) -> Row:
     if not tests:
         gaps.add("no_test_definitions_observed")
     return {
-        **_call_limitations(without_calls, limitations),
+        **call_limitations(without_calls, limitations),
         **list_gaps(db),
         "test_definitions": int(tests or 0),
         "unlinked_calls": int(unlinked or 0),
@@ -333,6 +283,7 @@ def paths(
     continued: Iterable[str] = (),
     bindings: dict[str, set[str]] | None = None,
     summary: tuple[Row, frozenset[str]] | None = None,
+    stop_at_depth: bool = False,
 ) -> Row:
     """Keep each direct site of a symbol and one shortest path for each further definition."""
     if not 1 <= depth <= 32:
@@ -353,29 +304,49 @@ def paths(
     missing_evidence: list[Row] = []
     missing_evidence_total = 0
     remaining = _MAX_EDGES
+    # A single-symbol query emits row 0 for the target itself (`role="seed"`), so keep the full
+    # `_MAX_PATHS` budget for caller/callee sites instead of dropping the 1,000th site.
+    budget = _MAX_PATHS
+    defs_cache: dict[str, Row | None] = call_evidence.definitions(db, starts)
     for start in starts:
         # A deployment-only change affects this edge, not every user of its handler.
         via = bindings[start] if bindings and start not in definitions else None
-        first = call_evidence.definition(db, start)
+        first = defs_cache.get(start)
         if first is None:
             gaps.add("missing_definition_evidence")
             continue
-        if len(items) >= _MAX_PATHS:
+        if len(items) >= budget:
             gaps.add(_PATH_BUDGET)
             break
         if not tests_only or first["is_test"]:
             items.append({"role": "seed", "symbol": first, "calls": []})
+            if symbol is not None:
+                budget = _MAX_PATHS + 1
         frontier: dict[str, tuple[Row, list[Row], bool]] = {start: (first, [], False)}
         seen = {start}
+        level = 0
         while frontier:
+            level += 1
             # Finish the level before publishing. A resolved tie wins in either SQL order.
             following: dict[str, tuple[Row, list[Row], bool]] = {}
             direct = symbol is not None and start in frontier
             direct_sites: list[tuple[Row, list[Row], bool]] = []
             for current, (_, trail, partial) in frontier.items():
-                for edge in _steps(db, current, inbound):
+                step_edges = list(_steps(db, current, inbound))
+                if len(trail) < depth:
+                    key_col = "source" if inbound else "target"
+                    need = [
+                        k
+                        for e in step_edges
+                        if isinstance(k := e.get(key_col), str)
+                        and k not in following
+                        and k not in defs_cache
+                    ]
+                    if need:
+                        defs_cache.update(call_evidence.definitions(db, need))
+                for edge in step_edges:
                     remaining -= 1
-                    if remaining < 0 or len(items) + len(direct_sites) >= _MAX_PATHS:
+                    if remaining < 0 or len(items) + len(direct_sites) >= budget:
                         gaps.add(_PATH_BUDGET)
                         break
                     if via and not trail and edge["id"] not in via:
@@ -404,22 +375,19 @@ def paths(
                     if not preferred and not direct:
                         continue
                     sites = call_evidence.locations(edge, "evidence")
-                    node = (
-                        following[key][0] if key in following else call_evidence.definition(db, key)
-                    )
+                    node = following[key][0] if key in following else defs_cache.get(key)
                     if not sites or node is None or edge.get("origin_evidence_incomplete"):
                         gaps.add("missing_path_evidence")
                         missing_evidence_total += 1
                         if len(missing_evidence) < _MAX_OPEN_SITES:
-                            why = (
-                                "origin_evidence_incomplete"
-                                if edge.get("origin_evidence_incomplete")
-                                else (
+                            if edge.get("origin_evidence_incomplete"):
+                                why = "origin_evidence_incomplete"
+                            else:
+                                why = (
                                     "missing_site_evidence"
                                     if not sites
                                     else "missing_definition_evidence"
                                 )
-                            )
                             missing_evidence.append(call_evidence.open_site(edge, why))
                         continue
                     step: Row = {
@@ -449,7 +417,7 @@ def paths(
                     break
             seen.update(following)
             for node, chain, partial in direct_sites if direct else following.values():
-                if len(items) >= _MAX_PATHS:
+                if len(items) >= budget:
                     gaps.add(_PATH_BUDGET)
                     break
                 if not tests_only or node["is_test"]:
@@ -466,7 +434,7 @@ def paths(
                     if partial:
                         gaps.add("source_only_paths")
                     items.append(item)
-            frontier = following
+            frontier = {} if stop_at_depth and level >= depth else following
             if _PATH_BUDGET in gaps:
                 break
         if _PATH_BUDGET in gaps:
