@@ -284,39 +284,55 @@ fn global_reads_keep_plain_and_measured_members_apart_from_open_reads() {
     }
 }
 
-#[test]
-fn unproven_local_map_dom_ref_alias_and_setter_writes_stay_dynamic() {
-    fn runtime_with_files(extra_files: &[(&str, &str)], code: &str) -> Value {
-        let mut files = vec![
-            (
-                "tsconfig.json",
-                r#"{"files":["entry.ts"],"compilerOptions":{"target":"ES2022","lib":["ES2022","DOM"],"strict":true,"noEmit":true}}"#,
-            ),
-            ("entry.ts", code),
-        ];
-        files.extend_from_slice(extra_files);
-        let tree = Tree::new(&files);
-        let request = crate::compiler::Request::new(tree.path());
-        work::bounded(|| {
-            let context = Context::background();
-            let (project, _) =
-                crate::compiler::project::compile(&context, &request, &mut Vec::new()).unwrap();
-            let source = project
-                .files
-                .iter()
-                .copied()
-                .find(|f| f.file_name().ends_with("entry.ts"))
-                .unwrap();
-            serde_json::to_value(collect(&project, source).unwrap()).unwrap()
-        })
-        .unwrap()
-    }
-
-    for (name, extra, code, expected) in [
+fn assert_dynamic_writes(name: &str, extra_files: &[(&str, &str)], code: &str, expected: &[&str]) {
+    let mut files = vec![
         (
-            "local_and_nested_map_counters",
-            &[][..],
-            r#"
+            "tsconfig.json",
+            r#"{"files":["entry.ts"],"compilerOptions":{"target":"ES2022","lib":["ES2022","DOM"],"strict":true,"noEmit":true}}"#,
+        ),
+        ("entry.ts", code),
+    ];
+    files.extend_from_slice(extra_files);
+    let tree = Tree::new(&files);
+    let request = crate::compiler::Request::new(tree.path());
+    let facts = work::bounded(|| {
+        let context = Context::background();
+        let (project, _) =
+            crate::compiler::project::compile(&context, &request, &mut Vec::new()).unwrap();
+        let source = project
+            .files
+            .iter()
+            .copied()
+            .find(|f| f.file_name().ends_with("entry.ts"))
+            .unwrap();
+        serde_json::to_value(collect(&project, source).unwrap()).unwrap()
+    })
+    .unwrap();
+    let got: Vec<_> = facts["effects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| {
+            (
+                e["kind"].as_str().unwrap(),
+                e["exact"].as_bool().unwrap(),
+                e["operation"]["expression"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    let want: Vec<_> = expected
+        .iter()
+        .map(|expr| ("dynamic", true, *expr))
+        .collect();
+    assert_eq!(got, want, "{name}");
+}
+
+#[test]
+fn unproven_local_map_and_dom_ref_writes_stay_dynamic() {
+    assert_dynamic_writes(
+        "local_and_nested_map_counters",
+        &[],
+        r#"
 interface Folder { name: string; path: string; children: Map<string, Folder>; count: number; }
 function folder(name: string, path: string): Folder {
   return { name, path, children: new Map(), count: 0 };
@@ -340,12 +356,12 @@ export function groupPaths(items: { key: string; name: string }[]) {
   return parts;
 }
 "#,
-            vec!["group.count++", "next.count++"],
-        ),
-        (
-            "non_reassigned_map_get",
-            &[][..],
-            r#"
+        &["group.count++", "next.count++"],
+    );
+    assert_dynamic_writes(
+        "non_reassigned_map_get",
+        &[],
+        r#"
 interface Folder { count: number; }
 export function nonReassigned() {
   const parts = new Map<string, Folder>();
@@ -354,20 +370,20 @@ export function nonReassigned() {
   if (group) group.count++;
 }
 "#,
-            vec!["group.count++"],
-        ),
-        (
-            "react_ref_dom_write",
-            &[(
-                "react.d.ts",
-                r#"
+        &["group.count++"],
+    );
+    assert_dynamic_writes(
+        "react_ref_dom_write",
+        &[(
+            "react.d.ts",
+            r#"
 declare module "react" {
   export interface RefObject<T> { current: T; }
   export function useRef<T>(initialValue: T): RefObject<T>;
 }
 "#,
-            )][..],
-            r#"
+        )],
+        r#"
 /// <reference path="./react.d.ts" />
 import { useRef } from "react";
 export function Callers() {
@@ -380,12 +396,16 @@ export function Callers() {
   return openList;
 }
 "#,
-            vec!["section.current.open = true"],
-        ),
-        (
-            "unknown_alias_and_escaped_map",
-            &[][..],
-            r#"
+        &["section.current.open = true"],
+    );
+}
+
+#[test]
+fn unproven_alias_escaped_map_and_setter_writes_stay_dynamic() {
+    assert_dynamic_writes(
+        "unknown_alias_and_escaped_map",
+        &[],
+        r#"
 interface Folder { count: number; }
 export function aliasWrite(shared: Folder) {
   const alias = shared;
@@ -400,12 +420,12 @@ export function escapedMapWrite(external: Folder[]) {
   if (fetched) fetched.count++;
 }
 "#,
-            vec!["alias.count++", "fetched.count++"],
-        ),
-        (
-            "class_setter",
-            &[][..],
-            r#"
+        &["alias.count++", "fetched.count++"],
+    );
+    assert_dynamic_writes(
+        "class_setter",
+        &[],
+        r#"
 declare function notify(v: number): void;
 class Counter {
   private _count = 0;
@@ -417,26 +437,6 @@ export function classSetter() {
   c.count++;
 }
 "#,
-            vec!["c.count++"],
-        ),
-    ] {
-        let facts = runtime_with_files(extra, code);
-        let got: Vec<_> = facts["effects"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|e| {
-                (
-                    e["kind"].as_str().unwrap(),
-                    e["exact"].as_bool().unwrap(),
-                    e["operation"]["expression"].as_str().unwrap(),
-                )
-            })
-            .collect();
-        let want: Vec<_> = expected
-            .iter()
-            .map(|expr| ("dynamic", true, *expr))
-            .collect();
-        assert_eq!(got, want, "{name}");
-    }
+        &["c.count++"],
+    );
 }
