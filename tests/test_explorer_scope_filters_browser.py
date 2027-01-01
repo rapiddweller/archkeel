@@ -273,8 +273,14 @@ def test_composable_filters_empty_states_hide_tests_and_hotspot_sorting(
     with studio(tmp_path, snapshot, width=1280, height=760) as (page, url):
         open_studio(page, url)
 
-        # 1. Verify Distance control explicitly marks multi-hop unavailable (never faked).
+        # 1. Verify Distance control explicitly marks multi-hop unavailable (never faked)
+        #    and default unfiltered view NEVER shows a spurious "Filtered · N hidden" badge.
         page.wait("!!document.querySelector('.ak-filter-bar')")
+        assert (
+            page.evaluate("document.querySelector('.ak-filter-badge[data-state=\"filtered\"]')")
+            is None
+        )
+        assert page.evaluate("document.querySelector('.ak-filter-reset')") is None
         direct_pressed = page.evaluate(
             "document.querySelector('[data-filter-distance=\"direct\"]')"
             ".getAttribute('aria-pressed')"
@@ -485,6 +491,229 @@ def test_verification_violation_sorting_distinguishes_binding_from_indicators(
                     page.evaluate("document.querySelector('.ak-sort-note').dataset.metricKind")
                     == "violation"
                 )
+
+                # Direction sync check: selecting component:alpha in Imports and clicking
+                # Incoming in FilterControls stays synced with header #neighbor-focus select.
+                _pointer_click(
+                    page,
+                    '.ak-inventory-section li[data-id="component:alpha"] .ak-inventory-item',
+                )
+                page.wait(
+                    "document.querySelector('[data-filter-direction=\"in\"]').disabled === false"
+                )
+                _pointer_click(page, '[data-filter-direction="in"]')
+                page.wait("document.querySelector('#neighbor-focus select')?.value === 'in'")
+                _pointer_click(page, '[data-filter-direction="all"]')
+                page.wait("document.querySelector('#neighbor-focus select')?.value === 'all'")
+
+                # Blocker 1 regression: switching to "All descendants" on structure then
+                # opening a relationship facet (Imports) must keep FilterControls & MapDiagram.
+                page.evaluate("""(() => {
+                    const btn = [...document.querySelectorAll('.ak-scope-views button')]
+                      .find(b => b.innerText === 'Diagram');
+                    btn.click();
+                })()""")
+                page.wait("!!document.querySelector('.react-flow__node')")
+                page.evaluate("""(() => {
+                    const select = document.querySelector('#map-facets select');
+                    select.value = 'structure';
+                    select.dispatchEvent(new Event('change', { bubbles: true }));
+                })()""")
+                _pointer_click(
+                    page,
+                    ".studio-depth button[aria-pressed='false']",
+                )
+                page.wait(
+                    "document.querySelector('.ak-inventory header strong')"
+                    "?.textContent.includes('All descendants')"
+                )
+                page.evaluate("""(() => {
+                    const select = document.querySelector('#map-facets select');
+                    select.value = 'imports';
+                    select.dispatchEvent(new Event('change', { bubbles: true }));
+                })()""")
+                page.wait("!!document.querySelector('.ak-filter-bar')")
+                page.wait("!!document.querySelector('.react-flow__node')")
+                assert (
+                    page.evaluate(
+                        "document.querySelector('.ak-inventory header strong')"
+                        "?.textContent.includes('All descendants') || false"
+                    )
+                    is False
+                )
         finally:
             server.shutdown()
             running.result(timeout=5)
+
+
+def _tests_only_discovery_snapshot(
+    tmp_path: Path, native_schema: str, *, complete: int = 1
+) -> Path:
+    """Seed a Discovery snapshot containing only test files and zero relationships."""
+    path = tmp_path / f"tests_only_complete_{complete}.sqlite"
+    part = "app"
+    mod_id = record_key("module", "tests.test_only", part)
+    with sqlite3.connect(path) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=False)
+        db.execute("UPDATE verification_summary SET complete=?,truncated=0", (complete,))
+        db.execute(
+            "INSERT INTO coverage_part(part,language,state_source_calls,files_indexed,"
+            "files_with_symbols,files_with_calls,symbols_count,calls_count,imports_count) "
+            "VALUES ('app','python','complete',1,0,0,0,0,0)"
+        )
+        db.execute("INSERT INTO source_file(file_id,path) VALUES (1,'tests/test_only.py')")
+        db.execute(
+            "INSERT INTO location(loc_id,ref_id,file_id,line) VALUES (1,?,1,1)",
+            (location_reference("tests/test_only.py", 1),),
+        )
+        db.execute(
+            "INSERT INTO element"
+            "(id,name,kind,parent,part,language,path,source_loc_id,ownership,is_test,body) "
+            "VALUES (?,'tests.test_only','module','system','app','python',"
+            "'tests/test_only.py',1,'unknown',1,'{}')",
+            (mod_id,),
+        )
+    return path
+
+
+def _unresolved_call_with_imports_snapshot(tmp_path: Path, native_schema: str) -> Path:
+    """Seed a Discovery snapshot with drawn imports and an unresolved (undrawn) call."""
+    path = tmp_path / "unresolved_call_imports.sqlite"
+    part = "app"
+    a_id = record_key("module", "app.a", part)
+    b_id = record_key("module", "app.b", part)
+    fn_a = record_key("definition", "fn-a", part)
+    with sqlite3.connect(path) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=False)
+        db.execute("UPDATE verification_summary SET complete=1,truncated=0")
+        db.execute(
+            "INSERT INTO coverage_part(part,language,state_source_calls,files_indexed,"
+            "files_with_symbols,files_with_calls,symbols_count,calls_count,imports_count) "
+            "VALUES ('app','python','complete',2,1,1,1,1,1)"
+        )
+        for loc_id, file_path in ((1, "app/a.py"), (2, "app/b.py")):
+            db.execute("INSERT INTO source_file(file_id,path) VALUES (?,?)", (loc_id, file_path))
+            db.execute(
+                "INSERT INTO location(loc_id,ref_id,file_id,line) VALUES (?,?,?,1)",
+                (loc_id, location_reference(file_path, 1), loc_id),
+            )
+        db.executemany(
+            "INSERT INTO element"
+            "(id,name,kind,parent,part,language,path,source_loc_id,ownership,is_test,body) "
+            "VALUES (?,?,'module','system','app','python',?,?,'unknown',0,'{}')",
+            [(a_id, "app.a", "app/a.py", 1), (b_id, "app.b", "app/b.py", 2)],
+        )
+        db.execute(
+            "INSERT INTO element(id,name,kind,parent,part,language,fact_id,body) "
+            "VALUES (?,'app.a.run','function',?,'app','python','fn-a',?)",
+            (fn_a, a_id, json.dumps({"module": "app.a"})),
+        )
+        imp_id = 'relation:import_site:["app","imp-1"]'
+        db.execute(
+            "INSERT INTO relation"
+            "(id,source,target,kind,part,resolution,fact_id,source_name,target_name,body) "
+            "VALUES (?,?,?,'import_site','app','local','imp-1','app.a','app.b',?)",
+            (
+                imp_id,
+                a_id,
+                b_id,
+                json.dumps(
+                    {"source_module": "app.a", "target_module": "app.b", "evidence_class": "FACT"}
+                ),
+            ),
+        )
+        call_id = 'relation:call:["app","call-unres"]'
+        db.execute(
+            "INSERT INTO relation"
+            "(id,source,target,kind,part,resolution,fact_id,source_name,target_name,body) "
+            "VALUES (?,?,NULL,'call','app','unresolved','call-unres','app.a.run','dynamic_fn',?)",
+            (
+                call_id,
+                fn_a,
+                json.dumps(
+                    {
+                        "source_module": "app.a",
+                        "expression": "dynamic_fn()",
+                        "targets": [],
+                        "status": "unresolved",
+                        "candidates_truncated": False,
+                        "candidates": [],
+                    }
+                ),
+            ),
+        )
+        db.execute(
+            "INSERT INTO system_map_edge"
+            "(seq,source,target,kind,resolution,count,aggregate,"
+            "relation_id,aggregate_id,origin,target_name) "
+            "VALUES (0,?,?,'import_site','local',1,1,?,?,'observed_static','app.b')",
+            (
+                a_id,
+                b_id,
+                imp_id,
+                json.dumps(
+                    ["system", "components", "", a_id, b_id, "import_site", "local", False],
+                    separators=(",", ":"),
+                ),
+            ),
+        )
+        db.execute(
+            "INSERT INTO system_map_edge"
+            "(seq,source,target,kind,resolution,count,aggregate,"
+            "relation_id,aggregate_id,origin,target_name) "
+            "VALUES (1,?,NULL,'call','unresolved',1,1,?,?,'observed_static','dynamic_fn')",
+            (
+                a_id,
+                call_id,
+                json.dumps(
+                    ["system", "components", "", a_id, None, "call", "unresolved", False],
+                    separators=(",", ":"),
+                ),
+            ),
+        )
+    return path
+
+
+def test_excluded_tests_incomplete_coverage_and_inspect_evidence_continuations(
+    tmp_path: Path, native_schema: str
+) -> None:
+    # Blocker 3B: test-only Discovery scope with hideTests=true & relationships.length===0
+    # must report excluded_tests (never zero_observed) with working Include tests buttons.
+    tests_only = _tests_only_discovery_snapshot(tmp_path, native_schema, complete=1)
+    with studio(tmp_path, tests_only, width=1280, height=760) as (page, url):
+        open_studio(page, url)
+        page.wait(
+            "document.querySelector('.ak-empty-notice')?.dataset.emptyReason === 'excluded_tests'"
+        )
+        assert page.evaluate("!!document.querySelector('button.studio-include-tests')") is True
+        _pointer_click(page, '.ak-empty-notice [data-empty-action="include_tests"]')
+        page.wait("document.body.innerText.includes('test_only.py')")
+        assert page.evaluate("document.querySelector('.ak-empty-notice')") is None
+
+    # Blocker 4: incomplete coverage (complete=0, truncated=0) must NEVER claim zero_observed.
+    incomplete_snap = _tests_only_discovery_snapshot(tmp_path, native_schema, complete=0)
+    with studio(tmp_path, incomplete_snap, width=1280, height=760) as (page, url):
+        open_studio(page, url)
+        page.wait(
+            "document.querySelector('.ak-empty-notice')?.dataset.emptyReason === 'unloaded_results'"
+        )
+        notice_text = page.evaluate("document.querySelector('.ak-empty-notice').innerText")
+        assert "complete snapshot" not in notice_text.lower()
+
+    # Blocker 2 + 3A: calls facet with 0 drawn calls and 1 drawn import must NOT be hijacked
+    # into filtered_out, and clicking "Inspect unresolved evidence" must open the Inspector.
+    unresolved_snap = _unresolved_call_with_imports_snapshot(tmp_path, native_schema)
+    with studio(tmp_path, unresolved_snap, width=1280, height=760) as (page, url):
+        open_studio(page, url)
+        page.wait("!!document.querySelector('#map-facets select')")
+        page.evaluate("""(() => {
+            const select = document.querySelector('#map-facets select');
+            select.value = 'calls';
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+        })()""")
+        page.wait(
+            "document.querySelector('.ak-empty-notice')?.dataset.emptyReason"
+            " === 'unresolved_evidence'"
+        )
+        _pointer_click(page, '.ak-empty-notice [data-empty-action="inspect_evidence"]')
+        page.wait("document.querySelector('#selection-details')?.innerText.includes('unresolved')")

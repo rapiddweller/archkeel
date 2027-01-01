@@ -224,6 +224,9 @@ export interface WhiteboardProps {
   matchesBundle?: Workspace["matchesBundle"];
   neighborFocus?: NeighborFocus;
   neighborAnchor?: StudioItem | null;
+  hideTests?: boolean;
+  onIncludeTests?(): void;
+  onNeighborFocusChange?(focus: NeighborFocus): void;
   entity: DeclaredEntity | null;
   onSelect(item: StudioItem | null): void;
   onSelectEntity(entity: DeclaredEntity | null): void;

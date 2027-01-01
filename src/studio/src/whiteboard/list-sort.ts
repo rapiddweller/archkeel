@@ -173,18 +173,37 @@ export function extractItemMetrics(
   const incomingCounts = new Map<string, number>();
   const outgoingCounts = new Map<string, number>();
   const outgoingUnresolved = new Set<string>();
+  // Internal observed_static `import` and `import_site` records can describe the same directed link.
+  // Combine overlapping pairs with max instead of summing both counts.
+  const localImports = new Map<string, { source: string; target: string; importWeight: number; siteWeight: number }>();
   for (const edge of filteredEdges) {
     const weight = edge.count ?? 1;
     if (edge.target !== null && edge.source !== edge.target) {
-      incomingCounts.set(edge.target, (incomingCounts.get(edge.target) ?? 0) + weight);
-      outgoingCounts.set(edge.source, (outgoingCounts.get(edge.source) ?? 0) + weight);
+      if (
+        edge.origin === "observed_static" && edge.scope_class === "internal" &&
+        (edge.kind === "import" || edge.kind === "import_site")
+      ) {
+        const key = `${edge.source}\u0000${edge.target}`;
+        const entry = localImports.get(key) ?? { source: edge.source, target: edge.target, importWeight: 0, siteWeight: 0 };
+        if (edge.kind === "import") entry.importWeight += weight;
+        else entry.siteWeight += weight;
+        localImports.set(key, entry);
+      } else {
+        incomingCounts.set(edge.target, (incomingCounts.get(edge.target) ?? 0) + weight);
+        outgoingCounts.set(edge.source, (outgoingCounts.get(edge.source) ?? 0) + weight);
+      }
     } else if (edge.target === null) {
       outgoingCounts.set(edge.source, (outgoingCounts.get(edge.source) ?? 0) + weight);
       outgoingUnresolved.add(edge.source);
     }
   }
+  for (const { source, target, importWeight, siteWeight } of localImports.values()) {
+    const weight = Math.max(importWeight, siteWeight);
+    incomingCounts.set(target, (incomingCounts.get(target) ?? 0) + weight);
+    outgoingCounts.set(source, (outgoingCounts.get(source) ?? 0) + weight);
+  }
   const partialScope = ctx.scopeComplete === false || ctx.scopeTruncated === true ||
-    ctx.coverageTruncated === true || ctx.coverageComplete === false;
+    ctx.coverageTruncated === true || ctx.coverageComplete !== true;
   const edgeEvidencePresent = !scanMissing && (filteredEdges.length > 0 || ctx.coverageComplete === true);
   const allowsImportTargets = !activeKinds || activeKinds.has("import") || activeKinds.has("import_site");
   const pairCounts = buildViolationPairCounts(ctx.violatingPairs);

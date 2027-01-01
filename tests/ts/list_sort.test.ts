@@ -4,9 +4,10 @@ import type { MapEdge, MapResponse, StudioItem } from "../../src/studio/src/mode
 import {
   compareNullableMetric, defaultSortDirection, extractItemMetrics, formatMetricBadge, sortInventoryItems,
 } from "../../src/studio/src/whiteboard/list-sort.js";
+import { emptyFacetInfo } from "../../src/studio/src/whiteboard/relations.js";
 import {
-  applyRelationshipFilters, availableEvidenceKinds, diagnoseEmptyState, emptyFacetInfo, hasMultiHopEvidence,
-} from "../../src/studio/src/whiteboard/relations.js";
+  applyRelationshipFilters, availableEvidenceKinds, diagnoseEmptyState, hasMultiHopEvidence,
+} from "../../src/studio/src/whiteboard/scope-filters.js";
 
 const emptyCounts: MapResponse["scope_counts"] = {
   internal: { drawn: 0, underlying: 0, not_drawn: 0 },
@@ -312,4 +313,139 @@ test("diagnoseEmptyState distinguishes all eight empty-state reasons with contin
 
   // Backward compatibility of M3-B emptyFacetInfo 5-argument signature
   assert.equal(emptyFacetInfo("imports", makePage(), true, 0, 0)?.reason, "no local edges");
+});
+
+test("applyRelationshipFilters baselines active facet kinds so cross-facet edges are never counted hidden", () => {
+  const edges: MapEdge[] = [
+    makeEdge("imp-1", { source: "a", target: "b", kind: "import_site", scope_class: "internal" }),
+    makeEdge("imp-2", { source: "b", target: "a", kind: "import_site", scope_class: "internal" }),
+    makeEdge("req-1", { source: "a", target: "b", kind: "requires", scope_class: "internal", origin: "declared_contract" }),
+  ];
+
+  // Unfiltered "calls" facet with 0 calls and 3 edges in other facets reports 0 hidden.
+  const callsUnfiltered = applyRelationshipFilters(edges, {
+    direction: "all",
+    kinds: new Set(["calls"]),
+    baselineKinds: new Set(["calls"]),
+    distance: "direct",
+    boundary: "all",
+  }, null);
+  assert.equal(callsUnfiltered.visible.length, 0);
+  assert.equal(callsUnfiltered.totalInScope, 0);
+  assert.equal(callsUnfiltered.hiddenByKind, 0);
+  assert.equal(callsUnfiltered.hiddenTotal, 0);
+  assert.deepEqual(callsUnfiltered.activeFilters, []);
+
+  // Boundary filter on "imports" counts only hidden imports, not the unrelated "requires" edge.
+  const importsBoundary = applyRelationshipFilters(edges, {
+    direction: "all",
+    kinds: new Set(["imports"]),
+    baselineKinds: new Set(["imports"]),
+    distance: "direct",
+    boundary: "crossing",
+  }, null);
+  assert.equal(importsBoundary.visible.length, 0);
+  assert.equal(importsBoundary.hiddenByKind, 0);
+  assert.equal(importsBoundary.hiddenByBoundary, 2);
+  assert.equal(importsBoundary.hiddenTotal, 2);
+});
+
+test("diagnoseEmptyState never masks unavailable analysis or incomplete coverage with false completeness", () => {
+  // Missing source scan wins even if hiddenByFilters > 0.
+  const noScan = diagnoseEmptyState({
+    facet: "calls",
+    response: makePage({ edges: [makeEdge("imp-1")] }),
+    hasScan: false,
+    hiddenByFilters: 3,
+  });
+  assert.equal(noScan.reason, "unavailable_analysis");
+
+  // coverage.complete === false must NEVER claim zero_observed.
+  const incompleteCov = diagnoseEmptyState({
+    facet: "structure",
+    mode: "items",
+    response: makePage({
+      items: [],
+      edges: [],
+      scope_complete: true,
+      scope_truncated: false,
+      coverage: { complete: false, truncated: false, observed_only: false, gaps: ["parser timeout"] },
+    }),
+    hasScan: true,
+  });
+  assert.equal(incompleteCov.reason, "unloaded_results");
+  assert.doesNotMatch(incompleteCov.detail, /complete snapshot/i);
+
+  // coverage === null must NEVER claim zero_observed.
+  const nullCov = diagnoseEmptyState({
+    facet: "structure",
+    mode: "items",
+    response: makePage({ items: [], edges: [], scope_complete: true, coverage: null }),
+    hasScan: true,
+    hideTests: true,
+  });
+  assert.equal(nullCov.reason, "unloaded_results");
+  assert.ok(nullCov.actions.some(action => action.kind === "include_tests"));
+
+  // Partial call coverage must not claim proven zero calls.
+  const partialCalls = diagnoseEmptyState({
+    facet: "calls",
+    response: makePage({
+      edges: [],
+      coverage: { complete: true, truncated: false, observed_only: false, call_coverage_partial: true },
+    }),
+    hasScan: true,
+  });
+  assert.equal(partialCalls.reason, "unloaded_results");
+
+  // Single-facet diagnosis ignores all-facet scope_counts from other facets.
+  const callsWithExternalImports = diagnoseEmptyState({
+    facet: "calls",
+    response: makePage({
+      edges: [makeEdge("imp-ext", { kind: "import_site", scope_class: "external", drawn: false, count: 4 })],
+      scope_counts: {
+        ...emptyCounts,
+        external: { drawn: 0, underlying: 4, not_drawn: 4 },
+        untargeted: { drawn: 0, underlying: 2, not_drawn: 2 },
+      },
+    }),
+    hasScan: true,
+    hideTests: false,
+  });
+  assert.equal(callsWithExternalImports.reason, "zero_observed");
+
+  // inspect_evidence attaches the real edge target and is omitted when neither edge nor owner exists.
+  const unresEdge = makeEdge("u-1", { kind: "call", target: null, scope_class: "untargeted", resolution: "unresolved", drawn: false });
+  const unresDiag = diagnoseEmptyState({
+    facet: "calls",
+    response: makePage({ edges: [unresEdge] }),
+    hasScan: true,
+  });
+  const inspectAction = unresDiag.actions.find(action => action.kind === "inspect_evidence");
+  assert.equal(inspectAction?.edge?.id, "u-1");
+
+  const noTargetMissing = diagnoseEmptyState({
+    facet: "imports",
+    response: makePage({ scope_chain: [], edges: [] }),
+    hasScan: true,
+    missingEndpointCount: 1,
+  });
+  assert.equal(noTargetMissing.actions.some(action => action.kind === "inspect_evidence"), false);
+});
+
+test("extractItemMetrics marks null coverageComplete as lower_bound and deduplicates overlapping local imports", () => {
+  const items = [makeItem("a"), makeItem("b")];
+  const metrics = extractItemMetrics(items, {
+    edges: [
+      makeEdge("imp-mod", { source: "a", target: "b", kind: "import", count: 1 }),
+      makeEdge("imp-sites", { source: "a", target: "b", kind: "import_site", count: 3 }),
+    ],
+    artifact: "discovery",
+    scopeComplete: true,
+    coverageComplete: null,
+  });
+  assert.equal(metrics.get("a")?.outgoing.value, 3);
+  assert.equal(metrics.get("b")?.incoming.value, 3);
+  assert.equal(metrics.get("a")?.outgoing.availability, "lower_bound");
+  assert.equal(metrics.get("b")?.incoming.availability, "lower_bound");
 });

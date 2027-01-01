@@ -7,11 +7,12 @@ import { FolderOverview, type FolderViewState } from "./FolderOverview.js";
 import { EmptyStateNotice, FilterControls } from "./filter-controls.js";
 import { StructureInventory } from "./StructureInventory.js";
 import { RelationLegend } from "./edges.js";
+import { relationSummary, selectRelations } from "./relations.js";
 import {
   applyRelationshipFilters, availableEvidenceKinds, diagnoseEmptyState, hasMultiHopEvidence,
-  relationKindsForToggles, relationSummary, selectRelations,
+  relationKindsForToggles,
   type BoundaryFilter, type DistanceFilter, type EmptyStateAction, type EvidenceKindToggle,
-} from "./relations.js";
+} from "./scope-filters.js";
 import { DeclaredUmlDiagram } from "./DeclaredUml.js";
 import { hasDeclaredCards, type DeclaredView } from "../uml/declared-drawing.js";
 
@@ -37,7 +38,7 @@ export function Whiteboard(props: WhiteboardProps) {
     item.kind === "module" || item.kind === "directory" || item.kind === "file_group");
   const supportsDepth = !levels?.files && !inventory &&
     (owner?.kind === "system" || owner?.kind === "part" || owner?.kind === "component");
-  const showDescendants = props.depth === "descendants" && supportsDepth;
+  const showDescendants = structure && props.depth === "descendants" && supportsDepth;
   const descendants = showDescendants ? props.descendants : undefined;
   const [view, setView] = useState<View>("map");
   const folderStatesRef = useRef(new Map<string, FolderViewState>());
@@ -113,10 +114,20 @@ export function Whiteboard(props: WhiteboardProps) {
   const multiHopAvailable = useMemo(() => hasMultiHopEvidence(activePage), [activePage]);
   const filterResult = useMemo(() => applyRelationshipFilters(
     activePage.edges,
-    { direction: effectiveDirection, kinds: selectedKinds, distance, boundary },
+    { direction: effectiveDirection, kinds: selectedKinds, baselineKinds: defaultKinds, distance, boundary },
     anchorItem?.id ?? null,
-  ), [activePage.edges, anchorItem?.id, boundary, distance, effectiveDirection, selectedKinds]);
-  const hasActiveOverrides = boundary !== "all" || kindOverride !== null || localDirection !== null;
+  ), [activePage.edges, anchorItem?.id, boundary, defaultKinds, distance, effectiveDirection, selectedKinds]);
+  const diagramResponse = useMemo(() => {
+    if (boundary === "all" && kindOverride === null) return activePage;
+    // MapDiagram owns neighborFocus filtering via focusMap (with group-aware isWithin and omitted counts).
+    const diagramFiltered = applyRelationshipFilters(
+      activePage.edges,
+      { direction: "all", kinds: selectedKinds, baselineKinds: defaultKinds, distance, boundary },
+      null,
+    );
+    return { ...activePage, edges: [...diagramFiltered.visible] };
+  }, [activePage, boundary, defaultKinds, distance, kindOverride, selectedKinds]);
+  const hasActiveOverrides = boundary !== "all" || kindOverride !== null || effectiveDirection !== "all";
   const effectiveResponse = useMemo(() => (
     hasActiveOverrides ? { ...activePage, edges: [...filterResult.visible] } : activePage
   ), [activePage, filterResult.visible, hasActiveOverrides]);
@@ -132,18 +143,27 @@ export function Whiteboard(props: WhiteboardProps) {
     const next = new Set(selectedKinds);
     if (next.has(kind)) next.delete(kind);
     else next.add(kind);
-    setKindOverride(next);
+    const matchesDefault = next.size === defaultKinds.size && [...next].every(entry => defaultKinds.has(entry));
+    setKindOverride(matchesDefault ? null : next);
+  }
+  function changeDirection(next: NeighborFocus) {
+    setLocalDirection(next === "all" ? null : next);
+    props.onNeighborFocusChange?.(next);
   }
   function resetFilters() {
     setBoundary("all");
     setKindOverride(null);
     setLocalDirection(null);
     setDistance("direct");
+    props.onNeighborFocusChange?.("all");
   }
   function handleEmptyAction(action: EmptyStateAction) {
     switch (action.kind) {
       case "reset_filters":
         resetFilters();
+        break;
+      case "include_tests":
+        props.onIncludeTests?.();
         break;
       case "show_external":
         setBoundary("all");
@@ -153,6 +173,11 @@ export function Whiteboard(props: WhiteboardProps) {
         break;
       case "load_remaining":
         discovery?.load();
+        break;
+      case "inspect_evidence":
+        if (action.edge) props.onSelectEdge(action.edge);
+        else if (action.target) props.onSelect(action.target);
+        else if (owner) props.onSelect(owner);
         break;
       default:
         break;
@@ -175,6 +200,7 @@ export function Whiteboard(props: WhiteboardProps) {
       facet: effectiveFacet,
       response: activePage,
       hasScan,
+      hideTests: props.hideTests,
       hiddenByFilters: filterResult.hiddenTotal,
       activeFilterLabels: filterResult.activeFilters,
       boundaryFilter: boundary,
@@ -182,14 +208,15 @@ export function Whiteboard(props: WhiteboardProps) {
       canLoadMore: Boolean(discovery),
       mode: "relations",
     });
-  }, [activePage, boundary, diagram, discovery, effectiveFacet, empty, filterResult, hasScan, showDescendants, visibleSelection]);
+  }, [activePage, boundary, diagram, discovery, effectiveFacet, empty, filterResult, hasScan, props.hideTests, showDescendants, visibleSelection]);
   const emptyScopeDiagnosis = useMemo(() => empty ? diagnoseEmptyState({
     facet: "structure",
     response,
     hasScan,
+    hideTests: props.hideTests,
     canLoadMore: Boolean(discovery),
     mode: "items",
-  }) : null, [discovery, empty, hasScan, response]);
+  }) : null, [discovery, empty, hasScan, props.hideTests, response]);
   const format = (count: number) => count.toLocaleString();
   return <section className="ak-wb" aria-label="Architecture whiteboard" data-artifact={artifact}>
     {available.length > 1 && structure && <nav className="ak-wb-views" aria-label="Declared UML views">
@@ -290,15 +317,16 @@ export function Whiteboard(props: WhiteboardProps) {
         selectedKinds={selectedKinds}
         onToggleKind={toggleKind}
         direction={effectiveDirection}
-        onDirectionChange={setLocalDirection}
+        onDirectionChange={changeDirection}
         anchorItem={anchorItem}
         boundary={boundary}
         onBoundaryChange={setBoundary}
         distance={distance}
         multiHopAvailable={multiHopAvailable}
         onDistanceChange={setDistance}
-        supportsDepth={supportsDepth}
+        supportsDepth={structure && supportsDepth}
         depth={props.depth}
+        hideTests={props.hideTests}
         edges={activePage.edges}
         result={filterResult}
         hasActiveOverrides={hasActiveOverrides}
@@ -320,7 +348,7 @@ export function Whiteboard(props: WhiteboardProps) {
         {owner && <button onClick={() => props.onSelect(owner)}>Inspect {itemName(owner)}</button>}
         {back && <button onClick={() => props.onOpen(back)}>Back to {itemName(back)}</button>}
       </article></div> : <>
-        {diagram && <MapDiagram {...props} response={effectiveResponse} facet={effectiveFacet}
+        {diagram && <MapDiagram {...props} response={diagramResponse} facet={effectiveFacet}
           neighborFocus={effectiveDirection} inventory={inventory} onOpen={item => item.module ? props.onSelect(item) :
           item.id === response.parent && levels ? showFiles(true) : props.onOpen(item)} observed={observed}
           hasScan={hasScan} />}
@@ -332,7 +360,10 @@ export function Whiteboard(props: WhiteboardProps) {
             : <StructureInventory key={contentsList ? "list" : "symbols"} {...props}
                 response={effectiveResponse} observed={observed} artifact={artifact}
                 activeKinds={activeRelationKinds}
+                hideTests={props.hideTests}
+                onSelectEdge={props.onSelectEdge}
                 onResetFilters={hasActiveOverrides ? resetFilters : undefined}
+                onIncludeTests={props.onIncludeTests}
                 onShowExternal={boundary === "internal" ? () => setBoundary("all") : undefined}
                 onLoadRemaining={discovery ? discovery.load : undefined}
                 cards={inventory || (symbols && !contentsList)} />

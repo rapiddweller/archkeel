@@ -10,7 +10,7 @@ import {
   type ItemMetric, type ListSortField, type SortDirection,
 } from "./list-sort.js";
 import { ItemCard, NodeActions } from "./nodes.js";
-import { diagnoseEmptyState, type EmptyStateAction } from "./relations.js";
+import { diagnoseEmptyState, type EmptyStateAction } from "./scope-filters.js";
 import "./structure.css";
 import { LanguageMarks, publishedLanguages } from "./LanguageMarks.js";
 
@@ -22,6 +22,7 @@ export interface StructureInventoryOptions {
   readonly artifact?: ArtifactKind;
   readonly activeKinds?: ReadonlySet<RelationKind>;
   readonly hideTests?: boolean;
+  readonly onSelectEdge?: WhiteboardProps["onSelectEdge"];
   readonly onResetFilters?: () => void;
   readonly onIncludeTests?: () => void;
   readonly onShowExternal?: () => void;
@@ -71,6 +72,7 @@ export function StructureInventory({
   artifact,
   activeKinds,
   hideTests,
+  onSelectEdge,
   onResetFilters,
   onIncludeTests,
   onShowExternal,
@@ -144,6 +146,11 @@ export function StructureInventory({
         break;
       case "load_remaining":
         onLoadRemaining?.();
+        break;
+      case "inspect_evidence":
+        if (action.edge && onSelectEdge) onSelectEdge(action.edge);
+        else if (action.target) onSelect(action.target);
+        else if (owner) onSelect(owner);
         break;
       default:
         break;

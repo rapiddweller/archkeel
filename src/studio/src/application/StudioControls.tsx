@@ -196,16 +196,16 @@ export function ExploreControls({ workspace, observedOnly, interfaces, onInterfa
         </select>
       </label>}
       {dependencyView && <small>{blocked ?? workspace.neighborAnchor?.display_name ?? workspace.neighborAnchor?.name}</small>}
-      {workspace.artifact === "discovery" && workspace.hideTests && workspace.response && (
-        workspace.response.items.length === 0 || (dependencyView && !workspace.response.edges.some(edge => edge.drawn))
-      ) && <button type="button" className="studio-control studio-include-tests" data-empty-action="include_tests"
-        onClick={() => workspace.restoreExplore(
-          workspace.scope.length ? workspace.scope : [system],
-          workspace.selection,
-          workspace.facet,
-          false,
-        )}>Include tests</button>}
     </div>}
+    {!interfaces && workspace.artifact === "discovery" && workspace.hideTests && workspace.response && (
+      workspace.response.items.length === 0 || (dependencyView && !workspace.response.edges.some(edge => edge.drawn))
+    ) && <button type="button" className="studio-control studio-include-tests" data-empty-action="include_tests"
+      onClick={() => workspace.restoreExplore(
+        workspace.scope.length ? workspace.scope : [system],
+        workspace.selection,
+        workspace.facet,
+        false,
+      )}>Include tests</button>}
   </nav>;
 }
 

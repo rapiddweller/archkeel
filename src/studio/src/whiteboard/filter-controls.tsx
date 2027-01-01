@@ -10,7 +10,7 @@ import {
   type EmptyStateDiagnosis,
   type EvidenceKindToggle,
   type FilterCompositionResult,
-} from "./relations.js";
+} from "./scope-filters.js";
 
 const DIRECTION_OPTIONS: readonly { readonly id: NeighborFocus; readonly label: string }[] = [
   { id: "all", label: "All" },
@@ -52,9 +52,7 @@ export interface FilterControlsProps {
   readonly onDistanceChange: (distance: DistanceFilter) => void;
   readonly supportsDepth: boolean;
   readonly depth?: ScopeDepth;
-  readonly onDepthChange?: (depth: ScopeDepth) => void;
   readonly hideTests?: boolean;
-  readonly onHideTestsChange?: (hideTests: boolean) => void;
   readonly edges: readonly MapEdge[];
   readonly result: FilterCompositionResult;
   readonly hasActiveOverrides: boolean;
@@ -77,9 +75,7 @@ export function FilterControls({
   onDistanceChange,
   supportsDepth,
   depth,
-  onDepthChange,
   hideTests,
-  onHideTestsChange,
   edges,
   result,
   hasActiveOverrides,
@@ -87,11 +83,15 @@ export function FilterControls({
   multiKindDiagramNote = false,
 }: FilterControlsProps) {
   const kindCounts = new Map<EvidenceKindToggle, number>();
+  let boundaryTotal = 0;
   let internalCount = 0;
   let crossingCount = 0;
   for (const edge of edges) {
     const kind = edgeEvidenceKind(edge.kind);
-    if (kind) kindCounts.set(kind, (kindCounts.get(kind) ?? 0) + 1);
+    if (!kind) continue;
+    kindCounts.set(kind, (kindCounts.get(kind) ?? 0) + 1);
+    if (!selectedKinds.has(kind)) continue;
+    boundaryTotal++;
     if (edge.scope_class === "internal") internalCount++;
     else if (edge.scope_class === "boundary" || edge.scope_class === "external") crossingCount++;
   }
@@ -143,7 +143,7 @@ export function FilterControls({
       <span className="ak-filter-label">Boundary</span>
       <button type="button" className="ak-filter-btn" data-filter-boundary="all"
         aria-pressed={boundary === "all"} onClick={() => onBoundaryChange("all")}>
-        All <span className="ak-filter-count">{edges.length.toLocaleString()}</span>
+        All <span className="ak-filter-count">{boundaryTotal.toLocaleString()}</span>
       </button>
       <button type="button" className="ak-filter-btn" data-filter-boundary="internal"
         aria-pressed={boundary === "internal"} onClick={() => onBoundaryChange("internal")}>
@@ -178,36 +178,17 @@ export function FilterControls({
 
     {supportsDepth && depth && <div className="ak-filter-group" role="group" aria-label="File scope">
       <span className="ak-filter-label">File scope</span>
-      {onDepthChange ? <>
-        <button type="button" className="ak-filter-btn" data-filter-depth="direct"
-          aria-pressed={depth === "direct"} onClick={() => onDepthChange("direct")}>
-          Direct ownership
-        </button>
-        <button type="button" className="ak-filter-btn" data-filter-depth="descendants"
-          aria-pressed={depth === "descendants"} onClick={() => onDepthChange("descendants")}>
-          Descendants
-        </button>
-      </> : <span className="ak-filter-pill" data-filter-depth={depth}>
+      <span className="ak-filter-pill" data-filter-depth={depth}>
         {depth === "descendants" ? "Descendants" : "Direct ownership"}
-      </span>}
+      </span>
     </div>}
 
-    {onHideTestsChange !== undefined ? <div className="ak-filter-group" role="group" aria-label="Code scope">
-      <span className="ak-filter-label">Code scope</span>
-      <button type="button" className="ak-filter-btn" data-filter-code="production"
-        aria-pressed={hideTests === true} onClick={() => onHideTestsChange(true)}>
-        Production
-      </button>
-      <button type="button" className="ak-filter-btn" data-filter-code="all"
-        aria-pressed={hideTests !== true} onClick={() => onHideTestsChange(false)}>
-        Production + Tests
-      </button>
-    </div> : <span className="ak-filter-pill" data-code-scope-note={artifact}>
+    <span className="ak-filter-pill" data-code-scope-note={artifact}>
       Code: {codeScopeLabel}
-    </span>}
+    </span>
 
     <div className="ak-filter-status" role="status" aria-live="polite">
-      {result.hiddenTotal > 0 && <span className="ak-filter-badge" data-state="filtered">
+      {hasActiveOverrides && result.hiddenTotal > 0 && <span className="ak-filter-badge" data-state="filtered">
         Filtered · {result.hiddenTotal.toLocaleString()} hidden
       </span>}
       {multiKindDiagramNote && <small className="ak-filter-hint">
