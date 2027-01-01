@@ -289,3 +289,61 @@ fn init_contract_creates_the_root_through_the_request_and_never_overwrites_it() 
         "the Contract is not overwritten"
     );
 }
+
+fn init_git(root: &Path) {
+    let git = if cfg!(windows) {
+        "C:/Program Files/Git/cmd/git.exe"
+    } else {
+        "/usr/bin/git"
+    };
+    assert!(std::process::Command::new(git)
+        .args(["init", "-q"])
+        .current_dir(root)
+        .status()
+        .unwrap()
+        .success());
+}
+
+#[test]
+fn an_ignored_existing_component_node_is_not_overwritten() {
+    let root = repository("ignored-existing");
+    let hidden = root.0.join("component/.archkeel.json");
+    fs::create_dir_all(hidden.parent().unwrap()).unwrap();
+    let original = node("existing-ignored").to_string();
+    fs::write(&hidden, &original).unwrap();
+    fs::write(root.0.join(".gitignore"), "component/\n").unwrap();
+    init_git(&root.0);
+
+    let first = revision(&root.0);
+    let refused = edit(
+        &root.0,
+        &first,
+        json!({"op": "add_component", "directory": "component", "id": "replacement",
+        "responsibilities": ["Must not overwrite."]}),
+    );
+    assert_eq!(
+        (refused["outcome"].as_str(), refused["cause"].as_str()),
+        (Some("refused"), Some("exists")),
+        "{refused}"
+    );
+    assert_eq!(fs::read_to_string(&hidden).unwrap(), original);
+    assert_eq!(revision(&root.0), first);
+}
+
+#[test]
+fn an_ignored_directory_refuses_new_component_before_writing() {
+    let root = repository("ignored-new");
+    fs::write(root.0.join(".gitignore"), "native/\n").unwrap();
+    init_git(&root.0);
+
+    let first = revision(&root.0);
+    let refused = edit(
+        &root.0,
+        &first,
+        json!({"op": "add_component", "directory": "native/core", "id": "core",
+        "responsibilities": ["Must not be created hidden."]}),
+    );
+    assert_eq!(refused["outcome"], "refused", "{refused}");
+    assert!(!root.0.join("native/core/.archkeel.json").exists());
+    assert_eq!(revision(&root.0), first);
+}

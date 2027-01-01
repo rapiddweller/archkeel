@@ -21,15 +21,8 @@ pub(super) struct Memory {
 
 impl TreeReader for Memory {
     fn read(&self, path: &str) -> Result<Option<Vec<u8>>, ReadFailure> {
-        // Like the repository reader: a file in a directory that does not exist cannot be read.
-        let files = self.files.borrow();
-        if let Some((parent, _)) = path.rsplit_once('/') {
-            let below = format!("{parent}/");
-            if !files.keys().any(|file| file.starts_with(&below)) {
-                return Err(ReadFailure::Unreadable);
-            }
-        }
-        Ok(files.get(path).cloned())
+        // Match TreeReader: absent parent directories return None; unreadable ones return Err.
+        Ok(self.files.borrow().get(path).cloned())
     }
 
     fn child_dirs(&self, dir: &str) -> Result<Vec<String>, ReadFailure> {
@@ -246,6 +239,55 @@ fn an_unsafe_path_is_refused_by_the_writer_and_by_the_store() {
     let error = apply(&blocked, json!({"op": "add_component", "directory": "native/core", "id": "core", "responsibilities": []})).unwrap_err();
     assert!(matches!(error, WriteError::Unsafe(_)), "{error:?}");
     assert_eq!(snapshot(&blocked), before);
+}
+
+#[test]
+fn add_component_never_overwrites_a_node_hidden_from_child_dirs() {
+    struct HiddenChild(Memory);
+    impl TreeReader for HiddenChild {
+        fn read(&self, path: &str) -> Result<Option<Vec<u8>>, ReadFailure> {
+            self.0.read(path)
+        }
+        fn child_dirs(&self, _dir: &str) -> Result<Vec<String>, ReadFailure> {
+            Ok(Vec::new())
+        }
+    }
+    impl ContractStore for HiddenChild {
+        fn write(&self, path: &str, bytes: &[u8]) -> Result<(), WriteFailure> {
+            self.0.write(path, bytes)
+        }
+        fn exclusive<T>(&self, work: impl FnOnce() -> T) -> Result<T, WriteFailure> {
+            self.0.exclusive(work)
+        }
+    }
+
+    let inner = repository(None);
+    let hidden = "ignored/.archkeel.json";
+    let original = json!({
+        "schema": "archkeel-contract-6",
+        "id": "existing",
+        "responsibilities": ["Keep me intact."]
+    })
+    .to_string()
+    .into_bytes();
+    inner
+        .files
+        .borrow_mut()
+        .insert(hidden.to_owned(), original.clone());
+    let store = HiddenChild(inner);
+    let expected = read_revision(&store).unwrap();
+    let edit = json!({
+        "op": "add_component",
+        "directory": "ignored",
+        "id": "replacement",
+        "responsibilities": ["Must fail."]
+    });
+    let error = edit_contract(&store, &expected, edit.to_string().as_bytes()).unwrap_err();
+    assert!(matches!(error, WriteError::Exists(_)), "{error:?}");
+    assert_eq!(
+        store.0.files.borrow().get(hidden).map(Vec::as_slice),
+        Some(original.as_slice())
+    );
 }
 
 #[test]
@@ -517,4 +559,51 @@ fn alias_and_external_type_edits_preserve_distinct_identities() {
     )
     .is_err());
     assert_eq!(snapshot(&store), before);
+}
+
+#[test]
+fn add_component_refuses_when_target_node_is_unreadable() {
+    struct UnreadableTarget {
+        inner: Memory,
+        wrote: std::cell::Cell<bool>,
+    }
+
+    impl TreeReader for UnreadableTarget {
+        fn read(&self, path: &str) -> Result<Option<Vec<u8>>, ReadFailure> {
+            if path == "native/hidden/.archkeel.json" {
+                return Err(ReadFailure::Unreadable);
+            }
+            self.inner.read(path)
+        }
+
+        fn child_dirs(&self, dir: &str) -> Result<Vec<String>, ReadFailure> {
+            self.inner.child_dirs(dir)
+        }
+    }
+
+    impl ContractStore for UnreadableTarget {
+        fn write(&self, path: &str, bytes: &[u8]) -> Result<(), WriteFailure> {
+            self.wrote.set(true);
+            self.inner.write(path, bytes)
+        }
+
+        fn exclusive<T>(&self, work: impl FnOnce() -> T) -> Result<T, WriteFailure> {
+            self.inner.exclusive(work)
+        }
+    }
+
+    let store = UnreadableTarget {
+        inner: repository(None),
+        wrote: std::cell::Cell::new(false),
+    };
+    let expected = read_revision(&store).expect("the tree assembles");
+    let edit = json!({
+        "op": "add_component",
+        "directory": "native/hidden",
+        "id": "hidden",
+        "responsibilities": ["Must not overwrite unreadable node."],
+    });
+    let error = edit_contract(&store, &expected, edit.to_string().as_bytes()).unwrap_err();
+    assert!(matches!(error, WriteError::Store(_)), "{error:?}");
+    assert!(!store.wrote.get(), "write must not run when read failed");
 }

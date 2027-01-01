@@ -279,7 +279,7 @@ fn body_digest(
     Ok(sha256_hex(&bytes[start..end]))
 }
 
-fn is_contract_node(path: &str) -> bool {
+pub(crate) fn is_contract_node(path: &str) -> bool {
     path == ".archkeel.json" || path.ends_with("/.archkeel.json")
 }
 

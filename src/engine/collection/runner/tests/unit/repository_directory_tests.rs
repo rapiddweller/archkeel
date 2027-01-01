@@ -31,6 +31,8 @@ fn listings_return_direct_paths_and_reads_charge_the_shared_byte_limit() {
         Ok(vec!["child/subdir".to_owned()])
     );
     assert_eq!(files.read("child/missing"), Ok(None));
+    assert_eq!(files.read("missing/nested/file"), Ok(None));
+    assert_eq!(files.read("child/a/file"), Err(Unreadable));
     assert_eq!(files.read("child/a"), Ok(Some(b"123".to_vec())));
     assert_eq!(files.read("child/b"), Err(TooMany));
     assert_eq!(files.read("../escape"), Err(Escape));

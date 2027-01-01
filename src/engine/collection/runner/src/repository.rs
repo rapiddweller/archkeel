@@ -50,16 +50,17 @@ pub struct ContractDirectories {
     unix: crate::repository_directory_unix::UnixDirectories,
     #[cfg(not(unix))]
     fallback: crate::repository_directory::FallbackDirectories,
-    // The one Git listing of the run (#3013): listed on first use, or handed over by the run.
-    listing: OnceLock<GitListing>,
+    // The one Git listing of the run (#3013), or cached `GitHeadUnavailable` on non-Git roots.
+    listing: OnceLock<Result<GitListing, Refusal>>,
 }
 
 impl ContractDirectories {
     fn new(
         root: Root,
         bytes: u64,
-        listing: OnceLock<GitListing>,
+        listing: Option<GitListing>,
     ) -> Result<Self, DirectoryReadError> {
+        let listing = listing.map_or_else(OnceLock::new, |listed| OnceLock::from(Ok(listed)));
         #[cfg(unix)]
         return Ok(Self {
             unix: crate::repository_directory_unix::UnixDirectories::new(root, bytes)?,
@@ -72,13 +73,19 @@ impl ContractDirectories {
         });
     }
 
-    /// The one Git listing of the run. The first call lists the work tree; later calls reuse it.
+    /// The one Git listing of the run. Caches `Ok` and `GitHeadUnavailable` across calls.
     pub fn listing(&self) -> Result<&GitListing, Refusal> {
-        if let Some(listing) = self.listing.get() {
-            return Ok(listing);
+        if let Some(cached) = self.listing.get() {
+            return cached.as_ref().map_err(Clone::clone);
         }
-        let listed = crate::git::listing(self.root().path())?;
-        Ok(self.listing.get_or_init(|| listed))
+        match crate::git::listing(self.root().path()) {
+            Err(err) if err.kind != crate::refusal::RefusalKind::GitHeadUnavailable => Err(err),
+            other => self
+                .listing
+                .get_or_init(|| other)
+                .as_ref()
+                .map_err(Clone::clone),
+        }
     }
 
     /// The physical name of the repository root, when it has a directory name.
@@ -129,6 +136,15 @@ impl ContractDirectories {
 
     /// Replace or create a regular file below the root without following links.
     pub fn write(&self, path: &str, bytes: &[u8]) -> Result<(), DirectoryReadError> {
+        let blocked = match self.listing() {
+            Ok(listing) => {
+                !listing.paths().contains(path) && crate::git::ignored(self.root().path(), path)
+            }
+            Err(err) => err.kind != crate::refusal::RefusalKind::GitHeadUnavailable,
+        };
+        if blocked {
+            return Err(DirectoryReadError::Unreadable);
+        }
         #[cfg(unix)]
         return self.unix.write(path, bytes);
         #[cfg(not(unix))]
@@ -138,9 +154,23 @@ impl ContractDirectories {
     /// List immediate real directories as repository-relative paths. `""` names the root.
     pub fn child_dirs(&self, path: &str) -> Result<Vec<String>, DirectoryReadError> {
         #[cfg(unix)]
-        return self.unix.child_dirs(path);
+        let children = self.unix.child_dirs(path)?;
         #[cfg(not(unix))]
-        return self.fallback.child_dirs(path);
+        let children = self.fallback.child_dirs(path)?;
+        // Skip directories without tracked/unignored `.archkeel.json` or submodule gitlinks (#2442).
+        // Non-Git roots and warnings keep the directory walk so unreadable ignore rules fail closed.
+        let listing = match self.listing() {
+            Ok(listing) if listing.warning().is_none() => listing,
+            Ok(_) => return Ok(children),
+            Err(err) if err.kind == crate::refusal::RefusalKind::GitHeadUnavailable => {
+                return Ok(children);
+            }
+            Err(_) => return Err(DirectoryReadError::Unreadable),
+        };
+        Ok(children
+            .into_iter()
+            .filter(|dir| listing.keeps_contract_dir(dir))
+            .collect())
     }
 }
 
@@ -223,7 +253,6 @@ impl ContractFiles {
         listing: Option<GitListing>,
     ) -> Result<ContractDirectories, Refusal> {
         let root = root_of(identity)?;
-        let listing = listing.map_or_else(OnceLock::new, OnceLock::from);
         ContractDirectories::new(root, budget, listing)
             .map_err(|_| Refusal::contract("the repository directory cannot be opened"))
     }
@@ -335,9 +364,12 @@ impl ContractFiles {
 
     /// The directory reader of the repository that holds this contract, for a directory contract.
     pub fn directories(&self, budget: u64) -> Result<ContractDirectories, Refusal> {
-        let listing = OnceLock::from(self.state.listing.clone());
-        ContractDirectories::new(self.state.root.clone(), budget, listing)
-            .map_err(|_| Refusal::contract("the repository directory cannot be opened"))
+        ContractDirectories::new(
+            self.state.root.clone(),
+            budget,
+            Some(self.state.listing.clone()),
+        )
+        .map_err(|_| Refusal::contract("the repository directory cannot be opened"))
     }
 
     /// Read a mount through the same bounded repository reader as the root contract.

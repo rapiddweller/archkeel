@@ -288,7 +288,25 @@ fn apply(store: &impl ContractStore, expected: &str, edit: Edit) -> Result<Recei
             current: Some(snapshot.revision),
         });
     }
+    let adding = matches!(&edit, Edit::AddComponent { .. });
     let (file, bytes) = change(edit, &snapshot.documents, &snapshot.raw)?;
+    if adding {
+        // Discovery can skip ignored or cache directories; check the store directly under the lock
+        // so `add_component` never overwrites an existing hidden node file (#2442).
+        match store.read(&file) {
+            Ok(None) => {}
+            Ok(Some(_)) => return Err(WriteError::Exists(format!("{file} exists"))),
+            Err(crate::policy::ReadFailure::Unreadable) => {
+                return Err(WriteError::Store(format!("{file}: cannot be read")));
+            }
+            Err(crate::policy::ReadFailure::Escape) => {
+                return Err(WriteError::Unsafe(format!("the store refuses {file}")));
+            }
+            Err(crate::policy::ReadFailure::TooMany) => {
+                return Err(WriteError::Store(format!("{file}: too many entries")));
+            }
+        }
+    }
     commit(store, expected, file, bytes)
 }
 

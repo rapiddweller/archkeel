@@ -18,7 +18,7 @@ pub struct ProjectFailure {
 }
 
 /// A part that the in-process path cannot run, by name.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Refusal {
     /// The part of the input that the collector refuses.
     pub part: &'static str,

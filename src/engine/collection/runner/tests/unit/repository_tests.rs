@@ -11,12 +11,8 @@ use super::*;
 #[test]
 fn directory_reads_refuse_nonportable_paths() {
     let root = scratch("nonportable-paths");
-    let directories = ContractDirectories::new(
-        Root::of(root.to_str().unwrap()).unwrap(),
-        1024,
-        OnceLock::new(),
-    )
-    .unwrap();
+    let directories =
+        ContractDirectories::new(Root::of(root.to_str().unwrap()).unwrap(), 1024, None).unwrap();
     for path in [
         "", "\0", "a\\b", "a:b", "/a", "a/", "a//b", ".", "a/./b", "..", "a/../b",
     ] {
@@ -360,4 +356,145 @@ fn the_survey_refuses_a_deep_nest_and_follows_no_symlink_loop() {
     std::os::unix::fs::symlink("..", looped.join("src/up")).unwrap();
     let root = Root::of(looped.to_str().unwrap()).unwrap();
     assert_eq!(survey(&root), Ok(()));
+}
+
+#[test]
+fn child_dirs_skips_ignored_build_copies_and_keeps_tracked_or_unignored_entries() {
+    let git = if cfg!(windows) {
+        "C:/Program Files/Git/cmd/git.exe"
+    } else {
+        "/usr/bin/git"
+    };
+    let base = scratch("child-dirs-git");
+    fs::write(base.join(".gitignore"), "build/\n").unwrap();
+    fs::create_dir_all(base.join("build/lib/stale")).unwrap();
+    fs::write(base.join("build/lib/stale/.archkeel.json"), "{}").unwrap();
+    fs::create_dir_all(base.join("build/kept")).unwrap();
+    fs::write(base.join("build/kept/.archkeel.json"), "{}").unwrap();
+    fs::create_dir_all(base.join("src/untracked")).unwrap();
+    fs::write(base.join("src/untracked/.archkeel.json"), "{}").unwrap();
+    // Before git init: non-Git root keeps the raw directory walk.
+    let non_git =
+        ContractDirectories::new(Root::of(base.to_str().unwrap()).unwrap(), 4096, None).unwrap();
+    let mut raw = non_git.child_dirs("").unwrap();
+    raw.sort();
+    assert_eq!(raw, vec!["build", "src"]);
+    // Repeated calls on a non-Git root reuse the cached `GitHeadUnavailable` result.
+    assert_eq!(
+        non_git.listing().unwrap_err().kind,
+        crate::refusal::RefusalKind::GitHeadUnavailable
+    );
+    assert!(non_git.listing.get().is_some());
+    let mut raw_build = non_git.child_dirs("build").unwrap();
+    raw_build.sort();
+    assert_eq!(raw_build, vec!["build/kept", "build/lib"]);
+
+    for args in [
+        &["init", "-q"][..],
+        &["add", "-f", "build/kept/.archkeel.json"][..],
+    ] {
+        assert!(std::process::Command::new(git)
+            .args(args)
+            .current_dir(&*base)
+            .status()
+            .unwrap()
+            .success());
+    }
+    let dirs =
+        ContractDirectories::new(Root::of(base.to_str().unwrap()).unwrap(), 4096, None).unwrap();
+    let mut top = dirs.child_dirs("").unwrap();
+    top.sort();
+    assert_eq!(top, vec!["build", "src"]);
+    assert_eq!(dirs.child_dirs("build"), Ok(vec!["build/kept".to_owned()]));
+    assert_eq!(dirs.child_dirs("src"), Ok(vec!["src/untracked".to_owned()]));
+
+    // A force-tracked non-contract sibling must not expose an ignored `.archkeel.json`.
+    fs::write(base.join("build/lib/stale/README"), "readme\n").unwrap();
+    assert!(std::process::Command::new(git)
+        .args(["add", "-f", "build/lib/stale/README"])
+        .current_dir(&*base)
+        .status()
+        .unwrap()
+        .success());
+    let dirs =
+        ContractDirectories::new(Root::of(base.to_str().unwrap()).unwrap(), 4096, None).unwrap();
+    assert_eq!(dirs.child_dirs("build"), Ok(vec!["build/kept".to_owned()]));
+
+    // Without the force-tracked child, `build/` disappears at the top level too.
+    assert!(std::process::Command::new(git)
+        .args([
+            "rm",
+            "-q",
+            "--cached",
+            "build/kept/.archkeel.json",
+            "build/lib/stale/README",
+        ])
+        .current_dir(&*base)
+        .status()
+        .unwrap()
+        .success());
+    let dirs =
+        ContractDirectories::new(Root::of(base.to_str().unwrap()).unwrap(), 4096, None).unwrap();
+    assert_eq!(dirs.child_dirs(""), Ok(vec!["src".to_owned()]));
+}
+
+#[test]
+fn child_dirs_keeps_tracked_submodule_and_its_nested_directories() {
+    let git = if cfg!(windows) {
+        "C:/Program Files/Git/cmd/git.exe"
+    } else {
+        "/usr/bin/git"
+    };
+    let run_git = |cwd: &std::path::Path, args: &[&str]| {
+        assert!(std::process::Command::new(git)
+            .args(args)
+            .current_dir(cwd)
+            .status()
+            .unwrap()
+            .success());
+    };
+    let sub = scratch("submodule-src");
+    fs::create_dir_all(sub.join("nested")).unwrap();
+    fs::write(sub.join(".archkeel.json"), "{}").unwrap();
+    fs::write(sub.join("nested/.archkeel.json"), "{}").unwrap();
+    run_git(&sub, &["init", "-q"]);
+    run_git(&sub, &["add", "."]);
+    run_git(
+        &sub,
+        &[
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "-qm",
+            "sub",
+        ],
+    );
+
+    let base = scratch("submodule-parent");
+    run_git(&base, &["init", "-q"]);
+    run_git(
+        &base,
+        &[
+            "-c",
+            "protocol.file.allow=always",
+            "submodule",
+            "add",
+            "-q",
+            sub.to_str().unwrap(),
+            "vendor",
+        ],
+    );
+    fs::create_dir_all(base.join("vendor-ignored")).unwrap();
+    fs::write(base.join(".gitignore"), "vendor-ignored/\n").unwrap();
+    fs::write(base.join("vendor-ignored/.archkeel.json"), "{}").unwrap();
+
+    let dirs =
+        ContractDirectories::new(Root::of(base.to_str().unwrap()).unwrap(), 4096, None).unwrap();
+    assert_eq!(dirs.child_dirs(""), Ok(vec!["vendor".to_owned()]));
+    assert_eq!(
+        dirs.child_dirs("vendor"),
+        Ok(vec!["vendor/nested".to_owned()])
+    );
 }

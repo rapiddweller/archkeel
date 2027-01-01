@@ -40,7 +40,10 @@ impl FallbackDirectories {
             return Err(Escape);
         }
         let (parent, name) = path.rsplit_once('/').unwrap_or(("", path));
-        let target = self.directory(parent)?.join(name);
+        let Some(dir) = self.open_directory(parent)? else {
+            return Ok(None);
+        };
+        let target = dir.join(name);
         let before = match fs::symlink_metadata(&target) {
             Ok(data) => data,
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
@@ -105,15 +108,26 @@ impl FallbackDirectories {
     }
 
     fn directory(&self, relative_path: &str) -> Result<PathBuf, DirectoryReadError> {
+        self.open_directory(relative_path)?.ok_or(Unreadable)
+    }
+
+    fn open_directory(&self, relative_path: &str) -> Result<Option<PathBuf>, DirectoryReadError> {
         if !relative_path.is_empty() && !relative(relative_path) {
             return Err(Escape);
         }
-        let path = self.root.path().join(relative_path);
-        self.check_identity(&path)?;
-        if !path.is_dir() {
-            return Err(Unreadable);
+        let mut path = self.root.path().to_path_buf();
+        for name in relative_path.split('/').filter(|name| !name.is_empty()) {
+            path.push(name);
+            match fs::symlink_metadata(&path) {
+                Ok(meta) if meta.file_type().is_symlink() => return Err(Escape),
+                Ok(meta) if !meta.is_dir() => return Err(Unreadable),
+                Ok(_) => {}
+                Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+                Err(_) => return Err(Unreadable),
+            }
         }
-        Ok(path)
+        self.check_identity(&path)?;
+        Ok(Some(path))
     }
 
     fn check_identity(&self, path: &std::path::Path) -> Result<(), DirectoryReadError> {

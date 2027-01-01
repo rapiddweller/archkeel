@@ -81,7 +81,9 @@ impl UnixDirectories {
             return Err(Escape);
         }
         let (parent, name) = path.rsplit_once('/').unwrap_or(("", path));
-        let dir = self.directory(parent)?;
+        let Some(dir) = self.open_directory(parent)? else {
+            return Ok(None);
+        };
         let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC | OFlags::NONBLOCK;
         let handle = match openat(&dir, name, flags, Mode::empty()) {
             Ok(handle) => handle,
@@ -288,15 +290,23 @@ impl UnixDirectories {
     }
 
     fn directory(&self, path: &str) -> Result<OwnedFd, DirectoryReadError> {
+        self.open_directory(path)?.ok_or(Unreadable)
+    }
+
+    fn open_directory(&self, path: &str) -> Result<Option<OwnedFd>, DirectoryReadError> {
         if !path.is_empty() && !relative(path) {
             return Err(Escape);
         }
         let mut handle =
             openat(&self.handle, ".", DIR_FLAGS, Mode::empty()).map_err(directory_error)?;
         for name in path.split('/').filter(|name| !name.is_empty()) {
-            handle = openat(&handle, name, DIR_FLAGS, Mode::empty()).map_err(directory_error)?;
+            handle = match openat(&handle, name, DIR_FLAGS, Mode::empty()) {
+                Ok(next) => next,
+                Err(Errno::NOENT) => return Ok(None),
+                Err(error) => return Err(directory_error(error)),
+            };
         }
-        Ok(handle)
+        Ok(Some(handle))
     }
 }
 

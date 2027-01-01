@@ -201,6 +201,23 @@ impl GitListing {
         &self.paths
     }
 
+    /// True when `dir` holds a tracked or unignored `.archkeel.json`, or sits in a tracked
+    /// submodule (`git ls-files` lists only the gitlink, never files inside it).
+    pub(crate) fn keeps_contract_dir(&self, dir: &str) -> bool {
+        if self.paths.contains(dir)
+            || dir
+                .match_indices('/')
+                .any(|(at, _)| self.paths.contains(&dir[..at]))
+        {
+            return true;
+        }
+        let prefix = format!("{dir}/");
+        self.paths
+            .range(prefix.clone()..)
+            .take_while(|path| path.starts_with(&prefix))
+            .any(|path| crate::source_inventory::is_contract_node(path))
+    }
+
     /// A bounded summary of Git's diagnostics when it lists files.
     pub(crate) fn warning(&self) -> Option<&str> {
         self.warning.as_deref()
@@ -295,6 +312,15 @@ fn unread_directory(stderr: &[u8]) -> Option<String> {
                 .to_owned(),
         )
     })
+}
+
+/// True when Git ignores `path` (or `check-ignore` cannot prove it is unignored).
+pub(crate) fn ignored(root: &Path, path: &str) -> bool {
+    work_tree(root)
+        .args(["check-ignore", "-q", "--no-index", "--"])
+        .arg(path)
+        .status()
+        .is_ok_and(|status| status.code() != Some(1))
 }
 
 /// The same tracked and unignored project paths for discovery and collection.

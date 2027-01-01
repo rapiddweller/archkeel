@@ -411,3 +411,21 @@ fn a_write_refuses_an_escape_and_does_not_follow_a_link() {
     assert_eq!(fs::read(outside.join("target")).unwrap(), b"keep");
     assert_eq!(fs::read(root.join("node.json")).unwrap(), b"new");
 }
+
+#[test]
+fn read_distinguishes_absent_parent_from_unreadable_and_non_directory_parent() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let root = scratch("contract-read-parent");
+    fs::write(root.join("file_as_dir"), b"x").unwrap();
+    let closed = root.join("closed");
+    fs::create_dir(&closed).unwrap();
+    fs::write(closed.join("node"), b"hidden").unwrap();
+    let files = ContractDirectories::new(Root::of(root.to_str().unwrap()).unwrap(), 1024).unwrap();
+    assert_eq!(files.read("missing/nested/node"), Ok(None));
+    assert_eq!(files.read("file_as_dir/node"), Err(Escape));
+    fs::set_permissions(&closed, fs::Permissions::from_mode(0o000)).unwrap();
+    let closed_read = files.read("closed/node");
+    fs::set_permissions(&closed, fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(closed_read, Err(Unreadable));
+}
