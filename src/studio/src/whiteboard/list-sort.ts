@@ -27,12 +27,15 @@ export interface ItemMetricsContext {
   readonly scopeTruncated?: boolean;
   readonly coverageComplete?: boolean | null;
   readonly coverageTruncated?: boolean | null;
-  readonly callCoveragePartial?: boolean | null;
   /** Published pairwise violation keys `${source}\0${target}` from ViolationContext. */
   readonly violatingPairs?: ReadonlySet<string>;
   /** Optional explicit per-item violation counts when published directly. */
   readonly violationCounts?: ReadonlyMap<string, { readonly count: number; readonly lowerBound?: boolean }>;
-  /** Active relation kinds for incoming/outgoing counting; omitted counts all edges in `edges`, empty Set counts none. */
+  /**
+   * Active relation kinds for incoming/outgoing counting; empty Set counts none.
+   * Any selection including call kinds (`call`/`source_call`), or omitted `activeKinds` in a
+   * scan-backed view, leaves incoming/outgoing unavailable per AD-4027.
+   */
   readonly activeKinds?: ReadonlySet<RelationKind>;
   /** Active boundary filter narrowing `edges`; defaults to `"all"` (unfiltered). */
   readonly boundaryFilter?: BoundaryFilter;
@@ -174,7 +177,16 @@ export function extractItemMetrics(
   const observedKindsOnly = activeKinds !== null && activeKinds.size > 0 &&
     [...activeKinds].every(kind => OBSERVED_KINDS.has(kind));
   const scanMissing = ctx.artifact === "target" && observedKindsOnly;
-  const filteredEdges = activeKinds ? ctx.edges.filter(edge => activeKinds.has(edge.kind)) : ctx.edges;
+  // AD-4027: Do not count call edges in Studio (one call can have more than one edge).
+  // Any selection where calls participate (explicit call kinds or omitted activeKinds in a
+  // scan-backed view) keeps incoming/outgoing unavailable instead of summing map call edges.
+  const includesCalls = activeKinds !== null
+    ? [...CALL_KINDS].some(kind => activeKinds.has(kind))
+    : ctx.artifact !== "target" || ctx.edges.some(edge => CALL_KINDS.has(edge.kind));
+  const nonCallEdges = scanMissing || includesCalls
+    ? []
+    : (activeKinds ? ctx.edges.filter(edge => activeKinds.has(edge.kind)) : ctx.edges)
+        .filter(edge => !CALL_KINDS.has(edge.kind));
   const incomingCounts = new Map<string, number>();
   const outgoingCounts = new Map<string, number>();
   const outgoingUnresolved = new Set<string>();
@@ -182,7 +194,7 @@ export function extractItemMetrics(
   // Internal observed_static `import` and `import_site` records can describe the same directed link.
   // Combine overlapping pairs with max instead of summing both counts.
   const localImports = new Map<string, { source: string; target: string; importWeight: number; siteWeight: number }>();
-  for (const edge of filteredEdges) {
+  for (const edge of nonCallEdges) {
     const weight = edge.count ?? 1;
     if (edge.target !== null && edge.source !== edge.target) {
       if (IMPORT_KINDS.has(edge.kind)) {
@@ -215,15 +227,7 @@ export function extractItemMetrics(
   }
   const partialScope = ctx.scopeComplete === false || ctx.scopeTruncated === true ||
     ctx.coverageTruncated === true || ctx.coverageComplete !== true;
-  const includesCalls = activeKinds === null || [...CALL_KINDS].some(kind => activeKinds.has(kind));
-  // Require explicit callCoveragePartial === false before proving 0 calls (Q20/Q21).
-  const callPartial = ctx.callCoveragePartial !== false && includesCalls;
-  const callPartialLabel = ctx.callCoveragePartial === true ? "Partial call coverage" : "Call coverage unknown";
-  const callPartialLowerNote = ctx.callCoveragePartial === true
-    ? "Lower bound (partial call coverage)"
-    : "Lower bound (call coverage unknown)";
-  const partialEdgeCoverage = partialScope || callPartial;
-  const allowsImportTargets = activeKinds === null || [...IMPORT_KINDS].some(kind => activeKinds.has(kind));
+  const includesImports = activeKinds !== null && [...IMPORT_KINDS].some(kind => activeKinds.has(kind));
   const importsOnly = activeKinds !== null && activeKinds.size > 0 &&
     [...activeKinds].every(kind => IMPORT_KINDS.has(kind));
   const boundaryFilter = ctx.boundaryFilter ?? "all";
@@ -231,10 +235,10 @@ export function extractItemMetrics(
   const filteredByScope = ctx.filteredByScope === true || boundaryFilter !== "all" || directionFilter !== "all";
   // Choose one counting unit strictly from selected kinds and scope filters, never from unrelated page edges (Q21):
   // unfiltered imports-only uses distinct `import_targets` across all modules;
-  // mixed, non-import, or scope-filtered selections always use projected relationship sites (`out`).
+  // mixed non-call, non-import, or scope-filtered selections always use projected relationship sites (`out`).
   const useImportTargetsUnit = importsOnly && !filteredByScope;
   // Map projection omits external/builtin import_site rows unless the active filter already excludes them.
-  const omitsExternalImports = allowsImportTargets && boundaryFilter !== "internal" && directionFilter !== "in";
+  const omitsExternalImports = includesImports && boundaryFilter !== "internal" && directionFilter !== "in";
   const coverageIncompleteForImportTargets = ctx.coverageComplete === false ||
     ctx.coverageComplete === null || ctx.coverageTruncated === true;
   const pairCounts = buildViolationPairCounts(ctx.violatingPairs);
@@ -257,12 +261,12 @@ export function extractItemMetrics(
     let incoming: ItemMetric;
     if (scanMissing) {
       incoming = unavailableMetric("incoming", "indicator", "No source scan");
+    } else if (includesCalls) {
+      incoming = unavailableMetric("incoming", "indicator", "Call counts not published");
     } else if (item.kind === "file_group" && !incomingCounts.has(item.id)) {
       incoming = unavailableMetric("incoming", "indicator", "Inventory range");
-    } else if (filteredEdges.length === 0) {
-      if (callPartial) {
-        incoming = unavailableMetric("incoming", "indicator", callPartialLabel);
-      } else if (partialScope) {
+    } else if (nonCallEdges.length === 0) {
+      if (partialScope) {
         incoming = unavailableMetric("incoming", "indicator", "Relationships not measured");
       } else {
         incoming = { value: 0, availability: "measured", unit: "in", classification: "indicator" };
@@ -270,17 +274,18 @@ export function extractItemMetrics(
     } else {
       incoming = {
         value: incomingCounts.get(item.id) ?? 0,
-        availability: partialEdgeCoverage ? "lower_bound" : "measured",
+        availability: partialScope ? "lower_bound" : "measured",
         unit: "in",
         classification: "indicator",
-        note: callPartial && !partialScope ? callPartialLowerNote
-          : partialScope ? "Lower bound (incomplete scope)" : undefined,
+        note: partialScope ? "Lower bound (incomplete scope)" : undefined,
       };
     }
 
     let outgoing: ItemMetric;
     if (scanMissing) {
       outgoing = unavailableMetric("outgoing", "indicator", "No source scan");
+    } else if (includesCalls) {
+      outgoing = unavailableMetric("outgoing", "indicator", "Call counts not published");
     } else if (item.kind === "file_group" && !outgoingCounts.has(item.id)) {
       outgoing = unavailableMetric("outgoing", "indicator", "Inventory range");
     } else if (useImportTargetsUnit && item.kind === "module") {
@@ -297,31 +302,27 @@ export function extractItemMetrics(
           : item.import_targets.lower_bound ||
             item.import_targets.count > (localImportTargetIds.get(item.id)?.size ?? 0)
       );
-      if (filteredEdges.length > 0) {
+      if (nonCallEdges.length > 0) {
         if (projected === 0 && missingUnprojectedImports) {
           outgoing = unavailableMetric(
             "outgoing",
             "indicator",
-            callPartial ? callPartialLabel
-              : item.import_targets == null && !filteredByScope
-                ? "Import targets not published"
-                : "External/builtin imports omitted from map edges",
+            item.import_targets == null && !filteredByScope
+              ? "Import targets not published"
+              : "External/builtin imports omitted from map edges",
           );
         } else {
-          const lower = partialEdgeCoverage || outgoingUnresolved.has(item.id) || missingUnprojectedImports;
+          const lower = partialScope || outgoingUnresolved.has(item.id) || missingUnprojectedImports;
           outgoing = {
             value: projected,
             availability: lower ? "lower_bound" : "measured",
             unit: "out",
             classification: "indicator",
-            note: callPartial && !partialScope ? callPartialLowerNote
-              : partialScope ? "Lower bound (incomplete scope)"
+            note: partialScope ? "Lower bound (incomplete scope)"
               : missingUnprojectedImports ? "Lower bound (external/builtin imports omitted from map edges)"
               : outgoingUnresolved.has(item.id) ? "Includes unresolved targets" : undefined,
           };
         }
-      } else if (callPartial) {
-        outgoing = unavailableMetric("outgoing", "indicator", callPartialLabel);
       } else if (partialScope) {
         outgoing = unavailableMetric("outgoing", "indicator", "Relationships not measured");
       } else if (missingUnprojectedImports) {

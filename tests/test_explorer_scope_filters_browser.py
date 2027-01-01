@@ -1003,6 +1003,7 @@ def _open_list_and_sort(page, sort_field: str) -> dict[str, dict[str, str]]:
                 id: li.dataset.id,
                 text: badge?.innerText ?? '',
                 avail: badge?.dataset.availability ?? '',
+                title: badge?.getAttribute('title') ?? '',
             };
         })
     """)
@@ -1052,9 +1053,10 @@ def _verification_call_coverage_snapshot(
 def test_pass_verdict_violations_and_verification_call_coverage_states(
     tmp_path: Path, native_schema: str
 ) -> None:
-    # 1. PASS verification snapshot with complete call coverage (call_coverage_partial=false):
+    # 1. PASS verification snapshot with complete call coverage and empty edges:
     #    - Violations stay Binding: Unavailable for BOTH selected and unselected items (never 0).
-    #    - Calls facet with empty edges proves measured 0 in / 0 out.
+    #    - Scan-backed structure view (activeKinds omitted -> calls participate) keeps incoming/
+    #      outgoing Unknown ("Call counts not published") per AD-4027, never proving 0 calls.
     complete_snap = _verification_call_coverage_snapshot(
         tmp_path, native_schema, name="verif_pass_complete", call_state="complete"
     )
@@ -1073,17 +1075,19 @@ def test_pass_verdict_violations_and_verification_call_coverage_states(
             assert "Binding: Unavailable" in viol_badges[comp_id]["text"]
             assert "0 violations" not in viol_badges[comp_id]["text"]
 
-        # Empty-edges complete snapshot with call_coverage_partial=false proves measured 0 in/out.
+        # Scan-backed all-kinds view keeps call-participating counts unavailable (AD-4027).
         in_badges = _open_list_and_sort(page, "incoming")
-        assert in_badges["component:alpha"]["avail"] == "measured"
-        assert in_badges["component:alpha"]["text"] == "0 in"
+        assert in_badges["component:alpha"]["avail"] == "unavailable"
+        assert in_badges["component:alpha"]["text"] == "Unknown"
+        assert "Call counts not published" in in_badges["component:alpha"]["title"]
         out_badges = _open_list_and_sort(page, "outgoing")
-        assert out_badges["component:alpha"]["avail"] == "measured"
-        assert out_badges["component:alpha"]["text"] == "0 out"
+        assert out_badges["component:alpha"]["avail"] == "unavailable"
+        assert out_badges["component:alpha"]["text"] == "Unknown"
+        assert "Call counts not published" in out_badges["component:alpha"]["title"]
 
     # 2. Verification snapshots with partial (true) vs omitted (undefined) call coverage:
-    #    - Empty call edges stay Unknown (unavailable), NEVER measured 0 in / 0 out.
-    #    - Observed call edges are marked lower_bound, NEVER measured.
+    #    - Per AD-4027, Studio never sums call edges into incoming/outgoing counts regardless
+    #      of whether call edges are empty or present (stays Unknown: "Call counts not published").
     for state_name, call_state in (("partial", "partial"), ("omitted", None)):
         empty_snap = _verification_call_coverage_snapshot(
             tmp_path,
@@ -1097,9 +1101,11 @@ def test_pass_verdict_violations_and_verification_call_coverage_states(
             in_badges = _open_list_and_sort(page, "incoming")
             assert in_badges["component:alpha"]["avail"] == "unavailable"
             assert in_badges["component:alpha"]["text"] == "Unknown"
+            assert "Call counts not published" in in_badges["component:alpha"]["title"]
             out_badges = _open_list_and_sort(page, "outgoing")
             assert out_badges["component:alpha"]["avail"] == "unavailable"
             assert out_badges["component:alpha"]["text"] == "Unknown"
+            assert "Call counts not published" in out_badges["component:alpha"]["title"]
 
         observed_snap = _verification_call_coverage_snapshot(
             tmp_path,
@@ -1117,11 +1123,227 @@ def test_pass_verdict_violations_and_verification_call_coverage_states(
                 select.dispatchEvent(new Event('change', { bubbles: true }));
             })()""")
             out_badges = _open_list_and_sort(page, "outgoing")
-            assert out_badges["component:alpha"]["avail"] == "lower_bound"
-            assert "≥1 out" in out_badges["component:alpha"]["text"]
+            assert out_badges["component:alpha"]["avail"] == "unavailable"
+            assert out_badges["component:alpha"]["text"] == "Unknown"
+            assert "Call counts not published" in out_badges["component:alpha"]["title"]
             in_badges = _open_list_and_sort(page, "incoming")
-            assert in_badges["component:beta"]["avail"] == "lower_bound"
-            assert "≥1 in" in in_badges["component:beta"]["text"]
+            assert in_badges["component:beta"]["avail"] == "unavailable"
+            assert in_badges["component:beta"]["text"] == "Unknown"
+            assert "Call counts not published" in in_badges["component:beta"]["title"]
+
+
+def _ad4027_multi_edge_call_snapshot(tmp_path: Path, native_schema: str) -> Path:
+    """Seed a Discovery snapshot where one call emits multiple map edges alongside imports."""
+    path = tmp_path / "ad4027_multi_edge_call.sqlite"
+    part = "app"
+    modules = [
+        (
+            "app.caller",
+            "app/caller.py",
+            {
+                "physical_lines": {"count": 150, "level": "normal", "lower_bound": False},
+                "import_targets": {"count": 1, "level": "normal", "lower_bound": False},
+                "recorded_calls": 1,
+            },
+        ),
+        (
+            "app.target_a",
+            "app/target_a.py",
+            {
+                "physical_lines": {"count": 40, "level": "normal", "lower_bound": False},
+                "import_targets": {"count": 2, "level": "normal", "lower_bound": False},
+                "recorded_calls": 0,
+            },
+        ),
+        (
+            "app.target_b",
+            "app/target_b.py",
+            {
+                "physical_lines": {"count": 20, "level": "normal", "lower_bound": False},
+                "import_targets": {"count": 0, "level": "normal", "lower_bound": False},
+                "recorded_calls": 0,
+            },
+        ),
+    ]
+    ids = {name: record_key("module", name, part) for name, _, _ in modules}
+    with sqlite3.connect(path) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=False)
+        db.execute("UPDATE verification_summary SET complete=1,truncated=0")
+        db.execute(
+            "INSERT INTO coverage_part(part,language,state_source_calls,files_indexed,"
+            "files_with_symbols,files_with_calls,symbols_count,calls_count,imports_count) "
+            "VALUES ('app','python','partial',3,3,1,3,1,3)"
+        )
+        for loc_id, (_, file_path, _) in enumerate(modules, 1):
+            db.execute("INSERT INTO source_file(file_id,path) VALUES (?,?)", (loc_id, file_path))
+            db.execute(
+                "INSERT INTO location(loc_id,ref_id,file_id,line) VALUES (?,?,?,1)",
+                (loc_id, location_reference(file_path, 1), loc_id),
+            )
+        for loc_id, (name, file_path, body) in enumerate(modules, 1):
+            db.execute(
+                "INSERT INTO element"
+                "(id,name,kind,parent,part,language,path,source_loc_id,ownership,is_test,body) "
+                "VALUES (?,?,'module','system','app','python',?,?,'unknown',0,?)",
+                (ids[name], name, file_path, loc_id, json.dumps(body)),
+            )
+        # Local imports: caller -> target_a (3 sites, 1 distinct target);
+        # target_a -> target_b (1 site, 2 distinct targets incl. external).
+        imp_rows = [
+            (0, "imp-caller-a", "app.caller", "app.target_a", 3),
+            (1, "imp-a-b", "app.target_a", "app.target_b", 1),
+        ]
+        for seq, fact_id, src, dst, count in imp_rows:
+            rel_id = f'relation:import_site:["app","{fact_id}"]'
+            db.execute(
+                "INSERT INTO relation"
+                "(id,source,target,kind,part,resolution,fact_id,source_name,target_name,body) "
+                "VALUES (?,?,?,'import_site','app','local',?,?,?,?)",
+                (
+                    rel_id,
+                    ids[src],
+                    ids[dst],
+                    fact_id,
+                    src,
+                    dst,
+                    json.dumps(
+                        {"source_module": src, "target_module": dst, "evidence_class": "FACT"}
+                    ),
+                ),
+            )
+            db.execute(
+                "INSERT INTO system_map_edge"
+                "(seq,source,target,kind,resolution,count,aggregate,"
+                "relation_id,aggregate_id,origin,target_name) "
+                "VALUES (?,?,?,'import_site','local',?,1,?,?,'observed_static',?)",
+                (
+                    seq,
+                    ids[src],
+                    ids[dst],
+                    count,
+                    rel_id,
+                    json.dumps(
+                        [
+                            "system",
+                            "components",
+                            "",
+                            ids[src],
+                            ids[dst],
+                            "import_site",
+                            "local",
+                            False,
+                        ],
+                        separators=(",", ":"),
+                    ),
+                    dst,
+                ),
+            )
+        # One call represented by two candidate call map edges (caller -> target_a and target_b).
+        call_rows = [
+            (2, "call-cand-a", "app.caller", "app.target_a"),
+            (3, "call-cand-b", "app.caller", "app.target_b"),
+        ]
+        for seq, fact_id, src, dst in call_rows:
+            rel_id = f'relation:call:["app","{fact_id}"]'
+            db.execute(
+                "INSERT INTO relation"
+                "(id,source,target,kind,part,resolution,fact_id,source_name,target_name,body) "
+                "VALUES (?,?,?,'call','app','candidate',?,?,?,?)",
+                (
+                    rel_id,
+                    ids[src],
+                    ids[dst],
+                    fact_id,
+                    src,
+                    dst,
+                    json.dumps(
+                        {
+                            "source_module": src,
+                            "expression": "dispatch()",
+                            "targets": [dst],
+                            "status": "candidate",
+                            "candidates_truncated": False,
+                            "candidates": [dst],
+                        }
+                    ),
+                ),
+            )
+            db.execute(
+                "INSERT INTO system_map_edge"
+                "(seq,source,target,kind,resolution,count,aggregate,"
+                "relation_id,aggregate_id,origin,target_name) "
+                "VALUES (?,?,?,'call','candidate',2,1,?,?,'observed_static',?)",
+                (
+                    seq,
+                    ids[src],
+                    ids[dst],
+                    rel_id,
+                    json.dumps(
+                        [
+                            "system",
+                            "components",
+                            "",
+                            ids[src],
+                            ids[dst],
+                            "call",
+                            "candidate",
+                            False,
+                        ],
+                        separators=(",", ":"),
+                    ),
+                    dst,
+                ),
+            )
+    return path
+
+
+def test_ad4027_multi_edge_call_never_summed_while_imports_and_size_keep_working(
+    tmp_path: Path, native_schema: str
+) -> None:
+    snap = _ad4027_multi_edge_call_snapshot(tmp_path, native_schema)
+    with studio(tmp_path, snap, width=1280, height=760) as (page, url):
+        open_studio(page, url)
+
+        # 1. Auto-selected Imports facet: uses published import_targets consistently
+        #    (target_a: 2 import targets > caller: 1 import target), unaffected by call edges.
+        imp_out = _open_list_and_sort(page, "outgoing")
+        caller_id = next(k for k in imp_out if "app.caller" in k)
+        target_a_id = next(k for k in imp_out if "app.target_a" in k)
+        target_b_id = next(k for k in imp_out if "app.target_b" in k)
+        assert imp_out[target_a_id]["text"] == "2 import targets"
+        assert imp_out[target_a_id]["avail"] == "measured"
+        assert imp_out[caller_id]["text"] == "1 import target"
+        assert imp_out[caller_id]["avail"] == "measured"
+        assert imp_out[target_b_id]["text"] == "0 import targets"
+        rows_order = page.evaluate(
+            "[...document.querySelectorAll('.ak-inventory-section li[data-id]')]"
+            ".map(li => li.dataset.id)"
+        )
+        assert rows_order == [target_a_id, caller_id, target_b_id]
+
+        # 2. Switch to Calls facet: multiple map edges for one call MUST NOT be summed into
+        #    incoming/outgoing counts (stays Unknown / unavailable with AD-4027 note).
+        page.evaluate("""(() => {
+            const select = document.querySelector('#map-facets select');
+            select.value = 'calls';
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+        })()""")
+        calls_out = _open_list_and_sort(page, "outgoing")
+        for mod_id in (caller_id, target_a_id, target_b_id):
+            assert calls_out[mod_id]["avail"] == "unavailable"
+            assert calls_out[mod_id]["text"] == "Unknown"
+            assert "Call counts not published" in calls_out[mod_id]["title"]
+        calls_in = _open_list_and_sort(page, "incoming")
+        for mod_id in (caller_id, target_a_id, target_b_id):
+            assert calls_in[mod_id]["avail"] == "unavailable"
+            assert calls_in[mod_id]["text"] == "Unknown"
+            assert "Call counts not published" in calls_in[mod_id]["title"]
+
+        # 3. Size (lines) sorting still works cleanly on the Calls facet.
+        lines_badges = _open_list_and_sort(page, "lines")
+        assert lines_badges[caller_id]["text"] == "150 lines"
+        assert lines_badges[target_a_id]["text"] == "40 lines"
+        assert lines_badges[target_b_id]["text"] == "20 lines"
 
 
 def test_disabled_kinds_and_scope_filters_do_not_leak_unfiltered_import_targets(

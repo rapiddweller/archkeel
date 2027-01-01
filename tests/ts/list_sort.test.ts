@@ -87,12 +87,13 @@ test("hotspot sorting never coerces unavailable line or violation counts to zero
 
   const metrics = extractItemMetrics(items, {
     edges: [
-      makeEdge("e1", { source: "big", target: "mid", count: 3 }),
-      makeEdge("e2", { source: "mid", target: "zero", count: 1 }),
+      makeEdge("e1", { source: "big", target: "mid", kind: "requires", resolution: "declared", origin: "declared_contract", count: 3 }),
+      makeEdge("e2", { source: "mid", target: "zero", kind: "requires", resolution: "declared", origin: "declared_contract", count: 1 }),
     ],
     artifact: "verification",
     scopeComplete: true,
     coverageComplete: true,
+    activeKinds: new Set(["requires"]),
     violatingPairs: new Set(["big\u0000mid"]),
   });
 
@@ -159,7 +160,6 @@ test("verification never derives per-item zero violations from run-level PASS; e
     artifact: "verification",
     scopeComplete: true,
     coverageComplete: true,
-    callCoveragePartial: false,
     violatingPairs: new Set(["pair-hit\u0000other"]),
     violationCounts: new Map([["explicit-zero", { count: 0, lowerBound: false }]]),
   });
@@ -183,15 +183,37 @@ test("verification never derives per-item zero violations from run-level PASS; e
   assert.equal(discoveryMetrics.get("selected")?.violations.availability, "unavailable");
 });
 
-test("target artifact marks observed incoming/outgoing unavailable when filtered to observed kinds", () => {
-  const item = makeItem("a");
-  const targetMetrics = extractItemMetrics([item], {
+test("target artifact marks observed incoming/outgoing unavailable while keeping declared/interfaces working", () => {
+  const itemA = makeItem("a", { kind: "component", path: null });
+  const itemB = makeItem("b", { kind: "component", path: null });
+  const targetObserved = extractItemMetrics([itemA], {
     edges: [],
     artifact: "target",
     activeKinds: new Set(["import_site"]),
   });
-  assert.equal(targetMetrics.get("a")?.incoming.value, null);
-  assert.equal(targetMetrics.get("a")?.outgoing.value, null);
+  assert.equal(targetObserved.get("a")?.incoming.value, null);
+  assert.equal(targetObserved.get("a")?.incoming.note, "No source scan");
+  assert.equal(targetObserved.get("a")?.outgoing.value, null);
+  assert.equal(targetObserved.get("a")?.outgoing.note, "No source scan");
+
+  const targetCalls = extractItemMetrics([itemA], {
+    edges: [],
+    artifact: "target",
+    activeKinds: new Set(["call", "source_call"]),
+  });
+  assert.equal(targetCalls.get("a")?.incoming.note, "No source scan");
+  assert.equal(targetCalls.get("a")?.outgoing.note, "No source scan");
+
+  const targetDeclared = extractItemMetrics([itemA, itemB], {
+    edges: [makeEdge("req-1", { source: "a", target: "b", kind: "requires", resolution: "declared", origin: "declared_contract", count: 2 })],
+    artifact: "target",
+    scopeComplete: true,
+    coverageComplete: true,
+  });
+  assert.equal(targetDeclared.get("a")?.outgoing.value, 2);
+  assert.equal(targetDeclared.get("a")?.outgoing.availability, "measured");
+  assert.equal(targetDeclared.get("b")?.incoming.value, 2);
+  assert.equal(targetDeclared.get("b")?.incoming.availability, "measured");
 });
 
 test("filter composition keeps imports and calls distinct and reports exact hidden counts", () => {
@@ -469,6 +491,8 @@ test("extractItemMetrics marks null coverageComplete as lower_bound and deduplic
     artifact: "discovery",
     scopeComplete: true,
     coverageComplete: null,
+    activeKinds: new Set(["import", "import_site"]),
+    boundaryFilter: "internal",
   });
   assert.equal(metrics.get("a")?.outgoing.value, 3);
   assert.equal(metrics.get("b")?.incoming.value, 3);
@@ -569,25 +593,40 @@ test("extractItemMetrics preserves import_targets for external-only modules cons
   assert.equal(unpubComplete.get("unpub")?.outgoing.value, null);
   assert.equal(unpubComplete.get("unpub")?.outgoing.availability, "unavailable");
 
-  // Mixed call + import selection keeps one consistent `out` unit across rows:
-  // never mixes `import target` on an external-only row with `out` sites on a caller row,
+  // Mixed non-call (`imports + declared`) selection keeps one consistent `out` unit across rows:
+  // never mixes `import target` on an external-only row with `out` sites on a declared-requires row,
   // and never misreports the external-only module as measured 0 out.
-  const caller = makeItem("caller", {
+  const declarer = makeItem("declarer", {
     import_targets: { count: 2, level: "normal", lower_bound: false },
   });
-  const mixed = extractItemMetrics([extComplete, caller], {
-    edges: [makeEdge("call-1", { source: "caller", target: "ext", kind: "call", count: 1 })],
+  const mixedNonCall = extractItemMetrics([extComplete, declarer], {
+    edges: [makeEdge("req-1", { source: "declarer", target: "ext", kind: "requires", resolution: "declared", origin: "declared_contract", count: 1 })],
     artifact: "verification",
     scopeComplete: true,
     coverageComplete: true,
-    callCoveragePartial: false,
+    activeKinds: new Set(["import", "import_site", "requires"]),
   });
-  assert.equal(mixed.get("ext")?.outgoing.value, null);
-  assert.equal(mixed.get("ext")?.outgoing.availability, "unavailable");
-  assert.match(mixed.get("ext")?.outgoing.note ?? "", /external\/builtin imports omitted/i);
-  assert.equal(mixed.get("caller")?.outgoing.value, 1);
-  assert.equal(mixed.get("caller")?.outgoing.unit, "out");
-  assert.equal(mixed.get("caller")?.outgoing.availability, "lower_bound");
+  assert.equal(mixedNonCall.get("ext")?.outgoing.value, null);
+  assert.equal(mixedNonCall.get("ext")?.outgoing.availability, "unavailable");
+  assert.match(mixedNonCall.get("ext")?.outgoing.note ?? "", /external\/builtin imports omitted/i);
+  assert.equal(mixedNonCall.get("declarer")?.outgoing.value, 1);
+  assert.equal(mixedNonCall.get("declarer")?.outgoing.unit, "out");
+  assert.equal(mixedNonCall.get("declarer")?.outgoing.availability, "lower_bound");
+
+  // Mixed `imports + calls` or omitted `activeKinds` in a scan-backed view stays unavailable (AD-4027).
+  const mixedWithCalls = extractItemMetrics([extComplete, declarer], {
+    edges: [makeEdge("call-1", { source: "declarer", target: "ext", kind: "call", count: 1 })],
+    artifact: "verification",
+    scopeComplete: true,
+    coverageComplete: true,
+    activeKinds: new Set(["import", "import_site", "call", "source_call"]),
+  });
+  assert.equal(mixedWithCalls.get("ext")?.outgoing.value, null);
+  assert.equal(mixedWithCalls.get("ext")?.outgoing.availability, "unavailable");
+  assert.equal(mixedWithCalls.get("ext")?.outgoing.note, "Call counts not published");
+  assert.equal(mixedWithCalls.get("declarer")?.outgoing.value, null);
+  assert.equal(mixedWithCalls.get("declarer")?.outgoing.availability, "unavailable");
+  assert.equal(mixedWithCalls.get("declarer")?.outgoing.note, "Call counts not published");
 });
 
 test("outgoing counting unit and hotspot ranking stay invariant when adding an unrelated call edge", () => {
@@ -638,7 +677,6 @@ test("outgoing counting unit and hotspot ranking stay invariant when adding an u
     artifact: "verification",
     scopeComplete: true,
     coverageComplete: true,
-    callCoveragePartial: false,
     activeKinds: importsOnlyKinds,
   });
   const impAfter = extractItemMetrics(items, {
@@ -646,7 +684,6 @@ test("outgoing counting unit and hotspot ranking stay invariant when adding an u
     artifact: "verification",
     scopeComplete: true,
     coverageComplete: true,
-    callCoveragePartial: false,
     activeKinds: importsOnlyKinds,
   });
   assert.deepEqual(impAfter.get("a")?.outgoing, impBefore.get("a")?.outgoing);
@@ -663,167 +700,187 @@ test("outgoing counting unit and hotspot ranking stay invariant when adding an u
   assert.deepEqual(impRankBefore, ["b", "a"]);
   assert.deepEqual(impRankAfter, impRankBefore);
 
-  // 2. Mixed kinds (`imports + calls` and `all` / activeKinds omitted):
+  // 2. Mixed non-call kinds (`imports + declared`):
   // relationship-site counts (`out`) consistently across all rows; A (3 out) > B (2 out), E unavailable.
   // Adding unrelated C -> D call changes neither A/B/E metrics nor relative ranking,
   // and never mixes `import target(s)` with `out` in the same sort.
-  const mixedSelections: ReadonlyArray<ReadonlySet<"import" | "import_site" | "call" | "source_call"> | undefined> = [
+  const mixedNonCallKinds = new Set(["import", "import_site", "requires"] as const);
+  const nonCallBefore = extractItemMetrics(items, {
+    edges: importEdges,
+    artifact: "verification",
+    scopeComplete: true,
+    coverageComplete: true,
+    activeKinds: mixedNonCallKinds,
+  });
+  const nonCallAfter = extractItemMetrics(items, {
+    edges: withUnrelatedCall,
+    artifact: "verification",
+    scopeComplete: true,
+    coverageComplete: true,
+    activeKinds: mixedNonCallKinds,
+  });
+  assert.deepEqual(nonCallAfter.get("a")?.outgoing, nonCallBefore.get("a")?.outgoing);
+  assert.deepEqual(nonCallAfter.get("b")?.outgoing, nonCallBefore.get("b")?.outgoing);
+  assert.deepEqual(nonCallAfter.get("e")?.outgoing, nonCallBefore.get("e")?.outgoing);
+  assert.equal(nonCallBefore.get("a")?.outgoing.value, 3);
+  assert.equal(nonCallBefore.get("a")?.outgoing.unit, "out");
+  assert.equal(nonCallBefore.get("a")?.outgoing.availability, "measured");
+  assert.equal(nonCallBefore.get("b")?.outgoing.value, 2);
+  assert.equal(nonCallBefore.get("b")?.outgoing.unit, "out");
+  assert.equal(nonCallBefore.get("b")?.outgoing.availability, "measured");
+  assert.equal(nonCallBefore.get("e")?.outgoing.value, null);
+  assert.equal(nonCallBefore.get("e")?.outgoing.availability, "unavailable");
+
+  for (const map of [nonCallBefore, nonCallAfter]) {
+    for (const entry of map.values()) {
+      if (entry.outgoing.value !== null) {
+        assert.equal(entry.outgoing.unit, "out");
+      }
+    }
+  }
+
+  const rankBefore = sortInventoryItems([modA, modB, modE], "outgoing", "desc", nonCallBefore).map(item => item.id);
+  const rankAfter = sortInventoryItems([modA, modB, modE], "outgoing", "desc", nonCallAfter).map(item => item.id);
+  assert.deepEqual(rankBefore, ["a", "b", "e"]);
+  assert.deepEqual(rankAfter, rankBefore);
+
+  // 3. Call-participating selections (`imports + calls` and omitted `activeKinds` in scan-backed views):
+  // per AD-4027, incoming and outgoing stay honestly unavailable ("Call counts not published").
+  const callParticipatingSelections: ReadonlyArray<ReadonlySet<"import" | "import_site" | "call" | "source_call"> | undefined> = [
     new Set(["import", "import_site", "call", "source_call"]),
     undefined,
   ];
-  for (const activeKinds of mixedSelections) {
-    const before = extractItemMetrics(items, {
-      edges: importEdges,
-      artifact: "verification",
-      scopeComplete: true,
-      coverageComplete: true,
-      callCoveragePartial: false,
-      activeKinds,
-    });
-    const after = extractItemMetrics(items, {
-      edges: withUnrelatedCall,
-      artifact: "verification",
-      scopeComplete: true,
-      coverageComplete: true,
-      callCoveragePartial: false,
-      activeKinds,
-    });
-    assert.deepEqual(after.get("a")?.outgoing, before.get("a")?.outgoing);
-    assert.deepEqual(after.get("b")?.outgoing, before.get("b")?.outgoing);
-    assert.deepEqual(after.get("e")?.outgoing, before.get("e")?.outgoing);
-    assert.equal(before.get("a")?.outgoing.value, 3);
-    assert.equal(before.get("a")?.outgoing.unit, "out");
-    assert.equal(before.get("a")?.outgoing.availability, "measured");
-    assert.equal(before.get("b")?.outgoing.value, 2);
-    assert.equal(before.get("b")?.outgoing.unit, "out");
-    assert.equal(before.get("b")?.outgoing.availability, "measured");
-    assert.equal(before.get("e")?.outgoing.value, null);
-    assert.equal(before.get("e")?.outgoing.availability, "unavailable");
-
-    for (const map of [before, after]) {
-      for (const entry of map.values()) {
-        if (entry.outgoing.value !== null) {
-          assert.equal(entry.outgoing.unit, "out");
-        }
+  for (const activeKinds of callParticipatingSelections) {
+    for (const edges of [importEdges, withUnrelatedCall]) {
+      const callMetrics = extractItemMetrics(items, {
+        edges,
+        artifact: "verification",
+        scopeComplete: true,
+        coverageComplete: true,
+        activeKinds,
+      });
+      for (const entry of callMetrics.values()) {
+        assert.equal(entry.incoming.value, null);
+        assert.equal(entry.incoming.availability, "unavailable");
+        assert.equal(entry.incoming.note, "Call counts not published");
+        assert.equal(entry.outgoing.value, null);
+        assert.equal(entry.outgoing.availability, "unavailable");
+        assert.equal(entry.outgoing.note, "Call counts not published");
       }
     }
-
-    const rankBefore = sortInventoryItems([modA, modB, modE], "outgoing", "desc", before).map(item => item.id);
-    const rankAfter = sortInventoryItems([modA, modB, modE], "outgoing", "desc", after).map(item => item.id);
-    assert.deepEqual(rankBefore, ["a", "b", "e"]);
-    assert.deepEqual(rankAfter, rankBefore);
   }
 });
 
-test("extractItemMetrics respects callCoveragePartial even when coverageComplete is true", () => {
+test("AD-4027: Studio never sums call or source_call edges into incoming/outgoing counts", () => {
+  // Even when a single call produces multiple map edges (e.g. candidate targets + source_call)
+  // AND item.recorded_calls is published, incoming/outgoing stay unavailable ("Call counts not published").
   const modA = makeItem("a", {
     import_targets: { count: 1, level: "normal", lower_bound: false },
+    recorded_calls: 5,
+    physical_lines: { count: 120, level: "normal", lower_bound: false },
   });
-  const modB = makeItem("b");
+  const modB = makeItem("b", {
+    import_targets: { count: 0, level: "normal", lower_bound: false },
+    recorded_calls: 0,
+    physical_lines: { count: 30, level: "normal", lower_bound: false },
+  });
+  const modC = makeItem("c", {
+    import_targets: { count: 0, level: "normal", lower_bound: false },
+  });
 
-  // Calls facet with empty edges and callCoveragePartial=true must report unavailable (never measured 0).
-  const callsEmpty = extractItemMetrics([modA, modB], {
-    edges: [],
+  // One call site represented by multiple map edges (`call` to two targets + `source_call`).
+  const multiEdgeOneCall: MapEdge[] = [
+    makeEdge("call-cand-1", { source: "a", target: "b", kind: "call", resolution: "candidate", count: 2 }),
+    makeEdge("call-cand-2", { source: "a", target: "c", kind: "call", resolution: "candidate", count: 2 }),
+    makeEdge("source-call-1", { source: "a", target: "b", kind: "source_call", resolution: "source_candidate", count: 1 }),
+  ];
+
+  const callSelections: ReadonlyArray<ReadonlySet<"call" | "source_call" | "import" | "import_site" | "requires"> | undefined> = [
+    new Set(["call", "source_call"]),
+    new Set(["call"]),
+    new Set(["source_call"]),
+    new Set(["import", "import_site", "call", "source_call"]),
+    new Set(["requires", "call"]),
+    undefined,
+  ];
+
+  for (const artifact of ["discovery", "verification"] as const) {
+    for (const activeKinds of callSelections) {
+      for (const edges of [[], multiEdgeOneCall]) {
+        const metrics = extractItemMetrics([modA, modB, modC], {
+          edges,
+          artifact,
+          observedOnly: artifact === "discovery",
+          scopeComplete: true,
+          coverageComplete: true,
+          activeKinds,
+        });
+        for (const id of ["a", "b", "c"]) {
+          const entry = metrics.get(id)!;
+          assert.equal(entry.incoming.value, null);
+          assert.equal(entry.incoming.availability, "unavailable");
+          assert.equal(entry.incoming.note, "Call counts not published");
+          assert.equal(formatMetricBadge(entry.incoming).text, "Unknown");
+          assert.match(formatMetricBadge(entry.incoming).title, /Call counts not published/);
+          assert.equal(entry.outgoing.value, null);
+          assert.equal(entry.outgoing.availability, "unavailable");
+          assert.equal(entry.outgoing.note, "Call counts not published");
+          assert.equal(formatMetricBadge(entry.outgoing).text, "Unknown");
+          assert.match(formatMetricBadge(entry.outgoing).title, /Call counts not published/);
+        }
+        // Size (physical_lines) remains unaffected and sortable.
+        assert.equal(metrics.get("a")?.lines.value, 120);
+        assert.equal(metrics.get("b")?.lines.value, 30);
+      }
+    }
+  }
+
+  // Non-call facets continue working with one consistent unit even when call edges are in `edges`.
+  const importsOnly = extractItemMetrics([modA, modB], {
+    edges: multiEdgeOneCall,
     artifact: "discovery",
     observedOnly: true,
     scopeComplete: true,
     coverageComplete: true,
-    callCoveragePartial: true,
-    activeKinds: new Set(["call", "source_call"]),
-  });
-  assert.equal(callsEmpty.get("a")?.incoming.value, null);
-  assert.equal(callsEmpty.get("a")?.incoming.availability, "unavailable");
-  assert.equal(callsEmpty.get("a")?.outgoing.value, null);
-  assert.equal(callsEmpty.get("a")?.outgoing.availability, "unavailable");
-  assert.equal(formatMetricBadge(callsEmpty.get("a")!.outgoing).text, "Unknown");
-
-  // Calls facet with observed call edges marks counts as lower_bound, never measured.
-  const callsObserved = extractItemMetrics([modA, modB], {
-    edges: [makeEdge("c1", { source: "a", target: "b", kind: "call", count: 2 })],
-    artifact: "discovery",
-    observedOnly: true,
-    scopeComplete: true,
-    coverageComplete: true,
-    callCoveragePartial: true,
-    activeKinds: new Set(["call", "source_call"]),
-  });
-  assert.equal(callsObserved.get("a")?.outgoing.value, 2);
-  assert.equal(callsObserved.get("a")?.outgoing.availability, "lower_bound");
-  assert.equal(callsObserved.get("b")?.incoming.value, 2);
-  assert.equal(callsObserved.get("b")?.incoming.availability, "lower_bound");
-  assert.equal(callsObserved.get("b")?.outgoing.availability, "lower_bound");
-
-  // Imports-only selection is unaffected by partial call coverage.
-  const importsOnly = extractItemMetrics([modA], {
-    edges: [],
-    artifact: "discovery",
-    observedOnly: true,
-    scopeComplete: true,
-    coverageComplete: true,
-    callCoveragePartial: true,
     activeKinds: new Set(["import", "import_site"]),
   });
   assert.equal(importsOnly.get("a")?.outgoing.value, 1);
+  assert.equal(importsOnly.get("a")?.outgoing.unit, "import target");
   assert.equal(importsOnly.get("a")?.outgoing.availability, "measured");
   assert.equal(importsOnly.get("a")?.incoming.value, 0);
   assert.equal(importsOnly.get("a")?.incoming.availability, "measured");
 
-  // Verification snapshots require explicit callCoveragePartial === false to prove 0 calls;
-  // both true (partial) and undefined (omitted) fail closed as unavailable / lower_bound.
-  const verifCallEdge = [makeEdge("vc1", { source: "a", target: "b", kind: "call", count: 2 })];
-  const verifCompleteEmpty = extractItemMetrics([modA, modB], {
-    edges: [],
+  const declaredEdges: MapEdge[] = [
+    ...multiEdgeOneCall,
+    makeEdge("req-ab", { source: "a", target: "b", kind: "requires", resolution: "declared", origin: "declared_contract", count: 1 }),
+  ];
+  const declaredOnly = extractItemMetrics([modA, modB], {
+    edges: declaredEdges,
     artifact: "verification",
     scopeComplete: true,
     coverageComplete: true,
-    callCoveragePartial: false,
-    activeKinds: new Set(["call", "source_call"]),
+    activeKinds: new Set(["requires"]),
   });
-  assert.equal(verifCompleteEmpty.get("a")?.incoming.value, 0);
-  assert.equal(verifCompleteEmpty.get("a")?.incoming.availability, "measured");
-  assert.equal(verifCompleteEmpty.get("a")?.outgoing.value, 0);
-  assert.equal(verifCompleteEmpty.get("a")?.outgoing.availability, "measured");
+  assert.equal(declaredOnly.get("a")?.outgoing.value, 1);
+  assert.equal(declaredOnly.get("a")?.outgoing.unit, "out");
+  assert.equal(declaredOnly.get("a")?.outgoing.availability, "measured");
+  assert.equal(declaredOnly.get("b")?.incoming.value, 1);
+  assert.equal(declaredOnly.get("b")?.incoming.unit, "in");
+  assert.equal(declaredOnly.get("b")?.incoming.availability, "measured");
 
-  const verifCompleteObserved = extractItemMetrics([modA, modB], {
-    edges: verifCallEdge,
+  const ifaceEdges: MapEdge[] = [
+    ...multiEdgeOneCall,
+    makeEdge("iface-ab", { source: "a", target: "b", kind: "interface", resolution: "declared", origin: "declared_contract", count: 2 }),
+  ];
+  const interfacesOnly = extractItemMetrics([modA, modB], {
+    edges: ifaceEdges,
     artifact: "verification",
     scopeComplete: true,
     coverageComplete: true,
-    callCoveragePartial: false,
-    activeKinds: new Set(["call", "source_call"]),
+    activeKinds: new Set(["interface"]),
   });
-  assert.equal(verifCompleteObserved.get("a")?.outgoing.value, 2);
-  assert.equal(verifCompleteObserved.get("a")?.outgoing.availability, "measured");
-  assert.equal(verifCompleteObserved.get("b")?.incoming.value, 2);
-  assert.equal(verifCompleteObserved.get("b")?.incoming.availability, "measured");
-
-  for (const callPartialState of [true, undefined] as const) {
-    const verifEmpty = extractItemMetrics([modA, modB], {
-      edges: [],
-      artifact: "verification",
-      scopeComplete: true,
-      coverageComplete: true,
-      callCoveragePartial: callPartialState,
-      activeKinds: new Set(["call", "source_call"]),
-    });
-    assert.equal(verifEmpty.get("a")?.incoming.value, null);
-    assert.equal(verifEmpty.get("a")?.incoming.availability, "unavailable");
-    assert.equal(verifEmpty.get("a")?.outgoing.value, null);
-    assert.equal(verifEmpty.get("a")?.outgoing.availability, "unavailable");
-
-    const verifObs = extractItemMetrics([modA, modB], {
-      edges: verifCallEdge,
-      artifact: "verification",
-      scopeComplete: true,
-      coverageComplete: true,
-      callCoveragePartial: callPartialState,
-      activeKinds: new Set(["call", "source_call"]),
-    });
-    assert.equal(verifObs.get("a")?.outgoing.value, 2);
-    assert.equal(verifObs.get("a")?.outgoing.availability, "lower_bound");
-    assert.equal(verifObs.get("b")?.incoming.value, 2);
-    assert.equal(verifObs.get("b")?.incoming.availability, "lower_bound");
-  }
+  assert.equal(interfacesOnly.get("a")?.outgoing.value, 2);
+  assert.equal(interfacesOnly.get("b")?.incoming.value, 2);
 });
 
 test("explicit empty activeKinds never collapses to all kinds or falls back to import_targets", () => {
@@ -839,7 +896,6 @@ test("explicit empty activeKinds never collapses to all kinds or falls back to i
     observedOnly: true,
     scopeComplete: true,
     coverageComplete: true,
-    callCoveragePartial: false,
     activeKinds: new Set(["import", "import_site"]),
   });
   assert.equal(importsEnabled.get("a")?.outgoing.value, 3);
@@ -851,7 +907,6 @@ test("explicit empty activeKinds never collapses to all kinds or falls back to i
     observedOnly: true,
     scopeComplete: true,
     coverageComplete: true,
-    callCoveragePartial: false,
     activeKinds: new Set(),
   });
   assert.equal(allDisabled.get("a")?.outgoing.value, 0);
@@ -900,7 +955,6 @@ test("boundary and direction filters prevent unfiltered import_targets aggregate
     observedOnly: true,
     scopeComplete: true,
     coverageComplete: true,
-    callCoveragePartial: false,
     activeKinds: new Set(["import", "import_site"]),
     boundaryFilter: "all",
     directionFilter: "all",
@@ -916,7 +970,6 @@ test("boundary and direction filters prevent unfiltered import_targets aggregate
     observedOnly: true,
     scopeComplete: true,
     coverageComplete: true,
-    callCoveragePartial: false,
     activeKinds: new Set(["import", "import_site"]),
     boundaryFilter: "all",
     directionFilter: "in",
@@ -935,7 +988,6 @@ test("boundary and direction filters prevent unfiltered import_targets aggregate
     observedOnly: true,
     scopeComplete: true,
     coverageComplete: true,
-    callCoveragePartial: false,
     activeKinds: new Set(["import", "import_site"]),
     boundaryFilter: "crossing",
     directionFilter: "all",
@@ -950,7 +1002,6 @@ test("boundary and direction filters prevent unfiltered import_targets aggregate
     observedOnly: true,
     scopeComplete: true,
     coverageComplete: true,
-    callCoveragePartial: false,
     activeKinds: new Set(["import", "import_site"]),
     boundaryFilter: "internal",
     directionFilter: "all",
