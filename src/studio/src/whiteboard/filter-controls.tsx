@@ -187,8 +187,12 @@ export function FilterControls({
       Code: {codeScopeLabel}
     </span>
 
-    <div className="ak-filter-status" role="status" aria-live="polite">
-      {hasActiveOverrides && result.hiddenTotal > 0 && <span className="ak-filter-badge" data-state="filtered">
+    {(hasActiveOverrides || multiKindDiagramNote) && <div className="ak-filter-status">
+      {hasActiveOverrides && result.hiddenTotal > 0 && <span
+        className="ak-filter-badge"
+        role="status"
+        aria-live="polite"
+        data-state="filtered">
         Filtered · {result.hiddenTotal.toLocaleString()} hidden
       </span>}
       {multiKindDiagramNote && <small className="ak-filter-hint">
@@ -197,7 +201,7 @@ export function FilterControls({
       {hasActiveOverrides && <button type="button" className="ak-filter-reset" onClick={onReset}>
         Reset filters
       </button>}
-    </div>
+    </div>}
   </section>;
 }
 

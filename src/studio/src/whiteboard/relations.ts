@@ -95,6 +95,30 @@ function hasTarget(edge: MapEdge): edge is DrawnRelation {
   return edge.target !== null;
 }
 
+/**
+ * Return the drawable endpoint IDs for `selectRelations` on a map page.
+ * Matches `MapDiagram`: on the `declared` facet, include the scope owner from `scope_chain`
+ * when a drawn `requires` relationship connects the owner to items in this scope.
+ */
+export function drawableEndpointIds(
+  scope: Pick<MapResponse, "parent" | "items" | "groups" | "stubs" | "scope_chain">,
+  edges: readonly MapEdge[],
+  facet: FacetId,
+): Set<string> {
+  const ids = new Set([...scope.items, ...scope.groups, ...scope.stubs].map(item => item.id));
+  if (facet === "declared") {
+    const owner = scope.scope_chain.find(item => item.id === scope.parent);
+    if (
+      owner &&
+      edges.some(edge => edge.drawn === true && edge.kind === "requires" &&
+        (edge.source === owner.id || edge.target === owner.id))
+    ) {
+      ids.add(owner.id);
+    }
+  }
+  return ids;
+}
+
 export function selectRelations(edges: readonly MapEdge[], facet: FacetId, ids: ReadonlySet<string>) {
   const kinds = facets.find(({ id }) => id === facet)?.kinds ?? [];
   const drawn: DrawnRelation[] = [];

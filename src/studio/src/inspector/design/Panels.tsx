@@ -120,7 +120,6 @@ export function ComponentPanel({
   const shownResp = hasLongResp && resp ? [resp[0]] : resp;
   const reviewData = artifact !== "target" && review?.data?.verification_evidence_present ? review.data : null;
   return <>
-    <OwnershipCounts item={model.item} />
     <Section title="Purpose">
       {shownResp === null ? <Muted>Not published.</Muted>
         : shownResp.length ? <TextList lines={shownResp} /> : <Muted>None declared</Muted>}

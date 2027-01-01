@@ -103,6 +103,7 @@ export function StructureInventory({
     scopeTruncated: response.scope_truncated,
     coverageComplete: response.coverage?.complete,
     coverageTruncated: response.coverage?.truncated,
+    callCoveragePartial: response.coverage?.call_coverage_partial,
     verdict: response.coverage?.verdict,
     violatingPairs: violations,
     activeKinds,

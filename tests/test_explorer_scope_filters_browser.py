@@ -717,3 +717,263 @@ def test_excluded_tests_incomplete_coverage_and_inspect_evidence_continuations(
         )
         _pointer_click(page, '.ak-empty-notice [data-empty-action="inspect_evidence"]')
         page.wait("document.querySelector('#selection-details')?.innerText.includes('unresolved')")
+
+
+def _import_targets_snapshot(
+    tmp_path: Path,
+    native_schema: str,
+    *,
+    name: str,
+    complete: int,
+    include_local_control: bool,
+    call_state: str = "complete",
+) -> Path:
+    """Seed a Discovery snapshot for external-only vs local-import and partial-call coverage."""
+    path = tmp_path / f"{name}.sqlite"
+    part = "app"
+    lower = complete == 0
+    level = "unknown" if lower else "normal"
+    modules = [
+        (
+            "app.ext_only",
+            "app/ext_only.py",
+            {"import_targets": {"count": 1, "level": level, "lower_bound": lower}},
+        ),
+    ]
+    if include_local_control:
+        modules.extend(
+            [
+                (
+                    "app.local_mod",
+                    "app/local_mod.py",
+                    {"import_targets": {"count": 1, "level": level, "lower_bound": lower}},
+                ),
+                (
+                    "app.helper",
+                    "app/helper.py",
+                    {"import_targets": {"count": 0, "level": level, "lower_bound": lower}},
+                ),
+            ]
+        )
+    ids = {mod_name: record_key("module", mod_name, part) for mod_name, _, _ in modules}
+    with sqlite3.connect(path) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=False)
+        db.execute("UPDATE verification_summary SET complete=?,truncated=0", (complete,))
+        db.execute(
+            "INSERT INTO coverage_part(part,language,state_source_calls,files_indexed,"
+            "files_with_symbols,files_with_calls,symbols_count,calls_count,imports_count) "
+            "VALUES ('app','python',?,?,0,0,0,0,?)",
+            (call_state, len(modules), 2 if include_local_control else 1),
+        )
+        for loc_id, (_, file_path, _) in enumerate(modules, 1):
+            db.execute("INSERT INTO source_file(file_id,path) VALUES (?,?)", (loc_id, file_path))
+            db.execute(
+                "INSERT INTO location(loc_id,ref_id,file_id,line) VALUES (?,?,?,1)",
+                (loc_id, location_reference(file_path, 1), loc_id),
+            )
+        for loc_id, (mod_name, file_path, body) in enumerate(modules, 1):
+            db.execute(
+                "INSERT INTO element"
+                "(id,name,kind,parent,part,language,path,source_loc_id,ownership,is_test,body) "
+                "VALUES (?,?,'module','system','app','python',?,?,'unknown',0,?)",
+                (ids[mod_name], mod_name, file_path, loc_id, json.dumps(body)),
+            )
+        if include_local_control:
+            imp_id = 'relation:import_site:["app","imp-local"]'
+            db.execute(
+                "INSERT INTO relation"
+                "(id,source,target,kind,part,resolution,fact_id,source_name,target_name,body) "
+                "VALUES (?,?,?,'import_site','app','local','imp-local',"
+                "'app.local_mod','app.helper',?)",
+                (
+                    imp_id,
+                    ids["app.local_mod"],
+                    ids["app.helper"],
+                    json.dumps(
+                        {
+                            "source_module": "app.local_mod",
+                            "target_module": "app.helper",
+                            "evidence_class": "FACT",
+                        }
+                    ),
+                ),
+            )
+            db.execute(
+                "INSERT INTO system_map_edge"
+                "(seq,source,target,kind,resolution,count,aggregate,"
+                "relation_id,aggregate_id,origin,target_name) "
+                "VALUES (0,?,?,'import_site','local',1,1,?,?,'observed_static','app.helper')",
+                (
+                    ids["app.local_mod"],
+                    ids["app.helper"],
+                    imp_id,
+                    json.dumps(
+                        [
+                            "system",
+                            "components",
+                            "",
+                            ids["app.local_mod"],
+                            ids["app.helper"],
+                            "import_site",
+                            "local",
+                            False,
+                        ],
+                        separators=(",", ":"),
+                    ),
+                ),
+            )
+    return path
+
+
+def _owner_requires_child_snapshot(tmp_path: Path, native_schema: str) -> Path:
+    """Seed a component scope whose owner in scope_chain declares a requires edge to a child."""
+    path = tmp_path / "owner_requires_child.sqlite"
+    with sqlite3.connect(path) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        db.execute("UPDATE verification_summary SET complete=1,truncated=0")
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,?,'system',?)",
+            [("component:parent", "Parent", "component", "{}")],
+        )
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,body) "
+            "VALUES (?,?,'component','component:parent',?)",
+            [
+                ("component:child_a", "ChildA", "{}"),
+                ("component:child_b", "ChildB", "{}"),
+            ],
+        )
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,resolution,source_name,target_name,body) "
+            "VALUES ('rel:owner-child','component:parent','component:child_a','requires',"
+            "'declared','Parent','ChildA','{}')"
+        )
+    return path
+
+
+def test_external_import_targets_and_partial_call_coverage_in_list_sorting(
+    tmp_path: Path, native_schema: str
+) -> None:
+    def open_cards_and_sort(page, sort_field: str) -> dict[str, dict[str, str]]:
+        page.evaluate("""(() => {
+            const btn = [...document.querySelectorAll('.ak-scope-views button')]
+              .find(b => b.innerText === 'Cards' || b.innerText.startsWith('List'));
+            if (btn && btn.getAttribute('aria-pressed') !== 'true') btn.click();
+        })()""")
+        page.wait("!!document.querySelector('select[aria-label=\"Sort list by\"]')")
+        page.evaluate(
+            f"""(() => {{
+                const select = document.querySelector('select[aria-label="Sort list by"]');
+                select.value = {json.dumps(sort_field)};
+                select.dispatchEvent(new Event('change', {{ bubbles: true }}));
+            }})()"""
+        )
+        page.wait("document.querySelectorAll('.ak-metric-badge').length > 0")
+        rows = page.evaluate("""
+            [...document.querySelectorAll('.ak-inventory-section li[data-id]')].map(li => {
+                const badge = li.querySelector('.ak-metric-badge');
+                return {
+                    id: li.dataset.id,
+                    text: badge?.innerText ?? '',
+                    avail: badge?.dataset.availability ?? '',
+                };
+            })
+        """)
+        return {row["id"]: row for row in rows}
+
+    # 1. External-only module with completely empty map edges under complete coverage:
+    #    must show `1 import target` (measured), NEVER `0 out`.
+    ext_only_complete = _import_targets_snapshot(
+        tmp_path, native_schema, name="ext_only_complete", complete=1, include_local_control=False
+    )
+    with studio(tmp_path, ext_only_complete, width=1280, height=760) as (page, url):
+        open_studio(page, url)
+        badges = open_cards_and_sort(page, "outgoing")
+        ext_badge = next(v for k, v in badges.items() if "app.ext_only" in k)
+        assert ext_badge["text"] == "1 import target"
+        assert ext_badge["avail"] == "measured"
+
+    # 2. External-only module vs local-import control under BOTH complete and incomplete coverage:
+    #    both use the exact same counting unit and value.
+    for complete, expected_avail, expected_sub in (
+        (1, "measured", "1 import target"),
+        (0, "lower_bound", "≥1 import targets"),
+    ):
+        paired = _import_targets_snapshot(
+            tmp_path,
+            native_schema,
+            name=f"paired_complete_{complete}",
+            complete=complete,
+            include_local_control=True,
+        )
+        with studio(tmp_path, paired, width=1280, height=760) as (page, url):
+            open_studio(page, url)
+            badges = open_cards_and_sort(page, "outgoing")
+            ext_badge = next(v for k, v in badges.items() if "app.ext_only" in k)
+            local_badge = next(v for k, v in badges.items() if "app.local_mod" in k)
+            assert ext_badge["avail"] == expected_avail
+            assert local_badge["avail"] == expected_avail
+            assert expected_sub in ext_badge["text"]
+            assert expected_sub in local_badge["text"]
+
+    # 3. Complete snapshot with call_coverage_partial=true and empty edges:
+    #    incoming must show Unknown (unavailable), NEVER measured 0 in;
+    #    and a module without published import_targets must show Unknown for outgoing too.
+    partial_calls = _import_targets_snapshot(
+        tmp_path,
+        native_schema,
+        name="partial_calls_complete",
+        complete=1,
+        include_local_control=False,
+        call_state="partial",
+    )
+    unmeasured_id = record_key("module", "app.unmeasured", "app")
+    with sqlite3.connect(partial_calls) as db:
+        db.execute("INSERT INTO source_file(file_id,path) VALUES (9,'app/unmeasured.py')")
+        db.execute(
+            "INSERT INTO location(loc_id,ref_id,file_id,line) VALUES (9,?,9,1)",
+            (location_reference("app/unmeasured.py", 1),),
+        )
+        db.execute(
+            "INSERT INTO element"
+            "(id,name,kind,parent,part,language,path,source_loc_id,ownership,is_test,body) "
+            "VALUES (?,'app.unmeasured','module','system','app','python',"
+            "'app/unmeasured.py',9,'unknown',0,'{}')",
+            (unmeasured_id,),
+        )
+    with studio(tmp_path, partial_calls, width=1280, height=760) as (page, url):
+        open_studio(page, url)
+        incoming_badges = open_cards_and_sort(page, "incoming")
+        for badge in incoming_badges.values():
+            assert badge["avail"] == "unavailable"
+            assert badge["text"] == "Unknown"
+        outgoing_badges = open_cards_and_sort(page, "outgoing")
+        unmeasured_out = next(v for k, v in outgoing_badges.items() if "app.unmeasured" in k)
+        assert unmeasured_out["avail"] == "unavailable"
+        assert unmeasured_out["text"] == "Unknown"
+        ext_out = next(v for k, v in outgoing_badges.items() if "app.ext_only" in k)
+        assert ext_out["avail"] == "measured"
+        assert ext_out["text"] == "1 import target"
+
+
+def test_declared_owner_to_child_requires_has_no_false_missing_endpoint_notice(
+    tmp_path: Path, native_schema: str
+) -> None:
+    snap = _owner_requires_child_snapshot(tmp_path, native_schema)
+    with studio(tmp_path, snap, width=1280, height=760) as (page, url):
+        open_studio(page, url)
+        page.wait("!!document.querySelector('[data-id=\"component:parent\"]')")
+        page.evaluate(
+            "document.querySelector('[data-id=\"component:parent\"]')"
+            ".dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))"
+        )
+        page.wait(
+            "document.querySelector('#scope-breadcrumbs [aria-current]')?.textContent === 'Parent'"
+        )
+        page.evaluate("""(() => {
+            const select = document.querySelector('#map-facets select');
+            select.value = 'declared';
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+        })()""")
+        page.wait("document.querySelectorAll('.react-flow__edge').length === 1")
+        assert page.evaluate("document.querySelector('.ak-empty-notice')") is None

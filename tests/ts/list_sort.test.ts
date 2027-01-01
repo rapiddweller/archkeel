@@ -4,7 +4,7 @@ import type { MapEdge, MapResponse, StudioItem } from "../../src/studio/src/mode
 import {
   compareNullableMetric, defaultSortDirection, extractItemMetrics, formatMetricBadge, sortInventoryItems,
 } from "../../src/studio/src/whiteboard/list-sort.js";
-import { emptyFacetInfo } from "../../src/studio/src/whiteboard/relations.js";
+import { drawableEndpointIds, emptyFacetInfo, selectRelations } from "../../src/studio/src/whiteboard/relations.js";
 import {
   applyRelationshipFilters, availableEvidenceKinds, diagnoseEmptyState, hasMultiHopEvidence,
 } from "../../src/studio/src/whiteboard/scope-filters.js";
@@ -448,4 +448,235 @@ test("extractItemMetrics marks null coverageComplete as lower_bound and deduplic
   assert.equal(metrics.get("b")?.incoming.value, 3);
   assert.equal(metrics.get("a")?.outgoing.availability, "lower_bound");
   assert.equal(metrics.get("b")?.incoming.availability, "lower_bound");
+});
+
+test("extractItemMetrics preserves import_targets for external-only modules consistently with local-import controls", () => {
+  const extComplete = makeItem("ext", {
+    import_targets: { count: 1, level: "normal", lower_bound: false },
+  });
+  const localComplete = makeItem("local", {
+    import_targets: { count: 1, level: "normal", lower_bound: false },
+  });
+  const helperComplete = makeItem("helper", {
+    import_targets: { count: 0, level: "normal", lower_bound: false },
+  });
+  const localEdge = makeEdge("imp-local", {
+    source: "local",
+    target: "helper",
+    kind: "import_site",
+    resolution: "local",
+    count: 1,
+  });
+
+  // External-only module alone with empty projected edges under complete coverage MUST NOT become measured 0 out.
+  const extOnlyComplete = extractItemMetrics([extComplete], {
+    edges: [],
+    artifact: "verification",
+    scopeComplete: true,
+    coverageComplete: true,
+  });
+  assert.equal(extOnlyComplete.get("ext")?.outgoing.value, 1);
+  assert.equal(extOnlyComplete.get("ext")?.outgoing.availability, "measured");
+  assert.equal(extOnlyComplete.get("ext")?.outgoing.unit, "import target");
+
+  // External-only module alongside a local-import control under complete coverage uses the same unit and value.
+  const pairedComplete = extractItemMetrics([extComplete, localComplete, helperComplete], {
+    edges: [localEdge],
+    artifact: "verification",
+    scopeComplete: true,
+    coverageComplete: true,
+  });
+  assert.equal(pairedComplete.get("ext")?.outgoing.value, 1);
+  assert.equal(pairedComplete.get("ext")?.outgoing.availability, "measured");
+  assert.equal(pairedComplete.get("ext")?.outgoing.unit, "import target");
+  assert.equal(pairedComplete.get("local")?.outgoing.value, 1);
+  assert.equal(pairedComplete.get("local")?.outgoing.availability, "measured");
+  assert.equal(pairedComplete.get("local")?.outgoing.unit, "import target");
+  assert.equal(pairedComplete.get("helper")?.outgoing.value, 0);
+  assert.equal(pairedComplete.get("helper")?.outgoing.unit, "import targets");
+
+  // Same comparison under incomplete coverage keeps the exact same counting unit with lower_bound availability.
+  const extIncomplete = makeItem("ext", {
+    import_targets: { count: 1, level: "unknown", lower_bound: true },
+  });
+  const localIncomplete = makeItem("local", {
+    import_targets: { count: 1, level: "unknown", lower_bound: true },
+  });
+  const extOnlyIncomplete = extractItemMetrics([extIncomplete], {
+    edges: [],
+    artifact: "verification",
+    scopeComplete: true,
+    coverageComplete: false,
+  });
+  assert.equal(extOnlyIncomplete.get("ext")?.outgoing.value, 1);
+  assert.equal(extOnlyIncomplete.get("ext")?.outgoing.availability, "lower_bound");
+  assert.equal(extOnlyIncomplete.get("ext")?.outgoing.unit, "import targets");
+
+  const pairedIncomplete = extractItemMetrics([extIncomplete, localIncomplete], {
+    edges: [localEdge],
+    artifact: "verification",
+    scopeComplete: true,
+    coverageComplete: false,
+  });
+  assert.equal(pairedIncomplete.get("ext")?.outgoing.value, 1);
+  assert.equal(pairedIncomplete.get("ext")?.outgoing.availability, "lower_bound");
+  assert.equal(pairedIncomplete.get("ext")?.outgoing.unit, "import targets");
+  assert.equal(pairedIncomplete.get("local")?.outgoing.value, 1);
+  assert.equal(pairedIncomplete.get("local")?.outgoing.availability, "lower_bound");
+  assert.equal(pairedIncomplete.get("local")?.outgoing.unit, "import targets");
+
+  // Without published import_targets, empty projected edges never claim measured 0 outgoing imports for a module.
+  const unpublished = makeItem("unpub");
+  const unpubComplete = extractItemMetrics([unpublished], {
+    edges: [],
+    artifact: "verification",
+    scopeComplete: true,
+    coverageComplete: true,
+  });
+  assert.equal(unpubComplete.get("unpub")?.outgoing.value, null);
+  assert.equal(unpubComplete.get("unpub")?.outgoing.availability, "unavailable");
+
+  // Mixed call + import edges preserve positive import_targets for an external-only module instead of 0 out.
+  const caller = makeItem("caller", {
+    import_targets: { count: 2, level: "normal", lower_bound: false },
+  });
+  const mixed = extractItemMetrics([extComplete, caller], {
+    edges: [makeEdge("call-1", { source: "caller", target: "ext", kind: "call", count: 1 })],
+    artifact: "verification",
+    scopeComplete: true,
+    coverageComplete: true,
+  });
+  assert.equal(mixed.get("ext")?.outgoing.value, 1);
+  assert.equal(mixed.get("ext")?.outgoing.unit, "import target");
+  assert.equal(mixed.get("caller")?.outgoing.availability, "lower_bound");
+});
+
+test("extractItemMetrics respects callCoveragePartial even when coverageComplete is true", () => {
+  const modA = makeItem("a", {
+    import_targets: { count: 1, level: "normal", lower_bound: false },
+  });
+  const modB = makeItem("b");
+
+  // Calls facet with empty edges and callCoveragePartial=true must report unavailable (never measured 0).
+  const callsEmpty = extractItemMetrics([modA, modB], {
+    edges: [],
+    artifact: "discovery",
+    observedOnly: true,
+    scopeComplete: true,
+    coverageComplete: true,
+    callCoveragePartial: true,
+    activeKinds: new Set(["call", "source_call"]),
+  });
+  assert.equal(callsEmpty.get("a")?.incoming.value, null);
+  assert.equal(callsEmpty.get("a")?.incoming.availability, "unavailable");
+  assert.equal(callsEmpty.get("a")?.outgoing.value, null);
+  assert.equal(callsEmpty.get("a")?.outgoing.availability, "unavailable");
+  assert.equal(formatMetricBadge(callsEmpty.get("a")!.outgoing).text, "Unknown");
+
+  // Calls facet with observed call edges marks counts as lower_bound, never measured.
+  const callsObserved = extractItemMetrics([modA, modB], {
+    edges: [makeEdge("c1", { source: "a", target: "b", kind: "call", count: 2 })],
+    artifact: "discovery",
+    observedOnly: true,
+    scopeComplete: true,
+    coverageComplete: true,
+    callCoveragePartial: true,
+    activeKinds: new Set(["call", "source_call"]),
+  });
+  assert.equal(callsObserved.get("a")?.outgoing.value, 2);
+  assert.equal(callsObserved.get("a")?.outgoing.availability, "lower_bound");
+  assert.equal(callsObserved.get("b")?.incoming.value, 2);
+  assert.equal(callsObserved.get("b")?.incoming.availability, "lower_bound");
+  assert.equal(callsObserved.get("b")?.outgoing.availability, "lower_bound");
+
+  // Imports-only selection is unaffected by partial call coverage.
+  const importsOnly = extractItemMetrics([modA], {
+    edges: [],
+    artifact: "discovery",
+    observedOnly: true,
+    scopeComplete: true,
+    coverageComplete: true,
+    callCoveragePartial: true,
+    activeKinds: new Set(["import", "import_site"]),
+  });
+  assert.equal(importsOnly.get("a")?.outgoing.value, 1);
+  assert.equal(importsOnly.get("a")?.outgoing.availability, "measured");
+  assert.equal(importsOnly.get("a")?.incoming.value, 0);
+  assert.equal(importsOnly.get("a")?.incoming.availability, "measured");
+});
+
+test("drawableEndpointIds matches MapDiagram owner-inclusive rule for declared requires edges", () => {
+  const childA = makeItem("component:child_a", { kind: "component", path: null });
+  const childB = makeItem("component:child_b", { kind: "component", path: null });
+  const page = makePage({
+    parent: "component:parent",
+    items: [childA, childB],
+    scope_chain: [
+      { id: "system", name: "System", kind: "system" },
+      { id: "component:parent", name: "parent", kind: "component" },
+    ],
+  });
+
+  // 1. Owner-to-child declared requires edge: owner is in scope_chain only -> drawn, NOT missingEndpoint.
+  const ownerEdge = makeEdge("req-owner", {
+    source: "component:parent",
+    target: "component:child_a",
+    kind: "requires",
+    resolution: "declared",
+    origin: "declared_contract",
+    drawn: true,
+  });
+  const ownerIds = drawableEndpointIds(page, [ownerEdge], "declared");
+  assert.equal(ownerIds.has("component:parent"), true);
+  const ownerSel = selectRelations([ownerEdge], "declared", ownerIds);
+  assert.equal(ownerSel.drawn.length, 1);
+  assert.equal(ownerSel.notDrawn.missingEndpoint, 0);
+
+  // 2. Child-to-child declared requires edge: drawn without adding owner.
+  const childEdge = makeEdge("req-child", {
+    source: "component:child_a",
+    target: "component:child_b",
+    kind: "requires",
+    resolution: "declared",
+    origin: "declared_contract",
+    drawn: true,
+  });
+  const childIds = drawableEndpointIds(page, [childEdge], "declared");
+  assert.equal(childIds.has("component:parent"), false);
+  const childSel = selectRelations([childEdge], "declared", childIds);
+  assert.equal(childSel.drawn.length, 1);
+  assert.equal(childSel.notDrawn.missingEndpoint, 0);
+
+  // 3. Genuinely missing endpoint on declared facet still reports missingEndpoint and diagnosis.
+  const missingTargetEdge = makeEdge("req-missing", {
+    source: "component:parent",
+    target: "component:offpage",
+    kind: "requires",
+    resolution: "declared",
+    origin: "declared_contract",
+    drawn: true,
+  });
+  const missingIds = drawableEndpointIds(page, [missingTargetEdge], "declared");
+  const missingSel = selectRelations([missingTargetEdge], "declared", missingIds);
+  assert.equal(missingSel.drawn.length, 0);
+  assert.equal(missingSel.notDrawn.missingEndpoint, 1);
+  const missingDiag = diagnoseEmptyState({
+    facet: "declared",
+    response: { ...page, edges: [missingTargetEdge] },
+    hasScan: true,
+    missingEndpointCount: missingSel.notDrawn.missingEndpoint,
+  });
+  assert.equal(missingDiag.reason, "missing_endpoint");
+
+  // 4. Non-declared facet does NOT add owner from scope_chain.
+  const importFromOwner = makeEdge("imp-owner", {
+    source: "component:parent",
+    target: "component:child_a",
+    kind: "import_site",
+    drawn: true,
+  });
+  const importIds = drawableEndpointIds(page, [importFromOwner], "imports");
+  assert.equal(importIds.has("component:parent"), false);
+  const importSel = selectRelations([importFromOwner], "imports", importIds);
+  assert.equal(importSel.notDrawn.missingEndpoint, 1);
 });

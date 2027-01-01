@@ -7,7 +7,7 @@ import { FolderOverview, type FolderViewState } from "./FolderOverview.js";
 import { EmptyStateNotice, FilterControls } from "./filter-controls.js";
 import { StructureInventory } from "./StructureInventory.js";
 import { RelationLegend } from "./edges.js";
-import { relationSummary, selectRelations } from "./relations.js";
+import { drawableEndpointIds, relationSummary, selectRelations } from "./relations.js";
 import {
   applyRelationshipFilters, availableEvidenceKinds, diagnoseEmptyState, hasMultiHopEvidence,
   relationKindsForToggles,
@@ -188,8 +188,8 @@ export function Whiteboard(props: WhiteboardProps) {
 
   const showFilterBar = !empty && !showDescendants && (activePage.edges.length > 0 || !structure || contentsList);
   const pageNodeIds = useMemo(
-    () => new Set([...activePage.items, ...activePage.groups, ...activePage.stubs].map(item => item.id)),
-    [activePage.groups, activePage.items, activePage.stubs],
+    () => drawableEndpointIds(activePage, effectiveResponse.edges, effectiveFacet),
+    [activePage, effectiveFacet, effectiveResponse.edges],
   );
   const visibleSelection = useMemo(
     () => selectRelations(effectiveResponse.edges, effectiveFacet, pageNodeIds),
