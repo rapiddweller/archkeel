@@ -76,9 +76,7 @@ impl<'a> Records<'a> {
     /// A form that can hide a site of `construct`. The first one of each construct in a module
     /// is a record: the model reads it as a module in which the absence is not proven (#1537).
     pub(super) fn hide(&mut self, construct: Construct, node: &impl Ranged) {
-        if Construct::PER_MODULE.contains(&construct)
-            && self.support.of(construct) == Seen::Supported
-        {
+        if construct != Construct::Placeholder && self.support.of(construct) == Seen::Supported {
             self.record(
                 node,
                 &format!("unseen_form_{}", construct.word()),

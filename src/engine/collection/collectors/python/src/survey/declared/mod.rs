@@ -36,7 +36,7 @@ mod dataclass;
 pub(super) mod found;
 mod kind;
 mod literals;
-mod members;
+pub(super) mod members;
 mod operands;
 mod parameters;
 pub(in crate::survey) mod placeholder;

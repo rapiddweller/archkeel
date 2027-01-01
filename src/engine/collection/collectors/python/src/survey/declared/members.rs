@@ -9,6 +9,7 @@
 //! (`if`, `for`, `del`, a walrus, `global`) makes `Bound::sole` false for that name, so a name is
 //! never written when anything else can bind it.
 
+use crate::module::plain_name;
 use crate::survey::annotation_forms::inert_annotation;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId};
@@ -224,13 +225,6 @@ pub(super) fn mangled(name: &str) -> bool {
     name.starts_with("__") && !name.ends_with("__")
 }
 
-fn plain_name(target: &Expr) -> Option<&str> {
-    match target {
-        Expr::Name(name) => Some(name.id.as_str()),
-        _ => None,
-    }
-}
-
 /// Only evaluated expressions can bind extra names in the class namespace.
 fn inert(statement: &Stmt, postponed: bool) -> bool {
     match statement {
@@ -328,7 +322,7 @@ pub(super) fn method_kind(node: &StmtFunctionDef, binders: &Binders) -> Option<M
 /// The `__slots__` entries of a class body (#1523): each string of a literal string, tuple, list,
 /// set or dict key. `None` when the body binds `__slots__` in any other form: a slot gets a member
 /// in the class namespace, so a computed list can hold any name.
-pub(super) fn slots(body: &[Stmt]) -> Option<HashSet<String>> {
+pub(in crate::survey) fn slots(body: &[Stmt]) -> Option<HashSet<String>> {
     let mut found = HashSet::new();
     for stmt in body {
         let parts = match stmt {

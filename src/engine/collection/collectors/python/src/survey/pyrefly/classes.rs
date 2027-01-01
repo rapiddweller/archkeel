@@ -138,8 +138,12 @@ pub(super) struct Classes {
 
 impl Classes {
     /// `written` gives the number of the bases in the class statement with this location.
-    pub(super) fn define(&mut self, found: Definitions, written: impl Fn(&str) -> Option<usize>) {
-        let mut members: HashMap<u32, HashMap<_, _>> = HashMap::new();
+    pub(super) fn define<'b>(
+        &mut self,
+        found: Definitions,
+        written: impl Fn(&str) -> Option<(Option<usize>, Option<&'b Option<HashSet<String>>>)>,
+    ) {
+        let mut fn_members: HashMap<u32, HashMap<_, _>> = HashMap::new();
         for (id, function) in found.function_definitions {
             let Parent::Class { class_id } = function.parent else {
                 continue;
@@ -151,7 +155,7 @@ impl Classes {
             } else {
                 Kind::Method
             };
-            let row = members.entry(class_id).or_default();
+            let row = fn_members.entry(class_id).or_default();
             let known = row.entry(function.name).or_insert(kind);
             *known = kind.max(*known);
             if kind != Kind::Unwritten {
@@ -169,14 +173,17 @@ impl Classes {
                 continue;
             };
             let listed = class.bases.len();
+            let (count, slots) = written(&class.name_location).unwrap_or((None, None));
             let synthesized = class.is_synthesized && listed > 0;
-            if !written(&class.name_location).map_or(synthesized, |count| count == listed) {
+            if !count.map_or(synthesized, |c| c == listed) || matches!(slots, Some(None)) {
                 self.partial.insert((found.module_id, id));
             }
-            let mut members = members.remove(&id).unwrap_or_default();
+            let own = slots.into_iter().flatten().flatten();
+            let mut members: HashMap<_, _> = own.map(|n| (n.clone(), Kind::Field)).collect();
             let fields = class.fields.into_iter();
             let fields = fields.filter(|(_, field)| field.declaration_kind.is_some());
             members.extend(fields.map(|(name, _)| (name, Kind::Field)));
+            members.extend(fn_members.remove(&id).unwrap_or_default());
             let path = format!("{}.{path}", found.module_name);
             let declared = Declared { path, members, mro };
             self.declared.insert((found.module_id, id), declared);

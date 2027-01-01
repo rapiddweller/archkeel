@@ -225,7 +225,7 @@ impl<'a> Types<'a> {
             }
             if let (Some(module), Some(file)) = (module, row.info_filename) {
                 let part = |name: &str| directory.join(name).join(&file);
-                let written = |at: &str| bases.counts.get(&place(module, at)?).copied();
+                let written = |at: &str| Some(bases.lookup(place(module, at)?));
                 types.classes.define(json(&part("definitions"))?, written);
                 types.add_values(module, json(&part("type_of_expressions"))?, &values);
                 types.add_methods(module, json(&part("call_graphs"))?, &accesses);

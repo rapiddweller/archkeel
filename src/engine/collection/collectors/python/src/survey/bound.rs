@@ -47,8 +47,6 @@ pub(super) struct Bound {
     pub(super) opaque: bool,
     /// A top-level `__getattr__` can give any attribute.
     pub(super) getattr: bool,
-    /// A namespace write through a runtime attribute helper can change a binding.
-    pub(super) attribute_write: bool,
     /// Attribute writes that can change a module of the scan.
     pub(super) foreign_writes: Vec<TextRange>,
 }
@@ -364,7 +362,6 @@ impl<'a> Visitor<'a> for Walk {
                 _ => None,
             };
             let helper = matches!(name, Some("setattr" | "delattr"));
-            self.bound.attribute_write |= helper;
             if helper {
                 self.bound.foreign_writes.push(expr.range());
             }
