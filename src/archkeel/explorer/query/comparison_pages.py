@@ -29,6 +29,36 @@ def pack_examples(items: list[Row], total: int, budget: int) -> Row:
     return {"count": total, "examples": examples, "truncated": len(examples) < total}
 
 
+def ambiguous_summary(rows: list[Row]) -> Row:
+    """Break ambiguous groups into one-sided and two-sided counts without implying a fix."""
+    old_only_groups = new_only_groups = both_groups = 0
+    old_only_findings = new_only_findings = both_old = both_new = 0
+    for row in rows:
+        raw_o, raw_n = row.get("old_count"), row.get("new_count")
+        o_cnt = raw_o if type(raw_o) is int else 0
+        n_cnt = raw_n if type(raw_n) is int else 0
+        if o_cnt and n_cnt:
+            both_groups += 1
+            both_old += o_cnt
+            both_new += n_cnt
+        elif o_cnt:
+            old_only_groups += 1
+            old_only_findings += o_cnt
+        elif n_cnt:
+            new_only_groups += 1
+            new_only_findings += n_cnt
+    return {
+        "groups": len(rows),
+        "old_only_groups": old_only_groups,
+        "new_only_groups": new_only_groups,
+        "both_sides_groups": both_groups,
+        "old_only_findings": old_only_findings,
+        "new_only_findings": new_only_findings,
+        "both_sides_old_findings": both_old,
+        "both_sides_new_findings": both_new,
+    }
+
+
 def _chunk_row(
     meta: Row,
     bucket_index: int,

@@ -453,3 +453,97 @@ def test_rule_hold_isolation_and_multi_evidence_and_pagination(
     pg3 = compare_verification(p_n, p_o, group="moved", limit=5, cursor=str(pg2["next_cursor"]))
     assert [len(pg1["items"]), len(pg2["items"]), len(pg3["items"])] == [5, 5, 2]  # type: ignore[arg-type]
     assert pg3["next_cursor"] is None
+
+
+def test_same_id_enclosing_symbol_change_and_multiplicity(
+    tmp_path: Path, native_schema: str
+) -> None:
+    rev = {"contract_revision": "rev-same"}
+    total_el = [("function", "app.billing.pay.total", "billing.py", 1, 6)]
+    other_el = [("function", "app.billing.pay.other", "billing.py", 1, 6)]
+    snap_a = _snapshot(
+        tmp_path / "sym-a.sqlite",
+        native_schema,
+        ["VIO-same"],
+        revision=rev,
+        findings=[_rich_finding("VIO-same", 4, path="billing.py")],
+        elements=total_el,
+    )
+    snap_b = _snapshot(
+        tmp_path / "sym-b.sqlite",
+        native_schema,
+        ["VIO-same"],
+        revision=rev,
+        findings=[_rich_finding("VIO-same", 4, path="billing.py")],
+        elements=other_el,
+    )
+    snap_missing = _snapshot(
+        tmp_path / "sym-none.sqlite",
+        native_schema,
+        ["VIO-same"],
+        revision=rev,
+        findings=[_rich_finding("VIO-same", 4, path="billing.py")],
+        elements=[],
+    )
+
+    # A -> B
+    ab = compare_verification(snap_b, snap_a)
+    assert ab["persisting_changed_count"] == 1
+    ex_ab = _examples(ab, "persisting")[0]
+    assert ex_ab["changed"] is True
+    assert ex_ab["changed_fields"] == ["enclosing_symbol"]
+    assert ex_ab["previous_values"] == {"enclosing_symbol": ["function:app.billing.pay.total"]}
+    assert ex_ab["current_values"] == {"enclosing_symbol": ["function:app.billing.pay.other"]}
+
+    # B -> A
+    ba = compare_verification(snap_a, snap_b)
+    assert ba["persisting_changed_count"] == 1
+    ex_ba = _examples(ba, "persisting")[0]
+    assert ex_ba["changed"] is True
+    assert ex_ba["changed_fields"] == ["enclosing_symbol"]
+    assert ex_ba["previous_values"] == {"enclosing_symbol": ["function:app.billing.pay.other"]}
+    assert ex_ba["current_values"] == {"enclosing_symbol": ["function:app.billing.pay.total"]}
+
+    # A -> A (unchanged control)
+    aa = compare_verification(snap_a, snap_a)
+    assert aa["persisting_changed_count"] == 0
+    assert _examples(aa, "persisting")[0]["changed"] is False
+
+    # One-sided missing enclosing symbol must NOT claim unchanged identity.
+    a_miss = compare_verification(snap_missing, snap_a)
+    assert a_miss["persisting_changed_count"] == 1
+    ex_am = _examples(a_miss, "persisting")[0]
+    assert ex_am["changed_fields"] == ["enclosing_symbol"]
+    assert ex_am["previous_values"] == {"enclosing_symbol": ["function:app.billing.pay.total"]}
+    assert ex_am["current_values"] == {"enclosing_symbol": None}
+
+    miss_a = compare_verification(snap_a, snap_missing)
+    assert miss_a["persisting_changed_count"] == 1
+    ex_ma = _examples(miss_a, "persisting")[0]
+    assert ex_ma["changed_fields"] == ["enclosing_symbol"]
+    assert ex_ma["previous_values"] == {"enclosing_symbol": None}
+    assert ex_ma["current_values"] == {"enclosing_symbol": ["function:app.billing.pay.total"]}
+
+    # Multiplicity: total L4 -> other L4 (same ID) + total L7 (new ID).
+    snap_multi = _snapshot(
+        tmp_path / "sym-multi.sqlite",
+        native_schema,
+        ["VIO-same", "VIO-new"],
+        revision=rev,
+        findings=[
+            _rich_finding("VIO-same", 4, path="billing.py"),
+            _rich_finding("VIO-new", 7, path="billing.py"),
+        ],
+        elements=[
+            ("function", "app.billing.pay.other", "billing.py", 1, 5),
+            ("function", "app.billing.pay.total", "billing.py", 6, 10),
+        ],
+    )
+    multi = compare_verification(snap_multi, snap_a)
+    assert _count(multi, "newly_reported") == 1
+    assert _examples(multi, "newly_reported")[0]["id"] == "VIO-new"
+    assert multi["persisting_changed_count"] == 1
+    ex_m = _examples(multi, "persisting")[0]
+    assert ex_m["changed_fields"] == ["enclosing_symbol"]
+    assert ex_m["previous_values"] == {"enclosing_symbol": ["function:app.billing.pay.total"]}
+    assert ex_m["current_values"] == {"enclosing_symbol": ["function:app.billing.pay.other"]}
