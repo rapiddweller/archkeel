@@ -210,6 +210,46 @@ test("B5b & N6: buildMapNodes counts nested sub-groups, forwards scopeComplete, 
   const maxGroupZ = Math.max(...deepNodes.filter(n => n.type === "scopeGroup").map(n => n.zIndex ?? 0));
   const leafZ = deepNodes.find(n => n.id === "leaf")?.zIndex ?? 0;
   assert.ok(leafZ > maxGroupZ, `expected leaf zIndex (${leafZ}) > max group zIndex (${maxGroupZ})`);
+  const deepGroup = deepNodes.find(n => n.id === "g0");
+  assert.equal(deepGroup?.type, "scopeGroup");
+  if (deepGroup?.type === "scopeGroup") {
+    assert.equal(deepGroup.data.scopeComplete, false, "missing coverage must not claim scopeComplete");
+  }
+
+  // Q20: merged unknown child coverage ({ complete: null, truncated: null }) must not claim scopeComplete.
+  const unknownCovNodes = buildMapNodes({
+    layout: {
+      nodes: [{ id: "component:core", position: { x: 0, y: 0 }, width: 300, height: 200 }],
+      routes: new Map(),
+    },
+    response: {
+      parent: "system",
+      groups: [groups[0]],
+      stubs: [],
+      scope_complete: true,
+      scope_truncated: false,
+      coverage: { complete: null, truncated: null },
+    },
+    items: new Map([[groups[0].id, groups[0]]]),
+    internal: new Map(),
+    layers: null,
+    collapsedSet: new Set(),
+    loadingIds: new Set(),
+    expandErrors: {},
+    positions: new Map(),
+    layoutKey: "explore:system",
+    neighborFocus: "all",
+    observed: false,
+    vertical: false,
+    reading: false,
+    matchingIds: new Set(),
+    hasSearch: false,
+  });
+  const unknownGroup = unknownCovNodes.find(n => n.id === "component:core");
+  assert.equal(unknownGroup?.type, "scopeGroup");
+  if (unknownGroup?.type === "scopeGroup") {
+    assert.equal(unknownGroup.data.scopeComplete, false);
+  }
 });
 
 test("B5c: searchScopeMatches keeps direct.length <= total across groups and empty groups", () => {

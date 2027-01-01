@@ -140,8 +140,7 @@ export function DiagramCanvas({
     const ids = new Set(visible);
     void fitView({ ...fitViewOptions, duration: 180, nodes: nodes.filter(({ id }) => ids.has(id)) });
   };
-  const effectiveRestoreKey = (viewportRestoreKey ?? 0) + historyRestoreKey * 1000;
-  const effectiveViewport = historyRestoreKey > 0 && restoredViewport ? restoredViewport : getViewport?.();
+  const effectiveViewport = getViewport ? getViewport() : (historyRestoreKey > 0 ? restoredViewport : null);
   const orientationFitReady =
     fitRequest?.kind !== "orientation"
     || (layoutFresh && committedLayout.layout === layout && committedLayout.orientation === fitRequest.targetOrientation);
@@ -178,7 +177,9 @@ export function DiagramCanvas({
         onSelectBundle={next => { setPreviewId(null); onSelectBundle(next); }} />}
       <InitialView focusId={neighborFocus === "all" ? null : focusId} key={`${key}:${facet}:${levels?.files ? "files" : "items"}`}
         viewport={neighborFocus === "all" ? effectiveViewport : null}
-        viewportRestoreKey={effectiveRestoreKey} fitRequest={fitRequest}
+        viewportRestoreKey={viewportRestoreKey ?? 0}
+        historyRestoreKey={historyRestoreKey}
+        fitRequest={fitRequest}
         orientationFitReady={orientationFitReady}
         onViewportChange={neighborFocus === "all" ? onViewportChange : undefined} />
       <VisibilityTracker nodes={shownNodes} onChange={onVisibilityChange} />

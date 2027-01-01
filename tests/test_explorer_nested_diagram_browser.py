@@ -889,3 +889,203 @@ def test_five_and_fifty_modules_orientation_clipped_count_and_multi_viewport(
             _pointer_click(page, "button[aria-label='Fit entire visible scope']")
             page.wait("document.querySelector('.ak-wb-clipped-count') === null", 15)
             _pointer_click(page, '.ak-orientation-group button[data-orientation="auto"]')
+
+
+def test_explore_history_restores_component_modules_facet_clean_prefs_and_viewport(
+    tmp_path: Path, native_schema: str
+) -> None:
+    """Regressions for R1 (component Modules tab + non-default facet on Back),
+    R2 (clean search prefs on non-history breadcrumb return), and
+    R3 (facet switch auto-fit + Verification drawer viewport after Back)."""
+    snapshot = tmp_path / "hierarchy_r1_r3.sqlite"
+    _build_hierarchy_snapshot(snapshot, native_schema)
+    with sqlite3.connect(snapshot) as db:
+        db.execute(
+            "INSERT INTO element(id,name,kind,parent,part,language,path,ownership,body) "
+            "VALUES ('module:ui.bridge','ui.bridge','module','component:ui','rs-ui','rust',"
+            "'ui/src/bridge.rs','owned','{}')"
+        )
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,part,resolution,fact_id,"
+            "source_name,target_name,body) VALUES "
+            "('rel:ui-mod-import','module:ui.__init__','module:ui.bridge','import_site',"
+            "'rs-ui','local','rel:ui-mod-import','ui.lib','ui.bridge','{}'),"
+            "('rel:ui-core-import','module:ui.__init__','module:core.parser.lex','import_site',"
+            "'rs-ui','local','rel:ui-core-import','ui.lib','core.parser.lex','{}')"
+        )
+        db.execute(
+            "INSERT INTO system_map_edge(seq,source,target,kind,resolution,"
+            "count,aggregate,relation_id,aggregate_id) VALUES "
+            "(1,'component:ui','component:core','requires','declared',1,0,'rel:ui-core',''),"
+            "(2,'component:ui','component:core','import','local',1,0,'rel:ui-core-import','')"
+        )
+
+    painted = "new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))"
+    with studio(tmp_path, snapshot, width=1280, height=760) as (page, url):
+        open_studio(page, url)
+        page.wait("document.querySelectorAll('.react-flow__node-card').length === 3", 20)
+
+        # R1: Open component:ui -> Modules tab -> non-default structure facet -> System -> Back.
+        _pointer_click(page, _node("component:ui", ' button[aria-label="Open ui"]'))
+        page.wait(
+            "document.querySelector('#scope-breadcrumbs [aria-current]')?.textContent === 'ui'",
+            20,
+        )
+        modules_btn = (
+            "[...document.querySelectorAll('.ak-levels button')]"
+            ".find(b => b.textContent.startsWith('Modules'))"
+        )
+        page.wait(f"!!({modules_btn})", 15)
+        page.evaluate(f"({modules_btn}).click()")
+        page.wait(f"({modules_btn})?.getAttribute('aria-pressed') === 'true'", 15)
+        page.wait("document.querySelector('#map-facets select')?.value === 'imports'", 15)
+        page.facet("structure")
+        page.wait("document.querySelector('#map-facets select')?.value === 'structure'", 15)
+        _pointer_click(page, "#scope-breadcrumbs button")
+        page.wait(
+            "document.querySelector('#scope-breadcrumbs [aria-current]')?.textContent === 'System'",
+            20,
+        )
+        page.evaluate("history.back()")
+        page.wait(
+            "document.querySelector('#scope-breadcrumbs [aria-current]')?.textContent === 'ui'",
+            20,
+        )
+        page.wait(f"({modules_btn})?.getAttribute('aria-pressed') === 'true'", 15)
+        page.wait("document.querySelector('#map-facets select')?.value === 'structure'", 15)
+        page.evaluate(painted)
+        assert page.evaluate(f"({modules_btn})?.getAttribute('aria-pressed')") == "true"
+        assert page.evaluate("document.querySelector('#map-facets select')?.value") == "structure"
+
+        # R2: On System search 'lex.py' -> Open core -> System breadcrumb clears search and
+        # stays cleared across navigate-away + Back (V3), while V1 still keeps 'lex.py'.
+        _pointer_click(page, "#scope-breadcrumbs button")
+        page.wait(
+            "document.querySelector('#scope-breadcrumbs [aria-current]')?.textContent === 'System'",
+            20,
+        )
+        _type_into(page, "input[aria-label='Search in scope']", "lex.py")
+        page.wait(
+            "document.querySelector(\"input[aria-label='Search in scope']\")?.value === 'lex.py'",
+            10,
+        )
+        _pointer_click(page, _node("component:core", ' button[aria-label="Open core"]'))
+        page.wait(
+            "document.querySelector('#scope-breadcrumbs [aria-current]')?.textContent === 'core'",
+            20,
+        )
+        _pointer_click(page, "#scope-breadcrumbs button")
+        page.wait(
+            "document.querySelector('#scope-breadcrumbs [aria-current]')?.textContent === 'System'",
+            20,
+        )
+        page.evaluate(painted)
+        assert _eval_attr(page, "input[aria-label='Search in scope']", "value") == ""
+        _pointer_click(page, _node("component:ui", ' button[aria-label="Open ui"]'))
+        page.wait(
+            "document.querySelector('#scope-breadcrumbs [aria-current]')?.textContent === 'ui'",
+            20,
+        )
+        page.evaluate("history.back()")
+        page.wait(
+            "document.querySelector('#scope-breadcrumbs [aria-current]')?.textContent === 'System'",
+            20,
+        )
+        page.evaluate(painted)
+        assert _eval_attr(page, "input[aria-label='Search in scope']", "value") == ""
+        page.evaluate("history.go(-2)")
+        page.wait(
+            "document.querySelector('#scope-breadcrumbs [aria-current]')?.textContent === 'System'",
+            20,
+        )
+        page.wait(
+            "document.querySelector(\"input[aria-label='Search in scope']\")?.value === 'lex.py'",
+            10,
+        )
+        _pointer_click(page, "button[aria-label='Clear scope search']")
+        page.wait(
+            "document.querySelector(\"input[aria-label='Search in scope']\")?.value === ''",
+            10,
+        )
+
+        # R3(b): After Back to System (declared, vp1), zoom/pan to vp2, toggle Verification
+        # drawer -> viewport must stay at vp2 and NOT snap back to vp1.
+        page.facet("declared")
+        page.wait("document.querySelector('#map-facets select')?.value === 'declared'", 15)
+        for _ in range(4):
+            _pointer_click(page, "button[aria-label='Zoom In']")
+        page.wait(
+            "new DOMMatrix(getComputedStyle(document.querySelector('.react-flow__viewport'))"
+            ".transform).a > 1.35",
+            10,
+        )
+        vp1 = _viewport_transform(page)
+        _pointer_click(page, _node("component:core", ' button[aria-label="Open core"]'))
+        page.wait(
+            "document.querySelector('#scope-breadcrumbs [aria-current]')?.textContent === 'core'",
+            20,
+        )
+        page.evaluate("history.back()")
+        page.wait(
+            "document.querySelector('#scope-breadcrumbs [aria-current]')?.textContent === 'System'",
+            20,
+        )
+        page.wait(
+            f"Math.abs(new DOMMatrix(getComputedStyle(document.querySelector("
+            f"'.react-flow__viewport')).transform).a - {vp1['zoom']}) < 0.1",
+            15,
+        )
+
+        for _ in range(5):
+            _pointer_click(page, "button[aria-label='Zoom Out']")
+        page.wait(
+            f"Math.abs(new DOMMatrix(getComputedStyle(document.querySelector("
+            f"'.react-flow__viewport')).transform).a - {vp1['zoom']}) > 0.4",
+            10,
+        )
+        vp2 = _viewport_transform(page)
+        _pointer_click(page, "#verification > summary")
+        page.wait("document.querySelector('#verification')?.open === true", 15)
+        _pointer_click(page, "#verification-close")
+        page.wait("document.querySelector('#verification')?.open === false", 15)
+        page.evaluate(painted)
+        vp_after_drawer = _viewport_transform(page)
+        assert abs(vp_after_drawer["zoom"] - vp2["zoom"]) < 0.08, (vp1, vp2, vp_after_drawer)
+        assert abs(vp_after_drawer["x"] - vp2["x"]) < 25, (vp1, vp2, vp_after_drawer)
+        assert abs(vp_after_drawer["y"] - vp2["y"]) < 25, (vp1, vp2, vp_after_drawer)
+
+        # R3(a): After Back to System (declared, high zoom vp_back), switch to never-visited
+        # imports facet -> imports must auto-fit instead of inheriting declared's vp_back.
+        for _ in range(6):
+            _pointer_click(page, "button[aria-label='Zoom In']")
+        page.wait(
+            "new DOMMatrix(getComputedStyle(document.querySelector('.react-flow__viewport'))"
+            ".transform).a > 1.45",
+            10,
+        )
+        vp_back = _viewport_transform(page)
+        _pointer_click(page, _node("component:core", ' button[aria-label="Open core"]'))
+        page.wait(
+            "document.querySelector('#scope-breadcrumbs [aria-current]')?.textContent === 'core'",
+            20,
+        )
+        page.evaluate("history.back()")
+        page.wait(
+            "document.querySelector('#scope-breadcrumbs [aria-current]')?.textContent === 'System'",
+            20,
+        )
+        page.wait(
+            f"Math.abs(new DOMMatrix(getComputedStyle(document.querySelector("
+            f"'.react-flow__viewport')).transform).a - {vp_back['zoom']}) < 0.1",
+            15,
+        )
+        page.facet("imports")
+        page.wait("document.querySelector('#map-facets select')?.value === 'imports'", 15)
+        page.wait(
+            "new DOMMatrix(getComputedStyle(document.querySelector('.react-flow__viewport'))"
+            ".transform).a <= 1.16",
+            15,
+        )
+        vp_imports = _viewport_transform(page)
+        assert vp_imports["zoom"] <= 1.16, (vp_back, vp_imports)
+        assert abs(vp_imports["zoom"] - vp_back["zoom"]) > 0.25, (vp_back, vp_imports)

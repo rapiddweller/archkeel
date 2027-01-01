@@ -340,7 +340,7 @@ export function useWorkspace({
       const owner = chain.at(-1);
       if (!owner || mode !== "explore") return;
       cancelPending();
-      setChoice({ parent: owner.id, facet, files: levels?.kind === "component" ? nextFiles : false });
+      setChoice({ parent: owner.id, facet, files: kind === "discovery" ? false : nextFiles });
       setHideTests(filtered);
       setState(previous => filtered === hideTests && previous.status === "ready" && previous.target.id === owner.id
         ? choose(previous, item)

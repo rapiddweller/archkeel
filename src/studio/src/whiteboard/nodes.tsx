@@ -303,7 +303,7 @@ export function buildMapNodes(args: {
   const cardZIndex = maxGroupDepth + 2;
   const scopeComplete = response.scope_complete
     && response.scope_truncated !== true
-    && response.coverage?.complete !== false
+    && response.coverage?.complete === true
     && response.coverage?.truncated !== true;
   const childCounts = new Map<string, number>();
   for (const { parentId } of layout.nodes) {

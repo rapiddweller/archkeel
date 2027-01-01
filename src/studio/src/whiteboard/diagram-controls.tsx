@@ -73,10 +73,11 @@ export function countVisibleCards(
 }
 
 export function InitialView({
-  viewport, viewportRestoreKey = 0, focusId, fitRequest, orientationFitReady = true, onViewportChange,
+  viewport, viewportRestoreKey = 0, historyRestoreKey = 0, focusId, fitRequest, orientationFitReady = true, onViewportChange,
 }: {
   viewport?: { x: number; y: number; zoom: number } | null;
   viewportRestoreKey?: number;
+  historyRestoreKey?: number;
   focusId?: string | null;
   fitRequest: FitRequest | null;
   orientationFitReady?: boolean;
@@ -87,14 +88,19 @@ export function InitialView({
   const width = useStore(state => state.width);
   const height = useStore(state => state.height);
   const fittedSize = useRef<{ width: number; height: number } | null>(null);
-  const appliedRestoreKey = useRef(0);
+  const appliedRestoreKey = useRef(viewportRestoreKey);
+  const appliedHistoryKey = useRef(0);
   const appliedFitSeq = useRef(0);
 
   useEffect(() => {
-    if (!initialized || !viewport || viewportRestoreKey === 0 || viewportRestoreKey === appliedRestoreKey.current) return;
-    appliedRestoreKey.current = viewportRestoreKey;
+    if (!initialized || !viewport) return;
+    const drawerBumped = viewportRestoreKey > 0 && viewportRestoreKey !== appliedRestoreKey.current;
+    const historyBumped = historyRestoreKey > 0 && historyRestoreKey !== appliedHistoryKey.current;
+    if (!drawerBumped && !historyBumped) return;
+    if (drawerBumped) appliedRestoreKey.current = viewportRestoreKey;
+    if (historyBumped) appliedHistoryKey.current = historyRestoreKey;
     void setViewport(viewport);
-  }, [initialized, setViewport, viewport, viewportRestoreKey]);
+  }, [historyRestoreKey, initialized, setViewport, viewport, viewportRestoreKey]);
 
   useEffect(() => {
     if (!initialized || !fitRequest || fitRequest.seq === appliedFitSeq.current || width === 0 || height === 0) return;

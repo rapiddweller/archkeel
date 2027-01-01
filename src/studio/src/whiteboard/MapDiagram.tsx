@@ -227,7 +227,7 @@ export function MapDiagram(props: DiagramPageProps & { inventory: boolean }) {
   ), 0);
   const emptyInfo = drawn.length === 0 ? emptyFacetInfo(facet, response, props.hasScan, untargetedSites, notDrawn.publisher) : null;
   const zeroHint = drawn.length > 0 ? null : emptyInfo ? `${emptyInfo.reason} (${emptyInfo.detail})` : "no local edges";
-  const truncatedScope = !response.scope_complete || response.scope_truncated === true || response.coverage?.complete === false || response.coverage?.truncated === true;
+  const truncatedScope = !response.scope_complete || response.scope_truncated === true || response.coverage?.complete !== true || response.coverage?.truncated === true;
   const target = emptyInfo?.actionTarget;
   const action = target && emptyInfo.actionLabel && <button type="button" className="ak-wb-facet-link"
     onClick={() => props.onOpen(target)}>{emptyInfo.actionLabel}</button>;

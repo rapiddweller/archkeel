@@ -63,6 +63,8 @@ export function useExploreHistory<T>(workspace: Workspace, active: boolean) {
     token: number;
     snapshot?: string;
     parent?: string;
+    facet?: FacetId;
+    files?: boolean;
     viewport: ViewportState | null;
   }>({ token: 0, viewport: null });
   const [focusRestore, setFocusRestore] = useState<{
@@ -183,7 +185,12 @@ export function useExploreHistory<T>(workspace: Workspace, active: boolean) {
       restoring.current = null;
       restoreTokenRef.current += 1;
       const token = restoreTokenRef.current;
-      setViewportRestore({ token, snapshot, parent, viewport: visit.viewport });
+      if (visit.viewport && parent) {
+        workspace.setViewport(viewportKeyFor(parent, facet, files), visit.viewport);
+        setViewportRestore({ token, snapshot, parent, facet, files, viewport: visit.viewport });
+      } else {
+        setViewportRestore(prev => (prev.token === 0 ? prev : { token: 0, viewport: null }));
+      }
       setFocusRestore({ token, snapshot, parent, target: visit.focusSelector });
       return;
     }
@@ -215,7 +222,14 @@ export function useExploreHistory<T>(workspace: Workspace, active: boolean) {
       if (prevVp) current.viewport = prevVp;
       if (focusSelectorRef.current) current.focusSelector = focusSelectorRef.current;
     }
-    const nextPrefs = current?.scope.at(-1)?.id === parent
+    const sameParent = current?.scope.at(-1)?.id === parent;
+    if (!sameParent) {
+      focusSelectorRef.current = null;
+      setPrefsState(undefined);
+    }
+    setViewportRestore(prev => (prev.token === 0 ? prev : { token: 0, viewport: null }));
+    setFocusRestore(prev => (prev.token === 0 ? prev : { token: 0, target: null }));
+    const nextPrefs = sameParent
       ? clonePrefs(activePrefs)
       : defaultPrefsFor(parent);
     const key = crypto.randomUUID();
@@ -233,7 +247,7 @@ export function useExploreHistory<T>(workspace: Workspace, active: boolean) {
       expanded: [...expandedIds],
       viewport: liveViewport,
       prefs: nextPrefs,
-      focusSelector: current?.scope.at(-1)?.id === parent ? focusSelectorRef.current : null,
+      focusSelector: sameParent ? focusSelectorRef.current : null,
     });
   }, [
     enabled, status, visits, shownJump, scope, parent, facet, files, selection, levels, discovery,
@@ -242,7 +256,11 @@ export function useExploreHistory<T>(workspace: Workspace, active: boolean) {
 
   const exploreView = useMemo<ExploreViewControl | undefined>(() => {
     if (!enabled) return undefined;
-    const matchesViewport = viewportRestore.snapshot === snapshot && viewportRestore.parent === parent;
+    const matchesViewport =
+      viewportRestore.snapshot === snapshot &&
+      viewportRestore.parent === parent &&
+      viewportRestore.facet === facet &&
+      viewportRestore.files === files;
     const matchesFocus = focusRestore.snapshot === snapshot && focusRestore.parent === parent;
     return {
       prefs: activePrefs,
@@ -253,7 +271,7 @@ export function useExploreHistory<T>(workspace: Workspace, active: boolean) {
       updatePrefs,
       recordFocusTarget,
     };
-  }, [activePrefs, enabled, focusRestore, parent, snapshot, viewportRestore]);
+  }, [activePrefs, enabled, facet, files, focusRestore, parent, snapshot, viewportRestore]);
 
   return {
     atlas,
