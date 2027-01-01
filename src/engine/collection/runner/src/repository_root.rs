@@ -4,12 +4,24 @@
 
 //! The canonical repository root boundary, contained file reads, and directory read errors.
 
+use archkeel_source::paths::{is_cache_tag, CACHE_SIGNATURE, CACHE_TAG};
 use std::fs;
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
 /// The work budget of the survey and directory walks: the most entries below the root (AD-406, #1099).
 pub(crate) const MAX_ENTRIES: usize = 100_000;
+
+/// Whether a tag proves `directory` as a cache: a regular file, not a link, with the signature.
+pub(crate) fn is_cache(directory: &Path) -> bool {
+    let tag = directory.join(CACHE_TAG);
+    let mut start = [0u8; CACHE_SIGNATURE.len()];
+    fs::symlink_metadata(&tag).is_ok_and(|data| data.is_file())
+        && fs::File::open(&tag)
+            .and_then(|mut file| file.read_exact(&mut start))
+            .is_ok()
+        && is_cache_tag(&start)
+}
 
 /// The repository root: a canonical absolute directory.
 #[derive(Clone, Debug)]

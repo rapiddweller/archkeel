@@ -6,6 +6,8 @@
 
 use std::path::PathBuf;
 
+use archkeel_source::paths::{CACHE_SIGNATURE, CACHE_TAG};
+
 use super::*;
 
 #[test]
