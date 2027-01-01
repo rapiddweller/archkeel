@@ -105,6 +105,7 @@ export interface StudioEdge {
   target_display_name?: string | null;
   kind: RelationKind;
   resolution: Resolution;
+  declaration_target?: { id: string; name: string };
   title?: string;
   expression?: string;
   provenance?: "observed" | { kind: "declared"; document: string; contract_digest: string; declaration_id: string };

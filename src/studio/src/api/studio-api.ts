@@ -235,7 +235,10 @@ interface AggregatePage extends Page<StudioEdge> {
 export async function fetchAggregate(aggregate: string, limit: number, cursor?: string | null, snapshot?: string): Promise<AggregatePage> {
   const value = await request("relations", { aggregate, limit, cursor });
   if (!isRecord(value) || (snapshot !== undefined && value.snapshot !== snapshot) || !Array.isArray(value.items) || !value.items.every(isEdge) ||
-      value.items.length > limit || !Array.isArray(value.origin_counts) ||
+      value.items.length > limit ||
+      new Set(value.items.map(edge => edge.id)).size !== value.items.length ||
+      (cursor != null && value.items.some(edge => edge.id === cursor)) ||
+      !Array.isArray(value.origin_counts) ||
       !value.origin_counts.every(origin => isRecord(origin) &&
         (origin.part === null || typeof origin.part === "string") && typeof origin.kind === "string" &&
         (origin.source_kind === null || typeof origin.source_kind === "string") &&

@@ -161,6 +161,54 @@ assert.doesNotMatch(noSite, /Architecture intent vs implementation/);
 """)
 
 
+def test_call_evidence_distinguishes_all_six_states() -> None:
+    root = Path(__file__).resolve().parents[1]
+    script = r"""
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+const source = await readFile("src/archkeel/cli/assets/inspector/call-evidence.js", "utf8");
+const { evidenceLabel, incomingEvidence, outgoingEvidence } = await import(
+  "data:text/javascript;base64," + Buffer.from(source).toString("base64")
+);
+assert.deepEqual(evidenceLabel, {
+  direct: "Resolved",
+  partial: "Partially resolved",
+  snapshot: "Scan declaration",
+  index: "Index declaration",
+  candidate: "Candidate",
+  unknown: "Unresolved",
+});
+assert.equal(incomingEvidence({ resolution: "resolved" }), "direct");
+assert.equal(incomingEvidence({ resolution: "local" }), "direct");
+assert.equal(incomingEvidence({ resolution: "partially_resolved" }), "partial");
+assert.equal(
+  incomingEvidence({ resolution: "source_candidate", declaration_origin: "snapshot" }),
+  "snapshot",
+);
+assert.equal(
+  incomingEvidence({ resolution: "source_candidate", declaration_origin: "index" }),
+  "index",
+);
+assert.equal(incomingEvidence({ resolution: "source_candidate" }), "candidate");
+assert.equal(incomingEvidence({ resolution: "candidate" }), "candidate");
+assert.equal(incomingEvidence({ resolution: "unresolved" }), "unknown");
+
+assert.equal(outgoingEvidence({ resolution: "resolved", target: "d1" }), "direct");
+assert.equal(outgoingEvidence({ resolution: "resolved", target: null }), "unknown");
+assert.equal(outgoingEvidence({ resolution: "partially_resolved", target: "d1" }), "partial");
+assert.equal(
+  outgoingEvidence({
+    resolution: "unresolved", target: null, declaration_target: { id: "d1", name: "a" },
+  }),
+  "snapshot",
+);
+assert.equal(outgoingEvidence({ resolution: "source_candidate", target: null }), "candidate");
+assert.equal(outgoingEvidence({ resolution: "candidate", target: null }), "candidate");
+assert.equal(outgoingEvidence({ resolution: "unresolved", target: null }), "unknown");
+"""
+    subprocess.run(["node", "--input-type=module", "-e", script], cwd=root, check=True)
+
+
 def _render_review(script: str) -> None:
     studio = Path(__file__).resolve().parents[1] / "src/studio"
     bundle = subprocess.run(

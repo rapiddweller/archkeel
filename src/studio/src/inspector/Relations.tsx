@@ -1,6 +1,7 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { fetchAggregate, fetchRelations } from "../api/studio-api.js";
 import type { ArtifactKind, StudioCoverage, StudioEdge, StudioItem } from "../model/studio-model.js";
+import { evidenceLabel, outgoingEvidence } from "./call-evidence.js";
 import { Relation } from "./Edge.js";
 import { groupConnections, PAGE_SIZE, sectionState } from "./view-model.js";
 
@@ -17,6 +18,8 @@ export function Relations({ item, kind, direction, title, onOpenRelated, parts, 
   const [error, setError] = useState<string | null>(null);
   // The page to read. A new request replaces the one in flight, and the effect drops the old reply.
   const [request, setRequest] = useState<{ cursor?: string } | null>(null);
+  const edgesRef = useRef<StudioEdge[]>([]);
+  edgesRef.current = edges;
   const declared = kind === "requires" || kind === "interface";
   const matches = (edge: StudioEdge) => (edge.kind === kind || (kind === "import" && edge.kind === "import_site")) &&
     (declared ? edge.resolution === "declared" : edge.resolution !== "declared");
@@ -26,6 +29,7 @@ export function Relations({ item, kind, direction, title, onOpenRelated, parts, 
   const initiallyOpen = item.kind !== "component" && item.kind !== "part" &&
     (onMap || (item.kind === "module" && observed && kind === "import" && direction === "out"));
   const load = (next?: string) => {
+    if (!next) { setEdges([]); setCursor(null); setLoaded(false); }
     setLoading(true); setError(null);
     setRequest({ cursor: next });
   };
@@ -34,28 +38,27 @@ export function Relations({ item, kind, direction, title, onOpenRelated, parts, 
     let active = true;
     fetchRelations({ element: item.id, kind: kind === "import" ? undefined : kind, direction, limit: PAGE_SIZE, cursor: request.cursor }, snapshot).then(page => {
       if (!active) return;
+      if (request.cursor !== undefined && page.next_cursor === request.cursor) {
+        throw new Error("Incomplete relation page.");
+      }
       const selected = page.items.filter(matches);
-      setEdges(previous => request.cursor ? [...previous, ...selected] : selected);
+      const merged = request.cursor ? [...edgesRef.current, ...selected] : selected;
+      if (new Set(merged.map(edge => edge.id)).size !== merged.length) {
+        throw new Error("Duplicate relation identity.");
+      }
+      setEdges(merged);
       setCursor(page.next_cursor); setLoaded(true); setLoading(false);
     }).catch(() => {
-      if (active) { setError("Could not load relations."); setLoading(false); }
+      if (active) {
+        setEdges([]); setCursor(null); setLoaded(false);
+        setError("Could not load relations."); setLoading(false);
+      }
     });
     return () => { active = false; };
-  }, [request]);
+  }, [request, item.id, kind, direction, snapshot]);
   const listed = mapEdges?.length ? mapEdges : edges;
-  const partialOrUnresolvedCalls = kind === "call"
-    ? listed.filter(e => e.resolution === "partially_resolved" || e.resolution === "unresolved" || e.resolution === "unknown" || e.target === null)
-    : [];
-  const knownCallTargets = kind === "call"
-    ? listed.filter(e => e.target !== null && (e.resolution === "resolved" || e.resolution === "partially_resolved" || e.resolution === "local"))
-    : [];
-  const unresolvedCallSitesCount = kind === "call"
-    ? listed.reduce((total, e) => {
-      if (e.target === null || e.resolution === "unresolved" || e.resolution === "unknown") return total + (e.count ?? 1);
-      if (e.resolution === "partially_resolved") return total + Math.max(1, (e.count ?? 1) - 1);
-      return total;
-    }, 0)
-    : 0;
+  const knownCallTargets = kind === "call" ? listed.filter(e => outgoingEvidence(e) === "direct") : [];
+  const unresolved = kind === "call" ? listed.filter(e => outgoingEvidence(e) !== "direct") : [];
   const state = sectionState({ loaded: onMap || loaded, loading, failed: error !== null, count: listed.length,
     hasMore: cursor !== null, complete,
     reason: artifact === "target" && kind !== "requires" && kind !== "interface" ? "Target has no source verification." :
@@ -63,16 +66,23 @@ export function Relations({ item, kind, direction, title, onOpenRelated, parts, 
       kind === "call" && (!item.language || !parts?.some(part => part.language === item.language && part.facts?.calls != null)) ?
         "Call coverage is not published." : null });
   function relatedItem(edge: StudioEdge) {
+    const declaration = edge.declaration_target;
+    const proof = kind === "call" ? outgoingEvidence(edge) : null;
     const id = direction === "in" ? edge.source : edge.target;
     const name = (direction === "in" ? (edge.source_display_name ?? edge.source_name) : (edge.target_display_name ?? edge.target_name)) ?? id;
     return <>
+      {proof && <div className="inspector-muted" data-proof={proof}>{evidenceLabel[proof]}</div>}
       {id && name && <button type="button" onClick={() => onOpenRelated(id)}>Select {name}</button>}
-      {kind === "call" && edge.resolution === "partially_resolved" && (
+      {kind === "call" && proof === "partial" && (
         <div className="inspector-muted">
-          Known resolved target: {edge.target_display_name ?? edge.target_name ?? edge.target ?? "none"}
+          Known target: {edge.target_display_name ?? edge.target_name ?? edge.target ?? "none"}
           {edge.candidate_count != null ? ` · Unresolved/candidate sites: ${edge.candidate_count}` : " · Contains unresolved sites"}
         </div>
       )}
+      {kind === "call" && direction === "out" && declaration &&
+        <button type="button" onClick={() => onOpenRelated(declaration.id)}>
+          Open declaration · {declaration.name}
+        </button>}
       {kind === "call" && direction === "out" && edge.reason && <div className="inspector-muted">{edge.reason}</div>}
       {kind === "call" && direction === "in" && <>
         <CallSites edge={edge} missing="Caller location is not published." />
@@ -86,7 +96,7 @@ export function Relations({ item, kind, direction, title, onOpenRelated, parts, 
   }}>
     <summary>{title}{listed.length > 0 && ` (${listed.length.toLocaleString()} ${onMap ? "drawn on map" : "loaded"})`}</summary>
     <p className="inspector-muted">{state.label}{state.reason && `: ${state.reason}`}</p>
-    {kind === "call" && partialOrUnresolvedCalls.length > 0 && (
+    {unresolved.length > 0 && (
       <div className="inspector-call-split" role="region" aria-label="Known targets vs unresolved call sites">
         <p className="inspector-muted">
           Known resolved targets ({knownCallTargets.length.toLocaleString()}):{" "}
@@ -94,7 +104,7 @@ export function Relations({ item, kind, direction, title, onOpenRelated, parts, 
             ? knownCallTargets.map(e => e.target_display_name ?? e.target_name ?? e.target).filter(Boolean).slice(0, 6).join(", ")
             : "none"}
         </p>
-        <p className="inspector-muted">Unresolved sites: {unresolvedCallSitesCount.toLocaleString()} sites</p>
+        <p className="inspector-muted">Unresolved sites: {unresolved.reduce((sum, e) => sum + (e.count ?? 1), 0).toLocaleString()} (includes partial results)</p>
       </div>
     )}
     {loading && <p>Loading…</p>}
@@ -102,7 +112,7 @@ export function Relations({ item, kind, direction, title, onOpenRelated, parts, 
       title={`${direction === "in" ? "Incoming" : "Outgoing"} ${group.label} × ${group.count.toLocaleString()} · ${group.resolution}`}
       origin={group.origin} partial={cursor !== null}
       edges={group.relations} relatedItem={relatedItem} />)}
-    {error && <p role="alert">{error} <button onClick={() => load(cursor ?? undefined)}>Retry</button></p>}
+    {error && <p role="alert">{error} <button onClick={() => load()}>Retry</button></p>}
     {cursor && !loading && !error && <button onClick={() => load(cursor)}>Show more</button>}
   </details>;
 }
@@ -134,21 +144,33 @@ export function Aggregate({ id, relatedItem, snapshot }: { id: string; snapshot:
   const [error, setError] = useState(false);
   const [request, setRequest] = useState<{ cursor?: string }>({});
   const [pending, setPending] = useState(true);
+  const edgesRef = useRef<StudioEdge[]>([]);
+  edgesRef.current = edges;
   useEffect(() => {
     let active = true;
     void fetchAggregate(id, PAGE_SIZE, request.cursor, snapshot).then(page => {
       if (!active) return;
-      setEdges(previous => request.cursor ? [...previous, ...page.items] : page.items);
+      if (request.cursor !== undefined && page.next_cursor === request.cursor) {
+        throw new Error("Incomplete aggregate page.");
+      }
+      const merged = request.cursor ? [...edgesRef.current, ...page.items] : page.items;
+      if (new Set(merged.map(edge => edge.id)).size !== merged.length) {
+        throw new Error("Duplicate relation identity.");
+      }
+      setEdges(merged);
       setCursor(page.next_cursor);
       setPending(false);
-    }, () => {
+    }).catch(() => {
       if (!active) return;
+      setEdges([]);
+      setCursor(undefined);
       setError(true);
       setPending(false);
     });
     return () => { active = false; };
   }, [id, request, snapshot]);
   function load(next?: string) {
+    if (!next) { setEdges([]); setCursor(undefined); }
     setError(false);
     setPending(true);
     setRequest({ cursor: next });
@@ -156,7 +178,7 @@ export function Aggregate({ id, relatedItem, snapshot }: { id: string; snapshot:
   return <>
     {edges.map(edge => <Relation key={edge.id} edge={edge} snapshot={snapshot}>{relatedItem?.(edge)}</Relation>)}
     {pending && <p role="status">Loading relations…</p>}
-    {error && <p role="alert">Could not load relations. <button onClick={() => load(request.cursor)}>Retry</button></p>}
+    {error && <p role="alert">Could not load relations. <button onClick={() => load()}>Retry</button></p>}
     {cursor && !pending && !error && <button onClick={() => load(cursor)}>Show more relations</button>}
   </>;
 }

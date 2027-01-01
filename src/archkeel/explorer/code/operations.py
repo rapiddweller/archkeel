@@ -28,7 +28,7 @@ from ..source.collection_gaps import missing_name
 from ..source.files import check_index_coverage, search_code
 from ..source.graph import GraphQuery, graph_schema, query_graph
 from ..source.impact_git import ImpactMode
-from .callers import excerpt_arguments, read_callers
+from .callers import read_callers
 from .first_answer import IndexState, IndexStatus
 from .impact import open_code_index
 
@@ -227,9 +227,10 @@ class _CodeTools:
                     page,
                     cursor,
                     self._summary(db, pair),
-                    lambda reference: query(
-                        pair[0], root, "source", excerpt_arguments(reference), code_path=pair[1]
+                    lambda lines: query(
+                        pair[0], root, "source", {}, code_path=pair[1], code_lines=lines
                     ),
+                    same_page=pair[0].resolve() == page.resolve(),
                 )
 
     def index_state(self) -> IndexStatus:
