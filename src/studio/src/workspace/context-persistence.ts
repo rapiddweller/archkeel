@@ -298,6 +298,29 @@ export function reconcileDesignState(input: {
   };
 }
 
+/** Single-slot token guard so canceled or superseded async actions never restart or commit. */
+export interface PendingGuard {
+  readonly settled: boolean;
+  claim(): number;
+  cancel(): void;
+  settle(token: number): boolean;
+}
+
+export function createPendingGuard(initiallySettled = false): PendingGuard {
+  let settled = initiallySettled;
+  let token = 0;
+  return {
+    get settled() { return settled; },
+    claim() { return ++token; },
+    cancel() { settled = true; token += 1; },
+    settle(id) {
+      if (settled || id !== token) return false;
+      settled = true;
+      return true;
+    },
+  };
+}
+
 export function hasSavedContext(saved: PersistedContext): boolean {
   return Boolean(saved.targetId || saved.selectionId || saved.interfaceId || saved.edgeRef || saved.relationshipContext);
 }
@@ -350,13 +373,13 @@ export async function resolveExploreRestore(
     const loaded = tree.items.get(id);
     if (loaded) return loaded;
     if (tree.loadedParents === undefined) return null;
-  try {
-    const found = await lookup(id, snapshotId);
-    return found ?? null;
-  } catch {
-    notices.push(`Could not restore saved ${label}; showing ${itemName(tree.root)}.`);
-    return null;
-  }
+    try {
+      const found = await lookup(id, snapshotId);
+      return found ?? null;
+    } catch {
+      notices.push(`Could not restore saved ${label}; showing ${itemName(tree.root)}.`);
+      return null;
+    }
   }
   const target = (await find(saved.targetId, "scope")) ?? tree.root;
   const selection = await find(saved.selectionId, "selection");

@@ -4,7 +4,7 @@ import {
   buildTree, createLazyTreeController, isParentLoaded, loadArchitectureTree, mergeTreeChildren,
   type LazyTreeSnapshot,
 } from "../../src/studio/src/workspace/architecture-tree.js";
-import { needsExploreRestoreLookup, resolveExploreRestore } from "../../src/studio/src/workspace/context-persistence.js";
+import { createPendingGuard, needsExploreRestoreLookup, resolveExploreRestore } from "../../src/studio/src/workspace/context-persistence.js";
 import { resolveExploreModeTarget } from "../../src/studio/src/workspace/relationship-context.js";
 import type { MapResponse, StudioItem } from "../../src/studio/src/model/studio-model.js";
 import { system } from "../../src/studio/src/workspace/workspace-state.js";
@@ -391,4 +391,49 @@ test("Design -> Explore mode switch preserves unloaded depth >= 3 measured compo
     l3, lazyTree, system, [root, l2, l3], "s1", async () => { throw new Error("offline"); },
   );
   assert.equal(onError.id, l2.id);
+});
+
+test("pending restore guard cancels permanently on user navigation and rejects superseded tokens", () => {
+  const restore = createPendingGuard(false);
+  const first = restore.claim();
+  assert.equal(restore.settled, false);
+
+  // A snapshot change claims a new token; the older token can no longer settle or commit.
+  const second = restore.claim();
+  assert.equal(restore.settle(first), false);
+  assert.equal(restore.settled, false);
+
+  // User navigation cancels restoration permanently so a later effect pass cannot restart it.
+  restore.cancel();
+  assert.equal(restore.settled, true);
+  assert.equal(restore.settle(second), false);
+
+  // A later claim after cancellation still cannot commit.
+  const third = restore.claim();
+  assert.equal(restore.settle(third), false);
+});
+
+test("pending mode-switch guard cancels async Explore switch when Design is chosen", async () => {
+  const pending = deferred<StudioItem | undefined>();
+  const switchGuard = createPendingGuard(false);
+  let mode: "design" | "explore" = "design";
+  const applied: string[] = [];
+
+  // Start async Design -> Explore switch.
+  const exploreToken = switchGuard.claim();
+  const task = pending.promise.then(item => {
+    if (item && switchGuard.settle(exploreToken)) {
+      mode = "explore";
+      applied.push(item.id);
+    }
+  });
+
+  // User chooses Design (or navigates) before lookup resolves.
+  switchGuard.cancel();
+  mode = "design";
+  pending.resolve(comp("component:l3", "component:l2"));
+  await task;
+
+  assert.equal(mode, "design");
+  assert.deepEqual(applied, []);
 });
