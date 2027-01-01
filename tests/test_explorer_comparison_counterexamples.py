@@ -547,3 +547,50 @@ def test_same_id_enclosing_symbol_change_and_multiplicity(
     assert ex_m["changed_fields"] == ["enclosing_symbol"]
     assert ex_m["previous_values"] == {"enclosing_symbol": ["function:app.billing.pay.total"]}
     assert ex_m["current_values"] == {"enclosing_symbol": ["function:app.billing.pay.other"]}
+
+
+def test_gap2_excess_rows_in_shared_symbol_keep_none_uncertainty(
+    tmp_path: Path, native_schema: str
+) -> None:
+    # 2 x a.f (lines 10, 20) vs (a.f line 10, None line 20): excess old row must pair with None.
+    rev = {"contract_revision": "rev-same"}
+    old = _snapshot(
+        tmp_path / "ex-old.sqlite",
+        native_schema,
+        ["o10", "o20"],
+        revision=rev,
+        findings=[
+            _rich_finding("o10", 10, path="a.py"),
+            _rich_finding("o20", 20, path="a.py"),
+        ],
+        elements=[("function", "a.f", "a.py", 5, 25)],
+    )
+    new = _snapshot(
+        tmp_path / "ex-new.sqlite",
+        native_schema,
+        ["n10", "n20"],
+        revision=rev,
+        findings=[
+            _rich_finding("n10", 10, path="a.py"),
+            _rich_finding("n20", 20, path="a.py"),
+        ],
+        elements=[("function", "a.f", "a.py", 5, 15)],
+    )
+    answer = compare_verification(new, old)
+    assert _count(answer, "id_changed") == 1
+    assert answer["unmatched_old_count"] == 0
+    assert answer["unmatched_new_count"] == 0
+    assert _count(answer, "ambiguous_matches") == 1
+    amb = _examples(answer, "ambiguous_matches")[0]
+    assert amb["reason"] == "missing_enclosing_symbol"
+    assert amb["old_ids"] == ["o20"] and amb["new_ids"] == ["n20"]
+
+    # Reverse direction: excess new row must also pair with old None row.
+    rev_ans = compare_verification(old, new)
+    assert _count(rev_ans, "id_changed") == 1
+    assert rev_ans["unmatched_old_count"] == 0
+    assert rev_ans["unmatched_new_count"] == 0
+    assert _count(rev_ans, "ambiguous_matches") == 1
+    rev_amb = _examples(rev_ans, "ambiguous_matches")[0]
+    assert rev_amb["reason"] == "missing_enclosing_symbol"
+    assert rev_amb["old_ids"] == ["n20"] and rev_amb["new_ids"] == ["o20"]

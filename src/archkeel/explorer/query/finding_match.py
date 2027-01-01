@@ -427,14 +427,14 @@ def classify_unmatched(
             subgroups = [(o_by_sym[sym], n_by_sym[sym]) for sym in shared]
             left_o = o_none + [i for s, ids in o_by_sym.items() if s not in shared for i in ids]
             left_n = n_none + [i for s, ids in n_by_sym.items() if s not in shared for i in ids]
-            if left_o or left_n:
-                subgroups.append((left_o, left_n))
-        for sub_o, sub_n in subgroups:
+            subgroups.append((left_o, left_n))
+        for idx, (sub_o, sub_n) in enumerate(subgroups):
+            has_leftover = bool(o_none or n_none) and idx < len(subgroups) - 1
             if not sub_o:
-                unmatched_new.update(sub_n)
+                (left_n.extend if has_leftover and o_none else unmatched_new.update)(sub_n)
                 continue
             if not sub_n:
-                unmatched_old.update(sub_o)
+                (left_o.extend if has_leftover and n_none else unmatched_old.update)(sub_o)
                 continue
             if len(sub_o) == 1 and len(sub_n) == 1:
                 _pair(sub_o[0], sub_n[0])
@@ -459,9 +459,9 @@ def classify_unmatched(
             rem_o = [oid for oid in sub_o if oid not in paired_old]
             rem_n = [nid for nid in sub_n if nid not in paired_new]
             if not rem_o:
-                unmatched_new.update(rem_n)
+                (left_n.extend if has_leftover and o_none else unmatched_new.update)(rem_n)
             elif not rem_n:
-                unmatched_old.update(rem_o)
+                (left_o.extend if has_leftover and n_none else unmatched_old.update)(rem_o)
             elif len(rem_o) == 1 and len(rem_n) == 1:
                 _pair(rem_o[0], rem_n[0])
             else:
