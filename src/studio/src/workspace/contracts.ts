@@ -25,6 +25,12 @@ export interface ArchitectureTree {
   items: ReadonlyMap<string, StudioItem>;
   children: ReadonlyMap<string, readonly StudioItem[]>;
   chain(id: string): StudioItem[];
+  /** Parents whose component children finished loading for `snapshot`. Omitted on complete trees. */
+  loadedParents?: ReadonlySet<string>;
+  /** Parents currently fetching component children for `snapshot`. */
+  loadingParents?: ReadonlySet<string>;
+  /** Per-parent fetch errors, kept separate from empty loaded parents. */
+  failedParents?: ReadonlyMap<string, string>;
 }
 
 // One facet selects published relation kinds. It never computes a relation.
@@ -190,6 +196,8 @@ export interface Workspace {
   selectEntity(entity: DeclaredEntity | null): void;
   retry(): void;
   retryTree(): void;
+  /** Lazily load direct component children for a tree parent in the active snapshot. */
+  loadTreeChildren?(parentId: string): void;
 }
 
 // The Whiteboard draws one published map page. It never fetches and never decides a verdict.

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { contractsFromSnapshot, forEachPublished, matchesEvaluatedContract, validContractDocuments } from "./architecture-tree.js";
+import { forEachPublished, isParentLoaded } from "./architecture-tree.js";
+import { contractsFromSnapshot, matchesEvaluatedContract, validContractDocuments } from "./contract-tree.js";
 import { fetchContractNode } from "../api/contract-overview.js";
 import type { ArchitectureTree, DesignData, StudioMode, VerificationSummary } from "./contracts.js";
 import type { ContractDocumentSnapshot, ContractNodeView, UmlView } from "../design-model/contracts.js";
@@ -105,6 +106,9 @@ export function useDesignData(input: {
     if (!ownerId || !matchesEvaluatedContract(live, evaluated, contractIssues) || !validContractDocuments(contractSnapshot)) return unavailable;
     const root = ownerId === "system" ? tree.root : tree.items.get(ownerId);
     if (!root) return unavailable;
+    if (!isParentLoaded(tree, root.id)) {
+      return tree.failedParents?.has(root.id) ? unavailable : { providers: [], interfaceNotice: "Loading evaluated interfaces…" };
+    }
     const members = tree.children.get(root.id) ?? [];
     const declarations = interfacesForScope({ owner: root, members, context: [], view: "components", contracts });
     if (!("items" in declarations)) return declarations.state === "empty" ? empty : unavailable;

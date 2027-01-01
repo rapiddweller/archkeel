@@ -3,11 +3,13 @@ import type { ContractDocumentSnapshot } from "../design-model/contracts.js";
 import type { CardPositions, StudioArtifact, StudioItem } from "../model/studio-model.js";
 import type { FacetId, InterfaceAccessScope, Workspace } from "./contracts.js";
 import { fetchItem } from "../api/studio-api.js";
-import { publishedRoot, treeFromContract, treeMatchesSnapshot, useArchitectureTree } from "./architecture-tree.js";
+import { publishedRoot, treeMatchesSnapshot, useArchitectureTree } from "./architecture-tree.js";
+import { treeFromContract } from "./contract-tree.js";
 import {
-  collectDeclaredLayoutPositions, layoutStorageKey, loadPersistedContext, loadSavedPositions, nearestValidParent,
-  projectStorageKey, reconcileDesignState, reconcileExploreState, savePersistedContext, savePositionsStore,
-  type ViewportState,
+  collectDeclaredLayoutPositions, createPendingGuard, hasSavedContext, layoutStorageKey, loadPersistedContext,
+  loadSavedPositions, nearestValidParent, needsExploreRestoreLookup, projectStorageKey, reconcileDesignState,
+  reconcileExploreState, rescanLookupFor, resolveExploreRestore, resolveRescanSelection, restoreDesignSnapshot, savePersistedContext,
+  savePositionsStore, type ViewportState,
 } from "./context-persistence.js";
 export { collectDeclaredLayoutPositions, loadPersistedContext, projectStorageKey, savePersistedContext };
 export { loadTheme, saveTheme } from "./context-persistence.js";
@@ -17,8 +19,9 @@ import { designOpenView, modeFor, modeRefusal, viewOwner } from "./design-naviga
 import { useDesignData } from "./design-data.js";
 import { loadMapScope, useMapContents, useTestFilter, useNeighborFocus } from "./map-scope.js";
 import {
-  designTargetForMode, exploreScopeForMode, exploreTargetForMode, findMatchingDependency, findMatchingMapEdge, knownItemsMap,
-  matchesRelationship, relationshipContextFromBundle, relationshipContextFromEdge, relationshipContextFromPair,
+  designTargetForMode, exploreModeTargetSync, exploreScopeForMode, findMatchingDependency, findMatchingMapEdge,
+  knownItemsMap, matchesRelationship, relationshipContextFromBundle, relationshipContextFromEdge,
+  relationshipContextFromPair, resolveExploreModeTarget,
 } from "./relationship-context.js";
 import { useReviewState } from "./review-state.js";
 import { useVerificationState } from "./verification-state.js";
@@ -48,7 +51,10 @@ export function useWorkspace({
   const projectKey = useMemo(() => projectStorageKey(artifact), [artifact]);
   const layoutKey = useMemo(() => layoutStorageKey(artifact), [artifact]);
   const [persisted] = useState(() => loadPersistedContext(projectKey));
-  const restoredRef = useRef(false);
+  const restoreGuard = useMemo(() => createPendingGuard(false), []);
+  const modeSwitchRef = useRef(0);
+  const requestRef = useRef(0);
+  const cancelPending = () => { restoreGuard.cancel(); modeSwitchRef.current += 1; };
   const viewportsRef = useRef<Readonly<Record<string, ViewportState>>>(persisted.viewports ?? {});
   const [state, setState] = useState(() => initialScope(persisted.view));
   const [choice, setChoice] = useState<{ parent: string; facet: FacetId; files: boolean } | null>(() =>
@@ -58,18 +64,27 @@ export function useWorkspace({
     return saved && !modeRefusal(saved, kind) ? saved : modeFor(kind);
   });
   const handledArtifactVersionRef = useRef(artifactVersion);
-  const { tree, treeError, treeCurrent, treeFailed, retryTree } =
+  const {
+    request, lookup, target, view, scope, status, error, selection, interfaceId, edge, bundle,
+    relationshipContext, entity, reveal, back, interfaceOrigin, revealError,
+  } = state;
+  requestRef.current = request;
+  const exploreTarget = selection?.kind === "component" || selection?.kind === "part" ? selection : undefined;
+  const exploreOwner = relationshipContext?.targetComponentId ?? (selection?.kind === "component" ? selection.id : undefined);
+  // Wait for rescan reconciliation before expanding a selection whose parent may have changed or vanished.
+  const ensureExplore = mode === "explore" && !(state.preserveSelection && status === "loading");
+  const ensureOwner = ensureExplore ? (relationshipContext?.targetComponentId ?? exploreTarget?.parent ?? exploreTarget?.id) : undefined;
+  // Only lazily expand tree branches in Explore; Design uses complete designTree from contractSnapshot.
+  const { tree, treeError, treeCurrent, treeFailed, loadTreeChildren, retryTree } =
     useArchitectureTree(active, artifactVersion, artifact.identity?.system_name ?? null,
-      kind === "discovery" && artifactVersion === handledArtifactVersionRef.current && !state.preserveSelection ? state.response : undefined);
+      kind === "discovery" && artifactVersion === handledArtifactVersionRef.current && !state.preserveSelection ? state.response : undefined,
+      { eager: mode === "design" && (kind === "target" || contractFailed),
+        scope: ensureExplore ? scope : undefined, exploreOwner: ensureOwner });
   const [positions, setPositions] = useState<CardPositions>(() => loadSavedPositions(layoutKey));
   const positionsRef = useRef<CardPositions>(positions);
   positionsRef.current = positions;
   const [reconciliationNotice, setReconciliationNotice] = useState<string | null>(null);
   const refreshMapOnRescanRef = useRef(false);
-  const {
-    request, lookup, target, view, scope, status, error, selection, interfaceId, edge, bundle,
-    relationshipContext, entity, reveal, back, interfaceOrigin, revealError,
-  } = state;
   const [hideTests, setHideTests] = useTestFilter(kind);
   const { contents, levels } = useMapContents(state.response, selection, kind, hideTests);
   const response = levels?.kind === "discovery" ? contents : state.response;
@@ -91,6 +106,11 @@ export function useWorkspace({
   const designTree = useMemo(() => contractSnapshot ? treeFromContract(contractSnapshot, tree) : null, [contractSnapshot, tree]);
   const designSourceTree = designTree ?? (contractFailed ? tree : null);
   const activeTree = mode === "design" ? (designSourceTree ?? tree) : tree;
+  const treeRef = useRef(tree);
+  treeRef.current = tree;
+  const activeTreeRef = useRef(activeTree);
+  activeTreeRef.current = activeTree;
+  const rescanTreeSnapshot = state.preserveSelection ? (tree?.snapshot ?? null) : null;
 
   useEffect(() => {
     if (!active || !loading) return;
@@ -136,44 +156,36 @@ export function useWorkspace({
           if (owner.id !== system.id) page = await loadMapScope(owner, () => current);
         }
         if (page && current) {
-          if (state.preserveSelection && mode === "explore" && !treeMatchesSnapshot(tree, page.snapshot)) {
+          if (state.preserveSelection && mode === "explore" && !treeMatchesSnapshot(treeRef.current, page.snapshot)) {
             setState(previous => failScope(previous, request, "The architecture tree and map describe different snapshots."));
             return;
           }
           refreshMapOnRescanRef.current = false;
           const completed = page;
+          const pendingSel = state.preserveSelection && state.after === null ? state.selection : null;
+          const resolvedSel = mode === "explore"
+            ? await resolveRescanSelection(pendingSel, completed, activeTreeRef.current, completed.snapshot, fetchItem)
+            : null;
+          if (!current) return;
           setState(previous => {
             const hadPreserve = previous.preserveSelection === true && previous.after === null;
             const prevSelection = previous.selection;
-            const prevEdge = previous.edge;
-            const prevBundle = previous.bundle;
-            const prevEntity = previous.entity;
             const finished = finishScope(previous, request, completed, owner);
             if (!hadPreserve || finished.status !== "ready" || !finished.response) return finished;
             const reconciled = reconcileExploreState({
-              response: finished.response,
-              tree: activeTree,
-              scope: finished.scope,
-              selection: prevSelection,
-              edge: prevEdge,
-              bundle: prevBundle,
-              entity: prevEntity,
+              response: finished.response, tree: activeTreeRef.current, scope: finished.scope, selection: prevSelection,
+              edge: previous.edge, bundle: previous.bundle, entity: previous.entity,
+              resolvedSelection: rescanLookupFor(prevSelection, pendingSel, resolvedSel),
             });
             if (reconciled.notice) setReconciliationNotice(reconciled.notice);
-            return {
-              ...finished,
-              selection: reconciled.selection,
-              edge: reconciled.edge,
-              bundle: reconciled.bundle,
-              entity: reconciled.entity,
-            };
+            return { ...finished, selection: reconciled.selection, edge: reconciled.edge, bundle: reconciled.bundle, entity: reconciled.entity };
           });
         }
       } catch (error) {
         if (current) {
           setState(previous => {
             if (previous.preserveSelection && previous.target.id !== system.id) {
-              const fallback = nearestValidParent(previous.target, previous.scope, activeTree, system);
+              const fallback = nearestValidParent(previous.target, previous.scope, activeTreeRef.current, system);
               const name = previous.target.display_name ?? previous.target.name;
               const fallbackName = fallback.display_name ?? fallback.name;
               setReconciliationNotice(`${name} is no longer available after rescan; showing ${fallbackName}.`);
@@ -188,9 +200,9 @@ export function useWorkspace({
     }
     void readScope();
     return () => { current = false; };
-    // A tree that this run does not read must not restart it: each restart repeats the map request.
+    // Key rescan reloads by snapshot identity, not tree reference, so lazy branch loads never restart readScope.
   }, [active, loading, mode, kind, hideTests, mode === "design" ? designSourceTree : null, request, target, state.preserveSelection,
-    ...(state.preserveSelection ? [activeTree, tree, treeCurrent, treeFailed] : [null, null, null, null])]);
+    ...(state.preserveSelection ? [rescanTreeSnapshot, treeCurrent, treeFailed] : [null, null, null])]);
 
   useEffect(() => {
     if (!reveal) return;
@@ -206,7 +218,7 @@ export function useWorkspace({
   }, [reveal, response, snapshotId]);
   const design = useDesignData({
     artifact: kind, mode, response, scope, tree: mode === "design" ? activeTree : designTree, treeError, view, revision, contractSnapshot,
-    exploreOwner: relationshipContext?.targetComponentId ?? (selection?.kind === "component" ? selection.id : undefined),
+    exploreOwner,
     verificationSummary, contractIssues, interfaceProvider,
     contractFailed: contractFailed || checkedRevision === null || (!verification.head && !!verification.error),
   });
@@ -234,64 +246,51 @@ export function useWorkspace({
       mode === "design" && (kind === "verification" || kind === "target") && !contractSnapshot && !contractFailed;
     const waitingForScope = mode === "design" && kind === "verification" && design.loading;
     if (!active || !activeTree || status === "loading" || waitingForContract || waitingForScope) return;
-    if (!restoredRef.current) {
-      restoredRef.current = true;
-      const saved = persisted;
-      if (!saved.targetId && !saved.selectionId && !saved.interfaceId && !saved.edgeRef && !saved.relationshipContext) return;
-      const resolvedTarget = saved.targetId
-        ? (saved.targetId === system.id ? activeTree.root : activeTree.items.get(saved.targetId) ?? null)
-        : activeTree.root;
-      const fallbackTarget = resolvedTarget ?? activeTree.root;
-      const savedView = saved.view ?? view;
-      const savedItem = saved.selectionId ? (activeTree.items.get(saved.selectionId) ?? null) : null;
-      if (mode === "design" && kind === "verification") {
-        // Defer interface/edge checks until `design.scope` matches the restored target and view on the next pass.
-        const reconciled = reconcileDesignState({
-          tree: activeTree, target: fallbackTarget, scope: activeTree.chain(fallbackTarget.id),
-          view: savedView, selection: savedItem, interfaceId: saved.interfaceId ?? null,
-          edge: saved.edgeRef ? {
-            id: saved.edgeRef.id, source: saved.edgeRef.source, target: saved.edgeRef.target,
-            kind: saved.edgeRef.kind, resolution: "declared", scope_class: "internal", origin: "declared", drawn: true,
-          } : null,
-          designScope: null,
+    if (!restoreGuard.settled) {
+      if (!hasSavedContext(persisted)) { restoreGuard.cancel(); return; }
+      const apply = (nextTarget: StudioItem, savedItem: StudioItem | null, notice: string | null = null) => {
+        if (notice) setReconciliationNotice(notice);
+        const rel = persisted.relationshipContext ?? null;
+        if (mode === "design" && kind === "verification") {
+          const r = restoreDesignSnapshot(activeTree, nextTarget, persisted, view, savedItem);
+          setState(p => ({ ...p, target: r.target, scope: r.scope, view: r.view, requestedView: r.view,
+            selection: r.selection, interfaceId: r.interfaceId, edge: r.edge, relationshipContext: rel }));
+          if (r.notice) setReconciliationNotice(r.notice);
+        } else if (nextTarget.id !== target.id || (persisted.view ?? view) !== view) {
+          setState(p => ({ ...beginScope(p, nextTarget, persisted.view ?? view, savedItem, Boolean(rel)), relationshipContext: rel }));
+        } else if (savedItem || rel) {
+          setState(p => choose(p, savedItem, { relationshipContext: rel }));
+        }
+      };
+      if (mode === "explore" && needsExploreRestoreLookup(activeTree, persisted)) {
+        let alive = true;
+        const startRequest = requestRef.current;
+        const token = restoreGuard.claim();
+        void resolveExploreRestore(activeTree, persisted, activeTree.snapshot ?? snapshotId, fetchItem).then(res => {
+          if (!alive || !restoreGuard.settle(token) || requestRef.current !== startRequest) return;
+          apply(res.target, res.selection, res.notice);
         });
-        setState(previous => ({
-          ...previous, target: reconciled.target, scope: reconciled.scope, view: reconciled.view,
-          requestedView: reconciled.view, selection: reconciled.selection,
-          interfaceId: reconciled.interfaceId, edge: reconciled.edge,
-          relationshipContext: saved.relationshipContext ?? null,
-        }));
-        if (reconciled.notice) setReconciliationNotice(reconciled.notice);
-      } else if (fallbackTarget.id !== target.id || savedView !== view) {
-        setState(previous => ({
-          ...beginScope(previous, fallbackTarget, savedView, savedItem, Boolean(saved.relationshipContext)),
-          relationshipContext: saved.relationshipContext ?? null,
-        }));
-      } else if (savedItem || saved.relationshipContext) {
-        setState(previous => choose(previous, savedItem, { relationshipContext: saved.relationshipContext ?? null }));
+        return () => { alive = false; };
       }
+      restoreGuard.cancel();
+      const nextTarget = persisted.targetId && persisted.targetId !== system.id
+        ? (activeTree.items.get(persisted.targetId) ?? activeTree.root) : activeTree.root;
+      apply(nextTarget, persisted.selectionId ? (activeTree.items.get(persisted.selectionId) ?? null) : null);
       return;
     }
     if (mode !== "design" || !designTree) return;
     const expectedOwnerId = target.id === system.id ? designTree.root.id : target.id;
-    const readyScope =
-      !design.loading && design.scope && design.scope.view === view && design.scope.owner.id === expectedOwnerId
-        ? design.scope : null;
-    const reconciled = reconcileDesignState({
-      tree: designTree, target, scope, view, selection, interfaceId, edge, designScope: readyScope,
-    });
+    const readyScope = !design.loading && design.scope?.view === view && design.scope.owner.id === expectedOwnerId ? design.scope : null;
+    const reconciled = reconcileDesignState({ tree: designTree, target, scope, view, selection, interfaceId, edge, designScope: readyScope });
     if (reconciled.target.id !== target.id || reconciled.view !== view || reconciled.selection !== selection ||
         reconciled.interfaceId !== interfaceId || reconciled.edge !== edge) {
-      setState(previous => ({
-        ...previous, target: reconciled.target, scope: reconciled.scope, view: reconciled.view,
-        requestedView: reconciled.view, selection: reconciled.selection,
-        interfaceId: reconciled.interfaceId, edge: reconciled.edge,
-      }));
+      setState(p => ({ ...p, target: reconciled.target, scope: reconciled.scope, view: reconciled.view,
+        requestedView: reconciled.view, selection: reconciled.selection, interfaceId: reconciled.interfaceId, edge: reconciled.edge }));
     }
     if (reconciled.notice) setReconciliationNotice(reconciled.notice);
   }, [
     active, activeTree, contractFailed, contractSnapshot, design.loading, design.scope,
-    designTree, edge, interfaceId, kind, mode, persisted, scope, selection, status, target, view,
+    designTree, edge, interfaceId, kind, mode, persisted, scope, selection, snapshotId, status, target, view,
   ]);
 
   const items = useMemo(() => knownItemsMap(activeTree, response), [activeTree, response]);
@@ -316,7 +315,7 @@ export function useWorkspace({
 
   // Persist working context to sessionStorage once initial restoration has completed.
   useEffect(() => {
-    if (!restoredRef.current || status === "loading") return;
+    if (!restoreGuard.settled || status === "loading") return;
     savePersistedContext(projectKey, {
       mode, view, facet: chosenFacet, neighborFocus, targetId: target.id,
       selectionId: selection?.id ?? null, interfaceId,
@@ -337,6 +336,7 @@ export function useWorkspace({
     restoreExplore(chain, item, facet, filtered) {
       const owner = chain.at(-1);
       if (!owner || mode !== "explore") return;
+      cancelPending();
       setChoice({ parent: owner.id, facet, files: false });
       setHideTests(filtered);
       setState(previous => filtered === hideTests && previous.status === "ready" && previous.target.id === owner.id
@@ -344,6 +344,7 @@ export function useWorkspace({
         : beginScope(previous, owner, undefined, item, false, chain));
     },
     open(item) {
+      cancelPending();
       if (mode === "design" && activeTree) {
         const nextView = designOpenView(activeTree, view, item);
         setState(state => nextView ? beginScope(state, item, nextView) : choose(state, item));
@@ -354,6 +355,7 @@ export function useWorkspace({
       else setState(state => choose(state, item));
     },
     showResult(item) {
+      cancelPending();
       if (mode === "explore" && neighborFocus !== "all" && response &&
         [...response.items, ...response.groups, ...response.stubs].some(entry => entry.id === item.id))
         return setState(state => choose(state, item));
@@ -375,6 +377,7 @@ export function useWorkspace({
       );
     },
     up(index) {
+      cancelPending();
       setState(state => {
         const ancestor = state.scope[index];
         if (!ancestor) return state;
@@ -393,6 +396,7 @@ export function useWorkspace({
     setNeighborFocus,
     setView(view) {
       if (mode !== "design" || !activeTree) return;
+      cancelPending();
       setState(state => {
         const owner = viewOwner(view, activeTree, state.scope.at(-1) ?? activeTree.root, state.selection);
         return owner ? beginScope(state, owner, view) : state;
@@ -400,14 +404,14 @@ export function useWorkspace({
     },
     setMode(next) {
       if (modeRefusal(next, kind)) return;
+      cancelPending();
       if (next === mode) {
-        if (next === "explore") {
-          setState(state => beginScope(state, system, "system"));
-        }
+        if (next === "explore") setState(state => beginScope(state, system, "system"));
         return;
       }
-      setMode(next);
+      const token = modeSwitchRef.current;
       if (next === "design") {
+        setMode(next);
         const root = (designTree ?? tree)?.root ?? system;
         setState(state => {
           const nextTarget = designTargetForMode(state.target, designTree ?? tree, root, state.scope, state.selection);
@@ -415,16 +419,19 @@ export function useWorkspace({
           return nextTarget.select ? choose(scoped, nextTarget.select) : scoped;
         });
       } else if (next === "explore") {
-        setState(state => {
-          const nextTarget = exploreTargetForMode(state.target, tree, system, state.scope);
-          const exploreScope = exploreScopeForMode(nextTarget, tree, system);
-          return beginScope(state, nextTarget, "system", null, Boolean(state.relationshipContext), exploreScope);
+        const startRequest = requestRef.current;
+        const apply = (nextTarget: StudioItem) => {
+          setMode(next);
+          setState(state => beginScope(state, nextTarget, "system", null, Boolean(state.relationshipContext), exploreScopeForMode(nextTarget, tree, system)));
+        };
+        const direct = exploreModeTargetSync(tree, target, scope, system);
+        if (direct) { apply(direct); return; }
+        void resolveExploreModeTarget(target, tree, system, scope, tree?.snapshot ?? snapshotId, fetchItem).then(nextTarget => {
+          if (modeSwitchRef.current === token && requestRef.current === startRequest) apply(nextTarget);
         });
       }
     },
-    select(item) {
-      setState(state => choose(state, item));
-    },
+    select(item) { cancelPending(); setState(state => choose(state, item)); },
     movePosition(page, card, point) {
       const previous = positionsRef.current;
       const next = new Map(previous).set(page, new Map(previous.get(page)).set(card, point));
@@ -457,44 +464,30 @@ export function useWorkspace({
       savePersistedContext(projectKey, { viewports: next });
     },
     openDefinition(id) {
-      if (selection) setState(state => ({ ...state, reveal: { id, from: selection, definition: true }, revealError: null }));
+      if (selection) { cancelPending(); setState(state => ({ ...state, reveal: { id, from: selection, definition: true }, revealError: null })); }
     },
     openRelated(id) {
-      if (selection) setState(state => ({ ...state, reveal: { id, from: selection, definition: false }, revealError: null }));
+      if (selection) { cancelPending(); setState(state => ({ ...state, reveal: { id, from: selection, definition: false }, revealError: null })); }
     },
     goBack() {
-      if (back) setState(state => choose(state, back.from, { back: back.previous ?? null }));
+      if (back) { cancelPending(); setState(state => choose(state, back.from, { back: back.previous ?? null })); }
     },
     returnToInterface() {
+      cancelPending();
       if (mode === "design" && activeTree) setState(state => returnToInterfaceScope(state, activeTree));
     },
-    selectInterface(id) {
-      setState(state => ({ ...state, interfaceId: id, lastInterfaceId: id ?? state.lastInterfaceId, edge: null, bundle: null, relationshipContext: null }));
-    },
-    selectEdge(edge) {
-      setState(state => {
+    selectInterface(id) { cancelPending(); setState(state => ({ ...state, interfaceId: id, lastInterfaceId: id ?? state.lastInterfaceId, edge: null, bundle: null, relationshipContext: null })); },
+    selectEdge(edge) { cancelPending(); setState(state => {
         if (!edge) return choose(state, null);
-        const context = relationshipContextFromEdge(edge, items, design.scope?.contracts, state.target.id);
-        return choose(state, null, { edge, relationshipContext: context });
-      });
-    },
-    selectBundle(bundle) {
-      setState(state => {
+        return choose(state, null, { edge, relationshipContext: relationshipContextFromEdge(edge, items, design.scope?.contracts, state.target.id) });
+    }); },
+    selectBundle(bundle) { cancelPending(); setState(state => {
         if (!bundle) return choose(state, null);
-        const context = relationshipContextFromBundle(bundle, items, design.scope?.contracts, state.target.id);
-        return choose(state, null, { bundle, relationshipContext: context });
-      });
-    },
-    selectRelationship(input) {
-      setState(state => {
-        const relationshipContext = relationshipContextFromPair(input, items, design.scope?.contracts, state.target.id);
-        return choose(state, null, { relationshipContext });
-      });
-    },
-    selectEntity(entity) { setState(state => choose(state, null, { entity })); },
-    retry() {
-      setState(state => beginScope(state, state.target));
-    },
-    retryTree,
+        return choose(state, null, { bundle, relationshipContext: relationshipContextFromBundle(bundle, items, design.scope?.contracts, state.target.id) });
+    }); },
+    selectRelationship(input) { cancelPending(); setState(state => choose(state, null, { relationshipContext: relationshipContextFromPair(input, items, design.scope?.contracts, state.target.id) })); },
+    selectEntity(entity) { cancelPending(); setState(state => choose(state, null, { entity })); },
+    retry() { cancelPending(); setState(state => beginScope(state, state.target)); },
+    retryTree, loadTreeChildren,
   };
 }

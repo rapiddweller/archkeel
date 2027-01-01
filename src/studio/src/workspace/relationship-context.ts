@@ -203,6 +203,13 @@ export function findMatchingMapEdge(
   );
 }
 
+function hasComponentChildren(tree: ArchitectureTree | null, item: StudioItem): boolean {
+  if (!tree) return false;
+  if ((tree.children.get(item.id)?.length ?? 0) > 0) return true;
+  // On a lazy tree (Explore -> Design with contractFailed), do not classify an unloaded parent as a leaf.
+  return tree.loadedParents !== undefined && !tree.loadedParents.has(item.id) && item.has_children !== false;
+}
+
 export function designTargetForMode(
   currentTarget: StudioItem,
   designTree: ArchitectureTree | null,
@@ -215,11 +222,11 @@ export function designTargetForMode(
     if (candidate.id === "system" || candidate.id === fallbackRoot.id) continue;
     const found = designTree?.items.get(candidate.id);
     if (!found) continue;
-    if ((designTree?.children.get(found.id)?.length ?? 0) > 0) {
+    if (hasComponentChildren(designTree, found)) {
       return { target: found, view: "components", select: selected && selected.id !== found.id ? selected : null };
     }
     const parent = found.parent ? designTree?.items.get(found.parent) : undefined;
-    if (parent && parent.id !== fallbackRoot.id && (designTree?.children.get(parent.id)?.length ?? 0) > 0) {
+    if (parent && parent.id !== fallbackRoot.id && hasComponentChildren(designTree, parent)) {
       return { target: parent, view: "components", select: found };
     }
     return { target: fallbackRoot, view: "system", select: found };
@@ -250,4 +257,45 @@ export function exploreScopeForMode(
   const exploreRoot = exploreTree?.root ?? systemRoot;
   if (nextTarget.id === systemRoot.id) return [exploreRoot];
   return exploreTree?.items.has(nextTarget.id) ? exploreTree.chain(nextTarget.id) : [exploreRoot, nextTarget];
+}
+
+/** Return the Explore target synchronously when no lazy lookup is needed, else null. */
+export function exploreModeTargetSync(
+  tree: ArchitectureTree | null,
+  currentTarget: StudioItem,
+  currentScope: readonly StudioItem[],
+  systemRoot: StudioItem,
+): StudioItem | null {
+  if (!tree || tree.loadedParents === undefined || currentTarget.id === systemRoot.id ||
+      currentTarget.id === tree.root.id || tree.items.has(currentTarget.id)) {
+    return exploreTargetForMode(currentTarget, tree, systemRoot, currentScope);
+  }
+  return null;
+}
+
+/** Resolve a Design -> Explore target across lazy trees without bouncing loaded-but-unexpanded depth >= 3 components. */
+export async function resolveExploreModeTarget(
+  currentTarget: StudioItem,
+  exploreTree: ArchitectureTree | null,
+  systemRoot: StudioItem,
+  currentScope: readonly StudioItem[],
+  snapshotId: string | null,
+  lookup: (id: string, snapshot?: string | null) => Promise<StudioItem | undefined>,
+): Promise<StudioItem> {
+  if (!exploreTree || exploreTree.loadedParents === undefined) {
+    return exploreTargetForMode(currentTarget, exploreTree, systemRoot, currentScope);
+  }
+  for (const candidate of [currentTarget, ...currentScope.slice().reverse()]) {
+    if (candidate.id === exploreTree.root.id || candidate.id === systemRoot.id) return systemRoot;
+    const loaded = exploreTree.items.get(candidate.id);
+    if (loaded) return loaded;
+    if (candidate.is_planned === true) continue;
+    try {
+      const found = await lookup(candidate.id, snapshotId);
+      if (found) return found;
+    } catch {
+      return exploreTargetForMode(currentTarget, exploreTree, systemRoot, currentScope);
+    }
+  }
+  return systemRoot;
 }

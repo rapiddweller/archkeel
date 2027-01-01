@@ -298,12 +298,120 @@ export function reconcileDesignState(input: {
   };
 }
 
+/** Single-slot token guard so canceled or superseded async actions never restart or commit. */
+export interface PendingGuard {
+  readonly settled: boolean;
+  claim(): number;
+  cancel(): void;
+  settle(token: number): boolean;
+}
+
+export function createPendingGuard(initiallySettled = false): PendingGuard {
+  let settled = initiallySettled;
+  let token = 0;
+  return {
+    get settled() { return settled; },
+    claim() { return ++token; },
+    cancel() { settled = true; token += 1; },
+    settle(id) {
+      if (settled || id !== token) return false;
+      settled = true;
+      return true;
+    },
+  };
+}
+
+export function hasSavedContext(saved: PersistedContext): boolean {
+  return Boolean(saved.targetId || saved.selectionId || saved.interfaceId || saved.edgeRef || saved.relationshipContext);
+}
+
+export function needsExploreRestoreLookup(
+  tree: ArchitectureTree,
+  saved: Pick<PersistedContext, "targetId" | "selectionId">,
+): boolean {
+  if (tree.loadedParents === undefined) return false;
+  const unloaded = (id: string | null | undefined) =>
+    Boolean(id && id !== system.id && id !== tree.root.id && !tree.items.has(id));
+  return unloaded(saved.targetId) || unloaded(saved.selectionId);
+}
+
+export function restoreDesignSnapshot(
+  tree: ArchitectureTree,
+  target: StudioItem,
+  saved: PersistedContext,
+  fallbackView: UmlView,
+  selection: StudioItem | null,
+): ReconciledDesign {
+  return reconcileDesignState({
+    tree, target, scope: tree.chain(target.id), view: saved.view ?? fallbackView,
+    selection, interfaceId: saved.interfaceId ?? null,
+    edge: saved.edgeRef ? {
+      id: saved.edgeRef.id, source: saved.edgeRef.source, target: saved.edgeRef.target,
+      kind: saved.edgeRef.kind, resolution: "declared", scope_class: "internal", origin: "declared", drawn: true,
+    } : null,
+    designScope: null,
+  });
+}
+
+export interface ResolvedExploreRestore {
+  readonly target: StudioItem;
+  readonly selection: StudioItem | null;
+  readonly notice: string | null;
+}
+
+/** Resolve persisted Explore target/selection against a lazy tree without falling back for unloaded branches. */
+export async function resolveExploreRestore(
+  tree: ArchitectureTree,
+  saved: Pick<PersistedContext, "targetId" | "selectionId">,
+  snapshotId: string | null,
+  lookup: (id: string, snapshot?: string | null) => Promise<StudioItem | undefined>,
+): Promise<ResolvedExploreRestore> {
+  const notices: string[] = [];
+  async function find(id: string | null | undefined, label: string): Promise<StudioItem | null> {
+    if (!id) return null;
+    if (id === system.id || id === tree.root.id) return tree.root;
+    const loaded = tree.items.get(id);
+    if (loaded) return loaded;
+    if (tree.loadedParents === undefined) return null;
+    try {
+      const found = await lookup(id, snapshotId);
+      return found ?? null;
+    } catch {
+      notices.push(`Could not restore saved ${label}; showing ${itemName(tree.root)}.`);
+      return null;
+    }
+  }
+  const target = (await find(saved.targetId, "scope")) ?? tree.root;
+  const selection = await find(saved.selectionId, "selection");
+  return { target, selection, notice: notices.length > 0 ? notices.join(" ") : null };
+}
+
 export interface ReconciledExplore {
   readonly selection: StudioItem | null;
   readonly edge: MapEdge | null;
   readonly bundle: EdgeBundle | null;
   readonly entity: DeclaredEntity | null;
   readonly notice: string | null;
+}
+
+export type RescanSelectionLookup = { readonly status: "found"; readonly item: StudioItem } | { readonly status: "missing" | "unknown" };
+
+/** Look up a deep Explore selection missing from a lazy tree before reporting it removed on rescan. */
+export async function resolveRescanSelection(
+  selection: StudioItem | null, response: MapResponse, tree: ArchitectureTree | null,
+  snapshot: string, lookup: (id: string, snapshot?: string | null) => Promise<StudioItem | undefined>,
+): Promise<RescanSelectionLookup | null> {
+  if (!selection || !tree || tree.loadedParents === undefined || tree.items.has(selection.id)) return null;
+  if ([...response.items, ...response.groups, ...response.stubs, ...response.scope_chain].some(item => item.id === selection.id)) return null;
+  try {
+    const found = await lookup(selection.id, snapshot);
+    return found ? { status: "found", item: found } : { status: "missing" };
+  } catch { return { status: "unknown" }; }
+}
+
+/** Keep a lookup result only for the selection it checked; mark a changed selection unknown. */
+export function rescanLookupFor(selection: StudioItem | null, checked: StudioItem | null, resolved: RescanSelectionLookup | null): RescanSelectionLookup | null {
+  return selection?.id === checked?.id ? resolved : { status: "unknown" };
 }
 
 // Reconcile Explore mode selection after a source rescan without losing valid context (UX-01).
@@ -315,8 +423,9 @@ export function reconcileExploreState(input: {
   edge: MapEdge | null;
   bundle: EdgeBundle | null;
   entity: DeclaredEntity | null;
+  resolvedSelection?: RescanSelectionLookup | null;
 }): ReconciledExplore {
-  const { response, tree, scope, selection, edge, bundle, entity } = input;
+  const { response, tree, scope, selection, edge, bundle, entity, resolvedSelection } = input;
   const known = [...response.items, ...response.groups, ...response.stubs, ...response.scope_chain];
   const byId = new Map(known.map(item => [item.id, item]));
   const owner = response.scope_chain.at(-1) ?? scope.at(-1) ?? system;
@@ -324,9 +433,13 @@ export function reconcileExploreState(input: {
 
   let nextSelection = selection;
   if (selection) {
-    const refreshed = byId.get(selection.id) ?? tree?.items.get(selection.id);
+    const refreshed = byId.get(selection.id) ?? tree?.items.get(selection.id) ??
+      (resolvedSelection?.status === "found" && resolvedSelection.item.id === selection.id
+        ? resolvedSelection.item : undefined);
     if (refreshed) {
       nextSelection = refreshed;
+    } else if (resolvedSelection?.status === "unknown") {
+      notices.push(`Could not verify whether ${itemName(selection)} still exists after rescan.`);
     } else {
       const fallback = nearestValidParent(selection, scope, tree, owner);
       nextSelection = fallback.id === system.id ? null : fallback;

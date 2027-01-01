@@ -1,7 +1,12 @@
 import { Drawer } from "./Drawer.js";
-import { useRef, useState, type KeyboardEvent } from "react";
+import { Fragment, useRef, useState, type KeyboardEvent } from "react";
 import type { ArchitectureTree as PublishedTree, Workspace } from "../workspace/contracts.js";
 import type { StudioItem } from "../model/studio-model.js";
+
+function isParentLoaded(tree: PublishedTree, parentId: string): boolean {
+  if (tree.loadedParents === undefined || tree.loadedParents.has(parentId)) return true;
+  return tree.items.get(parentId)?.has_children === false;
+}
 
 export function itemLabel(item: StudioItem, root = false): string {
   const name = item.display_name ?? item.name;
@@ -13,10 +18,35 @@ interface TreeRow {
   item: StudioItem;
   level: number;
   children: readonly StudioItem[];
+  expandable: boolean;
   open: boolean;
+  loading: boolean;
+  error: string | null;
 }
 
-function visibleRows(tree: PublishedTree, open: ReadonlyMap<string, boolean>, text: string): TreeRow[] {
+function isExpandable(tree: PublishedTree, item: StudioItem, children: readonly StudioItem[]): boolean {
+  if (children.length > 0) return true;
+  return (item.kind === "component" || item.kind === "part") &&
+    item.has_children !== false &&
+    !isParentLoaded(tree, item.id);
+}
+
+export interface TreeOpenState {
+  readonly snapshot: string | undefined;
+  readonly map: ReadonlyMap<string, boolean>;
+}
+
+/** Discard manual expand flags from older snapshots while preserving toggles within the active snapshot. */
+export function snapshotOpenMap(state: TreeOpenState, treeSnapshot: string | undefined): ReadonlyMap<string, boolean> {
+  return state.snapshot === treeSnapshot ? state.map : new Map();
+}
+
+export function visibleRows(
+  tree: PublishedTree,
+  open: ReadonlyMap<string, boolean>,
+  text: string,
+  activeIds: ReadonlySet<string> = new Set(),
+): TreeRow[] {
   const visible = new Set<string>();
   const filter = text.trim().toLowerCase();
   if (filter) {
@@ -31,12 +61,30 @@ function visibleRows(tree: PublishedTree, open: ReadonlyMap<string, boolean>, te
   function add(item: StudioItem, level: number) {
     if (filter && !visible.has(item.id)) return;
     const children = (tree.children.get(item.id) ?? []).filter(child => !filter || visible.has(child.id));
-    const expanded = !!children.length && (filter !== "" || (open.get(item.id) ?? level < 3));
-    rows.push({ item, level, children, open: expanded });
+    const loaded = isParentLoaded(tree, item.id);
+    const expandable = isExpandable(tree, item, children);
+    const loading = tree.loadingParents?.has(item.id) === true;
+    const error = tree.failedParents?.get(item.id) ?? null;
+    const expanded = filter !== ""
+      ? children.length > 0
+      : expandable && (open.get(item.id) ?? (loaded && children.length > 0 && (level < 3 || activeIds.has(item.id))));
+    rows.push({ item, level, children, expandable, open: expanded, loading, error });
     if (expanded) for (const child of children) add(child, level + 1);
   }
   add(tree.root, 1);
   return rows;
+}
+
+/** Collect scope IDs and strict ancestors of the active selection so selected deep rows auto-expand. */
+export function treeActiveIds(
+  scope: readonly StudioItem[],
+  tree: PublishedTree | null,
+  selection: StudioItem | null,
+): Set<string> {
+  return new Set([
+    ...scope.map(item => item.id),
+    ...(tree && selection && tree.items.has(selection.id) ? tree.chain(selection.id).slice(0, -1).map(item => item.id) : []),
+  ]);
 }
 
 export function ArchitectureTree({ workspace, context, kind, revision, hiddenOnSmallScreen }: {
@@ -46,16 +94,25 @@ export function ArchitectureTree({ workspace, context, kind, revision, hiddenOnS
   const { tree, mode, selection, scope } = workspace;
   const design = mode === "design";
   const [query, setQuery] = useState("");
-  const [expanded, setExpanded] = useState<ReadonlyMap<string, boolean>>(() => new Map());
+  const [expanded, setExpanded] = useState<TreeOpenState>(() => ({ snapshot: undefined, map: new Map() }));
   const [focused, setFocused] = useState<string | null>(null);
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const current = selection?.id ?? scope.at(-1)?.id;
-  const rows = tree ? visibleRows(tree, expanded, query) : [];
+  const openMap = snapshotOpenMap(expanded, tree?.snapshot);
+  const activeIds = treeActiveIds(scope, tree, selection);
+  const rows = tree ? visibleRows(tree, openMap, query, activeIds) : [];
   const focusId = rows.some(row => row.item.id === focused) ? focused
     : rows.some(row => row.item.id === current) ? current : rows[0]?.item.id;
 
   function expand(row: TreeRow, open: boolean) {
-    if (!query.trim()) setExpanded(previous => new Map(previous).set(row.item.id, open));
+    if (!query.trim()) {
+      setExpanded(previous => {
+        const next = new Map(snapshotOpenMap(previous, tree?.snapshot));
+        next.set(row.item.id, open);
+        return { snapshot: tree?.snapshot, map: next };
+      });
+      if (open && tree && !isParentLoaded(tree, row.item.id)) workspace.loadTreeChildren?.(row.item.id);
+    }
   }
 
   function open(row: TreeRow) {
@@ -76,7 +133,7 @@ export function ArchitectureTree({ workspace, context, kind, revision, hiddenOnS
         break;
       case "ArrowRight":
         if (row.open) next = row.children[0]?.id;
-        else if (row.children.length) expand(row, true);
+        else if (row.expandable) expand(row, true);
         break;
       case "Enter":
         open(row);
@@ -102,27 +159,36 @@ export function ArchitectureTree({ workspace, context, kind, revision, hiddenOnS
         {rows.map((row, index) => {
           const { item } = row;
           const name = itemLabel(item, item.id === tree?.root.id);
-          return <div key={item.id} className="studio-tree-row" data-current={current === item.id}
-            style={{ paddingInlineStart: (row.level - 1) * 11 }}>
-            {row.children.length && !query.trim() ? <button type="button" className="studio-tree-expand"
-              tabIndex={-1} aria-label={`${row.open ? "Collapse" : "Expand"} ${name}`}
-              onClick={() => {
-                buttons.current.get(item.id)?.focus();
-                expand(row, !row.open);
-              }}>{row.open ? "▾" : "▸"}</button> : <span aria-hidden="true">⊞</span>}
-            <button type="button" role="treeitem" aria-level={row.level} aria-selected={current === item.id}
-              aria-expanded={row.children.length ? row.open : undefined} data-component-id={item.id}
-              tabIndex={focusId === item.id ? 0 : -1} title={name}
-              ref={button => {
-                if (!button) return;
-                buttons.current.set(item.id, button);
-                return () => { buttons.current.delete(item.id); };
-              }}
-              onFocus={() => setFocused(item.id)} onClick={() => workspace.select(item)} onDoubleClick={() => open(row)}
-              onKeyDown={event => navigate(event, row, index)}>{name}</button>
-          </div>;
+          return <Fragment key={item.id}>
+            <div className="studio-tree-row" data-current={current === item.id}
+              aria-busy={row.loading || undefined} style={{ paddingInlineStart: (row.level - 1) * 11 }}>
+              {row.expandable && !query.trim() ? <button type="button" className="studio-tree-expand"
+                tabIndex={-1} aria-label={`${row.open ? "Collapse" : "Expand"} ${name}`}
+                onClick={() => {
+                  buttons.current.get(item.id)?.focus();
+                  expand(row, !row.open);
+                }}>{row.open ? "▾" : "▸"}</button> : <span aria-hidden="true">⊞</span>}
+              <button type="button" role="treeitem" aria-level={row.level} aria-selected={current === item.id}
+                aria-expanded={row.expandable ? row.open : undefined} data-component-id={item.id}
+                tabIndex={focusId === item.id ? 0 : -1} title={name}
+                ref={button => {
+                  if (!button) return;
+                  buttons.current.set(item.id, button);
+                  return () => { buttons.current.delete(item.id); };
+                }}
+                onFocus={() => setFocused(item.id)} onClick={() => workspace.select(item)} onDoubleClick={() => open(row)}
+                onKeyDown={event => navigate(event, row, index)}>{name}</button>
+            </div>
+            {row.open && row.loading ? <p role="status" style={{ paddingInlineStart: row.level * 11 }}>Loading…</p> : null}
+            {row.error ? <p role="alert" style={{ paddingInlineStart: row.level * 11 }}>
+              {row.error} <button type="button" onClick={() => workspace.loadTreeChildren?.(item.id)}>Retry</button>
+            </p> : null}
+          </Fragment>;
         })}
       </div>
+      {query.trim() && tree?.loadedParents !== undefined ? <p role="status">
+        Filter searches loaded branches only. Expand branches or use Search for the full snapshot.
+      </p> : null}
       <div className="studio-tree-notes">
         {design ? <>
           <h2 className="studio-section-title">Outside scope</h2>
