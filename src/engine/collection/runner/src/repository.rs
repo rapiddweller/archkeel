@@ -12,16 +12,15 @@
 use crate::git::GitListing;
 use crate::identity::Identity;
 use crate::refusal::{refused, Refusal};
+use crate::repository_root::is_cache;
 #[cfg(test)]
 use crate::repository_root::{disk_text, local_path};
 pub use crate::repository_root::{DirectoryReadError, Over};
 pub(crate) use crate::repository_root::{Root, MAX_ENTRIES};
 use archkeel_facts::envelope::Dirty;
 use archkeel_facts::request::SourceInput;
-use archkeel_source::paths::{is_cache_tag, CACHE_SIGNATURE, CACHE_TAG};
 use std::fs;
-use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
 #[cfg(feature = "test-prep-count")]
@@ -344,17 +343,6 @@ impl ContractFiles {
     pub fn read_inside(&self, path: &str, budget: u64) -> Result<Option<(String, Vec<u8>)>, Over> {
         self.state.root.read(path, budget)
     }
-}
-
-/// Whether a tag proves `directory` as a cache: a regular file, not a link, with the signature.
-pub(crate) fn is_cache(directory: &Path) -> bool {
-    let tag = directory.join(CACHE_TAG);
-    let mut start = [0u8; CACHE_SIGNATURE.len()];
-    fs::symlink_metadata(&tag).is_ok_and(|data| data.is_file())
-        && fs::File::open(&tag)
-            .and_then(|mut file| file.read_exact(&mut start))
-            .is_ok()
-        && is_cache_tag(&start)
 }
 
 /// The work budget of a collection: each directory entry below the root is charged one unit,

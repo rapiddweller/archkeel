@@ -76,14 +76,13 @@ def finding_detail(db: sqlite3.Connection, snapshot: str, row_id: str, cursor: s
 
 
 def verification_cursor(
-    db: sqlite3.Connection, args: Row, snapshot: str, *, paged: bool
+    saved: tuple[object, ...], args: Row, snapshot: str, *, paged: bool
 ) -> tuple[str, int, int]:
     """Return the scope, the first row and the text offset in this row.
 
     `scope:row` selects a page and `scope:row.offset` a later part of one big row."""
     # A rescan can publish other inputs under the same file name.
-    identity = snapshot_meta_identity(db)
-    scope = cursor_scope(snapshot, "verification", identity, text_arg(args, "gap_order", ""))
+    scope = cursor_scope(snapshot, "verification", saved, text_arg(args, "gap_order", ""))
     row, is_part, part = text_arg(args, "cursor", "").partition(".")
     # SQLite indices have 64 bits. A Discovery has one page, so each cursor is refused.
     total = 2**63 if paged else 0

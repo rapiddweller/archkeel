@@ -202,7 +202,7 @@ export interface Workspace {
 
 // The Whiteboard draws one published map page. It never fetches and never decides a verdict.
 export interface WhiteboardProps {
-  presentation?: { list: boolean; change(list: boolean): void };
+  presentation?: { mode: "diagram" | "list" | "folders"; change(mode: "diagram" | "list" | "folders"): void };
   levels: Workspace["levels"];
   response: MapResponse;
   artifact: ArtifactKind;

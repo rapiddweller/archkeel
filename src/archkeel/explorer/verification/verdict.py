@@ -93,21 +93,33 @@ def _same_input(root: Path, name: str, digest: str | None, digests: _Digests) ->
 
 
 def snapshot_freshness(
-    db: sqlite3.Connection, root: Path, current: _Current, digests: _Digests = None
+    db: sqlite3.Connection,
+    root: Path,
+    current: _Current,
+    digests: _Digests = None,
+    *,
+    saved: tuple[object, ...] | None = None,
 ) -> Row:
-    """Compare the snapshot's `snapshot_meta` keys with the live `check-identity` tuple."""
-    saved = db.execute(
-        "SELECT built_at_head, decision_key, evidence_key FROM snapshot_meta WHERE complete=1"
-    ).fetchone()
-    if current is None or saved is None or not all(saved[1:]):
+    """Compare the snapshot's `snapshot_meta` keys with the live `check-identity` tuple.
+
+    When `saved` is provided, it must hold `(built_at_head, evidence_key, decision_key)`.
+    """
+    row = (
+        db.execute(
+            "SELECT built_at_head, evidence_key, decision_key FROM snapshot_meta WHERE complete=1"
+        ).fetchone()
+        if saved is None
+        else saved
+    )
+    if current is None or not row or not all(row[1:]):
         return {
             "freshness": Freshness.UNKNOWN,
             "changed_inputs": [],
             "freshness_reason": "The snapshot identity is not available for comparison.",
             "action": "Run a new scan to obtain a current verdict.",
         }
-    keys_match = (current.contract, current.source) == (str(saved[1]), str(saved[2])) and (
-        not current.revision or current.revision == str(saved[0] or "")
+    keys_match = (current.contract, current.source) == (str(row[2]), str(row[1])) and (
+        not current.revision or current.revision == str(row[0] or "")
     )
     if keys_match and digests is None:
         return {
@@ -287,14 +299,15 @@ def _page(
         raise ValueError(NO_VERDICT)
     condition, params = where
     limit = number_arg(args, "limit", 25, 100)
-    scope = cursor_scope(snapshot, table, snapshot_meta_identity(db), condition, params)
+    saved = snapshot_meta_identity(db)
+    scope = cursor_scope(snapshot, table, saved, condition, params)
     cursor = _after_id(text_arg(args, "cursor", ""), scope, table)
     fetched = db.execute(
         f"SELECT id, body_json FROM {table} WHERE {condition} AND id>? ORDER BY id LIMIT ?",
         (*params, cursor, limit + 1),
     ).fetchall()
     total = _count(db, table, condition, params)
-    freshness = snapshot_freshness(db, root, current, digests)
+    freshness = snapshot_freshness(db, root, current, digests, saved=saved)
 
     page = shape([(str(row_id), json.loads(body)) for row_id, body in fetched[:limit]])
     items = page.pop("items")

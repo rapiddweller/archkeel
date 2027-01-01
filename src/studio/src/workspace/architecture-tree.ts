@@ -1,119 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { fetchChildren } from "../api/studio-api.js";
-import { declaredLayer, type ContractDocumentSnapshot, type ContractNodeView } from "../design-model/contracts.js";
-import type { JsonValue, MapResponse, StudioItem } from "../model/studio-model.js";
+import { fetchChildren, fetchItem } from "../api/studio-api.js";
+import type { MapResponse, StudioItem } from "../model/studio-model.js";
 import type { ArchitectureTree } from "./contracts.js";
 import { system } from "./workspace-state.js";
-
-type JsonObject = { readonly [key: string]: JsonValue };
-
-function isJsonObject(value: JsonValue | undefined): value is JsonObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function stringList(value: JsonValue | undefined): string[] {
-  return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : [];
-}
-
-function directoryOf(filePath: string): string {
-  if (filePath === ".archkeel.json") return "";
-  return filePath.endsWith("/.archkeel.json") ? filePath.slice(0, -("/.archkeel.json".length)) : filePath;
-}
-
-function providedOperations(node: JsonObject): string[] {
-  if (!Array.isArray(node.provides)) return [];
-  const names: string[] = [];
-  for (const iface of node.provides) {
-    if (!isJsonObject(iface) || typeof iface.id !== "string" || !Array.isArray(iface.operations)) continue;
-    for (const op of iface.operations) {
-      if (isJsonObject(op) && typeof op.name === "string") names.push(`${iface.id}.${op.name}`);
-    }
-  }
-  return names;
-}
-
-export function matchesEvaluatedContract(live: string | null, evaluated: string | null, issues: readonly unknown[]): boolean {
-  return issues.length === 0 && live !== null && evaluated !== null && /^[a-f0-9]{64}$/.test(live) && live === evaluated;
-}
-
-export function validContractDocuments(snapshot: ContractDocumentSnapshot): boolean {
-  const nodes = Object.values(snapshot.documents);
-  const ids = new Set<string>();
-  if (nodes.length === 0) return false;
-  for (const node of nodes) {
-    if (!isJsonObject(node) || typeof node.id !== "string" || !node.id.trim() || ids.has(node.id)) return false;
-    ids.add(node.id);
-  }
-  return true;
-}
-
-export function contractsFromSnapshot(snapshot: ContractDocumentSnapshot): ReadonlyMap<string, ContractNodeView> {
-  const result = new Map<string, ContractNodeView>();
-  for (const [path, node] of Object.entries(snapshot.documents)) {
-    if (!isJsonObject(node) || typeof node.id !== "string") continue;
-    result.set(`component:${node.id}`, { path, node });
-  }
-  return result;
-}
-
-// Build an ArchitectureTree directly from the authoritative v6 ContractDocumentSnapshot on disk
-// so Design mode inside Verification reflects live contract edits without a source scan.
-export function treeFromContract(
-  snapshot: ContractDocumentSnapshot,
-  baseTree: ArchitectureTree | null,
-): ArchitectureTree | null {
-  const entries: { path: string; dir: string; id: string; node: JsonObject }[] = [];
-  const byDir = new Map<string, string>();
-  for (const [path, node] of Object.entries(snapshot.documents)) {
-    if (!isJsonObject(node) || typeof node.id !== "string") continue;
-    const dir = directoryOf(path);
-    entries.push({ path, dir, id: node.id, node });
-    byDir.set(dir, `component:${node.id}`);
-  }
-  if (entries.length === 0) return baseTree;
-  const parentOf = (dir: string): string => {
-    if (dir === "") return system.id;
-    let current = dir;
-    while (current.includes("/")) {
-      current = current.slice(0, current.lastIndexOf("/"));
-      const found = byDir.get(current);
-      if (found) return found;
-    }
-    return byDir.get("") ?? system.id;
-  };
-  const hasChild = new Set<string>();
-  const resolvedParents = new Map<string, string>();
-  for (const entry of entries) {
-    const parentId = parentOf(entry.dir);
-    resolvedParents.set(entry.id, parentId);
-    hasChild.add(parentId);
-  }
-  const items: StudioItem[] = entries
-    .sort((left, right) => left.dir.localeCompare(right.dir) || left.id.localeCompare(right.id))
-    .map(({ dir, id, node }) => {
-      const elementId = `component:${id}`;
-      const existing = baseTree?.items.get(elementId);
-      const declaredName = typeof node.name === "string" && node.name.trim() ? node.name.trim() : id;
-      const provided = providedOperations(node);
-      const publicNames = existing?.public?.length ? existing.public : provided;
-      return {
-        ...existing,
-        id: elementId,
-        name: declaredName,
-        display_name: declaredName,
-        kind: "component",
-        parent: resolvedParents.get(id) ?? system.id,
-        path: dir,
-        has_children: hasChild.has(elementId),
-        responsibilities: stringList(node.responsibilities),
-        forbidden_responsibilities: stringList(node.forbidden_responsibilities),
-        layer: declaredLayer(node),
-        is_planned: node.lifecycle === "planned",
-        ...(publicNames.length ? { public: publicNames } : {}),
-      };
-    });
-  return buildTree(system, [items]);
-}
 
 export function publishedRoot(items: readonly StudioItem[], fallback: StudioItem = system): StudioItem {
   const top = items.filter(item => item.parent === system.id);
@@ -314,9 +203,40 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "The architecture tree request failed.";
 }
 
+// Walk published parent pointers upward for an unloaded target until reaching an item already in the lazy tree.
+async function resolveMissingAncestors(
+  targetId: string,
+  tree: ArchitectureTree,
+  expectedSnapshot: string,
+  active: () => boolean,
+): Promise<string[]> {
+  const missing: string[] = [];
+  const seen = new Set<string>([targetId]);
+  let currentId: string | undefined = targetId;
+  try {
+    while (currentId && active()) {
+      const item = await fetchItem(currentId, expectedSnapshot);
+      if (!active() || !item) return [];
+      const parentId = item.parent ?? undefined;
+      if (!parentId || seen.has(parentId)) return [];
+      if (tree.items.has(parentId)) {
+        const boundary = !isParentLoaded(tree, parentId) ? [parentId] : [];
+        return [...boundary, ...missing.reverse()];
+      }
+      seen.add(parentId);
+      missing.push(parentId);
+      currentId = parentId;
+    }
+  } catch {
+    return [];
+  }
+  return [];
+}
+
 /** Snapshot-scoped lazy tree state with in-flight deduplication and stale-response cancellation. */
 export function createLazyTreeController(onChange: (state: LazyTreeSnapshot) => void): LazyTreeController {
   let epoch = 0;
+  let pathSeq = 0;
   let base: StudioItem = system;
   let rawTree: ArchitectureTree | null = null;
   let treeError: string | null = null;
@@ -380,12 +300,31 @@ export function createLazyTreeController(onChange: (state: LazyTreeSnapshot) => 
   }
 
   async function ensurePath(ids: readonly string[]) {
+    const mySeq = ++pathSeq;
     lastPath = ids;
     const myEpoch = epoch;
-    for (const id of ids) {
-      if (myEpoch !== epoch || loadingRoot || !rawTree) return;
+    const resolved = [...ids];
+    const lookedUp = new Set<string>();
+    for (let i = 0; i < resolved.length; i += 1) {
+      if (myEpoch !== epoch || mySeq !== pathSeq || loadingRoot || !rawTree || !rawTree.snapshot) return;
+      const id = resolved[i];
       const item = rawTree.items.get(id);
-      if (!item || !isComponent(item) || item.has_children === false) continue;
+      if (!item) {
+        if (lookedUp.has(id)) continue;
+        lookedUp.add(id);
+        const ancestors = await resolveMissingAncestors(
+          id, rawTree, rawTree.snapshot, () => myEpoch === epoch && mySeq === pathSeq,
+        );
+        if (myEpoch !== epoch || mySeq !== pathSeq || loadingRoot || !rawTree) return;
+        const insert = ancestors.filter(ancestorId => !resolved.slice(0, i).includes(ancestorId));
+        if (insert.length > 0) {
+          resolved.splice(i, 0, ...insert);
+          lastPath = resolved;
+          i -= 1;
+        }
+        continue;
+      }
+      if (!isComponent(item) || item.has_children === false) continue;
       if (!isParentLoaded(rawTree, id) && !failedParents.has(id)) await ensureChildren(id);
     }
   }

@@ -51,10 +51,10 @@
 .inspector[data-code=true] > header { padding-block: 4px 10px; background: var(--studio-panel); }
 .inspector[data-code=true] > header strong { color: var(--studio-accent); font-weight: 500; }
 .inspector-evidence { margin-block: 10px; }
-.inspector-evidence .source { margin-block: 6px; }
-.inspector-evidence .source h2 { font: 12px/1.5 monospace; color: var(--studio-muted); }
-.inspector-evidence .source:has(.inspector-source-trigger) h2 { display: none; }
-.inspector-evidence .source pre, .studio-leaf-source pre {
+.inspector-evidence .source, .inspector-relation .source { margin-block: 6px; }
+.inspector-evidence .source h2, .inspector-relation .source h2 { font: 12px/1.5 monospace; color: var(--studio-muted); }
+.inspector-evidence .source:has(.inspector-source-trigger) h2, .inspector-relation .source:has(.inspector-source-trigger) h2 { display: none; }
+.inspector-evidence .source pre, .inspector-relation .source pre, .studio-leaf-source pre {
   padding: 10px;
   max-height: 54vh;
   overflow: auto;
@@ -63,8 +63,8 @@
   font: 13px/1.65 ui-monospace, monospace;
   tab-size: 4;
 }
-.inspector-evidence pre > div, .studio-leaf-source pre > div { min-width: max-content; }
-.inspector-evidence pre .marked, .studio-leaf-source pre .marked {
+.inspector-evidence pre > div, .inspector-relation .source pre > div, .studio-leaf-source pre > div { min-width: max-content; }
+.inspector-evidence pre .marked, .inspector-relation .source pre .marked, .studio-leaf-source pre .marked {
   background: var(--studio-active);
   box-shadow: -4px 0 var(--studio-accent);
   scroll-margin-block: 64px;

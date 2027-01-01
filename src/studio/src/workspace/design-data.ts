@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { contractsFromSnapshot, forEachPublished, isParentLoaded, matchesEvaluatedContract, validContractDocuments } from "./architecture-tree.js";
+import { forEachPublished, isParentLoaded } from "./architecture-tree.js";
+import { contractsFromSnapshot, matchesEvaluatedContract, validContractDocuments } from "./contract-tree.js";
 import { fetchContractNode } from "../api/contract-overview.js";
 import type { ArchitectureTree, DesignData, StudioMode, VerificationSummary } from "./contracts.js";
 import type { ContractDocumentSnapshot, ContractNodeView, UmlView } from "../design-model/contracts.js";

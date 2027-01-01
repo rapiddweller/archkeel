@@ -288,3 +288,43 @@ class ProjectionCache:
             else:
                 self._entries.move_to_end(key)
             return entry
+
+
+_OPEN_CALL_RESOLUTIONS = frozenset({"unresolved", "unknown", "candidate", "source_candidate"})
+
+
+def attach_declarations(db: sqlite3.Connection, items: list[Row]) -> None:
+    """Project a unique published scan hint without resolving an open call."""
+    # Group by (part, fact_id) so duplicate rows never overwrite each other.
+    sites: dict[tuple[object, str], list[Row]] = {}
+    for item in items:
+        fact_id = item.get("fact_id")
+        if (
+            item.get("kind") == "call"
+            and item.get("target") is None
+            and isinstance(fact_id, str)
+            and fact_id
+            and item.get("resolution") in _OPEN_CALL_RESOLUTIONS
+        ):
+            sites.setdefault((item.get("part"), fact_id), []).append(item)
+    if not sites:
+        return
+    call_ids = sorted({fact_id for _, fact_id in sites})
+    # Match navigation.rs: any duplicate or non-linked row leaves the site open.
+    rows = db.execute(
+        "WITH links AS MATERIALIZED ("
+        "SELECT part, json_extract(body,'$.call_id') AS site, "
+        "json_extract(body,'$.declaration_id') AS symbol, "
+        "json_extract(body,'$.trust') AS trust "
+        "FROM relation WHERE kind='source_call' "
+        "AND json_extract(body,'$.call_id') IN (SELECT value FROM json_each(?))) "
+        "SELECT h.part, h.site, min(e.id), min(e.name) FROM links h "
+        "LEFT JOIN element e ON e.part IS h.part AND e.fact_id=h.symbol "
+        "GROUP BY h.part, h.site "
+        "HAVING count(*)=1 AND count(e.id)=1 AND min(coalesce(h.trust,''))='linked'",
+        (json.dumps(call_ids),),
+    )
+    for part, site, key, name in rows:
+        if isinstance(key, str) and key and isinstance(name, str) and name:
+            for item in sites.get((part, site), ()):
+                item["declaration_target"] = {"id": key, "name": name}

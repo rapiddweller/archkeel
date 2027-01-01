@@ -7,7 +7,7 @@ import {
 import {
   createPendingGuard, needsExploreRestoreLookup, reconcileExploreState, rescanLookupFor, resolveExploreRestore, resolveRescanSelection,
 } from "../../src/studio/src/workspace/context-persistence.js";
-import { snapshotOpenMap, visibleRows } from "../../src/studio/src/shell/ArchitectureTree.js";
+import { snapshotOpenMap, treeActiveIds, visibleRows } from "../../src/studio/src/shell/ArchitectureTree.js";
 import { designTargetForMode, resolveExploreModeTarget } from "../../src/studio/src/workspace/relationship-context.js";
 import type { MapResponse, StudioItem } from "../../src/studio/src/model/studio-model.js";
 import { system } from "../../src/studio/src/workspace/workspace-state.js";
@@ -819,4 +819,156 @@ test("changed selection during deferred rescan lookup stays unverified instead o
   });
   assert.equal(refreshedC.selection?.id, c.id);
   assert.equal(refreshedC.notice, null);
+});
+
+test("reload/rescan at root scope with deep selection B loads ancestry A so B has a row and highlight", async () => {
+  const root = comp("component:root", "system", { path: "" });
+  const a = comp("component:a", root.id);
+  const b = comp("component:b", a.id, { has_children: false });
+  const byId = new Map([root, a, b].map(item => [item.id, item]));
+  const original = globalThis.fetch;
+  const childrenFetched: string[] = [];
+  let latest: LazyTreeSnapshot | null = null;
+  const ctrl = createLazyTreeController(state => { latest = state; });
+  try {
+    globalThis.fetch = async (input) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname === "/api/v1/search") {
+        const id = url.searchParams.get("id") ?? "";
+        const found = byId.get(id);
+        return Response.json({ snapshot: "s2", items: found ? [found] : [], next_cursor: null, total: found ? 1 : 0 });
+      }
+      const parent = url.searchParams.get("parent") ?? "";
+      childrenFetched.push(parent);
+      if (parent === "system") return Response.json({ snapshot: "s2", items: [root], next_cursor: null });
+      if (parent === root.id) return Response.json({ snapshot: "s2", items: [a], next_cursor: null });
+      if (parent === a.id) return Response.json({ snapshot: "s2", items: [b], next_cursor: null });
+      return Response.json({ snapshot: "s2", items: [], next_cursor: null });
+    };
+
+    await ctrl.loadRoot("1:0:Demo:lazy", "Demo", undefined, false);
+    assert.equal(latest!.tree!.items.has(a.id), true);
+    assert.equal(latest!.tree!.items.has(b.id), false);
+
+    // Passing [root, B] (when B is missing from the lazy tree) resolves B's parent A and loads A.
+    await ctrl.ensurePath([system.id, root.id, b.id]);
+    const tree = latest!.tree!;
+    assert.equal(isParentLoaded(tree, a.id), true);
+    assert.equal(tree.items.has(b.id), true);
+    assert.deepEqual(childrenFetched, ["system", root.id, a.id]);
+
+    const activeIds = treeActiveIds([system, root], tree, b);
+    const rows = visibleRows(tree, snapshotOpenMap({ snapshot: "s2", map: new Map() }, "s2"), "", activeIds);
+    assert.equal(rows.find(row => row.item.id === a.id)?.open, true);
+    assert.equal(rows.some(row => row.item.id === b.id), true);
+  } finally {
+    ctrl.dispose();
+    globalThis.fetch = original;
+  }
+});
+
+test("depth-4 selection at root scope resolves A -> M, resumes on retry, and expands level-3 M", async () => {
+  const root = comp("component:root", "system", { path: "" });
+  const a = comp("component:a", root.id);
+  const m = comp("component:m", a.id);
+  const b = comp("component:b", m.id, { has_children: true });
+  const byId = new Map([root, a, m, b].map(item => [item.id, item]));
+  const original = globalThis.fetch;
+  const childrenFetched: string[] = [];
+  let failA = true;
+  let latest: LazyTreeSnapshot | null = null;
+  const ctrl = createLazyTreeController(state => { latest = state; });
+  try {
+    globalThis.fetch = async (input) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname === "/api/v1/search") {
+        const id = url.searchParams.get("id") ?? "";
+        const found = byId.get(id);
+        return Response.json({ snapshot: "s2", items: found ? [found] : [], next_cursor: null, total: found ? 1 : 0 });
+      }
+      const parent = url.searchParams.get("parent") ?? "";
+      childrenFetched.push(parent);
+      if (parent === "system") return Response.json({ snapshot: "s2", items: [root], next_cursor: null });
+      if (parent === root.id) return Response.json({ snapshot: "s2", items: [a], next_cursor: null });
+      if (parent === a.id) {
+        if (failA) return new Response("transient", { status: 500 });
+        return Response.json({ snapshot: "s2", items: [m], next_cursor: null });
+      }
+      if (parent === m.id) return Response.json({ snapshot: "s2", items: [b], next_cursor: null });
+      return Response.json({ snapshot: "s2", items: [], next_cursor: null });
+    };
+
+    await ctrl.loadRoot("1:0:Demo:lazy", "Demo", undefined, false);
+    // Workspace passes B.parent (M.id) as ensureOwner so B's own children are not fetched needlessly.
+    await ctrl.ensurePath([system.id, root.id, m.id]);
+    assert.equal(isParentLoaded(latest!.tree!, a.id), false);
+    assert.ok(latest!.tree!.failedParents?.has(a.id));
+
+    // Retrying A resumes loading M and materializes B without fetching B's children.
+    failA = false;
+    await ctrl.ensureChildren(a.id);
+    const tree = latest!.tree!;
+    assert.equal(isParentLoaded(tree, a.id), true);
+    assert.equal(isParentLoaded(tree, m.id), true);
+    assert.equal(isParentLoaded(tree, b.id), false);
+    assert.equal(tree.items.has(b.id), true);
+    assert.equal(childrenFetched.includes(b.id), false);
+
+    // M is level 3; treeActiveIds includes M via selection chain so M auto-expands and B is visible.
+    const activeIds = treeActiveIds([system, root], tree, b);
+    assert.equal(activeIds.has(m.id), true);
+    const rows = visibleRows(tree, new Map(), "", activeIds);
+    assert.equal(rows.find(row => row.item.id === a.id)?.open, true);
+    assert.equal(rows.find(row => row.item.id === m.id)?.open, true);
+    assert.equal(rows.some(row => row.item.id === b.id), true);
+  } finally {
+    ctrl.dispose();
+    globalThis.fetch = original;
+  }
+});
+
+test("multi-root selection auto-expands level-3 parent A and handles missing/cyclic ancestors safely", async () => {
+  const root = comp("component:root", "system");
+  const other = comp("component:other", "system", { has_children: false });
+  const a = comp("component:a", root.id);
+  const b = comp("component:b", a.id, { has_children: false });
+  const multiTree = {
+    ...buildTree(system, [[root, other], [a], [b]]),
+    snapshot: "s1",
+    loadedParents: new Set(["system", root.id, a.id]),
+  };
+  const activeIds = treeActiveIds([system], multiTree, b);
+  assert.equal(activeIds.has(root.id), true);
+  assert.equal(activeIds.has(a.id), true);
+  const rows = visibleRows(multiTree, new Map(), "", activeIds);
+  assert.equal(rows.find(row => row.item.id === a.id)?.open, true);
+  assert.equal(rows.some(row => row.item.id === b.id), true);
+
+  // Cyclic parent pointers and lookup errors terminate safely without fabricating nodes.
+  const cyc1 = comp("component:cyc1", "component:cyc2");
+  const cyc2 = comp("component:cyc2", "component:cyc1");
+  const byId = new Map([cyc1, cyc2].map(item => [item.id, item]));
+  const original = globalThis.fetch;
+  let latest: LazyTreeSnapshot | null = null;
+  const ctrl = createLazyTreeController(state => { latest = state; });
+  try {
+    globalThis.fetch = async (input) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname === "/api/v1/search") {
+        const id = url.searchParams.get("id") ?? "";
+        if (id === "component:boom") return new Response("offline", { status: 500 });
+        const found = byId.get(id);
+        return Response.json({ snapshot: "s1", items: found ? [found] : [], next_cursor: null, total: found ? 1 : 0 });
+      }
+      return Response.json({ snapshot: "s1", items: [root, other], next_cursor: null });
+    };
+    await ctrl.loadRoot("0:0:Multi:lazy", "Multi", undefined, false);
+    await ctrl.ensurePath(["system", "component:cyc1", "component:boom", "component:missing"]);
+    assert.equal(latest!.tree!.items.has("component:cyc1"), false);
+    assert.equal(latest!.tree!.items.has("component:boom"), false);
+    assert.equal(latest!.tree!.items.has("component:missing"), false);
+  } finally {
+    ctrl.dispose();
+    globalThis.fetch = original;
+  }
 });

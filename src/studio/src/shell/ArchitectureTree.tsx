@@ -75,6 +75,18 @@ export function visibleRows(
   return rows;
 }
 
+/** Collect scope IDs and strict ancestors of the active selection so selected deep rows auto-expand. */
+export function treeActiveIds(
+  scope: readonly StudioItem[],
+  tree: PublishedTree | null,
+  selection: StudioItem | null,
+): Set<string> {
+  return new Set([
+    ...scope.map(item => item.id),
+    ...(tree && selection && tree.items.has(selection.id) ? tree.chain(selection.id).slice(0, -1).map(item => item.id) : []),
+  ]);
+}
+
 export function ArchitectureTree({ workspace, context, kind, revision, hiddenOnSmallScreen }: {
   workspace: Workspace; context: readonly StudioItem[]; kind: string; revision: string | null;
   hiddenOnSmallScreen: boolean;
@@ -87,7 +99,7 @@ export function ArchitectureTree({ workspace, context, kind, revision, hiddenOnS
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const current = selection?.id ?? scope.at(-1)?.id;
   const openMap = snapshotOpenMap(expanded, tree?.snapshot);
-  const activeIds = new Set(scope.map(item => item.id));
+  const activeIds = treeActiveIds(scope, tree, selection);
   const rows = tree ? visibleRows(tree, openMap, query, activeIds) : [];
   const focusId = rows.some(row => row.item.id === focused) ? focused
     : rows.some(row => row.item.id === current) ? current : rows[0]?.item.id;

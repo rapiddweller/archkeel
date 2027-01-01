@@ -64,8 +64,9 @@ def read_verification(
 ) -> Row:
     """Page the stored verification and link matching diagnostics. Eval owns verdicts and totals."""
     published, stated = projection
-    scope, start, offset = verification_cursor(db, args, snapshot, paged=published is not None)
-    freshness = snapshot_freshness(db, root, current, digests)
+    saved = snapshot_meta_identity(db)
+    scope, start, offset = verification_cursor(saved, args, snapshot, paged=published is not None)
+    freshness = snapshot_freshness(db, root, current, digests, saved=saved)
     if published is None:
         return {"snapshot": snapshot, "kind": "discovery", "verification": None} | freshness
     limit = number_arg(args, "limit", 25, 200)
@@ -401,9 +402,10 @@ def grouped_findings(
     binding = "observed_binding" if by_binding else "NULL"
     condition, params = finding_where(args)
     limit, cursor = number_arg(args, "limit", 25, 100), text_arg(args, "cursor", "")
+    saved = snapshot_meta_identity(db)
     scope = cursor_scope(
         snap,
-        snapshot_meta_identity(db),
+        saved,
         text_arg(args, "rule", ""),
         text_arg(args, "component", ""),
         text_arg(args, "consumer", ""),
@@ -427,7 +429,7 @@ def grouped_findings(
     total_groups = len(groups)
     offset = parse_cursor(cursor, scope, total_groups, "findings")
     total_findings = sum(int(row[3]) for row in groups)
-    freshness = snapshot_freshness(db, root, current, digests)
+    freshness = snapshot_freshness(db, root, current, digests, saved=saved)
     page_groups: list[Row] = []
     for cons, prov, cause_val, cnt, rules_json, observed, samples in groups[
         offset : offset + limit

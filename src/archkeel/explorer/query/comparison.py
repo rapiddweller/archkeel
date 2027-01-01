@@ -18,7 +18,7 @@ from ..records.locations import Row
 from ..records.pages import ANSWER_BYTES
 from ..records.rows import ArtifactKind, read_artifact
 from ..snapshot.store import open_snapshot
-from .comparison_pages import pack_examples, page_group
+from .comparison_pages import ambiguous_summary, pack_examples, page_group
 from .finding_match import MATCH_GROUPS, classify_unmatched, evidence_ids, valid_location
 from .projections import ProjectionCache
 
@@ -166,17 +166,17 @@ class _Published:
 
 
 def _unknown_kinds(rows: object) -> dict[str, str]:
-    kinds: dict[str, str] = {}
     if not isinstance(rows, list):
-        return kinds
-    for row in rows:
-        if not isinstance(row, dict):
-            continue
-        rule = row.get("rule")
-        why = row.get("why")
-        if isinstance(rule, str) and rule and isinstance(why, str) and why:
-            kinds[rule] = why
-    return kinds
+        return {}
+    return {
+        row["rule"]: row["why"]
+        for row in rows
+        if isinstance(row, dict)
+        and isinstance(row.get("rule"), str)
+        and row["rule"]
+        and isinstance(row.get("why"), str)
+        and row["why"]
+    }
 
 
 def _streams(coverage: object) -> dict[str | None, Row] | None:
@@ -308,50 +308,32 @@ def _finding_example(row: Row) -> Row:
     return example
 
 
-def _persisting_example(old_row: Row, new_row: Row) -> tuple[Row, bool]:
+def _persisting_example(
+    old_row: Row,
+    new_row: Row,
+    old_sym: tuple[str, ...] | None = None,
+    new_sym: tuple[str, ...] | None = None,
+) -> tuple[Row, bool]:
     example = _finding_example(new_row)
-    changed_fields = [
-        field
-        for field in sorted((old_row.keys() | new_row.keys()) - _NON_OBSERVATION_FIELDS)
-        if json.dumps(old_row.get(field), sort_keys=True, separators=(",", ":"))
-        != json.dumps(new_row.get(field), sort_keys=True, separators=(",", ":"))
-    ]
+    prev_vals: Row = {}
+    curr_vals: Row = {}
+    for field in sorted((old_row.keys() | new_row.keys()) - _NON_OBSERVATION_FIELDS):
+        old_val, new_val = old_row.get(field), new_row.get(field)
+        if json.dumps(old_val, sort_keys=True, separators=(",", ":")) != json.dumps(
+            new_val, sort_keys=True, separators=(",", ":")
+        ):
+            prev_vals[field], curr_vals[field] = old_val, new_val
+    if old_sym != new_sym:
+        # Both proven different symbols and one-sided missing symbols must surface as changed.
+        prev_vals["enclosing_symbol"] = list(old_sym) if old_sym is not None else None
+        curr_vals["enclosing_symbol"] = list(new_sym) if new_sym is not None else None
+    changed_fields = sorted(prev_vals)
     example["changed"] = bool(changed_fields)
     if changed_fields:
         example["changed_fields"] = changed_fields
-        example["previous_values"] = {field: old_row.get(field) for field in changed_fields}
-        example["current_values"] = {field: new_row.get(field) for field in changed_fields}
+        example["previous_values"] = prev_vals
+        example["current_values"] = curr_vals
     return example, bool(changed_fields)
-
-
-def _ambiguous_summary(rows: list[Row]) -> Row:
-    """Break ambiguous groups into one-sided and two-sided counts without implying a fix."""
-    old_only_groups = new_only_groups = both_groups = 0
-    old_only_findings = new_only_findings = both_old = both_new = 0
-    for row in rows:
-        raw_o, raw_n = row.get("old_count"), row.get("new_count")
-        o_cnt = raw_o if type(raw_o) is int else 0
-        n_cnt = raw_n if type(raw_n) is int else 0
-        if o_cnt and n_cnt:
-            both_groups += 1
-            both_old += o_cnt
-            both_new += n_cnt
-        elif o_cnt:
-            old_only_groups += 1
-            old_only_findings += o_cnt
-        elif n_cnt:
-            new_only_groups += 1
-            new_only_findings += n_cnt
-    return {
-        "groups": len(rows),
-        "old_only_groups": old_only_groups,
-        "new_only_groups": new_only_groups,
-        "both_sides_groups": both_groups,
-        "old_only_findings": old_only_findings,
-        "new_only_findings": new_only_findings,
-        "both_sides_old_findings": both_old,
-        "both_sides_new_findings": both_new,
-    }
 
 
 def _group(ids: set[str], findings: dict[str, Row], budget: int) -> Row:
@@ -403,7 +385,8 @@ def compare_verification(
         if before.eval_build is not None and after.eval_build is not None
         else None
     )
-    engine_one_sided_unknown = (before.eval_build is None) != (after.eval_build is None)
+    # Fail closed (Q20) whenever eval_build is missing in either or both snapshots.
+    engine_unknown = before.eval_build is None or after.eval_build is None
     before_rev = before.contract_revision
     after_rev = after.contract_revision
     rev_changed = before_rev != after_rev
@@ -417,7 +400,7 @@ def compare_verification(
         contract_revision_changed=rev_changed,
         coverage_changed=changed,
         engine_changed=engine_changed,
-        engine_one_sided_unknown=engine_one_sided_unknown,
+        engine_unknown=engine_unknown,
         before_rule_statuses=before.rule_statuses,
         after_rule_statuses=after.rule_statuses,
         before_unknown_kinds=before.unknown_kinds,
@@ -427,7 +410,12 @@ def compare_verification(
         old_enclosing=before.enclosing_symbols,
         new_enclosing=after.enclosing_symbols,
     )
-    persisting_rows = [_persisting_example(old[i], new[i]) for i in sorted(common)]
+    persisting_rows = [
+        _persisting_example(
+            old[i], new[i], before.enclosing_symbols.get(i), after.enclosing_symbols.get(i)
+        )
+        for i in sorted(common)
+    ]
     persisting_changed_count = sum(1 for _, changed_item in persisting_rows if changed_item)
     if group is not None:
         ordered = {
@@ -462,8 +450,9 @@ def compare_verification(
         "contract_revision_changed": rev_changed,
         "unmatched_new_count": len(matched.unmatched_new_ids),
         "unmatched_old_count": len(matched.unmatched_old_ids),
+        "net_delta": len(new_only) - len(old_only),
         "persisting_changed_count": persisting_changed_count,
-        "ambiguous_summary": _ambiguous_summary(matched.ambiguous),
+        "ambiguous_summary": ambiguous_summary(matched.ambiguous),
         "caution": _CAUTION,
     }
     groups = {

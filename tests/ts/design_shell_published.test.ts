@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildTree, contractsFromSnapshot, treeFromContract } from "../../src/studio/src/workspace/architecture-tree.js";
+import { buildTree } from "../../src/studio/src/workspace/architecture-tree.js";
+import { contractsFromSnapshot, treeFromContract } from "../../src/studio/src/workspace/contract-tree.js";
 import { designOpenView, modeFor, modeRefusal, viewOwner } from "../../src/studio/src/workspace/design-navigation.js";
 import { contractExport, projectSystemContainerDependencies, relationsFromContracts, scopeFromPublished } from "../../src/studio/src/design-interface/design-scope.js";
 

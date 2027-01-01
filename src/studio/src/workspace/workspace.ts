@@ -3,7 +3,8 @@ import type { ContractDocumentSnapshot } from "../design-model/contracts.js";
 import type { CardPositions, StudioArtifact, StudioItem } from "../model/studio-model.js";
 import type { FacetId, InterfaceAccessScope, Workspace } from "./contracts.js";
 import { fetchItem } from "../api/studio-api.js";
-import { publishedRoot, treeFromContract, treeMatchesSnapshot, useArchitectureTree } from "./architecture-tree.js";
+import { publishedRoot, treeMatchesSnapshot, useArchitectureTree } from "./architecture-tree.js";
+import { treeFromContract } from "./contract-tree.js";
 import {
   collectDeclaredLayoutPositions, createPendingGuard, hasSavedContext, layoutStorageKey, loadPersistedContext,
   loadSavedPositions, nearestValidParent, needsExploreRestoreLookup, projectStorageKey, reconcileDesignState,
@@ -68,13 +69,17 @@ export function useWorkspace({
     relationshipContext, entity, reveal, back, interfaceOrigin, revealError,
   } = state;
   requestRef.current = request;
+  const exploreTarget = selection?.kind === "component" || selection?.kind === "part" ? selection : undefined;
   const exploreOwner = relationshipContext?.targetComponentId ?? (selection?.kind === "component" ? selection.id : undefined);
+  // Wait for rescan reconciliation before expanding a selection whose parent may have changed or vanished.
+  const ensureExplore = mode === "explore" && !(state.preserveSelection && status === "loading");
+  const ensureOwner = ensureExplore ? (relationshipContext?.targetComponentId ?? exploreTarget?.parent ?? exploreTarget?.id) : undefined;
   // Only lazily expand tree branches in Explore; Design uses complete designTree from contractSnapshot.
   const { tree, treeError, treeCurrent, treeFailed, loadTreeChildren, retryTree } =
     useArchitectureTree(active, artifactVersion, artifact.identity?.system_name ?? null,
       kind === "discovery" && artifactVersion === handledArtifactVersionRef.current && !state.preserveSelection ? state.response : undefined,
       { eager: mode === "design" && (kind === "target" || contractFailed),
-        scope: mode === "explore" ? scope : undefined, exploreOwner: mode === "explore" ? exploreOwner : undefined });
+        scope: ensureExplore ? scope : undefined, exploreOwner: ensureOwner });
   const [positions, setPositions] = useState<CardPositions>(() => loadSavedPositions(layoutKey));
   const positionsRef = useRef<CardPositions>(positions);
   positionsRef.current = positions;
@@ -203,7 +208,7 @@ export function useWorkspace({
     if (!reveal) return;
     const { id, from, definition } = reveal;
     const known = !definition && response ? knownItemsMap(null, response).get(id) : undefined;
-    const select = (item: StudioItem) => setState(state => applyReveal(state, reveal, item, definition ? { from, to: id } : null));
+    const select = (item: StudioItem) => setState(state => applyReveal(state, reveal, item, from.id === id ? null : { from, to: id }));
     const fail = (message: string) => setState(state => failReveal(state, reveal, definition ? definitionFailed : message));
     if (known && !known.stub) return select(known);
     void fetchItem(id, snapshotId).then(
@@ -464,7 +469,9 @@ export function useWorkspace({
     openRelated(id) {
       if (selection) { cancelPending(); setState(state => ({ ...state, reveal: { id, from: selection, definition: false }, revealError: null })); }
     },
-    goBack() { if (back) { cancelPending(); setState(state => choose(state, back.from)); } },
+    goBack() {
+      if (back) { cancelPending(); setState(state => choose(state, back.from, { back: back.previous ?? null })); }
+    },
     returnToInterface() {
       cancelPending();
       if (mode === "design" && activeTree) setState(state => returnToInterfaceScope(state, activeTree));

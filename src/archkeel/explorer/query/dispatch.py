@@ -62,7 +62,7 @@ from ..verification.verdict import (
     read_verdict,
     verify_snapshot,
 )
-from .projections import ProjectionCache, SnapshotProjections, read_coverage
+from .projections import ProjectionCache, SnapshotProjections, attach_declarations, read_coverage
 from .proposals import proposals
 
 _SYSTEM_SCOPE = ("system", MapView.COMPONENTS, "")
@@ -134,6 +134,28 @@ def _hydrate_relations(db: sqlite3.Connection, items: list[dict[str, object]]) -
                 item[display_key] = readable(text)
 
 
+def _caller_lines(db: sqlite3.Connection, root: Path, sites: Mapping[str, int]) -> Row:
+    """Share one checked store and per-page file digest cache. An edit loses only its file."""
+    texts: Row = {}
+    checked_files: dict[tuple[str, str], tuple[dict[int, tuple[str, bool]], int] | str] = {}
+    cache_lines = frozenset(sites.values())
+    for reference, line in sites.items():
+        try:
+            excerpt = source_excerpt(
+                db,
+                root,
+                {"reference": reference, "start": line, "limit": 1},
+                include_code=True,
+                checked_files=checked_files,
+                cache_lines=cache_lines,
+            )
+        except ValueError:
+            continue
+        if excerpt["line"] == line and excerpt["lines"]:
+            texts[reference] = excerpt["lines"][0]
+    return texts
+
+
 def query(
     path: Path,
     root: Path,
@@ -146,6 +168,7 @@ def query(
     map_pages: MapScopePages | None = None,
     verification_cache: ProjectionCache | None = None,
     code_path: Path | None = None,
+    code_lines: Mapping[str, int] | None = None,
 ) -> Row:
     """Serve one bounded operation against an immutable published Base store."""
     if "snapshot" in args and text_arg(args, "snapshot") != path.stem:
@@ -156,6 +179,10 @@ def query(
         meta_row = db.execute("SELECT root FROM snapshot_meta WHERE complete=1").fetchone()
         if meta_row is None or Path(str(meta_row[0])) != root.resolve():
             raise ValueError("snapshot belongs to another repository")
+        if code_lines is not None:
+            if code_path is None:
+                raise ValueError("caller lines require a code store")
+            return _caller_lines(db, root, code_lines)
         artifact = read_artifact(db)
         is_target = artifact["kind"] is ArtifactKind.TARGET
         coverage = read_coverage(db)
@@ -340,6 +367,8 @@ def query(
             )
             if is_target:
                 aggregate.update(total=None, count=None)
+            elif isinstance(agg_items := aggregate.get("items"), list):
+                attach_declarations(db, agg_items)
             return result | aggregate
         return _paged_records(db, op, args, result, path.stem, is_target, hide_tests)
 
@@ -437,6 +466,7 @@ def _paged_records(
     if op is _Operation.RELATIONS:
         items: list[dict[str, object]] = [map_edge_row(row) for row in rows[:limit]]
         _hydrate_relations(db, items)
+        attach_declarations(db, items)
     else:
         nodes = [map_node_row(row) for row in rows[:limit]]
         decorate_elements(db, nodes)

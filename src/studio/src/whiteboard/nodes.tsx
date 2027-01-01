@@ -78,7 +78,7 @@ function ClassMembers({ item, id }: { item: StudioItem; id: string }) {
   </span>;
 }
 
-function Measure({ value, unit }: { value?: StudioItem["physical_lines"]; unit: string }) {
+export function Measure({ value, unit }: { value?: StudioItem["physical_lines"]; unit: string }) {
   if (!value) return null;
   const label = metricLabel(value, unit);
   const detail = `${label} · ${value.level}${value.lower_bound ? " · incomplete evidence" : ""} · review hint only`;

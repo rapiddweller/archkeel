@@ -242,6 +242,35 @@ test("a reply to the pending request selects the found item and offers the way b
   assert.equal(done.reveal, null);
 });
 
+test("chained reveal navigation preserves back history for going back step by step", () => {
+  const first = pending();
+  const secondItem = applyReveal(first.state, first.reveal, item("middle"), { from: first.reveal.from, to: "middle" });
+  const secondReveal = { id: "leaf", from: item("middle"), definition: false };
+  const thirdItem = applyReveal({ ...secondItem, reveal: secondReveal }, secondReveal, item("leaf"), {
+    from: secondReveal.from,
+    to: "leaf",
+  });
+  assert.equal(thirdItem.back?.from.id, "middle");
+  assert.equal(thirdItem.back?.previous?.from.id, "from");
+  const backToMiddle = choose(thirdItem, thirdItem.back!.from, { back: thirdItem.back?.previous ?? null });
+  assert.equal(backToMiddle.selection?.id, "middle");
+  assert.equal(backToMiddle.back?.from.id, "from");
+  const backToFrom = choose(backToMiddle, backToMiddle.back!.from, { back: backToMiddle.back?.previous ?? null });
+  assert.equal(backToFrom.selection?.id, "from");
+  assert.equal(backToFrom.back, null);
+});
+
+test("self-loop reveal preserves existing back history without wiping it", () => {
+  const first = pending();
+  const atMiddle = applyReveal(first.state, first.reveal, item("middle"), { from: first.reveal.from, to: "middle" });
+  const selfLoop = { id: "middle", from: item("middle"), definition: true };
+  const stayed = applyReveal({ ...atMiddle, reveal: selfLoop }, selfLoop, item("middle"), null);
+  assert.equal(stayed.selection?.id, "middle");
+  assert.equal(stayed.back?.from.id, "from");
+  assert.equal(stayed.back?.to, "middle");
+  assert.equal(stayed.back?.previous, null);
+});
+
 test("a reply for an older selection is dropped", () => {
   const { reveal, state } = pending();
   const moved = choose(state, item("other"));

@@ -1,8 +1,10 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
-import type { FacetId, NeighborFocus, Workspace } from "./contracts.js";
+import type { FacetId, NeighborFocus, WhiteboardProps, Workspace } from "./contracts.js";
 import { fetchMapPage } from "../api/studio-api.js";
 import type { ArtifactKind, MapResponse, StudioItem } from "../model/studio-model.js";
 import { facets, mapScope, system } from "./workspace-state.js";
+
+type Presentation = NonNullable<WhiteboardProps["presentation"]>["mode"];
 
 interface Visit<T> {
   hideTests: boolean;
@@ -10,7 +12,7 @@ interface Visit<T> {
   selection: Workspace["selection"];
   facet: FacetId;
   focus: string | null;
-  list: boolean;
+  mode: Presentation;
   atlas: T | null;
 }
 
@@ -21,9 +23,9 @@ export function useExploreHistory<T>(workspace: Workspace, active: boolean) {
   const parent = response?.parent;
   const visits = useMemo(() => new Map<string, Visit<T>>(), [snapshot]);
   const [scene, setScene] = useState<{ snapshot?: string; atlas: T | null }>();
-  const [cards, setCards] = useState<{ snapshot?: string; parent?: string; facet: FacetId; list: boolean }>();
+  const [layout, setLayout] = useState<{ snapshot?: string; parent?: string; facet: FacetId; mode: Presentation }>();
   const atlas = scene?.snapshot === snapshot ? scene?.atlas ?? null : null;
-  const list = cards?.snapshot === snapshot && cards?.parent === parent && cards?.facet === facet && cards.list;
+  const mode = layout?.snapshot === snapshot && layout?.parent === parent && layout?.facet === facet ? layout.mode : "diagram";
   const discovery = levels?.kind === "discovery" ? levels : null;
   const focus = discovery?.focus ?? null;
   // A jump can arrive between a commit and the effects of that commit. The ref is the newest jump, at once. The
@@ -43,7 +45,7 @@ export function useExploreHistory<T>(workspace: Workspace, active: boolean) {
     latestJump.current += 1;
     setShownJump(latestJump.current);
     setScene({ snapshot, atlas: visit.atlas });
-    setCards({ snapshot, parent: visit.scope.at(-1)?.id, facet: visit.facet, list: visit.list });
+    setLayout({ snapshot, parent: visit.scope.at(-1)?.id, facet: visit.facet, mode: visit.mode });
     workspace.restoreExplore(visit.scope, visit.selection, visit.facet, visit.hideTests);
   });
   useEffect(() => {
@@ -54,29 +56,30 @@ export function useExploreHistory<T>(workspace: Workspace, active: boolean) {
   useEffect(() => {
     if (!enabled || status !== "ready") return;
     if (shownJump !== latestJump.current) return;
+    // A changed test filter also invalidates the inventory of an open presentation.
+    if (mode !== "diagram" && discovery && !discovery.inventory && !discovery.error) discovery.load();
     const visit = restoring.current;
     if (visit) {
       if (discovery && !discovery.error) {
         if (focus !== visit.focus) return discovery.focusFile(visit.focus);
         if (visit.focus && !discovery.inventory) return;
-        if (visit.list) discovery.load();
       }
       restoring.current = null;
       return;
     }
     const current = visits.get(history.state);
     if (current && current.scope.at(-1)?.id === parent && current.facet === facet &&
-        current.selection?.id === selection?.id && current.focus === focus && current.list === list &&
+        current.selection?.id === selection?.id && current.focus === focus && current.mode === mode &&
         current.atlas === atlas && current.hideTests === hideTests) return;
     const key = crypto.randomUUID();
     if (current) history.pushState(key, "");
     else history.replaceState(key, "");
-    visits.set(key, { scope, selection, facet, focus, list, atlas, hideTests });
-  }, [enabled, status, visits, shownJump, scope, parent, facet, selection, discovery, focus, list, atlas, hideTests]);
+    visits.set(key, { scope, selection, facet, focus, mode, atlas, hideTests });
+  }, [enabled, status, visits, shownJump, scope, parent, facet, selection, discovery, focus, mode, atlas, hideTests]);
   return {
     atlas,
     setAtlas(next: T | null) { setScene({ snapshot, atlas: next }); },
-    presentation: enabled ? { list, change(value: boolean) { setCards({ snapshot, parent, facet, list: value }); } } : undefined,
+    presentation: enabled ? { mode, change(value: Presentation) { setLayout({ snapshot, parent, facet, mode: value }); } } : undefined,
   };
 }
 
