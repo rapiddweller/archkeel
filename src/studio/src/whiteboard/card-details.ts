@@ -46,6 +46,27 @@ export function componentCountDetails(item: StudioItem): string[] {
   return parts;
 }
 
+export function scopeModuleSummary(
+  owner: StudioItem | undefined,
+  shownCount: number,
+  options: { complete: boolean; filtered?: boolean },
+): string | null {
+  if (!owner || owner.kind !== "component") return null;
+  const { direct_module_count: direct, module_count: subtree } = owner;
+  if (direct === undefined && subtree === undefined) return null;
+  const parts: string[] = [];
+  if (!options.complete || options.filtered) {
+    parts.push(`${shownCount.toLocaleString()} shown`);
+  }
+  if (direct !== undefined) {
+    parts.push(direct === null ? "direct: not measured" : `${direct.toLocaleString()} direct`);
+  }
+  if (subtree !== undefined) {
+    parts.push(subtree === null ? "subtree: not measured" : `${subtree.toLocaleString()} in subtree`);
+  }
+  return parts.join(" · ");
+}
+
 export function cardDetails(item: StudioItem, observed = false): string[] {
   switch (item.kind) {
     case "component": {

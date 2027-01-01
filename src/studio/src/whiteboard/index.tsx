@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import "./whiteboard.css";
 import type { WhiteboardProps } from "../workspace/contracts.js";
-import { classifierLabel, componentCountDetails, itemName } from "./card-details.js";
+import { classifierLabel, componentCountDetails, itemName, scopeModuleSummary } from "./card-details.js";
 import { MapDiagram } from "./MapDiagram.js";
 import { FolderOverview, type FolderViewState } from "./FolderOverview.js";
 import { StructureInventory } from "./StructureInventory.js";
@@ -67,15 +67,17 @@ export function Whiteboard(props: WhiteboardProps) {
       <span>Declared UML · whole contract</span>
     </nav>}
     {active === "map" || !uml ? <>
-      {levels && <nav className="ak-levels" aria-label="Component contents">
-        <button type="button" aria-pressed={!levels.files} onClick={() => showFiles(false)}>
-          Direct subcomponents ({levels.components})</button>
-        <button type="button" aria-pressed={levels.files} onClick={() => showFiles(true)}>
-          Direct modules ({levels.modules})</button>
-        {owner?.kind === "component" && owner.module_count != null && owner.module_count !== levels.modules && (
-          <span className="ak-wb-depth-note">Subtree total: {owner.module_count.toLocaleString()} modules</span>
-        )}
-      </nav>}
+      {levels && (() => {
+        const partial = truncated || (owner?.direct_module_count != null && owner.direct_module_count !== levels.modules);
+        const summary = scopeModuleSummary(owner, levels.modules, { complete: !truncated, filtered: partial });
+        return <nav className="ak-levels" aria-label="Component contents">
+          <button type="button" aria-pressed={!levels.files} onClick={() => showFiles(false)}>
+            Subcomponents ({levels.components})</button>
+          <button type="button" aria-pressed={levels.files} onClick={() => showFiles(true)}>
+            Modules ({levels.modules}{partial ? " shown" : ""})</button>
+          {summary && <span className="ak-wb-depth-note">{summary}</span>}
+        </nav>;
+      })()}
       {props.depth === "descendants" && props.descendants && (
         <section className="ak-inventory" aria-label="All descendant components">
           <header>

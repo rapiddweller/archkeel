@@ -26,7 +26,7 @@ def test_whiteboard_page() -> None:
         r"""
 import assert from "node:assert/strict";
 import {
-  cardDetails, cardKind, moduleLabels,
+  cardDetails, cardKind, moduleLabels, scopeModuleSummary,
 } from "./src/archkeel/cli/assets/whiteboard/card-details.js";
 import {
   bundleRelations, selectRelations, relationSummary,
@@ -99,6 +99,30 @@ assert.deepEqual(
   cardDetails({ ...b, direct_module_count: null, module_count: null, direct_child_count: 1 }),
   ["direct: not measured", "subtree: not measured", "1 subcomponent"],
 );
+const adapterOwner = { ...b, direct_module_count: 1, module_count: 4, direct_child_count: 2 };
+assert.equal(
+  scopeModuleSummary(adapterOwner, 1, { complete: true }),
+  "1 direct · 4 in subtree",
+);
+assert.equal(
+  scopeModuleSummary(adapterOwner, 0, { complete: false }),
+  "0 shown · 1 direct · 4 in subtree",
+);
+assert.equal(
+  scopeModuleSummary(adapterOwner, 0, { complete: true, filtered: true }),
+  "0 shown · 1 direct · 4 in subtree",
+);
+assert.equal(
+  scopeModuleSummary(
+    { ...b, direct_module_count: null, module_count: null }, 0, { complete: true },
+  ),
+  "direct: not measured · subtree: not measured",
+);
+assert.equal(
+  scopeModuleSummary({ ...b, module_count: 4 }, 1, { complete: true }),
+  "4 in subtree",
+);
+assert.equal(scopeModuleSummary(b, 1, { complete: true }), null);
 assert.deepEqual(cardDetails({ kind: "method", parameters: [{ name: "arg", annotation: "T" }],
   returns: "R", signature_complete: false }), ["(arg: T) → R · incomplete"]);
 assert.deepEqual(cardDetails({ kind: "function" }), ["Signature not available"]);
