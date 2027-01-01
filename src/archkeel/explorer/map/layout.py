@@ -3,7 +3,9 @@
 # SPDX-License-Identifier: MIT
 """Choose the nodes and groups that one map scope shows."""
 
+import json
 import sqlite3
+from collections.abc import Sequence
 from pathlib import PurePosixPath
 
 from .hierarchy import (
@@ -137,8 +139,157 @@ def _dense_multi_package_component(db: sqlite3.Connection, parent: str) -> bool:
     return len({PurePosixPath(r[0]).parent for r in rows if isinstance(r[0], str)}) >= 2
 
 
+def parse_aggregate_token(
+    aggregate: str, *, discovery: bool
+) -> tuple[str, str, str, str, str | None, str, str, bool, tuple[str, ...]]:
+    """Validate and unpack a 7-, 8-, or 9-element map aggregate token."""
+    token: object = json.loads(aggregate)
+    if not isinstance(token, list) or len(token) not in (7, 8, 9):
+        raise ValueError("invalid aggregate")
+    expanded: tuple[str, ...] = ()
+    if len(token) == 9:
+        raw_expanded = token.pop()
+        if not isinstance(raw_expanded, list) or not all(
+            isinstance(item, str) and item for item in raw_expanded
+        ):
+            raise ValueError("invalid aggregate expanded")
+        expanded = tuple(dict.fromkeys(raw_expanded))
+    filtered = False
+    if len(token) == 8:
+        raw_filtered = token.pop()
+        if not isinstance(raw_filtered, bool) or (raw_filtered and not discovery):
+            raise ValueError("invalid aggregate filter")
+        filtered = raw_filtered
+    parent, view, focus, source, target, kind, resolution = token
+    if not all(
+        isinstance(item, str) for item in (parent, view, focus, source, kind, resolution)
+    ) or (target is not None and not isinstance(target, str)):
+        raise ValueError("invalid aggregate")
+    return parent, view, focus, source, target, kind, resolution, filtered, expanded
+
+
 def _visible(items: list[MapNode], groups: list[MapNode]) -> list[str]:
     return [item["id"] for item in [*items, *groups] if not display_group(item)]
+
+
+def _expand_view(host: MapNode, parent_view: str) -> MapView | None:
+    kind = structural_kind(host["kind"])
+    if kind is StructuralKind.PART:
+        return MapView.COMPONENTS
+    if kind in {StructuralKind.COMPONENT, StructuralKind.DIRECTORY, StructuralKind.LAYER}:
+        return MapView.CONTENTS
+    if kind is StructuralKind.FILE_GROUP:
+        return MapView.HIERARCHY if parent_view == MapView.HIERARCHY else MapView.CONTENTS
+    return None
+
+
+def expand_layout(
+    db: sqlite3.Connection,
+    layout: MapLayout,
+    aliases: list[tuple[str, str]],
+    expanded: Sequence[str],
+    orders: dict[str, list[str]],
+) -> tuple[MapLayout, list[tuple[str, str]]]:
+    """Expand visible hosts in place in fixed-point order, returning one unified layout."""
+    pending = list(dict.fromkeys(expanded))
+    if not pending:
+        return layout, aliases
+    groups = list(layout["groups"])
+    group_ids = {group["id"] for group in groups}
+    item_map = {item["id"]: item for item in layout["items"]}
+    merged_aliases = list(aliases)
+    expanded_hosts: set[str] = set()
+    scope_truncated = layout.get("scope_truncated")
+    coarse = layout.get("coarse")
+    progressed = True
+    while progressed and pending:
+        progressed = False
+        remaining: list[str] = []
+        for host_id in pending:
+            if host_id in group_ids:
+                continue
+            host = item_map.get(host_id)
+            if host is None:
+                remaining.append(host_id)
+                continue
+            child_view = _expand_view(host, layout["view"])
+            if child_view is None:
+                continue
+            try:
+                child_layout, child_aliases = map_layout(db, host_id, child_view, orders)
+            except ValueError:
+                continue
+            del item_map[host_id]
+            host_group = host.copy()
+            host_group.pop("collapsed", None)
+            groups.append(host_group)
+            group_ids.add(host_id)
+            expanded_hosts.add(host_id)
+            # Drop collapsed-card aliases now superseded by the host's expanded children.
+            merged_aliases = [pair for pair in merged_aliases if pair[0] != host_id]
+            child_group_ids = {sub["id"] for sub in child_layout["groups"]}
+            valid_parents = group_ids | child_group_ids
+            for sub in child_layout["groups"]:
+                sub_id = sub["id"]
+                if sub_id in group_ids:
+                    continue
+                item_map.pop(sub_id, None)
+                entry = sub.copy()
+                if entry["parent"] not in valid_parents:
+                    entry["parent"] = host_id
+                groups.append(entry)
+                group_ids.add(sub_id)
+            for item in child_layout["items"]:
+                item_id = item["id"]
+                if item_id in group_ids or item_id in item_map:
+                    continue
+                entry = item.copy()
+                if entry["parent"] not in group_ids:
+                    entry["parent"] = host_id
+                item_map[item_id] = entry
+            seen_aliases = set(merged_aliases)
+            for pair in child_aliases:
+                if pair not in seen_aliases and pair[0] not in expanded_hosts:
+                    seen_aliases.add(pair)
+                    merged_aliases.append(pair)
+            if child_layout.get("scope_truncated"):
+                scope_truncated = True
+            if child_layout.get("coarse"):
+                coarse = True
+            progressed = True
+        pending = remaining
+    if not expanded_hosts:
+        return layout, aliases
+    final_items = list(item_map.values())
+    next_layout: MapLayout = {
+        **layout,
+        "items": final_items,
+        "groups": groups,
+        "total": len(final_items),
+    }
+    if scope_truncated is not None:
+        next_layout["scope_truncated"] = scope_truncated
+    if coarse is not None:
+        next_layout["coarse"] = coarse
+    return next_layout, merged_aliases
+
+
+def expanded_covers(layout: MapLayout) -> list[tuple[str, str]]:
+    """Return (expanded_group, visible_descendant) pairs for deduplicating coarse rollups."""
+    groups = {group["id"]: group for group in layout["groups"]}
+    if not any(not display_group(group) for group in layout["groups"]):
+        return []
+    covers: list[tuple[str, str]] = []
+    for node in (*layout["items"], *layout["groups"]):
+        node_id = node["id"]
+        owner = node.get("layer_group", node["parent"])
+        seen = {node_id}
+        while owner in groups and owner not in seen:
+            seen.add(owner)
+            if not display_group(groups[owner]):
+                covers.append((owner, node_id))
+            owner = groups[owner].get("layer_group", groups[owner]["parent"])
+    return covers
 
 
 def focus_projection(

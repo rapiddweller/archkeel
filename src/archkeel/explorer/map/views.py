@@ -5,7 +5,7 @@
 
 import json
 import sqlite3
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from hashlib import sha256
@@ -19,7 +19,13 @@ from ..records.rows import unmeasured_nodes
 from .elements import add_signature_links, count_component_modules
 from .hierarchy import scoped_module_filter
 from .layers import layer_orders
-from .layout import focus_projection, map_layout
+from .layout import (
+    expand_layout,
+    expanded_covers,
+    focus_projection,
+    map_layout,
+    parse_aggregate_token,
+)
 from .nodes import (
     RELATION_COLS,
     MapLayout,
@@ -145,13 +151,24 @@ _TWIN_CTES = (
 
 @contextmanager
 def _projection(
-    db: sqlite3.Connection, parent: str, visible: list[str], aliases: list[tuple[str, str]]
+    db: sqlite3.Connection,
+    parent: str,
+    visible: list[str],
+    aliases: list[tuple[str, str]],
+    covers: Sequence[tuple[str, str]] = (),
 ) -> Iterator[str]:
     # A more specific card owns its subtree, even when an ancestor also has a card.
     # Bridge `module:` owners to `module@` twins created per Explorer part so calls roll up.
     # Index owners in temp storage so endpoint joins never scan without automatic indexing.
     db.execute("DROP TABLE IF EXISTS temp._map_owners")
     db.execute("CREATE TEMP TABLE _map_owners(visible TEXT,id TEXT)")
+    if covers:
+        db.execute("DROP TABLE IF EXISTS temp._map_covers")
+        db.execute(
+            "CREATE TEMP TABLE _map_covers(ancestor TEXT,member TEXT,"
+            "PRIMARY KEY(ancestor,member)) WITHOUT ROWID"
+        )
+        db.executemany("INSERT OR IGNORE INTO temp._map_covers VALUES (?,?)", covers)
     try:
         db.execute(
             "WITH RECURSIVE seeds(visible,id) AS MATERIALIZED ("
@@ -169,6 +186,18 @@ def _projection(
             (json.dumps([*((item, item) for item in visible), *aliases]), parent),
         )
         db.execute("CREATE INDEX temp._map_owners_id ON _map_owners(id,visible)")
+        rollup_guard = (
+            " AND NOT (priority=1 AND EXISTS (SELECT 1 FROM sites f WHERE f.priority=0 "
+            "AND f.origin_kind='import' AND f.status=sites.status "
+            "AND (f.source=sites.source OR EXISTS ("
+            "SELECT 1 FROM temp._map_covers c "
+            "WHERE c.ancestor=sites.source AND c.member=f.source)) "
+            "AND (f.target IS sites.target OR EXISTS ("
+            "SELECT 1 FROM temp._map_covers c "
+            "WHERE c.ancestor=sites.target AND c.member=f.target))))"
+            if covers
+            else ""
+        )
         yield (
             "WITH selected(id) AS MATERIALIZED ("
             "SELECT relation.id FROM temp._map_owners o JOIN relation ON relation.source=o.id "
@@ -187,10 +216,12 @@ def _projection(
             "LEFT JOIN temp._map_owners b ON b.id=relation.target "
             "LEFT JOIN element s ON s.id=relation.source), "
             "contributors AS (SELECT *,origin_kind AS kind,status AS resolution "
-            "FROM sites WHERE origin_kind!='import_site' OR status='local')"
+            "FROM sites WHERE (origin_kind!='import_site' OR status='local')" + rollup_guard + ")"
         )
     finally:
         db.execute("DROP TABLE IF EXISTS temp._map_owners")
+        if covers:
+            db.execute("DROP TABLE IF EXISTS temp._map_covers")
 
 
 def _projected(
@@ -201,9 +232,11 @@ def _projected(
     aliases: list[tuple[str, str]],
     focus: str = "",
     hide_tests: bool = False,
+    expanded: tuple[str, ...] = (),
+    covers: Sequence[tuple[str, str]] = (),
 ) -> list[_MapEdge]:
     where = " WHERE (source=? OR target=?) AND source IS NOT target" if focus else ""
-    with _projection(db, parent, visible, aliases) as sql:
+    with _projection(db, parent, visible, aliases, covers) as sql:
         rows = db.execute(
             sql + ",pairs AS (SELECT source,target,kind,resolution,"
             "count(*)>1 OR max(projected OR origin_kind IN ('source_call','import_site')) "
@@ -224,13 +257,22 @@ def _projected(
             result.append(edge)
             single_edges.append(edge)  # type: ignore[arg-type]
         else:
+            agg_parts: list[object] = [
+                parent,
+                view,
+                focus,
+                source,
+                target,
+                kind,
+                resolution,
+                hide_tests,
+            ]
+            if expanded:
+                agg_parts.append(list(expanded))
             agg_edge: _MapEdge = {
                 "id": evidence,
                 "relation_id": evidence,
-                "aggregate_id": json.dumps(
-                    [parent, view, focus, source, target, kind, resolution, hide_tests],
-                    separators=(",", ":"),
-                ),
+                "aggregate_id": json.dumps(agg_parts, separators=(",", ":")),
                 "source": source,
                 "target": target,
                 "count": count,
@@ -317,15 +359,20 @@ def map_project(
     stored: list[dict[str, object]] | None = None,
     pages: MapScopePages | None = None,
     hide_tests: bool = False,
+    expanded: Sequence[str] = (),
 ) -> _MapProjection:
     """Project the map scope and its relations."""
     if hide_tests:
         hide_test_paths(db)
     orders = layer_orders(db) if pages is None else pages._layers(db)
+    exp = tuple(dict.fromkeys(expanded))
     layout, aliases = map_layout(db, parent, view, orders)
-    if stored is None:
+    if exp:
+        layout, aliases = expand_layout(db, layout, aliases, exp, orders)
+    if stored is None or exp:
         visible, aliases = focus_projection(layout, aliases, focus)
-        edges = _projected(db, parent, view, visible, aliases, focus, hide_tests)
+        covers = expanded_covers(layout) if exp else ()
+        edges = _projected(db, parent, view, visible, aliases, focus, hide_tests, exp, covers)
     else:
         edges = [_map_edge(dict(item)) for item in stored]
     items, groups = layout["items"], layout["groups"]
@@ -353,9 +400,14 @@ def map_view(
     *,
     measured: bool = True,
     hide_tests: bool = False,
+    expanded: Sequence[str] = (),
 ) -> dict[str, object]:
     """Apply the transport limit after the hierarchy and all edges are known."""
-    scope = sha256(json.dumps([snapshot, parent, view, focus, hide_tests]).encode()).hexdigest()
+    exp = tuple(dict.fromkeys(expanded))
+    scope_key: list[object] = [snapshot, parent, view, focus, hide_tests]
+    if exp:
+        scope_key.append(list(exp))
+    scope = sha256(json.dumps(scope_key).encode()).hexdigest()
     offset = _map_offset(cursor, scope)
     end = offset + limit
     selected_view = read_map_view(view)
@@ -364,7 +416,7 @@ def map_view(
     def _project() -> _MapProjection:
         nonlocal filtered
         filtered = True
-        return map_project(db, parent, selected_view, focus, stored, pages, hide_tests)
+        return map_project(db, parent, selected_view, focus, stored, pages, hide_tests, exp)
 
     projection = _project() if pages is None else pages._read(scope, offset, end, _project)
     layout, stubs, edges, counts = projection
@@ -407,25 +459,20 @@ def aggregate_relations(
     db: sqlite3.Connection, aggregate: str, cursor: str, limit: int, *, discovery: bool = False
 ) -> dict[str, object]:
     """Read the indexed relations that contribute to one directed map edge."""
-    token: object = json.loads(aggregate)
-    if not isinstance(token, list) or len(token) not in (7, 8):
-        raise ValueError("invalid aggregate")
-    if len(token) == 8:
-        filtered = token.pop()
-        if not isinstance(filtered, bool) or (filtered and not discovery):
-            raise ValueError("invalid aggregate filter")
-        if filtered:
-            hide_test_paths(db)
-    parent, view, focus, source, target, kind, resolution = token
-    if not all(
-        isinstance(item, str) for item in (parent, view, focus, source, kind, resolution)
-    ) or (target is not None and not isinstance(target, str)):
-        raise ValueError("invalid aggregate")
-    layout, aliases = map_layout(db, parent, read_map_view(view), layer_orders(db))
+    parent, view, focus, source, target, kind, resolution, filtered, expanded = (
+        parse_aggregate_token(aggregate, discovery=discovery)
+    )
+    if filtered:
+        hide_test_paths(db)
+    orders = layer_orders(db)
+    layout, aliases = map_layout(db, parent, read_map_view(view), orders)
+    if expanded:
+        layout, aliases = expand_layout(db, layout, aliases, expanded, orders)
     visible, aliases = focus_projection(layout, aliases, focus)
     if focus and focus not in {source, target}:
         raise ValueError("invalid aggregate")
-    with _projection(db, parent, visible, aliases) as sql:
+    covers = expanded_covers(layout) if expanded else ()
+    with _projection(db, parent, visible, aliases, covers) as sql:
         rows = db.execute(
             sql + ",chosen AS MATERIALIZED (SELECT * FROM contributors "
             "WHERE source=? AND target IS ? AND kind=? AND resolution=?), "

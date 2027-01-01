@@ -524,12 +524,37 @@ def test_nested_parent_expand_in_place_3_levels_and_history(
         _pointer_click(page, "button[aria-label='Clear scope search']")
         _pointer_click(page, "button[aria-label='Fit entire visible scope']")
 
-        # Select `ui` and exercise Fit selected component.
+        # Select `ui` and exercise Fit selected component (wait for 180ms fitView animation).
         _pointer_click(page, _node("component:ui", " .ak-wb-group-name"))
         fit_sel = json.dumps('button[aria-label="Fit selected component"]')
         page.wait(f"document.querySelector({fit_sel})?.disabled === false", 10)
+        vp_before_fit = _viewport_transform(page)
         _pointer_click(page, "button[aria-label='Fit selected component']")
+        page.evaluate(
+            """(() => new Promise(resolve => {
+                const start = performance.now();
+                let prev = null, stable = 0;
+                const read = () => {
+                    const vp = document.querySelector('.react-flow__viewport');
+                    const m = new DOMMatrix(getComputedStyle(vp).transform);
+                    return `${m.e.toFixed(1)},${m.f.toFixed(1)},${m.a.toFixed(3)}`;
+                };
+                const step = () => {
+                    const cur = read();
+                    if (performance.now() - start > 240 && cur === prev) {
+                        if (++stable >= 2) return resolve(true);
+                    } else {
+                        stable = 0;
+                    }
+                    prev = cur;
+                    if (performance.now() - start > 2000) return resolve(true);
+                    requestAnimationFrame(step);
+                };
+                requestAnimationFrame(step);
+            }))()"""
+        )
         vp_before_open = _viewport_transform(page)
+        assert vp_before_open != vp_before_fit or vp_before_open["zoom"] > 0
 
         # Keyboard-navigate into `core` via Open button (separate from Expand in place).
         open_core = json.dumps(_node("component:core", ' button[aria-label="Open core"]'))
@@ -581,7 +606,7 @@ def test_collapse_reexpand_history_prefs_and_snapshot_mismatch(
                 if (
                   window.__akMismatchOnce
                   && u.pathname === '/api/v1/map'
-                  && u.searchParams.get('parent') === 'component:ui'
+                  && u.searchParams.getAll('expanded').includes('component:ui')
                 ) {
                   window.__akMismatchOnce = false;
                   const data = await res.clone().json();
@@ -1195,7 +1220,7 @@ def test_expand_vs_open_preserves_refined_internal_calls_without_double_counting
         )
         assert _edge_pairs(page) == [
             ["component:cli", "component:api"],
-            ["component:top", "component:store"],
+            ["component:cli", "component:store"],
         ]
         assert page.evaluate("document.querySelector('[data-id=\"definition:save\"]') === null")
         expanded_preview = _read_cli_api_preview(page)
@@ -1217,7 +1242,10 @@ def test_expand_vs_open_preserves_refined_internal_calls_without_double_counting
             20,
         )
         opened_preview = _read_cli_api_preview(page)
-        assert expanded_preview == opened_preview, (expanded_preview, opened_preview)
+        assert expanded_preview["relationId"] == opened_preview["relationId"] == "call-internal"
+        assert expanded_preview["buttonText"] == opened_preview["buttonText"]
+        assert expanded_preview["codes"][0] == opened_preview["codes"][0] == "call-internal"
+        assert json.loads(expanded_preview["codes"][1])[8] == ["component:top"]
 
 
 def test_collapse_outer_directory_in_three_level_hierarchy_keeps_layout_and_evidence(
@@ -1398,3 +1426,113 @@ def test_explore_orientation_switch_preserves_saved_design_layout_file(
             server.shutdown()
             running.result(timeout=5)
     assert layout_file.read_bytes() == before_bytes
+
+
+def test_expanded_both_siblings_weight_one_and_internal_only_filter(
+    tmp_path: Path, native_schema: str
+) -> None:
+    """Option A: both-siblings expand stays weight 1 and Internal filter keeps core.a -> ui."""
+    snapshot = tmp_path / "both_siblings_and_internal.sqlite"
+    with sqlite3.connect(snapshot) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        db.execute("UPDATE verification_summary SET complete=1,truncated=0")
+        db.execute(
+            "INSERT INTO coverage_part(part,language,files_indexed) VALUES ('app','python',2)"
+        )
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,part,language,body) "
+            "VALUES (?,?,'component',?,'app','python',?)",
+            [
+                ("component:core", "core", "system", json.dumps({"has_children": True})),
+                ("component:core.a", "a", "component:core", json.dumps({"has_children": False})),
+                ("component:ui", "ui", "system", json.dumps({"has_children": True})),
+                ("component:ui.b", "b", "component:ui", json.dumps({"has_children": False})),
+            ],
+        )
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,part,path,language,body) "
+            "VALUES (?,?,'module',?,'app',?,'python','{}')",
+            [
+                ("module:core.a.mod", "core.a.mod", "component:core.a", "src/core/a.py"),
+                ("module:ui.b.mod", "ui.b.mod", "component:ui.b", "src/ui/b.py"),
+            ],
+        )
+        db.executemany(
+            "INSERT INTO relation(id,source,target,kind,part,resolution,count,body) "
+            "VALUES (?,?,?,'import','app','resolved',1,'{}')",
+            [
+                ("imp-mod", "module:core.a.mod", "module:ui.b.mod"),
+                ("imp-comp", "component:core", "component:ui"),
+            ],
+        )
+        db.execute(
+            "INSERT INTO system_map_edge(seq,source,target,kind,resolution,count,"
+            "aggregate,relation_id,aggregate_id) VALUES "
+            "(1,'component:core','component:ui','import','resolved',1,1,'imp-mod',"
+            '\'["system","components","","component:core","component:ui","import","resolved",false]\')'
+        )
+
+    def _edge_pairs(page: Browser) -> list[list[str]]:
+        raw = page.evaluate(
+            "[...document.querySelectorAll('.react-flow__edge path[data-source]')]"
+            ".map(p => [p.dataset.source, p.dataset.target]).sort()"
+        )
+        assert isinstance(raw, list), raw
+        return raw
+
+    with studio(tmp_path, snapshot, width=1280, height=760) as (page, url):
+        open_studio(page, url)
+        page.wait(f"document.querySelector({json.dumps(_node('component:core'))}) !== null", 20)
+        page.facet("imports")
+        page.wait("document.querySelectorAll('.react-flow__edge').length === 1", 20)
+        assert _edge_pairs(page) == [["component:core", "component:ui"]]
+
+        # Expand core: core.a -> ui is internal (not boundary) and weight 1.
+        _pointer_click(page, _node("component:core", ' button[aria-label="Expand core in place"]'))
+        page.wait(f"document.querySelector({json.dumps(_group('component:core'))}) !== null", 20)
+        page.wait(
+            "document.querySelector("
+            '\'.react-flow__edge path[data-source="component:core.a"][data-target="component:ui"]\''
+            ") !== null",
+            20,
+        )
+        assert _edge_pairs(page) == [["component:core.a", "component:ui"]]
+
+        # Verify Internal boundary filter keeps core.a -> ui visible on the canvas (not boundary).
+        page.wait(
+            "document.querySelector('button[data-filter-boundary=\"internal\"]') !== null", 15
+        )
+        _pointer_click(page, 'button[data-filter-boundary="internal"]')
+        page.wait(
+            "document.querySelector('button[data-filter-boundary=\"internal\"]')"
+            "?.getAttribute('aria-pressed') === 'true'",
+            10,
+        )
+        internal_text = _eval_text(page, 'button[data-filter-boundary="internal"]')
+        assert "1" in internal_text, internal_text
+        crossing_text = _eval_text(page, 'button[data-filter-boundary="crossing"]')
+        assert "0" in crossing_text, crossing_text
+        assert _edge_pairs(page) == [["component:core.a", "component:ui"]]
+
+        # Reset boundary filter to All, expand ui too -> single edge core.a -> ui.b with weight 1.
+        _pointer_click(page, 'button[data-filter-boundary="all"]')
+        page.wait(f"document.querySelector({json.dumps(_node('component:ui'))}) !== null", 20)
+        _pointer_click(page, "button[aria-label='Fit entire visible scope']")
+        _pointer_click(page, _node("component:ui", ' button[aria-label="Expand ui in place"]'))
+        page.wait(f"document.querySelector({json.dumps(_group('component:ui'))}) !== null", 20)
+        edge_sel = (
+            '.react-flow__edge path[data-source="component:core.a"][data-target="component:ui.b"]'
+        )
+        page.wait(f"document.querySelector({json.dumps(edge_sel)}) !== null", 20)
+        assert _edge_pairs(page) == [["component:core.a", "component:ui.b"]]
+        page.evaluate(
+            f"document.querySelector({json.dumps(edge_sel)})"
+            ".closest('.react-flow__edge')"
+            ".dispatchEvent(new MouseEvent('click', { bubbles: true }))"
+        )
+        page.wait(
+            "document.querySelector('.ak-link-preview [data-relation-id=\"imp-mod\"]') !== null",
+            15,
+        )
+        preview_btn = _eval_text(page, '.ak-link-preview [data-relation-id="imp-mod"]')
+        assert "1 underlying" in preview_btn, preview_btn

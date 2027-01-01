@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections import OrderedDict, defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from copy import deepcopy
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -20,6 +20,39 @@ from ..verification.projection import (
     VerificationProjection,
     read_gaps,
 )
+
+
+def attach_target_scene(db: sqlite3.Connection, scene: dict[str, object]) -> None:
+    """Attach declared UML and holds to a Target map response."""
+    uml_row = db.execute("SELECT body_json FROM declared_uml LIMIT 1").fetchone()
+    if uml_row is not None and uml_row[0]:
+        uml = json.loads(uml_row[0])
+        if uml is not None:
+            scene["declared_uml"] = uml
+    holds = [
+        json.loads(body)
+        for (body,) in db.execute("SELECT body_json FROM declared_hold ORDER BY seq")
+        if body
+    ]
+    if holds:
+        scene["declared_hold"] = holds
+
+
+def expanded_arg(args: Mapping[str, object]) -> tuple[str, ...]:
+    """Read deduplicated expanded scope IDs while preserving request order."""
+    raw = args.get("expanded")
+    if raw is None:
+        return ()
+    items = [raw] if isinstance(raw, str) else raw
+    if not isinstance(items, (list, tuple)) or len(items) > 64:
+        raise ValueError("invalid expanded")
+    seen: list[str] = []
+    for item in items:
+        if not isinstance(item, str) or not item or len(item) > 4096:
+            raise ValueError("invalid expanded")
+        if item not in seen:
+            seen.append(item)
+    return tuple(seen)
 
 
 def _link_diagnostics(gaps: object) -> None:

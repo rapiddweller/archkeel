@@ -2,23 +2,25 @@ import { useEffect, useMemo, useState } from "react";
 import type { FacetId, NeighborFocus, ScopeExpansion, Workspace } from "./contracts.js";
 import { fetchMapPage } from "../api/studio-api.js";
 import type { ArtifactKind, MapResponse, StudioItem } from "../model/studio-model.js";
-import { mergeExpandedScopes, useExpandedScopes } from "./expand-scopes.js";
+import { useExpandedScopes } from "./expand-scopes.js";
 import { useExploreHistory } from "./explore-history.js";
 import { facets, mapScope, relationshipOptions, system } from "./workspace-state.js";
 
-export { mergeExpandedScopes, useExploreHistory };
+export { useExploreHistory };
 
 export async function loadMapScope(
   current: StudioItem,
   active: () => boolean,
   discovery = false,
   hideTests = false,
+  expanded?: readonly string[],
+  viewOverride?: MapResponse["view"],
 ): Promise<MapResponse | null> {
-  const view = mapScope(current, discovery);
+  const view = viewOverride ?? mapScope(current, discovery);
   let scope: MapResponse | undefined;
   let cursor: string | null = null;
   do {
-    const page: MapResponse = await fetchMapPage(current.id, view, cursor, 200, hideTests);
+    const page: MapResponse = await fetchMapPage(current.id, view, cursor, 200, hideTests, expanded);
     if (!active()) return null;
     if (
       scope &&
@@ -151,24 +153,15 @@ export function useMapContents(
       ? true
       : !!choice && choice.parent === page?.parent && choice.snapshot === page.snapshot && choice.files;
   const scope = useMemo(() => {
-    if (!page) return { contents: null, levels: null };
+    if (!page) return { contents: null, excluded: null as ReadonlySet<string> | null, levels: null };
     const modules = page.items.filter(isFile).length;
     const components = page.items.length - modules;
-    if (!modules || !components) return { contents: page, levels: null };
+    if (!modules || !components) return { contents: page, excluded: null as ReadonlySet<string> | null, levels: null };
     const excluded = new Set([...page.items, ...page.groups].filter(item => isFile(item) !== files).map(item => item.id));
-    const contents = {
-      ...page,
-      items: page.items.filter(item => !excluded.has(item.id)),
-      groups: page.groups.filter(item => !excluded.has(item.id)),
-      edges: page.edges.filter(
-        edge =>
-          !excluded.has(edge.source) &&
-          !(edge.target && excluded.has(edge.target)) &&
-          !(files && edge.kind === "requires"),
-      ),
-    };
+    const contents = filterLevelItems(page, excluded, files);
     return {
       contents,
+      excluded,
       levels: {
         kind: "component" as const,
         files,
@@ -179,15 +172,34 @@ export function useMapContents(
     };
   }, [page, files]);
   const baseContents = discovery ? (discovery.files ? discovery.inventory : page) : scope.contents;
-  const { merged, expansion } = useExpandedScopes(
+  const { merged: rawMerged, expansion } = useExpandedScopes(
     discovery?.files ? null : baseContents,
     kind,
     hideTests,
     loadMapScope,
   );
+  const merged = useMemo(() => (
+    rawMerged && rawMerged !== baseContents && scope.excluded
+      ? filterLevelItems(rawMerged, scope.excluded, files)
+      : rawMerged
+  ), [rawMerged, baseContents, scope.excluded, files]);
   return discovery
     ? { contents: discovery.files ? discovery.inventory : merged, levels: discovery, scopeExpansion: expansion }
     : { contents: merged, levels: scope.levels, scopeExpansion: expansion };
+}
+
+function filterLevelItems(page: MapResponse, excluded: ReadonlySet<string>, files: boolean): MapResponse {
+  return {
+    ...page,
+    items: page.items.filter(item => !excluded.has(item.id)),
+    groups: page.groups.filter(item => !excluded.has(item.id)),
+    edges: page.edges.filter(
+      edge =>
+        !excluded.has(edge.source) &&
+        !(edge.target && excluded.has(edge.target)) &&
+        !(files && edge.kind === "requires"),
+    ),
+  };
 }
 
 export function useNeighborFocus(

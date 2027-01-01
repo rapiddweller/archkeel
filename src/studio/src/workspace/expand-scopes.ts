@@ -1,16 +1,61 @@
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { ScopeExpansion } from "./contracts.js";
 import type { ArtifactKind, MapResponse, StudioItem } from "../model/studio-model.js";
-import { collectSubtreeIds, mergeCoverage, mergeExpandedScopes, pruneExpandedSubtree } from "./expand-scopes-merge.js";
 
-export { collectSubtreeIds, mergeCoverage, mergeExpandedScopes, pruneExpandedSubtree };
+/** Return `collapsedId` and every descendant id reachable from it in the active map layout. */
+export function collectSubtreeIds(
+  collapsedId: string,
+  page: Pick<MapResponse, "items" | "groups"> | null,
+): Set<string> {
+  const removed = new Set<string>([collapsedId]);
+  if (!page) return removed;
+  const childrenByParent = new Map<string, string[]>();
+  for (const entry of [...page.groups, ...page.items]) {
+    for (const parent of [entry.parent, entry.layer_group]) {
+      if (!parent) continue;
+      const list = childrenByParent.get(parent) ?? [];
+      list.push(entry.id);
+      childrenByParent.set(parent, list);
+    }
+  }
+  const queue = [collapsedId];
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    for (const childId of childrenByParent.get(current) ?? []) {
+      if (!removed.has(childId)) {
+        removed.add(childId);
+        queue.push(childId);
+      }
+    }
+  }
+  return removed;
+}
 
-interface ScopeExpandRecord {
+/** Remove `collapsedId` and all expanded descendants under it so re-expanding starts clean. */
+export function pruneExpandedSubtree(
+  expandedIds: readonly string[],
+  collapsedId: string,
+  page: Pick<MapResponse, "items" | "groups"> | null,
+): string[] {
+  const removed = collectSubtreeIds(collapsedId, page);
+  return expandedIds.filter(id => !removed.has(id));
+}
+
+export type LoadExpandedScopeFn = (
+  current: StudioItem,
+  active: () => boolean,
+  discovery?: boolean,
+  hideTests?: boolean,
+  expanded?: readonly string[],
+  viewOverride?: MapResponse["view"],
+) => Promise<MapResponse | null>;
+
+export interface ScopeExpandRecord {
   scopeKey: string;
   expanded: string[];
   loading: string[];
   errors: Record<string, string>;
-  version: number;
+  response: MapResponse | null;
 }
 
 const EMPTY_RECORD = (scopeKey: string): ScopeExpandRecord => ({
@@ -18,7 +63,7 @@ const EMPTY_RECORD = (scopeKey: string): ScopeExpandRecord => ({
   expanded: [],
   loading: [],
   errors: {},
-  version: 0,
+  response: null,
 });
 
 function withoutErrors(errors: Record<string, string>, removed: ReadonlySet<string>): Record<string, string> {
@@ -31,181 +76,206 @@ function withoutErrors(errors: Record<string, string>, removed: ReadonlySet<stri
   return changed ? next : errors;
 }
 
-type LoadScopeFn = (
-  current: StudioItem,
-  active: () => boolean,
-  discovery?: boolean,
-  hideTests?: boolean,
-) => Promise<MapResponse | null>;
+function ownerItemFor(page: MapResponse): StudioItem {
+  const found = page.scope_chain.find(entry => entry.id === page.parent);
+  if (found) return found;
+  const kind = page.parent === "system"
+    ? "system"
+    : page.parent.startsWith("part:")
+      ? "part"
+      : page.parent.startsWith('["directory",')
+        ? "directory"
+        : "component";
+  return { id: page.parent, name: page.parent, kind };
+}
 
-function fallbackItemForId(id: string): StudioItem {
-  const kind = id.startsWith("part:") ? "part" : id.startsWith("directory:") ? "directory" : "component";
-  return { id, name: id, kind };
+function cacheKeyFor(page: MapResponse, hideTests: boolean, ids: readonly string[]): string {
+  return `${page.snapshot}:${page.parent}:${page.view}:${hideTests}:${ids.join("\0")}`;
+}
+
+export interface ExpansionController {
+  getState(): ScopeExpandRecord;
+  syncScope(page: MapResponse | null, kind: ArtifactKind, hideTests: boolean): void;
+  expand(item: StudioItem): void;
+  collapse(id: string): void;
+  collapseAll(): void;
+  restore(ids: readonly string[]): void;
+}
+
+/**
+ * Own the lazy expanded-scope request lifecycle against authoritative server projections.
+ * Every mutation advances a monotonic token so superseded in-flight requests cannot overwrite
+ * newer expansion intent (including Expand -> Collapse all -> Expand while in-flight).
+ */
+export function createExpansionController(
+  loadScope: LoadExpandedScopeFn,
+  onChange: (state: ScopeExpandRecord) => void,
+): ExpansionController {
+  let page: MapResponse | null = null;
+  let kind: ArtifactKind = "verification";
+  let hideTests = false;
+  let snapshot = "";
+  let scopeKey = "";
+  let state: ScopeExpandRecord = EMPTY_RECORD("");
+  let committed: string[] = [];
+  let token = 0;
+  const cache = new Map<string, MapResponse>();
+
+  function emit(next: ScopeExpandRecord) {
+    state = next;
+    onChange(next);
+  }
+
+  function requestProjection(nextExpanded: readonly string[], loadingIds: string[], errorTargets: string[]) {
+    if (!page) return;
+    const activePage = page;
+    const activeKey = scopeKey;
+    const snap = activePage.snapshot;
+    const unique = [...new Set(nextExpanded)];
+    token += 1;
+    const reqToken = token;
+
+    if (!unique.length) {
+      committed = [];
+      emit(EMPTY_RECORD(activeKey));
+      return;
+    }
+
+    const cached = cache.get(cacheKeyFor(activePage, hideTests, unique));
+    if (cached) {
+      committed = unique;
+      emit({
+        scopeKey: activeKey,
+        expanded: unique,
+        loading: [],
+        errors: withoutErrors(state.errors, new Set(unique)),
+        response: cached,
+      });
+      return;
+    }
+
+    emit({
+      ...state,
+      scopeKey: activeKey,
+      expanded: unique,
+      loading: loadingIds,
+      errors: withoutErrors(state.errors, new Set(loadingIds)),
+    });
+
+    const owner = ownerItemFor(activePage);
+    void loadScope(
+      owner,
+      () => snapshot === snap && token === reqToken,
+      kind === "discovery",
+      hideTests,
+      unique,
+      activePage.view,
+    ).then(
+      result => {
+        if (token !== reqToken || scopeKey !== activeKey) return;
+        if (!result || result.snapshot !== snap) {
+          // Never leave Expand stuck in Loading on a snapshot mismatch or aborted load.
+          const msg = "The snapshot changed while loading child items. Rescan or reload to expand.";
+          const nextErrors = snapshot === snap ? { ...state.errors } : state.errors;
+          if (snapshot === snap) {
+            for (const id of errorTargets) nextErrors[id] = msg;
+          }
+          emit({ ...state, expanded: [...committed], loading: [], errors: nextErrors });
+          return;
+        }
+        cache.set(cacheKeyFor(activePage, hideTests, unique), result);
+        committed = unique;
+        emit({
+          scopeKey: activeKey,
+          expanded: unique,
+          loading: [],
+          errors: withoutErrors(state.errors, new Set(unique)),
+          response: result,
+        });
+      },
+      error => {
+        if (token !== reqToken || scopeKey !== activeKey) return;
+        const msg = error instanceof Error ? error.message : "Could not load child items.";
+        const nextErrors = { ...state.errors };
+        for (const id of errorTargets) nextErrors[id] = msg;
+        emit({ ...state, expanded: [...committed], loading: [], errors: nextErrors });
+      },
+    );
+  }
+
+  return {
+    getState: () => state,
+    syncScope(nextPage, nextKind, nextHideTests) {
+      const nextSnap = nextPage?.snapshot ?? "";
+      const nextKey = nextPage ? `${nextPage.snapshot}:${nextPage.parent}:${nextPage.view}:${nextHideTests}` : "";
+      if (nextSnap !== snapshot) {
+        snapshot = nextSnap;
+        cache.clear();
+      }
+      page = nextPage;
+      kind = nextKind;
+      hideTests = nextHideTests;
+      if (nextKey !== scopeKey) {
+        scopeKey = nextKey;
+        token += 1;
+        committed = [];
+        emit(EMPTY_RECORD(nextKey));
+      }
+    },
+    expand(item) {
+      if (!page) return;
+      if (state.expanded.includes(item.id) && !state.errors[item.id]) return;
+      const nextExpanded = state.expanded.includes(item.id) ? state.expanded : [...state.expanded, item.id];
+      const committedSet = new Set(committed);
+      const pending = nextExpanded.filter(id => !committedSet.has(id));
+      requestProjection(nextExpanded, pending.length ? pending : [item.id], [item.id]);
+    },
+    collapse(id) {
+      if (!page) return;
+      const activePage = state.response ?? page;
+      const nextExpanded = pruneExpandedSubtree(state.expanded, id, activePage);
+      requestProjection(nextExpanded, nextExpanded.length ? [id] : [], [id]);
+    },
+    collapseAll() {
+      if (!page) return;
+      requestProjection([], [], []);
+    },
+    restore(ids) {
+      if (!page) return;
+      const unique = [...new Set(ids)];
+      requestProjection(unique, unique, unique);
+    },
+  };
 }
 
 export function useExpandedScopes(
   page: MapResponse | null,
   kind: ArtifactKind,
   hideTests: boolean,
-  loadScope: LoadScopeFn,
+  loadScope: LoadExpandedScopeFn,
 ): { merged: MapResponse | null; expansion: ScopeExpansion } {
-  const snapshot = page?.snapshot ?? "";
-  const scopeKey = page ? `${page.snapshot}:${page.parent}:${hideTests}` : "";
-  const cacheRef = useRef<Map<string, MapResponse>>(new Map());
-  const activeLoadsRef = useRef<Set<string>>(new Set());
-  const knownItemsRef = useRef<Map<string, StudioItem>>(new Map());
-  const snapshotRef = useRef(snapshot);
-  const [state, setState] = useState<ScopeExpandRecord>(() => EMPTY_RECORD(""));
-  const fallback = useMemo(() => EMPTY_RECORD(scopeKey), [scopeKey]);
-  const current = state.scopeKey === scopeKey ? state : fallback;
-
-  // Clear cached child scopes on snapshot change so memory does not grow across rescans.
-  useEffect(() => {
-    if (snapshotRef.current !== snapshot) {
-      snapshotRef.current = snapshot;
-      cacheRef.current.clear();
-      activeLoadsRef.current.clear();
-      knownItemsRef.current.clear();
-    }
-  }, [snapshot]);
-
-  // Reset active expansion state when navigating to a different scope while keeping cache warm.
-  useEffect(() => {
-    setState(prev => (prev.scopeKey === scopeKey ? prev : EMPTY_RECORD(scopeKey)));
-  }, [scopeKey]);
-
-  useEffect(() => {
-    if (!page) return;
-    for (const item of [...page.items, ...page.groups]) {
-      knownItemsRef.current.set(item.id, item);
-    }
-  }, [page]);
-
-  const update = useCallback((key: string, fn: (base: ScopeExpandRecord) => ScopeExpandRecord) => {
-    setState(prev => fn(prev.scopeKey === key ? prev : EMPTY_RECORD(key)));
-  }, []);
-
-  const loadChild = useEffectEvent((item: StudioItem, activeKey: string, snap: string) => {
-    const cacheKey = `${snap}:${hideTests}:${item.id}`;
-    knownItemsRef.current.set(item.id, item);
-    if (cacheRef.current.has(cacheKey)) {
-      update(activeKey, base => ({
-        ...base,
-        errors: withoutErrors(base.errors, new Set([item.id])),
-        expanded: base.expanded.includes(item.id) ? base.expanded : [...base.expanded, item.id],
-        loading: base.loading.filter(id => id !== item.id),
-        version: base.version + 1,
-      }));
-      return;
-    }
-    if (activeLoadsRef.current.has(cacheKey)) return;
-    activeLoadsRef.current.add(cacheKey);
-    update(activeKey, base => ({
-      ...base,
-      errors: withoutErrors(base.errors, new Set([item.id])),
-      expanded: base.expanded.includes(item.id) ? base.expanded : [...base.expanded, item.id],
-      loading: base.loading.includes(item.id) ? base.loading : [...base.loading, item.id],
-    }));
-    void loadScope(item, () => snapshotRef.current === snap, kind === "discovery", hideTests).then(
-      child => {
-        activeLoadsRef.current.delete(cacheKey);
-        if (!child || child.snapshot !== snap) {
-          // Never leave Expand stuck in Loading on a snapshot mismatch or aborted load.
-          const msg = "The snapshot changed while loading child items. Rescan or reload to expand.";
-          setState(prev => (prev.scopeKey === activeKey ? {
-            ...prev,
-            expanded: prev.expanded.filter(id => id !== item.id),
-            loading: prev.loading.filter(id => id !== item.id),
-            errors: snapshotRef.current === snap ? { ...prev.errors, [item.id]: msg } : prev.errors,
-            version: prev.version + 1,
-          } : prev));
-          return;
-        }
-        cacheRef.current.set(cacheKey, child);
-        for (const entry of [...child.items, ...child.groups]) {
-          knownItemsRef.current.set(entry.id, entry);
-        }
-        setState(prev => (prev.scopeKey === activeKey ? {
-          ...prev,
-          loading: prev.loading.filter(id => id !== item.id),
-          version: prev.version + 1,
-        } : prev));
-      },
-      error => {
-        activeLoadsRef.current.delete(cacheKey);
-        const msg = error instanceof Error ? error.message : "Could not load child items.";
-        setState(prev => (prev.scopeKey === activeKey ? {
-          ...prev,
-          expanded: prev.expanded.filter(id => id !== item.id),
-          loading: prev.loading.filter(id => id !== item.id),
-          errors: { ...prev.errors, [item.id]: msg },
-          version: prev.version + 1,
-        } : prev));
-      },
+  const scopeKey = page ? `${page.snapshot}:${page.parent}:${page.view}:${hideTests}` : "";
+  const [state, setState] = useState<ScopeExpandRecord>(() => EMPTY_RECORD(scopeKey));
+  const loadRef = useRef(loadScope);
+  loadRef.current = loadScope;
+  const controllerRef = useRef<ExpansionController | null>(null);
+  if (!controllerRef.current) {
+    controllerRef.current = createExpansionController(
+      (...args) => loadRef.current(...args),
+      next => setState(next),
     );
-  });
+  }
+  const controller = controllerRef.current;
 
-  const expand = useEffectEvent((item: StudioItem) => {
-    if (!page) return;
-    loadChild(item, scopeKey, page.snapshot);
-  });
+  useEffect(() => {
+    controller.syncScope(page, kind, hideTests);
+  }, [controller, page, kind, hideTests]);
 
-  const collapse = useEffectEvent((id: string) => {
-    if (!page) return;
-    const prefix = `${page.snapshot}:${hideTests}:`;
-    const loadedForCollapse = new Map<string, MapResponse>();
-    for (const [key, value] of cacheRef.current.entries()) {
-      if (key.startsWith(prefix)) loadedForCollapse.set(key.slice(prefix.length), value);
-    }
-    update(scopeKey, base => {
-      const removed = collectSubtreeIds(id, base.expanded, loadedForCollapse);
-      return {
-        ...base,
-        expanded: base.expanded.filter(entry => !removed.has(entry)),
-        loading: base.loading.filter(entry => !removed.has(entry)),
-        errors: withoutErrors(base.errors, removed),
-        version: base.version + 1,
-      };
-    });
-  });
-
-  const collapseAll = useEffectEvent(() => {
-    if (!page) return;
-    setState(EMPTY_RECORD(scopeKey));
-  });
-
-  const restore = useEffectEvent((ids: readonly string[]) => {
-    if (!page) return;
-    const prefix = `${page.snapshot}:${hideTests}:`;
-    const uniqueIds = [...new Set(ids)];
-    const missing = uniqueIds.filter(id => !cacheRef.current.has(prefix + id));
-    update(scopeKey, base => ({
-      ...base,
-      expanded: uniqueIds,
-      loading: missing.filter(id => activeLoadsRef.current.has(prefix + id)),
-      errors: {},
-      version: base.version + 1,
-    }));
-    for (const id of missing) {
-      const item =
-        knownItemsRef.current.get(id)
-        ?? page.items.find(entry => entry.id === id)
-        ?? page.groups.find(entry => entry.id === id)
-        ?? fallbackItemForId(id);
-      loadChild(item, scopeKey, page.snapshot);
-    }
-  });
-
-  const merged = useMemo(() => {
-    if (!page || !current.expanded.length) return page;
-    const loaded = new Map<string, MapResponse>();
-    const prefix = `${page.snapshot}:${hideTests}:`;
-    for (const id of current.expanded) {
-      const cached = cacheRef.current.get(prefix + id);
-      if (cached) loaded.set(id, cached);
-    }
-    return loaded.size ? mergeExpandedScopes(page, current.expanded, loaded) : page;
-  }, [page, hideTests, current.expanded, current.version]);
+  const current = state.scopeKey === scopeKey ? state : EMPTY_RECORD(scopeKey);
+  const expand = useEffectEvent((item: StudioItem) => controller.expand(item));
+  const collapse = useEffectEvent((id: string) => controller.collapse(id));
+  const collapseAll = useEffectEvent(() => controller.collapseAll());
+  const restore = useEffectEvent((ids: readonly string[]) => controller.restore(ids));
 
   const expansion = useMemo<ScopeExpansion>(() => ({
     expanded: current.expanded,
@@ -217,5 +287,5 @@ export function useExpandedScopes(
     restore,
   }), [current.expanded, current.loading, current.errors]);
 
-  return { merged, expansion };
+  return { merged: current.response ?? page, expansion };
 }
