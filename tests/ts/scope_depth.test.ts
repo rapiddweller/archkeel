@@ -5,7 +5,7 @@ import { buildTree } from "../../src/studio/src/workspace/architecture-tree.js";
 import { loadPersistedContext, savePersistedContext } from "../../src/studio/src/workspace/context-persistence.js";
 import { designTargetForMode, exploreTargetForMode } from "../../src/studio/src/workspace/relationship-context.js";
 import {
-  collectDescendantComponents, resolveScopeDepth, scopeDepthLabel, scopeMembersForDepth,
+  collectDescendantComponents, isSubtreeLoaded, resolveScopeDepth, scopeDepthLabel, scopeMembersForDepth,
 } from "../../src/studio/src/workspace/scope-depth.js";
 import { system } from "../../src/studio/src/workspace/workspace-state.js";
 
@@ -119,4 +119,53 @@ test("depth setting is preserved in session context across Explore and Design sw
       (globalThis as { window?: unknown }).window = previousWindow;
     }
   }
+});
+
+test("isSubtreeLoaded rejects lazy trees with unloaded descendants and accepts complete subtrees", () => {
+  const tree = buildTree(system, [[adapter, childA, childB, grandchild]]);
+  assert.equal(isSubtreeLoaded(tree, adapter.id), true);
+
+  const partial = { ...tree, loadedParents: new Set([system.id, adapter.id]) };
+  assert.equal(isSubtreeLoaded(partial, adapter.id), false);
+
+  const loaded = {
+    ...tree,
+    loadedParents: new Set([system.id, adapter.id, childA.id, childB.id, grandchild.id]),
+  };
+  assert.equal(isSubtreeLoaded(loaded, adapter.id), true);
+});
+
+test("zero-direct-file parent reports 0 direct modules while still enumerating descendants once", () => {
+  const emptyParent: StudioItem = {
+    id: "component:empty_parent",
+    name: "Empty Parent",
+    kind: "component",
+    parent: "system",
+    direct_module_count: 0,
+    module_count: 2,
+    direct_child_count: 2,
+  };
+  const leafX: StudioItem = {
+    id: "component:leaf_x",
+    name: "Leaf X",
+    kind: "component",
+    parent: emptyParent.id,
+    direct_module_count: 1,
+    module_count: 1,
+    direct_child_count: 0,
+  };
+  const leafY: StudioItem = {
+    id: "component:leaf_y",
+    name: "Leaf Y",
+    kind: "component",
+    parent: emptyParent.id,
+    direct_module_count: 1,
+    module_count: 1,
+    direct_child_count: 0,
+  };
+  const tree = buildTree(system, [[emptyParent, leafX, leafY]]);
+  const descendants = scopeMembersForDepth(tree, emptyParent.id, "descendants");
+  assert.deepEqual(descendants.map(item => item.id), [leafX.id, leafY.id]);
+  const directSum = [emptyParent, ...descendants].reduce((sum, item) => sum + (item.direct_module_count ?? 0), 0);
+  assert.equal(directSum, emptyParent.module_count);
 });

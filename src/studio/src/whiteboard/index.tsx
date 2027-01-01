@@ -153,7 +153,9 @@ export function Whiteboard(props: WhiteboardProps) {
           <strong className="ak-wb-incomplete">Incomplete / truncated scope{!response.scope_complete && response.next_cursor ? " · more pages" : ""}</strong>}
       </div></details>}
       </div>
-      {props.depth === "descendants" && props.descendants ? null : empty ? <div className="ak-wb-stage"><article className="ak-scope-empty ak-wb-state">
+      {props.depth === "descendants" ? (
+        props.descendants ? null : <p role="status">Loading descendant components…</p>
+      ) : empty ? <div className="ak-wb-stage"><article className="ak-scope-empty ak-wb-state">
         <h2>{owner ? itemName(owner) : "System"}</h2>
         {owner?.responsibilities?.map((text, i) => <p key={i}>{text}</p>)}
         {owner?.layer && <p>Layer · {owner.layer}</p>}

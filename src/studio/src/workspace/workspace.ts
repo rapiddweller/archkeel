@@ -18,7 +18,7 @@ export { componentKeyOf } from "./relationship-context.js";
 import { designOpenView, modeFor, modeRefusal, viewOwner } from "./design-navigation.js";
 import { useDesignData } from "./design-data.js";
 import { loadMapScope, useFacetSelection, useMapContents, useTestFilter, useNeighborFocus } from "./map-scope.js";
-import { scopeMembersForDepth, useScopeDepth } from "./scope-depth.js";
+import { isSubtreeLoaded, scopeMembersForDepth, useScopeDepth } from "./scope-depth.js";
 import {
   designTargetForMode, exploreModeTargetSync, exploreScopeForMode, findMatchingDependency, findMatchingMapEdge,
   knownItemsMap, matchesRelationship, relationshipContextFromBundle, relationshipContextFromEdge,
@@ -80,7 +80,7 @@ export function useWorkspace({
   const { tree, treeError, treeCurrent, treeFailed, loadTreeChildren, retryTree } =
     useArchitectureTree(active, artifactVersion, artifact.identity?.system_name ?? null,
       kind === "discovery" && artifactVersion === handledArtifactVersionRef.current && !state.preserveSelection ? state.response : undefined,
-      { eager: mode === "design" && (kind === "target" || contractFailed),
+      { eager: (mode === "design" && (kind === "target" || contractFailed)) || (mode === "explore" && depth === "descendants"),
         scope: ensureExplore ? scope : undefined, exploreOwner: ensureOwner });
   const [positions, setPositions] = useState<CardPositions>(() => loadSavedPositions(layoutKey));
   const positionsRef = useRef<CardPositions>(positions);
@@ -319,7 +319,7 @@ export function useWorkspace({
     });
   }, [chosenFacet, edge, interfaceId, mode, neighborFocus, projectKey, relationshipContext, selection, status, target.id, view]);
 
-  const descendants = useMemo(() => depth === "descendants" && mode === "explore" && activeTree
+  const descendants = useMemo(() => depth === "descendants" && mode === "explore" && activeTree && isSubtreeLoaded(activeTree, target.id)
     ? scopeMembersForDepth(activeTree, target.id, "descendants") : undefined, [depth, mode, activeTree, target.id]);
   return {
     artifact: kind, revision, verificationSummary, verification, mode, depth, setDepth, descendants, view, tree: activeTree, treeError, scope, response: mode === "explore" ? contents : response, status, error,

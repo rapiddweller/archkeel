@@ -122,6 +122,15 @@ assert.equal(
   scopeModuleSummary({ ...b, module_count: 4 }, 1, { complete: true }),
   "4 in subtree",
 );
+const emptyOwner = { ...b, direct_module_count: 0, module_count: 2, direct_child_count: 2 };
+assert.equal(
+  scopeModuleSummary(emptyOwner, 0, { complete: true }),
+  "0 direct · 2 in subtree",
+);
+assert.equal(
+  scopeModuleSummary(emptyOwner, 0, { complete: false }),
+  "0 shown · 0 direct · 2 in subtree",
+);
 assert.equal(scopeModuleSummary(b, 1, { complete: true }), null);
 assert.deepEqual(cardDetails({ kind: "method", parameters: [{ name: "arg", annotation: "T" }],
   returns: "R", signature_complete: false }), ["(arg: T) → R · incomplete"]);

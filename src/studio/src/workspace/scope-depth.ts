@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { StudioItem } from "../model/studio-model.js";
+import { isParentLoaded } from "./architecture-tree.js";
 import type { ArchitectureTree, ScopeDepth } from "./contracts.js";
 import { savePersistedContext } from "./context-persistence.js";
 
@@ -32,6 +33,25 @@ export function collectDescendantComponents(
     }
   }
   return result;
+}
+
+// Return true when every reachable component under `ownerId` has its children loaded in `tree`.
+export function isSubtreeLoaded(tree: ArchitectureTree, ownerId: string): boolean {
+  if (tree.loadedParents === undefined) return true;
+  const seen = new Set<string>();
+  const queue = [ownerId];
+  for (let i = 0; i < queue.length; i += 1) {
+    const id = queue[i];
+    if (seen.has(id)) continue;
+    seen.add(id);
+    if (!isParentLoaded(tree, id)) return false;
+    for (const child of tree.children.get(id) ?? []) {
+      if (child.kind === "component" || child.kind === "part") {
+        queue.push(child.id);
+      }
+    }
+  }
+  return true;
 }
 
 export function scopeMembersForDepth(

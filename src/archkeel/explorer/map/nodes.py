@@ -172,14 +172,11 @@ def _is_map_node(value: object) -> TypeGuard[MapNode]:
         )
         and all(
             isinstance(value.get(key, 0), int)
-            for key in (
-                "layer_rank",
-                "module_count",
-                "direct_module_count",
-                "direct_child_count",
-                "recorded_calls",
-                "unresolved_calls",
-            )
+            for key in ("layer_rank", "recorded_calls", "unresolved_calls")
+        )
+        and all(
+            value.get(key) is None or isinstance(value[key], int)
+            for key in ("module_count", "direct_module_count", "direct_child_count")
         )
         and isinstance(value.get("collapsed", False), bool)
         and isinstance(value.get("is_planned", False), bool)
