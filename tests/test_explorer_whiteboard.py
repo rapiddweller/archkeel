@@ -372,3 +372,177 @@ for (const [source, target] of [["component", "component"], ["module", "director
 }
 """
     )
+
+
+def test_whiteboard_descendants_gating_errors_and_truncated_counts(tmp_path: Path) -> None:
+    root = Path(__file__).resolve().parents[1]
+    esbuild = root / "src/studio/node_modules/.bin/esbuild"
+    if not esbuild.exists():
+        pytest.skip("src/studio/node_modules is not installed")
+    entry = tmp_path / "check_whiteboard.tsx"
+    bundle = tmp_path / "check_whiteboard.cjs"
+    entry.write_text(
+        r"""
+import assert from "node:assert/strict";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { Whiteboard } from "__WB__";
+import { StructureInventory } from "__INV__";
+
+globalThis.matchMedia ??= () => ({ matches: false });
+
+const emptyCounts = {
+  internal: { drawn: 0, underlying: 0, not_drawn: 0 },
+  boundary: { drawn: 0, underlying: 0, not_drawn: 0 },
+  external: { drawn: 0, underlying: 0, not_drawn: 0 },
+  untargeted: { drawn: 0, underlying: 0, not_drawn: 0 },
+};
+
+function makeResponse(owner, items, overrides = {}) {
+  return {
+    snapshot: "snap-1",
+    parent: owner.id,
+    items,
+    groups: [],
+    stubs: [],
+    edges: [],
+    scope_chain: [owner],
+    scope_counts: emptyCounts,
+    scope_complete: true,
+    scope_truncated: false,
+    next_cursor: null,
+    ...overrides,
+  };
+}
+
+const noop = () => {};
+function renderWb(response, extra = {}) {
+  return renderToStaticMarkup(createElement(Whiteboard, {
+    response,
+    artifact: "verification",
+    facet: "structure",
+    selectedId: null,
+    edge: null,
+    bundle: null,
+    entity: null,
+    levels: null,
+    positions: new Map(),
+    onSelect: noop,
+    onSelectEntity: noop,
+    onOpen: noop,
+    onSelectEdge: noop,
+    onSelectBundle: noop,
+    onMove: noop,
+    ...extra,
+  }));
+}
+
+// (a) Opening a module, directory, or layer while depth="descendants" must render contents,
+// never trapping the user in "All descendants" or "Loading descendant components…".
+for (const [kind, item, presentation] of [
+  [
+    "module",
+    { id: "definition:fn", name: "do_work", kind: "function", module: "mod:a" },
+    undefined,
+  ],
+  [
+    "directory",
+    { id: "module:a.py", name: "a.py", kind: "module", path: "src/a.py" },
+    { mode: "list", change: noop },
+  ],
+  ["layer", { id: "component:x", name: "X", kind: "component" }, { mode: "list", change: noop }],
+]) {
+  const owner = { id: `${kind}:owner`, name: "Owner", kind };
+  const html = renderWb(makeResponse(owner, [item]), {
+    depth: "descendants",
+    descendants: { status: "ready", items: [] },
+    presentation,
+  });
+  assert.doesNotMatch(html, /All descendants/);
+  assert.doesNotMatch(html, /Loading descendant components/);
+  assert.match(html, new RegExp(item.name));
+}
+
+// (b) Clicking Modules (N) on a mixed component shows its module list/diagram in descendants depth.
+const adapter = {
+  id: "component:adapter",
+  name: "Adapter",
+  kind: "component",
+  direct_module_count: 1,
+  module_count: 4,
+  direct_child_count: 2,
+};
+const adapterMod = {
+  id: "module:adapter",
+  name: "app.adapter",
+  kind: "module",
+  path: "app/adapter.py",
+};
+const modulesDiagramHtml = renderWb(makeResponse(adapter, [adapterMod]), {
+  depth: "descendants",
+  descendants: { status: "ready", items: [] },
+  levels: { kind: "component", modules: 1, components: 2, files: true, showFiles: noop },
+});
+assert.doesNotMatch(modulesDiagramHtml, /All descendants/);
+assert.match(modulesDiagramHtml, /ak-map-content/);
+const modulesTabHtml = renderWb(makeResponse(adapter, [adapterMod]), {
+  depth: "descendants",
+  descendants: { status: "ready", items: [] },
+  levels: { kind: "component", modules: 1, components: 2, files: true, showFiles: noop },
+  presentation: { mode: "list", change: noop },
+});
+assert.doesNotMatch(modulesTabHtml, /All descendants/);
+assert.match(modulesTabHtml, /adapter\.py/);
+
+// (c) Descendants error renders the error alert and Retry button instead of infinite loading.
+const errorHtml = renderWb(makeResponse(adapter, []), {
+  depth: "descendants",
+  descendants: { status: "error", error: "Tree load failed", retry: noop },
+});
+assert.match(errorHtml, /role="alert"/);
+assert.match(errorHtml, /Tree load failed/);
+assert.match(errorHtml, />Retry</);
+assert.doesNotMatch(errorHtml, /Loading descendant components/);
+
+// (d) Truncated coverage annotates Subcomponents (N shown) and StructureInventory summary.
+const truncatedResp = makeResponse(adapter, [adapterMod], {
+  scope_complete: true,
+  scope_truncated: false,
+  coverage: { truncated: true },
+});
+const truncatedWbHtml = renderWb(truncatedResp, {
+  levels: { kind: "component", modules: 1, components: 1, files: false, showFiles: noop },
+});
+assert.match(truncatedWbHtml, /Subcomponents \(1 shown\)/);
+const invHtml = renderToStaticMarkup(createElement(StructureInventory, {
+  response: truncatedResp,
+  selectedId: null,
+  cards: false,
+  observed: false,
+  onOpen: noop,
+  onSelect: noop,
+}));
+assert.match(invHtml, /1 shown · 1 direct · 4 in subtree/);
+""".replace("__WB__", str(root / "src/studio/src/whiteboard/index.tsx")).replace(
+            "__INV__", str(root / "src/studio/src/whiteboard/StructureInventory.tsx")
+        ),
+        encoding="utf-8",
+    )
+    import os
+
+    env = os.environ | {"NODE_PATH": str(root / "src/studio/node_modules")}
+    subprocess.run(
+        [
+            str(esbuild),
+            str(entry),
+            "--bundle",
+            "--platform=node",
+            "--format=cjs",
+            "--loader:.css=empty",
+            f"--outfile={bundle}",
+        ],
+        check=True,
+        env=env,
+        timeout=30,
+    )
+    subprocess.run(["node", str(bundle)], cwd=root, check=True, timeout=30)

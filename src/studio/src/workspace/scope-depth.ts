@@ -4,6 +4,10 @@ import { isParentLoaded } from "./architecture-tree.js";
 import type { ArchitectureTree, ScopeDepth } from "./contracts.js";
 import { savePersistedContext } from "./context-persistence.js";
 
+export function supportsScopeDepth(kind: string | undefined): boolean {
+  return kind === "system" || kind === "part" || kind === "component";
+}
+
 export function resolveScopeDepth(saved?: ScopeDepth): ScopeDepth {
   return saved === "descendants" ? "descendants" : "direct";
 }

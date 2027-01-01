@@ -284,7 +284,7 @@ def _count_calls(layout: MapLayout, edges: list[_MapEdge]) -> None:
 
 
 def decorate_elements(db: sqlite3.Connection, items: list[MapNode]) -> None:
-    """Add display metadata to map elements."""
+    """Add display metadata and component module counts to map elements."""
     parents = {
         row[0]
         for row in db.execute(
@@ -296,6 +296,7 @@ def decorate_elements(db: sqlite3.Connection, items: list[MapNode]) -> None:
         _display_names(item)
         item["open_target"] = "map"
         item["has_children"] = item["id"] in parents or display_group(item)
+    count_component_modules(db, items)
     add_signature_links(db, items)
 
 
@@ -333,7 +334,6 @@ def map_project(
     scoped, counts = classify_edges(
         edges, {item["id"] for item in [*items, *groups]}, parent, {stub["id"] for stub in stubs}
     )
-    count_component_modules(db, items)
     if not focus:
         _count_calls(layout, edges)
     decorate_elements(db, [*items, *groups, *stubs])
@@ -359,18 +359,18 @@ def map_view(
     offset = _map_offset(cursor, scope)
     end = offset + limit
     selected_view = read_map_view(view)
-    projection = (
-        map_project(db, parent, selected_view, focus, stored, hide_tests=hide_tests)
-        if pages is None
-        else pages._read(
-            scope,
-            offset,
-            end,
-            lambda: map_project(db, parent, selected_view, focus, stored, pages, hide_tests),
-        )
-    )
+    filtered = False
+
+    def _project() -> _MapProjection:
+        nonlocal filtered
+        filtered = True
+        return map_project(db, parent, selected_view, focus, stored, pages, hide_tests)
+
+    projection = _project() if pages is None else pages._read(scope, offset, end, _project)
     layout, stubs, edges, counts = projection
     complete = end >= projection.length
+    if hide_tests and not filtered:
+        hide_test_paths(db)
     chain = _scope_chain(db, parent)
     count_component_modules(db, chain)
     page: dict[str, object] = dict(layout) | {

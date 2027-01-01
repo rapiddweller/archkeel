@@ -122,7 +122,7 @@ export function StructureInventory({ response, selectedId, onOpen, onSelect, car
         const initializer = kind === "module" && entries.find(item => item.language === "python" && item.path?.endsWith("/__init__.py"));
         const moduleSummary = kind === "module" && id === response.parent
           ? scopeModuleSummary(owner, entries.length, {
-            complete: response.scope_complete && !response.scope_truncated,
+            complete: response.scope_complete && !response.scope_truncated && response.coverage?.truncated !== true,
             filtered: Boolean(filter || selectedKind) || (owner?.direct_module_count != null && owner.direct_module_count !== entries.length),
           }) : null;
         return <section key={kind} aria-label={title} className="ak-inventory-section">

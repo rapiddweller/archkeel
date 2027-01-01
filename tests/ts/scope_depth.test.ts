@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { isItem } from "../../src/studio/src/api/studio-api-records.js";
 import type { StudioItem } from "../../src/studio/src/model/studio-model.js";
 import { buildTree } from "../../src/studio/src/workspace/architecture-tree.js";
 import { loadPersistedContext, savePersistedContext } from "../../src/studio/src/workspace/context-persistence.js";
 import { designTargetForMode, exploreTargetForMode } from "../../src/studio/src/workspace/relationship-context.js";
 import {
   collectDescendantComponents, isSubtreeLoaded, resolveScopeDepth, scopeDepthLabel, scopeMembersForDepth,
+  supportsScopeDepth,
 } from "../../src/studio/src/workspace/scope-depth.js";
 import { system } from "../../src/studio/src/workspace/workspace-state.js";
 
@@ -168,4 +170,23 @@ test("zero-direct-file parent reports 0 direct modules while still enumerating d
   assert.deepEqual(descendants.map(item => item.id), [leafX.id, leafY.id]);
   const directSum = [emptyParent, ...descendants].reduce((sum, item) => sum + (item.direct_module_count ?? 0), 0);
   assert.equal(directSum, emptyParent.module_count);
+});
+
+test("supportsScopeDepth accepts only system, part, and component owners", () => {
+  for (const kind of ["system", "part", "component"]) {
+    assert.equal(supportsScopeDepth(kind), true);
+  }
+  for (const kind of ["module", "directory", "file_group", "layer", "class", undefined]) {
+    assert.equal(supportsScopeDepth(kind), false);
+  }
+});
+
+test("isItem validates direct_module_count and direct_child_count", () => {
+  assert.equal(isItem({ ...adapter, direct_module_count: 1, direct_child_count: 2 }), true);
+  assert.equal(isItem({ ...adapter, direct_module_count: null, direct_child_count: null }), true);
+  assert.equal(isItem({ ...adapter, direct_module_count: undefined, direct_child_count: undefined }), true);
+  assert.equal(isItem({ ...adapter, direct_module_count: -1 }), false);
+  assert.equal(isItem({ ...adapter, direct_module_count: "1" }), false);
+  assert.equal(isItem({ ...adapter, direct_child_count: -1 }), false);
+  assert.equal(isItem({ ...adapter, direct_child_count: 1.5 }), false);
 });

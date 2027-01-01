@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ContractDocumentSnapshot } from "../design-model/contracts.js";
 import type { CardPositions, StudioArtifact, StudioItem } from "../model/studio-model.js";
-import type { FacetId, InterfaceAccessScope, Workspace } from "./contracts.js";
+import type { DescendantsState, FacetId, InterfaceAccessScope, Workspace } from "./contracts.js";
 import { fetchItem } from "../api/studio-api.js";
 import { publishedRoot, treeMatchesSnapshot, useArchitectureTree } from "./architecture-tree.js";
 import { treeFromContract } from "./contract-tree.js";
@@ -18,7 +18,7 @@ export { componentKeyOf } from "./relationship-context.js";
 import { designOpenView, modeFor, modeRefusal, viewOwner } from "./design-navigation.js";
 import { useDesignData } from "./design-data.js";
 import { loadMapScope, useFacetSelection, useMapContents, useTestFilter, useNeighborFocus } from "./map-scope.js";
-import { isSubtreeLoaded, scopeMembersForDepth, useScopeDepth } from "./scope-depth.js";
+import { isSubtreeLoaded, scopeMembersForDepth, supportsScopeDepth, useScopeDepth } from "./scope-depth.js";
 import {
   designTargetForMode, exploreModeTargetSync, exploreScopeForMode, findMatchingDependency, findMatchingMapEdge,
   knownItemsMap, matchesRelationship, relationshipContextFromBundle, relationshipContextFromEdge,
@@ -319,8 +319,16 @@ export function useWorkspace({
     });
   }, [chosenFacet, edge, interfaceId, mode, neighborFocus, projectKey, relationshipContext, selection, status, target.id, view]);
 
-  const descendants = useMemo(() => depth === "descendants" && mode === "explore" && activeTree && isSubtreeLoaded(activeTree, target.id)
-    ? scopeMembersForDepth(activeTree, target.id, "descendants") : undefined, [depth, mode, activeTree, target.id]);
+  const descendantsOwnerId = response?.parent ?? target.id;
+  const descendantsOwner = response?.scope_chain.find(item => item.id === descendantsOwnerId)
+    ?? activeTree?.items.get(descendantsOwnerId) ?? (descendantsOwnerId === target.id ? target : undefined);
+  const descendants = useMemo<DescendantsState | undefined>(() => {
+    if (depth !== "descendants" || mode !== "explore" || files || !supportsScopeDepth(descendantsOwner?.kind)) return undefined;
+    if (activeTree && isSubtreeLoaded(activeTree, descendantsOwnerId)) {
+      return { status: "ready", items: scopeMembersForDepth(activeTree, descendantsOwnerId, "descendants") };
+    }
+    return treeError ? { status: "error", error: treeError, retry: retryTree } : { status: "loading" };
+  }, [depth, mode, files, descendantsOwner?.kind, activeTree, descendantsOwnerId, treeError, retryTree]);
   return {
     artifact: kind, revision, verificationSummary, verification, mode, depth, setDepth, descendants, view, tree: activeTree, treeError, scope, response: mode === "explore" ? contents : response, status, error,
     selection, interfaceId, edge, bundle, relationshipContext, matchesBundle, neighborFocus, neighborAnchor, neighborRefusal, review, entity, design, positions,

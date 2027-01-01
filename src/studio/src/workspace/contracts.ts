@@ -37,6 +37,10 @@ export interface ArchitectureTree {
 export type FacetId = "structure" | "declared" | "imports" | "calls" | "interfaces";
 export type StudioMode = "explore" | "design";
 export type ScopeDepth = "direct" | "descendants";
+export type DescendantsState =
+  | { readonly status: "ready"; readonly items: readonly StudioItem[] }
+  | { readonly status: "loading" }
+  | { readonly status: "error"; readonly error: string; retry(): void };
 export type NeighborFocus = "all" | "both" | "in" | "out";
 
 // Addressable directional relationship identity preserved across Explore facets, Design, and Verification.
@@ -131,7 +135,7 @@ export interface Workspace {
   verification: VerificationState;
   mode: StudioMode;
   depth: ScopeDepth;
-  descendants?: readonly StudioItem[];
+  descendants?: DescendantsState;
   view: UmlView;
   tree: ArchitectureTree | null;
   treeError: string | null;
@@ -209,7 +213,7 @@ export interface WhiteboardProps {
   presentation?: { mode: "diagram" | "list" | "folders"; change(mode: "diagram" | "list" | "folders"): void };
   levels: Workspace["levels"];
   depth?: ScopeDepth;
-  descendants?: readonly StudioItem[];
+  descendants?: DescendantsState;
   response: MapResponse;
   artifact: ArtifactKind;
   facet: FacetId;

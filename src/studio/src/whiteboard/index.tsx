@@ -24,6 +24,9 @@ export function Whiteboard(props: WhiteboardProps) {
   const discovery = props.levels?.kind === "discovery" ? props.levels : null;
   const structure = props.facet === "structure";
   const owner = response.scope_chain.find(item => item.id === response.parent);
+  const showDescendants = props.depth === "descendants" && !levels?.files &&
+    (owner?.kind === "system" || owner?.kind === "part" || owner?.kind === "component");
+  const descendants = showDescendants ? props.descendants : undefined;
   const [view, setView] = useState<View>("map");
   const folderStatesRef = useRef(new Map<string, FolderViewState>());
   const folderKey = `${response.snapshot}:${response.parent}`;
@@ -72,20 +75,20 @@ export function Whiteboard(props: WhiteboardProps) {
         const summary = scopeModuleSummary(owner, levels.modules, { complete: !truncated, filtered: partial });
         return <nav className="ak-levels" aria-label="Component contents">
           <button type="button" aria-pressed={!levels.files} onClick={() => showFiles(false)}>
-            Subcomponents ({levels.components})</button>
+            Subcomponents ({levels.components}{truncated ? " shown" : ""})</button>
           <button type="button" aria-pressed={levels.files} onClick={() => showFiles(true)}>
             Modules ({levels.modules}{partial ? " shown" : ""})</button>
           {summary && <span className="ak-wb-depth-note">{summary}</span>}
         </nav>;
       })()}
-      {props.depth === "descendants" && props.descendants && (
+      {descendants?.status === "ready" && (
         <section className="ak-inventory" aria-label="All descendant components">
           <header>
-            <strong>All descendants ({props.descendants.length.toLocaleString()})</strong>
+            <strong>All descendants ({descendants.items.length.toLocaleString()})</strong>
             {owner && <span>under {itemName(owner)}</span>}
           </header>
-          {props.descendants.length === 0 ? <p>No descendant components in this scope.</p> : (
-            <ul>{props.descendants.map(item => (
+          {descendants.items.length === 0 ? <p>No descendant components in this scope.</p> : (
+            <ul>{descendants.items.map(item => (
               <li key={item.id} data-id={item.id}>
                 <button type="button" className="ak-inventory-item" aria-pressed={props.selectedId === item.id}
                   onClick={() => props.onSelect(item)}>
@@ -153,8 +156,11 @@ export function Whiteboard(props: WhiteboardProps) {
           <strong className="ak-wb-incomplete">Incomplete / truncated scope{!response.scope_complete && response.next_cursor ? " · more pages" : ""}</strong>}
       </div></details>}
       </div>
-      {props.depth === "descendants" ? (
-        props.descendants ? null : <p role="status">Loading descendant components…</p>
+      {showDescendants ? (
+        descendants?.status === "ready" ? null
+          : descendants?.status === "error"
+            ? <p role="alert">{descendants.error} <button type="button" onClick={descendants.retry}>Retry</button></p>
+            : <p role="status">Loading descendant components…</p>
       ) : empty ? <div className="ak-wb-stage"><article className="ak-scope-empty ak-wb-state">
         <h2>{owner ? itemName(owner) : "System"}</h2>
         {owner?.responsibilities?.map((text, i) => <p key={i}>{text}</p>)}

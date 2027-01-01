@@ -532,6 +532,17 @@ def test_adapter_direct_vs_subtree_and_child_counts(tmp_path: Path, native_schem
         "component:child_b": (1, 1, 0),
     }
 
+    # Verify `children` query (used by architecture tree & DesignInspector) carries the same counts.
+    tree_children = query(path, tmp_path, "children", {"parent": "component:adapter"})
+    assert {
+        item["id"]: (item["direct_module_count"], item["module_count"], item["direct_child_count"])
+        for item in tree_children["items"]
+        if item["kind"] == "component"
+    } == {
+        "component:child_a": (1, 2, 1),
+        "component:child_b": (1, 1, 0),
+    }
+
     # Verify each file appears once across all component owners in recursive module view.
     all_modules = query(path, tmp_path, "map", {"parent": "component:adapter", "view": "modules"})
     mod_paths = [item["path"] for item in all_modules["items"] if item["kind"] == "module"]
@@ -572,6 +583,76 @@ def test_target_map_marks_direct_module_count_none_and_keeps_scope_chain_on_page
     assert chain_adapter["direct_module_count"] is None
     assert chain_adapter["module_count"] is None
     assert chain_adapter["direct_child_count"] == 2
+
+    # Target `children` query must keep source module counts None and publish declared child counts.
+    target_children = query(path, tmp_path, "children", {"parent": "system"})
+    target_adapter = next(
+        item for item in target_children["items"] if item["id"] == "component:adapter"
+    )
+    assert target_adapter["direct_module_count"] is None
+    assert target_adapter["module_count"] is None
+    assert target_adapter["direct_child_count"] == 2
+
+
+def test_cached_map_page_two_hide_tests_excludes_test_modules_from_scope_chain_counts(
+    tmp_path: Path, native_schema: str
+) -> None:
+    """Page 2 of a cached MapScopePages read with hide_tests=True re-applies hide_test_paths."""
+    from archkeel.explorer.map.views import MapScopePages, map_view
+
+    path = tmp_path / "hide_tests_pages.sqlite"
+    with sqlite3.connect(path) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        _components(
+            db,
+            [
+                ("adapter", "Adapter", "system", None),
+                ("child_a", "Child A", "component:adapter", None),
+                ("child_b", "Child B", "component:adapter", None),
+            ],
+            "app",
+        )
+        _modules(
+            db,
+            [
+                ("app.adapter", "app/adapter.py", "adapter", "python"),
+                ("app.test_adapter", "app/test_adapter.py", "adapter", "python"),
+            ],
+            "app",
+        )
+        db.execute("UPDATE element SET is_test=1 WHERE id='module:app.test_adapter'")
+        db.execute("INSERT INTO coverage_part(part,language) VALUES ('app','python')")
+
+    pages = MapScopePages()
+    with sqlite3.connect(path) as db1:
+        page1 = map_view(
+            db1,
+            "snap-1",
+            "component:adapter",
+            "components",
+            "",
+            1,
+            pages=pages,
+            hide_tests=True,
+        )
+    assert page1["next_cursor"]
+    chain1 = next(item for item in page1["scope_chain"] if item["id"] == "component:adapter")
+    assert (chain1["direct_module_count"], chain1["module_count"]) == (1, 1)
+
+    # Fresh connection simulates a second HTTP/MCP request hitting the cached projection.
+    with sqlite3.connect(path) as db2:
+        page2 = map_view(
+            db2,
+            "snap-1",
+            "component:adapter",
+            "components",
+            str(page1["next_cursor"]),
+            1,
+            pages=pages,
+            hide_tests=True,
+        )
+    chain2 = next(item for item in page2["scope_chain"] if item["id"] == "component:adapter")
+    assert (chain2["direct_module_count"], chain2["module_count"]) == (1, 1)
 
 
 def test_initializer_parent_with_multiple_descendants_counts_each_file_once(
