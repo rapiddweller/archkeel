@@ -1,5 +1,5 @@
 import "./inspector.css";
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { InspectorProps } from "../workspace/contracts.js";
 import { inventoryStatus, memberInventory, typeKindExplanation } from "../model/studio-model.js";
 import { errorType } from "../model/type-shape.js";
@@ -8,6 +8,8 @@ import { Edge } from "./Edge.js";
 import { ObservedSurface } from "./ObservedSurface.js";
 import { attributeCoverage, classifierLabel, enumMembers, isCallable, isTypeDefinition, visibilityLabel } from "./ObservedSurfaceModel.js";
 import { Callers } from "./Callers.js";
+import type { CallMapViewState } from "./CallMap.js";
+import { OutgoingCalls } from "./OutgoingCalls.js";
 import { Relations } from "./Relations.js";
 import { InterfaceAccesses, RelationshipReview } from "./RelationshipReview.js";
 import { SignatureType } from "./SignatureType.js";
@@ -43,9 +45,74 @@ export function Inspector({
   item, edge, bundle, relationshipContext, review, entity, artifact, response, backTo, revealError,
   onOpen, onSelect, onSelectEntity, onOpenDefinition, onOpenRelated, onBack,
 }: InspectorProps) {
+  const [mapSnapshot, setMapSnapshot] = useState<string | null>(null);
   // Location A stays pinned while the selection changes, and only within one snapshot.
   const [pinned, setPinned] = useState<SourceLocation | null>(null);
+  const asideRef = useRef<HTMLElement>(null);
+  const mapOpenerRef = useRef<HTMLButtonElement>(null);
+  const callMapStateRef = useRef(new Map<string, CallMapViewState>());
+  const viewStateRef = useRef(new Map<string, { scrollTop: number; callersOpen: boolean }>());
+  const pendingScrollRef = useRef<{ key: string; scrollTop: number } | null>(null);
+  const itemKey = item ? `${response.snapshot}:${item.id}` : null;
+  const savedView = itemKey ? viewStateRef.current.get(itemKey) : undefined;
+  const scrollContainer = useCallback(() => {
+    const host = asideRef.current?.closest(".studio-inspector-content");
+    return host instanceof HTMLElement ? host : asideRef.current;
+  }, []);
+  const saveCurrentView = useCallback(() => {
+    if (!itemKey) return;
+    const prev = viewStateRef.current.get(itemKey);
+    viewStateRef.current.set(itemKey, {
+      scrollTop: scrollContainer()?.scrollTop ?? 0,
+      callersOpen: prev?.callersOpen ?? false,
+    });
+  }, [itemKey, scrollContainer]);
+  const handleCallersOpenChange = useCallback((open: boolean) => {
+    if (!itemKey) return;
+    const prev = viewStateRef.current.get(itemKey);
+    viewStateRef.current.set(itemKey, {
+      scrollTop: scrollContainer()?.scrollTop ?? prev?.scrollTop ?? 0,
+      callersOpen: open,
+    });
+  }, [itemKey, scrollContainer]);
+  const restoreSavedScroll = useCallback(() => {
+    const pending = pendingScrollRef.current;
+    const target = scrollContainer();
+    if (!pending || pending.key !== itemKey || !target) return;
+    target.scrollTop = pending.scrollTop;
+    pendingScrollRef.current = null;
+  }, [itemKey, scrollContainer]);
+  useEffect(() => {
+    if (!itemKey) return;
+    const saved = viewStateRef.current.get(itemKey);
+    if (!saved) {
+      pendingScrollRef.current = null;
+      return;
+    }
+    if (saved.callersOpen) {
+      pendingScrollRef.current = { key: itemKey, scrollTop: saved.scrollTop };
+    } else if (scrollContainer()) {
+      const target = scrollContainer();
+      if (target) target.scrollTop = saved.scrollTop;
+      pendingScrollRef.current = null;
+    }
+  }, [itemKey, scrollContainer]);
+  const handleOpenRelated = useCallback((id: string) => {
+    saveCurrentView();
+    onOpenRelated(id);
+  }, [saveCurrentView, onOpenRelated]);
+  const handleOpenDefinition = useCallback((id: string) => {
+    saveCurrentView();
+    onOpenDefinition(id);
+  }, [saveCurrentView, onOpenDefinition]);
+  const closeMap = useCallback(() => {
+    setMapSnapshot(null);
+    requestAnimationFrame(() => mapOpenerRef.current?.focus());
+  }, []);
   const pin = pinned?.snapshot === response.snapshot ? pinned : null;
+  const callable = item ? isCallable(item) : false;
+  const allowMap = callable && !entity && !edge && !bundle && !relationshipContext && artifact !== "target";
+  if (mapSnapshot && (!allowMap || mapSnapshot !== response.snapshot)) setMapSnapshot(null);
   if (!item && !edge && !bundle && !relationshipContext && !entity) {
     return <aside aria-label="Inspector">Select an item or relation.</aside>;
   }
@@ -53,13 +120,12 @@ export function Inspector({
   const source = item?.source;
   const definition = !!item?.module;
   const moduleSource = item?.kind === "module" && item.id === response.parent;
-  const callable = item ? isCallable(item) : false;
   const typeDefinition = item ? isTypeDefinition(item) : false;
   const error = errorType(item?.returns_shape, item?.returns_error_index);
   const known = [...response.items, ...response.groups, ...response.stubs, ...response.scope_chain];
   const coverage = response.coverage;
   const complete = coverage?.complete === true && coverage.truncated !== true;
-  const relationProps = { snapshot: response.snapshot, onOpenRelated, parts: coverage?.parts, complete, artifact };
+  const relationProps = { snapshot: response.snapshot, onOpenRelated: handleOpenRelated, parts: coverage?.parts, complete, artifact };
   const scoped = item && (item.kind === "component" || item.kind === "part" ||
     response.groups.some(group => group.id === item.id));
   const connections = item && scoped ? mapConnections(response.edges, known, item.id) : null;
@@ -85,7 +151,7 @@ export function Inspector({
         snapshot={response.snapshot} language={item.language} reference={source} />}
     {!source && !item.declaration_evidence?.length && <p className="inspector-muted">Source reference is not published.</p>}
   </details>;
-  return <aside aria-label="Inspector" className="inspector" data-code={definition || moduleSource}>
+  return <aside ref={asideRef} aria-label="Inspector" className="inspector" data-code={definition || moduleSource}>
     <header>
       <strong>
         {entity ? `«${entity.kind}»`
@@ -95,6 +161,9 @@ export function Inspector({
           : item && classifierLabel(item)}
       </strong>
       <h2>{entity ? entity.qualified_name : relTitle ?? item?.display_name ?? item?.name}</h2>
+      {allowMap && <button ref={mapOpenerRef} className="open-call-map" type="button" onClick={() => setMapSnapshot(response.snapshot)}>
+        Call map
+      </button>}
     </header>
     {!entity && !isRelationship && item?.module && item.has_children && <button type="button"
       onClick={() => onOpen(item)}>Explore members</button>}
@@ -114,7 +183,7 @@ export function Inspector({
       {revealError ? <p role="alert">{revealError}</p> : null}
       {definition ? pin && pin.item.id !== item.id
         ? <SourceComparison left={pin} right={{ snapshot: response.snapshot, item }} onClear={() => setPinned(null)}
-          onOpenRelated={onOpenRelated} />
+          onOpenRelated={handleOpenRelated} />
         : pin ? <p role="status">Location A is pinned. Select another definition to compare.{" "}
           <button type="button" onClick={() => setPinned(null)}>Clear comparison</button></p>
         : <button type="button" onClick={() => setPinned({ snapshot: response.snapshot, item })}>Compare with another location</button>
@@ -123,12 +192,12 @@ export function Inspector({
       {callable ? <details open><summary>Operation</summary>
         {item.parameters?.length ? <ul>{item.parameters.map((parameter, index) => <li key={`${parameter.name}:${index}`}>
           {parameter.name}: <code><SignatureType shape={parameter.shape} text={parameter.annotation}
-            language={item.language} onLink={onOpenDefinition} /></code>
+            language={item.language} onLink={handleOpenDefinition} /></code>
         </li>)}</ul> : item.parameters ? <p>No parameters are published.</p> :
           <p className="inspector-muted">Unknown: Parameters are not published.</p>}
         <p>Return: <code><SignatureType shape={item.returns_shape} text={item.returns}
-          language={item.language} onLink={onOpenDefinition} /></code></p>
-        {error ? <p>Error type: <code><SignatureType shape={error} language={item.language} onLink={onOpenDefinition} /></code></p> :
+          language={item.language} onLink={handleOpenDefinition} /></code></p>
+        {error ? <p>Error type: <code><SignatureType shape={error} language={item.language} onLink={handleOpenDefinition} /></code></p> :
           <p className="inspector-muted">Error type is not published separately.</p>}
         <p>Signature complete: {item.signature_complete === undefined ? "not published" : item.signature_complete ? "yes" : "no"}</p>
       </details> : null}
@@ -168,7 +237,15 @@ export function Inspector({
         {typeDefinition ? <>
           <p className="inspector-muted">Unknown: type uses are not published</p>
           <p>Owning module: <code>{item.module ?? "not published"}</code></p>
-        </> : <Callers item={item} snapshot={response.snapshot} onOpenRelated={onOpenRelated} />}
+        </> : <Callers item={item} snapshot={response.snapshot} onOpenRelated={handleOpenRelated}
+          initialOpen={savedView?.callersOpen} onOpenChange={handleCallersOpenChange}
+          onBeforeNavigate={saveCurrentView} onLoaded={restoreSavedScroll}
+          map={mapSnapshot === response.snapshot ? {
+            close: closeMap, open: handleOpenDefinition, back: backTo ? onBack : undefined, revealError,
+            incomplete: !complete || !response.scope_complete || !!coverage?.gaps?.length || !!coverage?.call_coverage_partial,
+            savedState: itemKey ? callMapStateRef.current.get(itemKey) : undefined,
+            onStateChange: state => { if (itemKey) callMapStateRef.current.set(itemKey, state); },
+          } : undefined} />}
       </section> : null}
       {!definition ? <section aria-label="Purpose"><h3>Purpose</h3>
         {item.kind === "component" && <p className="inspector-muted">Responsibilities describe design intent.
@@ -199,7 +276,9 @@ export function Inspector({
       {!typeDefinition ? <section aria-label="Required dependencies"><h3>Required dependencies</h3>
         <Relations item={item} kind="requires" direction="out" title="Permitted dependencies" projected={connections?.outgoing} {...relationProps} />
         <Relations item={item} kind="import" direction="out" title="Observed imports" projected={connections?.outgoing} {...relationProps} />
-        <Relations item={item} kind="call" direction="out" title="Observed calls" projected={connections?.outgoing} {...relationProps} />
+        {callable
+          ? <OutgoingCalls item={item} {...relationProps} />
+          : <Relations item={item} kind="call" direction="out" title="Observed calls" projected={connections?.outgoing} {...relationProps} />}
       </section> : null}
       <ObservedSurface item={item} artifact={artifact} response={response} onSelect={onSelect} onLink={onOpenDefinition} />
       {!definition ? <details><summary>Exchanged types</summary>

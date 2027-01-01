@@ -135,12 +135,19 @@ def _hydrate_relations(db: sqlite3.Connection, items: list[dict[str, object]]) -
 
 
 def _caller_lines(db: sqlite3.Connection, root: Path, sites: Mapping[str, int]) -> Row:
-    """Share one checked store across a page. An edited file loses only its own excerpts."""
+    """Share one checked store and per-page file digest cache. An edit loses only its file."""
     texts: Row = {}
+    checked_files: dict[tuple[str, str], tuple[dict[int, tuple[str, bool]], int] | str] = {}
+    cache_lines = frozenset(sites.values())
     for reference, line in sites.items():
         try:
             excerpt = source_excerpt(
-                db, root, {"reference": reference, "start": line, "limit": 1}, include_code=True
+                db,
+                root,
+                {"reference": reference, "start": line, "limit": 1},
+                include_code=True,
+                checked_files=checked_files,
+                cache_lines=cache_lines,
             )
         except ValueError:
             continue

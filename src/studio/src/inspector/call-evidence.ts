@@ -25,3 +25,10 @@ export function outgoingEvidence(edge: StudioEdge): Evidence {
   if (edge.declaration_target) return "snapshot";
   return edge.resolution === "source_candidate" || edge.resolution === "candidate" ? "candidate" : "unknown";
 }
+
+export function outgoingSiteEvidence(site: CallerSite): Evidence {
+  if (site.callee != null && (site.resolution === "resolved" || site.resolution === "local")) return "direct";
+  if (site.resolution === "partially_resolved") return "partial";
+  if (site.declaration_origin) return site.declaration_origin;
+  return site.resolution === "source_candidate" || site.resolution === "candidate" ? "candidate" : "unknown";
+}

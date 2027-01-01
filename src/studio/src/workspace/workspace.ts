@@ -196,7 +196,7 @@ export function useWorkspace({
     if (!reveal) return;
     const { id, from, definition } = reveal;
     const known = !definition && response ? knownItemsMap(null, response).get(id) : undefined;
-    const select = (item: StudioItem) => setState(state => applyReveal(state, reveal, item, definition ? { from, to: id } : null));
+    const select = (item: StudioItem) => setState(state => applyReveal(state, reveal, item, from.id === id ? null : { from, to: id }));
     const fail = (message: string) => setState(state => failReveal(state, reveal, definition ? definitionFailed : message));
     if (known && !known.stub) return select(known);
     void fetchItem(id, snapshotId).then(
@@ -463,7 +463,7 @@ export function useWorkspace({
       if (selection) setState(state => ({ ...state, reveal: { id, from: selection, definition: false }, revealError: null }));
     },
     goBack() {
-      if (back) setState(state => choose(state, back.from));
+      if (back) setState(state => choose(state, back.from, { back: back.previous ?? null }));
     },
     returnToInterface() {
       if (mode === "design" && activeTree) setState(state => returnToInterfaceScope(state, activeTree));

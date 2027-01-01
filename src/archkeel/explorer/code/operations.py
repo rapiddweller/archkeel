@@ -205,8 +205,18 @@ class _CodeTools:
 
         return self._page(("code_search", text, file, scope), run, cursor, limit)
 
-    def callers(self, symbol: str, page: Path, cursor: str, retry: bool) -> Row:
+    def callers(
+        self,
+        symbol: str,
+        page: Path,
+        cursor: str,
+        retry: bool,
+        direction: str = "in",
+        limit: int | None = None,
+    ) -> Row:
         """List the direct call sites for Studio. Start a missing index and do not wait for it."""
+        if direction not in _DIRECTIONS:
+            raise ValueError("invalid direction")
         with self._lock:
             check = self.index.check()
             status = self.index.first.start(check, retry)
@@ -231,6 +241,8 @@ class _CodeTools:
                         pair[0], root, "source", {}, code_path=pair[1], code_lines=lines
                     ),
                     same_page=pair[0].resolve() == page.resolve(),
+                    direction=direction,
+                    limit=limit,
                 )
 
     def index_state(self) -> IndexStatus:

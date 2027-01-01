@@ -1,14 +1,16 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import "./whiteboard.css";
 import type { WhiteboardProps } from "../workspace/contracts.js";
 import { classifierLabel, itemName } from "./card-details.js";
 import { MapDiagram } from "./MapDiagram.js";
+import { FolderOverview, type FolderViewState } from "./FolderOverview.js";
 import { StructureInventory } from "./StructureInventory.js";
 import { RelationLegend } from "./edges.js";
 import { relationSummary } from "./relations.js";
 import { DeclaredUmlDiagram } from "./DeclaredUml.js";
 import { hasDeclaredCards, type DeclaredView } from "../uml/declared-drawing.js";
 
+type Presentation = NonNullable<WhiteboardProps["presentation"]>["mode"];
 type View = "map" | DeclaredView;
 const views: { id: View; text: string }[] = [
   { id: "map", text: "Scope map" },
@@ -23,7 +25,9 @@ export function Whiteboard(props: WhiteboardProps) {
   const structure = props.facet === "structure";
   const owner = response.scope_chain.find(item => item.id === response.parent);
   const [view, setView] = useState<View>("map");
-  const [choice, setChoice] = useState<{ facet: WhiteboardProps["facet"]; list: boolean } | null>(null);
+  const folderStatesRef = useRef(new Map<string, FolderViewState>());
+  const folderKey = `${response.snapshot}:${response.parent}`;
+  const [choice, setChoice] = useState<{ facet: WhiteboardProps["facet"]; mode: Presentation } | null>(null);
   const { scope_counts: counts, declared_uml: uml } = response;
   const { outside, publisherNotDrawn } = relationSummary(counts);
   const available = useMemo(() => uml ? views.filter(({ id }) =>
@@ -33,12 +37,16 @@ export function Whiteboard(props: WhiteboardProps) {
   const inventory = response.items.length > 0 && response.items.every(item =>
     item.kind === "module" || item.kind === "directory" || item.kind === "file_group");
   const switchable = response.items.length > 0 && (!!discovery || !response.items.every(item => item.kind === "file_group"));
-  const contentsList = switchable && props.presentation ? props.presentation.list :
-    choice?.facet === props.facet ? choice.list : inventory && !switchable;
-  function setContentsList(list: boolean) {
-    if (list) discovery?.load();
-    if (props.presentation) props.presentation.change(list);
-    else setChoice({ facet: props.facet, list });
+  const folders = artifact === "discovery" && inventory;
+  const mode = switchable && props.presentation ? props.presentation.mode :
+    choice?.facet === props.facet ? choice.mode : inventory && !switchable ? "list" : "diagram";
+  const contentsList = mode === "list" || (folders && mode === "folders");
+  function change(nextMode: Presentation) {
+    if (props.presentation) props.presentation.change(nextMode);
+    else {
+      if (nextMode !== "diagram") discovery?.load();
+      setChoice({ facet: props.facet, mode: nextMode });
+    }
   }
   const listPage = discovery ? discovery.inventory : response;
   const diagram = !contentsList && !symbols;
@@ -67,8 +75,9 @@ export function Whiteboard(props: WhiteboardProps) {
       </nav>}
       <div className="ak-scope-toolbar">
       {switchable && <div className="ak-scope-views" role="group" aria-label="Architecture presentation">
-        <button type="button" aria-pressed={!contentsList} onClick={() => setContentsList(false)}>{symbols ? "UML" : "Diagram"}</button>
-        <button type="button" aria-pressed={contentsList} onClick={() => setContentsList(true)}>{inventory ? "Cards" : `List (${response.items.length})`}</button>
+        <button type="button" aria-pressed={!contentsList} onClick={() => change("diagram")}>{symbols ? "UML" : "Diagram"}</button>
+        <button type="button" aria-pressed={mode === "list"} onClick={() => change("list")}>{inventory ? "Cards" : `List (${response.items.length})`}</button>
+        {folders && <button type="button" aria-pressed={mode === "folders"} onClick={() => change("folders")}>Folders</button>}
       </div>}
       {owner && <div className="ak-owner">
         <span>{classifierLabel(owner)}</span>
@@ -130,7 +139,11 @@ export function Whiteboard(props: WhiteboardProps) {
           item.id === response.parent && levels ? showFiles(true) : props.onOpen(item)} observed={observed}
           hasScan={artifact !== "target"} />}
         {(contentsList || symbols) && (listPage
-          ? <StructureInventory key={contentsList ? "list" : "symbols"} {...props} response={listPage} observed={observed} cards={inventory || (symbols && !contentsList)} />
+          ? folders && mode === "folders"
+            ? <FolderOverview key={folderKey} {...props} response={listPage}
+                savedState={folderStatesRef.current.get(folderKey)}
+                onStateChange={state => folderStatesRef.current.set(folderKey, state)} />
+            : <StructureInventory key={contentsList ? "list" : "symbols"} {...props} response={listPage} observed={observed} cards={inventory || (symbols && !contentsList)} />
           : discovery?.error ? <p role="alert">{discovery.error} <button type="button" onClick={discovery.load}>Retry</button></p>
           : <p role="status">Loading modules…</p>)}
       </>}
