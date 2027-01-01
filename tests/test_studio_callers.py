@@ -700,7 +700,10 @@ def test_evidence_reference_cases_and_negative_controls(tmp_path: Path) -> None:
         cursor = ""
         with (
             patch("archkeel.explorer.code.callers.open_snapshot"),
-            patch("archkeel.explorer.code.callers._same_definition", return_value=True),
+            patch(
+                "archkeel.explorer.code.callers._definition_rows",
+                side_effect=lambda _db, _page, keys: {k: (k, "function", None) for k in keys},
+            ),
             patch(
                 "archkeel.explorer.code.callers.paths",
                 return_value={
@@ -820,3 +823,238 @@ def test_evidence_reference_cases_and_negative_controls(tmp_path: Path) -> None:
         )
     finally:
         db.close()
+
+
+def _fake_check(tmp_path: Path, tag: str, checked_at: str) -> object:
+    from archkeel.explorer.publish.current_store import InputCheck, StoreState
+
+    return InputCheck(
+        base_state=StoreState.MISSING,
+        code_state=StoreState.MISSING,
+        checked_at=checked_at,
+        evidence_key=f"ev-{tag}",
+        decision_key=f"dec-{tag}",
+        code_key=f"code-{tag}",
+        base_path=tmp_path / f"base-{tag}.sqlite3",
+        code_path=tmp_path / f"code-{tag}.sqlite3",
+        built_at_head=None,
+        git_head=f"head-{tag}",
+        dirty=False,
+        changes=None,
+    )
+
+
+def test_first_answer_replacement_stops_old_build_and_close_rejects_late_start(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Replacing an in-flight build cancels the old build so `close()` never hangs."""
+    import threading
+    from contextlib import nullcontext
+
+    from archkeel.explorer.code import first_answer as fa
+    from archkeel.explorer.publish.current_store import InputCheck
+    from archkeel.explorer.source.call_evidence import DefinitionQuery
+
+    project = ProjectRoot.of(tmp_path, None)
+    check1: InputCheck = _fake_check(tmp_path, "1", "2027-01-01T00:00:01.000000Z")  # type: ignore[assignment]
+    check2: InputCheck = _fake_check(tmp_path, "2", "2027-01-01T00:00:02.000000Z")  # type: ignore[assignment]
+    prepare_entered = threading.Event()
+    release_prepare = threading.Event()
+    build2_started = threading.Event()
+    build2_stop_seen = threading.Event()
+
+    def build(check: InputCheck) -> None:
+        if check.evidence_key == "ev-2":
+            build2_started.set()
+            # Wait until `cancel_on_shutdown` receives our stop event via `_build.stop`.
+            assert build2_stop_seen.wait(timeout=5)
+
+    first = fa.open_first_answer(project, tmp_path / "core", False, build, lambda: None)
+    monkeypatch.setattr(fa, "store_selection", lambda _p: nullcontext())
+
+    def fake_prepare(_check: InputCheck, _lease: ExitStack) -> Path:
+        prepare_entered.set()
+        assert release_prepare.wait(timeout=5)
+        return tmp_path / "scan.sqlite3"
+
+    monkeypatch.setattr(first, "_prepare", fake_prepare)
+    monkeypatch.setattr(fa, "open_snapshot", lambda _p: nullcontext(object()))
+    monkeypatch.setattr(fa, "read_definitions", lambda _db, _req: {"items": []})
+
+    def answer_thread() -> None:
+        first.answer(DefinitionQuery("foo", None, code_layer=False), check1)
+
+    t = threading.Thread(target=answer_thread)
+    t.start()
+    assert prepare_entered.wait(timeout=5)
+
+    # While `answer(check1)` is in `_prepare`, start `build2` for `check2`.
+    assert first.start(check2, retry=False)["state"] == fa.IndexState.BUILDING
+    assert build2_started.wait(timeout=5)
+    with first._lock:
+        build2 = first._build
+    assert build2 is not None and build2.identity == check2.identity()
+
+    def watch_stop() -> None:
+        if build2.stop.wait(timeout=5):
+            build2_stop_seen.set()
+
+    watcher = threading.Thread(target=watch_stop)
+    watcher.start()
+
+    # Letting `answer(check1)` replace `self._build` MUST signal `build2.stop`.
+    release_prepare.set()
+    t.join(timeout=5)
+    watcher.join(timeout=5)
+    assert not t.is_alive()
+    assert build2.stop.is_set(), "replacing self._build must stop the previous build"
+
+    # Closing stops the replacement build cleanly and rejects late `start()` without RuntimeError.
+    first.close()
+    assert first.start(check1, retry=False) == {"state": None, "error": None}
+
+
+def test_active_code_lease_close_swap_and_out_of_order_publish(tmp_path: Path) -> None:
+    """Close rejects late leases, swaps keep pinned readers alive, and newer publishes win."""
+    import threading
+
+    from archkeel.explorer.code.impact_scope import open_active_lease
+    from archkeel.explorer.publish.current_store import InputCheck
+
+    check1: InputCheck = _fake_check(tmp_path, "1", "2027-01-01T00:00:01.000000Z")  # type: ignore[assignment]
+    check2: InputCheck = _fake_check(tmp_path, "2", "2027-01-01T00:00:02.000000Z")  # type: ignore[assignment]
+    lease_state: dict[str, bool] = {}
+
+    def make_builder(tag: str, check: InputCheck, gate: threading.Event | None = None):
+        def _build(lease: ExitStack) -> tuple[Path, Path, object]:
+            lease_state[tag] = True
+            lease.callback(lease_state.__setitem__, tag, False)
+            if gate is not None:
+                assert gate.wait(timeout=5)
+            return check.base_path, check.code_path, check.identity()
+
+        return _build
+
+    # (c1) Concurrent swap while reader retains `slot1`: `lease1` stays open until reader releases.
+    leases = open_active_lease()
+    slot1 = leases.publish(check1, make_builder("1", check1), retain=True)  # type: ignore[arg-type]
+    assert lease_state["1"] is True
+    leases.publish(check2, make_builder("2", check2), retain=False)  # type: ignore[arg-type]
+    assert lease_state["1"] is True, "active swap must not unpin an in-flight reader's lease"
+    assert lease_state["2"] is True
+    assert leases.published() == check2.identity()
+    leases.release(slot1)
+    assert lease_state["1"] is False
+    leases.close()
+    assert lease_state["2"] is False
+
+    # (c2) Out-of-order publish: older `check1` finishing after `check2` cannot overwrite active.
+    leases2 = open_active_lease()
+    entered1 = threading.Event()
+    release1 = threading.Event()
+
+    def slow_build1(lease: ExitStack) -> tuple[Path, Path, object]:
+        lease_state["slow1"] = True
+        lease.callback(lease_state.__setitem__, "slow1", False)
+        entered1.set()
+        assert release1.wait(timeout=5)
+        return check1.base_path, check1.code_path, check1.identity()
+
+    t1 = threading.Thread(target=lambda: leases2.publish(check1, slow_build1, retain=False))  # type: ignore[arg-type]
+    t1.start()
+    assert entered1.wait(timeout=5)
+    leases2.publish(check2, make_builder("fast2", check2), retain=False)  # type: ignore[arg-type]
+    assert leases2.published() == check2.identity()
+    release1.set()
+    t1.join(timeout=5)
+    assert leases2.published() == check2.identity(), "older publish must not overwrite newer active"
+    assert lease_state["fast2"] is True
+    assert lease_state["slow1"] is False
+    leases2.close()
+    assert lease_state["fast2"] is False
+
+    # (b) `close()` during an in-flight `publish()` closes its lease and rejects install.
+    leases3 = open_active_lease()
+    entered_close = threading.Event()
+    release_close = threading.Event()
+    errors: list[Exception] = []
+
+    def in_flight(lease: ExitStack) -> tuple[Path, Path, object]:
+        lease_state["late"] = True
+        lease.callback(lease_state.__setitem__, "late", False)
+        entered_close.set()
+        assert release_close.wait(timeout=5)
+        return check1.base_path, check1.code_path, check1.identity()
+
+    def run_late() -> None:
+        try:
+            leases3.publish(check1, in_flight, retain=True)  # type: ignore[arg-type]
+        except ValueError as exc:
+            errors.append(exc)
+
+    t2 = threading.Thread(target=run_late)
+    t2.start()
+    assert entered_close.wait(timeout=5)
+    leases3.close()
+    release_close.set()
+    t2.join(timeout=5)
+    assert len(errors) == 1 and "closed" in str(errors[0])
+    assert lease_state["late"] is False, "late lease must be closed immediately after close()"
+    assert leases3.published() is None
+
+
+def test_union_all_batches_stay_within_sqlite_999_variable_limit() -> None:
+    """Two-branch UNION ALL batch queries bind <= 900 variables (never exceeding SQLite's 999)."""
+    import sqlite3
+
+    from archkeel.explorer.code.callers import _attach_unavailable_contexts, _definition_rows
+    from archkeel.explorer.records.locations import Row, _batch_locations
+
+    raw = sqlite3.connect(":memory:")
+    raw.execute("ATTACH DATABASE ':memory:' AS code")
+    for schema in ("main", "code"):
+        raw.execute(f"CREATE TABLE {schema}.source_file (file_id INTEGER, path TEXT, digest TEXT)")
+        raw.execute(f"CREATE TABLE {schema}.location (ref_id TEXT, file_id INTEGER, line INTEGER)")
+    raw.execute("CREATE TABLE main.element (id TEXT, name TEXT, kind TEXT, part TEXT, parent TEXT)")
+    raw.execute(
+        "CREATE TABLE code.code_element (id TEXT, name TEXT, kind TEXT, part TEXT, parent TEXT)"
+    )
+    raw.execute("INSERT INTO main.source_file VALUES (1, 'a.py', 'd1')")
+    raw.execute("INSERT INTO code.source_file VALUES (1, 'b.py', 'd2')")
+    count = 600
+    for i in range(count):
+        raw.execute(
+            "INSERT INTO main.element VALUES (?, ?, 'function', 'pkg', NULL)",
+            (f"def:{i}", f"f{i}"),
+        )
+        raw.execute("INSERT INTO main.location VALUES (?, 1, ?)", (f"ref:{i}", i + 1))
+        raw.execute("INSERT INTO code.location VALUES (?, 1, ?)", (f"cref:{i}", i + 1))
+
+    max_vars = [0]
+
+    class _CheckedDB:
+        def execute(self, sql: str, params: object = ()) -> sqlite3.Cursor:
+            size = len(params) if isinstance(params, (list, tuple)) else 0
+            assert size <= 999, f"SQL bound {size} variables (> 999): {sql[:80]}"
+            max_vars[0] = max(max_vars[0], size)
+            return raw.execute(sql, params)  # type: ignore[arg-type]
+
+    checked = _CheckedDB()
+    try:
+        keys = [f"def:{i}" for i in range(count)]
+        matched = _definition_rows(checked, checked, keys)  # type: ignore[arg-type]
+        assert len(matched) == count
+
+        entries: list[tuple[Row, str]] = [
+            ({"caller": f"def:{i}", "text": "x()", "path": "a.py", "line": i + 1}, f"ref:{i}")
+            for i in range(count)
+        ]
+        _attach_unavailable_contexts(checked, checked, entries)  # type: ignore[arg-type]
+        assert all(item["source_state"] == "snapshot" for item, _ in entries)
+
+        refs = [f"ref:{i}" for i in range(count)]
+        locs = _batch_locations(checked, refs, include_code=True)  # type: ignore[arg-type]
+        assert len(locs) == count
+        assert max_vars[0] == 900
+    finally:
+        raw.close()

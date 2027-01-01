@@ -5,6 +5,7 @@
 
 import json
 import sqlite3
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Literal, LiteralString, NamedTuple, TypedDict
 
@@ -162,18 +163,9 @@ def code_relation_evidence(db: sqlite3.Connection, rel_ids: list[str]) -> dict[s
     return found
 
 
-def definition(db: sqlite3.Connection, key: str) -> Row | None:
-    """Require a declaration location before a definition can appear in a path."""
-    hit = db.execute(
-        f"WITH {ALL_ELEMENTS_CTE} "
-        "SELECT name, part, is_test, loc_path, loc_line, loc_end_line, loc_col, loc_ref, body "
-        f"FROM all_el WHERE id=? AND {DEFINITION_FILTER}",
-        (key,),
-    ).fetchone()
-    if hit is None:
-        return None
+def _definition_from_row(key: str, hit: tuple[object, ...]) -> Row | None:
     name, part, is_test, loc_path, loc_line, loc_end_line, column, loc_ref, raw = hit
-    body = record_object(json.loads(raw)) if raw else {}
+    body = record_object(json.loads(str(raw))) if raw else {}
     places = declaration_locations(loc_path, loc_line, loc_end_line, loc_ref, part, body)
     if not places:
         return None
@@ -186,6 +178,32 @@ def definition(db: sqlite3.Connection, key: str) -> Row | None:
         "is_test": bool(is_test) if is_test is not None else None,
         "location": places[0],
     }
+
+
+def definition(db: sqlite3.Connection, key: str) -> Row | None:
+    """Require a declaration location before a definition can appear in a path."""
+    return definitions(db, (key,)).get(key)
+
+
+def definitions(db: sqlite3.Connection, keys: Iterable[str]) -> dict[str, Row | None]:
+    """Batch-load located definitions preserving `main` before `code` first-row semantics."""
+    unique = list(dict.fromkeys(keys))
+    if not unique:
+        return {}
+    found: dict[str, Row | None] = {}
+    for start in range(0, len(unique), 900):
+        chunk = unique[start : start + 900]
+        marks = ",".join("?" * len(chunk))
+        for row in db.execute(
+            f"WITH {ALL_ELEMENTS_CTE} "
+            "SELECT id, name, part, is_test, loc_path, loc_line, loc_end_line, loc_col, loc_ref, "
+            f"body FROM all_el WHERE id IN ({marks}) AND {DEFINITION_FILTER}",
+            chunk,
+        ):
+            key = str(row[0])
+            if key not in found:
+                found[key] = _definition_from_row(key, tuple(row[1:]))
+    return {key: found.get(key) for key in unique}
 
 
 @dataclass(frozen=True, slots=True)

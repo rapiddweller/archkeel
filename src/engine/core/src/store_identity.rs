@@ -20,7 +20,10 @@ use serde::{Deserialize, Serialize};
 use crate::phase_timings::{StoreLayer, StorePhase, StoreTiming};
 use crate::refusal::Error;
 use crate::scan_contracts::AuthoritativeTree;
-use policy::{compute_discovery_inputs, compute_verification_inputs, hash_json, PolicyQuery};
+use policy::{
+    compute_discovery_inputs, compute_verification_inputs, derive_verification_identity, hash_json,
+    hash_keys, PolicyQuery, VerificationIdentityReport,
+};
 
 pub(crate) const DEFAULT_MAX_CACHE_BYTES: u64 = 2 * (1024 << 20);
 pub(crate) const DEFAULT_MAX_GENERATION_BYTES: u64 = 1024 << 20;
@@ -55,23 +58,13 @@ pub(crate) struct CheckIdentityRequest {
     /// Write the time of the check on the store timing channel (standard error).
     #[serde(default)]
     pub(crate) timings: bool,
-}
-
-impl CheckIdentityRequest {
-    fn config_path(&self) -> &str {
-        match self.config.as_deref() {
-            Some(path) if !path.is_empty() => path,
-            _ => "archkeel.toml",
-        }
-    }
-
-    fn is_config_optional(&self) -> bool {
-        self.config_optional || self.config.as_deref().is_none_or(str::is_empty)
-    }
+    /// Also compute single-project verification keys from the same inventory (discovery only).
+    #[serde(default)]
+    pub(crate) include_verification: bool,
 }
 
 /// Probe result for one persistent store layer.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Default, Serialize)]
 pub(crate) struct StoreProbeReport {
     pub(crate) status: &'static str,
     pub(crate) path: String,
@@ -113,6 +106,8 @@ pub(crate) struct CheckIdentityResponse {
     pub(crate) base_store: Option<StoreProbeReport>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) code_store: Option<StoreProbeReport>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) verification_identity: Option<VerificationIdentityReport>,
 }
 
 /// Answer one `archkeel-core check-identity` JSON request.
@@ -167,9 +162,15 @@ pub(crate) fn verification_inputs(
     files
 }
 
-fn identity_inputs(request: &CheckIdentityRequest) -> Result<policy::ComputedInputs<'_>, Error> {
-    let config_path = request.config_path();
-    let config_optional = request.is_config_optional();
+fn request_query_identity(request: &CheckIdentityRequest) -> (PolicyQuery<'_>, Identity<'_>) {
+    let explicit = request.config.as_deref().filter(|path| !path.is_empty());
+    let config_path = explicit.unwrap_or("archkeel.toml");
+    let query = PolicyQuery {
+        system: request.system,
+        discover_root: request.discover_root,
+        config_path,
+        config_optional: request.config_optional || explicit.is_none(),
+    };
     let identity = Identity {
         root: &request.root,
         config: config_path,
@@ -177,57 +178,71 @@ fn identity_inputs(request: &CheckIdentityRequest) -> Result<policy::ComputedInp
         git_head: None,
         dirty: None,
     };
-    let query = PolicyQuery {
-        system: request.system,
-        discover_root: request.discover_root,
-        config_path,
-        config_optional,
-    };
-    if request.discovery {
-        compute_discovery_inputs(&query, &identity)
-    } else {
-        compute_verification_inputs(&query, &identity)
+    (query, identity)
+}
+
+fn build_digest() -> String {
+    format!(
+        "{}:{}",
+        env!("ARCHKEEL_VERSION"),
+        env!("ARCHKEEL_CODE_DIGEST")
+    )
+}
+
+fn window_reviews_env_digest() -> String {
+    let (gov, pr) = (
+        std::env::var("ARCHKEEL_GITHUB_GOVERNANCE").ok(),
+        std::env::var("ARCHKEEL_GITHUB_PR").ok(),
+    );
+    if gov.is_none() && pr.is_none() {
+        return "none".to_owned();
     }
+    serde_json::to_vec(&(gov, pr))
+        .map(|bytes| sha256_hex(&bytes))
+        .unwrap_or_else(|_| "none".to_owned())
 }
 
 /// Compute `evidence_key`, `code_key`, `decision_key`, live Git state, and source inventory.
 pub(crate) fn compute_with_inventory(
     request: &CheckIdentityRequest,
 ) -> Result<ComputedIdentity, Error> {
-    let policy::ComputedInputs {
-        mut inventory,
-        collection_policy,
-        contract_revision,
-        provenance_digest,
-        verification,
-    } = identity_inputs(request)?;
+    let (query, identity) = request_query_identity(request);
+    let mut computed = if request.discovery {
+        compute_discovery_inputs(&query, &identity)?
+    } else {
+        compute_verification_inputs(&query, &identity)?
+    };
+    let code_index = archkeel_runner::CodeIndex {
+        navigation: request.rust_navigation,
+    };
     let tools = scope_toolchain_identity(
-        collection_policy.parts.iter().map(|part| &part.policy),
-        &mut inventory,
-        archkeel_runner::CodeIndex {
-            navigation: request.rust_navigation,
-        },
+        computed.collection_policy.parts.iter().map(|p| &p.policy),
+        &mut computed.inventory,
+        code_index,
     )
     .map_err(Error::Refused)?;
-    let build_id = build_digest();
-    let evidence_key = hash_json(&(
-        CURRENT_STORE_FORMAT,
-        &build_id,
-        &inventory.digest,
-        &tools.base,
-        &collection_policy,
-    ))?;
+    let (build_id, win_digest) = (build_digest(), window_reviews_env_digest());
+    let (evidence_key, decision_key) = hash_keys(&build_id, &win_digest, &computed, &tools)?;
     let code_key = hash_json(&(CURRENT_STORE_FORMAT, &evidence_key, &build_id, &tools.code))?;
-    let win_digest = window_reviews_env_digest();
-    let decision_key = hash_json(&(
-        CURRENT_STORE_FORMAT,
-        &build_id,
-        &evidence_key,
-        &contract_revision,
-        &provenance_digest,
-        &win_digest,
-        &tools.compiler,
-    ))?;
+    let verification_identity =
+        (request.include_verification && request.discovery && !request.system).then(|| {
+            derive_verification_identity(
+                &query,
+                &identity,
+                &mut computed,
+                &build_id,
+                &win_digest,
+                &tools,
+                code_index,
+            )
+        });
+    let verification_identity = verification_identity.flatten();
+    let policy::ComputedInputs {
+        inventory,
+        contract_revision,
+        verification,
+        ..
+    } = computed;
     let repo_hash = sha256_hex(inventory.canonical_root.as_bytes());
     let (base_store, code_store) = match request.cache_root.as_deref() {
         Some(cache_root) => probe_layers(
@@ -241,22 +256,14 @@ pub(crate) fn compute_with_inventory(
         )?,
         None => (None, None),
     };
+    let matches = |exp: &Option<String>, actual: &str| exp.as_deref().map(|e| e == actual);
     let response = CheckIdentityResponse {
         store_format: CURRENT_STORE_FORMAT,
         canonical_root: inventory.canonical_root.clone(),
         repo_hash,
-        matches_expected_evidence: request
-            .expected_evidence_key
-            .as_deref()
-            .map(|exp| exp == evidence_key),
-        matches_expected_decision: request
-            .expected_decision_key
-            .as_deref()
-            .map(|exp| exp == decision_key),
-        matches_expected_code: request
-            .expected_code_key
-            .as_deref()
-            .map(|exp| exp == code_key),
+        matches_expected_evidence: matches(&request.expected_evidence_key, &evidence_key),
+        matches_expected_decision: matches(&request.expected_decision_key, &decision_key),
+        matches_expected_code: matches(&request.expected_code_key, &code_key),
         evidence_key,
         code_key,
         decision_key,
@@ -270,6 +277,7 @@ pub(crate) fn compute_with_inventory(
         changed_inputs: None,
         base_store,
         code_store,
+        verification_identity,
     };
     Ok(ComputedIdentity {
         response,
@@ -308,25 +316,6 @@ pub(crate) fn compute(request: &CheckIdentityRequest) -> Result<CheckIdentityRes
                 });
     }
     Ok(computed.response)
-}
-
-fn build_digest() -> String {
-    format!(
-        "{}:{}",
-        env!("ARCHKEEL_VERSION"),
-        env!("ARCHKEEL_CODE_DIGEST")
-    )
-}
-
-fn window_reviews_env_digest() -> String {
-    let gov = std::env::var("ARCHKEEL_GITHUB_GOVERNANCE").ok();
-    let pr = std::env::var("ARCHKEEL_GITHUB_PR").ok();
-    if gov.is_none() && pr.is_none() {
-        return "none".to_owned();
-    }
-    serde_json::to_vec(&(gov, pr))
-        .map(|bytes| sha256_hex(&bytes))
-        .unwrap_or_else(|_| "none".to_owned())
 }
 
 pub(super) fn make_code_plan(
@@ -460,38 +449,30 @@ fn probe_layers(
 }
 
 fn probe_report(final_path: &Path, outcome: ProbeOutcome) -> StoreProbeReport {
-    let path = final_path.to_string_lossy().into_owned();
+    let mut report = StoreProbeReport {
+        status: "missing",
+        path: final_path.to_string_lossy().into_owned(),
+        ..Default::default()
+    };
     match outcome {
         ProbeOutcome::Hit {
             user_version,
             built_at_head,
             built_dirty,
-            exit_code: _,
-        } => StoreProbeReport {
-            status: "hit",
-            path,
-            user_version: Some(user_version),
-            built_at_head,
-            built_dirty,
-            reason: None,
-        },
-        ProbeOutcome::Missing => StoreProbeReport {
-            status: "missing",
-            path,
-            user_version: None,
-            built_at_head: None,
-            built_dirty: None,
-            reason: None,
-        },
-        ProbeOutcome::Incompatible { reason } => StoreProbeReport {
-            status: "incompatible",
-            path,
-            user_version: None,
-            built_at_head: None,
-            built_dirty: None,
-            reason: Some(reason),
-        },
+            ..
+        } => {
+            report.status = "hit";
+            report.user_version = Some(user_version);
+            report.built_at_head = built_at_head;
+            report.built_dirty = built_dirty;
+        }
+        ProbeOutcome::Missing => {}
+        ProbeOutcome::Incompatible { reason } => {
+            report.status = "incompatible";
+            report.reason = Some(reason);
+        }
     }
+    report
 }
 
 #[cfg(test)]

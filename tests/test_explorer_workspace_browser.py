@@ -237,6 +237,8 @@ def test_the_architecture_tree_follows_the_keyboard_model(
         page.press("ArrowRight")
         assert page.evaluate(expanded) == "true"
         assert page.evaluate(focused) == "component:a"
+        # Lazy Explore tree loading fetches component:a's children asynchronously on expand (#3342).
+        page.wait(f"document.querySelector('{item % 'b'}') !== null")
         page.press("ArrowRight")
         assert page.evaluate(focused) == "component:b"
         page.press("ArrowDown")

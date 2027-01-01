@@ -36,6 +36,8 @@ export function Whiteboard(props: WhiteboardProps) {
   const owner = response.scope_chain.find(item => item.id === response.parent);
   const inventory = response.items.length > 0 && response.items.every(item =>
     item.kind === "module" || item.kind === "directory" || item.kind === "file_group");
+  // Module-only scopes omit level tabs (levels === null); keep their inventory visible in descendants depth.
+  // Keep relationship facets (declared, imports, calls, interfaces) on the map/evidence stage.
   const supportsDepth = !levels?.files && !inventory &&
     (owner?.kind === "system" || owner?.kind === "part" || owner?.kind === "component");
   const showDescendants = structure && props.depth === "descendants" && supportsDepth;

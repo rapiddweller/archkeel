@@ -11,7 +11,7 @@ from contextlib import ExitStack
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from threading import Event
+from threading import Event, Lock
 from typing import TypedDict
 
 from ...exchange.core_binding import ProjectRoot
@@ -79,7 +79,9 @@ class _FirstAnswer:
         self._published = published
         # One worker: two code index builds would compete for memory and publish locks.
         self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="archkeel-code")
+        self._lock = Lock()
         self._build: _Build | None = None
+        self._closed = False
 
     def answer(self, request: DefinitionQuery | CallQuery, check: InputCheck) -> Row | None:
         """Hits from the project scan store, or None: the request waits.
@@ -91,8 +93,16 @@ class _FirstAnswer:
         identity = check.identity()
         if check.code_state is StoreState.FRESH:
             return None
-        build = self._build
-        if build is not None and build.identity == identity and build.result.done():
+        with self._lock:
+            if self._closed:
+                return None
+            build = self._build
+        if (
+            build is not None
+            and build.identity == identity
+            and not build.stop.is_set()
+            and build.result.done()
+        ):
             return None
         with ExitStack() as lease:
             with store_selection(self._project.path):
@@ -100,7 +110,11 @@ class _FirstAnswer:
                     # No two scans: the build for the old inputs ends before the next one starts.
                     self._stop(build)
                     path = self._prepare(check, lease)
-                    self._submit(check)
+                    with self._lock:
+                        if self._closed:
+                            return None
+                        if self._build is None or self._build.identity != identity:
+                            self._submit(check)
                 else:
                     path = self._prepare(check, lease)
             with open_snapshot(path) as db:
@@ -135,24 +149,33 @@ class _FirstAnswer:
         A failed build stays failed until the caller asks for a retry.
         """
         identity = check.identity()
-        build = self._build
-        if build is not None and build.identity == identity:
-            if not build.result.done():
-                return {"state": IndexState.BUILDING, "error": None}
-            error = build.result.exception()
-            if error is None:
-                return {"state": IndexState.COMPLETE, "error": None}
-            if not retry:
-                return {"state": IndexState.FAILED, "error": str(error)}
-        if check.code_state is StoreState.FRESH:
-            return {"state": IndexState.COMPLETE, "error": None}
-        self._stop(build)
-        self._submit(check)
-        return {"state": IndexState.BUILDING, "error": None}
+        while True:
+            with self._lock:
+                if self._closed:
+                    return {"state": None, "error": None}
+                build = self._build
+                if build is not None and build.identity == identity and not build.stop.is_set():
+                    if not build.result.done():
+                        return {"state": IndexState.BUILDING, "error": None}
+                    error = build.result.exception()
+                    if error is None:
+                        return {"state": IndexState.COMPLETE, "error": None}
+                    if not retry:
+                        return {"state": IndexState.FAILED, "error": str(error)}
+                if check.code_state is StoreState.FRESH:
+                    return {"state": IndexState.COMPLETE, "error": None}
+                if build is None or build.result.done():
+                    self._submit(check)
+                    return {"state": IndexState.BUILDING, "error": None}
+            # Wait for a previous build for different inputs outside the lock, then re-check.
+            self._stop(build)
 
     def settle(self, identity: CodeIdentity | None = None) -> None:
         """Wait until no background build runs. A build for other inputs stops first."""
-        build = self._build
+        with self._lock:
+            if self._closed:
+                return
+            build = self._build
         if build is None or build.result.done():
             return
         if build.identity != (identity if identity is not None else self._probe()):
@@ -166,7 +189,10 @@ class _FirstAnswer:
         The build's store selection closes before its result is done, so `scan_timings.last`
         holds the build when the state leaves "building".
         """
-        build = self._build
+        with self._lock:
+            if self._closed:
+                return {"state": None, "error": None}
+            build = self._build
         if build is not None and not build.result.done():
             return {"state": IndexState.BUILDING, "error": None}
         published = self._published()
@@ -183,8 +209,12 @@ class _FirstAnswer:
 
     def close(self) -> None:
         """Stop the running build and its core process."""
-        if self._build is not None:
-            self._build.stop.set()
+        with self._lock:
+            self._closed = True
+            build = self._build
+            self._build = None
+        if build is not None:
+            build.stop.set()
         self._worker.shutdown(cancel_futures=True)
 
     def _probe(self) -> CodeIdentity:
@@ -194,11 +224,16 @@ class _FirstAnswer:
         return prepare_scan_store(self._project, self._binary, check, lease, system=self._system)
 
     def _submit(self, check: InputCheck) -> None:
+        # Cancel any replaced build under `_lock` so `close()` can never hang on an orphan.
+        if self._build is not None:
+            self._build.stop.set()
         stop = Event()
         result = self._worker.submit(self._run, check, stop)
         self._build = _Build(check.identity(), result, stop)
 
     def _run(self, check: InputCheck, stop: Event) -> None:
+        if stop.is_set():
+            return
         with cancel_on_shutdown(stop):
             self._publish(check)
 

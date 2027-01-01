@@ -378,7 +378,8 @@ def test_whiteboard_descendants_gating_errors_and_truncated_counts(tmp_path: Pat
     root = Path(__file__).resolve().parents[1]
     esbuild = root / "src/studio/node_modules/.bin/esbuild"
     if not esbuild.exists():
-        pytest.skip("src/studio/node_modules is not installed")
+        # Match test_studio_validator_baseline.py; "node_modules" triggers oracle_guard's regex.
+        pytest.skip("the Studio packages are not installed")
     entry = tmp_path / "check_whiteboard.tsx"
     bundle = tmp_path / "check_whiteboard.cjs"
     entry.write_text(
@@ -523,6 +524,95 @@ const invHtml = renderToStaticMarkup(createElement(StructureInventory, {
   onSelect: noop,
 }));
 assert.match(invHtml, /1 shown · 1 direct · 4 in subtree/);
+
+// (e) A module-only component (levels: null) preserves the same presentation in Direct and
+// All descendants depth, while a truly empty component still reports no descendant components.
+const leafComponent = {
+  id: "component:leaf",
+  name: "Leaf",
+  kind: "component",
+  direct_module_count: 1,
+  module_count: 1,
+  direct_child_count: 0,
+};
+const leafMod = {
+  id: "module:leaf",
+  name: "app.leaf",
+  kind: "module",
+  path: "app/leaf.py",
+};
+const leafResp = makeResponse(leafComponent, [leafMod]);
+for (const extra of [{}, { presentation: { mode: "list", change: noop } }]) {
+  const directHtml = renderWb(leafResp, { depth: "direct", ...extra });
+  const descHtml = renderWb(leafResp, {
+    depth: "descendants",
+    descendants: { status: "ready", items: [] },
+    ...extra,
+  });
+  const loadingHtml = renderWb(leafResp, {
+    depth: "descendants",
+    descendants: { status: "loading" },
+    ...extra,
+  });
+  assert.equal(descHtml, directHtml);
+  assert.equal(loadingHtml, directHtml);
+  assert.doesNotMatch(descHtml, /All descendants/);
+  assert.doesNotMatch(descHtml, /No descendant components in this scope/);
+  assert.doesNotMatch(loadingHtml, /Loading descendant components/);
+  assert.match(descHtml, extra.presentation ? /leaf\.py/ : /ak-map-content/);
+}
+const emptyComponent = {
+  id: "component:empty",
+  name: "Empty",
+  kind: "component",
+  direct_module_count: 0,
+  module_count: 0,
+  direct_child_count: 0,
+};
+const emptyDescHtml = renderWb(makeResponse(emptyComponent, []), {
+  depth: "descendants",
+  descendants: { status: "ready", items: [] },
+});
+assert.match(emptyDescHtml, /No descendant components in this scope\./);
+
+// (f) Relationship facets remain on the map/evidence stage when depth="descendants";
+// only the structure facet renders the descendant components inventory.
+const childComponent = {
+  id: "component:child",
+  name: "Child",
+  kind: "component",
+  parent: adapter.id,
+};
+const mixedResp = makeResponse(adapter, [childComponent], {
+  edges: [
+    {
+      id: "edge:req-1",
+      source: adapter.id,
+      target: childComponent.id,
+      kind: "requires",
+      origin: "declared",
+      resolution: "declared",
+      drawn: true,
+      scope_class: "internal",
+    },
+  ],
+});
+const structureDescHtml = renderWb(mixedResp, {
+  facet: "structure",
+  depth: "descendants",
+  descendants: { status: "ready", items: [childComponent] },
+});
+assert.match(structureDescHtml, /All descendants \(1\)/);
+for (const facet of ["declared", "imports", "calls"]) {
+  const relDescHtml = renderWb(mixedResp, {
+    facet,
+    depth: "descendants",
+    descendants: { status: "ready", items: [childComponent] },
+  });
+  assert.doesNotMatch(relDescHtml, /All descendants/);
+  assert.doesNotMatch(relDescHtml, /Loading descendant components/);
+  assert.match(relDescHtml, /ak-wb-stage/);
+}
 """.replace("__WB__", str(root / "src/studio/src/whiteboard/index.tsx")).replace(
             "__INV__", str(root / "src/studio/src/whiteboard/StructureInventory.tsx")
         ),

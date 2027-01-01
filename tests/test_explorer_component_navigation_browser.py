@@ -242,7 +242,7 @@ def test_mixed_owner_separates_layers_and_files_and_restores_the_route(
         crumbs = "document.querySelector('#scope-breadcrumbs').innerText"
         assert "presentation" in page.evaluate(crumbs)
         click("#scope-breadcrumbs button:nth-of-type(2)")
-        click(".ak-levels button:last-child")
+        click(".ak-levels button:last-of-type")
         click(".ak-wb-group-name")
         click("[data-kind=module] .ak-wb-card-button")
         page.wait("!!document.querySelector('.studio-leaf-source')", timeout=10)
@@ -422,7 +422,7 @@ def test_component_uses_its_own_card_to_reach_files_and_declarations(
             ".map(n => n.dataset.id).sort()"
         ) == ["component:catalog", "component:shop", "component:web"]
         page.evaluate(f"{owner}.click()")
-        files = "document.querySelector('.ak-levels button:last-child')"
+        files = "document.querySelector('.ak-levels button:last-of-type')"
         page.wait(f"!!{files}", timeout=10)
         page.evaluate(f"{files}.click()")
         module = "document.querySelector('[data-kind=module] .ak-wb-card-button')"

@@ -496,3 +496,129 @@ def test_verification_projection_cache_key_includes_device_and_inode(
     with open_snapshot(first) as db:
         replaced = cache.for_snapshot(first).verification(db).published
     assert replaced is not None and replaced["status"] == "FAIL"
+
+
+def test_page_context_cache_invalidates_on_replaced_snapshot_and_does_not_stick_on_error(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    release_core: Path,
+) -> None:
+    """Replacing a snapshot in place invalidates `_PAGE_CONTEXTS`, and read errors never stick."""
+    import os
+    import shutil
+    import sqlite3
+
+    from archkeel.explorer.publish import _page_confirm as pc
+
+    pc._PAGE_CONTEXTS.clear()
+    root = tmp_path / "repo"
+    _make_live_repo(root, violated=False)
+    store1 = current_store.current_store(
+        ProjectRoot.of(root, None), release_core, discovery=False, cache=tmp_path / "cache"
+    )
+    (root / "src/app/a/__init__.py").write_text("value = 999\n", encoding="utf-8")
+    store2 = current_store.current_store(
+        ProjectRoot.of(root, None), release_core, discovery=False, cache=tmp_path / "cache"
+    )
+    assert store1.identity() != store2.identity()
+
+    page = tmp_path / "shown.sqlite3"
+    replacement = tmp_path / "replacement.sqlite3"
+    shutil.copyfile(store2.base_path, page)
+    shutil.copyfile(store1.base_path, replacement)
+
+    # (a) Transient read error returns None and must NOT stick in `_PAGE_CONTEXTS`.
+    real_open = pc.open_snapshot
+    fail_once = [True]
+
+    def flaky_open(path: Path) -> Any:
+        if fail_once[0]:
+            fail_once[0] = False
+            raise sqlite3.OperationalError("database is locked")
+        return real_open(path)
+
+    monkeypatch.setattr(pc, "open_snapshot", flaky_open)
+    assert pc.read_page_context(page) is None
+    monkeypatch.setattr(pc, "open_snapshot", real_open)
+    ctx_live = pc.read_page_context(page)
+    assert ctx_live is not None and ctx_live.identity == store2.identity()
+    assert (
+        pc.confirm_page_change(
+            ctx_live,
+            store2.identity(),
+            store2.identity(),
+            system=False,
+            config_path="archkeel.toml",
+            fallback_check=lambda: None,
+        )
+        is None
+    )
+
+    # (b) Replace snapshot at the same path with an older snapshot; must NOT return stale "current".
+    st = page.stat()
+    os.utime(replacement, ns=(st.st_atime_ns, st.st_mtime_ns))
+    os.replace(replacement, page)
+    ctx_replaced = pc.read_page_context(page)
+    assert ctx_replaced is not None and ctx_replaced.identity == store1.identity()
+    assert (
+        pc.confirm_page_change(
+            ctx_replaced,
+            store2.identity(),
+            store2.identity(),
+            system=False,
+            config_path="archkeel.toml",
+            fallback_check=lambda: store2.identity(),
+        )
+        == pc._PAGE_CHANGED
+    )
+
+
+def test_page_confirm_falls_back_when_config_path_differs() -> None:
+    """Mismatched `config_path` bypasses shared discovery keys and uses `fallback_check`."""
+    from archkeel.explorer.publish import _page_confirm as pc
+    from archkeel.explorer.snapshot.store import SnapshotContext
+
+    ident = SnapshotIdentity("a" * 40, "b" * 64, "c" * 64)
+    other = SnapshotIdentity("a" * 40, "d" * 64, "c" * 64)
+    ctx = SnapshotContext(
+        config_path="alt/archkeel.toml",
+        discovery=False,
+        system_mode=False,
+        identity=ident,
+        code_key=None,
+    )
+    assert pc.needs_verification_identity(ctx, system=False, config_path="archkeel.toml") is False
+    assert (
+        pc.needs_verification_identity(ctx, system=False, config_path="alt/archkeel.toml") is True
+    )
+
+    calls = 0
+
+    def fallback_match() -> SnapshotIdentity:
+        nonlocal calls
+        calls += 1
+        return ident
+
+    assert (
+        pc.confirm_page_change(
+            ctx,
+            other,
+            other,
+            system=False,
+            config_path="archkeel.toml",
+            fallback_check=fallback_match,
+        )
+        is None
+    )
+    assert calls == 1
+    assert (
+        pc.confirm_page_change(
+            ctx,
+            ident,
+            ident,
+            system=False,
+            config_path="archkeel.toml",
+            fallback_check=lambda: other,
+        )
+        == pc._PAGE_CHANGED
+    )

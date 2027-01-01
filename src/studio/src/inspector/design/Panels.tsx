@@ -159,6 +159,7 @@ export function ComponentPanel({
       <LinkRows links={model.providers} onSelect={onSelect} empty="No declared dependencies." />
       <OutsideView count={model.providersOutsideView} />
     </Section>
+    <OwnershipCounts item={model.item} />
     {reviewData ? (
       <Section title="Relevant verification findings">
         {reviewData.component_boundary ? (
