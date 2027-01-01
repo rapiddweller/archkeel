@@ -222,7 +222,7 @@ impl LanguagePrepared {
         part_id: &str,
         directories: Option<&ContractDirectories>,
     ) -> Result<Option<Vec<String>>, Refusal> {
-        config_resolve::standalone_project_roots(dir, part_id, directories)
+        project_detect::standalone_project_roots(dir, part_id, directories)
     }
 
     /// Reconcile an explicitly prepared TOML configuration against the contract's declared `scan`

@@ -498,3 +498,43 @@ fn child_dirs_keeps_tracked_submodule_and_its_nested_directories() {
         Ok(vec!["vendor/nested".to_owned()])
     );
 }
+
+#[test]
+fn child_dirs_rejects_replaced_regular_file_and_spoofed_stage_filename() {
+    let git = if cfg!(windows) {
+        "C:/Program Files/Git/cmd/git.exe"
+    } else {
+        "/usr/bin/git"
+    };
+    let base = scratch("replaced-file-not-gitlink");
+    assert!(std::process::Command::new(git)
+        .args(["init", "-q"])
+        .current_dir(&*base)
+        .status()
+        .unwrap()
+        .success());
+    // Track a regular 100644 file, then replace it on disk with a directory holding an ignored node.
+    fs::write(base.join("replaced"), "regular").unwrap();
+    fs::write(base.join(".gitignore"), "replaced/.archkeel.json\nspoof/\n").unwrap();
+    assert!(std::process::Command::new(git)
+        .args(["add", "replaced", ".gitignore"])
+        .current_dir(&*base)
+        .status()
+        .unwrap()
+        .success());
+    fs::remove_file(base.join("replaced")).unwrap();
+    fs::create_dir_all(base.join("replaced")).unwrap();
+    fs::write(base.join("replaced/.archkeel.json"), "{}").unwrap();
+    // An untracked filename shaped like a `--stage` gitlink line must never keep `spoof/`.
+    #[cfg(unix)]
+    {
+        fs::create_dir_all(base.join("spoof")).unwrap();
+        fs::write(base.join("spoof/.archkeel.json"), "{}").unwrap();
+        let fake_name = "160000 0000000000000000000000000000000000000000 0\tspoof";
+        fs::write(base.join(fake_name), "not a gitlink").unwrap();
+    }
+
+    let dirs =
+        ContractDirectories::new(Root::of(base.to_str().unwrap()).unwrap(), 4096, None).unwrap();
+    assert_eq!(dirs.child_dirs(""), Ok(vec![]));
+}

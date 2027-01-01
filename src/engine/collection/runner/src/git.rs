@@ -154,6 +154,7 @@ const DRAFT_PATH: &str = ".archkeel.draft.json";
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GitListing {
     paths: Arc<BTreeSet<String>>,
+    gitlinks: Arc<BTreeSet<String>>,
     pub(crate) installed: std::collections::BTreeMap<&'static str, Arc<BTreeSet<String>>>,
     warning: Option<Arc<str>>,
     diagnostics: Arc<[u8]>,
@@ -164,6 +165,7 @@ impl GitListing {
     pub(crate) fn from_paths(paths: BTreeSet<String>) -> Self {
         Self {
             paths: Arc::new(paths),
+            gitlinks: Arc::default(),
             installed: Default::default(),
             warning: None,
             diagnostics: Arc::default(),
@@ -202,12 +204,12 @@ impl GitListing {
     }
 
     /// True when `dir` holds a tracked or unignored `.archkeel.json`, or sits in a tracked
-    /// submodule (`git ls-files` lists only the gitlink, never files inside it).
+    /// submodule (`git ls-files --cached --stage` reports mode `160000`).
     pub(crate) fn keeps_contract_dir(&self, dir: &str) -> bool {
-        if self.paths.contains(dir)
+        if self.gitlinks.contains(dir)
             || dir
                 .match_indices('/')
-                .any(|(at, _)| self.paths.contains(&dir[..at]))
+                .any(|(at, _)| self.gitlinks.contains(&dir[..at]))
         {
             return true;
         }
@@ -268,12 +270,29 @@ pub(crate) fn listing(root: &Path) -> Result<GitListing, Refusal> {
             paths.insert(text.to_owned());
         }
     }
+    let gitlinks = gitlinks(root)?;
     Ok(GitListing {
         paths: Arc::new(paths),
+        gitlinks,
         installed: Default::default(),
         warning: listing_warning(&listing.stderr),
         diagnostics: listing.stderr.into(),
     })
+}
+
+/// Authoritative tracked submodule gitlinks (mode `160000`) from the Git index only.
+fn gitlinks(root: &Path) -> Result<Arc<BTreeSet<String>>, Refusal> {
+    let out = work_tree(root)
+        .args(["ls-files", "--cached", "--stage", "-z"])
+        .output();
+    let links = listed(out, &[])?
+        .into_iter()
+        .filter_map(|row| {
+            let (_, path) = row.strip_prefix("160000 ")?.split_once('\t')?;
+            relative(path).then(|| path.to_owned())
+        })
+        .collect();
+    Ok(Arc::new(links))
 }
 
 /// Keep the same summary when Git writes the same warnings in a different order.

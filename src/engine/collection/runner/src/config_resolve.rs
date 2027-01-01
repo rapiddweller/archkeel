@@ -59,16 +59,13 @@ pub(crate) fn resolve(
     contract_budget: Option<u64>,
 ) -> Result<Config, ResolveError> {
     match toml {
-        TomlSource::Explicit(path) => read_required_toml(
-            root,
-            listing,
-            path,
-            contract_scan,
-            verification,
-            contract_budget,
-        ),
-        TomlSource::Optional(path) => {
-            check_safe_path(path)?;
+        TomlSource::Explicit(path) | TomlSource::Optional(path) => {
+            let required = matches!(toml, TomlSource::Explicit(_));
+            let config_err = |refusal| ResolveError::Configuration {
+                refusal,
+                contract: None,
+            };
+            repository::safe_config(path).map_err(config_err)?;
             match root.read(path, repository::MAX_CONFIG_BYTES) {
                 Ok(Some((_, payload))) => parse_payload(
                     root,
@@ -79,8 +76,11 @@ pub(crate) fn resolve(
                     verification,
                     contract_budget,
                 ),
-                Err(Over(_)) => Err(too_large(path)),
-                Ok(None) if !root.absent(path) => {
+                Err(Over(_)) => Err(config_err(refused(
+                    "config",
+                    format!("{path} is too large"),
+                ))),
+                Ok(None) if required || !root.absent(path) => {
                     Err(refused("config", format!("cannot read {path}")).into())
                 }
                 Ok(None) => {
@@ -94,53 +94,6 @@ pub(crate) fn resolve(
     }
 }
 
-/// Single authoritative standalone-project detector shared with Core part discovery (OD-4).
-pub(crate) fn standalone_project_roots(
-    base_dir: &str,
-    part_id: &str,
-    directories: Option<&repository::ContractDirectories>,
-) -> Result<Option<Vec<String>>, Refusal> {
-    project_detect::standalone_project_roots(base_dir, part_id, directories)
-}
-
-fn read_required_toml(
-    root: &Root,
-    listing: &GitListing,
-    path: &str,
-    contract_scan: Option<&DeclaredScan>,
-    verification: bool,
-    contract_budget: Option<u64>,
-) -> Result<Config, ResolveError> {
-    check_safe_path(path)?;
-    match root.read(path, repository::MAX_CONFIG_BYTES) {
-        Ok(Some((_, payload))) => parse_payload(
-            root,
-            listing,
-            &payload,
-            path,
-            contract_scan,
-            verification,
-            contract_budget,
-        ),
-        Ok(None) => Err(refused("config", format!("cannot read {path}")).into()),
-        Err(Over(_)) => Err(too_large(path)),
-    }
-}
-
-fn check_safe_path(path: &str) -> Result<(), ResolveError> {
-    repository::safe_config(path).map_err(|refusal| ResolveError::Configuration {
-        refusal,
-        contract: None,
-    })
-}
-
-fn too_large(path: &str) -> ResolveError {
-    ResolveError::Configuration {
-        refusal: refused("config", format!("{path} is too large")),
-        contract: None,
-    }
-}
-
 fn parse_payload(
     root: &Root,
     listing: &GitListing,
@@ -150,10 +103,8 @@ fn parse_payload(
     verification: bool,
     contract_budget: Option<u64>,
 ) -> Result<Config, ResolveError> {
-    match settings::parse_with_defaults(payload, path, verification, contract_scan) {
-        Ok(config) => Ok(config),
-        Err(rejected) => Err(rejected_to_error(root, listing, rejected, contract_budget)?),
-    }
+    settings::parse_with_defaults(payload, path, verification, contract_scan)
+        .map_err(|rejected| rejected_to_error(root, listing, rejected, contract_budget))
 }
 
 pub(super) fn resolve_without_toml(
@@ -171,10 +122,8 @@ pub(super) fn resolve_without_toml(
             project_detect::detect_single_language(&mut files, &mut detection, base_dir)?
         }
     };
-    match settings::from_declared(&declared, verification) {
-        Ok(config) => Ok(config),
-        Err(rejected) => Err(rejected_to_error(root, listing, rejected, None)?),
-    }
+    settings::from_declared(&declared, verification)
+        .map_err(|rejected| rejected_to_error(root, listing, rejected, None))
 }
 
 fn rejected_to_error(
@@ -182,14 +131,17 @@ fn rejected_to_error(
     listing: &GitListing,
     rejected: config::Rejected,
     contract_budget: Option<u64>,
-) -> Result<ResolveError, ResolveError> {
+) -> ResolveError {
     let refusal = rejected.reason.refusal();
-    let contract = rejected
+    rejected
         .contract
         .zip(contract_budget)
         .map(|(path, budget)| ContractFiles::read(root.clone(), path, budget, listing.clone()))
-        .transpose()?;
-    Ok(ResolveError::Configuration { refusal, contract })
+        .transpose()
+        .map_or_else(ResolveError::from, |contract| ResolveError::Configuration {
+            refusal,
+            contract,
+        })
 }
 
 /// Build the collection request and its scope from the verified source input and configuration.
