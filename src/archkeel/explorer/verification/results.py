@@ -24,7 +24,7 @@ from ..records.pages import ANSWER_BYTES, bounded, cursor_scope, fit_page, parse
 from ..records.rows import record_object
 from ..snapshot.store import SnapshotIdentity
 from .finding import located_finding, str_list, with_source_references
-from .finding_pages import verification_cursor
+from .finding_pages import snapshot_meta_identity, verification_cursor
 from .projection import (
     VerificationProjection,
     read_access_rows,
@@ -403,6 +403,7 @@ def grouped_findings(
     limit, cursor = number_arg(args, "limit", 25, 100), text_arg(args, "cursor", "")
     scope = cursor_scope(
         snap,
+        snapshot_meta_identity(db),
         text_arg(args, "rule", ""),
         text_arg(args, "component", ""),
         text_arg(args, "consumer", ""),

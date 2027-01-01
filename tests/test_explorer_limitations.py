@@ -207,3 +207,22 @@ def test_the_reason_is_marked_as_untrusted_text(native_schema: str) -> None:
 def test_a_bad_cursor_is_refused(native_schema: str) -> None:
     with pytest.raises(ValueError, match="cursor"):
         _ask(_db(native_schema, [_limitation(1)]), cursor="x")
+
+
+@pytest.mark.parametrize(
+    ("column", "value"),
+    [
+        ("built_at_head", "0000000000000000000000000000000000000000"),
+        ("evidence_key", "other-evidence"),
+        ("decision_key", "other-decision"),
+    ],
+)
+def test_a_cursor_does_not_survive_a_snapshot_identity_change(
+    native_schema: str, column: str, value: str
+) -> None:
+    db = _db(native_schema, [_limitation(n) for n in range(4)])
+    cursor = _ask(db, limit=1)["next_cursor"]
+    assert _ask(db, limit=1, cursor=cursor)["items"]
+    db.execute(f"UPDATE snapshot_meta SET {column}=?", (value,))
+    with pytest.raises(ValueError, match="cursor"):
+        _ask(db, limit=1, cursor=cursor)

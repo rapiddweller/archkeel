@@ -9,7 +9,6 @@ that more remain. `total` 0 proves absence (`absence_proven`) only when `recorde
 producer of the run records limitations.
 """
 
-import hashlib
 import json
 import sqlite3
 from collections.abc import Mapping
@@ -17,7 +16,7 @@ from pathlib import Path
 
 from ..records.filters import number_arg, text_arg
 from ..records.locations import Row
-from ..records.pages import ANSWER_BYTES, bounded
+from ..records.pages import ANSWER_BYTES, bounded, cursor_scope
 from ..snapshot.store import SnapshotIdentity
 from .verdict import snapshot_freshness, untrusted_text
 
@@ -37,9 +36,14 @@ def read_limitations(
     cause = text_arg(args, "cause", "")
     limit = number_arg(args, "limit", 25, 100)
     cursor = text_arg(args, "cursor", "")
-    after = _after(cursor, _scope(snap, cause))
+    meta = db.execute(
+        "SELECT limitations_recorded, built_at_head, evidence_key, decision_key "
+        "FROM snapshot_meta WHERE complete=1"
+    ).fetchone()
+    identity: tuple[object, ...] = () if meta is None else tuple(meta[1:])
+    scope = cursor_scope(snap, "limitations", identity, cause)
+    after = _after(cursor, scope)
     header = {"snapshot": snap, **snapshot_freshness(db, root, current, digests)}
-    meta = db.execute("SELECT limitations_recorded FROM snapshot_meta WHERE complete=1").fetchone()
     if meta is None or meta[0] is None:
         return bounded(
             header
@@ -76,18 +80,9 @@ def read_limitations(
         | {"absence_proven": recorded and total == 0, "items": items}
         | {
             "truncated": more,
-            "next_cursor": _cursor(last, snap, cause) if more else None,
+            "next_cursor": f"{last}.{scope}" if more else None,
         }
     )
-
-
-def _scope(snap: str, cause: str) -> str:
-    """A cursor holds only an index, so it is bound to the snapshot and the filter that made it."""
-    return hashlib.sha256(f"{snap}\0{cause}".encode()).hexdigest()[:16]
-
-
-def _cursor(index: int, snap: str, cause: str) -> str:
-    return f"{index}.{_scope(snap, cause)}"
 
 
 def _after(cursor: str, scope: str) -> int:

@@ -26,11 +26,11 @@ from ..records.filters import (
     text_arg,
 )
 from ..records.locations import Row, source_path
-from ..records.pages import ANSWER_BYTES, OVERSIZED, bounded
+from ..records.pages import ANSWER_BYTES, OVERSIZED, bounded, cursor_scope
 from ..records.rows import frame_summary, has_table
 from ..snapshot.store import SnapshotIdentity
 from .finding import Basis, present_finding
-from .finding_pages import compact_finding, finding_detail
+from .finding_pages import compact_finding, finding_detail, snapshot_meta_identity
 from .rule_causes import with_causes
 
 _TEXT_CHARS = 300
@@ -261,6 +261,16 @@ def verify_snapshot(
     }
 
 
+def _after_id(cursor: str, scope: str, label: str) -> str:
+    """Return the row ID after `cursor` when it matches `scope`."""
+    if not cursor:
+        return ""
+    head, sep, after = cursor.partition(":")
+    if sep != ":" or head != scope or not after:
+        raise ValueError(f"stale or invalid {label} cursor for this snapshot and scope")
+    return after
+
+
 def _page(
     db: sqlite3.Connection,
     root: Path,
@@ -277,7 +287,8 @@ def _page(
         raise ValueError(NO_VERDICT)
     condition, params = where
     limit = number_arg(args, "limit", 25, 100)
-    cursor = text_arg(args, "cursor", "")
+    scope = cursor_scope(snapshot, table, snapshot_meta_identity(db), condition, params)
+    cursor = _after_id(text_arg(args, "cursor", ""), scope, table)
     fetched = db.execute(
         f"SELECT id, body_json FROM {table} WHERE {condition} AND id>? ORDER BY id LIMIT ?",
         (*params, cursor, limit + 1),
@@ -295,7 +306,8 @@ def _page(
 
     def continuation(n: int) -> Row:
         cut = n < len(fetched)
-        return {"truncated": cut, "next_cursor": fetched[n - 1][0] if cut and n else None}
+        next_id = f"{scope}:{fetched[n - 1][0]}" if cut and n else None
+        return {"truncated": cut, "next_cursor": next_id}
 
     size = len(json.dumps(header | {"items": []}))
     rules: set[str] = set()
