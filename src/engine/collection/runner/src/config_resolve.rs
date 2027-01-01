@@ -103,8 +103,10 @@ fn parse_payload(
     verification: bool,
     contract_budget: Option<u64>,
 ) -> Result<Config, ResolveError> {
-    settings::parse_with_defaults(payload, path, verification, contract_scan)
-        .map_err(|rejected| rejected_to_error(root, listing, rejected, contract_budget))
+    match settings::parse_with_defaults(payload, path, verification, contract_scan) {
+        Ok(config) => Ok(config),
+        Err(rejected) => Err(rejected_to_error(root, listing, rejected, contract_budget)?),
+    }
 }
 
 pub(super) fn resolve_without_toml(
@@ -122,8 +124,10 @@ pub(super) fn resolve_without_toml(
             project_detect::detect_single_language(&mut files, &mut detection, base_dir)?
         }
     };
-    settings::from_declared(&declared, verification)
-        .map_err(|rejected| rejected_to_error(root, listing, rejected, None))
+    match settings::from_declared(&declared, verification) {
+        Ok(config) => Ok(config),
+        Err(rejected) => Err(rejected_to_error(root, listing, rejected, None)?),
+    }
 }
 
 fn rejected_to_error(
@@ -131,17 +135,14 @@ fn rejected_to_error(
     listing: &GitListing,
     rejected: config::Rejected,
     contract_budget: Option<u64>,
-) -> ResolveError {
+) -> Result<ResolveError, ResolveError> {
     let refusal = rejected.reason.refusal();
-    rejected
+    let contract = rejected
         .contract
         .zip(contract_budget)
         .map(|(path, budget)| ContractFiles::read(root.clone(), path, budget, listing.clone()))
-        .transpose()
-        .map_or_else(ResolveError::from, |contract| ResolveError::Configuration {
-            refusal,
-            contract,
-        })
+        .transpose()?;
+    Ok(ResolveError::Configuration { refusal, contract })
 }
 
 /// Build the collection request and its scope from the verified source input and configuration.

@@ -486,13 +486,35 @@ fn child_dirs_keeps_tracked_submodule_and_its_nested_directories() {
             "vendor",
         ],
     );
+    run_git(
+        &base,
+        &[
+            "-c",
+            "protocol.file.allow=always",
+            "submodule",
+            "add",
+            "-q",
+            sub.to_str().unwrap(),
+            "deps/vendor",
+        ],
+    );
     fs::create_dir_all(base.join("vendor-ignored")).unwrap();
-    fs::write(base.join(".gitignore"), "vendor-ignored/\n").unwrap();
+    fs::create_dir_all(base.join("deps-ignored")).unwrap();
+    fs::write(base.join(".gitignore"), "vendor-ignored/\ndeps-ignored/\n").unwrap();
     fs::write(base.join("vendor-ignored/.archkeel.json"), "{}").unwrap();
+    fs::write(base.join("deps-ignored/.archkeel.json"), "{}").unwrap();
 
     let dirs =
         ContractDirectories::new(Root::of(base.to_str().unwrap()).unwrap(), 4096, None).unwrap();
-    assert_eq!(dirs.child_dirs(""), Ok(vec!["vendor".to_owned()]));
+    assert_eq!(
+        dirs.child_dirs(""),
+        Ok(vec!["deps".to_owned(), "vendor".to_owned()])
+    );
+    assert_eq!(dirs.child_dirs("deps"), Ok(vec!["deps/vendor".to_owned()]));
+    assert_eq!(
+        dirs.child_dirs("deps/vendor"),
+        Ok(vec!["deps/vendor/nested".to_owned()])
+    );
     assert_eq!(
         dirs.child_dirs("vendor"),
         Ok(vec!["vendor/nested".to_owned()])

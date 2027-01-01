@@ -203,21 +203,24 @@ impl GitListing {
         &self.paths
     }
 
-    /// True when `dir` holds a tracked or unignored `.archkeel.json`, or sits in a tracked
+    /// True when `dir` holds a tracked or unignored `.archkeel.json`, or is/touches a gitlink
     /// submodule (`git ls-files --cached --stage` reports mode `160000`).
     pub(crate) fn keeps_contract_dir(&self, dir: &str) -> bool {
-        if self.gitlinks.contains(dir)
+        let pfx = format!("{dir}/");
+        self.gitlinks.contains(dir)
             || dir
                 .match_indices('/')
-                .any(|(at, _)| self.gitlinks.contains(&dir[..at]))
-        {
-            return true;
-        }
-        let prefix = format!("{dir}/");
-        self.paths
-            .range(prefix.clone()..)
-            .take_while(|path| path.starts_with(&prefix))
-            .any(|path| crate::source_inventory::is_contract_node(path))
+                .any(|(i, _)| self.gitlinks.contains(&dir[..i]))
+            || self
+                .gitlinks
+                .range(pfx.clone()..)
+                .next()
+                .is_some_and(|p| p.starts_with(&pfx))
+            || self
+                .paths
+                .range(pfx.clone()..)
+                .take_while(|p| p.starts_with(&pfx))
+                .any(|p| crate::source_inventory::is_contract_node(p))
     }
 
     /// A bounded summary of Git's diagnostics when it lists files.
