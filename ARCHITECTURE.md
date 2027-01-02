@@ -13,32 +13,50 @@ and public behavior. This target grants no new access.
 
 ## Evidence flow
 
-The arrows show logical inputs and outputs. Core coordinates the steps. A fresh
-run can pass typed values in memory. A later process must be able to recover the
-same supported inputs without invoking a provider again.
+These diagrams describe the target. For the implemented publication order see
+[verification today](docs/evidence/architecture-baseline.md#how-verification-works-today).
+Arrows carry data. They grant no direct access to a module or database.
+
+### Collect once and explore without a contract
 
 ```mermaid
 flowchart TD
-    R[Runner] --> C[Collector with pinned provider]
-    C --> A[Admission]
-    A --> F[Typed observations and gaps]
-    I[File inventory and measurements] --> F
-    F -->|Core publishes via Store| S[(Reusable SQLite evidence)]
-    F --> M[Model]
-    S -->|Replay through Core| M
-    K[Versioned contract] -->|Ownership when declared| M
-    M --> X[Explore]
-    F --> N[(Optional Code index)]
+    R["Runner"] --> C["Collector and pinned provider"]
+    C --> A["Admission"]
+    A --> F["Typed observations and gaps"]
+    I["File inventory and measurements"] --> F
+    F --> M["Model"]
+    F --> W["Core publishes via Store"]
+    W --> S[("Reusable evidence")]
+    W -->|When requested| N[("Code index")]
+    M -->|Structure| X["Explore"]
     N -->|Navigation| X
-    M --> E[Eval]
-    K -->|Applicable rules and approvals| E
-    F -->|Rule inputs| E
-    S -->|Replay through Core| E
-    E -->|Core publishes via Store| D[(Versioned decisions)]
-    D --> P[Report and queries]
-    S --> Q[Compare snapshots]
-    D --> Q
 ```
+
+Core can pass fresh evidence directly to Model and Eval in memory. Persist
+observations independently of which findings appear in a report. A Code index
+serves navigation and cannot substitute for the evidence required by a rule.
+
+### Evaluate a changed contract after restart
+
+```mermaid
+flowchart TD
+    S[("Recorded evidence")] --> L["Core checks identity and coverage"]
+    L -->|Compatible snapshot| F["Typed observations and gaps"]
+    F --> M["Model"]
+    K["Versioned contract"] -->|Ownership| M
+    K -->|Rules and approvals| E["Eval"]
+    M -->|Relationships| E
+    F -->|Measurements and coverage| E
+    E --> P["Core publishes via Store"]
+    P --> D[("Versioned decisions")]
+    D --> V["Report and queries"]
+```
+
+Core refuses an incompatible snapshot. For a compatible snapshot, Eval decides
+whether a gap matters to the selected rule. Never silently collect more evidence
+or substitute a previous verdict. Compare reads both snapshots and their
+decisions when available, preserving the original evidence on each side.
 
 - **Explore** reads structural relationships, locations, candidates and gaps.
   It works without a contract, a verification run or a project build.

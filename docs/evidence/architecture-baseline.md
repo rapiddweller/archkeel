@@ -6,33 +6,57 @@ Recheck the linked code before applying a finding to a newer revision.
 
 ## How verification works today
 
-This is the data flow on a verification cache miss. Arrows show data, not crate imports.
-[Core](../../src/engine/core/src/store_publish.rs) coordinates lookup, execution and publication.
+For verification with `archkeel-core scan --store`, [Core](../../src/engine/core/src/store_publish.rs)
+checks the Base identity first. A hit returns the existing Base receipt. The
+diagram follows a **Base miss**. Arrows carry data, including the rows that
+Report prepares for Core. Only Store writes the SQLite files.
 
 ```mermaid
 flowchart TD
-    R[Runner] --> C[Collector and provider]
-    C --> A[Admission]
-    A --> F[Typed facts]
-    R --> I[Selected file measurements]
-    F --> M[Model]
-    K[Contract] --> M
-    K --> E[Eval]
+    R["Runner"] --> C["Collector and provider"]
+    C --> A["Admission"]
+    A --> F["Typed facts"]
+    F --> M["Model"]
+    K["Contract"] -->|Ownership| M
+    K -->|Rules| E["Eval"]
+    K -->|File selectors| I["File measurements"]
     M --> E
     I --> E
-    E --> P[Report and frame publication]
+    E --> P["Verification frame"]
     M --> P
-    P --> B[Base SQLite]
-    B -->|Base index| X[Optional Code index]
-    R -->|Separate Code collection on miss| X
-    X --> D[Code SQLite]
-    B --> Q[Explorer queries]
-    D --> Q
+    P --> T["Report prepares Base rows"]
+    T --> W["Core calls Store"]
+    W --> B[("Base SQLite")]
 ```
 
-[Scan](../../src/engine/core/src/scan.rs) collects and [rules](../../src/engine/core/src/rules.rs)
-evaluate before the verification result is stored. Discovery can expose observations
-without a contract. Target describes declared intent. Neither is a verification verdict.
+[Core selects file measurements](../../src/engine/core/src/scan_contracts.rs)
+for the current rules. It can [reuse shared measurements](../../src/engine/core/src/scan_decision.rs)
+within a run. Rechecking the input inventory before publication guards against
+changes during verification.
+
+### Optional Code publication
+
+For Discovery and Verification, a request for Code triggers a
+[separate lookup](../../src/engine/core/src/store_publish_code.rs) after Base
+is available. A Base hit does not imply a Code hit. Target skips this stage.
+
+```mermaid
+flowchart TD
+    Q{"Matching Code index?"} -->|Hit| H["Reuse existing Code"]
+    Q -->|Miss| C["Separate Code collection"]
+    C --> P["Prepare Code rows"]
+    B[("Base SQLite")] -->|Base index| P
+    P --> W["Core calls Store"]
+    W --> D[("New Code SQLite")]
+    D --> X["Explorer queries"]
+    H --> X
+    B -->|Snapshot| X
+```
+
+[Explorer](../../src/archkeel/explorer/snapshot/store.py) can read Base alone.
+It attaches a compatible Code database for navigation. Discovery exposes
+observations without a contract. Target exposes declared intent. Neither
+issues a verification verdict.
 
 ## Storage paths
 
