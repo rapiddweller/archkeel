@@ -101,7 +101,7 @@ export function MapDiagram(props: DiagramPageProps & { inventory: boolean }) {
     }
     return next;
   }, [expandedLayers, layers, localCollapsed]);
-  const { lines, internal, stubs } = useMemo(() => {
+  const { lines, internal, stubs, stubEndpoints } = useMemo(() => {
     const bundles = bundleRelations(entries, response, drawn, collapsed);
     if (props.inventory && bundles.stubs.length) {
       const outside = new Set(bundles.stubs.map(item => item.id));
@@ -214,15 +214,15 @@ export function MapDiagram(props: DiagramPageProps & { inventory: boolean }) {
   }, [response, stubs]);
   const searchEntries = useMemo(() => pageItems(searchUniverse), [searchUniverse]);
   const { matched: matchingIds, direct: directMatchIds, total: searchableTotal } = useMemo(
-    () => searchScopeMatches(searchUniverse, searchEntries, search),
-    [searchEntries, searchUniverse, search],
+    () => searchScopeMatches(searchUniverse, searchEntries, search, stubEndpoints),
+    [searchEntries, searchUniverse, search, stubEndpoints],
   );
   const searchReveal = useMemo(
     () => planSearchReveal(
       searchUniverse, activeFocused.page, searchEntries, directMatchIds,
-      collapsed, reading || focusMode !== "all",
+      collapsed, reading || focusMode !== "all", stubEndpoints,
     ),
-    [activeFocused.page, collapsed, directMatchIds, focusMode, reading, searchEntries, searchUniverse],
+    [activeFocused.page, collapsed, directMatchIds, focusMode, reading, searchEntries, searchUniverse, stubEndpoints],
   );
 
   const onToggleExpand = useCallback((item: StudioItem, expand: boolean) => {
@@ -259,7 +259,7 @@ export function MapDiagram(props: DiagramPageProps & { inventory: boolean }) {
     }
     if (searchReveal.exitFocus) {
       if (discovery && reading) {
-        const matchAnchor = directMatchIds.find(id => anchors.some(({ item }) => item.id === id));
+        const matchAnchor = searchReveal.fitIds.find(id => anchors.some(({ item }) => item.id === id));
         if (matchAnchor) chooseAnchor(matchAnchor);
       } else {
         if (reading) {
@@ -269,7 +269,7 @@ export function MapDiagram(props: DiagramPageProps & { inventory: boolean }) {
         if (focusMode !== "all") props.onNeighborFocusChange?.("all");
       }
     }
-    requestFit("matches", directMatchIds);
+    requestFit("matches", searchReveal.fitIds);
   }
   const canCollapseAll = expandedSet.size > 0 || expandedLayers.size > 0
     || response.groups.some(group => !collapsed.has(group.id));

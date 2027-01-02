@@ -1838,3 +1838,166 @@ def test_same_scope_pan_only_survives_back_forward_history(
         assert abs(vp_forward["x"] - vp_panned["x"]) < 15, (vp_panned, vp_forward)
         assert abs(vp_forward["y"] - vp_panned["y"]) < 15, (vp_panned, vp_forward)
         assert abs(vp_forward["zoom"] - vp_panned["zoom"]) < 0.05, (vp_panned, vp_forward)
+
+
+def test_expanded_non_representative_relationship_keeps_exact_inspector_selection(
+    tmp_path: Path, native_schema: str
+) -> None:
+    """Macroscope Blocker (Q03/Q21): inspecting a non-representative expanded edge keeps its exact
+    ID and aggregate details instead of clearing or reverting to the coarse parent edge."""
+    snapshot = tmp_path / "expanded_non_rep_inspector.sqlite"
+    with sqlite3.connect(snapshot) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        db.execute("UPDATE verification_summary SET complete=1,truncated=0")
+        db.execute(
+            "INSERT INTO coverage_part(part,language,files_indexed) VALUES ('app','python',4)"
+        )
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,part,language,body) "
+            "VALUES (?,?,'component',?,'app','python',?)",
+            [
+                ("component:core", "core", "system", json.dumps({"has_children": True})),
+                ("component:core.a", "a", "component:core", json.dumps({"has_children": False})),
+                ("component:core.b", "b", "component:core", json.dumps({"has_children": False})),
+                ("component:ui", "ui", "system", json.dumps({"has_children": True})),
+                ("component:ui.a", "ua", "component:ui", json.dumps({"has_children": False})),
+                ("component:ui.b", "ub", "component:ui", json.dumps({"has_children": False})),
+            ],
+        )
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,part,path,language,body) "
+            "VALUES (?,?,'module',?,'app',?,'python','{}')",
+            [
+                ("module:core.a.mod", "core.a.mod", "component:core.a", "src/core/a.py"),
+                ("module:core.b.mod", "core.b.mod", "component:core.b", "src/core/b.py"),
+                ("module:ui.a.mod", "ui.a.mod", "component:ui.a", "src/ui/a.py"),
+                ("module:ui.b.mod", "ui.b.mod", "component:ui.b", "src/ui/b.py"),
+            ],
+        )
+        db.executemany(
+            "INSERT INTO relation(id,source,target,kind,part,resolution,count,body) "
+            "VALUES (?,?,?,'import','app','resolved',1,'{}')",
+            [
+                ("imp-1", "module:core.a.mod", "module:ui.a.mod"),
+                ("imp-2", "module:core.b.mod", "module:ui.b.mod"),
+                ("imp-internal", "module:core.b.mod", "module:core.a.mod"),
+            ],
+        )
+        db.execute(
+            "INSERT INTO system_map_edge(seq,source,target,kind,resolution,count,"
+            "aggregate,relation_id,aggregate_id) VALUES "
+            "(1,'component:core','component:ui','import','resolved',2,1,'imp-1',"
+            '\'["system","components","","component:core","component:ui","import","resolved",false]\')'
+        )
+
+    with studio(tmp_path, snapshot, width=1280, height=760) as (page, url):
+        open_studio(page, url)
+        page.wait(f"document.querySelector({json.dumps(_node('component:core'))}) !== null", 20)
+        page.facet("imports")
+        page.wait(
+            "document.querySelector("
+            '\'.react-flow__edge path[data-source="component:core"][data-target="component:ui"]\''
+            ") !== null",
+            20,
+        )
+
+        # Expand both parents to expose non-representative `imp-2` and child-only `imp-internal`.
+        _pointer_click(page, _node("component:core", ' button[aria-label="Expand core in place"]'))
+        page.wait(f"document.querySelector({json.dumps(_group('component:core'))}) !== null", 20)
+        _pointer_click(page, "button[aria-label='Fit entire visible scope']")
+        _pointer_click(page, _node("component:ui", ' button[aria-label="Expand ui in place"]'))
+        page.wait(f"document.querySelector({json.dumps(_group('component:ui'))}) !== null", 20)
+
+        non_rep_edge = (
+            '.react-flow__edge path[data-source="component:core.b"][data-target="component:ui.b"]'
+        )
+        page.wait(f"document.querySelector({json.dumps(non_rep_edge)}) !== null", 20)
+        page.evaluate(
+            f"document.querySelector({json.dumps(non_rep_edge)})"
+            ".closest('.react-flow__edge')"
+            ".dispatchEvent(new MouseEvent('click', { bubbles: true }))"
+        )
+        page.wait(
+            "document.querySelector('.ak-link-preview [data-relation-id=\"imp-2\"]') !== null",
+            15,
+        )
+        _pointer_click(page, '.ak-link-preview [data-relation-id="imp-2"]')
+
+        # Inspector MUST keep `imp-2` with its exact ID, count 1, and refined aggregate details
+        # (never cleared and never replaced with the coarse parent edge `imp-1` / count 2).
+        page.wait(
+            "document.querySelector('#selection-details')?.textContent.includes('imp-2')",
+            15,
+        )
+        page.evaluate("new Promise(r => setTimeout(r, 250))")
+        inspector_info = page.evaluate(
+            """(() => {
+                const root = document.querySelector('#selection-details');
+                if (!root) return null;
+                const agg = root.querySelector('details[data-aggregate-id]');
+                const dts = [...root.querySelectorAll('dl dt')];
+                const countIdx = dts.findIndex(dt => dt.textContent?.trim() === 'Count');
+                const countDd = countIdx >= 0
+                    ? dts[countIdx].nextElementSibling?.textContent?.trim()
+                    : null;
+                return {
+                    text: root.textContent || '',
+                    aggregateId: agg?.getAttribute('data-aggregate-id') || null,
+                    count: countDd,
+                };
+            })()"""
+        )
+        assert isinstance(inspector_info, dict), inspector_info
+        assert "imp-2" in inspector_info["text"], inspector_info
+        assert "imp-1" not in inspector_info["text"], inspector_info
+        assert inspector_info["count"] == "1", inspector_info
+        assert inspector_info["aggregateId"] is not None, inspector_info
+        assert "component:core.b" in inspector_info["aggregateId"], inspector_info
+        assert "component:ui.b" in inspector_info["aggregateId"], inspector_info
+
+        # Open aggregate disclosure and confirm the published underlying relation is `imp-2`.
+        _pointer_click(page, "#selection-details details[data-aggregate-id] > summary")
+        imp2_detail = '#selection-details details[data-relation-id="imp-2"]'
+        imp1_detail = '#selection-details details[data-relation-id="imp-1"]'
+        page.wait(f"document.querySelector({json.dumps(imp2_detail)}) !== null", 15)
+        assert page.evaluate(f"document.querySelector({json.dumps(imp1_detail)}) === null")
+
+        # Close Inspector so the link preview panel is unobstructed, then inspect child-to-child
+        # edge (`imp-internal`), which has NO coarse parent edge.
+        _pointer_click(page, "#inspector-toggle")
+        page.wait(
+            "document.querySelector('#inspector-toggle')?.getAttribute('aria-pressed') === 'false'",
+            10,
+        )
+        internal_edge = (
+            '.react-flow__edge path[data-source="component:core.b"][data-target="component:core.a"]'
+        )
+        page.wait(f"document.querySelector({json.dumps(internal_edge)}) !== null", 20)
+        page.evaluate(
+            f"document.querySelector({json.dumps(internal_edge)})"
+            ".closest('.react-flow__edge')"
+            ".dispatchEvent(new MouseEvent('click', { bubbles: true }))"
+        )
+        internal_btn = '.ak-link-preview [data-relation-id="imp-internal"]'
+        page.wait(f"document.querySelector({json.dumps(internal_btn)}) !== null", 15)
+        _pointer_click(page, internal_btn)
+        page.wait(
+            "document.querySelector('#selection-details')?.textContent.includes('imp-internal')",
+            15,
+        )
+        page.evaluate("new Promise(r => setTimeout(r, 250))")
+        internal_info = page.evaluate(
+            """(() => {
+                const root = document.querySelector('#selection-details');
+                const agg = root?.querySelector('details[data-aggregate-id]');
+                return {
+                    text: root?.textContent || '',
+                    aggregateId: agg?.getAttribute('data-aggregate-id') || null,
+                };
+            })()"""
+        )
+        assert isinstance(internal_info, dict), internal_info
+        assert "imp-internal" in internal_info["text"], internal_info
+        assert internal_info["aggregateId"] is not None, internal_info
+        assert "component:core.b" in internal_info["aggregateId"], internal_info
+        assert "component:core.a" in internal_info["aggregateId"], internal_info

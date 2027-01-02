@@ -162,6 +162,7 @@ export function searchScopeMatches(
   page: MapPage,
   entries: ReadonlyMap<string, StudioItem>,
   query: string,
+  stubEndpoints?: ReadonlyMap<string, string>,
 ): { matched: Set<string>; direct: string[]; total: number } {
   const matched = new Set<string>();
   const direct: string[] = [];
@@ -180,6 +181,8 @@ export function searchScopeMatches(
     if (!matches(item)) continue;
     direct.push(item.id);
     matched.add(item.id);
+    const renderedEndpoint = stubEndpoints?.get(item.id);
+    if (renderedEndpoint) matched.add(renderedEndpoint);
     let current = item.layer_group ?? item.parent;
     const seen = new Set<string>([item.id]);
     while (current && groupSet.has(current) && !seen.has(current)) {
@@ -196,6 +199,7 @@ export interface SearchRevealPlan {
   readonly hiddenMatches: number;
   readonly expandGroups: readonly string[];
   readonly exitFocus: boolean;
+  readonly fitIds: readonly string[];
 }
 
 // Compute which collapsed ancestors and focus slices hide matched items already loaded in scope.
@@ -206,6 +210,7 @@ export function planSearchReveal(
   directIds: readonly string[],
   collapsed: ReadonlySet<string>,
   focusedSlice: boolean,
+  stubEndpoints?: ReadonlyMap<string, string>,
 ): SearchRevealPlan {
   const visibleIds = new Set<string>(
     [...visiblePage.items, ...visiblePage.groups, ...visiblePage.stubs].map(item => item.id),
@@ -215,7 +220,8 @@ export function planSearchReveal(
   let visibleMatches = 0;
   let hiddenMatches = 0;
   for (const id of directIds) {
-    if (visibleIds.has(id)) {
+    const renderedId = stubEndpoints?.get(id) ?? id;
+    if (visibleIds.has(id) || visibleIds.has(renderedId)) {
       visibleMatches += 1;
       continue;
     }
@@ -228,11 +234,23 @@ export function planSearchReveal(
       current = entries.get(current)?.layer_group ?? entries.get(current)?.parent;
     }
   }
+  const fitSet = new Set<string>();
+  for (const id of directIds) {
+    const renderedId = stubEndpoints?.get(id);
+    if (renderedId) {
+      fitSet.add(renderedId);
+      // Expanding local collapsed groups can unbundle layer stubs back to their original stub ID.
+      if (expandSet.size > 0) fitSet.add(id);
+    } else {
+      fitSet.add(id);
+    }
+  }
   return {
     visibleMatches,
     hiddenMatches,
     expandGroups: [...expandSet],
     exitFocus: focusedSlice && hiddenMatches > 0,
+    fitIds: [...fitSet],
   };
 }
 

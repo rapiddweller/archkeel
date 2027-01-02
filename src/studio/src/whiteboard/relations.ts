@@ -234,7 +234,14 @@ export function bundleRelations(
   const referenced = new Set(lines.flatMap(({ source, target }) => [source.id, target.id]));
   for (const id of internal.keys()) referenced.add(id);
   const stubs = [...outside.values()].filter(item => referenced.has(item.id));
-  return { lines, internal, stubs };
+  const stubEndpoints = new Map<string, string>();
+  for (const stub of page.stubs) {
+    const endpoint = endpoints.get(stub.id);
+    if (endpoint && endpoint.id !== stub.id && referenced.has(endpoint.id)) {
+      stubEndpoints.set(stub.id, endpoint.id);
+    }
+  }
+  return { lines, internal, stubs, stubEndpoints };
 }
 
 export function relationSummary({ internal, boundary, external, untargeted }: MapResponse["scope_counts"]) {

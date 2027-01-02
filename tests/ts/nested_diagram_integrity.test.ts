@@ -8,8 +8,9 @@ import {
   type ScopeExpandRecord,
 } from "../../src/studio/src/workspace/expand-scopes.js";
 import { canExpandInPlace, parentFileCounts } from "../../src/studio/src/whiteboard/card-details.js";
-import { buildLayoutGraph, planSearchReveal, searchScopeMatches } from "../../src/studio/src/whiteboard/layout.js";
+import { buildLayoutGraph, pageItems, planSearchReveal, searchScopeMatches } from "../../src/studio/src/whiteboard/layout.js";
 import { buildMapNodes } from "../../src/studio/src/whiteboard/nodes.tsx";
+import { bundleRelations } from "../../src/studio/src/whiteboard/relations.js";
 
 const EMPTY_COUNTS = {
   internal: { drawn: 0, underlying: 0, not_drawn: 0 },
@@ -485,4 +486,111 @@ test("Fix 1 (Q21): createExpansionController isolates expansion across component
   await Promise.resolve();
   assert.deepEqual(latest?.expanded, ["component:ui.render"]);
   assert.equal(latest?.response, expandedRender);
+});
+
+test("Codex P2 5119406825 (Q21): bundled boundary stub search highlights and fits its rendered context layer", () => {
+  const localLayer: StudioItem = { id: '["layer","system","Core"]', name: "Core", kind: "layer", parent: "system" };
+  const localComp: StudioItem = {
+    id: "component:core.shared_engine",
+    name: "shared_engine",
+    kind: "component",
+    parent: "system",
+    layer_group: localLayer.id,
+  };
+  const authLayer: StudioItem = { id: '["layer","system","Auth"]', name: "Auth", kind: "layer", stub: true };
+  const extStub: StudioItem = {
+    id: "component:ext_shared_auth",
+    name: "ext_shared_auth",
+    kind: "component",
+    parent: "external",
+    stub: true,
+    context: [authLayer],
+  };
+  const rawPage = {
+    parent: "system",
+    groups: [localLayer],
+    items: [localComp],
+    stubs: [extStub],
+  };
+  const drawnEdge = {
+    id: "req-1",
+    source: localComp.id,
+    target: extStub.id,
+    kind: "requires" as const,
+    origin: "declared" as const,
+    resolution: "declared",
+    drawn: true,
+  };
+  const collapsed = new Set([localLayer.id]);
+  const entries = pageItems(rawPage);
+  const { stubs, stubEndpoints } = bundleRelations(entries, rawPage, [drawnEdge], collapsed);
+  assert.deepEqual(stubs.map(item => item.id), [authLayer.id]);
+  assert.equal(stubEndpoints.get(extStub.id), authLayer.id);
+
+  const searchUniverse = { ...rawPage, stubs: [extStub, ...stubs] };
+  const searchEntries = pageItems(searchUniverse);
+  const visiblePage = { parent: "system", groups: [localLayer], items: [], stubs };
+
+  // 1) Searching the bundled boundary stub highlights and fits the rendered context layer node.
+  const stubMatch = searchScopeMatches(searchUniverse, searchEntries, "ext_shared_auth", stubEndpoints);
+  assert.deepEqual(stubMatch.direct, [extStub.id]);
+  assert.ok(stubMatch.matched.has(authLayer.id), "rendered context layer must be highlighted");
+  const visiblePlan = planSearchReveal(
+    searchUniverse, visiblePage, searchEntries, stubMatch.direct, collapsed, false, stubEndpoints,
+  );
+  assert.equal(visiblePlan.visibleMatches, 1);
+  assert.equal(visiblePlan.hiddenMatches, 0);
+  assert.deepEqual(visiblePlan.expandGroups, []);
+  assert.equal(visiblePlan.exitFocus, false);
+  assert.deepEqual(visiblePlan.fitIds, [authLayer.id]);
+
+  // Verify rendered node metadata marks the bundled context layer as a search match (not dimmed).
+  const renderedNodes = buildMapNodes({
+    layout: {
+      nodes: [
+        { id: localLayer.id, position: { x: 0, y: 0 }, width: 200, height: 100 },
+        { id: authLayer.id, position: { x: 260, y: 0 }, width: 200, height: 80 },
+      ],
+      routes: new Map(),
+    },
+    response: { parent: "system", groups: [localLayer], stubs, scope_complete: true, coverage: { complete: true, truncated: false } },
+    items: pageItems(visiblePage),
+    internal: new Map(),
+    layers: new Map([[localLayer.id, { count: 1, publicCount: 0 }]]),
+    collapsedSet: collapsed,
+    loadingIds: new Set(),
+    expandErrors: {},
+    positions: new Map(),
+    layoutKey: "explore:system",
+    neighborFocus: "all",
+    observed: false,
+    vertical: false,
+    reading: false,
+    matchingIds: stubMatch.matched,
+    hasSearch: true,
+  });
+  const authNode = renderedNodes.find(node => node.id === authLayer.id);
+  assert.equal(authNode?.data.searchMatch, true);
+  assert.equal(authNode?.data.searchDimmed, false);
+
+  // 2) If a focus slice hides the rendered context layer, plan exits focus and still fits the context layer.
+  const slicedPage = { parent: "system", groups: [localLayer], items: [], stubs: [] };
+  const slicedPlan = planSearchReveal(
+    searchUniverse, slicedPage, searchEntries, stubMatch.direct, collapsed, true, stubEndpoints,
+  );
+  assert.equal(slicedPlan.visibleMatches, 0);
+  assert.equal(slicedPlan.hiddenMatches, 1);
+  assert.equal(slicedPlan.exitFocus, true);
+  assert.deepEqual(slicedPlan.fitIds, [authLayer.id]);
+
+  // 3) Mixed query matching both a collapsed local item and a bundled stub keeps both IDs for post-expand fit.
+  const mixedMatch = searchScopeMatches(searchUniverse, searchEntries, "shared", stubEndpoints);
+  assert.deepEqual(new Set(mixedMatch.direct), new Set([localComp.id, extStub.id]));
+  assert.ok(mixedMatch.matched.has(localLayer.id));
+  assert.ok(mixedMatch.matched.has(authLayer.id));
+  const mixedPlan = planSearchReveal(
+    searchUniverse, visiblePage, searchEntries, mixedMatch.direct, collapsed, false, stubEndpoints,
+  );
+  assert.deepEqual(mixedPlan.expandGroups, [localLayer.id]);
+  assert.deepEqual(new Set(mixedPlan.fitIds), new Set([localComp.id, authLayer.id, extStub.id]));
 });

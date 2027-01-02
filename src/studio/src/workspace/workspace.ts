@@ -89,7 +89,7 @@ export function useWorkspace({
   const refreshMapOnRescanRef = useRef(false);
   const [hideTests, setHideTests] = useTestFilter(kind);
   const { contents, levels, scopeExpansion } = useMapContents(state.response, selection, kind, hideTests);
-  const response = levels?.kind === "discovery" ? contents : state.response;
+  const response = mode === "explore" ? (contents ?? state.response) : (levels?.kind === "discovery" ? contents : state.response);
   const loading = status === "loading";
   const snapshotId = response?.snapshot ?? null;
   const observedOnly = response?.coverage?.observed_only === true;
@@ -305,7 +305,7 @@ export function useWorkspace({
     } else if (mode === "explore" && response) {
       const kinds = facets.find(entry => entry.id === activeFacet)?.kinds ?? [];
       const matched = findMatchingMapEdge(response.edges, relationshipContext, items, design.scope?.contracts, kinds);
-      if ((matched?.id ?? null) !== (edge?.id ?? null) && !bundle) {
+      if (matched !== edge && !bundle) {
         setState(previous => ({ ...previous, edge: matched }));
       }
     }
