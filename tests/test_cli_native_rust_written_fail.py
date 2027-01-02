@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 from corpus_support import commit_tree
-from rust_repository import component, repository, rule, statuses, validate
+from rust_repository import APP, BASE, component, repository, rule, statuses, validate
 from rustc_dev_support import needs_rustc_dev
 
 pytestmark = pytest.mark.skipif(shutil.which("cargo") is None, reason="the core reads Cargo")
@@ -532,8 +532,19 @@ def test_a_conditional_written_use_fails_with_compiler_facts(
             "cli>plain",
             "UNKNOWN PASS",
         ),
+        (
+            "pub use crate::plain as p;",
+            "#[allow(unused_imports)]\nuse crate::facade::p;",
+            "cli>plain",
+            "PASS PASS",
+        ),
     ],
-    ids=["cfg item reexport", "cfg module reexport", "compiled reexport keeps facade boundary"],
+    ids=[
+        "cfg item reexport",
+        "cfg module reexport",
+        "compiled item reexport keeps facade boundary",
+        "compiled module reexport keeps facade boundary",
+    ],
 )
 def test_a_conditional_use_through_facade_keeps_the_facade_edge_with_compiler_facts(
     tmp_path: Path,
@@ -552,6 +563,52 @@ def test_a_conditional_use_through_facade_keeps_the_facade_edge_with_compiler_fa
         "cli": cli,
     }
     assert _direct_rules(tmp_path, core_binary, files, forbidden) == {forbidden: expected}
+
+
+@needs_rustc_dev
+def test_compiled_glob_over_empty_reexported_module_keeps_facade_boundary(
+    tmp_path: Path, core_binary: Path
+) -> None:
+    """#3263: a compiled glob over a re-exported module without public items emits only the facade
+    hop in compiler facts and must not leak the syntax-resolved target module."""
+    files = {
+        "lib": "pub mod cli; pub mod facade; pub mod plain;",
+        "plain": "",
+        "facade": "pub use crate::plain as p;",
+        "cli": "#[allow(unused_imports)]\nuse crate::facade::p::*;",
+    }
+    assert _direct_rules(tmp_path, core_binary, files, "cli>plain") == {"cli>plain": "FAIL PASS"}
+
+
+@needs_rustc_dev
+def test_compiled_external_crate_reexport_keeps_facade_boundary(
+    tmp_path: Path, core_binary: Path
+) -> None:
+    """#3263: a compiled external-crate re-export through a facade must not leak the external crate
+    into the consumer module under `external_dependency_scope`."""
+    files = {
+        "vendor/leaf/Cargo.toml": BASE.replace("base-crate", "leaf"),
+        "vendor/leaf/src/lib.rs": "pub fn call() {}\n",
+        "crates/app/Cargo.toml": APP + 'leaf = { path = "../../vendor/leaf" }\n',
+        "crates/app/src/lib.rs": "pub mod cli; pub mod facade;\n",
+        "crates/app/src/facade.rs": "pub use leaf::call;\n",
+        "crates/app/src/cli.rs": "use crate::facade::call;\npub fn f() { call(); }\n",
+    }
+    parts = (
+        component("cli", "app.cli"),
+        component("facade", "app.facade"),
+        component("app", "app"),
+    )
+    rules = (
+        rule(
+            "LEAF-SCOPE",
+            "external_dependency_scope",
+            dependency="leaf",
+            allowed_sources=["native.app.facade"],
+        ),
+    )
+    root = repository(tmp_path, core_binary, files, parts, rules)
+    assert statuses(validate(root, allow_build=True))["LEAF-SCOPE"] == "PASS"
 
 
 @needs_rustc_dev

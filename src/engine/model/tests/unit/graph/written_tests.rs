@@ -588,6 +588,187 @@ fn same_line_dedup_keys_by_target_and_symbol_and_covers_reexport_origin() {
     );
 }
 
+fn reexport_without_origin_rows() -> [(
+    &'static str,
+    &'static str,
+    Option<&'static str>,
+    Option<&'static str>,
+); 12] {
+    [
+        // 1. Compiled module re-export (`pub use crate::plain as p;`, `use crate::facade::p;`).
+        ("IMP-mod-facade", "app.facade", Some("p"), Some("EVD-mod")),
+        ("IMP-mod-plain", "app.plain", None, Some("EVD-mod")),
+        // 2. Compiled external-crate re-export (`pub use serde::Serialize;`).
+        (
+            "IMP-ext-facade",
+            "app.facade",
+            Some("Serialize"),
+            Some("EVD-ext"),
+        ),
+        ("IMP-ext-serde", "serde", None, Some("EVD-ext")),
+        // 3. Compiled glob over a re-exported module (`use crate::facade::p::*;`).
+        ("IMP-glob-facade", "app.facade", Some("p"), Some("EVD-glob")),
+        ("IMP-glob-plain", "app.plain", Some("*"), Some("EVD-glob")),
+        // 4. Same line: compiled `use crate::facade::g;` + uncompiled `#[cfg(windows)] use crate::plain::g;`.
+        (
+            "IMP-same-facade",
+            "app.facade",
+            Some("g"),
+            Some("EVD-same-facade"),
+        ),
+        (
+            "IMP-same-resolved",
+            "app.plain",
+            Some("g"),
+            Some("EVD-same-facade"),
+        ),
+        (
+            "IMP-same-cfg-plain",
+            "app.plain",
+            Some("g"),
+            Some("EVD-same-cfg-plain"),
+        ),
+        // 5. Uncompiled `#[cfg(windows)] use crate::facade::g;` control retains both hops.
+        (
+            "IMP-cfg-facade",
+            "app.facade",
+            Some("g"),
+            Some("EVD-cfg-facade"),
+        ),
+        (
+            "IMP-cfg-plain",
+            "app.plain",
+            Some("g"),
+            Some("EVD-cfg-facade"),
+        ),
+        // 6. Evidence-less written import is unaffected.
+        ("IMP-no-evd", "app.other", Some("h"), None),
+    ]
+}
+
+fn reexport_without_origin_fixture() -> archkeel_facts::envelope::Facts {
+    use archkeel_facts::door::Configuration;
+    use archkeel_facts::envelope::{Evidence, FileFact, Publication, Target};
+    use archkeel_facts::ids::{EvidenceId, PackageName};
+
+    let mut facts = written_cfg_fixture();
+    facts.files.push(FileFact::of(
+        ("app/facade.rs", "app.facade"),
+        false,
+        Some(false),
+        "EVD-mod".into(),
+        Publication::ImportsOnly,
+    ));
+    let evd = |id: &str, line: i64, column: i64| Evidence {
+        id: EvidenceId::new(id),
+        file: "app/cli.rs".into(),
+        line,
+        end_line: line,
+        column,
+        excerpt: String::new(),
+    };
+    facts.evidence = vec![
+        evd("EVD-mod", 1, 20),
+        evd("EVD-ext", 2, 20),
+        evd("EVD-glob", 3, 22),
+        evd("EVD-same-facade", 4, 20),
+        evd("EVD-same-cfg-plain", 4, 55),
+        evd("EVD-cfg-facade", 6, 20),
+    ];
+    let rows = reexport_without_origin_rows();
+    facts.sections = vec![Section::Imports(
+        rows.iter()
+            .map(|&(id, tgt, sym, evd_id)| {
+                let mut record = written_import_record(
+                    id,
+                    "app.cli",
+                    tgt,
+                    sym,
+                    evd_id.unwrap_or("EVD-mod"),
+                    true,
+                );
+                if evd_id.is_none() {
+                    record.evidence_ids.clear();
+                }
+                record
+            })
+            .collect(),
+    )];
+    facts.imports = rows
+        .iter()
+        .map(|&(id, tgt, _, _)| match tgt {
+            "serde" => Target::External {
+                import_id: archkeel_facts::ids::FactId::new(id),
+                package: PackageName::new(tgt),
+            },
+            _ => Target::local(id, tgt, &format!("{}.rs", tgt.replace('.', "/"))),
+        })
+        .collect();
+    let entry = |name: &str, evd_id: &str, origin: Option<(&str, &str)>| Site {
+        source: "app.cli".into(),
+        target_kind: None,
+        other_crate: false,
+        evidence: evd_id.into(),
+        identity: None,
+        used: Use::Entry {
+            module: "app.facade".into(),
+            name: Some(name.into()),
+            identity: format!("app.facade:{name}"),
+            prefix: false,
+            origin: origin.map(|(m, n)| (m.to_owned(), n.to_owned())),
+        },
+    };
+    facts.written_sites = Some(WrittenSites {
+        complete: true,
+        unavailable: None,
+        platform_coverage: Vec::new(),
+        configurations: vec![Configuration {
+            name: "check".into(),
+            sites: vec![
+                entry("p", "EVD-mod", None),
+                entry("Serialize", "EVD-ext", None),
+                entry("p", "EVD-glob", None),
+                entry("g", "EVD-same-facade", Some(("app.plain", "g"))),
+            ],
+            ..Default::default()
+        }],
+    });
+    facts
+}
+
+/// Compiled re-exports without `Use::Entry.origin` (module re-exports, external-crate re-exports,
+/// and globs over re-exported modules) share `(source_module, evidence_id)` between the syntax
+/// facade hop and its resolved target; covering the facade hop must drop the bypass target without
+/// dropping uncompiled `#[cfg]` facade imports, distinct same-line imports, or evidence-less rows
+/// (#3263).
+#[test]
+fn compiled_reexports_without_origin_do_not_leak_resolved_bypass_targets() {
+    use crate::{Graph, Producer, Settings};
+
+    let facts = reexport_without_origin_fixture();
+    let mut analysis = facts.analysis_capabilities();
+    analysis.written_sites_required = true;
+    let settings =
+        Settings::new("app".into(), Some(analysis), vec![]).with_producer(Producer::Trusted);
+    let graph = Graph::from_facts(&facts, analysis, settings, Default::default(), true)
+        .expect("graph derived");
+    let kept: Vec<_> = graph
+        .imports()
+        .iter()
+        .filter(|import| import.written_binding() == Some(true))
+        .map(Import::id)
+        .collect();
+    assert_eq!(
+        kept,
+        [
+            "IMP-same-cfg-plain",
+            "IMP-cfg-facade",
+            "IMP-cfg-plain",
+            "IMP-no-evd",
+        ]
+    );
+}
+
 /// `cycles_of_components` and `shortest_import_chains` both read the preserved written tail slice
 /// alongside each compiler configuration without duplicating imports or shifting indices (#3263).
 #[test]

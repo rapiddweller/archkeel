@@ -4,7 +4,7 @@
 
 //! Derive a single graph from the admitted collector reply.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use archkeel_admission::Ingested;
 use archkeel_facts::envelope::{Evidence, Facts};
@@ -88,8 +88,7 @@ impl Graph {
             StaticFacades::Uniform(static_facades),
         );
         // AD-564: each gap has one class; the state, the gap rows and the scope facts read it.
-        let names: std::collections::HashSet<&str> =
-            modules.iter().map(|(_, module)| module.name()).collect();
+        let names: HashSet<&str> = modules.iter().map(|(_, module)| module.name()).collect();
         let classes = gap_class::classes(&facts.coverage, &names);
         let whole = classes.iter().filter(|c| **c == Class::Whole).count();
         let live_target = match settings.producer() {
@@ -166,7 +165,19 @@ impl Graph {
     }
 }
 
-type CoveredKey<'a> = (&'a str, &'a str, Option<&'a str>, &'a str);
+fn covered_key<'a>(
+    import: &'a Import,
+    site: &'a Evidence,
+    line: i64,
+) -> (&'a str, &'a str, Option<&'a str>, &'a str, i64) {
+    (
+        import.source_module(),
+        import.target_module(),
+        import.symbol().filter(|name| *name != "*"),
+        site.file.as_str(),
+        line,
+    )
+}
 
 /// Written imports from the syntax survey; when compiler facts exist, keep only module-level
 /// imports omitted from every compiler configuration (AD-2406, #3263).
@@ -180,48 +191,37 @@ fn written_imports(
     let Some((projected, evidence)) = projected else {
         return found;
     };
-    let mut covered: HashMap<CoveredKey<'_>, Vec<(i64, i64)>> = HashMap::new();
+    found.retain(|import| import.published.module_level);
+    let mut covered = HashSet::new();
     for import in projected.iter().filter(|import| import.written_name()) {
-        let origins = import
-            .reexport_chain()
+        for site in import
+            .evidence()
             .iter()
-            .filter_map(|hop| hop.rsplit_once('.'))
-            .map(|(module, name)| (module, Some(name)));
-        let targets = std::iter::once((import.target_module(), import.symbol())).chain(origins);
-        for (target, symbol) in targets {
-            for site in import
-                .evidence()
-                .iter()
-                .filter_map(|id| evidence.get(id.as_str()))
-            {
-                covered
-                    .entry((import.source_module(), target, symbol, site.file.as_str()))
-                    .or_default()
-                    .push((site.line, site.end_line.max(site.line)));
-            }
+            .filter_map(|id| evidence.get(id.as_str()))
+        {
+            let lines = site.line..=site.end_line.max(site.line);
+            covered.extend(lines.map(|line| covered_key(import, site, line)));
         }
     }
-    let is_covered = |import: &Import, site: &Evidence| {
-        let symbol = import.symbol().filter(|name| *name != "*");
-        let key = (
-            import.source_module(),
-            import.target_module(),
-            symbol,
-            site.file.as_str(),
-        );
-        covered.get(&key).is_some_and(|spans| {
-            spans
-                .iter()
-                .any(|&(start, end)| site.line >= start && site.line <= end)
-        })
-    };
+    // Syntax facade hops and their resolved targets share `(source_module, evidence_id)`.
+    let mut covered_sites: HashMap<String, HashSet<&str>> = HashMap::new();
+    for import in &found {
+        for site in import
+            .evidence()
+            .iter()
+            .filter_map(|id| evidence.get(id.as_str()))
+            .filter(|site| covered.contains(&covered_key(import, site, site.line)))
+        {
+            covered_sites
+                .entry(import.source_module().to_owned())
+                .or_default()
+                .insert(site.id.as_str());
+        }
+    }
     found.retain(|import| {
-        import.published.module_level
-            && !import
-                .evidence()
-                .iter()
-                .filter_map(|id| evidence.get(id.as_str()))
-                .any(|site| is_covered(import, site))
+        !covered_sites
+            .get(import.source_module())
+            .is_some_and(|ids| import.evidence().iter().any(|id| ids.contains(id.as_str())))
     });
     found
 }
