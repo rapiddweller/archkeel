@@ -139,7 +139,7 @@ The clock starts when the process starts. It excludes installation and builds.
 Validation ran separately with project builds disabled. The two test revisions returned
 FAIL for ArchKeel and UNKNOWN for the HTTPX draft.
 The HTTPX code-only run in the full comparison starts without the draft.
-Total includes all Explorer stores after the first search. A restart can reuse matching snapshots. A [contract change](ARCHITECTURE.md#the-137-line-counterexample) can trigger collection.
+Total includes all Explorer stores after the first search. A restart can reuse matching snapshots. A [contract change](docs/evidence/architecture-baseline.md#the-137-line-counterexample) can trigger collection.
 
 We checked known callers of one function in each of seven projects. The timing columns
 below use `locate_core` in ArchKeel. The tools index different scopes.

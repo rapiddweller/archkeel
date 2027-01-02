@@ -2,7 +2,8 @@
 
 ## Goal
 
-Read [product acceptance](PRODUCT.md#product-acceptance) and [the architecture map](ARCHITECTURE.md).
+Read [product acceptance](PRODUCT.md#product-acceptance) and [the target architecture](ARCHITECTURE.md).
+Check the [implementation baseline](docs/evidence/architecture-baseline.md) against the code before relying on a capability.
 Name the user decision you improve. Preserve the existing priority order: correctness,
 clean architecture, usefulness, then speed. A target is not a permission.
 Follow [AD-4107](docs/architecture/decisions/ad-4107-govern-structural-boundaries.md)

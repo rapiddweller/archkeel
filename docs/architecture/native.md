@@ -1,7 +1,7 @@
 # Rust engine
 
-Use the [architecture map](../../ARCHITECTURE.md) for the data flow, responsibility
-boundaries and proposals. This page locates the Rust implementation and its original
+Use the [target architecture](../../ARCHITECTURE.md) for responsibilities and the
+[implementation baseline](../evidence/architecture-baseline.md) for the current data flow. This page locates the Rust implementation and its original
 decisions. Use the [workspace](../../src/engine/Cargo.toml) for dependencies and the
 [contract tree](../../.archkeel.json) for authority.
 

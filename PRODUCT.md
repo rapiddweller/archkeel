@@ -34,7 +34,7 @@ command implements each case. See the [CLI reference](docs/reference.md) for ava
   These terms describe user questions, not a new wire format.
 - **Change a rule.** Tightening a limit on the same snapshot should show the effect of
   the new rule. A refactoring inside a component that preserves its commitments should
-  require no contract maintenance. See the [current limit on reuse](ARCHITECTURE.md#the-137-line-counterexample).
+  require no contract maintenance. See the [current limit on reuse](docs/evidence/architecture-baseline.md#the-137-line-counterexample).
 
 ## Product acceptance
 

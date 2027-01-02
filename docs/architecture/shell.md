@@ -4,14 +4,14 @@ The Python shell in `src/archkeel` starts the core binary. Commands can read a f
 For live Explorer sessions, [store selection](../../src/archkeel/explorer/publish/current_store.py)
 asks Core to check inputs and build missing or stale layers. Rust publishes the SQLite
 files. Python [pins and reads them](../../src/archkeel/explorer/snapshot/store.py).
-See [what survives a restart](../../ARCHITECTURE.md#what-survives-a-restart).
+See [what survives a restart](../evidence/architecture-baseline.md#storage-paths).
 The core calls eval, the only authority for architecture verdicts
 ([AD-432](decisions/ad-432-the-rust-core-is-the-only-decision-path.md),
 [AD-2610](decisions/ad-2610-eval-owns-rule-verdicts.md)).
 Archkeel checks the shell with its own core and the contract tree in
 `.archkeel.json` and `src/archkeel/.archkeel.json` (AD-478). Run `make self-check` to check it.
 The target checks the shell, core and Studio in one system run.
-See the [current verdict policy](../../ARCHITECTURE.md#keep-evidence-separate-from-policy).
+See the [current verdict policy](../evidence/architecture-baseline.md#current-verdict-policy).
 
 ## 1. Package boundaries
 
