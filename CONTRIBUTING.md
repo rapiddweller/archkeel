@@ -4,6 +4,9 @@ Thank you for helping. This page lists what a pull request needs to pass the loc
 CI runs on pull requests, on each push to `main`, nightly and by hand
 ([AD-2240](docs/architecture/decisions/ad-2240-restore-automatic-ci.md)).
 
+Before placing a change, identify the [user decision](PRODUCT.md) it improves and the
+[component that owns it](ARCHITECTURE.md). A proposed target does not override an accepted decision.
+
 ## Before changing a language analyzer
 
 See [Add a language](docs/adding-a-language.md) for a worked example from Dart source to Studio.

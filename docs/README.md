@@ -6,6 +6,8 @@ this checkout. The Python engine documentation is at the
 
 | Task | Start here |
 |---|---|
+| Understand, compare and enforce architecture | [Product goals and examples](../PRODUCT.md) |
+| Trace collection, SQLite storage and verification | [Architecture and proposed changes](../ARCHITECTURE.md) |
 | Map the ship’s plan to the contract, code and responsibilities | [Boundaries, interfaces and evidence](architecture/boundaries-interfaces-evidence.md) |
 | Draft a first contract | [Onboard a project](onboarding.md) |
 | Open the architecture map and play stories | [Studio guide](explorer.md) |

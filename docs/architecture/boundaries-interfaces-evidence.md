@@ -8,6 +8,10 @@ Evidence completeness and architecture conformity are independent. Collectors ar
 contract rules: they extract the useful evidence that their tools can supply, and Eval requests only
 the precision a decision needs ([AD-4406](decisions/ad-4406-measure-deeply-govern-structurally-prove-selectively.md)).
 
+For implementation and review, start with the [product examples](../../PRODUCT.md)
+and [component responsibilities](../../ARCHITECTURE.md). Check the current rule before
+using a proposed design as an acceptance criterion.
+
 Use this page as the shared vocabulary for design, implementation and review.
 The [authorized contract tree](../../.archkeel.json) owns the decisions. This guide grants no access.
 The design recommendations below do not change the grammar or the verdicts.

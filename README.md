@@ -9,6 +9,9 @@
 interfaces. ArchKeel checks the code against that contract. It shows which line crosses a boundary,
 which permission is missing and where the evidence stops.
 
+You can explore the code before you write a contract. Start with the
+[product questions](PRODUCT.md) or trace [how evidence reaches a verdict](ARCHITECTURE.md).
+
 **Measure deeply. Govern structurally.** A ship has a general arrangement plan. The engine room can
 replace a pump behind the same connections without a new plan. A new pipe through a watertight
 bulkhead needs a review, even if the pump works. ArchKeel applies that rule to software:
