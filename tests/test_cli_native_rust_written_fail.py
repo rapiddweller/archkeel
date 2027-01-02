@@ -5,7 +5,9 @@
 
 from __future__ import annotations
 
+import os
 import shutil
+import sys
 from pathlib import Path
 
 import pytest
@@ -323,7 +325,8 @@ def test_a_path_through_two_imports_of_one_name_is_not_clear(
     found = _direct_rules(tmp_path, core_binary, files, "cli>left", "cli>right", *pairs)
     without = {pair: verdicts.split()[0] for pair, verdicts in found.items()}
     assert without == {"cli>left": "FAIL", "cli>right": "FAIL"} | dict.fromkeys(pairs, "UNKNOWN")
-    # The build reads only the code of this platform (#3263).
+    # The build keeps both written `use` edges (#3263) while calls/type paths follow the host build.
+    assert [found[pair].split()[1] for pair in ("cli>left", "cli>right")] == ["FAIL", "FAIL"]
     assert [found[pair].split()[1] for pair in pairs] == ["FAIL", "PASS", "PASS", "PASS"]
 
 
@@ -460,3 +463,168 @@ def test_repeated_path_keeps_the_macro_definition_open(
     root = repository(tmp_path, core_binary, files, (component("app", "app"),), [direct])
     actual = statuses(validate(root, allow_build=False))["NO-USE"]
     assert actual == expected
+
+
+@needs_rustc_dev
+@pytest.mark.parametrize(
+    ("cli", "expected"),
+    [
+        ("#[cfg(windows)]\nuse crate::plain::g;", "FAIL FAIL"),
+        ("#[cfg(windows)]\nmod win { use crate::plain::g; }", "FAIL FAIL"),
+        ("#[cfg(windows)]\npub fn f() { crate::plain::g(); }", "FAIL PASS"),
+        ("#[cfg(windows)]\npub fn f(_: crate::plain::T) {}", "FAIL PASS"),
+    ],
+    ids=["use", "inline mod with use", "call", "type path"],
+)
+def test_a_conditional_written_use_fails_with_compiler_facts(
+    tmp_path: Path, core_binary: Path, cli: str, expected: str
+) -> None:
+    """AD-2406 (2026-12-26, #3263): written `use` under `cfg(windows)` fails in both modes."""
+    files = {
+        "lib": "pub mod cli; pub mod plain; pub mod other;",
+        "plain": "pub struct T; pub fn g() {}",
+        "other": "pub fn h() {}",
+        "cli": cli,
+    }
+    assert _direct_rules(tmp_path, core_binary, files, "cli>plain", "cli>other") == {
+        "cli>plain": expected,
+        "cli>other": "PASS PASS",
+    }
+
+
+@needs_rustc_dev
+def test_a_conditional_file_mod_keeps_its_written_use_with_compiler_facts(
+    tmp_path: Path, core_binary: Path
+) -> None:
+    """AD-2406 (2026-12-26, #3263): a `#[cfg(windows)] mod` file keeps its written `use` edge."""
+    files = {
+        "crates/app/src/lib.rs": "pub mod cli; pub mod plain; pub mod other;\n",
+        "crates/app/src/plain.rs": "pub fn g() {}\n",
+        "crates/app/src/other.rs": "pub fn h() {}\n",
+        "crates/app/src/cli.rs": "#[cfg(windows)]\npub mod win;\n",
+        "crates/app/src/cli/win.rs": "use crate::plain::g;\n",
+    }
+    rules = [
+        rule(
+            "CLI-PLAIN",
+            "forbidden_dependency",
+            source="native.app.cli",
+            source_match="prefix",
+            target="native.app.plain",
+            target_match="prefix",
+            include_type_checking=True,
+        ),
+        rule(
+            "CLI-OTHER",
+            "forbidden_dependency",
+            source="native.app.cli",
+            source_match="prefix",
+            target="native.app.other",
+            target_match="prefix",
+            include_type_checking=True,
+        ),
+    ]
+    root = repository(tmp_path, core_binary, files, (component("app", "app"),), rules)
+    for allow_build in (False, True):
+        found = statuses(validate(root, allow_build=allow_build))
+        assert (found["CLI-PLAIN"], found["CLI-OTHER"]) == ("FAIL", "PASS")
+
+
+@needs_rustc_dev
+def test_a_conditional_written_use_does_not_fail_when_granted(
+    tmp_path: Path, core_binary: Path
+) -> None:
+    """An allowed conditional `use` stays PASS with compiler facts while an ungranted one fails."""
+    files = {
+        "crates/app/src/lib.rs": "pub mod cli; pub mod plain;\n",
+        "crates/app/src/plain.rs": "pub fn g() {}\n",
+        "crates/app/src/cli.rs": "#[cfg(windows)]\nuse crate::plain::g;\n",
+    }
+    granted = (
+        {**component("plain", "app.plain"), "public": ["native.app.plain:g"]},
+        component("cli", "app.cli", ("plain",)),
+        component("app", "app"),
+    )
+    denied = (
+        {**component("plain", "app.plain"), "public": ["native.app.plain:g"]},
+        component("cli", "app.cli"),
+        component("app", "app"),
+    )
+    rules = (rule("REQUIRES", "complete_requires"),)
+    root_granted = repository(tmp_path / "granted", core_binary, files, granted, rules)
+    root_denied = repository(tmp_path / "denied", core_binary, files, denied, rules)
+    assert statuses(validate(root_granted, allow_build=True))["REQUIRES"] == "PASS"
+    assert statuses(validate(root_denied, allow_build=False))["REQUIRES"] == "FAIL"
+    assert statuses(validate(root_denied, allow_build=True))["REQUIRES"] == "FAIL"
+
+
+@needs_rustc_dev
+@pytest.mark.skipif(sys.platform == "win32", reason="symlinks need POSIX permissions")
+@pytest.mark.parametrize(
+    ("case", "expected_no_build", "expected_build"),
+    [
+        ("plain", ("FAIL", "FAIL"), ("FAIL", "FAIL")),
+        ("link_ignored_file", ("FAIL", "FAIL"), ("FAIL", "FAIL")),
+        ("link_ignored_dir", ("FAIL", "FAIL"), ("FAIL", "FAIL")),
+        ("link_tracked_outside_root", ("FAIL", "FAIL"), ("FAIL", "FAIL")),
+        ("link_clean_control", ("PASS", "UNKNOWN"), ("UNKNOWN", "UNKNOWN")),
+    ],
+)
+def test_linked_module_files_preserve_written_imports_and_hold_clean_links(
+    tmp_path: Path,
+    core_binary: Path,
+    case: str,
+    expected_no_build: tuple[str, str],
+    expected_build: tuple[str, str],
+) -> None:
+    """#3114 & #3329: linked modules keep written `use` failures and hold clean linked controls."""
+    files = {
+        "crates/app/src/lib.rs": "pub mod domain;\npub mod http;\n",
+        "crates/app/src/http.rs": "pub fn send() {}\n",
+        "crates/app/src/domain/mod.rs": "pub mod gen;\n",
+    }
+    if case == "plain":
+        files["crates/app/src/domain/gen.rs"] = "use crate::http::send;\npub fn run() { send(); }\n"
+    elif case in ("link_ignored_file", "link_ignored_dir", "link_clean_control"):
+        files[".gitignore"] = "gen/\n"
+    elif case == "link_tracked_outside_root":
+        files["outside/gen.rs"] = "use crate::http::send;\npub fn run() { send(); }\n"
+    parts = (
+        {**component("http", "app.http"), "public": ["native.app.http:send"]},
+        component("domain", "app.domain"),
+        component("app", "app"),
+    )
+    rules = (
+        rule("REQUIRES", "complete_requires"),
+        rule(
+            "NO-HTTP",
+            "forbidden_dependency",
+            source="native.app.domain",
+            source_match="prefix",
+            target="native.app.http",
+            target_match="prefix",
+            include_type_checking=True,
+        ),
+    )
+    root = repository(tmp_path, core_binary, files, parts, rules)
+    if case == "link_ignored_file":
+        (root / "gen").mkdir(parents=True, exist_ok=True)
+        (root / "gen/gen.rs").write_text("use crate::http::send;\npub fn run() { send(); }\n")
+        os.symlink(root / "gen/gen.rs", root / "crates/app/src/domain/gen.rs")
+        commit_tree(root)
+    elif case == "link_ignored_dir":
+        (root / "gen").mkdir(parents=True, exist_ok=True)
+        (root / "gen/mod.rs").write_text("use crate::http::send;\npub fn run() { send(); }\n")
+        os.symlink(root / "gen", root / "crates/app/src/domain/gen")
+        commit_tree(root)
+    elif case == "link_tracked_outside_root":
+        os.symlink(root / "outside/gen.rs", root / "crates/app/src/domain/gen.rs")
+        commit_tree(root)
+    elif case == "link_clean_control":
+        (root / "gen").mkdir(parents=True, exist_ok=True)
+        (root / "gen/gen.rs").write_text("pub fn ok() {}\n")
+        os.symlink(root / "gen/gen.rs", root / "crates/app/src/domain/gen.rs")
+        commit_tree(root)
+    for allow_build, expected in ((False, expected_no_build), (True, expected_build)):
+        found = statuses(validate(root, allow_build=allow_build))
+        assert (found["NO-HTTP"], found["REQUIRES"]) == expected

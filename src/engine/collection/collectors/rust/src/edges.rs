@@ -394,7 +394,12 @@ fn record(
         target_module: ModuleName::new(target_module),
         target_package: PackageName::new(target_package),
         specifier: Some(reference.path.clone()),
-        module_level_import: true,
+        module_level_import: written_binding.is_none()
+            || matches!(
+                reference.via,
+                crate::scan::Via::Use { block: false, .. }
+                    | crate::scan::Via::Glob { block: false, .. }
+            ),
         written_binding,
         ..ImportData::statement()
     };

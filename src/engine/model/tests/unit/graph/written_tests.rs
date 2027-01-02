@@ -272,3 +272,151 @@ fn a_no_typeck_row_keeps_the_receipt_of_its_module_open() -> Result<(), Box<dyn 
     assert!(receipt(vec![])?);
     Ok(())
 }
+
+fn written_import_record(
+    id: &str,
+    src: &str,
+    tgt: &str,
+    evd_id: &str,
+    module_level: bool,
+) -> archkeel_facts::Record<ImportFact> {
+    use archkeel_facts::data::ImportData;
+    use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
+    use archkeel_facts::vocab::Area;
+
+    let mut data = ImportData::statement();
+    data.source_module = ModuleName::new(src);
+    data.source_package = PackageName::new("app");
+    data.target_module = ModuleName::new(tgt);
+    data.target_package = PackageName::new("app");
+    data.module_level_import = module_level;
+    data.written_binding = Some(true);
+    archkeel_facts::Record::fact(
+        FactId::new(id),
+        Area::Source,
+        format!("{src} -> {tgt}"),
+        vec![src.to_owned(), tgt.to_owned()],
+        vec![EvidenceId::new(evd_id)],
+        ImportFact::Import(data),
+    )
+}
+
+fn written_cfg_fixture() -> archkeel_facts::envelope::Facts {
+    use archkeel_facts::door::Configuration;
+    use archkeel_facts::envelope::{Evidence, FileFact, Publication, Target};
+    use archkeel_facts::ids::EvidenceId;
+
+    let mut facts = crate::edges::tests::golden().expect("golden reply").facts;
+    let file = |rel: &str, module: &str, evd: &str| {
+        FileFact::of(
+            (rel, module),
+            false,
+            Some(false),
+            evd.into(),
+            Publication::ImportsOnly,
+        )
+    };
+    facts.files = vec![
+        file("app/cli.rs", "app.cli", "EVD-compiled"),
+        file("app/plain.rs", "app.plain", "EVD-back"),
+        file("app/other.rs", "app.other", "EVD-compiled"),
+    ];
+    let evd = |id: &str, path: &str, line: i64, text: &str| Evidence {
+        id: EvidenceId::new(id),
+        file: path.into(),
+        line,
+        end_line: line,
+        column: 1,
+        excerpt: text.into(),
+    };
+    facts.evidence = vec![
+        evd("EVD-compiled", "app/cli.rs", 1, "use crate::other::h;"),
+        evd("EVD-cfg-use", "app/cli.rs", 3, "use crate::plain::g;"),
+        evd("EVD-cfg-call", "app/cli.rs", 5, "crate::plain::g()"),
+        evd("EVD-back", "app/plain.rs", 1, "use crate::cli::f;"),
+    ];
+    facts.sections = vec![Section::Imports(vec![
+        written_import_record("IMP-compiled", "app.cli", "app.other", "EVD-compiled", true),
+        written_import_record("IMP-cfg-use", "app.cli", "app.plain", "EVD-cfg-use", true),
+        written_import_record(
+            "IMP-cfg-call",
+            "app.cli",
+            "app.plain",
+            "EVD-cfg-call",
+            false,
+        ),
+    ])];
+    facts.imports = vec![
+        Target::local("IMP-compiled", "app.other", "app/other.rs"),
+        Target::local("IMP-cfg-use", "app.plain", "app/plain.rs"),
+        Target::local("IMP-cfg-call", "app.plain", "app/plain.rs"),
+    ];
+    let site = |src: &str, tgt: &str, evd_id: &str| Site {
+        source: src.into(),
+        target_kind: None,
+        other_crate: false,
+        evidence: evd_id.into(),
+        identity: None,
+        used: Use::Entry {
+            module: tgt.into(),
+            name: Some("h".into()),
+            identity: format!("{tgt}:h"),
+            prefix: false,
+            origin: None,
+        },
+    };
+    let sites = vec![
+        site("app.cli", "app.other", "EVD-compiled"),
+        site("app.plain", "app.cli", "EVD-back"),
+    ];
+    facts.written_sites = Some(WrittenSites {
+        complete: true,
+        unavailable: None,
+        platform_coverage: Vec::new(),
+        configurations: vec![
+            Configuration {
+                name: "check".into(),
+                sites: sites.clone(),
+                ..Default::default()
+            },
+            Configuration {
+                name: "release".into(),
+                sites,
+                ..Default::default()
+            },
+        ],
+    });
+    facts
+}
+
+/// Uncovered module-level written imports stay once alongside compiler sites, without duplicating
+/// compiled lines or adding non-module-level syntax paths (AD-2406, #3263).
+#[test]
+fn compiler_facts_preserve_uncovered_module_level_written_imports_once() {
+    use crate::{Graph, Producer, Settings};
+
+    let facts = written_cfg_fixture();
+    let mut analysis = facts.analysis_capabilities();
+    analysis.written_sites_required = true;
+    let settings =
+        Settings::new("app".into(), Some(analysis), vec![]).with_producer(Producer::Trusted);
+    let graph = Graph::from_facts(&facts, analysis, settings, Default::default(), true)
+        .expect("graph derived");
+
+    // `IMP-compiled` was already covered by compiler sites (not duplicated), `IMP-cfg-call` is
+    // not module-level (skipped), and `IMP-cfg-use` is preserved exactly once across configs.
+    let written_ids: Vec<_> = graph
+        .imports()
+        .iter()
+        .filter(|import| import.written_binding() == Some(true))
+        .map(Import::id)
+        .collect();
+    assert_eq!(written_ids, ["IMP-cfg-use"]);
+
+    // Cross-slice cycle (`app.plain -> app.cli` in compiler configs + `app.cli -> app.plain` in
+    // preserved written imports) is detected without duplicating `IMP-cfg-use`.
+    assert!(graph
+        .cycles()
+        .iter()
+        .any(|cycle| cycle.members() == ["app.cli", "app.plain"]));
+}

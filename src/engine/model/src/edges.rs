@@ -222,16 +222,16 @@ pub(crate) fn of_names(
 
 /// The module and package edges for cycle analysis, resolving static facade re-exports
 /// deterministically via `semantic_target` without introducing a second graph engine.
-pub(crate) fn for_cycles(
+pub(crate) fn for_cycles<'a>(
     module_packages: &HashMap<&str, &str>,
-    imports: &[Import],
+    imports: impl IntoIterator<Item = &'a Import> + Clone,
     settings: &crate::settings::Settings,
     facades: StaticFacades<'_>,
 ) -> (Vec<Edge>, Vec<Edge>) {
     let names: HashSet<&str> = module_packages.keys().copied().collect();
     (
         edges(
-            imports,
+            imports.clone(),
             Level::Module,
             &names,
             settings,
@@ -254,8 +254,8 @@ pub(crate) fn for_cycles(
 }
 
 /// The edges of one level, in the order of their (source, target) pairs, with their ranks.
-fn edges(
-    imports: &[Import],
+fn edges<'a>(
+    imports: impl IntoIterator<Item = &'a Import>,
     level: Level,
     modules: &HashSet<&str>,
     settings: &crate::settings::Settings,

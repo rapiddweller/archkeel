@@ -65,3 +65,18 @@ This replaces the two lines of the known limits above that say "cfg on expressio
 "`cfg_attr`" are not in the inventory. The limits that stay are `#[cfg]` inside a `macro_rules!` body and
 cfg in a file that `include!` loads. A PASS is still the verdict of the host scope: the row proves that
 the excluded node is listed, not that the code that only another platform builds conforms.
+
+## Amendment (2026-12-26): written `use` and `mod` imports behind `#[cfg(...)]` remain edges
+
+Decided by the owner, 2026-12-26 (#3263).
+
+A `use` or `mod` behind `#[cfg(...)]` is a written import. It stays an edge in the graph, with and
+without compiler facts, as without the attribute. Adding compiler facts only adds evidence; it must
+not drop written module-level imports that no host configuration compiled or that a linked module
+file hid from the compiler path (#3114). A forbidden `use` or `mod` under a platform condition such
+as `#[cfg(windows)]` gives FAIL on a non-Windows host in both modes, while `platform_coverage` still
+lists the unbuilt platform node.
+
+This narrows the platform exclusion above for written `use` and `mod` imports. Conditional calls and
+type paths under a platform condition remain outside this amendment pending a separate owner
+decision.

@@ -820,3 +820,24 @@ fn a_path_names_the_module_that_it_writes_and_no_module_between_reexports() {
         assert_eq!(targets, expected, "{a}");
     }
 }
+
+#[test]
+fn cross_crate_module_level_import_flag_distinguishes_use_from_path() {
+    let flags = |a: &'static str| -> Vec<bool> {
+        run(&reexporting(a), false)
+            .imports
+            .iter()
+            .map(|record| record.payload().data())
+            .filter(|data| {
+                data.source_module.as_str() == "ns.app.a"
+                    && data.target_module.as_str().starts_with("ns.base")
+            })
+            .map(|data| data.module_level_import)
+            .collect()
+    };
+    assert_eq!(flags("use base::facade::Thing;\n"), vec![true]);
+    assert_eq!(
+        flags("pub fn f() { let _ = base::facade::Thing::new; }\n"),
+        vec![false]
+    );
+}

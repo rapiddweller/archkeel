@@ -206,11 +206,19 @@ def test_a_missing_module_with_unknown_feature_stays_unknown(
 def test_a_platform_only_dependency_is_outside_the_checked_scope(
     tmp_path: Path, release_core: Path, monkeypatch
 ) -> None:
-    source = "#[cfg(not(unix))] mod other { use base_crate::make; }\n"
-    frame = _frame(tmp_path, release_core, monkeypatch, source, requires=())
-    assert frame["rules"]["REQUIRES"][1] == "PASS", frame["rules"]
-    assert not frame["details"].get("REQUIRES")
-    assert frame["platform_coverage"][0]["cfg"] == "cfg(not(unix))"
+    # AD-2406 amendment (2026-12-26, #3263): a `use` or `mod` behind `#[cfg(...)]` remains an edge
+    # in both modes, while a platform-only call stays outside the host scope until decided.
+    call_source = "#[cfg(not(unix))] fn other() { base_crate::make(); }\n"
+    call_frame = _frame(tmp_path / "call", release_core, monkeypatch, call_source, requires=())
+    assert call_frame["rules"]["REQUIRES"][1] == "PASS", call_frame["rules"]
+    assert not call_frame["details"].get("REQUIRES")
+    assert call_frame["platform_coverage"][0]["cfg"] == "cfg(not(unix))"
+
+    use_source = "#[cfg(not(unix))] mod other { use base_crate::make; }\n"
+    use_frame = _frame(tmp_path / "use", release_core, monkeypatch, use_source, requires=())
+    assert use_frame["rules"]["REQUIRES"][1] == "FAIL", use_frame["rules"]
+    assert any("base_crate" in row["target"] for row in use_frame["details"]["REQUIRES"])
+    assert use_frame["platform_coverage"][0]["cfg"] == "cfg(not(unix))"
 
 
 @needs_rustc_dev

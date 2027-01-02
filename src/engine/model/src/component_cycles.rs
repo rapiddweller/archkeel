@@ -55,7 +55,7 @@ pub fn cycles_of_components(model: &Model) -> Vec<ComponentCycle> {
     let mut found: Vec<_> = model
         .graph()
         .import_sets()
-        .flat_map(|(offset, imports)| cycles_in(model, &owners, offset, imports))
+        .flat_map(|sets| cycles_in(model, &owners, sets))
         .collect();
     found.sort_by(|a, b| a.members.cmp(&b.members));
     found.dedup_by(|a, b| a.members == b.members);
@@ -65,25 +65,26 @@ pub fn cycles_of_components(model: &Model) -> Vec<ComponentCycle> {
 fn cycles_in(
     model: &Model,
     owners: &HashMap<&str, ComponentId>,
-    offset: usize,
-    imports: &[Import],
+    sets: [(usize, &[Import]); 2],
 ) -> Vec<ComponentCycle> {
-    let owned: Vec<Option<(ComponentId, ComponentId)>> = imports
-        .iter()
-        .map(|import| {
-            let pair = (
-                *owners.get(import.source_module())?,
-                *owners.get(import.target_module())?,
-            );
-            (pair.0 != pair.1).then_some(pair)
+    let owned: Vec<_> = sets
+        .into_iter()
+        .flat_map(|(offset, list)| {
+            list.iter()
+                .enumerate()
+                .map(move |(i, imp)| (offset + i, imp))
+        })
+        .filter_map(|(pos, import)| {
+            let from = *owners.get(import.source_module())?;
+            let to = *owners.get(import.target_module())?;
+            (from != to).then_some((pos, from, to))
         })
         .collect();
-    let edges: BTreeSet<(usize, usize)> = owned
+    let edges: BTreeSet<_> = owned
         .iter()
-        .flatten()
-        .map(|(source, target)| (source.index(), target.index()))
+        .map(|(_, source, target)| (source.index(), target.index()))
         .collect();
-    let edges: Vec<(usize, usize)> = edges.into_iter().collect();
+    let edges: Vec<_> = edges.into_iter().collect();
     let components = component_members(model.components().len(), &edges);
     let label = |id| Some(model.component_by_id(id)?.label().as_text().to_owned());
     components
@@ -96,14 +97,10 @@ fn cycles_in(
             members.sort();
             let links = owned
                 .iter()
-                .enumerate()
-                .filter_map(|(index, pair)| {
-                    let (source, target) = (*pair)?;
-                    let both = inside.contains(&source.index()) && inside.contains(&target.index());
-                    if !both {
-                        return None;
-                    }
-                    Some((offset + index, label(source)?, label(target)?))
+                .filter_map(|&(pos, source, target)| {
+                    (inside.contains(&source.index()) && inside.contains(&target.index()))
+                        .then(|| Some((pos, label(source)?, label(target)?)))
+                        .flatten()
                 })
                 .collect();
             ComponentCycle { members, links }

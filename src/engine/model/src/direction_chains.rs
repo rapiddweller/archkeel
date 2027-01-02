@@ -24,10 +24,10 @@ pub fn shortest_import_chains<'m>(
     include_type_checking: bool,
 ) -> BTreeMap<&'m str, Vec<&'m Import>> {
     let mut chains = BTreeMap::new();
-    for (_, imports) in graph.import_sets() {
+    for [(_, imports), (_, extra)] in graph.import_sets() {
         let read = |import: &&Import| include_type_checking || !import.under_type_checking();
-        let next = hop_table(imports.iter().filter(read));
-        let last = last_hops(imports.iter().filter(read), ends);
+        let next = hop_table(imports.iter().chain(extra).filter(read));
+        let last = last_hops(imports.iter().chain(extra).filter(read), ends);
         let fewest = fewest_imports(&next, &last);
         for (&start, &length) in &fewest {
             if length < 2 || !source.matches(start) {

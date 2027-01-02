@@ -4,6 +4,8 @@
 
 //! Derive a single graph from the admitted collector reply.
 
+use std::collections::{HashMap, HashSet};
+
 use archkeel_admission::Ingested;
 use archkeel_facts::envelope::Facts;
 use archkeel_facts::profile_traits::AnalysisCapabilities;
@@ -32,12 +34,16 @@ fn cycles_for_inputs(
     static_facades: bool,
 ) -> Vec<Cycle> {
     if let Some(configurations) = configurations {
+        let tail = configurations.last().map_or(imports.len(), |r| r.end);
+        let extra = &imports[tail..];
         cycles::compiled(
             modules,
             packages,
             &facts.files,
             settings,
-            configurations.iter().map(|range| &imports[range.clone()]),
+            configurations
+                .iter()
+                .map(|range| imports[range.clone()].iter().chain(extra)),
             StaticFacades::Uniform(static_facades),
         )
     } else {
@@ -195,11 +201,38 @@ impl Graph {
     }
 }
 
-/// The written imports that each build compiles as they stand. They can show a violation. The
-/// missing compiler inventory still holds each rule, so they give no PASS.
-fn written_imports(facts: &Facts, analysis: AnalysisCapabilities) -> Vec<Import> {
+/// Written imports from the syntax survey; when compiler facts exist, keep only module-level
+/// imports omitted from every compiler configuration (AD-2406, #3263).
+fn written_imports(
+    facts: &Facts,
+    analysis: AnalysisCapabilities,
+    projected: Option<&[Import]>,
+) -> Vec<Import> {
     let mut found = imports::split(facts, analysis.target_marks, std::iter::empty()).imports;
     found.retain(|import| import.written_binding() == Some(true));
+    let Some(projected) = projected else {
+        return found;
+    };
+    let evds: HashMap<_, _> = facts.evidence.iter().map(|e| (e.id.as_str(), e)).collect();
+    let mut covered = HashSet::new();
+    for import in projected.iter().filter(|i| i.written_name()) {
+        for evd in import
+            .evidence()
+            .iter()
+            .filter_map(|id| evds.get(id.as_str()))
+        {
+            let lines = evd.line..=evd.end_line.max(evd.line);
+            covered.extend(lines.map(|l| (import.source_module(), evd.file.as_str(), l)));
+        }
+    }
+    found.retain(|i| {
+        i.published.module_level
+            && !i.evidence().iter().any(|id| {
+                evds.get(id.as_str()).is_some_and(|e| {
+                    covered.contains(&(i.source_module(), e.file.as_str(), e.line))
+                })
+            })
+    });
     found
 }
 
@@ -213,10 +246,15 @@ fn import_inputs(
         let mut split = imports::Split::default();
         let ranges = match doors {
             Some(doors) if doors.configurations().next().is_none() => {
-                split.imports = written_imports(facts, analysis);
+                split.imports = written_imports(facts, analysis, None);
                 std::iter::once(0..split.imports.len()).collect()
             }
-            Some(doors) => doors.project(facts, &mut split.imports),
+            Some(doors) => {
+                let ranges = doors.project(facts, &mut split.imports);
+                let extra = written_imports(facts, analysis, Some(&split.imports));
+                split.imports.extend(extra);
+                ranges
+            }
             None => Vec::new(),
         };
         (split, Some(ranges))

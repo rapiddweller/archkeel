@@ -68,12 +68,12 @@ impl Cycle {
 /// The edges and the measured condensation of one level.
 pub(crate) type LevelGraph<'a> = (&'a Measured, &'a [Edge]);
 
-pub(crate) fn compiled<'a>(
+pub(crate) fn compiled<'a, I: IntoIterator<Item = &'a Import> + Clone>(
     modules: &Table<ModuleId, Module>,
     packages: &Table<PackageId, Package>,
     files: &[FileFact],
     settings: &crate::settings::Settings,
-    configurations: impl Iterator<Item = &'a [Import]>,
+    configurations: impl Iterator<Item = I>,
     facades: StaticFacades<'_>,
 ) -> Vec<Cycle> {
     let module_packages: HashMap<&str, &str> = files
