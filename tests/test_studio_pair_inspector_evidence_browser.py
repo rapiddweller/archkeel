@@ -263,6 +263,189 @@ def test_unit_counts_exclude_inferred_receiver_fail_closed_mixed_imports_and_cou
         )
 
 
+def test_relationship_review_fails_closed_on_uncovered_coarse_imports_alongside_fine_sites(
+    tmp_path: Path, native_schema: str
+) -> None:
+    def seed_components(db: sqlite3.Connection) -> None:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,'component','system','{}')",
+            [
+                ("component:consumer", "consumer"),
+                ("component:provider", "provider"),
+                ("component:other", "other"),
+            ],
+        )
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,path,language,body) "
+            "VALUES (?,?,'module',?,?, 'python','{}')",
+            [
+                ("module:c", "c", "component:consumer", "c.py"),
+                ("module:c2", "c2", "component:consumer", "c2.py"),
+                ("module:p", "p", "component:provider", "p.py"),
+                ("module:p2", "p2", "component:provider", "p2.py"),
+                ("module:o", "o", "component:other", "o.py"),
+            ],
+        )
+
+    pair = {"consumer": "consumer", "provider": "provider"}
+
+    # (a) Coarse import + call without import_site must keep imported_names None (not 0).
+    coarse_and_call = tmp_path / "coarse_and_call.sqlite"
+    with sqlite3.connect(coarse_and_call) as db:
+        seed_components(db)
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,'function',?,'{}')",
+            [("definition:c_run", "c.run", "module:c"), ("definition:p_fn", "p.fn", "module:p")],
+        )
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,resolution,body) "
+            "VALUES ('imp:coarse','module:c','module:p','import','resolved','{}')"
+        )
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,resolution,fact_id,body) "
+            "VALUES ('call:1','definition:c_run','definition:p_fn','call','resolved','SITE-1',"
+            '\'{"source_module":"c","expression":"fn"}\')'
+        )
+    reply_a = query(coarse_and_call, tmp_path, "relationship_review", pair)
+    assert reply_a["counts"]["imported_names"] is None
+    assert reply_a["counts"]["import_statements"] is None
+    assert reply_a["counts"]["call_sites"] == 1
+
+    # (b1) Fine import_site + uncovered coarse import on a second module pair -> None (not 1).
+    mixed_pairs = tmp_path / "mixed_pairs.sqlite"
+    with sqlite3.connect(mixed_pairs) as db:
+        seed_components(db)
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,resolution,fact_id,body) "
+            "VALUES ('imp:fine','module:c','module:p','import_site','local','IMP-1',"
+            '\'{"symbol":"alpha"}\')'
+        )
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,resolution,body) "
+            "VALUES ('imp:coarse2','module:c2','module:p2','import','resolved','{}')"
+        )
+    reply_b1 = query(mixed_pairs, tmp_path, "relationship_review", pair)
+    assert reply_b1["counts"]["imported_names"] is None
+
+    # (b2) Fine import_site + coarse import on the same module pair lacking rollup proof -> None.
+    same_edge = tmp_path / "same_edge_coarse.sqlite"
+    with sqlite3.connect(same_edge) as db:
+        seed_components(db)
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,resolution,fact_id,body) "
+            "VALUES ('imp:fine','module:c','module:p','import_site','local','IMP-1',"
+            '\'{"symbol":"alpha"}\')'
+        )
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,resolution,body) "
+            "VALUES ('imp:coarse','module:c','module:p','import','resolved','{}')"
+        )
+    reply_b2 = query(same_edge, tmp_path, "relationship_review", pair)
+    assert reply_b2["counts"]["imported_names"] is None
+
+    # (b3) Out-of-scope coarse import does not taint a covered pair.
+    out_of_scope = tmp_path / "out_of_scope_coarse.sqlite"
+    with sqlite3.connect(out_of_scope) as db:
+        seed_components(db)
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,resolution,fact_id,body) "
+            "VALUES ('imp:fine','module:c','module:p','import_site','local','IMP-1',"
+            '\'{"symbol":"alpha"}\')'
+        )
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,resolution,count,body) "
+            "VALUES ('imp:rollup','module:c','module:p','import','resolved',1,"
+            '\'{"count":1,"facts":[{"id":"IMP-1"}],"facts_truncated":false}\')'
+        )
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,resolution,body) "
+            "VALUES ('imp:other','module:c','module:o','import','resolved','{}')"
+        )
+    reply_b3 = query(out_of_scope, tmp_path, "relationship_review", pair)
+    assert reply_b3["counts"]["imported_names"] == 1
+
+    # (c) Real ArchKeel fine snapshot stores module_import rollups alongside import_site rows
+    # and still publishes the established imported_names count.
+    core = resolve_core_bin()
+    real_dir = tmp_path / "real"
+    real_dir.mkdir()
+    root, real_snap = _build_pair_fixture(real_dir, core)
+    with sqlite3.connect(real_snap) as db:
+        rollup_count = db.execute(
+            "SELECT count(*) FROM relation WHERE kind='import' AND source LIKE 'module:%'"
+        ).fetchone()[0]
+    assert rollup_count >= 2
+    real_reply = query(real_snap, root, "relationship_review", pair)
+    assert real_reply["counts"]["imported_names"] == 3
+    assert real_reply["counts"]["call_sites"] == 2
+    assert real_reply["counts"]["import_statements"] is None
+
+
+def test_relationship_review_does_not_double_count_open_call_missing_evidence_ids(
+    tmp_path: Path, native_schema: str
+) -> None:
+    snap = tmp_path / "open_call_no_eids.sqlite"
+    with sqlite3.connect(snap) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        db.execute(
+            "INSERT INTO rule_verdict(id,kind,status,body_json) "
+            "VALUES ('REQUIRES','complete_requires','PASS','{}')"
+        )
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,'component','system','{}')",
+            [("component:consumer", "consumer"), ("component:provider", "provider")],
+        )
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,path,part,language,body) "
+            "VALUES (?,?,'module',?,?,?,'python','{}')",
+            [
+                ("module:c", "c", "component:consumer", "c.py", "py"),
+                ("module:p", "p", "component:provider", "p.py", "py"),
+            ],
+        )
+        # Single open call with no evidence_ids and no relation_evidence row, coexisting with
+        # its Eval written_access carrying E1.
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,part,resolution,fact_id,body) "
+            "VALUES ('call:open1','module:c',NULL,'call','py','unresolved','SITE-OPEN-1',"
+            '\'{"source_module":"c"}\')'
+        )
+        db.execute(
+            "INSERT INTO access_conformance(rule,source_component,target_component,verdict,"
+            "fact_id,observed_binding,evidence_json) VALUES "
+            "('REQUIRES','consumer','provider','covered','SITE-OPEN-1','p:run',?)",
+            (json.dumps({"part": "py", "source": "c", "evidence": ["E1"]}),),
+        )
+    one_call = query(snap, tmp_path, "relationship_review", {"consumer": "consumer"})
+    assert {site["kind"] for site in one_call["observed_accesses"]} == {"call", "written_access"}
+    assert one_call["counts"]["call_sites"] == 1
+
+    # Control: a second distinct corroborated open call (replaced by written_access) counts as 2.
+    with sqlite3.connect(snap) as db:
+        db.execute(
+            "INSERT INTO source_file(file_id,path,digest,status) VALUES (1,'c.py','abc','ok')"
+        )
+        db.execute("INSERT INTO location(loc_id,ref_id,file_id,line) VALUES (1,'ref:1',1,10)")
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,part,resolution,fact_id,body) "
+            "VALUES ('call:open2','module:c',NULL,'call','py','unresolved','SITE-OPEN-2',"
+            '\'{"source_module":"c"}\')'
+        )
+        db.execute(
+            "INSERT INTO relation_evidence(relation_id,seq,loc_id,role,part,evidence_id) "
+            "VALUES ('call:open2',0,1,'call','py','E2')"
+        )
+        db.execute(
+            "INSERT INTO access_conformance(rule,source_component,target_component,verdict,"
+            "fact_id,observed_binding,evidence_json) VALUES "
+            "('REQUIRES','consumer','provider','covered','SITE-OPEN-2','p:other',?)",
+            (json.dumps({"part": "py", "source": "c", "evidence": ["E2"]}),),
+        )
+    two_calls = query(snap, tmp_path, "relationship_review", {"consumer": "consumer"})
+    assert two_calls["counts"]["call_sites"] == 2
+
+
 @pytest.mark.usefixtures("studio_assets")
 def test_pair_inspector_leads_with_selected_evidence_and_matches_query_identities(
     tmp_path: Path,

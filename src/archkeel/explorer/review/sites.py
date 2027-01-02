@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from itertools import chain
 from typing import Literal, NamedTuple, TypedDict, TypeVar
 
@@ -163,14 +163,8 @@ def _endpoint_clauses(
 
 
 def _site_rows(
-    db: sqlite3.Connection,
-    c_owned: set[str],
-    p_owned: set[str],
-    k_owned: set[str],
-    direction: Direction | None,
-    scope_only: bool,
+    db: sqlite3.Connection, ep_clauses: list[str], ep_qp: list[object]
 ) -> list[tuple[object, ...]]:
-    ep_clauses, ep_qp = _endpoint_clauses(c_owned, p_owned, k_owned, direction, scope_only)
     where = " AND ".join([f"kind IN ({','.join('?' * len(_SITE_KINDS))})", *ep_clauses])
     cols = "id,source,target,kind,part,resolution,fact_id,source_name,target_name,body"
     rows = db.execute(
@@ -209,6 +203,13 @@ def _record_unique(index: dict[_Key, str | None], key: _Key, value: str | None) 
         index[key] = None
 
 
+class _CoarseScope(NamedTuple):
+    clauses: list[str]
+    params: list[object]
+    owners: Mapping[str, str]
+    in_scope: Callable[[str | None, str | None], bool]
+
+
 class ReviewSites(NamedTuple):
     """The access sites and modules selected for review."""
 
@@ -217,6 +218,7 @@ class ReviewSites(NamedTuple):
     provider_modules: set[str] | None
     rust: frozenset[str] = frozenset()
     source_parts: Mapping[tuple[str, str], str | None] | None = None
+    coarse_scope: _CoarseScope | None = None
 
 
 def _collect_sites(
@@ -265,7 +267,8 @@ def _collect_sites(
         owned.update(owned_elements(db, [key for key, owner in aliases.items() if owner == name]))
     if (consumer and not c_owned) or (provider and not p_owned) or (component and not k_owned):
         return ReviewSites([], {}, None)
-    rows = _site_rows(db, c_owned, p_owned, k_owned, direction, scope_only)
+    ep_clauses, ep_qp = _endpoint_clauses(c_owned, p_owned, k_owned, direction, scope_only)
+    rows = _site_rows(db, ep_clauses, ep_qp)
     elem_ids = module_ids | {ep for row in rows for ep in row[1:3] if isinstance(ep, str)}
     owners.update(element_owners(db, elem_ids - module_ids, comp_names))
     alias_rows = db.execute(
@@ -298,6 +301,16 @@ def _collect_sites(
             db, {dst for _, _, dst, *_ in rows if isinstance(dst, str) and dst not in module_ids}
         )
     )
+
+    def in_scope(src_comp: str | None, dst_comp: str | None) -> bool:
+        if (consumer and src_comp != consumer) or (provider and dst_comp != provider):
+            return False
+        if (direction is Direction.INBOUND and component and dst_comp != component) or (
+            direction is Direction.OUTBOUND and component and src_comp != component
+        ):
+            return False
+        return not (scope_only and component and (src_comp != component or dst_comp != component))
+
     sites: list[Row] = []
     for rid, src, dst, rkind, part, res, fact_id, source_name, target_name, raw in rows:
         body: Row = json.loads(str(raw)) if raw else {}
@@ -314,13 +327,7 @@ def _collect_sites(
         dst_mod = target_modules.get(dst) if isinstance(dst, str) else None
         src_comp = owners.get(src) if isinstance(src, str) else None
         dst_comp = owners.get(dst) if isinstance(dst, str) else None
-        if (consumer and src_comp != consumer) or (provider and dst_comp != provider):
-            continue
-        if (direction is Direction.INBOUND and component and dst_comp != component) or (
-            direction is Direction.OUTBOUND and component and src_comp != component
-        ):
-            continue
-        if scope_only and component and (src_comp != component or dst_comp != component):
+        if not in_scope(src_comp, dst_comp):
             continue
         symbol = body.get("symbol")
         if (
@@ -372,7 +379,8 @@ def _collect_sites(
         else None
     )
     rust = frozenset(owner for owner, kinds in languages.items() if kinds == {"rust"})
-    return ReviewSites(sites, subject_owners, observed, rust, source_parts)
+    coarse = _CoarseScope(ep_clauses, ep_qp, owners, in_scope)
+    return ReviewSites(sites, subject_owners, observed, rust, source_parts, coarse)
 
 
 def _site_sort_key(site: Row) -> tuple[str, int, int, str, str]:

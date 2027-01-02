@@ -7,16 +7,18 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from ..records.locations import Row
 from ..verification.finding import str_list
-from .sites import WRITTEN_ACCESS
+from .sites import WRITTEN_ACCESS, _CoarseScope
 
 # Only `import_site` represents a written import; `inferred_receiver` is an operation use.
 _FINE_IMPORT_KINDS = frozenset({"import_site"})
 _ALL_IMPORT_KINDS = frozenset({"import_site", "import"})
+_ROLLUP_COVERING_KINDS = ("import_site", "inferred_receiver")
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,11 +47,8 @@ def _corroborated_open_call_count(
     """Count Eval-corroborated open calls replaced by `written_access` without double-counting."""
     if db is None:
         return 0
-    covered_eids = {
-        (site.get("source_component"), site.get("fact_id"), site.get("part"), eid)
-        for site in direct_calls
-        for eid in _site_evidence_ids(site)
-    }
+    # Call relations have unique `(part, fact_id)` keys, so `(source_component, fact_id, part)`
+    # identifies one call fact even when navigation drops `evidence_ids` on the direct call row.
     covered_facts = {
         (site.get("source_component"), site.get("fact_id"), site.get("part"))
         for site in direct_calls
@@ -62,11 +61,7 @@ def _corroborated_open_call_count(
         fact_id = site.get("fact_id")
         if not isinstance(fact_id, str) or not fact_id:
             continue
-        eids = _site_evidence_ids(site)
-        src, part = site.get("source_component"), site.get("part")
-        if eids and any((src, fact_id, part, eid) in covered_eids for eid in eids):
-            continue
-        if not eids and (src, fact_id, part) in covered_facts:
+        if (site.get("source_component"), fact_id, site.get("part")) in covered_facts:
             continue
         written.append(site)
     if not written:
@@ -80,15 +75,16 @@ def _corroborated_open_call_count(
         "AND r.fact_id IN (SELECT value FROM json_each(?))",
         (json.dumps(candidates),),
     ).fetchall()
+    by_fact: dict[tuple[object, str], list[tuple[object, object]]] = {}
+    for r_part, r_src_mod, r_fact_id, r_eid in open_rows:
+        by_fact.setdefault((r_part, str(r_fact_id)), []).append((r_src_mod, r_eid))
     matched: set[tuple[object, str]] = set()
     for site in written:
         fact_id = str(site["fact_id"])
         part = site.get("part")
         src_mod = site.get("source_module")
         site_eids = set(_site_evidence_ids(site))
-        for r_part, r_src_mod, r_fact_id, r_eid in open_rows:
-            if r_fact_id != fact_id or r_part != part:
-                continue
+        for r_src_mod, r_eid in by_fact.get((part, fact_id), ()):
             if src_mod is not None and r_src_mod is not None and r_src_mod != src_mod:
                 continue
             if site_eids and r_eid is not None and r_eid not in site_eids:
@@ -98,6 +94,91 @@ def _corroborated_open_call_count(
     return len(matched)
 
 
+def _has_uncovered_coarse_imports(
+    db: sqlite3.Connection | None,
+    coarse_scope: _CoarseScope | None,
+) -> bool:
+    """Return True when any scoped coarse `import` row is not proven covered by fine rows."""
+    if db is None or coarse_scope is None:
+        return False
+    imp_where = " AND ".join(["kind='import'", "source LIKE 'module:%'", *coarse_scope.clauses])
+    coarse_rows = [
+        (src, dst, row_part, col_count, raw_body)
+        for src, dst, row_part, col_count, raw_body in db.execute(
+            f"SELECT source,target,part,count,body FROM relation WHERE {imp_where} ORDER BY id",
+            coarse_scope.params,
+        ).fetchall()
+        if coarse_scope.in_scope(
+            coarse_scope.owners.get(src) if isinstance(src, str) else None,
+            coarse_scope.owners.get(dst) if isinstance(dst, str) else None,
+        )
+    ]
+    if not coarse_rows:
+        return False
+    # Real snapshots emit `module_import` rollups alongside `import_site` / `inferred_receiver`
+    # rows on the same `(source, target)`. Verify every rollup against fine rows; fail closed.
+    fine_where = " AND ".join(
+        [f"kind IN ({','.join('?' * len(_ROLLUP_COVERING_KINDS))})", *coarse_scope.clauses]
+    )
+    fine_rows = db.execute(
+        f"SELECT source,target,part,fact_id FROM relation WHERE {fine_where}",
+        [*_ROLLUP_COVERING_KINDS, *coarse_scope.params],
+    ).fetchall()
+    fine_counts: Counter[tuple[object, object, object]] = Counter()
+    fine_counts_any_part: Counter[tuple[object, object]] = Counter()
+    fine_facts: dict[tuple[object, object], set[tuple[object, str]]] = {}
+    fine_fact_ids: dict[tuple[object, object], set[str]] = {}
+    for src, dst, part, fact_id in fine_rows:
+        if not coarse_scope.in_scope(
+            coarse_scope.owners.get(src) if isinstance(src, str) else None,
+            coarse_scope.owners.get(dst) if isinstance(dst, str) else None,
+        ):
+            continue
+        fine_counts[(src, dst, part)] += 1
+        fine_counts_any_part[(src, dst)] += 1
+        if isinstance(fact_id, str) and fact_id:
+            fine_facts.setdefault((src, dst), set()).add((part, fact_id))
+            fine_fact_ids.setdefault((src, dst), set()).add(fact_id)
+
+    coarse_by_part: Counter[tuple[object, object, object]] = Counter()
+    coarse_any_part: Counter[tuple[object, object]] = Counter()
+    for src, dst, row_part, col_count, raw_body in coarse_rows:
+        body = json.loads(str(raw_body)) if raw_body else {}
+        if not isinstance(body, dict):
+            return True
+        facts = body.get("facts")
+        if not isinstance(facts, list) or not facts:
+            return True
+        raw_count = body.get("count", col_count)
+        if isinstance(raw_count, bool) or not isinstance(raw_count, int) or raw_count < 1:
+            return True
+        edge_facts = fine_facts.get((src, dst), set())
+        edge_ids = fine_fact_ids.get((src, dst), set())
+        seen_facts: set[tuple[object, str]] = set()
+        for entry in facts:
+            if not isinstance(entry, dict):
+                return True
+            fid = entry.get("id")
+            if not isinstance(fid, str) or not fid:
+                return True
+            fpart = entry.get("part") if entry.get("part") is not None else row_part
+            if fpart is not None:
+                if (fpart, fid) not in edge_facts:
+                    return True
+            elif fid not in edge_ids:
+                return True
+            seen_facts.add((fpart, fid))
+        if not body.get("facts_truncated") and len(seen_facts) < raw_count:
+            return True
+        if row_part is not None:
+            coarse_by_part[(src, dst, row_part)] += raw_count
+        coarse_any_part[(src, dst)] += raw_count
+
+    if any(needed > fine_counts[key] for key, needed in coarse_by_part.items()):
+        return True
+    return any(needed > fine_counts_any_part[key] for key, needed in coarse_any_part.items())
+
+
 def review_unit_counts(
     sites: Sequence[Row],
     imports: Sequence[Row],
@@ -105,6 +186,7 @@ def review_unit_counts(
     has_scan: bool,
     grant_count: int,
     db: sqlite3.Connection | None = None,
+    coarse_scope: _CoarseScope | None = None,
 ) -> UnitCounts:
     """Count imported names, call sites and grants; keep import statements None until published."""
     if not has_scan:
@@ -122,10 +204,12 @@ def review_unit_counts(
             rid = str(row.get("relation_id") or f"row:{idx}")
             import_rows.setdefault(rid, row)
     fine = [row for row in import_rows.values() if row.get("kind") in _FINE_IMPORT_KINDS]
-    if import_rows and len(fine) == len(import_rows):
-        imported_names: int | None = len(fine)
-    elif import_rows:
+    if import_rows and len(fine) != len(import_rows):
+        imported_names: int | None = None
+    elif _has_uncovered_coarse_imports(db, coarse_scope):
         imported_names = None
+    elif import_rows:
+        imported_names = len(fine)
     else:
         imported_names = 0
     # Upstream Facts/Report does not publish distinct import-statement identity yet;
@@ -136,6 +220,17 @@ def review_unit_counts(
         call_sites=call_sites,
         declared_grants=grant_count,
     )
+
+
+def review_scope_label(consumer: str, provider: str, component: str, direction_label: str) -> str:
+    """Format the scope label published inside relationship-review `counts`."""
+    if consumer and provider:
+        return f"pair:{consumer}->{provider}"
+    if component:
+        return f"component:{component}:{direction_label}"
+    if consumer:
+        return f"consumer:{consumer}"
+    return f"provider:{provider}" if provider else "system"
 
 
 def build_review_counts(
