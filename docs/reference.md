@@ -164,22 +164,37 @@ The collector deadline defaults to 300 seconds. A large repository that times ou
 than the platform's thread timeout limit. It changes only how long a collector may run; a
 timeout still exits without a complete observation.
 
-The requested Rust analysis and the operator's permission select compiler evidence.
-An authorized verification scan collects written sites even for a layout-only contract.
-Changing a rule does not change this selection.
+### Request Rust compiler facts
 
-Only request compiler facts for a trusted project.
-In Studio confirm **Collect compiler facts**. In MCP call `collect_compiler_facts()`.
-Neither requires a parameter or an environment setting. An explicit
-`ARCHKEEL_ALLOW_BUILD=0` blocks both operations. Any set value other than
-`1` also blocks them. Startup and ordinary rescans remain source-only.
-For a separate CLI verification run, set `ARCHKEEL_ALLOW_BUILD=1` to allow a build.
-`cargo check` can run build scripts and procedural macros from the scanned project.
-Without permission, verification reports `operator_not_allowed`. Rules that need missing
-compiler evidence stay UNKNOWN. The source scan can still prove file layout.
-The `rust_type_reach` key in `[scan]` is refused. See
-[AD-1130](architecture/decisions/ad-1130-the-operator-allows-the-build-of-a-scanned-repository.md)
+Explore opens without a project compiler build. Startup, Discovery, ordinary rescans
+and Code indexing must leave the optional Rust compiler facts stage off. A contract,
+a missing target or a query for callers is not a request. A freshness check may
+recognize a previously authorized snapshot without starting a new build.
+
+Use a separate verification request for a trusted project. Cargo can execute
+build scripts and procedural macros. Do not export permission for a whole session.
+
+| Entry point | Explicit request |
+| --- | --- |
+| MCP | Call `collect_compiler_facts()` on a live verification session with a rescan recipe. |
+| Local REST API | Send `POST /api/v1/contract/collect-compiler-facts` through the local Studio server. Studio asks for confirmation. The ordinary rescan route does not opt in. |
+| CLI | Scope permission to one command, for example `ARCHKEEL_ALLOW_BUILD=1 archkeel validate` in the project root. This is an environment setting, not a CLI flag. |
+
+For MCP and REST, the explicit operation permits collection if the operator has
+not set a policy. Any set value except `1` blocks it. Permission is scoped to the
+Core child. A separate CLI verification can inherit `ARCHKEEL_ALLOW_BUILD=1`.
+The CLI does not distinguish an inherited value from a one-command setting.
+The repository's `make self-check` explicitly enables it for system verification.
+Once authorized, the Rust verification stage can collect compiler evidence even
+for a layout-only contract. Changing a rule is not a request for a build.
+
+Without permission, a Rust verification can record `operator_not_allowed`.
+A missing compiler witness cannot prove compliance. A written violation may
+still be decisive. The `rust_type_reach` key in `[scan]` is refused.
+See [AD-1130](architecture/decisions/ad-1130-the-operator-allows-the-build-of-a-scanned-repository.md)
 and [AD-3426](architecture/decisions/ad-3426-one-path-for-the-compiler-evidence-of-a-rust-scan.md).
+
+### Embedded language tools
 
 TypeScript scans and the [code index](explorer.md#find-callers-and-tests-for-a-change)
 use the embedded TypeScript 7 compiler and its standard library. No Node installation
@@ -242,7 +257,7 @@ Removed 4.0.1 options such as `--native-core` and `--html` fail as unknown argum
 `validate --timings FILE` and `report --timings FILE` write the seconds of the phases of the core as one JSON file
 (`prepare`, `collect`, `validate`, `evaluate`, `render`, `join` for a system run, and `core_seconds`, measured with a
 monotonic clock, AD-878). `core_seconds` is the time inside the core, not the time of the whole command.
-`prepare` includes compiler-facts preparation when the scan needs it.
+`prepare` includes compiler-facts preparation for an authorized verification that requests it.
 Standard output, the verdict and the report do not change. A scan that the core refuses, also in one part of a system
 run, writes no file. `--timings` creates a new file and never replaces one: a name that exists (also as a link) is
 refused before the scan, and so is a name that `--output` also names. Give each run a new

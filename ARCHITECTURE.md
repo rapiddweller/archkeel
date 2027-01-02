@@ -118,7 +118,7 @@ and [Studio](src/studio/architecture.md) paths to see which code owns each hando
 | --- | --- |
 | [Eval to Model](docs/architecture/boundaries-interfaces-evidence.md#walk-one-dependency-eval-uses-model) | Eval selects `ownership` and specific topology operations. Core selects `topology.measure_facts`. Eval does not. |
 | [Core](src/engine/core/.archkeel.json) to [Eval](src/engine/eval/.archkeel.json) | `verification.evaluate_verification` and `verification.decide_run`. Eval must not read snapshots or start collection. |
-| [Report](src/engine/report/.archkeel.json) to [Store](src/engine/store/.archkeel.json) | Empty `through` with selected types and members permits row construction. Core selects `public.write_base_store` and `public.write_code_store`. Report has no grant to those operations. |
+| [Report](src/engine/report/.archkeel.json) to [Store](src/engine/store/.archkeel.json) | Empty `through` still allows selected types, members and the separately granted `STRIPPED_BODY_FIELDS` constant. Core selects `public.write_base_store` and `public.write_code_store`. Report has no grant to those operations. |
 | [Studio API](src/studio/src/api/.archkeel.json) to [HTTP](src/archkeel/explorer/http/.archkeel.json) | The empty selection records an HTTP relationship. It projects no static import right. [MCP](src/archkeel/explorer/mcp/.archkeel.json) and HTTP both select `pages.query` from [Query](src/archkeel/explorer/query/.archkeel.json). |
 
 ### What the current rules can enforce
@@ -160,6 +160,22 @@ Use the same scoped query for Studio and MCP. A late response from an old snapsh
 must not change the current selection. These are review criteria, not claims about
 every current view.
 
+## Compiler facts require an explicit request
+
+Explore must work without optional compiler facts. Opening a workspace, changing
+scope, expanding a node, building the Code index or finding a gap never authorizes
+a project build. Request the additional Rust evidence through
+[MCP, REST or CLI](docs/reference.md#request-rust-compiler-facts) for verification.
+This policy does not disable ordinary language providers such as the embedded
+TypeScript compiler.
+
+The [MCP tool](src/archkeel/explorer/mcp/session.py) and [REST route](src/archkeel/explorer/http/server.py)
+select the [verification publisher](src/archkeel/explorer/publish/current_store.py).
+The [child environment](src/archkeel/exchange/native_scan.py) disables builds on
+ordinary Explorer requests, even if the server inherited permission. The [Runner](src/engine/collection/runner/src/lib.rs)
+disables compiler collection for Code. [Boundary tests](tests/test_explorer_compiler_collection.py)
+check ordinary and explicit requests, denial and reuse of the authorized identity.
+
 ## What survives a restart
 
 [Base and Code](src/engine/store/src/schema.rs) are separate SQLite layers. Base holds a
@@ -167,8 +183,6 @@ published snapshot, including graph rows and, for verification, findings and ver
 [Code](src/engine/core/src/store_publish_code.rs) is an optional navigation index.
 Its construction can require another collection. [Explorer](src/archkeel/explorer/snapshot/store.py)
 can attach it to Base. A Code hit does not establish that Eval has every input.
-The optional Rust compiler evidence described in the [reference](docs/reference.md)
-is a separate choice.
 
 [The live selector](src/archkeel/explorer/publish/current_store.py) checks identities
 with Core. It can select an existing store or request a build. Reading a historical
@@ -237,7 +251,7 @@ Do not pre-authorize a dependency or turn a warning into a gate to describe an a
   family and intersects version lists. Preserve the difference between a name present
   in one version and in all versions. Do not add a third lookup downstream.
 - **TypeScript.** The [collector mandate](src/engine/collection/collectors/typescript/.archkeel.json)
-  mentions constructs. The [rule probe](docs/architecture/typescript-written-string-controls.md)
+  mentions constructs. The [rule probe](docs/known-limits.md#typescript-profile)
   shows a refusal for `forbidden_construct`. Distinguish the responsibility from
   supported capability. Do not claim proof or implement a second parser to close the gap.
 - **Report and Eval.** Narrow the [Report wording](src/engine/report/.archkeel.json)

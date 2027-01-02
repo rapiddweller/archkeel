@@ -14,6 +14,7 @@ consumer and provider nodes, including forbidden responsibilities. Check the
 If the grant is missing, find an existing permitted route or propose the smallest
 contract change for independent authorization. Never grant yourself access.
 
+Do not start a project compiler build for Explore. Follow the [explicit request policy](docs/reference.md#request-rust-compiler-facts).
 Before you extend language analysis, classify the work ([AD-4406](docs/architecture/decisions/ad-4406-measure-deeply-govern-structurally-prove-selectively.md)) and name its stage ([AD-4454](docs/architecture/decisions/ad-4454-budget-evidence-collection-by-consumer-and-cost.md)).
 Never optimize a count by changing application code, hiding observations or weakening coverage.
 Correct conflicting rules or tests at their owner with a counterexample. Do not work around them.

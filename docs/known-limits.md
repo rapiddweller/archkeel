@@ -677,6 +677,12 @@ standing scan disclaimers retain their separate meanings.
 
 ## TypeScript profile
 
+The [collector manifest](../src/engine/collection/collectors/typescript/Cargo.toml)
+pins the `tsrs` provider. Inspect [project inputs](../src/engine/collection/collectors/typescript/src/compiler/project.rs),
+[program creation](../src/engine/collection/collectors/typescript/src/compiler.rs)
+and [imports](../src/engine/collection/collectors/typescript/src/imports.rs)
+before adding a fallback. The earlier Python adapter is not the current provider.
+
 A TypeScript, declaration or JavaScript file under the scan roots that the TSConfig does not
 select (`files`, `include`, `exclude`, `allowJs`) is a coverage gap that names the file, so no
 rule of the run can PASS. Emitted names (`a.js` beside `a.ts`) and files in the `outDir` or
@@ -710,8 +716,12 @@ they do not provide compiler type checking or Python-style symbol/type rules.
 Type and value definitions with the same name can match distinct UML intent;
 same-namespace duplicates, class/enum overlaps and declaration merging remain UNKNOWN
 ([AD-233](architecture/decisions/ad-233-typescript-namespace-identities.md)).
-TypeScript verification refuses `forbidden_construct`, including written string comparisons.
-See the [two control inputs](architecture/typescript-written-string-controls.md).
+TypeScript verification refuses `forbidden_construct`. Select `string_literal_compare`
+and check a file with `return s === "yes"` inside a function. Repeat on a file with
+only `export const ok = true`. Both runs return `outcome: refused` and
+`refusal_kind: unsupported`. Neither produces a verdict. The [collector](../src/engine/collection/collectors/typescript/src/collect.rs)
+initializes an empty constructs inventory. That field cannot prove absence.
+
 Computed/indirect
 loaders, incomplete JavaScript closure and missing resolver inputs retain UNKNOWN, as do
 `extends` through a package, `exports` and `typesVersions` maps (unless bundler mode
@@ -729,7 +739,6 @@ concerns remain
 ([AD-260](architecture/decisions/ad-260-typescript-bundler-mode.md)).
 A JSDoc-import concern needs a JavaScript file and an `@import` tag or `import()` in the type
 of a tag: tsc 5.9.3 ignores JSDoc types in TypeScript files, and prose is no type (#744).
-See the [current TypeScript provider](architecture/typescript-foundation-proposal.md).
 The pinned TypeScript lib files identify standard global names
 ([AD-261](architecture/decisions/ad-261-typescript-standard-globals-from-lib-files.md)).
 A library name or a contained host read does not establish a runtime binding (AD-1780).
@@ -992,12 +1001,8 @@ refuses with `core_binary_not_found`
 
 ### Rust: what the collector does not prove
 
-Studio and MCP can request compiler facts explicitly for a trusted project unless the operator
-blocks builds. CLI verification requires `ARCHKEEL_ALLOW_BUILD=1`
-(AD-1130). The setting of the scanned repository alone starts no build. Without the permission every trait-impl,
-destructor and receiver gap stays and the scan names the cause `type reach not allowed by the operator`. With the
-permission, the build of the scanned repository runs without a sandbox: allow it only for a repository that you trust
-(#1999).
+See [explicit verification and build permissions](reference.md#request-rust-compiler-facts).
+A source-only result can retain trait implementation, destructor and receiver gaps.
 
 Without compiler facts, `external_dependency_scope`, `complete_external_scope` and a direct `forbidden_dependency`
 between modules decide from the written imports. The other rules can give FAIL, but not PASS. These are

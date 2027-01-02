@@ -14,7 +14,7 @@ command implements each case. See the [CLI reference](docs/reference.md) for ava
 
 | Question | What the user needs |
 | --- | --- |
-| Understand — what is here? | Start in [Explore](docs/explorer.md) without a contract. Follow a dependency to its written site and inspect the target, alternatives and limits of the evidence. |
+| Understand — what is here? | Start in [Explore](docs/explorer.md) without a contract or optional compiler facts. Follow a dependency to its written site and inspect the target, alternatives and limits of the evidence. |
 | Compare — what changed? | See the earlier and later evidence side by side. Tell a code change from a change in rules, coverage, engine or available evidence. |
 | Enforce — is it allowed? | In Design, name the owner, interface and permitted use. On verification, trace the result to the applicable rule and evidence. Without a rule there is no compliance claim. |
 
@@ -58,6 +58,10 @@ and Dart without requiring the optional compiler evidence stage:
    - A real project opens without configuration, and each step works: overview,
      search, relations, impact of a change, contract draft, check.
    - This is true in Studio for people and through MCP for agents.
+
+Explore must be useful before anyone authorizes a project build. Show a written
+site and its limits immediately. A verification rule can still need
+[explicit compiler evidence](docs/reference.md#request-rust-compiler-facts) for PASS.
 
 The baseline still uses the tools required by each provider and mode. For example,
 Python verification uses Pyrefly. See [collection budgets](docs/architecture/decisions/ad-4454-budget-evidence-collection-by-consumer-and-cost.md).

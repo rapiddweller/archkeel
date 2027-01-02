@@ -576,10 +576,8 @@ Python observer's selector facts require observation 2.6. Dynamic names and
 unproven receiver/member identity yield UNKNOWN, and older readers reject facts
 relabelled to an earlier version. See [AD-248](architecture/decisions/ad-248-construct-selectors.md).
 
-The current TypeScript profile refuses `forbidden_construct`. See the
-[written comparison example](architecture/typescript-written-string-controls.md).
-The [typed control migration](architecture/typed-control-migration.md) documents
-earlier work. It does not establish a current rule in the self-contract.
+For a refused rule with and without a matching source site, see the
+[TypeScript profile](known-limits.md#typescript-profile).
 
 ### Nested and independent intent
 

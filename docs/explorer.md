@@ -765,12 +765,12 @@ visible to Git and the compiler standard library. Ignored dependencies can leave
 unresolved calls. Test sources are included even when tsconfig excludes them.
 The architecture scan requires the same compiler. Its [declaration option](reference.md) selects the exported surface.
 
-For Rust call targets, install the pinned driver components with `make type-reach-setup`.
-For a trusted verification project, confirm **Collect compiler facts** in Studio
-or call `collect_compiler_facts()` in MCP. No parameter is required. An explicit
-operator denial blocks collection. The separate impact index uses
-the host Cargo check with test targets. Calls without a checked receipt stay
-unresolved. For a local source change with an unchanged manifest, the comparison
+Exploring Rust source does not require the optional compiler stage. The Code index
+does not start a build. A call without sufficient evidence stays unresolved.
+To request a separate verification on a trusted checkout, follow the
+[MCP, REST or CLI instructions](reference.md#request-rust-compiler-facts).
+For development from this repository, `make type-reach-setup` installs the pinned
+driver components. For a local source change with an unchanged manifest, the comparison
 can use the same ignored root Cargo.lock on both sides. The result then includes
 `cargo_lock="working_tree_for_both_sides"`.
 
