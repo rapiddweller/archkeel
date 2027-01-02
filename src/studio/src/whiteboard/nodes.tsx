@@ -264,7 +264,7 @@ function GroupCard({
     </div>
     {!collapsed && count === 0 && !layer && (
       <p className="ak-group-empty">
-        {scopeComplete ? "No child items in this scope" : "No child items published for this incomplete scope"}
+        {scopeComplete ? "No child items shown" : "No child items shown for this incomplete scope"}
       </p>
     )}
     {expandError && <p className="ak-expand-error" role="alert">{expandError}</p>}
