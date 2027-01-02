@@ -60,13 +60,17 @@ decisions when available, preserving the original evidence on each side.
 
 - **Explore** reads structural relationships, locations, candidates and gaps.
   It works without a contract, a verification run or a project build.
+- **Design** separates a suggestion, an edit in the working tree and an authorized
+  contract revision. Check the expected revision before writing. If the reply is
+  lost, read the current revision before retrying. Preview the effects of a change
+  without granting rights. See the [current write paths](docs/evidence/architecture-baseline.md#from-a-proposal-to-an-authorized-revision).
 - **Compare** retains both snapshots and source locations. Distinguish NEW,
   EXISTING, MOVED, CHANGED, RESOLVED and UNCERTAIN. Ambiguous matches and lost
   coverage stay visible. Separate changes to code, contracts, coverage, engine and
   evidence availability. Six resolved findings cannot hide two new ones.
-- **Enforce** applies a versioned contract to evidence in scope. Only Eval decides
-  conformity. A proposed edit grants no permission. Without an applicable rule
-  there is no conformity claim.
+- **Verify** applies a versioned contract to evidence in scope. Only Eval decides
+  conformity. The gate enforces those decisions for the authorized revision.
+  Without an applicable rule there is no conformity claim.
 
 ## What survives a restart
 
@@ -78,6 +82,17 @@ logical responsibilities. They do not prescribe a database per row in this table
 | Observations, identity, coverage, gaps and provenance | Recover the inputs of a supported rule even when the previous evaluation passed. Check the source snapshot and provider capabilities. |
 | Optional Code index | Reuse matching navigation data across contract edits. A hit proves nothing about the evidence required by a rule. |
 | Decisions, findings, holds and premises | Bind to the evidence, contract revision, policy and approvals. Keep the old result when evaluating a changed contract. |
+
+Use the input key to find candidates. Identify the published evidence by what
+was actually measured, including completed stages, scope, coverage and gaps.
+If one of three parts times out, a successful retry must remain distinguishable
+from the partial result even with identical inputs. Keep the earlier result
+readable. Pin queries and comparisons to the selected publication. A late reply
+from the partial run must not replace the new selection.
+
+Bind a decision to the approvals actually used. Test withdrawal of an approval
+on the same commit and pull request. The historical reason must remain readable.
+A current decision must check that the approval still applies.
 
 Contract documents remain the authority for intent. Compiler work caches can
 accelerate collection. Neither a work cache nor a Studio session is a source of
@@ -131,6 +146,18 @@ TypeScript compiler.
 
 ## Keep evidence separate from policy
 
+Start with the commitment. A permission to read `Order.price` creates no duty
+to read it. A rule that restricts reads to `Order.quantity` needs the relevant
+access sites and enough coverage to rule out other reads. A required operation
+needs evidence of its published signature. An unread file cannot establish that
+the operation is missing. Do not require a separate implementation or absence
+proof for every declaration.
+
+Keep the component, item and field of an unchecked declaration. Show a design
+limitation when no active rule needs it. If the field matters to a binding rule,
+explain which obligation it affects. An inability to check a required commitment
+must never silently remove that commitment.
+
 The target has three outcomes for an applicable binding rule. The two FAIL reasons
 require different actions. Fix a breach or obtain the missing proof. Until an owner
 approves the schema, exit codes, comparison and client migration, preserve the
@@ -160,6 +187,9 @@ No applicable rule means no conformity claim. A refused or aborted run has no
 rule verdict. Never count either as missing proof from a completed evaluation.
 Compare evidence changes separately from newly proved violations. Preserve old
 UNKNOWN results with the policy that produced them.
+If missing evidence becomes a proved violation, report a new breach even though
+both outcomes are FAIL. A missing required result blocks enforcement without
+inventing a rule verdict.
 
 ## Where a change belongs
 
@@ -175,7 +205,7 @@ a typed call candidate and its coordinates. It must not infer dispatch from a me
 | [Admission](src/engine/admission) | Validate the reply against its protocol. A valid reply can describe incomplete coverage. |
 | [Facts](src/engine/facts) | Carry typed observations, provenance and uncertainty. |
 | [Store](src/engine/store/src) | Own SQLite schema, reads, writes and publication safeguards. Preserve rule inputs independently of report projections. |
-| [Contract](src/engine/contract) | Read declared intent and expose authorized rules and interfaces. |
+| [Contract](src/engine/contract) | Read intent, validate edits and expose rules and interfaces for a revision. The writer cannot authorize its changes. |
 | [Model](src/engine/model) | Derive structural relationships and, where declared, ownership. Preserve unresolved alternatives. |
 | [Eval](src/engine/eval/src/decide.rs) | Choose rule units, determine evidence relevance and sufficiency, decide conformity. Never initiate collection or open SQLite. |
 | [Report](src/engine/report) | Project and aggregate decided results for publication. Never reconstruct facts or change the counting unit. |

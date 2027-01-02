@@ -7,7 +7,7 @@ agent needs the same answer, with the contract clause and the source location.
 ArchKeel uses static evidence to explain structure, compare changes and enforce explicit
 architecture contracts. It does not try to predict every runtime path.
 
-## Three questions for product review
+## Four questions for product review
 
 These are acceptance criteria for the product. They do not promise that every current
 command implements each case. See the [CLI reference](docs/reference.md) for available operations.
@@ -15,8 +15,25 @@ command implements each case. See the [CLI reference](docs/reference.md) for ava
 | Question | What the user needs |
 | --- | --- |
 | Understand — what is here? | Start in [Explore](docs/explorer.md) without a contract or optional compiler facts. Follow a dependency to its written site and inspect the target, alternatives and limits of the evidence. |
+| Design — what should be allowed or required? | Name the owner, interface and permitted use. Review a proposed change and its impact before anyone authorizes the revision. |
 | Compare — what changed? | See the earlier and later evidence side by side. Tell a code change from a change in rules, coverage, engine or available evidence. |
-| Enforce — is it allowed? | In Design, name the owner, interface and permitted use. On verification, trace the result to the applicable rule and evidence. Without a rule there is no compliance claim. |
+| Verify — does the code meet the contract? | Trace each result to the rule and its evidence. Enforcement uses the authorized revision. Without a rule there is no compliance claim. |
+
+## Explain the decision in the user's words
+
+Give each contract a short description of the responsibility it protects.
+Name each rule in terms of the action and scope it checks. Keep stable IDs for
+links and tools. A person should not need the ID to understand a result.
+
+For example, show “Does Pricing offer calculate with the two promised parameters?”
+before `S8-CONFORMITY`. Show the declaration, observed signature and source location.
+If the file could not be read, name it and explain how to restore access.
+Do not tell the user to implement a method until the evidence establishes it is missing.
+
+Studio and an agent must be able to follow the same selection to the same evidence,
+including the revision, coverage, failure reason or approved premise and next action.
+The [decision model](ARCHITECTURE.md#keep-evidence-separate-from-policy) defines
+which result applies. Clients use the shared rule description and result.
 
 ## Examples that should shape a change
 

@@ -58,6 +58,16 @@ It attaches a compatible Code database for navigation. Discovery exposes
 observations without a contract. Target exposes declared intent. Neither
 issues a verification verdict.
 
+## From a proposal to an authorized revision
+
+The [proposal reader](../../src/archkeel/explorer/query/proposals.py) reads
+`.archkeel.draft.json`. Core ignores this file. The [first contract draft](../../src/archkeel/explorer/draft/write.py)
+checks destinations before a sequence of edits and tries to roll back its own
+files if a step fails. A single [Core edit](../../src/engine/core/src/contract_edit.rs)
+uses the Contract writer and Runner's repository operations. After an uncertain
+write, read the revision before retrying. Protected Git review authorizes the
+revision. Refresh the view and verify that revision separately.
+
 ## Storage paths
 
 The Explorer uses two SQLite **layers**. Multiple keyed files can coexist.
@@ -67,7 +77,7 @@ Report prepares rows. Eval neither opens SQLite nor writes the stores.
 
 | Path | Producer and contents | What a reader may reuse |
 | --- | --- | --- |
-| Contract files | [Core Writer](../../src/engine/core/src/contract_edit.rs) writes directory-owned `.archkeel.json` documents. | Declared intent at a revision. A cached view does not authorize an edit. |
+| Contract files | [Core coordinates edits](../../src/engine/core/src/contract_edit.rs) to directory-owned `.archkeel.json` documents. | Declared intent at a revision. A cached view does not authorize an edit. |
 | Rust compiler work | [Runner](../../src/engine/collection/runner/src/producers/rust/rustc_facts_preparation.rs) selects the work directory. [Receipts](../../src/engine/collection/runner/src/producers/rust/rustc_facts_analysis_cache.rs) validate compiler work. | Provider-specific work under a compatible identity. No rule verdict. |
 | Base, Target mode | Core projects the contract without a source scan. | Declared structure only. No Code stage. |
 | Base, Discovery mode | Core publishes observations without requiring a contract. | Observed structure without a verification verdict. |
@@ -83,9 +93,18 @@ does not run a new contract.
 [Cache identity](../../src/engine/core/src/store_identity_policy.rs) distinguishes evidence
 inputs from decision inputs. The former include the source inventory, build, format,
 base tools and collection policy. The latter also bind the contract revision,
-provenance, window reviews and compiler identity. A matching decision can reuse a result after
-identity checks. A different decision can trigger collection even when evidence identity
-matches. A cache hit alone does not prove that no source files were read.
+provenance, [review settings](../../src/engine/core/src/store_identity.rs) and compiler
+identity. The settings identify the governance mode and PR selection. A
+[fresh evaluation](../../src/engine/core/src/scan_decision.rs) can fetch review data.
+A [Base hit](../../src/engine/core/src/store_publish.rs) returns before that fetch.
+It cannot establish that a previous approval still applies.
+
+An input key does not identify the coverage actually obtained. A partial result
+and a complete result for the same planned inputs can share a key.
+[Compare](../../src/archkeel/explorer/query/comparison.py) can detect different gaps
+even when both paths have the same file name. A different decision can trigger
+collection even when evidence inputs match. A cache hit alone does not prove
+that no source files were read.
 
 ### The 137-line counterexample
 
