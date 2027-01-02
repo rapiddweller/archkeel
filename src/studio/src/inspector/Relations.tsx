@@ -160,28 +160,17 @@ function ConnectionGroup({ title, origin, partial, edges, relatedItem, snapshot 
   </details>;
 }
 
-function aggregateSummary(edges: readonly StudioEdge[], total: number | null | undefined, hasMore: boolean): string {
+export function aggregateSummary(edges: readonly StudioEdge[], total: number | null | undefined, hasMore: boolean): string {
   const shown = edges.length;
   const totalText = total == null ? "total unknown" : `${total.toLocaleString()} total`;
   const partial = hasMore || (total != null && shown < total) ? " · partial page" : "";
-  const fineImports = edges.filter(e => e.kind === "import_site" || e.kind === "inferred_receiver");
-  if (fineImports.length === shown && shown > 0) {
-    const keys = new Set<string>();
-    let allIdentified = true;
-    for (const edge of fineImports) {
-      const evId = edge.evidence_ids?.[0];
-      const loc = edge.evidence?.[0];
-      if (evId) keys.add(`evd:${evId}`);
-      else if (loc?.path && loc.line > 0) keys.add(`loc:${loc.path}:${loc.line}`);
-      else { allIdentified = false; break; }
-    }
-    const stmtNote = allIdentified
-      ? ` across ${keys.size.toLocaleString()} import statement${keys.size === 1 ? "" : "s"}`
-      : " (statement count unknown: location missing)";
-    return `${shown.toLocaleString()} imported name${shown === 1 ? "" : "s"} loaded (${totalText})${stmtNote}${partial}`;
+  if (shown > 0 && edges.every(e => e.kind === "import_site")) {
+    return `${shown.toLocaleString()} imported name${shown === 1 ? "" : "s"} loaded (${totalText})${partial}`;
   }
-  const calls = edges.filter(e => e.kind === "call" || e.kind === "source_call");
-  if (calls.length === shown && shown > 0) {
+  if (shown > 0 && edges.every(e => e.kind === "inferred_receiver")) {
+    return `${shown.toLocaleString()} inferred receiver use${shown === 1 ? "" : "s"} loaded (${totalText})${partial}`;
+  }
+  if (shown > 0 && edges.every(e => e.kind === "call" || e.kind === "source_call")) {
     return `${shown.toLocaleString()} call site${shown === 1 ? "" : "s"} loaded (${totalText})${partial}`;
   }
   return `${shown.toLocaleString()} published relation${shown === 1 ? "" : "s"} loaded (${totalText})${partial}`;

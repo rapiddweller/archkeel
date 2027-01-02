@@ -10,7 +10,10 @@ import {
   findMatchingMapEdge, matchesRelationship, reconcileFacetSelection, relationshipContextFromEdge,
   relationshipContextFromPair,
 } from "../../src/studio/src/workspace/relationship-context.js";
-import { endpointLabel, scopeCoverageNotice, selectedUnitCount } from "../../src/studio/src/inspector/SelectedRelation.js";
+import { aggregateSummary } from "../../src/studio/src/inspector/Relations.js";
+import {
+  bundleCountSummary, endpointLabel, scopeCoverageNotice, selectedUnitCount,
+} from "../../src/studio/src/inspector/SelectedRelation.js";
 
 test("relationship context preserves direction and ignores display_name-only collisions", () => {
   const runtime: StudioItem = {
@@ -76,6 +79,13 @@ test("relationship context preserves direction and ignores display_name-only col
   const toCalls = reconcileFacetSelection([impEdge, modCall], ctx, null, impBundle, items, undefined, ["call"]);
   assert.equal(toCalls.bundle, null);
   assert.equal(toCalls.edge?.id, "call:run->store");
+  assert.equal(toCalls.context.relationId, "call:run->store");
+  assert.equal(toCalls.context.kind, "call");
+  const callsToStructure = reconcileFacetSelection(
+    [impEdge, modCall], toCalls.context, toCalls.edge, toCalls.bundle, items, undefined, [],
+  );
+  assert.equal(callsToStructure.edge?.id, "call:run->store");
+  assert.equal(callsToStructure.bundle, null);
   const toStructure = reconcileFacetSelection([impEdge, modCall], pairCtx, null, null, items, undefined, []);
   assert.equal(toStructure.edge, null);
   assert.equal(toStructure.bundle, null);
@@ -87,18 +97,101 @@ test("selected relation helpers keep endpoints, unit labels and partial coverage
   assert.equal(endpointLabel(null, "ignored", [consumer]), "Unresolved target");
   assert.equal(selectedUnitCount("call", 2, true), "2 call sites");
   assert.equal(selectedUnitCount("import_site", 3, true), "3 imported names");
+  assert.equal(selectedUnitCount("inferred_receiver", 1, false), "1 inferred receiver use");
+  assert.equal(selectedUnitCount("inferred_receiver", 2, true), "2 inferred receiver uses");
   assert.equal(selectedUnitCount("requires", 1, false), "1 declared grant");
   assert.equal(selectedUnitCount("call", null, true), "not measured");
-  const notice = scopeCoverageNotice({
-    snapshot: "s1", parent: "system", view: "components", items: [], groups: [], scope_chain: [], stubs: [], edges: [],
+  assert.equal(selectedUnitCount("call", undefined, true), "not established");
+
+  // bundleCountSummary never fabricates 1 for unknown/null aggregate counts.
+  const baseEdge: MapEdge = {
+    id: "e1", source: "component:a", target: "component:b",
+    kind: "call", resolution: "resolved", scope_class: "internal", origin: "observed_static", drawn: true,
+  };
+  assert.equal(bundleCountSummary({ relations: [{ ...baseEdge, aggregate: true, count: undefined }] }), "not established");
+  assert.equal(
+    bundleCountSummary({ relations: [{ ...baseEdge, aggregate: true, count: null as unknown as number }] }),
+    "not measured",
+  );
+  assert.equal(
+    bundleCountSummary({
+      relations: [
+        { ...baseEdge, id: "e1", count: 2 },
+        { ...baseEdge, id: "e2", aggregate: true, count: undefined },
+      ],
+    }),
+    "not established",
+  );
+  assert.equal(
+    bundleCountSummary({
+      relations: [
+        { ...baseEdge, id: "e1", count: 2 },
+        { ...baseEdge, id: "e2", count: null as unknown as number },
+      ],
+    }),
+    "not measured",
+  );
+  assert.equal(
+    bundleCountSummary({
+      relations: [
+        { ...baseEdge, id: "e1", count: 2 },
+        { ...baseEdge, id: "e2", count: 3 },
+      ],
+    }),
+    "5 call sites",
+  );
+  assert.equal(
+    bundleCountSummary({
+      relations: [
+        { ...baseEdge, id: "e1", aggregate: true, count: undefined },
+        { ...baseEdge, id: "e2", kind: "import_site", count: 3 },
+      ],
+    }),
+    "Call: not established · 3 imported names",
+  );
+
+  // aggregateSummary separates inferred_receiver and omits client-side statement deduplication.
+  const impEdges = Array.from({ length: 20 }, (_, i) => ({
+    ...baseEdge, id: `imp:${i}`, kind: "import_site" as const, evidence_ids: [`EVD-${i}`],
+  }));
+  assert.equal(aggregateSummary(impEdges, 55, true), "20 imported names loaded (55 total) · partial page");
+  assert.equal(
+    aggregateSummary([{ ...baseEdge, id: "rx:1", kind: "inferred_receiver" }], 1, false),
+    "1 inferred receiver use loaded (1 total)",
+  );
+
+  const baseResponse = {
+    snapshot: "s1", parent: "system", view: "components" as const, items: [], groups: [], scope_chain: [], stubs: [], edges: [],
     scope_counts: {
       internal: { drawn: 0, underlying: 0, not_drawn: 0 }, boundary: { drawn: 0, underlying: 0, not_drawn: 0 },
       external: { drawn: 0, underlying: 0, not_drawn: 0 }, untargeted: { drawn: 0, underlying: 0, not_drawn: 0 },
     },
     next_cursor: null, total: 0, group_total: 0, stub_total: 0, edge_total: 0, scope_complete: true,
-    coverage: { complete: true, truncated: false, call_coverage_partial: true },
-  }, ["call"]);
-  assert.match(notice ?? "", /call coverage partial/);
+  };
+  assert.match(
+    scopeCoverageNotice({ ...baseResponse, coverage: { complete: true, truncated: false, call_coverage_partial: true } }, ["call"]) ?? "",
+    /call coverage partial/,
+  );
+  assert.match(
+    scopeCoverageNotice({ ...baseResponse, coverage: { complete: true, truncated: false } }, ["call"]) ?? "",
+    /call coverage not confirmed/,
+  );
+  assert.equal(
+    scopeCoverageNotice({ ...baseResponse, coverage: { complete: true, truncated: false } }, ["import_site"]),
+    null,
+  );
+  assert.equal(
+    scopeCoverageNotice({ ...baseResponse, coverage: { complete: true, truncated: false, call_coverage_partial: false } }, ["call"]),
+    null,
+  );
+  assert.match(
+    scopeCoverageNotice({ ...baseResponse, coverage: { complete: true, truncated: null, call_coverage_partial: false } }, ["import_site"]) ?? "",
+    /snapshot truncation unknown/,
+  );
+  assert.match(
+    scopeCoverageNotice({ ...baseResponse, coverage: undefined }, ["import_site"]) ?? "",
+    /snapshot coverage not published/,
+  );
 });
 
 test("review and grouped findings decoders validate contract shapes strictly", () => {

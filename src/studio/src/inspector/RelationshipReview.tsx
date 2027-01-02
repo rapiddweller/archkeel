@@ -149,9 +149,11 @@ function coverageStatus(data: ReviewResponse): { partial: boolean; text: string 
   }
   const notes: string[] = [];
   if (cov.complete === false) notes.push("snapshot coverage is incomplete");
-  else if (cov.complete === null) notes.push("snapshot coverage completeness is unknown");
+  else if (cov.complete !== true) notes.push("snapshot coverage completeness is unknown");
   if (cov.truncated === true) notes.push("snapshot coverage is truncated");
+  else if (cov.truncated !== false) notes.push("snapshot truncation status is unknown");
   if (cov.call_coverage_partial === true) notes.push("call coverage is partial");
+  else if (cov.call_coverage_partial !== false) notes.push("call coverage is not confirmed");
   if (!notes.length) return { partial: false, text: null };
   return {
     partial: true,
@@ -211,17 +213,21 @@ function ScopeReview({ review, mode, selectedRelation }: {
   const declaredGrants = data.counts.declared_grants ?? grants;
   const partialPage = data.truncated || (totalSites !== null && loadedSites < totalSites);
 
+  const isPairContext = hasPair && !selectedRelation?.unresolvedTarget;
+
   return <section className="inspector-review"
-    aria-label={selectedRelation ? "Broader pair context" : "Architecture intent vs implementation"}
+    aria-label={selectedRelation ? (isPairContext ? "Broader pair context" : "Broader consumer context") : "Architecture intent vs implementation"}
     data-broader-context={selectedRelation ? "true" : undefined}
     data-verification-mode={data.verification_mode} data-freshness={data.input_freshness}>
     {selectedRelation ? (
       <header className="inspector-broader-header">
-        <h3>{selectedRelation.unresolvedTarget ? "Broader consumer context" : "Broader pair context"}</h3>
+        <h3>{isPairContext ? "Broader pair context" : "Broader consumer context"}</h3>
         <p className="inspector-muted">
           {selectedRelation.unresolvedTarget
             ? `Target is unresolved; broader outbound evidence for ${data.component || data.consumer || "this source"} is separate from the selected ${selectedRelation.kindLabel} above.`
-            : `All published evidence for ${data.consumer} → ${data.provider} (imports, calls, grants and Eval findings), separate from the selected ${selectedRelation.kindLabel} above.`}
+            : hasPair
+              ? `All published evidence for ${data.consumer} → ${data.provider} (imports, calls, grants and Eval findings), separate from the selected ${selectedRelation.kindLabel} above.`
+              : `Target is outside owned components; broader outbound evidence for ${data.component || data.consumer || "this source"} is separate from the selected ${selectedRelation.kindLabel} above.`}
         </p>
       </header>
     ) : null}

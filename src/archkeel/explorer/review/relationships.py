@@ -359,7 +359,7 @@ def _review_scope_data(
             coverage_gaps=gaps,
             findings=findings,
         )
-    units = review_unit_counts(sites, imports, has_scan=has_scan, grant_count=len(grants))
+    units = review_unit_counts(sites, imports, has_scan=has_scan, grant_count=len(grants), db=db)
     if selection.imports_only:
         classified = [
             site

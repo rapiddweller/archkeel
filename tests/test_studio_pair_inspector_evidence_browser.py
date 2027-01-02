@@ -150,6 +150,119 @@ def test_pair_review_query_keeps_unmeasured_and_missing_location_distinct_from_z
     assert noloc_reply["counts"]["call_sites"] == 0
 
 
+def test_unit_counts_exclude_inferred_receiver_fail_closed_mixed_imports_and_count_open_calls(
+    tmp_path: Path, native_schema: str
+) -> None:
+    from archkeel.explorer.review.unit_counts import review_unit_counts
+
+    # 1. inferred_receiver is a receiver-inferred operation use, never a written import.
+    rx_db = tmp_path / "rx.sqlite"
+    with sqlite3.connect(rx_db) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,'component','system','{}')",
+            [("component:consumer", "consumer"), ("component:provider", "provider")],
+        )
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,path,language,body) "
+            "VALUES (?,?,'module',?,?, 'python','{}')",
+            [
+                ("module:c", "c", "component:consumer", "c.py"),
+                ("module:p", "p", "component:provider", "p.py"),
+            ],
+        )
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,resolution,fact_id,body) "
+            "VALUES ('rx-1','module:c','module:p','inferred_receiver','local','RX-1',"
+            '\'{"symbol":"total","evidence_ids":["EVD-RX"]}\')'
+        )
+    rx_reply = query(
+        rx_db, tmp_path, "relationship_review", {"consumer": "consumer", "provider": "provider"}
+    )
+    assert rx_reply["counts"]["import_statements"] == 0
+    assert rx_reply["counts"]["imported_names"] == 0
+    assert rx_reply["counts"]["call_sites"] == 0
+
+    # 2. Mixed import_site + coarse import fails closed; bool line is rejected.
+    mixed = review_unit_counts(
+        [
+            {"relation_id": "i1", "kind": "import_site", "evidence_id": "EVD-1"},
+            {"relation_id": "i2", "kind": "import"},
+        ],
+        [],
+        has_scan=True,
+        grant_count=0,
+    )
+    assert mixed.imported_names is None
+    assert mixed.import_statements is None
+    bool_line = review_unit_counts(
+        [
+            {
+                "relation_id": "i1",
+                "kind": "import_site",
+                "locations": [{"path": "a.py", "line": True}],
+            }
+        ],
+        [],
+        has_scan=True,
+        grant_count=0,
+    )
+    assert bool_line.imported_names == 1
+    assert bool_line.import_statements is None
+
+    # 3. Eval-corroborated open calls count once without counting non-call written_accesses.
+    with sqlite3.connect(":memory:") as db:
+        db.executescript(native_schema)
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,part,resolution,fact_id,body) "
+            "VALUES ('c-open','module:c',NULL,'call','py','unresolved','SITE-OPEN',"
+            '\'{"source_module":"c"}\')'
+        )
+        db.execute(
+            "INSERT INTO relation_evidence(relation_id,seq,loc_id,role,part,evidence_id) "
+            "VALUES ('c-open',0,1,'call','py','E1')"
+        )
+        open_written = {
+            "relation_id": "wa:1",
+            "kind": "written_access",
+            "part": "py",
+            "fact_id": "SITE-OPEN",
+            "source_component": "consumer",
+            "source_module": "c",
+            "evidence_ids": ["E1"],
+        }
+        non_call_written = {
+            "relation_id": "wa:2",
+            "kind": "written_access",
+            "part": "rust",
+            "fact_id": "FIELD-1",
+            "source_component": "consumer",
+            "source_module": "c",
+            "evidence_ids": ["E2"],
+        }
+        assert (
+            review_unit_counts(
+                [open_written, non_call_written], [], has_scan=True, grant_count=0, db=db
+            ).call_sites
+            == 1
+        )
+        # Coexisting open call + corroborated written_access does not double-count.
+        coexisting_call = {
+            "relation_id": "c-open",
+            "kind": "call",
+            "part": "py",
+            "fact_id": "SITE-OPEN",
+            "source_component": "consumer",
+            "evidence_ids": ["E1", "E3"],
+        }
+        assert (
+            review_unit_counts(
+                [coexisting_call, open_written], [], has_scan=True, grant_count=0, db=db
+            ).call_sites
+            == 1
+        )
+
+
 @pytest.mark.usefixtures("studio_assets")
 def test_pair_inspector_leads_with_selected_evidence_and_matches_query_identities(
     tmp_path: Path,
@@ -205,7 +318,8 @@ def test_pair_inspector_leads_with_selected_evidence_and_matches_query_identitie
         imp_selected_text = page.evaluate(f"document.querySelector({json.dumps(sel)}).innerText")
         assert "consumer → provider" in imp_selected_text
         assert "3 imported names" in imp_selected_text
-        assert "across 2 import statements" in imp_selected_text
+        assert "3 imported names loaded (3 total)" in imp_selected_text
+        assert "across" not in imp_selected_text
         for name in ("alpha", "beta", "unrelated"):
             assert name in imp_selected_text
         rendered_imp_ids = page.evaluate(
@@ -381,6 +495,9 @@ def test_pair_inspector_handles_unresolved_target_partial_coverage_and_partial_p
         )
         cov_sel = json.dumps('#selection-details [data-review-coverage="partial"]')
         page.wait(f"document.querySelector({cov_sel}) !== null", timeout=15)
+        agg_sel = json.dumps(sel + " [data-aggregate-summary]")
+        agg_summary = page.evaluate(f"document.querySelector({agg_sel})?.innerText ?? ''")
+        assert agg_summary == "50 imported names loaded (55 total) · partial page"
         partial_text = page.evaluate("document.querySelector('#selection-details').innerText")
         assert "Partial coverage" in partial_text
         assert "partial page" in partial_text.lower()

@@ -212,17 +212,20 @@ export function reconcileFacetSelection(
   items: ReadonlyMap<string, StudioItem>,
   contracts: ReadonlyMap<string, ContractNodeView> | undefined,
   kinds: readonly string[],
-): { edge: MapEdge | null; bundle: EdgeBundle | null } {
+): { edge: MapEdge | null; bundle: EdgeBundle | null; context: RelationshipContext } {
   if (kinds.length === 0) {
-    if (bundle) return { edge: null, bundle: null };
-    if (edge && context.relationId && edge.id === context.relationId) return { edge, bundle: null };
-    return { edge: null, bundle: null };
+    if (bundle) return { edge: null, bundle: null, context };
+    if (edge && context.relationId && edge.id === context.relationId) return { edge, bundle: null, context };
+    return { edge: null, bundle: null, context };
   }
-  if (bundle) {
-    if (bundle.relations.some(rel => kinds.includes(rel.kind))) return { edge, bundle };
-    return { edge: findMatchingMapEdge(edges, context, items, contracts, kinds), bundle: null };
+  if (bundle && bundle.relations.some(rel => kinds.includes(rel.kind))) {
+    return { edge, bundle, context };
   }
-  return { edge: findMatchingMapEdge(edges, context, items, contracts, kinds), bundle: null };
+  const nextEdge = findMatchingMapEdge(edges, context, items, contracts, kinds);
+  const nextContext = nextEdge && (nextEdge.id !== context.relationId || nextEdge.kind !== context.kind)
+    ? { ...context, relationId: nextEdge.id, kind: nextEdge.kind }
+    : context;
+  return { edge: nextEdge, bundle: null, context: nextContext };
 }
 
 function hasComponentChildren(tree: ArchitectureTree | null, item: StudioItem): boolean {

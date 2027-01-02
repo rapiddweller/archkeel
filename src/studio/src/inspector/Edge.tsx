@@ -37,9 +37,12 @@ export function Relation({ edge, children, snapshot }: { edge: StudioEdge; child
   </details>;
 }
 
-export function Edge({ edge, open = false, origin, snapshot }: { edge: StudioEdge; open?: boolean; origin?: MapEdge["origin"]; snapshot: string }) {
+export function Edge({
+  edge, open = false, detailsOpen = true, origin, snapshot,
+}: { edge: StudioEdge; open?: boolean; detailsOpen?: boolean; origin?: MapEdge["origin"]; snapshot: string }) {
+  const [isOpen, setIsOpen] = useState(detailsOpen);
   return <>
-    <details open><summary>Relation</summary><dl>
+    <details open={isOpen} onToggle={event => setIsOpen(event.currentTarget.open)}><summary>Relation</summary><dl>
       <dt>Kind</dt><dd>{edge.kind}</dd>
       {origin && <><dt>Origin</dt><dd>{origin}</dd></>}
       <dt>Resolution</dt><dd>{edge.resolution}</dd><dt>Count</dt><dd>{count(edge.count)}</dd>

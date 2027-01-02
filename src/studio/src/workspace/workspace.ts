@@ -305,8 +305,8 @@ export function useWorkspace({
     } else if (mode === "explore" && response) {
       const kinds = facets.find(entry => entry.id === activeFacet)?.kinds ?? [];
       const next = reconcileFacetSelection(response.edges, relationshipContext, edge, bundle, items, design.scope?.contracts, kinds);
-      if (next.edge !== edge || next.bundle !== bundle) {
-        setState(previous => ({ ...previous, edge: next.edge, bundle: next.bundle }));
+      if (next.edge !== edge || next.bundle !== bundle || next.context !== relationshipContext) {
+        setState(previous => ({ ...previous, edge: next.edge, bundle: next.bundle, relationshipContext: next.context }));
       }
     }
   }, [activeFacet, items, bundle, design.loading, design.scope, edge, mode, relationshipContext, response, status]);

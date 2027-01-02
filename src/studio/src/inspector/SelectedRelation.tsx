@@ -1,4 +1,4 @@
-import type { MapEdge, MapResponse, StudioItem } from "../model/studio-model.js";
+import type { MapEdge, MapResponse, RelationKind, StudioItem } from "../model/studio-model.js";
 import type { EdgeBundle } from "../workspace/contracts.js";
 import { AggregateDisclosure, Bundle } from "./Bundle.js";
 import { Edge } from "./Edge.js";
@@ -21,7 +21,8 @@ export function selectedUnitCount(kind: string, value: number | null | undefined
   if (n === undefined) return "not established";
   const plural = n === 1 ? "" : "s";
   if (kind === "call" || kind === "source_call") return `${n.toLocaleString()} call site${plural}`;
-  if (kind === "import_site" || kind === "inferred_receiver") return `${n.toLocaleString()} imported name${plural}`;
+  if (kind === "import_site") return `${n.toLocaleString()} imported name${plural}`;
+  if (kind === "inferred_receiver") return `${n.toLocaleString()} inferred receiver use${plural}`;
   if (kind === "import") return `${n.toLocaleString()} import record${plural}`;
   if (kind === "requires") return `${n.toLocaleString()} declared grant${plural}`;
   if (kind === "interface") return `${n.toLocaleString()} declared interface${plural}`;
@@ -31,21 +32,45 @@ export function selectedUnitCount(kind: string, value: number | null | undefined
 export function scopeCoverageNotice(response: MapResponse, kinds: readonly string[]): string | null {
   const reasons: string[] = [];
   if (!response.scope_complete || response.scope_truncated) reasons.push("scope page truncated");
-  if (response.coverage?.complete === false) reasons.push("snapshot coverage incomplete");
-  else if (response.coverage?.complete === null) reasons.push("snapshot coverage unknown");
-  if (response.coverage?.truncated === true) reasons.push("snapshot coverage truncated");
+  const cov = response.coverage;
   const isCall = kinds.some(k => k === "call" || k === "source_call");
-  if (isCall && response.coverage?.call_coverage_partial === true) reasons.push("call coverage partial");
+  if (!cov) {
+    reasons.push("snapshot coverage not published");
+  } else {
+    if (cov.complete === false) reasons.push("snapshot coverage incomplete");
+    else if (cov.complete !== true) reasons.push("snapshot coverage unknown");
+    if (cov.truncated === true) reasons.push("snapshot coverage truncated");
+    else if (cov.truncated !== false) reasons.push("snapshot truncation unknown");
+    if (isCall && cov.call_coverage_partial === true) reasons.push("call coverage partial");
+    else if (isCall && cov.call_coverage_partial !== false) reasons.push("call coverage not confirmed");
+  }
   if (!reasons.length) return null;
   return `Partial coverage (${reasons.join("; ")}). Missing or zero matching records do not prove absence.`;
 }
 
-function bundleCountSummary(bundle: EdgeBundle): string {
-  const byKind = new Map<string, number>();
+export function bundleCountSummary(bundle: Pick<EdgeBundle, "relations">): string {
+  const byKind = new Map<RelationKind, number | null | undefined>();
   for (const rel of bundle.relations) {
-    byKind.set(rel.kind, (byKind.get(rel.kind) ?? 0) + (rel.count ?? 1));
+    const rawCount: number | null | undefined = rel.count;
+    const relCount = rawCount === null
+      ? null
+      : rawCount ?? (rel.aggregate || rel.aggregate_id ? undefined : 1);
+    if (!byKind.has(rel.kind)) {
+      byKind.set(rel.kind, relCount);
+      continue;
+    }
+    const prev = byKind.get(rel.kind);
+    if (prev === null || relCount === null) byKind.set(rel.kind, null);
+    else if (prev === undefined || relCount === undefined) byKind.set(rel.kind, undefined);
+    else byKind.set(rel.kind, prev + relCount);
   }
-  return [...byKind.entries()].map(([kind, total]) => selectedUnitCount(kind, total)).join(" · ");
+  const multi = byKind.size > 1;
+  return [...byKind.entries()].map(([kind, total]) => {
+    const text = total === undefined
+      ? selectedUnitCount(kind, undefined, true)
+      : selectedUnitCount(kind, total);
+    return multi && total == null ? `${relationKind(kind)}: ${text}` : text;
+  }).join(" · ");
 }
 
 export function SelectedRelation({
@@ -105,7 +130,7 @@ export function SelectedRelation({
       <div><dt>Resolution</dt><dd>{edge.resolution}</dd></div>
       <div><dt>Origin</dt><dd>{edge.origin}</dd></div>
       <div><dt>Scope</dt><dd>{scopeLabel} · {edge.scope_class}</dd></div>
-      <div><dt>Selected count</dt><dd>{selectedUnitCount(edge.kind, edge.count, edge.aggregate)}</dd></div>
+      <div><dt>Selected count</dt><dd>{selectedUnitCount(edge.kind, edge.count, Boolean(edge.aggregate || edge.aggregate_id))}</dd></div>
     </dl>
     {unresolvedTarget ? <p className="inspector-review-disclosure" role="status" data-unresolved-target="true">
       Target is unresolved ({edge.resolution}).{edge.reason ? ` ${edge.reason}` : ""} No target component is established for this relation.
@@ -113,7 +138,8 @@ export function SelectedRelation({
     </p> : null}
     {coverageNotice ? <p className="inspector-review-disclosure" role="status">{coverageNotice}</p> : null}
     {edge.aggregate_id ? (
-      <AggregateDisclosure id={edge.aggregate_id} snapshot={response.snapshot} initialOpen />
+      <AggregateDisclosure key={`${response.snapshot}:${edge.aggregate_id}`}
+        id={edge.aggregate_id} snapshot={response.snapshot} initialOpen />
     ) : inlineSites.length > 0 ? (
       <div className="inspector-selected-sites">
         <h4>Selected source locations ({count(inlineSites.length)})</h4>
@@ -130,7 +156,7 @@ export function SelectedRelation({
       <p className="inspector-muted">Site location not published on this relation record.</p>
     ) : null}
     <div key={`${response.snapshot}:${edge.id}`}>
-      <Edge edge={edge} snapshot={response.snapshot} origin={edge.origin} />
+      <Edge edge={edge} snapshot={response.snapshot} origin={edge.origin} detailsOpen={false} />
     </div>
   </section>;
 }
