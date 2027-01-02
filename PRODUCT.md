@@ -53,7 +53,9 @@ and Dart without requiring the optional compiler evidence stage:
    - The core rules decide from the written code: allowed dependencies, public
      interfaces, layers, no cycles, size limits.
    - A PASS is true for what AD-4107 says that it claims.
-   - Each UNKNOWN names its cause and the next step.
+   - For each unknown, show what is missing and which rule, if any, needs it.
+     Distinguish a proved breach from missing proof. Show the next action and
+     any approval the result depends on. See the [decision model](ARCHITECTURE.md#keep-evidence-separate-from-policy).
 3. Use
    - A real project opens without configuration, and each step works: overview,
      search, relations, impact of a change, contract draft, check.

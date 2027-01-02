@@ -75,6 +75,22 @@ collection and a complete search with zero results. Only the last establishes ab
 These distinctions describe the evidence a reader needs. They do not imply a
 universal `known` column in SQLite.
 
+### How Eval checks relevance today
+
+Trace a rule through [scope_order.rs](src/engine/eval/src/scope_order.rs) and
+[decide.rs](src/engine/eval/src/decide.rs). These checks answer different questions.
+
+| Question | Existing owner |
+| --- | --- |
+| Which scan roots and authorities does this rule require? | [needed.rs](src/engine/eval/src/needed.rs) selects common requirements. Some rules have their own checks. |
+| Does the scan cover those roots? | [receipts.rs](src/engine/eval/src/receipts.rs) checks coverage and rule-specific obligations. No common requirement does not mean no evidence is needed. |
+| Can this gap change a fact the rule reads in this scope? | [gap_effects.rs](src/engine/eval/src/gap_effects.rs) intersects effects with the rule's read set. |
+| Can the rule pass given its findings, holds and premises? | Eval retains holds alongside violations. A proved violation takes precedence. |
+
+For a counterexample, a Rust gap outside a Python rule's scope must not block that
+rule. See the [scope controls](src/engine/eval/tests/unit/evidence_scope_controls_tests.rs).
+A count of gaps alone cannot predict a verdict.
+
 ## Where a change belongs
 
 A language fact may travel through every layer that needs it. Only the responsible
@@ -263,6 +279,27 @@ Do not pre-authorize a dependency or turn a warning into a gate to describe an a
   grant. Do not give Eval a SQLite dependency. Test the existing [Store restrictions](src/engine/store/.archkeel.json)
   against any proposed read path.
 
+### Give each Eval decision one owner
+
+For `external_dependency_scope`, five sites repeat one test for a named source.
+Does it match an `exact_sources` entry or fall under an `allowed_sources` entry?
+[external.rs](src/engine/eval/src/external.rs) asks twice, in `Named::of` and
+`dependency_scope`. [gap_effects.rs](src/engine/eval/src/gap_effects.rs),
+[scope_receipt.rs](src/engine/eval/src/scope_receipt.rs) and
+[written_coverage.rs](src/engine/eval/src/written_coverage.rs) use the complement
+to decide which gaps, dynamic imports and unresolved sites matter.
+
+Give that membership test one private owner in Eval. Reuse the existing
+[module selection semantics](src/engine/model/src/ownership.rs). Keep missing
+module identity conservative. Preserve the [full search for unauthorized imports](src/engine/eval/src/limits.rs).
+With exact `a.b`, exclude `a.b.c` from the allowance. With prefix `a.b`, include
+`a.b.c`. Neither allows `a.bc`. Test known imports and unresolved evidence separately.
+
+In `gap_effects.rs`, `reads_edges_or_code` and `reads_page_loads` currently ask
+the same question. Share that check. Keep the extra observed-capability test in
+`reads_profile_page_loads`. These duplications are maintenance risks. They do
+not by themselves demonstrate an incorrect verdict.
+
 ### Reuse evidence for a new contract
 
 Preserve validated observations before publication drops information needed by a rule.
@@ -293,12 +330,31 @@ requires `FAIL > UNKNOWN > CONDITIONAL_PASS > PASS`. Under
 [AD-3034](docs/architecture/decisions/ad-3034-window-approval-and-coverage-are-independent.md),
 approving a runtime window does not close an independent coverage gap.
 
-A possible future policy would expose three outcomes for an applicable binding rule.
-Use PASS for proof, CONDITIONAL_PASS for a conclusion that depends on an explicitly
-approved premise, and FAIL for a breach or missing required proof. Keep those two
-failure reasons distinct. An unrelated unknown must not block a rule. A failed scan
-does not establish a breach.
+The target below applies to each **applicable binding rule**. It requires a separate
+owner decision before implementation. Keep the current four outcomes in every client
+until the public schema, exit codes, historical comparisons and migration are agreed.
 
-This proposal needs a separate owner decision on verdicts, schema compatibility,
-comparison of old snapshots and client migration. Until then, preserve UNKNOWN in
-every consumer. Never translate it to FAIL in Studio alone.
+1. State the claim, scope, evidence and coverage needed to prove or disprove it.
+   Eval uses the rule's parameters and actual evidence. Never require every fact
+   in a snapshot to be KNOWN.
+2. Keep KNOWN and UNKNOWN attached to individual claims. A relevant unknown can
+   change the conclusion. Retain unrelated gaps for Explore without blocking the rule.
+3. Issue one of three outcomes. Preserve the reason, source sites, gaps and premises.
+
+| Evidence for the rule | Target outcome | Explanation |
+| --- | --- | --- |
+| A counterexample proves a breach, even beside gaps | FAIL | VIOLATION. Keep the witness and any remaining gaps. |
+| No breach proved, but required evidence is missing after considering approved premises | FAIL | INSUFFICIENT_EVIDENCE. Name the missing proof and how to obtain it. Do not invent a violation. |
+| The proof depends on an explicitly approved, applicable premise and all other obligations hold | CONDITIONAL_PASS | Cite the premise and its scope. The underlying unknown stays unknown. |
+| Sufficient proof without relying on an approval | PASS | Cite the evidence. An unused approval has no effect. |
+
+For example, the same dynamic call can leave a file-size check decidable and a
+method restriction unproved. Approving that exact window may qualify the latter
+only if it covers the missing obligation. A second unread source that could
+violate the restriction still blocks proof. Adding a confirmed forbidden call
+changes the failure reason even when the outcome remains FAIL.
+
+No applicable rule means no conformity claim. A refused or aborted run has no
+rule verdict. Never count either as missing proof from a completed evaluation.
+Compare evidence changes separately from newly proved violations. Preserve old
+UNKNOWN results with the policy that produced them.
