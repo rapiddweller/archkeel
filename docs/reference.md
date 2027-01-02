@@ -18,7 +18,7 @@ The Python engine is deleted. The shell reads the arguments, starts the core and
 | `studio` | Opens the [local Explorer](explorer.md). `explore` is an alias. Without a Contract, Studio opens Discovery. With a Contract, it verifies; if the core finds no single project, it opens Discovery and shows the reason. A rescan chooses the mode again. The core uses the scan configuration or detects one unambiguous project from its manifests. Use `--discovery` to inspect source without a verdict even when a Contract exists. |
 | `mcp` | Starts the [MCP stdio server](explorer.md#connect-an-agent) for `--root PATH`. |
 
-The core supports Rust, TypeScript, Python and Dart. See [known limits](known-limits.md)
+The core has six [scan profiles](#configuration). See [known limits](known-limits.md)
 for the evidence each collector can provide.
 A config without `language` selects the Python profile. There is no partial PASS.
 Removed 4.0.1 commands (such as `check`) and options (such as `--baseline`, `--write-baseline`,
@@ -63,7 +63,7 @@ safe POSIX paths relative to the repository: no absolute path, colon, glob synta
 
 Roots are repository-relative, nonoverlapping and not globs. With Python
 `namespace = ""`, module names are relative to their import roots. The
-[draft guide](onboarding.md) describes how ArchKeel finds those roots. Optional `language` is `rust`, `typescript`, `python` or `dart`; a missing value
+[draft guide](onboarding.md) describes how ArchKeel finds those roots. Optional `language` accepts `rust`, `typescript`, `python`, `dart`, `java` and `kotlin`. A missing value
 selects `python`. TypeScript also uses `tsconfig`; roots may be files or directories.
 Inputs must exist inside `--root`.
 
@@ -222,13 +222,16 @@ Read `WINDOWS-ACCEPTED` as well as the project rules. See
 
 ### Exit codes
 
-| Command | 0 | 1 | 2 |
-| --- | --- | --- | --- |
-| `validate`, `report` | PASS: the core decided each rule and no rule fails | FAIL: a rule fails | UNKNOWN: a rule or a part is not decided. Or a refusal: nothing was decided |
-| `skill install` | Instructions written | — | Target could not be updated |
-| Unknown command or option | — | — | Typed refusal `invalid_input` |
+For `validate` and `report`, read the status as well as the process exit code.
+The [CLI exit table](../src/archkeel/delivery/core_exit.py) maps both passing statuses to zero.
 
-Exit 0 needs a frame of the core. No path of the shell gives exit 0 for `validate` or `report` without it.
+| Exit | Meaning |
+| --- | --- |
+| 0 | `PASS` or `CONDITIONAL_PASS`. Inspect the approved premises for the latter. |
+| 1 | `FAIL`. At least one violation was proved. |
+| 2 | Refusal, inconsistent result or failed delivery. A failed write can retain a frame. |
+| 3 | `UNKNOWN`. Verification completed with insufficient evidence for a decision. |
+
 Each JSON result starts with `command`, `outcome`, `status` and `exit_code`
 ([AD-735](architecture/decisions/ad-735-the-draft-step-has-one-outcome-and-runs-after-the-core-is-found.md)).
 `outcome` is `verdict`, `collect_refused`, `command_refused`, `delivery_failed` or `completed`
@@ -236,7 +239,6 @@ Each JSON result starts with `command`, `outcome`, `status` and `exit_code`
 In JSON, a refusal has the field `refusal` with `kind` and `message`. A command refusal has no frame. A collection refusal or a failed file write keeps its frame. In text, it starts with `REFUSED:`.
 The result of a run that gave a frame also has `refusals`, which lists each refusal in order;
 `refusal` is the first. A run that could not write a file keeps its frame.
-A core verdict exits 0, 1 or 3. A refusal, and a file that was not written, exit 2.
 A gap has `kind`, `subject` and `reason`. A rule kind without a port is UNKNOWN with the gap `rule_kind_not_ported`.
 
 <a id="core-only-architecture-gate"></a>
@@ -247,8 +249,7 @@ A gap has `kind`, `subject` and `reason`. A rule kind without a port is UNKNOWN 
 They never draft configuration or Contract files. Run `archkeel init` when you want a draft.
 `--no-init` is accepted for compatibility and has no effect.
 The core reads the configuration and the Git state, collects the source and decides the architecture rules.
-The shell prints the frame. PASS and CONDITIONAL PASS exit 0, FAIL exits 1, and UNKNOWN exits 3.
-A refusal, inconsistent result or failed delivery exits 2. UNKNOWN is not a pass.
+The shell prints the frame and applies the [exit codes](#exit-codes).
 The shell also compares the root, the commit and the dirty state of the frame with its request.
 A difference is a refusal. The rule rows are trusted to the located core binary.
 

@@ -309,13 +309,8 @@ An agent can explain the evidence. No language model decides the verdict.
 ### What languages are supported?
 
 <!-- tiers:start -->
-ArchKeel collects source evidence for Rust, TypeScript, Python and Dart.
-Rule coverage depends on the language and the available evidence.
-Python and Dart support import and interface boundary checks.
-Python also checks direct function calls for `call_owner`.
-Dart checks cycles when the package map is complete.
-Unsupported or unproved cases remain UNKNOWN.
-Python and Dart can check named imports against a declared `interface_boundary`.
+ArchKeel collects source evidence for Rust, TypeScript, Python, Dart, Java and Kotlin.
+Check the [rule catalog](docs/rules.md) for what each profile accepts and the evidence it needs.
 <!-- tiers:end -->
 
 The [Rust engine](docs/architecture/native.md) collects evidence through the registered language collectors.

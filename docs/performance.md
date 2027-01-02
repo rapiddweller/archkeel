@@ -2,6 +2,9 @@
 
 ## DATAMIMIC Community Edition
 
+The exit codes below belong to the measured builds. Use the [current CLI table](reference.md#exit-codes)
+when writing CI scripts.
+
 How long does a developer wait for a local contract check? This comparison times the installed
 `archkeel validate --config FILE --json` process from launch through exit. It includes startup,
 analysis and writing JSON to a pipe. It measures the whole command, including differences in

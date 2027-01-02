@@ -7,8 +7,12 @@ description: Use when defining or reviewing the architecture of a repository, or
 
 Archkeel is a deterministic architecture checker. A native collector observes the code, the Rust
 core evaluates a declared contract of components and rules against that observation, and the
-verdict is PASS, FAIL or UNKNOWN. UNKNOWN is not PASS. Nothing is enforced by convention alone.
-PASS under assumption depends on a named premise; report that premise with the verdict.
+current verdict is `PASS`, `CONDITIONAL_PASS`, `FAIL` or `UNKNOWN`. Report the approved premise
+behind a conditional pass. A refusal gives no verdict. Never count UNKNOWN as compliance.
+
+Ordinary Explore needs no optional Rust compiler facts. Only request them on explicit instruction
+via MCP `collect_compiler_facts()`, the [REST endpoint or a single CLI invocation](https://github.com/rapiddweller/archkeel/blob/main/docs/reference.md#request-rust-compiler-facts).
+Never enable builds for the whole session.
 
 A window is runtime behavior the scan cannot bound. Close an eligible window with an approved
 contract entry, or change the code to turn it into a door. Never hide a window to report PASS.
@@ -148,7 +152,7 @@ Only a maintainer of ArchKeel itself builds the core with `make core` in a sourc
   `--restart` asks that Studio to stop with its private token, then starts a new one; it fails if
   the old Studio stays live. `--port` always starts a new server and cannot combine with `--restart`.
   Use `--discovery` (observed source, no contract), `--target` (declared contract only) or
-  `--system` (all parts) only when a repository has no usable scan configuration.
+  `--system` (all parts) to select the scope explicitly.
 - `archkeel contract revision [--root PATH]` and
   `archkeel contract edit --expected-revision REV (--edit JSON | --edit-file FILE)` expose the same
   Core Writer as MCP `contract_revision` and `contract_edit` for non-MCP scripts.
@@ -174,18 +178,15 @@ stories per AD-1019) and removed 4.0.1 options (such as `--baseline`, `--write-b
 
 ## Which projects get a verdict
 
-ArchKeel collects source evidence for Rust, TypeScript, Python and Dart.
-Rule coverage depends on the language and the available evidence.
-Python and Dart support import and interface boundary checks.
-Dart checks cycles when the package map is complete.
-Unsupported or unproved cases remain UNKNOWN.
+Check the [rule catalog](https://github.com/rapiddweller/archkeel/blob/main/docs/rules.md)
+for the selected profile. A profile can refuse a rule or lack evidence to decide an admitted rule.
 Do not report PASS for a supported subset of a project. Per-language limits are in
 [known limits](https://github.com/rapiddweller/archkeel/blob/main/docs/known-limits.md).
 
 ## Configuration and contract
 
 `archkeel.toml` names one scan. See the [configuration reference](https://github.com/rapiddweller/archkeel/blob/main/docs/reference.md#configuration)
-for `roots`, `namespace`, and `language` (`rust`, `typescript`, `python`, or `dart`).
+for `roots`, `namespace`, and supported `language` values.
 The contract tree uses directory-owned `.archkeel.json` nodes discovered from the repository root;
 the `contract` key in `archkeel.toml` was removed in 5.0.
 

@@ -49,7 +49,7 @@ from the open snapshot.
 - **Decided** means the profile admits the rule kind. The limits on contract
   declarations and the parser requirements still apply.
 - **Without target symbol** means the profile refuses a rule that sets `target_symbol` to a name.
-- **Compiler facts required** means that a PASS needs compiler facts. Without them the rule stays UNKNOWN.
+- **Compiler facts required** means that a PASS needs compiler facts. Missing facts leave the rule UNKNOWN unless available evidence already proves a violation.
   For Rust, a written import can still give FAIL for `sibling_isolation`, `no_component_cycles` and `complete_requires`.
   A Rust `forbidden_dependency` with `indirect` or `target_symbol` also needs compiler facts for a PASS
   ([AD-3426](architecture/decisions/ad-3426-one-path-for-the-compiler-evidence-of-a-rust-scan.md)).
