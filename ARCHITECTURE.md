@@ -4,6 +4,16 @@ Use this map to place a change that serves a [product goal](PRODUCT.md).
 The [contract tree](.archkeel.json) and [accepted decisions](docs/architecture/decisions/README.md)
 govern the implementation. The proposals below grant no access and change no verdicts.
 
+## Which document answers which question?
+
+| Question | Authority |
+| --- | --- |
+| What should users be able to do? | [Product acceptance](PRODUCT.md#product-acceptance) |
+| Who owns a responsibility and what may cross a boundary? | The authorized [root](.archkeel.json) and component contracts. This map explains the paths. |
+| Why was a choice made? | [Decision records](docs/architecture/decisions/README.md) and the [original owner decisions](docs/architecture/native.md#owner-decisions) |
+| How should an agent work? | [Agent instructions](AGENTS.md) |
+| How do I test and submit a change? | [Contributing](CONTRIBUTING.md) and the [PR handoff](.github/AGENTS.md#pr-handoff) |
+
 ## How verification works today
 
 This is the data flow on a verification cache miss. Arrows show data, not crate imports.
@@ -23,7 +33,8 @@ flowchart TD
     E --> P[Report and frame publication]
     M --> P
     P --> B[Base SQLite]
-    F --> X[Optional Code index]
+    B -->|Base index| X[Optional Code index]
+    R -->|Separate Code collection on miss| X
     X --> D[Code SQLite]
     B --> Q[Explorer queries]
     D --> Q
@@ -32,6 +43,11 @@ flowchart TD
 [Scan](src/engine/core/src/scan.rs) collects and [rules](src/engine/core/src/rules.rs)
 evaluate before the verification result is stored. Discovery can expose observations
 without a contract. Target describes declared intent. Neither is a verification verdict.
+
+Keep five kinds of information distinct. A producer observes, the authorized contract
+declares intent, Model assigns ownership, and Eval judges a rule. A proposed edit
+is a fifth kind. It is neither evidence nor authorization. A refused run has no new
+verdict. Never replace requested verification with discovery.
 
 ## Who decides what is known?
 
@@ -54,6 +70,10 @@ of an absent field from a null value alone.
 
 An unknown target alone establishes neither a measured window nor a rule violation.
 Without an applicable contract rule, present the observation without a conformity label.
+Distinguish a stage that was not requested, an unsupported capability, incomplete
+collection and a complete search with zero results. Only the last establishes absence.
+These distinctions describe the evidence a reader needs. They do not imply a
+universal `known` column in SQLite.
 
 ## Where a change belongs
 
@@ -75,7 +95,56 @@ Check the [Runner contract](src/engine/collection/runner/.archkeel.json) before 
 It also assigns Rust toolchain work, receipts and manifest entry points to Runner today.
 Distinguish running a tool from interpreting its output. If interpretation must move,
 change the owning contract through review. A language name alone does not establish a leak.
-See the [crate map](docs/architecture/native.md) and [language boundary](docs/architecture/decisions/ad-4556-check-the-language-boundary-before-merge.md).
+Follow the [engine](docs/architecture/native.md), [shell](docs/architecture/shell.md)
+and [Studio](src/studio/architecture.md) paths to see which code owns each handoff.
+
+## Check a boundary before coding
+
+1. Read the current contract revision. Locate the file's component using its node,
+   scope and ownership rules. Read both `responsibilities` and `forbidden_responsibilities`.
+   They describe intent. They do not automatically detect an algorithm in the wrong module.
+2. Check the provider's `provides` and the consumer's matching `requires`.
+   Prefer the exact operation. Selecting a whole interface also selects its applicable
+   member grants and can widen access when the interface grows. Review all consumers.
+3. Check type transport, member access, constants and modules separately. A type
+   binding alone does not grant its fields or methods. Never infer transitive member
+   access. Read the [selector rules](docs/rules.md#ownership-and-dependency-decisions)
+   and inspect the projected grant before assuming that an empty list denies all access.
+4. Trace a permitted call and a forbidden alternative. Confirm coverage and the
+   applicable rule verdict. A valid document, a declared port and a successful build
+   each answer different questions. None alone proves conformity.
+
+| Example | What the contract allows |
+| --- | --- |
+| [Eval to Model](docs/architecture/boundaries-interfaces-evidence.md#walk-one-dependency-eval-uses-model) | Eval selects `ownership` and specific topology operations. Core selects `topology.measure_facts`. Eval does not. |
+| [Core](src/engine/core/.archkeel.json) to [Eval](src/engine/eval/.archkeel.json) | `verification.evaluate_verification` and `verification.decide_run`. Eval must not read snapshots or start collection. |
+| [Report](src/engine/report/.archkeel.json) to [Store](src/engine/store/.archkeel.json) | Empty `through` with selected types and members permits row construction. Core selects `public.write_base_store` and `public.write_code_store`. Report has no grant to those operations. |
+| [Studio API](src/studio/src/api/.archkeel.json) to [HTTP](src/archkeel/explorer/http/.archkeel.json) | The empty selection records an HTTP relationship. It projects no static import right. [MCP](src/archkeel/explorer/mcp/.archkeel.json) and HTTP both select `pages.query` from [Query](src/archkeel/explorer/query/.archkeel.json). |
+
+### What the current rules can enforce
+
+Use the [root rules](.archkeel.json) and the [rule catalog](docs/rules.md) for precise
+scopes, supported profiles and effects. The following is a reading guide.
+
+| Question | Existing checks | Limit |
+| --- | --- | --- |
+| Does each module have an owner? | The native, shell and Studio `*-ASSIGNMENT-COMPLETE` rules | Ownership of a file does not establish that its implementation belongs there. |
+| May this consumer use that provider? | `REQUIRES`, `INTERFACE-BOUNDARY`, the three layer orders | Direction alone grants no operations. Preserve unresolved sites. |
+| Did we create a cycle or external dependency? | `CYCLES`, `NATIVE-NO-MODULE-CYCLES`, external scope rules and completeness checks | Check the selected components and evidence. A native module rule is not a system-wide module rule. |
+| Did language knowledge spread? | `NATIVE-NEUTRAL-*` forbidden dependencies and the [PR language boundary](docs/architecture/decisions/ad-4556-check-the-language-boundary-before-merge.md) | Named import restrictions cannot detect every hand-written resolver or string heuristic. Inspect provider evidence and the diff. |
+| Did complexity move? | File, collector and component size limits | A passing line count cannot prove single ownership. Check what disappeared and where the remaining logic lives. |
+
+A contract read can return projection holds. Inspect their field and capability.
+They are not a count of verification failures. Only a verification run can show
+which holds remain relevant to the selected rules.
+
+## Extension tests
+
+A new language should need only its collector, registration and capability entry.
+A new rule kind should need its contract definition and its own Eval implementation.
+Treat a required change in Model, Report or Store as a design question. Look for an
+existing typed fact or relationship first. Do not invent missing evidence to keep
+an interface unchanged.
 
 ## Check for duplicate work before adding a path
 
@@ -146,6 +215,39 @@ There are two separate problems to solve. Some observations are lost in projecti
 Even a retained measurement needs a path back to Model and Eval.
 
 ## Proposed target for review
+
+### Align the contracts with the target
+
+These are proposed changes to review with the code that would make them true.
+Do not pre-authorize a dependency or turn a warning into a gate to describe an aspiration.
+
+- **Runner.** [Producer selection](src/engine/collection/runner/src/producers/mod.rs)
+  currently checks for Rust planning and Java declaration sharing. The collector
+  should own eligibility and semantics. Keep scheduling, validation of batch sizes
+  and registration in Runner. Prove equivalent evidence on a multi-part Java scan
+  and Rust scans with and without compiler facts before narrowing grants.
+- **Registration and Contract.** The nine `TARGET-*` rules on the reviewed base warn
+  about six collector dependencies, Runner use of Language and Profile, and Contract
+  use of Language. Separate registration from interpretation before removing an edge.
+  A direct ban would also catch permitted wiring. Review the [UML language lookup](src/engine/contract/src/model_uml.rs)
+  as vocabulary validation before classifying it as a semantic leak. Recheck each
+  selector on a known forbidden import and on valid registration before enforcement.
+- **Facts and Admission.** [Facts](src/engine/facts/.archkeel.json) owns pinned name
+  lookup. [Admission](src/engine/admission/src/standard.rs) also groups names by
+  family and intersects version lists. Preserve the difference between a name present
+  in one version and in all versions. Do not add a third lookup downstream.
+- **TypeScript.** The [collector mandate](src/engine/collection/collectors/typescript/.archkeel.json)
+  mentions constructs. The [rule probe](docs/architecture/typescript-written-string-controls.md)
+  shows a refusal for `forbidden_construct`. Distinguish the responsibility from
+  supported capability. Do not claim proof or implement a second parser to close the gap.
+- **Report and Eval.** Narrow the [Report wording](src/engine/report/.archkeel.json)
+  that calls it the only place that counts. Eval determines rule units. Report
+  aggregates published rows. Two written accesses to the same target must keep both
+  sites even when the presentation groups them.
+- **Replay.** Keep Store responsible for persistence and Core for orchestration.
+  Define the smallest typed read needed by a real rule before proposing any new
+  grant. Do not give Eval a SQLite dependency. Test the existing [Store restrictions](src/engine/store/.archkeel.json)
+  against any proposed read path.
 
 ### Reuse evidence for a new contract
 

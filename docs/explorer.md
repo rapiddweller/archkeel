@@ -611,7 +611,7 @@ does not supply that fact type. An empty section means the collector supplied ze
 
 ## Follow a Rust scan request
 
-Run `uv run archkeel explore --config native/archkeel.toml` from the
+Run `uv run archkeel explore --config src/engine/archkeel.toml` from the
 ArchKeel checkout. Open **Check one scan configuration** in Studio.
 The story follows direct Rust calls from the scan handler to the contract
 reader. Call coverage is partial. It includes proven relative module paths

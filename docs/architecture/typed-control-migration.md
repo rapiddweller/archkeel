@@ -1,5 +1,8 @@
 # Typed control migration scope
 
+This is a historical record. For current enforcement read the [root rules](../../.archkeel.json)
+and the [rule catalog](../rules.md).
+
 Issue #542 includes domain decisions, parser grammar and protocol dispatch.
 Closed kinds, modes, states and versions have a nominal owner. Decode external
 values once at the relevant boundary, then share that type between actual

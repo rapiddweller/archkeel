@@ -710,10 +710,8 @@ they do not provide compiler type checking or Python-style symbol/type rules.
 Type and value definitions with the same name can match distinct UML intent;
 same-namespace duplicates, class/enum overlaps and declaration merging remain UNKNOWN
 ([AD-233](architecture/decisions/ad-233-typescript-namespace-identities.md)).
-Written string comparisons and switch cases provide PARTIAL construct evidence:
-observed prohibited forms can FAIL, but an empty inventory remains UNKNOWN.
-Other construct forms, call and private-use metrics remain unavailable. See
-[supported string controls](architecture/typescript-written-string-controls.md).
+TypeScript verification refuses `forbidden_construct`, including written string comparisons.
+See the [two control inputs](architecture/typescript-written-string-controls.md).
 Computed/indirect
 loaders, incomplete JavaScript closure and missing resolver inputs retain UNKNOWN, as do
 `extends` through a package, `exports` and `typesVersions` maps (unless bundler mode
@@ -731,7 +729,7 @@ concerns remain
 ([AD-260](architecture/decisions/ad-260-typescript-bundler-mode.md)).
 A JSDoc-import concern needs a JavaScript file and an `@import` tag or `import()` in the type
 of a tag: tsc 5.9.3 ignores JSDoc types in TypeScript files, and prose is no type (#744).
-See [adapter limits](architecture/typescript-foundation-proposal.md#evidence-and-limits).
+See the [current TypeScript provider](architecture/typescript-foundation-proposal.md).
 The pinned TypeScript lib files identify standard global names
 ([AD-261](architecture/decisions/ad-261-typescript-standard-globals-from-lib-files.md)).
 A library name or a contained host read does not establish a runtime binding (AD-1780).

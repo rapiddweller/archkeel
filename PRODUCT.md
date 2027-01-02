@@ -36,6 +36,32 @@ command implements each case. See the [CLI reference](docs/reference.md) for ava
   the new rule. A refactoring inside a component that preserves its commitments should
   require no contract maintenance. See the [current limit on reuse](ARCHITECTURE.md#the-137-line-counterexample).
 
+## Product acceptance
+
+Keep the existing Understand, Govern and Use targets. Compare is part of reviewing
+a change across these workflows. These are targets, not measured results.
+
+The goal is reached when this is true for Python, Rust, TypeScript, Java, Kotlin
+and Dart without requiring the optional compiler evidence stage:
+
+1. Understand
+   - ArchKeel finds at least 95 % of the written definitions of a reference count.
+   - Correct callers and time are not worse than Codebase Memory. This is the
+     minimum for one part of the product, not the goal.
+   - What stays open is stated with its place.
+2. Govern
+   - The core rules decide from the written code: allowed dependencies, public
+     interfaces, layers, no cycles, size limits.
+   - A PASS is true for what AD-4107 says that it claims.
+   - Each UNKNOWN names its cause and the next step.
+3. Use
+   - A real project opens without configuration, and each step works: overview,
+     search, relations, impact of a change, contract draft, check.
+   - This is true in Studio for people and through MCP for agents.
+
+The baseline still uses the tools required by each provider and mode. For example,
+Python verification uses Pyrefly. See [collection budgets](docs/architecture/decisions/ad-4454-budget-evidence-collection-by-consumer-and-cost.md).
+
 ## How to judge an improvement
 
 1. **Trust the answer.** Prefer a visible gap to a false PASS. Keep identities, written

@@ -58,7 +58,7 @@ from the open snapshot.
   rule's read set under [AD-1800](architecture/decisions/ad-1800-rules-decide-doors-and-the-frame-lists-open-windows.md).
 
 A rule that the profile admits still needs evidence for a verdict. Missing evidence can give UNKNOWN.
-Symbol ports are symbol-level `public` entries and `requires.through` ports.
+In a version 6 node, select named interfaces or operations in [consumer grants](#ownership-and-dependency-decisions).
 A granted type also grants the types that its projection names, transitively ([AD-4114](architecture/decisions/ad-4114-publish-a-record-projection.md)): code can name such a type, but its members stay denied.
 
 Open window rows carry one `diagnosis` in JSON and text. The rule catalog lists these values:
@@ -247,13 +247,17 @@ rule. See [AD-249](architecture/decisions/ad-249-source-ownership-defaults.md).
 owners have no precedence. `namespace` adds physical placement policy without
 changing semantic ownership. Choose a type's owner before applying placement rules.
 
-With `complete_requires`, each source component's `requires` lists its permitted
-outbound pairs; missing or empty lists forbid them. Optional `through` restricts
-the required component's module prefixes. It also accepts exact `module:Symbol`
-ports: a named import must prove both that module and that symbol. Unexpanded
-wildcards remain UNKNOWN when the decision needs a specific name; an unrelated
-module remains forbidden. Module-prefix and empty permissions are unchanged.
-Targets must exist in the same contract.
+With `complete_requires`, a consumer must have a grant for each covered component
+dependency. The [version 6 grammar](../src/engine/contract/src/grammar/grants.rs)
+reads `requires.component` and resolves each `through` selector against the provider's
+`provides`. Use an interface ID such as `ownership` or an operation such as
+`ownership.owner_of`. Unknown and overlapping selectors are invalid. Do not copy
+a projected `module:Symbol` binding into an authored `through` list.
+
+An empty `through` selects no operations. Inspect `types`, `uses`, `modules` and
+`constants` too. A grant that projects neither ports nor type bindings drops out
+of the static requirements. A planned entry does not grant active access.
+See the [examples from this repository](../ARCHITECTURE.md#check-a-boundary-before-coding).
 Without this rule, pairs remain explicitly allowed/forbidden decisions; missing
 pairs are open. Narrow symbol/submodule rules do not decide a whole pair.
 Earlier releases used `allowed_dependency` to record permission without an observed import.
@@ -572,35 +576,22 @@ Python observer's selector facts require observation 2.6. Dynamic names and
 unproven receiver/member identity yield UNKNOWN, and older readers reject facts
 relabelled to an earlier version. See [AD-248](architecture/decisions/ad-248-construct-selectors.md).
 
-The native TypeScript/JavaScript collector provides PARTIAL evidence for written
-string equality/inequality and `switch` case literals, including plain templates
-and simple parentheses. A witnessed occurrence can FAIL; an empty inventory
-remains UNKNOWN. Method forms and propagated constants remain outside this
-increment. See [supported forms and receipt compatibility](architecture/typescript-written-string-controls.md).
-
-ArchKeel's own dependency-policy component uses the existing
-`string_literal_compare` construct rule to protect closed selector modes. Native
-source mutations check literal equality, membership, `match` and `Final[str]`
-disguises. See the [migration scope](architecture/typed-control-migration.md) for
-the protected API, legitimate wire/name data and remaining vocabularies.
+The current TypeScript profile refuses `forbidden_construct`. See the
+[written comparison example](architecture/typescript-written-string-controls.md).
+The [typed control migration](architecture/typed-control-migration.md) documents
+earlier work. It does not establish a current rule in the self-contract.
 
 ### Nested and independent intent
 
-Explicit `inside` mounts evaluate child contracts over the same scan. Paths are
-relative to `--root`; labels and rules are local and mount-qualified. No directory
-implicitly creates a boundary. Child public interfaces govern siblings; the
-parent's outward API is independent and ancestor restrictions still apply.
-Unsupported declarations or invalid mounts fail closed.
+Use the version 6 directory tree. The [contract reader](../src/archkeel/exchange/core_contract.py)
+returns the revision and the node documents. The authorized tree owns intent. A successful
+edit produces a draft and does not authorize it. Check the revision again after an edit.
+The previous [mount syntax](https://github.com/rapiddweller/archkeel/blob/dba51a83705c1f626f68813c08b229171c844c06/docs/rules.md#nested-and-independent-intent)
+is historical.
 
-On `main`, `validate` and `report` read these trees in the core. The frame names each
-contract file and its SHA-256. The shell checks those bytes before it prints a verdict.
-A changed nested contract cannot reuse an old PASS frame, even when the root contract,
-Git head and dirty state stay unchanged ([AD-438](architecture/decisions/ad-438-the-default-scan-reads-and-binds-every-inside-contract.md)).
-
-Contract 2.2 adds independent `declarations.uml`; see [UML conformance](architecture/uml-model-target.md).
-Contract 2.3 adds component `layer` and `layer_order`: ordered inner-to-outer layers
-forbid earlier-to-later declared requirements. Missing affected layers remain
-UNKNOWN. Older contracts retain their bytes and reject unsupported new fields.
+See [UML conformance](architecture/uml-model-target.md) for independent declarations.
+`layer_order` orders layers from inner to outer and forbids earlier-to-later
+declared requirements. It does not grant a dependency.
 
 ## Class B: regression checks
 

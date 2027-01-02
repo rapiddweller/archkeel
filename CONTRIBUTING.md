@@ -241,8 +241,8 @@ The `CI` badge in the README shows the last push run on main. That run includes 
 make self-check
 ```
 
-This builds the core, runs one system check of `docs/architecture/architecture-system.json` (the shell,
-`src/engine/`, the Studio UI and the report Explorer) and prints the counts (rules PASS, FAIL and UNKNOWN,
+This builds the core, runs the [system gate](tools/self_check_gate.py) on the contract tree
+and prints the counts (rules PASS, FAIL and UNKNOWN,
 gap records, violations). The gate checks each part on its own rules. It is red when the result is missing,
 empty, malformed or a refusal, or when the core reports FAIL, UNKNOWN or a violation in any part.
 The gate log records `self-check gate: GREEN` or `self-check gate: RED (exit 1)`. A FAIL or a

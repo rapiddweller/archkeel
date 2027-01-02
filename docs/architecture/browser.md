@@ -1,30 +1,10 @@
 # Browser architecture
 
-The observed graph has no edges. Collection gaps make it incomplete.
+Use [Studio architecture](../../src/studio/architecture.md) for the application,
+presentation and HTTP boundary. Read [Studio contracts](../../src/studio/src/.archkeel.json)
+and their child nodes for permitted dependencies. The [shell map](shell.md) identifies
+the server-side query owners.
 
-<!-- archkeel-component-graph -->
-```mermaid
-flowchart LR
-    explorer["explorer"]
-    scene["report-scene"]
-    graph_scene["graph-scene"]
-    deviations["atlas-deviations"]
-    layout["layout"]
-```
-
-The target graph shows the dependencies permitted by the browser contract.
-
-<!-- archkeel-target-graph -->
-```mermaid
-flowchart LR
-    explorer["explorer"]
-    scene["report-scene"]
-    graph_scene["graph-scene"]
-    deviations["atlas-deviations"]
-    layout["layout"]
-    explorer --> scene
-    explorer --> layout
-    scene --> graph_scene
-    scene --> deviations
-    deviations --> graph_scene
-```
+The [previous browser diagrams](https://github.com/rapiddweller/archkeel/blob/dba51a83705c1f626f68813c08b229171c844c06/docs/architecture/browser.md)
+describe an older component set. The observed graph had incomplete coverage.
+Its empty edge list cannot establish independence.

@@ -318,7 +318,7 @@ Unsupported or unproved cases remain UNKNOWN.
 Python and Dart can check named imports against a declared `interface_boundary`.
 <!-- tiers:end -->
 
-The [Rust engine](docs/architecture/native.md) collects evidence for all four languages.
+The [Rust engine](docs/architecture/native.md) collects evidence through the registered language collectors.
 Admission validates each collector reply before Model uses its facts. See [known limits](docs/known-limits.md).
 
 ### What does UNKNOWN mean?

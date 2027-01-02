@@ -18,9 +18,9 @@ this checkout. The Python engine documentation is at the
 | Compare the Python engine and Rust core on DATAMIMIC CE | [CLI timing and call resolution](performance.md) |
 | Read what changed | [Release notes](../RELEASE_NOTES.md) |
 
-Reports check declared constraints. Read FAIL and UNKNOWN before accepting a change.
+Eval checks declared constraints. Reports publish its decisions. Read FAIL and UNKNOWN before accepting a change.
 
-Contributors: [architecture of the Rust workspace](architecture/native.md) and the
-[contributor guide](../CONTRIBUTING.md). Decision records explain individual choices;
+For implementation details, see the [engine](architecture/native.md), [shell](architecture/shell.md)
+and [Studio](../src/studio/architecture.md). Follow the [contributor guide](../CONTRIBUTING.md). Decision records explain individual choices;
 they are an internal archive, not required onboarding. They are history: an old record may name
 code that no longer exists.
