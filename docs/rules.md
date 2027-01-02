@@ -1,6 +1,7 @@
 # Architecture rules
 
-> **State of `main`.** The contract format on this page is current. The Rust core decides each rule
+> **State of `main`.** Use the version 6 schema for current contracts. Earlier version examples
+> describe historical formats. The Rust core decides each rule
 > ([AD-432](architecture/decisions/ad-432-the-rust-core-is-the-only-decision-path.md)). A rule kind without a port in the core is UNKNOWN with the gap
 > `rule_kind_not_ported`, never PASS. The violation baseline is retired ([reference](reference.md#baselines)).
 > The core line refuses amendments and `check`.
@@ -49,7 +50,7 @@ from the open snapshot.
 - **Decided** means the profile admits the rule kind. The limits on contract
   declarations and the parser requirements still apply.
 - **Without target symbol** means the profile refuses a rule that sets `target_symbol` to a name.
-- **Compiler facts required** means that a PASS needs compiler facts. Without them the rule stays UNKNOWN.
+- **Compiler facts required** means that a PASS needs compiler facts. Missing facts leave the rule UNKNOWN unless available evidence already proves a violation.
   For Rust, a written import can still give FAIL for `sibling_isolation`, `no_component_cycles` and `complete_requires`.
   A Rust `forbidden_dependency` with `indirect` or `target_symbol` also needs compiler facts for a PASS
   ([AD-3426](architecture/decisions/ad-3426-one-path-for-the-compiler-evidence-of-a-rust-scan.md)).
@@ -58,7 +59,7 @@ from the open snapshot.
   rule's read set under [AD-1800](architecture/decisions/ad-1800-rules-decide-doors-and-the-frame-lists-open-windows.md).
 
 A rule that the profile admits still needs evidence for a verdict. Missing evidence can give UNKNOWN.
-Symbol ports are symbol-level `public` entries and `requires.through` ports.
+In a version 6 node, select named interfaces or operations in [consumer grants](#ownership-and-dependency-decisions).
 A granted type also grants the types that its projection names, transitively ([AD-4114](architecture/decisions/ad-4114-publish-a-record-projection.md)): code can name such a type, but its members stay denied.
 
 Open window rows carry one `diagnosis` in JSON and text. The rule catalog lists these values:
@@ -247,13 +248,17 @@ rule. See [AD-249](architecture/decisions/ad-249-source-ownership-defaults.md).
 owners have no precedence. `namespace` adds physical placement policy without
 changing semantic ownership. Choose a type's owner before applying placement rules.
 
-With `complete_requires`, each source component's `requires` lists its permitted
-outbound pairs; missing or empty lists forbid them. Optional `through` restricts
-the required component's module prefixes. It also accepts exact `module:Symbol`
-ports: a named import must prove both that module and that symbol. Unexpanded
-wildcards remain UNKNOWN when the decision needs a specific name; an unrelated
-module remains forbidden. Module-prefix and empty permissions are unchanged.
-Targets must exist in the same contract.
+With `complete_requires`, a consumer must have a grant for each covered component
+dependency. The [version 6 grammar](../src/engine/contract/src/grammar/grants.rs)
+reads `requires.component` and resolves each `through` selector against the provider's
+`provides`. Use an interface ID such as `ownership` or an operation such as
+`ownership.owner_of`. Unknown and overlapping selectors are invalid. Do not copy
+a projected `module:Symbol` binding into an authored `through` list.
+
+An empty `through` selects no operations. Inspect `types`, `uses`, `modules` and
+`constants` too. A grant that projects neither ports nor type bindings drops out
+of the static requirements. A planned entry does not grant active access.
+See the [examples from this repository](../ARCHITECTURE.md#check-a-boundary-before-coding).
 Without this rule, pairs remain explicitly allowed/forbidden decisions; missing
 pairs are open. Narrow symbol/submodule rules do not decide a whole pair.
 Earlier releases used `allowed_dependency` to record permission without an observed import.
@@ -556,7 +561,7 @@ selectors. Aliases, inheritance, re-exports and unsupported forms require proof.
 `forbidden_construct` is syntactic, not a type checker. Its `source` may select a
 module/package or an observed class, function or method by qualified name. Named
 owners require actual symbol evidence from the rule's scanned module scope; a
-missing owner or an owner outside an `inside` mount remains UNKNOWN. Owner receipts
+missing owner or an owner outside the selected scope cannot establish a PASS. Owner receipts
 cite those symbols and do not extend the rule to the containing module. Incomplete
 source coverage still prevents PASS. On Python, each module is decided on its own: a form that can hide a site
 (`f = hasattr`, `import builtins`) holds only the rules that judge that module (AD-1496). Aliases/shadowing are limits. Exact type-ignore
@@ -572,35 +577,20 @@ Python observer's selector facts require observation 2.6. Dynamic names and
 unproven receiver/member identity yield UNKNOWN, and older readers reject facts
 relabelled to an earlier version. See [AD-248](architecture/decisions/ad-248-construct-selectors.md).
 
-The native TypeScript/JavaScript collector provides PARTIAL evidence for written
-string equality/inequality and `switch` case literals, including plain templates
-and simple parentheses. A witnessed occurrence can FAIL; an empty inventory
-remains UNKNOWN. Method forms and propagated constants remain outside this
-increment. See [supported forms and receipt compatibility](architecture/typescript-written-string-controls.md).
-
-ArchKeel's own dependency-policy component uses the existing
-`string_literal_compare` construct rule to protect closed selector modes. Native
-source mutations check literal equality, membership, `match` and `Final[str]`
-disguises. See the [migration scope](architecture/typed-control-migration.md) for
-the protected API, legitimate wire/name data and remaining vocabularies.
+For a refused rule with and without a matching source site, see the
+[TypeScript profile](known-limits.md#typescript-profile).
 
 ### Nested and independent intent
 
-Explicit `inside` mounts evaluate child contracts over the same scan. Paths are
-relative to `--root`; labels and rules are local and mount-qualified. No directory
-implicitly creates a boundary. Child public interfaces govern siblings; the
-parent's outward API is independent and ancestor restrictions still apply.
-Unsupported declarations or invalid mounts fail closed.
+Use the version 6 directory tree. The [contract reader](../src/archkeel/exchange/core_contract.py)
+returns the revision and the node documents. The authorized tree owns intent. A successful
+edit produces a draft and does not authorize it. Check the revision again after an edit.
+The previous [mount syntax](https://github.com/rapiddweller/archkeel/blob/dba51a83705c1f626f68813c08b229171c844c06/docs/rules.md#nested-and-independent-intent)
+is historical.
 
-On `main`, `validate` and `report` read these trees in the core. The frame names each
-contract file and its SHA-256. The shell checks those bytes before it prints a verdict.
-A changed nested contract cannot reuse an old PASS frame, even when the root contract,
-Git head and dirty state stay unchanged ([AD-438](architecture/decisions/ad-438-the-default-scan-reads-and-binds-every-inside-contract.md)).
-
-Contract 2.2 adds independent `declarations.uml`; see [UML conformance](architecture/uml-model-target.md).
-Contract 2.3 adds component `layer` and `layer_order`: ordered inner-to-outer layers
-forbid earlier-to-later declared requirements. Missing affected layers remain
-UNKNOWN. Older contracts retain their bytes and reject unsupported new fields.
+See [UML conformance](architecture/uml-model-target.md) for independent declarations.
+`layer_order` orders layers from inner to outer and forbids earlier-to-later
+declared requirements. It does not grant a dependency.
 
 ## Class B: regression checks
 
@@ -727,13 +717,7 @@ canonical size claims remain available for compatibility.
 
 ## Migrating from 1.1.0
 
-Keep top-level components/rules. Move class-C fields under `declarations`, retaining
-names and provenance. Set `schema_version` to `2.1.0`; omit unused arrays. Add
-requirements and `complete_requires` only after deciding dependency intent.
-Run `archkeel validate --root . --json` and review the diff.
-
-Old root-only amendments for mounted contract trees need regeneration and review.
-V2 amendments bind canonical before/after baseline policy; legacy v1 supports
-contract-only comparisons. Missing baseline and empty baseline differ. Explicit
-stale records fail even without widening. Attribution text does not authenticate
-approval.
+The [old migration to 2.1.0](https://github.com/rapiddweller/archkeel/blob/dba51a83705c1f626f68813c08b229171c844c06/docs/rules.md#migrating-from-1-1-0)
+is historical. For a new contract, follow [onboarding](onboarding.md) and review
+the [directory tree](#nested-and-independent-intent). Check each permission
+against the original intent before authorizing the revision.

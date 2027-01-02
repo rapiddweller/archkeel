@@ -6,6 +6,9 @@ this checkout. The Python engine documentation is at the
 
 | Task | Start here |
 |---|---|
+| Understand, compare and enforce architecture | [Product goals and examples](../PRODUCT.md) |
+| Design a change and identify its owner | [Target architecture](../ARCHITECTURE.md) |
+| Trace the current data flow, SQLite writes and gaps | [Implementation baseline](evidence/architecture-baseline.md) |
 | Map the ship’s plan to the contract, code and responsibilities | [Boundaries, interfaces and evidence](architecture/boundaries-interfaces-evidence.md) |
 | Draft a first contract | [Onboard a project](onboarding.md) |
 | Open the architecture map and play stories | [Studio guide](explorer.md) |
@@ -16,9 +19,9 @@ this checkout. The Python engine documentation is at the
 | Compare the Python engine and Rust core on DATAMIMIC CE | [CLI timing and call resolution](performance.md) |
 | Read what changed | [Release notes](../RELEASE_NOTES.md) |
 
-Reports check declared constraints. Read FAIL and UNKNOWN before accepting a change.
+Eval checks declared constraints. Reports publish its decisions. Read FAIL and UNKNOWN before accepting a change.
 
-Contributors: [architecture of the Rust workspace](architecture/native.md) and the
-[contributor guide](../CONTRIBUTING.md). Decision records explain individual choices;
+For implementation details, see the [engine](architecture/native.md), [shell](architecture/shell.md)
+and [Studio](../src/studio/architecture.md). Follow the [contributor guide](../CONTRIBUTING.md). Decision records explain individual choices;
 they are an internal archive, not required onboarding. They are history: an old record may name
 code that no longer exists.

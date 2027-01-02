@@ -4,8 +4,8 @@ For a gate that moves from 4.0.1 to 5.0, see [the migration guide](migration-4-t
 
 ## State of `main`
 
-This page describes the development checkout. Studio and the MCP server are
-available from this checkout. The build on `main` does not expose them.
+This page describes the development checkout. The [prebuilt main wheel](../README.md#install)
+also includes Studio and the MCP server.
 
 The Rust core `archkeel-core` is the only decision path (AD-432, issue #880).
 The Python engine is deleted. The shell reads the arguments, starts the core and prints its frame.
@@ -18,7 +18,7 @@ The Python engine is deleted. The shell reads the arguments, starts the core and
 | `studio` | Opens the [local Explorer](explorer.md). `explore` is an alias. Without a Contract, Studio opens Discovery. With a Contract, it verifies; if the core finds no single project, it opens Discovery and shows the reason. A rescan chooses the mode again. The core uses the scan configuration or detects one unambiguous project from its manifests. Use `--discovery` to inspect source without a verdict even when a Contract exists. |
 | `mcp` | Starts the [MCP stdio server](explorer.md#connect-an-agent) for `--root PATH`. |
 
-The core supports Rust, TypeScript, Python and Dart. See [known limits](known-limits.md)
+The core has six [scan profiles](#configuration). See [known limits](known-limits.md)
 for the evidence each collector can provide.
 A config without `language` selects the Python profile. There is no partial PASS.
 Removed 4.0.1 commands (such as `check`) and options (such as `--baseline`, `--write-baseline`,
@@ -63,7 +63,7 @@ safe POSIX paths relative to the repository: no absolute path, colon, glob synta
 
 Roots are repository-relative, nonoverlapping and not globs. With Python
 `namespace = ""`, module names are relative to their import roots. The
-[draft guide](onboarding.md) describes how ArchKeel finds those roots. Optional `language` is `rust`, `typescript`, `python` or `dart`; a missing value
+[draft guide](onboarding.md) describes how ArchKeel finds those roots. Optional `language` accepts `rust`, `typescript`, `python`, `dart`, `java` and `kotlin`. A missing value
 selects `python`. TypeScript also uses `tsconfig`; roots may be files or directories.
 Inputs must exist inside `--root`.
 
@@ -75,11 +75,8 @@ The collector does not run an interpreter or read `PATH`.
 The summary names the analysis target and the Ruff grammar separately.
 Unread requirement forms and unsupported analysis targets are refused.
 
-An explicit component `inside` mounts a child contract over the same scan. Its path is
-relative to `--root`, not to its parent contract. `validate` and `report` read all mounts
-through the core. Labels and rule IDs are mount-qualified; each mount keeps its own source domain.
-The shell checks the SHA-256 of every contract file. A changed, linked, missing or unsafe
-nested file cannot produce PASS. See [nested intent](rules.md#nested-and-independent-intent).
+Use the [version 6 directory tree](rules.md#nested-and-independent-intent)
+for nested components. Read the revision and the node documents together.
 
 Verification excludes recognized test sources in `report`, `validate`, Studio and MCP.
 Remove `exclude_test_sources = false` before verification. Use Discovery to inspect tests.
@@ -145,9 +142,9 @@ a relative `--config` is read below that root, and a `--config` outside the root
 `config`) name the root and the configuration of the run
 ([AD-776](architecture/decisions/ad-776-a-relative-config-is-read-from-the-current-folder.md)).
 
-Each language runs its own
-collector inside the core. A scan with `collector_argv` gives at most UNKNOWN, because an external
-collector cannot prove a rule ([AD-344](architecture/decisions/ad-344-only-a-producer-that-the-host-trusts-can-give-pass.md)).
+Core runs the built-in collector for the selected language. The
+[configuration reader](../src/engine/collection/runner/src/producers/settings.rs)
+refuses `collector_argv` before verification. No rule receives a verdict.
 
 Collector stdout defaults to a finite 64 MiB limit; protocol 15.0.0 replies are
 zlib-compressed, so the limit counts compressed bytes and the decompressed size is
@@ -164,22 +161,37 @@ The collector deadline defaults to 300 seconds. A large repository that times ou
 than the platform's thread timeout limit. It changes only how long a collector may run; a
 timeout still exits without a complete observation.
 
-The requested Rust analysis and the operator's permission select compiler evidence.
-An authorized verification scan collects written sites even for a layout-only contract.
-Changing a rule does not change this selection.
+### Request Rust compiler facts
 
-Only request compiler facts for a trusted project.
-In Studio confirm **Collect compiler facts**. In MCP call `collect_compiler_facts()`.
-Neither requires a parameter or an environment setting. An explicit
-`ARCHKEEL_ALLOW_BUILD=0` blocks both operations. Any set value other than
-`1` also blocks them. Startup and ordinary rescans remain source-only.
-For a separate CLI verification run, set `ARCHKEEL_ALLOW_BUILD=1` to allow a build.
-`cargo check` can run build scripts and procedural macros from the scanned project.
-Without permission, verification reports `operator_not_allowed`. Rules that need missing
-compiler evidence stay UNKNOWN. The source scan can still prove file layout.
-The `rust_type_reach` key in `[scan]` is refused. See
-[AD-1130](architecture/decisions/ad-1130-the-operator-allows-the-build-of-a-scanned-repository.md)
+Explore opens without a project compiler build. Startup, Discovery, ordinary rescans
+and Code indexing must leave the optional Rust compiler facts stage off. A contract,
+a missing target or a query for callers is not a request. A freshness check may
+recognize a previously authorized snapshot without starting a new build.
+
+Use a separate verification request for a trusted project. Cargo can execute
+build scripts and procedural macros. Do not export permission for a whole session.
+
+| Entry point | Explicit request |
+| --- | --- |
+| MCP | Call `collect_compiler_facts()` on a live verification session with a rescan recipe. |
+| Local REST API | Send `POST /api/v1/contract/collect-compiler-facts` through the local Studio server. Studio asks for confirmation. The ordinary rescan route does not opt in. |
+| CLI | Scope permission to one command, for example `ARCHKEEL_ALLOW_BUILD=1 archkeel validate` in the project root. This is an environment setting, not a CLI flag. |
+
+For MCP and REST, the explicit operation permits collection if the operator has
+not set a policy. Any set value except `1` blocks it. Permission is scoped to the
+Core child. A separate CLI verification can inherit `ARCHKEEL_ALLOW_BUILD=1`.
+The CLI does not distinguish an inherited value from a one-command setting.
+The repository's `make self-check` explicitly enables it for system verification.
+Once authorized, the Rust verification stage can collect compiler evidence even
+for a layout-only contract. Changing a rule is not a request for a build.
+
+Without permission, a Rust verification can record `operator_not_allowed`.
+A missing compiler witness cannot prove compliance. A written violation may
+still be decisive. The `rust_type_reach` key in `[scan]` is refused.
+See [AD-1130](architecture/decisions/ad-1130-the-operator-allows-the-build-of-a-scanned-repository.md)
 and [AD-3426](architecture/decisions/ad-3426-one-path-for-the-compiler-evidence-of-a-rust-scan.md).
+
+### Embedded language tools
 
 TypeScript scans and the [code index](explorer.md#find-callers-and-tests-for-a-change)
 use the embedded TypeScript 7 compiler and its standard library. No Node installation
@@ -207,21 +219,26 @@ Read `WINDOWS-ACCEPTED` as well as the project rules. See
 
 ### Exit codes
 
-| Command | 0 | 1 | 2 |
-| --- | --- | --- | --- |
-| `validate`, `report` | PASS: the core decided each rule and no rule fails | FAIL: a rule fails | UNKNOWN: a rule or a part is not decided. Or a refusal: nothing was decided |
-| `skill install` | Instructions written | — | Target could not be updated |
-| Unknown command or option | — | — | Typed refusal `invalid_input` |
+For `validate` and `report`, read the status as well as the process exit code.
+The [CLI exit table](../src/archkeel/delivery/core_exit.py) maps both passing statuses to zero.
 
-Exit 0 needs a frame of the core. No path of the shell gives exit 0 for `validate` or `report` without it.
+| Exit | Meaning |
+| --- | --- |
+| 0 | `PASS` or `CONDITIONAL_PASS`. Inspect the approved premises for the latter. |
+| 1 | `FAIL`. At least one violation was proved. |
+| 2 | Refusal, inconsistent result or failed delivery. A failed write can retain a frame. |
+| 3 | `UNKNOWN`. Verification completed with insufficient evidence for a decision. |
+
 Each JSON result starts with `command`, `outcome`, `status` and `exit_code`
 ([AD-735](architecture/decisions/ad-735-the-draft-step-has-one-outcome-and-runs-after-the-core-is-found.md)).
-`outcome` is `verdict`, `collect_refused`, `command_refused`, `delivery_failed` or `completed`
-(`init`, `skill`; their `status` is `null`).
-In JSON, a refusal has the field `refusal` with `kind` and `message`. A command refusal has no frame. A collection refusal or a failed file write keeps its frame. In text, it starts with `REFUSED:`.
-The result of a run that gave a frame also has `refusals`, which lists each refusal in order;
-`refusal` is the first. A run that could not write a file keeps its frame.
-A core verdict exits 0, 1 or 3. A refusal, and a file that was not written, exit 2.
+
+- `verdict` includes the completed verification frame.
+- `command_refused` has a null status, a `refusal` with `kind` and `message`, and no
+  completed frame. This includes a refusal during collection.
+- `delivery_failed` keeps the completed frame. It lists the delivery errors in
+  `refusals` and gives the first one in `refusal`.
+- `completed` reports success without a verdict for `init` or `skill`.
+
 A gap has `kind`, `subject` and `reason`. A rule kind without a port is UNKNOWN with the gap `rule_kind_not_ported`.
 
 <a id="core-only-architecture-gate"></a>
@@ -232,8 +249,7 @@ A gap has `kind`, `subject` and `reason`. A rule kind without a port is UNKNOWN 
 They never draft configuration or Contract files. Run `archkeel init` when you want a draft.
 `--no-init` is accepted for compatibility and has no effect.
 The core reads the configuration and the Git state, collects the source and decides the architecture rules.
-The shell prints the frame. PASS and CONDITIONAL PASS exit 0, FAIL exits 1, and UNKNOWN exits 3.
-A refusal, inconsistent result or failed delivery exits 2. UNKNOWN is not a pass.
+The shell prints the frame and applies the [exit codes](#exit-codes).
 The shell also compares the root, the commit and the dirty state of the frame with its request.
 A difference is a refusal. The rule rows are trusted to the located core binary.
 
@@ -242,7 +258,7 @@ Removed 4.0.1 options such as `--native-core` and `--html` fail as unknown argum
 `validate --timings FILE` and `report --timings FILE` write the seconds of the phases of the core as one JSON file
 (`prepare`, `collect`, `validate`, `evaluate`, `render`, `join` for a system run, and `core_seconds`, measured with a
 monotonic clock, AD-878). `core_seconds` is the time inside the core, not the time of the whole command.
-`prepare` includes compiler-facts preparation when the scan needs it.
+`prepare` includes compiler-facts preparation for an authorized verification that requests it.
 Standard output, the verdict and the report do not change. A scan that the core refuses, also in one part of a system
 run, writes no file. `--timings` creates a new file and never replaces one: a name that exists (also as a link) is
 refused before the scan, and so is a name that `--output` also names. Give each run a new

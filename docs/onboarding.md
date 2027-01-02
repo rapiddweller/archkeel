@@ -79,9 +79,6 @@ as the import root. If the same packages sit under another directory, the draft 
 the packaging metadata. Competing import roots leave affected targets unresolved. A pytest search path
 alone does not establish the import path of the application.
 
-The first verdict is still `UNKNOWN`, because each responsibility is a `TODO`. A name that the
-layout does not have refuses the draft and writes nothing.
-
 `archkeel init` drafts through the Core's one writer (`init_contract`, then `add_component` for each
 directory; no `decided_by` and no `requires`). It reads the components of a Cargo workspace and of a
 Python project from the manifests. For each other project (TypeScript, Java, Kotlin, Dart, one Rust
@@ -105,45 +102,19 @@ changed paths and the first path in sort order. Run Studio again to refresh the 
 Git-ignored untracked files and the root file `.archkeel.draft.json` do not affect this check.
 A file with the same name in a subdirectory counts as a repository input.
 
-### A mixed repository: a system
+## 2. Check the draft
 
-If the repository has several language areas (a Python backend and a Dart app; a Python platform
-and two TypeScript apps; a Cargo workspace), the draft is a **system** (AD-660): the file
-`docs/architecture/architecture-system.json` with one part for each area, and for each part its own
-`archkeel.toml`, contract and page in `docs/architecture/<part>/`. `validate` and `report` take that
-document when there is no `archkeel.toml`; `archkeel report --output report.md --format markdown`
-writes a Markdown guide of the components, requirements, and layer orders (or open `archkeel studio`
-to inspect the system). If you have an `archkeel.toml`, it wins: run
-`archkeel report --config docs/architecture/architecture-system.json`.
+Inspect the files listed by `init`. The directory-owned `.archkeel.json` nodes form one
+[contract tree](../.archkeel.json). A draft alone gives no verdict.
+Run `archkeel validate --text` for the configured scan. For a connected system use
+`--system`. For example, from the ArchKeel repository root run
 
-Each part states what it is responsible for, what it is not, and what it gives (all `TODO` first).
-An interface between two parts needs a schema file (OpenAPI, proto, ...): the draft names one only
-where such a file lies inside a part, and each other part is an open candidate caller. Add the
-others to `interfaces` of the system document by hand. The contract has two rules: every module
-has one owner, and no component cycle. A Python project must declare `requires-python` in
-`pyproject.toml`; if not, the output says so, because the core cannot decide the scan scope.
-
-## 2. Read the first verdict
-
-Review the draft and run `archkeel validate --text`.
-Open decisions usually give `UNKNOWN`. A proved violation still gives `FAIL`.
-The result lists decisions that need your input:
-
-```text
-validate: UNKNOWN -> exit 3 (0 of 2 rules cannot be decided)
-Parts that are not decided (8):
-  4 x a component without a written responsibility
-      architecture-contract.json/components/0/responsibilities billing: The architect-decided component has no substantive responsibility.
-  2 x a rationale that is still a placeholder
-      architecture-contract.json/rules/0/rationale ASSIGNMENT-COMPLETE: The rationale is a placeholder.
-  1 x graph drift
-      ... found and not drawn: billing->orders, orders->catalog.
+```bash
+archkeel report --system --config src/engine/archkeel.toml
 ```
 
-`graph drift` shows the imports between your components that the code has today.
-Read the built-in `WINDOWS-ACCEPTED` row too. Under the AD-2260 target, an unapproved window
-is FAIL. The rebuild to this target is in progress.
-See [doors and windows](../README.md#doors-and-windows) for the two ways to close a window.
+Check the scope, findings and missing evidence before changing any grants.
+A measured dependency tells you what the code does. Only the architect can approve it.
 
 ## 3. Decide (MCP-first for coding agents)
 
@@ -170,57 +141,29 @@ An empty list clears `uses` on an existing interface only if the resulting contr
 1. Replace each `TODO` in `responsibilities` (`add_responsibility` / `remove_responsibility`) with
    one sentence: what the component owns.
 2. Replace each `TODO` in a rule `rationale` (`set_rule`) with the reason for the rule.
-3. For each dependency that the architect approves, add a grant (`add_grant`) to the component. A
-   dependency that you do not want is not listed, and code that has it fails:
+3. Add only approved dependencies with `add_grant`. Suppose `orders` publishes a bound
+   operation `read_total` on its `totals` interface. The consumer can request just that operation.
+   The following fragment shows the required `through` selectors in the consumer node.
 
    ```json
-   "requires": [{"component": "orders", "rationale": "Billing asks orders for the order total."}]
+   {"requires": [{"component": "orders", "through": ["totals.read_total"],
+                  "rationale": "Billing asks orders for the order total."}]}
    ```
 
-4. Add the rule that closes the list (`add_rule`). Without it, unlisted dependencies stay undecided:
-
-   ```json
-   {"id": "REQUIRES-COMPLETE", "kind": "complete_requires",
-    "rationale": "Only the listed dependencies are allowed.",
-    "provenance": ["docs/architecture/architecture.md"], "decided_by": "architect"}
-   ```
-
+4. Check whether an approved `complete_requires` rule already covers the scope. It closes the
+   list of allowed dependencies. See the [root rule](../.archkeel.json) for a working example.
+   Keep proposed changes in draft until the architect approves them.
 5. Choose additional rule kinds from the [rule catalog](rules.md) (`rule_catalog` in MCP). Give each rule a project-chosen ID and parameters.
 6. For each window, approve an eligible contract entry or change the code. Keep all other windows visible.
 7. Call `rescan()` in MCP: in `--target` mode, `rescan()` refreshes only the declared target projection
    (it is **not** a source verification scan); in live `--root` mode, `rescan()` runs collection and
    verification and updates `verdict()`, `findings()`, and `unknowns()`.
 
-Edit the graph in `docs/architecture/architecture.md` of your project to draw the same dependencies:
+## 4. Verify the decision
 
-````markdown
-<!-- archkeel-component-graph -->
-```mermaid
-graph TD
-    billing --> orders
-    orders --> catalog
-    root
-```
-````
-
-## 4. Get PASS or FAIL
-
-```bash
-archkeel validate --text
-```
-
-- **PASS** (exit 0): every rule holds with the required evidence without an approved window premise.
-- **CONDITIONAL PASS**: the result depends on an approved premise. Read the premise before relying on it.
-- **FAIL** (exit 1): the code breaks a decision or has an unapproved window. Fix the code, or change
-  the decision on purpose.
-- **UNKNOWN** (exit 3): the core cannot decide a rule. Read the line; UNKNOWN is not a pass.
-
-Commit the contract and configuration files. Run `archkeel validate --summary` in CI;
-`archkeel report --output report.md --format markdown` writes a Markdown report.
-
-The planned final 5.0 release gate also requires decided doors and closed windows in two pinned
-frames. See the [AD-991 amendment](architecture/decisions/ad-991-final-5-0-requires-the-complete-system-frame.md#amendment-2026-11-29-two-frames-doors-and-windows-owner-decision-d3).
-That amendment takes effect when the new release gate lands; it is not the current gate.
+Run `archkeel validate --text` again. Check the [status and exit code](reference.md#exit-codes)
+and read any premises behind a conditional pass. Commit the reviewed contract and configuration.
+Use `archkeel validate --summary` in CI.
 
 ## When the layout cannot be drafted
 
@@ -230,11 +173,11 @@ For a Python or Rust area, use `--area FOLDER`. You can also write the files by 
 ```toml
 # archkeel.toml
 [scan]
-language = "python"          # or "rust", "typescript", "dart"
+language = "python"
 namespace = "shop"           # the name of the package (the crate, the library) you check
 roots = ["src/shop"]         # folders below the repository root; no globs
 ```
 
-Start the contract from the output of `archkeel init` on a plant, or from the
+Start the contract from the output of `archkeel init` on a project with the same layout, or from the
 [contract tree of ArchKeel itself](../.archkeel.json). The
 [reference](reference.md) lists each option and [the rules](rules.md) each rule kind.

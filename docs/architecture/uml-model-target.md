@@ -1,58 +1,26 @@
 # UML model target
 
-> **Main.** This page describes the comparison of release 4.0.1. The Rust core on main does not
-> compare the target with the source facts yet. It writes the target row as UNKNOWN with its cause
-> and never as PASS or FAIL ([AD-470](decisions/ad-470-the-uml-target-is-an-unknown-row-of-the-core.md)).
-
-Core compares independently declared Target intent with recorded source facts.
-As-Is, Target and Diff share one authenticated `ArchitectureReport` and renderer.
-A diagram changes no verdict.
-
-Use `declarations.uml` in contract 2.2 to declare entities, relationships and
-scope completeness. Existing component IDs own architectural parents; declarations
-cannot redeclare them or assert observed evidence. Planned entities need
-responsibility and provenance. See the independent example in
-Target tests and the
-[generated schema](../../schema/archkeel-contract-6.schema.json).
+The [contract grammar](../../src/engine/contract/src/grammar/rules.rs) reads
+`declarations.uml`. A Target snapshot shows declared intent. During verification,
+[Eval](../../src/engine/eval/src/lib.rs) compares target declarations with observed
+facts. Drawing or editing a diagram alone proves no conformance.
 
 ## Conformance
 
-- Known kind, signature, visibility or parent conflicts FAIL.
-- Missing entities or edges FAIL only with complete inventory and relevant
-  resolution. Ambiguous definitions and unresolved calls cannot satisfy intent.
-- Closed scopes reject known extras and require complete evidence before PASS.
-  Partial children cannot certify an unmeasured parent inventory.
-- Unavailable facts, unknown traits and empty Targets remain UNKNOWN.
+The original [UNKNOWN-only decision](decisions/ad-470-the-uml-target-is-an-unknown-row-of-the-core.md)
+predates [module and import comparison](decisions/ad-494-the-core-compares-the-module-and-import-part-of-a-uml-target.md)
+and [symbol comparison](decisions/ad-512-the-core-compares-the-symbol-part-of-a-uml-target-when-the-run-needs-it.md).
+The [decision code](../../src/engine/eval/src/uml.rs) keeps differences and reasons
+for uncertainty. A proven difference gives FAIL. With no difference, an undecided
+comparison, outstanding hold or empty comparison gives UNKNOWN. A completed comparison
+without differences or holds gives PASS for that row.
 
-Signatures compare recorded syntax, including ordered parameters and defaults;
-they do not prove type equivalence. Python method Targets include `self`/`cls`.
-Dependency permissions remain separate from mandatory UML calls. Proposals derived
-from As-Is are drafts, not an independent oracle. UML changes pass through the
-existing widening gate.
+[TypeScript examples](../../tests/test_cli_core_uml_compare.py) exercise a matching
+target, a missing import and an undecidable component scope. A matching UML row
+does not authorize an import. Check the separate dependency rules.
 
 ## Capabilities and compatibility
 
-Python records definitions, members, signatures, explicit bases, contexts and
-static assignment sites. The IR Target includes the bounded shared source-path
-grammar used to collect and replay guarded-effect paths. Classifier, attribute
-and instance coverage remains partial. The Python-hosted Dart collector records
-declarations, members, signatures and bounded source relationships. TypeScript
-records lexical declarations and statically bound relationships. Static sites do
-not prove live object identity, lifetime, runtime dispatch or composition;
-unsupported and unresolved facts stay UNKNOWN.
-Complete native Dart/TypeScript direct-member inventories can prove their closed
-owner scopes under unrelated resolver gaps, using bound local source evidence
-([AD-229](decisions/ad-229-local-member-inventory-proof.md)). Every selected input
-must be read and parsed, and the owner's library and owned parts must be free of
-gaps. Inherited/generated members, unresolved traits and overall observation
-completion retain their existing limits.
-
-Contract 2.1 retains its original bytes and digest; UML requires 2.2. Graph/Target
-format 1.1.0 adds enum literals; 1.0.0 remains readable with its original vocabulary.
-Shared dataclasses own the format.
-The dataclasses, the schema generator and the demo targets are deleted with the Python engine
-([AD-432](decisions/ad-432-the-rust-core-is-the-only-decision-path.md)); the committed schemas in `schema/` stay.
-
-[Demo coverage #339](https://github.com/rapiddweller/archkeel/issues/339) and
-[independent inner Targets #340](https://github.com/rapiddweller/archkeel/issues/340)
-track remaining work.
+Use the [rule catalog](../rules.md) for rule availability and [Studio architecture](../../src/studio/architecture.md)
+for presentation. The [earlier comparison guide](https://github.com/rapiddweller/archkeel/blob/dba51a83705c1f626f68813c08b229171c844c06/docs/architecture/uml-model-target.md)
+describes the 4.0.1 implementation.

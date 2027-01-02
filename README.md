@@ -9,6 +9,10 @@
 interfaces. ArchKeel checks the code against that contract. It shows which line crosses a boundary,
 which permission is missing and where the evidence stops.
 
+You can explore the code before you write a contract. Start with the
+[product questions](https://github.com/rapiddweller/archkeel/blob/main/PRODUCT.md) or trace
+[how evidence reaches a verdict](https://github.com/rapiddweller/archkeel/blob/main/ARCHITECTURE.md).
+
 **Measure deeply. Govern structurally.** A ship has a general arrangement plan. The engine room can
 replace a pump behind the same connections without a new plan. A new pipe through a watertight
 bulkhead needs a review, even if the pump works. ArchKeel applies that rule to software:
@@ -136,7 +140,7 @@ The clock starts when the process starts. It excludes installation and builds.
 Validation ran separately with project builds disabled. The two test revisions returned
 FAIL for ArchKeel and UNKNOWN for the HTTPX draft.
 The HTTPX code-only run in the full comparison starts without the draft.
-Total includes all Explorer stores after the first search. Restart reuses them.
+Total includes all Explorer stores after the first search. A restart can reuse matching snapshots. A [contract change](docs/evidence/architecture-baseline.md#the-137-line-counterexample) can trigger collection.
 
 We checked known callers of one function in each of seven projects. The timing columns
 below use `locate_core` in ArchKeel. The tools index different scopes.
@@ -148,7 +152,7 @@ below use `locate_core` in ArchKeel. The tools index different scopes.
 | [Codebase Memory MCP](https://github.com/DeusData/codebase-memory-mcp) 0.12.1 | 40/43 | 3.99 s | 0.16 s | 12.9 ms |
 
 The sample measures caller recall for seven functions. Project-wide coverage is unknown.
-ArchKeel also checks contract rules and reports UNKNOWN when evidence is missing.
+ArchKeel reports UNKNOWN if missing evidence can change a rule outcome and no violation is proven for that rule.
 See the [seven projects and method](docs/comparison.md) and [commands and data](docs/comparison.json).
 
 ## How ArchKeel verifies architecture
@@ -306,16 +310,11 @@ An agent can explain the evidence. No language model decides the verdict.
 ### What languages are supported?
 
 <!-- tiers:start -->
-ArchKeel collects source evidence for Rust, TypeScript, Python and Dart.
-Rule coverage depends on the language and the available evidence.
-Python and Dart support import and interface boundary checks.
-Python also checks direct function calls for `call_owner`.
-Dart checks cycles when the package map is complete.
-Unsupported or unproved cases remain UNKNOWN.
-Python and Dart can check named imports against a declared `interface_boundary`.
+ArchKeel collects source evidence for Rust, TypeScript, Python, Dart, Java and Kotlin.
+Check the [rule catalog](docs/rules.md) for what each profile accepts and the evidence it needs.
 <!-- tiers:end -->
 
-The [Rust engine](docs/architecture/native.md) collects evidence for all four languages.
+The [Rust engine](docs/architecture/native.md) collects evidence through the registered language collectors.
 Admission validates each collector reply before Model uses its facts. See [known limits](docs/known-limits.md).
 
 ### What does UNKNOWN mean?

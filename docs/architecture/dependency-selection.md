@@ -1,14 +1,7 @@
 # Shared dependency selection
 
-The `contract` component of `native/` owns the selector vocabulary of the dependency rules and
-the grammar of their wire form. `Selector`, `SelectorMatch` (`prefix` or `exact`) and `TargetKind`
-(`module` or `import_namespace`) are types in `native/contract/src/model.rs`. The grammar is
-`native/contract/src/dependency.rs`: it converts the declaration records of
-`forbidden_dependency`, `allowed_dependency` and `external_dependency_scope` into those types and
-rejects an unknown word or a wrong field type.
-
-Module names, package prefixes, symbols and component identities stay string data. The
-`eval` component of `native/` evaluates the rules and produces the receipts; the `report`
-component copies the findings. A report does not decide a different interpretation of a dependency
-rule. The wire grammar, the default serialization and the version gates are the ones of
-[the rule catalog](../rules.md).
+Use the [rule catalog](../rules.md#ownership-and-dependency-decisions) for selector
+semantics. The [Contract types](../../src/engine/contract/src/model.rs) distinguish
+selectors, match modes and target kinds. The [dependency grammar](../../src/engine/contract/src/dependency.rs)
+reads them. A dependency rule selects what to check. A [consumer grant](../../src/engine/contract/src/grammar/grants.rs)
+selects an interface or operation. They are different inputs to Eval.

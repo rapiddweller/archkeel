@@ -62,18 +62,9 @@ says what a PASS states. The forms below are outside that claim, so a rule can g
 
 ## Supported projects on main
 
-What each language decides on main. The README quotes this block, and `tests/test_readme_showcase.py` keeps the two equal.
-
-<!-- tiers:start -->
-ArchKeel collects source evidence for Rust, TypeScript, Python and Dart.
-Rule coverage depends on the language and the available evidence.
-Python and Dart support import and interface boundary checks.
-Dart checks cycles when the package map is complete.
-Unsupported or unproved cases remain UNKNOWN.
-Python and Dart can check named imports against a declared `interface_boundary`.
-<!-- tiers:end -->
-
-The details follow.
+See the [six scan profiles](reference.md#configuration) and run
+`archkeel rules --text` for current rule support by language.
+The dated audits below describe the versions they tested.
 
 ### Collector audit at `323f09881`
 
@@ -291,8 +282,8 @@ See the [CLI reference](reference.md) for current commands and baselines.
   text other than a name, a dotted name, `None`, `True` or `False` in an annotation or a default
   give none. A write from an extension source of the repository that names the module escapes it
   (AD-770). Open: a write through `globals()` of another module.
-  Every Python member list is `partial`. A target
-  in an inside contract and an external import target keep it UNKNOWN too. A target that 4.0.1
+  Every Python member list is `partial`. An external import target keeps it UNKNOWN too.
+  A target that 4.0.1
   passes with symbol facts (H-uml) exits 2. A FAIL for a conflict, a missing base or an
   extra element of a closed scope is true whatever the coverage, so it stays in an incomplete run.
   A missing symbol, call or reference is UNKNOWN, never FAIL. A planned member that the matched class lacks is
@@ -306,16 +297,13 @@ See the [CLI reference](reference.md) for current commands and baselines.
   rests on the scope proof alone.
 - A collection gap makes each rule UNKNOWN whose reading it can change. A manifest edge that the core
   proved can give a `requires` FAIL beside such a gap.
-- `validate` and `report` read explicit `inside` mounts through the bounded core tree reader.
-  Unsafe, linked, missing or invalid mounts stay UNKNOWN. Unproved tree rules keep their named gaps.
-  A safe mount path that is absent, unreadable or not a contained regular file gives
-  "mounts inside contracts that the shell has not sent". This names missing input, not an unported tree rule.
+- For nested components, use the [directory tree](rules.md#nested-and-independent-intent).
+  A refused contract receives no verification verdict.
 - The core checks contract hygiene on `validate` and `report` (AD-466). It reads and binds each cited
   provenance file. A file that it cannot read refuses the contract. A missing, repeated or stale marked
   graph, and the reference, rationale, responsibility, closed-world and `public_api` defects of 4.0.1,
   give a row that keeps the run from PASS. A cited path must be in normal form. An `interface_boundary`
-  rule gets the interface lifecycle rows of AD-514. A contract with `declarations.compat`, and a mounted
-  contract with an `allowed_dependency` rule, get a named gap: these checks are not ported. The
+  rule gets the interface lifecycle rows of AD-514. The
   name and measurement budgets are not carried into 5.0: a contract that declares `facade_budgets`,
   `coupling_budgets` or `measurement_budgets` is refused by name ([AD-3431](architecture/decisions/ad-3431-name-budgets-are-not-carried-into-5-0.md)).
 - Source that nests deeper than the parse work limit is the typed refusal `parse_work_limit` (AD-735).
@@ -677,6 +665,12 @@ standing scan disclaimers retain their separate meanings.
 
 ## TypeScript profile
 
+The [collector manifest](../src/engine/collection/collectors/typescript/Cargo.toml)
+pins the `tsrs` provider. Inspect [project inputs](../src/engine/collection/collectors/typescript/src/compiler/project.rs),
+[program creation](../src/engine/collection/collectors/typescript/src/compiler.rs)
+and [imports](../src/engine/collection/collectors/typescript/src/imports.rs)
+before changing collection. The earlier Python adapter is not the current provider.
+
 A TypeScript, declaration or JavaScript file under the scan roots that the TSConfig does not
 select (`files`, `include`, `exclude`, `allowJs`) is a coverage gap that names the file, so no
 rule of the run can PASS. Emitted names (`a.js` beside `a.ts`) and files in the `outDir` or
@@ -710,10 +704,16 @@ they do not provide compiler type checking or Python-style symbol/type rules.
 Type and value definitions with the same name can match distinct UML intent;
 same-namespace duplicates, class/enum overlaps and declaration merging remain UNKNOWN
 ([AD-233](architecture/decisions/ad-233-typescript-namespace-identities.md)).
-Written string comparisons and switch cases provide PARTIAL construct evidence:
-observed prohibited forms can FAIL, but an empty inventory remains UNKNOWN.
-Other construct forms, call and private-use metrics remain unavailable. See
-[supported string controls](architecture/typescript-written-string-controls.md).
+TypeScript verification refuses an in-scope `forbidden_construct` rule.
+With scan root `src` and namespace `app`, set the rule source to `app`.
+Select `string_literal_compare` and check a file with `return s === "yes"` inside a function. Repeat on a file with
+only `export const ok = true`. Both raw Core replies give `outcome: refused` and
+`refusal_kind: unsupported`. The [CLI](reference.md#exit-codes) reports
+`command_refused`. Neither produces a verdict. The [collector](../src/engine/collection/collectors/typescript/src/collect.rs)
+initializes an empty constructs inventory. That field cannot prove absence.
+As a control, set the rule source to `src` in the same project.
+This selects no module in `app`. The CLI returns UNKNOWN with a namespace gap.
+
 Computed/indirect
 loaders, incomplete JavaScript closure and missing resolver inputs retain UNKNOWN, as do
 `extends` through a package, `exports` and `typesVersions` maps (unless bundler mode
@@ -731,7 +731,6 @@ concerns remain
 ([AD-260](architecture/decisions/ad-260-typescript-bundler-mode.md)).
 A JSDoc-import concern needs a JavaScript file and an `@import` tag or `import()` in the type
 of a tag: tsc 5.9.3 ignores JSDoc types in TypeScript files, and prose is no type (#744).
-See [adapter limits](architecture/typescript-foundation-proposal.md#evidence-and-limits).
 The pinned TypeScript lib files identify standard global names
 ([AD-261](architecture/decisions/ad-261-typescript-standard-globals-from-lib-files.md)).
 A library name or a contained host read does not establish a runtime binding (AD-1780).
@@ -994,12 +993,8 @@ refuses with `core_binary_not_found`
 
 ### Rust: what the collector does not prove
 
-Studio and MCP can request compiler facts explicitly for a trusted project unless the operator
-blocks builds. CLI verification requires `ARCHKEEL_ALLOW_BUILD=1`
-(AD-1130). The setting of the scanned repository alone starts no build. Without the permission every trait-impl,
-destructor and receiver gap stays and the scan names the cause `type reach not allowed by the operator`. With the
-permission, the build of the scanned repository runs without a sandbox: allow it only for a repository that you trust
-(#1999).
+See [explicit verification and build permissions](reference.md#request-rust-compiler-facts).
+A source-only result can retain trait implementation, destructor and receiver gaps.
 
 Without compiler facts, `external_dependency_scope`, `complete_external_scope` and a direct `forbidden_dependency`
 between modules decide from the written imports. The other rules can give FAIL, but not PASS. These are
@@ -1057,36 +1052,11 @@ inventory
 
 ## The Rust contract parser
 
-The Rust contract parser (`native/contract`, [AD-359](architecture/decisions/ad-359-the-rust-core-after-the-collector-crates-and-boundaries.md), [AD-364](architecture/decisions/ad-364-the-rust-contract-parser-reads-the-whole-grammar.md)) decides each contract as the Python parser does, with these stricter cases:
-
-- A repeated JSON key is an error (`DuplicateKey`). Python keeps the last value.
-- A lone surrogate escape is invalid JSON. Python parses it, and then `contract_bytes` fails with `UnicodeEncodeError`.
-- An integer above 2^64 is read as a float, so a field that needs an integer refuses it. Python accepts it.
-- The XID tables of `unicode-ident` and of the Python release can differ for a new Unicode character.
-
-A contract that mounts inside contracts parses as `NeedsTree`, not as a complete contract. Only the tree assembly (`policy::assemble_tree`, [AD-366](architecture/decisions/ad-366-the-inside-contract-tree-is-assembled-and-checked-in-the-contract-crate.md)) makes it complete. The dual-run core calls it with the files that the harness reads ([AD-379](architecture/decisions/ad-379-the-core-asks-the-shell-for-the-inside-contracts-and-decides-the-root-rules-of-a-tree.md)); the Python host still assembles the tree. The tree is stricter than Python in these cases:
-
-- Bytes that no mount reads are an error (`Unmounted`). Python reads only what a mount names.
-- Two inputs with one repository path are an error (`Duplicate`).
-- An input path or identity that is not a repository path is an error (`Unsafe`), for example a symbolic link out of the repository.
-- A JSON object with one key two times is an error (AD-364).
-- A mount deeper than 900 levels is an issue (`TooDeep`). Python stops near depth 984 with a `RecursionError` and gives no verdict.
-- An inside whose resolved path (the identity that the shell sends) differs from its reference is an issue (`Linked`). Python refuses a link to a mounted file as a duplicate mount and accepts a link to an unmounted file inside the repository.
-- The core uses no tree with an issue: it names the refusal. Python evaluates the root and the valid mounts. After Cut A, a tree with a missing or cyclic mount gets no root verdict: the run names the refused tree and exits 3. Today Python gives the root verdicts and UNKNOWN for the broken mount.
-- The core reads at most 1 024 inside contracts and 64 MiB of inside bytes in one request.
-- The core decides the rules of each contract of a tree ([AD-385](architecture/decisions/ad-385-the-core-decides-the-rules-of-a-contract-tree-with-one-model-per-mount.md)). It names an inside `layer_order` rule (its row cites the inside contract file) and an inside `complete_requires` that needs the scan roots, where Python can decide them. A root rule whose id is the scoped id of a mount rule (`domain:SAME` beside the rule `SAME` of the mount `domain`) refuses the tree by name; Python merges the two rules into one.
-
-The crate also compares two trees as `validate --against` does (`policy::compare_trees`, [AD-373](architecture/decisions/ad-373-the-contract-crate-compares-two-contract-trees-for-against.md)). No command calls it yet. It does not recognise a rename (AD-105), so a moved package shows as widenings. Its messages equal those of Python 3.11; on Python 3.12 or later a code point assigned after Unicode 14 gives other message bytes in the Python engine (L-28). No decision depends on a message.
-
-The crate reads, writes and binds an amendment (`policy::parse_amendment`, `policy::bind`, [AD-375](architecture/decisions/ad-375-the-contract-crate-reads-amendments-and-binds-them-to-a-comparison.md)). No command calls it yet. It binds only a run without `--baseline`; baseline application and widenings are not connected yet. The shell must state the baseline fact; for a run with `--baseline` (`Baselines::configured_unsupported()`) `bind` gives `BindError::BaselineNotSupported` and no verdict. It does not recognise a rename (AD-105), so Rust reports widenings where Python sees a rename. It is stricter than Python in these cases:
-
-- Schema 1.0.0 is an error (`Version1`). Python reads it and accepts it for a run without `--baseline`. Write the amendment again with `archkeel validate --against <ref> --amendment <path> --write-amendment --decided-by <who> --rationale <why>` (lead decision L-34b).
-- A JSON object with one key two times is an error. Python keeps the last value.
-- A lone surrogate escape is invalid JSON. Python reads it and then cannot write it.
-- `Binding::amend` refuses a blank `decided_by` or `rationale`. Python writes a file that its reader refuses.
-- Nesting deeper than 128 levels is invalid JSON. Python stops with `RecursionError`.
-
-The baseline codec reads schemas 1.0.0 through 1.5.0 ([AD-386](architecture/decisions/ad-386-the-contract-crate-reads-and-writes-baselines.md), [AD-546](architecture/decisions/ad-546-a-baseline-accepts-an-unknown-by-what-it-is-and-the-core-compares-it-both-ways.md)). It writes 1.4.0 for a run and 1.3.0 for a file that has no `unknowns` list. It keeps every entry and the permissive Python string rules. It refuses repeated JSON keys, lone surrogates, numbers outside its integer range, nesting deeper than 128 and files over 16 MiB. `validate --baseline` and `--write-baseline` use it. The core measures only `cycle_edges` and `private_crossings`. The three call and typing budgets are `budget.unmeasured` until slice D. The HTML report does not mark accepted entries. A TypeScript parser gap and a Dart file gap give their position in the reason, and the key drops a trailing `at line N` or `:N` by the text.
+The [current reader](../src/engine/contract) checks the
+[version 6 contract](../schema/archkeel-contract-6.schema.json).
+The [earlier parser comparison](https://github.com/rapiddweller/archkeel/blob/dba51a83705c1f626f68813c08b229171c844c06/docs/known-limits.md#the-rust-contract-parser)
+records the old mount syntax, amendments and baseline formats. For current
+commands and exit codes, see the [reference](reference.md#exit-codes).
 
 The system-access test of the core side (AD-382) is a text scan. It does not see an access
 through another crate, a method on a value of a type that it does not name (except the file
@@ -1164,10 +1134,9 @@ A run covers only configured roots and namespace. Adjacent tests need another
 configuration, contract and output path. Their product imports are external, so
 product-module boundaries cannot be expressed from that namespace.
 
-Only explicit `inside` mounts evaluate child contracts. Invalid mounts prevent
-complete observations and baseline/graph writes. Child public interfaces govern
-siblings, not the parent's outward API. Unmapped scope prevents proof. Use
-[reference](reference.md) for path and gate semantics.
+Check the [directory-owned contract nodes](rules.md#nested-and-independent-intent)
+and the effective interface grant for each crossing. A directory can belong to
+the contract tree even when its source is outside the selected scan.
 
 The `statement` hash of a `trojan_horse_reach` record covers the call or statement at the site, not values that flow into it from elsewhere (`TEXT = ...; eval(TEXT)`): the premise of a declaration must hold for the data too ([AD-1480](architecture/decisions/ad-1480-a-trojan-horse-declaration-is-anchored-by-its-scope-and-the-line-is-a-hint.md)).
 

@@ -4,6 +4,9 @@ Thank you for helping. This page lists what a pull request needs to pass the loc
 CI runs on pull requests, on each push to `main`, nightly and by hand
 ([AD-2240](docs/architecture/decisions/ad-2240-restore-automatic-ci.md)).
 
+Before placing a change, identify the [user decision](PRODUCT.md) it improves and the
+[component that owns it](ARCHITECTURE.md). A proposed target does not override an accepted decision.
+
 ## Before changing a language analyzer
 
 See [Add a language](docs/adding-a-language.md) for a worked example from Dart source to Studio.
@@ -238,8 +241,8 @@ The `CI` badge in the README shows the last push run on main. That run includes 
 make self-check
 ```
 
-This builds the core, runs one system check of `docs/architecture/architecture-system.json` (the shell,
-`src/engine/`, the Studio UI and the report Explorer) and prints the counts (rules PASS, FAIL and UNKNOWN,
+This builds the core, runs the [system gate](tools/self_check_gate.py) on the contract tree
+and prints the counts (rules PASS, FAIL and UNKNOWN,
 gap records, violations). The gate checks each part on its own rules. It is red when the result is missing,
 empty, malformed or a refusal, or when the core reports FAIL, UNKNOWN or a violation in any part.
 The gate log records `self-check gate: GREEN` or `self-check gate: RED (exit 1)`. A FAIL or a

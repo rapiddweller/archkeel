@@ -1,17 +1,21 @@
 # AGENTS.md
 
-## Product mission: Measure deeply. Govern structurally. Prove selectively.
+## Goal
 
-The contract defines what we govern. It does not define the limits of what we can observe.
-
+Read [product acceptance](PRODUCT.md#product-acceptance) and [the target architecture](ARCHITECTURE.md).
+Check the [implementation baseline](docs/evidence/architecture-baseline.md) against the code before relying on a capability.
+Name the user decision you improve. Preserve the existing priority order: correctness,
+clean architecture, usefulness, then speed. A target is not a permission.
 Follow [AD-4107](docs/architecture/decisions/ad-4107-govern-structural-boundaries.md)
-and the [shipbuilding map](docs/architecture/boundaries-interfaces-evidence.md).
-The contract describes intent. Source code implements it. Collectors supply evidence. Model derives relationships.
-Only Eval decides counting units and verdicts. Report, CLI, Studio and MCP preserve those decisions.
+and the [shipbuilding examples](docs/architecture/boundaries-interfaces-evidence.md).
 
-Protect ownership, responsibilities, dependencies, layers, interfaces and encapsulation.
-An internal refactoring that preserves all commitments must not require a contract edit.
-FAIL > UNKNOWN > CONDITIONAL PASS (approved premises) > PASS. Absence requires coverage.
+Before coding, locate the owner in the [contract tree](.archkeel.json). Read the
+consumer and provider nodes, including forbidden responsibilities. Check the
+[effective grant](ARCHITECTURE.md#check-a-boundary-before-coding) for the exact operation.
+If the grant is missing, find an existing permitted route or propose the smallest
+contract change for independent authorization. Never grant yourself access.
+
+Do not start a project compiler build for Explore. Follow the [explicit request policy](docs/reference.md#request-rust-compiler-facts).
 Before you extend language analysis, classify the work ([AD-4406](docs/architecture/decisions/ad-4406-measure-deeply-govern-structurally-prove-selectively.md)) and name its stage ([AD-4454](docs/architecture/decisions/ad-4454-budget-evidence-collection-by-consumer-and-cost.md)).
 Never optimize a count by changing application code, hiding observations or weakening coverage.
 Correct conflicting rules or tests at their owner with a counterexample. Do not work around them.
@@ -26,10 +30,8 @@ Never add a fallback resolver, a token grammar or a runtime simulation.
 
 Apply the PR language boundary to every production path, including moved code.
 A new language may add a collector, its registration and a capability declaration.
-Only the collector interprets provider output for that language. The shared runner
-schedules work and binds declared inputs. Admission checks evidence shape. Model
-links typed facts. Eval applies the contract to facts and coverage. Report and
-clients convey results. Block new language decisions in any of these shared paths,
+Only the collector interprets provider output for that language.
+Block language decisions in all [shared paths](ARCHITECTURE.md#where-a-change-belongs),
 including decisions hidden in defaults, string tables, helpers or generated code.
 Registration, opaque transport and display labels are allowed when they make no
 decision about source meaning. Moving a home-grown resolver into a collector still
@@ -39,34 +41,8 @@ Collect each observation once for identical inputs, independent of the rule bein
 Keep written sites, tool targets and coverage separate. A shared file digest alone cannot
 justify sharing a resolution across scopes. Only Eval decides if evidence is sufficient.
 
-## Goal
-
-The goal is reached when this is true for Python, Rust, TypeScript, Java, Kotlin
-and Dart, without a compiler:
-
-1. Understand
-   - ArchKeel finds at least 95 % of the written definitions of a reference count.
-   - Correct callers and time are not worse than Codebase Memory. This is the
-     minimum for one part of the product, not the goal.
-   - What stays open is stated with its place.
-2. Govern
-   - The core rules decide from the written code: allowed dependencies, public
-     interfaces, layers, no cycles, size limits.
-   - A PASS is true for what AD-4107 says that it claims.
-   - Each UNKNOWN names its cause and the next step.
-3. Use
-   - A real project opens without configuration, and each step works: overview,
-     search, relations, impact of a change, contract draft, check.
-   - This is true in Studio for people and through MCP for agents.
-
-A new language changes only its collector, its registration and its row in the
-facts. A new rule kind changes only its definition in the contract and its own
-module in Eval. Model, Report and Store change for neither.
-
-Not the goal: to predict run-time behaviour, to rebuild a compiler, or to resolve
-each open place. Compiler facts are an addition on request.
-In a conflict: correct, then clean architecture, then useful, then fast.
-Zero FAIL and zero UNKNOWN in our own self-check stays a merge condition.
+Apply the [extension tests](ARCHITECTURE.md#extension-tests). Keep zero FAIL and
+zero UNKNOWN in our own self-check as a merge condition.
 
 ## What to work on
 
@@ -84,7 +60,7 @@ End with a plain recap, key points first.
 
 ## Who decides
 
-The lead agent decides everything that can be undone, after an independent review.
+Within the authorized task, the lead agent decides reversible changes after independent review.
 Record each decision in the next report. The lead can decide an architect entry
 that only removes a right or follows a decision the owner approved.
 
@@ -96,7 +72,8 @@ Only the owner decides:
 4. A decrease in correct links in a measured project, or a scan that is more
    than 10 % slower (SQLAlchemy: more than 40 % and more than 15 s).
 
-For board work, record changes on the board. Ask only for a missing owner decision.
+Respect an explicit stop or pause. A queue, a role or an unfinished assignment
+does not authorize execution or a restart. For authorized board work, record changes on the board. Ask only for a missing owner decision.
 Keep independent work moving. Follow the [PR handoff](.github/AGENTS.md#pr-handoff)
 from a claimed task through publication, independent review and verification on main.
 The owner decisions above still apply. The board cannot grant new repository rights.
@@ -219,11 +196,10 @@ For Q20, distinguish truncated results (`delivered < total` or `truncated: true`
   6. Check these issues with each update of the library. If the defect is fixed, delete the workaround.
 
   Write at most two drafts for one project in a week, the most useful first. A draft never delays a merge.
-- **Never rebuild a language.** ArchKeel contains no own copy of the parser checks, name
-  resolution, type inference, macro expansion, source printer or run-time model of a
-  language, and no own HTML parser. Use the parser and the resolver that others maintain.
-  If the tool does not know something, report a gap or a known limit. Parity with a
-  deleted program is no reason to keep code.
+- **Review the provider boundary.** Check [the provider rules](#use-language-tools-never-rebuild-them).
+  Reject duplicate parser checks, name resolution, type inference, macro expansion,
+  source printing, runtime models and hand-written HTML parsing. Parity with a deleted
+  program does not justify keeping code.
   Start with the [four questions](.github/pull_request_template.md#language-boundary).
   For each PR that touches `src/engine/collection`, the independent reviewer answers them first,
   with one proof for each answer. Compare the existing selection report against the base.
@@ -234,7 +210,7 @@ For Q20, distinguish truncated results (`delivered < total` or `truncated: true`
 
   For production source changes record the counter-example, result and head in the template. The reviewer
   must reproduce it independently. A completed form cannot establish who ran a test.
-- Measure first, guess never. A guess is an UNKNOWN, never a PASS. The core decides a verdict, not the agent.
+- Measure first, guess never. A guess is an UNKNOWN, never a PASS. Report the verdict from Eval without reinterpretation.
 - Written dependencies, runtime choices and missing evidence are different facts. Retain all sites. Do not infer independence from a missing target.
   Replace a proven input with an opaque one: the result must not get stronger.
 - Quality criteria, for ArchKeel's own code and for every contract it checks:
@@ -242,13 +218,10 @@ For Q20, distinguish truncated results (`delivered < total` or `truncated: true`
   component and holds none of its `forbidden_responsibilities`); at most 500 lines in each production
   file (the `limit` rules; test files are exempt since #3029); explicit interfaces and typed data. A construct
   such as `Any`, `cast`, `type: ignore` or a string-shaped type deserves review. Alone it is no architecture violation.
-- Interfaces and ports. A provider publishes named capabilities in `provides`. Consumers select them
-  in `requires.through`. Use exact operations for narrower rights. An empty selection grants no operations.
-  Review the affected consumers when a provider extends a whole interface.
-  A shared kernel (FACTS, [AD-1840](docs/architecture/decisions/ad-1840-facts-is-the-native-shared-kernel.md))
-  needs an explicit architect decision. Every new permission is a visible contract decision with `decided_by`.
-  A type transport in `requires` does not grant access to its members or fields. Member access needs explicit
-  provider or consumer member rights, or an owner operation. Never infer transitive member rights.
+- Review [interfaces and ports](ARCHITECTURE.md#check-a-boundary-before-coding).
+  Identify each affected consumer when a whole interface grows. Every new permission
+  needs a visible decision with `decided_by`. A shared kernel needs an explicit
+  architect decision ([AD-1840](docs/architecture/decisions/ad-1840-facts-is-the-native-shared-kernel.md)).
 - When in doubt, decide for explicit interfaces, encapsulated implementations, dependency direction from the outside
   in, and composition at one root for each launch (CLI, MCP, browser page, worker). Rank options by extensibility,
   maintainability and scalability, after correctness and simplicity. Use the idioms of each language: a typed function,

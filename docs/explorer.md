@@ -7,8 +7,10 @@ run `make core` first and use `uv run archkeel studio /path/to/repository`.
 Existing scripts can use `explore` as an alias.
 Omit the path to use the current repository, or use `--root PATH`. Do not combine both forms.
 Without a contract, the Explorer shows observed source and package groups. It does not write a
-contract. A project-specific schema file or a gap-free scan is not required to open it. UNKNOWN and partial
-coverage remain visible; they do not become a PASS.
+contract. A project-specific schema file or a gap-free scan is not required to open it. Discovery has no verdict.
+A candidate can help you navigate even when the runtime target is open. Check coverage
+before interpreting an empty result. In verification, inspect the rule that needs the
+missing evidence. See [evidence and decisions](../ARCHITECTURE.md#who-decides-what-is-known).
 
 Interactive Studio opens before the first source scan finishes. It shows
 the current step and elapsed time, then opens the workspace automatically.
@@ -609,7 +611,7 @@ does not supply that fact type. An empty section means the collector supplied ze
 
 ## Follow a Rust scan request
 
-Run `uv run archkeel explore --config native/archkeel.toml` from the
+Run `uv run archkeel explore --config src/engine/archkeel.toml` from the
 ArchKeel checkout. Open **Check one scan configuration** in Studio.
 The story follows direct Rust calls from the scan handler to the contract
 reader. Call coverage is partial. It includes proven relative module paths
@@ -763,12 +765,12 @@ visible to Git and the compiler standard library. Ignored dependencies can leave
 unresolved calls. Test sources are included even when tsconfig excludes them.
 The architecture scan requires the same compiler. Its [declaration option](reference.md) selects the exported surface.
 
-For Rust call targets, install the pinned driver components with `make type-reach-setup`.
-For a trusted verification project, confirm **Collect compiler facts** in Studio
-or call `collect_compiler_facts()` in MCP. No parameter is required. An explicit
-operator denial blocks collection. The separate impact index uses
-the host Cargo check with test targets. Calls without a checked receipt stay
-unresolved. For a local source change with an unchanged manifest, the comparison
+Exploring Rust source does not require the optional compiler stage. The Code index
+does not start a build. A call without sufficient evidence stays unresolved.
+To request a separate verification on a trusted checkout, follow the
+[MCP, REST or CLI instructions](reference.md#request-rust-compiler-facts).
+For development from this repository, `make type-reach-setup` installs the pinned
+driver components. For a local source change with an unchanged manifest, the comparison
 can use the same ignored root Cargo.lock on both sides. The result then includes
 `cargo_lock="working_tree_for_both_sides"`.
 

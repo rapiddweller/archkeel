@@ -47,7 +47,6 @@ narrowing. Earlier contract versions reject the field, including an empty array.
 Omitting it preserves historical canonical bytes; an authored empty array
 roundtrips as empty.
 
-The `contract` component of `native/` owns the grant. `ModuleObjectGrant` (`source_module`,
-`target_module`) and the field `module_object_grants` of the `interface_boundary` rule are in
-`native/contract/src/model.rs`; the contract hygiene reads the field in
-`native/core/src/hygiene_refs.rs`.
+[Contract](../../src/engine/contract/src/structure.rs) reads the module-object grant.
+[Eval hygiene](../../src/engine/eval/src/hygiene_refs.rs) checks its references.
+[Provider checks](../../src/engine/eval/src/provider_door.rs) apply it.
