@@ -1,0 +1,420 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""Regression tests for #2770: keep selected dependency evidence distinct in the pair inspector."""
+
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+from pathlib import Path
+
+import pytest
+from studio_dataset import _new_studio_store, open_studio, studio
+from test_explorer_review_query import make_repo, provider_ops, req, resolve_core_bin
+
+from archkeel.exchange.core_binding import ProjectRoot
+from archkeel.explorer.publish import prepare as publisher
+from archkeel.explorer.query.dispatch import query
+
+_CONSUMER_PY = (
+    "from app.provider.api import alpha, beta\n"
+    "from app.provider.helpers import unrelated\n"
+    "\n"
+    "def run() -> int:\n"
+    "    first = alpha()\n"
+    "    second = alpha()\n"
+    "    return first + second\n"
+)
+_PROVIDER_PY = "def alpha() -> int:\n    return 1\n\ndef beta() -> int:\n    return 2\n"
+_HELPERS_PY = "def unrelated() -> int:\n    return 3\n"
+
+
+def _build_pair_fixture(tmp_path: Path, core: Path) -> tuple[Path, Path]:
+    root = tmp_path / "repo"
+    cache = tmp_path / "cache"
+    root.mkdir()
+    cache.mkdir()
+    make_repo(
+        root,
+        consumer_py=_CONSUMER_PY,
+        provider_api_py=_PROVIDER_PY,
+        provider_doc=provider_ops(("alpha", None), ("beta", None)),
+        consumer_doc=req(["api.alpha"]),
+        extra={"helpers.py": _HELPERS_PY},
+    )
+    old_xdg = os.environ.get("XDG_CACHE_HOME")
+    old_path = os.environ.get("PATH", "")
+    os.environ["XDG_CACHE_HOME"] = str(cache)
+    os.environ["PATH"] = f"{core.parent}:{old_path}"
+    try:
+        project = ProjectRoot.of(root, "archkeel.toml")
+        snap, _ = publisher._prepare_snapshot(project, core, observed=False)
+    finally:
+        if old_xdg is None:
+            os.environ.pop("XDG_CACHE_HOME", None)
+        else:
+            os.environ["XDG_CACHE_HOME"] = old_xdg
+        os.environ["PATH"] = old_path
+    return root, snap
+
+
+def test_pair_review_query_separates_statements_names_calls_and_grants(tmp_path: Path) -> None:
+    core = resolve_core_bin()
+    root, snap = _build_pair_fixture(tmp_path, core)
+    full = query(
+        snap, root, "relationship_review", {"consumer": "consumer", "provider": "provider"}
+    )
+    counts = full["counts"]
+    assert counts["import_statements"] == 2
+    assert counts["imported_names"] == 3
+    assert counts["call_sites"] == 2
+    assert counts["declared_grants"] == 1
+    assert counts["underlying_sites"] == 5
+    assert full["condition_counts"] == {
+        "covered": 1,
+        "uncovered": 2,
+        "planned_unobserved": 0,
+        "undecided": 2,
+    }
+    assert {f["rule"] for f in full["findings"]} == {"PRIVATE", "REQUIRES"}
+
+    # Partial page retains the full unpaged unit counts and cursor.
+    partial = query(
+        snap,
+        root,
+        "relationship_review",
+        {"consumer": "consumer", "provider": "provider", "limit": 2},
+    )
+    assert partial["truncated"] is True
+    assert partial["next_cursor"] is not None
+    assert len(partial["observed_accesses"]) == 2
+    assert partial["counts"]["import_statements"] == 2
+    assert partial["counts"]["imported_names"] == 3
+    assert partial["counts"]["call_sites"] == 2
+    assert partial["counts"]["declared_grants"] == 1
+    assert partial["counts"]["underlying_sites"] == 5
+
+
+def test_pair_review_query_keeps_unmeasured_and_missing_location_distinct_from_zero(
+    tmp_path: Path, native_schema: str
+) -> None:
+    target_db = tmp_path / "target.sqlite"
+    with sqlite3.connect(target_db) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=False)
+        db.execute("UPDATE snapshot_meta SET artifact_kind='target'")
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,'component','system','{}')",
+            [("component:consumer", "consumer"), ("component:provider", "provider")],
+        )
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,resolution,source_name,target_name,body) "
+            "VALUES ('req-1','component:consumer','component:provider','requires','declared',"
+            "'consumer','provider','{}')"
+        )
+    target_reply = query(
+        target_db, tmp_path, "relationship_review", {"consumer": "consumer", "provider": "provider"}
+    )
+    assert target_reply["counts"]["import_statements"] is None
+    assert target_reply["counts"]["imported_names"] is None
+    assert target_reply["counts"]["call_sites"] is None
+    assert target_reply["counts"]["declared_grants"] == 1
+
+    # Import rows lacking both evidence_id and location cannot prove a statement count.
+    noloc_db = tmp_path / "noloc.sqlite"
+    with sqlite3.connect(noloc_db) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,'component','system','{}')",
+            [("component:consumer", "consumer"), ("component:provider", "provider")],
+        )
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,path,language,body) "
+            "VALUES (?,?,'module',?,?, 'python','{}')",
+            [
+                ("module:c", "c", "component:consumer", "c.py"),
+                ("module:p", "p", "component:provider", "p.py"),
+            ],
+        )
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,resolution,fact_id,body) "
+            "VALUES ('imp-noloc','module:c','module:p','import_site','local','IMP-1',"
+            '\'{"symbol":"alpha"}\')'
+        )
+    noloc_reply = query(
+        noloc_db, tmp_path, "relationship_review", {"consumer": "consumer", "provider": "provider"}
+    )
+    assert noloc_reply["counts"]["imported_names"] == 1
+    assert noloc_reply["counts"]["import_statements"] is None
+    assert noloc_reply["counts"]["call_sites"] == 0
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_pair_inspector_leads_with_selected_evidence_and_matches_query_identities(
+    tmp_path: Path,
+) -> None:
+    core = resolve_core_bin()
+    root, snap = _build_pair_fixture(tmp_path, core)
+    map_page = query(snap, root, "map", {"parent": "component:app", "view": "components"})
+    imp_edge = next(e for e in map_page["edges"] if e["kind"] == "import_site")
+    call_edge = next(e for e in map_page["edges"] if e["kind"] == "call")
+    imp_agg = query(snap, root, "relations", {"aggregate": imp_edge["aggregate_id"], "limit": 50})
+    call_agg = query(snap, root, "relations", {"aggregate": call_edge["aggregate_id"], "limit": 50})
+    review_reply = query(
+        snap, root, "relationship_review", {"consumer": "consumer", "provider": "provider"}
+    )
+
+    with studio(root, snap, width=1440, height=900) as (page, url):
+        open_studio(page, url)
+        app_btn = '[data-id="component:app"] button'
+        page.wait(f"document.querySelector({json.dumps(app_btn)}) !== null", timeout=15)
+        page.evaluate(
+            f"document.querySelector({json.dumps(app_btn)})"
+            ".dispatchEvent(new MouseEvent('dblclick', {bubbles: true}))"
+        )
+        page.wait("document.querySelector('[data-id=\"component:consumer\"]') !== null", timeout=15)
+
+        # 1. Select the import_site edge in Imports facet.
+        page.facet("imports")
+        page.wait("document.querySelectorAll('.react-flow__edge').length >= 1", timeout=15)
+        page.evaluate(
+            "document.querySelector('.react-flow__edge')"
+            ".dispatchEvent(new MouseEvent('click', {bubbles: true}))"
+        )
+        page.wait("document.querySelector('[aria-label=\"Published relationship\"]') !== null")
+        page.evaluate(
+            '[...document.querySelectorAll(\'[aria-label="Published relationship"]'
+            " button[data-relation-id]')]"
+            ".find(b => b.innerText.includes('import_site')).click()"
+        )
+        sel = "#selection-details .inspector-selected-evidence"
+        broader = "#selection-details [data-broader-context='true']"
+        page.wait(
+            f"document.querySelector({json.dumps(sel)}) !== null && "
+            f"document.querySelector({json.dumps(broader)}) !== null && "
+            f"document.querySelectorAll({json.dumps(sel + ' .inspector-relation')}).length === 3",
+            timeout=15,
+        )
+        # Selected evidence must precede Broader pair context in DOM order.
+        assert page.evaluate(
+            f"(document.querySelector({json.dumps(sel)})"
+            f".compareDocumentPosition(document.querySelector({json.dumps(broader)}))"
+            " & Node.DOCUMENT_POSITION_FOLLOWING) !== 0"
+        )
+        imp_selected_text = page.evaluate(f"document.querySelector({json.dumps(sel)}).innerText")
+        assert "consumer → provider" in imp_selected_text
+        assert "3 imported names" in imp_selected_text
+        assert "across 2 import statements" in imp_selected_text
+        for name in ("alpha", "beta", "unrelated"):
+            assert name in imp_selected_text
+        rendered_imp_ids = page.evaluate(
+            f"[...document.querySelectorAll({json.dumps(sel + ' .inspector-relation')})]"
+            ".map(el => el.dataset.relationId)"
+        )
+        assert set(rendered_imp_ids) == {item["id"] for item in imp_agg["items"]}
+
+        # Open an exact source line link from the selected import site.
+        rel_row = json.dumps(sel + " .inspector-relation")
+        src_btn = json.dumps(sel + " .inspector-source-trigger")
+        src_pre = json.dumps(sel + " .source pre")
+        page.evaluate(f"document.querySelector({rel_row}).open = true")
+        page.wait(f"document.querySelector({src_btn}) !== null")
+        page.evaluate(f"document.querySelector({src_btn}).click()")
+        page.wait(f"document.querySelector({src_pre}) !== null", timeout=10)
+
+        # 2. Switch to Calls facet and select the call edge.
+        page.facet("calls")
+        page.wait("document.querySelectorAll('.react-flow__edge').length >= 1", timeout=15)
+        page.evaluate(
+            "document.querySelector('.react-flow__edge')"
+            ".dispatchEvent(new MouseEvent('click', {bubbles: true}))"
+        )
+        page.wait("document.querySelector('[aria-label=\"Published relationship\"]') !== null")
+        page.evaluate(
+            'document.querySelector(\'[aria-label="Published relationship"]'
+            " button[data-relation-id]').click()"
+        )
+        page.wait(
+            f"document.querySelector({json.dumps(sel)})?.dataset.selectedKind === 'call' && "
+            f"document.querySelectorAll({json.dumps(sel + ' .inspector-relation')}).length === 2",
+            timeout=15,
+        )
+        assert page.evaluate(
+            f"(document.querySelector({json.dumps(sel)})"
+            f".compareDocumentPosition(document.querySelector({json.dumps(broader)}))"
+            " & Node.DOCUMENT_POSITION_FOLLOWING) !== 0"
+        )
+        call_selected_text = page.evaluate(f"document.querySelector({json.dumps(sel)}).innerText")
+        assert "consumer → provider" in call_selected_text
+        assert "2 call sites" in call_selected_text
+        assert "src/app/consumer/use.py:5" in call_selected_text
+        assert "src/app/consumer/use.py:6" in call_selected_text
+        # Selected call evidence must not present imports as its explanation.
+        assert "import_site" not in call_selected_text
+        assert "unrelated" not in call_selected_text
+        rendered_call_ids = page.evaluate(
+            f"[...document.querySelectorAll({json.dumps(sel + ' .inspector-relation')})]"
+            ".map(el => el.dataset.relationId)"
+        )
+        assert set(rendered_call_ids) == {item["id"] for item in call_agg["items"]}
+
+        # Broader pair context shows separate counts, Eval findings and matching published IDs.
+        broader_text = page.evaluate(f"document.querySelector({json.dumps(broader)}).innerText")
+        assert "Broader pair context" in broader_text
+        assert "Import statements\n2" in broader_text
+        assert "Imported names\n3" in broader_text
+        assert "Call sites\n2" in broader_text
+        assert "Declared grants\n1" in broader_text
+        assert "Canonical Eval findings (3)" in broader_text
+        rendered_review_ids = page.evaluate(
+            f"[...document.querySelectorAll({json.dumps(broader + ' [data-published-id]')})]"
+            ".map(el => el.dataset.publishedId)"
+        )
+        assert set(rendered_review_ids) == {
+            site["relation_id"] for site in review_reply["observed_accesses"]
+        }
+
+        # 3. Return path: switching back to Imports updates selected evidence without stale calls.
+        page.facet("imports")
+        page.wait(
+            f"document.querySelector({json.dumps(sel)})?.dataset.selectedKind !== 'call'",
+            timeout=10,
+        )
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_pair_inspector_handles_unresolved_target_partial_coverage_and_partial_page(
+    tmp_path: Path, native_schema: str
+) -> None:
+    snap = tmp_path / "edge_cases.sqlite"
+    with sqlite3.connect(snap) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        db.execute("DROP TABLE system_map_edge")
+        db.execute("UPDATE verification_summary SET complete=0, truncated=1")
+        db.execute(
+            "INSERT INTO coverage_part(part,language,files_indexed,state_source,"
+            "state_windows,state_source_calls,calls_count,imports_count,symbols_count) "
+            "VALUES ('','python',3,'complete','complete','partial',1,55,1)"
+        )
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,'component','system','{}')",
+            [
+                ("component:consumer", "consumer"),
+                ("component:provider", "provider"),
+                ("component:quiet", "quiet"),
+            ],
+        )
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,path,language,body) "
+            "VALUES (?,?,'module',?,?, 'python','{}')",
+            [
+                ("module:c", "c", "component:consumer", "c.py"),
+                ("module:p", "p", "component:provider", "p.py"),
+                ("module:q", "q", "component:quiet", "q.py"),
+            ],
+        )
+        # Unresolved call without a target or location (must stay visible without HTTP 400).
+        cols = "id,source,target,kind,resolution,fact_id,source_name,target_name,body"
+        db.execute(
+            f"INSERT INTO relation({cols}) "
+            "VALUES ('call:unres','module:c',NULL,'call','unresolved','SITE-U','c','dynamic.fn',"
+            '\'{"expression":"dynamic()","reason":"Dynamic receiver"}\')'
+        )
+        # 55 import_sites between consumer and provider so limit=50 yields a partial page.
+        db.executemany(
+            f"INSERT INTO relation({cols}) "
+            "VALUES (?,'module:c','module:p','import_site','local',?,'c','p',?)",
+            [
+                (
+                    f"imp:site:{i:02d}",
+                    f"IMP-{i:02d}",
+                    json.dumps({"symbol": f"sym_{i:02d}", "evidence_ids": [f"EVD-{i:02d}"]}),
+                )
+                for i in range(55)
+            ],
+        )
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,resolution,source_name,target_name,body) "
+            "VALUES ('req:quiet','component:consumer','component:quiet','requires','declared',"
+            "'consumer','quiet','{}')"
+        )
+
+    with studio(tmp_path, snap, width=1440, height=900) as (page, url):
+        open_studio(page, url)
+        # 1. Select the unresolved call from UndrawnEvidence in Calls facet.
+        page.facet("calls")
+        ev_list = "details.ak-evidence-list"
+        unres_btn = 'details.ak-evidence-list button[data-relation-id="call:unres"]'
+        page.wait(f"document.querySelector({json.dumps(ev_list)}) !== null", timeout=15)
+        page.evaluate(f"document.querySelector({json.dumps(ev_list)}).open = true")
+        page.wait(f"document.querySelector({json.dumps(unres_btn)}) !== null", timeout=15)
+        page.evaluate(f"document.querySelector({json.dumps(unres_btn)}).click()")
+        sel = "#selection-details .inspector-selected-evidence"
+        broader = "#selection-details [data-broader-context='true']"
+        page.wait(
+            f"document.querySelector({json.dumps(sel + ' .inspector-relation')}) !== null && "
+            f"document.querySelector({json.dumps(broader)}) !== null",
+            timeout=15,
+        )
+        page.evaluate(
+            f"document.querySelector({json.dumps(sel + ' .inspector-relation')}).open = true"
+        )
+        unres_text = page.evaluate("document.querySelector('#selection-details').innerText")
+        assert "Unresolved target" in unres_text
+        assert "Broader consumer context" in unres_text
+        assert "Dynamic receiver" in unres_text
+        assert "Site location not published" in unres_text
+        assert "unknown provider" not in unres_text.lower()
+
+        # 2. Select the 55-site consumer -> provider import edge: partial page & partial coverage.
+        page.facet("imports")
+        page.wait("document.querySelectorAll('.react-flow__edge').length >= 1", timeout=15)
+        page.evaluate(
+            "document.querySelector('.react-flow__edge')"
+            ".dispatchEvent(new MouseEvent('click', {bubbles: true}))"
+        )
+        page.wait("document.querySelector('[aria-label=\"Published relationship\"]') !== null")
+        page.evaluate(
+            'document.querySelector(\'[aria-label="Published relationship"]'
+            " button[data-relation-id]').click()"
+        )
+        cov_sel = json.dumps('#selection-details [data-review-coverage="partial"]')
+        page.wait(f"document.querySelector({cov_sel}) !== null", timeout=15)
+        partial_text = page.evaluate("document.querySelector('#selection-details').innerText")
+        assert "Partial coverage" in partial_text
+        assert "partial page" in partial_text.lower()
+        assert "Imported names\n55" in partial_text
+        assert "Show more relations" in partial_text
+        assert "Load more observed sites" in partial_text
+        obs_sel = '#selection-details [data-review-section="observed-accesses"] > ul > li'
+        before_count = page.evaluate(f"document.querySelectorAll({json.dumps(obs_sel)}).length")
+        assert 0 < before_count < 55
+        page.evaluate(
+            "[...document.querySelectorAll('#selection-details button')]"
+            ".find(b => b.textContent === 'Load more observed sites').click()"
+        )
+        page.wait(
+            f"document.querySelectorAll({json.dumps(obs_sel)}).length > {before_count}",
+            timeout=15,
+        )
+
+        # 3. Select consumer -> quiet declared grant: zero matching records under partial coverage.
+        page.facet("declared")
+        page.wait("document.querySelectorAll('.react-flow__edge').length >= 1", timeout=15)
+        page.evaluate(
+            "document.querySelector('.react-flow__edge')"
+            ".dispatchEvent(new MouseEvent('click', {bubbles: true}))"
+        )
+        page.wait("document.querySelector('[aria-label=\"Published relationship\"]') !== null")
+        page.evaluate(
+            'document.querySelector(\'[aria-label="Published relationship"]'
+            " button[data-relation-id]').click()"
+        )
+        page.wait(
+            "document.querySelector('.inspector-review-endpoints[data-provider=quiet]') !== null",
+            timeout=15,
+        )
+        quiet_text = page.evaluate("document.querySelector('#selection-details').innerText")
+        assert "Declared grants\n1" in quiet_text
+        assert "coverage is partial, so absence is not proven" in quiet_text

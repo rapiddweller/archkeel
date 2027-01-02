@@ -160,8 +160,36 @@ function ConnectionGroup({ title, origin, partial, edges, relatedItem, snapshot 
   </details>;
 }
 
+function aggregateSummary(edges: readonly StudioEdge[], total: number | null | undefined, hasMore: boolean): string {
+  const shown = edges.length;
+  const totalText = total == null ? "total unknown" : `${total.toLocaleString()} total`;
+  const partial = hasMore || (total != null && shown < total) ? " · partial page" : "";
+  const fineImports = edges.filter(e => e.kind === "import_site" || e.kind === "inferred_receiver");
+  if (fineImports.length === shown && shown > 0) {
+    const keys = new Set<string>();
+    let allIdentified = true;
+    for (const edge of fineImports) {
+      const evId = edge.evidence_ids?.[0];
+      const loc = edge.evidence?.[0];
+      if (evId) keys.add(`evd:${evId}`);
+      else if (loc?.path && loc.line > 0) keys.add(`loc:${loc.path}:${loc.line}`);
+      else { allIdentified = false; break; }
+    }
+    const stmtNote = allIdentified
+      ? ` across ${keys.size.toLocaleString()} import statement${keys.size === 1 ? "" : "s"}`
+      : " (statement count unknown: location missing)";
+    return `${shown.toLocaleString()} imported name${shown === 1 ? "" : "s"} loaded (${totalText})${stmtNote}${partial}`;
+  }
+  const calls = edges.filter(e => e.kind === "call" || e.kind === "source_call");
+  if (calls.length === shown && shown > 0) {
+    return `${shown.toLocaleString()} call site${shown === 1 ? "" : "s"} loaded (${totalText})${partial}`;
+  }
+  return `${shown.toLocaleString()} published relation${shown === 1 ? "" : "s"} loaded (${totalText})${partial}`;
+}
+
 export function Aggregate({ id, relatedItem, snapshot }: { id: string; snapshot: string; relatedItem?(edge: StudioEdge): ReactNode }) {
   const [edges, setEdges] = useState<StudioEdge[]>([]);
+  const [total, setTotal] = useState<number | null | undefined>();
   const [cursor, setCursor] = useState<string | null | undefined>();
   const [error, setError] = useState(false);
   const [request, setRequest] = useState<{ cursor?: string }>({});
@@ -180,11 +208,13 @@ export function Aggregate({ id, relatedItem, snapshot }: { id: string; snapshot:
         throw new Error("Duplicate relation identity.");
       }
       setEdges(merged);
+      setTotal(page.total);
       setCursor(page.next_cursor);
       setPending(false);
     }).catch(() => {
       if (!active) return;
       setEdges([]);
+      setTotal(undefined);
       setCursor(undefined);
       setError(true);
       setPending(false);
@@ -192,12 +222,20 @@ export function Aggregate({ id, relatedItem, snapshot }: { id: string; snapshot:
     return () => { active = false; };
   }, [id, request, snapshot]);
   function load(next?: string) {
-    if (!next) { setEdges([]); setCursor(undefined); }
+    if (!next) { setEdges([]); setTotal(undefined); setCursor(undefined); }
     setError(false);
     setPending(true);
     setRequest({ cursor: next });
   }
   return <>
+    {!pending && !error && edges.length > 0 && (
+      <p className="inspector-muted" data-aggregate-summary="">{aggregateSummary(edges, total, Boolean(cursor))}</p>
+    )}
+    {!pending && !error && edges.length === 0 && (
+      <p className="inspector-muted">{total === 0
+        ? "0 matching published relations in this aggregate."
+        : "No published relations delivered (total unknown)."}</p>
+    )}
     {edges.map(edge => <Relation key={edge.id} edge={edge} snapshot={snapshot}>{relatedItem?.(edge)}</Relation>)}
     {pending && <p role="status">Loading relations…</p>}
     {error && <p role="alert">Could not load relations. <button onClick={() => load()}>Retry</button></p>}

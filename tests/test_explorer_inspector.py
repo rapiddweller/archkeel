@@ -137,6 +137,67 @@ assert.match(emptyFindings, /No Eval findings in this scope/);
     _render_review(script)
 
 
+def test_review_separates_unit_counts_partial_coverage_and_missing_evidence() -> None:
+    _render_review(r"""
+const assert = require('node:assert/strict');
+const { RelationshipReview } = require('./src/inspector/RelationshipReview.tsx');
+const { createElement } = require('react');
+const { renderToStaticMarkup } = require('react-dom/server');
+const base = {
+  snapshot: "snap", snapshot_id: "snap", verification_mode: "verification",
+  verification_evidence_present: true, missing_verification_evidence: null,
+  live_contract_revision: null, evaluated_contract_revision: null,
+  source_commit: null, source_digest: null, input_freshness: "fresh", freshness: "fresh",
+  stored_integrity: "verified", stored_integrity_reason: "ok",
+  consumer: "consumer", provider: "provider", component: "", direction: "", scope_only: false,
+  contract_grants: [], planned_declarations: [], migration_candidates: [],
+  observed_accesses: [], known_targets: [], unresolved_sites: [], findings: [], coverage_gaps: [],
+  condition_counts: { covered: 0, uncovered: 0, planned_unobserved: 0, undecided: 0 },
+  component_boundary: null, truncated: false, next_cursor: null,
+};
+const partialZero = renderToStaticMarkup(createElement(RelationshipReview, {
+  review: {
+    status: "ready",
+    data: {
+      ...base,
+      coverage: { complete: false, truncated: true, call_coverage_partial: true },
+      counts: {
+        drawn_relationships: 0, underlying_sites: 0, omitted_relationships: 0,
+        unresolved_sites: 0, import_statements: 2, imported_names: 3, call_sites: 2,
+        declared_grants: 1, unit: "relationships_and_sites", scope: "pair:consumer->provider",
+      },
+    },
+  },
+  selectedRelation: { kind: "call", kindLabel: "Call (call)", unresolvedTarget: false },
+}));
+assert.match(partialZero, /Broader pair context/);
+assert.match(partialZero, /Import statements<\/dt><dd>2<\/dd>/);
+assert.match(partialZero, /Imported names<\/dt><dd>3<\/dd>/);
+assert.match(partialZero, /Call sites<\/dt><dd>2<\/dd>/);
+assert.match(partialZero, /Declared grants<\/dt><dd>1<\/dd>/);
+assert.match(partialZero, /Partial coverage/);
+assert.match(partialZero, /coverage is partial, so absence is not proven/);
+
+const missingEvidence = renderToStaticMarkup(createElement(RelationshipReview, {
+  review: {
+    status: "ready",
+    data: {
+      ...base,
+      coverage: { complete: true, truncated: false },
+      counts: {
+        drawn_relationships: 0, underlying_sites: null, omitted_relationships: 0,
+        unresolved_sites: null, import_statements: null, imported_names: null, call_sites: null,
+        declared_grants: 1, unit: "relationships_and_sites", scope: "pair:consumer->provider",
+      },
+    },
+  },
+}));
+assert.match(missingEvidence, /Import statements<\/dt><dd>not measured<\/dd>/);
+assert.match(missingEvidence, /Call sites<\/dt><dd>not measured<\/dd>/);
+assert.match(missingEvidence, /missing evidence, not zero/);
+""")
+
+
 def test_focused_finding_keeps_the_selected_evidence_even_outside_the_first_page() -> None:
     _render_review(r"""
 const assert = require('node:assert/strict');

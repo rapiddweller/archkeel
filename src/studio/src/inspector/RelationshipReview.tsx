@@ -49,6 +49,9 @@ function AccessItem({ site, snapshot, withComponents, observation }: { site: Rev
       <code className="inspector-id">{site.binding || site.symbol || site.relation_id}</code>
       <span className="inspector-muted">{site.kind} · {site.resolution}</span>
     </div>
+    <div className="inspector-muted">
+      Published ID: <code className="inspector-id" data-published-id={site.relation_id}>{site.relation_id}</code>
+    </div>
     {site.condition === "covered" && site.contract_declaration ? (
       <div className="inspector-muted">
         Granted by <code>{site.contract_declaration}</code>
@@ -127,11 +130,41 @@ function FindingDetails({ finding, snapshot, focused }: {
   </>;
 }
 
-export function RelationshipReview({ review, mode = "pair", focus, snapshot }: {
+export interface SelectedRelationSummary {
+  readonly kind: string;
+  readonly kindLabel: string;
+  readonly unresolvedTarget: boolean;
+}
+
+function coverageStatus(data: ReviewResponse): { partial: boolean; text: string | null } {
+  if (!data.verification_evidence_present && data.verification_mode === "target") {
+    return { partial: true, text: null };
+  }
+  const cov = data.coverage;
+  if (!cov) {
+    return {
+      partial: true,
+      text: "Coverage status is not published for this snapshot; zero matching records do not prove absence.",
+    };
+  }
+  const notes: string[] = [];
+  if (cov.complete === false) notes.push("snapshot coverage is incomplete");
+  else if (cov.complete === null) notes.push("snapshot coverage completeness is unknown");
+  if (cov.truncated === true) notes.push("snapshot coverage is truncated");
+  if (cov.call_coverage_partial === true) notes.push("call coverage is partial");
+  if (!notes.length) return { partial: false, text: null };
+  return {
+    partial: true,
+    text: `Partial coverage (${notes.join("; ")}). Zero matching records do not prove absence.`,
+  };
+}
+
+export function RelationshipReview({ review, mode = "pair", focus, snapshot, selectedRelation }: {
   review: ReviewState;
   mode?: "pair" | "component";
   focus?: RelationshipContext["focus"];
   snapshot?: string;
+  selectedRelation?: SelectedRelationSummary;
 }) {
   // The selected finding may be outside the bounded relationship page.
   return <>
@@ -139,11 +172,15 @@ export function RelationshipReview({ review, mode = "pair", focus, snapshot }: {
       <h3>Selected finding</h3>
       <FindingDetails finding={focus.finding} snapshot={focus.snapshot} focused />
     </section>}
-    <ScopeReview review={review} mode={mode} />
+    <ScopeReview review={review} mode={mode} selectedRelation={selectedRelation} />
   </>;
 }
 
-function ScopeReview({ review, mode }: { review: ReviewState; mode: "pair" | "component" }) {
+function ScopeReview({ review, mode, selectedRelation }: {
+  review: ReviewState;
+  mode: "pair" | "component";
+  selectedRelation?: SelectedRelationSummary;
+}) {
   if (review.status === "idle") return null;
   if (review.status === "loading" && !review.data) {
     return <section className="inspector-review" aria-label="Architecture intent vs implementation">
@@ -170,15 +207,50 @@ function ScopeReview({ review, mode }: { review: ReviewState; mode: "pair" | "co
   const loadedSites = data.observed_accesses.length;
   const isTargetOnly = !data.verification_evidence_present && data.verification_mode === "target";
   const hasPair = Boolean(data.consumer && data.provider);
+  const coverage = coverageStatus(data);
+  const declaredGrants = data.counts.declared_grants ?? grants;
+  const partialPage = data.truncated || (totalSites !== null && loadedSites < totalSites);
 
-  return <section className="inspector-review" aria-label="Architecture intent vs implementation"
+  return <section className="inspector-review"
+    aria-label={selectedRelation ? "Broader pair context" : "Architecture intent vs implementation"}
+    data-broader-context={selectedRelation ? "true" : undefined}
     data-verification-mode={data.verification_mode} data-freshness={data.input_freshness}>
+    {selectedRelation ? (
+      <header className="inspector-broader-header">
+        <h3>{selectedRelation.unresolvedTarget ? "Broader consumer context" : "Broader pair context"}</h3>
+        <p className="inspector-muted">
+          {selectedRelation.unresolvedTarget
+            ? `Target is unresolved; broader outbound evidence for ${data.component || data.consumer || "this source"} is separate from the selected ${selectedRelation.kindLabel} above.`
+            : `All published evidence for ${data.consumer} → ${data.provider} (imports, calls, grants and Eval findings), separate from the selected ${selectedRelation.kindLabel} above.`}
+        </p>
+      </header>
+    ) : null}
     {hasPair && mode === "pair" ? (
       <div className="inspector-review-endpoints" data-consumer={data.consumer} data-provider={data.provider}>
         <span>Consumer: <strong>{data.consumer}</strong></span>
         <span aria-hidden="true"> → </span>
         <span>Provider: <strong>{data.provider}</strong></span>
+        {data.counts.scope ? <span className="inspector-muted"> · Scope: <code>{data.counts.scope}</code></span> : null}
       </div>
+    ) : null}
+
+    <div className="inspector-unit-counts" data-review-section="unit-counts" role="group" aria-label="Evidence counts by unit">
+      <dl className="inspector-identity">
+        <div><dt>Import statements</dt><dd>{formatCount(data.counts.import_statements)}</dd></div>
+        <div><dt>Imported names</dt><dd>{formatCount(data.counts.imported_names)}</dd></div>
+        <div><dt>Call sites</dt><dd>{formatCount(data.counts.call_sites)}</dd></div>
+        <div><dt>Declared grants</dt><dd>{formatCount(declaredGrants)}</dd></div>
+        <div><dt>Unresolved sites</dt><dd>{formatCount(data.counts.unresolved_sites)}</dd></div>
+      </dl>
+      <p className="inspector-muted">
+        Statements, imported names, call sites and grants are counted separately. Not measured means evidence is missing, not zero.
+      </p>
+    </div>
+
+    {coverage.text ? (
+      <p className="inspector-review-disclosure" role="status" data-review-coverage="partial">
+        {coverage.text}
+      </p>
     ) : null}
 
     {data.missing_verification_evidence ? (
@@ -328,10 +400,22 @@ function ScopeReview({ review, mode }: { review: ReviewState; mode: "pair" | "co
       <details open={mode === "pair"} className="inspector-review-section" data-review-section="observed-accesses">
         <summary>
           {data.imports_only ? "Import observations" : "Observed bindings & access sites"} ({data.observed_accesses.length} shown
-          {data.counts.underlying_sites !== null ? ` of ${data.counts.underlying_sites} underlying sites` : ""})
+          {data.counts.underlying_sites !== null ? ` of ${data.counts.underlying_sites} underlying sites` : ""}
+          {partialPage ? " · partial page" : ""})
         </summary>
-        {totalSites === 0 ? (
-          <p className="inspector-muted">No observed access sites in this scope.</p>
+        {partialPage && loadedSites > 0 ? (
+          <p className="inspector-muted" role="status">
+            Partial page: showing {loadedSites.toLocaleString()} of {formatCount(totalSites)} sites.
+          </p>
+        ) : null}
+        {totalSites === null ? (
+          <p className="inspector-muted">Access site count is not measured in this snapshot (missing evidence, not zero).</p>
+        ) : totalSites === 0 ? (
+          <p className="inspector-muted">
+            {coverage.partial
+              ? "No observed access sites in this scope (0 matching records; coverage is partial, so absence is not proven)."
+              : "No observed access sites in this scope."}
+          </p>
         ) : !loadedSites ? emptyPage(totalSites) : (
           <ul className="inspector-review-list">
             {data.observed_accesses.map(site => <AccessItem key={site.relation_id} site={site} snapshot={data.snapshot} observation={data.imports_only} />)}
@@ -357,8 +441,14 @@ function ScopeReview({ review, mode }: { review: ReviewState; mode: "pair" | "co
           </ul>
         )}
         <h4>Unresolved sites ({shown(data.unresolved_sites.length, data.counts.unresolved_sites)})</h4>
-        {data.counts.unresolved_sites === 0 ? (
-          <p className="inspector-muted">0 unresolved sites in scope.</p>
+        {data.counts.unresolved_sites === null ? (
+          <p className="inspector-muted">Unresolved site count is not measured (missing evidence, not zero).</p>
+        ) : data.counts.unresolved_sites === 0 ? (
+          <p className="inspector-muted">
+            {coverage.partial
+              ? "0 unresolved sites in scope (coverage is partial; unmeasured sites may remain)."
+              : "0 unresolved sites in scope."}
+          </p>
         ) : !data.unresolved_sites.length ? emptyPage(data.counts.unresolved_sites) : (
           <ul className="inspector-review-list">
             {data.unresolved_sites.map(site => <AccessItem key={`unres:${site.relation_id}`} site={site} snapshot={data.snapshot} />)}

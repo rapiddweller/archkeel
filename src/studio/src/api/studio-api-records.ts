@@ -58,7 +58,8 @@ export function isEdge(value: unknown): value is StudioEdge {
   if (!isRecord(value) || typeof value.id !== "string" || !value.id ||
       typeof value.source !== "string" || (value.target !== null && typeof value.target !== "string") ||
       !isRelationKind(value.kind) || !isResolution(value.resolution)) return false;
-  return optionalString(value.fact_id) && optionalString(value.title) && optionalString(value.expression) &&
+  return optionalString(value.fact_id) && optionalString(value.title) &&
+    (value.symbol == null || typeof value.symbol === "string") && optionalString(value.expression) &&
     (value.declaration_target === undefined || (value.kind === "call" && value.target === null &&
       (value.resolution === "unresolved" || value.resolution === "unknown" ||
         value.resolution === "candidate" || value.resolution === "source_candidate") &&

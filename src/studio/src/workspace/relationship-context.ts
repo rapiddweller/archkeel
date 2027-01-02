@@ -85,7 +85,7 @@ export function relationshipContextFromEdge(
     sourceComponentId: srcOwner.elementId,
     targetComponentId: dstOwner.elementId,
     consumer: srcOwner.key ?? edge.source_name ?? "",
-    provider: dstOwner.key ?? edge.target_name ?? "",
+    provider: edge.target === null ? "" : (dstOwner.key ?? edge.target_name ?? ""),
     relationId: edge.id,
     kind: edge.kind,
     scopeId: scopeId ?? null,
@@ -201,6 +201,28 @@ export function findMatchingMapEdge(
     pool.find(edge => matchesRelationship(edge, context, items, contracts)) ??
     null
   );
+}
+
+// Keep the selected edge/bundle aligned with the active Explore facet without binding a random edge on Structure.
+export function reconcileFacetSelection(
+  edges: readonly MapEdge[],
+  context: RelationshipContext,
+  edge: MapEdge | null,
+  bundle: EdgeBundle | null,
+  items: ReadonlyMap<string, StudioItem>,
+  contracts: ReadonlyMap<string, ContractNodeView> | undefined,
+  kinds: readonly string[],
+): { edge: MapEdge | null; bundle: EdgeBundle | null } {
+  if (kinds.length === 0) {
+    if (bundle) return { edge: null, bundle: null };
+    if (edge && context.relationId && edge.id === context.relationId) return { edge, bundle: null };
+    return { edge: null, bundle: null };
+  }
+  if (bundle) {
+    if (bundle.relations.some(rel => kinds.includes(rel.kind))) return { edge, bundle };
+    return { edge: findMatchingMapEdge(edges, context, items, contracts, kinds), bundle: null };
+  }
+  return { edge: findMatchingMapEdge(edges, context, items, contracts, kinds), bundle: null };
 }
 
 function hasComponentChildren(tree: ArchitectureTree | null, item: StudioItem): boolean {

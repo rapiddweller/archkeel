@@ -7,8 +7,10 @@ import type { DesignScope } from "../../src/studio/src/design-model/contracts.js
 import { componentModel } from "../../src/studio/src/inspector/design/view-model.js";
 import type { MapEdge, StudioItem } from "../../src/studio/src/model/studio-model.js";
 import {
-  findMatchingMapEdge, matchesRelationship, relationshipContextFromEdge, relationshipContextFromPair,
+  findMatchingMapEdge, matchesRelationship, reconcileFacetSelection, relationshipContextFromEdge,
+  relationshipContextFromPair,
 } from "../../src/studio/src/workspace/relationship-context.js";
+import { endpointLabel, scopeCoverageNotice, selectedUnitCount } from "../../src/studio/src/inspector/SelectedRelation.js";
 
 test("relationship context preserves direction and ignores display_name-only collisions", () => {
   const runtime: StudioItem = {
@@ -53,6 +55,50 @@ test("relationship context preserves direction and ignores display_name-only col
   const pairCtx = relationshipContextFromPair({ consumer: "runtime", provider: "io" }, items);
   assert.equal(findMatchingMapEdge([reversedEdge, modCall], pairCtx, items)?.id, "call:run->store");
   assert.equal(findMatchingMapEdge([reversedEdge], pairCtx, items), null);
+
+  // Unresolved target keeps provider empty so review queries never send an unowned target name.
+  const unresolvedCall: MapEdge = {
+    id: "call:unresolved", source: "module:app.runtime.run", target: null, target_name: "dynamic.fn",
+    kind: "call", resolution: "unresolved", scope_class: "untargeted", origin: "observed_static", drawn: false,
+  };
+  const unresCtx = relationshipContextFromEdge(unresolvedCall, items);
+  assert.equal(unresCtx.consumer, "runtime");
+  assert.equal(unresCtx.provider, "");
+  assert.equal(unresCtx.sourceComponentId, "component:runtime");
+  assert.equal(unresCtx.targetComponentId, null);
+
+  // Facet switching replaces a bundle from another facet and avoids binding a random edge on Structure.
+  const impEdge: MapEdge = {
+    id: "imp:run->store", source: "component:runtime", target: "component:io",
+    kind: "import_site", resolution: "local", scope_class: "internal", origin: "observed_static", drawn: true,
+  };
+  const impBundle = { source: runtime, target: io, kind: "imports", origin: "observed_static" as const, relations: [impEdge] };
+  const toCalls = reconcileFacetSelection([impEdge, modCall], ctx, null, impBundle, items, undefined, ["call"]);
+  assert.equal(toCalls.bundle, null);
+  assert.equal(toCalls.edge?.id, "call:run->store");
+  const toStructure = reconcileFacetSelection([impEdge, modCall], pairCtx, null, null, items, undefined, []);
+  assert.equal(toStructure.edge, null);
+  assert.equal(toStructure.bundle, null);
+});
+
+test("selected relation helpers keep endpoints, unit labels and partial coverage explicit", () => {
+  const consumer: StudioItem = { id: "component:consumer", name: "consumer", display_name: "Consumer", kind: "component" };
+  assert.equal(endpointLabel("component:consumer", "raw", [consumer]), "Consumer");
+  assert.equal(endpointLabel(null, "ignored", [consumer]), "Unresolved target");
+  assert.equal(selectedUnitCount("call", 2, true), "2 call sites");
+  assert.equal(selectedUnitCount("import_site", 3, true), "3 imported names");
+  assert.equal(selectedUnitCount("requires", 1, false), "1 declared grant");
+  assert.equal(selectedUnitCount("call", null, true), "not measured");
+  const notice = scopeCoverageNotice({
+    snapshot: "s1", parent: "system", view: "components", items: [], groups: [], scope_chain: [], stubs: [], edges: [],
+    scope_counts: {
+      internal: { drawn: 0, underlying: 0, not_drawn: 0 }, boundary: { drawn: 0, underlying: 0, not_drawn: 0 },
+      external: { drawn: 0, underlying: 0, not_drawn: 0 }, untargeted: { drawn: 0, underlying: 0, not_drawn: 0 },
+    },
+    next_cursor: null, total: 0, group_total: 0, stub_total: 0, edge_total: 0, scope_complete: true,
+    coverage: { complete: true, truncated: false, call_coverage_partial: true },
+  }, ["call"]);
+  assert.match(notice ?? "", /call coverage partial/);
 });
 
 test("review and grouped findings decoders validate contract shapes strictly", () => {
@@ -107,6 +153,10 @@ test("review and grouped findings decoders validate contract shapes strictly", (
       underlying_sites: 1,
       omitted_relationships: 0,
       unresolved_sites: 0,
+      import_statements: 2,
+      imported_names: 3,
+      call_sites: 2,
+      declared_grants: 1,
       unit: "relationships_and_sites",
       scope: "pair:runtime->io",
     },
@@ -114,6 +164,15 @@ test("review and grouped findings decoders validate contract shapes strictly", (
     next_cursor: null,
   };
   assert.equal(decodeReviewResponse(validReview).observed_accesses[0].condition, "covered");
+  assert.equal(decodeReviewResponse(validReview).counts.import_statements, 2);
+  assert.equal(decodeReviewResponse({
+    ...validReview,
+    counts: { ...validReview.counts, import_statements: null, imported_names: null, call_sites: null },
+  }).counts.call_sites, null);
+  assert.throws(() => decodeReviewResponse({
+    ...validReview,
+    counts: { ...validReview.counts, call_sites: -1 },
+  }));
   const evidence = { covered_sites: 1, violation_sites: 0, provider: "io", interface: "api", operation: "run", binding: "app.io:run",
     definition_id: "definition:1", definition_evidence: "observed", source_reference: "source:1",
     source_evidence: "reference_published" };

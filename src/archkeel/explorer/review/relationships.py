@@ -41,6 +41,7 @@ from .sites import (
     _interface_evidence,
     _written_accesses,
 )
+from .unit_counts import UnitCounts, review_coverage_summary, review_unit_counts
 
 _CANDIDATE_SITE_KEYS = ("relation_id", "binding", "symbol", "condition", "evidence_id", "locations")
 
@@ -244,7 +245,7 @@ def _review_scope_data(
     docs: dict[str, Row],
     selection: _ReviewScope,
     limit: int,
-) -> tuple[Row, list[Row], dict[str, list[str]]]:
+) -> tuple[Row, list[Row], dict[str, list[str]], UnitCounts]:
     """Collect declarations, sites, findings, gaps and classifications for one scope."""
     consumer, provider, component = selection.consumer, selection.provider, selection.component
     direction, scope_only = selection.direction, selection.scope_only
@@ -358,6 +359,7 @@ def _review_scope_data(
             coverage_gaps=gaps,
             findings=findings,
         )
+    units = review_unit_counts(sites, imports, has_scan=has_scan, grant_count=len(grants))
     if selection.imports_only:
         classified = [
             site
@@ -367,7 +369,7 @@ def _review_scope_data(
             )
             for site in imports
         ]
-    return base, classified, comp_ids_by_name
+    return base, classified, comp_ids_by_name, units
 
 
 def _selector(args: Row, role: str) -> str:
@@ -438,12 +440,10 @@ def relationship_review(
     identity, docs = review_identity(
         db, root, snap, kind, current, digests, selected=selected, revision=pages.revision(db)
     )
-    base, classified, comp_ids_by_name = _review_scope_data(db, identity, docs, selection, limit)
-    base["coverage"] = (
-        {key: coverage.get(key) for key in ("complete", "truncated")}
-        if coverage is not None
-        else None
+    base, classified, comp_ids_by_name, units = _review_scope_data(
+        db, identity, docs, selection, limit
     )
+    base["coverage"] = review_coverage_summary(coverage)
     if interface_operation:
         implementations = base["interface_implementations"]
         base["interface_operation_status"] = (
@@ -496,4 +496,5 @@ def relationship_review(
             "compact": compact,
             "imports_only": imports_only,
         },
+        units=units,
     )

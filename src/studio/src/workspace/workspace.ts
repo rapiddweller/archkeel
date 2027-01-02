@@ -20,9 +20,9 @@ import { useDesignData } from "./design-data.js";
 import { loadMapScope, useFacetSelection, useMapContents, useTestFilter, useNeighborFocus } from "./map-scope.js";
 import { resolveDescendantsState, useScopeDepth } from "./scope-depth.js";
 import {
-  designTargetForMode, exploreModeTargetSync, exploreScopeForMode, findMatchingDependency, findMatchingMapEdge,
-  knownItemsMap, matchesRelationship, relationshipContextFromBundle, relationshipContextFromEdge,
-  relationshipContextFromPair, resolveExploreModeTarget,
+  designTargetForMode, exploreModeTargetSync, exploreScopeForMode, findMatchingDependency,
+  knownItemsMap, matchesRelationship, reconcileFacetSelection, relationshipContextFromBundle,
+  relationshipContextFromEdge, relationshipContextFromPair, resolveExploreModeTarget,
 } from "./relationship-context.js";
 import { useReviewState } from "./review-state.js";
 import { useVerificationState } from "./verification-state.js";
@@ -304,9 +304,9 @@ export function useWorkspace({
       }
     } else if (mode === "explore" && response) {
       const kinds = facets.find(entry => entry.id === activeFacet)?.kinds ?? [];
-      const matched = findMatchingMapEdge(response.edges, relationshipContext, items, design.scope?.contracts, kinds);
-      if (matched !== edge && !bundle) {
-        setState(previous => ({ ...previous, edge: matched }));
+      const next = reconcileFacetSelection(response.edges, relationshipContext, edge, bundle, items, design.scope?.contracts, kinds);
+      if (next.edge !== edge || next.bundle !== bundle) {
+        setState(previous => ({ ...previous, edge: next.edge, bundle: next.bundle }));
       }
     }
   }, [activeFacet, items, bundle, design.loading, design.scope, edge, mode, relationshipContext, response, status]);

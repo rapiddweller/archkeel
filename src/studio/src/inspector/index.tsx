@@ -3,8 +3,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { InspectorProps } from "../workspace/contracts.js";
 import { inventoryStatus, memberInventory, typeKindExplanation } from "../model/studio-model.js";
 import { errorType } from "../model/type-shape.js";
-import { AggregateDisclosure, Bundle } from "./Bundle.js";
-import { Edge } from "./Edge.js";
 import { ObservedSurface } from "./ObservedSurface.js";
 import { attributeCoverage, classifierLabel, enumMembers, isCallable, isTypeDefinition, visibilityLabel } from "./ObservedSurfaceModel.js";
 import { Callers } from "./Callers.js";
@@ -12,11 +10,12 @@ import type { CallMapViewState } from "./CallMap.js";
 import { OutgoingCalls } from "./OutgoingCalls.js";
 import { Relations } from "./Relations.js";
 import { InterfaceAccesses, RelationshipReview } from "./RelationshipReview.js";
+import { endpointLabel, SelectedRelation } from "./SelectedRelation.js";
 import { SignatureType } from "./SignatureType.js";
 import { Planned, Surface } from "./Surface.js";
 import { useOperationEvidence, Source } from "./Source.js";
 import { SourceComparison, type SourceLocation } from "./SourceComparison.js";
-import { count, identity, mapConnections, ownershipRows, unpublished } from "./view-model.js";
+import { count, identity, mapConnections, ownershipRows, relationKind, unpublished } from "./view-model.js";
 
 export { InterfaceAccesses, useOperationEvidence, RelationshipReview, Source };
 
@@ -132,11 +131,23 @@ export function Inspector({
   const relTitle = bundle
     ? `${bundle.source.display_name ?? bundle.source.name} → ${bundle.target.display_name ?? bundle.target.name}`
     : edge
-      ? `${edge.source_display_name ?? edge.source_name ?? edge.source} → ${edge.target_display_name ?? edge.target_name ?? edge.target ?? "unresolved"}`
+      ? `${endpointLabel(edge.source, edge.source_display_name ?? edge.source_name, known)} → ${endpointLabel(edge.target, edge.target_display_name ?? edge.target_name, known)}`
       : relationshipContext
-        ? `${relationshipContext.consumer || relationshipContext.sourceId} → ${relationshipContext.provider || relationshipContext.targetId || "unresolved"}`
+        ? `${relationshipContext.consumer || relationshipContext.sourceId} → ${relationshipContext.provider || relationshipContext.targetId || "Unresolved target"}`
         : null;
   const isRelationship = Boolean(bundle || edge || relationshipContext);
+  const selectedRelation = bundle
+    ? { kind: bundle.kind, kindLabel: bundle.kind, unresolvedTarget: false }
+    : edge
+      ? { kind: edge.kind, kindLabel: `${relationKind(edge.kind)} (${edge.kind})`, unresolvedTarget: edge.target === null }
+      : undefined;
+  const relationshipKey = [
+    response.snapshot,
+    relationshipContext?.consumer ?? "",
+    relationshipContext?.provider ?? "",
+    edge?.id ?? "",
+    bundle ? `${bundle.source.id}:${bundle.target.id}:${bundle.kind}:${bundle.origin}` : "",
+  ].join(":");
   const sourceDetails = item && <details open className="inspector-evidence">
     <summary>Source</summary>
     {!definition && !moduleSource && item.path && <p className="inspector-id">{item.path}</p>}
@@ -171,13 +182,10 @@ export function Inspector({
       <button type="button" onClick={() => onSelectEntity(null)}>Close</button>
       <strong>{entity.qualified_name}</strong>
       <pre>{JSON.stringify(entity, null, 2)}</pre>
-    </aside> : isRelationship ? <div key={`${response.snapshot}:${relationshipContext?.consumer ?? ""}:${relationshipContext?.provider ?? ""}:${edge?.id ?? ""}`}>
-      {review ? <RelationshipReview review={review} mode="pair" focus={relationshipContext?.focus} snapshot={response.snapshot} /> : null}
-      {bundle ? <Bundle key={`${response.snapshot}:${bundle.source.id}:${bundle.target.id}:${bundle.kind}:${bundle.origin}`} bundle={bundle} snapshot={response.snapshot} complete={response.scope_complete && complete} /> : null}
-      {!bundle && edge ? <div key={`${response.snapshot}:${edge.id}`}>
-        <Edge edge={edge} snapshot={response.snapshot} origin={edge.origin} />
-        {edge.aggregate_id && <AggregateDisclosure id={edge.aggregate_id} snapshot={response.snapshot} />}
-      </div> : null}
+    </aside> : isRelationship ? <div key={relationshipKey}>
+      <SelectedRelation edge={edge} bundle={bundle} response={response} known={known} complete={complete} />
+      {review ? <RelationshipReview review={review} mode="pair" focus={relationshipContext?.focus}
+        snapshot={response.snapshot} selectedRelation={selectedRelation} /> : null}
     </div> : item && <div key={`${response.snapshot}:${item.id}`}>
       {backTo ? <button type="button" onClick={onBack}>Back to {backTo.display_name ?? backTo.name}</button> : null}
       {revealError ? <p role="alert">{revealError}</p> : null}

@@ -18,6 +18,7 @@ from ..records.rows import has_table
 from ..verification.finding import COVERED, UNDECIDED, str_list
 from ..verification.projection import read_access_rows
 from .sites import WRITTEN_ACCESS
+from .unit_counts import UnitCounts, build_review_counts
 
 
 class _Bucket(Enum):
@@ -219,22 +220,22 @@ def _refresh_metadata(
     base_boundary: Row | None,
     initial_totals: dict[_Bucket, int],
     scope_params: Row,
+    units: UnitCounts,
 ) -> None:
     shown = len(_bucket_items(answer, _Bucket.OBSERVED_ACCESSES))
     drawn = shown if has_scan else grant_count
     cut = offset + shown < total
     next_cursor = f"{scope}:{offset + shown}" if cut and shown > 0 else None
     answer["component_boundary"] = _boundary_for_drawn(base_boundary, drawn)
-    answer["counts"] = {
-        "drawn_relationships": drawn,
-        "returned_relationships": shown,
-        "returned_rows": shown,
-        "underlying_sites": total if has_scan else None,
-        "omitted_relationships": (total - shown) if has_scan else 0,
-        "unresolved_sites": unres_count if has_scan else None,
-        "unit": "relationships_and_sites",
-        "scope": scope_desc,
-    }
+    answer["counts"] = build_review_counts(
+        has_scan=has_scan,
+        drawn=drawn,
+        shown=shown,
+        total=total,
+        unres_count=unres_count,
+        scope_desc=scope_desc,
+        units=units,
+    )
     answer["interface_implementations_total"] = (
         initial_totals[_Bucket.INTERFACE_IMPLEMENTATIONS]
         if answer.get("interface_implementations") is not None
@@ -437,8 +438,10 @@ def fit_review_answer(
     boundary_for: Callable[[int], Row | None],
     scope_params: Row | None = None,
     budget: int = ANSWER_BYTES,
+    units: UnitCounts | None = None,
 ) -> Row:
     """Fit all variable-length collections in a review reply within `ANSWER_BYTES`."""
+    resolved_units = units or UnitCounts(None, None, None, grant_count)
     # Component boundary depends on `drawn` only via `outside_view_relationships`; fetch once.
     base_boundary = boundary_for(0)
     initial_totals: dict[_Bucket, int] = {
@@ -462,27 +465,8 @@ def fit_review_answer(
                 ):
                     answer["interface_operation_status"] = "omitted"
                 trimmed = True
-    _refresh_metadata(
-        answer,
-        has_scan=has_scan,
-        grant_count=grant_count,
-        total=total,
-        offset=offset,
-        scope=scope,
-        scope_desc=scope_desc,
-        unres_count=unres_count,
-        trimmed=trimmed,
-        base_boundary=base_boundary,
-        initial_totals=initial_totals,
-        scope_params=scope_params or {},
-    )
-    while len(json.dumps(answer).encode()) > budget:
-        candidates = [k for k in (*_PRIMARY_BUCKETS, *_FALLBACK_BUCKETS) if _can_shrink(answer, k)]
-        if not candidates:
-            break
-        if not _shrink_bucket(answer, max(candidates, key=lambda k: _shrink_priority(answer, k))):
-            break
-        trimmed = True
+
+    def refresh() -> None:
         _refresh_metadata(
             answer,
             has_scan=has_scan,
@@ -496,5 +480,16 @@ def fit_review_answer(
             base_boundary=base_boundary,
             initial_totals=initial_totals,
             scope_params=scope_params or {},
+            units=resolved_units,
         )
+
+    refresh()
+    while len(json.dumps(answer).encode()) > budget:
+        candidates = [k for k in (*_PRIMARY_BUCKETS, *_FALLBACK_BUCKETS) if _can_shrink(answer, k)]
+        if not candidates:
+            break
+        if not _shrink_bucket(answer, max(candidates, key=lambda k: _shrink_priority(answer, k))):
+            break
+        trimmed = True
+        refresh()
     return bounded(answer, budget=budget)

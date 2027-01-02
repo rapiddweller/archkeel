@@ -164,6 +164,10 @@ export interface ReviewCounts {
   readonly underlying_sites: number | null;
   readonly omitted_relationships: number;
   readonly unresolved_sites: number | null;
+  readonly import_statements?: number | null;
+  readonly imported_names?: number | null;
+  readonly call_sites?: number | null;
+  readonly declared_grants?: number;
   readonly unit: string;
   readonly scope: string;
 }
@@ -184,7 +188,11 @@ export interface InterfaceImplementation {
 export interface ReviewResponse {
   readonly drilldown?: Partial<Record<"contract_grants" | "findings" | "coverage_gaps" | "known_targets" | "planned_declarations",
     { readonly total: number; readonly returned: number }>>;
-  readonly coverage?: { complete: boolean | null; truncated: boolean | null } | null;
+  readonly coverage?: {
+    complete: boolean | null;
+    truncated: boolean | null;
+    call_coverage_partial?: boolean | null;
+  } | null;
   readonly missing_topology_components?: readonly string[];
   readonly snapshot: string;
   readonly snapshot_id: string;

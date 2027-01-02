@@ -4,9 +4,9 @@ import { Edge } from "./Edge.js";
 import { Aggregate } from "./Relations.js";
 import { PAGE_SIZE, sectionState } from "./view-model.js";
 
-export function AggregateDisclosure({ id, snapshot }: { id: string; snapshot: string }) {
-  const [opened, setOpened] = useState(false);
-  return <details data-aggregate-id={id} onToggle={event => { if (event.currentTarget.open) setOpened(true); }}>
+export function AggregateDisclosure({ id, snapshot, initialOpen = false }: { id: string; snapshot: string; initialOpen?: boolean }) {
+  const [opened, setOpened] = useState(initialOpen);
+  return <details open={initialOpen} data-aggregate-id={id} onToggle={event => { if (event.currentTarget.open) setOpened(true); }}>
     <summary>Inspect all published relations</summary>
     {opened && <Aggregate id={id} snapshot={snapshot} />}
   </details>;
