@@ -4,8 +4,8 @@ For a gate that moves from 4.0.1 to 5.0, see [the migration guide](migration-4-t
 
 ## State of `main`
 
-This page describes the development checkout. Studio and the MCP server are
-available from this checkout. The build on `main` does not expose them.
+This page describes the development checkout. The [prebuilt main wheel](../README.md#install)
+also includes Studio and the MCP server.
 
 The Rust core `archkeel-core` is the only decision path (AD-432, issue #880).
 The Python engine is deleted. The shell reads the arguments, starts the core and prints its frame.
@@ -75,11 +75,8 @@ The collector does not run an interpreter or read `PATH`.
 The summary names the analysis target and the Ruff grammar separately.
 Unread requirement forms and unsupported analysis targets are refused.
 
-An explicit component `inside` mounts a child contract over the same scan. Its path is
-relative to `--root`, not to its parent contract. `validate` and `report` read all mounts
-through the core. Labels and rule IDs are mount-qualified; each mount keeps its own source domain.
-The shell checks the SHA-256 of every contract file. A changed, linked, missing or unsafe
-nested file cannot produce PASS. See [nested intent](rules.md#nested-and-independent-intent).
+Use the [version 6 directory tree](rules.md#nested-and-independent-intent)
+for nested components. Read the revision and the node documents together.
 
 Verification excludes recognized test sources in `report`, `validate`, Studio and MCP.
 Remove `exclude_test_sources = false` before verification. Use Discovery to inspect tests.
@@ -145,9 +142,9 @@ a relative `--config` is read below that root, and a `--config` outside the root
 `config`) name the root and the configuration of the run
 ([AD-776](architecture/decisions/ad-776-a-relative-config-is-read-from-the-current-folder.md)).
 
-Each language runs its own
-collector inside the core. A scan with `collector_argv` gives at most UNKNOWN, because an external
-collector cannot prove a rule ([AD-344](architecture/decisions/ad-344-only-a-producer-that-the-host-trusts-can-give-pass.md)).
+Core runs the built-in collector for the selected language. The
+[configuration reader](../src/engine/collection/runner/src/producers/settings.rs)
+refuses `collector_argv` before verification. No rule receives a verdict.
 
 Collector stdout defaults to a finite 64 MiB limit; protocol 15.0.0 replies are
 zlib-compressed, so the limit counts compressed bytes and the decompressed size is
@@ -234,11 +231,14 @@ The [CLI exit table](../src/archkeel/delivery/core_exit.py) maps both passing st
 
 Each JSON result starts with `command`, `outcome`, `status` and `exit_code`
 ([AD-735](architecture/decisions/ad-735-the-draft-step-has-one-outcome-and-runs-after-the-core-is-found.md)).
-`outcome` is `verdict`, `collect_refused`, `command_refused`, `delivery_failed` or `completed`
-(`init`, `skill`; their `status` is `null`).
-In JSON, a refusal has the field `refusal` with `kind` and `message`. A command refusal has no frame. A collection refusal or a failed file write keeps its frame. In text, it starts with `REFUSED:`.
-The result of a run that gave a frame also has `refusals`, which lists each refusal in order;
-`refusal` is the first. A run that could not write a file keeps its frame.
+
+- `verdict` includes the completed verification frame.
+- `command_refused` has a null status, a `refusal` with `kind` and `message`, and no
+  completed frame. This includes a refusal during collection.
+- `delivery_failed` keeps the completed frame. It lists the delivery errors in
+  `refusals` and gives the first one in `refusal`.
+- `completed` reports success without a verdict for `init` or `skill`.
+
 A gap has `kind`, `subject` and `reason`. A rule kind without a port is UNKNOWN with the gap `rule_kind_not_ported`.
 
 <a id="core-only-architecture-gate"></a>

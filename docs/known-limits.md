@@ -681,7 +681,7 @@ The [collector manifest](../src/engine/collection/collectors/typescript/Cargo.to
 pins the `tsrs` provider. Inspect [project inputs](../src/engine/collection/collectors/typescript/src/compiler/project.rs),
 [program creation](../src/engine/collection/collectors/typescript/src/compiler.rs)
 and [imports](../src/engine/collection/collectors/typescript/src/imports.rs)
-before adding a fallback. The earlier Python adapter is not the current provider.
+before changing collection. The earlier Python adapter is not the current provider.
 
 A TypeScript, declaration or JavaScript file under the scan roots that the TSConfig does not
 select (`files`, `include`, `exclude`, `allowJs`) is a coverage gap that names the file, so no
@@ -716,11 +716,15 @@ they do not provide compiler type checking or Python-style symbol/type rules.
 Type and value definitions with the same name can match distinct UML intent;
 same-namespace duplicates, class/enum overlaps and declaration merging remain UNKNOWN
 ([AD-233](architecture/decisions/ad-233-typescript-namespace-identities.md)).
-TypeScript verification refuses `forbidden_construct`. Select `string_literal_compare`
-and check a file with `return s === "yes"` inside a function. Repeat on a file with
-only `export const ok = true`. Both runs return `outcome: refused` and
-`refusal_kind: unsupported`. Neither produces a verdict. The [collector](../src/engine/collection/collectors/typescript/src/collect.rs)
+TypeScript verification refuses an in-scope `forbidden_construct` rule.
+With scan root `src` and namespace `app`, set the rule source to `app`.
+Select `string_literal_compare` and check a file with `return s === "yes"` inside a function. Repeat on a file with
+only `export const ok = true`. Both raw Core replies give `outcome: refused` and
+`refusal_kind: unsupported`. The [CLI](reference.md#exit-codes) reports
+`command_refused`. Neither produces a verdict. The [collector](../src/engine/collection/collectors/typescript/src/collect.rs)
 initializes an empty constructs inventory. That field cannot prove absence.
+As a control, set the rule source to `src` in the same project.
+This selects no module in `app`. The CLI returns UNKNOWN with a namespace gap.
 
 Computed/indirect
 loaders, incomplete JavaScript closure and missing resolver inputs retain UNKNOWN, as do

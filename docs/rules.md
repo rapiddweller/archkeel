@@ -1,6 +1,7 @@
 # Architecture rules
 
-> **State of `main`.** The contract format on this page is current. The Rust core decides each rule
+> **State of `main`.** Use the version 6 schema for current contracts. Earlier version examples
+> describe historical formats. The Rust core decides each rule
 > ([AD-432](architecture/decisions/ad-432-the-rust-core-is-the-only-decision-path.md)). A rule kind without a port in the core is UNKNOWN with the gap
 > `rule_kind_not_ported`, never PASS. The violation baseline is retired ([reference](reference.md#baselines)).
 > The core line refuses amendments and `check`.
@@ -560,7 +561,7 @@ selectors. Aliases, inheritance, re-exports and unsupported forms require proof.
 `forbidden_construct` is syntactic, not a type checker. Its `source` may select a
 module/package or an observed class, function or method by qualified name. Named
 owners require actual symbol evidence from the rule's scanned module scope; a
-missing owner or an owner outside an `inside` mount remains UNKNOWN. Owner receipts
+missing owner or an owner outside the selected scope cannot establish a PASS. Owner receipts
 cite those symbols and do not extend the rule to the containing module. Incomplete
 source coverage still prevents PASS. On Python, each module is decided on its own: a form that can hide a site
 (`f = hasattr`, `import builtins`) holds only the rules that judge that module (AD-1496). Aliases/shadowing are limits. Exact type-ignore
@@ -716,13 +717,7 @@ canonical size claims remain available for compatibility.
 
 ## Migrating from 1.1.0
 
-Keep top-level components/rules. Move class-C fields under `declarations`, retaining
-names and provenance. Set `schema_version` to `2.1.0`; omit unused arrays. Add
-requirements and `complete_requires` only after deciding dependency intent.
-Run `archkeel validate --root . --json` and review the diff.
-
-Old root-only amendments for mounted contract trees need regeneration and review.
-V2 amendments bind canonical before/after baseline policy; legacy v1 supports
-contract-only comparisons. Missing baseline and empty baseline differ. Explicit
-stale records fail even without widening. Attribution text does not authenticate
-approval.
+The [old migration to 2.1.0](https://github.com/rapiddweller/archkeel/blob/dba51a83705c1f626f68813c08b229171c844c06/docs/rules.md#migrating-from-1-1-0)
+is historical. For a new contract, follow [onboarding](onboarding.md) and review
+the [directory tree](#nested-and-independent-intent). Check each permission
+against the original intent before authorizing the revision.
