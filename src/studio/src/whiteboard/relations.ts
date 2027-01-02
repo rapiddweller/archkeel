@@ -186,11 +186,22 @@ export function bundleRelations(
     endpoints.set(stub.id, endpoint);
     outside.set(endpoint.id, endpoint);
   }
-  for (const item of page.items) {
-    const groupId = item.layer_group ?? item.parent;
-    if (!groupId || !collapsed.has(groupId)) continue;
-    const group = entries.get(groupId);
-    if (group) endpoints.set(item.id, group);
+  if (collapsed.size > 0) {
+    // Remap every hidden descendant (items and nested groups) to its outermost collapsed group
+    // so ELK never sees edges referencing nodes filtered out by filterCollapsedPage.
+    const groupIds = new Set(page.groups.map(group => group.id));
+    for (const item of [...page.items, ...page.groups]) {
+      let current = item.layer_group ?? item.parent;
+      let ancestor: StudioItem | undefined;
+      const seen = new Set<string>([item.id]);
+      while (current && groupIds.has(current) && !seen.has(current)) {
+        seen.add(current);
+        const parentItem = entries.get(current);
+        if (collapsed.has(current) && parentItem) ancestor = parentItem;
+        current = parentItem?.layer_group ?? parentItem?.parent;
+      }
+      if (ancestor) endpoints.set(item.id, ancestor);
+    }
   }
   const bundles = new Map<string, EdgeBundle & { relations: MapEdge[] }>();
   for (const edge of edges) {
@@ -223,7 +234,14 @@ export function bundleRelations(
   const referenced = new Set(lines.flatMap(({ source, target }) => [source.id, target.id]));
   for (const id of internal.keys()) referenced.add(id);
   const stubs = [...outside.values()].filter(item => referenced.has(item.id));
-  return { lines, internal, stubs };
+  const stubEndpoints = new Map<string, string>();
+  for (const stub of page.stubs) {
+    const endpoint = endpoints.get(stub.id);
+    if (endpoint && endpoint.id !== stub.id && referenced.has(endpoint.id)) {
+      stubEndpoints.set(stub.id, endpoint.id);
+    }
+  }
+  return { lines, internal, stubs, stubEndpoints };
 }
 
 export function relationSummary({ internal, boundary, external, untargeted }: MapResponse["scope_counts"]) {

@@ -19,7 +19,8 @@ export function relationStyle(relation: Pick<EdgeBundle, "kind">) {
 type RelationEdge = Edge<{ bundle: EdgeBundle; route?: Route }, "published">;
 
 export function mapEdge(bundle: EdgeBundle, route: Route | undefined, focused: boolean, muted: boolean,
-  activate: (bundle: EdgeBundle) => void, violation = false, neighborDirection: "in" | "out" | null = null): RelationEdge {
+  activate: (bundle: EdgeBundle) => void, violation = false, neighborDirection: "in" | "out" | null = null,
+  edgeBaseZ = 1): RelationEdge {
   const { color: base, dash, marker, label } = relationStyle(bundle);
   const imports = bundle.kind === "imports" || bundle.kind === "import" || bundle.kind === "import_site";
   const metric = imports ? bundle.source.import_targets
@@ -66,7 +67,7 @@ export function mapEdge(bundle: EdgeBundle, route: Route | undefined, focused: b
       faded ? "ak-wb-edge-muted" : focused ? "ak-wb-edge-focused" : "",
     ].filter(Boolean).join(" ") || undefined,
     data: { bundle, route },
-    zIndex: focused ? 4 : violation ? 2 : 1,
+    zIndex: focused || violation ? edgeBaseZ + 1 : edgeBaseZ,
   };
 }
 

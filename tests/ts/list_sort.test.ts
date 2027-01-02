@@ -6,7 +6,7 @@ import {
 } from "../../src/studio/src/whiteboard/list-sort.js";
 import { drawableEndpointIds, emptyFacetInfo, selectRelations } from "../../src/studio/src/whiteboard/relations.js";
 import {
-  applyRelationshipFilters, availableEvidenceKinds, diagnoseEmptyState, hasMultiHopEvidence,
+  applyRelationshipFilters, availableEvidenceKinds, canLoadMoreDiscovery, diagnoseEmptyState, hasMultiHopEvidence,
 } from "../../src/studio/src/whiteboard/scope-filters.js";
 
 const emptyCounts: MapResponse["scope_counts"] = {
@@ -1270,4 +1270,31 @@ test("extractItemMetrics reconciles overlapping import and import_site records f
   });
   assert.equal(boundaryDistinctSites.get("a")?.outgoing.value, 2);
   assert.equal(boundaryDistinctSites.get("b")?.incoming.value, 2);
+});
+
+test("canLoadMoreDiscovery only advertises load_remaining when discovery inventory is unloaded and idle", () => {
+  const loadedPage = makePage({ scope_complete: false, scope_truncated: true });
+  assert.equal(canLoadMoreDiscovery(null), false);
+  assert.equal(canLoadMoreDiscovery(undefined), false);
+  assert.equal(canLoadMoreDiscovery({ inventory: null, loading: false }), true);
+  assert.equal(canLoadMoreDiscovery({ inventory: null, loading: true }), false);
+  assert.equal(canLoadMoreDiscovery({ inventory: loadedPage, loading: false }), false);
+
+  const alreadyLoadedDiag = diagnoseEmptyState({
+    facet: "imports",
+    response: loadedPage,
+    hasScan: true,
+    canLoadMore: canLoadMoreDiscovery({ inventory: loadedPage, loading: false }),
+  });
+  assert.equal(alreadyLoadedDiag.reason, "unloaded_results");
+  assert.equal(alreadyLoadedDiag.actions.some(action => action.kind === "load_remaining"), false);
+
+  const unloadedDiag = diagnoseEmptyState({
+    facet: "imports",
+    response: loadedPage,
+    hasScan: true,
+    canLoadMore: canLoadMoreDiscovery({ inventory: null, loading: false }),
+  });
+  assert.equal(unloadedDiag.reason, "unloaded_results");
+  assert.equal(unloadedDiag.actions.some(action => action.kind === "load_remaining"), true);
 });

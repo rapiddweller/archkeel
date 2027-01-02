@@ -196,6 +196,16 @@ export function applyRelationshipFilters(
   return { visible, totalInScope, hiddenByKind, hiddenByBoundary, hiddenByDirection, hiddenTotal, activeFilters };
 }
 
+/**
+ * Return whether invoking `discovery.load()` will actually initiate a pending inventory load.
+ * Prevents advertising a permanent no-op "Load remaining" button once inventory is loaded or in flight.
+ */
+export function canLoadMoreDiscovery(
+  discovery: { readonly inventory: MapResponse | null; readonly loading?: boolean } | null | undefined,
+): boolean {
+  return Boolean(discovery && !discovery.inventory && !discovery.loading);
+}
+
 export function diagnoseEmptyState(input: EmptyStateInput): EmptyStateDiagnosis {
   const { facet, response, hasScan, hideTests, boundaryFilter, mode = "relations" } = input;
   const ownerTarget = response.scope_chain.at(-1);

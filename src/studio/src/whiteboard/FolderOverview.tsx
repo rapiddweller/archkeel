@@ -118,6 +118,21 @@ export function FolderOverview({ response, selectedId, onOpen, onSelect, savedSt
     });
   }
 
+  function setAllFolders(open: boolean) {
+    if (filter) return;
+    const next = new Map<string, boolean>();
+    const visit = (group: Folder) => {
+      for (const child of group.children.values()) {
+        next.set(child.key, open);
+        visit(child);
+      }
+    };
+    for (const part of parts.values()) visit(part);
+    setOverrides(next);
+  }
+
+  const hasFolders = useMemo(() => [...parts.values()].some(part => part.children.size > 0), [parts]);
+
   function sortFolders(list: Folder[]) {
     return list.sort((a, b) => sortBy === "name"
       ? a.name.localeCompare(b.name)
@@ -166,7 +181,7 @@ export function FolderOverview({ response, selectedId, onOpen, onSelect, savedSt
           <details className="ak-folder" data-path={child.path} key={child.key}
             open={isOpen(child.key, depth)}
             onToggle={event => toggleFolder(child.key, event.currentTarget.open)}>
-            <summary title={child.path}><strong>{child.name}</strong> <span>{child.count}</span></summary>
+            <summary title={child.path}><strong>{child.name}</strong> <span>{child.children.size > 0 ? `${child.items.length} direct · ${child.count} including children` : child.count}</span></summary>
             {contents(child, depth + 1)}
           </details>)}
       </div>}
@@ -198,6 +213,10 @@ export function FolderOverview({ response, selectedId, onOpen, onSelect, savedSt
           <option value="lines">Lines</option>
           <option value="imports">Import targets</option>
         </select></label>
+        {hasFolders && !filter && <div className="ak-folder-expand" role="group" aria-label="Folder expansion">
+          <button type="button" aria-label="Expand all folders" onClick={() => setAllFolders(true)}>Expand all</button>
+          <button type="button" aria-label="Collapse all folders" onClick={() => setAllFolders(false)}>Collapse all</button>
+        </div>}
         <div className="ak-folder-zoom" role="group" aria-label="Folder zoom">
           <button type="button" aria-label="Zoom out folders" disabled={zoomIndex === 0}
             onClick={() => setZoomIndex(index => Math.max(0, index - 1))}>−</button>

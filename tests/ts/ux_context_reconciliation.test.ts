@@ -178,6 +178,10 @@ test("collectDeclaredLayoutPositions maps component cards and filters non-declar
       ["component-card:component:ghost", { x: 10, y: 10 }],
       ["package-frame:component:core", { x: 0, y: 0 }],
     ])],
+    ["explore:system", new Map([
+      ["component:core", { x: 999, y: 999 }],
+      ["component:eval", { x: 500, y: 500 }],
+    ])],
   ]);
   const declared = new Set(["core", "eval"]);
   assert.deepEqual(collectDeclaredLayoutPositions(positions, declared), [

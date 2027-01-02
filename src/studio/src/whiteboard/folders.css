@@ -1,5 +1,6 @@
 .ak-folders {
   flex: 1;
+  min-width: 0;
   min-height: 0;
   overflow: auto;
   padding: 0 14px 14px;
@@ -21,9 +22,9 @@
 .ak-folders > header input { flex: 1; min-width: 160px; max-width: 320px; }
 .ak-folder-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
 .ak-folder-controls label { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
-.ak-folder-zoom { display: inline-flex; align-items: center; gap: 2px; }
-.ak-folder-zoom button { padding: 3px 7px; font-size: 12px; border: 1px solid var(--wb-divider); border-radius: 5px; background: var(--wb-card); color: var(--ink); }
-.ak-folder-zoom button:focus-visible, .ak-folders summary:focus-visible, .ak-folder-entry button:focus-visible {
+.ak-folder-zoom, .ak-folder-expand { display: inline-flex; align-items: center; gap: 2px; }
+.ak-folder-zoom button, .ak-folder-expand button { padding: 3px 7px; font-size: 12px; border: 1px solid var(--wb-divider); border-radius: 5px; background: var(--wb-card); color: var(--ink); }
+.ak-folder-zoom button:focus-visible, .ak-folder-expand button:focus-visible, .ak-folders summary:focus-visible, .ak-folder-entry button:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: -1px;
 }

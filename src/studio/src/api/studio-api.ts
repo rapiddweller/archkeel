@@ -33,12 +33,16 @@ export interface Page<T> {
 export type ScanProgress = { project: string; stages: string[]; current: number; elapsed: number };
 
 async function request(
-  operation: string, args: Record<string, string | number | null | undefined> = {},
+  operation: string, args: Record<string, string | number | readonly string[] | null | undefined> = {},
   progress?: (value: ScanProgress) => void, signal?: AbortSignal,
 ): Promise<unknown> {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(args)) {
-    if (value != null) query.set(key, String(value));
+    if (Array.isArray(value)) {
+      for (const entry of value) query.append(key, String(entry));
+    } else if (value != null) {
+      query.set(key, String(value));
+    }
   }
   const url = "/api/v1/" + operation + "?" + query;
   for (;;) {
@@ -221,8 +225,15 @@ function itemPage(value: unknown, limit: number, snapshot?: string | null, curso
   };
 }
 
-export async function fetchMapPage(parent: string, view: string, cursor: string | null, limit: number, hideTests = false): Promise<MapResponse> {
-  const value = await request("map", { parent, view, cursor, limit, hide_tests: hideTests ? 1 : undefined });
+export async function fetchMapPage(
+  parent: string, view: string, cursor: string | null, limit: number, hideTests = false,
+  expanded?: readonly string[],
+): Promise<MapResponse> {
+  const value = await request("map", {
+    parent, view, cursor, limit,
+    hide_tests: hideTests ? 1 : undefined,
+    expanded: expanded?.length ? expanded : undefined,
+  });
   let reason = "Invalid map reply.";
   if (!isMapPage(value, parent, view, cursor, limit, why => { reason = why; })) throw new Error(reason);
   return value;

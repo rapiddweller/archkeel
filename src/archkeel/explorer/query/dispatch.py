@@ -63,7 +63,14 @@ from ..verification.verdict import (
     read_verdict,
     verify_snapshot,
 )
-from .projections import ProjectionCache, SnapshotProjections, attach_declarations, read_coverage
+from .projections import (
+    ProjectionCache,
+    SnapshotProjections,
+    attach_declarations,
+    attach_target_scene,
+    expanded_arg,
+    read_coverage,
+)
 from .proposals import proposals
 
 _SYSTEM_SCOPE = ("system", MapView.COMPONENTS, "")
@@ -325,8 +332,9 @@ def query(
             parent = text_arg(args, "parent", _SYSTEM_SCOPE[0])
             view = text_arg(args, "view", _SYSTEM_SCOPE[1])
             focus = text_arg(args, "focus", _SYSTEM_SCOPE[2])
+            expanded = expanded_arg(args)
             stored = None
-            if not hide_tests and (parent, view, focus) == _SYSTEM_SCOPE:
+            if not hide_tests and not expanded and (parent, view, focus) == _SYSTEM_SCOPE:
                 stored = read_system_map(db)
             scene = map_view(
                 db,
@@ -340,20 +348,10 @@ def query(
                 stored,
                 measured=not is_target,
                 hide_tests=hide_tests,
+                expanded=expanded,
             )
             if is_target:
-                uml_row = db.execute("SELECT body_json FROM declared_uml LIMIT 1").fetchone()
-                if uml_row is not None and uml_row[0]:
-                    uml = json.loads(uml_row[0])
-                    if uml is not None:
-                        scene["declared_uml"] = uml
-                holds = [
-                    json.loads(body)
-                    for (body,) in db.execute("SELECT body_json FROM declared_hold ORDER BY seq")
-                    if body
-                ]
-                if holds:
-                    scene["declared_hold"] = holds
+                attach_target_scene(db, scene)
             return {"snapshot": path.stem, "coverage": coverage} | scene
         if op is _Operation.SOURCE:
             return {**result, **source_excerpt(db, root, args, include_code=code_path is not None)}

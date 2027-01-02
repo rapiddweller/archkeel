@@ -33,7 +33,7 @@ from ..stories.agent import create_story
 from ..stories.library import list_stories, read_story
 from .callers import ReadCallers, callers_response
 from .instance import IDENTITY_PATH, SHUTDOWN_PATH, TOKEN_HEADER, identity, token_ok
-from .state import StudioState, run_rescan
+from .state import StudioState, parse_api_args, run_rescan
 
 _COMPARISON = "comparison"
 _ASSETS = Path(__file__).parents[2] / "cli" / "assets"
@@ -385,10 +385,7 @@ class _Browse(BaseHTTPRequestHandler):
             self._json(200, result)
 
     def _api(self, operation: str, query_string: str) -> None:
-        pairs = parse_qsl(query_string, keep_blank_values=True, max_num_fields=12)
-        arguments: dict[str, object] = dict(pairs)
-        if len(arguments) != len(pairs):
-            raise ValueError("repeated argument")
+        arguments = parse_api_args(operation, query_string)
         try:
             result = query_response(self.server.state, operation, arguments)
         except (OSError, ValueError, sqlite3.Error) as error:

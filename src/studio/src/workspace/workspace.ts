@@ -88,8 +88,8 @@ export function useWorkspace({
   const [reconciliationNotice, setReconciliationNotice] = useState<string | null>(null);
   const refreshMapOnRescanRef = useRef(false);
   const [hideTests, setHideTests] = useTestFilter(kind);
-  const { contents, levels } = useMapContents(state.response, selection, kind, hideTests);
-  const response = levels?.kind === "discovery" ? contents : state.response;
+  const { contents, levels, scopeExpansion } = useMapContents(state.response, selection, kind, hideTests);
+  const response = mode === "explore" ? (contents ?? state.response) : (levels?.kind === "discovery" ? contents : state.response);
   const loading = status === "loading";
   const snapshotId = response?.snapshot ?? null;
   const observedOnly = response?.coverage?.observed_only === true;
@@ -305,7 +305,7 @@ export function useWorkspace({
     } else if (mode === "explore" && response) {
       const kinds = facets.find(entry => entry.id === activeFacet)?.kinds ?? [];
       const matched = findMatchingMapEdge(response.edges, relationshipContext, items, design.scope?.contracts, kinds);
-      if ((matched?.id ?? null) !== (edge?.id ?? null) && !bundle) {
+      if (matched !== edge && !bundle) {
         setState(previous => ({ ...previous, edge: matched }));
       }
     }
@@ -337,12 +337,12 @@ export function useWorkspace({
     reconciliationNotice,
     dismissReconciliationNotice() { setReconciliationNotice(null); },
     facet: activeFacet, relationships, levels,
-    hideTests,
-    restoreExplore(chain, item, facet, filtered) {
+    hideTests, scopeExpansion, navigationVersion: () => modeSwitchRef.current,
+    restoreExplore(chain, item, facet, filtered, nextFiles = false) {
       const owner = chain.at(-1);
       if (!owner || mode !== "explore") return;
       cancelPending();
-      setChoice({ parent: owner.id, facet, files: false });
+      setChoice({ parent: owner.id, facet, files: kind === "discovery" ? false : nextFiles });
       setHideTests(filtered);
       setState(previous => filtered === hideTests && previous.status === "ready" && previous.target.id === owner.id
         ? choose(previous, item)
@@ -443,16 +443,16 @@ export function useWorkspace({
       positionsRef.current = next;
       setPositions(next);
       savePositionsStore(layoutKey, next);
-      onPersistLayout(next, false);
+      if (!page.startsWith("explore:")) onPersistLayout(next, false);
     },
-    resetPositions(page) {
+    resetPositions(page, persist = true) {
       const previous = positionsRef.current;
       const next = page ? new Map(previous) : new Map<string, ReadonlyMap<string, { x: number; y: number }>>();
       if (page) next.delete(page);
       positionsRef.current = next;
       setPositions(next);
       savePositionsStore(layoutKey, next);
-      onPersistLayout(next, true);
+      if (persist && !page?.startsWith("explore:")) onPersistLayout(next, true);
     },
     getViewport(scopeKey) {
       return viewportsRef.current[scopeKey] ?? null;

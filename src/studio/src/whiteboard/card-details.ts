@@ -25,6 +25,29 @@ export function publicCount(item: StudioItem) {
   return item.public_names?.length ?? item.public?.length;
 }
 
+export function canExpandInPlace(item: StudioItem, outside: boolean): boolean {
+  if (outside) return false;
+  if (item.kind !== "component" && item.kind !== "part" && item.kind !== "directory") return false;
+  return item.has_children === true
+    || (item.direct_child_count ?? 0) > 0
+    || (item.module_count ?? 0) > 0
+    || (item.direct_module_count ?? 0) > 0
+    || item.collapsed === true;
+}
+
+export function parentFileCounts(item: StudioItem): string | null {
+  const direct = item.direct_module_count;
+  const total = item.module_count;
+  if (direct == null && total == null) return null;
+  const parts: string[] = [];
+  if (direct !== undefined) {
+    parts.push(direct === null ? "direct: not measured" : `${direct.toLocaleString()} direct`);
+  }
+  if (total !== undefined) {
+    parts.push(total === null ? "subtree: not measured" : `${total.toLocaleString()} including children`);
+  }
+  return parts.length ? parts.join(" · ") : null;
+}
 export function componentCountDetails(item: StudioItem): string[] {
   const { direct_module_count: direct, module_count: subtree, direct_child_count: children } = item;
   if (direct === undefined && children === undefined) {

@@ -9,11 +9,12 @@ import { StructureInventory } from "./StructureInventory.js";
 import { RelationLegend } from "./edges.js";
 import { drawableEndpointIds, relationSummary, selectRelations } from "./relations.js";
 import {
-  applyRelationshipFilters, availableEvidenceKinds, diagnoseEmptyState, hasMultiHopEvidence,
+  applyRelationshipFilters, availableEvidenceKinds, canLoadMoreDiscovery, diagnoseEmptyState, hasMultiHopEvidence,
   relationKindsForToggles,
   type BoundaryFilter, type DistanceFilter, type EmptyStateAction, type EvidenceKindToggle,
 } from "./scope-filters.js";
 import { DeclaredUmlDiagram } from "./DeclaredUml.js";
+import { useWhiteboardFocusMemory } from "./focus-memory.js";
 import { hasDeclaredCards, type DeclaredView } from "../uml/declared-drawing.js";
 
 type Presentation = NonNullable<WhiteboardProps["presentation"]>["mode"];
@@ -43,6 +44,8 @@ export function Whiteboard(props: WhiteboardProps) {
   const showDescendants = structure && props.depth === "descendants" && supportsDepth;
   const descendants = showDescendants ? props.descendants : undefined;
   const [view, setView] = useState<View>("map");
+  const rootRef = useRef<HTMLElement>(null);
+  useWhiteboardFocusMemory(rootRef, props.exploreView);
   const folderStatesRef = useRef(new Map<string, FolderViewState>());
   const folderKey = `${response.snapshot}:${response.parent}`;
   const [choice, setChoice] = useState<{ facet: WhiteboardProps["facet"]; mode: Presentation } | null>(null);
@@ -167,6 +170,7 @@ export function Whiteboard(props: WhiteboardProps) {
     setDistance("direct");
     props.onNeighborFocusChange?.("all");
   }
+  const canLoadMore = canLoadMoreDiscovery(discovery);
   function handleEmptyAction(action: EmptyStateAction) {
     switch (action.kind) {
       case "reset_filters":
@@ -182,7 +186,7 @@ export function Whiteboard(props: WhiteboardProps) {
         if (action.target) props.onOpen(action.target);
         break;
       case "load_remaining":
-        discovery?.load();
+        if (canLoadMore) discovery?.load();
         break;
       case "inspect_evidence":
         if (action.edge) props.onSelectEdge(action.edge);
@@ -215,20 +219,20 @@ export function Whiteboard(props: WhiteboardProps) {
       activeFilterLabels: filterResult.activeFilters,
       boundaryFilter: boundary,
       missingEndpointCount: visibleSelection.notDrawn.missingEndpoint,
-      canLoadMore: Boolean(discovery),
+      canLoadMore,
       mode: "relations",
     });
-  }, [activePage, boundary, diagram, discovery, effectiveFacet, empty, filterResult, hasScan, props.hideTests, showDescendants, visibleSelection]);
+  }, [activePage, boundary, canLoadMore, diagram, effectiveFacet, empty, filterResult, hasScan, props.hideTests, showDescendants, visibleSelection]);
   const emptyScopeDiagnosis = useMemo(() => empty ? diagnoseEmptyState({
     facet: "structure",
     response,
     hasScan,
     hideTests: props.hideTests,
-    canLoadMore: Boolean(discovery),
+    canLoadMore,
     mode: "items",
-  }) : null, [discovery, empty, hasScan, props.hideTests, response]);
+  }) : null, [canLoadMore, empty, hasScan, props.hideTests, response]);
   const format = (count: number) => count.toLocaleString();
-  return <section className="ak-wb" aria-label="Architecture whiteboard" data-artifact={artifact}>
+  return <section ref={rootRef} className="ak-wb" aria-label="Architecture whiteboard" data-artifact={artifact}>
     {available.length > 1 && structure && <nav className="ak-wb-views" aria-label="Declared UML views">
       {available.map(({ id, text }) =>
         <button key={id} type="button" aria-pressed={active === id} onClick={() => setView(id)}>{text}</button>)}
@@ -359,7 +363,9 @@ export function Whiteboard(props: WhiteboardProps) {
         {back && <button onClick={() => props.onOpen(back)}>Back to {itemName(back)}</button>}
       </article></div> : <>
         {diagram && <MapDiagram {...props} response={diagramResponse} facet={effectiveFacet}
-          neighborFocus={effectiveDirection} inventory={inventory} onOpen={item => item.module ? props.onSelect(item) :
+          neighborFocus={effectiveDirection}
+          onNeighborFocusChange={next => { setLocalDirection(null); props.onNeighborFocusChange?.(next); }}
+          inventory={inventory} onOpen={item => item.module ? props.onSelect(item) :
           item.id === response.parent && levels ? showFiles(true) : props.onOpen(item)} observed={observed}
           hasScan={hasScan} />}
         {(contentsList || symbols) && (listPage
@@ -377,7 +383,7 @@ export function Whiteboard(props: WhiteboardProps) {
                 onResetFilters={hasActiveOverrides ? resetFilters : undefined}
                 onIncludeTests={props.onIncludeTests}
                 onShowExternal={boundary === "internal" ? () => setBoundary("all") : undefined}
-                onLoadRemaining={discovery ? discovery.load : undefined}
+                onLoadRemaining={canLoadMore && discovery ? discovery.load : undefined}
                 cards={inventory || (symbols && !contentsList)} />
           : discovery?.error ? <p role="alert">{discovery.error} <button type="button" onClick={discovery.load}>Retry</button></p>
           : <p role="status">Loading modules…</p>)}

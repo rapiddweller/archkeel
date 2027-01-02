@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections import OrderedDict, defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from copy import deepcopy
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -20,6 +20,56 @@ from ..verification.projection import (
     VerificationProjection,
     read_gaps,
 )
+
+
+def attach_target_scene(db: sqlite3.Connection, scene: dict[str, object]) -> None:
+    """Attach declared UML and holds to a Target map response."""
+    uml_row = db.execute("SELECT body_json FROM declared_uml LIMIT 1").fetchone()
+    if uml_row is not None and uml_row[0]:
+        uml = json.loads(uml_row[0])
+        if uml is not None:
+            scene["declared_uml"] = uml
+    holds = [
+        json.loads(body)
+        for (body,) in db.execute("SELECT body_json FROM declared_hold ORDER BY seq")
+        if body
+    ]
+    if holds:
+        scene["declared_hold"] = holds
+
+
+# Reserve 32 of `state.py`'s 64 map query-param slots for cursor, parent, view, focus, limit, etc.
+MAX_EXPANDED_IDS = 32
+# Keep URL-encoded `/api/v1/relations?aggregate=<token>` strictly below the 4096-char HTTP cap
+# even under worst-case 3x percent-encoding alongside refined endpoints.
+MAX_EXPANDED_JSON_CHARS = 600
+
+
+def expanded_arg(args: Mapping[str, object]) -> tuple[str, ...]:
+    """Read deduplicated expanded scope IDs within the HTTP and aggregate-URL transport budget."""
+    raw = args.get("expanded")
+    if raw is None:
+        return ()
+    items = [raw] if isinstance(raw, str) else raw
+    if not isinstance(items, (list, tuple)):
+        raise ValueError("invalid expanded")
+    if len(items) > MAX_EXPANDED_IDS:
+        raise ValueError(f"too many expanded scopes (maximum {MAX_EXPANDED_IDS})")
+    seen: list[str] = []
+    for item in items:
+        if not isinstance(item, str) or not item:
+            raise ValueError("invalid expanded")
+        if len(item) > MAX_EXPANDED_JSON_CHARS:
+            raise ValueError(
+                f"expanded payload exceeds transport budget ({MAX_EXPANDED_JSON_CHARS} chars)"
+            )
+        if item not in seen:
+            seen.append(item)
+    if len(json.dumps(seen, separators=(",", ":"))) > MAX_EXPANDED_JSON_CHARS:
+        raise ValueError(
+            f"expanded payload exceeds transport budget ({MAX_EXPANDED_JSON_CHARS} chars)"
+        )
+    return tuple(seen)
 
 
 def _link_diagnostics(gaps: object) -> None:
